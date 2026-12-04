@@ -26,8 +26,9 @@ CAPABILITIES = ProviderCapabilities(
             "Microsoft.Network/networkSecurityGroups/write",
             "Microsoft.Network/networkSecurityGroups/join/action",
         })),
-        # Deny rules on the customer's NSGs: the isolation's fallback, and IP blocks.
-        Capability(NETWORK_RULES, ("isolate_vm", "block_suspicious_ip", "unblock_ip"), frozenset({
+        # Deny rules on the customer's NSGs: the isolation's fallback, IP blocks, the probation's ports rule (LEV4).
+        Capability(NETWORK_RULES, ("isolate_vm", "block_suspicious_ip", "unblock_ip", "start_probation",
+                                   "end_probation"), frozenset({
             "Microsoft.Network/networkSecurityGroups/securityRules/write",
             "Microsoft.Network/networkSecurityGroups/securityRules/delete",
         })),

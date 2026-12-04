@@ -29,6 +29,8 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     backup.py, restore.py       restore points
     restore_rights.py           a restore's rights read first, Azure's refusals said whole (RST1)
     restore_jobs.py             the vault's running restore read first, and what to do by hand (FS1g)
+    probation_ports.py          the probation's ports rule planned by content (LEV4)
+    probation_rule.py           the probation's ports rule placed, read back, taken off (LEV4)
     sweep.py, readers.py        reset and orphans; rights, inventory, audit reads
     public_ips.py               each NIC's public IP address, read for the audit (IPS1a)
     reset_bare.py               the reset's bare NICs, their original put back
@@ -94,6 +96,8 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.door",
     "glorfindel.providers.azure.door_rights",
     "glorfindel.providers.azure.dossier_reads",
+    "glorfindel.providers.azure.probation_ports",
+    "glorfindel.providers.azure.probation_rule",
     "glorfindel.providers.azure.sweep",
     "glorfindel.providers.azure.dormant",
     "glorfindel.providers.azure.reset_bare",

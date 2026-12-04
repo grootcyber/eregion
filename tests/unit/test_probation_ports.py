@@ -1,0 +1,289 @@
+"""LEV4 (#690; docs/design/levee-probation.md §7): the probation's ports rule on the in-memory Azure that
+evaluates like Azure (fake_azure.open_flows).
+
+Placed only where the VM is exposed, after every narrow allow of the customer and before the first wide one:
+the internet loses the administration ports, an office keeps them, nothing else moves. A wide allow before a
+narrow one: held (case 7), nothing written. The rule placed under the quarantine lands on the NSG the release
+puts back, so the VM never leaves the quarantine exposed. A read-back that fails: taken off again. The rule is
+recognised everywhere — AL1's targets, the orphan sweep, the reset — and its end takes it off.
+"""
+from __future__ import annotations
+
+import pytest
+from azure.mgmt.network.models import SecurityRule
+
+from glorfindel import probation
+from glorfindel.providers.azure.connector import AzureConnector
+
+from .fake_azure import ATTACKER, INTERNET, FakeAzure, key, open_flows
+
+OFFICE = ATTACKER                     # a public address the customer opened SSH to on purpose (a /32)
+PROBES = (("in", INTERNET, 22), ("in", INTERNET, 3389), ("in", INTERNET, 443), ("in", OFFICE, 22),
+          ("in", "10.0.9.9", 22))
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+
+
+def _allow(name, priority, source, port):
+    return SecurityRule(name=name, priority=priority, direction="Inbound", access="Allow", protocol="Tcp",
+                        source_address_prefix=source, source_port_range="*", destination_address_prefix="*",
+                        destination_port_range=str(port))
+
+
+def _world(rules=None, subnet_rules=()):
+    """A VM behind its own NSG (`rules`: by default an office's SSH at 200, then SSH, RDP and HTTPS from
+    anywhere), its subnet's NSG open to everything inbound the NIC's lets through."""
+    f = FakeAzure()
+    if rules is None:
+        rules = [_allow("office-ssh", 200, f"{OFFICE}/32", 22), _allow("ssh-any", 300, "Internet", 22),
+                 _allow("rdp-any", 310, "*", 3389), _allow("https-any", 320, "Internet", 443)]
+    nic_nsg = f.add_nsg("rg-app", "nsg-web", rules)
+    sub_nsg = f.add_nsg("rg-net", "nsg-subnet", [_allow("all-in", 100, "*", "*"), *subnet_rules])
+    sub = f.add_subnet("rg-net", "vnet", "app", sub_nsg)
+    vm = f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.1.4"], "subnet": sub,
+                                     "nsg": nic_nsg}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    return f, c, vm
+
+
+def _flows(f, vm) -> set:
+    return {(x[3], x[4]) for x in open_flows({"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets,
+                                               "vms": f.vms}, vm, PROBES)}
+
+
+def _ours(f) -> dict:
+    return {n: dict(r) for g in f.nsgs.values() for n, r in g["rules"].items() if n.startswith("glorfindel-probation")}
+
+
+def _prepared(vm):
+    probation.prepare(vm, verdict={"kind": "probation"}, incident={"job": "j"})
+
+
+def test_the_rule_closes_the_internet_on_the_admin_ports_and_nothing_else():
+    f, c, vm = _world()
+    before = _flows(f, vm)
+    assert {(INTERNET, 22), (INTERNET, 3389), (INTERNET, 443), (OFFICE, 22)} <= before
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    after = _flows(f, vm)
+    assert after == before - {(INTERNET, 22), (INTERNET, 3389)}          # the office keeps SSH, HTTPS stays
+    (name, rule), = _ours(f).items()
+    assert rule["access"].lower() == "deny" and 200 < rule["priority"] < 300 and rule["source_address_prefix"] == "Internet"
+    st = probation.load(vm)
+    assert st["ports_rule"]["status"] == "placed" and probation.placements(st)[0]["names"] == [name]
+    assert "admin ports closed" in probation.said(st)
+
+
+def test_glorfindel_never_writes_an_allow_and_a_vm_not_exposed_gets_no_rule():
+    f, c, vm = _world(rules=[_allow("https-any", 300, "Internet", 443), _allow("office-ssh", 200, f"{OFFICE}/32", 22)])
+    _prepared(vm)
+    before = _flows(f, vm)
+    assert probation.place_ports(c, vm) == ""
+    assert _ours(f) == {} and _flows(f, vm) == before
+    assert probation.load(vm)["ports_rule"]["status"] == "not_needed"
+    assert not any(e["op"] == "rule.write" for e in f.journal)
+
+
+def test_a_vnet_allow_is_never_read_as_the_internets():
+    f, c, vm = _world(rules=[_allow("vnet-ssh", 300, "10.0.0.0/8", 22)])
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == "" and _ours(f) == {}
+
+
+def test_a_wide_allow_before_a_narrow_one_holds_and_writes_nothing():
+    """§7.2 case 7: no priority closes the internet without cutting the office — held, nothing written."""
+    f, c, vm = _world(rules=[_allow("ssh-any", 200, "Internet", 22), _allow("office-ssh", 300, f"{OFFICE}/32", 22)])
+    _prepared(vm)
+    plan = c.plan_probation_rule(vm)
+    assert plan["needed"] and not plan["placed"] and "before a narrow one" in plan["why"]
+    why = probation.place_ports(c, vm)
+    assert "not placed" in why and _ours(f) == {}
+    assert not any(e["op"] == "rule.write" for e in f.journal)
+
+
+def test_a_human_who_confirms_lifts_with_the_ports_open_and_the_state_says_who():
+    f, c, vm = _world(rules=[_allow("ssh-any", 200, "Internet", 22), _allow("office-ssh", 300, f"{OFFICE}/32", 22)])
+    _prepared(vm)
+    assert probation.place_ports(c, vm, accept_open="console:alice") == ""
+    rule = probation.load(vm)["ports_rule"]
+    assert rule["status"] == "open_accepted" and rule["accepted_by"] == "console:alice" and _ours(f) == {}
+    assert "left open, accepted by console:alice" in probation.ports_said(probation.load(vm))
+
+
+def test_the_rule_placed_under_the_quarantine_lands_where_the_release_puts_the_nic_back():
+    """§7.1: the NIC carries the quarantine NSG; the rule goes on its original — the release then puts the NIC
+    back behind it, the internet already closed on the administration ports."""
+    f, c, vm = _world()
+    before = _flows(f, vm)
+    c.isolate_vm(vm)
+    assert (INTERNET, 22) not in _flows(f, vm)
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    (p,) = probation.placements(probation.load(vm))
+    assert (p["nsg_rg"], p["nsg_name"]) == ("rg-app", "nsg-web")
+    assert c.release_isolation(vm)["status"] == "released"
+    assert _flows(f, vm) == before - {(INTERNET, 22), (INTERNET, 3389)}
+    assert _ours(f)                                            # the release leaves the probation's rule
+
+
+def test_the_state_names_the_rule_before_it_is_written():
+    """§7.5: the placements written first — a write of the rule never lands without its state."""
+    f, c, vm = _world()
+    _prepared(vm)
+    seen = []
+    put = c._put_probation_rule
+
+    def spy(p):
+        seen.append(probation.placements(probation.load(vm)))
+        put(p)
+    c._put_probation_rule = spy
+    assert probation.place_ports(c, vm) == ""
+    assert seen and seen[0][0]["names"] == list(_ours(f))
+
+
+def test_a_state_that_cant_be_written_writes_no_rule(monkeypatch):
+    f, c, vm = _world()
+    _prepared(vm)
+
+    def refuse(*a, **k):
+        raise OSError("read-only file system")
+    monkeypatch.setattr(probation, "note_placements", refuse)
+    assert "cannot be placed" in probation.place_ports(c, vm)
+    assert _ours(f) == {} and not any(e["op"] == "rule.write" for e in f.journal)
+
+
+@pytest.mark.parametrize("fault", ["read_back", "write"])
+def test_a_rule_that_does_not_read_back_is_taken_off_again(monkeypatch, fault):
+    """§7.5: read back wrong (a rule moved, refused): taken off, held, the quarantine stays."""
+    from glorfindel.providers.azure import probation_rule
+    f, c, vm = _world()
+    _prepared(vm)
+    if fault == "read_back":
+        monkeypatch.setattr(probation_rule, "holds", lambda *a: "the rule read back is not the one written")
+    else:
+        c._put_probation_rule = lambda p: (_ for _ in ()).throw(RuntimeError("409 Conflict"))
+    why = probation.place_ports(c, vm)
+    assert why and _ours(f) == {}
+    assert probation.load(vm)["ports_rule"]["status"] == "held"
+
+
+def test_its_writes_are_glorfindels_own_for_al1():
+    """§7.3: AL1 reads the rule as Glorfindel's — from the state on disk, and from the note of this process
+    after the state is gone (OWN2)."""
+    from glorfindel.providers.azure.activity import recorded_targets, written_targets
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    (name,) = _ours(f)
+    target = f"s/rg-app/nsg-web/{name}".lower()
+    assert target in recorded_targets() and target in written_targets()
+    assert probation.end(c, vm, by="t")["status"] == "ended"
+    assert target not in recorded_targets() and target in written_targets()
+
+
+def test_the_orphan_sweep_keeps_a_live_probations_rule_and_takes_off_one_nobody_holds():
+    """§7.3: its NIC alive, never an orphan; its NIC recreated (a `terraform apply`: a new id, the same
+    address), kept while a probation holds the VM — removable once none does."""
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    (name,) = _ours(f)
+    assert not [o for o in c.find_orphan_rules() if o["rule"] == name]
+    old = f.vms[key(vm)]["nics"][0]
+    del f.nics[key(old)]
+    nsg = f.nsgs[key(f"{old.split('/networkInterfaces/')[0]}/networkSecurityGroups/nsg-web")]["id"]
+    f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic2", "ips": ["10.0.1.4"],
+                                 "subnet": next(iter(f.subnets.values()))["id"], "nsg": nsg}])
+    (orphan,) = [o for o in c.find_orphan_rules() if o["rule"] == name]
+    assert not orphan["removable"] and orphan["cut"]
+    probation._clear(vm)                                      # the state gone: the rule is nobody's
+    (orphan,) = [o for o in c.find_orphan_rules() if o["rule"] == name]
+    assert orphan["removable"]
+
+
+def test_an_unreadable_probation_makes_no_rule_of_ours_an_orphan():
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.PROBATION_DIR.joinpath("broken.json").write_text("{not json")
+    assert c.find_orphan_rules() == []
+
+
+def test_the_reset_keeps_a_live_probations_rule_and_takes_off_a_stale_one():
+    """A reset (`--from-azure`) sweeps the VM's rules: a live probation's stays (its end takes it off); this
+    NIC's rule that no probation holds goes; an unreadable state: none goes."""
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    (name,) = _ours(f)
+    c.sweep_vm_rules(vm)
+    assert name in _ours(f)
+    probation._file(vm).write_text("{not json")
+    c.sweep_vm_rules(vm)
+    assert name in _ours(f)
+    probation._clear(vm)
+    c.sweep_vm_rules(vm)
+    assert _ours(f) == {}
+
+
+def test_the_end_takes_the_rule_off_and_reads_it_gone():
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    before = _flows(f, vm)
+    out = probation.end(c, vm, by="t")
+    assert out["status"] == "ended" and len(out["removed"]) == 1 and _ours(f) == {}
+    assert probation.load(vm) is None
+    assert _flows(f, vm) == before | {(INTERNET, 22), (INTERNET, 3389)}
+
+
+def test_an_end_whose_removal_fails_keeps_the_state_ending():
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    c._delete_rule = lambda *a: "rg-app/nsg-web: 403 Forbidden"
+    out = probation.end(c, vm, by="t")
+    assert out["status"] == "partial" and probation.load(vm)["status"] == "ending" and _ours(f)
+    assert probation.due() and probation.due()[0]["resource_id"] == vm
+
+
+def test_a_held_lift_abandons_its_pending_probation():
+    f, c, vm = _world(rules=[_allow("ssh-any", 200, "Internet", 22), _allow("office-ssh", 300, f"{OFFICE}/32", 22)])
+    _prepared(vm)
+    assert probation.place_ports(c, vm)
+    probation.abandon(vm)
+    assert probation.load(vm) is None
+
+
+def test_a_suspended_probation_keeps_its_rules_placements_at_the_next_lift():
+    """§6.5: reisolated during the probation, the rule left; the next lift's preparation keeps its placements
+    and its reisolations, and places the same rule again (one rule, never two)."""
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    probation.suspend(vm, "detection in the guest")
+    st = probation.prepare(vm, verdict={"kind": "probation"}, incident={})
+    assert st["reisolations"] == 1 and probation.placements(st)
+    assert probation.place_ports(c, vm) == ""
+    assert len(_ours(f)) == 1
+
+
+def test_the_dry_run_writes_nothing():
+    f, c, vm = _world()
+    c.dry_run = True
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == "" and _ours(f) == {}
+
+
+def test_the_rule_is_read_as_glorfindels_own_by_the_turned_names():
+    from glorfindel.providers.azure.turned import _TURNED_NAMES
+    assert any("glorfindel-probation-x".startswith(p) for p in _TURNED_NAMES)
+

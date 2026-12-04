@@ -18,8 +18,9 @@ waits for the watch's verdict. Then:
     isolation): no probation — a false positive lifted by a human.
 
 The probation is PREPARED before the first network gesture (``prepare``: written « pending »; it can't be
-written, the lift does not run) and confirmed after it (``after``). A state only (glorfindel/probation.py):
-no ports rule, no reisolation yet (LEV4).
+written, the lift does not run), its ports rule placed and read back (LEV4, §7.5: the plan read it first —
+where it can't go, the plan says so, and the human who confirms lifts with the ports open, in knowing it,
+§7.2), and confirmed after it (``after``).
 """
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ class PlanChanged(NotPrepared):
     """Tour 3 (Codex B2, B4): what the plan read changed before the gesture — nothing lifted, run it again."""
 
 
-def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None):
+def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None, connector=None):
     """A human's lift engaged under the VM's lock — the lock every write of the VM takes (tour 3, Codex B2):
     the isolation the plan read still the VM's (its generation, ``isolated_at``); tour 4 (Codex T3-3): no
     restore submitted from this host meanwhile, and ``again()`` — the plan read anew — still saying the same
@@ -74,7 +75,7 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None):
                                   "kind): nothing lifted, confirm the new plan")
         if check is not None:
             check()
-        prepare(resource_id, lift, by)
+        prepare(resource_id, lift, by, connector)
         return act()
 
 
@@ -155,13 +156,23 @@ def _unread(why: str, incident: dict, disks: list) -> dict:
 
 def plan(connector, resource_id: str, now: float | None = None) -> dict:
     """``_plan``, and whether a restore of the VM is being submitted from this host as it is read
-    (``submitted``: what ``engage`` compares, tour 4, Codex T3-3)."""
+    (``submitted``: what ``engage`` compares, tour 4, Codex T3-3); a lift into probation reads where its
+    ports rule goes (``ports``, LEV4): where it can't, said, and the lift leaves the ports open."""
     from glorfindel.jobs import restore_in_progress
     try:
         submitted = restore_in_progress(resource_id)
     except Exception as exc:
         submitted = f"unreadable: {str(exc)[:80]}"
-    return {**_plan(connector, resource_id, now), "submitted": submitted}
+    out = {**_plan(connector, resource_id, now), "submitted": submitted}
+    if out.get("probation"):
+        from glorfindel.lift_facts import ports_plan
+        ports = ports_plan(connector, resource_id)
+        out["ports"] = ports
+        if ports["needed"] and not ports["placed"]:
+            out["said"] = [*out["said"], "administration ports exposed from the Internet, the probation's rule "
+                           f"can't be placed ({ports['why'][:240]}): lifting leaves them open"]
+            out["warn"] = True
+    return out
 
 
 def _plan(connector, resource_id: str, now: float | None = None) -> dict:
@@ -202,7 +213,8 @@ def _plan(connector, resource_id: str, now: float | None = None) -> dict:
     job, obs = found
     end = _epoch(job.get("end"))
     incident.update(job=job["name"], job_end=job.get("end", ""),
-                    point=str((obs.get("point") or {}).get("time") or ""))
+                    point=str((obs.get("point") or {}).get("time") or ""),
+                    os_disk_created=str(obs.get("os_disk_created") or ""))     # LEV4 (§6.3)
     if str(job.get("status") or "").lower() != "completed" or end is None:
         out = _unread(f"a restore job {job['name']} since the isolation, {job.get('status') or '?'}", incident, disks)
         return {**out, "restore": "read"}
@@ -234,11 +246,15 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
             "incident": incident, "disks": disks, "said": said}
 
 
-def prepare(resource_id: str, lift: dict, by: str) -> None:
+def prepare(resource_id: str, lift: dict, by: str, connector=None) -> None:
     """Before the first network gesture (relecture 1, Codex 3): the probation written « pending » when the
-    lift goes into probation. Raises NotPrepared: the caller does not lift."""
+    lift goes into probation, then its ports rule placed and read back (LEV4, §7.5) — where the plan said it
+    can't go, the human lifts the ports open, in knowing it (noted in the state). Raises NotPrepared: the
+    caller does not lift."""
     if not lift.get("probation"):
         return
+    if connector is None:
+        raise NotPrepared("no connector to place the probation's ports rule: the VM stays in quarantine")
     from glorfindel import probation
     v = lift.get("verdict") or {"kind": "probation", "case": 0, "reason": "; ".join(lift.get("said") or [])[:400]}
     try:
@@ -248,6 +264,13 @@ def prepare(resource_id: str, lift: dict, by: str) -> None:
     except Exception as exc:
         raise NotPrepared(f"the probation can't be written before the lift ({str(exc)[:160]}): the VM stays in "
                           "quarantine") from None
+    ports = lift.get("ports") or {}
+    accepted = by if ports.get("needed") is True and ports.get("placed") is not True else ""
+    why = probation.place_ports(connector, resource_id, accept_open=accepted)
+    if why:
+        probation.abandon(resource_id)
+        raise NotPrepared(f"{why}: the VM stays in quarantine (the plan said the rule could be placed — run it "
+                          "again to read it anew)")
 
 
 def after(resource_id: str, lift: dict, result: dict, by: str) -> str:
@@ -258,12 +281,19 @@ def after(resource_id: str, lift: dict, result: dict, by: str) -> str:
     from glorfindel import probation
     try:
         state = probation.load(resource_id)
-        if not state or state.get("status") == probation.UNREADABLE:
-            prepare(resource_id, lift, by)
+        late = not state or state.get("status") == probation.UNREADABLE
+        if late:                         # none prepared: written now, its reisolation at least — no rule
+            v = lift.get("verdict") or {"kind": "probation", "case": 0, "reason": "; ".join(lift.get("said") or [])[:400]}
+            probation.prepare(resource_id, verdict={**{k: x for k, x in v.items() if k != "incident"},
+                                                    "kind": "probation"},
+                              incident=lift.get("incident") or {}, disks=v.get("disks") or lift.get("disks") or (),
+                              by=by)
         state = probation.confirm(resource_id)
+        if late:
+            return probation.said(state) + " — prepared after the lift: its ports rule NOT placed"
     except Exception as exc:
         return f"the probation could not be confirmed ({str(exc)[:160]}): it stays prepared, read as a probation"
-    return probation.said(state) + " — a state only: no ports rule, no reisolation yet (LEV4)"
+    return probation.said(state)
 
 
 def hold_note(resource_id: str) -> str:

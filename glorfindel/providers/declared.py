@@ -35,6 +35,10 @@ VERIFIES = {
     "control_topology": "what a card of the control plane is filed on",
     "client_network": "the client's networks (the exposed zone)",
     "permission_mode": "the regime of its credentials (read only or read write)",
+    "plan_probation_rule": "where a probation's ports rule goes (LEV4)",
+    "place_probation_rule": "the probation's ports rule, placed and read back (LEV4)",
+    "remove_probation_rule": "the probation's ports rule taken off (LEV4)",
+    "probation_rule_state": "whether the probation's ports rule is still there (LEV4)",
 }
 
 # What is not followed without the adapter's own (`Hooks`): the pass that would use it does nothing.
@@ -142,6 +146,25 @@ class Verifications:
 
     def permission_mode(self) -> str:
         """"read_only" or "read_write", as the adapter runs. Default: "unknown", never « read_write »."""
+        return "unknown"
+
+    def plan_probation_rule(self, resource_id: str) -> dict:
+        """Where a probation's ports rule goes (LEV4, docs/design/levee-probation.md §7), read only: {"needed",
+        "placed" (it can be), "why", "ports", "placements"}. Default: needed and not placeable — the lift held
+        (case 7), never « not needed »."""
+        return {"needed": True, "placed": False, "why": not_done(self, "plan_probation_rule"), "placements": []}
+
+    def place_probation_rule(self, resource_id: str, before_write=None) -> dict:
+        """The ports rule placed and read back BEFORE the quarantine goes (§7.5): {"status": "placed" |
+        "not_needed" | "held" | "dry_run", "placements", "why"}. Default: held, nothing written."""
+        return {"status": "held", "placements": [], "why": not_done(self, "place_probation_rule")}
+
+    def remove_probation_rule(self, resource_id: str, placements) -> dict:
+        """The ports rule taken off and read gone: {"removed", "failed"}. Default: nothing removed, said."""
+        return {"removed": [], "failed": [not_done(self, "remove_probation_rule")]}
+
+    def probation_rule_state(self, resource_id: str, placements) -> str:
+        """'present' | 'absent' | 'unknown'. Default: 'unknown', never « present »."""
         return "unknown"
 
 

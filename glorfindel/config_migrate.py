@@ -104,6 +104,8 @@ def _to_autonomy(data: dict, cfg) -> tuple[dict, list[str]]:
         section["allow_destructive"] = list(cfg.allow_destructive)
     if "lift_human" in (data.get("assets") or {}):             # LEV3: a guard, carried as it is
         section["lift_human"] = list(cfg.lift_human)
+    if "probation_card" in (data.get("assets") or {}):         # LEV4: a guard, carried as it is
+        section["probation_card"] = list(cfg.probation_card)
     if entries:
         section["assets"] = entries
     return section, notes

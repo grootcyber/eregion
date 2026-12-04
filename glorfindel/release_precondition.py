@@ -226,6 +226,12 @@ def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: b
     except Exception as exc:
         raise LiftHeld(f"Lift held: the probation cannot be written before the lift ({str(exc)[:160]})") \
             from None
+    # LEV4 (§7.5): the ports rule placed and read back BEFORE the quarantine goes — or the lift held (case 7).
+    why = probation.place_ports(connector, resource_id) if connector is not None else \
+        "no connector to place the probation's ports rule"
+    if why:
+        probation.abandon(resource_id)
+        raise LiftHeld(f"Lift held at the gesture: {why}")
     return verdict
 
 
@@ -291,7 +297,7 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
     """After an executed release on a recovery_complete: SEC-E (#846) — what the VM's incidents confirmed
     for B3a is forgotten, as after a human's release (glorfindel/gestures.py); never a release the model
     chose on a detection: a compromise's facts stay. LEV3: the verdict noted « probation » writes the
-    probation (glorfindel/probation.py, a state only). Never raises: the release stands, said."""
+    probation (glorfindel/probation.py; its ports rule placed before the gesture, LEV4). Never raises: the release stands, said."""
     if action != "release_isolation" or outcome.get("status") != "released" \
             or signal.get("event") != "recovery_complete":
         return

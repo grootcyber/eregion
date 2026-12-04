@@ -121,6 +121,11 @@ CALLS = {
     "find_altered_quarantines": {"nsgs": []},
     "read_quarantine": {"nsg_id": _NSG},
     "outside_subscription": {"resource_id": _NSG},
+    # LEV4: the probation's ports rule — by default, held and never « placed » nor « present ».
+    "plan_probation_rule": {"resource_id": _VM},
+    "place_probation_rule": {"resource_id": _VM},
+    "remove_probation_rule": {"resource_id": _VM, "placements": []},
+    "probation_rule_state": {"resource_id": _VM, "placements": []},
 }
 DEFAULTS = {
     "SampleConnector": {
@@ -150,6 +155,10 @@ DEFAULTS = {
         "door_excused": {"returns": "{'verdict': 'none', 'actors': []}"},
         "outside_subscription": {"raises": 'NotProvided: SampleConnector: outside_subscription not provided — a quarantine group outside the account it reads: not followed'},
         "permission_mode": {"returns": "'unknown'"},
+        "place_probation_rule": {"returns": '{\'status\': \'held\', \'placements\': [], \'why\': "SampleConnector: place_probation_rule not provided — the probation\'s ports rule, placed and read back (LEV4): not verifiable"}'},
+        "plan_probation_rule": {"returns": '{\'needed\': True, \'placed\': False, \'why\': "SampleConnector: plan_probation_rule not provided — where a probation\'s ports rule goes (LEV4): not verifiable", \'placements\': []}'},
+        "probation_rule_state": {"returns": "'unknown'"},
+        "remove_probation_rule": {"returns": '{\'removed\': [], \'failed\': ["SampleConnector: remove_probation_rule not provided — the probation\'s ports rule taken off (LEV4): not verifiable"]}'},
         "private_ip_owners": {"raises": 'NotProvided: SampleConnector: private_ip_owners not provided — which VM holds a private address: not verifiable'},
         "read_quarantine": {"raises": 'NotProvided: SampleConnector: read_quarantine not provided — a quarantine group read again when the listing missed it: not followed'},
         "recent_changes": {"raises": "NotProvided: SampleConnector: recent_changes not provided — who wrote the VM's network card lately: not verifiable"},

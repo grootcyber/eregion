@@ -137,12 +137,13 @@ from hypothesis.stateful import (
     RuleBasedStateMachine, initialize, invariant, rule, run_state_machine_as_test,
 )
 
-from glorfindel import actions, config, escalations, orphans, reassert
+from glorfindel import actions, config, escalations, orphans, probation, reassert
 from glorfindel.response import locks
 from glorfindel.actions import AzureConnector, _load_isolation_state
 
 from .fake_azure import (
-    ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, LATERAL, SUB, Crash, FakeAzure, _group_id, _rule_record, asgs_of,
+    ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, INTERNET, LATERAL, SUB, Crash, FakeAzure, _group_id, _rule_record,
+    asgs_of,
     key, nic_id, open_flows, vm_id,
 )
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
@@ -669,6 +670,14 @@ def _nic_marks(nic_id: str) -> tuple[str, ...]:
     return _nic_hash(nic_id), old[:6], old[:8]
 
 
+def _probation_port(flow: tuple) -> bool:
+    """A flow the probation's ports rule closes (LEV4, §7.1): inbound TCP, from a public address, to an
+    administration port. Never a lateral one, never another port, never outbound. This world's Internet:
+    INTERNET and ATTACKER (`Internet` service tag of the fake)."""
+    return (flow[2] == "in" and flow[4] in (22, 3389, 5985, 5986) and (len(flow) < 6 or flow[5] == "tcp")
+            and flow[3] in (INTERNET, ATTACKER))
+
+
 class IsolationMachine(RuleBasedStateMachine):
     def __init__(self):
         super().__init__()
@@ -677,10 +686,15 @@ class IsolationMachine(RuleBasedStateMachine):
         actions._BLOCK_STATE_DIR = self.home / "blocks"
         escalations._STORE = self.home / "escalations.jsonl"
         config._DEFAULT_PATHS = [self.home / "glorfindel-config.yaml"]
+        probation.PROBATION_DIR = self.home / "probation"   # LEV4: one example's probation never the next's
         self.chaos = _CURRENT.chaos = _Chaos()
         _CURRENT.clock = 0                              # minutes the test clock is ahead
         _CURRENT.modes, _CURRENT.busy = {}, set()       # one mode for every VM, no lock taken
         self.releasing: set[str] = set()                # the test's own journal (I9)
+        # LEV4 (#690, §7): the VMs (keys) a human lifted by the CLI — in this world no restore vault is
+        # configured, so every such lift goes into probation, and its ports rule may close the administration
+        # ports from the Internet for good here (the machine never ends a probation). By the journal (A0).
+        self.probation_lifts: set[str] = set()
         self.unblocking: set[str] = set()
         # RSM2b (E3, Q3 — Jonathan, 21/11): the VMs (their keys) whose isolation (`iso_held`) or block
         # (`block_held`) an operation the test saw cut off or partial holds — every call of the connector's
@@ -1022,6 +1036,8 @@ class IsolationMachine(RuleBasedStateMachine):
         someone turned into an allow (_world): theirs, not Glorfindel's to have undone.
         One of ours left behind is still seen by its name (_named_leftovers)."""
         live, design = self._open(vm, own, untampered=True), self._designed(vm)
+        if key(vm) in self.probation_lifts:        # LEV4 (§7): the probation's closure, and only it
+            design = frozenset(f for f in design if f in live or not _probation_port(f))
         bare = {n["id"].rsplit("/", 1)[-1] for n in self._nics(vm) if self._untraceable(vm, n)}
         if bare:                                   # nothing records what they carried
             live = frozenset(f for f in live if f[0] not in bare)
@@ -1489,6 +1505,7 @@ class IsolationMachine(RuleBasedStateMachine):
         first: « verified », it cleared the state, « No active isolation found on NSG — state
         cleared » (I3V, #450). Judged as the release: exit 0 says released, exit 2 partial."""
         vm, rid, fault = self._draw(data)
+        self.probation_lifts.add(key(vm))         # LEV4: into probation, its ports rule (§7)
         self._release(vm, rid, fault, lambda: self._cli_release(rid))
 
     def _cli_release(self, rid: str) -> dict:

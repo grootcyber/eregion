@@ -7,6 +7,7 @@ from __future__ import annotations
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
 from glorfindel.providers.azure.older_names import older_judge, older_left, recorded_names as _recorded_names
 from glorfindel.providers.azure.nsg import _is_mark, _nic_hash, _nic_mark, _nic_owns, _rule_name
+from glorfindel.providers.azure.probation_rule import OURS_PREFIXES, PROBATION_PREFIX, probation_entries
 from glorfindel.providers.azure.turned import (
     _aims_elsewhere, _chain, _governed_by, _held_by_turned, _turned_allows, _turned_behind, _turned_still,
     _turned_text,
@@ -120,6 +121,7 @@ class SweepMixin:
         own_ips = [a for t0 in targets for a in t0.get("private_ips") or []]
         mates = [t0["nic_id"] for t0 in targets]
         recorded = _recorded_names(own_state, _load_block_entries(resource_id), resource_id)
+        live_probation = self._probation_kept(resource_id)       # LEV4: a live probation's rule stays
         for t in views:
             nsg_key = (t["nsg_rg"].lower(), t["nsg_name"].lower())
             h = hashlib.sha1(t["nic_id"].encode()).hexdigest()[:8]
@@ -136,6 +138,12 @@ class SweepMixin:
             for r in rules:
                 name = _rule_name(r)
                 if not name.startswith("glorfindel-") or (nsg_key, name.lower()) in seen:
+                    continue
+                if name.lower().startswith(PROBATION_PREFIX):     # LEV4 (§7.3): by its name, this NIC's
+                    if live_probation is not None and name.lower() not in live_probation and name.lower() == \
+                            self._placement_rule_base("glorfindel-probation", vm_name, t["nic_short"], t["nic_id"]).lower():
+                        seen.add((nsg_key, name.lower()))
+                        to_delete.append((t["nsg_rg"], t["nsg_name"], name))
                     continue
                 if name.lower() in legacy_named.get(nsg_key, set()):
                     seen.add((nsg_key, name.lower()))
@@ -231,7 +239,8 @@ class SweepMixin:
             # LEV3 (tour 3, Codex B4): what lifts a quarantine, typed by where it comes from — a block's rule
             # by its name's form; every other rule, a quarantine taken off, a NIC put back: a lift.
             "lifts": [d for d in deleted
-                      if d not in {f"{a}/{b}/{c}" for a, b, c in to_delete if block_re.match(c)}],
+                      if d not in {f"{a}/{b}/{c}" for a, b, c in to_delete
+                                   if block_re.match(c) or c.lower().startswith(PROBATION_PREFIX)}],
             "note": "Règles client décalées par une isolation : non restaurées sans état local.",
         }
 
@@ -341,7 +350,7 @@ class SweepMixin:
                         if getattr(n, "id", None)}
             for r in (nsg.security_rules or []):
                 name = _rule_name(r).lower()
-                if (not name.startswith(("glorfindel-iso-", "glorfindel-block-"))
+                if (not name.startswith(OURS_PREFIXES)
                         or _enum_text(getattr(r, "access", "")) != "deny"):
                     continue
                 mark = (name[:-4] if name.endswith("-out") else name).rsplit("-", 1)[-1]
@@ -394,12 +403,13 @@ class SweepMixin:
     def _held_vms() -> list[str]:
         """The VMs Glorfindel isolates or blocks now, by their local state."""
         from glorfindel.response.state import active_blocks, active_isolations
-        return [e["resource_id"] for e in active_isolations() + active_blocks() if e.get("resource_id")]
+        return [e["resource_id"] for e in active_isolations() + active_blocks() + probation_entries()
+                if e.get("resource_id")]
 
     @staticmethod
     def _unreadable_reason() -> str:
         """Why nothing is removable while a state file can't be read, else ""."""
-        unread = unreadable_states()
+        unread = unreadable_states() + probation_entries(unreadable=True)
         if not unread:
             return ""
         more = f" (+{len(unread) - 3})" if len(unread) > 3 else ""
@@ -422,7 +432,7 @@ class SweepMixin:
         """The hash marks of every NIC our local state names (isolations, blocks)."""
         from glorfindel.response.state import active_blocks, active_isolations
         out: dict[str, str] = {}
-        for entry in active_isolations() + active_blocks():
+        for entry in active_isolations() + active_blocks() + probation_entries():
             for p in entry.get("placements") or []:
                 nid = (p.get("nic_id") or "").rstrip("/")
                 if nid:

@@ -576,6 +576,8 @@ class QueueWatch:
 
     def _do_isolate_vm(self, req, card, ctx):
         result = self.connector.isolate_vm(req.resource_id)
+        from glorfindel.probation_decision import isolated
+        isolated({"signal": {"resource_id": req.resource_id}}, result)     # LEV4 (§6.5): its probation suspended
         self._settle(card)
         return "done", result, self._check(req, card, "isolate_vm", result), ""
 
@@ -601,7 +603,7 @@ class QueueWatch:
         lift = plan(self.connector, req.resource_id)          # LEV3: the restore read here, the one rule
         from glorfindel.human_lift import NotPrepared, prepare
         try:
-            prepare(req.resource_id, lift, by=f"queue:{req.service}")   # before the gesture (relecture 1)
+            prepare(req.resource_id, lift, f"queue:{req.service}", self.connector)   # before the gesture (relecture 1)
         except NotPrepared as exc:
             return "failed", {"status": "held", "lift": lift["said"][:4]}, None, str(exc)[:600]
         result = self.connector.release_isolation(req.resource_id)

@@ -292,6 +292,10 @@ _ESCALATION_LABELS = {
     "queue_tampered": "action queue: a request its service did not write (FS1b)",
     "queue_unavailable": "action queue: the watch's register unreadable (FS1b)",
     "control_plane_change": "control plane changed (detection only)",
+    # LEV4 (#690, §6.3): a signal on a VM in probation, its reisolation by the code, the probation's end.
+    "probation_signal": "signal during the probation (reisolation proposed)",
+    "probation_reisolated": "reisolated during the probation (reinfection?)",
+    "probation_ended": "probation ended (ports rule taken off)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.

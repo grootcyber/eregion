@@ -60,7 +60,7 @@ KNOWN_MODES = ("human_only", "non_disruptive")
 KNOWN_PRIORITIES = ("essential", "standard", "quiet")
 # glorfindel/config.py _ASSETS_KEYS, _ASSETS_ENTRY_KEYS (assets:), _AUTONOMY_KEYS, _AUTONOMY_ASSET_KEYS
 # (the former format), REASON_MAX — held equal by the same test.
-ASSETS_KEYS = ("default_mode", "allow_destructive", "lift_human", "list")
+ASSETS_KEYS = ("default_mode", "allow_destructive", "lift_human", "probation_card", "list")
 ASSET_KEYS = ("match", "mode", "priority", "reason")
 AUTONOMY_KEYS = ("default", "assets", "allow_destructive", "lift_human")
 AUTONOMY_ASSET_KEYS = ("match", "mode", "critical")
@@ -168,6 +168,8 @@ def _assets_refusal(raw) -> str:
         return "of an unknown shape (assets.allow_destructive is not a list of names)"
     if not _texts_ok(raw.get("lift_human")):
         return "of an unknown shape (assets.lift_human is not a list of names)"
+    if not _texts_ok(raw.get("probation_card")):
+        return "of an unknown shape (assets.probation_card is not a list of names)"
     entries = raw.get("list")
     if entries is not None and not isinstance(entries, list):
         return "of an unknown shape (assets.list is not a list)"

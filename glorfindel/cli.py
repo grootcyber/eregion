@@ -311,7 +311,7 @@ def release(resource_id: str, dry_run: bool, yes: bool):
         from glorfindel.human_lift import NotPrepared, engage
         try:
             result = engage(resource_id, lift, "cli", lambda: connector.release_isolation(resource_id),
-                            again=lambda: plan(connector, resource_id))
+                            again=lambda: plan(connector, resource_id), connector=connector)
         except NotPrepared as exc:
             raise click.ClickException(str(exc))
 
@@ -1603,7 +1603,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
                 (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
             raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
     try:
-        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same)
+        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same,
+                        connector=connector)
     except NotPrepared as exc:
         raise click.ClickException(str(exc))
     if result["failed"]:
