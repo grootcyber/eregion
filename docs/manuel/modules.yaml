@@ -1197,6 +1197,16 @@ briques:
     issue: 1107
     doc: docs/glorfindel.md
 
+  - id: g-echeance-blocages-internet
+    composant: glorfindel
+    poste: g-garder
+    nom: "A block of an Internet address expires 7 days after the last detection of the address, each new detection renewing it — an address absent from the store not seen since its floor, never as never seen: a first deployment lifts nothing at its first pass —, and an NSG holds at most 200 blocks (the exposed zone's counted), the oldest of the Internet lifted past it: the watch lifts them itself, under the VM's lock, only Glorfindel's own rules, never an internal address nor on what it cannot read, said in the VM's thread and traced; the exposed zone keeps its 24 h; mutants M9735-M9740, M9764-M9771 caught"
+    etat: main
+    release: "0.7"
+    lots: [BLK1]
+    issue: 1479
+    doc: docs/glorfindel.md
+
   - id: g-mouvement-lateral
     composant: glorfindel
     poste: g-garder
@@ -1476,6 +1486,16 @@ briques:
     issue: 1511
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-tenant-test-declare
+    composant: glorfindel
+    poste: g-agir
+    nom: "The identity executor, its target and the watch's reader declared in the test tenant's module, each behind its own flag, off by default: identity holds the owner-bound Graph write, Directory Readers and Log Analytics Reader at the audit group alone; the target is owned by identity and holds no right; the reader holds the one Graph read; public certificates only, checked by make before any plan; the tenant's never-target list names every principal of the tenant; the injector's resources unchanged with the flags on or off; its outputs read by make dir-tenant-output, never by a raw terraform; mutants M9702-M9707, M9741-M9742 caught — Jonathan applies"
+    etat: main
+    release: "0.7"
+    lots: [IR1cc]
+    issue: 1602
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-identifiant-utilise
     composant: glorfindel
     poste: g-agir
@@ -1652,6 +1672,16 @@ briques:
     version: "0.7.3"
     lots: [INV1]
     issue: 1459
+    doc: docs/azure.md
+
+  - id: g-reset-nsg-lu
+    composant: glorfindel
+    poste: g-verifier
+    nom: "reset --from-azure takes off a rule of the VM on an NSG it reads, even once that NSG no longer governs the NIC the rule names, as the release does; never swept said with another NIC's pair left; the guard of turned rules asked; the invariant machine judges the reset's swept as the release's released; the sequence frozen; mutant M9711 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV2]
+    issue: 1466
     doc: docs/azure.md
 
   - id: g-blocage-par-nsg
@@ -2099,6 +2129,15 @@ briques:
     issue: 690
     doc: docs/design/levee-probation.md
 
+  - id: g-levee-identite-orodruin
+    composant: glorfindel
+    poste: g-agir
+    nom: "Orodruin's identity for the lift, set in one gesture: make orodruin-principal prints its line from Orodruin's state, the host's environment file copies it and refuses a list that is not object ids, make imladris-env-injector writes that one line on a host in place and keeps every other line to the byte; the watch receives it alone and says once at its start when it is empty; mutants M9663-M9666 caught"
+    etat: main
+    release: "0.7"
+    lots: [INJ1]
+    issue: 1586
+    doc: docs/operations.md
   - id: g-table-des-gardes
     composant: glorfindel
     poste: g-decider
@@ -2486,6 +2525,16 @@ briques:
     release: "0.7"
     lots: [ISO4]
     issue: 1533
+    doc: docs/design/registre-isolation.md
+
+  - id: g-etiquettes-cote-attaquant
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A service tag is read as possibly holding an address on the attacker's side of a block only, the VM's side and the isolation as before; on the threat's port, an allow by tag makes the precedence unknown, said with the rule named by the readiness check, the block and its check (never a certain bypass, never verified); VirtualNetwork on the attacker's side read through the known address spaces; a customer's deny cuts the VM off only on explicit proof, one reading shared with the probation; the shared address space of RFC 6598 internal; the I3 exemption held to the operation's port and drawn from the in-memory Azure's rules, never from the code's word; the promotion, the console's tile and glorfindel list say the precedence unknown, never bypassed nor the whole subnet; rules read back in place under a precedence unknown end their episode, a second disappearance said; mutants M8923-M8925, M8937-M8940, M9602-M9608 and M9697 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO4b]
+    issue: 1582
     doc: docs/design/registre-isolation.md
 
   - id: g-redaction

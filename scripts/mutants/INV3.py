@@ -30,7 +30,7 @@ MUTANTS = [
      '_REASSERTION_ONLY = ("rules_seen",)\n'),
     ("M9049", "beside a side absent, the other side of the pair, there and turned, is not noted gone: intact at the "
               "card, turned since, read « no worse » (INV3, review)",
-     "glorfindel/providers/azure/verify_block.py",
+     "glorfindel/providers/azure/block_pair.py",
      "            _note_gone(cache, nsg_rg, nsg_name, missing + altered_sides(names, found, ip, ips))   # its other side too\n",
      "            _note_gone(cache, nsg_rg, nsg_name, missing)\n"),
     ("M9050", "a card from before the record by NSG read « nothing gone by NSG »: every card acknowledged before the "

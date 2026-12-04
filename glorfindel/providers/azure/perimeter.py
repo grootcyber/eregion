@@ -5,7 +5,7 @@ VM's entry records may have been the gone VM's.
 """
 from __future__ import annotations
 
-from glorfindel.providers.azure.nsg import _dropped_first
+from glorfindel.providers.azure.nsg import _bypass_certain, _dropped_first
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _held_by_turned
 from glorfindel.response.ids import _parse_nsg_resource_id
@@ -76,7 +76,8 @@ class PerimeterMixin:
                     found = [f for f in found if not _dropped_first(rules, f, ip, ips)]
                 if found is not None and not self._threat_open(found):
                     return "holds"
-                st = "unknown" if found is None else st
+                # An allow by tag on the threat port, its membership unknown: never « no » (ISO4b).
+                st = "unknown" if found is None or not _bypass_certain(found) else st
             out = "unknown" if st == "unknown" else out
         # Its subnet's NSG unread (a 429), absent from its views: a perimeter there is not
         # known — never « no », which said the IP reached a NIC it cut off (I3N, #746).

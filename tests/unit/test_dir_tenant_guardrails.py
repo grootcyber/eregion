@@ -213,10 +213,13 @@ def test_the_injector_is_a_single_tenant_application_without_secret():
     for forbidden in ("azuread_application_password", "azuread_service_principal_password",
                       "tls_private_key", "azuread_application_federated_identity_credential"):
         assert forbidden not in kinds, forbidden
+    # IR1cc : un rôle d'annuaire et son attribution, une attribution de rôle Azure — d'identity seul
+    # (test_identity_holds_exactly_its_rights).
     assert kinds == {"terraform_data", "azurerm_resource_group", "azurerm_log_analytics_workspace",
                      "azurerm_monitor_aad_diagnostic_setting", "azuread_application", "azuread_service_principal",
                      "azuread_application_certificate", "azuread_app_role_assignment", "azurerm_lighthouse_definition",
-                     "azurerm_lighthouse_assignment", "azuread_user", "azuread_group"}
+                     "azurerm_lighthouse_assignment", "azuread_user", "azuread_group", "azuread_directory_role",
+                     "azuread_directory_role_assignment", "azurerm_role_assignment"}
 
 
 def test_the_certificate_is_its_public_part_only():
@@ -379,8 +382,11 @@ def _env(tmp_path: Path, **extra: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("ARM_", "AZURE_", "TF_VAR_", "DIR_")) and k not in ("REAL_TENANT", "WATCH_OID", "YES")}
     env.update(_WINDOW_B)
+    # IR1cc : les parties publiques d'identity et du lecteur, absentes par défaut — jamais celles du poste.
     env.update({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_TF_LOG": str(tmp_path / "tf.log"),
-                "AZURE_CONFIG_DIR": str(tmp_path / "azure-dedicated"), "DIR_CERT": str(_FIXTURE_CERT)})
+                "AZURE_CONFIG_DIR": str(tmp_path / "azure-dedicated"), "DIR_CERT": str(_FIXTURE_CERT),
+                "DIR_IDENTITY_CERT": str(tmp_path / "absent-identity.crt"),
+                "DIR_READER_CERT": str(tmp_path / "absent-dir-reader.crt")})
     env.update(extra)
     return {k: v for k, v in env.items() if v is not None}
 
@@ -401,7 +407,11 @@ def test_plan_passes_window_bs_values_and_the_certificates_end(tmp_path):
         chdir, "plan", "-input=false",
         f"-var=dir_tenant_id={_WINDOW_B['DIR_TENANT']}", f"-var=real_tenant_id={_WINDOW_B['REAL_TENANT']}",
         f"-var=dir_subscription_id={_WINDOW_B['DIR_SUB']}", f"-var=watch_principal_id={_WINDOW_B['WATCH_OID']}",
-        f"-var=client_certificate_path={_FIXTURE_CERT}", f"-var=client_certificate_end_date={_FIXTURE_END}"]]
+        f"-var=client_certificate_path={_FIXTURE_CERT}", f"-var=client_certificate_end_date={_FIXTURE_END}",
+        # IR1cc : absentes, leurs chemins passent et leurs fins sont vides (les drapeaux éteints).
+        f"-var=identity_certificate_path={tmp_path / 'absent-identity.crt'}", "-var=identity_certificate_end_date=",
+        f"-var=watch_reader_certificate_path={tmp_path / 'absent-dir-reader.crt'}",
+        "-var=watch_reader_certificate_end_date="]]
 
 
 @_make_needed
