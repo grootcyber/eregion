@@ -1150,6 +1150,10 @@ _PLATFORM = {AZURE_DNS: "azureplatformdns", AZURE_IMDS: "azureplatformimds"}
 SOURCE_PORTS = (50000, 443)
 
 _PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+# Service tags as Azure resolves them, public ranges the code cannot read from the name (ISO4, R-B01):
+# `AzureCloud` holds the attacker's address, `Storage` another range — neither holds the other probes.
+SERVICE_TAGS = {"azurecloud": [ipaddress.ip_network("192.31.196.0/24")],
+                "storage": [ipaddress.ip_network("192.52.193.0/24")]}
 _DEFAULTS = {
     "in": [(65000, "allow", "VirtualNetwork", "VirtualNetwork", "*"),
            (65001, "allow", "AzureLoadBalancer", "*", "*"),
@@ -1173,7 +1177,9 @@ def _covers(prefix: str, ip: str) -> bool:
         return _private(ip)
     if low == "internet":
         return not _private(ip)
-    if low.startswith("azure"):            # platform and service tags: never these probes
+    if low in SERVICE_TAGS:                # a service tag holds its own public ranges (ISO4, R-B01)
+        return any(ipaddress.ip_address(ip) in n for n in SERVICE_TAGS[low])
+    if low.startswith("azure"):            # platform and other tags: never these probes
         return False
     try:
         return ipaddress.ip_address(ip) in ipaddress.ip_network(p, strict=False)

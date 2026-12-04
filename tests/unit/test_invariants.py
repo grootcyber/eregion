@@ -229,7 +229,25 @@ def _networks(draw):
         # Db--01 with a NIC on each — taken off one of them only, the perimeter laid on the other was read
         # « at home » by the NIC still behind it. Drawn last, as above.
         "data_shared": draw(st.booleans()),
+        # A customer's allow by service tag (ISO4, R-B01) on every NSG of the world: `AzureCloud` holds the
+        # attacker's address, `Storage` doesn't (fake_azure.SERVICE_TAGS) — before our denies (105) or after
+        # (1400). A block it precedes, said held, lets the attacker through: I3. Drawn last, as above; in two worlds
+        # out of three (at one in two, M9573 survived one round in three at 60 sequences).
+        "tag_allow": draw(st.one_of(st.none(), *[st.tuples(st.sampled_from(["AzureCloud", "AzureCloud", "Storage"]),
+                                                           st.sampled_from(["Inbound", "Outbound"]),
+                                                           st.sampled_from([105, 105, 1400]))] * 2)),
     }
+
+
+def _with_tag_allow(rules: list | None, tag_allow) -> list | None:
+    """`rules` and the customer's allow by service tag (`_networks`' `tag_allow`), when one is drawn."""
+    if rules is None or tag_allow is None:
+        return rules
+    tag, direction, prio = tag_allow
+    src, dst = (tag, "*") if direction == "Inbound" else ("*", tag)
+    return [*rules, _rule(f"allow-{tag.lower()}", prio, dict(
+        access="Allow", direction=direction, source_address_prefix=src, destination_address_prefix=dst,
+        destination_port_range="*"))]
 
 
 def _configs():
@@ -710,18 +728,22 @@ class IsolationMachine(RuleBasedStateMachine):
     @initialize(net=_networks())
     def build(self, net):
         f = self.fake
-        tier = f.add_nsg("rg-net", "nsg-tier", net["tier_rules"])
-        app = None if net["subnet_nsg"] is None else f.add_nsg("rg-net", "nsg-subnet", net["subnet_nsg"])
+        tag = net.get("tag_allow")
+        tier = f.add_nsg("rg-net", "nsg-tier", _with_tag_allow(net["tier_rules"], tag))
+        app = None if net["subnet_nsg"] is None else f.add_nsg("rg-net", "nsg-subnet",
+                                                               _with_tag_allow(net["subnet_nsg"], tag))
         subnets = {
             _HUB: f.add_subnet("rg-net", "vnet-hub", "app", app),
             _EDGE: f.add_subnet("rg-edge", "vnet-edge", "edge", None if net["edge_nsg"] is None
-                                else f.add_nsg("rg-edge", "nsg-edge", net["edge_nsg"], location=_EDGE)),
+                                else f.add_nsg("rg-edge", "nsg-edge", _with_tag_allow(net["edge_nsg"], tag),
+                                               location=_EDGE)),
         }
         split = net.get("data_subnet") is not None
         # The data subnet behind its own NSG, or behind the app subnet's (`data_shared`, RSM3b).
         shared = bool(net.get("data_shared")) and app is not None
         data = f.add_subnet("rg-net", "vnet-hub", "data", app if shared else
-                            f.add_nsg("rg-net", "nsg-data", net["data_subnet"])) if split else None
+                            f.add_nsg("rg-net", "nsg-data", _with_tag_allow(net["data_subnet"], tag))) \
+            if split else None
         self.vms = []
         for rg, name, loc, nics in _VMS:
             if split and net.get("data_primary") and name == "Db--01":
@@ -730,7 +752,7 @@ class IsolationMachine(RuleBasedStateMachine):
             for nic_rg, nic, ips in nics:
                 n = net["nics"][nic]
                 own = {None: None, "tier": tier}.get(n["own"]) if n["own"] != "dedicated" \
-                    else f.add_nsg(nic_rg, f"nsg-{nic}", n["rules"], location=loc)
+                    else f.add_nsg(nic_rg, f"nsg-{nic}", _with_tag_allow(n["rules"], tag), location=loc)
                 subnet = data if split and nic == "db-nic-1" else subnets[loc]
                 specs.append({"rg": nic_rg, "name": nic, "ips": ips, "subnet": subnet,
                               "nsg": own, "policy": n["policy"], "location": loc,
@@ -2411,9 +2433,41 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _perimeter_cuts(self, vm: str, nic: str) -> bool:
         """Our perimeter block, intact on this NIC's subnet, cuts the attacker off it alone —
-        what nothing else of ours does."""
+        what nothing else of ours does. Not when a customer's allow by service tag precedes it on that NSG
+        (`_tag_before_perimeter`, ISO4): the code can't resolve a tag and says « may be passed », the side of
+        prudence — true or not of the attacker's address on the fake, a card « no longer blocked » or « the
+        IP reaches them » is then no lie. The other side (said held, the attacker through) stays strict."""
         return bool(self._behind_our_perimeter(vm, nic) and not self._perimeter_only(vm, nic)
-                    and self._perimeter_only(vm, nic, keep=False))
+                    and self._perimeter_only(vm, nic, keep=False) and not self._tag_before_perimeter(vm, nic))
+
+    def _tag_before_perimeter(self, vm: str, nic: str) -> bool:
+        """A customer's allow naming a service tag (not `VirtualNetwork`, `Internet`, `*`) on the attacker's
+        side, in the direction of one of our perimeter denies and before it, on the NIC's subnet NSG — a fact
+        of the fake's rules (A0), never a mark of the code."""
+        import ipaddress
+        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+        g = self._subnet_nsg_of(vm, nic)
+        rules = self.fake.nsgs.get(key(g), {}).get("rules", {}) if g else {}
+
+        def tag(p) -> bool:
+            p = str(p or "").strip().lower()
+            if p in ("", "*", "any", "internet", "virtualnetwork"):
+                return False
+            try:
+                ipaddress.ip_network(p, strict=False)
+                return False
+            except ValueError:
+                return True
+        for name, direction, side in ((bare, "inbound", "source"), (f"{bare}-out", "outbound", "destination")):
+            deny = rules.get(name)
+            if deny is None:
+                continue
+            if any(not n.startswith("glorfindel-") and r["access"].lower() == "allow"
+                   and r["direction"].lower() == direction and r["priority"] < deny["priority"]
+                   and any(tag(p) for p in [r.get(f"{side}_address_prefix"), *(r.get(f"{side}_address_prefixes") or [])])
+                   for n, r in rules.items()):
+                return True
+        return False
 
     def _perimeter_only(self, vm: str, nic: str, keep: bool = True) -> frozenset:
         """The attacker's flows to the NIC with none of Glorfindel's denies but the perimeter

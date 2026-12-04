@@ -3116,6 +3116,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-etiquettes-service",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A service tag in a customer's allow before a block counts as possibly covering the attacker's public address (any tag but VirtualNetwork and the platform's, AzureLoadBalancer and AzurePlatform*, never a VM's private address): the block says the bypass, its check never says verified, the readiness check flags it; a customer's deny by tag still proves nothing; the in-memory Azure resolves AzureCloud and Storage, and the invariant machine draws an allow by tag on every NSG; mutants M9573-M9580 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO4"
+   ],
+   "issue": 1533,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",
