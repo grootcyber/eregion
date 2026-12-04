@@ -5688,6 +5688,16 @@ briques:
     issue: 1575
     doc: docs/azure.md
 
+  - id: c-unite-entra-sans-doublon
+    composant: celebrimbor
+    poste: c-construire
+    nom: "The bench's Entra script creates nothing before its search for a unit of the same name is read whole: every page validated, its next pages followed on Graph's host only, once each and at most 20; a search that cannot finish stops the script, nothing created; mutants M9567-M9568, M9587 caught"
+    etat: main
+    release: "0.7"
+    lots: [PGN2b]
+    issue: 1574
+    doc: docs/operations.md
+
   - id: s-capture-sdk-remplace
     composant: socle
     poste: s-prouver
