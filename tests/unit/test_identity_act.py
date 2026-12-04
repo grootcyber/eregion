@@ -22,11 +22,14 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import stat
 import struct
 import subprocess
 import sys
+import time
 import types
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -927,6 +930,48 @@ def test_the_request_s_head_never_shows_the_8_characters_in_its_id(imladris, key
 def test_a_name_that_holds_the_8_characters_is_masked_the_rest_of_the_line_kept():
     assert act.hidden('    "name": "type A1B2C3D4 when asked",', PREFIX) == '    "name": "type ******** when asked",'
     assert act.hidden("e5f6a7b8 and a1b2c3d5", PREFIX) == "e5f6a7b8 and a1b2c3d5"     # not them: kept
+
+
+@contextmanager
+def _within(seconds: float):
+    """The block stopped by an alarm after ``seconds`` (IR1cm r2): a masking that takes exponential time fails
+    the test cleanly — ``re`` checks signals while it matches — never hangs it nor the mutants' run."""
+    def late(signum, frame):
+        pytest.fail(f"more than {seconds} s: the masking backtracks (IR1cm r2)")
+    before = signal.signal(signal.SIGALRM, late)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def test_a_request_full_of_escapes_is_shown_in_well_under_a_second():
+    """IR1cm r2: ``by.name`` is a free string the console signs — the 8 characters' first one, then backslashes
+    and quotes (``\\\\`` and ``\\"`` in the JSON) and no second one: the masking reads each position one way,
+    so a request of 4 KiB is shown at once, the question asked, nothing signed on « n »."""
+    data = _request(by={**_BY, "name": PREFIX[0] + '\\"' * 880 + "q"})
+    assert 3500 < len(data) <= op.MAX_BYTES                     # about 4 KiB, under the approval's bound
+    said, answers = [], iter(["app-target", PREFIX, "n"])
+    with _within(5):
+        start = time.monotonic()
+        assert act.confirm(RID, data, lambda prompt: (said.append(prompt), next(answers))[1], said.append) is None
+        assert time.monotonic() - start < 1
+    assert any(q.startswith("Type the first 8") for q in said) and said[-1] == "Nothing signed."
+
+
+def test_a_long_run_of_escapes_is_masked_or_kept_in_linear_time():
+    """IR1cm r2: ``hidden`` straight — a long run of escapes between two of the 8 characters still masks them
+    (the run is no letter nor digit), and one that ends on another character keeps the line as it is."""
+    kept = "a" + "\\\\" * 3000 + "q"
+    run = "a" + '\\"\\n\\u200b-' * 500 + "1b2c3d4"
+    with _within(5):
+        start = time.monotonic()
+        assert act.hidden(kept, PREFIX) == kept
+        assert act.hidden(run, PREFIX) == "*" * len(run)
+        assert act.hidden("x" + run + "x", PREFIX) == "x" + "*" * len(run) + "x"
+        assert time.monotonic() - start < 1
 
 
 def test_the_8_characters_typed_are_signed_and_identity_takes_them(imladris, key_dir):

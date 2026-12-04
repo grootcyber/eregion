@@ -1900,18 +1900,21 @@ cadre, le JSON et le nom (que l'opérateur recopie) viennent tous d'elle. IR1cm 
   acceptées, comparés en minuscules ; 7, 9, un caractère hors de l'hexadécimal, un blanc : rien n'est signé,
   aucune phrase de passe demandée. Pour que l'opérateur ne les recopie pas depuis ce que la console a écrit,
   **le cadre et le JSON les masquent** : `│ principal  ********-1111-…`, `"target": "********-…"` ; les 28
-  derniers caractères, immuables, restent montrés. La confirmation dit l'object id ainsi tapé
+  derniers caractères, immuables, restent montrés, sauf une suite des 8 caractères qu'ils porteraient
+  (masquée elle aussi : le sens sûr). La confirmation dit l'object id ainsi tapé
   (`object id a1b2c3d4-…? [y/N]`). La console signe aussi les autres chaînes libres de la demande
   (`by.name`, `service`, `card`) : elle pourrait y écrire ces 8 caractères. Relecture r1 : **toute suite
   de ces 8 caractères**, dans n'importe quelle ligne que la commande affiche avant la question (l'en-tête,
   le cadre, le JSON), est masquée en `*` : sans égard à la casse, et coupée par des blancs, des tirets, une
   ponctuation, un échappement JSON (`\n`) ou un caractère écrit `\uXXXX` (un invisible). Le masquage plutôt
   que le refus : une chaîne légitime peut les porter par hasard (un nom de service, l'id d'une carte), et
-  rien ne doit empêcher un geste légitime. **Limites connues** : deux moitiés séparées par une lettre ou un
-  mot (« A1B2 then C3D4 »), réparties sur deux champs, épelées ou encodées autrement (pleine chasse écrite
-  `\uff41`, base64, à l'envers) ; et l'id de la demande que l'opérateur tape lui-même (`REQUEST=`, 32
-  caractères choisis par la console), redit à l'étape 1/3 avant que la cible soit lue. Seule la carte
-  Discord fait foi : l'opérateur qui la lit n'a besoin de rien d'autre.
+  rien ne doit empêcher un geste légitime. Relecture r2 : chaque barre oblique inverse est lue avec le
+  caractère qui la suit, jamais seule ; chaque position n'a qu'une lecture, et une demande pleine d'échappements
+  (`\\`, `\"`) est masquée en un temps linéaire, au lieu de figer la commande. **Limites connues** :
+  deux moitiés séparées par une lettre ou un mot (« A1B2 then C3D4 »), réparties sur deux champs, épelées
+  ou encodées autrement (pleine chasse écrite `\uff41`, base64, à l'envers) ; et l'id de la demande que
+  l'opérateur tape lui-même (`REQUEST=`, 32 caractères choisis par la console), redit à l'étape
+  1/3 avant que la cible soit lue. Seule la carte Discord fait foi : l'opérateur qui la lit n'a besoin de rien d'autre.
 - **L'approbation** porte un champ signé de plus, `target_prefix` : requis, 8 caractères hexadécimaux en
   minuscules. Une approbation sans lui (le format d'IR1ch) est `malformed` : aucun repli vers l'ancien format.
   Le domaine reste `eregion.identity-operator/1` : l'ensemble exact des champs est signé et vérifié, une

@@ -367,7 +367,10 @@ def masked(object_id: str) -> str:
 # IR1cm r1: what may stand between two of the 8 characters and still let them be read as one run — a blank, a
 # dash, any punctuation, a JSON escape (``\\n``, ``\\t``) or a character written ``\\uXXXX`` (an invisible
 # one): never a letter nor a digit, so a word between the halves stays a known limit (§9.13).
-_BETWEEN = r'(?:\\u[0-9A-Fa-f]{4}|\\[nrtbf"/\\]|[^0-9A-Za-z])*'
+# IR1cm r2: its alternatives never overlap — a backslash is read only with the character after it, never alone —
+# so each position is read one way: a line full of ``\\\\`` and ``\\"`` is masked in linear time (overlapping,
+# they made the number of readings grow as Fibonacci, and a request of 600 bytes froze the command).
+_BETWEEN = r"(?:\\u[0-9A-Fa-f]{4}|\\[^0-9A-Za-z]|\\[nrtbf]|[^0-9A-Za-z\\])*"
 
 
 def hidden(line: str, prefix: str) -> str:
