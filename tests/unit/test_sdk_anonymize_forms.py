@@ -377,3 +377,67 @@ def test_a_short_real_mark_led_by_zeros_never_passes_for_a_stand_in(sc, cap):
     « 00 » (one in 256) is a real mark, never a stand-in (SDK1d, Driver's review)."""
     found = sc.structural({"r.json": cap})
     assert found and all("real" in f for f in found), found
+
+
+# ── a disk named by Azure, and the path of a refused id (SDK1e, #1591) ───────────────────────────
+
+OS_DISK = "web-example_OsDisk_1_6f2b9c0d1e2f3a4b5c6d7e8f9a0b1c2d"
+DATA_DISK = "web-example_disk2_0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+
+
+def _vm_with_disks() -> dict:
+    """The VM's body, its OS disk and a data disk named as Azure names them — `<vm>_OsDisk_1_<32 hex>`,
+    `<vm>_disk2_<32 hex>` —, their group in capitals in their ids, as Azure writes it."""
+    vm = _real("compute.virtual_machines.get")
+    storage = m.body(vm)["properties"]["storageProfile"]
+    group = REAL["rg-example-01"]
+    disks = storage["osDisk"]["managedDisk"]["id"].rsplit("/", 1)[0]
+    assert f"/resourceGroups/{group}/" in disks
+    disks = disks.replace(f"/resourceGroups/{group}/", f"/resourceGroups/{group.upper()}/")
+    storage["osDisk"] |= {"name": OS_DISK, "managedDisk": {"id": f"{disks}/{OS_DISK}"}}
+    storage["dataDisks"] = [{"lun": 0, "name": DATA_DISK, "managedDisk": {"id": f"{disks}/{DATA_DISK}"}}]
+    return vm
+
+
+def test_a_disk_named_by_azure_with_32_hex_is_replaced_whole(sc):
+    """The VM's OS disk `<vm>_OsDisk_1_<32 hex>` and its data disk `<vm>_disk2_<32 hex>`, their group in
+    capitals: each disk its stand-in, in its name and its id, the group the bench's — never the name
+    half replaced (`vm-example-01_OsDisk_1_0…01`, an id refused before SDK1e), never its 32 hex."""
+    seeds = {REAL["rg-example-01"]: "rg", REAL["vm-example-01"]: "vm"}
+    out, _a = sc.anonymize({"vm.json": _vm_with_disks()}, seeds, SUB)
+    storage = m.body(out["vm.json"])["properties"]["storageProfile"]
+    os_disk, data_disk = storage["osDisk"], storage["dataDisks"][0]
+    assert re.fullmatch(r"disk-example-\d+", os_disk["name"]) and re.fullmatch(r"disk-example-\d+", data_disk["name"])
+    assert os_disk["name"] != data_disk["name"]
+    for disk in (os_disk, data_disk):
+        assert disk["managedDisk"]["id"] == (f"/subscriptions/{m.SUB}/resourceGroups/rg-example-01/providers/"
+                                             f"Microsoft.Compute/disks/{disk['name']}")
+    _absent(out, OS_DISK, DATA_DISK, OS_DISK.rsplit("_", 1)[1], DATA_DISK.rsplit("_", 1)[1], "web-example",
+            REAL["rg-example-01"])
+    assert sc.structural(out) == []
+
+
+def test_an_arm_id_naming_something_real_is_refused_with_its_path_never_its_value(sc):
+    """`check` on a body left real: each id naming something real is said by its file, its JSON path and
+    the type of its refused segment — the keys of the path said only when of a schema's form and not a
+    tag's (a tag's key, a key that is an ARM id: `*`) —, never a value, nor its 32 hex, nor its group."""
+    vm = _vm_with_disks()
+    body = m.body(vm)
+    identity = (f"/subscriptions/{SUB}/resourceGroups/{REAL['rg-example-01']}/providers/"
+                "Microsoft.ManagedIdentity/userAssignedIdentities/web-example-id")
+    body["identity"] = {"type": "UserAssigned", "userAssignedIdentities": {identity: {}}}
+    body["tags"] = {"costcenter": body["properties"]["storageProfile"]["osDisk"]["managedDisk"]["id"]}
+    found = sc.structural({"vm.json": vm})
+    said = "\n".join(found)
+    for path in ("responses[0].body.properties.storageProfile.osDisk.managedDisk.id",
+                 "responses[0].body.properties.storageProfile.dataDisks[0].managedDisk.id",
+                 "responses[0].body.identity.userAssignedIdentities", "responses[0].body.tags.*"):
+        assert f"vm.json: an ARM id naming something real at {path} (resourcegroups)" in found, found
+    for real in (OS_DISK, DATA_DISK, OS_DISK.rsplit("_", 1)[1], "web-example", REAL["rg-example-01"],
+                 "costcenter", identity, SUB):
+        assert real.lower() not in said.lower(), real
+    # The group a stand-in's: the refused segment is the disk's, its type said.
+    stand_in = {"x.json": {"id": f"/subscriptions/{m.SUB}/resourceGroups/rg-example-01/providers/"
+                                 f"Microsoft.Compute/disks/{OS_DISK}"}}
+    assert sc.structural(stand_in) == ["x.json: 32 hex neither a stand-in nor a stand-in NIC's mark",
+                                       "x.json: an ARM id naming something real at id (disks)"]
