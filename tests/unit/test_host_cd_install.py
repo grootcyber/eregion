@@ -31,7 +31,10 @@ FILES = ("infra/glorfindel-host/cd/eregion_cd.py infra/glorfindel-host/cd/instal
          "scripts/published_image.py "
          # HRN2 (#1079): the model's probe goes with the CD, its units installed beside the CD's.
          "infra/glorfindel-host/cd/harness_probe.py infra/glorfindel-host/cd/harness-probe.service "
-         "infra/glorfindel-host/cd/harness-probe.timer")
+         "infra/glorfindel-host/cd/harness-probe.timer "
+         # IR1cj (#1502): the notoken cut, its script and its units, installed by install.sh as root.
+         "infra/glorfindel-host/cd/notoken.sh infra/glorfindel-host/cd/eregion-notoken.service "
+         "infra/glorfindel-host/cd/eregion-notoken.timer")
 pytestmark = pytest.mark.skipif(not (shutil.which("make") and shutil.which("ssh-keygen")),
                                 reason="make or ssh-keygen not installed")
 

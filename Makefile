@@ -1583,7 +1583,8 @@ HOST_CD_FILES = infra/glorfindel-host/cd/eregion_cd.py infra/glorfindel-host/cd/
                 infra/glorfindel-host/deploy.sh scripts/notify_discord.py glorfindel/chat_text.py \
                 scripts/published_image.py \
                 infra/glorfindel-host/cd/harness_probe.py infra/glorfindel-host/cd/harness-probe.service \
-                infra/glorfindel-host/cd/harness-probe.timer
+                infra/glorfindel-host/cd/harness-probe.timer infra/glorfindel-host/cd/notoken.sh \
+                infra/glorfindel-host/cd/eregion-notoken.service infra/glorfindel-host/cd/eregion-notoken.timer
 
 # Ce qui agit en root sur Imladris, ou décide quelle clé d'hôte ssh croit, vit dans des scripts que le
 # CODEOWNERS possède ; le Makefile, qui ne l'est pas (décision du 18/11), ne fait que les appeler, avec

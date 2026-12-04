@@ -23,14 +23,17 @@
 #                         executor; its old container removed, a new one created unstarted, then read by its
 #                         id (created, on eregion-notoken alone, never restarted by Docker, its three mounts);
 #                         the network's subnet read; the VM's token point probed from a throwaway container on
-#                         that network (glorfindel/token_point.py: silent, or nothing starts — the host's
-#                         DOCKER-USER rule is IR1cj's, #1502); then that very container started by its id, and
+#                         that network (glorfindel/token_point.py: silent, or nothing starts), once the host's
+#                         DOCKER-USER rule is seen laid (IR1cj, #1502: its proof, notoken.sh check); then that
+#                         very container started by its id, and
 #                         seen running once its entry guard has probed — or its last 50 lines shown, then
 #                         removed. Any refusal leaves identity stopped.
 #   watch                 the watch recreated with its new environment (gesture 5): the two key directories
 #                         apart, the watch's mounts as Compose resolves them (bind or tmpfs only; its reader's
 #                         directory ~/.eregion/dir-reader, read-only; none showing ~/.eregion/identity,
 #                         through a link or not); then `docker compose up -d --no-deps watch`, and its reader's variables read.
+#   watch-check           those checks of the watch alone, from the current directory, nothing recreated: what
+#                         deploy.sh runs before it brings the watch up (IR1cj, #1502), by hand or by the CD.
 #
 # What it prints on its standard output is read by the workstation: for `certs`, one section per key, a
 # marker line `-----EREGION <name>-----` and that certificate, nothing else. Its messages go to stderr.
@@ -48,6 +51,9 @@ READER_DIR="$EREGION_HOME/dir-reader"
 LOCK="$EREGION_HOME/.identity.lock"
 SUBNET=172.30.251.0/24
 NETWORK=eregion-notoken
+# IR1cj (#1502): the host's rule, laid as root by eregion-notoken.service (infra/glorfindel-host/cd/notoken.sh,
+# installed by make imladris-cd-install); `check` reads its proof. The tests point it at a fake.
+NOTOKEN="${EREGION_NOTOKEN_SH:-/usr/local/libexec/eregion-notoken.sh}"
 # Seconds after identity's start: its entry guard's probe (3 s at most) has spoken, or it has exited.
 SETTLE=6
 
@@ -328,6 +334,10 @@ start() {
   # The network's subnet, the one the host's rule names.
   [ "$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$NETWORK")" = "$SUBNET" ] \
     || drop "the network $NETWORK is not $SUBNET: the host's rule would not cover it"
+  # IR1cj (#1502): the host's rule laid, by its proof (the root-owned copy of cd/notoken.sh, installed by make
+  # imladris-cd-install) — then the probe, which alone says the point is silent from that network.
+  [ -x "$NOTOKEN" ] || drop "the host's rule that cuts $NETWORK from the token point is not installed ($NOTOKEN): make imladris-cd-install (IR1cj)"
+  "$NOTOKEN" check || drop "the host's rule that cuts $NETWORK from the token point is not seen laid (IR1cj)"
   # The token point, probed from a throwaway container on that network: 0 silent, 3 reachable, 4 an error.
   local rc=0
   docker run --rm --network "$NETWORK" --entrypoint python eregion-glorfindel -m glorfindel.token_point probe || rc=$?
@@ -382,18 +392,26 @@ for v in binds:
 PY
 }
 
-watch() {
-  [ -f "$HOME/.eregion-host-ready" ] || die "Imladris is not ready (~/.eregion-host-ready missing): nothing recreated."
-  cd "$HOME/eregion" || die "~/eregion is missing: nothing recreated."
-  take_lock
+# The watch's checks, before it is recreated, from the current directory (a checkout): the two key directories
+# apart, the watch's mounts as Compose resolves them. IR1cj (#1502): also what deploy.sh runs before it brings
+# the watch up — by hand or by the CD —, so the watch is never recreated without them.
+watch_check() {
   keys_apart
-  own_dir "$READER_DIR"
   local cfg
   cfg=$(mktemp)
   docker compose config --format json watch > "$cfg" \
     || { rm -f "$cfg"; die "Compose does not render the watch's configuration: nothing recreated."; }
   watch_apart "$cfg" || { rm -f "$cfg"; exit 1; }
   rm -f "$cfg"
+}
+
+watch() {
+  [ -f "$HOME/.eregion-host-ready" ] || die "Imladris is not ready (~/.eregion-host-ready missing): nothing recreated."
+  cd "$HOME/eregion" || die "~/eregion is missing: nothing recreated."
+  take_lock
+  keys_apart
+  own_dir "$READER_DIR"
+  watch_check
   docker compose up -d --no-deps watch || die "the watch could not be recreated: see docker compose ps."
   # shellcheck disable=SC2016  # expanded in the watch's container, not here
   docker compose exec -T watch sh -c 'test -n "$EREGION_DIR_READER_CLIENT_ID" && test -n "$EREGION_DIR_TENANT_NEVER_TARGET"' \
@@ -405,5 +423,6 @@ case "${1:-}" in
   certs) certs "${2:-keep}" ;;
   start) start ;;
   watch) watch ;;
-  *) die "identity_host.sh: certs [keep|rotate], start or watch — not another word." ;;
+  watch-check) watch_check ;;
+  *) die "identity_host.sh: certs [keep|rotate], start, watch or watch-check — not another word." ;;
 esac
