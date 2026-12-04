@@ -1099,15 +1099,19 @@ de plus pour son Terraform. Un refus du client avant cette allow ne ferme le por
 - sa source est `*`, `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6), et aucun groupe d'application : un
   refus depuis une étiquette de service (`Storage`, `AzureCloud`) ne ferme que ses plages (LEV4 r3), un refus
   depuis un groupe ne ferme que ses membres ;
-- sa destination est `*`, `Any`, ou un préfixe qui contient l'adresse de la carte ; jamais un groupe
-  d'application (la carte peut n'en être pas), jamais une étiquette, pas même `VirtualNetwork` (ses plages
-  ne se lisent pas ici) ;
+- sa destination est `*`, `Any`, un préfixe qui contient l'adresse de la carte, ou `VirtualNetwork`
+  (l'adresse lue est l'adresse privée de la carte, toujours dans l'espace de son VNet, LEV4 r5) ; jamais un
+  groupe d'application (la carte peut n'en être pas), jamais une autre étiquette (ses plages ne se lisent
+  pas ici) ;
 - son protocole est `Tcp` ou `*` ; son port source est `*` (un refus depuis certains ports source laisse
   passer les autres) ; son port de destination couvre le port.
 
 Tout autre refus ne ferme qu'une partie, ou ne se lit pas : la lecture continue, le port reste exposé et la
-règle est posée. Le sens est fermé : au pire une règle de plus, jamais un port laissé ouvert sans le dire.
-La même lecture arrête la recherche des allows étroites (§7.2) et relit la règle posée (§7.3).
+règle est posée. La même lecture arrête la recherche des allows étroites (§7.2) et relit la règle posée
+(§7.3). Le sens est fermé, jamais un port laissé ouvert sans le dire ; le pire cas est une règle de plus, ou
+une levée retenue : une allow du client qui passe une source étroite sans se lire avec certitude sur la carte
+(vers un groupe d'application dont la carte est membre, par exemple) n'arrête pas la recherche, qui va jusqu'à
+l'allow large d'après ; la levée est retenue (cas 7), et sa raison nomme l'allow qui ne se lit pas.
 
 **Elle n'ouvre jamais rien** : c'est un deny, et Glorfindel n'écrit jamais d'allow pour elle.
 

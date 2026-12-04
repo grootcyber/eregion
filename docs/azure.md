@@ -252,12 +252,16 @@ plus, sous le rôle qui écrit déjà les blocages** : aucun droit ajouté, ni d
   contenu (`providers/azure/probation_ports.py`, fonctions pures). Un refus du client ne ferme un port pour
   tout Internet que si **chacun de ses champs est certain** (`_closes_for_all`, LEV4 r4) : sa source est `*`,
   `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6), sans groupe d'application ; sa destination est `*`, `Any`
-  ou un préfixe qui contient l'adresse de la carte, jamais un groupe d'application ni une étiquette (pas même
-  `VirtualNetwork`) ; son protocole est `Tcp` ou `*` ; son port source est `*` ; son port de destination couvre
-  le port. Tout autre refus (depuis `Storage` ou `AzureCloud`, une plage étroite, un groupe, vers un groupe,
-  restreint par port source) ne ferme qu'une partie, ou ne se lit pas : la lecture continue, la règle reste
-  nécessaire. Au pire, une règle de plus ; jamais un port laissé ouvert sans le dire. La même lecture arrête
-  la recherche des allows étroites (`floor`) et relit la règle posée (`holds`).
+  ou un préfixe qui contient l'adresse de la carte, ou `VirtualNetwork` (l'adresse privée d'une carte est
+  toujours dans l'espace de son VNet, LEV4 r5), jamais un groupe d'application ni une autre étiquette ; son
+  protocole est `Tcp` ou `*` ; son port source est `*` ; son port de destination couvre le port. Tout autre
+  refus (depuis `Storage` ou `AzureCloud`, une plage étroite, un groupe, vers un groupe, restreint par port
+  source) ne ferme qu'une partie, ou ne se lit pas : la lecture continue, la règle reste nécessaire. La même
+  lecture arrête la recherche des allows étroites (`floor`) et relit la règle posée (`holds`). Le pire cas
+  n'est jamais un port laissé ouvert sans le dire : c'est une règle de plus, ou une levée retenue — une allow
+  du client qui passe une source étroite mais ne se lit pas avec certitude sur la carte (vers un groupe dont
+  la carte est membre, par exemple) n'arrête pas `floor`, qui va jusqu'à l'allow large qui suit ; la levée
+  est retenue (cas 7), et sa raison nomme cette allow.
 - **La préséance** : la première priorité libre **après** toute allow étroite du client sur ces ports (au
   plus un /24 en IPv4, un /64 en IPv6, Q10 : jamais coupée) et **avant** la première allow large (sinon elle
   ne ferme rien). Une allow large placée avant une étroite : rien n'est posé sur ce NSG ; la règle va sur l'autre
