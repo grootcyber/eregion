@@ -113,8 +113,8 @@ MUTANTS += [
      '${head}${_cardBody(e, vmName)}${_cardSteps(e)}${_cardQuery(e)}'),
     ("M4945", "`glorfindel restore` without --before takes its moment from the card of an action taken "
      "alone: a VM isolated alone restored with no moment given (SEC4c, JUG1 review)", PLAN,
-     '        cards = [e for e in cards if e.get("escalation_type") != escalations.EXECUTED_TYPE]\n',
-     ""),
+     '        return [e for e in cards if e.get("escalation_type") != escalations.EXECUTED_TYPE]\n',
+     "        return cards\n"),
     ("M4946", "an action taken alone grouped with a held card: the group's Ack acknowledges the card to "
      "judge unread (JUG1 review)", GJS,
      "    const kind = _isExecuted(e) ? `executed|${origin}` : origin;\n",

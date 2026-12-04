@@ -184,8 +184,8 @@ def _save_isolation_state(vm_ref: str, state: dict, isolating: bool = False) -> 
     """The VM's state written; its incident start kept, never moved forward (ISO3, response/incident.py)."""
     from glorfindel.response import incident
     rid = str(state.get("resource_id") or "")
-    _set_aside_unreadable(rid or vm_ref)
-    state = incident.merged(rid or vm_ref, _load_isolation_state(rid or vm_ref), state, isolating)
+    aside = _set_aside_unreadable(rid or vm_ref)
+    state = incident.merged(rid or vm_ref, _load_isolation_state(rid or vm_ref), state, isolating, aside)
     _note_written("isolation", state)
     _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state)
 
@@ -193,14 +193,15 @@ def _save_isolation_state(vm_ref: str, state: dict, isolating: bool = False) -> 
 ASIDE_DIR = "aside"
 
 
-def _set_aside_unreadable(vm_ref: str, directory: Path | None = None) -> None:
+def _set_aside_unreadable(vm_ref: str, directory: Path | None = None) -> str:
     """This VM's unreadable state moved to `<directory>/aside/` before a new one is written
     (SEC4b; a block file too, SEC-H): never written over, never a state again (out of the
     states' `*.json`), listed by `unreadable_states` until the operator removes it.
-    `directory`: the isolations' by default."""
+    `directory`: the isolations' by default. Returns the file set aside, "" if none (its
+    incident start is lost: the new state says so, ISO3)."""
     directory = _ISOLATION_STATE_DIR if directory is None else directory
     if not _unreadable_in(directory, vm_ref):
-        return
+        return ""
     f = _state_file(directory, vm_ref)
     (directory / ASIDE_DIR).mkdir(mode=0o700, exist_ok=True)
     n, aside = 1, directory / ASIDE_DIR / f.name
@@ -208,6 +209,7 @@ def _set_aside_unreadable(vm_ref: str, directory: Path | None = None) -> None:
         n += 1
         aside = directory / ASIDE_DIR / f"{f.stem}-{n}.json"
     os.replace(f, aside)
+    return aside.name
 
 
 def _unreadable_in(directory: Path, vm_ref: str) -> bool:

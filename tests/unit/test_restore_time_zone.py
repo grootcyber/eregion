@@ -236,9 +236,10 @@ def test_the_console_the_bot_and_the_tui_propose_no_moment_beside_such_a_card(co
 def test_the_control_beside_a_card_with_its_zone_the_card_clicked_keeps_its_moment(monkeypatch):
     monkeypatch.setattr("glorfindel.actions._load_isolation_state",
                         lambda rid: {"isolated_at": "2999-01-01T00:00:00+00:00"})
-    escalations.record("rule-other-0123abcd", VM, "snapshot", "low_confidence", "earlier")
+    other = _pending(escalations.record("rule-other-0123abcd", VM, "snapshot", "low_confidence", "earlier"))
     b = _pending(_card())
-    assert restore_plan.proposed_moment(VM, b)["before"] == restore_plan.parse_moment(b["first_seen"])
+    # ISO3: every pending card of the VM bounds the moment — the earlier one beside it, with its zone, dates it.
+    assert restore_plan.proposed_moment(VM, b)["before"] == restore_plan.parse_moment(other["first_seen"]) != ""
 
 
 def test_a_card_without_zone_is_the_one_a_restore_answers_and_dates_nothing(monkeypatch):

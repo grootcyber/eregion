@@ -4,11 +4,19 @@
 later): read as the start of the incident, it moved that start forward to the last isolation, and a
 recovery point taken after the detection passed the restore's guard. Now the state carries
 `incident_started_at` (and `incident_started_from`, what dated it): the earliest of the VM's first
-isolation and the first detection of its card — the card being approved is still pending while its
-action runs (the console, the queue, the bot), so it counts, approved or not. `_save_isolation_state`
+isolation and the first detection of its pending cards — the card being approved is still pending while
+its action runs (the console, the queue, the bot), so it counts, approved or not. `_save_isolation_state`
 merges it at every write (`merged`), whoever writes: a re-isolation, partial included, never moves it
 forward; an older detection found later (a card still pending at a re-isolation) only moves it back; a
 writer that forgets it (one that rebuilds the state) never drops it.
+
+A start that can't be dated is written UNKNOWN (`incident_started_at: "unknown"`, its `_from` says why):
+a pending card whose first detection can't be read at the isolation (without its zone, malformed, ahead
+of now), an unreadable state set aside before a write (its start lost), a recorded start present but
+unreadable (empty, null, malformed, without its zone, ahead of now, a year the conversion to UTC
+refuses). Kept so at every write until the state goes: it dates nothing — the restore asks for its
+moment, the recovery's guard refuses (`restore_plan.incident_record`). Only the ABSENCE of the field is
+a state written before ISO3.
 
 It goes with the state: a release that lifts it all, a reset, the sweep of a released VM, the move into
 probation clear the state, and a new incident on the VM starts from a new start. A state written before
@@ -17,57 +25,93 @@ said recorded), the readers keep the rule of the isolation and say it (`restore_
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 KEY = "incident_started_at"
 FROM = "incident_started_from"
 FROM_ISOLATION = "isolation"
+UNKNOWN = "unknown"            # the start can't be dated: written so, its `_from` says why
 
 
 def epoch(text) -> float | None:
     """An ISO 8601 moment WITH its time zone, as an epoch — None for anything else (RTZ1: a time
-    without a zone is never read as UTC)."""
+    without a zone is never read as UTC), a year the conversion to UTC refuses included."""
     try:
         dt = datetime.fromisoformat(str(text).strip().replace("Z", "+00:00"))
-        return dt.timestamp() if dt.tzinfo is not None else None
+        return dt.astimezone(timezone.utc).timestamp() if dt.tzinfo is not None else None
     except (TypeError, ValueError, OverflowError, OSError):
         return None
+
+
+def start_epoch(text, now: float | None = None) -> float | None:
+    """A recorded start, as an epoch — None when it can't date the incident: `epoch`'s refusals, or a
+    moment ahead of now beyond the restore's margin (no incident starts in the future)."""
+    from glorfindel.restore_plan import FUTURE_MARGIN_S
+    at = epoch(text)
+    if at is None or at > (time.time() if now is None else now) + FUTURE_MARGIN_S:
+        return None
+    return at
 
 
 def _iso(at: float) -> str:
     return datetime.fromtimestamp(at, tz=timezone.utc).isoformat()
 
 
-def first_detection(resource_id: str) -> tuple[float, str] | None:
-    """(epoch, "card <id>") of the first detection of the VM's first-detected pending card — the one
-    `restore_plan.card_of` answers, the card being approved among them —, or None: no card, or one
-    whose time carries no zone (RTZ1: never guessed; the readers ask for the moment while it waits)."""
+def detections(resource_id: str) -> tuple[tuple[float, str] | None, str]:
+    """((epoch, "card <id>") of the earliest first detection of the VM's pending cards — the card
+    being approved among them —, ""), or (None, why) when one of them can't be dated (RTZ1, a time
+    malformed or ahead of now: the start is then UNKNOWN), or (None, "") with no card."""
     from glorfindel import restore_plan
-    esc = restore_plan.card_of(resource_id)
-    if not esc:
-        return None
-    at = restore_plan._first_seen(esc)
-    if at in (float("inf"), float("-inf")):
-        return None
-    return at, f"card {str(esc.get('id') or '')[:8]}".strip()
+    found = []
+    for esc in restore_plan.pending_cards(resource_id):
+        at, why = restore_plan.card_time(esc)
+        if why:
+            return None, why
+        if at is not None:
+            found.append((at, f"card {str(esc.get('id') or '')[:8]}".strip()))
+    return (min(found, key=lambda f: f[0]) if found else None), ""
 
 
-def merged(resource_id: str, previous: dict | None, state: dict, isolating: bool) -> dict:
+def _unreadable(text: str) -> str:
+    """Why a recorded start can't be read."""
+    from glorfindel.restore_plan import zone_missing
+    if zone_missing(text):
+        return "no time zone"
+    return "ahead of now" if epoch(text) is not None else "not an ISO 8601 time in UTC"
+
+
+def _unknown(state: dict, why: str) -> dict:
+    return {**state, KEY: UNKNOWN, FROM: why[:300]}
+
+
+def merged(resource_id: str, previous: dict | None, state: dict, isolating: bool, set_aside: str = "") -> dict:
     """`state` as it is written: its incident start kept from `previous` — the earliest of the two —,
     and, for an isolation (`isolating`), of a fresh incident or one already dated, the earliest with
-    this isolation and the first detection of the VM's pending card. A previous start that can't be
-    read is kept as it is (the readers say it); a state before ISO3 stays without one."""
-    previous = previous or {}
-    for s in (previous, state):
-        if s.get(KEY) and epoch(s[KEY]) is None:      # never replaced by a start that can be read
-            return {**state, KEY: s[KEY], FROM: str(s.get(FROM) or "")}
-    found = [(epoch(s[KEY]), str(s.get(FROM) or "")) for s in (previous, state) if s.get(KEY)]
-    if isolating and (not previous or previous.get(KEY)):
-        at = epoch(state.get("isolated_at"))
-        found += [(at, FROM_ISOLATION)] if at is not None else []
-        card = first_detection(resource_id)
-        found += [card] if card else []
-    if not found:
-        return {k: v for k, v in state.items() if k not in (KEY, FROM)}
-    at, why = min(found, key=lambda f: f[0])
-    return {**state, KEY: _iso(at), FROM: why}
+    this isolation and the first detection of the VM's pending cards. UNKNOWN when it can't be dated —
+    a start present but unreadable, a pending card undatable at an isolation, an unreadable state set
+    aside (`set_aside`, what was moved) — and kept UNKNOWN. A state before ISO3 stays without one.
+    Never raises: the gesture on the network is made, the write must pass."""
+    try:
+        previous = previous or {}
+        if set_aside:
+            return _unknown(state, f"an unreadable isolation state was set aside ({set_aside}): its start is lost")
+        for s in (previous, state):
+            if KEY in s and start_epoch(s[KEY]) is None:      # present, unreadable: never a date again
+                was = str(s.get(KEY))
+                return _unknown(state, str(s.get(FROM) or "") if was == UNKNOWN else
+                                f"the recorded start {was[:60]!r} can't be read (" + _unreadable(was) + ")")
+        found = [(start_epoch(s[KEY]), str(s.get(FROM) or "")) for s in (previous, state) if KEY in s]
+        if isolating and (not previous or KEY in previous):
+            at = epoch(state.get("isolated_at"))
+            found += [(at, FROM_ISOLATION)] if at is not None else []
+            card, undatable = detections(resource_id)
+            if undatable:
+                return _unknown(state, undatable)
+            found += [card] if card else []
+        if not found:
+            return {k: v for k, v in state.items() if k not in (KEY, FROM)}
+        at, why = min(found, key=lambda f: f[0])
+        return {**state, KEY: _iso(at), FROM: why}
+    except Exception as exc:                                  # noqa: BLE001 — the write must pass
+        return _unknown(state, f"the start could not be computed ({type(exc).__name__})")

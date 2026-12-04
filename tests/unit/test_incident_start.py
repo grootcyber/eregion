@@ -231,15 +231,18 @@ def test_an_older_card_found_at_a_re_isolation_moves_the_start_back():
 
 
 def test_a_recorded_start_without_its_zone_dates_nothing():
-    """RTZ1: a start written without its time zone (by hand) is never read as UTC."""
+    """RTZ1: a start written without its time zone (by hand) is never read as UTC — written again, it is
+    the unknown marker that says why (ISO3, tour 2), never the isolation's time in its place."""
     f, c, vm = rw._world()
     rw._isolated(f, c, vm)
     st = _load_isolation_state(vm)
     st[incident.KEY] = "2026-10-29T05:00:00"
     _save_isolation_state(vm, st)
-    assert _load_isolation_state(vm)[incident.KEY] == "2026-10-29T05:00:00"     # kept, never replaced
+    kept = _load_isolation_state(vm)
+    assert kept[incident.KEY] == incident.UNKNOWN and "'2026-10-29T05:00:00'" in kept[incident.FROM]
+    assert "no time zone" in kept[incident.FROM]
     start, why = restore_plan.incident_start(vm)
-    assert start is None and "without a time zone" in why
+    assert start is None and "no time zone" in why
     assert restore_plan.proposed_moment(vm, None)["before"] == ""
 
 
@@ -274,7 +277,10 @@ def test_aws_partial_release_keeps_the_start(tmp_path, monkeypatch):
 class IncidentStart(RuleBasedStateMachine):
     """Isolations, partial ones, cards and their approval, writers that rebuild the state, releases.
     The oracle is the test's journal: the moments it took around each isolation call, the first
-    detections it wrote on its cards, the releases that succeeded — never a field the code writes."""
+    detections it wrote on its cards, the releases that succeeded — never a field the code writes.
+    The start it reads is bounded both ways (ISO3, second round): never after the journal's start
+    nor after a card still pending, never before the moment taken before the first isolation call
+    nor before the earliest card pending at one of the incident's isolations or still pending."""
 
     @initialize()
     def setup(self):
@@ -287,6 +293,7 @@ class IncidentStart(RuleBasedStateMachine):
         self.f.chaos = self._chaos
         self.cards: dict[str, float] = {}          # pending: id → first detection the test wrote
         self.begun: float | None = None             # the journal's start of the incident
+        self.low: float | None = None               # the earliest the start may be
         self.n = 0
 
     def _chaos(self, op, phase, write):
@@ -316,6 +323,7 @@ class IncidentStart(RuleBasedStateMachine):
     def an_isolation(self, partial):
         self.fail_second, self.count = partial, 0
         before_cards = min(self.cards.values(), default=float("inf"))
+        called = time.time()
         try:
             self.c.isolate_vm(self.vm)
         except Exception:
@@ -323,8 +331,10 @@ class IncidentStart(RuleBasedStateMachine):
         finally:
             self.fail_second = False
         after = time.time()
-        if _load_isolation_state(self.vm) is not None and self.begun is None:
-            self.begun = min(after, before_cards)
+        if _load_isolation_state(self.vm) is not None:
+            if self.begun is None:
+                self.begun, self.low = min(after, before_cards), called
+            self.low = min(self.low, before_cards)
 
     @precondition(lambda self: self.begun is not None)
     @rule()
@@ -336,14 +346,16 @@ class IncidentStart(RuleBasedStateMachine):
     @rule()
     def a_release(self):
         if self.c.release_isolation(self.vm).get("status") == "released":
-            self.begun = None
+            self.begun = self.low = None
 
     @invariant()
     def the_start_is_never_after_the_journal_s(self):
         if self.begun is None:
             return
         start, why = restore_plan.incident_start(self.vm)
-        assert start is not None and start <= self.begun + 1e-6, (start, self.begun, why)
+        pending = min(self.cards.values(), default=float("inf"))
+        assert start is not None and start <= min(self.begun, pending) + 1e-3, (start, self.begun, why)
+        assert start >= min(self.low, pending) - 1e-3, (start, self.low, why)
 
 
 def test_the_start_of_the_incident_never_moves_forward():

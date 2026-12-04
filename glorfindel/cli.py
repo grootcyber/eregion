@@ -1862,11 +1862,11 @@ def _restore_before(resource_id: str, before: str | None) -> tuple[str, str]:
     if plan["before"]:
         return plan["before"], plan["why"]
     vm = resource_id.rstrip("/").split("/")[-1]
-    if plan.get("no_zone"):      # RTZ1: what the card or the state carries, said — never guessed
+    if plan.get("no_zone") or plan.get("unknown"):   # RTZ1, ISO3: what the card or the state says, never guessed
         return "", (f"Cannot infer the attack time for {vm}: {plan['why']}. Pass --before "
                     "<ISO 8601 with time zone>, a time before the attack began.")
-    _, isolated = restore_plan.isolation_time(resource_id)
-    hint = f" The VM has been isolated since {isolated}. The attack began earlier." if isolated else ""
+    hint = restore_plan.start_hint(resource_id)   # ISO3: the recorded start, else the isolation (before ISO3)
+    hint = f" {hint[0].upper()}{hint[1:]}. The attack began earlier." if hint else ""
     return "", (f"Unknown attack time for {vm}: no pending card for this VM provides one (its first "
                 "detection, or for an exercise, its run's attack_started entry). The latest recovery point "
                 "may be from after the attack began. Pass --before <ISO8601>, a time before the attack began." + hint)
