@@ -9,7 +9,8 @@
 #                      timer): the rule laid FIRST in DOCKER-USER — removed wherever else it stands, inserted at
 #                      the top: a rule another hand put before it (an ACCEPT) never lets the token point answer —
 #                      then checked, then the chain written to the proof, /run/eregion-notoken-rules (0644).
-#                      Docker absent (no DOCKER-USER chain): exit 1, nothing written, the proof left to age.
+#                      DOCKER-USER not read (Docker absent, or the xtables lock held past 5 s): exit 1, nothing
+#                      written, the proof left to age.
 #   notoken.sh check   as anyone (identity_host.sh start, before its probe; install.sh, after the install): the
 #                      proof is a regular file of root, at most PROOF_MAX_AGE seconds old, and its first rule of
 #                      DOCKER-USER is this one. Exit 0: laid; 1: not, said on stderr.
@@ -50,7 +51,7 @@ first_rule() { awk '/^-A DOCKER-USER / && !seen { print; seen = 1 }'; }
 apply() {
   [ "$(id -u)" = 0 ] || die "run as root (eregion-notoken.service): nothing laid."
   local rules
-  rules=$(ipt -S DOCKER-USER 2>/dev/null) || die "no DOCKER-USER chain (Docker not started?): nothing laid."
+  rules=$(ipt -S DOCKER-USER 2>/dev/null) || die "DOCKER-USER not read (no such chain, Docker not started? or the xtables lock still held after 5 s): nothing laid."
   if [ "$(printf '%s\n' "$rules" | first_rule)" != "$LINE" ]; then
     while ipt -C DOCKER-USER "${RULE[@]}" 2>/dev/null; do
       ipt -D DOCKER-USER "${RULE[@]}"

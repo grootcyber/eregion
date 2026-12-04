@@ -147,7 +147,7 @@ def test_apply_without_the_chain_writes_no_proof(tmp_path):
     """Docker not started: no DOCKER-USER chain — nothing laid, no proof written; the one there ages out."""
     h = Host(tmp_path, None)
     code, out = h.run("apply")
-    assert code != 0 and "no DOCKER-USER chain" in out, out
+    assert code != 0 and "DOCKER-USER not read" in out, out
     assert not h.proof.exists()
 
 
