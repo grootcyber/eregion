@@ -376,13 +376,13 @@ l'est pas. Le détail de la règle : [`levee-probation.md`](levee-probation.md),
 | intacte sur chacun de ses placements | laisse | rien ; `ports_rule.verified_at` noté, `alerted_at` ôté | elle tient | `reassert_probation.py:57-60` |
 | partie (un `terraform apply` d'un NSG à règles en ligne, une main sur le portail), la première fois, hors `human_only` | **repose** : l'intention d'abord (`ports_reasserted`, jamais deux fois), puis la pose et sa relecture, comme avant la levée | rien quand elle tient ; la pose refusée (une allow étroite après une large, une priorité libre introuvable, une relecture qui échoue) : « The probation's ports rule was gone and could not be placed again: … » | R3, L5 : une fois, jamais une lutte avec le Terraform du client | `reassert_probation.py:65-75` |
 | partie, en `human_only` ou déjà reposée | dit, une fois | « The probation's ports rule is gone from its NSG — the VM's mode is human_only: an alert only. » ou « … again, after it was put back once: never a fight (L5). » ; `ports_rule.alerted_at` posé | R2, R3 | `reassert_probation.py:76-83` |
+| en place mais **déplacée** (`displaced`) : une allow large posée avant elle, une source étroite de la chaîne passée après elle (LEV4 r1) ; une adresse de la carte changée ou ajoutée, la carte passée dans un autre sous-réseau ou sous un autre NSG qui ne porte plus le placement, une carte ajoutée qu'Internet atteint sur un port d'administration sans règle (LEV4 r2) | laisse : jamais reposée ni déplacée | « The probation's ports rule is still on its NSG but no longer in its place: … Never moved by Glorfindel: an alert only. », une fois ; `ports_rule.displaced_at` posé, ôté quand elle revient à sa place | R2, R3 ; couper un bureau n'est jamais à Glorfindel | `reassert_probation.py:76-85`, `probation_rule.py` (`_probation_precedence`, `_card_precedence`) |
 | illisible | laisse | une ligne `unreadable` dans le rapport de la passe, rien d'écrit | R6 | `reassert_probation.py:61-64` |
 | le verrou de la VM tenu plus de 30 s | laisse | rien ; relue à la passe suivante | R1 | `reassert_probation.py:39-43` |
 | VM réisolée par un autre chemin | laisse | rien : la probation est lue suspendue (`probation.reisolated`) | la quarantaine couvre la VM | `reassert_probation.py:51-53` |
 
-**Ce qui reste** : la relecture ne lit que la présence de la règle, à ses placements. Une allow du client
-placée avant elle pendant la probation (une allow large qui la contourne) n'est pas lue : ni dite, ni
-`bypassed`. La préséance n'est relue qu'à la pose.
+**Ce qui reste** : une probation dont la règle n'était pas nécessaire (`not_needed`) n'est pas relue ;
+une carte retirée de la VM pendant la probation se lit `unknown` (une ligne `unreadable`, rien d'écrit).
 
 ---
 

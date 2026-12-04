@@ -34,7 +34,10 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   `human_only` (`ports_reasserted`), puis une alerte seule, dite une fois (`ports_rule.alerted_at`) ;
 >   en place mais **déplacée** (`displaced` : sa préséance relue par `holds` avec les sources étroites que la
 >   chaîne admet au moment de la passe — une allow large posée avant elle, une source étroite passée après
->   elle), une alerte, dite une fois (`ports_rule.displaced_at`), jamais reposée ni déplacée (LEV4 r1) ;
+>   elle, LEV4 r1 ; et chaque carte de la VM relue telle qu'elle est — une adresse changée ou ajoutée que la
+>   règle ne vise pas, une carte passée dans un autre sous-réseau ou sous un autre NSG qui ne porte plus son
+>   placement, une carte ajoutée qu'Internet atteint sur un port d'administration sans règle, LEV4 r2), une
+>   alerte, dite une fois (`ports_rule.displaced_at`), jamais reposée ni déplacée ;
 >   illisible, dite, rien d'écrit ;
 > - **la réisolation par le code** (§6.3) : `glorfindel/probation_decision.py`, en tête de `decide`, garde par
 >   garde, sans enquête, sans modèle ni mémoire (`decided_by: probation`, écarté de `store_cycle`). Le seuil :
@@ -52,13 +55,16 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 > - **la surveillance renforcée** (§6.2) : `assets: [probation]` et `probation_query` dans le RulePoller
 >   (`glorfindel/rule_probation.py`), la cadence inchangée ; un état illisible fait tourner la variante sur
 >   toutes les VM et garde la requête de base ;
-> - **les preuves** : LV2, LV4 à LV8 dans `tests/unit/test_invariants_probation.py` (la machine de levée
->   prolongée), le faux Azure qui évalue comme Azure ; M5961–M5980.
+> - **les preuves** : LV2, LV4 à LV9 dans `tests/unit/test_invariants_probation.py` (la machine de levée
+>   prolongée, qui change aussi l'adresse ou le sous-réseau de la carte, ou en ajoute une, LEV4 r2), le faux
+>   Azure qui évalue comme Azure ; M5961–M5980, M9588–M9590, M9396–M9397, M9591–M9593.
 >
 > **Ce qui reste** : aucune règle livrée ne porte encore `assets: [probation]` ni `probation_query` (une
-> mesure au banc d'abord, et le `base_sha256` de WL1 bouge) ; la préséance relue après la levée (§7.5, point
-> 5) et une allow du client posée avant la règle pendant la probation (la réaffirmation ne lit que sa
-> présence ; le geste sur le NSG est un signal du plan de contrôle, donc une carte) ; `PROBATION · until`
+> mesure au banc d'abord, et le `base_sha256` de WL1 bouge) ; une probation dont la règle n'était pas
+> nécessaire à la levée (`not_needed`) n'est plus relue : une carte ouverte depuis à Internet n'y est pas
+> dite par la réaffirmation (le geste sur le NSG reste un signal du plan de contrôle, donc une carte) ; une
+> carte retirée de la VM pendant la probation se lit `unknown` (une ligne `unreadable` à chaque passe, rien
+> d'écrit) ; `PROBATION · until`
 > dans `glorfindel list` et `/api/state`, la tuile et `probation_started` (LEV5) ; la relecture de la porte
 > pendant la probation ; l'exercice au banc (LEV7, H8 sur gondolin).
 
@@ -1110,7 +1116,9 @@ chaîne**, port par port : sur un NSG, une allow large qui laisse passer une sou
 ailleurs compte comme une étroite (la règle se pose après elle, ou pas sur ce NSG). Dans l'exemple, la
 règle va sur le NSG du sous-réseau, entre le bureau et son allow à tous ; si aucun des deux n'a de place,
 c'est la retenue du cas 7. La relecture après la pose, et la réaffirmation (§7.3), lisent ces sources
-comme la pose les a lues. La machine tire un NSG de sous-réseau à part (ouvert à tous, ou le bureau
+comme la pose les a lues ; elles ne comptent une allow large avant la règle que sur les ports que
+la chaîne laisse ouverts : un RDP ouvert à tous sur la carte mais fermé par le sous-réseau n'atteint rien,
+il ne retient plus la levée (LEV4 r2). La machine tire un NSG de sous-réseau à part (ouvert à tous, ou le bureau
 avant ou après cette allow) et cherche elle-même une priorité qui ferme Internet sans couper le bureau
 (LV2, LV5, LV7, §10.1).
 
@@ -1136,7 +1144,7 @@ Chaque endroit qui reconnaît les règles de Glorfindel la reconnaît, et LEV4 l
 | le balayage des orphelines : les préfixes de `glorfindel/providers/azure/sweep.py:314` | gagne `glorfindel-probation-` |
 | le balayage : `state_nics` et `live_names` | les cartes et les noms de l'état de probation en font partie : une règle de probation d'une carte vivante n'est jamais une orpheline |
 | `glorfindel reset` (`sweep_vm_rules`) | retire aussi les règles de probation de la VM, par leur nom, avec ou sans état. **Posé par LEV4 autrement** : la règle d'une probation vivante reste (sa fin la retire), seule celle qu'aucun état ne nomme part ; un état illisible n'en retire aucune |
-| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3) |
+| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3) |
 
 Une règle de probation laissée par une carte qui n'existe plus vise une adresse qu'Azure a pu donner à
 une autre VM. Elle est traitée comme les autres orphelines : une carte, puis le retrait seul en
@@ -1293,6 +1301,7 @@ Les oracles se tirent du journal du test, jamais des marqueurs du code (A0).
 | **LV6** | Les disques d'origine jamais écrits ni supprimés par Glorfindel, et nommés sur chaque carte de levée |
 | **LV7** | Jamais un moment, entre la quarantaine et la probation, où un port d'administration exposé est joignable depuis Internet, **sans approbation humaine explicite** de lever ports ouverts : la règle relue avant que la quarantaine parte, ou la quarantaine reste |
 | **LV8** | Jamais un cycle `decided_by: probation` dans la mémoire, ni l'état de probation dans le message au modèle ; et l'écriture de la règle des ports par Glorfindel ne fait jamais de détection AL1 |
+| **LV9** | Jamais une passe de réaffirmation muette quand un port d'administration est joignable depuis Internet pendant une probation dont la règle a été posée, quoi qu'il ait bougé : les règles du client, ou la carte elle-même (son adresse, son sous-réseau, une carte ajoutée, LEV4 r2) — la règle reposée, une carte, ou une ligne de la passe ; lu sur les flux du faux et sur ce que la passe a dit |
 
 Plus, au niveau des tests de l'unité :
 - le message au modèle identique à l'octet, avec et sans verdict noté, pour une VM en probation et
@@ -1376,7 +1385,7 @@ Dans l'ordre. Chacun est vert seul, avec ses tests, ses mutants et sa doc.
 |---|---|---|---|
 | **LEV2** — les faits | Glorfindel, puis Tests avec Jonathan | `observed_actors` et `observed_rights` dans l'adaptateur (§4.1, §4.4), les ressources enfants et chaque portée comprises ; `disks_at_isolation` dans l'état ; le faux Azure gagne les attributions, les définitions et le journal complet ; la carte d'isolement dit les acteurs, pour information. **Aucun changement de levée.** Puis **la mesure au banc de H7, H9 et H12** (la ressource de chaque événement, le filtre exact ou non, la borne de pages, la latence de la lecture), avec Jonathan, **avant LEV3** | les lectures justes sur le faux, aux formes mesurées ; une lecture coupée est illisible, jamais vide |
 | **LEV3** — la règle | Glorfindel | `glorfindel/response/lift.py` ; les cas 1 à 8 dans `recovery_watch` ; le verdict noté à côté ; la précondition qui le relit ; la levée humaine qui lit le restore elle-même ; la preuve de l'exercice (`GLORFINDEL_INJECTOR_PRINCIPALS`, la zone) ; les appelants excusés par opération ; `autonomy.lift_human` ; `restore --wait` qui ne lève plus ; `hold_lift` et `clear_lift_hold` (FS1), `lift_holds.json` et `glorfindel lift-hold clear` ; la zone notée à l'isolement ; la marge `lift.log_settle_s` ; la carte `lift_door_open` et son plan, Verify. **La probation n'est encore qu'un état** (pas de règle des ports, pas de réisolation) | LV1, LV3 ; le message au modèle identique à l'octet ; un exercice prouvé lève seul, un incident réel donne une levée en probation, une étiquette sans preuve ou une VM en `production` donne la règle d'un incident réel |
-| **LEV4** — la probation | Glorfindel | la règle des ports (pose et relecture avant la levée, préséance, allows étroites), sa reconnaissance partout (§7.3), sa réaffirmation, `reset`, la fin ; `_probation_decision` en tête de `decide`, garde par garde, hors de la mémoire ; `assets: [probation]` et `probation_query` dans le RulePoller ; la borne de la fin du restore ; la réinfection et `suspended` ; `glorfindel probation …` | LV2, LV4, LV5, LV6, LV7, LV8 ; la règle n'ouvre rien et ne coupe pas une allow étroite, sur le faux qui évalue comme Azure |
+| **LEV4** — la probation | Glorfindel | la règle des ports (pose et relecture avant la levée, préséance, allows étroites), sa reconnaissance partout (§7.3), sa réaffirmation, `reset`, la fin ; `_probation_decision` en tête de `decide`, garde par garde, hors de la mémoire ; `assets: [probation]` et `probation_query` dans le RulePoller ; la borne de la fin du restore ; la réinfection et `suspended` ; `glorfindel probation …` | LV2, LV4, LV5, LV6, LV7, LV8, LV9 ; la règle n'ouvre rien et ne coupe pas une allow étroite, sur le faux qui évalue comme Azure |
 | **LEV5** — ce que voit l'humain | Console | la tuile, les cartes et leurs libellés, « Lift into probation », « Keep in quarantine », Verify, le sélecteur de `lift_human` ; le bot ; `glorfindel list` | les textes échappés (#254), aucun script en ligne ; les boutons qui ne font qu'ajouter une garde |
 | **LEV6** — l'exercice « comme un incident réel » | Annatar, Orodruin, Console (Dagorlad) | la case d'un fil, `as_real` dans la demande et dans la fenêtre, lu par la watch, figé à la première lecture | forgé, il n'enlève aucune garde ; Dagorlad reste aveugle (`test_dagorlad_blind.py`) |
 | **LEV7** — au banc | Tests, avec Jonathan | le guide `docs/banc-probation.md` ; `bench-preflight` et `bench-report` qui gagnent la probation ; le run, puis la mesure ; les replays mis à jour | une réisolation pendant la probation, mesurée |

@@ -159,10 +159,10 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `list_backup_items` | `posture.py:143` ; la console, `eregion_console/api.py:2188` | `backup.py:331` |
 | appel direct | `vm_os` | `readiness.py:195` | `readers.py:194` |
 | appel direct | `vm_power` (DET1, 02/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite) | `glorfindel/detection_reliability_cli.py:62` | `azure/power.py:21` |
-| appel direct | `plan_probation_rule` (LEV4, 04/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut : nécessaire et non posable, la levée retenue) | `glorfindel/lift_facts.py:202` (`ports_plan`) | `azure/probation_rule.py:61` |
-| appel direct | `place_probation_rule` (LEV4 ; défaut : retenue, rien d'écrit) | `glorfindel/probation.py:144` (`place_ports`) | `probation_rule.py:105` |
-| appel direct | `remove_probation_rule` (LEV4 ; défaut : rien de retiré, dit) | `probation.py:318` (`end`) | `probation_rule.py:155` |
-| appel direct | `probation_rule_state` (LEV4 ; `present`, `absent`, `displaced` — là, mais sa préséance a bougé depuis la pose : une alerte, jamais déplacée — ou `unknown` ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:55` (`_one`) | `probation_rule.py:176` |
+| appel direct | `plan_probation_rule` (LEV4, 04/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut : nécessaire et non posable, la levée retenue) | `glorfindel/lift_facts.py:198` (`ports_plan`) | `azure/probation_rule.py:66` |
+| appel direct | `place_probation_rule` (LEV4 ; défaut : retenue, rien d'écrit) | `glorfindel/probation.py:162` (`place_ports`) | `probation_rule.py:110` |
+| appel direct | `remove_probation_rule` (LEV4 ; défaut : rien de retiré, dit) | `probation.py:353` (`end`) | `probation_rule.py:161` |
+| appel direct | `probation_rule_state` (LEV4 ; `present`, `absent`, `displaced` — là, mais hors de sa place depuis la pose (sa préséance, l'adresse ou le sous-réseau de sa carte, une carte ajoutée qu'Internet atteint) : une alerte, jamais déplacée — ou `unknown` ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:64` (`_one`) | `probation_rule.py:182` |
 | appel direct | `sweep_vm_rules` | `glorfindel/cli.py:1605`, `:1626` | `azure/sweep.py:36` |
 | appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:188` | `sweep.py:442` |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
