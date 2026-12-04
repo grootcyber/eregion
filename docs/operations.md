@@ -1940,13 +1940,15 @@ le CD d'Imladris installe (`infra/glorfindel-host/cd/`, ou `deploy.sh`), sous le
 celui d'Orodruin). La même règle servira FS1d, qui placera la console, le bot et `restore` sur ce réseau,
 sans rien réécrire.
 
-**Tant qu'elle manque, rien ne démarre `identity`.** La sonde (`glorfindel/token_point.py`) ouvre une
-connexion vers `169.254.169.254:80` et rend l'un de trois verdicts : **silencieux** (le délai de 3 s est
-écoulé : le silence d'une règle DROP), **joignable** (la connexion s'ouvre, ou elle est refusée : quelque
-chose répond), **erreur** (toute autre erreur, immédiate : pas de route, `ENOBUFS`, un refus local — elle
-ne dit rien de la coupure). Seul « silencieux » laisse démarrer. Sa portée, dite : un point de jeton en
-panne le temps du délai se lirait aussi silencieux ; la preuve de la règle sur l'hôte (IR1cj) et le contrat
-de l'exécuteur à son démarrage (IR1cf) ferment ce cas. La sonde sert deux fois :
+**Tant qu'elle manque, une sonde juge chaque démarrage d'`identity`.** La sonde
+(`glorfindel/token_point.py`) ouvre une connexion vers `169.254.169.254:80` et rend l'un de trois verdicts :
+**silencieux** (le délai de 3 s est écoulé), **joignable** (la connexion s'ouvre, ou elle est refusée :
+quelque chose répond), **erreur** (toute autre erreur, immédiate : pas de route, `ENOBUFS`, un refus local —
+elle ne dit rien de la coupure). Seul « silencieux » laisse démarrer. **Sa portée, dite (IR1ck)** : un
+verdict d'un instant, depuis ce réseau, jamais la preuve de la règle. Le silence d'une règle DROP et celui
+d'un point de jeton en panne le temps du délai se lisent pareil, et rien ne revérifie après le démarrage :
+un point qui répond de nouveau ensuite n'arrête pas `identity`. La preuve de la règle sur l'hôte (IR1cj) et
+le contrat de l'exécuteur à son démarrage (IR1cf) ferment ce cas. La sonde sert deux fois :
 - `make imladris-identity-start` la lance depuis un conteneur jetable sur `eregion-notoken`, avant de
   démarrer `identity` ;
 - la commande du service est la garde de la sonde devant l'exécuteur (`python -m glorfindel.token_point
@@ -1959,11 +1961,13 @@ l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau e
 son nom et son sous-réseau sont fixes (la règle les vise) ; deux instances d'Eregion sur un même hôte
 (`make team-start`) ne peuvent pas démarrer chacune son `identity`.
 
-**Le SSH de ces deux cibles** est celui du tunnel : `imladris-known` avant tout envoi (sans
+**Le SSH de ces trois cibles** est celui du tunnel : `imladris-known` avant tout envoi (sans
 `HOST_SSH_FINGERPRINT`, rien ne part), puis `ssh_opts.sh check` (l'adresse, l'utilisateur, la forme épinglée),
 et `ssh -F none … -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no` : le `known_hosts` dédié est la
 seule source de confiance. `ROTATE`, `IDENTITY_CERT_OUT` et `READER_CERT_OUT` passent par l'environnement,
-comme des données (`$(value …)`) : des espaces, des guillemets, un `$(…)` y sont inertes.
+comme des données (`$(value …)`) : des espaces, des guillemets, un `$(…)` y sont inertes. Pour les clés,
+`identity_certs.py draw` lance lui-même ce SSH et juge les octets exacts de sa sortie : aucune substitution
+du shell n'ôte un saut de ligne final avant le jugement (IR1ck).
 
 **Le geste 2, les deux clés tirées sur Imladris** (fenêtre A, sur le poste ; n'attend pas la release) :
 
@@ -1971,13 +1975,24 @@ comme des données (`$(value …)`) : des espaces, des guillemets, un `$(…)` y
 make imladris-identity-certs        # ROTATE=1 : deux clés neuves
 ```
 
+**Sur le poste d'abord, avant que rien ne parte** (IR1ck) : les deux destinations sont jugées et leur
+répertoire essayé en écriture avant le SSH — un chemin absolu, un répertoire parent atteint sans lien ni
+`..` (un `HOME` sous un lien : donner le chemin réel), ni lien, ni répertoire, ni fichier spécial, deux
+fichiers distincts (aussi par un lien dur). Un refus là : « nothing is sent to Imladris, nothing is
+written », aucune clé tirée ni tournée.
+
 Sur Imladris (`infra/glorfindel-host/identity_host.sh`, sous l'utilisateur de la VM, jamais root, un geste à
 la fois : un verrou), **les deux emplacements sont vérifiés avant tout changement** : aucun lien de `~` jusqu'à
-la clé (`~/.eregion` compris), des répertoires et des fichiers de l'utilisateur, des fichiers réguliers. Chaque
+la clé (`~/.eregion` compris), des répertoires et des fichiers de l'utilisateur, des fichiers réguliers, deux
+répertoires distincts (ni le même par un montage), chaque clé sous un seul nom (un lien dur est refusé,
+IR1ck). Chaque
 clé est tirée par `openssl` (RSA 3072, un certificat de 90 jours) dans son répertoire, `0700`, le fichier
 `0600`. Une clé déjà tirée est gardée, remise en `0600`, son certificat renvoyé ; `ROTATE=1` tire les deux
-nouvelles **avant** qu'aucune ne remplace l'ancienne, et remet l'ancienne d'`identity` si celle du lecteur ne
-peut pas être posée (le certificat de l'application change : le geste 3 de nouveau). **S'ils appartiennent à
+nouvelles **avant** qu'aucune ne remplace l'ancienne. Si celle du lecteur ne peut pas être posée, la place
+d'`identity` est remise telle qu'elle était : son ancienne clé, ou aucune au premier tirage (IR1ck) ; si
+même cette remise échoue, le geste le dit (« identity's place could not be put back ») et nomme où
+l'ancienne attend (`…/prev.pem`). Le certificat de l'application change à chaque rotation : le geste 3 de
+nouveau. **S'ils appartiennent à
 root** (une release a recréé la watch avant ce geste : Docker a fait `~/.eregion/dir-reader` pour son
 montage, à root, tant qu'IR1cj ne le crée pas), depuis le shell de `make imladris-ssh` :
 `sudo chown -R "$(id -u):$(id -g)" ~/.eregion/dir-reader ~/.eregion/identity`, puis la cible de nouveau.
@@ -1986,8 +2001,10 @@ montage, à root, tant qu'IR1cj ne le crée pas), depuis le shell de `make imlad
 jugée (`infra/glorfindel-host/identity_certs.py`) : deux sections exactement, `identity` puis `reader`, un
 certificat chacune et rien d'autre — aucune ligne avant, entre ou après, aucun autre bloc. Chaque certificat
 est relu par `openssl` et réécrit tel qu'il l'imprime ; les deux sont jugés avant qu'aucun ne soit écrit ;
-leurs destinations doivent différer, ni lien ni répertoire : `~/eregion-secrets/identity.crt` et
+leurs destinations, jugées avant le SSH (ci-dessus) : `~/eregion-secrets/identity.crt` et
 `~/eregion-secrets/dir-reader.crt` (`IDENTITY_CERT_OUT=`, `READER_CERT_OUT=` pour d'autres chemins), `0600`.
+Si la seconde ne peut pas être écrite, la première est remise (l'ancienne partie, ou aucune) ; si cette
+remise échoue aussi, c'est dit : écrire les deux de nouveau (IR1ck).
 Ce que le poste peut refuser, il le refuse ; ce qui empêche une clé de voyager, c'est Imladris, qui n'imprime
 que des certificats (`openssl x509`). **Ce qu'elle doit montrer** : deux lignes `✓ … its public part in …`,
 et aucune ligne `BEGIN` à l'écran.
@@ -2007,26 +2024,56 @@ et aucune ligne `BEGIN` à l'écran.
 2. `make imladris-push` : `host_env.py --check` lit ces valeurs comme Compose les donne au conteneur
    (`" 1 "` n'est pas `1`), et refuse un interrupteur autre que `1`, un id qui n'est pas un GUID, une clé
    de l'opérateur qu'`identity` ne lirait pas, et, l'interrupteur posé, une des variables d'`identity`
-   vide (la clé de l'opérateur comprise) ou les deux tenants égaux — la variable nommée, jamais sa valeur ;
+   vide (la clé de l'opérateur comprise), les deux tenants égaux, ou l'abonnement du tenant de test égal à
+   `AZURE_SUBSCRIPTION_ID` — la variable nommée, jamais sa valeur. **Aligné sur le plus strict des deux,
+   le conteneur ou `--check`** (IR1ck), interrupteur posé ou non : un groupe qu'`identity` ne prend pas
+   (`identity_tenant.group_name` : ni `.`, ni `..`, ni chemin, ni point final), un `$` (Compose
+   remplacerait ce qui le suit), et une valeur réduite à un commentaire (`X=   # plus tard` : Compose
+   passe `# plus tard` au conteneur, ce n'est pas une valeur vide) — laisser la valeur vide, le
+   commentaire sur sa propre ligne ;
 3. **la watch recréée**, pour qu'elle prenne ses nouvelles variables (le lecteur, le tenant de test, la
    liste `never_target` du tenant de test) : `make imladris-push` ne touche pas les conteneurs, et un
-   `restart` garde l'ancien environnement. Depuis le shell de `make imladris-ssh` :
+   `restart` garde l'ancien environnement. Depuis le poste :
 
    ```bash
-   cd eregion && docker compose up -d --no-deps watch
-   docker exec eregion-watch sh -c 'test -n "$EREGION_DIR_READER_CLIENT_ID" && test -n "$EREGION_DIR_TENANT_NEVER_TARGET" && echo "reader and list: set"'
+   make imladris-identity-watch
    ```
 
-   Ce qu'il doit montrer : `Recreated` (ou `Started`) pour la watch, puis `reader and list: set` ;
+   Sur Imladris, avant de la recréer (IR1ck) : les deux répertoires de clés sous `~`, sans lien à aucun
+   niveau, deux répertoires distincts (pas un montage de l'un sur l'autre), chaque clé sous un seul nom
+   (aucun lien dur) ; `~/.eregion/dir-reader` un répertoire de l'utilisateur, non un lien, remis en
+   `0700` (fait s'il manque). Ce geste ne relit ni le propriétaire de `~/.eregion/identity` ni celui des
+   clés, ni qu'elles sont des fichiers réguliers : c'est le geste 2 qui le fait. Puis ses montages tels
+   que Compose les résout : des montages `bind` ou `tmpfs` seulement (un volume nommé est refusé : la
+   source de son pilote n'est pas relue), celui du lecteur exactement `~/.eregion/dir-reader`, en lecture
+   seule, et aucun montage qui montrerait `~/.eregion/identity` (le même, dessous ou dessus, par un lien
+   ou non). Recréée, ses deux variables relues dans le conteneur. Ce qu'il doit montrer :
+   `✓ the watch recreated…` ;
 4. `make imladris-identity-start` : sur Imladris, un geste à la fois ; `identity` arrêté s'il tournait, et
-   vu arrêté ; ses montages tels que Compose les résout (`EREGION_RUNS` compris : exactement ses trois, sous
-   `~`, sans lien à aucun niveau, aucun sous `~/.eregion` hors sa clé), faits par l'utilisateur ; sa clé, un
-   fichier régulier de l'utilisateur, `0600`, lisible ; l'image qui tourne vérifiée (elle doit porter
-   l'exécuteur, IR1cf) ; son conteneur créé sans démarrer, le sous-réseau du réseau relu ; la sonde
-   (silencieux, ou rien ne démarre, le conteneur retiré) ; puis **ce conteneur-là** démarré
-   (`docker compose --profile identity start identity`), sa garde d'entrée sondant de nouveau. Tout refus
+   vu arrêté (un `docker compose ps` en échec n'est pas « arrêté » : rien ne démarre, IR1ck) ; ses montages
+   tels que Compose les résout (`EREGION_RUNS` compris : exactement ses trois, sous `~`, sans lien à aucun
+   niveau, aucun sous `~/.eregion` hors sa clé, aucun qui montre `~/.eregion/dir-reader`), faits par
+   l'utilisateur ; sa clé, un fichier régulier de l'utilisateur, `0600`, lisible, sous un seul nom ;
+   l'image qui tourne vérifiée (elle doit porter l'exécuteur, IR1cf) ; son ancien conteneur retiré (Compose
+   garde tel quel un conteneur inchangé, arrêté après un `stop` ou un redémarrage d'Imladris : le conteneur
+   jugé est toujours neuf, fait de la configuration lue, IR1ck), un nouveau créé sans démarrer,
+   puis **relu par son identifiant** (IR1ck) : créé, sur `eregion-notoken` seul (mode réseau et réseaux),
+   jamais relancé par Docker, exactement ses trois montages — sinon retiré, rien ne démarre ; le
+   sous-réseau du réseau relu ; la sonde (silencieux, ou rien ne démarre, le conteneur retiré) ; puis **ce
+   conteneur-là** démarré par son identifiant (`docker start <id>`), sa garde d'entrée sondant de nouveau ;
+   six secondes après, il doit tourner encore ; sinon (sa garde a refusé, ou il a échoué) ses 50 dernières
+   lignes (`docker logs --tail 50 <id>`) sont imprimées sur la sortie d'erreur, rien d'autre, puis il est
+   retiré, et c'est dit : ses journaux partent avec lui, ces lignes sont les seules qui restent. Tout refus
    laisse `identity` arrêté. Il lit son contrat, s'arme ou reste passif, et le dit dans
    `docker compose logs identity`.
+
+   **Ce qui reste à mesurer au premier passage au banc** (IR1e) : le délai de six secondes suppose que la
+   garde d'entrée a parlé dans ce temps, démarrage de Python compris (sa sonde prend 3 s au plus) ; sur
+   une VM lente, le ✓ pourrait précéder la sortie du conteneur — seul le message en dépend, la garde
+   d'entrée refuse quand même. La relecture du conteneur créé suppose deux comportements de Docker : que
+   `NetworkSettings.Networks` est rempli pour un conteneur seulement créé, et que le `tmpfs` de `/tmp`
+   n'apparaît pas dans `Mounts`. Si l'un des deux est faux, le geste refuse toujours ; il ne laisse rien
+   passer.
 
 **Ce qui reste à brancher, dans IR1cj (#1502, sous le CODEOWNERS)** :
 - la règle `DOCKER-USER` (ci-dessus), et sa preuve lisible sans root, comme celle d'Orodruin ;
@@ -2038,7 +2085,12 @@ et aucune ligne `BEGIN` à l'écran.
   aujourd'hui le CD ne démarre que la watch, la console et le bot ; après une release ou un redémarrage,
   `make imladris-identity-start` de nouveau ;
 - le SSH isolé (`-F none`, aucun fichier d'hôtes global) dans `HOST_SSH` lui-même, pour toutes les cibles :
-  ces deux cibles l'appliquent déjà, `ssh_opts.sh` est sous le CODEOWNERS.
+  ces trois cibles l'appliquent déjà, `ssh_opts.sh` est sous le CODEOWNERS ;
+- la watch recréée par le CD ou `deploy.sh` passe par les mêmes contrôles que `make imladris-identity-watch`
+  (`identity_host.sh watch`) : aujourd'hui, une release la recrée sans eux (IR1ck). De même, un redémarrage
+  d'Imladris ou du démon Docker remonte la watch (`restart: unless-stopped`) sans aucun contrôle : Docker
+  relit alors le chemin de `~/.eregion/dir-reader` tel qu'il est à ce moment, lien compris. La séparation
+  des clés n'est vérifiée qu'au moment d'un geste.
 
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 

@@ -29,7 +29,10 @@ Then a check, before anything is written: no real value met may remain (`leaked`
 address, MAC, e-mail, host, domain, ARM name, 32 hex in the output must be a stand-in's form, with no
 JWT, long base64, SSH key, SAS signature or secret left (`structural`, which `check` runs on a folder).
 A 32 hex passes only as a stand-in or as the mark of a stand-in NIC's id met in the same capture —
-any of its files, a rule's NSG rarely lists the NIC it names (SDK1c).
+any of its files, a rule's NSG rarely lists the NIC it names (SDK1c). A name met that holds 32 hex — Azure
+names a VM's disk `<vm>_OsDisk_1_<32 hex>` — is replaced whole before any 32 hex is (SDK1e). An ARM id
+naming something real is refused with its JSON path and the type of its refused segment (`disks`), never
+its value: a key of the path said only if of a schema's form and not a tag's (SDK1e).
 
 **Its limit**: a word of free text no id, no key and no form names — a person's name, a server's, in
 a text Azure writes under a key not listed here — cannot be told from any other word. The maintainer's
@@ -334,6 +337,7 @@ class Anonymizer:
         self.protected = protected
         self.guids: dict[str, str] = {}
         self.names: dict[str, str] = {}            # real (lowercase) → stand-in
+        self.hex_names: dict[str, str] = {}        # those holding 32 hex: replaced before the hex (SDK1e)
         self.counters: dict[str, int] = {}
         self.ips: dict[str, str] = {}
         self.nets: dict[str, int] = {}
@@ -372,6 +376,8 @@ class Anonymizer:
         if low not in self.names:
             n = self.counters[kind] = self.counters.get(kind, 0) + 1
             self.names[low] = f"stexample{n:02d}" if kind == "st" else f"{kind}-example-{n:02d}"
+            if HEX32.search(low) and not HEX32.fullmatch(low):  # `<vm>_OsDisk_1_<32 hex>`, Azure's disk; 32 hex
+                self.hex_names[low] = self.names[low]               # alone stay to the hex pass, as before SDK1e
         return self.names[low]
 
     def ip(self, real: str) -> str:
@@ -560,6 +566,8 @@ class Anonymizer:
         out = DOMAIN.sub(lambda m: self.domain(m.group(1)) if _is_domain(m.string, m) else m.group(1), out)
         out = _sub_all(out, {k.replace(".", "-"): v.replace(".", "-") for k, v in self.ips.items()},
                        r"(?<![0-9])", r"(?![0-9])")
+        # A name met whole first: its 32 hex replaced alone would leave the name half real (SDK1e).
+        out = _sub_all(out, self.hex_names, r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])")
         out = HEX32.sub(lambda m: self.hex32(m.group(0)), out)
         out = _sub_all(out, self.marks, r"(?<![0-9a-fA-F])", r"(?![0-9a-fA-F])")
         out = _sub_all(out, self.names, r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])")
@@ -654,8 +662,26 @@ def anonymize(captures: dict[str, dict], seeds: dict[str, str] | None = None,
     out = {name: a.anonymize(cap) for name, cap in captures.items()}
     leaks = leaked(out, a.reals()) + structural(out)
     if leaks:
-        raise Leak("sdk_capture: nothing written — " + "; ".join(sorted(set(leaks))[:20]))
+        raise Leak(_leak_message(leaks))
     return out, a
+
+
+ARM_PATH_LEAK = "an ARM id naming something real at "
+
+
+def _leak_message(leaks: list[str], per_file: int = 3, most: int = 20) -> str:
+    """The refusal said: every kind of leak first, then at most `per_file` paths of a refused ARM id per
+    file, the others counted — a VM's 25 refused disks never crowd an IPv4 out of the message (SDK1e)."""
+    kinds, paths = [], {}
+    for line in sorted(set(leaks)):
+        file, _, what = line.partition(": ")
+        (paths.setdefault(file, []) if what.startswith(ARM_PATH_LEAK) else kinds).append(line)
+    said = kinds
+    for file, lines in paths.items():
+        said += lines[:per_file] + ([f"{file}: … and {len(lines) - per_file} more ARM ids naming something real"]
+                                   if len(lines) > per_file else [])
+    more = f"; … and {len(said) - most} more" if len(said) > most else ""
+    return "sdk_capture: nothing written — " + "; ".join(said[:most]) + more
 
 
 def leaked(captures: dict[str, dict], reals: dict[str, set[str]]) -> list[str]:
@@ -691,7 +717,6 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
             ("a domain outside Azure's and the documentation's",
              any(_is_domain(v, m) and not _domain_kept(m.group(1).lower())
                  for k, v in _strings(cap) if not _operation(k, v) for m in DOMAIN.finditer(v))),
-            ("an ARM id naming something real", any(not _id_of_stand_ins(m.group(0)) for m in ARM_ID.finditer(text))),
             ("32 hex neither a stand-in nor a stand-in NIC's mark",
              any(not (FAKE_HEX32.match(h.lower()) or h.lower() in marks) for h in HEX32.findall(text))),
             ("a rule of Glorfindel naming something real",
@@ -702,6 +727,7 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
             ("a secret, or a long base64", any(_secret_left(k, v) for k, v in _strings(cap))),
         )
         found += [f"{name}: {what}" for what, failed in checks if failed]
+        found += [f"{name}: {what}" for what in _real_arm_ids(cap)]
         rule_leaks = set()
         for _key, value in _strings(cap):
             for m in RULE_NAME.finditer(value):
@@ -714,6 +740,34 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
         if any(w and re.search(r"(?<![a-z0-9])" + re.escape(w.lower()) + r"(?![a-z0-9])", low) for w in forbid):
             found.append(f"{name}: a forbidden word")
     return found
+
+
+# A key said in a leak's path: a word of the bodies' schema (`storageProfile`, `osDisk`); any other — a tag's
+# key, a key that is an ARM id (`userAssignedIdentities`), a name — said `*` (SDK1e).
+PATH_KEY = re.compile(r"[A-Za-z][A-Za-z0-9]{0,63}")
+
+
+def _paths(value, path: str = "", tags: bool = False):
+    """Every (path, text) of a body — its keys too, at their dict's path —, the text as `json.dumps`
+    writes it in the file: the ARM ids read here are the very ones a read of the whole file reads. A
+    key of the path is said only if of a schema's form and not a tag's (`PATH_KEY`): never a value."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield path or "$", json.dumps(str(k), ensure_ascii=False)
+            said = str(k) if not tags and PATH_KEY.fullmatch(str(k)) else "*"
+            yield from _paths(v, f"{path}.{said}" if path else said, str(k).lower() == "tags")
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from _paths(v, f"{path}[{i}]")
+    elif isinstance(value, str):
+        yield path or "$", json.dumps(value, ensure_ascii=False)
+
+
+def _real_arm_ids(cap) -> list[str]:
+    """Where an ARM id names something real: its JSON path and the type of the refused segment
+    (`disks`, `resourcegroups`), never its value nor anything derived from it (SDK1e)."""
+    return sorted({f"{ARM_PATH_LEAK}{path} ({kind})" for path, text in _paths(cap)
+                   for m in ARM_ID.finditer(text) if (kind := _refused_type(m.group(0)))})
 
 
 def _stand_in_marks(captures: dict[str, dict]) -> set[str]:
@@ -746,12 +800,18 @@ def _ipv6_of_stand_in(candidate: str) -> bool:
 
 
 def _id_of_stand_ins(arm_id: str) -> bool:
+    return not _refused_type(arm_id)
+
+
+def _refused_type(arm_id: str) -> str:
+    """The type of the first segment of `arm_id` naming something real — one of Azure's types the
+    anonymizer knows (`disks`), else `another type` —, or "" when every name is a stand-in's."""
     parts = [p for p in arm_id.split("/") if p]
     low = [p.lower() for p in parts]
     if any(part == "resourcegroups" and not _stand_in(low[i + 1]) for i, part in enumerate(low[:-1])):
-        return False
+        return "resourcegroups"
     if "providers" not in low:
-        return True
+        return ""
     start = low.index("providers") + 2
     for i in range(start, len(parts) - 1, 2):
         rtype, value = low[i], low[i + 1]
@@ -759,7 +819,7 @@ def _id_of_stand_ins(arm_id: str) -> bool:
             continue
         if rtype in COMPOSITE_TYPES:
             if not all(b in KEPT_NAMES or _stand_in(b) for b in value.split(";")):
-                return False
+                return rtype
         elif not (value in KEPT_NAMES or _stand_in(value) or value.startswith(OUR_PREFIXES)):
-            return False
-    return True
+            return rtype if rtype in KINDS else "another type"
+    return ""

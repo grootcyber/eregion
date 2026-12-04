@@ -10898,3 +10898,81 @@ def test_iso4b_a_block_gone_again_behind_an_allow_by_tag_is_said_again(monkeypat
     itself. Red under M9697."""
     _run(monkeypatch, {**_net(api_nic={"own": "dedicated"}), "tag_allow": ("Storage", "Inbound", 105)},
          ("said_then_back_after_a_full_disk", "gone", API, API, None, False, 22, (full_from, "from-full")))
+
+
+# ── INV4 (#1594): I7 in the teardown, met by ISO4b's review (seed 47415138, 200 sequences; on `origin/main` 26f76f8b
+# too), an oracle's. Shrunk to four steps: Db--01 isolated, its state and our tags lost, isolated again, db-nic-0 left
+# bare by someone, isolated again under a 429, released (`bare_with_an_unknown_original`); its state lost; Db--01 taken
+# up again (`taken_up_by_its_lowercase_id`): db-nic-0, bare, goes into our quarantine of rg-app1 with « none » for its
+# original — all Glorfindel can know; the configuration then names rg-sec, the quarantine off there. The teardown's
+# release brings db-nic-0 back bare, by that « none » on the NSG it carries (and keeps db-nic-1, its original unknown,
+# said). The oracle's operator then wrote db-nic-0's design as our tag on every quarantine NSG of ours — rg-app1's,
+# outside the group the configuration names, the only one: a tag the release never follows there (SEC-H), refused as
+# another host's or a decoy's and said, by a way out (`az network nic update`) the operator, its one round gone, never
+# took. db-nic-0's original is recorded nowhere — the test's journal says so (`_untraceable`) —: the release has no
+# part in it, and the operator now puts its NSG back by hand, as before the releases (INV7). The code holds its
+# decision; the first release is pinned too (M9667).
+_INV4_FOUND = (
+    ("bare_with_an_unknown_original", DB, DB, None, _nic("rg-app1", "db-nic-0"), "isolate+release",
+     ("nic.get", "always-429")),
+    ("lose_state", DB),
+    ("taken_up_by_its_lowercase_id", DB, "isolation", "human_only", "human_only", "human_only"),
+    ("config_changes", {"quarantine": False, "rg": "rg-sec", "readable": True, "forensic": []}, False),
+)
+_INV4_Q = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+
+
+def _inv4_world(m: IsolationMachine) -> None:
+    """The world before the teardown, checked: both NICs in our quarantine of rg-app1, db-nic-0's original
+    « none » there; rg-sec configured, no quarantine NSG in it."""
+    m.build(_net(quarantine=True, db_nic_0={"own": "dedicated"}))
+    for rule, *draws in _INV4_FOUND:
+        s = Script(*draws)
+        getattr(m, rule)(data=s)
+        assert not s.values, (rule, s.values)
+        m.never_more_open_than_designed()
+        m.customer_configuration_untouched()
+        m.one_vm_one_state_file()
+    nic0, nic1 = m.fake.nics[_nic("rg-app1", "db-nic-0")], m.fake.nics[_nic("rg-app1", "db-nic-1")]
+    assert key(nic0["nsg"]) == key(nic1["nsg"]) == key(_INV4_Q), "the world: both NICs in our quarantine of rg-app1"
+    assert m.fake.nsgs[key(_INV4_Q)]["tags"].get(m.connector._orig_tag(nic0["id"])) == "none", \
+        "the world: « none », db-nic-0 taken bare"
+    assert m.config["rg"] == "rg-sec" and not any("/resourcegroups/rg-sec/" in k for k in m.fake.nsgs), \
+        "the world: rg-sec configured, no quarantine NSG there"
+
+
+def test_inv4_a_nic_the_release_gives_back_bare_whose_original_is_lost_gets_its_nsg_from_the_operator(monkeypatch):
+    """INV4 (#1594). I7, in the teardown: db-nic-0 given back bare by the release, its NSG put back by the operator
+    (its original recorded nowhere); db-nic-1 released by our tag on the NSG it carries. Red on `origin/main`
+    1212c81b: « I7: …/Db--01 could not be released: … db-nic-0 : NSG d'origine non suivi ; si c'est bien son NSG, le
+    remettre à la main … Le NSG de quarantaine rg-app1/nsg-glorfindel-quarantine-westeurope, hors du groupe rg-sec,
+    nomme nsg-db-nic-0 comme son NSG d'origine »."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv4_world(m)
+    finally:
+        m.teardown()
+
+
+def test_inv4_the_release_follows_the_none_on_the_quarantine_a_nic_carries_outside_the_configured_group(monkeypatch):
+    """INV4 (#1594): the teardown's first release, pinned. db-nic-0 comes back bare — the « none » its state and our
+    tag on the NSG it carries record, though rg-app1 is no longer the configured group (SEC-H refuses a tag read for
+    a bare NIC elsewhere, never the NSG a NIC carries) —; db-nic-1 stays in quarantine, its original unknown, said
+    with the tag to set. Red under M9667."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv4_world(m)
+        m.chaos.plan, m.config["readable"] = None, True
+        m._write_config()
+        out = m.connector.release_isolation(DB)
+        nic0, nic1 = m.fake.nics[_nic("rg-app1", "db-nic-0")], m.fake.nics[_nic("rg-app1", "db-nic-1")]
+        assert out["status"] == "release_partial", out
+        assert nic0["nsg"] is None, f"db-nic-0 not given back bare: {nic0['nsg']} ({out})"
+        assert key(nic1["nsg"]) == key(_INV4_Q), "db-nic-1 left quarantine, its original unknown"
+        said = " ".join(out["failed"])
+        assert said.startswith("db-nic-1:") and "db-nic-0" not in said, out
+        assert m.connector._orig_tag(nic1["id"]) in said, said
+    finally:
+        m.teardown()        # I7: db-nic-0's NSG put back by the operator first (INV7), db-nic-1 by our tag

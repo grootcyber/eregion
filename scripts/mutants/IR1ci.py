@@ -116,8 +116,11 @@ MUTANTS += [
     ("M9139", "make imladris-identity-start no longer refuses while the VM's token point is not silent from "
      "notoken — identity started before the host's DOCKER-USER rule (IR1cj), within reach of the watch's "
      "identity in the real tenant (IR1ci, review 1)", IDENTITY_HOST,
-     '  if [ "$rc" != 0 ]; then\n',
-     "  if false; then\n"),
+     '  [ "$rc" != 3 ] || drop "the VM\'s token point (169.254.169.254) answers from the network $NETWORK: the '
+     "host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real "
+     'tenant"\n  [ "$rc" = 0 ] || drop "the probe of the token point from $NETWORK gave no verdict of silence '
+     '(exit $rc)"\n',
+     ""),
     ("M9140", "a key kept is no longer put back to mode 0600 — one loosened by hand stays readable on Imladris "
      "(IR1ci, review 1)", IDENTITY_HOST,
      '    chmod 600 "$pem_i" "$pem_r"\n',
@@ -132,15 +135,15 @@ MUTANTS += [
      '    if argv[0] == "probe":\n'),
     ("M9143", "make imladris-identity-start no longer sees identity stopped before the probe — an instance "
      "still running through the probe, and after a refusal (IR1ci, review 3)", IDENTITY_HOST,
-     '  [ -z "$(docker compose --profile identity ps -q --status running identity)" ] \\\n',
-     "  true \\\n"),
+     '  [ -z "$listed" ] || die "identity still runs after its stop: nothing started — see docker compose ps."\n',
+     ""),
     ("M9144", "Docker brings identity back by itself — a daemon or a host restarted before the host's rule is laid "
      "again starts it unprobed (IR1ci, review 3)", COMPOSE,
      '    restart: "no"\n    profiles: ["identity"]\n',
      '    restart: unless-stopped\n    profiles: ["identity"]\n'),
     ("M9145", "the workstation accepts one destination for both public parts — the reader's overwrites the "
      "identity's (IR1ci, review 3)", CERTS_PY,
-     '    if os.path.abspath(out["identity"]) == os.path.abspath(out["reader"]) or (\n',
+     '    if os.path.realpath(ident) == os.path.realpath(reader) or (\n',
      "    if False and (\n"),
     ("M9146", "make imladris-identity-start checks the default runs/ instead of what Compose resolves — with "
      "EREGION_RUNS elsewhere, a link there is mounted read-write in identity (IR1ci, review 3)", IDENTITY_HOST,

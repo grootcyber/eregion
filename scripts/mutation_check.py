@@ -804,7 +804,7 @@ MUTANTS = [
      '            call(["rest", "--method", "post", "--url", f"{ARM}{eid}/cancel?api-version={CHAOS_API}"])\n',
      ""),
     ("M193", "the kill leaves the open exercise windows open (M-1)", KILL,
-     "                exercise_channel.publish(closed, channel=channel, credential=cred, put=put)\n",
+     "                exercise_channel.publish(closed, channel=channel, credential=cred, put=channel_put)\n",
      "                pass\n"),
     # M-1, measured on the bench (26/10): orodruin-check printed the subscription.
     ("M194", "what the contract shows names the subscription (M-1)", "eregion_core/orodruin.py",

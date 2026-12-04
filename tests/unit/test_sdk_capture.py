@@ -2,7 +2,8 @@
 ten operations, read-only and anonymized. Its guards read in its code (a closed list of reads, no
 write anywhere, az login's identity), then run: the script's own clients over the in-memory ARM of
 tests/unit/sdk_mgmt.py, serving a bench made up to look real — names, GUIDs (one uppercase),
-addresses private and public, a MAC, an e-mail, a user, a host, one of Glorfindel's rules naming its
+addresses private and public, a MAC, an e-mail, a user, a host, an OS disk named as Azure names it
+(`<vm>_OsDisk_1_<32 hex>`, its group in capitals in its id: SDK1e), one of Glorfindel's rules naming its
 NIC by its mark and a block naming its attacker by its address. Nothing of it may come out.
 
 No Azure, no network (`sdk_mgmt.offline`); every « real » value here is made up.
@@ -30,7 +31,7 @@ ANON = ROOT / "scripts" / "sdk_anonymize.py"
 REAL = {"rg-example-01": "rg-acme-paris", "vm-example-01": "web-front-7", "vm-example-02": "db-back-3",
         "nic-example-01": "web-front-7-nic", "nic-example-02": "db-back-3-nic", "nsg-example-01": "web-front-7-nsg",
         "nsg-example-02": "app-tier-nsg", "vnet-example-01": "acme-hub-vnet", "snet-example-01": "app-tier",
-        "pip-example-01": "web-front-7-ip", "disk-example-01": "web-front-7_OsDisk_1_a1b2c3",
+        "pip-example-01": "web-front-7-ip", "disk-example-01": "web-front-7_OsDisk_1_6f2b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
         "rsv-example-01": "rsv-acme-central", "rule-example-01": "allow-ssh-from-hq",
         "example.ax.internal": "q2w3e4r5.ax.internal", "azureuser": "dvalmont"}
 ATTACKER = "45.67.89.10"
@@ -85,6 +86,11 @@ def _world() -> tuple[list[dict], dict]:
     other = json.loads(json.dumps(m.named(nsgs, REAL["nsg-example-02"]))
                        .replace(REAL["rg-example-01"], "rg-other-team").replace(REAL["nsg-example-02"], "secret-nsg"))
     m.items(nsgs).append(other)
+    # Azure writes the disk's group in capitals in the VM's body, its name `<vm>_OsDisk_1_<32 hex>` (SDK1e).
+    disk = m.body(by_op["compute.virtual_machines.get"])["properties"]["storageProfile"]["osDisk"]["managedDisk"]
+    group = REAL["rg-example-01"]
+    assert f"/resourceGroups/{group}/" in disk["id"] and disk["id"].endswith(REAL["disk-example-01"])
+    disk["id"] = disk["id"].replace(f"/resourceGroups/{group}/", f"/resourceGroups/{group.upper()}/")
     jobs = m.items(by_op["backup.backup_jobs.list"])
     jobs[0]["properties"]["activityId"] = jobs[0]["properties"]["activityId"].upper()
     world = {"sub": m.body(by_op["compute.virtual_machines.get"])["id"].split("/")[2], "iso": iso, "block": block,
@@ -117,7 +123,8 @@ def _reals(world: dict) -> list[str]:
     return sorted(set(REAL.values()) | guids | {"10.42.7.4", "10.42.7.5", "10-42-7-4", ATTACKER,
                                                 ATTACKER.replace(".", "-"), "7C-1E-52-AA-01-01", EMAIL,
                                                 "Paris HQ", "rg-other-team", "secret-nsg", "q2w3e4r5", "Valmont",
-                                                world["iso"].rsplit("-", 1)[1]})
+                                                world["iso"].rsplit("-", 1)[1],
+                                                REAL["disk-example-01"].rsplit("_", 1)[1]})
 
 
 # ── the guards, read in the code ────────────────────────────────────────────────────────────────
