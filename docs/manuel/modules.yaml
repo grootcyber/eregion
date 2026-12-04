@@ -4960,6 +4960,16 @@ briques:
     issue: 1105
     doc: docs/design/preuves.md
 
+  - id: s-machine-carte-rendue-nue
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine's operator puts back by hand the NSG of a NIC the release just gave back bare, whose original nothing records any more, when our quarantine group changed and holds no NSG of ours, as before the releases; the sequence ISO4b's review found, frozen, and the release following the no-NSG record of the quarantine a NIC carries outside the configured group measured by a mutant (M9667); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [INV4]
+    issue: 1594
+    doc: docs/design/preuves.md
+
   - id: s-contrats-sdk-annatar
     composant: socle
     poste: s-prouver
