@@ -2551,7 +2551,7 @@ dir-tenant-guard:
 	  || { echo "✗ DIR_CERT: the injector certificate's PUBLIC part (PEM, BEGIN CERTIFICATE), never a private key; missing, or a key inside. terraform is not run." >&2; exit 1; }
 	@for pair in "DIR_IDENTITY_CERT:$(DIR_IDENTITY_CERT_FILE)" "DIR_READER_CERT:$(DIR_READER_CERT_FILE)"; do \
 	  name=$${pair%%:*}; cert=$${pair#*:}; [ -e "$$cert" ] || continue; \
-	  grep -q -- '-----BEGIN CERTIFICATE-----' "$$cert" 2>/dev/null && ! grep -qi 'PRIVATE KEY' "$$cert" \
+	  grep -qs -- '-----BEGIN CERTIFICATE-----' "$$cert" && ! grep -qi 'PRIVATE KEY' "$$cert" \
 	    || { echo "✗ $$name: a PUBLIC part (PEM, BEGIN CERTIFICATE) written by make imladris-identity-certs, never a private key; no certificate, or a key inside. terraform is not run." >&2; exit 1; }; \
 	done
 
