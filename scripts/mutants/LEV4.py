@@ -4,10 +4,10 @@ reisolation by the code at the first signal in the guest (never the model, never
 suspended by a reisolation and never ended by its clock then, its end that takes the rule off and reads it gone,
 the reassertion once outside human_only, the heightened watch of the RulePoller, the reinfection whose restore
 goes back before the original incident; r1: two NSGs read as one chain, decide's gates on the reisolation, the
-rule displaced said and never moved, a held lift that goes back to suspended. M5961–M5980, M9588–M9590,
-M9396–M9397, measured by tests/unit/test_probation_decision.py,
-test_probation_ports.py, test_probation_end.py, test_rule_probation.py, test_lift.py and
-test_invariants_probation.py (LV2, LV4–LV8)."""
+rule displaced said and never moved, a held lift that goes back to suspended; r2: the card itself read again
+(its addresses, its NSGs, a card added). M5961–M5980, M9588–M9590, M9396–M9397, M9591–M9593, measured by
+tests/unit/test_probation_decision.py, test_probation_ports.py, test_probation_end.py, test_rule_probation.py,
+test_lift.py and test_invariants_probation.py (LV2, LV4–LV9)."""
 DECISION = "glorfindel/probation_decision.py"
 STATE = "glorfindel/probation.py"
 PORTS = "glorfindel/providers/azure/probation_ports.py"
@@ -100,6 +100,16 @@ MUTANTS = [
     ("M9397", "a lift held after a reisolation leaves the probation pending: read as live, its clock ends it with "
      "the VM in quarantine (LEV4 r1)", STATE,
      '        if placements(state) or state.get("reisolations"):\n', "        if False:\n"),
+    ("M9591", "the card's addresses never compared to the rule's: a card whose address changed leaves the ports "
+     "open from the Internet, the rule read present (LEV4 r2, §7.3)", RULE,
+     '            if _addresses(p.get("ips")) != _addresses(ips):\n', "            if False:\n"),
+    ("M9592", "a card with no rule of the probation never read: a card added since, the Internet reaches it, "
+     "the rule read present (LEV4 r2, §7.3)", RULE,
+     '            if plan_nic([(f"{a}/{b}", r) for (a, b), r in zip(chain, reads)], ips, name)["needed"]:\n',
+     "            if False:\n"),
+    ("M9593", "the rule's NSG never checked on the card's way: a card moved to another subnet leaves it on an NSG "
+     "that no longer carries it, read present (LEV4 r2, §7.3)", RULE,
+     '            if (p["nsg_rg"].lower(), p["nsg_name"].lower()) not in on_way:\n', "            if False:\n"),
 ]
 TESTS = {
     "M5961": f"{_D}::test_a_detection_on_a_vm_in_probation_is_reisolated_by_the_code_never_the_model",
@@ -129,4 +139,11 @@ TESTS = {
     "M9590": f"{_D}::test_the_breaker_of_the_fleet_holds_a_reisolation_past_five",
     "M9396": f"{_P}::test_a_rule_whose_precedence_moved_is_said_once_never_moved",
     "M9397": f"{_P}::test_a_held_lift_after_a_reisolation_goes_back_to_suspended_never_left_pending",
+    "M9591": f"{_P}::test_a_card_whose_address_changed_is_displaced_never_present "
+             f"{_P}::test_a_card_given_a_second_address_is_displaced "
+             f"{_M}::test_the_machine_reaches_a_card_moved_in_probation",
+    "M9592": f"{_P}::test_a_card_added_open_to_the_internet_is_displaced "
+             f"{_M}::test_the_machine_reaches_a_card_moved_in_probation",
+    "M9593": f"{_P}::test_a_card_moved_to_another_subnet_is_displaced "
+             f"{_M}::test_the_machine_reaches_a_card_moved_in_probation",
 }
