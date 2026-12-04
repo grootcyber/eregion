@@ -33,15 +33,16 @@ def _allow(name, priority, source, port):
                         destination_port_range=str(port))
 
 
-def _world(rules=None, subnet_rules=()):
+def _world(rules=None, subnet_rules=(), subnet=None):
     """A VM behind its own NSG (`rules`: by default an office's SSH at 200, then SSH, RDP and HTTPS from
-    anywhere), its subnet's NSG open to everything inbound the NIC's lets through."""
+    anywhere), its subnet's NSG open to everything inbound the NIC's lets through — or `subnet`, its rules."""
     f = FakeAzure()
     if rules is None:
         rules = [_allow("office-ssh", 200, f"{OFFICE}/32", 22), _allow("ssh-any", 300, "Internet", 22),
                  _allow("rdp-any", 310, "*", 3389), _allow("https-any", 320, "Internet", 443)]
     nic_nsg = f.add_nsg("rg-app", "nsg-web", rules)
-    sub_nsg = f.add_nsg("rg-net", "nsg-subnet", [_allow("all-in", 100, "*", "*"), *subnet_rules])
+    sub_nsg = f.add_nsg("rg-net", "nsg-subnet", [_allow("all-in", 100, "*", "*"), *subnet_rules]
+                        if subnet is None else subnet)
     sub = f.add_subnet("rg-net", "vnet", "app", sub_nsg)
     vm = f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.1.4"], "subnet": sub,
                                      "nsg": nic_nsg}])
@@ -117,6 +118,35 @@ def test_a_wide_allow_before_a_narrow_one_holds_and_writes_nothing():
     assert plan["needed"] and not plan["placed"] and "before a narrow one" in plan["why"]
     why = probation.place_ports(c, vm)
     assert "not placed" in why and _ours(f) == {}
+    assert not any(e["op"] == "rule.write" for e in f.journal)
+
+
+def test_a_narrow_allow_on_the_subnet_is_never_cut_by_a_rule_on_the_nic():
+    """LEV4 r1 (Q10, two NSGs): the subnet admits the office (100) then everyone (200); the NIC lets everyone
+    through (300). A deny on the NIC under 300 would cut the office the subnet admitted on purpose: the NIC is
+    set aside, the rule lands on the subnet, after the office and before its wide allow."""
+    f, c, vm = _world(rules=[_allow("ssh-any", 300, "Internet", 22), _allow("rdp-any", 310, "*", 3389)],
+                      subnet=[_allow("office-ssh", 100, f"{OFFICE}/32", 22), _allow("all-in", 200, "*", "*")])
+    before = _flows(f, vm)
+    assert {(INTERNET, 22), (INTERNET, 3389), (OFFICE, 22)} <= before
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    assert _flows(f, vm) == before - {(INTERNET, 22), (INTERNET, 3389)}          # the office keeps SSH
+    (p,) = probation.placements(probation.load(vm))
+    assert (p["nsg_rg"], p["nsg_name"]) == ("rg-net", "nsg-subnet") and 100 < p["priority"] < 200
+
+
+def test_a_narrow_allow_on_the_nic_behind_a_wide_one_on_the_subnet_holds_the_lift():
+    """LEV4 r1 (Q10, two NSGs, case 7): the NIC lets everyone through (100) then names the office (150); the
+    subnet lets everyone through (200). A deny anywhere before those wide allows cuts the office: no place,
+    held, nothing written."""
+    f, c, vm = _world(rules=[_allow("ssh-any", 100, "Internet", 22), _allow("office-ssh", 150, f"{OFFICE}/32", 22)],
+                      subnet=[_allow("all-in", 200, "*", "*")])
+    assert (OFFICE, 22) in _flows(f, vm)
+    _prepared(vm)
+    plan = c.plan_probation_rule(vm)
+    assert plan["needed"] and not plan["placed"], plan
+    assert "not placed" in probation.place_ports(c, vm) and _ours(f) == {}
     assert not any(e["op"] == "rule.write" for e in f.journal)
 
 

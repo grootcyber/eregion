@@ -7,7 +7,9 @@ The rule: inbound, Deny, source `Internet`, destination the NIC's private addres
 first free priority after every narrow allow of the customer that reaches them (at most a /24 in IPv4, a /64
 in IPv6, Q10 — never cut) and before the first wide allow (else it closes nothing). A wide allow before a
 narrow one: no such priority — the lift is held (case 7), never a rule that cuts what the customer opened on
-purpose. Glorfindel never writes an allow.
+purpose. Two NSGs (the subnet's, the NIC's): a source one of them admits narrowly passes the other by whatever
+allow lets it through there, wide or not — the deny comes after that one too, or that NSG is set aside; none
+left: held. Glorfindel never writes an allow.
 """
 from __future__ import annotations
 
@@ -95,9 +97,10 @@ def _reaches(rule, port: int, ip: str) -> bool:
 def exposure(rules, ips: list[str], ignore: frozenset[str] = frozenset()) -> dict:
     """Per administration port, the priority of the first wide allow that reaches one of `ips` from the
     internet before any deny closes it — {port: priority}; a port absent is closed in this NSG. And the
-    narrow sources that reach a port (`narrow`, networks), read up to that deny — after a wide allow too."""
+    narrow sources each port admits (`narrow`, {port: [networks]}), read up to that deny — after a wide
+    allow too."""
     wide: dict[int, int] = {}
-    narrow: list = []
+    narrow: dict[int, list] = {}
     rows = _inbound(rules, ignore)
     for port in ADMIN_PORTS:
         for ip in ips:
@@ -117,8 +120,38 @@ def exposure(rules, ips: list[str], ignore: frozenset[str] = frozenset()) -> dic
                     # all the same, and a deny before it would cut it (§7.2, « allow large avant étroite »).
                     wide.setdefault(port, r.priority)
                     continue
-                narrow += [n for n in nets if n not in narrow]
+                seen = narrow.setdefault(port, [])
+                seen += [n for n in nets if n not in seen]
     return {"wide": wide, "narrow": narrow}
+
+
+def admitted(reads) -> dict[int, list]:
+    """The narrow sources the chain admits, per port: the union of each NSG's `exposure(...)["narrow"]`."""
+    out: dict[int, list] = {}
+    for e in reads:
+        for port, nets in (e.get("narrow") or {}).items():
+            seen = out.setdefault(int(port), [])
+            seen += [n for n in nets if n not in seen]
+    return out
+
+
+def kept(narrow: dict) -> dict[str, list[str]]:
+    """`admitted(...)` as the state keeps it (JSON): {"22": ["203.0.113.0/24"], …}."""
+    return {str(p): [str(n) for n in nets] for p, nets in sorted(narrow.items()) if nets}
+
+
+def read_kept(stored) -> dict[int, list]:
+    """`kept(...)` read back. A list (no port said): admitted on every port — the prudent way."""
+    if isinstance(stored, list):
+        nets = [n for n in (_net(x) for x in stored) if n is not None]
+        return {p: list(nets) for p in ADMIN_PORTS} if nets else {}
+    out: dict[int, list] = {}
+    for port, values in (stored.items() if isinstance(stored, dict) else ()):
+        try:
+            out[int(port)] = [n for n in (_net(x) for x in values or ()) if n is not None]
+        except (TypeError, ValueError):
+            continue
+    return out
 
 
 def _covers_net(rule, net) -> str:
@@ -144,15 +177,21 @@ def _covers_net(rule, net) -> str:
     return best
 
 
-def floor(rules, ips: list[str], narrow: list, ignore: frozenset[str] = frozenset()) -> int:
-    """The priority our deny must come after: the last allow this NSG passes a narrow source on (each one
-    found in the NIC's chain) — under it, the deny would cut what the customer opened on purpose (Q10). A
-    wide allow that passes it too is the internet's: closing it is the rule's purpose, never a cut — read on
-    past it, the narrow allow behind it (« allow large avant étroite ») still counts."""
+def floor(rules, ips: list[str], narrow: dict, ignore: frozenset[str] = frozenset()) -> int:
+    """The priority our deny must come after: the last allow this NSG passes a narrow source on — `narrow`,
+    {port: [networks]}, the sources the NIC's chain admits narrowly on each port (`admitted`). Under it, the
+    deny would cut what the customer opened on purpose (Q10). On a port the chain admits the source on, any
+    allow that passes it here counts, a wide one too: the customer named it in an NSG of the chain, and here
+    that allow is its way through (two NSGs: LEV4 r1). On a port the chain never admits it on, a wide allow
+    that passes it is the internet's: closing it is the rule's purpose, never a cut — read on past it."""
     lo = 0
     rows = _inbound(rules, ignore)
-    for net in narrow:
+    nets: list = []
+    for values in narrow.values():
+        nets += [n for n in values if n not in nets]
+    for net in nets:
         for port in ADMIN_PORTS:
+            named = net in narrow.get(port, ())
             for ip in ips:
                 for r in rows:
                     if not _reaches(r, port, ip):
@@ -161,7 +200,7 @@ def floor(rules, ips: list[str], narrow: list, ignore: frozenset[str] = frozense
                     if not cover:
                         continue
                     access = _enum_text(getattr(r, "access", ""))
-                    if access == "allow" and source_kind(r)[0] == "wide":
+                    if access == "allow" and not named and source_kind(r)[0] == "wide":
                         continue                      # the internet's: read on, a narrow one may follow
                     if access == "allow":
                         lo = max(lo, r.priority)
@@ -196,25 +235,27 @@ def plan_nic(chain: list[tuple[str, list]], ips: list[str], name: str, taken: di
     ports = [p for p in ADMIN_PORTS if all(p in e["wide"] for _, _, e in reads)]
     if not ports:
         return {"needed": False, "ports": []}
-    narrow = [n for _, _, e in reads for n in e["narrow"]]
+    narrow = admitted([e for _, _, e in reads])
     whys = []
     for k, rules, e in reversed(reads):               # the NIC's own first, then its subnet's
         hi = min(e["wide"][p] for p in ports)
         lo = floor(rules, ips, narrow, keep)
         if lo >= hi:
-            whys.append(f"{k}: a wide allow at {hi} comes before a narrow one at {lo}")
+            whys.append(f"{k}: a wide allow at {hi} comes before a narrow one" + (
+                f" at {lo}" if lo > hi else " (it lets through a source the chain admits narrowly: a deny "
+                                            "before it cuts it)"))
             continue
         p = free_priority(rules, lo, hi, keep, taken.get(k, ()))
         if p is None:
             whys.append(f"{k}: no free priority between {lo} and {hi}")
             continue
-        return {"needed": True, "nsg": k, "priority": p, "ports": ports, "lo": lo, "hi": hi}
+        return {"needed": True, "nsg": k, "priority": p, "ports": ports, "lo": lo, "hi": hi, "narrow": narrow}
     return {"needed": True, "ports": ports, "why": "; ".join(whys)}
 
 
-def holds(rules, ips: list[str], name: str, priority: int, narrow: list) -> str:
-    """The rule read back: '' when it is there as written, after every narrow allow and before every wide
-    one; else what is wrong."""
+def holds(rules, ips: list[str], name: str, priority: int, narrow: dict) -> str:
+    """The rule read back: '' when it is there as written, after every allow a narrow source of the chain
+    passes (`narrow`, as `floor` reads it) and before every wide one; else what is wrong."""
     mine = next((r for r in rules or [] if (_rule_name(r) or "").lower() == name.lower()), None)
     if mine is None:
         return "the rule is not there"

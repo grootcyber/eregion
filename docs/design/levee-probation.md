@@ -1088,6 +1088,18 @@ de plus pour son Terraform.
 | une allow large **avant** une allow étroite, sur les mêmes ports | **rien n'est posé** sur ce NSG : un deny avant l'allow large couperait aussi la source étroite, que le client admet. Sur l'autre NSG, la règle se pose si elle y trouve sa place ; sinon, la retenue du cas 7, qui le dit. LV5 tient : la probation ne coupe jamais une allow étroite |
 | `isolation.forensic_sources` | elles vivent dans le NSG de quarantaine, qui part à la levée. Pendant la probation, l'accès des enquêteurs est celui que le NSG du client admet. S'il ne les admet que par une allow large, la règle des ports les coupe : la carte de probation le dit, avec la sortie (`glorfindel probation end`, ou une allow étroite du client) |
 
+**Deux NSG** (celui du sous-réseau, puis celui de la carte : Azure les lit l'un après l'autre, les deux
+doivent laisser passer). Une source étroite admise **sur l'un** passe souvent l'autre par une allow
+large : le bureau nommé sur le NSG du sous-réseau, puis `ssh-any` sur celui de la carte. Un deny posé
+avant cette allow large couperait le bureau. La règle lit donc les sources étroites de **toute la
+chaîne**, port par port : sur un NSG, une allow large qui laisse passer une source étroite admise
+ailleurs compte comme une étroite (la règle se pose après elle, ou pas sur ce NSG). Dans l'exemple, la
+règle va sur le NSG du sous-réseau, entre le bureau et son allow à tous ; si aucun des deux n'a de place,
+c'est la retenue du cas 7. La relecture après la pose, et la réaffirmation (§7.3), lisent ces sources
+comme la pose les a lues. La machine tire un NSG de sous-réseau à part (ouvert à tous, ou le bureau
+avant ou après cette allow) et cherche elle-même une priorité qui ferme Internet sans couper le bureau
+(LV2, LV5, LV7, §10.1).
+
 Le seuil « étroit » est tranché (Q10) : au plus /24 en IPv4 (256 adresses, le même nombre que le
 plafond des sources forensiques, `config.validate_forensic_sources`) et /64 en IPv6, une longueur de
 préfixe plutôt qu'un compte d'adresses, qui ne vaudrait rien en IPv6.

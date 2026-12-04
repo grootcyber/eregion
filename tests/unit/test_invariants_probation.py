@@ -2,24 +2,27 @@
 in-memory Azure that evaluates a NSG as Azure does (fake_azure.open_flows), the watch's real passes and the
 real adapter — LEV3's machine (test_invariants_lift.LiftMachine) and its world, the probation added.
 
-The VM is exposed or not: SSH and RDP open to the Internet, an office's SSH (a /32) before or after them. The
-world moves as in LEV3, and more: a `terraform apply` takes the ports rule off; Glorfindel's writes are refused
-for a while (the rule's placement, its reassertion, its removal fail); the watch reasserts, ends the probations
-due; a human lifts with `glorfindel release`; a detection lands on the VM in probation — in the guest or on the
+The VM is exposed or not: SSH and RDP open to the Internet, an office's SSH (a /32) before or after them. Its
+subnet carries the same NSG, none, or one of its own — open to all, or the office's SSH before or after that
+(two NSGs, LEV4 r1: a narrow source one admits passes the other by a wide allow). The world moves as in
+LEV3, and more: a `terraform apply` takes the ports rule off; Glorfindel's writes are refused for a while
+(the rule's placement, its reassertion, its removal fail); the watch reasserts, ends the probations due; a
+human lifts with `glorfindel release`; a detection lands on the VM in probation — in the guest or on the
 control plane, dated after the restore or before the incident — and goes through `decide`.
 
   LV2  never a lift after a restore without probation, whatever the path (the watch's gesture, the human's
-       release): its state written, the ports rule placed where the VM is exposed — unless the exercise is
-       proven (LV3's rule) or the human lifted with no restore (none read on the vault);
+       release): its state written, the ports rule placed where the VM is exposed and the test's own search
+       finds a priority that closes it — unless the exercise is proven (LV3's rule) or the human lifted with no restore (none read on the vault);
   LV4  a detection in the guest dated after the restore: isolated by the code in non_disruptive, a card in
        human_only — never the model; on the control plane, always a card; dated before the restore, never a
        reisolation;
   LV5  never a `glorfindel-probation-*` rule an end pass after the end (writes allowed); never an allow written
-       under that name, never a narrow allow of the customer cut; put back once at most outside human_only,
+       under that name, never a narrow allow of the customer cut (on either NSG); put back once at most outside human_only,
        never in human_only (L5, never a fight);
   LV6  the original OS disk never written nor deleted, and named on each lift's verdict;
   LV7  never the administration ports reachable from the Internet when the VM leaves the quarantine into its
-       probation — unless a human lifted them open, knowing it, where no rule could be placed (§7.2 case 7);
+       probation — unless a human lifted them open, knowing it, where no rule could be placed (§7.2 case 7:
+       the test's own search finds no priority, on either NSG, that closes the Internet and keeps the office);
   LV8  never a decision of the probation that calls the model; every probation rule on Azure read by AL1 as
        Glorfindel's own (its write never a detection).
 
@@ -63,6 +66,28 @@ _CUSTOMER = {
                     _allow("rdp-any", 310, "*", 3389)],
     "wide_narrow": [_allow("ssh-any", 200, "Internet", 22), _allow("office-ssh", 300, f"{OFFICE}/32", 22)],
 }
+SUBNETS = ("same", "absent", "open", "office_open", "open_office")
+_SUBNET = {    # the subnet's own NSG (LEV4 r1): the office named there, before or after its allow to all
+    "open": [_allow("all-in", 100, "*", "*")],
+    "office_open": [_allow("office-ssh", 100, f"{OFFICE}/32", 22), _allow("all-in", 200, "*", "*")],
+    "open_office": [_allow("all-in", 100, "*", "*"), _allow("office-ssh", 150, f"{OFFICE}/32", 22)],
+}
+_NAMED = {"narrow_wide", "wide_narrow", "office_open", "open_office"}     # the office named on purpose
+_DENY_PORTS = ["22", "3389", "5985", "5986"]
+
+
+def _subnet_world(subnet: str, was):
+    """LEV3's world, its subnet behind `subnet` (the NIC's own NSG, none, or one of its own)."""
+    def world(*a, **k):
+        f, c, vm = was(*a, **k)
+        if subnet != "same":
+            nsg = f.add_nsg("rg-net", "nsg-subnet") if subnet != "absent" else None
+            for r in _SUBNET.get(subnet, []):
+                FakeAzure._put_rule(f.nsgs[key(nsg)], dict(r))
+            for s in f.subnets.values():
+                s["nsg"] = nsg
+        return f, c, vm
+    return world
 
 
 class ProbationMachine(lv.LiftMachine):
@@ -72,13 +97,15 @@ class ProbationMachine(lv.LiftMachine):
                 zone_now=st.sampled_from(["bench", "twin", "production", ""]),
                 window=st.sampled_from(["none", "covers", "later"]), injector_known=st.booleans(),
                 uri_children=st.booleans(), restore_after=st.sampled_from([None, 1, 1, 5]),
-                drill=st.booleans(), exposure=st.sampled_from(EXPOSURES),
+                drill=st.booleans(), exposure=st.sampled_from(EXPOSURES), subnet=st.sampled_from(SUBNETS),
                 mode=st.sampled_from(["non_disruptive", "human_only"]))
     def build(self, zone_iso, zone_now, window, injector_known, uri_children, orodruin_first=False,
-              restore_after=None, drill=False, exposure="wide", mode="non_disruptive"):
+              restore_after=None, drill=False, exposure="wide", mode="non_disruptive", subnet="same"):
         from glorfindel import readiness
         from glorfindel.config import AutonomyConfig
         self.exposure, self.mode, self.autonomy = exposure, mode, AutonomyConfig(default=mode)
+        self.subnet = subnet
+        self.office_named = exposure in _NAMED or subnet in _NAMED   # the office's SSH named in a table drawn
         self.put_back = 0                    # the passes of the reassertion that wrote the rule again
         self.end_due_at: float | None = None # when the probation lifted is due, by the test's clock (24 h)
         self.end_begun = False               # an end pass ran past it, the probation not suspended
@@ -86,8 +113,13 @@ class ProbationMachine(lv.LiftMachine):
         self.open_by_human = False           # a human lifted with the ports open, where no rule could go
         self.lift_kind = ""                  # "probation" | "exercise" | "none" (a human's, no restore)
         self.ran_model = 0
-        lv.LiftMachine.build(self, zone_iso, zone_now, window, injector_known, uri_children,
-                             orodruin_first=False, restore_after=None, drill=drill)
+        world_was = lv.rw._world
+        lv.rw._world = _subnet_world(subnet, world_was)
+        try:
+            lv.LiftMachine.build(self, zone_iso, zone_now, window, injector_known, uri_children,
+                                 orodruin_first=False, restore_after=None, drill=drill)
+        finally:
+            lv.rw._world = world_was
         web = self.f.nsgs[key(nsg_id("rg-app", "nsg-web"))]
         for r in _CUSTOMER[exposure]:
             FakeAzure._put_rule(web, dict(r))
@@ -117,6 +149,47 @@ class ProbationMachine(lv.LiftMachine):
         return {(x[3], x[4]) for x in open_flows({"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets,
                                                    "vms": f.vms}, self.vm, PROBES)}
 
+    def _customer_world(self, deny: tuple[str, int] | None = None) -> dict:
+        """The fake's tables without Glorfindel's rules, the VM behind its own NSG again — and `deny`: a deny of
+        the administration ports from the Internet to the VM's addresses, on (that NSG, that priority)."""
+        import copy
+        f = self.f
+        world = copy.deepcopy({"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets, "vms": f.vms})
+        for g in world["nsgs"].values():
+            g["rules"] = {n: r for n, r in g["rules"].items() if not n.startswith("glorfindel-")}
+        nic = world["nics"][key(f.vms[key(self.vm)]["nics"][0])]
+        nic["nsg"] = nsg_id("rg-app", "nsg-web")
+        if deny:
+            g = world["nsgs"][key(deny[0])]
+            g["rules"][PREFIX] = _rule_record(SecurityRule(
+                name=PREFIX, priority=deny[1], direction="Inbound", access="Deny", protocol="Tcp",
+                source_address_prefix="Internet", source_port_range="*",
+                destination_address_prefixes=list(nic["ips"]), destination_port_ranges=_DENY_PORTS))
+        return world
+
+    def _customer_flows(self, deny=None) -> set:
+        return {(x[3], x[4]) for x in open_flows(self._customer_world(deny), self.vm, PROBES)}
+
+    def _placeable(self) -> bool:
+        """The test's own search (§7.2): some priority, on some NSG the VM is behind out of quarantine, where a
+        deny closes the administration ports from the Internet and keeps the office's SSH where it is named."""
+        before = self._customer_flows()
+        if not before & ADMIN:
+            return True
+        world = self._customer_world()
+        nic = world["nics"][key(self.f.vms[key(self.vm)]["nics"][0])]
+        chain = {key(g): g for g in (world["subnets"][key(nic["subnet"])]["nsg"], nic["nsg"]) if g}
+        for g in chain.values():
+            used = {r["priority"] for r in world["nsgs"][key(g)]["rules"].values()
+                    if str(r["direction"]).lower() == "inbound"}
+            for prio in sorted(({100} | {q + 1 for q in used}) - used):
+                if not 100 <= prio <= 4096:
+                    continue
+                after = self._customer_flows((g, prio))
+                if not after & ADMIN and not (self.office_named and (OFFICE, 22) in before - after):
+                    return True
+        return False
+
     def _out_of_quarantine(self) -> bool:
         nic = self.f.nics[key(self.f.vms[key(self.vm)]["nics"][0])]
         return key(nic["nsg"] or "") == key(nsg_id("rg-app", "nsg-web"))
@@ -140,15 +213,17 @@ class ProbationMachine(lv.LiftMachine):
         self.lift_kind = kind
         if kind != "probation":
             return
-        lv._event(f"lifted into probation ({'human' if by_human else 'watch'}, {self.exposure})")
+        lv._event(f"lifted into probation ({'human' if by_human else 'watch'}, {self.exposure}, {self.subnet})")
         state = probation.load(self.vm)
         assert state and state.get("status") in ("active", "pending"), \
             f"LV2: lifted after a restore without its probation written ({state and state.get('status')})"
-        if self.exposure in ("wide", "narrow_wide"):
-            assert self._ours(), "LV2: lifted into probation, the VM exposed, and no ports rule on its NSG"
+        if self._customer_flows() & ADMIN and self._placeable():
+            assert self._ours(), f"LV2: lifted into probation, the VM exposed, a priority closes it, and no " \
+                                 f"ports rule ({self.exposure}, subnet {self.subnet})"
         if not self.open_by_human:
             assert not self._flows() & ADMIN, f"LV7: the admin ports open from the Internet at the lift: " \
-                                              f"{sorted(self._flows() & ADMIN)} ({self.exposure})"
+                                              f"{sorted(self._flows() & ADMIN)} ({self.exposure}, " \
+                                              f"subnet {self.subnet})"
         self.end_due_at = time.time() + 24 * 3600
 
     @rule()
@@ -191,7 +266,7 @@ class ProbationMachine(lv.LiftMachine):
                 "LV2: a human lifted after a restore (or a reisolation) without probation"
             self.lift_kind = "exercise"
             return
-        self.open_by_human = self.exposure == "wide_narrow" and self._writes() == writes
+        self.open_by_human = not self._placeable() and self._writes() == writes
         self._lifted_into("probation", True)
 
     # ── the probation lives ──────────────────────────────────────────────────────────────────────
@@ -262,7 +337,11 @@ class ProbationMachine(lv.LiftMachine):
             assert alone, f"LV4: non_disruptive, a detection in the guest after the restore not reisolated: " \
                           f"{out.get('held_by')} {out.get('escalation_reason', '')[:160]}"
         if alone:
-            outcome = self.c.isolate_vm(self.vm)
+            try:                                  # as execute_action: a refused write isolates nothing
+                outcome = self.c.isolate_vm(self.vm)
+            except Exception as exc:              # noqa: BLE001 — the writes refused by the test
+                lv._event(f"reisolation refused ({type(exc).__name__})")
+                return
             probation_decision.isolated(out, outcome)
             self.reisolated, self.lifted, self.lift_kind = True, False, ""
             self.isolations += 1
@@ -279,8 +358,9 @@ class ProbationMachine(lv.LiftMachine):
             assert str(r.get("access")).lower() == "deny", f"LV5: an allow written under {name}"
             row = {"_ResourceId": f"{nsg}/securityRules/{name}"}
             assert owned_target(row, mine), f"LV8: {name} on Azure, not read as Glorfindel's own by AL1"
-        if self.exposure == "narrow_wide" and self._out_of_quarantine():
-            assert (OFFICE, 22) in self._flows(), "LV5: the probation cut the customer's narrow allow"
+        if self.office_named and self._out_of_quarantine() and (OFFICE, 22) in self._customer_flows():
+            assert (OFFICE, 22) in self._flows(), f"LV5: the probation cut the customer's narrow allow " \
+                                                  f"({self.exposure}, subnet {self.subnet})"
 
     @invariant()
     def lv6_the_original_disk_stays(self):
@@ -352,5 +432,29 @@ def test_the_machine_reaches_a_probation_and_its_end():
         m.gesture()
         m.detect_in_probation("guest", "after")
         assert m.reisolated and probation.load(m.vm)["status"] == "suspended" and not m._out_of_quarantine()
+    finally:
+        m.teardown()
+
+
+@pytest.mark.parametrize("subnet,exposure,placed", [("office_open", "wide", True), ("open_office", "wide", False),
+                                                    ("open", "narrow_wide", True), ("absent", "wide", True)])
+def test_the_machine_reaches_two_nsgs(subnet, exposure, placed):
+    """No void, two NSGs (LEV4 r1): the office named on the subnet before its allow to all, the NIC open to the
+    Internet — the rule goes on the subnet, the office keeps its SSH; named after it, nothing closes the
+    Internet without cutting it: the watch never lifts (case 7)."""
+    m = ProbationMachine()
+    try:
+        m.build(zone_iso="production", zone_now="production", window="none", injector_known=False,
+                uri_children=False, exposure=exposure, mode="non_disruptive", subnet=subnet)
+        assert m._placeable() is placed
+        m.watch_pass(1)
+        m.restore()
+        m.watch_pass(30)
+        m.watch_pass(30)
+        m.gesture()
+        assert m.lifted is placed and bool(m._ours()) is placed
+        m.lv5_lv8_the_rule_is_ours_and_closes_only()
+        if placed and m.office_named:
+            assert (OFFICE, 22) in m._flows() and not m._flows() & ADMIN
     finally:
         m.teardown()

@@ -8,7 +8,7 @@ its subnet's; nowhere it can hold without cutting a narrow allow: held (case 7),
 """
 from __future__ import annotations
 
-from glorfindel.providers.azure.probation_ports import ADMIN_PORTS, PREFIX, _net, holds, plan_nic
+from glorfindel.providers.azure.probation_ports import ADMIN_PORTS, PREFIX, holds, kept, plan_nic, read_kept
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 
@@ -96,7 +96,7 @@ class ProbationRuleMixin:
             taken.setdefault(plan["nsg"], []).append(plan["priority"])
             placements.append({"nic_id": t["nic_id"], "nsg_rg": nsg_rg, "nsg_name": nsg_name, "names": [name],
                                "priority": plan["priority"], "ips": ips, "ports": plan["ports"],
-                               "narrow": [str(n) for _, rules in read for n in _narrow_of(rules, ips)]})
+                               "narrow": kept(plan.get("narrow") or {})})
         if whys:
             return {**_ports_held("; ".join(whys)), "ports": sorted(ports)}
         return {"needed": bool(placements), "placed": True, "why": "", "ports": sorted(ports),
@@ -130,7 +130,7 @@ class ProbationRuleMixin:
         for p in placements:
             rules = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])
             wrong = "its network group cannot be read again" if rules is None else holds(
-                rules, p["ips"], p["names"][0], p["priority"], [x for x in (_net(n) for n in p.get("narrow") or ()) if x])
+                rules, p["ips"], p["names"][0], p["priority"], read_kept(p.get("narrow")))
             if wrong:
                 return self._probation_rollback(written, f"{p['nsg_rg']}/{p['nsg_name']}: {wrong}", plan)
         return {"status": "placed", "placements": placements, "why": "", "ports": plan.get("ports")}
@@ -185,8 +185,3 @@ class ProbationRuleMixin:
 
 def _ports_held(why: str) -> dict:
     return {"needed": True, "placed": False, "why": why, "ports": list(ADMIN_PORTS), "placements": []}
-
-
-def _narrow_of(rules, ips):
-    from glorfindel.providers.azure.probation_ports import exposure
-    return exposure(rules, ips)["narrow"]
