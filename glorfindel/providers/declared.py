@@ -164,8 +164,9 @@ class Verifications:
         return {"removed": [], "failed": [not_done(self, "remove_probation_rule")]}
 
     def probation_rule_state(self, resource_id: str, placements) -> str:
-        """'present' | 'absent' | 'displaced' (there, its precedence moved since the placing: an alert, never
-        moved) | 'unknown'. Default: 'unknown', never « present »."""
+        """'present' | 'absent' | 'displaced' (there, out of its place since the placing — its precedence, its
+        card's addresses or subnet, a card added the internet reaches: an alert, never moved) | 'unknown'.
+        Default: 'unknown', never « present »."""
         return "unknown"
 
 

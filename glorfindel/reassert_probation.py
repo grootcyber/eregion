@@ -4,8 +4,9 @@ Read like a block: each active probation whose rule is placed, its rule read on 
 There → ``verified_at``. Gone (a `terraform apply`, a hand on the portal) → put back **once** outside
 `human_only` (placed and read back, as before the lift), then an alert only, never a fight; in `human_only`,
 an alert only. There but out of its place (a wide allow added before it, a narrow source the chain admits now
-passed after it: its precedence moved since it was placed) → an alert, once, never placed again: moving it
-would be a fight, and cutting an office is never Glorfindel's (LEV4 r1). Not readable → said, nothing
+passed after it: its precedence moved since it was placed; its card's addresses changed, its card moved to an
+NSG it no longer passes, a card added since that the internet reaches with no rule, LEV4 r2) → an alert, once,
+never placed again: moving it would be a fight, and cutting an office is never Glorfindel's (LEV4 r1). Not readable → said, nothing
 written. A probation pending (its lift running), ending (its rule
 being taken off) or suspended (the quarantine covers the VM) is not read. Every pass of the reassertion,
 whatever the isolations' state.
@@ -77,8 +78,9 @@ def _one(connector, autonomy, rid: str, report: list[dict]) -> None:
         if (state.get("ports_rule") or {}).get("displaced_at"):
             return                                           # said already: never a card a pass
         _say(rid, "The probation's ports rule is still on its NSG but no longer in its place: a wide allow now "
-                  "comes before it, or a narrow source of the customer now comes after it (its precedence "
-                  "changed since it was placed). Never moved by Glorfindel: an alert only.", report)
+                  "comes before it, a narrow source of the customer now comes after it, a network card of the VM "
+                  "changed its address or its subnet, or a card added since is reached with no rule (it changed "
+                  "since the rule was placed). Never moved by Glorfindel: an alert only.", report)
         fresh = probation.load(rid) or state
         if fresh.get("status") == "active":
             probation._write(rid, {**fresh, "ports_rule": {**(fresh.get("ports_rule") or {}), "displaced_at": now}})

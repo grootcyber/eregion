@@ -33,9 +33,10 @@ def _allow(name, priority, source, port):
                         destination_port_range=str(port))
 
 
-def _world(rules=None, subnet_rules=(), subnet=None):
+def _world(rules=None, subnet_rules=(), subnet=None, own=True):
     """A VM behind its own NSG (`rules`: by default an office's SSH at 200, then SSH, RDP and HTTPS from
-    anywhere), its subnet's NSG open to everything inbound the NIC's lets through — or `subnet`, its rules."""
+    anywhere), its subnet's NSG open to everything inbound the NIC's lets through — or `subnet`, its rules.
+    `own` False: the NIC has no NSG of its own, its subnet's alone carries it."""
     f = FakeAzure()
     if rules is None:
         rules = [_allow("office-ssh", 200, f"{OFFICE}/32", 22), _allow("ssh-any", 300, "Internet", 22),
@@ -45,7 +46,7 @@ def _world(rules=None, subnet_rules=(), subnet=None):
                         if subnet is None else subnet)
     sub = f.add_subnet("rg-net", "vnet", "app", sub_nsg)
     vm = f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.1.4"], "subnet": sub,
-                                     "nsg": nic_nsg}])
+                                     "nsg": nic_nsg if own else None}])
     c = AzureConnector(dry_run=False, read_only=False)
     c._network, c._compute = f.network, f.compute
     c._subscription_id = "s"
@@ -334,11 +335,11 @@ def test_the_rule_is_read_as_glorfindels_own_by_the_turned_names():
 
 # ── The reassertion (§7.3, L5) ─────────────────────────────────────────────────────────────────
 
-def _placed(mode="non_disruptive"):
+def _placed(mode="non_disruptive", **world):
     """An active probation whose rule is placed, the VM ready (its mode not held by its readiness)."""
     from glorfindel import readiness
     from glorfindel.config import AutonomyConfig
-    f, c, vm = _world()
+    f, c, vm = _world(**world)
     readiness.record_assessment(readiness._verdict("web", []), vm)
     _prepared(vm)
     assert probation.place_ports(c, vm) == ""
@@ -465,6 +466,84 @@ def test_a_narrow_source_closed_since_the_placing_never_holds_the_rule_back():
     assert _pass(c, autonomy) == [] and not _cards(vm)
 
 
+# ── The card itself moved (LEV4 r2) ─────────────────────────────────────────────────────────────────
+
+def _nic(f, name="web-nic") -> dict:
+    from .fake_azure import nic_id
+    return f.nics[key(nic_id("rg-app", name))]
+
+
+def _attach(f, vm, name, ips, nsg):
+    """A card added to the VM during the probation, on its subnet, behind `nsg` (an id, or None)."""
+    import copy
+
+    from .fake_azure import nic_id
+    rid = nic_id("rg-app", name)
+    f.nics[key(rid)] = {**copy.deepcopy(_nic(f)), "id": rid, "ips": list(ips), "nsg": nsg, "design_nsg": nsg}
+    f.vms[key(vm)]["nics"].append(rid)
+
+
+def _said_once(f, c, vm, autonomy):
+    """Displaced: an alert once, `displaced_at`, nothing written — never put back, never moved."""
+    ours, writes = _ours(f), len([e for e in f.journal if e["op"] == "rule.write"])
+    assert c.probation_rule_state(vm, probation.placements(probation.load(vm))) == "displaced"
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert len(_cards(vm)) == 1 and probation.load(vm)["ports_rule"]["displaced_at"]
+    assert _pass(c, autonomy) == [] and len(_cards(vm)) == 1
+    assert _ours(f) == ours and len([e for e in f.journal if e["op"] == "rule.write"]) == writes
+
+
+def test_a_card_whose_address_changed_is_displaced_never_present():
+    """The review's probe: the rule aims at 10.0.1.4, the card is now 10.0.1.9 — the internet reaches 22
+    and 3389 again; the rule is still on its NSG, in its precedence, and protects nothing."""
+    f, c, vm, autonomy = _placed()
+    assert {(INTERNET, 22), (INTERNET, 3389)}.isdisjoint(_flows(f, vm))
+    _nic(f)["ips"] = ["10.0.1.9"]
+    assert {(INTERNET, 22), (INTERNET, 3389)} <= _flows(f, vm)
+    _said_once(f, c, vm, autonomy)
+
+
+def test_a_card_given_a_second_address_is_displaced():
+    f, c, vm, autonomy = _placed()
+    _nic(f)["ips"] = ["10.0.1.4", "10.0.1.10"]
+    assert (INTERNET, 22) in _flows(f, vm)
+    _said_once(f, c, vm, autonomy)
+
+
+def test_a_card_added_open_to_the_internet_is_displaced():
+    """A card added during the probation: no placement aims at it, and the internet reaches it on 22."""
+    from .fake_azure import nsg_id
+    f, c, vm, autonomy = _placed()
+    _attach(f, vm, "web-nic2", ["10.0.1.20"], nsg_id("rg-app", "nsg-web"))
+    assert (INTERNET, 22) in _flows(f, vm)
+    _said_once(f, c, vm, autonomy)
+
+
+def test_a_card_added_that_the_internet_never_reaches_leaves_the_rule_present():
+    """A card without placement is displaced only when an administration port reaches it from the
+    internet: one closed by its NSG needs no rule — never an alert."""
+    f, c, vm, autonomy = _placed()
+    closed = f.add_nsg("rg-app", "nsg-closed", [_allow("https-any", 300, "Internet", 443)])
+    _attach(f, vm, "web-nic2", ["10.0.1.20"], closed)
+    assert {(INTERNET, 22), (INTERNET, 3389)}.isdisjoint(_flows(f, vm))
+    assert _pass(c, autonomy) == [] and not _cards(vm)
+    assert probation.load(vm)["ports_rule"]["verified_at"]
+
+
+def test_a_card_moved_to_another_subnet_is_displaced():
+    """The rule on the subnet's NSG; the card moved to a subnet whose NSG lets the internet in: the NSG of
+    the placement no longer carries the card."""
+    f, c, vm, autonomy = _placed(own=False, subnet=[
+        _allow("office-ssh", 200, f"{OFFICE}/32", 22), _allow("ssh-any", 300, "Internet", 22),
+        _allow("rdp-any", 310, "*", 3389)])
+    assert [p["nsg_name"] for p in probation.placements(probation.load(vm))] == ["nsg-subnet"]
+    assert (INTERNET, 22) not in _flows(f, vm)
+    other = f.add_subnet("rg-net", "vnet", "app2", f.add_nsg("rg-net", "nsg-app2", [_allow("all-in", 100, "*", "*")]))
+    _nic(f)["subnet"] = other
+    assert (INTERNET, 22) in _flows(f, vm)
+    _said_once(f, c, vm, autonomy)
+
+
 # ── The minors of the first review (LEV4 r1) ───────────────────────────────────────────────────────────
 
 def test_a_held_lift_after_a_reisolation_goes_back_to_suspended_never_left_pending(monkeypatch):
@@ -536,3 +615,52 @@ def test_a_reset_says_a_suspended_probation_never_ends_by_its_clock(monkeypatch)
     assert "suspended" in res.output and "glorfindel probation end web" in res.output, res.output
     probation.confirm(vm)
     assert probation.left_said(vm) == ""
+
+
+# ── The minors of the second review (LEV4 r2) ──────────────────────────────────────────────────────────
+
+def test_a_held_lift_whose_rule_stays_is_never_said_reisolated():
+    """A lift held after its rule was placed: suspended, the rule kept — said as a held lift, never as a
+    reisolation; a reisolation still says so."""
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.abandon(vm)
+    st = probation.load(vm)
+    assert st["status"] == "suspended" and not st.get("reisolations")
+    for text in (probation.left_said(vm), probation.said(st)):
+        assert "reisolated" not in text and "lift was held" in text, text
+    probation.suspend(vm, "detection in the guest")
+    assert "reisolated during it" in probation.left_said(vm)
+    assert "reisolated during it" in probation.said(probation.load(vm))
+
+
+def test_an_abandoned_probation_is_never_said_with_a_clock(monkeypatch):
+    """`glorfindel probation status` on an abandoned state: what it is, never « PROBATION · until »."""
+    from click.testing import CliRunner
+    from rich.console import Console
+
+    from glorfindel import cli
+    from glorfindel.providers.azure import probation_rule
+    f, c, vm = _world()
+    _prepared(vm)
+    monkeypatch.setattr(probation_rule, "holds", lambda *a: "the rule read back is not the one written")
+    assert probation.place_ports(c, vm)
+    probation.abandon(vm)
+    assert probation.load(vm)["status"] == "abandoned"
+    monkeypatch.setattr(cli, "console", Console(width=400))
+    res = CliRunner().invoke(cli.cli, ["probation", "status", vm])
+    assert res.exit_code == 0 and "abandoned" in res.output and "until" not in res.output, res.output
+
+
+def test_a_wide_allow_on_a_port_the_chain_closes_never_holds_the_rule_back():
+    """RDP open to all on the card but closed by its subnet, SSH open on both: the rule closes SSH, read back
+    against the ports the chain leaves open — never held for an RDP the internet can't reach (LEV4 r2)."""
+    f, c, vm = _world(rules=[_allow("rdp-any", 100, "*", 3389), _allow("ssh-any", 300, "Internet", 22)],
+                      subnet=[_allow("ssh-all", 100, "*", 22)])
+    assert (INTERNET, 22) in _flows(f, vm) and (INTERNET, 3389) not in _flows(f, vm)
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    assert not _flows(f, vm) & {(INTERNET, 22), (INTERNET, 3389)}
+    probation.confirm(vm)
+    assert c.probation_rule_state(vm, probation.placements(probation.load(vm))) == "present"

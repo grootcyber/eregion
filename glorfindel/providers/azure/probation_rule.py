@@ -8,14 +8,15 @@ its subnet's; nowhere it can hold without cutting a narrow allow: held (case 7),
 """
 from __future__ import annotations
 
+import ipaddress
 import logging
 
-from glorfindel.providers.azure.probation_ports import (ADMIN_PORTS, PREFIX, admitted, exposure, holds, kept, plan_nic,
-                                                        read_kept)
+from glorfindel.providers.azure.probation_ports import (ADMIN_PORTS, PREFIX, admitted, exposure, holds, kept,
+                                                        open_ports, plan_nic, read_kept)
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 
-log = logging.getLogger(__name__)
+_probation_log = logging.getLogger(__name__)
 PROBATION_PREFIX = f"{PREFIX}-"
 # Our per-NIC deny rules, by their names' prefix: what the orphan sweep reads (§7.3).
 OURS_PREFIXES = ("glorfindel-iso-", "glorfindel-block-", PROBATION_PREFIX)
@@ -134,7 +135,8 @@ class ProbationRuleMixin:
         for p in placements:
             rules = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])
             wrong = "its network group cannot be read again" if rules is None else holds(
-                rules, p["ips"], p["names"][0], p["priority"], read_kept(p.get("narrow")))
+                rules, p["ips"], p["names"][0], p["priority"], read_kept(p.get("narrow")),
+                p.get("ports") or ADMIN_PORTS)
             if wrong:
                 return self._probation_rollback(written, f"{p['nsg_rg']}/{p['nsg_name']}: {wrong}", plan)
         return {"status": "placed", "placements": placements, "why": "", "ports": plan.get("ports")}
@@ -179,8 +181,9 @@ class ProbationRuleMixin:
 
     def probation_rule_state(self, resource_id: str, placements) -> str:
         """'present' (every rule there, in its place) | 'absent' (one is gone) | 'displaced' (every rule there,
-        but its precedence moved since it was placed: a wide allow now before it, a narrow source of the chain
-        now passed after it, the rule rewritten — LEV4 r1) | 'unknown' (a read failed)."""
+        but out of its place: a wide allow now before it, a narrow source of the chain now passed after it, the
+        rule rewritten — LEV4 r1; its card's addresses changed, its NSG no longer on the card's way, a card the
+        internet reaches with no rule — LEV4 r2) | 'unknown' (a read failed)."""
         self._ensure_clients()
         states = [self._rules_state(p["nsg_rg"], p["nsg_name"], list(p.get("names") or []))
                   for p in placements or []]
@@ -189,34 +192,73 @@ class ProbationRuleMixin:
         return "unknown" if "unknown" in states else self._probation_precedence(resource_id, placements)
 
     def _probation_precedence(self, resource_id: str, placements) -> str:
-        """Each rule read again as `holds` reads it at the placing, with the narrow sources its NIC's chain
-        admits NOW (an office opened since counts; one closed since no longer holds the rule back):
-        'present' | 'displaced' | 'unknown'."""
+        """Each card of the VM read again as the placing read it, NOW: 'present' | 'displaced' | 'unknown'.
+        A card's rules each read by `holds` with the narrow sources its chain admits now (an office opened
+        since counts; one closed since no longer holds the rule back) — and first, aimed at the card's
+        addresses as they are now, on an NSG still on its way (a subnet changed, an NSG swapped). A card with
+        no rule (added since): displaced when the internet reaches one of its administration ports."""
         try:
             rg, vm_name = _parse_vm_resource_id(resource_id)
-            targets = {str(t["nic_id"]).lower(): t for t in self._get_vm_nic_targets(rg, vm_name, allow_no_nsg=True)}
+            targets = self._get_vm_nic_targets(rg, vm_name, allow_no_nsg=True)
         except Exception:
             return "unknown"
-        cache: dict = {}
+        mine: dict[str, list] = {}
         for p in placements or []:
-            t = targets.get(str(p.get("nic_id") or "").lower())
-            if t is None:
-                return "unknown"
-            try:
-                chain = self._probation_chain(t)
-            except Exception:
-                return "unknown"
-            keep = frozenset(str(n).lower() for n in p.get("names") or [])
-            reads = [self._list_rules(cache, nsg_rg, nsg_name) for nsg_rg, nsg_name in chain]
-            mine = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])
-            if mine is None or any(r is None for r in reads):
-                return "unknown"
-            wrong = holds(mine, p["ips"], p["names"][0], p["priority"],
-                          admitted([exposure(r, p["ips"], keep) for r in reads]))
-            if wrong:
-                log.warning("probation rule %s/%s/%s displaced: %s", p["nsg_rg"], p["nsg_name"], p["names"][0], wrong)
-                return "displaced"
+            mine.setdefault(str(p.get("nic_id") or "").lower(), []).append(p)
+        if not set(mine) <= {str(t["nic_id"]).lower() for t in targets}:
+            return "unknown"                                   # a card gone from the VM: not read as in place
+        cache: dict = {}
+        for t in targets:
+            seen = self._card_precedence(cache, vm_name, t, mine.get(str(t["nic_id"]).lower(), []))
+            if seen != "present":
+                return seen
         return "present"
+
+    def _card_precedence(self, cache: dict, vm_name: str, t: dict, placements: list) -> str:
+        try:
+            chain = self._probation_chain(t)
+        except Exception:
+            return "unknown"
+        reads = [self._list_rules(cache, nsg_rg, nsg_name) for nsg_rg, nsg_name in chain]
+        ips = list(t.get("private_ips") or [])
+        if any(r is None for r in reads) or not ips:
+            return "unknown"
+        if not placements:
+            name = self._placement_rule_base(PREFIX, vm_name, t["nic_short"], t["nic_id"])
+            if plan_nic([(f"{a}/{b}", r) for (a, b), r in zip(chain, reads)], ips, name)["needed"]:
+                return _displaced(t["nic_short"], "the internet reaches it and no rule of the probation aims at it")
+            return "present"
+        on_way = {(a.lower(), b.lower()) for a, b in chain}
+        for p in placements:
+            where = f"{p['nsg_rg']}/{p['nsg_name']}/{p['names'][0]}"
+            if _addresses(p.get("ips")) != _addresses(ips):
+                return _displaced(where, f"it aims at {', '.join(p.get('ips') or [])}, the card is now {', '.join(ips)}")
+            if (p["nsg_rg"].lower(), p["nsg_name"].lower()) not in on_way:
+                return _displaced(where, "its network group no longer carries the card")
+            keep = frozenset(str(n).lower() for n in p.get("names") or [])
+            rules = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])
+            if rules is None:
+                return "unknown"
+            seen = [exposure(r, p["ips"], keep) for r in reads]
+            wrong = holds(rules, p["ips"], p["names"][0], p["priority"], admitted(seen), open_ports(seen))
+            if wrong:
+                return _displaced(where, wrong)
+        return "present"
+
+
+def _addresses(ips) -> set[str]:
+    out = set()
+    for ip in ips or []:
+        try:
+            out.add(str(ipaddress.ip_address(str(ip).strip())))
+        except ValueError:
+            out.add(str(ip).strip().lower())
+    return out
+
+
+def _displaced(where: str, why: str) -> str:
+    _probation_log.warning("probation rule %s displaced: %s", where, why)
+    return "displaced"
 
 
 def _ports_held(why: str) -> dict:

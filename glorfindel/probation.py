@@ -396,8 +396,16 @@ def left_said(resource_id: str) -> str:
     if not state or state.get("status") != "suspended":
         return ""
     vm = str(resource_id).rstrip("/").rsplit("/", 1)[-1]
-    return (f"The probation of {vm} is suspended (reisolated during it): it never ends by its clock, and its "
+    return (f"The probation of {vm} is suspended ({_suspended_why(state)}): it never ends by its clock, and its "
             f"ports rule stays on the NSG — `glorfindel probation end {vm}` takes it off.")
+
+
+def _suspended_why(state: dict) -> str:
+    """Why a probation is suspended, as it happened (LEV4 r2): a reisolation during it, or a lift held whose
+    rule stayed on the cloud — never « reisolated » for the second."""
+    if int(state.get("reisolations") or 0) > 0:
+        return "reisolated during it"
+    return "its lift was held, the VM stays in quarantine"
 
 
 def said(state: dict | None) -> str:
@@ -406,8 +414,11 @@ def said(state: dict | None) -> str:
         return ""
     if state.get("status") == UNREADABLE:
         return "PROBATION · state unreadable (held as in probation)"
+    if state.get("status") == "abandoned":                   # LEV4 r2: no clock, never « until »
+        return ("PROBATION · abandoned (its lift was held, the VM stays in quarantine; the rule taken off, the "
+                "state kept for AL1's window)")
     end_at = str(state.get("ends_at") or "")
-    extra = {"pending": " (prepared, the lift not confirmed)", "suspended": " (suspended: reisolated)",
+    extra = {"pending": " (prepared, the lift not confirmed)", "suspended": f" (suspended: {_suspended_why(state)})",
              "ending": " (ending: its rule being taken off)"}.get(str(state.get("status")), "")
     head = f"PROBATION · until {end_at[11:16]} UTC ({end_at[:10]}){extra}" if len(end_at) >= 16 else "PROBATION" + extra
     return f"{head} · {ports_said(state)}"

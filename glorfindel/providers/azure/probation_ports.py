@@ -135,6 +135,12 @@ def admitted(reads) -> dict[int, list]:
     return out
 
 
+def open_ports(reads) -> list[int]:
+    """The administration ports the internet reaches through the whole chain: open (a wide allow first) in
+    each NSG's `exposure(...)`."""
+    return [p for p in ADMIN_PORTS if all(p in e["wide"] for e in reads)]
+
+
 def kept(narrow: dict) -> dict[str, list[str]]:
     """`admitted(...)` as the state keeps it (JSON): {"22": ["203.0.113.0/24"], …}."""
     return {str(p): [str(n) for n in nets] for p, nets in sorted(narrow.items()) if nets}
@@ -232,7 +238,7 @@ def plan_nic(chain: list[tuple[str, list]], ips: list[str], name: str, taken: di
         return {"needed": True, "ports": list(ADMIN_PORTS),
                 "why": "no network group carries the NIC once out of quarantine: nowhere to put the rule"}
     reads = [(k, rules, exposure(rules, ips, keep)) for k, rules in chain]
-    ports = [p for p in ADMIN_PORTS if all(p in e["wide"] for _, _, e in reads)]
+    ports = open_ports([e for _, _, e in reads])
     if not ports:
         return {"needed": False, "ports": []}
     narrow = admitted([e for _, _, e in reads])
@@ -253,9 +259,11 @@ def plan_nic(chain: list[tuple[str, list]], ips: list[str], name: str, taken: di
     return {"needed": True, "ports": ports, "why": "; ".join(whys)}
 
 
-def holds(rules, ips: list[str], name: str, priority: int, narrow: dict) -> str:
+def holds(rules, ips: list[str], name: str, priority: int, narrow: dict, ports=ADMIN_PORTS) -> str:
     """The rule read back: '' when it is there as written, after every allow a narrow source of the chain
-    passes (`narrow`, as `floor` reads it) and before every wide one; else what is wrong."""
+    passes (`narrow`, as `floor` reads it) and before every wide one on `ports` — the ones the chain leaves
+    open (`open_ports`): a wide allow on a port another NSG of the chain closes reaches nothing (LEV4 r2) —;
+    else what is wrong."""
     mine = next((r for r in rules or [] if (_rule_name(r) or "").lower() == name.lower()), None)
     if mine is None:
         return "the rule is not there"
@@ -266,7 +274,7 @@ def holds(rules, ips: list[str], name: str, priority: int, narrow: dict) -> str:
             or not all(_side_covers(mine, "destination", [ip]) for ip in ips)):
         return "the rule read back is not the one written"
     keep = frozenset({name.lower()})
-    wide = exposure(rules, ips, keep)["wide"]
+    wide = {p: at for p, at in exposure(rules, ips, keep)["wide"].items() if p in ports}
     if wide and priority >= min(wide.values()):
         return f"a wide allow at {min(wide.values())} comes before it"
     lo = floor(rules, ips, narrow, keep)
