@@ -5,17 +5,19 @@ Pure functions over the SDK's rule objects (read by attribute): nothing calls Az
 """
 from __future__ import annotations
 
+import ipaddress
+
 from glorfindel.providers.azure.sdk import _enum_text
 
 
-def _prefix_covers(prefix: str, ip: str) -> bool:
+def _prefix_covers(prefix: str, ip: str, tags: bool = True) -> bool:
     """Does one NSG address prefix (CIDR, IP, '*', service tag) include this IP?
 
     Approximations, chosen for the IPs Glorfindel reasons about: `VirtualNetwork` covers
     private addresses (a VM's own IPs are always in it), `Internet` covers public ones.
-    Other service tags (Storage, AzureCloud…) name Azure public ranges, never a VM's IP.
-    """
-    import ipaddress
+    Other service tags (Storage, AzureCloud…) name Azure public ranges the code can't
+    resolve: a public address — a block's attacker — may be in one, counted as covered
+    (ISO4, R-B01); never a private one, a VM's own. `tags` False: never (a deny, read strictly)."""
     p = (prefix or "").strip()
     low = p.lower()
     if low in ("*", "any"):
@@ -31,10 +33,10 @@ def _prefix_covers(prefix: str, ip: str) -> bool:
     try:
         return addr in ipaddress.ip_network(p, strict=False)
     except ValueError:
-        return False
+        return tags and not addr.is_private
 
 
-def _side_covers(rule, side: str, ips: list[str] | None) -> bool:
+def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = True) -> bool:
     """Does the rule's `side` ('source' | 'destination') include one of `ips`?
 
     ips=None means "any address" (a subnet-wide block has no destination scope).
@@ -54,11 +56,16 @@ def _side_covers(rule, side: str, ips: list[str] | None) -> bool:
         # An allow from a specific address (admin access) is a deliberate trust choice,
         # unlikely to be the attacker — not flagged.
         return any(_prefix_open_to_internet(v) for v in values)
-    return any(_prefix_covers(v, ip) for v in values for ip in ips)
+    return any(_prefix_covers(v, ip, tags) for v in values for ip in ips)
 
 
 def _prefix_open_to_internet(prefix: str) -> bool:
-    return (prefix or "").strip().lower() in ("*", "any", "internet", "0.0.0.0/0", "::/0")
+    """`*`, `Internet`, the whole range — or a service tag but VirtualNetwork, public ranges (ISO4)."""
+    p = (prefix or "").strip().lower()
+    try:
+        return p in ("*", "any", "internet") or ipaddress.ip_network(p, strict=False).prefixlen == 0
+    except ValueError:
+        return p not in ("", "virtualnetwork")
 
 
 def _rule_covers_port(rule, port: int) -> bool:
@@ -89,23 +96,23 @@ def _shadowing_rules(
 ) -> list[dict]:
     """Customer ALLOW rules evaluated before a Glorfindel deny placed at `priority`.
 
-    NSG rules run by ascending priority and the first match wins: an allow at a lower
-    number than our deny lets its traffic through, deny or not. Found on the Celebrimbor
-    bench (2026-10-05): `allow-ssh` (Inbound, *, port 22) sits at priority 100, so every
-    IP-scoped isolation (deny at 101+) left SSH open, and every IP block (200+) let an
-    SSH brute force continue — while the presence-only verification said verified=True.
+    NSG rules run by ascending priority and the first match wins: an allow at a lower number than
+    our deny lets its traffic through, deny or not. Found on the Celebrimbor bench (2026-10-05):
+    `allow-ssh` (Inbound, *, port 22) sits at priority 100, so every IP-scoped isolation (deny at
+    101+) left SSH open, and every IP block (200+) let an SSH brute force continue — while the
+    presence-only verification said verified=True.
 
-    For each direction, a rule shadows the deny when its source AND destination cover
-    the deny's source and destination (None = any).
+    For each direction, a rule shadows the deny when its source AND destination cover the deny's
+    source and destination (None = any) — a service tag, an attacker's public address it may hold
+    (`_prefix_covers`, ISO4).
 
-    `port` (a block whose threat port is known, e.g. 22 for an SSH brute force): every
-    shadowing allow is still reported, but `threat_port_open` says whether it lets the
-    THREAT through (an inbound allow covering that port) or only leaves other ports
-    reachable. Without it, a web server's `allow-https` declared every SSH block
-    bypassed — the alert operators learn to ignore. An OUTBOUND allow before the deny
-    always lets the threat through: the VM still reaches the attacker, on any port (a
-    reverse shell, exfiltration) — it was counted as mere exposure (A0). Isolation
-    passes no port: any allow before the deny defeats it.
+    `port` (a block whose threat port is known, e.g. 22 for an SSH brute force): every shadowing
+    allow is still reported, but `threat_port_open` says whether it lets the THREAT through (an
+    inbound allow covering that port) or only leaves other ports reachable. Without it, a web
+    server's `allow-https` declared every SSH block bypassed — the alert operators learn to
+    ignore. An OUTBOUND allow before the deny always lets the threat through: the VM still
+    reaches the attacker, on any port (a reverse shell, exfiltration) — it was counted as mere
+    exposure (A0). Isolation passes no port: any allow before the deny defeats it.
 
     `priority`: one number for a deny about to be placed (both directions take it), or
     {"inbound": …, "outbound": …} for denies in place — each direction's own rule.
@@ -175,7 +182,7 @@ def _drops_all_of(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
         return False
     if not ips:
         return _side_is_any(rule, own)
-    return all(_side_covers(rule, own, [a]) for a in ips)          # each address, not one
+    return all(_side_covers(rule, own, [a], tags=False) for a in ips)    # each address; a tag never (ISO4)
 
 
 def _every_source_port(rule) -> bool:
@@ -186,7 +193,6 @@ def _every_source_port(rule) -> bool:
 
 def _names_the_address(rule, side: str, ip: str) -> bool:
     """`*`, `any`, or an explicit prefix holding `ip` on this side — a tag never counts."""
-    import ipaddress
     single = getattr(rule, f"{side}_address_prefix", None)
     for value in ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or []):
         text = str(value or "").strip()
@@ -234,12 +240,11 @@ def _ip_scoped(target: dict) -> bool:
 def _scope_to_nic(target: dict) -> bool:
     """A deny placed for one NIC addresses that NIC's IPs — on a dedicated NSG too.
 
-    Any/any was used on an NSG governing this NIC alone, as read at that moment. A NIC
-    of another VM away in quarantine (L4) doesn't show on its NSG: a "tier" NSG shared
-    by two VMs read as dedicated while one was isolated, took an any/any, and the other
-    VM found itself cut off when its own release put it back (L24). Addressed to the
-    NIC's IPs, the deny holds the same for this VM and can't reach any other, now or
-    later. Without a private IP to address, only an NSG that is not shared takes it."""
+    Any/any was used on an NSG governing this NIC alone, as read at that moment. A NIC of another VM away in
+    quarantine (L4) doesn't show on its NSG: a "tier" NSG shared by two VMs read as dedicated while one was
+    isolated, took an any/any, and the other VM found itself cut off when its own release put it back (L24).
+    Addressed to the NIC's IPs, the deny holds the same for this VM and can't reach any other, now or later.
+    Without a private IP to address, only an NSG that is not shared takes it."""
     return bool(target.get("private_ips")) or _ip_scoped(target)
 
 
@@ -275,7 +280,6 @@ def _takes_in(values: list, ip: str) -> bool:
     it — or a tag (VirtualNetwork…) or a value that can't be read, taken as taking it in:
     the safe side when it decides whether a deny of ours stays (I4A, I5Q — the same rule
     for both). `ip` not an address (`*`, a prefix): any value takes it in."""
-    import ipaddress
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
@@ -295,16 +299,14 @@ def _pair_priorities(rules, in_name: str, out_name: str, start: int, step: int,
                      taken=frozenset()) -> dict:
     """Priorities for a deny pair about to be written — {"inbound": …, "outbound": …}.
 
-    The first number free on the NSG (our two names don't count: rewriting a rule frees
-    its own place), unless one of our rules already holds an earlier one in its
-    direction: it keeps it. A rewrite moves a deny up, never down. Moved down, it fell
-    behind an allow it used to precede: the reassertion put a perimeter block back at
-    220, under an allow at 210 — a block rule someone had turned around —, and the
-    attacker reached the VM on every port (I5R, invariant machine). Only ours in its own
-    direction frees its number: our `-out` turned Inbound by someone, below the first
-    free, read as free — the inbound deny written there met it, Azure refused the pair
-    and nothing was put back (RB1). `taken`: numbers already given by this operation on
-    the same NSG."""
+    The first number free on the NSG (our two names don't count: rewriting a rule frees its own place), unless
+    one of our rules already holds an earlier one in its direction: it keeps it. A rewrite moves a deny up,
+    never down. Moved down, it fell behind an allow it used to precede: the reassertion put a perimeter block
+    back at 220, under an allow at 210 — a block rule someone had turned around —, and the attacker reached the
+    VM on every port (I5R, invariant machine). Only ours in its own direction frees its number: our `-out`
+    turned Inbound by someone, below the first free, read as free — the inbound deny written there met it, Azure
+    refused the pair and nothing was put back (RB1). `taken`: numbers already given by this operation on the
+    same NSG."""
     own = {in_name.lower(): "inbound", out_name.lower(): "outbound"}
     used = {r.priority for r in rules or []
             if own.get(_rule_name(r).lower()) != _enum_text(getattr(r, "direction", ""))} | set(taken)
@@ -324,18 +326,16 @@ UNREAD_PRIORITY = "(numéro illisible)"
 
 
 def _allows_passed_by_its_replacement(rules, rule, priority: dict, ips: list[str]) -> list[str]:
-    """The allows a deny of ours precedes and the deny written in its place would not:
-    `rule`, of the NIC's other pair of names (I4B), at an earlier number in its direction
-    than `priority` gives the new one. Taken off, the traffic those allows take in and it
-    denied went through — seed 1618 (I4D): the isolation's inbound deny at 100, its
-    second name written at 102, `allow-ssh` at 101 between; the drop opened the VM on 22.
-    _pair_priorities' rule for the other name: a rewrite never moves a deny down past an
-    allow. Any allow between counts, whatever it covers (A0: kept, it opens nothing).
-    Only a deny that holds a current address of the NIC (`ips`) on its own side — the
-    destination inbound, the source outbound —, `*`, a tag or an unreadable value taken
-    as holding it (`_takes_in`, A0): one aimed only at addresses no longer the NIC's
-    closes nothing of it, and goes as before (I4D's review). A number that can't be read
-    keeps it (`UNREAD_PRIORITY`)."""
+    """The allows a deny of ours precedes and the deny written in its place would not: `rule`, of the NIC's other pair
+    of names (I4B), at an earlier number in its direction than `priority` gives the new one. Taken off, the
+    traffic those allows take in and it denied went through — seed 1618 (I4D): the isolation's inbound deny at
+    100, its second name written at 102, `allow-ssh` at 101 between; the drop opened the VM on 22.
+    _pair_priorities' rule for the other name: a rewrite never moves a deny down past an allow. Any allow
+    between counts, whatever it covers (A0: kept, it opens nothing). Only a deny that holds a current address of
+    the NIC (`ips`) on its own side — the destination inbound, the source outbound —, `*`, a tag or an
+    unreadable value taken as holding it (`_takes_in`, A0): one aimed only at addresses no longer the NIC's
+    closes nothing of it, and goes as before (I4D's review). A number that can't be read keeps it
+    (`UNREAD_PRIORITY`)."""
     if _enum_text(getattr(rule, "access", "")) != "deny":
         return []
     direction = _enum_text(getattr(rule, "direction", ""))
@@ -368,7 +368,7 @@ def _deny_applies(rule, ips: list[str] | None) -> bool:
     if _enum_text(getattr(rule, "access", "")) != "deny":
         return False
     side = "destination" if _enum_text(getattr(rule, "direction", "")) == "inbound" else "source"
-    return _side_covers(rule, side, ips or None)
+    return _side_covers(rule, side, ips or None, tags=False)
 
 
 def _nic_owns(rule, hashed: set[str], names: set[str], ips: list[str] | None,
