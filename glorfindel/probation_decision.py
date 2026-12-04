@@ -2,9 +2,12 @@
 on a VM in probation is decided by the code, never by the model — like AL1's and C2's, at the head of `decide`.
 
 The decision: `isolate_vm`, `decided_by: probation`, `confidence: 0.0`, then the same mode and readiness as
-`decide` (`agent._resolve_mode`) and the gates one by one — the executable guard, the signal guardrail, the
-attribution, a VM marked `assets.probation_card` (a card even in non_disruptive), the mode. No investigation,
-no draw, no memory (store_cycle leaves out `decided_by: probation`).
+`decide` (`agent._resolve_mode`) and decide's gates in decide's order — the executable guard, the signal
+guardrail, the corroboration of the signal (SEC-A3b: a line the VM writes, no proof from another source for
+its target, held), the rule's ceiling (RDW1: `ransomware-disk-write` brought back to the snapshot, its card
+proposing the isolation), the attribution, the mode, a VM marked `assets.probation_card` (a card even in
+non_disruptive), the breaker of the fleet (DJA1). A gate that holds makes a card, never a silent pass. No
+investigation, no draw, no memory (store_cycle leaves out `decided_by: probation`).
 
 What counts as a signal: a detection in the guest dated after the end of the restore job, or the restored OS
 disk's creation when it is earlier (the VM booted under the quarantine: a persistence at boot counts). A late
@@ -100,8 +103,8 @@ def _steps(rid: str) -> list[str]:
 def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None, readiness_gate=None,
              under: dict | None = None) -> dict:
     """The decision of the code on a detection of a VM in probation (§6.3), as `decide` returns one."""
+    from glorfindel import action_breaker, corroboration, probation
     from glorfindel import agent as a
-    from glorfindel import probation
     signal = state["signal"]
     under = under if under is not None else (routed(signal) or {})
     rid = str(signal.get("resource_id") or "")
@@ -115,7 +118,7 @@ def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None
     d = {"reasoning": "Probation: a decision of the code (LEV4), with no call to the model.", "confidence": 0.0,
          "action": "isolate_vm", "reversible": True, "explanation": head, "escalate": False,
          "escalation_reason": "", "suggested_steps": _steps(rid)}
-    mode_hold = False
+    mode_hold, ceiling, ceiling_card, breaker = False, {}, False, {}
     if under.get("status") == "ended":
         d.update(action="", escalate=True, held_by="probation_after_end",
                  escalation_reason=f"Detection of a probation rule after its end: {head} No action; human review.")
@@ -128,19 +131,33 @@ def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None
                  escalation_reason=f"{head} A change on the control plane during the probation: never a "
                                    "reisolation alone (Q13) — isolate_vm proposed, one click.")
     else:
+        # decide's gates, in decide's order (agent.decide): the corroboration of the signal (SEC-A3b), the
+        # rule's ceiling (RDW1), the attribution, the mode — then the breaker of the fleet (DJA1).
         a._apply_executable_guard(d)
         a._apply_signal_guardrail(d, signal)
+        corroboration.guard(d, signal, state.get("corroboration"))
+        ceiling = a._apply_rule_ceiling(d, signal, state.get("telemetry_gaps") or [], None,
+                                        by="Le code de la probation")
         a._apply_attribution_guard(d, signal)
         mode_hold = a._apply_autonomy_mode(d, mode, gate)
         if mode_hold:
             d["held_by"] = "probation_mode"
             d["escalation_reason"] = f"Reinfection during the probation? {head} {d['escalation_reason']}"
-        elif not d["escalate"] and card_only(asset):
+        elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):
             d.update(escalate=True, held_by="probation_card",
                      escalation_reason=f"Reinfection during the probation? {head} The VM is marked "
                                        "`assets.probation_card`: isolate_vm proposed, one click.")
-        elif not d["escalate"]:
+        breaker = action_breaker.judge(d, signal)
+        if breaker:
+            d["escalation_reason"] = f"Reinfection during the probation? {head} {d['escalation_reason']}"
+        if not d["escalate"] and d["action"] == "isolate_vm":
             d["explanation"] = f"Reinfection during the probation: {head} Reisolated by the code."
+        elif not d["escalate"]:
+            d["explanation"] = f"Reinfection during the probation? {head} {d['action']} by the code: the rule's ceiling."
+        if ceiling and d["escalate"]:
+            d["escalation_reason"] = f"{ceiling['reason']} — {d.get('escalation_reason') or ''}".rstrip(" —")
+        loose = ctx.get("attribution") == "unattributed"
+        ceiling_card = bool(ceiling) and not loose
     high = "critical" if signal.get("severity") == "critical" else "high"
     return {
         **state,
@@ -150,6 +167,7 @@ def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None
         "escalation_reason": d.get("escalation_reason", ""), "suggested_steps": d["suggested_steps"],
         "llm_usage": None, "autonomy_mode": mode, "mode_hold": mode_hold, "held_by": d.get("held_by", ""),
         "autonomy_gate": gate, "decision_draws": [], "decided_by": "probation",
+        "ceiling": ceiling, "ceiling_card": ceiling_card, "breaker": breaker,
     }
 
 

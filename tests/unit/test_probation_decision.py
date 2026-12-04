@@ -18,6 +18,8 @@ import pytest
 from glorfindel import escalations, lift_facts, probation, probation_decision
 from glorfindel.config import AutonomyConfig
 
+from . import corroborated
+
 VM = "/subscriptions/s/resourceGroups/rg-p/providers/Microsoft.Compute/virtualMachines/vm-p"
 JOB_END = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
 AFTER = (JOB_END + timedelta(minutes=30)).isoformat()
@@ -37,17 +39,23 @@ def _start(incident=None):
                            disks=["/d/original"], now=JOB_END + timedelta(minutes=20))
 
 
-def _signal(at=AFTER, row=None, **ctx):
+def _signal(at=AFTER, row=None, rule="probation-test-rule", **ctx):
+    """A rule with no ceiling by default (RDW1's `ransomware-disk-write` has one: its own test)."""
     row = {"MaxWrite": 90_000_000, "Computer": "vm-p", "TimeGenerated": at} if row is None else row
     return {"signal_id": "sig-1", "event": "detection", "resource_id": VM, "ttp": "T1486", "severity": "medium",
             "timestamp": at, "raw_signal": {"first_result_row": row},
-            "context": {"rule_name": "ransomware-disk-write", "attribution": "asset", **ctx}}
+            "context": {"rule_name": rule, "attribution": "asset", **ctx}}
 
 
-def _decide(sig, mode="non_disruptive"):
+def _decide(sig, mode="non_disruptive", proof=""):
+    """`proof`: the corroboration's status (SEC-A3b) — by default the RulePoller's for a line with no address
+    (`not_required`); "absent": no verdict at all."""
     from glorfindel.agent import decide
+    state = {"signal": sig, "past_cycles": []}
+    if proof != "absent":
+        state["corroboration"] = corroborated.verdict(sig, status=proof)
     with patch("litellm.completion") as llm:
-        out = decide({"signal": sig, "past_cycles": []}, model="m", autonomy=AutonomyConfig(default=mode))
+        out = decide(state, model="m", autonomy=AutonomyConfig(default=mode))
     llm.assert_not_called()
     return out
 
@@ -110,6 +118,64 @@ def test_an_unattributed_detection_never_isolates_the_anchor():
     out = _decide(sig)
     assert out["escalate"] and out["held_by"] == "attribution"
     assert probation_decision.card_type(out) is None          # never the probation's one click
+
+
+# ── decide's gates, in decide's order (LEV4 r1): the corroboration, the ceiling, the breaker ──────────────
+
+@pytest.mark.parametrize("proof,held", [("absent", "uncorroborated"), ("uncorroborated", "uncorroborated"),
+                                        ("pending", "corroboration"), ("unknown", "corroboration")])
+def test_a_reisolation_without_its_proof_is_held_by_the_corroboration(proof, held):
+    """SEC-A3b: a line the VM writes, no proof from another source for its target — a card, never alone; the
+    corroboration's own (pending: one click; a source said no, or no verdict: never in one click)."""
+    _start()
+    out = _decide(_signal(), proof=proof)
+    assert out["escalate"] and out["held_by"] == held and out["action"] == "isolate_vm"
+    assert probation_decision.card_type(out) is None              # the corroboration's card, not the probation's
+    assert out["decided_by"] == "probation"
+
+
+def test_a_corroborated_or_not_required_proof_lets_the_reisolation_go():
+    _start()
+    for proof in ("corroborated", "not_required"):
+        out = _decide(_signal(), proof=proof)
+        assert out["action"] == "isolate_vm" and not out["escalate"], proof
+
+
+def test_the_rules_ceiling_brings_the_reisolation_back_to_a_snapshot_and_its_card_proposes_it():
+    """RDW1: `ransomware-disk-write` is capped to the snapshot — on a VM in probation too; its ceiling's card
+    proposes the isolation in one click, and says the probation's code proposed it, never the model."""
+    _start()
+    out = _decide(_signal(rule="ransomware-disk-write"))
+    assert out["action"] == "snapshot" and not out["escalate"] and out["decided_by"] == "probation"
+    assert out["ceiling"]["proposed"] == "isolate_vm" and out["ceiling_card"]
+    assert "Le code de la probation proposait 'isolate_vm'" in out["ceiling"]["reason"]
+    assert "Le modèle" not in out["ceiling"]["reason"]
+    held = _decide(_signal(rule="ransomware-disk-write"), mode="human_only")
+    assert held["escalate"] and held["action"] == "snapshot" and held["ceiling_card"]
+    assert held["escalation_reason"].startswith("Plafond de la règle « ransomware-disk-write »")
+
+
+def test_the_breaker_of_the_fleet_holds_a_reisolation_past_five(monkeypatch):
+    """DJA1: five isolations alone in 15 min on the fleet — the sixth, a reisolation of the probation's, held:
+    the breaker's card, never a silent pass."""
+    from glorfindel import action_breaker as ab
+    monkeypatch.setattr(ab, "_clock", lambda: 1_800_000_000.0)
+    b = ab.Breaker(say=lambda _line: None)
+    ab.install(b)
+    try:
+        _start()
+        first = _decide(_signal())
+        assert first["action"] == "isolate_vm" and not first["escalate"] and first["breaker"] == {}
+        m = ab.motif(_signal())
+        for i in range(5):
+            b.admit(f"/subscriptions/s/resourceGroups/rg-p/providers/Microsoft.Compute/virtualMachines/vm-{i}",
+                    "isolate_vm", m)
+        out = _decide(_signal())
+    finally:
+        ab.install(None)
+    assert out["escalate"] and out["held_by"] == "breaker" and out["breaker"]
+    assert out["escalation_reason"].startswith("Reinfection during the probation?")
+    assert probation_decision.card_type(out) is None              # the breaker's card
 
 
 def test_a_late_detection_of_the_original_incident_does_not_reisolate():
@@ -182,7 +248,8 @@ def _graph(tmp_path, monkeypatch, connector, memory, mode="non_disruptive"):
 def _initial(signal):
     return {"signal": signal, "past_cycles": [], "incident": None, "dry_run": False, "reasoning": "",
             "confidence": 0.0, "action": "", "reversible": True, "explanation": "", "escalate": False,
-            "escalation_reason": "", "suggested_steps": [], "outcome": None}
+            "escalation_reason": "", "suggested_steps": [], "outcome": None,
+            "corroboration": corroborated.verdict(signal)}      # SEC-A3b: as `respond` sets it
 
 
 def test_the_graph_reisolates_suspends_and_stores_no_cycle(tmp_path, monkeypatch):

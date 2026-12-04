@@ -13,8 +13,9 @@ control plane, dated after the restore or before the incident — and goes throu
   LV2  never a lift after a restore without probation, whatever the path (the watch's gesture, the human's
        release): its state written, the ports rule placed where the VM is exposed and the test's own search
        finds a priority that closes it — unless the exercise is proven (LV3's rule) or the human lifted with no restore (none read on the vault);
-  LV4  a detection in the guest dated after the restore: isolated by the code in non_disruptive, a card in
-       human_only — never the model; on the control plane, always a card; dated before the restore, never a
+  LV4  a detection in the guest dated after the restore: isolated by the code in non_disruptive when its
+       proof stands (the corroboration's verdict the test drew: corroborated or not required), a card
+       otherwise and in human_only — never the model; on the control plane, always a card; dated before the restore, never a
        reisolation;
   LV5  never a `glorfindel-probation-*` rule an end pass after the end (writes allowed); never an allow written
        under that name, never a narrow allow of the customer cut (on either NSG); put back once at most outside human_only,
@@ -43,13 +44,15 @@ from hypothesis.stateful import initialize, invariant, rule, run_state_machine_a
 
 from glorfindel import escalations, probation, probation_decision
 
-from . import test_invariants_lift as lv
+from . import corroborated, test_invariants_lift as lv
 from .fake_azure import ATTACKER, INTERNET, FakeAzure, _rule_record, key, nsg_id, open_flows
 
 OFFICE = ATTACKER
 ADMIN = {(INTERNET, 22), (INTERNET, 3389)}
 PROBES = (("in", INTERNET, 22), ("in", INTERNET, 3389), ("in", INTERNET, 443), ("in", OFFICE, 22))
 EXPOSURES = ("none", "wide", "narrow_wide", "wide_narrow")
+PROOFS = ("not_required", "not_required", "corroborated", "pending", "unknown", "uncorroborated", "absent")
+PASSING = ("not_required", "corroborated")
 PREFIX = "glorfindel-probation"
 
 
@@ -306,9 +309,11 @@ class ProbationMachine(lv.LiftMachine):
             assert not self._ours(), f"LV5: a probation rule left an end pass after its end: {list(self._ours())}"
             self.end_due_at = None
 
-    @rule(plane=st.sampled_from(["guest", "guest", "control"]), when=st.sampled_from(["after", "after", "before"]))
-    def detect_in_probation(self, plane, when):
-        """A detection on the VM in its probation, through `decide` — the model refused if it is called."""
+    @rule(plane=st.sampled_from(["guest", "guest", "control"]), when=st.sampled_from(["after", "after", "before"]),
+          proof=st.sampled_from(PROOFS))
+    def detect_in_probation(self, plane, when, proof="not_required"):
+        """A detection on the VM in its probation, through `decide` — the model refused if it is called. `proof`:
+        the corroboration's verdict beside it (SEC-A3b), as the RulePoller hands it; "absent": none."""
         if self.lift_kind != "probation" or self.end_begun or self.reisolated or not self._out_of_quarantine():
             return
         from glorfindel.agent import decide
@@ -321,11 +326,14 @@ class ProbationMachine(lv.LiftMachine):
                "raw_signal": {"first_result_row": row},
                "context": {"rule_name": "the test's", "attribution": "asset",
                            **({"plane": "control"} if plane == "control" else {})}}
+        state = {"signal": sig, "past_cycles": []}
+        if proof != "absent":
+            state["corroboration"] = corroborated.verdict(sig, status=proof)
         with patch("litellm.completion", side_effect=AssertionError("LV8: the model asked")) as llm:
-            out = decide({"signal": sig, "past_cycles": []}, model="m", autonomy=AutonomyConfig(default=self.mode))
+            out = decide(state, model="m", autonomy=AutonomyConfig(default=self.mode))
         assert not llm.called, "LV4/LV8: a decision on a VM in probation asked the model"
         alone = out.get("action") == "isolate_vm" and not out.get("escalate")
-        lv._event(f"detection {plane} {when} ({self.mode}): {'reisolated' if alone else 'card'}")
+        lv._event(f"detection {plane} {when} ({self.mode}, {proof}): {'reisolated' if alone else 'card'}")
         start = getattr(self, "restore_start", None)
         if when == "before" or (start is not None and at < start):
             assert not alone, "LV4: a detection dated before the restore reisolated the VM"
@@ -333,6 +341,8 @@ class ProbationMachine(lv.LiftMachine):
             assert out.get("escalate"), "LV4: a control-plane detection in probation isolated without a human"
         elif self.mode == "human_only":
             assert out.get("escalate") and not alone, "LV4: human_only, yet an isolation without a human"
+        elif proof not in PASSING:
+            assert out.get("escalate") and not alone, f"LV4: a reisolation alone with its proof {proof}"
         elif self.job_end is not None and at > self.job_end:
             assert alone, f"LV4: non_disruptive, a detection in the guest after the restore not reisolated: " \
                           f"{out.get('held_by')} {out.get('escalation_reason', '')[:160]}"

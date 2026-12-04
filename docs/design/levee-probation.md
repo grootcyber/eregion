@@ -936,6 +936,8 @@ tenue en `human_only`, le verrou de préparation), et passe les gardes une à un
 | `_apply_executable_guard` (action implémentée) | **appliquée** | `isolate_vm` l'est : elle passe ; la garde reste, en cas d'erreur de code |
 | `_apply_confidence_gate` | **sans objet** | aucune confiance de modèle ; la décision porte `confidence: 0.0` et `decided_by: probation`, et le cycle le dit |
 | `_apply_signal_guardrail` (un indicateur de menace reconnu) | **appliquée** | une action disruptive sur un signal sans indicateur reconnu est retenue, même en probation. Chaque règle de probation (§6.2) doit déclarer ses colonnes d'indicateur (`_INDICATOR_COLUMNS`), et une règle Syslog ses motifs curés (`_CURATED_SYSLOG_PATTERNS`) : une ligne Syslog non curée (celle de `t1053-003-cron-crontab-replace`, aujourd'hui) n'est qu'une carte. Un lot qui ajoute une règle de probation le fait dans la même PR |
+| `corroboration.guard` (SEC-A3b, la preuve d'une autre source) | **appliquée** | une ligne que la VM écrit elle-même, sans preuve d'une autre source pour sa cible (en attente, illisible, non corroborée, ou aucun verdict), est une carte `corroboration` ou `uncorroborated`, jamais une réisolation seule ; `not_required` (une ligne sans adresse) et `corroborated` passent (LEV4 r1) |
+| `_apply_rule_ceiling` (RDW1, le plafond d'une règle) | **appliquée** | `ransomware-disk-write` ramène la réisolation au `snapshot` ; sa carte `ceiling_card` propose l'isolement en disant « Le code de la probation proposait 'isolate_vm' », sans confiance de modèle. Le snapshot seul ne suspend pas la probation : la règle des ports reste (LEV4 r1) |
 | `_apply_attribution_guard` | **appliquée** | une détection non attribuée, ou venue d'une appliance, n'isole jamais la VM d'ancrage, en probation comme ailleurs |
 | `_apply_never_block_guard` | **sans objet** | elle ne porte que sur un blocage d'adresse |
 | `_apply_telemetry_guard` | **sans objet** | elle retient ce que le modèle a lu vide ; aucune requête d'enquête n'est lue ici |
@@ -943,6 +945,7 @@ tenue en `human_only`, le verrou de préparation), et passe les gardes une à un
 | `_apply_release_precondition` | **sans objet** | la décision n'est pas une levée |
 | la couche du mode (`_apply_autonomy_mode`) | **appliquée** | en `human_only`, `mode_hold` : la carte `probation_signal`, haute, poussée, l'isolement approuvable en un clic ; `probation.on_signal: card` par VM fait de même en `non_disruptive` |
 | le verrou de préparation (mode effectif, L6) | **appliqué** | une VM retenue par sa préparation est en `human_only` effectif : une carte |
+| `action_breaker.judge` (DJA1, le disjoncteur de la flotte) | **appliqué** | en dernier, comme dans `decide` : au-delà du seuil d'actions autonomes de la flotte, la réisolation est une carte `breaker` (LEV4 r1) |
 | la garde destructive | **sans objet** | `isolate_vm` n'est pas destructive |
 
 **Ce qui compte comme un signal** :

@@ -1509,7 +1509,7 @@ def _apply_telemetry_guard(d: dict, gaps: list[str]) -> None:
 from glorfindel.release_precondition import _apply_release_precondition  # noqa: E402,F401  LEV3
 
 
-def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = None) -> dict:
+def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = None, by: str = "") -> dict:
     """RDW1 (#994; Jonathan, 20/11): the rule's ceiling — what its detection may lead to, at most
     (`glorfindel/rule_ceiling.py`), whatever the model proposed and however sure it was.
 
@@ -1527,7 +1527,8 @@ def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = N
     Returns what the card says of it — the rule, the model's proposal and its confidence, what the rule
     allows, why, the text of the card —, or {} when the ceiling does not play. Never in the signal
     (`_build_user_message` dumps it): read from the rules on disk, by the rule's name. Unreadable:
-    the lowest ceiling, the snapshot, and said (fail closed)."""
+    the lowest ceiling, the snapshot, and said (fail closed). `by`: who proposed the action when it is not
+    the model (LEV4: the probation's code) — the card names it, with no confidence."""
     from glorfindel import rule_ceiling
     action = d["action"]
     if (signal.get("event") != "detection" or action not in AUTONOMOUS_ACTIONS
@@ -1560,6 +1561,9 @@ def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = N
     text = (f"Plafond de la règle « {name or '?'} » : {why}. Le modèle proposait '{action}' "
             f"(confiance {d['confidence']:.0%}) ; ramené à '{lowered}' — '{action}' reste un choix "
             f"humain, {gesture}, jamais un geste autonome sur cette seule preuve.")
+    if by:                                # LEV4: the probation's code proposed it, never the model
+        text = text.replace(f"Le modèle proposait '{action}' (confiance {d['confidence']:.0%})",
+                            f"{by} proposait '{action}'", 1)
     record = {"rule": name, "proposed": action, "confidence": d["confidence"], "lowered": lowered,
               "allow": list(ceiling.allow), "why": why, "reason": text}
     d["action"] = lowered
