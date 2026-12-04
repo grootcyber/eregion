@@ -1409,6 +1409,54 @@ def test_add_replaces_the_line_in_place_and_drops_its_later_ones(tmp_path, monke
     assert dst.read_text(encoding="utf-8") == _IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n"
 
 
+def test_add_keeps_a_crlf_file_to_the_byte(tmp_path, monkeypatch, capsys):
+    """INJ1, review: a host.env in CRLF keeps its `\r` — read as bytes, no newline translation; the key's
+    line replaced where it stands, every other line as it was."""
+    crlf = _IN_PLACE.replace("\n", "\r\n")
+    head, tail = crlf.split("EREGION_ACTION_QUEUE=1\r\n")
+    text = head + "GLORFINDEL_INJECTOR_PRINCIPALS=fake-stale\r\nEREGION_ACTION_QUEUE=1\r\n" + tail
+    dst, rc, out = _add(tmp_path, monkeypatch, capsys, INJECTOR_OID, text=text)
+    assert rc == 0 and "replaced" in out.out
+    assert dst.read_bytes() == (head + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n"
+                                + "EREGION_ACTION_QUEUE=1\r\n" + tail).encode()
+    dst.write_bytes(crlf.encode())
+    assert host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst)) == 0
+    assert dst.read_bytes() == (crlf + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n").encode()
+
+
+def test_add_removes_a_leftover_and_never_writes_through_a_link(tmp_path, monkeypatch, capsys):
+    """INJ1, review: the file beside host.env, left by an interrupted run (a SIGKILL before the rename) or
+    planted as a link, is removed first — never written through, never left; the write then goes through."""
+    outside = tmp_path / "outside"
+    outside.write_text("untouched\n", encoding="utf-8")
+    beside = tmp_path / host_env.ADD_TMP
+    beside.symlink_to(outside)
+    dst, rc, _ = _add(tmp_path, monkeypatch, capsys, INJECTOR_OID)
+    assert rc == 0 and outside.read_text(encoding="utf-8") == "untouched\n"
+    assert dst.read_bytes() == (_IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n").encode()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["host.env", "outside"]
+    beside.write_text("fake-leftover\n", encoding="utf-8")
+    assert host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst)) == 0
+    assert not beside.exists() and oct(dst.stat().st_mode & 0o777) == "0o640"
+
+
+def test_the_file_written_beside_host_env_is_ignored_by_git(tmp_path):
+    """INJ1, review: the repository is public, and the file --add writes beside host.env holds all of it until
+    it is renamed — a SIGKILL there leaves it in the checkout. Read in a throwaway repository with the
+    .gitignore of this tree (the mutation harness copies the tree without its .git)."""
+    import shutil
+    import subprocess
+    if shutil.which("git") is None:
+        pytest.skip("git needed")
+    repo = tmp_path / "ignore"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    shutil.copy(HOST.parents[1] / ".gitignore", repo / ".gitignore")
+    rel = f"infra/glorfindel-host/{host_env.ADD_TMP}"
+    assert subprocess.run(["git", "check-ignore", "-q", rel], cwd=repo).returncode == 0
+    assert HOST.name == "glorfindel-host" and HOST.parent.name == "infra"
+
+
 @pytest.mark.parametrize("value, said", [
     (None, "is empty in your environment"), ("", "is empty in your environment"),
     ("fake-not-an-id", "is no list of object ids"), (f"{INJECTOR_OID},fake-x", "is no list of object ids"),

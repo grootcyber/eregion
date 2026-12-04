@@ -2194,7 +2194,9 @@ encore) : séparés par des virgules ; la watch les compare en minuscules.
    perdrait tout ce qui y a été écrit à la main (le jeton de la console, redessiné ; les clés de la file
    d'actions et de la configuration, celles d'identité, la clé du harnais). `make imladris-env-injector`
    n'écrit que la ligne `GLORFINDEL_INJECTOR_PRINCIPALS` : remplacée si elle y est, ajoutée sinon,
-   **toutes les autres lignes gardées à l'octet** ; puis `host_env.py --check`.
+   **toutes les autres lignes gardées à l'octet** (fins de ligne CRLF comprises) ; puis `host_env.py --check`.
+   Une ligne `export GLORFINDEL_INJECTOR_PRINCIPALS=…` dans `host.env` n'est ni vue ni remplacée (ni
+   par `--check`) : `make imladris-env` n'en écrit jamais ; s'il y en a une, la retirer d'abord.
 4. `make imladris-push`, **sans `HUMAN_ONLY=1`**, pendant qu'une **release publiée** tourne : le push
    garde alors le mode de chaque VM. Après un commit déployé à la main (`make imladris-start REF=…`),
    le push remet toutes les VM en `human_only` : attendre la release, ou pousser avant le `start`.

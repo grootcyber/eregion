@@ -611,12 +611,37 @@ def _key_of(line: str) -> str:
     return line.split("=", 1)[0].strip()
 
 
+ADD_TMP = ".host.env.add"   # beside host.env until renamed; it holds all of it: ignored by git (.gitignore)
+
+
+def _write_beside(path: Path, text: str) -> None:
+    """`text` written beside `path` (ADD_TMP), then renamed over it — the sequence of console_rotate.write_atomic:
+    a file left by an interrupted run removed first (ours, never used), created 0600 exclusively and never through
+    a link, given `path`'s mode, synced; on any error or a Ctrl-C, removed — it holds every secret of host.env."""
+    tmp = path.with_name(ADD_TMP)
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        try:
+            os.fchmod(fd, path.stat().st_mode & 0o777)
+            os.write(fd, text.encode("utf-8"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def add(name: str, dst: str, environ=None) -> int:
     """INJ1: the one line of `name` (ADDABLE) written into an existing host.env from the operator's environment
     — its first line replaced in place, its later ones dropped (compose reads the last), or appended when it
-    has none; every other line kept to the byte. The value held as the writing holds it (unquoted, `unsafe`,
-    `injector_problem`): refused, nothing written. Atomic, the file's mode kept. Prints the key, never the
-    value."""
+    has none; every other line kept to the byte, its `\r` included (a CRLF file read as bytes). The value held
+    as the writing holds it (unquoted, `unsafe`, `injector_problem`): refused, nothing written. Written beside
+    it, then renamed (`_write_beside`), the file's mode kept. Prints the key, never the value.
+    A line `export GLORFINDEL_INJECTOR_PRINCIPALS=…` is neither seen nor replaced (as `read_env` and `--check`
+    do not see it): it stays where it stands — make imladris-env never writes one; remove it by hand first."""
     environ = os.environ if environ is None else environ
     if name not in ADDABLE:
         raise SystemExit(f"{name}: --add writes {', '.join(ADDABLE)} only — nothing written")
@@ -630,7 +655,7 @@ def add(name: str, dst: str, environ=None) -> int:
     unsafe({name: value})
     if problem := injector_problem(value):
         raise SystemExit(problem)
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines = path.read_bytes().decode("utf-8").splitlines(keepends=True)   # CRLF kept: no newline translation
     new = f"{name}={value}\n"
     out, done = [], False
     for line in lines:
@@ -640,19 +665,10 @@ def add(name: str, dst: str, environ=None) -> int:
             out.append(new)
             done = True
     if not done:
-        if out and not out[-1].endswith("\n"):
+        if out and not out[-1].endswith(("\n", "\r")):
             out[-1] += "\n"
         out.append(new)
-    tmp = path.with_name(f".{path.name}.add")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write("".join(out))
-        os.chmod(tmp, path.stat().st_mode & 0o777)
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    _write_beside(path, "".join(out))
     print(f"{dst}: {name} " + ("replaced" if done else "added") + " — every other line kept")
     return 0
 

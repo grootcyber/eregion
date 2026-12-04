@@ -30,3 +30,24 @@ TESTS = {
     "M9665": f"{_H}::test_add_appends_the_one_line_and_keeps_every_other_byte",
     "M9666": f"{_S}::test_orodruin_s_principal_is_printed_lowercase_as_the_line_for_envrc",
 }
+
+# Review of c177f6e9 (round 1): the file written beside host.env ignored by git and never through a link, a
+# CRLF host.env kept to the byte. M9708–M9710.
+MUTANTS += [
+    ("M9708", "the file --add writes beside host.env not ignored by git: a SIGKILL before its rename leaves the "
+     "whole host.env in the checkout of a public repository (INJ1, review)", ".gitignore",
+     "infra/glorfindel-host/.host.env.add\n", ""),
+    ("M9709", "a CRLF host.env read with newline translation: --add drops the `\\r` of every other line (INJ1, "
+     "review)", HOST_ENV,
+     "    lines = path.read_bytes().decode(\"utf-8\").splitlines(keepends=True)",
+     "    lines = path.read_text(encoding=\"utf-8\").splitlines(keepends=True)"),
+    ("M9710", "a file left beside host.env by an interrupted run, or planted as a link, no longer removed first: "
+     "--add refuses forever, or writes host.env's secrets through the link (INJ1, review)", HOST_ENV,
+     "    tmp.unlink(missing_ok=True)\n    fd = os.open(tmp,",
+     "    fd = os.open(tmp,"),
+]
+TESTS.update({
+    "M9708": f"{_H}::test_the_file_written_beside_host_env_is_ignored_by_git",
+    "M9709": f"{_H}::test_add_keeps_a_crlf_file_to_the_byte",
+    "M9710": f"{_H}::test_add_removes_a_leftover_and_never_writes_through_a_link",
+})
