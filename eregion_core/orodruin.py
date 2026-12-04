@@ -1096,11 +1096,21 @@ def arm(run_id: str, injector: str, verdict: Verdict | None = None,
 
 # ── Kill — revoke first, then stop ────────────────────────────────────────────────────
 
+# The kill's steps, in the order kill() runs them (M-1, DRL1, R2c; a test holds the two together,
+# test_orodruin_kill_steps.py): revoke first, so a running injector loses its rights even if the rest
+# drags; the Stratus identity's right after (R2c); the drill's scheduled start and permit before the VM
+# is stopped (DRL1); cancel, stop, close; the pulse last. What a ^C left undone is said in it (KIL3).
+KILL_ORDER = ("revoke", "revoke_stratus", "disable_start", "remove_permit", "cancel", "stop", "close",
+              "disarm")
+
+
 def kill(revoke: Callable[[], None], cancel: Callable[[], None], stop: Callable[[], None],
          close: Callable[[], None], *, disable_start: Callable[[], None] | None = None,
          remove_permit: Callable[[], None] | None = None,
          disarm: Callable[[], None] | None = None,
-         revoke_stratus: Callable[[], None] | None = None) -> list[str]:
+         revoke_stratus: Callable[[], None] | None = None,
+         said: Callable[[Exception], str] | None = None,
+         started: list[str] | None = None) -> list[str]:
     """``orodruin-kill``: revoke the identity, cancel the chaos experiments still running,
     stop the VM, close the open exercise windows — in that order. Revoke first, so a
     running injector loses its rights even if the rest drags (a stopped VM keeps its
@@ -1117,16 +1127,23 @@ def kill(revoke: Callable[[], None], cancel: Callable[[], None], stop: Callable[
     ``revoke_stratus`` (R2c, docs/design/stratus-cible.md §1), when a Stratus identity is given:
     right after Orodruin's own revocation, the operator cuts the Stratus identity's role on its
     dedicated subscription. Orodruin cannot (there it holds only AUTHZ_READ_ONLY); kill.py tools
-    the operator's gesture. Absent when no Stratus identity is given."""
+    the operator's gesture. Absent when no Stratus identity is given.
+
+    ``said`` (KIL3): how a failure is written — kill.py passes its bounded cause (a fixed text, an
+    exit code, a type; never what an answer gave); without it, the exception's type and text.
+    ``started``: each step's name appended as it starts — a ^C (``KeyboardInterrupt``, never caught
+    here: it stops the kill) leaves in it the step it cut, and so the steps not done (KILL_ORDER)."""
     failures = []
 
     def run(name: str, step: Callable[[], None] | None) -> None:
         if step is None:
             return
+        if started is not None:
+            started.append(name)
         try:
             step()
         except Exception as e:
-            failures.append(f"{name}: {type(e).__name__}: {e}")
+            failures.append(f"{name}: {said(e)}" if said is not None else f"{name}: {type(e).__name__}: {e}")
 
     for name, step in (("revoke", revoke), ("cancel", cancel), ("stop", stop), ("close", close)):
         if name == "cancel":   # DRL1: right after the revocation, before the VM is stopped
