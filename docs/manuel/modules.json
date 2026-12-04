@@ -2123,6 +2123,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-reset-nsg-lu",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "reset --from-azure takes off a rule of the VM on an NSG it reads, even once that NSG no longer governs the NIC the rule names, as the release does; never swept said with another NIC's pair left; the guard of turned rules asked; the invariant machine judges the reset's swept as the release's released; the sequence frozen; mutant M9711 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV2"
+   ],
+   "issue": 1466,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-blocage-par-nsg",
    "composant": "glorfindel",
    "poste": "g-verifier",
