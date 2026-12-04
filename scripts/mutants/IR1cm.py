@@ -1,0 +1,47 @@
+"""IR1cm (#1611): the 8 characters of the principal's object id, read on the Discord card
+(docs/design/reponse-identite.md §9.13, « Ce qu'IR1cm ferme »).
+
+The approval (eregion_core/identity_operator.py): M9743 takes 8 characters of another principal than the watch
+proposed — the console's lie unseen; M9744 takes any 8 characters when the proposal names no object id (fail
+open); M9745 reads a ``target_prefix`` that is not 8 hexadecimal characters in lower case as one; M9746 signs
+8 characters that are none (7, 9, out of hexadecimal) — the gesture lost at identity, or signed in capitals.
+
+The workstation's command (scripts/identity_act.py): M9747 shows the object id whole in the request's JSON —
+the 8 characters copied from what the console wrote, not read on Discord.
+
+The bot (glorfindel/bot_identity.py): M9748 shows the 8 characters of a proposal the watch did not sign (a
+console's key, a proposal changed in the store) on the Discord card — the second channel written by the first.
+
+Measured by tests/unit/test_identity_operator.py, tests/unit/test_identity_act.py and
+tests/unit/test_bot_identity.py."""
+_T = "tests/unit/test_identity_operator.py"
+_A = "tests/unit/test_identity_act.py"
+_B = "tests/unit/test_bot_identity.py"
+OP = "eregion_core/identity_operator.py"
+ACT = "scripts/identity_act.py"
+BOT = "glorfindel/bot_identity.py"
+
+MUTANTS = [
+    ("M9743", "8 characters of another principal than the watch proposed taken (IR1cm)", OP,
+     '    if not proposed or doc["target_prefix"] != proposed:\n',
+     "    if not proposed:\n"),
+    ("M9744", "any 8 characters taken when the proposal names no object id: fail open (IR1cm)", OP,
+     '    if not proposed or doc["target_prefix"] != proposed:\n',
+     '    if proposed and doc["target_prefix"] != proposed:\n'),
+    ("M9745", "a target_prefix that is not 8 hexadecimal characters in lower case read as one (IR1cm)", OP,
+     '    if not isinstance(doc["target_prefix"], str) or not _PREFIX.fullmatch(doc["target_prefix"]):\n',
+     '    if not isinstance(doc["target_prefix"], str):\n'),
+    ("M9746", "8 characters that are none signed (7, 9, out of hexadecimal) (IR1cm)", OP,
+     "    if not isinstance(text, str) or not _PREFIX_TYPED.fullmatch(text):\n",
+     "    if not isinstance(text, str):\n"),
+    ("M9747", "the object id shown whole in the request's JSON: the 8 characters copied from the console (IR1cm)",
+     ACT,
+     'lines_of({**doc, "target": masked(doc["target"])})',
+     "lines_of(doc)"),
+    ("M9748", "the 8 characters of a proposal the watch did not sign shown on the Discord card (IR1cm)", BOT,
+     '        if aq.watch_refusal(p, "proposal", watch_public) or p.get("card") != esc.get("id") or not prefix:\n',
+     '        if p.get("card") != esc.get("id") or not prefix:\n'),
+]
+# Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
+_BY_FILE = {OP: _T, ACT: _A, BOT: _B}
+TESTS = {m[0]: _BY_FILE[m[2]] for m in MUTANTS}
