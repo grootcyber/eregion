@@ -509,10 +509,27 @@ function _looseTitle(e) {
   if (!_unattributed(e) || !ACTION_LABELS_VERB[e.action] || _RAN_TYPES.has(e.escalation_type)) return '';
   return `${ACTION_LABELS_VERB[e.action]} — held: not attributed`;
 }
+// HLD1 (#1486): ACTION_LABELS are past participles, for what ran. A decision's card whose action did not run
+// (awaiting its proof, held by a mode or a guard) says its verb, held — « — not done » for a write refused or
+// failed: never « Suspicious IP blocked ×3 » over blocks that never left (escalations.action_label).
+const _DID_RUN = new Set(['autonomous_action', 'verification_failed']);
+const _TRIED = new Set(['write_blocked', 'action_failed']);
+const _NOT_DECISION_SIDS = ['reassert-', 'ttl-', 'posture-'];
+function _decisionCard(e) {
+  const sid = String(e.signal_id || '');
+  return !_NOT_DECISIONS.has(e.escalation_type) && !_NOT_DECISION_SIDS.some(p => sid.startsWith(p));
+}
+function _heldTitle(e) {
+  const verb = ACTION_LABELS_VERB[e.action];
+  if (!verb || _DID_RUN.has(e.escalation_type) || !_decisionCard(e)) return '';
+  return `${verb} — ${_TRIED.has(e.escalation_type) ? 'not done' : 'held'}`;
+}
 function escTitle(e) {
   const loose = _looseTitle(e);
   if (loose) return loose;
   if (_DETECTION_ONLY.has(e.escalation_type)) return _ruleTitle(e) || _ESC_TITLES[e.escalation_type];   // RTT1
+  const held = _heldTitle(e);
+  if (held) return held;
   // Real remediation action → its label; otherwise a readable type title.
   if (e.action && ACTION_LABELS[e.action]) return ACTION_LABELS[e.action];
   return e.title || _ESC_TITLES[e.escalation_type] || escLabel(e.escalation_type) || e.action || '?';

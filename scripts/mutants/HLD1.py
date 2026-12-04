@@ -8,7 +8,7 @@ _T = "tests/unit/test_corroboration_wait.py::"
 
 MUTANTS = [
     ("M9732", "a card replaced by its follow-up stays in TO JUDGE: two cards for one event, side by side (HLD1)", ESC,
-     "        if _replaced_unjudged(e):           # HLD1: its successor is the one to judge\n",
+     "        if replaced_unjudged(e):           # HLD1: its successor is the one to judge\n",
      "        if False:\n"),
     ("M9733", "a card that holds a block is titled « Suspicious IP blocked »: a block that never left, said done (HLD1)", ESC,
      "    return f\"{verb} — {'not done' if etype in _TRIED_TYPES else 'held'}\"\n",

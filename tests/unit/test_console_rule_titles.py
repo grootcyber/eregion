@@ -143,3 +143,77 @@ def test_a_forged_card_type_never_raises_where_a_title_is_read():
         assert rule_title.shown({"escalation_type": etype, "rule_title": "x"}) == ""
         assert rule_title.for_card("entra-sp-unusual-signin", etype) == ""
     assert rule_title.shown({"escalation_type": "identity_change", "rule_title": None}) == "Entra ID detection"
+
+
+def test_a_held_card_says_its_verb_held_as_the_python_does():
+    """HLD1 (#1486): « Suspicious IP blocked ×3 » titled a group of cards the corroboration held — blocks that never
+    left. A decision's card whose action did not run says its verb, held (« — not done » for a write refused or
+    failed), as `escalations.action_label` says it in the webhook and `/pending`; the past label only for what ran.
+    Read in the page's text, its sets confronted with the Python's."""
+    from glorfindel import escalations as esc
+    held = _fn("_heldTitle")
+    assert "if (!verb || _DID_RUN.has(e.escalation_type) || !_decisionCard(e)) return '';" in held
+    assert "return `${verb} — ${_TRIED.has(e.escalation_type) ? 'not done' : 'held'}`;" in held
+    title = _fn("escTitle")
+    # After the unattributed and the detection-only titles, before an action's past label.
+    assert (title.index("if (loose) return loose;") < title.index("return _ruleTitle(e)")
+            < title.index("if (held) return held;") < title.index("return ACTION_LABELS[e.action];"))
+
+    def js_set(name: str) -> set[str]:
+        body = JS.split(f"const {name} = new Set([", 1)[1].split("]);", 1)[0]
+        return set(re.findall(r"'([a-z_]+)'", body))
+    assert js_set("_DID_RUN") == set(esc._RAN_TYPES)
+    assert js_set("_TRIED") == set(esc._TRIED_TYPES)
+    assert "const _NOT_DECISION_SIDS = ['reassert-', 'ttl-', 'posture-'];" in JS
+    assert "return !_NOT_DECISIONS.has(e.escalation_type) && !_NOT_DECISION_SIDS.some(p => sid.startsWith(p));" in JS
+    # Each held verb the Python says, the page says the same.
+    for action, verb in esc._HELD_VERBS.items():
+        assert re.search(rf"\n  {action}: +'{re.escape(verb)}',", JS), action
+    assert esc.action_label({"action": "block_suspicious_ip", "escalation_type": "uncorroborated_signal"}) == \
+        "Block suspicious IP — held"
+
+
+_HELD_CARDS = [
+    # (escalation_type, action, signal_id): a card the corroboration held, one held by a mode, one refused,
+    # one failed — and what ran (alone, its check failed), a card of housekeeping, a reassertion's alert.
+    ("uncorroborated_signal", "block_suspicious_ip", "rule-ssh-brute-force-1"),
+    ("corroboration_pending", "block_suspicious_ip", "rule-ssh-brute-force-2"),
+    ("mode_hold", "isolate_vm", "rule-ssh-brute-force-3"),
+    ("write_blocked", "block_suspicious_ip", "rule-ssh-brute-force-4"),
+    ("action_failed", "snapshot", "rule-ssh-brute-force-5"),
+    ("autonomous_action", "block_suspicious_ip", "rule-ssh-brute-force-6"),
+    ("verification_failed", "isolate_vm", "rule-ssh-brute-force-7"),
+    ("unverified", "block_suspicious_ip", "rule-ssh-brute-force-8"),
+    ("low_confidence", "block_suspicious_ip", "reassert-0001"),
+]
+
+
+def test_a_group_of_held_cards_is_titled_held_in_the_page_as_in_the_python():
+    """HLD1 (#1486), run in the page's own code: a group of three blocks the corroboration held — « Suspicious IP
+    blocked ×3 » on Imladris — is titled « Block suspicious IP — held »; each card the page titles by its action
+    held says what the Python says (`escalations.action_label`), never the past label for what did not run."""
+    import json
+
+    from glorfindel import escalations as esc
+    from tests.unit import js_engine
+    helpers = js_engine.take(
+        JS, "ACTION_LABELS", "ACTION_LABELS_VERB", "ESC_LABELS", "_ESC_TITLES", "escLabel", "_DETECTION_ONLY",
+        "_RAN_TYPES", "_unattributed", "_looseTitle", "_NOT_DECISIONS", "_DID_RUN", "_TRIED", "_NOT_DECISION_SIDS",
+        "_decisionCard", "_heldTitle", "escTitle", "_sharedTitle",
+    )
+    cards = [{"id": f"c{n}", "escalation_type": t, "action": a, "signal_id": s} for n, (t, a, s) in enumerate(_HELD_CARDS)]
+    out = js_engine.run("{\n" + helpers + r"""
+const _targetOf = () => null;
+const cards = """ + json.dumps(cards) + r""";
+const held = [0, 0, 0].map(() => Object.assign({}, cards[0]));
+emit(JSON.stringify({ group: _sharedTitle(held), each: cards.map(escTitle) }));
+}
+""")
+    said = json.loads(out)
+    assert said["group"] == "Block suspicious IP — held"
+    assert said["each"][:5] == [esc.action_label(c) for c in cards[:5]]      # held: the same words as the Python
+    assert said["each"][:5] == ["Block suspicious IP — held", "Block suspicious IP — held", "Isolate VM — held",
+                                "Block suspicious IP — not done", "Create forensic snapshot — not done"]
+    # What ran keeps its past label (the page's own), and a card that decides nothing too.
+    assert said["each"][5:] == ["Suspicious IP blocked", "VM isolated from network", "Suspicious IP blocked",
+                                "Suspicious IP blocked"]

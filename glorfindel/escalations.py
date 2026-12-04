@@ -265,7 +265,7 @@ _ACTION_LABELS = {
 _HELD_VERBS = {
     "isolate_vm": "Isolate VM",
     "release_isolation": "Release isolation",
-    "snapshot": "Take forensic snapshot",
+    "snapshot": "Create forensic snapshot",
     "block_suspicious_ip": "Block suspicious IP",
 }
 _RAN_TYPES = frozenset({"autonomous_action", "verification_failed"})   # it ran: alone (JUG1), or its check failed
@@ -1504,7 +1504,7 @@ def recurrence(e: dict, escs: list[dict] | None = None, days: int = 7) -> dict |
             "last_verdict": last.get("verdict")}
 
 
-def _replaced_unjudged(e: dict) -> bool:
+def replaced_unjudged(e: dict) -> bool:
     """HLD1: a card another took the place of (`REPLACED_FIELD`), never judged — its successor is the one to judge,
     and to count."""
     return bool(e.get(REPLACED_FIELD)) and e.get("verdict") not in VERDICTS
@@ -1530,7 +1530,7 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     for e in escs:
         if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD):
             continue
-        if _replaced_unjudged(e):           # HLD1: its successor is the one to judge
+        if replaced_unjudged(e):           # HLD1: its successor is the one to judge
             continue
         at = _zoned(e)
         if since is not None and at is not None and at < since:
@@ -1572,7 +1572,7 @@ def rule_counts(cards: list[dict]) -> dict[str, dict]:
     all time, each card's record in TO JUDGE (JUG6: « this rule so far ») — counted one way, never two."""
     out: dict[str, dict] = {}
     for e in cards:
-        if _replaced_unjudged(e):           # HLD1: one event, counted on its successor
+        if replaced_unjudged(e):           # HLD1: one event, counted on its successor
             continue
         v = e.get("verdict") if e.get("verdict") in VERDICTS else "unjudged"
         out.setdefault(rule_of(e) or "(no rule)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
@@ -1610,7 +1610,7 @@ def observation_report(since: datetime | None = None) -> dict:
     block_ips: list[str] = []
     counted: list[dict] = []
     for e in all_escalations():
-        if not is_decision(e) or _replaced_unjudged(e):     # HLD1: one event, counted on its successor
+        if not is_decision(e) or replaced_unjudged(e):     # HLD1: one event, counted on its successor
             continue
         if since is not None:
             at = _zoned(e)

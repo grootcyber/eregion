@@ -595,14 +595,15 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   (flow_blobs) ». Une source illisible à sa dernière lecture (`unknown`) : la carte reste
   `corroboration_pending` (Q8) et le dit.
 - **Une carte pour un événement** (HLD1, #1486) : la carte qui attendait, fermée par sa suite, la nomme
-  (`replaced_by`) et quitte TO JUDGE et les comptes du rapport (`to_judge`, `rule_counts`, `observation_report`) :
-  c'est sa suite qu'on juge. Une carte écrite après l'échéance de sa source (une décision en vol, terminée quand
+  (`replaced_by`) et quitte TO JUDGE, les comptes du rapport (`to_judge`, `rule_counts`, `observation_report`) et
+  les cartes à juger d'un run dans Dagorlad (`escalations.replaced_unjudged`) : c'est sa suite qu'on juge. Une carte écrite après l'échéance de sa source (une décision en vol, terminée quand
   l'entrée avait déjà tourné) n'ouvre plus une attente échue : elle tourne aussitôt en sa suite, jamais
   « Waiting for its proof until 08:49 » à côté de « Not corroborated » (mutants M9732, M9734).
 - **Une carte retenue dit son verbe** (HLD1) : le titre d'une carte de décision qui n'a pas agi (en attente de
   preuve, d'approbation, retenue par un garde-fou) est « Block suspicious IP — held » (« — not done » pour une
   écriture refusée ou une action en échec), jamais « Suspicious IP blocked », réservé à ce qui a tourné
-  (`escalations.action_label` : le webhook de la carte, `/pending` du bot ; mutant M9733).
+  (`escalations.action_label` : le webhook de la carte, `/pending` du bot ; dans la console, le titre de la carte
+  et d'un groupe, `_heldTitle` dans `escTitle`, ses ensembles confrontés à ceux du Python ; mutant M9733).
 - **Un redémarrage** : l'état (`~/.glorfindel/corroboration_pending.json`) est réécrit d'un bloc (fichier
   temporaire, renommage), sous un verrou de fil et un flock (les fils de la watch, tout autre processus). Le
   second signal est marqué envoyé avant de partir, pris quand sa décision commence (`claim`), l'entrée fermée

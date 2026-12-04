@@ -3513,6 +3513,7 @@ def _follow(request_id: str, req, status: dict | None, unreadable: str = "") -> 
     cards = esc_module.all_escalations()
     to_judge = {e.get("id") for e in cards
                 if esc_module.is_decision(e) and e.get("verdict") not in esc_module.VERDICTS and not e.get(esc_module.SKIPPED_FIELD)}
+    to_judge -= {e.get("id") for e in cards if esc_module.replaced_unjudged(e)}   # HLD1: its successor is judged
     try:
         catalog_ = load_catalog()
     except Exception:
