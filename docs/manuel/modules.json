@@ -7304,6 +7304,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-attestation-ancre-fixe",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The refreshed attestation judged against the previous signed one and a fixed anchor, the 1.0's (requirements/harness-anchor.json: its release tag and its sha256, believed signed as the previous one, designated once by make harness-anchor); a drift from either writes nothing; a case new to the harness enters the reference only right on every draw; no anchor designated: said, judged against the previous one alone; mutants M9655-M9662 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "HRN4"
+   ],
+   "issue": 1500,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-fin-de-liste-paginee",
    "composant": "glorfindel",
    "poste": "g-garder",
