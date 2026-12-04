@@ -2071,8 +2071,9 @@ make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la comman
   demande, `eregion/runs/console/identity/<id>.operator.json` sur Imladris, valable 5 minutes. Le SSH est
   celui d'IR1ci (`-F none`, le `known_hosts` dédié seul) ; sur Imladris, `scripts/identity_remote.py` lit et
   dépose sans suivre aucun lien. **IR1cl** : la cible montée dans un cadre (le verbe, le tenant, l'object
-  id du principal) avant le JSON ; `HOST_SSH_FINGERPRINT` requise, SSH ne voit qu'une copie privée de la
-  seule clé qu'elle désigne ; le répertoire est celui que Compose résout pour `identity` (son montage), et
+  id du principal) avant le JSON, jugés comme `identity` les juge (un tenant ou un object id qu'il refuserait
+  n'est jamais montré ni signé) ; `HOST_SSH_FINGERPRINT` requise, SSH ne voit qu'une copie privée de la
+  seule clé qu'elle désigne (un `TMPDIR` qui n'est pas un chemin absolu simple : refusé avant SSH) ; le répertoire est celui que Compose résout pour `identity` (son montage), et
   un dépôt à l'issue inconnue est dit **incertain** : refaire le geste, une approbation neuve remplace
   l'autre (§9.13). La clé demande le paquet `bcrypt` (`make install`). `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
   commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).

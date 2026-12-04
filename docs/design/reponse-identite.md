@@ -1822,20 +1822,27 @@ Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_operator_ke
 rien tant que la console (IR1ce) et l'exécuteur (IR1cf) n'existent pas, tous sont à fermer avant la preuve au
 banc (IR1e).
 1. **La cible, montée dans un cadre fixe.** Avant le JSON, la commande écrit « What you approve » : le verbe,
-   le tenant et **l'object id du principal**, tirés de la demande. Une demande dont le verbe n'est pas un
-   de ceux d'`identity` (`identity_queue.VERBS`), dont le tenant n'est pas une chaîne ou dont la cible n'est
-   pas un GUID n'est ni montrée ni signée. L'avertissement « hors d'ASCII » porte désormais sur le
-   **document décodé** (`out_of_ascii`), plus sur ses octets : un `а` cyrillique écrit `а` dans un JSON
-   tout en ASCII est signalé. **Ouvert, à décider par Jonathan** : une confirmation de l'object id lue
-   ailleurs que dans la console (la carte Discord, IR1ce), liée à l'approbation et vérifiée par `identity`
-   contre la proposition de la watch. La proposition retenue pour la question : taper les 8 premiers
+   le tenant et **l'object id du principal**, tirés de la demande. Le cadre juge comme l'exécuteur : une
+   demande dont le verbe n'est pas un de ceux d'`identity` (`identity_queue.VERBS`), dont le tenant n'a pas
+   la forme qu'`identity` lit (`identity_queue._TENANT` : de 1 à 64 caractères parmi `a-z`, `0-9`, `_`,
+   `-` ; ni un homoglyphe, ni un blanc qui ferait voir une fausse ligne `│ principal` sur un terminal
+   étroit) ou dont la cible n'est pas un GUID tel qu'`identity` le lit (`identity_queue._GUID` :
+   `8-4-4-4-12` chiffres hexadécimaux, minuscules ou majuscules) n'est ni montrée ni signée. L'avertissement
+   « hors d'ASCII » porte désormais sur le **document décodé** (`out_of_ascii`), plus sur ses octets : un
+   `а` cyrillique écrit `\u0430` dans un JSON tout en ASCII est signalé. **Ouvert, à décider par
+   Jonathan** : une confirmation de l'object id lue ailleurs que dans la console (la carte Discord, IR1ce),
+   liée à l'approbation et vérifiée par `identity` contre la proposition de la watch. La proposition retenue pour la question : taper les 8 premiers
    caractères de l'object id, lus sur l'alerte ; elle change le format de l'approbation (un champ signé) et
    la vérification d'IR1cf, donc elle attend la décision.
 2. **Le fichier d'hôtes, réduit à la clé vérifiée.** `HOST_SSH_FINGERPRINT` est exportée par `make
    identity-act-go` (`IDENTITY_H0_FINGERPRINT`) ; la commande relit le `known_hosts` dédié, en prend la
-   seule ligne Ed25519 d'Imladris dont l'empreinte est celle-là, et la copie dans un fichier privé (0600,
-   un répertoire `mkdtemp` 0700), le seul que voit SSH, pour la lecture **et** le dépôt ; elle le retire en
-   sortant. Une clé absente ou une empreinte qui ne correspond à aucune ligne : rien n'est lu. La commande
+   première ligne Ed25519 dont la clé porte cette empreinte (les autres lignes, les autres clés, ignorées),
+   la réécrit pour l'hôte d'Imladris (`<IPv4> ssh-ed25519 <clé>`, rien d'autre de la ligne lue) et la
+   copie dans un fichier privé (0600, un répertoire `mkdtemp` 0700), le seul que voit SSH, pour la lecture
+   **et** le dépôt ; elle le retire en sortant. Le chemin de cette copie passe entier dans
+   `UserKnownHostsFile=` : un répertoire temporaire qui n'est pas un chemin absolu simple (un blanc, qui
+   nommerait un second fichier ; un `%`, un `$` ou un `~`, que SSH développe) est refusé avant tout appel à
+   SSH (« set TMPDIR to a plain path »). Une clé absente ou une empreinte qui ne correspond à aucune ligne : rien n'est lu. La commande
    SSH n'est plus passée telle quelle : elle doit avoir exactement la forme épinglée (`-F none`, les options
    de la liste blanche, une seule fois chacune, `-i` un chemin simple, `user@IPv4`), puis elle est **refaite**
    à partir de ce qui a été vérifié (`ssh_form`). Le même défaut pour les autres cibles (`known_host.sh`,
@@ -1869,7 +1876,7 @@ banc (IR1e).
      [`operations.md`](../operations.md) (IR1ch).
 
 Les tests : `tests/unit/test_identity_act.py` (un faux `ssh`, un faux `docker` qui rend le montage),
-`tests/unit/test_identity_operator.py` ; les mutants M9619–M9628 (`scripts/mutants/IR1cl.py`).
+`tests/unit/test_identity_operator.py` ; les mutants M9619–M9628, M9675–M9676 (`scripts/mutants/IR1cl.py`).
 
 ### 9.14 La file d'identité et la proposition : ce qu'IR1cd a figé (#1505, 02/12)
 
