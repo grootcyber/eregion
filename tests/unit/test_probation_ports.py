@@ -80,6 +80,19 @@ def test_the_rule_closes_the_internet_on_the_admin_ports_and_nothing_else():
     assert "admin ports closed" in probation.said(st)
 
 
+def test_a_public_prefix_wider_than_q10s_bound_is_the_internets_and_gets_closed():
+    from glorfindel.providers.azure.probation_ports import source_kind
+    assert source_kind(_allow("a", 100, "203.0.0.0/16", 22))[0] == "wide"
+    assert source_kind(_allow("b", 100, "203.0.113.0/24", 22))[0] == "narrow"
+    assert source_kind(_allow("c", 100, "2001:db8::/48", 22))[0] == "wide"
+    assert source_kind(_allow("d", 100, "2001:db8::/64", 22))[0] == "narrow"
+    f, c, vm = _world(rules=[_allow("ssh-from-a-slash-16", 300, "203.0.0.0/16", 22)])
+    assert (INTERNET, 22) in _flows(f, vm)
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    assert (INTERNET, 22) not in _flows(f, vm) and len(_ours(f)) == 1
+
+
 def test_glorfindel_never_writes_an_allow_and_a_vm_not_exposed_gets_no_rule():
     f, c, vm = _world(rules=[_allow("https-any", 300, "Internet", 443), _allow("office-ssh", 200, f"{OFFICE}/32", 22)])
     _prepared(vm)

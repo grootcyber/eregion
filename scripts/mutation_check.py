@@ -2187,7 +2187,8 @@ MUTANTS += [
     ("M857", "an unattributed control-plane signal opens the anchor VM's incident (AL1)", AGT,
      "        if (signal.get(\"context\") or {}).get(\"attribution\") != \"asset\":", "        if False:"),
     ("M858", "a control-plane cycle stored in the decision memory: a precedent for a data-plane decision (AL1)",
-     AGT, "        if not (_is_control_plane(signal) or _is_identity(signal)):\n            memory.store(cycle)",
+     AGT, "        if not (_is_control_plane(signal) or _is_identity(signal) or state.get(\"decided_by\") == \"probation\"):\n"
+     "            memory.store(cycle)",
      "        if True:\n            memory.store(cycle)"),
     ("M859", "what an isolation state recorded forgotten once the state is gone: the release escalates (AL1)",
      ACT, "            return frozenset(self._recorded)\n", "            return current\n"),
@@ -2249,8 +2250,10 @@ MUTANTS += [
      "_ANCHORED_TYPES = {\"control_plane_change\", \"identity_change\", \"unattributed_signal\"}",
      "_ANCHORED_TYPES = {\"control_plane_change\", \"unattributed_signal\"}"),
     ("M932", "an identity cycle stored in the decision memory: its UPN served to the model later (C2)", AGT,
-     "        if not (_is_control_plane(signal) or _is_identity(signal)):\n            memory.store(cycle)",
-     "        if not _is_control_plane(signal):\n            memory.store(cycle)"),
+     "        if not (_is_control_plane(signal) or _is_identity(signal) or state.get(\"decided_by\") == \"probation\"):\n"
+     "            memory.store(cycle)",
+     "        if not (_is_control_plane(signal) or state.get(\"decided_by\") == \"probation\"):\n"
+     "            memory.store(cycle)"),
     ("M933", "an identity detection opens the anchor VM's incident (C2)", AGT,
      "    if _is_identity(signal):\n        return {**state, \"past_cycles\": [], \"incident\": None}\n", ""),
     ("M934", "an identity finding deduplicated by its time: two consents in the same second, one card (C2)", DRU,
@@ -9273,8 +9276,8 @@ MUTANTS += [
      'if not x[3].lower().endswith("-out")]:\n'),
     ("M3273", "an older version's name counted among the turned rules a deny holds back: a true orphan that cuts "
               "a live VM kept (U1, I4G's review)", TRN,
-     '_TURNED_NAMES = ("glorfindel-iso-", "glorfindel-block-")\n',
-     '_TURNED_NAMES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-isolation-deny-all")\n'),
+     '_TURNED_NAMES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")',
+     '_TURNED_NAMES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-", "glorfindel-isolation-deny-all")'),
     ("M3274", "a turned allow on every address said to be put back as a deny: it would cut the VM it opens "
               "(I4G's review)", TRN, _I4G_BACK,
      '    back = "la remettre en refus, ou " if name.lower().startswith("glorfindel-block-") else ""\n'),
