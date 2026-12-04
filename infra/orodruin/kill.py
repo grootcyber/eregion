@@ -385,14 +385,14 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
         if get is not None:
             return get(url, **kw)
         import requests
-        return requests.get(url, stream=True, **kw)
+        return requests.get(url, stream=True, timeout=kw.pop("timeout", 15), **kw)
 
     def channel_put(url, **kw):
         kill_bounds.left()
         if put is not None:
             return put(url, **kw)
         import requests
-        return requests.put(url, **kw)
+        return requests.put(url, timeout=kw.pop("timeout", 15), **kw)
 
     def close() -> None:
         if not channel:
