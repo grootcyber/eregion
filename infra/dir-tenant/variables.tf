@@ -183,3 +183,71 @@ variable "seed_accounts_enabled" {
   default     = false
   nullable    = false
 }
+
+# ── IR1cc : l'exécuteur d'identité et le lecteur de la watch, chacun derrière son drapeau ────────
+# Les deux drapeaux s'allument dans dir_tenant.auto.tfvars (le geste 3 de docs/design/reponse-identite.md,
+# § 9.6) ; les deux parties publiques sont lues là où `make imladris-identity-certs` les a écrites
+# (~/eregion-secrets/identity.crt, ~/eregion-secrets/dir-reader.crt), passées par make dir-tenant-plan.
+
+variable "identity_enabled" {
+  description = "Poser `identity`, l'exécuteur d'identité du tenant de test, et l'application cible (identity.tf). false (défaut) : rien de créé, rien d'étiqueté."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "identity_display_name" {
+  description = "Le nom de l'application d'`identity` dans le tenant de test."
+  type        = string
+  default     = "eregion-identity"
+  nullable    = false
+}
+
+variable "identity_target_display_name" {
+  description = "Le nom de l'application cible, dont `identity` est le seul propriétaire."
+  type        = string
+  default     = "eregion-dir-target"
+  nullable    = false
+}
+
+variable "identity_certificate_path" {
+  description = "Le chemin de la partie PUBLIQUE du certificat d'`identity` (PEM, un seul bloc CERTIFICATE), hors du dépôt : DIR_IDENTITY_CERT, par défaut ~/eregion-secrets/identity.crt (écrit par make imladris-identity-certs). Jamais la clé privée : elle reste sur Imladris."
+  type        = string
+  default     = "~/eregion-secrets/identity.crt"
+  nullable    = false
+}
+
+variable "identity_certificate_end_date" {
+  description = "La fin du certificat d'`identity` (RFC 3339, UTC), que make dir-tenant-plan lit du certificat : 91 jours au plus après le plan. Vide : le certificat absent (refusé si identity_enabled)."
+  type        = string
+  default     = ""
+  nullable    = false
+}
+
+variable "watch_reader_enabled" {
+  description = "Poser le lecteur de la watch dans le tenant de test (watch_reader.tf). false (défaut) : rien de créé."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "watch_reader_display_name" {
+  description = "Le nom de l'application du lecteur de la watch dans le tenant de test."
+  type        = string
+  default     = "eregion-dir-reader"
+  nullable    = false
+}
+
+variable "watch_reader_certificate_path" {
+  description = "Le chemin de la partie PUBLIQUE du certificat du lecteur (PEM, un seul bloc CERTIFICATE), hors du dépôt : DIR_READER_CERT, par défaut ~/eregion-secrets/dir-reader.crt (écrit par make imladris-identity-certs). Jamais la clé privée : elle reste sur Imladris."
+  type        = string
+  default     = "~/eregion-secrets/dir-reader.crt"
+  nullable    = false
+}
+
+variable "watch_reader_certificate_end_date" {
+  description = "La fin du certificat du lecteur (RFC 3339, UTC), que make dir-tenant-plan lit du certificat : 91 jours au plus après le plan. Vide : le certificat absent (refusé si watch_reader_enabled)."
+  type        = string
+  default     = ""
+  nullable    = false
+}

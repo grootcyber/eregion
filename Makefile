@@ -173,7 +173,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-env imladris-env-injector imladris-report imladris-detection imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
-	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply \
+	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply dir-tenant-output \
 	orodruin-init orodruin-watch-guard orodruin-watch-principals orodruin-plan orodruin-up orodruin-lock orodruin-push orodruin-push-dev orodruin-check \
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
@@ -2540,19 +2540,35 @@ orodruin-dir-cert-rm: orodruin-known
 #     noms, jamais leurs valeurs) ;
 #   - AZURE_CONFIG_DIR vide, ou celui par défaut (~/.azure : la session de la fenêtre A) ;
 #   - un des quatre identifiants absent, ou qui n'est pas un GUID ;
-#   - le certificat absent, sans bloc CERTIFICATE, ou avec une clé privée (jamais dans l'état).
+#   - le certificat absent, sans bloc CERTIFICATE, ou avec une clé privée (jamais dans l'état) ;
+#   - IR1cc : la partie publique d'`identity` (DIR_IDENTITY_CERT, défaut ~/eregion-secrets/identity.crt)
+#     ou du lecteur de la watch (DIR_READER_CERT, défaut ~/eregion-secrets/dir-reader.crt), présente mais
+#     sans bloc CERTIFICATE ou avec une clé privée. Absente, elle passe : leurs drapeaux (identity_enabled,
+#     watch_reader_enabled, dans dir_tenant.auto.tfvars) sont éteints par défaut, et la précondition du
+#     module refuse un drapeau allumé sans elle.
 # Puis la garde du module refuse, au plan, une session authentifiée ailleurs que dans DIR_TENANT, un
 # abonnement d'un autre tenant, DIR_TENANT égal à REAL_TENANT. docs/operations.md, « Le tenant de test
 # dédié ».
 #   make dir-tenant-plan                 # lecture seule (le plan à relire)
 #   make dir-tenant-apply [YES=1]        # YES=1 : sans confirmation, le plan relu avant
+#   make -s dir-tenant-output NAME=<sortie>   # une sortie, sa valeur seule (aussi dans un $(…))
 DIR_TF := terraform -chdir=infra/dir-tenant
 DIR_TENANT_CERT_FILE = $${DIR_CERT:-$$HOME/eregion-secrets/dir-client.crt}
 # Le certificat et sa fin (RFC 3339, UTC), dans le shell de la commande terraform.
 DIR_TENANT_CERT = cert="$(DIR_TENANT_CERT_FILE)"; \
 	end=$$(openssl x509 -in "$$cert" -noout -enddate -dateopt iso_8601 2>/dev/null | sed -n 's/^notAfter=\([0-9-]*\) \([0-9:]*\)Z$$/\1T\2Z/p'); \
-	[ -n "$$end" ] || { echo "✗ The certificate's end date does not read (openssl x509 -enddate -dateopt iso_8601, OpenSSL 3): terraform is not run." >&2; exit 1; }
-DIR_TENANT_VARS = -var="dir_tenant_id=$$DIR_TENANT" -var="real_tenant_id=$$REAL_TENANT" -var="dir_subscription_id=$$DIR_SUB" -var="watch_principal_id=$$WATCH_OID" -var="client_certificate_path=$$cert" -var="client_certificate_end_date=$$end"
+	[ -n "$$end" ] || { echo "✗ The certificate's end date does not read (openssl x509 -enddate -dateopt iso_8601, OpenSSL 3): terraform is not run." >&2; exit 1; }; \
+	icert="$(DIR_IDENTITY_CERT_FILE)"; iend=""; \
+	[ ! -e "$$icert" ] || { iend=$$($(DIR_CERT_END) "$$icert"); [ -n "$$iend" ] || { echo "✗ DIR_IDENTITY_CERT: its end date does not read: terraform is not run." >&2; exit 1; }; }; \
+	rcert="$(DIR_READER_CERT_FILE)"; rend=""; \
+	[ ! -e "$$rcert" ] || { rend=$$($(DIR_CERT_END) "$$rcert"); [ -n "$$rend" ] || { echo "✗ DIR_READER_CERT: its end date does not read: terraform is not run." >&2; exit 1; }; }
+DIR_TENANT_VARS = -var="dir_tenant_id=$$DIR_TENANT" -var="real_tenant_id=$$REAL_TENANT" -var="dir_subscription_id=$$DIR_SUB" -var="watch_principal_id=$$WATCH_OID" -var="client_certificate_path=$$cert" -var="client_certificate_end_date=$$end" \
+	-var="identity_certificate_path=$$icert" -var="identity_certificate_end_date=$$iend" -var="watch_reader_certificate_path=$$rcert" -var="watch_reader_certificate_end_date=$$rend"
+# IR1cc : les parties publiques d'`identity` et du lecteur, écrites par make imladris-identity-certs ; la fin
+# d'un certificat, en RFC 3339 (UTC), son chemin en argument.
+DIR_IDENTITY_CERT_FILE = $${DIR_IDENTITY_CERT:-$$HOME/eregion-secrets/identity.crt}
+DIR_READER_CERT_FILE = $${DIR_READER_CERT:-$$HOME/eregion-secrets/dir-reader.crt}
+DIR_CERT_END = f() { openssl x509 -in "$$1" -noout -enddate -dateopt iso_8601 2>/dev/null | sed -n 's/^notAfter=\([0-9-]*\) \([0-9:]*\)Z$$/\1T\2Z/p'; }; f
 
 dir-tenant-guard:
 	@leak=$$(env | grep -E '^(ARM|AZURE)_[A-Za-z0-9_]*=.' | cut -d= -f1 | grep -Ev '^(AZURE_CONFIG_DIR|AZURE_CORE_[A-Z0-9_]*|AZURE_EXTENSION_[A-Z0-9_]*)$$' | sort | tr '\n' ' '); \
@@ -2564,6 +2580,11 @@ dir-tenant-guard:
 	@cert="$(DIR_TENANT_CERT_FILE)"; \
 	grep -q -- '-----BEGIN CERTIFICATE-----' "$$cert" 2>/dev/null && ! grep -qi 'PRIVATE KEY' "$$cert" \
 	  || { echo "✗ DIR_CERT: the injector certificate's PUBLIC part (PEM, BEGIN CERTIFICATE), never a private key; missing, or a key inside. terraform is not run." >&2; exit 1; }
+	@for pair in "DIR_IDENTITY_CERT:$(DIR_IDENTITY_CERT_FILE)" "DIR_READER_CERT:$(DIR_READER_CERT_FILE)"; do \
+	  name=$${pair%%:*}; cert=$${pair#*:}; [ -e "$$cert" ] || continue; \
+	  grep -qs -- '-----BEGIN CERTIFICATE-----' "$$cert" && ! grep -qi 'PRIVATE KEY' "$$cert" \
+	    || { echo "✗ $$name: a PUBLIC part (PEM, BEGIN CERTIFICATE) written by make imladris-identity-certs, never a private key; no certificate, or a key inside. terraform is not run." >&2; exit 1; }; \
+	done
 
 dir-tenant-init: dir-tenant-guard
 	@$(DIR_TF) init -input=false
@@ -2575,6 +2596,18 @@ dir-tenant-plan: dir-tenant-init
 dir-tenant-apply: dir-tenant-init
 	@$(DIR_TENANT_CERT); \
 	$(DIR_TF) apply -input=false $(DIR_TENANT_VARS)$(if $(YES), -auto-approve)
+
+# IR1cc : une sortie du module, la seule lecture de son état que la doc fait taper (jamais terraform à
+# la main). terraform output lit l'état local : aucun fournisseur, aucun identifiant, aucune écriture.
+# dir-tenant-guard n'y est donc pas (il garde ce qui atteindrait un fournisseur : identifiants de la
+# fenêtre A, session az, certificats) ; la lecture passe en fenêtre B comme en A. NAME, le nom d'une
+# sortie ([a-z0-9_]), passe par l'environnement, jamais développé par make dans le shell : vide ou
+# autre chose, refusé avant terraform. -raw : la valeur seule ; `make -s` dans un $(…).
+dir-tenant-output: export DIR_TENANT_OUTPUT = $(value NAME)
+dir-tenant-output:
+	@printf '%s' "$$DIR_TENANT_OUTPUT" | tr '\n' ' ' | grep -Eqx '[a-z0-9_]+' \
+	   || { echo "✗ NAME: one of infra/dir-tenant's outputs ([a-z0-9_]), e.g. make -s dir-tenant-output NAME=dir_tenant_never_target. terraform is not run." >&2; exit 1; }
+	@$(DIR_TF) output -raw "$$DIR_TENANT_OUTPUT"
 
 # ── Profils d'usage (D1) — docs/profils/ ──────────────────────────────────────
 # Glorfindel est toujours là (docs/design/console.md, §2) : chaque profil démarre sa watch et la

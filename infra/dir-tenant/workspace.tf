@@ -6,10 +6,13 @@
 # recevoir. D'où cet abonnement du tenant dédié, vide hormis ce groupe, qui ne porte que ce workspace :
 # il est la portée de l'affectation Lighthouse (lighthouse.tf), la plus étroite qu'Azure accepte.
 
+# Ses étiquettes : celles du module, et, identity_enabled seul, la moitié d'ARM de l'inscription de
+# l'application cible (identity.tf, local.identity_group_tags) — des étiquettes, pas une ressource : le
+# groupe ne porte toujours que le workspace. Le workspace garde les seules étiquettes du module.
 resource "azurerm_resource_group" "audit" {
   name       = var.resource_group_name
   location   = coalesce(var.resource_group_location, var.location)
-  tags       = local.tags
+  tags       = merge(local.tags, local.identity_group_tags)
   depends_on = [terraform_data.dir_tenant_guard]
 }
 

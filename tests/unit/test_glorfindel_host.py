@@ -694,10 +694,10 @@ NEVER_TARGET_SOURCES = {
     "EREGION_PROTECTED_IDENTITIES": "terraform -chdir=infra/orodruin output -raw protected_identities",
     # IR1ci: the executor's application in the test tenant, an output of infra/dir-tenant (window B).
     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID":
-        "terraform -chdir=infra/dir-tenant output -raw dir_tenant_identity_client_id",
+        "make -s dir-tenant-output NAME=dir_tenant_identity_client_id",
     # IR1ca, IR1ci: the test tenant's own list.
     "EREGION_DIR_TENANT_NEVER_TARGET":
-        "terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target",
+        "make -s dir-tenant-output NAME=dir_tenant_never_target",
 }
 
 

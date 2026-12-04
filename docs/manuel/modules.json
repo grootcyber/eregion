@@ -1894,6 +1894,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-tenant-test-declare",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The identity executor, its target and the watch's reader declared in the test tenant's module, each behind its own flag, off by default: identity holds the owner-bound Graph write, Directory Readers and Log Analytics Reader at the audit group alone; the target is owned by identity and holds no right; the reader holds the one Graph read; public certificates only, checked by make before any plan; the tenant's never-target list names every principal of the tenant; the injector's resources unchanged with the flags on or off; its outputs read by make dir-tenant-output, never by a raw terraform; mutants M9702-M9707, M9741-M9742 caught — Jonathan applies",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cc"
+   ],
+   "issue": 1602,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-identifiant-utilise",
    "composant": "glorfindel",
    "poste": "g-agir",
