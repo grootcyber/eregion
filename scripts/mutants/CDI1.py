@@ -53,24 +53,26 @@ MUTANTS = [
      "true || {\n"),
 ]
 # The review's first round: the form of SSH_OPTS checked word for word — ssh keeps an option's first value.
+# Re-anchored (IR1cj, #1502): the form opens on -F none and holds GlobalKnownHostsFile and UpdateHostKeys,
+# its words counted 12 or 16, each checked at its new place.
 MUTANTS += [
     ("M6361", "an option added after the whole form, the key's included: -o ProxyCommand=… or -F … goes "
      "(CDI1 review)", OPTS,
-     '  [ "$#" -eq 6 ] || [ "$#" -eq 10 ] || return 1\n',
+     '  [ "$#" -eq 12 ] || [ "$#" -eq 16 ] || return 1\n',
      ""),
     ("M6362", "the first value of StrictHostKeyChecking unread: « no » first wins in ssh (CDI1 review)", OPTS,
-     '  [ "$1 $2" = "-o StrictHostKeyChecking=yes" ] || return 1\n',
+     '  [ "$3 $4" = "-o StrictHostKeyChecking=yes" ] || return 1\n',
      ""),
     ("M6363", "the known_hosts option unread: -o KnownHostsCommand=… in its place goes (CDI1 review)", OPTS,
-     '  [ "$3" = -o ] && case "$4" in UserKnownHostsFile=*) plain_path "${4#UserKnownHostsFile=}" ;; *) false ;; '
+     '  [ "$5" = -o ] && case "$6" in UserKnownHostsFile=*) plain_path "${6#UserKnownHostsFile=}" ;; *) false ;; '
      "esac || return 1\n",
      ""),
     ("M6364", "the host key algorithm unread: -o ProxyCommand=… in its place goes (CDI1 review)", OPTS,
-     '  [ "$5 $6" = "-o HostKeyAlgorithms=ssh-ed25519" ] || return 1\n',
+     '  [ "${11} ${12}" = "-o HostKeyAlgorithms=ssh-ed25519" ] || return 1\n',
      ""),
     ("M6365", "the key's options unread: -i … -o ProxyCommand=… goes (CDI1 review)", OPTS,
-     '  [ "$#" -eq 6 ] || { [ "$7" = -i ] && plain_path "$8" && [ "$9 ${10}" = "-o IdentitiesOnly=yes" ]; }\n',
-     '  [ "$#" -eq 6 ] || [ "$7" = -i ]\n'),
+     '  [ "$#" -eq 12 ] || { [ "${13}" = -i ] && plain_path "${14}" && [ "${15} ${16}" = "-o IdentitiesOnly=yes" ]; }\n',
+     '  [ "$#" -eq 12 ] || [ "${13}" = -i ]\n'),
 ]
 # The review's second round: « user@address », ssh's last word, never an option; the key's path, a path.
 MUTANTS += [
@@ -84,7 +86,7 @@ MUTANTS += [
      ' Imladris" >&2; exit 1; }\n',
      ""),
     ("M6383", "the key's path unread: « -i -F » or a %-token goes (CDI1 review 2)", OPTS,
-     '[ "$7" = -i ] && plain_path "$8" && [ "$9 ${10}"',
-     '[ "$7" = -i ] && [ "$9 ${10}"'),
+     '[ "${13}" = -i ] && plain_path "${14}" && [ "${15} ${16}"',
+     '[ "${13}" = -i ] && [ "${15} ${16}"'),  # re-anchored (IR1cj)
 ]
 TESTS = {mid: _TEST for mid, *_ in MUTANTS}

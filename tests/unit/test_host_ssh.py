@@ -115,7 +115,9 @@ def test_the_ssh_options_toward_imladris_never_accept_a_new_key_fingerprint_or_n
         res, calls = _make(tmp_path, "-o", "imladris-known", *args, f"HOST_KNOWN_HOSTS={tmp_path / 'kh'}")
         assert res.returncode == 0, res.stderr
         assert len(calls) == 1 and "accept-new" not in calls[0], calls
-        assert f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={tmp_path / 'kh'} -o HostKeyAlgorithms=ssh-ed25519" in calls[0]
+        # IR1cj (#1502): -F none first, no global known_hosts, no key learned from the host.
+        assert (f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile={tmp_path / 'kh'} "
+                "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519") in calls[0]
     import re
     opts = re.search(r"(?m)^HOST_SSH_OPTS\s*=(.*)$", (ROOT / "Makefile").read_text(encoding="utf-8")).group(1)
     assert "accept-new" not in opts and "$(if" not in opts
@@ -147,7 +149,8 @@ def test_host_env_reaches_imladris_only_through_the_pinned_key(tmp_path):
     scp = [c for c in calls if c.startswith("scp ")]
     assert scp and "infra/glorfindel-host/host.env" in scp[0], calls
     for c in calls:
-        assert f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={known} -o HostKeyAlgorithms=ssh-ed25519" in c, c
+        assert (f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile={known} "
+                "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519") in c, c
         assert "accept-new" not in c
 
 

@@ -90,8 +90,10 @@ def _make(tmp_path, target, *args, fingerprint=True, presented=True):
 
 
 def _pinned(known, key=""):
-    """HOST_SSH_OPTS, word by word, as the Makefile computed it before CDI2."""
-    words = ["-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known}", "-o", "HostKeyAlgorithms=ssh-ed25519"]
+    """HOST_SSH_OPTS, word by word: the Makefile's before CDI2, then IR1cj's (#1502) -F none, no global
+    known_hosts, no key learned from the host."""
+    words = ["-F", "none", "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={known}",
+             "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UpdateHostKeys=no", "-o", "HostKeyAlgorithms=ssh-ed25519"]
     return words + (["-i", key, "-o", "IdentitiesOnly=yes"] if key else [])
 
 
@@ -192,6 +194,15 @@ WEAK = {
     "then ProxyCommand": lambda kh: f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} "
                                     "-o HostKeyAlgorithms=ssh-ed25519 -o ProxyCommand=/bin/false",
     "-F": lambda kh: f"-F /tmp/ssh_config -o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh}",
+    # IR1cj (#1502): the form before it — ~/.ssh/config and the global known_hosts read.
+    "before IR1cj": lambda kh: f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} -o HostKeyAlgorithms=ssh-ed25519",
+    "-F config": lambda kh: (f"-F /tmp/ssh_config -o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} "
+                             "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519"),
+    "global known_hosts": lambda kh: (f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} "
+                                      "-o GlobalKnownHostsFile=/etc/ssh/ssh_known_hosts -o UpdateHostKeys=no "
+                                      "-o HostKeyAlgorithms=ssh-ed25519"),
+    "keys learned": lambda kh: (f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} "
+                                "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=yes -o HostKeyAlgorithms=ssh-ed25519"),
 }
 
 
@@ -237,6 +248,45 @@ def test_the_account_s_own_known_hosts_is_refused(tmp_path, general):
         kh = str(tmp_path / "kh-link")
     res, calls = _sudo(tmp_path, SSH_OPTS=" ".join(_pinned(kh)))
     assert res.returncode != 0 and calls == [] and _check_said(res), res.stderr
+
+
+# IR1cj (point 6 of IR1ck, #1507): the file trusts one key — ssh takes any key it names for the host.
+def _second(tmp_path, how):
+    """~/kh: Imladris's key, then what `how` adds beside it."""
+    line, _ = _key(tmp_path)
+    other, _ = _key(tmp_path, "other", ip=IP)
+    added = {
+        "a second key for imladris": other,
+        "a key for any host": "*" + other[len(IP):],
+        "a key for another host": "198.51.100.7" + other[len(IP):],
+        "a certificate authority": "@cert-authority *" + other[len(IP):],
+        "a revoked marker": "@revoked *" + other[len(IP):],
+    }[how]
+    (tmp_path / "kh").write_text(line + "\n" + added + "\n")
+
+
+@pytest.mark.parametrize("how", ["a second key for imladris", "a key for any host", "a key for another host",
+                                 "a certificate authority", "a revoked marker"])
+def test_a_known_hosts_holding_another_key_beside_imladris_s_is_refused(tmp_path, how):
+    _second(tmp_path, how)
+    res, calls = _sudo(tmp_path, known_line=False)
+    assert res.returncode != 0 and calls == [] and _check_said(res), res.stderr
+    assert "and that key alone" in res.stderr
+
+
+def test_a_known_hosts_holding_another_key_than_the_fingerprint_s_is_refused(tmp_path):
+    """One key, for Imladris — but not the one HOST_SSH_FINGERPRINT names: refused when the caller has it."""
+    _, other_fp = _key(tmp_path, "other")
+    res, calls = _sudo(tmp_path, HOST_SSH_FINGERPRINT=other_fp)
+    assert res.returncode != 0 and calls == [] and _check_said(res), res.stderr
+
+
+def test_the_key_alone_of_the_fingerprint_goes(tmp_path):
+    """The reference: the key alone, twice over (hashed and not: one fingerprint), the fingerprint's."""
+    line, fp = _key(tmp_path)
+    (tmp_path / "kh").write_text("# imladris-known\n" + line + "\n" + line + "\n")
+    res, calls = _sudo(tmp_path, known_line=False, HOST_SSH_FINGERPRINT=fp)
+    assert res.returncode == 0 and len(calls) == 1, res.stderr
 
 
 def test_the_known_hosts_under_the_home_goes(tmp_path):
@@ -298,6 +348,50 @@ def test_imladris_known_refuses_a_known_hosts_that_is_not_dedicated_before_askin
     assert "expected a dedicated known_hosts file" in res.stderr
 
 
+def _known_run(tmp_path, content):
+    """known_host.sh run alone on ~/kh holding `content`, Imladris presenting its key: (result, calls, kh)."""
+    line, fp = _key(tmp_path)
+    other, _ = _key(tmp_path, "other")
+    kh = tmp_path / "kh"
+    kh.write_text(content.format(line=line, other=other, other_key=other.split(" ", 1)[1]))
+    bin_dir, log = _fakes(tmp_path, line)
+    res = subprocess.run(["bash", KNOWN, IP, str(kh), "HOST_SSH_FINGERPRINT", "required"], cwd=ROOT,
+                         env=_env(tmp_path, bin_dir, log, HOST_SSH_FINGERPRINT=fp), capture_output=True,
+                         text=True, timeout=60)
+    return res, log.read_text().splitlines(), kh
+
+
+# IR1cj (point 6 of IR1ck, #1507): the pinned file trusts one key — ssh takes any key it names for the host.
+@pytest.mark.parametrize("content", [
+    "{line}\n{other}\n",                                  # a second key for Imladris, beside the pinned one
+    "{other}\n{line}\n",                                  # … before it
+    "{line}\n* {other_key}\n",                            # a key for any host
+    "{line}\n@cert-authority * {other_key}\n",            # an authority: every key it signs
+    "{line}\n @revoked * {other_key}\n",                  # a marker line, indented
+    "198.51.100.7 {other_key}\n",                         # no key for Imladris, another host's: before the scan
+])
+def test_imladris_known_refuses_a_file_that_trusts_another_key(tmp_path, content):
+    res, calls, kh = _known_run(tmp_path, content)
+    assert res.returncode != 0 and calls == [], res.stderr
+    assert "holds another key than the one HOST_SSH_FINGERPRINT names" in res.stderr
+    assert f"Remove {kh}" in res.stderr and len(kh.read_text().splitlines()) == len(content.splitlines())
+
+
+def test_imladris_known_refuses_an_authority_alone(tmp_path):
+    """No key of Imladris, an authority for any host: ssh-keygen -F names it for the address, no fingerprint of
+    it is the pinned one — refused as a key that does not match, never scanned nor written beside."""
+    res, calls, kh = _known_run(tmp_path, "@cert-authority * {other_key}\n")
+    assert res.returncode != 0 and calls == [], res.stderr
+    assert f"remove {kh}" in res.stderr and len(kh.read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("content", ["{line}\n", "# written by imladris-known\n{line}\n{line}\n"])
+def test_imladris_known_takes_the_pinned_key_alone(tmp_path, content):
+    """The reference: the pinned key alone (twice over: one fingerprint), the host not asked."""
+    res, calls, _ = _known_run(tmp_path, content)
+    assert res.returncode == 0 and calls == [], res.stderr
+
+
 # ── 3. The SSH options: printed by the owned script, the same bytes ─────────────────────────────
 
 def test_the_makefile_takes_its_options_from_the_owned_script():
@@ -310,12 +404,14 @@ def test_the_makefile_takes_its_options_from_the_owned_script():
 
 
 @pytest.mark.parametrize("known, key, printed", [
-    # The trailing blank without a key, as $(SSH_KEY_OPTS) left it: the same bytes.
+    # The trailing blank without a key, as $(SSH_KEY_OPTS) left it: the same bytes; IR1cj (#1502): -F none
+    # first, no global known_hosts, no key learned from the host.
     ("/home/op/.eregion/h0_known_hosts", "",
-     "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/op/.eregion/h0_known_hosts "
-     "-o HostKeyAlgorithms=ssh-ed25519 "),
+     "-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/op/.eregion/h0_known_hosts "
+     "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519 "),
     ("/home/op/.eregion/h0_known_hosts", "~/.ssh/id_imladris",
-     "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/op/.eregion/h0_known_hosts "
+     "-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/home/op/.eregion/h0_known_hosts "
+     "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no "
      "-o HostKeyAlgorithms=ssh-ed25519 -i ~/.ssh/id_imladris -o IdentitiesOnly=yes"),
 ])
 def test_the_printed_options_are_the_makefile_s_former_ones(known, key, printed):
