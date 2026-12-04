@@ -1176,8 +1176,12 @@ REFRESH=1` la refait, le verrou inchangé : le harnais une fois, sous le plafond
 la dernière attestation signée par `attested` du CD (toute sa règle, dont `overconfident_drift`). Une
 dérive n'écrit rien et nomme les cas : elle ne devient jamais la référence. Le code mesuré est celui
 du checkout (la ligne orange le dit quand la décision a changé depuis le tag), sur autant de runs que
-l'attestation signée. La tolérance du CD peut s'additionner d'un rafraîchissement à l'autre, la référence
-n'étant jamais l'attestation d'origine. Sans dérive, l'attestation
+l'attestation signée. Jugée contre la seule précédente, la tolérance du CD s'additionnerait d'un
+rafraîchissement à l'autre : chaque rafraîchissement est donc jugé aussi contre une ancre fixe,
+l'attestation de la 1.0 (HRN4, #1500 : `requirements/harness-anchor.json`, son tag et son empreinte,
+désignée une fois par Jonathan) ; une dérive face à l'une ou l'autre, rien n'est écrit. Un cas nouveau du
+harnais n'entre dans la référence que juste sur chacun de ses tirages. Sans ancre désignée, c'est dit, et
+le jugement se fait contre la précédente seule. Sans dérive, l'attestation
 datée du jour, que Jonathan signe et que la sonde lit ensuite ([`operations.md`](operations.md),
 « Rafraîchir l'attestation, le verrou inchangé »).
 
