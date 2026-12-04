@@ -1017,8 +1017,9 @@ ne gagnent qu'un appel, payé d'avance.
   d'instance, de l'invité, provocable), F1c, F1d (quatre : les événements de santé, la disponibilité, la
   maintenance planifiée, `ServiceHealth` sans objet), F2 (la série de l'hôte seule : le rapport à
   l'invité est DOS5), F5a (les gestes de Glorfindel par `operationId`, leur durée). L'identité de
-  Glorfindel est lue comme la porte la lit (`AZURE_CLIENT_ID`, `GLORFINDEL_OWN_CALLERS`) : inconnue,
-  F5a est illisible. F1c ne reprend pas le trou de `Heartbeat` : son résultat n'est pas gardé par le
+  Glorfindel est lue comme la porte la lit (`AZURE_CLIENT_ID`, `GLORFINDEL_OWN_CALLERS`, et son jeton
+  depuis le lot du 04/12, #1601 : l'adaptateur la donne avec la lecture du journal, `Reading.own`) :
+  inconnue, F5a est illisible ; un jeton illisible laisse les identifiants configurés seuls, et le dit. F1c ne reprend pas le trou de `Heartbeat` : son résultat n'est pas gardé par le
   cycle (DOS5). F5d (les cartes nées depuis `T`) n'est pas codé.
 - **`T`** n'est tiré de la ligne que dans les deux heures avant le signal, et jamais après lui (une
   minute de dérive) : sinon `T` est l'heure du signal, `T_lu_dans` dit « signal (ligne écartée) ». L'heure

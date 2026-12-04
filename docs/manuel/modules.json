@@ -2985,6 +2985,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-dossier-identite-jeton",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The record knows Glorfindel's gestures by its token too, as the lift's door does, one read of the token for both in the Azure adapter: on a managed identity with neither AZURE_CLIENT_ID nor GLORFINDEL_OWN_CALLERS, its gestures recognised; a token unreadable keeps the configured ids and says it; mutants M9698-M9701 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS10"
+   ],
+   "issue": 1601,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-dossier-faits-kql",
    "composant": "glorfindel",
    "poste": "g-verifier",
