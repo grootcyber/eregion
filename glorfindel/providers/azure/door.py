@@ -279,11 +279,8 @@ class DoorMixin:
         token_ids: set[str] = set()
         credential = getattr(self, "_credential", None)
         if credential is not None and getattr(self, "_rest", None) is None:
-            token_ids, why = token_ids_of(credential)          # DOS10: the dossier's read, the same code
-            if why:
-                import logging
-                logging.getLogger(__name__).warning("the lift's door: %s — its configured ids alone excuse its "
-                                                    "writes", why)
+            # DOS10: the dossier's read, the same code; a token unreadable, its message logged there, once
+            token_ids, _ = token_ids_of(credential, reader="the lift's door", alone="excuse its writes")
         self._door_own_ids = token_ids
         return ids | token_ids
 

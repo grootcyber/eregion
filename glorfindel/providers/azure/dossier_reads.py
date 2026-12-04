@@ -33,7 +33,7 @@ from datetime import datetime, timedelta, timezone
 from glorfindel import kql
 from glorfindel.enquiry import catalog
 from glorfindel.enquiry.platform import PLATFORM_READS
-from glorfindel.providers.azure.activity import own_identities_of
+from glorfindel.providers.azure.activity import token_ids_of
 from glorfindel.providers.azure.door import ARM, ACTIVITY_API, CutRead, _event_key, _group_of, _iso, actor_ids
 from glorfindel.providers.azure.recovery import ACTIVITY_PAGES, _utc
 
@@ -96,13 +96,14 @@ class DossierReadsMixin:
         return self._with_own(out), calls
 
     def _with_own(self, readings: dict) -> dict:
-        """DOS10: the activity log's reading says who Glorfindel is in its rows, as the door reads it
-        (`activity.own_identities_of`): the configured ids and its token's — on Imladris a managed identity, no
-        AZURE_CLIENT_ID —, and why its token could not be read. A read that said nothing needs no one."""
+        """DOS10: the activity log's reading says who Glorfindel is in its rows by its token, as the door reads
+        it (`activity.token_ids_of`) — on Imladris a managed identity, no AZURE_CLIENT_ID —, and why its token
+        could not be read. Its token's ids alone: the configured ones (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS)
+        the dossier reads itself, a token unreadable never erases them. A read that said nothing needs no one."""
         reading = readings.get("activity_window")
         if reading is None or reading.etat not in (catalog.LIGNES, catalog.VIDE, catalog.EN_ATTENTE):
             return readings
-        ids, why = own_identities_of(getattr(self, "_credential", None))
+        ids, why = token_ids_of(getattr(self, "_credential", None))
         return {**readings, "activity_window": replace(reading, own=tuple(sorted(ids)), own_why=why)}
 
     def enquiry_reads(self, resource_id: str, at: datetime, *, vault: str = "", vault_rg: str = "",

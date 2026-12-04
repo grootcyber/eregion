@@ -507,16 +507,39 @@ def test_on_a_managed_identity_the_dossier_knows_glorfindels_gestures_by_its_tok
     assert reading.own == tuple(sorted({MI_APP, MI_OID})) and reading.own_why == ""
 
 
-def test_a_token_unreadable_keeps_the_configured_ids_and_says_it(monkeypatch):
-    """DOS10: the token unreadable never erases the configured ids (M9700); it is said, in the fact (M9701)."""
-    w = _imladris(monkeypatch, _TokenCred(fails="IMDS unreachable"))
+def test_a_token_unreadable_keeps_the_configured_ids_and_says_it(monkeypatch, caplog):
+    """DOS10: the token unreadable never erases the configured ids, which the dossier's core reads itself
+    (M9700); it is said, in the fact (M9701), by its exception's type alone — its message, which can name an
+    application or a tenant, goes to the log only, cut (M9727)."""
+    w = _imladris(monkeypatch, _TokenCred(fails="IMDS unreachable for app 00000000-0000-0000-0000-0000000000aa\n"
+                                                + "x" * 300))
     monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", f" {MI_OID.upper()} ")
+    path = _dossier(w)
+    with caplog.at_level("WARNING", logger="glorfindel.providers.azure.activity"):
+        dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
+    own = _facts(path)[("F5a", "own_operations")]
+    assert own["etat"] == "lu" and own["valeurs"]["nombre"] == 1, own
+    assert own["valeurs"]["jeton"] == "Glorfindel's token unreadable: RuntimeError"
+    assert "Glorfindel's token unreadable: RuntimeError: Glorfindel known by its configured ids alone" in own["dit"]
+    assert "IMDS" not in path.read_text() and "0000000000aa" not in path.read_text()
+    reading = w.reads(only=["activity_window"])[0]["activity_window"]
+    assert reading.own == () and reading.own_why == "Glorfindel's token unreadable: RuntimeError"
+    said = [r.getMessage() for r in caplog.records if "token unreadable" in r.getMessage()]
+    assert said and "IMDS unreachable for app" in said[0] and "x" * 300 not in said[0], said
+
+
+def test_a_read_still_open_says_the_token_unreadable_too(monkeypatch):
+    """DOS10: the activity log still open, no gesture yet — the fact waits, and says its token unreadable."""
+    monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
+    monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", MI_OID)
+    w = World(at=T + timedelta(minutes=2))
+    w.c._credential = _TokenCred(fails="IMDS unreachable")
     path = _dossier(w)
     dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
     own = _facts(path)[("F5a", "own_operations")]
-    assert own["etat"] == "lu" and own["valeurs"]["nombre"] == 1, own
-    assert own["valeurs"]["jeton"] == "Glorfindel's token unreadable: IMDS unreachable"
-    assert "Glorfindel's token unreadable: IMDS unreachable: Glorfindel known by its configured ids alone" in own["dit"]
+    assert own["etat"] == "en_attente" and own["valeurs"]["jeton"] == "Glorfindel's token unreadable: RuntimeError"
+    assert own["dit"].endswith("(Glorfindel's token unreadable: RuntimeError: Glorfindel known by its configured "
+                               "ids alone)"), own
 
 
 def test_a_token_unreadable_and_no_configured_id_leave_its_gestures_unreadable_with_why(monkeypatch):
@@ -525,12 +548,13 @@ def test_a_token_unreadable_and_no_configured_id_leave_its_gestures_unreadable_w
     dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
     own = _facts(path)[("F5a", "own_operations")]
     assert own["etat"] == "illisible" and own["dit"] == "Glorfindel's gestures not recognised"
-    assert own["pourquoi"].endswith("its token): Glorfindel's token unreadable: IMDS unreachable"), own
+    assert own["pourquoi"].endswith("its token): Glorfindel's token unreadable: RuntimeError"), own
 
 
-def test_the_door_and_the_dossier_read_glorfindels_token_by_one_code(monkeypatch):
+def test_the_door_and_the_dossier_read_glorfindels_token_by_one_code(monkeypatch, caplog):
     """DOS10: `token_ids_of` — the door's read (LEV3) and the dossier's: an application's ids, a user's oid
-    alone, a token that is no JWT or no credential said, never an id made up."""
+    alone, a token that is no JWT or no credential said, never an id made up. The door: a token unreadable,
+    its configured ids alone, one line in the log, as before."""
     from glorfindel.providers.azure import activity
     monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
     monkeypatch.delenv("GLORFINDEL_OWN_CALLERS", raising=False)
@@ -545,10 +569,16 @@ def test_the_door_and_the_dossier_read_glorfindels_token_by_one_code(monkeypatch
             return SimpleNamespace(token="opaque")
     assert activity.token_ids_of(NotJwt()) == (set(), "Glorfindel's token unreadable: not a JWT")
     monkeypatch.setenv("AZURE_CLIENT_ID", "Configured")
-    assert activity.own_identities_of(_TokenCred(fails="boom")) == ({"configured"}, "Glorfindel's token unreadable: boom")
     c = AzureConnector(dry_run=False)
     c._credential = _TokenCred(MI_CLAIMS)
     assert c._own_identities() == {"configured", MI_APP, MI_OID}
+    door = AzureConnector(dry_run=False)
+    door._credential = _TokenCred(fails="boom")
+    with caplog.at_level("WARNING"):
+        assert door._own_identities() == {"configured"} and door._own_identities() == {"configured"}
+    said = [r.getMessage() for r in caplog.records if "token" in r.getMessage()]
+    assert said == ["the lift's door: Glorfindel's token unreadable: RuntimeError (boom) — its configured ids "
+                    "alone excuse its writes"], said
 
 
 def test_a_provider_that_cannot_read_says_each_read_unreadable():
