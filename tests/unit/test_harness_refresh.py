@@ -309,7 +309,9 @@ def test_nothing_in_common_is_nothing_judged(workstation, capsys):
                                 day=TODAY, ref=TAG))
     before = w.out.read_bytes()
     assert w.run() == 1 and w.out.read_bytes() == before
-    assert "share no case: nothing to judge, nothing written" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "share no case (cases renamed?): nothing to judge against it" in said and "Nothing written" in said
+    assert "two locks" not in said, "the lock unchanged: the two-lock mode would refuse it"
 
 
 def test_a_refresh_measures_one_model_only(workstation, capsys):
@@ -576,6 +578,54 @@ def test_an_anchor_gone_or_changed_since_the_release_runs_nothing(workstation, t
     assert f"{ANCHOR_FILE} changed since {TAG}" in capsys.readouterr().out
 
 
+def test_a_base_before_the_designation_never_judges_without_the_anchor(workstation, tmp_path, capsys):
+    """M9671 (review): BASE= a release older than the anchor's designation, which carries none — the latest release
+    carries it, the checkout lost it: refused before any paid call, never judged against the previous one alone.
+    The anchor kept, the same BASE= runs."""
+    w = workstation()
+    _anchored(w, tmp_path, in_release=True)
+    assert w.run("--base", ANCHOR_TAG) == 0, "the anchor kept: BASE= judged against it too"
+    capsys.readouterr()
+    path = w.repo / ANCHOR_FILE
+    kept = path.read_bytes()
+    path.unlink()
+    assert w.run("--base", ANCHOR_TAG) == 2 and len(w.smoked) == 1
+    said = capsys.readouterr().out
+    assert f"{ANCHOR_FILE} is gone since {TAG}, which carries it" in said and "designated once" in said
+    path.write_bytes(kept.replace(b'"date"', b'"note": "moved", "date"'))
+    assert w.run("--base", ANCHOR_TAG) == 2 and len(w.smoked) == 1
+    assert f"{ANCHOR_FILE} changed since {TAG}" in capsys.readouterr().out
+
+
+def test_an_anchor_sharing_no_case_says_every_reason(workstation, tmp_path, capsys):
+    """M9672 (review): the fixed anchor shares no case with today's run — refused, nothing written, and said with
+    the other reasons (a new case not right alone), never sent back to the two-lock mode: the lock is unchanged."""
+    renamed = _pass(drop=tuple(lb for lb, _k in CASES), extra=[("renamed", "act", [_d()] * 3)], day=ANCHOR_DAY,
+                    ref=ANCHOR_TAG)
+    today = _pass(draws={DISK: DISK_0611}, extra=[("a new case", "act", [_d(False, "no_action", 0.3)] * 3)],
+                  day=TODAY, ref=TAG)
+    w = workstation(today=today)
+    _anchored(w, tmp_path, anchor_pass=renamed)
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    said = capsys.readouterr().out
+    assert f"today's run and the fixed anchor ({ANCHOR_TAG}, {ANCHOR_DAY}) share no case" in said
+    assert "“a new case”" in said and "Nothing written" in said
+    assert "two locks" not in said and "drift since" not in said
+
+
+def test_an_anchor_on_other_draws_alone_runs_nothing(workstation, tmp_path, capsys):
+    """M9673 (review): the anchor ran as many runs as today but drew once per disruptive decision — the CD's rule
+    counts draws lost: refused before any paid call."""
+    once = _pass(day=ANCHOR_DAY, ref=ANCHOR_TAG)
+    once["draws"] = "1"
+    w = workstation()
+    _anchored(w, tmp_path, anchor_pass=once)
+    assert w.run() == 2 and w.smoked == []
+    said = capsys.readouterr().out
+    assert f"GLORFINDEL_DECISION_DRAWS=3: the fixed anchor ({ANCHOR_TAG}) ran 3 runs, drew 1 times" in said
+
+
 def test_an_anchor_naming_other_bytes_runs_nothing(workstation, tmp_path, capsys):
     """M9658: the anchor's sha256 is not that of the attestation its tag carries — an anchor written by hand,
     or a tag that moved: refused before any paid call."""
@@ -643,6 +693,31 @@ def test_make_harness_anchor_designates_it_once(workstation, tmp_path, capsys):
     assert f"is already designated ({ANCHOR_TAG})" in capsys.readouterr().out
     # The anchor so designated is the one the refresh reads.
     assert w.run() == 0 and json.loads(w.out.read_text())["refreshed"]["anchor"]["ref"] == ANCHOR_TAG
+
+
+def test_make_harness_anchor_reads_the_schema_before_unchanged(workstation, tmp_path, capsys):
+    """M9674 (review): the anchor file there, the same tag and sha256 but not its schema — unreadable, said so,
+    never « unchanged », never replaced."""
+    w = workstation()
+    _anchored(w, tmp_path, designate=False)
+    path = w.repo / ANCHOR_FILE
+    assert w.mod.main(["--anchor", ANCHOR_TAG, "--pinned", PINNED]) == 0
+    capsys.readouterr()
+    wrong = path.read_bytes().replace(b"eregion.harness-anchor/1", b"eregion.harness-anchor/0")
+    path.write_bytes(wrong)
+    assert w.mod.main(["--anchor", ANCHOR_TAG, "--pinned", PINNED]) == 2 and path.read_bytes() == wrong
+    said = capsys.readouterr().out
+    assert f"{ANCHOR_FILE} is there but unreadable" in said and "unchanged" not in said
+
+
+def test_anchor_and_refresh_together_are_refused(workstation, tmp_path, capsys):
+    """--anchor with --refresh: one at a time, refused before anything — never one of them chosen in silence."""
+    w = workstation()
+    _anchored(w, tmp_path, designate=False)
+    assert w.run("--anchor", ANCHOR_TAG) == 2
+    assert w.smoked == [] and w.verified == [] and not (w.repo / ANCHOR_FILE).exists()
+    assert "--anchor designates the fixed anchor, --refresh refreshes the attestation: one at a time" in \
+        capsys.readouterr().out
 
 
 def test_make_harness_anchor_refuses_what_is_not_a_signed_release(workstation, tmp_path, capsys):

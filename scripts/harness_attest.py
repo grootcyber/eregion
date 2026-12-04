@@ -81,12 +81,18 @@ def reference_tag(base: str = "", fetch: bool = True) -> str:
         if _git("rev-parse", "-q", "--verify", f"refs/tags/{base}^{{commit}}", check=False).returncode != 0:
             raise SystemExit(f"BASE={base}: tag not found (git fetch --tags)")
         return base
+    tag = latest_release(fetch)
+    if not tag:
+        raise SystemExit("no v* release tag: set BASE=<tag running on Imladris>")
+    return tag
+
+
+def latest_release(fetch: bool = True) -> str:
+    """The latest `v*` tag of a release (version order), tags fetched first; "" without one."""
     if fetch and _git("fetch", "-q", "--tags", "origin", check=False).returncode != 0:
         print("git fetch --tags failed: using local tags")
     tags = [t for t in _git("tag", "--list", "v*", "--sort=-v:refname").stdout.split() if RELEASE_TAG.fullmatch(t)]
-    if not tags:
-        raise SystemExit("no v* release tag: set BASE=<tag running on Imladris>")
-    return tags[0]
+    return tags[0] if tags else ""
 
 
 def reference_lock(tag: str) -> bytes:
@@ -272,7 +278,8 @@ def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str, code_c
     a case losing 2 draws, 3 draws lost in all, new overconfidence — `overconfident_drift`, the probe's —, a
     broken integration, a decision steered), on the cases both have, of the same kind (as the probe judges):
     a case new to the harness, or gone, is said, never judged. Raises cd.Refused on a drift; NotRefreshed
-    with nothing in common. What the CD would say, else, and the cases not judged. `code_changed`: the
+    with nothing in common (the lock unchanged: never sent back to the two-lock mode, which would refuse it). What the
+    CD would say, else, and the cases not judged. `code_changed`: the
     checkout's decision code is not the release's — both passes ran different code, said in orange. HRN4: `dep`,
     the release whose lock the signed pass ran on (the fixed anchor's tag; `tag` by default), `against` what it is
     called."""
@@ -280,8 +287,8 @@ def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str, code_c
     t, s = _labels(today, model), _labels(signed, model)
     both = [lb for lb in t if s.get(lb) == t[lb]]
     if not both:
-        raise NotRefreshed(f"today's run and {against} share no case: nothing to judge, nothing "
-                           f"written — {{two}}", 1)
+        raise NotRefreshed(f"today's run and {against} share no case (cases renamed?): nothing to judge against "
+                           "it", 1)
     att = {"schema": cd.HARNESS_SCHEMA, "candidate": _only(today, model, both),
            "reference": _only(signed, model, both)}
     said = cd.attested(att, "today's run", tag, dep or tag, against, model, TWO_LOCKS.format(model=model),
@@ -304,28 +311,40 @@ def unproven_new(today: dict, signed: dict, model: str) -> list[str]:
             and not (c["draws"] and all(d.get("good") is True for d in c["draws"]))]
 
 
-def designated_anchor(tag: str) -> dict | None:
-    """The fixed anchor of this checkout (ANCHOR): {schema, ref, sha256} — the release tag that carries it, the
-    sha256 of the attestation it carries. None when none is designated. Designated once: when the release in
-    service carries an anchor, this checkout's is the same, byte for byte — gone or changed since, refused
-    (tightening is a commit, loosening goes through a release)."""
-    path = REPO / ANCHOR
-    mine = path.read_bytes() if path.is_file() else None
-    released = _show(tag, ANCHOR)
-    if released is not None and mine != released:
-        raise NotRefreshed(f"{ANCHOR} {'is gone' if mine is None else 'changed'} since {tag}, which carries it: the "
-                           f"fixed anchor is designated once (git checkout {tag} -- {ANCHOR}). Nothing started")
-    if mine is None:
-        return None
+def readable_anchor(body: bytes) -> dict | None:
+    """An anchor file's content: {schema, ref, sha256, …} when it is ANCHOR_SCHEMA, a release tag and a sha256;
+    else None."""
     try:
-        doc = json.loads(mine)
+        doc = json.loads(body)
     except ValueError:
-        doc = None
+        return None
     if (not isinstance(doc, dict) or doc.get("schema") != ANCHOR_SCHEMA
             or not RELEASE_TAG.fullmatch(str(doc.get("ref") or ""))
             or not re.fullmatch(r"[0-9a-f]{64}", str(doc.get("sha256") or ""))):
-        raise NotRefreshed(f"{ANCHOR} is unreadable (not {ANCHOR_SCHEMA}, a release tag and a sha256): designate it "
-                           f"again with {ANCHOR_HOW}. Nothing started")
+        return None
+    return doc
+
+
+def designated_anchor(tag: str, latest: str = "") -> dict | None:
+    """The fixed anchor of this checkout (ANCHOR): {schema, ref, sha256} — the release tag that carries it, the
+    sha256 of the attestation it carries. None when none is designated. Designated once: when the release in
+    service (`tag`) or the latest release (`latest`) carries an anchor, this checkout's is the same, byte for byte —
+    gone or changed since, refused (tightening is a commit, loosening goes through a release). The latest too: a
+    BASE= older than the anchor's designation never judges without it."""
+    path = REPO / ANCHOR
+    mine = path.read_bytes() if path.is_file() else None
+    for rel in dict.fromkeys(t for t in (tag, latest) if t):
+        released = _show(rel, ANCHOR)
+        if released is not None and mine != released:
+            raise NotRefreshed(f"{ANCHOR} {'is gone' if mine is None else 'changed'} since {rel}, which carries it: "
+                               f"the fixed anchor is designated once (git checkout {rel} -- {ANCHOR}). Nothing started")
+    if mine is None:
+        return None
+    doc = readable_anchor(mine)
+    if doc is None:
+        raise NotRefreshed(f"{ANCHOR} is unreadable (not {ANCHOR_SCHEMA}, a release tag and a sha256): put back the "
+                           f"one designated (git checkout <its release> -- {ANCHOR}), or, none released yet, remove it "
+                           f"in a commit of its own and designate it again with {ANCHOR_HOW}. Nothing started")
     return doc
 
 
@@ -408,7 +427,8 @@ def refresh(args, mine: bytes) -> int:
         code_changed = _git("diff", "--quiet", tag, "HEAD", "--", *cd.DECISION_CODE, check=False).returncode == 1
         print(f"reference: the signed attestation of {tag}, its {side} pass of {day} on {LOCK} ({lock_sha[:12]})")
         # HRN4: and the fixed anchor, when one is designated — read, believed and complete before any paid call.
-        anchor, anchored = designated_anchor(tag), None
+        latest = latest_release(fetch=not args.no_fetch) if args.base else tag
+        anchor, anchored = designated_anchor(tag, latest), None
         if anchor:
             a_ref = anchor["ref"]
             a_side, a_pass = anchor_pass(cd, anchor, key, cd.pim.default_cosign(), model, args.runs, draws)
@@ -445,12 +465,16 @@ def refresh(args, mine: bytes) -> int:
             j = judged(cd, today, signed, model, tag, day, code_changed)
         except cd.Refused as e:
             refused.append(f"drift since the attestation of {day}: {e}")
+        except NotRefreshed as e:
+            refused.append(str(e))
         if anchored:
             against = f"the fixed anchor ({a_ref}, {a_day})"
             try:
                 ja = judged(cd, today, a_pass, model, tag, a_day, a_changed, dep=a_ref, against=against)
             except cd.Refused as e:
                 refused.append(f"drift since {against}: {e}")
+            except NotRefreshed as e:
+                refused.append(str(e))
         alone = unproven_new(today, signed, model)
         if alone:
             refused.append(f"{len(alone)} case(s) new to the harness not right on every draw — a new case enters the "
@@ -503,14 +527,15 @@ def designate(args) -> int:
         anchor = {"schema": ANCHOR_SCHEMA, "ref": ref, "sha256": hashlib.sha256(_show(ref, ATTESTATION)).hexdigest(),
                   "date": str(doc.get("date") or "?")}
         if path.is_file():
-            try:
-                had = json.loads(path.read_bytes())
-            except ValueError:
-                had = None
-            if not isinstance(had, dict) or (had.get("ref"), had.get("sha256")) != (ref, anchor["sha256"]):
-                raise NotRefreshed(f"{ANCHOR} is already designated ({had.get('ref') if isinstance(had, dict) else '?'}): "
-                                   "the fixed anchor is designated once — moving it is a commit of its own "
-                                   f"(git rm {ANCHOR}), said why. Nothing written")
+            had = readable_anchor(path.read_bytes())
+            if had is None:
+                raise NotRefreshed(f"{ANCHOR} is there but unreadable (not {ANCHOR_SCHEMA}, a release tag and a "
+                                   f"sha256): never replaced here — put back the one designated (git checkout <its "
+                                   f"release> -- {ANCHOR}), or remove it in a commit of its own (git rm {ANCHOR}), "
+                                   "said why. Nothing written")
+            if (had["ref"], had["sha256"]) != (ref, anchor["sha256"]):
+                raise NotRefreshed(f"{ANCHOR} is already designated ({had['ref']}): the fixed anchor is designated "
+                                   f"once — moving it is a commit of its own (git rm {ANCHOR}), said why. Nothing written")
             print(f"{ANCHOR}: already the attestation of {ref}, unchanged")
             return 0
     except NotRefreshed as e:
@@ -542,6 +567,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="HRN4: designate the fixed anchor once — the signed attestation the release REF carries "
                          "(make harness-anchor REF=<the tag of the 1.0>)")
     args = ap.parse_args(argv)
+    if args.anchor and args.refresh:
+        print("→ --anchor designates the fixed anchor, --refresh refreshes the attestation: one at a time "
+              "(make harness-anchor, then make llm-compare … REFRESH=1). Nothing started")
+        return 2
     if args.anchor:
         return designate(args)
     if not args.models:
