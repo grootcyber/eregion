@@ -664,3 +664,56 @@ def test_a_wide_allow_on_a_port_the_chain_closes_never_holds_the_rule_back():
     assert not _flows(f, vm) & {(INTERNET, 22), (INTERNET, 3389)}
     probation.confirm(vm)
     assert c.probation_rule_state(vm, probation.placements(probation.load(vm))) == "present"
+
+
+# ── A deny by service tag never closes the whole internet (LEV4 r3) ────────────────────────────────────
+
+def _deny(name, priority, source, port):
+    return SecurityRule(name=name, priority=priority, direction="Inbound", access="Deny", protocol="Tcp",
+                        source_address_prefix=source, source_port_range="*", destination_address_prefix="*",
+                        destination_port_range=str(port))
+
+
+@pytest.mark.parametrize("source", ["AzureCloud", "Storage", "storage", "::/0", "198.51.100.0/24"])
+def test_a_deny_from_a_tag_or_a_part_of_the_internet_before_a_wide_allow_still_needs_the_rule(source):
+    """The review's probe A: a customer's deny from `Storage` (or `AzureCloud`, a narrow range, the other
+    family's whole range) on SSH, then SSH open to the internet — the deny closes that part only, the
+    internet still reaches 22: the rule is placed, never `not_needed`."""
+    f, c, vm = _world(rules=[_deny("no-cloud-ssh", 150, source, 22), _allow("ssh-any", 300, "Internet", 22)])
+    assert (INTERNET, 22) in _flows(f, vm)
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    assert probation.placements(probation.load(vm)) and _ours(f)
+    assert (INTERNET, 22) not in _flows(f, vm)
+
+
+@pytest.mark.parametrize("source", ["*", "Any", "Internet", "INTERNET", "0.0.0.0/0"])
+def test_a_deny_from_the_whole_internet_before_the_allow_needs_no_rule(source):
+    """The other side: a deny the whole internet falls in closes the port — nothing written."""
+    f, c, vm = _world(rules=[_deny("no-ssh", 150, source, 22), _allow("ssh-any", 300, "Internet", 22)])
+    assert (INTERNET, 22) not in _flows(f, vm)
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    assert not probation.placements(probation.load(vm)) and _ours(f) == {}
+
+
+def test_a_tag_deny_on_the_subnet_never_hides_a_wide_allow_added_before_the_rule():
+    """The review's probe B: a deny from `Storage` on SSH in the subnet's NSG; the rule placed (RDP open), the
+    probation confirmed; the customer adds SSH open to the internet before the rule on the card's NSG — the
+    internet reaches 22 again: displaced, never present."""
+    f, c, vm, autonomy = _placed(subnet_rules=[_deny("no-storage-ssh", 90, "Storage", 22)])
+    assert {(INTERNET, 22), (INTERNET, 3389)}.isdisjoint(_flows(f, vm))
+    _add(f, "rg-app", "nsg-web", _allow("ssh-early", 150, "Internet", 22))
+    assert (INTERNET, 22) in _flows(f, vm)
+    _said_once(f, c, vm, autonomy)
+
+
+def test_our_rule_rewritten_from_a_tag_is_never_read_as_written():
+    """The rule is a deny from `Internet`: its source rewritten to a tag closes that tag's ranges only."""
+    f, c, vm, autonomy = _placed()
+    (name, _), = _ours(f).items()
+    rule = _nsg(f, "rg-app", "nsg-web")["rules"][name]
+    assert c.probation_rule_state(vm, probation.placements(probation.load(vm))) == "present"
+    rule["source_address_prefix"] = "AzureCloud"
+    assert (INTERNET, 22) in _flows(f, vm)
+    assert c.probation_rule_state(vm, probation.placements(probation.load(vm))) != "present"

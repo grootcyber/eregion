@@ -72,6 +72,21 @@ def source_kind(rule) -> tuple[str, list]:
     return ("narrow", narrow) if narrow else ("inside", [])
 
 
+def _whole_internet(value: str, ip: str) -> bool:
+    """A deny's source the whole internet falls in, toward `ip`: `*`, `any`, `Internet` — or `0.0.0.0/0`,
+    `::/0` of `ip`'s family. Read strictly, never ISO4's widening (`_prefix_open_to_internet` counts a public
+    tag as open to the internet, which is right for an allow): a deny from `Storage` or `AzureCloud` closes
+    that tag's ranges, never the whole internet (LEV4 r3)."""
+    low = (value or "").strip().lower()
+    if low in ("*", "any", "internet"):
+        return True
+    family = {"0.0.0.0/0": 4, "::/0": 6}.get(low)
+    try:
+        return family is not None and ipaddress.ip_address(ip).version == family
+    except ValueError:
+        return False
+
+
 def _tcp(rule) -> bool:
     return _enum_text(getattr(rule, "protocol", "") or "*") in ("*", "any", "tcp")
 
@@ -110,9 +125,9 @@ def exposure(rules, ips: list[str], ignore: frozenset[str] = frozenset()) -> dic
                 access = _enum_text(getattr(r, "access", ""))
                 kind, nets = source_kind(r)
                 if access == "deny":
-                    if any(_prefix_open_to_internet(v) for v in _sources(r) or ["*"]):
+                    if any(_whole_internet(v, ip) for v in _sources(r) or ["*"]):
                         break                         # closed to the whole internet here
-                    continue
+                    continue                          # a tag's, a narrow one: the rest still reaches it
                 if access != "allow":
                     continue
                 if kind == "wide":
@@ -270,7 +285,7 @@ def holds(rules, ips: list[str], name: str, priority: int, narrow: dict, ports=A
     if (_enum_text(getattr(mine, "access", "")) != "deny" or _enum_text(getattr(mine, "direction", "")) != "inbound"
             or mine.priority != priority or not _tcp(mine)
             or not all(_rule_covers_port(mine, p) for p in ADMIN_PORTS)
-            or not any(_prefix_open_to_internet(v) for v in _sources(mine))
+            or [v.strip().lower() for v in _sources(mine)] != ["internet"]
             or not all(_side_covers(mine, "destination", [ip]) for ip in ips)):
         return "the rule read back is not the one written"
     keep = frozenset({name.lower()})

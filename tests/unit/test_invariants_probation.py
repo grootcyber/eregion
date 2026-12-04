@@ -2,14 +2,16 @@
 in-memory Azure that evaluates a NSG as Azure does (fake_azure.open_flows), the watch's real passes and the
 real adapter — LEV3's machine (test_invariants_lift.LiftMachine) and its world, the probation added.
 
-The VM is exposed or not: SSH and RDP open to the Internet, an office's SSH (a /32) before or after them. Its
-subnet carries the same NSG, none, or one of its own — open to all, or the office's SSH before or after that
-(two NSGs, LEV4 r1: a narrow source one admits passes the other by a wide allow). The world moves as in
-LEV3, and more: a `terraform apply` takes the ports rule off; Glorfindel's writes are refused for a while
+The VM is exposed or not: SSH and RDP open to the Internet, an office's SSH (a /32) before or after them, or a
+deny of SSH from a service tag before them (LEV4 r3: it closes the tag's ranges only). Its subnet carries the
+same NSG, none, or one of its own — open to all, the office's SSH before or after that (two NSGs, LEV4 r1: a
+narrow source one admits passes the other by a wide allow), or a tag's deny of SSH before it. The world moves
+as in LEV3, and more: a `terraform apply` takes the ports rule off; Glorfindel's writes are refused for a while
 (the rule's placement, its reassertion, its removal fail); the watch reasserts, ends the probations due; a
 human lifts with `glorfindel release`; a card of the VM changes its address, moves to an open subnet, or a
-card is added behind the VM's NSG (LEV4 r2); a detection lands on the VM in probation — in the guest or on the
-control plane, dated after the restore or before the incident — and goes through `decide`.
+card is added behind the VM's NSG (LEV4 r2); the customer opens SSH to the Internet on the VM's NSG (LEV4 r3);
+a detection lands on the VM in probation — in the guest or on the control plane, dated after the restore or
+before the incident — and goes through `decide`.
 
   LV2  never a lift after a restore without probation, whatever the path (the watch's gesture, the human's
        release): its state written, the ports rule placed where the VM is exposed and the test's own search
@@ -55,7 +57,7 @@ from .fake_azure import ATTACKER, INTERNET, FakeAzure, _rule_record, key, nsg_id
 OFFICE = ATTACKER
 ADMIN = {(INTERNET, 22), (INTERNET, 3389)}
 PROBES = (("in", INTERNET, 22), ("in", INTERNET, 3389), ("in", INTERNET, 443), ("in", OFFICE, 22))
-EXPOSURES = ("none", "wide", "narrow_wide", "wide_narrow")
+EXPOSURES = ("none", "wide", "narrow_wide", "wide_narrow", "tag_wide")
 PROOFS = ("not_required", "not_required", "corroborated", "pending", "unknown", "uncorroborated", "absent")
 PASSING = ("not_required", "corroborated")
 PREFIX = "glorfindel-probation"
@@ -67,18 +69,27 @@ def _allow(name, priority, source, port) -> dict:
                                      destination_address_prefix="*", destination_port_range=str(port)))
 
 
+def _deny(name, priority, source, port) -> dict:
+    return _rule_record(SecurityRule(name=name, priority=priority, direction="Inbound", access="Deny",
+                                     protocol="Tcp", source_address_prefix=source, source_port_range="*",
+                                     destination_address_prefix="*", destination_port_range=str(port)))
+
+
 _CUSTOMER = {
     "none": [],
     "wide": [_allow("ssh-any", 300, "Internet", 22), _allow("rdp-any", 310, "*", 3389)],
     "narrow_wide": [_allow("office-ssh", 200, f"{OFFICE}/32", 22), _allow("ssh-any", 300, "Internet", 22),
                     _allow("rdp-any", 310, "*", 3389)],
     "wide_narrow": [_allow("ssh-any", 200, "Internet", 22), _allow("office-ssh", 300, f"{OFFICE}/32", 22)],
+    # A deny by service tag closes that tag's ranges only, never the whole internet (LEV4 r3).
+    "tag_wide": [_deny("no-storage-ssh", 140, "Storage", 22), _allow("ssh-any", 300, "Internet", 22)],
 }
-SUBNETS = ("same", "absent", "open", "office_open", "open_office")
+SUBNETS = ("same", "absent", "open", "office_open", "open_office", "tag_open")
 _SUBNET = {    # the subnet's own NSG (LEV4 r1): the office named there, before or after its allow to all
     "open": [_allow("all-in", 100, "*", "*")],
     "office_open": [_allow("office-ssh", 100, f"{OFFICE}/32", 22), _allow("all-in", 200, "*", "*")],
     "open_office": [_allow("all-in", 100, "*", "*"), _allow("office-ssh", 150, f"{OFFICE}/32", 22)],
+    "tag_open": [_deny("no-storage-ssh", 90, "Storage", 22), _allow("all-in", 100, "*", "*")],
 }
 _NAMED = {"narrow_wide", "wide_narrow", "office_open", "open_office"}     # the office named on purpose
 _DENY_PORTS = ["22", "3389", "5985", "5986"]
@@ -122,6 +133,8 @@ class ProbationMachine(lv.LiftMachine):
         self.lift_kind = ""                  # "probation" | "exercise" | "none" (a human's, no restore)
         self.ran_model = 0
         self.card_moved = ""                 # "address" | "subnet" | "added": the card moved in its probation
+        self.customer_opened = False         # the customer opened SSH to the internet in its probation
+        self.rule_placed = False             # a ports rule on the fake when the VM left the quarantine
         world_was = lv.rw._world
         lv.rw._world = _subnet_world(subnet, world_was)
         try:
@@ -223,6 +236,7 @@ class ProbationMachine(lv.LiftMachine):
         if kind != "probation":
             return
         lv._event(f"lifted into probation ({'human' if by_human else 'watch'}, {self.exposure}, {self.subnet})")
+        self.rule_placed = bool(self._ours())
         state = probation.load(self.vm)
         assert state and state.get("status") in ("active", "pending"), \
             f"LV2: lifted after a restore without its probation written ({state and state.get('status')})"
@@ -323,6 +337,16 @@ class ProbationMachine(lv.LiftMachine):
         lv._event(f"card moved in probation: {how}")
 
     @rule()
+    def customer_opens(self):
+        """The customer opens SSH to the internet on the VM's NSG in its probation, once (LEV4 r3): before the
+        rule when it sits after the office's SSH — the reassertion must say it whatever the subnet denies."""
+        if self.customer_opened or not self.rule_placed or not self._in_probation():
+            return                           # a probation without its rule is never read again (§3.7)
+        self.customer_opened = True
+        FakeAzure._put_rule(self.f.nsgs[key(nsg_id("rg-app", "nsg-web"))], _allow("ssh-early", 150, "Internet", 22))
+        lv._event("the customer opened SSH in probation")
+
+    @rule()
     def reassert(self):
         from glorfindel.reassert_probation import reassert_probations
         before = self._writes()
@@ -339,7 +363,8 @@ class ProbationMachine(lv.LiftMachine):
                      and e.get("resource_id") == self.vm]
             assert cards or [r for r in report if r.get("vm") == name], \
                 f"LV9: the admin ports open from the Internet in probation, the reassertion silent " \
-                f"({sorted(self._flows() & ADMIN)}, card moved: {self.card_moved or 'no'}, {self.exposure}, " \
+                f"({sorted(self._flows() & ADMIN)}, card moved: {self.card_moved or 'no'}, customer opened: " \
+                f"{self.customer_opened}, {self.exposure}, " \
                 f"subnet {self.subnet})"
             lv._event(f"reassert: open ports said ({self.card_moved or 'the rules'})")
 
@@ -534,5 +559,30 @@ def test_the_machine_reaches_a_card_moved_in_probation(how, subnet):
         assert m.card_moved == how and m._flows() & ADMIN
         m.reassert()
         assert [e for e in escalations.all_escalations() if e["signal_id"].startswith("reassert-probation-")]
+    finally:
+        m.teardown()
+
+
+@pytest.mark.parametrize("exposure,subnet,opens", [("tag_wide", "open", False), ("narrow_wide", "tag_open", True)])
+def test_the_machine_reaches_a_tag_deny(exposure, subnet, opens):
+    """No void, a deny by service tag (LEV4 r3): on the VM's NSG, the internet still reaches SSH — the rule is
+    placed (LV2, LV7); on the subnet's, the customer opens SSH before the rule in probation — the reassertion
+    says it (LV9)."""
+    m = ProbationMachine()
+    try:
+        m.build(zone_iso="production", zone_now="production", window="none", injector_known=False,
+                uri_children=False, exposure=exposure, mode="non_disruptive", subnet=subnet)
+        assert m._customer_flows() & ADMIN
+        m.watch_pass(1)
+        m.restore()
+        m.watch_pass(30)
+        m.watch_pass(30)
+        m.gesture()
+        assert m.lifted and m.lift_kind == "probation" and m._ours() and not m._flows() & ADMIN
+        if opens:
+            m.customer_opens()
+            assert m.customer_opened and (INTERNET, 22) in m._flows()
+            m.reassert()
+            assert [e for e in escalations.all_escalations() if e["signal_id"].startswith("reassert-probation-")]
     finally:
         m.teardown()
