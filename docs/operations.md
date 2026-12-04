@@ -353,11 +353,13 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # attribution, ou aucune qui interroge), aveugle, même
                                              # arrêtée (DET1c, DET1d) ; le plan de contrôle calculé
                                              # sur les colonnes de sa requête, chaque entrée de la
-                                             # découverte, l'id puis l'adresse (DET1d) ; la table, la
-                                             # source de la dernière instruction (un let lu à
-                                             # travers ; une union de plusieurs tables, une union
-                                             # après un |, ou une source non dite : inconnue), une
-                                             # règle du stockage par sa table, l'adresse telle
+                                             # découverte, l'id puis l'adresse (DET1d).
+                                             # La table vient de la source du seul résultat, un let
+                                             # lu à travers. La source est inconnue avec plusieurs
+                                             # résultats, une union de tables distinctes, une union
+                                             # après un | ou une source que le texte ne dit pas.
+                                             # Une règle du stockage passe par sa table.
+                                             # L'adresse telle
                                              # qu'Azure l'écrit (écrite autrement que le port ôté,
                                              # lu en entier, ou que le complément d'une règle
                                              # livrée lue sur son texte entier : un chemin

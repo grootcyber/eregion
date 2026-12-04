@@ -399,8 +399,9 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
 
 - **Une règle à deux clés de routage** (`_ResourceId` et `CallerIpAddress` projetés, sur une table du
   stockage) : depuis DET1d, son routage passe par l'adresse seule, comme le RulePoller (étapes 2 et 3 de la
-  règle du routage, §1) — la table du stockage étant la source de la dernière instruction de sa requête —,
-  et `--live` lit la carte pour elle. Sa nourriture se lit encore par la VM (une ligne au nom de son id) : la mesure peut la
+  règle du routage, §1). La table du stockage est la source du seul résultat de sa requête.
+  Si la requête rend plusieurs résultats, sa source est inconnue. Avec `--live`, la mesure lit la carte.
+  Sa nourriture se lit encore par la VM (une ligne au nom de son id) : la mesure peut la
   dire muette alors que des lignes par adresse arrivent (plus stricte). Aucune règle livrée n'a cette
   forme.
 - **Une règle écrite pour une VM, par adresse** : une ligne dont l'adresse n'a pas de propriétaire dans la
