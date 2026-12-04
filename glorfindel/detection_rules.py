@@ -29,7 +29,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
     plane_of,
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
-from glorfindel import corroboration, corroboration_wait, rule_title  # noqa: E402
+from glorfindel import corroboration, corroboration_wait, rule_probation, rule_title  # noqa: E402
 from glorfindel import dedicated_backends as dedicated  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
 
@@ -181,6 +181,12 @@ class DetectionRule:
     # (`env_guids`) — '' when nothing was put in. The measure recognizes a shipped text by it
     # (`rule_routing.address_rewritten`); the rule poller runs `query`.
     query_as_written: str = ""
+    # LEV4 (#690, §6.2; glorfindel/rule_probation.py): `assets: [probation]` — runs only on the VMs in
+    # probation; `probation_query` — its variant there, the base query on the others. `probation_scope`: the
+    # variant of one pass ("only" | "except" | ""), set by the poller, never read from the file.
+    probation_only: bool = False
+    probation_query: str = ""
+    probation_scope: str = ""
 
 
 @dataclass
@@ -502,7 +508,8 @@ def shipped_rule_names(path: str | Path | None = None) -> set[str]:
 
 _LAYER_KEYS = ("rules", "disable", "assets", "monitoring_backends")
 _STR_FIELDS = {
-    "rules": ("query", "ttp", "description", "source", "workspace_id", "resource_id", "monitoring_backend"),
+    "rules": ("query", "ttp", "description", "source", "workspace_id", "resource_id", "monitoring_backend",
+              "probation_query"),
     "assets": ("type", "resource_id", "vault_name", "resource_group"),
     "monitoring_backends": ("type", "workspace_id", "endpoint"),
 }
@@ -551,6 +558,8 @@ def _invalid_client_entry(key: str, entry) -> str | None:
         why = rule_title.refusal(entry[rule_title.KEY])
         if why:
             return why
+    if why := rule_probation.invalid(entry):        # LEV4 (§6.2): `assets: [probation]`, `probation_query`
+        return why
     for field_, convert in (("interval_s", float), ("expected_latency_s", int)):
         if field_ in entry:
             value = entry[field_]
@@ -1023,7 +1032,9 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
         rule_backends = item.get("monitoring_backends", [])
 
         # Detect auto-apply: no explicit assets → apply to all discovered assets
-        auto_apply = not rule_assets or rule_assets == ["auto"]
+        auto_apply = not rule_assets or rule_assets in (["auto"], [rule_probation.PROBATION_ASSET])
+        probation_only, probation_query = rule_probation.fields(
+            item, notes, lambda q: routing_refusal(item.get("source", "azure_monitor"), q))
 
         # Which backend NAME does the rule reference (if any)?
         if rule_backends:
@@ -1163,6 +1174,7 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
             title=titles.get(item["name"], ""),
             # DET1d: the text before CAN2's GUIDs, only for the very client entry that loaded (its query, as put in).
             query_as_written=_as_written(layers.as_written, item),
+            probation_only=probation_only, probation_query=probation_query,
         ))
         r = rules[-1]
         if r.enabled and r.auto_apply and dedicated.is_dedicated(r.monitoring_backend_name) \
@@ -1942,7 +1954,8 @@ class RulePoller:
     def _loop(self, rule: DetectionRule) -> None:
         while not self._stop.is_set():
             try:
-                self.poll_once(rule)
+                for variant in rule_probation.variants(rule):     # LEV4 (§6.2): its probation variant
+                    self.poll_once(variant)
             except Exception as exc:  # the rule's thread never dies of one poll (review, AUD1)
                 logger.exception("detection rule '%s': poll failed — retried in %ss", rule.name, rule.interval_s)
                 self._say_error(rule, f"poll failed: {type(exc).__name__}: {exc}")
@@ -2010,7 +2023,7 @@ class RulePoller:
             if self._cfg is not None and self._cfg.is_excluded(a.name, rule.name):
                 continue
             out.append((a.resource_id, a.name))
-        return out
+        return rule_probation.scoped(out, rule.probation_scope)
 
     def _owners(self) -> dict:
         return {} if self._ip_owners is None else self._ip_owners()
@@ -2093,6 +2106,8 @@ class RulePoller:
     def poll_once(self, rule: DetectionRule) -> list[dict]:
         """One cycle of one rule: query once, route, dedup, dispatch. Returns the
         signals dispatched (or that would be, in dry-run)."""
+        if rule.probation_scope == rule_probation.ONLY and not self._targets(rule):
+            return []                   # LEV4 (§6.2): no VM in probation, no query
         now_iso = datetime.now(timezone.utc).isoformat()
         lookback = _query_lookback_s(rule.query)
         window = lookback + _INGESTION_MARGIN_S
@@ -2527,6 +2542,7 @@ class RulePoller:
                    if appliance and not control else {}),
                 **({"plane": plane} if control else {}),
                 **({"target": target} if target is not None else {}),
+                **({"probation_rule": True} if rule.probation_scope == rule_probation.ONLY else {}),   # LEV4
                 # IR1ca: a card of a rule on a dedicated backend (the test tenant) says its tenant.
                 **({"tenant": dedicated.card_tenant(rule)} if dedicated.card_tenant(rule) else {}),
             },
