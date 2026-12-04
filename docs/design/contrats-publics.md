@@ -113,7 +113,8 @@ Lu le 30/11 sur `b049e62b`. Les lignes citées sont celles de ce commit.
 |---|---|
 | **Où il vit** | `schemas/experiment.schema.json` : `$id` en `…/experiment.schema.v1.json` (`:3`), `additionalProperties: false` à la racine (`:8`), `schema_version` facultatif et constant à `"1"` (`:10`), **requis depuis CTR4**, `kind` (`technique` par défaut, `:12`), `status` (`implemented` ou `planned`, `:32` : `proven` refusé ici aussi, §2.3 ; admis depuis CTR4). Le validateur : `eregion_core/experiment.py:61-71`. L'ancien `schemas/scenario.schema.json` reste, sans `$id`, cité pour l'autocomplétion de l'éditeur (`CONTRIBUTING.md:119`, `README.md:768`) ; depuis CTR4, un simple renvoi vers le schéma d'expérience (§7, « CTR4, en place »). |
 | **Qui le produit** | les scénarios d'Annatar, écrits à la main (`annatar/scenarios/azure/`, douze fichiers) ; le synthétiseur des campagnes (`annatar/campaign/synthesizer.py:287`, `schema_version: "1"`) ; les pannes de Gothmog (`gothmog/experiments/`, quatre fichiers, chacune avec son `status`) ; demain, un opérateur ou un client (`CONTRIBUTING.md`, « How to add a scenario »). |
-| **Qui le lit** | Annatar, par son propre parseur (`annatar/runner/parser.py:81`, `validate`, écrit à la main) ; Gothmog, par son moteur (`gothmog/runner/engine.py`) et ses sondes (`gothmog/probes.py:3`), dans l'image d'Annatar (`annatar/Dockerfile:52`). Les bibliothèques publiques lisent `engine_ref`, leur propre identifiant. **Le JSON Schema ne tourne qu'en CI, et c'est une décision** : la relecture de #165 a refusé qu'il tourne au plan (« the plan must not depend on either […] The E1 schema is checked by the tests above — never at plan time », `tests/unit/test_campaign_synthesizer.py:256-262`, `test_atomic_synthesizes_without_jsonschema`), et le mutant M120 tue un synthétiseur qui validerait par `jsonschema` (`scripts/mutation_check.py:546-552`) ; `eregion_core/experiment.py:11-13` le redit. **Depuis CTR4, le schéma s'applique au run** (Annatar, Gothmog), toujours pas au plan, et `schemas/` est dans l'image (§7, « CTR4, en place ») : ce qui suit est l'état d'avant. La raison donnée alors, une image qui n'a « ni `jsonschema` ni `schemas/` », n'est plus vraie qu'à moitié : `jsonschema` est une dépendance déclarée des images depuis HY1 (`pyproject.toml:41-43`, verrouillée dans `requirements/annatar.txt` et `requirements/glorfindel.txt`), mais `schemas/` n'est copié dans aucune (`annatar/Dockerfile:46-66`, `glorfindel/Dockerfile:45-66`) ni monté par compose. |
+| **Qui le lit** | Annatar, par son propre parseur (`annatar/runner/parser.py`, `validate`) ; Gothmog, par son moteur (`gothmog/runner/engine.py`, `load_fault`) et ses sondes (`gothmog/probes.py:3`), dans l'image d'Annatar (`annatar/Dockerfile:52`). Les bibliothèques publiques lisent `engine_ref`, leur propre identifiant. **Depuis CTR4, le schéma s'applique au run** (Annatar, Gothmog), jamais au plan, par choix (M120), et `schemas/` est dans l'image (§7, « CTR4, en place »). |
+| **Qui le lisait, avant CTR4** (relevé du 30/11, CTR1) | **Le JSON Schema ne tournait qu'en CI, et c'était une décision** : la relecture de #165 a refusé qu'il tourne au plan (« the plan must not depend on either […] The E1 schema is checked by the tests above — never at plan time », `tests/unit/test_campaign_synthesizer.py:256-262`, `test_atomic_synthesizes_without_jsonschema`), et le mutant M120 tue un synthétiseur qui validerait par `jsonschema` (`scripts/mutation_check.py:546-552`) ; `eregion_core/experiment.py:11-13` le redisait. Annatar lisait par un parseur écrit à la main (`annatar/runner/parser.py:81`). La raison donnée alors, une image qui n'a « ni `jsonschema` ni `schemas/` », n'était plus vraie qu'à moitié : `jsonschema` est une dépendance déclarée des images depuis HY1 (`pyproject.toml:41-43`, verrouillée dans `requirements/annatar.txt` et `requirements/glorfindel.txt`), mais `schemas/` n'était copié dans aucune (`annatar/Dockerfile:46-66`, `glorfindel/Dockerfile:45-66`) ni monté par compose. |
 | **Ce qui le teste** | `tests/unit/test_experiment_schema.py:31` (chaque scénario d'Annatar valide), `:163` (chaque panne déclarée), `:176` (un champ inconnu refusé), `:41` (`test_schemas_are_versioned` : l'`$id` finit par `.v1.json`, le titre par `v1`, `schema_version` vaut `"1"` — il échoue si le numéro bouge, jamais si la forme bouge sans lui) ; `tests/unit/test_campaign_synthesizer.py:184`. |
 | **Sa version** | « v1 » dans l'`$id` et le titre ; `schema_version: "1"` porté par sept des douze scénarios d'Annatar et par les quatre pannes ; absent des cinq scénarios les plus anciens (`account-creation.yaml`, `data-exfiltration.yaml`, `lateral-movement.yaml`, `privilege-escalation.yaml`, `ransomware-vm.yaml`), qui le reçoivent avec CTR4 : depuis, toutes les expériences livrées le portent, et il est requis. |
 | **Son histoire** | onze commits sur les deux schémas du 14/10 au 15/11, « v1 » jamais bougé : E1 (`9d05b1ad`, 14/10), sa relecture (`693bb591`), R1 (`e191adae`, `07c20628` : une sonde faite d'espaces refusée), G1 (`f7398245` : `effect`, `during`), SEC14 (`b8e65c3b` : `script_sha256`), REN1 (`3f037ca3` : l'`$id` suit le compte renommé), VM3 (`5a6abd4a` : `engine_args`, `revert`), VM3b (`003c94cb` : `requires_probe` **devient requis**, un resserrement qui refuse ce que VM3 acceptait), R2a (`3f6ae335` : `graph_probe`), RID2 (`bb1e96cd` : une cible `entra_id` sans groupe). Des ajouts surtout, et un resserrement au moins. |
@@ -768,16 +769,20 @@ Ce qui a changé :
   Un nombre (`schema_version: 1`) n'est pas le texte `"1"`. Les cinq scénarios le reçoivent, la clé
   seule.
 - **Le schéma s'applique au run.** Le parseur d'Annatar (`validate`, `load`) et le `load_fault` de
-  Gothmog appellent `run_refusals` : `annatar run` et `annatar campaign run` refusent le run avec la
-  raison (`RunOutcome.refused`), avant la garde de la watch et tout appel au cloud ; `gothmog run`
-  aussi. Un schéma qu'on ne peut appliquer (`jsonschema` absent, `schemas/` absent) refuse le run :
+  Gothmog appellent `run_refusals`. `annatar run` refuse le run avec la raison
+  (`RunOutcome.refused`), avant la garde de la watch et tout appel au cloud ; `gothmog run` aussi.
+  `annatar campaign run` garde son ordre : la garde de la watch de la campagne d'abord, puis la
+  campagne passe `running` (son manifeste écrit), puis chaque entrée est refusée au run de son
+  scénario, avec la raison, avant tout appel au cloud et sans remise à zéro (`REFUSED_NO_RESET`). Un schéma qu'on ne peut appliquer (`jsonschema` absent, `schemas/` absent) refuse le run :
   jamais joué sans validation. **Jamais au plan** : le synthétiseur valide ce qu'il écrit avec
   `schema=False` ; M120 et `test_atomic_synthesizes_without_jsonschema` restent, son commentaire dit
   le plan indépendant du schéma par choix, et un test de plus tient le chemin `local-script`.
 - **Le parseur réduit** à ce que le schéma ne dit pas : le YAML lisible, une table, un moteur de
   `KNOWN_ENGINES`, une cible présente et en table, et les règles de Stratus (jamais une VM, jamais
   une panne). Le nom, la description, la technique, les étapes, `engine_ref`, `engine_args` et le
-  type de la cible sont au schéma. Le moteur atomique garde ses sondes (M90) en défense.
+  type de la cible sont au schéma. `engine_ref` n'est jamais vide ni blanc (`minLength`, `pattern`,
+  dans le schéma d'expérience et les deux définitions du catalogue) : l'ancien parseur refusait un
+  moteur sans référence, la relecture r1 l'a vu perdu, le schéma le tient. Le moteur atomique garde ses sondes (M90) en défense.
 - **L'image** des injecteurs copie `schemas/` (`annatar/Dockerfile`) ; `scripts/image_check.py` y
   passe chaque expérience livrée au schéma, et exige qu'il refuse par lui-même.
 - **`proven`** entre aux deux schémas : statut d'une expérience, d'une entrée et d'une panne du
@@ -791,7 +796,12 @@ Ce qui a changé :
   et `tests/contracts/catalogue/empreintes.json` sont réécrites. La technique sans numéro devient
   un cas de refus (`technique-sans-numero.refus.yaml`) ; s'ajoutent une panne prouvée, un catalogue
   de majeur 1 où une entrée et une panne sont prouvées, et un catalogue de majeur 2, refusé par
-  chaque lecteur. Le numéro reste `1.0` (Q12).
+  chaque lecteur. Le numéro reste `1.0` (Q12). Après la relecture r1, les deux lignes sont réécrites
+  une fois de plus : `engine_ref` jamais vide ni blanc.
+- **Une limite** : une campagne planifiée avant CTR4 a écrit ses scénarios sans `schema_version`.
+  Au run, chaque entrée est refusée, la raison dite, et le manifeste dit de la replanifier
+  (`annatar campaign plan`, qui écrit le numéro ; `REPLAN_UNNUMBERED`, `annatar/campaign/runner.py`).
+  Le refus reste un refus : seul le texte s'ajoute. Une campagne ne se répare pas à la main.
 
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des
