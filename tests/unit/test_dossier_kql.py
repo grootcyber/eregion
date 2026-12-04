@@ -14,7 +14,7 @@ text is what is checked, and the rows are those the query writes, given by hand 
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -22,6 +22,7 @@ from glorfindel import dossier, dossier_guest, dossier_pass, read_budget
 from glorfindel.enquiry import catalog
 from glorfindel.enquiry.guest import GUEST_READS, SSH_LOGINS
 
+from . import sdk_logs
 from .test_dossier_reads import OS_WRITE, T, World, _budget, _doc, _dossier, _facts, _fails, _state
 
 VM_LIT = '_ResourceId =~ "/subscriptions/s/resourceGroups/rg-bench/providers/Microsoft.Compute/virtualMachines/vm-dos4"'
@@ -608,3 +609,113 @@ def test_f1_s_summary_says_the_queries_and_the_states_of_kql_of_its_pass():
     assert "7 ARM call(s), 5 KQL query(ies)" in summary["dit"] and "ssh_logins" in summary["dit"]
     etats = summary["valeurs"]["etats"]
     assert etats["ssh_logins"] == "echec" and etats["perf_recurrence"] == "lignes" and etats["backup_jobs"] == "lignes"
+
+
+# ── DOS9 (#1485): F1e refused at step 1 — the cause, the wait, the author apart ─────────────────────────
+
+# The refusal of Log Analytics as its API writes one (its body: code, message, inner error) and the pinned SDK
+# raises it (tests/unit/sdk_logs.py): the first line names the family, the inner error the fault.
+REFUSED = sdk_logs.failure(400, "BadArgumentError", "The request had some invalid properties", {
+    "code": "SemanticError", "message": "A semantic error occurred.",
+    "innererror": {"code": "SEM0100", "message": "'union' operator: Failed to resolve table expression named 'x'",
+                   "line": 12, "pos": 6}})
+ISSUE_LINE = "(BadArgumentError) The request had some invalid properties"     # the reason #1485 saw, whole
+POLL_AHEAD = timedelta(minutes=1)     # the detection's poll ends its timespan a minute past now, every 10 s
+
+
+def _span(timespan: str) -> tuple:
+    start, end = timespan.split("/")
+    return datetime.fromisoformat(start), datetime.fromisoformat(end)
+
+
+def _api(refuse):
+    """The workspace behind the real SDK: refuses (`REFUSED`) a query when `refuse(read_id, span)` says so, else
+    answers it with bree's rows; and the runner as the watch builds it (`glorfindel/watch/dossier_tasks.py`)."""
+    def answer(query, timespan):
+        read_id = _which(query)
+        return REFUSED if refuse(read_id, _span(timespan)) else sdk_logs.body_of([dict(r) for r in BREE[read_id]])
+    ws = sdk_logs.Workspace(answer)
+    det = ws.detector()
+    return ws, (lambda query, span: det.run_query(query, timespan=span))
+
+
+def test_the_hypothesis_a_window_ending_in_the_future_is_not_the_cause_through_the_sdk():
+    """#1485's hypothesis: at step 1 the query of F1e goes before its window closes, its end in the future, and the
+    API refuses it. Through the pinned SDK, a workspace that refuses any timespan of F1e ending later than the
+    detection's own poll does (a minute past now, sent every 10 s and answered in production): F1e at T + 2 min
+    is read — its `fin` the moment of the read, its timespan's end a minute past it, never T + 10 min."""
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    ws, run = _api(lambda read_id, span: read_id == "guest_context" and span[1] > w.now + POLL_AHEAD)
+    _pass(w, run)
+    sent = next(s for s in ws.requests if "let journal" in s["query"])
+    assert "let fin = datetime(2026-11-10T02:37:56Z);" in sent["query"]              # T + 2 min: now, never T + 10
+    assert _span(sent["timespan"])[1] == w.now + dossier_guest.MARGIN <= w.now + POLL_AHEAD
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "lu" and "(window still open: read again)" in f["dit"]
+
+
+def test_a_refusal_of_the_api_names_its_fault_never_only_its_family_through_the_sdk():
+    """M9776: the reason the first line of the SDK's message alone — #1485's, « (BadArgumentError) The request
+    had some invalid properties », which names no fault; the service's inner error (its codes, its message,
+    its line) is what says which."""
+    w = World().bree()
+    path = _dossier(w)
+    ws, run = _api(lambda read_id, _span: read_id == "guest_context")
+    _pass(w, run)
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "illisible" and f["pourquoi"].startswith(f"the query did not complete: {ISSUE_LINE}")
+    assert ("the service says: SemanticError > SEM0100: 'union' operator: Failed to resolve table expression "
+            "named 'x' (line 12, pos 6)") in f["pourquoi"]
+    assert len(f["pourquoi"]) <= 300 and _doc(path)["lectures"]["etats"]["guest_context"] == "echec"
+    assert len([r for r in ws.requests if "let journal" in r["query"]]) == 1
+
+
+def test_a_failure_with_no_inner_error_says_its_first_line_alone():
+    assert dossier_guest._failure(RuntimeError("(429) Too many requests\nmore")) == "(429) Too many requests"
+    assert dossier_guest._failure(RuntimeError("")) == "RuntimeError"
+
+
+def test_a_query_that_fails_while_its_window_is_open_waits_and_is_read_again_at_the_next_mark():
+    """M9777: a failure over a window still open said unreadable at once — F1e at step 1 of bree (#1485), where
+    its neighbours of ARM said waiting. It waits, its why apart from what it says, read again at the next mark;
+    then read."""
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    _pass(w, Kql(fails={"guest_context"}))
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "en_attente" and f["etat_lecture"] == "en_attente"
+    assert f["dit"].startswith("Syslog (the guest): not read yet - its query failed while its window is open")
+    assert f["pourquoi"] == "the query did not complete: (429) Too many requests"
+    assert "guest_context" in _doc(path)["lectures"]["kql_a_relire"]
+    kql = Kql()
+    _pass(w, kql, now=T + timedelta(minutes=5, seconds=30))                         # the mark of T + 5 min
+    assert "guest_context" in [i for i, *_ in kql.sent]
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "lu" and "pourquoi" not in f
+
+
+def test_a_query_that_fails_once_its_window_closed_is_unreadable_with_its_reason():
+    """M9778: every failure made a wait — a query that fails over a closed window would wait for a mark that
+    changes nothing: unreadable comes from that failure, at once, with its reason."""
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    _pass(w, Kql(fails={"guest_context"}))
+    _pass(w, Kql(fails={"guest_context"}), now=T + timedelta(minutes=36))         # the last mark: closed
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "illisible" and f["pourquoi"] == "the query did not complete: (429) Too many requests"
+    assert _doc(path)["lectures"]["etats"]["guest_context"] == "echec"
+
+
+def test_a_fact_whose_query_failed_still_waiting_at_the_settling_keeps_its_failure():
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    _pass(w, Kql(fails={"guest_context"}))
+    waiting = _facts(path)[("F1e", "guest_context")]
+    settled = dossier_pass._settled(_doc(path), T + timedelta(minutes=40))
+    f = next(f for f in settled["faits"] if f["id"] == "guest_context")
+    assert f["etat"] == "illisible"
+    assert f["pourquoi"].startswith("its window was not closed at its last reading, whose query failed")
+    assert f["pourquoi"].endswith("the query did not complete: (429) Too many requests")
+    # A fact the catalog found waiting, with no failure, keeps the reason it had.
+    assert dossier_pass._why_waiting({**waiting, "pourquoi": ""}, T) == dossier_pass.NOT_READ_AGAIN

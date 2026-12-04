@@ -15,14 +15,20 @@ watch's `dossier` thread after DOS4's reads of ARM (`glorfindel/dossier_pass.py`
   variable and cap), the fact unreadable, never absent — and read again at the next pass its budget has room
   (`retry`), never left for a mark. 20 a minute by default, its floor one pass (5 queries); 0: the dossier
   reads nothing of Log Analytics, said;
-- a query that fails is `echec` with why, never rows; an answer of another shape too. No runner given (no
+- a query that fails over a closed window is `echec` with why, never rows — why its first line and what the
+  service said beneath it (`_failure`: the codes of its inner errors, the deepest one's message, its line;
+  DOS9, #1485: the first line alone, « (BadArgumentError) The request had some invalid properties », named
+  no fault); a query that fails while its window is open, or its source's latency has not passed, is
+  `en_attente` with why, read again at the next mark like a read that found nothing yet (DOS9: F1e was
+  unreadable at step 1 over a window still open), and unreadable only when it fails once its window is
+  closed, or still waits at the settling; an answer of another shape is `echec`. No runner given (no
   workspace configured: the watch builds it, `glorfindel/watch/dossier_tasks.py`): `refusee`, said. A
   Windows VM: the reads of Syslog `sans_objet`, not run.
 
 **The facts** (`facts`, `host_vs_guest`): F1e `guest_context`, F2 `guest_series` and `host_vs_guest`, F3a
 `recurrence`, F3b `recurrence_vs_backup`, F4a `ssh_accepted`, F4b `ssh_failed`. Each says its state — `lu`,
 `vide`, `sans_objet`, `illisible` with why (« not composed » when the budget held it), `en_attente` while its
-window is open or its source's latency has not passed —, its author (Perf: the guest, provocable; Syslog: the
+window is open or its source's latency has not passed (with why when its query failed then) —, its author (Perf: the guest, provocable; Syslog: the
 guest, forgeable), its query as sent and its measure (« à mesurer », with its DH). **Never a verdict**: F4a
 says « no `Accepted` line in Syslog », never « nobody logged in »; F1e « not seen: not collected, or nothing
 written », never « no update »; F2 says the host's minute beside the guest's, shifted by the minute DH5
@@ -71,6 +77,12 @@ BUDGET_OFF = "not composed: the dossier's queries of Log Analytics are off ({env
 UNKNOWN_SYSTEM = ("the VM's system is not read: under Windows, Syslog says nothing - an absence there is "
                   "never said empty")
 FAILED = "the query did not complete: {}"
+FAILED_LEAD = FAILED.split("{")[0]
+WAITING_FAILED = ("{}: not read yet - its query failed while its window is open, or its latency has not passed; "
+                  "read again at the next mark")
+SERVICE_SAYS = "{first} - the service says: {inner}"
+# A why is kept to 300 characters (`dossier.fact`): FAILED's words, the first line, the service's inner error.
+FIRST_CUT, FIRST_CUT_INNER, INNER_CUT, INNER_DEPTH = 200, 90, 160, 8
 SHAPE = "the answer is not of the shape the query writes"
 _MARK = re.compile(r"\{([a-z]+)\}")
 
@@ -148,6 +160,12 @@ def retry(reading: catalog.Reading) -> bool:
     return reading.etat == catalog.REFUSEE and reading.why.startswith("not composed:")
 
 
+def failed_open(reading: catalog.Reading) -> bool:
+    """A read whose query failed while its window was open: waiting, read again at the next mark (DOS9) —
+    never one the catalog found waiting on rows not yet ingested."""
+    return reading.etat == catalog.EN_ATTENTE and reading.why.startswith(FAILED_LEAD)
+
+
 def _rows(value) -> list | None:
     return value if isinstance(value, list) and all(isinstance(r, dict) for r in value) else None
 
@@ -168,7 +186,9 @@ def _one(read_id: str, vm: str, t: datetime, now: datetime, kql_run, budget, sta
     try:
         rows = _rows(kql_run(query, span))
     except Exception as exc:
-        return catalog.Reading(read_id, catalog.ECHEC, why=FAILED.format(_cut(_first(exc), 200))), 1
+        if _utc(now) < done_at(read_id, t):   # its window open: waiting, read again at the next mark (DOS9)
+            return catalog.Reading(read_id, catalog.EN_ATTENTE, why=FAILED.format(_failure(exc))), 1
+        return catalog.Reading(read_id, catalog.ECHEC, why=FAILED.format(_failure(exc))), 1
     if rows is None:
         return catalog.Reading(read_id, catalog.ECHEC, why=SHAPE), 1
     if read_id == SERIE:
@@ -183,6 +203,34 @@ def _one(read_id: str, vm: str, t: datetime, now: datetime, kql_run, budget, sta
 
 def _first(exc: BaseException) -> str:
     return (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+
+
+def _inner(exc: BaseException) -> str:
+    """What the service said beneath the first line of its refusal: the codes of its inner errors, in their
+    order, the deepest one's message, its line and position when it names them — the API's body as azure-core's
+    `HttpResponseError` carries it (`exc.error.innererror`), read by its shape, no SDK imported here (MC0).
+    Empty when the failure carries none."""
+    inner, codes, last = getattr(getattr(exc, "error", None), "innererror", None), [], None
+    for _ in range(INNER_DEPTH):
+        if not isinstance(inner, dict):
+            break
+        if inner.get("code"):
+            codes.append(str(inner["code"]))
+        last, inner = inner, inner.get("innererror")
+    if last is None:
+        return ""
+    message = " ".join(str(last.get("message") or "").split())
+    where = ", ".join(f"{k} {last[k]}" for k in ("line", "pos") if last.get(k) is not None)
+    return " > ".join(codes) + (f": {message}" if message else "") + (f" ({where})" if where else "")
+
+
+def _failure(exc: BaseException) -> str:
+    """Why a query failed: its first line (« (BadArgumentError) The request had some invalid properties ») and,
+    when the service said more, what it said beneath it (`_inner`) — the fault named, never only its family."""
+    inner = _cut(_inner(exc), INNER_CUT)
+    if not inner:
+        return _cut(_first(exc), FIRST_CUT)
+    return SERVICE_SAYS.format(first=_cut(_first(exc), FIRST_CUT_INNER), inner=inner)
 
 
 def run(ids, vm: str, t: datetime, now: datetime, *, kql_run=None, why_not: str = "", budget=None,
@@ -257,6 +305,9 @@ class _Draw:
         if word in (ILLISIBLE, SANS_OBJET):
             said = f"{SOURCE[read_id]}: not read - {reading.why}" if word == SANS_OBJET else f"{SOURCE[read_id]}: not read"
             out = fact(code, id_, etat=word, dit=said, pourquoi=reading.why, **common)
+        elif word == EN_ATTENTE and failed_open(reading):      # its query failed, its window open (DOS9)
+            out = fact(code, id_, etat=word, valeurs=valeurs, **common, dit=WAITING_FAILED.format(SOURCE[read_id]))
+            out["pourquoi"] = _cut(reading.why, 300)        # `fact` keeps a why for the unreadable alone
         elif word == EN_ATTENTE:
             out = fact(code, id_, etat=word, valeurs=valeurs, **common,
                        dit=f"{SOURCE[read_id]}: nothing yet - its window is not closed, or its latency "

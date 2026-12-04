@@ -55,6 +55,7 @@ CALLS = {"activity_window": 2, "backup_jobs": 1, "instance_view": 2, "host_metri
 STEP2_READS = ("activity_window",)
 NOTHING = "the source delivered nothing: its window closed and its latency passed"
 NOT_READ_AGAIN = "its window was not closed at its last reading, and the budget did not let it be read again"
+LAST_FAILED = "its window was not closed at its last reading, whose query failed, and it was not read again - {}"
 DRAIN_OPEN = "the cut is still pending on Azure when the dossier is settled"
 WAITING, NOT_COMPOSED, DONE, SETTLED = "attente_budget", "non_composees", "faites", "reglees"
 _SUMMARY = ("F1", "platform_reads")
@@ -240,6 +241,9 @@ def _why_waiting(f: dict, t: datetime | None) -> str:
         return DRAIN_OPEN
     read_id, last = f.get("lecture_id"), _when(f.get("lu_a"))
     if t is not None and read_id in ALL_READS and last is not None and last < done_at(read_id, t):
+        why = str(f.get("pourquoi") or "")
+        if read_id in GUEST_READS and why.startswith(dossier_guest.FAILED_LEAD):     # DOS9: the failure kept
+            return dossier._cut(LAST_FAILED.format(why), 300)
         return NOT_READ_AGAIN
     return NOTHING
 
