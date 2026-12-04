@@ -156,9 +156,33 @@ class Spent(TooLarge):
     """The pull's cumulated bound reached (V-21, SEC14): it stops, the rest waits for the next."""
 
 
-class Truncated(RuntimeError):
+class Said(RuntimeError):
+    """An error whose ``said`` is a bounded line the kill may print (KIL3): a fixed text, a status
+    code, a rank — never a blob's name nor what a server answered. ``str(e)`` keeps the whole text
+    for the watch's own log."""
+
+    def __init__(self, text: str, said: str | None = None):
+        super().__init__(text)
+        self.said = text if said is None else said
+
+
+class Truncated(Said):
     """A listing stopped at its bound when it had to be whole (the kill, SEC-A1b): what it did not
     list is not known."""
+
+
+# A blob's name the kill prints as it is (KIL3): short, plain, no id in it — else its rank.
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+_ID_LIKE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-|[A-Za-z0-9]{24}")
+
+
+def blob_label(name: str, rank: int) -> str:
+    """How the kill names a blob it refused (KIL3): its name when short and plain (64 characters
+    at most, no GUID, no run of 24 letters or digits — a key, a token), else its rank in the
+    listing. Anyone who writes in the channel picks a blob's name: it is never copied whole."""
+    if _PLAIN_NAME.fullmatch(name) and not _ID_LIKE.search(name):
+        return name
+    return f"#{rank} of the listing"
 
 
 class Budget:
@@ -329,7 +353,8 @@ def publish(window: dict, *, channel: str | None = None, credential=None, put=No
     r = (put or requests.put)(f"{url}/{name}", headers=headers,
                               data=json.dumps(window, indent=2).encode(), timeout=15)
     if not r.ok:
-        raise RuntimeError(f"HTTP {r.status_code} publishing {name}")
+        raise Said(f"HTTP {r.status_code} publishing {name}",
+                   said=f"HTTP {int(r.status_code)} publishing the window")
     return True
 
 
@@ -593,39 +618,44 @@ def pull_whole(directory: Path, *, channel: str | None = None, credential=None, 
     — a blob gone between the listing and its download (404) too: deleted (the retention, a
     writer), it fails closed, the kill run again. A blob that can no longer carry an open window
     (``_never_open``: created too long ago) is not downloaded: every one that can is. Returns how
-    many were written."""
+    many were written. Each blob it says or fails on is named by ``blob_label`` (KIL3): its name
+    when short and plain, else its rank in the listing — and each error it raises is a ``Said``,
+    whose ``said`` the kill prints."""
     import json
 
     from eregion_core.exercise import WINDOW_BYTES
     url = channel if channel is not None else channel_url()
     if not url:
-        raise RuntimeError("no exercise channel: its windows were not read")
+        raise Said("no exercise channel: its windows were not read")
     headers = auth_headers(credential, url)
     from eregion_core import runs_layout
     if why := runs_layout.pull_root(directory) or runs_layout.parents_hold(Path(directory), Path(directory) / "w.json"):
-        raise RuntimeError(f"windows not pulled: {why}")
+        raise Said(f"windows not pulled: {why}",
+                   said="windows not pulled: the pull's directory refused (runs_layout)")
     limit = KILL_MAX_BLOBS if max_blobs is None else max_blobs
     now = now or datetime.now(timezone.utc)
     written = 0
-    for blob in _whole_listing(get, url, headers, limit):
+    for rank, blob in enumerate(_whole_listing(get, url, headers, limit), 1):
         name = blob.findtext("Name") or ""
         if not _SAFE_NAME.match(name) or _never_open(blob, now):
             continue
+        label = blob_label(name, rank)
         try:
-            r, body = fetch(get, f"{url}/{name}", headers, limit=WINDOW_BYTES, what=f"window {name}")
+            r, body = fetch(get, f"{url}/{name}", headers, limit=WINDOW_BYTES, what=f"window {label}")
         except TooLarge as e:
             say(f"[exercise-channel] {e} — no window the watch pulls, left")
             continue
         if not r.ok:
-            raise RuntimeError(f"HTTP {r.status_code} downloading the window {name}: not every "
-                               "window of the channel seen")
+            text = (f"HTTP {int(r.status_code)} downloading the window {label}: not every "
+                    "window of the channel seen")
+            raise Said(text)
         stamped = _stamped(body, blob, None)
         try:
             why = window_shape_refusal(name, json.loads(stamped))
         except (ValueError, RecursionError):
             why = "not JSON"
         if why:
-            say(f"[exercise-channel] blob {name}: {why} — no window the watch pulls, left")
+            say(f"[exercise-channel] blob {label}: {why} — no window the watch pulls, left")
             continue
         (Path(directory) / name).write_bytes(stamped)
         written += 1
@@ -833,10 +863,13 @@ def _whole_listing(get, url: str, headers: dict, limit: int):
         params = {"restype": "container", "comp": "list", "delimiter": "/"}
         if marker:
             params["marker"] = marker
-        r, body = fetch(get, url, headers, limit=MAX_LISTING_BYTES, params=params,
-                        what="a listing page of the channel")
+        try:
+            r, body = fetch(get, url, headers, limit=MAX_LISTING_BYTES, params=params,
+                            what="a listing page of the channel")
+        except TooLarge as e:          # its text is fixed here: the kill may say it (KIL3)
+            raise Said(str(e)) from e
         if not r.ok:
-            raise RuntimeError(f"HTTP {r.status_code} listing the channel")
+            raise Said(f"HTTP {int(r.status_code)} listing the channel")
         root = ET.fromstring(body)
         for blob in root.iter("Blob"):
             seen += 1
@@ -1029,7 +1062,7 @@ PERMIT_BLOB = f"{ORODRUIN}/drill-permit.json"
 DRILL_BLOBS = (DRILL_BLOB, PERMIT_BLOB)
 
 
-class Changed(RuntimeError):
+class Changed(Said):
     """A conditional write refused (HTTP 412): the blob is no longer the one read — removed, or
     written again, between the read and the write."""
 
@@ -1059,7 +1092,7 @@ def publish_drill(name: str, doc: dict, *, if_match: str | None = None, channel:
     if r.status_code in (404, 412) and if_match is not None:
         raise Changed(f"{name} is no longer the one read (HTTP {r.status_code}): not written")
     if not r.ok:
-        raise RuntimeError(f"HTTP {r.status_code} publishing {name}")
+        raise Said(f"HTTP {r.status_code} publishing {name}")
     return True
 
 
@@ -1075,13 +1108,13 @@ def read_drill(name: str, *, channel: str | None = None, credential=None, get=No
     if r.status_code == 404:
         return None, ""
     if not r.ok:
-        raise RuntimeError(f"HTTP {r.status_code} reading {name}")
+        raise Said(f"HTTP {r.status_code} reading {name}")
     try:
         doc = json.loads(body)
     except ValueError:
-        raise RuntimeError(f"{name} is not JSON") from None
+        raise Said(f"{name} is not JSON") from None
     if not isinstance(doc, dict):
-        raise RuntimeError(f"{name} is not a JSON object")
+        raise Said(f"{name} is not a JSON object")
     return doc, str(r.headers.get("ETag") or "")
 
 
@@ -1092,12 +1125,12 @@ def delete_drill(name: str, *, channel: str | None = None, credential=None, dele
 
     url = _drill_url(name, channel)
     if not url:
-        raise RuntimeError(f"no exercise channel: {name} not removed")
+        raise Said(f"no exercise channel: {name} not removed")
     r = (delete or requests.delete)(f"{url}/{name}", headers=auth_headers(credential, url), timeout=15)
     if r.status_code == 404:
         return False
     if not r.ok:
-        raise RuntimeError(f"HTTP {r.status_code} removing {name}")
+        raise Said(f"HTTP {r.status_code} removing {name}")
     return True
 
 

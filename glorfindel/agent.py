@@ -14,6 +14,7 @@ from rich.markup import escape as _esc_markup
 
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
 from glorfindel import corroboration     # SEC-A3b: the proof from another source, beside the signal, never in it
+from glorfindel import guards     # POL1: the table of the guards, in their order — the policy read in one place
 from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
 from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
 from glorfindel.actions import (
@@ -641,6 +642,8 @@ _HELD_BY_TYPE = {
     "breaker": action_breaker.HELD_TYPE,     # DJA1: past the breaker of the actions, a card « is it real? »
     # SEC-A3b (Q8): a proof not there yet or not read — one click; a live source said no — never in one click.
     corroboration.HELD_PENDING: corroboration.PENDING_TYPE, corroboration.HELD_REFUSED: corroboration.REFUSED_TYPE,
+    # POL1 (r1): a datum a guard reads missing — the guards could not judge: « signal not processed », never one click.
+    guards.MISSING: "cycle_failed",
 }
 # SEC-E (#846; Jonathan, 15/11): the card of B3a's floor — isolate_vm proposed to a human, never run
 # by the floor, whatever the mode, until its facts are proven by a source the VM does not write
@@ -1663,8 +1666,7 @@ def _confirming_draws(litellm, call: dict, n: int, threshold: float) -> tuple[li
             return {"action": "", "confidence": 0.0, "escalate": True,
                     "error": _first_line(exc)}, None
         x, raw_conf = _parse_decision(resp)
-        _apply_executable_guard(x)
-        _apply_confidence_gate(x, raw_conf, threshold)
+        guards.run(guards.DRAW, {"decision": x, "raw_conf": raw_conf, "threshold": threshold})   # POL1
         return _draw_summary(x), resp
 
     if n <= 0:
@@ -1672,6 +1674,24 @@ def _confirming_draws(litellm, call: dict, n: int, threshold: float) -> tuple[li
     with ThreadPoolExecutor(max_workers=n) as pool:
         results = list(pool.map(lambda c: c.run(one, 0), [contextvars.copy_context() for _ in range(n)]))
     return [r[0] for r in results], [r[1] for r in results if r[1] is not None]
+
+
+def _draw_and_agree(d: dict, litellm, call: dict, threshold, responses: list) -> list[dict]:
+    """The guard `agreement` (POL1, glorfindel/guards.py): only a disruptive action about to run alone pays for
+    the other draws — never a human_only VM (Imladris), never an action a gate already held. Returns the
+    draws; the confirming draws' responses added to `responses` (the cycle's usage)."""
+    draws: list[dict] = []
+    if not d["escalate"] and d["action"] in _DRAWN_ACTIONS:
+        required = _decision_draws()
+        draws = [_draw_summary(d)]
+        if required:
+            # SEC-E (V-03): the draws judge the model's own choice, never an action raised.
+            more, more_responses = _confirming_draws(litellm, call, required - 1, threshold)
+            draws += more
+            responses += more_responses
+        d["confidence"] = learned_threshold.median(draws, d["action"])   # CAL1: the median of the draws of its action
+        _apply_agreement_guard(d, draws, required)
+    return draws
 
 
 def _apply_agreement_guard(d: dict, draws: list[dict], required: int) -> None:
@@ -1811,20 +1831,16 @@ def decide(
     action — before the mode, the readiness, the call. Nor an identity detection (C2:
     Entra ID's logs, `_identity_decision`).
 
-    Gates, in order (each a pure helper, testable on its own): parsing defaults → executable guard →
-    confidence gate → deterministic signal guardrail → the corroboration (SEC-A3b: a disruptive action on a line
-    the VM writes, without its proof for that very target, held; a snapshot without it, one per VM and hour, Q2) →
-    release precondition → the rule's ceiling (RDW1: an autonomous action the rule does not allow brought back to
-    the snapshot) → telemetry guard (ENQ5d: on what the ceiling left) → never_block → attribution guard → autonomy mode → agreement of the draws (D-1:
-    a disruptive action about to run alone is drawn again, at the model's default sampling, and held unless
-    every draw agrees) → the breaker of the actions (DJA1: past 5 isolations or blocks gone alone in 15 min
-    on the fleet, held, `action_breaker.judge`) → the floor of a confirmed compromise (B3a: a brute force
-    that succeeded and a sudo to root on this VM — a card that proposes isolate_vm, never run by the floor,
-    whatever the mode: SEC-E, #846; the gates and the draws judged the model's own choice). The first draw
-    is asked at temperature 0, or at the model's default when it refuses one. A failed LLM call (after
-    retries, each bounded by GLORFINDEL_LLM_TIMEOUT_S) escalates as `cycle_failed`. The gate that escalates
-    is recorded (`held_by`) and gives the escalation its type. An unreadable glorfindel-config.yaml runs
-    every VM in human_only, `--mode` included (G2).
+    Gates (POL1): parsing defaults, then the guards of the table, in its order (`glorfindel/guards.py`, path
+    MODEL: what each reads, what it holds) — the agreement of the draws among them (D-1: a disruptive action
+    about to run alone is drawn again, at the model's default sampling, and held unless every draw agrees),
+    the breaker after (DJA1) —, then the floors, which propose and never hold: B3a's (a brute force that
+    succeeded and a sudo to root on this VM — a card that proposes isolate_vm, never run by the floor, whatever
+    the mode: SEC-E, #846), V-11's, the ceiling's card. The first draw is asked at temperature 0, or at the
+    model's default when it refuses one. A failed LLM call (after retries, each bounded by
+    GLORFINDEL_LLM_TIMEOUT_S) escalates as `cycle_failed`. The gate that escalates is recorded (`held_by`) and
+    gives the escalation its type. An unreadable glorfindel-config.yaml runs every VM in human_only, `--mode`
+    included (G2).
     """
     if _is_identity(state["signal"]):
         return _identity_decision(state)
@@ -1890,39 +1906,12 @@ def decide(
     enquete = interrupteur.citations(response, state)     # ENQ5b (§6.3): what it cites, checked by the code
     threshold = learned_threshold.for_decision(d["action"], signal, _confidence_threshold(), keep=not state.get("dry_run"))   # CAL1, CAL1b
     incident = state.get("incident")
-    _apply_executable_guard(d)
-    _apply_confidence_gate(d, raw_conf, threshold)
-    _apply_signal_guardrail(d, signal)
-    corroboration.guard(d, signal, state.get("corroboration"))     # SEC-A3b: _apply_corroboration_guard (§3.2)
-    _apply_release_precondition(d, signal)
-    # RDW1 (#994): the rule's ceiling, after the gates that judge the model's own choice (the confidence,
-    # the signal, the release), before the telemetry (ENQ5d: the snapshot it allows goes alone, its card says
-    # the gaps), never_block, the attribution and the mode — they judge what the rule allows, never above it.
-    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get("telemetry_gaps") or [], enquete)
-    _apply_telemetry_guard(d, gaps)
-    interrupteur.dire_trous(d, enquete)                  # ENQ5b (§7.2): the enquiry's gaps, each with its state
-    _apply_never_block_guard(d, signal)
-    # ATT1 (#936): after every gate that may hold the decision, before the mode — on a detection
-    # that names no VM, its card is the attribution's, whatever held it first.
-    _apply_attribution_guard(d, signal)
-
-    mode_hold = _apply_autonomy_mode(d, mode, gate)
-
-    # Agreement last (D-1): only a disruptive action about to run alone pays for the other
-    # draws — never a human_only VM (Imladris), never an action a gate already held.
-    draws: list[dict] = []
-    responses = [response]
-    if not d["escalate"] and d["action"] in _DRAWN_ACTIONS:
-        required = _decision_draws()
-        draws = [_draw_summary(d)]
-        if required:
-            # SEC-E (V-03): the draws judge the model's own choice, never an action raised.
-            more, more_responses = _confirming_draws(litellm, call, required - 1, threshold)
-            draws += more
-            responses += more_responses
-        d["confidence"] = learned_threshold.median(draws, d["action"])   # CAL1: the median of the draws of its action
-        _apply_agreement_guard(d, draws, required)
-    breaker = action_breaker.judge(d, signal)    # DJA1: what goes alone, counted on the fleet; the 6th in 15 min held
+    # POL1 (#1415): the guards in the table's order (glorfindel/guards.py, MODEL) — what each reads, what it holds.
+    cycle = guards.run(guards.MODEL, {
+        "decision": d, "raw_conf": raw_conf, "threshold": threshold, "signal": signal, "enquete": enquete,
+        "corroboration": state.get("corroboration"), "telemetry_gaps": state.get("telemetry_gaps") or [], "by": "",
+        "mode": mode, "gate": gate, "litellm": litellm, "call": call, "responses": (responses := [response])})
+    ceiling, mode_hold, draws, breaker = cycle["ceiling"], cycle["mode_hold"], cycle["draws"], cycle["breaker"]
 
     # B3a, last (SEC-E, #846): where a brute force succeeded and root was taken (the
     # correlation's facts, never the model's), a card proposes isolate_vm — the floor never

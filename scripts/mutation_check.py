@@ -733,9 +733,9 @@ MUTANTS = [
     ("M153", "the telemetry: a failed investigative query is read as no rows (G2)",
      "glorfindel/enquiry/fixed.py",
      "    except Exception:\n        return None\n", "    except Exception:\n        return []\n"),
-    ("M154", "the telemetry: a disruptive action runs on investigative queries that failed (G2)",
-     "glorfindel/agent.py",
-     '    _apply_telemetry_guard(d, gaps)\n', ""),
+    ("M154", "the telemetry: a disruptive action runs on investigative queries that failed (G2)", "glorfindel/guards.py",     # POL1: the entry « telemetry » removed
+     '    Guard("telemetry", f"{A}:_apply_telemetry_guard", ("decision", "telemetry_gaps"),\n          "a disruptive action decided while a query of the enquiry failed (G2, ENQ5d)", _p(MODEL), "telemetry"),\n',
+     ''),
     ("M155", "the configuration: --mode makes every VM autonomous over an unreadable config (G2)",
      "glorfindel/agent.py",
      "    if autonomy_override and not config_error:\n", "    if autonomy_override:\n"),
@@ -804,7 +804,7 @@ MUTANTS = [
      '            call(["rest", "--method", "post", "--url", f"{ARM}{eid}/cancel?api-version={CHAOS_API}"])\n',
      ""),
     ("M193", "the kill leaves the open exercise windows open (M-1)", KILL,
-     "                exercise_channel.publish(closed, channel=channel, credential=cred, put=put)\n",
+     "                exercise_channel.publish(closed, channel=channel, credential=cred, put=channel_put)\n",
      "                pass\n"),
     # M-1, measured on the bench (26/10): orodruin-check printed the subscription.
     ("M194", "what the contract shows names the subscription (M-1)", "eregion_core/orodruin.py",
@@ -834,9 +834,9 @@ MUTANTS = [
      '            resp = completion_with_tool(litellm, "security_decision", **call)\n',
      '            resp = completion_with_tool(litellm, "security_decision", '
      "temperature=_DECISION_TEMPERATURE, **call)\n"),
-    ("M205", "a confirming draw below the confidence threshold agrees (D-1)",
-     "glorfindel/agent.py",
-     "        _apply_confidence_gate(x, raw_conf, threshold)\n", ""),
+    ("M205", "a confirming draw below the confidence threshold agrees (D-1)", "glorfindel/guards.py",     # POL1: _p(MODEL) on the entry « confidence »
+     '_p(MODEL, DRAW), "confidence"),\n',
+     '_p(MODEL), "confidence"),\n'),
     ("M206", "a confirming draw that failed is dropped, the ones that answered agree (D-1)",
      "glorfindel/agent.py",
      ("    return [r[0] for r in results], [r[1] for r in results if r[1] is not None]\n",
@@ -3313,8 +3313,9 @@ MUTANTS += [
      "        self._guard_write(\"block_suspicious_ip\")", "        pass\n\n        self._guard_write(\"block_suspicious_ip\")"),
     ("M1200", "the AWS connector blocks a never-block address (SEC2)", "glorfindel/providers/aws/blocks.py",
      "        ip = blockable_ip(ip)       # a never-block address, never (SEC2); the address it judged (SEC2b)\n", ""),
-    ("M1201", "decide lets a block of a never-block address run: the guard never called (SEC2)", "glorfindel/agent.py",
-     "    _apply_never_block_guard(d, signal)\n", ""),
+    ("M1201", "decide lets a block of a never-block address run: the guard never called (SEC2)", "glorfindel/guards.py",     # POL1: the entry « never_block » removed
+     '    Guard("never_block", f"{A}:_apply_never_block_guard", ("decision", "signal"),\n          "a block of a protected address (SEC2)", _p(MODEL), "never_block"),\n',
+     ''),
     ("M1202", "a never-block address held by another gate first: the card never says it (SEC2)", "glorfindel/agent.py",
      "    if not held:\n        return\n    before = d.get(\"escalation_reason\")",
      "    if not held or d[\"escalate\"]:\n        return\n    before = d.get(\"escalation_reason\")"),

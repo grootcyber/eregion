@@ -51,7 +51,7 @@ from eregion_core import drill_arming as da  # noqa: E402
 from eregion_core import exercise_channel as xc  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kill_bounds import az_fields, not_found  # noqa: E402 — an `az` error's bounded fields (KIL2 r1), beside this file
+from kill_bounds import AzError, Failed, not_found  # noqa: E402 — an `az` error's bounded fields (KIL2 r1, KIL3)
 
 ARM = "https://management.azure.com"
 LOGIC_API = "2019-05-01"
@@ -89,20 +89,17 @@ AUTOSTART_OUTPUT = "drill_autostart_id"
 UNREADABLE = "unreadable"
 
 
-class AzFailed(RuntimeError):
-    """An `az` in error, said as before (its last line); its Azure error code and HTTP reason read by bounded
-    fields (kill_bounds.az_fields, KIL2 r1): what read_autostart judges, never its text."""
-
-    def __init__(self, message: str, stderr: str):
-        super().__init__(message)
-        self.azure_code, self.http_reason, self.head_code = az_fields(stderr)
+class AzFailed(AzError):
+    """An `az` of the drill's own commands in error, said as the kill's (kill_bounds.AzError, KIL3): its first
+    words, its exit code, the Azure error code or the HTTP reason recognised (az_fields) — never a line of its
+    stderr, which may carry a scope, an object id or a message of the answer. What read_autostart judges: its
+    bounded fields, never its text."""
 
 
 def az(args: list[str]) -> str:
     r = subprocess.run(["az", *args], capture_output=True, text=True)
     if r.returncode:
-        last = (r.stderr.strip().splitlines() or ["no message"])[-1]
-        raise AzFailed(f"az {' '.join(args[:3])} … exit {r.returncode}: {last}", r.stderr)
+        raise AzFailed(args, r.returncode, r.stderr)
     return r.stdout
 
 
@@ -114,10 +111,10 @@ def read_autostart(logic_id: str, run: Callable = az) -> dict | None:
     if not logic_id:
         return None
     if logic_id == UNREADABLE:
-        raise RuntimeError("the scheduled start unreadable: Terraform's state of Orodruin did not read "
+        raise Failed("the scheduled start unreadable: Terraform's state of Orodruin did not read "
                            "(az login? make orodruin-init?) — never taken for absent; AUTOSTART=<id> to give it")
     if not _LOGIC_ID.fullmatch(logic_id):
-        raise RuntimeError("DRILL_AUTOSTART is not a Logic App's resource id")
+        raise Failed("DRILL_AUTOSTART is not a Logic App's resource id")
     try:
         out = run(["rest", "--method", "get", "--url", f"{ARM}{logic_id}?api-version={LOGIC_API}", "-o", "json"])
     except RuntimeError as e:
@@ -128,7 +125,7 @@ def read_autostart(logic_id: str, run: Callable = az) -> dict | None:
         raise
     doc = json.loads(out or "{}")
     if not isinstance(doc, dict):
-        raise RuntimeError("the Logic App read is not an object")
+        raise Failed("the Logic App read is not an object")
     return doc
 
 
@@ -298,7 +295,7 @@ def _now() -> datetime:
 
 def write_pulse(doc: dict, *, channel: str, credential=None, put=None) -> None:
     if not xc.publish_drill(xc.DRILL_BLOB, da.read_pulse(doc), channel=channel, credential=credential, put=put):
-        raise RuntimeError("no exercise channel: the pulse not written")
+        raise Failed("no exercise channel: the pulse not written")
 
 
 def disarmed_pulse(reason: str, *, channel: str, credential=None, get=None, now=_now) -> dict:
@@ -352,7 +349,7 @@ def kill_steps(logic_id: str, *, channel: str, run: Callable = az, credential=No
 
     def remove_permit() -> None:
         if not channel:
-            raise RuntimeError("no exercise channel given: the drill's permit was not removed")
+            raise Failed("no exercise channel given: the drill's permit was not removed")
         if dry_run:
             say("[dry-run] remove the drill's permit from the channel")
             return
@@ -362,7 +359,7 @@ def kill_steps(logic_id: str, *, channel: str, run: Callable = az, credential=No
 
     def disarm() -> None:
         if not channel:
-            raise RuntimeError("no exercise channel given: the drill's pulse was not written")
+            raise Failed("no exercise channel given: the drill's pulse was not written")
         if dry_run:
             say("[dry-run] write the drill's pulse: disarmed (killed)")
             return

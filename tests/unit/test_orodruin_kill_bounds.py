@@ -585,7 +585,7 @@ def test_a_plain_windows_fields_are_said_as_they_are(kill_script):
 REST_403_SAYS_NOT_FOUND = (
     'ERROR: Forbidden({"error":{"code":"AuthorizationFailed","message":"The client with object id '
     f"'{OBJECT_ID}' has no authorization over scope '/subscriptions/{FOREIGN_SUB}/resourceGroups/"
-    "rg(ResourceNotFound)/providers/Microsoft.Logic/workflows/la'\"}}})")
+    "rg(ResourceNotFound)/providers/Microsoft.Logic/workflows/la'\"}})")
 # A code nested under an outer code not known: not the error's own, never read.
 REST_403_NESTED = ('ERROR: Forbidden({"error":{"code":"Request_Unknown","details":[{"code":"ResourceNotFound",'
                    f'"message":"{SECRET}"}}]}}}})')
@@ -606,7 +606,8 @@ TYPED_403 = (f"ERROR: (AuthorizationFailed) The client '{OBJECT_ID}' has no auth
     (REST_404_NESTED, "az rest --method get … exit 1: HTTP Not Found, no Azure error code recognised", True),
     (REST_404_GROUP, "az rest --method get … exit 1: (ResourceGroupNotFound)", True),
     (TYPED_404, "az rest --method get … exit 1: (ResourceNotFound)", True),
-    (TYPED_403, None, False),   # its printed code: the last « (Code) », a known limit (r2, 5); never absent
+    # KIL3: the code of its prefix, never a « (Code) » its message writes after it; never absent.
+    (TYPED_403, "az rest --method get … exit 1: (AuthorizationFailed)", False),
 ])
 def test_absent_is_decided_by_the_errors_form_never_by_its_message(tmp_path, monkeypatch, stderr, said, absent):
     _rest_error(tmp_path, monkeypatch, stderr)
@@ -685,8 +686,8 @@ def test_an_assignment_id_that_is_not_one_is_never_passed_nor_printed(kill_scrip
     failures, inflight, said = _kill(kill_script, az)
     deletes = [c for c in az.calls if c[:3] == ["role", "assignment", "delete"]]
     assert deletes and all(c[c.index("--ids") + 1:] == good for c in deletes)
-    assert any("4 role assignment(s) listed by an id that is not one (rank 2, 3, 4, 5 of the listing)" in f
-               for f in failures)
+    assert any("4 role assignment(s) listed by an id that is not one (rank 2, 3, 4, 5 of the contract's "
+               "subscription's listing)" in f for f in failures)
     assert "az role assignment delete --subscription <subscription> --ids <2 id(s)>" in said
     printed = "\n".join([*failures, *inflight, *said])
     assert "--debug" not in printed and "--query=" not in printed and _leaks(printed) == []
