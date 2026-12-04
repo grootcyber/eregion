@@ -7,10 +7,12 @@ stopped, or on the old image, after a redeployment. And the point 6 of IR1ck (#1
 holds a second key, or a @ marker line, still taken by ssh_opts.sh check or by known_host.sh; HOST_SSH_OPTS whose
 first words are not -F none, still taken. After the review r1: a switch that succeeds while identity stays stopped,
 said nowhere; the cut's pass that starts a Docker the operator stopped; iptables that does not wait for the
-xtables lock; the tests' overrides of the proof read from an inherited environment.
+xtables lock; the tests' overrides of the proof read from an inherited environment. After the review r2: a line of
+the gesture's output that forges identity's message in #deploy; the line read copied there instead of the CD's
+own words.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids → the
-test that catches it); paths as strings. Ranges M9712–M9715, M9721–M9726 and M9780–M9783.
+test that catches it); paths as strings. Ranges M9712–M9715, M9721–M9726, M9780–M9783 and M9802–M9803.
 """
 NOTOKEN = "infra/glorfindel-host/cd/notoken.sh"
 INSTALL = "infra/glorfindel-host/cd/install.sh"
@@ -88,6 +90,16 @@ MUTANTS = [
      "from a shell takes a proof the VM's user wrote for root's (IR1cj, review r1)", NOTOKEN,
      'if [ "${EREGION_NOTOKEN_TEST:-}" = 1 ]; then\n',
      "if true; then\n"),
+    # ── After the review r2 ──
+    ("M9802", "the CD recognizes deploy.sh's message about identity by its start — the gesture's output, a line of "
+     "its own cut by a \\r, a NEL or a U+2028, sends its words and its links to #deploy behind it (IR1cj, review r2)",
+     CD_AGENT,
+     "    said = [text for ln in lines for known, text in IDENTITY_SAID.items() if ln == known]\n",
+     "    said = [text for ln in lines for known, text in IDENTITY_SAID.items() if ln.startswith(known)]\n"),
+    ("M9803", "the CD copies the line it read to #deploy instead of its own constant text — whatever deploy.sh, or "
+     "a gesture that forged it, wrote there (IR1cj, review r2)", CD_AGENT,
+     "    said = [text for ln in lines for known, text in IDENTITY_SAID.items() if ln == known]\n",
+     "    said = [ln for ln in lines for known, text in IDENTITY_SAID.items() if ln == known]\n"),
 ]
 
 TESTS = {
@@ -105,4 +117,6 @@ TESTS = {
     "M9781": f"{_N}::test_the_service_lays_the_rule_as_root_from_the_root_owned_copy_after_docker",
     "M9782": f"{_N}::test_every_iptables_call_waits_for_the_xtables_lock",
     "M9783": f"{_N}::test_check_reads_the_tests_overrides_only_under_their_flag",
+    "M9802": f"{_C}::test_a_line_of_the_gesture_never_forges_identity_s_message_in_deploy",
+    "M9803": f"{_C}::test_each_fixed_message_says_the_cd_s_own_constant_text",
 }

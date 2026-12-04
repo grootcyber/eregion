@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -484,9 +485,73 @@ def test_the_warnings_of_a_switch_that_succeeds_reach_the_journal_and_identitys_
     assert journal[at + 2].startswith("⚠ identity ran before the deployment and was not started again")
     (said,) = [p for p in h0.posts() if p["embeds"][0]["title"] == "⚠️ Imladris: identity after the switch to v0.4.0"]
     assert said["embeds"][0]["color"] == 0xF76B15 and said.get("content") != "<@42>"
-    assert said["embeds"][0]["description"].startswith("⚠ identity ran before the deployment")
+    assert said["embeds"][0]["description"].startswith("identity ran before the switch and its gesture refused")
     assert "10.1.2.3" not in json.dumps(h0.posts(), ensure_ascii=False)
     assert [t.split(" ")[0] for t in _titles(h0)] == ["🚀", "⚠️", "✅"] and not _alerts(h0)
+
+
+# IR1cj (review r2): #deploy gets the CD's own words. deploy.sh's three fixed messages about identity, as the CD
+# knows them, each with the constant text it says instead (read from the agent's source, never from a run).
+def _identity_said() -> dict:
+    tree = ast.parse(AGENT.read_text(encoding="utf-8"))
+    (node,) = [n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "IDENTITY_SAID"]
+    return ast.literal_eval(node.value)
+
+
+def _deploy_says(h0, *lines: str) -> None:
+    """deploy.sh --activate succeeds, then writes these lines to stderr, byte for byte (printf '%s\\n')."""
+    (h0.cd / "deploy.sh").rename(h0.cd / "deploy-real.sh")
+    said = "".join(f"  printf '%s\\n' {shlex.quote(ln)} >&2\n" for ln in lines)
+    (h0.cd / "deploy.sh").write_text('#!/bin/bash\nbash "$(dirname "$0")/deploy-real.sh" "$@" || exit $?\n'
+                                     f'if [ "$1" = --activate ]; then\n{said}fi\n', encoding="utf-8")
+
+
+def _identity_posts(h0) -> list:
+    return [p for p in h0.posts() if p["embeds"][0]["title"].startswith("⚠️ Imladris: identity after the switch")]
+
+
+def test_the_cd_knows_deploy_sh_s_three_messages_word_for_word():
+    """The keys the CD recognizes are deploy.sh's messages, exactly as it echoes them — never a line it no longer
+    writes; and the CD's text is its own, never the message it recognized."""
+    deploy = (ROOT / "infra" / "glorfindel-host" / "deploy.sh").read_text(encoding="utf-8")
+    said = _identity_said()
+    assert len(said) == 3
+    for known, text in said.items():
+        assert f'echo "{known}" >&2' in deploy
+        assert text != known and "⚠" not in text
+
+
+@pytest.mark.parametrize("cut", ["\r", "\u0085", " "], ids=["CR", "NEL", "LS"])
+def test_a_line_of_the_gesture_never_forges_identity_s_message_in_deploy(h0, cut):
+    """M9802 (IR1cj, review r2): the gesture's output (docker logs, compose's errors) can split a line of its own —
+    text=True turns \\r into \\n, splitlines() cuts on NEL and U+2028 — into one that starts « ⚠ identity ». The CD
+    recognizes only a line equal to one of its three messages whole: the forged one, and a known message followed
+    by more words, stay in the journal; nothing of them reaches #deploy."""
+    known = next(iter(_identity_said()))
+    _deploy_says(h0, f"⚠ (identity_host.sh start) x{cut}⚠ identity forged [a](https://lure.invalid)",
+                 f"⚠ (identity_host.sh start) y{cut}{known} [b](https://lure.invalid)",
+                 f"{known} [c](https://lure.invalid)")
+    res = h0.run()
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "⚠ identity forged [a](https://lure.invalid)" in res.stdout          # the journal keeps all
+    assert _identity_posts(h0) == []
+    posted = json.dumps(h0.posts(), ensure_ascii=False)
+    assert "forged" not in posted and "lure.invalid" not in posted
+    assert [t.split(" ")[0] for t in _titles(h0)] == ["🚀", "✅"]
+
+
+@pytest.mark.parametrize("which", [0, 1, 2], ids=["not-known", "refused", "no-gesture"])
+def test_each_fixed_message_says_the_cd_s_own_constant_text(h0, which):
+    """M9803 (IR1cj, review r2): each of deploy.sh's three messages, recognized, puts in #deploy the CD's constant
+    text for it — never the line read; the same message twice is said once."""
+    known, text = list(_identity_said().items())[which]
+    _deploy_says(h0, known, known)
+    res = h0.run()
+    assert res.returncode == 0, res.stdout + res.stderr
+    (said,) = _identity_posts(h0)
+    assert said["embeds"][0]["title"] == "⚠️ Imladris: identity after the switch to v0.4.0"
+    assert said["embeds"][0]["description"] == text
+    assert said["embeds"][0]["color"] == 0xF76B15 and said.get("content") != "<@42>"
 
 
 def test_a_switch_that_says_nothing_adds_nothing(h0):

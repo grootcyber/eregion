@@ -1404,12 +1404,27 @@ def activate(ref: str) -> None:
 
 # IR1cj (#1502): what deploy.sh says on its way while it succeeds — its « ⚠ » lines: identity not started again
 # (with the lines of its gesture that explain why, which deploy.sh marks « ⚠ » too), a directory root's — copied
-# to the journal (make imladris-cd-status), never lost with the output the CD keeps. identity's own lines
-# (« ⚠ identity… »: fixed words, no name of the infrastructure) go to #deploy as well, in orange, without the
-# mention; the gesture's lines, which may name it, stay in the journal.
+# to the journal (make imladris-cd-status), never lost with the output the CD keeps. #deploy gets the CD's own
+# words, never a line read: each of deploy.sh's three fixed messages about identity, recognized when a line is
+# equal to it whole (not a prefix: the gesture's output, which may name the infrastructure, can make a line of
+# its own — a \r, a NEL, a U+2028 split it there), says its constant text below, in orange, without the mention.
+# Nothing of the gesture's output leaves the journal.
 WARNED = "⚠"
-IDENTITY_WARNED = "⚠ identity"
 WARNED_MAX = 60
+IDENTITY_SAID = {
+    "⚠ identity's state is not known: docker ps failed before the deployment, and identity is neither stopped nor "
+    "started here (it may still run, on the image before) — read it: docker ps --filter "
+    "label=com.docker.compose.service=identity; then make imladris-identity-start (IR1cj)":
+        "identity's state was not known before the switch (docker ps failed): neither stopped nor started, it may "
+        "still run on the image before. Read it on Imladris (docker ps --filter "
+        "label=com.docker.compose.service=identity), then make imladris-identity-start.",
+    "⚠ identity ran before the deployment and was not started again (its gesture refused, above): it stays "
+    "stopped — make imladris-identity-start (IR1cj)":
+        "identity ran before the switch and its gesture refused to start it again: it stays stopped. Why: the "
+        "CD's journal (make imladris-cd-status); then make imladris-identity-start.",
+    "⚠ identity ran before the deployment; this release has no gesture to start it again: stopped (IR1cj)":
+        "identity ran before the switch; this release has no gesture to start it again: it was stopped.",
+}
 
 
 def said_on_its_way(ref: str, res) -> None:
@@ -1418,9 +1433,9 @@ def said_on_its_way(ref: str, res) -> None:
     if not lines:
         return
     print(f"deploy.sh --activate {ref} said on its way:\n" + "\n".join(lines[-WARNED_MAX:]), flush=True)
-    identity = [ln for ln in lines if ln.startswith(IDENTITY_WARNED)]
-    if identity:
-        say(f"⚠️ Imladris: identity after the switch to {ref}", "\n".join(identity), color=nd.ORANGE)
+    said = [text for ln in lines for known, text in IDENTITY_SAID.items() if ln == known]
+    if said:
+        say(f"⚠️ Imladris: identity after the switch to {ref}", "\n".join(dict.fromkeys(said)), color=nd.ORANGE)
 
 
 # V-34 (SEC7): the containers run with a read-only root filesystem; a write the release makes

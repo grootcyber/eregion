@@ -177,7 +177,8 @@ identity_running() {
 # by compose alone. A refusal leaves it stopped (the safe side), said, and the deployment goes on: the watch's
 # release never hangs on identity's. A checkout without that gesture (a release from before IR1ci) stops it.
 # Every line of a refused gesture is marked « ⚠ (identity_host.sh start) »: the CD copies the « ⚠ » lines of a
-# deployment that succeeds to its journal (eregion_cd.said_on_its_way), and the « ⚠ identity… » ones to #deploy.
+# deployment that succeeds to its journal (eregion_cd.said_on_its_way); to #deploy, it says its own text for each
+# of the three « ⚠ identity… » messages below, recognized word for word (keep them in step: IDENTITY_SAID).
 identity_again() {
   local ran=$1 out rc=0
   [ -n "$ran" ] || return 0

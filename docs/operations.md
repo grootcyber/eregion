@@ -1985,9 +1985,11 @@ est relancé par son geste (`identity_host.sh start` : ses montages, sa clé, la
 sur l'image neuve ; un refus le laisse arrêté, et le déploiement continue. `deploy.sh` le dit par des lignes
 « ⚠ » : chaque ligne du geste refusé, marquée « ⚠ (identity_host.sh start) », puis « ⚠ identity ran before the
 deployment and was not started again … ». Quand la bascule du CD réussit, il recopie ces lignes « ⚠ » dans son
-journal (`make imladris-cd-status`) et envoie celles d'`identity` (« ⚠ identity… », des mots fixes) dans
-`#deploy`, en orange, sans ta mention ; les lignes du geste, qui peuvent nommer l'infrastructure, restent au
-journal. Si `docker ps` échoue avant le déploiement, l'état d'`identity` n'est pas connu : il n'est ni arrêté ni
+journal (`make imladris-cd-status`). Dans `#deploy`, en orange, sans ta mention, il ne dit que son propre texte :
+un texte constant pour chacun des trois messages fixes de `deploy.sh` sur `identity` (état inconnu, geste refusé,
+release sans geste), reconnu quand une ligne lui est égale en entier, jamais par son début. Rien de la sortie du
+geste, qui peut nommer l'infrastructure, ne sort du journal, pas même une ligne qu'elle coupe en deux par un `\r`,
+un NEL ou un U+2028. Si `docker ps` échoue avant le déploiement, l'état d'`identity` n'est pas connu : il n'est ni arrêté ni
 relancé (il peut tourner encore, sur l'image d'avant), et la ligne le dit, avec `docker ps --filter
 label=com.docker.compose.service=identity` et `make imladris-identity-start`. Une release d'avant IR1ci, sans ce geste, l'arrête. IR1cf refusera aussi dans
 l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
