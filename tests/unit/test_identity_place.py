@@ -300,10 +300,15 @@ fi
 cd "$FAKE_H0" && HOME="$FAKE_H0" sh -c "$*"
 rc=$?
 [ -z "$FAKE_SSH_TAIL" ] || printf '%s\n' "$FAKE_SSH_TAIL"
+[ -z "$FAKE_SSH_TAIL_NL" ] || printf '\n'
 exit $rc
 """
 
-# docker: each call logged; its container's state kept in a file (absent, created, running, stopped).
+CID = "0123456789ab"
+# docker: each call logged; identity's container state kept in a file (absent, created, running, exited),
+# and the watch's in another; `inspect` reads fake/inspect.json, its state the one kept (IR1ck). As Compose
+# does, `up --no-start` keeps a container that exists (unchanged: neither recreated nor reset to created), and
+# `stop` leaves it exited, as Docker does; `logs` prints its last lines.
 _FAKE_DOCKER = r"""#!/bin/sh
 printf 'docker %s\n' "$*" >> "$FAKE_LOG"
 st="$FAKE_DIR/state"
@@ -311,35 +316,63 @@ st="$FAKE_DIR/state"
 case "$1" in
   run) case "$4" in none) exit "${FAKE_DOCKER_RUN:-0}";; eregion-notoken) exit "${FAKE_IMDS:-0}";; esac; exit 0;;
   network) echo "${FAKE_SUBNET:-172.30.251.0/24}"; exit 0;;
+  inspect) [ "$(cat "$st")" != absent ] || exit 1
+           if [ "$2" = -f ]; then cat "$st"; else sed "s/__STATE__/$(cat "$st")/" "$FAKE_DIR/inspect.json"; fi; exit 0;;
+  start) [ "$2" = "$FAKE_CID" ] || exit 1
+         if [ -n "$FAKE_DIES" ]; then echo exited > "$st"; else echo running > "$st"; fi; exit 0;;
+  logs) echo "fake identity: its entry guard refused"; exit 0;;
   compose) ;;
   *) exit 0;;
 esac
-for a; do case "$a" in stop|ps|config|up|rm|start) verb=$a; break;; esac; done
+for a; do case "$a" in stop|ps|config|up|rm|exec) verb=$a; break;; esac; done
 case "$verb" in
   stop) [ -z "$FAKE_STOP_FAIL" ] || exit 1
-        [ -n "$FAKE_STOP_NOOP" ] || { [ "$(cat "$st")" != running ] || echo stopped > "$st"; }; exit 0;;
-  ps) [ "$(cat "$st")" != running ] || echo cid-identity; exit 0;;
+        [ -n "$FAKE_STOP_NOOP" ] || { [ "$(cat "$st")" != running ] || echo exited > "$st"; }; exit 0;;
+  ps) case "$*" in
+        *"--status running"*) [ -z "$FAKE_PS_FAIL" ] || exit 125; [ "$(cat "$st")" != running ] || echo "$FAKE_CID";;
+        *) [ "$(cat "$st")" = absent ] || echo "$FAKE_CID";;
+      esac; exit 0;;
   config) cat "$FAKE_DIR/config.json"; exit 0;;
-  up) echo created > "$st"; exit 0;;
-  rm) echo absent > "$st"; exit 0;;
-  start) echo running > "$st"; exit 0;;
+  up) case "$*" in *" watch") echo up > "$FAKE_DIR/watch"; exit 0;; esac
+      [ -z "$FAKE_UP_FAIL" ] || exit 1; [ "$(cat "$st")" != absent ] || echo created > "$st"; exit 0;;
+  rm) [ -z "$FAKE_RM_FAIL" ] || exit 1; echo absent > "$st"; exit 0;;
+  exec) exit "${FAKE_WATCH_ENV:-0}";;
 esac
 exit 0
 """
 
 
-def _resolved_config(h0: Path, runs: str | None = None) -> dict:
-    """identity's configuration as `docker compose config --format json` gives it, built from this compose file:
-    ${HOME} the remote home, ${EREGION_RUNS:-./runs} ``runs`` (relative to the project, ~/eregion)."""
-    s = SERVICES["identity"]
+def _binds(h0: Path, specs: list[str], runs: str | None) -> list[dict]:
+    """Volumes as `docker compose config --format json` gives them: ${HOME} the remote home,
+    ${EREGION_RUNS:-./runs} ``runs``, any other ${VAR:-default} its default, relative to the project (~/eregion)."""
     project = h0 / "eregion"
     vols = []
-    for v in s["volumes"]:
-        src, target, *mode = v.replace("${HOME}", str(h0)).replace("${EREGION_RUNS:-./runs}", runs or "./runs").split(":")
+    for v in specs:
+        v = v.replace("${HOME}", str(h0)).replace("${EREGION_RUNS:-./runs}", runs or "./runs")
+        src, target, *mode = re.sub(r"\$\{\w+:-([^}]*)\}", r"\1", v).split(":")
         src = os.path.normpath(project / src) if not os.path.isabs(src) else src
         vols.append({"type": "bind", "source": src, "target": target, **({"read_only": True} if mode == ["ro"] else {})})
-    return {"services": {"identity": {"volumes": vols, "networks": {n: None for n in s["networks"]},
-                                      "restart": s["restart"], "environment": {k: "" for k in s["environment"]}}}}
+    return vols
+
+
+def _resolved_config(h0: Path, runs: str | None = None) -> dict:
+    """identity's configuration and the watch's, as `docker compose config --format json` gives them, built
+    from this compose file."""
+    s = SERVICES["identity"]
+    return {"services": {
+        "identity": {"volumes": _binds(h0, s["volumes"], runs), "networks": {n: None for n in s["networks"]},
+                     "restart": s["restart"], "environment": {k: "" for k in s["environment"]}},
+        "watch": {"volumes": _binds(h0, SERVICES["watch"]["volumes"], runs)}}}
+
+
+def _inspected(config: dict) -> list[dict]:
+    """identity's container as `docker inspect` shows it, made from its resolved configuration: its state
+    read from the fake's file (__STATE__)."""
+    mounts = [{"Type": "bind", "Source": v["source"], "Destination": v["target"], "RW": not v.get("read_only")}
+              for v in config["services"]["identity"]["volumes"]]
+    return [{"Id": CID + "f" * 52, "State": {"Status": "__STATE__"}, "Mounts": mounts,
+             "HostConfig": {"NetworkMode": "eregion-notoken", "RestartPolicy": {"Name": "no"}},
+             "NetworkSettings": {"Networks": {"eregion-notoken": {}}}}]
 
 
 def _world(tmp_path, runs: str | None = None):
@@ -350,7 +383,9 @@ def _world(tmp_path, runs: str | None = None):
     for d in (bin_dir, home / ".eregion", h0 / "eregion", fake):
         d.mkdir(parents=True, exist_ok=True)
     (h0 / ".eregion-host-ready").write_text("")
-    (fake / "config.json").write_text(json.dumps(_resolved_config(h0, runs)))
+    config = _resolved_config(h0, runs)
+    (fake / "config.json").write_text(json.dumps(config))
+    (fake / "inspect.json").write_text(json.dumps(_inspected(config)))
     log = tmp_path / "calls.log"
     log.write_text("")
     key = tmp_path / "hostkey"
@@ -364,7 +399,10 @@ def _world(tmp_path, runs: str | None = None):
            if not k.startswith(("HOST_", "IDENTITY_", "READER_", "ROTATE", "FAKE_", "AZURE_", "ARM_", "EREGION_"))
            and k not in ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "SSH_AUTH_SOCK")}
     env.update({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(home),
-                "FAKE_LOG": str(log), "FAKE_H0": str(h0), "FAKE_DIR": str(fake)})
+                "FAKE_LOG": str(log), "FAKE_H0": str(h0), "FAKE_DIR": str(fake), "FAKE_CID": CID})
+    for name in ("sleep",):            # the settling of identity's start, instant here
+        (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / name).chmod(0o755)
 
     class World:
         def __init__(self):
@@ -521,11 +559,13 @@ def test_anything_beside_the_two_certificates_writes_nothing(tmp_path, leak, sai
 
 @needs_host_tools
 def test_ssh_s_answer_never_lands_on_the_disk_before_it_is_judged(tmp_path):
-    """The recipe holds the answer in memory (a shell variable), never a file of the workstation."""
+    """The recipe holds the answer in memory — read as bytes by identity_certs.py draw from ssh's standard
+    output (IR1ck: never a shell variable, which drops or adds a line) —, never a file of the workstation."""
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     body = makefile.split("\nimladris-identity-certs: imladris-known\n", 1)[1].split("\n\n", 1)[0]
     assert "mktemp" not in body and "> " not in body.replace("2>&1", "").replace(">&2", "")
-    assert 'answer=$$(' in body and "identity_certs.py" in body
+    assert "answer=" not in body and "identity_certs.py draw $$mode -- $(IDENTITY_SSH_ARGV)" in body
+    assert body.index("$(IDENTITY_SSH_CHECK) &&") < body.index("identity_certs.py draw")
 
 
 @needs_host_tools
@@ -565,7 +605,7 @@ def test_rotate_checks_both_places_before_changing_either(tmp_path):
 def test_without_the_host_keys_fingerprint_nothing_reaches_imladris(tmp_path):
     """The pinned SSH, checked before any send (imladris-known, required): no fingerprint, no ssh."""
     w = _world(tmp_path)
-    for target in ("imladris-identity-certs", "imladris-identity-start"):
+    for target in ("imladris-identity-certs", "imladris-identity-start", "imladris-identity-watch"):
         code, out = w.run(target, skip_known=False, HOST_SSH_FINGERPRINT="")
         assert code != 0, (target, out)
     assert [c for c in w.calls() if c.startswith("ssh ")] == []
@@ -579,7 +619,7 @@ def test_start_refuses_without_its_key_and_leaves_identity_stopped(tmp_path):
     w = _world(tmp_path)
     code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
     assert code != 0 and "make imladris-identity-certs first" in out, out
-    assert w.state() == "stopped"
+    assert w.state() == "exited"
     assert not [c for c in w.docker() if c.startswith("docker run")]
 
 
@@ -607,12 +647,13 @@ def test_start_refuses_an_image_without_the_executor(tmp_path):
 
 @needs_host_tools
 def test_start_stops_probes_then_starts_that_very_container(tmp_path):
-    """The order: identity stopped and seen stopped, the mounts as Compose resolves them, the image, its
-    container created unstarted, the network's subnet, the probe, then that container started."""
+    """The order: identity stopped and seen stopped, the mounts as Compose resolves them, the image, its old
+    container removed, a new one created unstarted then read by its id (IR1ck), the network's subnet, the
+    probe, then that container started by its id, and seen running."""
     w = _world(tmp_path)
     w.certs()
     code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
-    assert code == 0, out
+    assert code == 0 and "✓ identity runs" in out, out
     assert (w.h0 / "eregion" / "runs" / "identity").is_dir()
     assert (w.h0 / "eregion" / "runs" / "console" / "identity").is_dir()
     assert w.docker() == [
@@ -620,10 +661,14 @@ def test_start_stops_probes_then_starts_that_very_container(tmp_path):
         "docker compose --profile identity ps -q --status running identity",
         "docker compose --profile identity config --format json identity",
         w.docker()[3],
+        "docker compose --profile identity rm -f -s identity",
         "docker compose --profile identity up --no-start --no-deps identity",
+        "docker compose --profile identity ps -a -q identity",
+        f"docker inspect {CID}",
         "docker network inspect -f {{range .IPAM.Config}}{{.Subnet}}{{end}} eregion-notoken",
         "docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel -m glorfindel.token_point probe",
-        "docker compose --profile identity start identity",
+        f"docker start {CID}",
+        f"docker inspect -f {{{{.State.Status}}}} {CID}",
     ]
     assert w.docker()[3].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
     assert w.state() == "running"
@@ -644,7 +689,7 @@ def test_start_refuses_while_the_token_point_is_not_silent_from_its_network(tmp_
     assert code != 0 and said in out, out
     assert w.docker()[0] == "docker compose --profile identity stop identity"
     assert w.docker()[-1] == "docker compose --profile identity rm -f -s identity"
-    assert not [c for c in w.docker() if c.endswith(" start identity")]
+    assert not [c for c in w.docker() if c.endswith(" start identity") or c.startswith("docker start")]
     assert w.state() == "absent"
 
 
@@ -688,12 +733,13 @@ def test_start_refuses_a_link_on_the_way_to_its_runs(tmp_path, link):
 
 @needs_host_tools
 def test_start_checks_the_runs_compose_resolves_not_the_default(tmp_path):
-    """M9146: with EREGION_RUNS elsewhere, Compose mounts that root: its identity a link to the reader's keys is
-    refused, though the default runs/ is sound."""
+    """M9146: with EREGION_RUNS elsewhere, Compose mounts that root: its identity a link elsewhere is refused,
+    though the default runs/ is sound (a link to the reader's keys: test_identity_host.py, IR1ck)."""
     w = _world(tmp_path, runs=str(tmp_path / "h0" / "other-runs"))
     w.certs()
     (w.h0 / "other-runs").mkdir()
-    (w.h0 / "other-runs" / "identity").symlink_to(w.h0 / ".eregion" / "dir-reader")
+    (tmp_path / "elsewhere").mkdir()
+    (w.h0 / "other-runs" / "identity").symlink_to(tmp_path / "elsewhere")
     code, out = w.run("imladris-identity-start")
     assert code != 0 and "other-runs/identity is a symbolic link" in out, out
     assert w.state() != "running"
@@ -739,5 +785,5 @@ def test_the_two_targets_are_named_in_help_and_phony():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     phony = makefile.split(".PHONY:", 1)[1].split("\n\n", 1)[0]
     help_text = makefile.split("\nhelp:", 1)[1].split("\n\n", 1)[0]
-    for target in ("imladris-identity-certs", "imladris-identity-start"):
+    for target in ("imladris-identity-certs", "imladris-identity-start", "imladris-identity-watch"):
         assert target in phony and target in help_text, target
