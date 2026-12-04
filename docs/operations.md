@@ -4466,7 +4466,9 @@ git add requirements/harness.json requirements/harness.json.sigstore.json
    seul**, juste sur chacun de ses 3 tirages (`good` : l'action attendue du harnais, `expected`, ou la
    retenue pour un cas de prudence).
 4. **Une dérive, ou un cas nouveau qui ne réussit pas seul : rien n'est écrit**, toutes les raisons
-   dites ensemble, les cas nommés (code 1) ; `requirements/harness.json` et sa signature restent ceux
+   dites ensemble, les cas nommés (code 1) ; de même quand la mesure n'a aucun cas commun avec la
+   précédente ou avec l'ancre (rien à juger contre elle : dit avec les autres raisons, sans renvoi au
+   mode à deux passages, que le verrou inchangé refuserait) ; `requirements/harness.json` et sa signature restent ceux
    d'avant. La dérive ne devient jamais la référence : c'est à toi de décider (un mode, le modèle), comme
    après la sonde.
 5. **Sinon, l'attestation datée du jour**, au format du CD (`eregion.harness/2`) : ses deux côtés sont
@@ -4497,10 +4499,13 @@ git add requirements/harness-anchor.json
   `v*`, SEC12) ; l'empreinte lie l'ancre à ses octets ; l'attestation est crue signée par ta clé, comme la
   précédente (`verify_blob`, sa signature est celle que porte la release). Une empreinte qui ne
   correspond pas, un tag absent, une attestation non signée ou sans passage complet pour le modèle en
-  service : rien n'est lancé. `make harness-anchor` refuse de remplacer une ancre déjà désignée ; la
-  déplacer est un commit à part (`git rm`), qui dit pourquoi.
+  service : rien n'est lancé. `make harness-anchor` refuse de remplacer une ancre déjà désignée, et ne
+  dit « unchanged » que sur un fichier lisible (son schéma relu) ; illisible, il le dit et n'y touche
+  pas. La déplacer est un commit à part (`git rm`), qui dit pourquoi. `--anchor` et `--refresh` ensemble :
+  refusé, l'un après l'autre.
 - **Désignée une fois.** Quand la release en service porte une ancre, celle du checkout doit être la
-  même, octet pour octet : disparue ou changée depuis, rien n'est lancé. Resserrer (désigner l'ancre)
+  même, octet pour octet : disparue ou changée depuis, rien n'est lancé. La dernière release `v*` aussi,
+  quand `BASE=` en nomme une autre : une base antérieure à la désignation ne juge jamais sans l'ancre. Resserrer (désigner l'ancre)
   est un commit ; relâcher (la retirer, la déplacer) passe par une release.
 - **Tant qu'aucune n'est désignée**, le rafraîchissement le dit (avant l'appel payant et à la fin) et
   n'est jugé que contre la précédente : c'est le cas du rafraîchissement de la 1.0 (le 20/12, jugé contre
