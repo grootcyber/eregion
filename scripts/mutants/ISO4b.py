@@ -7,7 +7,9 @@ never read); a customer's deny of `Internet` counted as cutting a card in a publ
 or said bypassed for sure (M8939); I3's exemption widened past the operation's port (M8940); a perimeter pair
 gone beside a block of unknown precedence dropped from its check (M9602); a block bypassed for sure kept on the
 NIC's NSG while the subnet's says only « unknown » (M9603). Measured by tests/unit/test_service_tags.py and, for
-M9602, tests/unit/test_invariant_regressions.py."""
+M9602, tests/unit/test_invariant_regressions.py. The review r1: every allow said unsure, on the perimeter (M9604)
+or the VM's block (M9605) — caught by the machine alone, I3's exemption read on the fake's rules, never on the
+code's « precedence unknown » (A0)."""
 NSG = "glorfindel/providers/azure/nsg.py"
 ADDR = "glorfindel/providers/azure/nsg_addresses.py"
 _INV = "tests/unit/test_invariants.py"
@@ -42,8 +44,8 @@ MUTANTS = [
      "    return [x for x in shadowed if x.get(\"threat_port_open\", True)]\n"),
     ("M8940", "I3's exemption widened past the operation's port: an allow by tag on another port excuses a card "
               "« no longer blocked » the perimeter still cuts off (ISO4b)", _INV,
-     "                    and (port is None or _port(r, port)))\n",
-     "                    and True)\n"),
+     "                and (port is None or direction == \"outbound\" or _port(r, port)))\n",
+     "                and True)\n"),
     ("M9602", "a perimeter pair gone beside a block whose precedence is unknown dropped from the check: nothing "
               "said, nothing put back (ISO4b, L1)", VERIFY,
      "                if held_missing:\n",
@@ -54,5 +56,17 @@ MUTANTS = [
      "                    if not alt_plan[\"certain\"] and (plan[\"certain\"] or not alt_plan[\"bypassed\"]):  "
      "# better (ISO4b)\n",
      "                    if not alt_plan[\"bypassed\"]:\n"),
+    ("M9604", "every allow before the perimeter block said unsure: an explicit allow of the attacker, a certain "
+              "bypass, said « precedence unknown » — the old I3 excused it on that word alone (ISO4b, review r1)",
+     "glorfindel/providers/azure/blocks.py",
+     "        _report_block_shadowing(out, ip, shadowed)\n",
+     "        _report_block_shadowing(out, ip, [{**s, \"precedence_unknown\": True} for s in shadowed])\n"),
+    ("M9605", "every allow before the VM's block said unsure: an explicit allow of the attacker, a certain bypass, "
+              "said « precedence unknown » — the old I3 asked only that its check not say verified (ISO4b, r1)",
+     "glorfindel/providers/azure/blocks.py",
+     "        _report_block_shadowing(out, ip, [s for p in placements for k in (\"shadowed_by\", "
+     "\"maybe_shadowed_by\")\n",
+     "        _report_block_shadowing(out, ip, [{**s, \"precedence_unknown\": True} for p in placements for k in "
+     "(\"shadowed_by\", \"maybe_shadowed_by\")\n"),
 ]
 TESTS = {**{mid: _UNIT for mid in ("M8923", "M8924", "M8925", "M8937", "M8938", "M8939", "M8940", "M9603")}, "M9602": _REG}
