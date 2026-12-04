@@ -190,7 +190,9 @@ WEAK = {
     "no": lambda kh: f"-o StrictHostKeyChecking=no -o UserKnownHostsFile={kh} -o HostKeyAlgorithms=ssh-ed25519",
     "no first": lambda kh: f"-o StrictHostKeyChecking=no -o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} "
                            "-o HostKeyAlgorithms=ssh-ed25519",
-    "/dev/null": lambda kh: "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519",
+    # IR1cj (#1502): in the pinned form, so that the known_hosts' own check is what refuses it.
+    "/dev/null": lambda kh: ("-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/dev/null "
+                             "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519"),
     "then ProxyCommand": lambda kh: f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh} "
                                     "-o HostKeyAlgorithms=ssh-ed25519 -o ProxyCommand=/bin/false",
     "-F": lambda kh: f"-F /tmp/ssh_config -o StrictHostKeyChecking=yes -o UserKnownHostsFile={kh}",
