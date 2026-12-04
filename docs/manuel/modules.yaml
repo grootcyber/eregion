@@ -5739,3 +5739,13 @@ briques:
     lots: [SDK1d]
     issue: 1529
     doc: docs/design/preuves.md
+
+  - id: s-capture-sdk-disque-azure
+    composant: socle
+    poste: s-prouver
+    nom: "The bench's capture replaces a disk Azure names with 32 hex (`<vm>_OsDisk_1_<32 hex>`) whole, before any 32 hex, in its name and its id; a refused ARM id is said by its JSON path and the type of its refused segment, never its value, nor a key that is an id or a name, nor a type it does not know; every kind of leak said before the paths; mutants M9689-M9690, M9694-M9695 caught"
+    etat: main
+    release: "0.7"
+    lots: [SDK1e]
+    issue: 1591
+    doc: docs/design/preuves.md
