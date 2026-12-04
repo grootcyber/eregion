@@ -364,6 +364,23 @@ def masked(object_id: str) -> str:
     return "*" * op.PREFIX_LEN + object_id[op.PREFIX_LEN:]
 
 
+# IR1cm r1: what may stand between two of the 8 characters and still let them be read as one run — a blank, a
+# dash, any punctuation, a JSON escape (``\\n``, ``\\t``) or a character written ``\\uXXXX`` (an invisible
+# one): never a letter nor a digit, so a word between the halves stays a known limit (§9.13).
+_BETWEEN = r'(?:\\u[0-9A-Fa-f]{4}|\\[nrtbf"/\\]|[^0-9A-Za-z])*'
+
+
+def hidden(line: str, prefix: str) -> str:
+    """``line`` as the command shows it before the question: every run of the 8 characters ``prefix`` — either
+    case, cut by blanks, dashes, punctuation or escapes — written ``*`` (IR1cm r1). The console writes the
+    request it signs: ``by.name``, ``service``, ``card`` are its free strings, and the 8 characters there would
+    be copied from it, never read on Discord."""
+    if len(prefix) != op.PREFIX_LEN:
+        return line
+    run = re.compile(_BETWEEN.join(re.escape(c) for c in prefix), re.IGNORECASE)
+    return run.sub(lambda m: "*" * len(m.group(0)), line)
+
+
 def frame_of(doc: dict) -> list[str] | None:
     """What is approved, in a fixed frame (IR1cl, point 1): the verb, the tenant, the principal's immutable
     object id — the request's own fields (eregion_core/identity_queue.REQUEST_FIELDS) — or None when the request
@@ -397,9 +414,13 @@ def confirm(rid: str, data: bytes, ask, say) -> tuple[str, str] | None:
         say(f"✗ The request {rid} does not name a verb of identity, a tenant and a principal's object id: "
             "nothing signed.")
         return None
-    say(f"Request {rid} ({op.digest(data)}), as the console wrote it (JSON, keys sorted, out of ASCII as \\uXXXX):")
-    for line in frame + lines_of({**doc, "target": masked(doc["target"])}):     # IR1cm: never the 8 characters
-        say(line)
+    eight = doc["target"][:op.PREFIX_LEN]
+    say(hidden(f"Request {rid} ({op.digest(data)}), as the console wrote it (JSON, keys sorted, out of ASCII as "
+               "\\uXXXX):", eight))
+    # IR1cm: never the 8 characters — the frame masks the target itself (frame_of); here (r1) every run of them,
+    # the JSON's target and whatever the console wrote in another of its free strings (by.name, service, card).
+    for line in frame + lines_of(doc):
+        say(hidden(line, eight))
     if out_of_ascii(doc):
         say("⚠ The request holds characters out of ASCII, written \\uXXXX above: a name that looks like another "
             "may be another one.")

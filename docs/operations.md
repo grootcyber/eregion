@@ -2185,6 +2185,11 @@ make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la comman
   Discord, jamais dans ce que la console a écrit. Depuis le téléphone (MOB1) : Discord dans une
   application, le terminal du poste dans une autre. Une carte qui dit « not shown: the bot pins no watch
   key » : le bot n'a pas `EREGION_WATCH_KEY` dans son environnement, rien ne peut être approuvé depuis elle.
+  **Avec le `docker-compose.yml` livré, c'est le cas** : le service `bot` ne reçoit pas encore cette clé, la
+  carte dit « not shown » tant qu'elle ne lui est pas donnée ; une suite le portera (après IR1cj). Une clé
+  mal formée est dite telle (« … is not a watch key »), jamais absente, et jamais réécrite. Toute suite des
+  8 caractères que la console aurait écrite ailleurs dans la demande (`by.name`, `service`, `card`) est
+  masquée elle aussi (§9.13 : ce qui reste en limite connue).
 - **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
   (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, les 8
   caractères comparés à la proposition de la watch (un autre principal : `target_mismatch`, critique), la

@@ -355,9 +355,11 @@ def verify(data, *, request_id: str, request_bytes: bytes, proposal: Mapping, pi
            seen) -> Approval:
     """``identity``'s check of the approval beside the request ``request_id`` — ``data`` the approval's
     bytes, ``request_bytes`` the request's, as the executor read them (one read, the one it verifies and
-    acts on). ``proposal``: the watch's signed proposal the request answers, as
-    ``identity_queue.proposal_refusal`` returns it — verified first; its object id, never the request's, is
-    the one the 8 characters typed are compared with (IR1cm). ``pin``: the key ``identity`` pins (``pinned``),
+    acts on). ``proposal``: the watch's signed proposal the request answers — exactly what
+    ``identity_queue.proposal_refusal`` returns, verified first; never one read from the request, nor another
+    proposal of the same card: ``verify`` does not check its signature again, it trusts the caller (IR1cf
+    passes that return and tests it). Its object id, never the request's, is the one the 8 characters typed
+    are compared with (IR1cm). ``pin``: the key ``identity`` pins (``pinned``),
     never one read in ``runs/``. ``seen``: the executor's register of nonces (``action_queue.Seen``), claimed
     last, before anything runs. The approval verified — or ``Refused``."""
     doc = _parse(data)
