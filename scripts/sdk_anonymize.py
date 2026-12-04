@@ -376,8 +376,8 @@ class Anonymizer:
         if low not in self.names:
             n = self.counters[kind] = self.counters.get(kind, 0) + 1
             self.names[low] = f"stexample{n:02d}" if kind == "st" else f"{kind}-example-{n:02d}"
-            if HEX32.search(low):                   # `<vm>_OsDisk_1_<32 hex>`, Azure's name of a disk
-                self.hex_names[low] = self.names[low]
+            if HEX32.search(low) and not HEX32.fullmatch(low):  # `<vm>_OsDisk_1_<32 hex>`, Azure's disk; 32 hex
+                self.hex_names[low] = self.names[low]               # alone stay to the hex pass, as before SDK1e
         return self.names[low]
 
     def ip(self, real: str) -> str:
@@ -662,8 +662,26 @@ def anonymize(captures: dict[str, dict], seeds: dict[str, str] | None = None,
     out = {name: a.anonymize(cap) for name, cap in captures.items()}
     leaks = leaked(out, a.reals()) + structural(out)
     if leaks:
-        raise Leak("sdk_capture: nothing written — " + "; ".join(sorted(set(leaks))[:20]))
+        raise Leak(_leak_message(leaks))
     return out, a
+
+
+ARM_PATH_LEAK = "an ARM id naming something real at "
+
+
+def _leak_message(leaks: list[str], per_file: int = 3, most: int = 20) -> str:
+    """The refusal said: every kind of leak first, then at most `per_file` paths of a refused ARM id per
+    file, the others counted — a VM's 25 refused disks never crowd an IPv4 out of the message (SDK1e)."""
+    kinds, paths = [], {}
+    for line in sorted(set(leaks)):
+        file, _, what = line.partition(": ")
+        (paths.setdefault(file, []) if what.startswith(ARM_PATH_LEAK) else kinds).append(line)
+    said = kinds
+    for file, lines in paths.items():
+        said += lines[:per_file] + ([f"{file}: … and {len(lines) - per_file} more ARM ids naming something real"]
+                                   if len(lines) > per_file else [])
+    more = f"; … and {len(said) - most} more" if len(said) > most else ""
+    return "sdk_capture: nothing written — " + "; ".join(said[:most]) + more
 
 
 def leaked(captures: dict[str, dict], reals: dict[str, set[str]]) -> list[str]:
@@ -748,7 +766,7 @@ def _paths(value, path: str = "", tags: bool = False):
 def _real_arm_ids(cap) -> list[str]:
     """Where an ARM id names something real: its JSON path and the type of the refused segment
     (`disks`, `resourcegroups`), never its value nor anything derived from it (SDK1e)."""
-    return sorted({f"an ARM id naming something real at {path} ({kind})" for path, text in _paths(cap)
+    return sorted({f"{ARM_PATH_LEAK}{path} ({kind})" for path, text in _paths(cap)
                    for m in ARM_ID.finditer(text) if (kind := _refused_type(m.group(0)))})
 
 

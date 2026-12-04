@@ -419,19 +419,23 @@ def test_a_disk_named_by_azure_with_32_hex_is_replaced_whole(sc):
 
 def test_an_arm_id_naming_something_real_is_refused_with_its_path_never_its_value(sc):
     """`check` on a body left real: each id naming something real is said by its file, its JSON path and
-    the type of its refused segment — the keys of the path said only when of a schema's form and not a
-    tag's (a tag's key, a key that is an ARM id: `*`) —, never a value, nor its 32 hex, nor its group."""
+    the type of its refused segment, never a value, nor its 32 hex, nor its group. A key of the path is
+    said only when of a schema's form and not a tag's: a tag's key (`costcenter`), a key that is an ARM id
+    (`userAssignedIdentities`) or a name with a dash (`web-example`), each holding a real id, said `*`."""
     vm = _vm_with_disks()
     body = m.body(vm)
     identity = (f"/subscriptions/{SUB}/resourceGroups/{REAL['rg-example-01']}/providers/"
                 "Microsoft.ManagedIdentity/userAssignedIdentities/web-example-id")
-    body["identity"] = {"type": "UserAssigned", "userAssignedIdentities": {identity: {}}}
-    body["tags"] = {"costcenter": body["properties"]["storageProfile"]["osDisk"]["managedDisk"]["id"]}
+    disk_id = body["properties"]["storageProfile"]["osDisk"]["managedDisk"]["id"]
+    body["identity"] = {"type": "UserAssigned", "userAssignedIdentities": {identity: {"note": disk_id}}}
+    body["tags"] = {"costcenter": disk_id}
+    body["properties"]["web-example"] = {"ref": disk_id}
     found = sc.structural({"vm.json": vm})
     said = "\n".join(found)
     for path in ("responses[0].body.properties.storageProfile.osDisk.managedDisk.id",
                  "responses[0].body.properties.storageProfile.dataDisks[0].managedDisk.id",
-                 "responses[0].body.identity.userAssignedIdentities", "responses[0].body.tags.*"):
+                 "responses[0].body.identity.userAssignedIdentities", "responses[0].body.tags.*",
+                 "responses[0].body.identity.userAssignedIdentities.*.note", "responses[0].body.properties.*.ref"):
         assert f"vm.json: an ARM id naming something real at {path} (resourcegroups)" in found, found
     for real in (OS_DISK, DATA_DISK, OS_DISK.rsplit("_", 1)[1], "web-example", REAL["rg-example-01"],
                  "costcenter", identity, SUB):
@@ -441,3 +445,39 @@ def test_an_arm_id_naming_something_real_is_refused_with_its_path_never_its_valu
                                  f"Microsoft.Compute/disks/{OS_DISK}"}}
     assert sc.structural(stand_in) == ["x.json: 32 hex neither a stand-in nor a stand-in NIC's mark",
                                        "x.json: an ARM id naming something real at id (disks)"]
+
+
+def test_a_refused_segment_of_a_type_the_anonymizer_does_not_know_is_said_another_type(sc):
+    """An id of a type outside Azure's types the anonymizer knows — a malformed one in a free text, say:
+    the segment taken for its type may be someone's word — is said `(another type)`, never that word."""
+    found = sc.structural({"x.json": {"id": f"/subscriptions/{m.SUB}/resourceGroups/rg-example-01/providers/"
+                                            "Microsoft.Acme/zorblathwidgets/web-example"}})
+    assert found == ["x.json: an ARM id naming something real at id (another type)"], found
+    assert "zorblath" not in "\n".join(found).lower()
+
+
+def test_a_leak_of_another_kind_is_never_crowded_out_by_the_paths_of_refused_ids(sc):
+    """A VM's 25 refused disks and a real IPv4: the refusal says the IPv4's kind, at most three paths of
+    the file's refused ids and how many more — never the kind evicted by the paths (SDK1e)."""
+    vm = _real("compute.virtual_machines.get")
+    body = m.body(vm)
+    disks = body["properties"]["storageProfile"]["osDisk"]["managedDisk"]["id"].rsplit("/", 1)[0]
+    body["properties"]["storageProfile"]["dataDisks"] = [
+        {"lun": i, "managedDisk": {"id": f"{disks}/data-{i}"}} for i in range(25)]
+    body["properties"]["note"] = "reached from 198.51.200.7"
+    found = sc.structural({"vm.json": vm})
+    assert sum(1 for f in found if sc.an.ARM_PATH_LEAK in f) > 20, found
+    message = sc.an._leak_message(found)
+    assert "vm.json: an IPv4 outside the documentation ranges" in message, message
+    assert message.count(sc.an.ARM_PATH_LEAK) == 3, message
+    assert "vm.json: … and " in message and " more ARM ids naming something real" in message, message
+
+
+def test_a_name_of_32_hex_alone_stays_to_the_hex_pass(sc):
+    """A name made of 32 hex alone is no disk of Azure's: it keeps the 32 hex stand-in wherever it lies,
+    as before SDK1e — the pass of whole names holds only a name with 32 hex inside other words."""
+    a = sc.Anonymizer()
+    hex32 = "6f2b9c0d1e2f3a4b5c6d7e8f9a0b1c2d"
+    a.name("res", hex32)
+    assert hex32 not in a.hex_names
+    assert re.fullmatch(r"abc 0{20}[0-9a-f]{12} def", a.replace(f"abc {hex32} def")), a.replace(f"abc {hex32} def")
