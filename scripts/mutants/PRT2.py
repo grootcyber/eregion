@@ -83,12 +83,13 @@ MUTANTS = [
      "    return isinstance(exc, Refused) or (llm_call._GUARD is not None and provider_limited(exc))\n",
      "    return isinstance(exc, Refused) or provider_limited(exc)\n"),
     ("M7475", "the release on the code's path without its precondition: a replay or an origin not vouched for "
-     "never said (PRT2 review)", MB,
-     "        agent._apply_release_precondition(d, signal)        # its warnings on the card\n", ""),
+     "never said (PRT2 review)", "glorfindel/guards.py",     # POL1: _p(MODEL) on the entry « release_precondition »
+     '_p(MODEL, BUDGET), "release_precondition"),\n',
+     '_p(MODEL), "release_precondition"),\n'),
     ("M7476", "the code's snapshot without the attribution's guard: run alone on a VM the detection does not "
-     "name (PRT2 review)", MB,
-     "    agent._apply_attribution_guard(d, signal)\n    mode_hold = agent._apply_autonomy_mode(d, mode, gate)\n",
-     "    mode_hold = agent._apply_autonomy_mode(d, mode, gate)\n"),
+     "name (PRT2 review)", "glorfindel/guards.py",     # POL1: _p(MODEL, PROBATION) on the entry « attribution »
+     '_p(MODEL, PROBATION, BUDGET), "attribution"),\n',
+     '_p(MODEL, PROBATION), "attribution"),\n'),
     ("M7477", "B3a's floor not played on the code's path: the isolation never proposed where root was taken "
      "(PRT2 review)", MB,
      '    floor = "" if release or ordinary else agent._root_compromise_floor(d, signal, state.get("incident"))\n',

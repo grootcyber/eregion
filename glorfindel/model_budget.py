@@ -837,6 +837,23 @@ def _cap_snapshot(d: dict, signal: dict, verdict, lead: str) -> None:
                  suggested_steps=[probe["escalation_reason"], *d["suggested_steps"]])
 
 
+def _release_by_hand(d: dict, release: bool, lead: str) -> None:
+    """The guard `release_by_hand` (POL1, glorfindel/guards.py), after the release's precondition: the release
+    after a restore, on the code's path, a card — the VM stays isolated until a human approves it."""
+    if release:
+        d["escalate"] = True
+        d["escalation_reason"] = " ".join(filter(None, (
+            lead, d["escalation_reason"], "La levée de l'isolation après le restore reste à un humain : la VM "
+            "reste isolée jusqu'à son approbation.")))
+
+
+def _ordinary_hold(d: dict, ordinary: bool, lead: str) -> None:
+    """The guard `ordinary` (POL1): an ordinary detection on the code's path — no action, a card."""
+    if ordinary:
+        d["escalate"], d["held_by"] = True, "model_budget"
+        d["escalation_reason"] = f"{lead} Détection ordinaire : aucune action, triage humain."
+
+
 def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model: str) -> dict:
     """`decide`'s decision when its call is refused (PRT2: the budget, or the provider's limit) — the code's
     path, no call: what a refused call already had. For a grave one, a snapshot, as the model's would be
@@ -847,7 +864,7 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     vouched for), then a card — the VM stays isolated until a human approves it. An ordinary one (a limit of
     the provider on its call): no action, a card. `decision_model` set only when the provider was reached
     (its limit): the gate counts that call."""
-    from glorfindel import agent
+    from glorfindel import agent, guards
     from glorfindel.decision_queue import LOW, call_class
     signal = state["signal"]
     limited = provider_limited(exc)
@@ -860,18 +877,12 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     d = {"action": "release_isolation" if release else "" if ordinary else "snapshot", "confidence": 0.0,
          "reversible": True, "escalate": False, "reasoning": lead, "explanation": lead, "escalation_reason": "",
          "suggested_steps": list(_CODE_STEPS)}
-    if release:
-        agent._apply_release_precondition(d, signal)        # its warnings on the card
-        d["escalate"] = True
-        d["escalation_reason"] = " ".join(filter(None, (
-            lead, d["escalation_reason"], "La levée de l'isolation après le restore reste à un humain : la VM "
-            "reste isolée jusqu'à son approbation.")))
-    elif ordinary:
-        d["escalate"], d["held_by"] = True, "model_budget"
-        d["escalation_reason"] = f"{lead} Détection ordinaire : aucune action, triage humain."
-    _cap_snapshot(d, signal, state.get("corroboration"), lead)       # SEC-A3b, Q2: the code's path too
-    agent._apply_attribution_guard(d, signal)
-    mode_hold = agent._apply_autonomy_mode(d, mode, gate)
+    # POL1 (#1415): the guards of the code's path, in the table's order (glorfindel/guards.py, BUDGET) — the
+    # release's precondition (its warnings on the card) and its human, the ordinary's card, the snapshot's
+    # ceiling (SEC-A3b, Q2: the code's path too), the attribution, the mode.
+    mode_hold = guards.run(guards.BUDGET, {
+        "decision": d, "signal": signal, "corroboration": state.get("corroboration"), "lead": lead,
+        "release": release, "ordinary": ordinary, "mode": mode, "gate": gate})["mode_hold"]
     if mode_hold:
         d["escalation_reason"] = f"{lead} {d['escalation_reason']}"
     floor = "" if release or ordinary else agent._root_compromise_floor(d, signal, state.get("incident"))

@@ -24,8 +24,8 @@ VM = (f"/subscriptions/{CONTRACT}/resourceGroups/rg-orodruin/providers/Microsoft
 GONDOLIN = (f"/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor/providers"
             "/Microsoft.Compute/virtualMachines/vm-celebrimbor-gondolin")
 ASSIGNMENTS = [
-    f"/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor/providers/Microsoft.Authorization/roleAssignments/a1",
-    f"/subscriptions/{CONTRACT}/providers/Microsoft.Authorization/roleAssignments/a2",
+    f"/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor/providers/Microsoft.Authorization/roleAssignments/00000000-0000-4000-8000-0000000000a1",
+    f"/subscriptions/{CONTRACT}/providers/Microsoft.Authorization/roleAssignments/00000000-0000-4000-8000-0000000000a2",
 ]
 BENCH_EXPERIMENTS = (f"https://management.azure.com/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor"
                      "/providers/Microsoft.Chaos/experiments")
@@ -429,9 +429,9 @@ def test_an_incomplete_kill_exits_1_and_never_prints_the_subscription(kill_scrip
 STRATUS_OID = "oid-stratus-11112222"
 STRATUS_SUB = "sub-stratus-dedicated-9999"
 STRATUS_ASSIGNMENTS = [
-    f"/subscriptions/{STRATUS_SUB}/providers/Microsoft.Authorization/roleAssignments/s1",
+    f"/subscriptions/{STRATUS_SUB}/providers/Microsoft.Authorization/roleAssignments/00000000-0000-4000-8000-0000000000b1",
     f"/subscriptions/{STRATUS_SUB}/resourceGroups/rg-stratus/providers"
-    "/Microsoft.Authorization/roleAssignments/s2",
+    "/Microsoft.Authorization/roleAssignments/00000000-0000-4000-8000-0000000000b2",
 ]
 
 

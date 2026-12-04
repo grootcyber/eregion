@@ -20,9 +20,11 @@ MUTANTS = [
      "SEC-Ed approvable in one click (SEC-Ed)", AQ,
      'VM_AIMED_ACTIONS |= {"snapshot"}\n', ""),
     ("M6548", "the mode before the attribution guard: a snapshot on an unattributed detection the mode's "
-     "card again (SEC-Ed)", AGENT,
-     "    _apply_attribution_guard(d, signal)\n\n    mode_hold = _apply_autonomy_mode(d, mode, gate)\n",
-     "\n    mode_hold = _apply_autonomy_mode(d, mode, gate)\n    _apply_attribution_guard(d, signal)\n"),
+     "card again (SEC-Ed)", "glorfindel/guards.py",     # POL1: the entry « attribution » moved after « mode »
+     ('    Guard("attribution", f"{A}:_apply_attribution_guard", ("decision", "signal"),\n          "an action aimed at a VM the detection does not name (ATT1, SEC-Ed)", _p(MODEL, PROBATION, BUDGET), "attribution"),\n',
+      '          "every autonomous action of a VM in human_only, its readiness\'s or an unreadable config\'s included", _p(MODEL, PROBATION, BUDGET), out="mode_hold"),\n'),
+     ('',
+      '          "every autonomous action of a VM in human_only, its readiness\'s or an unreadable config\'s included", _p(MODEL, PROBATION, BUDGET), out="mode_hold"),\n    Guard("attribution", f"{A}:_apply_attribution_guard", ("decision", "signal"),\n          "an action aimed at a VM the detection does not name (ATT1, SEC-Ed)", _p(MODEL, PROBATION, BUDGET), "attribution"),\n')),
     ("M6549", "a mode_hold card read as approvable whatever its attribution: an unattributed snapshot (or "
      "isolation) approved in one click (SEC-Ed)", AQ,
      '    return isinstance(a, dict) and a.get("state") == "unattributed" and card.get("action") in VM_AIMED_ACTIONS\n',
@@ -34,8 +36,8 @@ MUTANTS = [
      '    if action_queue.unattributed_aim(esc) and esc.get("action") != "snapshot":\n'),
     ("M6551", "the signed queue skips the approval's guard for a snapshot: a request on an old proposal "
      "reaches the vault (SEC-Ed)", "glorfindel/queue_watch.py",
-     '        if card is not None and req.verb != "reset":\n',
-     '        if card is not None and req.verb not in ("reset", "snapshot"):\n'),
+     '    if card is not None and req.verb != "reset":\n',
+     '    if card is not None and req.verb not in ("reset", "snapshot"):\n'),
     ("M6552", "the bot may ask a snapshot: its request on an unattributed card judged by one guard only "
      "(SEC-Ed)", AQ,
      '    "bot": frozenset({"reset"}),\n',
