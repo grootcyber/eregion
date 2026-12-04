@@ -9,7 +9,8 @@ gone beside a block of unknown precedence dropped from its check (M9602); a bloc
 NIC's NSG while the subnet's says only « unknown » (M9603). Measured by tests/unit/test_service_tags.py and, for
 M9602, tests/unit/test_invariant_regressions.py. The review r1: every allow said unsure, on the perimeter (M9604)
 or the VM's block (M9605) — caught by the machine alone, I3's exemption read on the fake's rules, never on the
-code's « precedence unknown » (A0)."""
+code's « precedence unknown » (A0); a promotion behind an allow by tag said « the whole subnet » (M9606), the tile
+(M9607) and `glorfindel list` (M9608) silent on it — by tests/unit/test_console_blocks.py."""
 NSG = "glorfindel/providers/azure/nsg.py"
 ADDR = "glorfindel/providers/azure/nsg_addresses.py"
 _INV = "tests/unit/test_invariants.py"
@@ -68,5 +69,19 @@ MUTANTS = [
      "\"maybe_shadowed_by\")\n",
      "        _report_block_shadowing(out, ip, [{**s, \"precedence_unknown\": True} for p in placements for k in "
      "(\"shadowed_by\", \"maybe_shadowed_by\")\n"),
+    ("M9606", "a promotion behind an allow by tag on the threat's port said « the whole subnet »: its precedence "
+              "unknown unread by the console (ISO4b, review r1)", "eregion_console/api.py",
+     "    if result.get(\"precedence_unknown\"):    # never « the whole subnet » when it may be passed (ISO4b)\n",
+     "    if False:\n"),
+    ("M9607", "the tile silent on a block of unknown precedence: `maybe_shadowed_by` unread (ISO4b, review r1)",
+     "eregion_console/api.py",
+     "        \"precedence_unknown\": [s for p in placements for s in (p.get(\"maybe_shadowed_by\") or [])],\n",
+     "        \"precedence_unknown\": [],\n"),
+    ("M9608", "`glorfindel list` silent on a block of unknown precedence: `maybe_shadowed_by` unread (ISO4b, r1)",
+     "glorfindel/cli.py",
+     "    if maybe := [s for p in entry.get(\"placements\") or [] for s in (p.get(\"maybe_shadowed_by\") or [])]:  "
+     "# ISO4b\n",
+     "    if maybe := []:\n"),
 ]
-TESTS = {**{mid: _UNIT for mid in ("M8923", "M8924", "M8925", "M8937", "M8938", "M8939", "M8940", "M9603")}, "M9602": _REG}
+TESTS = {**{mid: _UNIT for mid in ("M8923", "M8924", "M8925", "M8937", "M8938", "M8939", "M8940", "M9603")}, "M9602": _REG,
+         **{mid: "tests/unit/test_console_blocks.py" for mid in ("M9606", "M9607", "M9608")}}

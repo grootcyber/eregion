@@ -918,7 +918,9 @@ def _state_flags(placements: list) -> dict:
         # (a block whose threat port is known). Exposure must not light ⚠ bypassed.
         "shadowed": [s for s in found if s.get("threat_port_open", True)],
         "exposure": [s for s in found if not s.get("threat_port_open", True)],
-        "moved": [p["moved_from"] for p in placements if p.get("moved_from")],
+        # An allow by tag before it, its membership unknown (ISO4b): « precedence unknown », never ⚠ bypassed.
+        "precedence_unknown": [s for p in placements for s in (p.get("maybe_shadowed_by") or [])],
+        "moved":[p["moved_from"] for p in placements if p.get("moved_from")],
     }
 
 
@@ -1818,6 +1820,10 @@ def _promotion_said(result: dict) -> list[str]:
                     "of it is unverified.")
     said += [f"Kept by the promotion: {k}" for k in result.get("kept_rules") or []]
     said += [str(result[k]) for k in ("bypass", "exposure") if result.get(k)]
+    if result.get("precedence_unknown"):    # never « the whole subnet » when it may be passed (ISO4b)
+        said.append("Precedence unknown: " + ", ".join(str(n) for n in result["precedence_unknown"]) + " (an allow by "
+                    f"service tag, not read) passes before the subnet rule — whether {result.get('ip', 'the IP')} "
+                    "still reaches the VMs on the subnet is unverified.")
     if result.get("status") != "blocked" and not said:
         said.append(f"Status {result.get('status') or 'unknown'}: {result.get('note') or 'nothing said'}")
     return said

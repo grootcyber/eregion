@@ -1558,6 +1558,9 @@ def _state_warnings(entry: dict, failed_key: str) -> list[str]:
     if exposure:
         rules = ", ".join(sorted({f"{s.get('rule')} (ports {s.get('ports')})" for s in exposure}))
         out.append(f"threat port blocked; other ports still reachable: {rules}")
+    if maybe := [s for p in entry.get("placements") or [] for s in (p.get("maybe_shadowed_by") or [])]:  # ISO4b
+        rules = ", ".join(sorted({f"{s.get('rule')} (priority {s.get('priority')})" for s in maybe}))
+        out.append(f"precedence unknown: {rules} (service tag, not read) before Glorfindel's deny — may let it through")
     return out
 
 

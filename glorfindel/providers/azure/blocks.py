@@ -437,10 +437,10 @@ class BlockMixin:
             "status": "blocked", "ip": ip, "nsg": f"{nsg_rg}/{nsg_name}",
             "nsg_scope": "subnet", "scoped": False, "rule": rule_name,
             "resource_id": resource_id,
-            "note": (
-                f"NSG {nsg_rg}/{nsg_name} — perimeter block: this IP is denied for ALL "
-                "VMs on the subnet (and future ones)."
-            ),
+            "note": (f"NSG {nsg_rg}/{nsg_name} — perimeter block: " + (     # never « ALL » on an unknown (ISO4b)
+                "this IP is denied for ALL VMs on the subnet (and future ones)." if not _bypass_unsure(shadowed) else
+                "its precedence unknown (an allow by tag before it, see `precedence`): whether this IP still "
+                "reaches the VMs on the subnet is unverified.")),
         }
         self._say_gone(out, check, vm_name)     # what its check read gone: its pair in every branch (I3W)
         if promoted_from:
