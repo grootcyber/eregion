@@ -322,8 +322,8 @@ releases:
     # A provisional name: Jonathan chooses it when 0.7.0 is cut.
     nom: "the loop that learns"
     etat: publiee
-    derniere: "0.7.5"
-    date: "2026-12-03"
+    derniere: "0.7.6"
+    date: "2026-12-05"
     resume: "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   - version: "0.x"
     nom: "the proof at the customer's"
@@ -527,8 +527,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A query of several tabular results read by the measure as the rule poller reads it, every table: its routing keys and its source unknown, never its last expression's (the load's own rule, one result read whole); the cell counts as covering. Whether the rule watches the VM is unknown. The VM's verdict is unknown, never off or reliable; mutants M9581-M9584 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [DET1e, DET1f]
     issue: 1576
     doc: docs/design/detection-fiable.md
@@ -1201,8 +1202,9 @@ briques:
     composant: glorfindel
     poste: g-garder
     nom: "A block of an Internet address expires 7 days after the last detection of the address, each new detection renewing it — an address absent from the store not seen since its floor, never as never seen: a first deployment lifts nothing at its first pass —, and an NSG holds at most 200 blocks (the exposed zone's counted), the oldest of the Internet lifted past it: the watch lifts them itself, under the VM's lock, only Glorfindel's own rules, never an internal address nor on what it cannot read, said in the VM's thread and traced; the exposed zone keeps its 24 h; mutants M9735-M9740, M9764-M9771 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [BLK1]
     issue: 1479
     doc: docs/glorfindel.md
@@ -1480,8 +1482,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The operator's gesture bounded: the target framed (verb, tenant, the principal's object id) as identity judges them, and a look-alike read on the decoded request; SSH given only a private copy of the pinned Imladris key at a plain path, its command rebuilt from the checked form; the directory of requests resolved by Compose as identity reads it; an approval in 4 KiB on both sides, numbers read only as a double holds them, too_long before the clock; an unknown deposit said uncertain; mutants M9619-M9628, M9675-M9676 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [IR1cl]
     issue: 1511
     doc: docs/design/reponse-identite.md
@@ -1490,8 +1493,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The identity executor, its target and the watch's reader declared in the test tenant's module, each behind its own flag, off by default: identity holds the owner-bound Graph write, Directory Readers and Log Analytics Reader at the audit group alone; the target is owned by identity and holds no right; the reader holds the one Graph read; public certificates only, checked by make before any plan; the tenant's never-target list names every principal of the tenant; the injector's resources unchanged with the flags on or off; its outputs read by make dir-tenant-output, never by a raw terraform; mutants M9702-M9707, M9741-M9742 caught — Jonathan applies"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [IR1cc]
     issue: 1602
     doc: docs/design/reponse-identite.md
@@ -1678,8 +1682,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "reset --from-azure takes off a rule of the VM on an NSG it reads, even once that NSG no longer governs the NIC the rule names, as the release does; never swept said with another NIC's pair left; the guard of turned rules asked; the invariant machine judges the reset's swept as the release's released; the sequence frozen; mutant M9711 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [INV2]
     issue: 1466
     doc: docs/azure.md
@@ -1809,8 +1814,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The start of an incident written once in the VM's isolation state: the earliest of its first isolation and its pending cards' first detection, never moved forward by a re-isolation, unknown when it can't be dated; one bound for every reader (the restore's moment, its warning, the points taken during the incident, an exercise's moment, the recovery's guard, the lift's window, the commands to copy); mutants M9520-M9556 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [ISO3]
     issue: 1532
     doc: docs/glorfindel.md
@@ -2123,8 +2129,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The probation in code: the administration ports closed from the Internet by a rule placed after the customer's narrow allows and before the first wide one, read back before the quarantine goes, recognized everywhere as Glorfindel's own and put back once; a signal in the guest reisolates by the code, never the model nor a memory, under the VM's mode; a reisolation suspends the probation, the next lift is a human's and its restore goes back before the incident; its end takes the rule off and reads it gone; glorfindel probation status, end, extend; LV2 and LV4 to LV8 held by a machine; mutants M5961-M5980 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [LEV4]
     issue: 690
     doc: docs/design/levee-probation.md
@@ -2133,8 +2140,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "Orodruin's identity for the lift, set in one gesture: make orodruin-principal prints its line from Orodruin's state, the host's environment file copies it and refuses a list that is not object ids, make imladris-env-injector writes that one line on a host in place and keeps every other line to the byte; the watch receives it alone and says once at its start when it is empty; mutants M9663-M9666 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [INJ1]
     issue: 1586
     doc: docs/operations.md
@@ -2142,8 +2150,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "Glorfindel's policy of authorization read in one place: one table of the guards, what each reads, what it holds, its place; the decision, each draw, the probation, the code's path, the approval in one click and the gesture the watch replays all run it in its order; a datum missing holds on a card cycle_failed, never one click; the model's message unchanged to the byte; mutants M9639-M9654, M9691-M9693 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [POL1]
     issue: 1415
     doc: docs/raisonnement.md
@@ -2369,8 +2378,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The record knows Glorfindel's gestures by its token too, as the lift's door does, one read of the token for both in the Azure adapter: on a managed identity with neither AZURE_CLIENT_ID nor GLORFINDEL_OWN_CALLERS, its gestures recognised; a token unreadable keeps the configured ids and says it, by its type alone; mutants M9698-M9701 and M9727 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [DOS10]
     issue: 1601
     doc: docs/glorfindel.md
@@ -2511,8 +2521,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A service tag in a customer's allow before a block counts as possibly covering the attacker's public address (any tag but VirtualNetwork and the platform's, AzureLoadBalancer and AzurePlatform*, never a VM's private address): the block says the bypass, its check never says verified, the readiness check flags it; a customer's deny by tag still proves nothing; the in-memory Azure resolves AzureCloud and Storage, and the invariant machine draws an allow by tag on every NSG; mutants M9573-M9580 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [ISO4]
     issue: 1533
     doc: docs/design/registre-isolation.md
@@ -2521,8 +2532,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A service tag is read as possibly holding an address on the attacker's side of a block only, the VM's side and the isolation as before; on the threat's port, an allow by tag makes the precedence unknown, said with the rule named by the readiness check, the block and its check (never a certain bypass, never verified); VirtualNetwork on the attacker's side read through the known address spaces; a customer's deny cuts the VM off only on explicit proof, one reading shared with the probation; the shared address space of RFC 6598 internal; the I3 exemption held to the operation's port and drawn from the in-memory Azure's rules, never from the code's word; the promotion, the console's tile and glorfindel list say the precedence unknown, never bypassed nor the whole subnet; rules read back in place under a precedence unknown end their episode, a second disappearance said; mutants M8923-M8925, M8937-M8940, M9602-M9608 and M9697 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [ISO4b]
     issue: 1582
     doc: docs/design/registre-isolation.md
@@ -2747,8 +2759,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [SEC-A4c]
     issue: 1567
     doc: SECURITY.md
@@ -3288,8 +3301,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "Each step of the kill within a budget of 600 s (its own bounded error, the kill goes on), a ^C that stops everything and says what is in flight, what failed before it, the steps not done and how to relaunch it, a full pipe that holds no az nor stderr (a thread per stream, the lines dropped counted and said); a role assignment id by its ARM scope and its GUID in both revocations, the ranks refused per subscription; a blob of the channel by its label, the close step, the drill's az and kill() itself by bounded causes; an az error read by its form (an ERROR: line, a body decoded whole or no code); mutants M9609-M9618, M9677-M9680, M9696 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [KIL3]
     issue: 1585
     doc: docs/design/orodruin-contract.md
@@ -4525,8 +4539,9 @@ briques:
     composant: socle
     poste: s-heberger
     nom: "The identity executor's gestures on Imladris checked to the end: a failed listing never read as identity stopped; the old container removed, the new one Compose created read by its id (its network alone, no restart, its three mounts) before it starts, and removed if it no longer runs after, its last 50 lines shown first; the watch recreated by its own target, refused a mount that shows identity's key or is neither bind nor tmpfs; no key under two names; the public parts' destinations judged before the SSH, the exact bytes judged, a place put back when the other cannot be; --check aligned on the stricter of the container and itself; mutants M9629-M9638 and M9681-M9688 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [IR1ck]
     issue: 1507
     doc: docs/operations.md
@@ -4690,8 +4705,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "M631 out of the control floor, by hand (Jonathan's decision of 04/12): caught in no round at a release gate of 0.7.4 as on the tree of v0.7.3 at the same seed, a draw, it becomes a DRAW survivor with its measures; the floor goes from 16 to 15 of 32, its test lowered in the same change; M630 and M638 say the gates of 0.7.4 and 0.7.5"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [CTL2]
     issue: 1570
     doc: docs/design/preuves.md
@@ -5033,8 +5049,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The invariant machine's operator puts back by hand the NSG of a NIC the release just gave back bare, whose original nothing records any more, when our quarantine group changed and holds no NSG of ours, as before the releases; the sequence ISO4b's review found, frozen, and the release following the no-NSG record of the quarantine a NIC carries outside the configured group measured by a mutant (M9667); the product unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [INV4]
     issue: 1594
     doc: docs/design/preuves.md
@@ -5461,8 +5478,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The guide's How we prove it page counts the tests pytest collects, about 20,000, no longer the 12,000 test functions the suite went past; every CI green again"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [CNT1]
     issue: 1612
     doc: docs/guide/proofs.md
@@ -5770,8 +5788,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The refreshed attestation judged against the previous signed one and a fixed anchor, the 1.0's (requirements/harness-anchor.json: its release tag and its sha256, believed signed as the previous one, designated once by make harness-anchor); a drift from either writes nothing; a case new to the harness enters the reference only right on every draw; no anchor designated: said, judged against the previous one alone; mutants M9655-M9662, M9671-M9674 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [HRN4]
     issue: 1500
     doc: docs/operations.md
@@ -5791,8 +5810,9 @@ briques:
     composant: glorfindel
     poste: g-garder
     nom: "A list read in part is never a fact: each page of a listing admitted once and at most 20 (a cycle or a page past the ceiling, the read unreadable) in Orodruin's contract and Glorfindel's and a restore's rights; the bench's VMs cut by their budget with a page left are unreadable, never the whole bench; the bench's experiments are none only on a listing read whole, the chaos rights never spared on a first page; a page that is no object is a list not read whole; mutants M9557-M9566 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [PGN2]
     issue: 1572
     doc: docs/azure.md
@@ -5801,8 +5821,9 @@ briques:
     composant: glorfindel
     poste: g-garder
     nom: "Secondary Azure reads report incomplete pages in Chaos Studio, Entra freshness, LEV2 and NIC activity alerts; the drill CLI reports unreadable listings"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [PGN2c]
     issue: 1575
     doc: docs/azure.md
@@ -5811,8 +5832,9 @@ briques:
     composant: celebrimbor
     poste: c-construire
     nom: "The bench's Entra script creates nothing before its search for a unit of the same name is read whole: every page validated, its next pages followed on Graph's host only, once each and at most 20; a search that cannot finish stops the script, nothing created; mutants M9567-M9568, M9587 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [PGN2b]
     issue: 1574
     doc: docs/operations.md
@@ -5843,8 +5865,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The bench's capture replaces a disk Azure names with 32 hex (`<vm>_OsDisk_1_<32 hex>`) whole, before any 32 hex, in its name and its id; a refused ARM id is said by its JSON path and the type of its refused segment, never its value, nor a key that is an id or a name, nor a type it does not know; every kind of leak said before the paths; mutants M9689-M9690, M9694-M9695 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.6"
     lots: [SDK1e]
     issue: 1591
     doc: docs/design/preuves.md
