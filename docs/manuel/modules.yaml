@@ -1466,6 +1466,16 @@ briques:
     issue: 1503
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-geste-operateur-bornes
+    composant: glorfindel
+    poste: g-agir
+    nom: "The operator's gesture bounded: the target framed (verb, tenant, the principal's object id) and a look-alike read on the decoded request; SSH given only a private copy of the pinned Imladris key, its command rebuilt from the checked form; the directory of requests resolved by Compose as identity reads it; an approval in 4 KiB on both sides, numbers read only as a double holds them, too_long before the clock; an unknown deposit said uncertain; mutants M9619-M9628 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cl]
+    issue: 1511
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-identifiant-utilise
     composant: glorfindel
     poste: g-agir

@@ -1408,7 +1408,7 @@ n'y sont nulle part.
 | **IR1cc** | Les deux applications du tenant de test, en Terraform | Dans `infra/dir-tenant/`, deux fichiers, chacun derrière son drapeau (§9.4) : `identity`, la cible, les étiquettes, les rôles, le consentement ; le lecteur de la watch et son consentement. Les sorties pour `never_target`. `tftest` : éteint, rien ; allumé, ces portées exactement ; l'injecteur inchangé dans tous les cas. `identites.md` (les deux lignes passent de « prévue » à « dépôt »). Coordonné avec l'Orchestre rouge : le module porte l'injecteur (TEN2b) | 2 j | rien | Infra |
 | **IR1ci** | La place d'`identity` et du lecteur sur Imladris | Le réseau Docker `notoken`, déclaré pour être coupé du point de jeton, le mécanisme de FS1d écrit une fois (§9.3, verrou 2) ; la coupure elle-même, la règle `DOCKER-USER` de l'hôte, vient d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, une sonde et une garde d'entrée refusent de démarrer `identity`. Le service `identity` (conteneur `eregion-identity`) sous son profil, sur ce réseau, durci comme `restore` ; ses montages (`runs/console/identity/` en lecture, `runs/identity/`, son répertoire de clés). Le montage du certificat du lecteur dans la seule watch. Les cibles `make` : tirer les deux certificats, démarrer `identity`. Les tests du compose du verrou 3. `host.env.example`, `docs/operations.md` | 2–3 j | rien | Infra |
 | **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`CertificateCredential`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
-| **IR1ch** | La clé de l'opérateur, et la commande du poste | **Conçoit la forme du geste** (réponse au Q9.1), en partant de celle du §3.2, proposée ici. La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, nom à figer). La commande du poste (`make identity-act`, le nom du §3.2, à figer) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
+| **IR1ch** | La clé de l'opérateur, et la commande du poste | **Conçoit la forme du geste** (réponse au Q9.1), en partant de celle du §3.2, proposée ici. La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, figé au §9.13). La commande du poste (`make identity-act`, le nom du §3.2, figé au §9.13) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
 | **IR1cd** | La file d'identité et la proposition | `eregion_core/identity_queue.py`, sur le modèle de `restore_queue.py` : le domaine, le répertoire, la vérification, le registre des nonces. La proposition signée par la watch sur la carte, avec le poids du verbe. L'interrupteur (Q9.5). Le bot refuse toute demande d'identité. Tests, mutants | 2 j | IR1ca | Glorfindel |
 | **IR1ce** | La console : la demande, l'attente de l'opérateur, le reçu, le retour | Un clic sur la proposition dépose la demande. La carte dit l'état, lu dans les reçus et les signatures : demandée, en attente de l'opérateur (avec la commande exacte à taper), refusée et pourquoi, faite, vérifiée. Le bouton du retour, un clic. Discord montre, n'agit pas. Rien du dehors écrit brut (#254) | 1,5–2 j | IR1cd, IR1ch | Console |
 | **IR1cf** | `identity` et son premier verbe | `glorfindel/identity_executor.py`, sur le modèle de `restore_executor.py` : le refus de démarrer (l'interrupteur, les deux tenants, le point de jeton), le contrat, la demande, la signature de l'opérateur, la proposition, les gardes (§3.3, et le nom tapé relu), l'état gardé, la désactivation, la relecture, le reçu signé, le retour et sa règle (§9.2), les cartes critiques. `modele-de-menace.md` : les deux ponts, l'injecteur qui peut prendre `identity`, root sur Imladris (§9.3). Tests, mutants | 3–4 j | IR1cb, IR1cd, IR1ch | Glorfindel |
@@ -1670,7 +1670,8 @@ chiffrée par une phrase de passe** (ci-dessous).
      `UpdateHostKeys=no`, aucune connexion partagée), ses options relues par `ssh_opts.sh check` puis par
      la commande elle-même (`ssh_refusal` : un `known_hosts` qui n'est pas un fichier non vide, `/dev/null`
      compris, est refusé). Sur Imladris, `scripts/identity_remote.py` (envoyé entier, la bibliothèque
-     standard seule) ouvre chaque répertoire de `eregion/runs/console/identity` depuis le précédent, sans
+     standard seule) ouvre chaque répertoire du chemin qu'`identity` lit (résolu par Compose depuis IR1cl,
+     ci-dessous) depuis le précédent, sans
      jamais suivre un lien, chacun de l'utilisateur, puis la demande depuis ce descripteur : un fichier
      ordinaire, jamais un lien ni une FIFO (aucune attente), au plus 16 Kio (au-delà, refusée), ses octets
      tels quels ; elle la lit en JSON strict (UTF-8, aucun champ deux fois, ni `NaN`, ni `Infinity`, ni un
@@ -1816,6 +1817,59 @@ Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_operator_ke
 `tests/unit/test_identity_act.py` (un faux `ssh` qui joue `identity_remote.py`), `--check` dans
 `tests/unit/test_identity_place.py` ; les mutants M9124–M9135, M9148–M9153, M9174–M9181 et M9188–M9189
 (`scripts/mutants/IR1ch.py`).
+
+**Ce qu'IR1cl ferme** (#1511, 04/12 ; la seconde relecture croisée d'IR1ch). Six points ; aucun n'ouvrait
+rien tant que la console (IR1ce) et l'exécuteur (IR1cf) n'existent pas, tous sont à fermer avant la preuve au
+banc (IR1e).
+1. **La cible, montée dans un cadre fixe.** Avant le JSON, la commande écrit « What you approve » : le verbe,
+   le tenant et **l'object id du principal**, tirés de la demande. Une demande dont le verbe n'est pas un
+   de ceux d'`identity` (`identity_queue.VERBS`), dont le tenant n'est pas une chaîne ou dont la cible n'est
+   pas un GUID n'est ni montrée ni signée. L'avertissement « hors d'ASCII » porte désormais sur le
+   **document décodé** (`out_of_ascii`), plus sur ses octets : un `а` cyrillique écrit `а` dans un JSON
+   tout en ASCII est signalé. **Ouvert, à décider par Jonathan** : une confirmation de l'object id lue
+   ailleurs que dans la console (la carte Discord, IR1ce), liée à l'approbation et vérifiée par `identity`
+   contre la proposition de la watch. La proposition retenue pour la question : taper les 8 premiers
+   caractères de l'object id, lus sur l'alerte ; elle change le format de l'approbation (un champ signé) et
+   la vérification d'IR1cf, donc elle attend la décision.
+2. **Le fichier d'hôtes, réduit à la clé vérifiée.** `HOST_SSH_FINGERPRINT` est exportée par `make
+   identity-act-go` (`IDENTITY_H0_FINGERPRINT`) ; la commande relit le `known_hosts` dédié, en prend la
+   seule ligne Ed25519 d'Imladris dont l'empreinte est celle-là, et la copie dans un fichier privé (0600,
+   un répertoire `mkdtemp` 0700), le seul que voit SSH, pour la lecture **et** le dépôt ; elle le retire en
+   sortant. Une clé absente ou une empreinte qui ne correspond à aucune ligne : rien n'est lu. La commande
+   SSH n'est plus passée telle quelle : elle doit avoir exactement la forme épinglée (`-F none`, les options
+   de la liste blanche, une seule fois chacune, `-i` un chemin simple, `user@IPv4`), puis elle est **refaite**
+   à partir de ce qui a été vérifié (`ssh_form`). Le même défaut pour les autres cibles (`known_host.sh`,
+   sous le CODEOWNERS) reste à IR1cj.
+3. **Un seul répertoire de demandes.** `identity_remote.py` ne porte plus de chemin : il demande à Compose,
+   dans `~/eregion`, la source du montage `/app/runs/console/identity` du service `identity` (`docker
+   compose --profile identity config --format json identity`, son `.env` et `EREGION_RUNS` compris : ce
+   avec quoi `identity_host.sh` le démarre). Un montage bind, absolu, normalisé, sous le home et pas le
+   home lui-même ; sinon le code 11, rien de lu ni d'écrit. Chaque répertoire, de l'utilisateur.
+4. **Les bornes accordées.** Une approbation tient en 4 Kio (`identity_operator.MAX_BYTES`, et
+   `APPROVAL_MAX` sur Imladris) : le nom le plus large (256 caractères hors du plan de base, chacun
+   `\uXXXX\uXXXX`) y tient ; `sign` refuse d'en écrire une plus grande, rien n'est signé.
+5. **Les nombres, montrés tels que signés.** `loads_strict` refuse un nombre qu'un double ne tient pas tel
+   qu'il est écrit (`Decimal(lexème) == Decimal(repr(float))` : ni `9007199254740993.0`, ni `1e-4000`, ni
+   `0.30000000000000000001`) et un entier au-delà de 2^53 − 1 (I-JSON, RFC 7493) : un autre lecteur ne
+   lirait pas la même valeur. Le côté sûr : refuser, plutôt qu'afficher un lexème qu'un lecteur arrondirait.
+6. **Le reste.**
+   - *Le dépôt incertain.* Sur Imladris, le code 9 dit « renommée, son répertoire non synchronisé » :
+     l'approbation peut être en place. Le code 10 dit « rien d'écrit » (une écriture courte ou nulle est
+     reprise jusqu'au dernier octet, sinon refusée : jamais une approbation tronquée), le code 11 « rien de
+     lu ni d'écrit ». La commande ne dit « rien de déposé » que pour les codes qui le garantissent (2, 5, 6,
+     7, 8, 10, 11) ; tout autre code, un échec de SSH ou un délai dépassé : « l'approbation peut être à côté
+     de la demande — `identity` la prend si elle y est, dans les 300 s ; pour en être sûr, refaites le geste :
+     une approbation neuve la remplace ».
+   - *`too_long` reste critique.* La durée signée est jugée avant l'horloge : une approbation de 10 minutes
+     signée 2 minutes en avance est `too_long`, critique, jamais `not_yet_valid`.
+   - *Le registre entre deux processus.* Un test lance deux vrais processus qui vérifient la même
+     approbation au même instant sur le même registre : l'un la prend, l'autre lit `replayed` (le verrou de
+     `action_queue._between_processes`, déjà mesuré par M5437).
+   - *Les noms du §9.7*, figés ici ; *les deux refus de `--check`* étaient déjà dits dans
+     [`operations.md`](../operations.md) (IR1ch).
+
+Les tests : `tests/unit/test_identity_act.py` (un faux `ssh`, un faux `docker` qui rend le montage),
+`tests/unit/test_identity_operator.py` ; les mutants M9619–M9628 (`scripts/mutants/IR1cl.py`).
 
 ### 9.14 La file d'identité et la proposition : ce qu'IR1cd a figé (#1505, 02/12)
 
