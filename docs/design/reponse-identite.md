@@ -1192,8 +1192,8 @@ désormais, sans rien d'implicite :
 | Ce qui traverse | Sens | Lecture ou écriture | Ce qu'il permet | Où vit sa clé | Depuis |
 |---|---|---|---|---|---|
 | la délégation Lighthouse | le tenant de test délègue à l'identité managée d'Imladris | lecture | Log Analytics Reader sur le groupe du workspace d'audit : la watch lit les `AuditLogs` du tenant de test | aucune clé : une délégation d'Azure, pas une identité de l'annuaire | 01/12 (TEN2b) |
-| **pont 1** : le certificat d'`identity` | d'Imladris vers le tenant de test | **écriture** | écrire les applications qu'`identity` possède (la cible), en créer d'autres ; lire l'annuaire ; lire le groupe du workspace et ses journaux | sur Imladris, dans un répertoire monté dans le seul conteneur `eregion-identity` (`~/.eregion/identity/`, figé par IR1ci) | à poser (IR1cc, IR1ci) |
-| **pont 2** : le certificat du lecteur | d'Imladris vers le tenant de test | **lecture** | lire les applications et les principaux du tenant de test, dont `accountEnabled` | sur Imladris, dans un répertoire monté dans le seul conteneur de la watch (`~/.eregion/dir-reader/`, figé par IR1ci) | à poser (IR1cc, IR1ci, IR1cg) |
+| **pont 1** : le certificat d'`identity` | d'Imladris vers le tenant de test | **écriture** | écrire les applications qu'`identity` possède (la cible), en créer d'autres ; lire l'annuaire ; lire le groupe du workspace et ses journaux | sur Imladris, dans un répertoire monté dans le seul conteneur `eregion-identity` (`~/.eregion/identity/`, figé par IR1ci) | déclaré (IR1cc : `identity.tf`, `identity_enabled`, éteint) ; posé à l'apply de la fenêtre B |
+| **pont 2** : le certificat du lecteur | d'Imladris vers le tenant de test | **lecture** | lire les applications et les principaux du tenant de test, dont `accountEnabled` | sur Imladris, dans un répertoire monté dans le seul conteneur de la watch (`~/.eregion/dir-reader/`, figé par IR1ci) | déclaré (IR1cc : `watch_reader.tf`, `watch_reader_enabled`, éteint) ; posé à l'apply de la fenêtre B |
 
 Rien ne va dans l'autre sens : aucune identité du tenant de test ne lit ni n'écrit le tenant réel.
 Aucune *identité* n'a encore accès aux deux tenants ; un *hôte*, Imladris, tient des identifiants
@@ -1282,8 +1282,8 @@ geste 5 (§9.6).
 |---|---|---|---|---|
 | `infra/glorfindel-host/identity_executor.tf` (IR1b, 05/11) | l'application `eregion-glorfindel-identity-executor`, mono-tenant, et son principal ; deux permissions de Graph consenties par attribution (`Application.ReadWrite.OwnedBy`, `User.RevokeSessions.All`) ; la partie publique de son certificat ; Log Analytics Reader sur le workspace du banc | le tenant réel, dans l'état d'Imladris | écrit le 05/11, avant que le tenant de test n'existe : le banc vivait dans le tenant réel, et l'état d'Imladris s'y applique | **gardé éteint** (`identity_executor_enabled = false`), jamais appliqué pour la 1.0. C'est la forme d'un client, qui n'a qu'un tenant : la base de §9.11 |
 | `infra/terraform/entra_bench_unit.tf` (IDI1b, 05/11) | des utilisateurs de test ; l'attribut d'inscription sur chacun ; leur appartenance à l'unité administrative restreinte du banc (créée par `make celebrimbor-unit-prepare`) ; trois rôles d'annuaire pour l'exécuteur : User Administrator à la portée de l'unité, Directory Readers, Attribute Assignment Reader | le tenant réel, dans l'état de Celebrimbor | les verbes sur un utilisateur (décision du Q2, 05/11), sur l'unité du banc | **gardé éteint** (`entra_bench_unit_enabled = false`). Aucun verbe sur un utilisateur dans la 1.0, et un administrateur d'unité demande une licence P1 (H-e) |
-| `infra/dir-tenant/identity.tf` (IR1cc, à écrire ; nom à figer) | l'application `identity` et son principal ; la partie publique de son certificat ; `Application.ReadWrite.OwnedBy`, consentie par une attribution ; Directory Readers ; Log Analytics Reader sur le groupe du workspace d'audit ; l'application cible et son principal, dont `identity` est le seul propriétaire ; les étiquettes de la cible et du groupe | le tenant de test, depuis la fenêtre B | le tenant où le verbe agit | derrière son drapeau, éteint par défaut ; l'injecteur inchangé, prouvé par `tftest` |
-| `infra/dir-tenant/watch_reader.tf` (IR1cc, à écrire ; nom à figer) | l'application du lecteur de la watch et son principal ; la partie publique de son certificat ; `Application.Read.All`, consentie par une attribution | le tenant de test, depuis la fenêtre B | le tenant que la watch doit lire (Q9.7) | derrière son drapeau, éteint par défaut |
+| `infra/dir-tenant/identity.tf` (IR1cc, écrit le 04/12) | l'application `identity` et son principal ; la partie publique de son certificat ; `Application.ReadWrite.OwnedBy`, consentie par une attribution ; Directory Readers ; Log Analytics Reader sur le groupe du workspace d'audit ; l'application cible et son principal, dont `identity` est le seul propriétaire ; les étiquettes de la cible et du groupe | le tenant de test, depuis la fenêtre B | le tenant où le verbe agit | derrière `identity_enabled`, éteint par défaut ; l'injecteur inchangé, prouvé par `tftest` (drapeaux éteints comme allumés) |
+| `infra/dir-tenant/watch_reader.tf` (IR1cc, écrit le 04/12) | l'application du lecteur de la watch et son principal ; la partie publique de son certificat ; `Application.Read.All`, consentie par une attribution | le tenant de test, depuis la fenêtre B | le tenant que la watch doit lire (Q9.7) | derrière `watch_reader_enabled`, éteint par défaut |
 
 Le consentement, dans les deux nouveaux fichiers, est une attribution de rôle d'application de
 Graph : elle **est** le consentement d'administrateur (décision 4 du 01/12, note du tenant). Aucun
@@ -1359,8 +1359,11 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
    tire chaque clé avec `openssl` dans son répertoire, et ne ramène que les parties publiques. Elle
    n'attend donc pas la release : le code d'Imladris n'y sert pas. Chaque clé reste sur Imladris.
    Ce que ça ouvre : rien, aucune application ne les accepte encore.
-3. **Fenêtre B, l'apply du module du tenant de test** : les deux drapeaux à `true` et les deux parties
-   publiques dans `dir_tenant.auto.tfvars`, puis `make dir-tenant-plan`, relu, puis
+3. **Fenêtre B, l'apply du module du tenant de test** : les deux drapeaux à `true` dans
+   `dir_tenant.auto.tfvars` (`identity_enabled`, `watch_reader_enabled`) ; les deux parties publiques
+   restent là où `make imladris-identity-certs` les a écrites, et `make` les y lit (`DIR_IDENTITY_CERT`,
+   défaut `~/eregion-secrets/identity.crt` ; `DIR_READER_CERT`, défaut `~/eregion-secrets/dir-reader.crt` ;
+   jamais un chemin ni une valeur dans le fichier), avec leur fin. Puis `make dir-tenant-plan`, relu, puis
    `make dir-tenant-apply`. Le plan ne montre aucun changement de l'injecteur (IR1cc le fige). Il
    pose : `identity` et son principal, son certificat, son consentement
    (`Application.ReadWrite.OwnedBy`), Directory Readers, Log Analytics Reader sur le groupe ;
@@ -1602,7 +1605,7 @@ nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre v
   (`infra/glorfindel-host/identity_executor.tf`) reste éteinte et n'est jamais appliquée pour la 1.0
   (Q9.6). Un hôte n'a qu'un `identity` : un exécuteur par pouvoir.
 - *Tranché.* **Elle porte l'application d'`identity` dans le tenant où il agit** : celle du tenant de
-  test au banc (la sortie d'`infra/dir-tenant` qu'écrira IR1cc), celle du tenant du client chez un
+  test au banc (la sortie `dir_tenant_identity_client_id` d'`infra/dir-tenant`, IR1cc), celle du tenant du client chez un
   client (§9.11), où il n'y a qu'un tenant. **L'application du tenant réel ne garde pas de nom à elle.**
   Pourquoi : elle n'existe pas pour la 1.0 ; chez un client, c'est la même variable qui la nomme ; deux
   noms demanderaient à la watch de lire deux variables pour `never_target`, et à `host_env.py` de dire
@@ -1611,8 +1614,9 @@ nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre v
   d'autre ; et c'est ce qu'IR1ca attend, `identity` étant l'une des identités du tenant de test que
   `never_target` doit protéger.
 - *Ce qui suit.* La source de la variable, dans `host_env.py` et `host.env.example`, devient la sortie
-  d'`infra/dir-tenant` (IR1cc la nomme, IR1ci l'écrit) ; la ligne `env:EREGION_IDENTITY_EXECUTOR_CLIENT_ID`
-  d'[`identites.md`](identites.md) nourrit aussi `dir-tenant-identity` quand IR1cc la passe à « dépôt ».
+  d'`infra/dir-tenant` (IR1cc la nomme `dir_tenant_identity_client_id`, IR1ci l'écrit) ; la ligne
+  `env:EREGION_IDENTITY_EXECUTOR_CLIENT_ID` d'[`identites.md`](identites.md) nourrit aussi
+  `dir-tenant-identity`, passée à « dépôt » par IR1cc.
 
 **Seconde réserve : un nom de banc qu'aucune instance de Celebrimbor ne prend.**
 - *Ce qu'on sait.* Celebrimbor étiquette `eregion-target=celebrimbor`, ou `celebrimbor-<espace de
@@ -1628,7 +1632,8 @@ nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre v
   l'inscription est alors celui que sa variable épingle, sans motif `rg-celebrimbor…` et sans défaut ;
   pour un banc de Celebrimbor, le motif reste.
 - *Ce qui suit.* IR1cc pose `eregion-target=dir-tenant` et `eregion-zone=bench` sur l'application cible
-  et sur le groupe, et l'`id` d'objet de la cible dans `eregion-identities` du groupe.
+  et sur le groupe, et l'`id` d'objet de la cible dans `eregion-identities` du groupe — avec
+  `identity_enabled` seul (`infra/dir-tenant/identity.tf`, `local.identity_group_tags`).
 
 **La moitié d'ARM, au démarrage** (Q9.3, H-l). Une seule lecture, à la portée du groupe, de ses propres
 attributions de rôle d'Azure (`identity_arm.py`) ; Log Analytics Reader sur le groupe, et rien d'autre

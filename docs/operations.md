@@ -672,7 +672,7 @@ DISCORD_ALLOWED_ROLES=333           # M-3 : ids des rôles autorisés ; les deux
 EREGION_OPERATOR_OBJECT_ID=...      # NT1 : never_target (eregion_core/never_target.py), à la watch seule (plan d'identité, IR1a) ; recopiée dans host.env ; source : terraform -chdir=infra/orodruin output -raw operator_object_id ; vide → liste illisible, tout verbe une étape de l'humain
 EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_identities d'Orodruin, plus identity_executor_object_id d'Imladris (« L'exécuteur d'identité », geste 6)
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, terraform -chdir=infra/dir-tenant output -raw dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
-EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (sorties d'infra/dir-tenant, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target, en fenêtre B
+EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (toute faite : terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target, en fenêtre B, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target, en fenêtre B
 EREGION_IDENTITY_QUEUE=1            # IR1cd : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement, éteint par défaut (Q9.5) ; à la console (son dépôt) et à identity (sa relève) ; ni EREGION_ACTION_QUEUE ni EREGION_RESTORE_QUEUE ne l'allument ; jamais au bot, qui ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14)
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
@@ -1796,7 +1796,7 @@ peut le prendre.
 
 **Son environnement** (jamais dans le dépôt) : les quatre variables ci-dessus,
 `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` (l'application d'`identity` dans le tenant où il agit : celle du
-tenant de test au banc, la sortie d'`infra/dir-tenant` qu'IR1cc écrira ; la watch lit la même variable
+tenant de test au banc, la sortie `dir_tenant_identity_client_id` d'`infra/dir-tenant` (IR1cc) ; la watch lit la même variable
 pour `never_target`),
 `EREGION_IDENTITY_EXECUTOR_CERTIFICATE` (le chemin de son certificat et de sa clé, sur Imladris), et pour
 ses rôles bornés `EREGION_BENCH_ADMIN_UNIT_ID` (la sortie de l'unité du banc d'IDI1b) et
@@ -1992,15 +1992,19 @@ Ce que le poste peut refuser, il le refuse ; ce qui empêche une clé de voyager
 que des certificats (`openssl x509`). **Ce qu'elle doit montrer** : deux lignes `✓ … its public part in …`,
 et aucune ligne `BEGIN` à l'écran.
 
-**Le geste 3**, en fenêtre B : ces deux parties publiques au module `infra/dir-tenant` (IR1cc), puis
-`make dir-tenant-plan`, relu, puis `make dir-tenant-apply`.
+**Le geste 3**, en fenêtre B : `identity_enabled = true` et `watch_reader_enabled = true` dans
+`infra/dir-tenant/dir_tenant.auto.tfvars` (IR1cc) ; les deux parties publiques restent où ce geste les a
+écrites, et `make` les y lit avec leur fin (`DIR_IDENTITY_CERT`, `DIR_READER_CERT` s'il a fallu d'autres
+chemins) ; puis `make dir-tenant-plan`, relu, puis `make dir-tenant-apply`. Le détail, le plan attendu et
+les sorties : « Le tenant de test dédié », « `identity` et le lecteur de la watch (IR1cc) ».
 
 **Le geste 5, après la release** qui porte IR1ca à IR1ci et IR1d, et son déploiement par le CD :
 
 1. dans `infra/glorfindel-host/host.env`, les lignes du bloc IR1ci de `host.env.example` : le tenant de
    test et le tenant réel, l'abonnement et le groupe du tenant de test, l'application d'`identity` et
    celle du lecteur (les sorties `dir_tenant_identity_client_id` et `dir_tenant_watch_reader_client_id`
-   d'`infra/dir-tenant`, lues en fenêtre B), la liste `EREGION_DIR_TENANT_NEVER_TARGET`, la clé publique
+   d'`infra/dir-tenant`, lues en fenêtre B), la liste `EREGION_DIR_TENANT_NEVER_TARGET` (la sortie
+   `dir_tenant_never_target`, telle quelle), la clé publique
    de l'opérateur (la ligne `EREGION_OPERATOR_KEY=ed25519:…` que `make operator-key` imprime sur le poste,
    IR1ch, ci-dessous), puis `EREGION_IDENTITY_QUEUE=1`, sans blanc ni guillemets. Les chemins des
    certificats : rien à écrire, le compose les connaît ;
@@ -4024,7 +4028,7 @@ disparu y est « held ».)
 
 | Variable (environnement de la watch) | Obligatoire | Ce qu'elle nomme |
 |---|---|---|
-| `EREGION_DIR_READER_CLIENT_ID` | oui, un `id` | le client id de l'application du lecteur, dans le tenant de test. Sa source : la sortie d'`infra/dir-tenant` qu'**IR1cc** écrit (nommée `dir_tenant_watch_reader_client_id` par le geste 5 ; elle n'existe pas tant qu'IR1cc n'est pas fusionné) |
+| `EREGION_DIR_READER_CLIENT_ID` | oui, un `id` | le client id de l'application du lecteur, dans le tenant de test. Sa source : la sortie `dir_tenant_watch_reader_client_id` d'`infra/dir-tenant` (**IR1cc**), lue en fenêtre B après l'apply ; vide tant que `watch_reader_enabled` est éteint |
 | `EREGION_IDENTITY_TENANT_ID` | oui, un `id` | le tenant de test, le seul qu'il lit |
 | `EREGION_TENANT_ID` | oui, un `id`, différent du précédent | le tenant réel, comparé, jamais lu avec ce certificat |
 | `EREGION_DIR_READER_CERTIFICATE` | non | le fichier de sa clé et de son certificat. Absente ou vide : `/root/.eregion/dir-reader/reader.pem`, que le compose monte en lecture seule (IR1ci) ; le lecteur lit alors ce fichier s'il existe |
@@ -9571,6 +9575,65 @@ et `echo "$AZURE_CONFIG_DIR"` (le répertoire à part, jamais `~/.azure`).
    la watch d'Imladris lit ce workspace par Lighthouse (le premier poll de la règle
    `entra-credential-added-dir-tenant`, sans erreur). Reste au banc : la latence de bout en bout,
    jusqu'à la carte (« Ce qui reste à mesurer au banc », plus bas).
+
+### `identity` et le lecteur de la watch (IR1cc, #1602)
+
+Le module déclare aussi, chacun derrière son drapeau, **éteint par défaut** (drapeaux éteints, le plan
+ne change rien) : `identity`, l'exécuteur d'identité du tenant de test, et sa cible
+(`infra/dir-tenant/identity.tf`, `identity_enabled`) ; le lecteur de la watch
+(`infra/dir-tenant/watch_reader.tf`, `watch_reader_enabled`). La conception :
+[`docs/design/reponse-identite.md`](design/reponse-identite.md), §9.3 et §9.4 ; les lignes de la matrice :
+`dir-tenant-identity`, `dir-tenant-target`, `dir-tenant-watch-reader`
+([`docs/design/identites.md`](design/identites.md)). C'est le geste 3 de « L'exécuteur d'identité sur
+Imladris », après le geste 2 (`make imladris-identity-certs`).
+
+**Les drapeaux**, dans `infra/dir-tenant/dir_tenant.auto.tfvars` (l'exemple les montre en commentaire) :
+```
+identity_enabled     = true
+watch_reader_enabled = true
+```
+**Les parties publiques** ne s'écrivent pas dans ce fichier : `make dir-tenant-plan` et
+`make dir-tenant-apply` les lisent là où `make imladris-identity-certs` les a écrites
+(`DIR_IDENTITY_CERT`, défaut `~/eregion-secrets/identity.crt` ; `DIR_READER_CERT`, défaut
+`~/eregion-secrets/dir-reader.crt`), lisent leur fin dans le certificat et passent les deux en `-var`.
+`dir-tenant-guard` refuse, avant tout terraform, une partie publique présente sans bloc CERTIFICATE ou
+avec une clé privée ; absente, elle passe, et c'est le module qui refuse un drapeau allumé sans elle (un
+seul bloc CERTIFICATE, une fin 91 jours au plus après le plan — les deux mêmes préconditions que
+l'injecteur).
+
+**Le plan attendu**, sur le module déjà appliqué, les deux drapeaux allumés : `13 to add`, `1 to change`,
+`0 to destroy`. Les 13 : pour `identity`, l'application, son principal, son certificat, l'attribution de
+Graph (`Application.ReadWrite.OwnedBy`), le rôle d'annuaire `Directory Readers` (activé s'il ne l'est
+pas) et son attribution au tenant, `Log Analytics Reader` sur le groupe du workspace d'audit,
+l'application cible et son principal ; pour le lecteur, l'application, son principal, son certificat,
+l'attribution de Graph (`Application.Read.All`). Le changement : les étiquettes du groupe du workspace
+(`eregion-target=dir-tenant`, `eregion-zone=bench`, `eregion-identities` = l'object id de la cible),
+en place. `identity_enabled` seul : `9 to add`, `1 to change` ; `watch_reader_enabled` seul : `4 to add`.
+**Aucune ligne de l'injecteur** (`azuread_application.injector`, son principal, son certificat,
+`graph_write`) ni du workspace : sinon, s'arrêter.
+
+**Les sorties**, lues en fenêtre B après l'apply (`terraform -chdir=infra/dir-tenant output -raw <nom>`),
+pour le geste 5 (`host.env` d'Imladris) :
+
+| Sortie | Ce qu'elle porte | Où elle va |
+|---|---|---|
+| `dir_tenant_identity_client_id` | l'application d'`identity` | `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` |
+| `dir_tenant_identity_object_id` | le principal d'`identity`, le propriétaire de la cible | la vérification ci-dessous |
+| `dir_tenant_identity_target_object_id` | l'application cible : ce que nomme `eregion-identities` | la vérification ci-dessous |
+| `dir_tenant_watch_reader_client_id` | l'application du lecteur | `EREGION_DIR_READER_CLIENT_ID` |
+| `dir_tenant_watch_reader_object_id` | le principal du lecteur | la vérification ci-dessous |
+| `dir_tenant_window_b_object_id` | le compte de la fenêtre B, qui applique le module | (dans la liste suivante) |
+| `dir_tenant_never_target` | l'injecteur, `identity` et le lecteur (l'application, son client id, son principal), puis le compte de la fenêtre B, séparés par des virgules | `EREGION_DIR_TENANT_NEVER_TARGET`, telle quelle |
+
+Un drapeau éteint, ses sorties sont vides, et `dir_tenant_never_target` ne nomme que l'injecteur et la
+fenêtre B.
+
+**Vérifs** (fenêtre B) : le consentement d'`identity`,
+`az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_identity_object_id)/appRoleAssignments" --query "length(value)"`
+rend `1` ; le même pour `dir_tenant_watch_reader_object_id` rend `1` ; les étiquettes du groupe,
+`az group show -n rg-audit-annuaire --query tags -o json`, portent `eregion-target`, `eregion-zone` et
+`eregion-identities` égale à `dir_tenant_identity_target_object_id`. **À mesurer à l'apply** : que
+`azuread_directory_role` prenne sans erreur un `Directory Readers` déjà activé dans le tenant.
 
 ### Du fait-main au module (fait le 01/12)
 
