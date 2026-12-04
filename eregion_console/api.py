@@ -920,7 +920,7 @@ def _state_flags(placements: list) -> dict:
         "exposure": [s for s in found if not s.get("threat_port_open", True)],
         # An allow by tag before it, its membership unknown (ISO4b): « precedence unknown », never ⚠ bypassed.
         "precedence_unknown": [s for p in placements for s in (p.get("maybe_shadowed_by") or [])],
-        "moved":[p["moved_from"] for p in placements if p.get("moved_from")],
+        "moved": [p["moved_from"] for p in placements if p.get("moved_from")],
     }
 
 
