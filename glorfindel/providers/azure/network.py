@@ -237,9 +237,10 @@ class NetworkMixin:
         return _parse_nsg_resource_id(subnet.network_security_group.id)
 
     def _set_nic_nsg(self, nic_id: str, nsg_id: str | None, expect: str | None = None) -> bool:
-        """Attach `nsg_id` to the NIC (None: detach). With `expect`, only when the NIC
-        currently carries that NSG (never touch an NSG that isn't ours). Returns True
-        if the NIC was changed."""
+        """Attach `nsg_id` to the NIC (None: detach). With `expect`, only when the NIC carries that NSG (never
+        touch an NSG that isn't ours); "" (`BARE_NIC`), only when it carries none (R-C16). None: no condition.
+        Returns True if the NIC was changed. Left (R-C16): a write between this read and the PUT — the SDK has
+        no If-Match on a NIC's PUT."""
         from azure.mgmt.network.models import NetworkSecurityGroup
         nic_rg, nic_name = _parse_nic_resource_id(nic_id)
         nic = self._network.network_interfaces.get(nic_rg, nic_name)
