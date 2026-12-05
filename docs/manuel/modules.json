@@ -7357,6 +7357,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-filelock-avis",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "filelock 4.2.4 to 4.3.3 alone in the four locks, its public advisories fixed (make audit green again on filelock): its line, its two hashes and the header's admitted date only, no other package moved; the image's lock changes, so Imladris's CD waits for the harness's attestation, replayed and signed on this lock by Jonathan",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DEP5"
+   ],
+   "issue": 1750,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-revue",
    "composant": "socle",
    "poste": "s-signer",
