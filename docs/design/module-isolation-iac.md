@@ -1,6 +1,6 @@
 # Module d'isolation compatible avec l'infrastructure as code
 
-_Conception — 2026-10-05, mise à jour le 2026-10-07 — statut : isolation juste à temps par NSG de quarantaine livrée et validée sur Azure (L1–L5, L7 ; PR #17 à #24), canary du comportement Terraform en place ; l'écran d'activation (L6) et le verrou de préparation (une VM rendue autonome par le défaut global, un motif ou `--mode` n'agit seule qu'une fois contrôlée) livrés le 07/10 ; reste le module de renfort optionnel (L8)._
+_Conception — 2026-10-05, statut relu le 2026-12-05 (DOC20) — statut : le mécanisme par défaut durci (L1–L3, L5, L7) et l'isolation juste à temps par NSG de quarantaine (L4) sont livrés et validés sur Azure (PR #17 à #24), l'écran d'activation (L6) et le verrou de préparation livrés le 07/10 ; le canary du comportement Terraform tourne chaque jour. Le module de renfort (L8 : ASG de quarantaine, liste de blocage) n'est pas construit et reste optionnel (décidé le 06/10, plus bas) ; les constats encore ouverts de ce chemin sont dans [`registre-isolation.md`](registre-isolation.md)._
 
 ## Pourquoi ce chantier
 
@@ -110,12 +110,20 @@ Conséquences :
 
 ## Décisions ouvertes
 
-1. **Portée du blocage.** Avec une liste par NSG, une IP bloquée l'est pour toutes les VMs derrière ce
-   NSG, alors qu'aujourd'hui le blocage vise une VM. Proposé : périmètre du NSG par défaut pour une IP
-   confirmée malveillante. Décision de Jonathan.
+_Relues le 05/12 (DOC20) : la 1 et la 3 sont tranchées ; la 2, la 4, la 5 et la 6 restent ouvertes, le
+module n'étant pas construit._
+
+1. ~~**Portée du blocage.**~~ **Tranché, à l'inverse de la proposition** (périmètre du NSG par défaut) :
+   un blocage vise **la VM** par défaut, et c'est la seule portée que Glorfindel prend seul ; le
+   périmètre du subnet (une règle pour toutes les VMs derrière son NSG) est un geste de l'opérateur,
+   jamais autonome : `glorfindel block --scope subnet`, ou « Extend to subnet » dans la console sur un
+   blocage existant (depuis le 16/06). Les deux blocages d'une même VM partagent une entrée d'état, dite
+   carte par carte (RB1, #321, 29/10). Une liste de blocage par NSG (L8) devra s'accorder avec cette
+   portée.
 2. **NSG à règles en ligne.** `ignore_changes` ne peut pas viser une seule règle en ligne. Options :
    migrer le NSG vers des règles séparées (une fois, avec des blocs `import`), ou un repli où Glorfindel
-   repose le blocage et alerte quand un apply le retire.
+   repose le blocage et alerte quand un apply le retire. Le repli est en place (L5) ; la migration reste
+   ouverte (R-A05 du registre ; #1484 pour le NSG du banc).
 3. ~~**Sessions déjà établies.**~~ **Tranché le 05/10** : mesuré sur le banc, une session SSH active
    (17 min), une session inactive (11 min) et un téléchargement sortant survivent à une règle NSG ; les
    nouvelles connexions sont refusées. Run Command passe pendant l'isolation et `ss -K` coupe tout →
@@ -125,7 +133,8 @@ Conséquences :
 4. **Bicep / ARM.** Un redéploiement de la NIC réécrit probablement sa liste d'ASG (non vérifié).
 5. **Topologies.** Une ASG par VNet (VMs réparties sur plusieurs VNets) ; VMs multi-NIC (toutes les
    NICs dans la quarantaine) ; VM sans aucun NSG (rien où s'ancrer : l'audit le signale).
-6. **AVNM.** Lecture seule : détecter un Always Allow qui couvre une VM défendue.
+6. **AVNM.** Lecture seule : détecter un Always Allow qui couvre une VM défendue. Pas encore lu
+   (R-A01 du registre ; ISO11 proposé).
 
 ## Avancement au 2026-10-06 — le mécanisme par défaut, durci
 

@@ -378,7 +378,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-A03 | Première carte nue, quarantaine désactivée : rien n'est posé | `docs/azure.md` | La VM n'est pas isolée | Accepté ; le cas de la carte suivante est fermé (ISO1, #1194, M7681–M7682) | M : dit, l'action échoue |
 | R-A04 | Windows : la coupure des sessions n'est pas faite | `docs/azure.md` ; `glorfindel/response/policy.py:127` | Une session déjà ouverte survit à l'isolement | Ouvert, dit sur la carte | M : dit |
 | R-A05 | Un NSG à règles en ligne sous Terraform : un `apply` défait l'isolement ou le blocage | `module-isolation-iac.md` ; #1484 (NSGB1, le NSG du banc) | La réaffirmation remet une fois, puis alerte | Ouvert : #1484 (NSGB1, le NSG du banc) ; chez un client, la limite de la conception L5 | M : dit, pas tenu |
-| R-A06 | Quarantaine détachée par un tiers d'une carte dont l'état est perdu | `reaffirmation.md` (§3.4, E9) | Personne ne le lit, ni le code ni l'oracle | Accepté (E9) ; la limite reste à écrire dans `docs/azure.md` | M : double faute, mais silence |
+| R-A06 | Quarantaine détachée par un tiers d'une carte dont l'état est perdu | `reaffirmation.md` (§3.4, E9) | Personne ne le lit, ni le code ni l'oracle | Accepté (E9) ; la limite est écrite dans `docs/azure.md` (« Isolation JIT par NSG de quarantaine », DOC20, #1685) | M : double faute, mais silence |
 | R-A07 | Nouveau. `VirtualNetwork` lu comme les plages RFC 1918, dans le code et le faux Azure | `nsg.py:27` ; `tests/unit/fake_azure.py:1130` | Sur un VNet hors RFC 1918, une allow `VirtualNetwork` placée avant le refus du repli n'est pas vue ; l'isolement est dit vérifié | Ouvert ; proposé : **ISO7** | M : repli seul et adressage peu courant |
 | R-A08 | Nouveau. Le repli borne un refus aux adresses de la carte ; un NSG compare des adresses sans leur VNet | `nsg.py:234` (`_scope_to_nic`) ; `isolation.py:157` | Derrière un NSG partagé par deux VNets qui se recouvrent, le refus coupe aussi la VM d'une autre VNet qui porte la même adresse, sans le dire | Ouvert ; proposé : **ISO7** ; Azure (à mesurer) | M : repli, NSG partagé et plages recouvrantes à la fois |
 | R-A09 | Nouveau. Le repli ne couvre que les adresses de la carte : une carte qui fait suivre le trafic (IP forwarding) ou un frontal à IP flottante | `isolation.py:157` | Un trafic dont l'adresse n'est pas celle de la carte n'est pas refusé ; l'isolement est dit vérifié | Ouvert ; proposé : **ISO7** ; Azure (à mesurer) | M : repli seul |
@@ -529,17 +529,27 @@ Elles ne bloquent pas le critère 4 ; elles regroupent les constats moyens nouve
 
 ## 7. Les écarts relevés dans la doc
 
-Relevés au passage, laissés à un lot de doc (ils ne changent aucun constat) :
+Relevés au passage, laissés à un lot de doc (ils ne changent aucun constat). Les cinq sont corrigés par
+DOC20 (#1685) :
 
 1. `CLAUDE.md` annonce « 15 propriétés (I1–I12, L1, L2, U1) » ; la docstring de
-   `tests/unit/test_invariants.py` en tient 17 (L1 à L4).
+   `tests/unit/test_invariants.py` en tient 17 (L1 à L4). Corrigé par DOC20 (#1685) : « 17 propriétés
+   (I1–I12, L1–L4, U1) ».
 2. Le modèle de menace (§2) dit encore « planifié : #849 » (SEC-H, livré) et « #275 » (SEC4b, livré le
-   29/10) ; seul un reste de SEC-H y est assumé.
+   29/10) ; seul un reste de SEC-H y est assumé. Corrigé par DOC20 (#1685) : les deux entrées quittent
+   « Ouvert » ; SEC-H entre au §2 (« Ce qui la tient »), SEC4a au §4 (la réponse du modèle, la ligne
+   `attack_started`), SEC4b tenait déjà au §2 ; le reste de SEC-H garde sa place.
 3. `module-isolation-iac.md` garde le statut et les « décisions ouvertes » du 05–07/10 ; la portée du
-   blocage est tranchée depuis RB1.
+   blocage est tranchée depuis RB1. Corrigé par DOC20 (#1685) : le statut dit l'état du 05/12, la
+   portée du blocage est tranchée (la VM par défaut et seule autonome, le subnet un geste de
+   l'opérateur depuis le 16/06 ; RB1 fusionne les deux blocages d'une VM dans une entrée), les autres
+   décisions restent ouvertes.
 4. `reaffirmation.md` (E9) demande d'écrire dans `docs/azure.md` la limite « quarantaine détachée sans
-   état » (R-A06) ; elle n'y est pas.
+   état » (R-A06) ; elle n'y est pas. Corrigé par DOC20 (#1685) : la limite est écrite dans la section
+   de la quarantaine (« Isolation JIT par NSG de quarantaine »), et `reaffirmation.md` y renvoie.
 5. La cadence de `preuves.md` dit encore « rouge sous 14 attrapés » ; CI6e a retiré `--min-caught`.
+   Corrigé par DOC20 (#1685) : la nuit est rouge sur un survivant sans raison (CI6e) ou un recul du
+   jeu de contrôle (CTL1).
 
 ## 8. Ce qui coche le critère 4, et qui tient ce registre
 

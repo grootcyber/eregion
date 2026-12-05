@@ -811,7 +811,8 @@ Des tests unitaires tiennent les cinq premières (`tests/unit/test_reassert.py`,
 `test_reassert_verified.py`, `test_reassert_status.py`, `test_watch_loop.py`, `test_glorfindel.py`). *Proposition* : écrire la
 règle, c'est-à-dire cette table, et ne pas ajouter d'oracle pour elles. Pour la quarantaine détachée sans
 état, c'est une limite à écrire, pas un oracle : sans état, rien ne dit que la carte était la nôtre (I5).
-Elle se dit dans `docs/azure.md`, à côté de la limite connue d'I1S.
+Elle se dit dans [`docs/azure.md`](../azure.md#détails-azure-à-connaître) (« Isolation JIT par NSG de
+quarantaine », la limite R-A06, écrite par DOC20, #1685) ; la limite connue d'I1S est à la levée, plus haut dans la même liste.
 
 **E10 — « Coupée » se juge encore sur les sondes pour une isolation (relecture d'I3Xb, 27/11).**
 - *Le code.* Une isolation coupe la carte de tout, en entrée et en sortie, sur tout port et tout protocole ;
