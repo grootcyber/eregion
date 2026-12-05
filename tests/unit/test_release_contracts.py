@@ -456,6 +456,8 @@ def test_a_local_tag_that_diverges_from_origin_s_is_named_not_a_contract_s_refus
 
 
 def test_a_fetch_that_fails_otherwise_says_git_s_own_words(work, capsys):
+    # A local v* tag absent from the remote's (empty) listing: never named as diverging (r2 of CTR6).
+    _at(work, "0.4.3")
     git(work, "remote", "set-url", "origin", str(work.parent / "nowhere.git"))
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
     out = capsys.readouterr().out
