@@ -29,6 +29,7 @@ from annatar.console import console, outside
 from annatar.runner.engine import Engine, RunOutcome
 from eregion_core import watch_gate
 from eregion_core.channel_reader import Refused, read_json
+from eregion_core.experiment import UNNUMBERED
 
 
 # SEC5 (V-18): what the manifest says of the reset after a run refused before it acted.
@@ -40,6 +41,11 @@ TARGET_REFUSALS = ("safety:", "passive:")
 ENGINE_RAISED = "engine raised:"
 RAISED_NO_RESET = ("not run: the engine raised — whether it touched the target is unknown; "
                    "reset it by hand if it did (glorfindel reset <resource_id> --yes)")
+# CTR4 (#1604): a scenario without its schema_version is refused at the run. In a campaign, it
+# was planned before CTR4: its scenarios are written by the plan, so the operator plans it again
+# rather than editing them. Said with the refusal — the entry stays refused either way.
+REPLAN_UNNUMBERED = ("a campaign planned before CTR4 (#1604) — plan it again "
+                     "(annatar campaign plan): its scenarios are then written with their number")
 
 
 # KS1 (#648): why a campaign stops before its next run (the manifest's ``stop_reason``).
@@ -231,6 +237,9 @@ class CampaignRunner:
                 # Refused before it touched the target: nothing to reset, and the manifest
                 # says so. A refusal of the target itself stops the campaign there.
                 entry.reset = REFUSED_NO_RESET
+                if UNNUMBERED in (entry.error or ""):
+                    entry.error = f"{entry.error} — {REPLAN_UNNUMBERED}"
+                    console.print(f"[yellow]{REPLAN_UNNUMBERED}[/yellow]")
                 if (entry.error or "").startswith(TARGET_REFUSALS):
                     refused_targets[entry.target_resource_id.lower()] = entry.error
                 self._save(m)

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ import yaml
 
 # The kill-chain order: one definition, in the shared core (DG-e), which the console's
 # « Ask Annatar for a drill » reads too — never this package (D1).
-from eregion_core.experiment import is_ready
+from eregion_core.experiment import catalog_refusal, is_ready
 from eregion_core.proposal import CANONICAL_TACTIC_ORDER, tactic_rank  # noqa: F401
 
 
@@ -39,7 +40,9 @@ def load_catalog(path: str | Path | None = None) -> dict[str, dict[str, Any]]:
     """Return ``{ttp: entry}`` with ``resource_type`` merged into each entry.
 
     Best-effort: a missing/unreadable file yields ``{}`` (the planner then has no
-    techniques to pick — a clean, loud-but-non-crashing degradation).
+    techniques to pick — a clean, loud-but-non-crashing degradation). A catalogue of another
+    major than this Eregion reads (``version``, CTR4) yields ``{}`` too, said on stderr: nothing
+    read of a format not known — every reader of the catalogue alike (``catalog_refusal``).
     """
     for candidate in _catalog_candidates(path):
         if not candidate.exists():
@@ -47,6 +50,10 @@ def load_catalog(path: str | Path | None = None) -> dict[str, dict[str, Any]]:
         try:
             data = yaml.safe_load(candidate.read_text()) or {}
         except yaml.YAMLError:
+            return {}
+        refusal = catalog_refusal(data)
+        if refusal:
+            print(f"{candidate}: {refusal}", file=sys.stderr)
             return {}
         out: dict[str, dict[str, Any]] = {}
         for rtype, body in (data.get("resource_types") or {}).items():

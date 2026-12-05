@@ -1,6 +1,7 @@
 # CTR2 (#1350) : une technique de la forme du 30/11 (0.6.14), sans `schema_version`, comme les cinq
-# scénarios les plus anciens d'Annatar. Provisoire (§3.1, 7 de docs/design/contrats-publics.md) :
-# refusée une fois `schema_version` requis (CTR4), elle deviendra un cas de refus dit.
+# scénarios les plus anciens d'Annatar l'étaient. Depuis CTR4 (#1604), `schema_version` est requis :
+# c'est un cas de refus (`.refus.yaml`), refusé par le schéma et au run par Annatar, avec sa raison
+# (tests/unit/test_contracts.py, §7 de docs/design/contrats-publics.md).
 name: sample-technique-unnumbered
 description: "A sample technique of the experiment contract, written before schema_version"
 mitre: T1078

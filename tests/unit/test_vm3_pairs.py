@@ -159,7 +159,8 @@ def test_engine_args_that_are_no_mapping_are_refused_never_a_crash(tmp_path, arg
     path = tmp_path / "x.yaml"
     path.write_text(yaml.safe_dump(doc))
     res = ScenarioParser().validate(str(path))
-    assert not res.valid and any("engine_args must be a mapping" in e for e in res.errors)
+    # The schema says it at the run (CTR4): engine_args is an object, never a list or a text.
+    assert not res.valid and any(e.startswith("engine_args:") and "'object'" in e for e in res.errors)
 
 
 def test_the_catalog_decides_the_engine_args():
@@ -720,5 +721,6 @@ def test_the_engine_never_runs_a_refused_engine_arg(tmp_path, monkeypatch):
                                                         "script_path": "/tmp/eregion-t1059-art.sh"})
     ex = MagicMock()
     out = _run(tmp_path, monkeypatch, path, ex)
-    assert out.refused and "not a plain value" in out.error
+    # Refused at the run by the schema first (CTR4); the adapter holds it too (resolve_ref above).
+    assert out.refused and "engine_args/host" in out.error
     ex.run_command.assert_not_called()

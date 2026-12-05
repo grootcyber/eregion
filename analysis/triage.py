@@ -186,6 +186,10 @@ def catalog(path: Path = CATALOG) -> tuple[dict[str, dict], str]:
         doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as e:
         return {}, f"catalogue illisible ({type(e).__name__})"
+    from eregion_core.experiment import catalog_refusal
+    refusal = catalog_refusal(doc)     # CTR4: another major, nothing of it believed
+    if refusal:
+        return {}, f"catalogue non cru : {refusal}"
     try:
         from eregion_core.experiment import _errors
         errors = _errors(doc, CATALOG_SCHEMA)

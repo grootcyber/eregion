@@ -653,18 +653,20 @@ annatar/scenarios/azure/
   account-creation.yaml       → T1136.001 (purple loop test — pas de règle initiale, règle proposée + approuvée)
   (cleanup/recovery/source/query/workspace_id supprimés — appartiennent à Glorfindel)
 
-schemas/scenario.schema.json      → JSON Schema (technique Annatar, validation IDE)
+schemas/scenario.schema.json      → un renvoi vers experiment.schema.json (CTR4), gardé pour l'éditeur qui le cite
 schemas/experiment.schema.json    → E1 : schéma d'EXPÉRIENCE versionné (v1) — technique OU panne, une
                                     même forme. `kind` absent = technique, `engine` absent = local-script →
                                     les scénarios actuels valident sans changement. Champs : id, kind, engine,
                                     engine_ref, targets (sélecteur sur l'inscription), steady_state, abort_conditions,
-                                    revert, detection.hints, destructive, status. Vit À CÔTÉ de scenario.schema.json
-                                    pendant la migration.
+                                    revert, detection.hints, destructive, status. CTR4 : `schema_version: "1"`
+                                    requis, appliqué AU RUN (parseur d'Annatar, load_fault de Gothmog ; refus dit,
+                                    fermé si le schéma manque), jamais au plan (M120) ; copié dans l'image.
 schemas/technique_catalog.schema.json → E1 : schéma du catalogue. Pannes dans une liste `faults:` à part (id propre, pas
                                     de TTP ATT&CK), invisible des chargeurs de techniques d'Annatar et de Glorfindel ;
                                     une technique sur un autre moteur que local-script : `engine_ref`, pas de script ni d'étapes
-eregion_core/experiment.py        → validate_experiment() / validate_catalog() (jsonschema, import paresseux ;
-                                    dev/CI, pas sur le hot-path) — la CI valide le catalogue via les tests
+eregion_core/experiment.py        → validate_experiment() / validate_catalog() (jsonschema, import paresseux) ;
+                                    run_refusals() : le schéma au run (CTR4, fermé s'il manque) ; catalog_refusal() :
+                                    le majeur du catalogue (`version: "1"`), lu par chacun de ses lecteurs
 eregion_core/exercise_plan.py     → Dagorlad (§7 de docs/design/console.md) : un fil peut-il tourner, et sinon
                                     pourquoi — les règles d'Orodruin (périmètre, inscription, zone, règle de
                                     production) plus le catalogue, la watch vivante, le moteur d'une panne, les

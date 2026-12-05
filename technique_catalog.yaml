@@ -5,7 +5,7 @@
 # c'est l'unique surface partagée — voir collab/design_generative_purple_loop.md.
 #
 #   - Annatar (rouge) pioche des techniques pour PLANIFIER une kill-chain cohérente puis
-#     SYNTHÉTISER des scénarios YAML exécutables (schemas/scenario.schema.json).
+#     SYNTHÉTISER des scénarios YAML exécutables (schemas/experiment.schema.json).
 #   - Glorfindel (bleu) / l'humain s'en servent pour l'AUTORING grounded de détection
 #     (cold-start proactif : `glorfindel propose-rules`) et le raisonnement de couverture.
 #
@@ -67,7 +67,8 @@
 # Première panne : vm-shutdown (G0), sous azure_vm ; puis le bruit bénin de G1 (disque, CPU,
 # redémarrage).
 
-version: "1.0"
+# Le majeur du catalogue (CTR4) : chaque lecteur le lit d'abord et ne lit rien d'un autre.
+version: "1"
 
 resource_types:
 
@@ -367,8 +368,8 @@ resource_types:
         expected_latency_s: 180
 
   # ───────────────────────────────────────────────────────────────────────────────
-  # ⚠ target.type non encore autorisé par schemas/scenario.schema.json (enum: azure_vm).
-  #    Extension du schéma = prérequis avant qu'un scénario Storage soit synthétisable.
+  # ⚠ le synthétiseur n'écrit encore qu'un target.type azure_vm (annatar/campaign/synthesizer.py) :
+  #    l'étendre est le prérequis avant qu'un scénario Storage soit synthétisable.
   azure_storage:
     techniques:
 
