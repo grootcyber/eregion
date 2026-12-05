@@ -1247,7 +1247,7 @@ def _covers_read(prefix: str, ip: str) -> bool:
 
 
 # CI16 (#1757): what `_covers_read` answered, by its two texts and what `VirtualNetwork` holds beyond the private
-# ranges (`VNET_EXTRA`, which a test replaces): a pure function, read some ten million times a run of the
+# ranges (`VNET_EXTRA`, which a test replaces): a pure function, read two million times in 60 sequences of the
 # machine — parsing each address and prefix anew was its first cost (`ipaddress`). A read that raises is not
 # kept (it raises again); an unhashable value is read each time. Bounded: emptied past _COVERS_MAX.
 _COVERS: dict = {}

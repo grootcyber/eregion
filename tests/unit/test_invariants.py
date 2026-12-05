@@ -5256,7 +5256,7 @@ def _busy(lock):
 
 class _ParsedOnce:
     """CI16 (#1757): `yaml` as glorfindel.config reads it, `safe_load` of a text remembered — the machine's
-    configuration, read from its file at each of some ten thousand calls a run, was a tenth of its time in
+    configuration, read from its file at each of ten thousand calls in 60 sequences, was 7 % of its time in
     PyYAML's scanner. The file is still read each time (a write the test makes, or breaks, is seen at once);
     only a text already parsed is not parsed again. Each call gets its own copy (a reader that changes what
     it got changes nothing for the next); a text that does not parse is not kept: it raises again. Bounded:
