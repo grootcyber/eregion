@@ -291,6 +291,17 @@ def stop_view(windows: list[dict], states: dict[str, str]) -> dict:
                      "by the command"}
 
 
+def as_real_of(ordered: list[dict], read: list[tuple[str, str, bool]]) -> list[bool]:
+    """Each judged wire's box, in the order of the request: found by its pair (the target's case
+    aside) — a wire the browser did not send is refused, never given a box (LEV6)."""
+    from eregion_core.exercise_request import RequestRefused
+    boxes = {(e, t.lower()): real for e, t, real in read}
+    try:
+        return [boxes[(v["experiment"], str(v["target"]).lower())] for v in ordered]
+    except KeyError:
+        raise RequestRefused("a judged wire is not one the page sent") from None
+
+
 def request_view(req, judged: list[dict], plan: dict) -> dict:
     """What the page shows once a request is written: its id, the command that carries it to
     Orodruin, each wire and whether its target's name will be typed there — never here."""
@@ -298,7 +309,7 @@ def request_view(req, judged: list[dict], plan: dict) -> dict:
     return {
         "request": req.id, "at": req.at,
         "command": f"make orodruin-exercise REQUEST={req.id}",
-        "wires": [{"rank": w.rank, "experiment": w.experiment, "target": w.target,
+        "wires": [{"rank": w.rank, "experiment": w.experiment, "target": w.target, "as_real": w.as_real,
                    "target_name": by_rank[w.rank].get("target_name") or w.target_name,
                    "typed_name": any(x.get("code") == "typed_name"
                                      for x in by_rank[w.rank].get("warnings") or [])}

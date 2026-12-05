@@ -3518,7 +3518,8 @@ def _follow(request_id: str, req, status: dict | None, unreadable: str = "") -> 
         catalog_ = load_catalog()
     except Exception:
         catalog_ = {}
-    wires = [{"rank": w.rank, "experiment": w.experiment, "target": w.target} for w in req.wires] if req else []
+    wires = [{"rank": w.rank, "experiment": w.experiment, "target": w.target, "as_real": w.as_real}
+             for w in req.wires] if req else []
     return follow.follow(request_id, wires, status, windows,
                          {str(w["run_id"]): _window_state(w, now) for w in mine},
                          _watch_cycles(since), reports, cards, to_judge, now=now, catalog=catalog_,
@@ -3541,8 +3542,8 @@ async def stop_all() -> dict:
 async def exercise_request(body: dict) -> JSONResponse:
     """Phase (b): a request for Orodruin, written in the console's own directory
     (``~/.eregion/console/requests/``) — never on the cloud, never where the watch reads. The
-    browser sends, per wire, the experiment and the target, nothing else; the wires are judged as
-    the plan judges them, and a request with a refused wire is not written. The answer gives the
+    browser sends, per wire, the experiment, the target and, ticked, ``as_real`` (LEV6), nothing
+    else; the wires are judged as the plan judges them, and a request with a refused wire is not written. The answer gives the
     command that carries it to Orodruin (``make orodruin-exercise REQUEST=<id>``) and what it will
     ask there: the page never takes a name typed."""
     from eregion_console import board
@@ -3551,13 +3552,17 @@ async def exercise_request(body: dict) -> JSONResponse:
     if not isinstance(wires, list) or not 1 <= len(wires) <= xr.MAX_WIRES:
         return JSONResponse({"error": f"a request is {{\"wires\": [...]}}, 1 to {xr.MAX_WIRES} wires"},
                             status_code=400)
-    pairs = []
-    for w in wires:
+    read = []
+    for raw in wires:
+        # LEV6: the box « as a real incident », apart — a JSON boolean, never a string nor a number.
+        w = {k: v for k, v in raw.items() if k != "as_real"} if isinstance(raw, dict) else raw
         if not (isinstance(w, dict) and set(w) == {"experiment", "target"}
-                and all(isinstance(w[k], str) and w[k].strip() for k in w)):
-            return JSONResponse({"error": "a wire is {\"experiment\": <id>, \"target\": <resource id>}, "
-                                          "nothing else"}, status_code=400)
-        pairs.append((w["experiment"].strip(), w["target"].strip()))
+                and all(isinstance(w[k], str) and w[k].strip() for k in w)
+                and type(raw.get("as_real", False)) is bool):
+            return JSONResponse({"error": "a wire is {\"experiment\": <id>, \"target\": <resource id>, "
+                                          "\"as_real\": true|false (optional)}, nothing else"}, status_code=400)
+        read.append((w["experiment"].strip(), w["target"].strip(), raw.get("as_real", False)))
+    pairs = [(e, t) for e, t, _ in read]
     plan = await _judged(pairs)
     if plan.get("error"):
         return JSONResponse(plan, status_code=503)
@@ -3570,7 +3575,7 @@ async def exercise_request(body: dict) -> JSONResponse:
                                       "nothing is written", "plan": plan}, status_code=409)
     ordered = sorted(judged, key=lambda v: v["order"])
     try:
-        req = xr.new([(v["experiment"], v["target"]) for v in ordered])
+        req = xr.new([(v["experiment"], v["target"]) for v in ordered], as_real=board.as_real_of(ordered, read))
         await asyncio.to_thread(xr.write, req)
     except (xr.RequestRefused, OSError) as exc:
         return JSONResponse({"error": f"the request is not written: {exc}"[:300]}, status_code=503)

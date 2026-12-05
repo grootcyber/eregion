@@ -160,16 +160,19 @@ def test_the_only_posts_among_the_injectors_routes_are_the_request_and_the_drill
 
 def test_the_page_sends_two_identifiers_per_wire_and_takes_no_name():
     """The page shows what will be typed; it never collects it (§7: a name the console kept would
-    prove nothing). Its request is the wires' two identifiers, nothing else. Its only fields are
-    a drill's name and description (DG-d, « Save as drill ») and a drill's YAML to import (DG-e)
-    — never a VM's name."""
+    prove nothing). Its request is the wires' two identifiers, and the box « as a real incident »
+    when ticked (LEV6), nothing else. Its only fields are a drill's name and description (DG-d,
+    « Save as drill »), a drill's YAML to import (DG-e) and that box — never a VM's name."""
     static = Path(api.__file__).parent / "static"
     js = (static / "dagorlad.js").read_text(encoding="utf-8")
     html = (static / "dagorlad.html").read_text(encoding="utf-8")
-    assert (js + html).count("<input") == 2 and (js + html).count("<textarea") == 1
+    assert (js + html).count("<input") == 3 and (js + html).count("<textarea") == 1
     assert sorted(re.findall(r'<input id="([^"]+)"', js + html)) == ["drill-desc", "drill-name"]
+    assert re.findall(r'<input type="checkbox" ([^>]+)>', js + html) == [
+        "${_on('click', 'toggleReal', k)}${S.wires[k][2] === true ? ' checked' : ''}"]
     assert re.findall(r'<textarea id="([^"]+)"', js + html) == ["drill-yaml"]
-    assert "wires: S.wires.map(w => ({ experiment: w[0], target: w[1] }))" in js
+    assert ("wires: S.wires.map(w => ({ experiment: w[0], target: w[1], ...(w[2] === true ? { as_real: true } : {}) }))"
+            in js)
     assert "fetch('/api/dagorlad/requests', { method: 'POST'" in js
 
 
@@ -262,6 +265,42 @@ def test_stop_all_is_a_read_the_console_revokes_nothing():
     js = (Path(api.__file__).parent / "static" / "dagorlad.js").read_text(encoding="utf-8")
     assert "stopAll()" in js and "getJSON('/api/dagorlad/stop')" in js
 
+
+# ── LEV6 (#1668): the box « as a real incident », one per wire ─────────────────────────────────
+
+def test_a_wire_ticked_as_a_real_incident_is_written_and_said_back(client):
+    body = {"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": True},
+                      {"experiment": "vm-shutdown", "target": GONDOLIN, "as_real": False},
+                      {"experiment": "T1486", "target": GONDOLIN}]}
+    r = client.post("/api/dagorlad/requests", json=body)
+    assert r.status_code == 200, r.text
+    [path] = _requests()
+    doc = json.loads(path.read_text())
+    assert [w.get("as_real") for w in doc["wires"]] == [True, None, None]
+    assert [w["as_real"] for w in r.json()["wires"]] == [True, False, False]
+    assert [w.as_real for w in xr.load(path).wires] == [True, False, False]
+
+
+@pytest.mark.parametrize("value", ["true", 1, 0, None, [], {"x": 1}])
+def test_a_box_not_a_json_boolean_is_refused_nothing_written(client, value):
+    r = client.post("/api/dagorlad/requests",
+                    json={"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": value}]})
+    assert r.status_code == 400 and "as_real" in r.json()["error"]
+    assert _requests() == []
+
+
+def test_the_follow_says_the_box_of_the_request_and_of_its_window(client):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    body = {"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": True},
+                      {"experiment": "T1486", "target": GONDOLIN}]}
+    rid = client.post("/api/dagorlad/requests", json=body).json()["request"]
+    _window("run-a", start=(now - timedelta(minutes=2)).isoformat(),
+            expires=(now + timedelta(hours=1)).isoformat(), request=rid, as_real=True)
+    out = client.get(f"/api/dagorlad/requests/{rid}").json()
+    by_rank = {w["rank"]: w for w in out["wires"]}
+    assert (by_rank[1]["as_real"], by_rank[2]["as_real"]) == (True, False)
+    assert by_rank[1]["run"] == "run-a" and by_rank[1]["window"]["as_real"] is True
 
 # SEC11 (R-19): the bench's scope names its subscription (Scope.for_bench reads it) — the one of
 # this file's targets; conftest removes the operator's.

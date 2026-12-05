@@ -207,12 +207,14 @@ def wire_window_s(env=None) -> float:
 def open_window(run_id: str, *, injector: str, kind: str, experiment: str,
                 targets: list[str], max_duration_s: float = MAX_DURATION_S,
                 now: datetime | None = None, directory: Path | None = None,
-                destructive: bool | None = None, request: str = "") -> dict:
+                destructive: bool | None = None, request: str = "", as_real: bool = False) -> dict:
     """Declare that ``run_id`` exercises ``targets`` from now, for at most ``max_duration_s``.
     ``destructive``: what the catalog says of the experiment (SEC5, V-20) — unknown is
     destructive, and marks nothing in production. ``request``: the id of the Dagorlad request
     this run is a wire of (DG-b) — what links the wire to its run; nothing of what the request
-    expects."""
+    expects. ``as_real``: the wire was ticked « as a real incident » (LEV6, levee-probation.md
+    §5.3) — written ``true`` beside the request's id, and only with one: the watch then never lifts
+    by case 4. Like every other field, frozen at the window's first read (SEC14)."""
     start = now or _now()
     window = {
         "run_id": run_id,
@@ -227,6 +229,8 @@ def open_window(run_id: str, *, injector: str, kind: str, experiment: str,
     }
     if request:
         window["request"] = request
+        if as_real is True:
+            window["as_real"] = True
     _write((directory or exercises_dir(runs_layout.dir_of(injector))) / f"{run_id}.json", window)
     _publish(window)
     return window
