@@ -8,7 +8,7 @@ client's network as the discovery last wrote it (glorfindel/client_network.py) �
 nor write at Azure for it.
 
 - **Protected now**: one card `protected_block` (`CARD_TYPE`) on the block's VM, which says the address, why it is
-  protected (its range, its layer, what declares it) and the lift as the CLI takes it — `glorfindel unblock <ip>
+  protected (its range, its layer) and the lift as the CLI takes it — `glorfindel unblock <ip>
   <group>/<vm> --yes`. No button: no decision on a detection, nothing approved — the block holds until a human
   lifts it, Glorfindel never lifts it alone.
 - **Once while the fact lasts**: the fact said (its layer and its range) is written on the block's entry (`MARK`),
@@ -18,6 +18,8 @@ nor write at Azure for it.
   pass going on with the other blocks.
 - **Nothing judged on what can't be read**: glorfindel-config.yaml unreadable — said in the watch's log once a
   pass, no card (the watch says its config elsewhere; nothing is lifted either way), the marks kept as they are.
+- **A card of information fails alone**: an error the judgement did not foresee is said in the log
+  (`reassert: protected judge failed …`); the pass goes on exactly as without it.
 """
 from __future__ import annotations
 
@@ -42,10 +44,12 @@ def fact(protection) -> str:
 
 
 def reason(ip: str, vm: str, rid: str, protection) -> str:
-    """The card's text: the address, why it is protected, the lift."""
+    """The card's text: the address, why it is protected (its range, its layer), the lift. What declares the range
+    (`protection.source`) stays out: written in French by the layers, for the French refusals; no English rendering
+    of it exists, and the card is in English."""
     from glorfindel.vm_command import group_and_name
     return (f"The block of {ip} on {vm} is held, but {ip} is now a protected address ({protection.entry}, "
-            f"{protection.layer}: {protection.source}) — the guard at the write would refuse it today. Glorfindel "
+            f"{protection.layer}) — the guard at the write would refuse it today. Glorfindel "
             f"never lifts a block alone: `glorfindel unblock {ip} {group_and_name(rid)} --yes` if the block must "
             "go; else it stays, said once while this lasts.")
 
@@ -71,6 +75,18 @@ class Reading:
         return self._read
 
     def judge(self, vm: str, rid: str, ip: str, report: list[dict]) -> None:
+        """`_judge`, a card of information: an error it did not foresee fails it alone (ISO9, review) — said in the
+        log, the pass going on exactly as without it (the blocks after it reasserted, the cards « sautée » settled).
+        An OSError stays the caller's: a state not written, said as the pass says it (`unrecorded`)."""
+        try:
+            self._judge(vm, rid, ip, report)
+        except OSError:
+            raise
+        except Exception as exc:
+            logger.warning("reassert: protected judge failed for the block of %s on %s (%s)", ip, vm,
+                           f"{type(exc).__name__}: {' '.join(str(exc).split())[:200]}")
+
+    def _judge(self, vm: str, rid: str, ip: str, report: list[dict]) -> None:
         """The block of `ip` on `rid`, read again from its entry (under its VM's lock, the caller's), judged by the
         guard at the write's rule; its card said when its fact changes to protected."""
         from glorfindel.actions import _load_block_entries, _update_block_entry

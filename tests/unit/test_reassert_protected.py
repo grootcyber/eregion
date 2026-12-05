@@ -28,6 +28,7 @@ from glorfindel.response import policy
 
 _RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
 _IP = "203.0.113.9"
+_IP2 = "198.51.100.20"
 _ACT = AutonomyConfig(default="non_disruptive")
 
 
@@ -106,7 +107,21 @@ def test_an_address_become_the_clients_is_said(cfg_file):
     [said] = _pass()
     assert policy.CLIENT in _load_block_entries(_RID)[0][reassert_protected.MARK]
     [card] = _cards()
-    assert "nat-egress" in card["reason"] and policy.CLIENT in card["reason"]
+    assert f"{_IP}/32" in card["reason"] and policy.CLIENT in card["reason"]
+
+
+def test_the_card_is_in_english_what_declares_the_range_left_out(cfg_file):
+    """Review r1: the card's sentence in English — the source of the range, written in French by the layers (« IP
+    publique de la passerelle NAT nat-egress », « réseau nommé « … » »), stays out of it."""
+    _blocked()
+    _client_owns(_IP)
+    _pass()
+    [card] = _cards()
+    source = policy.protection(_IP).source
+    assert source and source not in card["reason"]
+    assert not any(word in card["reason"] for word in ("passerelle", "réseau nommé", "plage privée", "livrée"))
+    assert card["reason"].startswith(f"The block of {_IP} on vm is held, but {_IP} is now a protected address "
+                                     f"({_IP}/32, {policy.CLIENT})")
 
 
 def test_a_fact_that_changes_replaces_its_card(cfg_file):
@@ -161,6 +176,52 @@ def test_a_card_not_written_leaves_no_mark(cfg_file, monkeypatch):
     assert _pass() == []                                              # the pass goes on, nothing said
     assert not _load_block_entries(_RID)[0].get(reassert_protected.MARK)
     assert len(_pass()) == 1 and len(_cards()) == 1                   # said at the next pass
+
+
+def _two_blocks_protected(cfg_file) -> None:
+    _blocked()
+    _blocked(_IP2)
+    cfg_file.write_text(f"never_block: [{_IP}/32, {_IP2}/32]\n")
+
+
+def _settled(monkeypatch) -> list[bool]:
+    from glorfindel import reassert_skipped
+    settled: list[bool] = []
+    settle = reassert_skipped.settle
+    monkeypatch.setattr(reassert_skipped, "settle", lambda *a, **kw: (settled.append(True), settle(*a, **kw))[1])
+    return settled
+
+
+def test_a_judgement_that_fails_fails_alone_the_pass_goes_on(cfg_file, monkeypatch, caplog):
+    """M312 (review r1): the judgement of the first block raises an error nobody foresaw — said in the log; the
+    second block reasserted and judged all the same (its card said), the pass gone to its end."""
+    _two_blocks_protected(cfg_file)
+    settled = _settled(monkeypatch)
+    protection, first = policy.protection, [True]
+
+    def broken(*a, **kw):
+        if first and first.pop():
+            raise ValueError("an error nobody foresaw")
+        return protection(*a, **kw)
+    monkeypatch.setattr(policy, "protection", broken)
+    c = _connector()
+    said = _pass(c)                                                  # the pass ends: nothing raised
+    assert len(said) == 1 and len(_cards()) == 1                     # the other block judged, its card said
+    assert sorted(call.args[0] for call in c.verify_block_ip.call_args_list) == sorted([_IP, _IP2])
+    assert settled == [True]
+    assert "reassert: protected judge failed" in caplog.text and "an error nobody foresaw" in caplog.text
+    assert sorted(e["ip"] for e in _load_block_entries(_RID)) == sorted([_IP, _IP2])     # nothing lifted
+
+
+def test_two_blocks_protected_without_an_error_both_said(cfg_file, monkeypatch, caplog):
+    """The witness of M312: the same two blocks, no error — both reasserted, both said, nothing in the log."""
+    _two_blocks_protected(cfg_file)
+    settled = _settled(monkeypatch)
+    c = _connector()
+    assert len(_pass(c)) == 2 and len(_cards()) == 2
+    assert sorted(call.args[0] for call in c.verify_block_ip.call_args_list) == sorted([_IP, _IP2])
+    assert settled == [True]
+    assert "protected judge failed" not in caplog.text
 
 
 @pytest.mark.parametrize("layer,entry,refused", [
