@@ -245,6 +245,8 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
   (`corroboration.ADDRESS_ACTIONS` : `block_suspicious_ip`) n'a qu'une preuve, ses flux (ISO9, #1678) : un
   verdict `not_required`, ou `corroborated` par une source sans `flow_blobs`, vaut `unknown` pour elle — une
   carte `corroboration_pending`, approuvable en un clic, qui dit pourquoi (`corroboration.address_unproven`).
+  Cette garde-là (`corroboration.address_guard`) passe après le plafond de la règle : elle juge l'action qui
+  partirait ; un blocage que la règle ne permet pas, ramené à l'instantané, garde son instantané seul.
   La relecture d'une carte rendue par le disjoncteur demande la même chose, sur l'adresse de la carte
   (`corroboration.passes`, `action_breaker._replay_one`). L'isolation n'en est pas concernée. La levée d'isolation n'est pas concernée : elle
   n'est autonome que sur le `recovery_complete` de Glorfindel lui-même (SEC3).

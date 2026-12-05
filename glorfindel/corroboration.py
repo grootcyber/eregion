@@ -446,7 +446,7 @@ def _phrase(action: str, status: str, why: str, address: bool = False) -> str:
 def guard(d: dict, signal: dict, v) -> None:
     """`_apply_corroboration_guard` (§3.2, point 4): after the signal guardrail, before the attribution, the
     mode and the draws. A disruptive action whose verdict is neither `corroborated` nor `not_required` for
-    its target (for an address, its flows: R-B05, `address_unproven`) is held — `held_by` « corroboration » (pending, unknown: one click) or « uncorroborated »
+    its target (for an address, its flows: R-B05 — judged after the rule's ceiling, `address_guard`) is held — `held_by` « corroboration » (pending, unknown: one click) or « uncorroborated »
     (a live source said no: never in one click). Held already by an earlier gate: its reason gains the
     corroboration's phrase, and that gate keeps its card — unless the source said no: the card is then
     `uncorroborated_signal`, never in one click (Jonathan, 01/12; the attribution, after, prevails). A snapshot: its ceiling (Q2, `cap_snapshot`) — the model's own
@@ -457,9 +457,33 @@ def guard(d: dict, signal: dict, v) -> None:
     if d["action"] not in DISRUPTIVE:
         return
     status, why = standing(d["action"], signal, v)
-    if status in PASSES:
+    if status in PASSES or _address_only(d["action"], why, v):
+        return                      # R-B05: the address, judged after the rule's ceiling (`address_guard`)
+    _hold(d, status, why)
+
+
+def _address_only(action: str, why: str, v) -> bool:
+    """The verdict stands for the VM, not for the address the action names (R-B05, `address_unproven`)."""
+    return bool(why) and why == address_unproven(action, v)
+
+
+def address_guard(d: dict, signal: dict, v) -> None:
+    """ISO9 (#1678, R-B05; CI c3): an action that names an address, whose verdict stands for its VM but not for its
+    address (`address_unproven`: no flows), is held — `held_by` « corroboration », a card approvable in one click,
+    its reason said. After the rule's ceiling (`guards.TABLE`): it judges the action that would run, never the one
+    the ceiling brought back — a block the rule does not allow, lowered to the snapshot, keeps its snapshot run
+    alone (a snapshot names no address), as before ISO9. Held already by an earlier gate: its reason gains the
+    phrase, that gate keeps its card (`guard`'s rule)."""
+    if d["action"] not in ADDRESS_ACTIONS:
         return
-    phrase = _phrase(d["action"], status, why, address=bool(why) and why == address_unproven(d["action"], v))
+    status, why = standing(d["action"], signal, v)
+    if status != "unknown" or not _address_only(d["action"], why, v):
+        return                      # it passes, or `guard` held it already on what its VM's proof lacks
+    _hold(d, status, why, address=True)
+
+
+def _hold(d: dict, status: str, why: str, address: bool = False) -> None:
+    phrase = _phrase(d["action"], status, why, address=address)
     if d["escalate"]:
         d["escalation_reason"] = f"{d.get('escalation_reason') or ''} — {phrase}".lstrip(" —")
         if status == "uncorroborated":
