@@ -62,7 +62,8 @@ def test_an_isolation_on_a_table_a_vm_cannot_write_runs_alone_as_before():
     assert writes == ["isolate_vm"]
 
 
-def test_the_path_of_the_1_0_a_brute_force_blocked_on_its_flows_runs_alone(source):
+@pytest.mark.usefixtures("source")
+def test_the_path_of_the_1_0_a_brute_force_blocked_on_its_flows_runs_alone():
     """The path of the 1.0 (Jonathan, 01/12): the shipped brute force, read in `Syslog`, its block corroborated by
     `flow_blobs` for its very address — autonomous, its card says the proof."""
     [sig] = _poll(_rule(), [_bf_row()])
@@ -72,21 +73,21 @@ def test_the_path_of_the_1_0_a_brute_force_blocked_on_its_flows_runs_alone(sourc
     assert writes == ["block_suspicious_ip"] and final["escalate"] is False
 
 
-def _verdict(status, source):
-    return corroboration.verdict(status, required=status != "not_required", resource_id=VM, ip=PEER, source=source,
+def _verdict(status, src):
+    return corroboration.verdict(status, required=status != "not_required", resource_id=VM, ip=PEER, source=src,
                                  why="the query reads only NTANetAnalytics" if status == "not_required" else "w")
 
 
-@pytest.mark.parametrize("status,source,held", [
+@pytest.mark.parametrize("status,src,held", [
     ("not_required", "none", True),
     ("corroborated", "audit", True),
     ("corroborated", "flow_blobs", False),
     ("corroborated", "flow_blobs+audit", False),
 ])
-def test_a_block_passes_on_its_flows_alone(status, source, held):
+def test_a_block_passes_on_its_flows_alone(status, src, held):
     """The guard of `decide`: a verdict that passes stands for a block only when its flows prove the address."""
     state = {"signal": _signal(), "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": [],
-             "corroboration": _verdict(status, source)}
+             "corroboration": _verdict(status, src)}
     out = _decide(state)
     assert bool(out["escalate"]) is held
     if held:
@@ -96,7 +97,7 @@ def test_a_block_passes_on_its_flows_alone(status, source, held):
     assert _decide(state, "isolate_vm")["escalate"] is False
 
 
-@pytest.mark.parametrize("status,source,ip,ok", [
+@pytest.mark.parametrize("status,src,ip,ok", [
     ("not_required", "none", PEER, False),
     ("corroborated", "audit", PEER, False),
     ("corroborated", "flow_blobs", "203.0.113.99", False),        # the proof is about another address
@@ -104,10 +105,10 @@ def test_a_block_passes_on_its_flows_alone(status, source, held):
     ("corroborated", "flow_blobs+audit", PEER, True),
     ("pending", "flow_blobs", PEER, False),
 ])
-def test_passes_asks_a_block_for_its_flows_about_its_address(status, source, ip, ok):
+def test_passes_asks_a_block_for_its_flows_about_its_address(status, src, ip, ok):
     """`passes`, read by the breaker's replay (constat 5): for an address, its flows, about that address; for the
     isolation, the statuses that pass, as before."""
-    v = _verdict(status, source)
+    v = _verdict(status, src)
     assert corroboration.passes("block_suspicious_ip", v, ip) is ok
     assert corroboration.passes("isolate_vm", v) is (status in corroboration.PASSES)
     assert corroboration.passes("block_suspicious_ip", None, PEER) is False

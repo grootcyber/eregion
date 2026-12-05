@@ -419,7 +419,7 @@ def blockable_ip(ip: str, exposed: bool = True) -> str:
         raise ProtectedAddressError(
             f"blocage de {addr} refusé : liste never_block illisible "
             f"(glorfindel-config.yaml : {_first_line(exc)})") from exc
-    if refuses_block(held) and held.layer == CLIENT:
+    if held.layer == CLIENT:
         raise ProtectedAddressError(
             f"blocage de {addr} refusé : réseau du client ({held.entry}, {held.source}) — Glorfindel ne "
             "bloque jamais une adresse du réseau du client ; à examiner par un humain"
