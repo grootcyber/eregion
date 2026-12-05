@@ -11,7 +11,8 @@ disrupts nothing. In `human_only` the card is all: no write, it says what to run
 27/10). A rule said is not said again while it stands (orphan_alerts.json): its card
 stays, or, acknowledged, stays closed; it closes once the rule is no longer an orphan. Its
 card gone from the escalation store altogether (emptied or deleted by the operator), the rule
-is said again, once (ISO29) — never on a store that does not read whole. A
+is said again, once (ISO29) — never on a store that does not read whole; a pass that skips it
+(busy) leaves it to the next (ISO31). A
 card says what the rule cuts — every VM, its NIC —: once that changes (an address passed
 to another VM or to nobody, a second VM cut later, the NSG no longer governing the VM),
 the card is replaced, the rule said again for what it cuts now (U1O). What comes is said at
@@ -24,6 +25,7 @@ import contextlib
 import json
 import logging
 
+from glorfindel.orphan_alerts import _SAID, _alerts_path as _alerts_path, _load_alerts, _save_alerts, hold_odd
 from glorfindel.providers.interface import provided   # a hook read so: never the interface's default (CTR5)
 
 log = logging.getLogger(__name__)
@@ -43,32 +45,6 @@ def _configured_mode(autonomy, name: str) -> str:
     except Exception:
         return "human_only"
 
-
-def _alerts_path():
-    """Beside the isolation states (~/.glorfindel/orphan_alerts.json): the rules said,
-    each with its card."""
-    from glorfindel import actions
-    return actions._ISOLATION_STATE_DIR.parent / "orphan_alerts.json"
-
-
-def _load_alerts() -> dict:
-    try:
-        data = json.loads(_alerts_path().read_text())
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def _save_alerts(alerts: dict) -> None:
-    from glorfindel import actions
-    try:
-        actions._atomic_write_text(_alerts_path(), json.dumps(alerts, sort_keys=True))
-    except Exception as exc:                  # said again at the next pass: noisier, not silent
-        log.warning("orphans: alerts not recorded (%s)", exc)
-
-
-# Beside the cards, in orphan_alerts.json: what each rule cut when its card was said (U1O).
-_SAID = "_said"
 
 # ISO29 (R-C09): the rules held back from being said again while the store does not read whole — the log
 # says it once for them.
@@ -291,15 +267,14 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     before = json.dumps(alerts, sort_keys=True)
     cut_said = alerts.pop(_SAID, None)
     cut_said = cut_said if isinstance(cut_said, dict) else {}
+    odd = hold_odd(alerts)                    # ISO31: an id of another shape held as said (None), the log once
     current: set[str] = set()
     # ISO29: a card gone from the store is no card said — the rule is said again below, what it cut kept
-    # (`cut_said`: a VM that left unproven stays named).
-    again = _gone_from_store(alerts, orphans)
-    for k in again:
-        del alerts[k]
+    # (`cut_said`: a VM that left unproven stays named). ISO31: put back if the pass skips the rule (busy).
+    again = {k: alerts.pop(k) for k in _gone_from_store(alerts, orphans)}
 
-    def _pending(card: str) -> bool:
-        return any(e.get("id") == card for e in escalations.pending())
+    def _pending(card: str) -> bool:                # an id held that does not read: never a card (ISO31)
+        return isinstance(card, str) and any(e.get("id") == card for e in escalations.pending())
 
     # U1O: a card is about the VM the rule cut when it was said (the store merges by VM).
     # The address it aims at may pass to another VM since — its holder's IP changed, or
@@ -312,7 +287,8 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     # place needs a proof: the listing may have left its NIC out, the card is then right.
     # Second review: a VM that left unproven stays named (`kept`), whatever came in its place
     # — what comes is said at once, what leaves only on a proof by its NIC.
-    about = {e.get("id"): (e.get("resource_id") or "").lower() for e in escalations.all_escalations()}
+    about = {e["id"]: (e.get("resource_id") or "").lower() for e in escalations.all_escalations()
+             if isinstance(e.get("id"), str)}
     kept: dict[str, list[dict]] = {}
     # L1A (#480): a card replaced is closed in the write of the card that replaces it — one of
     # the rules it spoke for said again, or a card of its VM, which the store would fold into
@@ -417,8 +393,9 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
         note = ""
         if alone:
             out = _remove(connector, o, locked)
-            if out.get("busy"):
-                continue                          # a write on that VM: the next pass
+            if out.get("busy"):                   # a write on that VM: the next pass — said again then (ISO31)
+                alerts.update({k: again[k]} if k in again else {})
+                continue
             if out.get("narrowed") is True:
                 out = {**out, "removed": True}    # for the VMs it freed: as taken off
             if out.get("removed") is True:
@@ -472,7 +449,7 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
             steps.append(f"Or give {victims[0]} the mode non_disruptive (autonomy.assets of "
                          "glorfindel-config.yaml, or the console): the watch "
                          + ("narrows it alone." if narrow else "removes the rule alone."))
-        if k in again:
+        if k in again and out.get("removed") is not True:      # never on a card closed at once (ISO31)
             reason += AGAIN
         takes = {c: note for c, (note, spoke) in replaced.items()
                  if k in spoke or about.get(c) == _resource(o).lower()}
@@ -512,5 +489,6 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
             escalations.resolve(card, note="The rule is no longer an orphan (removed, or its NIC came back).")
     cuts = {k: cut_said[k] for k in alerts if k in cut_said}
     doc = {**alerts, **({_SAID: cuts} if cuts else {})}
+    doc.update({k: v for k, v in odd.items() if k in doc and doc[k] is None})     # written back as read (ISO31)
     if json.dumps(doc, sort_keys=True) != before:
         _save_alerts(doc)

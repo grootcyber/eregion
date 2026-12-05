@@ -3777,6 +3777,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-orpheline-passe-occupee",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The orphan sweep after ISO29: a rule whose card left the store, skipped by a busy pass, is said again at the next one, with why and the VM unproven gone still named, once; a card the watch takes off itself never says it is said again; a card id of another shape in orphan_alerts.json (a list, an object) or a card without an id in the store never takes the whole pass down, held as said, written back as read, said once in the log; no new read nor write to Azure; mutants M470-M474 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO31"
+   ],
+   "issue": 1745,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",
