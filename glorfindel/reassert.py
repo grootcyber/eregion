@@ -30,6 +30,7 @@ from glorfindel.reassert_cards import (
     say_left, say_unreadable_states, say_unverified, unrecorded, unverified_over, unverified_released,
 )
 from glorfindel.reassert_perimeters import put_back_perimeters
+from glorfindel import reassert_protected   # ISO9 (R-B06): a block held, its address protected since
 from glorfindel.reassert_quarantine import _report_altered_quarantines
 from glorfindel.reassert_said import _block_drift, _situation, _worse, still_said
 from glorfindel.vm_command import group_and_name   # a command to copy names its VM so (MSK3b)
@@ -183,6 +184,7 @@ def reassert_active(connector, autonomy=None) -> list[dict]:
     blocks = _perimeters_first(active_blocks())
     # Two times (L1Qs): every perimeter pair to put back, first; then each entry read and finished.
     put_back = put_back_perimeters(connector, autonomy, blocks, report)
+    protected = reassert_protected.Reading()     # ISO9 (R-B06): the protected addresses, read once a pass, on disk
     for snapshot in blocks:
         if not snapshot.get("resource_id"):
             continue
@@ -191,6 +193,8 @@ def reassert_active(connector, autonomy=None) -> list[dict]:
                 skips.read(snapshot["vm_name"], snapshot["resource_id"], snapshot.get("ip", ""))
                 _reassert_block(connector, autonomy, snapshot["vm_name"], snapshot.get("ip", ""), report,
                                 ref=snapshot["resource_id"], put_back=put_back)
+                # A block held whose address became protected since: said once, never lifted (ISO9, R-B06).
+                protected.judge(snapshot["vm_name"], snapshot["resource_id"], snapshot.get("ip", ""), report)
         except TimeoutError:
             skips.skipped(report, snapshot["vm_name"], snapshot["resource_id"], snapshot.get("ip", ""))
             continue
