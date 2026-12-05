@@ -3566,16 +3566,9 @@ async def exercise_request(body: dict) -> JSONResponse:
     if not isinstance(wires, list) or not 1 <= len(wires) <= xr.MAX_WIRES:
         return JSONResponse({"error": f"a request is {{\"wires\": [...]}}, 1 to {xr.MAX_WIRES} wires"},
                             status_code=400)
-    read = []
-    for raw in wires:
-        # LEV6: the box « as a real incident », apart — a JSON boolean, never a string nor a number.
-        w = {k: v for k, v in raw.items() if k != "as_real"} if isinstance(raw, dict) else raw
-        if not (isinstance(w, dict) and set(w) == {"experiment", "target"}
-                and all(isinstance(w[k], str) and w[k].strip() for k in w)
-                and type(raw.get("as_real", False)) is bool):
-            return JSONResponse({"error": "a wire is {\"experiment\": <id>, \"target\": <resource id>, "
-                                          "\"as_real\": true|false (optional)}, nothing else"}, status_code=400)
-        read.append((w["experiment"].strip(), w["target"].strip(), raw.get("as_real", False)))
+    read = board.read_wires(wires)          # LEV6: the box « as a real incident », a JSON boolean, apart
+    if read is None:
+        return JSONResponse({"error": board.WIRE_SHAPE}, status_code=400)
     pairs = [(e, t) for e, t, _ in read]
     plan = await _judged(pairs)
     if plan.get("error"):
