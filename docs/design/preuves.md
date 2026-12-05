@@ -4763,6 +4763,10 @@ règles prouvées de la carte retirées avec les gardes du balayage, une liste i
 gardée pour la reprise (`nsgs_left`). Les oracles de `tests/unit/test_release_left_nsg.py` viennent du faux
 Azure (les règles d'un NSG, les flux que son évaluation laisse passer, l'ancien NSG remis sur la carte),
 jamais d'une marque du code ; M366–M370. Sans placement dans l'état, rien n'y est cherché (dit au registre).
+ISO18 (#1719) : une clé de la reprise (`nsgs_left`, `quarantines_left`) d'une autre forme rend l'état
+illisible, dit, au lieu d'être laissée tomber par ses lecteurs (« vérifié », `released`, la paire restée) ;
+mêmes oracles (la paire sur le NSG quitté, `unreadable_states`, ce que disent la vérification et la levée),
+rouges avant sur chaque forme, avec ou sans état ; M381–M385.
 
 **Le reset aussi (PR #391, le job macOS).** La levée réglée, la séquence de la nuit rejouée par le job macOS
 continuait jusqu'au reset : « I3 (said): reset --from-azure said swept_partial, rules of …/Db--01 kept

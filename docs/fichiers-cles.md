@@ -865,6 +865,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 l'isolation, un état illisible mis de côté, une valeur présente mais illisible) : `_from`
                                 dit pourquoi, gardé jusqu'à la levée complète, rien n'est daté. Seule l'absence du champ
                                 est un état d'avant ISO3 : il n'en reçoit pas, la règle de l'isolement
+                                `quarantines_left` (I3R : carte → [groupe, nom]) et `nsgs_left` (ISO16 : carte → une liste
+                                de [groupe, nom]) : les NSG qu'une levée partielle n'a pas pu balayer, pour la reprise ;
+                                absentes, un état d'avant elles ; d'une autre forme, l'état est illisible (ISO18)
   blocks/<vm>--<h>.json       → IPs bloquées par VM (même clé). Illisible, il est mis de côté dans `blocks/aside/`
                                 avant un nouveau blocage, comme l'état d'isolation, et lever le blocage d'une adresse
                                 ne le supprime plus avec les entrées des autres (SEC-H)
