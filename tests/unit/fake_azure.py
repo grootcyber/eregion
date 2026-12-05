@@ -298,9 +298,10 @@ class FakeAzure:
         self.public_ips[key(rid)] = {"id": rid, "address": address}
         return rid
 
-    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None) -> str:
+    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None, prefixes=None) -> str:
+        """`prefixes`: its address ranges as Azure gives them (`address_prefixes`), none by default (ISO12c)."""
         rid = subnet_id(rg, vnet, name)
-        self.subnets[key(rid)] = {"id": rid, "nsg": nsg}
+        self.subnets[key(rid)] = {"id": rid, "nsg": nsg, **({"prefixes": list(prefixes)} if prefixes else {})}
         return rid
 
     def add_scale_set_ip_config(self, subnet: str, rg: str, vmss: str, instance: int = 0) -> str:
@@ -844,7 +845,8 @@ class _Subnets:
             # Its ip-configurations, by id (`<NIC id>/ipConfigurations/<name>`), as Azure lists them on the
             # subnet: the orphan sweep reads which NICs sit behind a subnet's NSG (ISO7a, R-C02).
             return SimpleNamespace(id=s["id"], network_security_group=(
-                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), ip_configurations=[
+                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), address_prefix=None,
+                address_prefixes=list(s.get("prefixes") or []) or None, ip_configurations=[
                 SimpleNamespace(id=f'{n["id"]}/ipConfigurations/ipconfig{i}')
                 for n in self.az.nics.values() for i, ip in enumerate(n["ips"]) if key(subnet_of(n, ip)) == key(s["id"])]
                 + [SimpleNamespace(id=c) for c in s.get("scale_set_ip_configs") or []])

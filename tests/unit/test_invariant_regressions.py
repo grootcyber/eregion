@@ -9958,8 +9958,10 @@ _MAC1_STEPS = (
     # release of rg-app1's waits its 40 turns and gives up — refused, nothing written. The night's
     # interleaving was 42735696; RSM3 (#1169) gave the reassertion one read more under the lock of the
     # deleted web (its VM gone or not, `vm_gone`), and in that one the release got the lock of batch while
-    # the pass held web's. 430 refuses it before RSM3 and after (searched over 0–599: 430 and 502).
-    ("race", _MAC1_BATCH, ("release", "reassert"), 430),
+    # the pass held web's. 430 refuses it before RSM3 and after (searched over 0–599: 430 and 502). ISO12c gave a
+    # new bypass card its shape in a write of its own (`said_shape`): 430 no longer refuses it; 502 still does,
+    # before ISO12c and after (searched again over 0–599: 210, 502 and 518).
+    ("race", _MAC1_BATCH, ("release", "reassert"), 502),
     # Its rules taken off; the first pass, in non_disruptive, puts its isolation back (the second disappearance
     # is said, by design).
     ("graph_card_before_a_disappearance", _MAC1_BATCH, _MAC1_BATCH.lower(), None, False, "non_disruptive", 22),
