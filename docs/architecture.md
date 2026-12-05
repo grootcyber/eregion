@@ -120,8 +120,9 @@ flowchart TB
   « unreadable », jamais « held ». Elle n'écrit jamais sur Entra ID.
 - **La watch lit la reprise d'une VM isolée sur Azure** (REC1, REC1b ; toutes les 60 s dès qu'un
   coffre est configuré) : le job de restore, sur place, d'un point antérieur à l'incident, la VM
-  démarrée, et la dernière Run Command faite par un principal qui restaure
-  (`GLORFINDEL_RESTORE_PRINCIPALS`). Sur ces faits seuls, elle émet son propre `recovery_complete`,
+  démarrée, la dernière Run Command réussie faite par un principal qui restaure
+  (`GLORFINDEL_RESTORE_PRINCIPALS`), suivie de sa désallocation de la VM dans les 300 s et avant le
+  job, et d'aucune Run Command de personne (ISO8). Sur ces faits seuls, elle émet son propre `recovery_complete`,
   qui suit le chemin de la levée ([plus bas](#la-vie-dune-isolation)) ; un fait qui manque fait une
   carte, jamais une levée (`glorfindel/recovery_watch.py`).
 - **La watch lit qui a agi sur une VM isolée** (LEV2 ; toutes les 900 s) : le journal d'activité et
