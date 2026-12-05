@@ -1593,11 +1593,12 @@
    "id": "g-sites-client",
    "composant": "glorfindel",
    "poste": "g-garder",
-   "nom": "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; mutants M358-M362 caught",
+   "nom": "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; the watch's start names each site's device and ExpressRoute prefix in the exposed zone and counts the sites, the read's cost and limits said; mutants M358-M362, M376-M378 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO15"
+    "ISO15",
+    "ISO15b"
    ],
    "issue": 1709,
    "doc": "docs/azure.md"
@@ -3681,7 +3682,19 @@
    "lots": [
     "ISO21"
    ],
-   "issue": 1724,
+   "issue": 1724
+  },
+  {
+   "id": "g-verrou-nsg-id-vm",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "Two isolations or two blocks by rules on one shared NSG at once both hold: its rules read, the priority chosen and the pair written under that NSG's lock (a thread lock and a flock), taken after the VM's, one NSG at a time, the wait bounded and the NSG named past it, nothing written; an id that is no standalone VM's (a scale set's instance, a NIC, a disk, an extension) refused by the isolation, the release, the block, the unblock, the drain and the sweep before any read, write or lock, a VM's id passing in any case and with its trailing slash; a record kept under such an id named with the gesture that lifts it; no new write to Azure; mutants M371-M375 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO17"
+   ],
+   "issue": 1713,
    "doc": "docs/design/registre-isolation.md"
   },
   {
