@@ -2909,9 +2909,9 @@ function _handledLines(resource_id, name) {
 // and a band: what is taken from it, why, by which pattern, and the rules written for it that still
 // watch it — the sentence of glorfindel/exclusions.py (`said`), from the configuration the watch applies.
 // A reason is the operator's text: written through _attr, like everything from outside (#254). EXC2 (#1626):
-// the tip says what an exclusion does, and when — read again by the watch without a restart (CFG5), save the
-// posture checks: the PostureChecker keeps the configuration of the watch's start.
-const _EXCL_TIP = 'Read from exceptions[] in glorfindel-config.yaml. An exclusion takes the VM out of the rules applied to every VM, never out of a rule written for it: that rule still watches it. The watch reads a change at its next pass (every minute), without a restart; the posture checks take it at the next start of the watch. Behind the configuration queue, an exclusion added is held until confirmed.';
+// the tip says what an exclusion does, and when — read again by the watch without a restart (CFG5), the posture
+// checks too since EXC3 (#1633): the PostureChecker reloads the applied configuration as the RulePoller does.
+const _EXCL_TIP = 'Read from exceptions[] in glorfindel-config.yaml. An exclusion takes the VM out of the rules applied to every VM, never out of a rule written for it: that rule still watches it. The watch reads a change at its next pass (every minute), without a restart; the posture checks with it. Behind the configuration queue, an exclusion added is held until confirmed.';
 function _exclusionOf(name) {
   const vms = (_state?.exclusions || {}).vms || {};
   return Object.hasOwn(vms, name) ? vms[name] : null;

@@ -68,6 +68,18 @@ class PostureChecker:
 
     # ── Public ────────────────────────────────────────────────────────────────
 
+    def reload(self, cfg) -> None:
+        """EXC3 (#1633): the applied configuration changed (``config_applied.on_change``, the watch's pass) — the
+        exclusions the posture checks read taken at once, under the checker's lock, never at the watch's next
+        start (as ``Rules.reload`` does for the RulePoller)."""
+        with self._lock:
+            self._cfg = cfg
+
+    def _config(self):
+        """The configuration the checks read: the one of the watch's start, or the last one applied since."""
+        with self._lock:
+            return self._cfg
+
     def check_and_escalate(self, assets: list) -> list[PostureGap]:
         """Check all assets, escalate new gaps, auto-resolve cleared ones. Returns gaps."""
         all_gaps: list[PostureGap] = []
@@ -115,7 +127,7 @@ class PostureChecker:
         sweep_orphan_rules(self._connector, None)
 
     def _excluded(self, asset_name: str) -> bool:
-        is_excluded = getattr(self._cfg, "is_excluded", None)
+        is_excluded = getattr(self._config(), "is_excluded", None)
         try:
             return bool(is_excluded and is_excluded(asset_name, "posture"))
         except Exception:
@@ -222,13 +234,15 @@ class PostureChecker:
             ]
 
     def _vault_name(self) -> str:
-        rsv = self._cfg.backup_vault() if self._cfg else None
+        cfg = self._config()
+        rsv = cfg.backup_vault() if cfg else None
         return rsv.vault_name if rsv and rsv.vault_name else ""
 
     def _vault_rg(self) -> str:
         """The vault's own resource group (central vault ≠ VM RG). Empty → caller
         falls back to the VM's RG (sandbox: vault and VM co-located)."""
-        rsv = self._cfg.backup_vault() if self._cfg else None
+        cfg = self._config()
+        rsv = cfg.backup_vault() if cfg else None
         return rsv.resource_group if rsv and rsv.resource_group else ""
 
     # ── Checks ────────────────────────────────────────────────────────────────

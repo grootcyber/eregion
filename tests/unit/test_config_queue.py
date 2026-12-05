@@ -841,6 +841,70 @@ def test_a_change_applied_reloads_the_pollers_exclusions(world):
     assert not rules._rule_poller._cfg.is_excluded("vm-old", "r") and not rules.cfg.is_excluded("vm-old", "r")
 
 
+# ── EXC3 (#1633): the posture checks, too, take an exclusion changed without a restart ──────────────────────────
+
+def _watch_posture(monkeypatch):
+    """The PostureChecker the watch's start builds (``Rules._start_discovery``), Azure and the discovery stubbed —
+    the one its pass then reloads, or not. Returns ``checks(*vms)``: the VMs a posture pass checks."""
+    from types import SimpleNamespace
+    import glorfindel.actions
+    import glorfindel.discovery
+    import glorfindel.readiness
+    from glorfindel.watch.rules import Rules
+    built: dict = {}
+    monkeypatch.setattr(glorfindel.actions, "AzureConnector", MagicMock())
+    monkeypatch.setattr(glorfindel.readiness, "ReadinessTracker", MagicMock())
+    monkeypatch.setattr(glorfindel.discovery, "AssetRegistry", MagicMock())
+    monkeypatch.setattr(glorfindel.discovery, "get_registry", MagicMock())
+    monkeypatch.setattr(glorfindel.discovery, "start_discovery", lambda cfg, **kw: built.update(kw))
+    monkeypatch.setattr(Rules, "_expand_loop", lambda self, registry, cfg: None)
+    start = config.load_glorfindel_config()
+    start.monitoring_backends = [SimpleNamespace(discovery=SimpleNamespace(interval_s=600))]
+    Rules(MagicMock(), "rules.yaml", dry_run=False, mode_override=None)._start_discovery(start)
+    posture, checked = built["posture_checker"], []
+    posture._connector = None                     # no vault, no orphan sweep: the exclusions alone are read
+    posture._check_asset = lambda asset: checked.append(asset.name) or []
+
+    def checks(*vms) -> list[str]:
+        checked.clear()
+        posture.check_and_escalate([SimpleNamespace(
+            name=vm, resource_id=f"/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/{vm}")
+            for vm in vms])
+        return list(checked)
+    return checks
+
+
+def _with_exceptions(w, exceptions: list) -> None:
+    raw = yaml.safe_load(w["cfg"].read_text(encoding="utf-8")) or {}
+    raw["exceptions"] = exceptions
+    w["cfg"].write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+
+
+def test_an_exclusion_changed_by_hand_is_taken_by_the_posture_at_the_watchs_next_pass(world, monkeypatch):
+    monkeypatch.delenv(aq.CONFIG_FLAG_ENV)                   # the flag off: the file applies as it is read
+    checks = _watch_posture(monkeypatch)
+    assert checks("vm-old", "vm-b") == ["vm-b"]              # the exclusion of the watch's start
+    _with_exceptions(world, [{"asset_pattern": "vm-b", "exclude_rules": ["posture"]}])   # the watch alive
+    config_applied.reconcile(say=world["said"].append)       # its next pass — no restart
+    assert checks("vm-old", "vm-b") == ["vm-old"]
+    _with_exceptions(world, [{"asset_pattern": "vm-b", "exclude_rules": ["ssh-brute-force"]}])
+    config_applied.reconcile(say=world["said"].append)       # a rule named, not the posture: checked again
+    assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
+
+
+def test_behind_the_flag_the_posture_reads_the_applied_configuration_never_a_held_relaxation(world, monkeypatch):
+    checks = _watch_posture(monkeypatch)
+    assert checks("vm-old", "vm-b") == ["vm-b"]
+    assert _ask(world, "unexclude", {"vm": "vm-old"})["state"] == "done"      # tightens: applied at once
+    assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
+    _with_exceptions(world, [{"asset_pattern": "vm-b", "exclude_all": True}])   # relaxes: held
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["exceptions:vm-b"]
+    assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
+    config_applied.reconcile(say=world["said"].append, confirmed={"exceptions:vm-b"})    # confirmed: applied
+    assert checks("vm-old", "vm-b") == ["vm-old"]
+
+
 # ── the console: it asks, never writes ───────────────────────────────────────────────────────────
 
 @pytest.fixture
