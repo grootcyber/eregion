@@ -295,18 +295,25 @@ WIRE_SHAPE = ("a wire is {\"experiment\": <id>, \"target\": <resource id>, \"as_
               "(optional)}, nothing else")
 
 
-def read_wires(wires: list) -> list[tuple[str, str, bool]] | None:
-    """The wires the browser sent, each read as ``(experiment, target, as_real)`` — or None when one
-    is not of that shape (``WIRE_SHAPE``). The box « as a real incident » is read apart: a JSON
-    boolean, never a string nor a number, absent = false (LEV6)."""
-    read = []
-    for raw in wires:
+def read_wires(wires: list) -> list[tuple[str, str, bool]] | str:
+    """The wires the browser sent, each read as ``(experiment, target, as_real)`` — or, refused, what
+    the route answers in its 400: a wire not of that shape (``WIRE_SHAPE``), or the same pair twice,
+    the target's case aside (LEV6b), whatever their boxes — refused here, before the plan is judged,
+    so that ``as_real_of`` never folds two boxes into one. The box « as a real incident » is read
+    apart: a JSON boolean, never a string nor a number, absent = false (LEV6)."""
+    read, seen = [], set()
+    for i, raw in enumerate(wires, 1):
         w = {k: v for k, v in raw.items() if k != "as_real"} if isinstance(raw, dict) else raw
         if not (isinstance(w, dict) and set(w) == {"experiment", "target"}
                 and all(isinstance(w[k], str) and w[k].strip() for k in w)
                 and type(raw.get("as_real", False)) is bool):
-            return None
-        read.append((w["experiment"].strip(), w["target"].strip(), raw.get("as_real", False)))
+            return WIRE_SHAPE
+        e, t = w["experiment"].strip(), w["target"].strip()
+        if (e, t.lower()) in seen:
+            return (f"wire {i}: the same pair twice (its experiment and its target, the target's case "
+                    "aside) — nothing is written")
+        seen.add((e, t.lower()))
+        read.append((e, t, raw.get("as_real", False)))
     return read
 
 

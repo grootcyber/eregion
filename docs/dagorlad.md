@@ -177,7 +177,8 @@ juge et la lance.
      jamais levée.
 4. **Le retour.** Chaque fenêtre porte l'identifiant de la demande, et `as_real: true` pour un fil
    coché ; la vue Runs les montre. Le suivi dit la case de la demande et celle de la fenêtre : une
-   demande cochée dont la fenêtre ne le dit pas sera levée comme un exercice, et la page le dit. Orodruin
+   demande cochée dont la fenêtre ne le dit pas suivra la règle de l'exercice (sans probation seulement
+   si l'exercice est prouvé), et la page le dit ; l'inverse aussi. Orodruin
    publie son verdict et le statut de la demande ; sous le plan, la page dit « Orodruin: armed », ou
    « unknown here » tant qu'il n'a rien publié. La page suit alors chaque fil, en direct.
 
