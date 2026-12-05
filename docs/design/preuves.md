@@ -6927,19 +6927,49 @@ sa carte, 10.1.0.4, sur nsg-api-nic. Puis batch, une VM neuve, prend 10.1.0.4 so
   probation. Son démontage voulait batch rendue à sa conception entière, alors que la probation d'api
   tenait encore, par conception, l'ancienne adresse : « U1: …/batch still cut off by a deleted VM's rule
   after the orphan sweep ». **Correctif** (`_probations_end`) : le démontage finit la probation de chaque
-  VM vivante, comme son horloge (§6.4). Il exige `ended` ou `none`, puis juge chaque VM sur sa conception
-  entière : l'exemption de la probation (`probation_lifts`) part avec elle. La probation d'une VM
-  supprimée reste au balayage (§7.3).
+  VM vivante, comme son horloge (§6.4), ou, suspendue, comme le geste de l'opérateur
+  (`glorfindel probation end`) : l'horloge ne finit jamais une probation suspendue (`due()` l'écarte,
+  §6.5). Il exige `ended` ou `none`, et ne croit pas ce mot seul (relecture r1) : aucune règle
+  `glorfindel-probation-` nommée pour une carte de la VM ne doit rester sur aucun NSG, lu par le nom redit
+  dans le test (A0). Une règle laissée sur une adresse que personne n'a reprise ne coupe rien, aucun flux
+  ne la voit ; sa VM vivante, elle n'est pas une orpheline et resterait pour toujours, prête à couper le
+  prochain détenteur de l'adresse. Puis il juge chaque VM sur sa conception entière : l'exemption de la
+  probation (`probation_lifts`) part avec elle. La probation d'une VM supprimée reste au balayage (§7.3).
 
-Aucune garde ni levée n'est rendue plus permissive. Figés : `test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it`
-et `test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address`, rouges avec les
-anciens oracles, aux messages des nuits. Mutants (`scripts/mutants/INV6.py`) :
+Aucune garde ni levée n'est rendue plus permissive. Figés :
+- `test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it` et
+  `test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address`, rouges avec les
+  anciens oracles, aux messages des nuits ;
+- `test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_took_its_address`
+  (relecture r1) : la carte d'api déplacée, `displaced`, personne ne reprend 10.1.0.4. Rouge sous M9025
+  et sous une fin qui ne retire rien, verte sur le produit ; sans le contrôle par le nom, M9025 y passait.
+
+Mutants (`scripts/mutants/INV6.py`) :
 - **M9024** : les préfixes du balayage sans celui de la probation. Pris par `orphans_are_reported` et par
   le démontage.
-- **M9025** : la fin de la probation laisse une règle dite `displaced`.
+- **M9025** : la fin de la probation laisse une règle dite `displaced`. Pris par les deux séquences d'U1a.
 
-**Reste ouvert, pour Jonathan.** Pendant la probation, la carte `displaced` nomme api, pas la VM qui a
-pris l'ancienne adresse et dont les ports d'administration restent fermés depuis Internet.
+**Reste ouvert, pour Jonathan.** Des faits du produit, lus dans le code, que ce lot dit sans les changer.
+Pour la VM qui prend l'ancienne adresse, la règle ne fait que fermer : un refus entrant TCP 22, 3389, 5985
+et 5986 depuis Internet, rien d'ouvert. Mais :
+- **La durée.** « Pendant la probation » peut durer sans fin d'horloge. Une probation suspendue (la VM
+  réisolée, §6.5) n'est jamais finie par son horloge : `due()` l'écarte (`glorfindel/probation.py`), et
+  `probation_end.py` le dit, « only by the human's gesture ». La règle reste sur l'ancienne adresse jusqu'à
+  `glorfindel probation end`, ou jusqu'à une nouvelle levée, humaine (§6.5, cas 6), dont la probation
+  garde les placements de la précédente. Suspendue, la probation n'est pas non plus relue par la
+  réaffirmation (`reassert_probation.py` ne lit que les `active`) : un déplacement pendant la suspension
+  n'est pas dit.
+- **La carte.** La carte `displaced` (`reassert_probation.py`, `_one`) est sur api et n'est dite qu'une
+  fois (`displaced_at` ; effacé si la règle revient à sa place). Elle vient en général avant qu'une autre
+  VM prenne l'adresse. Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
+  reprend. L'adresse n'est qu'au journal (`probation_rule.py`, `_displaced`, un avertissement).
+- **L'autre face.** Le même déplacement laisse la nouvelle adresse d'api sans règle : ses ports
+  d'administration sont plus ouverts depuis Internet qu'au placement. La carte le dit (« may be open from
+  the Internet again during the probation »). Mais l'état garde `ports_rule.status` à `placed` :
+  `ports_said` (`glorfindel/probation.py`) affiche toujours « admin ports closed from the Internet
+  (nsg-api-nic@…) ». Le lisent la carte de levée de la console (`probation_view.view`, clés `said` et
+  `ports`), `glorfindel list`, `glorfindel probation status` et le bot (`probation_view.line`). Rien hors
+  de la réaffirmation ne lit `displaced_at`.
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
