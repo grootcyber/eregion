@@ -245,8 +245,29 @@ def load(now: datetime | None = None, path: Path | None = None) -> Snapshot:
     else:
         state = "partial" if lists["unread"] else "fresh"
     named = data.get("named") if isinstance(data.get("named"), dict) else {}
-    return Snapshot(state=state, read_at=read_at if when else "", age_s=age, error=error, named=named,
+    snap = Snapshot(state=state, read_at=read_at if when else "", age_s=age, error=error, named=named,
                     kept=kept, listed=tuple(k for k in _LISTS if k in data), **lists)
+    if wrong := _unread_by_readers(snap):
+        return Snapshot(state="unreadable", error=wrong)
+    return snap
+
+
+def _unread_by_readers(snap: Snapshot) -> str:
+    """ISO9b (#1701, review r1): what the readers of the list can't read in it — "" when they read it all. The
+    lists of the right shape, their values may not be (a `kind` that is a list, a `kept` time that is a number):
+    each reader then raised a TypeError, the symptoms `_wrong_shape` ends. Read here as they read it — the
+    reasons it can't be trusted, its ranges, the exposed zone's holders, the named networks' ranges — so a list
+    its readers can't read is unreadable (decision 4), by construction, never a crash further on."""
+    from glorfindel.exposed_zone import holders
+    try:
+        snap.degraded()
+        snap.entries()
+        holders(snap)
+        for ranges in snap.named.values():
+            ", ".join(ranges or [])
+    except (TypeError, AttributeError, KeyError, ValueError) as exc:
+        return f"values unexpected ({type(exc).__name__}: {str(exc)[:140]})"
+    return ""
 
 
 def _stored(path: Path) -> dict:

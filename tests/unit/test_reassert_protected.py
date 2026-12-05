@@ -320,6 +320,26 @@ def test_the_lift_at_the_deadline_closes_the_card_with_its_reason(cfg_file, trig
     assert "Its address said protected since" in lifted["reason"]
 
 
+def test_a_holder_named_deadline_closes_the_card_as_a_change_of_holder(cfg_file):
+    """M334 (ISO9b, the review r1, finding 3): the cause of the lift told by its value, never searched in the text
+    — the address passed to a VM the discovery read as `vm-deadline-01`, its deadline 3 h away: the card closed
+    as a change of holder, never « at its exposed-zone deadline »."""
+    from glorfindel import exposed_blocks
+    now = datetime.now(timezone.utc)
+    _exposed_block(now + timedelta(hours=3), holder=_RID.lower())
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    assert len(_pass()) == 1
+    cn.save({"vnets": [], "public_ips": [], "prefixes": [], "frontends": [], "unread": [],
+             "nics": [{"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic-d",
+                       "vm": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/"
+                             "vm-deadline-01", "forwarding": False, "private_ips": [_IP]}]}, now)
+    [r] = exposed_blocks.expiry_pass(_lifting(), now)
+    assert r["outcome"] == "lifted" and "vm-deadline-01" in r["why"]
+    [closed] = _cards("resolved")
+    assert closed["resolution"].startswith("Lifted by the exposed zone's expiry: the address passed to another VM")
+    assert "exposed-zone deadline" not in closed["resolution"]
+
+
 def test_the_lift_never_reopens_a_card_acknowledged(cfg_file):
     """A card the human acknowledged stays as the human left it: the lift closes the pending ones alone."""
     from glorfindel import exposed_blocks
@@ -338,7 +358,11 @@ def test_the_lift_never_reopens_a_card_acknowledged(cfg_file):
 # ── ISO9b (#1701, point 3): a list of the client's network of a wrong shape ─────────────────────────────────────
 
 @pytest.mark.parametrize("shape", [{"public_ips": 42}, {"vnets": [{"name": "v", "prefixes": 7}]},
-                                   {"vnets": "10.0.0.0/8"}])
+                                   {"vnets": "10.0.0.0/8"},
+                                   # M333 (the review r1, finding 2): the shape right, the values not.
+                                   {"public_ips": [{"address": "198.51.100.9", "kind": ["nic"]}]},
+                                   {"unread": [{"key": "vnets", "what": "VNets", "error": "429"}],
+                                    "kept": {"vnets": 5}}])
 def test_a_network_list_of_a_wrong_shape_keeps_never_block_judged(cfg_file, shape, caplog):
     """M332 (ISO9b, point 3): the list of the client's network, JSON but of a wrong shape — the literal
     `never_block` of glorfindel-config.yaml judged all the same, its card said; nothing says glorfindel-config.yaml

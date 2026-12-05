@@ -78,7 +78,7 @@ const ESC_LABELS = {
   control_plane_change: 'control plane, detection only',
   identity_change:     'Entra ID, detection only',
   protected_address:   'protected address (never blocked)',
-  protected_block:     'block held on an address now protected (never lifted alone: unblock by hand)',   // ISO9
+  protected_block:     'block held on an address now protected (the protection never lifts it: unblock by hand)',   // ISO9
   lateral_source:      'isolation of the source VM proposed (a brute force from the client\'s network), never run alone',
   lateral_unknown_source: 'brute force from the client\'s network, no monitored VM to isolate (to examine)',
   client_network_unreadable: 'client network unreliable (blocks outside the Internet refused)',

@@ -49,16 +49,25 @@ def marked() -> list[dict]:
     return [b for b in active_blocks() if isinstance(b.get("exposed"), dict) and b.get("resource_id")]
 
 
-def due(entry: dict, now: datetime, snap) -> str:
-    """Why this block of the exposed zone is to be lifted now — "" when not yet. A deadline that can't be
-    read is a deadline past: never a block of the zone kept without end on a value nobody can read."""
-    from glorfindel.exposed_zone import holder_of
+def _at_deadline(entry: dict, now: datetime) -> str:
+    """Why the deadline of this block of the exposed zone lifts it now — "" when it does not. A deadline that
+    can't be read is a deadline past: never a block of the zone kept without end on a value nobody can read."""
     mark = entry.get("exposed") or {}
     deadline = _when(mark.get("expires_at"))
     if deadline is None:
         return f"deadline unreadable ({str(mark.get('expires_at'))[:40]!r}): lifted as if due"
     if now >= deadline:
         return f"24 h deadline reached (placed at {str(mark.get('at') or entry.get('blocked_at'))[:16]} UTC)"
+    return ""
+
+
+def due(entry: dict, now: datetime, snap) -> str:
+    """Why this block of the exposed zone is to be lifted now — "" when not yet: its deadline (`_at_deadline`),
+    then the address held by another VM."""
+    from glorfindel.exposed_zone import holder_of
+    if at := _at_deadline(entry, now):
+        return at
+    mark = entry.get("exposed") or {}
     if snap.state != "fresh":
         return ""
     now_held, then = holder_of(entry.get("ip", ""), snap), str(mark.get("holder") or "")
@@ -135,7 +144,7 @@ def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
     except TimeoutError:
         return {"vm": vm, "ip": ip, "why": why, "outcome": "busy", "detail": "VM busy: next pass"}
     if out.get("status") in ("unblocked", "not_found"):
-        return _said_lifted(entry, why, out)
+        return _said_lifted(entry, why, out, now)
     return _said_failed(entry, why, out)
 
 
@@ -153,7 +162,7 @@ def _pending_of(entry: dict, kinds: tuple[str, ...]) -> list[dict]:
             and (e.get("action_params") or {}).get("ip") == ip]
 
 
-def _said_lifted(entry: dict, why: str, out: dict) -> dict:
+def _said_lifted(entry: dict, why: str, out: dict, now: datetime) -> dict:
     """The lift said on a card of its own: it replaces this address's card of a failed lift (closed, the
     lift passed) and a lift said before (a new block of the address, lifted again) — never folded into it."""
     from glorfindel import escalations
@@ -165,7 +174,7 @@ def _said_lifted(entry: dict, why: str, out: dict) -> dict:
     replaced = {e["id"]: ("lift passed" if e.get("escalation_type") == FAILED_TYPE
                           else "replaced: a new block of the address, lifted in its turn")
                 for e in _pending_of(entry, (FAILED_TYPE, LIFTED_TYPE))}
-    protected = _protected_closed(entry, why)
+    protected = _protected_closed(entry, why, bool(_at_deadline(entry, now)))
     if protected:
         replaced.update(protected)
         reason += (" Its address said protected since: its card is closed with this lift — the expiry of the "
@@ -180,12 +189,14 @@ def _said_lifted(entry: dict, why: str, out: dict) -> dict:
     return {"vm": vm, "ip": ip, "why": why, "outcome": "lifted", "detail": out.get("status", "")}
 
 
-def _protected_closed(entry: dict, why: str) -> dict[str, str]:
+def _protected_closed(entry: dict, why: str, at_deadline: bool) -> dict[str, str]:
     """ISO9b (#1701): the pending card `protected_block` of this block (glorfindel/reassert_protected.py) — its
     address protected since, said « held » — closed by the lift, its reason said: the expiry (decision 7 of 23/11)
-    lifts a block of the zone, protected or not. Pending only: a card the human acknowledged stays as it is."""
+    lifts a block of the zone, protected or not. Pending only: a card the human acknowledged stays as it is. The
+    cause told by its value (`at_deadline`), never searched in `why`: that text names VMs the discovery read (a VM
+    `vm-deadline-01` made a change of holder « at its exposed-zone deadline », the review r1)."""
     from glorfindel.reassert_protected import CARD_TYPE
-    head = ("Lifted at its exposed-zone deadline" if "deadline" in why
+    head = ("Lifted at its exposed-zone deadline" if at_deadline
             else "Lifted by the exposed zone's expiry: the address passed to another VM")
     return {e["id"]: f"{head} ({why}), by Glorfindel alone." for e in _pending_of(entry, (CARD_TYPE,))}
 

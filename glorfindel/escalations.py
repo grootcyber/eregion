@@ -362,8 +362,9 @@ _ESCALATION_LABELS = {
     "probation_started": "lifted into probation (information)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
-    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py).
-    "protected_block": "block held on an address now protected (never lifted alone: unblock by hand)",
+    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py). The
+    # protection never lifts it; the expiry of the exposed zone (SEC2c) still does, its card saying when (ISO9b).
+    "protected_block": "block held on an address now protected (the protection never lifts it: unblock by hand)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
     "lateral_source": "isolation of the source VM proposed (brute force from the client's network), never executed alone",
     "lateral_unknown_source": "brute force from the client's network, no watched VM to isolate (to examine)",
