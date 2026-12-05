@@ -3,16 +3,19 @@
 1. A window whose blob is first written already closed (its opening never published): the blob is
    born at its close, so the watch takes that moment for its creation — in its record as in
    ``window_refusal`` — and a window that started long before is refused (antedated), never
-   written down. The fake container dates such a blob from its end, as Azure does (it dated it from
+   written down. The fake container dates such a blob from its end, the earliest an honest writer
+   closing it can first write it — Azure takes the real moment of that write (it dated it from
    its start, and so made such a window look believed). A local window first seen closed is bounded
    by when the watch first saw it, the same way.
 2. The kill's close step says how many blobs the channel lists and how many it left unread, by why:
-   « no window open » is never said as if it had read what it left.
+   « no window open » is never said as if it had read what it left; « never believed by the
+   watch » only of a blob not named as a window — one named as a window it could not read may be
+   the rewrite of a window the watch pulled and still believes open: said, bounded.
 3. The bound of a pulled window by its blob's creation (``window_refusal``): a window started long
    after its blob was created is refused by the watch — the bound the kill relies on to leave an old
    blob unread.
 
-Mutants M390–M393 (scripts/mutants/SEC-A1c.py) are measured here. No Azure call: the channel is in
+Mutants M390–M393, M325–M326 (scripts/mutants/SEC-A1c.py) are measured here. No Azure call: the channel is in
 memory (tests/unit/fake_container.py).
 """
 from __future__ import annotations
@@ -69,6 +72,10 @@ def test_a_blob_first_written_closed_is_born_at_its_end():
                                                      end=now)).encode())
     assert c.created["o1.json"] == now - timedelta(minutes=40)
     assert c.created["c1.json"] == now
+    # An end that does not read: dated from its start, never from the container's clock (2020).
+    c.put(f"{URL}/u1.json", data=json.dumps({**_window("u1", start=now - timedelta(minutes=40)),
+                                             "end": "not a date"}).encode())
+    assert c.created["u1.json"] == now - timedelta(minutes=40)
 
 
 def test_a_window_first_published_closed_long_after_its_start_is_refused(tmp_path, record, capsys):
@@ -172,15 +179,20 @@ def _channel_with_leftovers(now):
 def test_the_kill_says_what_it_listed_and_what_it_left(kill_script):
     """M391, M392: the close step said « no exercise window open in the channel (1 read: the whole
     channel) » over a channel where four blobs were never taken for a window. It says how many blobs
-    it listed, how many it left and why, and that those it set aside were closed by none."""
+    it listed, how many it left and why, and that those it set aside were closed by none: the one
+    not named as a window never believed by the watch, the three named as one not read, with the
+    reserve on a copy the watch may have pulled before (M325)."""
     now = _now()
     said: list[str] = []
     _close(kill_script, _channel_with_leftovers(now), said, now)()
     assert ("the channel lists 6 blob(s), read whole: 1 window(s) downloaded, 1 believed; left: "
             "1 created too long ago to carry an open window, 1 not named as a window, 1 past "
             f"{exercise.WINDOW_BYTES} bytes, 1 unreadable, 1 out of a window's form") in said
-    assert any(s.startswith("no exercise window open among the windows read — 4 blob(s) of the "
-                            "channel not taken for a window") for s in said)
+    assert ("no exercise window open among the windows read — 3 blob(s) named as a window not read "
+            "(too large, unreadable or out of a window's form), none of them closed: a copy the watch "
+            f"pulled before stays open until its expiry, at most {exercise.MAX_DURATION_S // 3600} h "
+            f"after it opened, plus {exercise.GRACE_AFTER_S // 60} min; 1 blob(s) not named as a "
+            "window: never believed by the watch, none of them closed") in said
     assert not any("no exercise window open in the channel" in s for s in said)
 
 
@@ -207,6 +219,63 @@ def test_the_kill_says_what_it_read_beside_the_windows_it_closes(kill_script):
     assert any(s.startswith("the channel lists 1 blob(s)") for s in said)
     assert json.loads(c.body("z9.json"))["closed_by"] == "orodruin-kill"
     assert not any("no exercise window open" in s for s in said)
+
+
+_JUNK = {
+    "unreadable": b"not json",
+    "large": json.dumps({**_window("w1"), "padding": "x" * (exercise.WINDOW_BYTES + 1)}).encode(),
+    "shape": json.dumps({**_window("w1"), "run_id": "other"}).encode(),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(_JUNK))
+def test_the_kill_never_says_never_believed_of_a_window_the_watch_pulled_then_rewritten(
+        kill_script, tmp_path, record, kind):
+    """M325: a window pulled by the watch, its blob then rewritten as junk (not JSON, past
+    WINDOW_BYTES, out of a window's form). The watch's pull refuses the rewrite and keeps its first
+    copy, open: it still believes it. The kill, which cannot read the blob, never says it « never
+    believed by the watch »: it says the blob was not read and that a copy pulled before stays open
+    until its expiry, bounded. A blob not named as a window stays « never believed »."""
+    now = _now()
+    c = FakeContainer()
+    opened = _window("w1", start=now - timedelta(minutes=5))
+    c.put(f"{URL}/w1.json", data=json.dumps(opened).encode())
+    own = tmp_path / "own"
+    channel.pull(own, channel=URL, credential=CRED, get=c.get, seen=record)
+    c.clock = datetime.now(timezone.utc) + timedelta(minutes=1)   # newer than the watch's copy
+    c.put(f"{URL}/w1.json", data=_JUNK[kind])           # rewritten: its creation kept
+    c.put(f"{URL}/notes.txt", data=b"x")
+    c.created["notes.txt"] = now
+    channel.pull(own, channel=URL, credential=CRED, get=c.get, seen=record)
+    believed = load_windows(own, now=now, seen=record)
+    assert [(w["run_id"], w.get("end")) for w in believed] == [("w1", None)]   # still open
+    said: list[str] = []
+    _close(kill_script, c, said, now)()
+    no_window = [s for s in said if "no exercise window open" in s]
+    assert len(no_window) == 1
+    reserve = (f"1 blob(s) named as a window not read (too large, unreadable or out of a window's "
+               "form), none of them closed: a copy the watch pulled before stays open until its "
+               f"expiry, at most {exercise.MAX_DURATION_S // 3600} h after it opened, plus "
+               f"{exercise.GRACE_AFTER_S // 60} min")
+    assert reserve in no_window[0]
+    assert no_window[0].startswith("no exercise window open among the windows read — ")
+    assert "never believed" not in no_window[0].split(";")[0]
+    assert "1 blob(s) not named as a window: never believed by the watch" in no_window[0]
+
+
+def test_the_kill_says_the_reserve_beside_the_windows_it_closes(kill_script):
+    """M326: a window open is closed, and a blob named as a window cannot be read: the kill says
+    the reserve too, never only the windows it closed."""
+    now = _now()
+    c = FakeContainer()
+    c.put(f"{URL}/z9.json", data=json.dumps(_window("z9", start=now - timedelta(minutes=5))).encode())
+    c.put(f"{URL}/junk.json", data=b"not json")
+    c.created["junk.json"] = now
+    said: list[str] = []
+    _close(kill_script, c, said, now)()
+    assert json.loads(c.body("z9.json"))["closed_by"] == "orodruin-kill"
+    assert not any("no exercise window open" in s for s in said)
+    assert any("a copy the watch pulled before stays open until its expiry" in s for s in said)
 
 
 def test_pull_whole_counts_each_blob_once(tmp_path):

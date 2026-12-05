@@ -17,17 +17,27 @@ CRED = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="tok"))
 def _opened(data) -> datetime | None:
     """When a window's blob was first written: its start when the window is written open, as an
     injector publishes it when it opens; its end when its first write already carries one (its
-    opening never published: the blob is born when it is closed, SEC-A1c) — None for any other
-    blob."""
+    opening never published: the blob is born when it is closed, SEC-A1c), its start when that end
+    does not read — None for any other blob. Azure takes the real moment of the first write; an
+    honest writer that publishes a window at its close cannot write it before its end: the lenient
+    side."""
     import json
     try:
         window = json.loads(bytes(data))
-        first = window.get("end") if window.get("end") is not None else window.get("start")
-        dt = datetime.fromisoformat(str(first).replace("Z", "+00:00"))
-    except (ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError):
         return None
-    # To the second, as the listing writes it.
-    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).replace(microsecond=0)
+    if not isinstance(window, dict):
+        return None
+    for field in ("end", "start"):
+        if window.get(field) is None:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(window[field]).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        # To the second, as the listing writes it.
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).replace(microsecond=0)
+    return None
 
 
 def _answer(status: int, content: bytes = b"") -> SimpleNamespace:

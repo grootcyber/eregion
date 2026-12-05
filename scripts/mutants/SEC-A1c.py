@@ -1,7 +1,8 @@
 """SEC-A1c (#1695): the remainders of SEC-A1b's review — a window whose first write already carries
 its end is bounded by its blob's creation, its close; the bound of a pulled window by that creation
-(what lets the kill leave an old blob unread); the kill that says what it listed and what it left.
-M390–M393.
+(what lets the kill leave an old blob unread); the kill that says what it listed and what it left,
+and never « never believed by the watch » of a blob named as a window it could not read.
+M390–M393, M325–M326.
 
 Each caught by tests/unit/test_exercise_remainders.py.
 """
@@ -23,6 +24,14 @@ MUTANTS = [
      CHANNEL,
      '            counts["large"] += 1\n',
      "            pass\n"),
+    ("M325", "the kill says « never believed by the watch » of every blob it could not read: a rewrite of a window the watch pulled and still believes open said harmless (SEC-A1c)",
+     KILL,
+     '    unread = sum(int(tally.get(k, 0)) for k in ("large", "unreadable", "shape"))\n',
+     '    unread, foreign = 0, foreign + sum(int(tally.get(k, 0)) for k in ("large", "unreadable", "shape"))\n'),
+    ("M326", "the reserve on the blobs not read said only when no window is open: beside the windows it closes, the kill is mute on them (SEC-A1c)",
+     KILL,
+     "        elif unread:\n",
+     "        elif False:\n"),
     ("M393", "a window first published closed, long after its start, is believed: its blob's creation bounds it no more (SEC-A1c)",
      EXERCISE,
      "        if start < created - timedelta(seconds=FUTURE_SKEW_S):\n",
