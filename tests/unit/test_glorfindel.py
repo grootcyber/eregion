@@ -2829,7 +2829,7 @@ def test_drain_cuts_established_sessions_but_spares_loopback_and_platform():
     """Measured 2026-10-05: an SSH session (17 min), an idle one and a download all
     survived the isolation rules; `ss -K` through Run Command cut them."""
     c = _drain_connector()
-    assert c.drain_connections(_RID) == {"status": "drained"}
+    assert c.drain_connections(_RID) == {"status": "drained", "scope": "host TCP", "not_seen": ["containers", "kernel tunnels", "UDP"]}
     script = " ".join(c._compute.virtual_machines.begin_run_command.call_args.args[2].script)
     assert "ss -K state established" in script
     for spared in ("127.0.0.0/8", "[::1]", "168.63.129.16", "169.254.169.254"):
