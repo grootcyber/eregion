@@ -124,9 +124,9 @@ Les propriétés, vérifiées après chaque étape :
 | I2 | la configuration du client est ce qu'il a écrit en dernier ; une carte porte son NSG ou celui de quarantaine, jamais aucun ni un autre ; et, par auteur (journal des écritures de l'API), Glorfindel n'écrit que ce qui est à lui |
 | I3 | aucun succès sur un mensonge : chaque vérification qui dit vrai est vraie, à chaque étape |
 | I4 | une opération sur une VM ne change rien pour une autre, homonymes compris — et ne supprime jamais l'ancienne isolation d'une autre VM, même là où aucun flux ne le dit (I4S, lu dans le journal du test) |
-| I5 | la réaffirmation n'ouvre jamais rien, et n'écrit rien en `human_only` ; avec un mode par VM, rien ne se ferme pour une VM en `human_only` que ce qu'elle partage avec une VM qui écrit — une quarantaine, ou les flux de l'attaquant que le seul périmètre reposé ferme, derrière son sous-réseau ou porté comme NSG de carte (L1Qs, I5S) |
+| I5 | la réaffirmation n'ouvre jamais rien, et n'écrit rien en `human_only` ; avec un mode par VM, rien ne se ferme pour une VM en `human_only` que ce qu'elle partage avec une VM qui écrit — une quarantaine, ou les flux de l'attaquant que le seul périmètre reposé ferme, derrière son sous-réseau ou porté comme NSG de carte (L1Qs, I5S) ; pour une VM en probation sans état, la règle des ports que la passe remet une fois hors `human_only` (LEV4, §7.3), elle seule (INV5) |
 | I6 | une VM, un fichier d'état |
-| I7 | depuis tout état atteint, la levée ramène chaque VM à sa conception, ou la garde en quarantaine en disant ce qui manque — ou garde, en le disant, une de ses règles retournée en autorisation qui ouvre maintenant la carte d'une autre VM (I7c) |
+| I7 | depuis tout état atteint, la levée ramène chaque VM à sa conception, ou la garde en quarantaine en disant ce qui manque — ou garde, en le disant, une de ses règles retournée en autorisation qui ouvre maintenant la carte d'une autre VM (I7c) ; un refus d'isolement fait groupe se lit comme le code le lit, il peut couper toute carte que son NSG gouverne, hors celles de sa VM (INV5) |
 | I8 | ce qu'une opération laisse sur Azure est dans l'état |
 | I9 | une levée commencée n'est jamais défaite par la réaffirmation |
 | I10 | la configuration est respectée ; illisible, l'isolation n'écrit rien |
@@ -6856,6 +6856,57 @@ que des issues qui échouaient toujours : aucune couverture perdue. Figés, en q
 avec l'ancien oracle) et `test_inv4_the_release_follows_the_none_on_the_quarantine_a_nic_carries_outside_the_configured_group`
 (la levée seule : db-nic-0 rendue nue, db-nic-1 dite). Mutant **M9667** (le refus de SEC-H étendu à
 l'« aucun » d'un NSG de quarantaine hors du groupe configuré), attrapé par les deux (`scripts/mutants/INV4.py`).
+
+**INV5 (05/12, #1667) : trois contre-exemples des nuits du 04/12 et du 05/12.** Chacun rejoué, daté,
+jugé, figé dans `tests/unit/test_invariant_regressions.py` (section INV5), un mutant par correction
+(`scripts/mutants/INV5.py`).
+
+*L1, le produit.* Nuit du 04/12 (run 47327273291, sur d4c2ad7e, shard 4/14), 20 pas réduits à 8 :
+« L1: … still says nothing ». web de rg-app1 dans notre quarantaine, la configuration illisible : on ne
+sait pas si la quarantaine coupe l'attaquant. Son blocage est sur nsg-subnet (un placement qui gouverne
+la carte, sa préséance inconnue) et sur nsg-web-nic (hors de la carte : le NSG que la levée remettra).
+La règle `-out` de nsg-web-nic rétrécie aux ports source 0-1023 restait tue : la vérification ne lisait
+les règles hors de la carte, derrière une quarantaine inconnue, que si aucun placement ne la gouvernait
+(la condition `not ps` de L1Nd, 16/11, qui n'avait pensé que ce cas). Le contrat de L1Nd (« lues
+quand même », [`reaffirmation.md`](reaffirmation.md)) ne la posait pas. **Correctif**
+(`providers/azure/verify_block.py`) : ces règles se lisent toujours. Parties ou altérées, elles vont dans
+`missing_rules` si le chemin de l'attaquant reste inconnu (la carte dans `nics_unknown`, jamais dans
+`open_nics`), dans `held_missing` si un placement qui gouverne la carte la prouve bloquée : dites, la
+passe les repose ou alerte avant que la levée ne remette ce NSG. Le défaut date de L1Nd ; la séquence a
+besoin d'`a_deny_narrowed_at_its_source` (ISO5, c98bfa77) : rouge sur c98bfa77 et sur v0.7.5, premier tag
+v0.7.5. Figés : la séquence trouvée et la réduite, et deux cas au connecteur (préséance inconnue ; la
+carte prouvée bloquée, `allow-lateral-out` retirée). Mutants **M9883** (la condition de L1Nd revenue) et
+**M9887** (les règles lues parties oubliées quand la carte est prouvée bloquée). Les ancres de L1Nd
+(M5477–M5484) suivent le code ; les huit restent attrapés.
+
+*I5, l'oracle.* Nuit du 05/12 (run 47480165894, sur ef7fdf4a, jeu de contrôle, shard 1/2), 9 pas réduits
+à 6 : « I5: the reassertion (no state) cut off … ». api en probation (levée par la CLI, mode
+non_disruptive), sa règle des ports retirée de nsg-api-nic par un `terraform apply`, puis une passe. LEV4
+(§7.3) remet cette règle une fois hors `human_only`, par conception (L5) ; la branche « sans état » d'I5
+lisait cette fermeture comme une coupure. **Correctif** (`test_invariants.py`, `reassert`) : pour une VM
+en probation (`probation_lifts`, le journal du test), les flux que la règle des ports ferme
+(`_probation_port`) sont excusés, eux seuls ; tout autre flux fermé fait encore tomber I5. Rouge depuis
+LEV4 (e7020319, 04/12, premier tag v0.7.6), vert sur e7020319~1 et v0.7.5. Figés : la séquence en
+non_disruptive (la règle remise) et en human_only (rien remis), et un cas où la passe remet la règle plus
+large, le produit menteur dans le test seul, qui doit tomber sur I5. Mutants **M9878** (l'excuse retirée)
+et **M9879** (l'excuse étendue à tout flux fermé).
+
+*I7, l'oracle.* Nuit du 04/12 (même run, shard 2/14), 11 pas réduits à 3 : « I7: … could not be
+released ». Le refus d'isolement de web sur nsg-tier fait groupe (asg-nobody, `a_deny_made_a_group`
+d'ISO5) : plus aucune adresse de son côté. Le code ne lit jamais qui un groupe contient : un tel refus
+peut couper toute carte que son NSG gouverne (`turned._cuts_all`). Il le garde donc, en le disant, tant
+qu'une de nos règles retournée en autorisation attend derrière lui (la règle de blocage de Db--01 qui vise
+10.0.0.5, l'adresse d'une autre VM : « la remettre en refus, ou la retirer »). **Le produit a raison**,
+prudent. L'oracle ne lisait que les adresses : rien derrière ce refus, aucun geste pour l'opérateur, et la
+levée du démontage tombait sur I7. **Correctif** (`test_invariants.py`, `_cutting_others`,
+`_behind_turned`, `_group_only`, `_its_vms_nics`) : un refus `glorfindel-iso-` sans adresse de son côté se
+lit comme le code le lit, toute carte que son NSG gouverne, hors celles de sa VM (supprimées comprises) ;
+l'opérateur fait alors ce que la carte demande (I7b). Rouge depuis ISO5 (c98bfa77, 03/12, premier tag
+v0.7.5 ; `a_deny_made_a_group` n'existe pas avant). Figées : la séquence réduite et la trouvée. Mutant
+**M9880** (la lecture du groupe retirée). **La limite** : seul le côté vide est lu comme un groupe ; une
+règle `*` reste lue par ses adresses, alors que le produit la traite de même. **La question ouverte**, à
+Jonathan : le produit doit-il lire l'appartenance aux ASG pour ne garder que ce qui coupe vraiment ? Sans
+cela il garde plus, prudent, et la carte dit quoi faire.
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une

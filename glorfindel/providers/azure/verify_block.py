@@ -110,6 +110,7 @@ class VerifyBlockMixin(BlockPairMixin):
                 # quarantine then blocks everything, as long as it is intact; emptied, the
                 # attacker went through while the block's rules read as present (L26).
                 t0 = targets.get(nic) if isinstance(nic, str) else None
+                off_gone: list[str] = []         # its rules off the NIC, read gone behind an unknown quarantine
                 if t0 is not None:
                     governing = {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t0)}
                     off = [p for p in ps if (p["nsg_rg"].lower(), p["nsg_name"].lower()) not in governing]
@@ -128,7 +129,7 @@ class VerifyBlockMixin(BlockPairMixin):
                                     held_missing += names
                             proven.append(t0["nic_short"])
                             continue
-                        if q == "unknown" and not ps:
+                        if q == "unknown":
                             # Unknown whether the quarantine cuts the IP off (the config unread: its
                             # forensic access unknown) — but the block's own rules, off the NIC, are
                             # read all the same (L1Nd, #795): gone (their NSG deleted, a `terraform
@@ -136,14 +137,19 @@ class VerifyBlockMixin(BlockPairMixin):
                             # bloquée » —, as where a perimeter is unread (`_lost`, I3P). Said
                             # unknown alone, the pass wrote an « unverified » card and the
                             # disappearance went unsaid while the config stayed unread. Unreadable
-                            # (a 429), they stay unknown, never read absent (A0).
+                            # (a 429), they stay unknown, never read absent (A0). Read too when another
+                            # placement lies on an NSG that governs the NIC (INV5): only that one was
+                            # judged, and a rule narrowed on the NIC's own NSG, the one the release
+                            # puts back, went unsaid.
                             own_ips = (current or {}).get(nic) or None
                             for placement in off:
                                 st, names = self._block_pair_state(
                                     cache, placement["nsg_rg"], placement["nsg_name"], placement["rule"], ip,
                                     own_ips or placement.get("ips") or None)
                                 if st in ("absent", "altered"):
-                                    missing += names
+                                    off_gone += names
+                        if q == "unknown" and not ps:
+                            missing += off_gone
                             unread.append(f'{t0["nic_short"]}: {t0["quarantine"]["nsg_name"]}')
                             undecided.append(t0["nic_short"])
                             unknown_why[t0["nic_short"]] = "quarantaine illisible"
@@ -200,8 +206,10 @@ class VerifyBlockMixin(BlockPairMixin):
                     else:
                         exposure += found
                         proven += [t0["nic_short"]] if t0 else []
+                        held_missing += off_gone    # blocked here, its rules off it gone: said (INV5)
                         break                       # this NIC is blocked
                 else:
+                    missing += off_gone
                     if nic_bypass:
                         bypass += [f for f in nic_bypass if f not in bypass]
                         if nic_half:

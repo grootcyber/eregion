@@ -23,7 +23,8 @@ _READ_PAIR = (
     '                                    cache, placement["nsg_rg"], placement["nsg_name"], placement["rule"], ip,\n'
     '                                    own_ips or placement.get("ips") or None)\n')
 _IF = '                                if st in ("absent", "altered"):\n'
-_GONE = "                                    missing += names\n"
+_GONE = "                                    off_gone += names\n"
+_SAID = "                            missing += off_gone\n"           # INV5: said where no placement governs
 _UNKNOWN = ("                            unread.append(f'{t0[\"nic_short\"]}: {t0[\"quarantine\"][\"nsg_name\"]}')\n"
             '                            undecided.append(t0["nic_short"])\n')
 
@@ -48,8 +49,8 @@ MUTANTS = [
      _VBL, _LOOP, "                            for placement in off[-1:]:\n"),
     ("M5484", "a rule off the NIC said gone, the NIC dropped from the unknown: « l'IP n'est plus bloquée » said "
               "of a NIC the quarantine may still cut off (L1Nd)",
-     _VBL, _GONE + _UNKNOWN,
-     _GONE + "                            if not missing:\n"
+     _VBL, _SAID + _UNKNOWN,
+     _SAID + "                            if not missing:\n"
      + "".join("    " + line + "\n" for line in _UNKNOWN.splitlines())),
 ]
 TESTS = {
