@@ -533,7 +533,7 @@ def _refused_lifts_started_nothing(releasing: set, ops, results: dict, under_way
 
 def _fresh_lock_registries() -> None:
     """New registries of in-process locks: nothing shared with a thread that never unwound."""
-    locks._VM_LOCKS, locks._QUARANTINE_LOCKS, locks._FILE_LOCKS = {}, {}, {}
+    locks._VM_LOCKS, locks._QUARANTINE_LOCKS, locks._FILE_LOCKS, locks._NSG_LOCKS = {}, {}, {}, {}
 
 
 def _scheduled(real):
@@ -5286,6 +5286,8 @@ def invariant_env(monkeypatch) -> None:
     monkeypatch.setattr(reassert, "datetime", _Clock)
     monkeypatch.setattr(actions, "_vm_lock", _busy(_scheduled(actions._vm_lock)))
     monkeypatch.setattr(actions, "_quarantine_lock", _scheduled(actions._quarantine_lock))
+    # The lock of an NSG a free priority is chosen on (ISO17): held across the scheduler's turns, as the VM's.
+    monkeypatch.setattr(actions, "_nsg_lock", _scheduled(actions._nsg_lock))
     # The escalations store's lock (SEC3) too: a thread stopped at its write inside it
     # left the other blocked there, out of the scheduler's sight (I3F, #292).
     monkeypatch.setattr(locks, "_file_lock", _scheduled(locks._file_lock))

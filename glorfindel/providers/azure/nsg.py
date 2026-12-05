@@ -414,3 +414,21 @@ def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:
         "error": f"blocage de {ip} contourné : " + _describe_shadowing(bypass)
                  + " passe avant le deny de Glorfindel",
     }
+
+
+def _describe_left(left: list[dict]) -> str:
+    """What a block left as it was (I4A), and how to take it off."""
+    return "Laissée(s) telle(s) quelle(s) : " + " ; ".join(
+        f"{x['rule']} ({x['nsg']}), " + (
+            f"à nous, sur {x['to']}, n'a pas pu être retirée ({x['on']}) — si elle vise l'ancienne adresse, elle "
+            "coupe la VM qui l'a reçue ; " if x.get("kind") == "drop_failed" else
+            f"notre deny sur {x['to']}, avant {x['on']} ; celle qui la remplace passe après — la retirer "
+            "ouvrirait la VM bloquée" + (f" ; il couvre aussi {x['also']}" if x.get("also") else "") + " ; "
+            if x.get("kind") == "before_allow" else
+            f"notre deny sur {x['to']}, plus une adresse de la VM bloquée : {x['on']} — une règle à notre nom "
+            "passée en autorisation par un tiers l'attend derrière, le retirer ouvrirait cette VM ; "
+            if x.get("kind") == "deny" else
+            f"règle du blocage retournée en autorisation par un tiers, vise {x['to']} — plus une adresse de la VM "
+            f"bloquée : {x['on']}. La réécrire changerait les flux de cette VM ; ")
+        + f"à retirer à la main si elle n'est plus voulue (az network nsg rule delete -g {x['nsg'].split('/', 1)[0]} "
+        f"--nsg-name {x['nsg'].split('/', 1)[-1]} -n {x['rule']})" for x in left) + "."
