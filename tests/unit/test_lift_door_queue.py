@@ -202,7 +202,7 @@ def test_release_yes_with_a_rule_raising_lifts_nothing_without_unreadable(monkey
     assert lift_door.state(VM_L)["door"] == server
     ran = []
     monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
-    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid, **_: True)
     monkeypatch.setattr(gestures, "reset_targets", lambda rid: ([{"resource_id": rid}], []), raising=False)
     monkeypatch.setattr(gestures, "reset_apply", lambda *a, **k: ran.append(a[1]) or [])
     monkeypatch.setattr(human_lift, "plan", lambda c, rid: {**_judged_unread(c), "submitted": False})

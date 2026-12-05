@@ -685,7 +685,7 @@ def test_a_human_release_forgets_the_facts(monkeypatch):
     from glorfindel import cli, gestures
     reg = IncidentRegistry()                       # the watch's, redirected by the conftest
     monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
-    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid: True)
+    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid, **_: True)
 
     def connector(status):
         return lambda dry_run=False: SimpleNamespace(
