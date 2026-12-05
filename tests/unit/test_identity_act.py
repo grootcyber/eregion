@@ -86,9 +86,10 @@ needs_make = pytest.mark.skipif(shutil.which("make") is None, reason="make not i
 
 
 def ssh_line(known: Path, *, first: str = "") -> str:
-    """The command's ssh as the Makefile composes it (IDENTITY_ACT_SSH), its known_hosts a real file."""
+    """The command's ssh as the Makefile composes it (IDENTITY_ACT_SSH: HOST_SSH_OPTS, IR1cj's order), its
+    known_hosts a real file."""
     return (f"ssh -F none {first}-o StrictHostKeyChecking=yes -o UserKnownHostsFile={known} "
-            "-o HostKeyAlgorithms=ssh-ed25519 -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no "
+            "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519 "
             "-o ControlMaster=no -o ControlPath=none glorfindel@10.0.0.4")
 
 
@@ -560,13 +561,28 @@ def test_the_internal_target_checks_imladris_s_host_key_and_its_options_before_t
         "@$(PYTHON) scripts/identity_act.py"]
     assert "identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)" in text
     assert "identity-act-go: export IDENTITY_H0_FINGERPRINT = $(HOST_SSH_FINGERPRINT)" in text
-    ssh = text.split("\nIDENTITY_ACT_SSH = ", 1)[1].split("\nidentity-act-go:", 1)[0].replace("\\\n\t", "")
-    for option in ("ssh -F none $(HOST_SSH_OPTS)", "GlobalKnownHostsFile=/dev/null", "UpdateHostKeys=no",
-                   "ControlMaster=no", "ControlPath=none", "$(HOST_USER)@$(HOST_IP)"):
-        assert option in ssh, option
+    # IR1cj (#1502): -F none, no global known_hosts, UpdateHostKeys=no come with HOST_SSH_OPTS — once each
+    # (identity_act.ssh_form refuses an option twice; the expanded command, below).
+    ssh = text.split("\nIDENTITY_ACT_SSH = ", 1)[1].split("\nidentity-act-go:", 1)[0]
+    assert ssh == "ssh $(HOST_SSH_OPTS) -o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)"
     assert "identity-act-go: export IDENTITY_REQUEST = $(value REQUEST)" in text
     first = text.split("\nidentity-act:\n", 1)[1].split("\n\n", 1)[0]
     assert first.index("--guard-only") < first.index("$(ORO_SUBMAKE) identity-act-go") and "HOST_SSH" not in first
+
+
+@needs_make
+@pytest.mark.parametrize("key", ["", "~/.ssh/id_imladris"])
+def test_the_ssh_the_makefile_hands_the_script_is_the_pinned_form(tmp_path, known, key):
+    """IR1cj (#1502): IDENTITY_ACT_SSH expanded by make, HOST_SSH_OPTS printed by ssh_opts.sh — the command the
+    script receives passes its own check: -F none first, each option once, the dedicated known_hosts."""
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "--eval",
+                          "ir1cj-show: ; @echo $(IDENTITY_ACT_SSH)", "ir1cj-show", "HOST_IP=10.0.0.4",
+                          "HOST_USER=glorfindel", f"HOST_KNOWN_HOSTS={known}", f"HOST_SSH_KEY={key}"],
+                         capture_output=True, text=True, timeout=60, env={**os.environ, "HOME": str(tmp_path)})
+    assert res.returncode == 0, res.stderr
+    words = res.stdout.split()
+    assert words[:3] == ["ssh", "-F", "none"] and words.count("-F") == 1, words
+    assert act.ssh_refusal(words) == "", words
 
 
 def test_no_passphrase_reaches_the_script_but_its_terminal():

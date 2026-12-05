@@ -3646,6 +3646,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-meme-adresse-gardee",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The VM of another VNet that the fallback's deny cuts too, at the same address, is kept in the isolation state (both VMs, the address, the NSG, its VNet; not known when the listing is refused): a state from before reads as before, a field of another form reads not known, never nobody, the lift erases it with the state; the approval says it in its answer and on the card that follows, the reassertion's put-back says it again once, the console's tile shows it escaped; the placement unchanged, no new write to Azure; mutants M441-M445 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO28"
+   ],
+   "issue": 1738,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-adresse-preuve-flux",
    "composant": "glorfindel",
    "poste": "g-verifier",
@@ -3762,6 +3775,19 @@
    ],
    "issue": 1735,
    "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-levee-dit-garde",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The release says what it keeps: a deny on every address kept for a turned rule says it stays, denies the address on every port of its side (or the ports it names) as long as no rule before it allows, for every NIC its NSG governs, the VM holding that address now or that it could not be read, and the gesture that takes it off; the release of a deleted VM with no state names the rules left for its NICs, proven by their mark (a homonym's never), with their NSG, and does not take them off, status released, said in the release's result only (the CLI, the queue and the reset: ISO23); no new write; mutants M412-M416 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO22"
+   ],
+   "issue": 1725,
+   "doc": "docs/design/registre-isolation.md"
   },
   {
    "id": "g-orpheline-redite",
@@ -6444,6 +6470,19 @@
     "IR1ck"
    ],
    "issue": 1507,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "s-identite-imladris-coupure",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "The identity executor's network cut from Imladris's token point by a host rule, first in DOCKER-USER, laid as root at the host's start and every minute, its proof read before every start of identity; a redeployment runs the watch's checks before recreating it and starts identity again by its own gesture; the pinned known_hosts holds Imladris's key alone, and every SSH toward Imladris starts from -F none; a switch that succeeds copies the deployment's warnings to the CD's journal, identity's line to #deploy; mutants M9712-M9715, M9721-M9726 and M9780-M9783 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cj"
+   ],
+   "issue": 1502,
    "doc": "docs/operations.md"
   },
   {

@@ -203,7 +203,10 @@ jamais `accept-new` pour ce qui fait agir Orodruin, ni pour y porter `orodruin.e
 L'empreinte se lit par le plan de contrôle d'Azure, jamais par le SSH qu'elle vérifie :
 `make orodruin-fingerprint` (ton `az login`, Run Command : `ssh-keygen -lf
 /etc/ssh/ssh_host_ed25519_key.pub` sur la VM) affiche la ligne `export` à poser. Une VM reconstruite
-a une autre clé : la relire, la poser, retirer `~/.eregion/orodruin_known_hosts`. **À mesurer sur
+a une autre clé : la relire, la poser, retirer `~/.eregion/orodruin_known_hosts`. Depuis IR1cj, ce fichier
+ne tient que la clé épinglée : une autre clé ou une ligne `@` à côté, et `orodruin-known` le refuse
+(« Remove … ») — même quand la VM reconstruite a changé d'adresse, où il était avant complété ; le retirer
+suffit, le suivant n'écrit que la nouvelle clé. **À mesurer sur
 Azure réel, avec Jonathan** : la sortie de Run Command telle que la cible la lit (écrite et testée
 contre une réponse simulée seulement).
 

@@ -22,6 +22,10 @@
 #     HOST_SSH_OPTS): a key changed afterwards refuses too.
 #   - Without it: refused, nothing runs — said with the target that reads it.
 #   - A known_hosts that is not a dedicated file (/dev/null, ~/.ssh/known_hosts): refused (CDI2).
+#   - IR1cj (point 6 of IR1ck, #1507): a known_hosts that holds anything but keys of that fingerprint — a
+#     second key, for this host or another, a marker line (@cert-authority, @revoked) —: refused, whatever it
+#     holds for <ip>. ssh takes any key the file names for the host; the file trusts one key, as IR1cl's
+#     private copy (scripts/identity_act.py, pinned_copy).
 # Owned by .github/CODEOWNERS (CDI2, #922; Jonathan's decision of 19/11): the Makefile, which is not,
 # only calls it (imladris-known, orodruin-known) — a change here changes which key ssh trusts.
 # Exit 0: go on; 1: refused. No secret here, nothing written but that known_hosts.
@@ -66,10 +70,23 @@ fi
 # The fingerprint of each key line read on stdin (ssh-keygen -lf - : one line per key).
 fingerprints() { ssh-keygen -lf - 2>/dev/null | awk '{print $2}'; }
 
+# IR1cj: the file trusts the pinned key alone — read before it is taken, and before a key is added to it.
+alone() {
+  local others
+  # Read whole, never by grep -q in a pipe: pipefail would take ssh-keygen's broken pipe for « no other key ».
+  others=$(fingerprints < "$file" | grep -vxF -- "$want" || true)
+  if grep -q '^[[:space:]]*@' "$file" || [ -n "$others" ]; then
+    echo "✗ $file holds another key than the one $var names (or a @ marker line): ssh would take it for" \
+         "$ip. Nothing started. Remove $file; the next command writes the pinned key alone." >&2
+    exit 1
+  fi
+}
+
 if [ -s "$file" ]; then
   known=$(ssh-keygen -F "$ip" -f "$file" 2>/dev/null | grep -v '^#' || true)
   if [ -n "$known" ]; then
     if printf '%s\n' "$known" | fingerprints | grep -qxF -- "$want"; then
+      alone
       exit 0
     fi
     echo "✗ The host key recorded for $ip in $file does not match $var." \
@@ -77,6 +94,7 @@ if [ -s "$file" ]; then
          "then remove $file." >&2
     exit 1
   fi
+  alone
 fi
 
 scanned=$(ssh-keyscan -T 10 -t ed25519 "$ip" 2>/dev/null || true)
