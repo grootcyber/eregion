@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import pytest
 
-from .fake_azure import ATTACKER, key
+from glorfindel.reassert_cards import _allow_key, _digest
+
+from .fake_azure import ATTACKER, FakeAzure, _rule_record, key
 from .test_invariant_regressions import _NSG, DB, WEB1, Script, _net
-from .test_invariants import _CURRENT, IsolationMachine, invariant_env
+from .test_invariants import _CURRENT, IsolationMachine, _rule, invariant_env
 from .test_reassert_gone import _cards, _pass
 
 _SUBNET_NSG = key(_NSG.format(rg="rg-net", name="nsg-subnet"))
@@ -147,5 +149,53 @@ def test_a_merged_pairs_precedence_unread_is_said_unknown_never_held(machine, mo
     assert check["verified"] is True, check
     assert check.get("perimeter_precedence_unknown") == ["rg-net/nsg-subnet"], check
     assert "perimeter_bypassed" not in check, check
+    _, writes = _pass(m)
+    assert not writes and not _bypass_cards(DB)
+
+
+def test_one_allow_before_the_vms_block_and_the_pair_on_one_subnet_nsg_says_both(machine):
+    """The commonest layout (ISO12, review r1): one NSG, on the subnet. Db--01 has no NSG of its own, its block lies
+    on the subnet's NSG beside the perimeter pair, and one allow of the customer passes before both. The card cut
+    `found` in two — the same allow in the VM's and the perimeter's — and the VM's sentence went: the perimeter
+    said bypassed, « the other VMs » reached, the VM itself never named. Now each side read on its own: the VM's
+    block said bypassed, Db--01 named, and the perimeter's; never « itself stays blocked »; the card's id as before
+    (the allow once)."""
+    m = machine(_net(subnet_nsg=[]))
+    _merged(m)
+    _allow_before_the_pair(m)
+    assert _reached(m, DB) and _reached(m, WEB1), "the world: the VM and the subnet's other VM reached"
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check["verified"] is False and [f["rule"] for f in check["shadowed_by"]] == [_ALLOW], check
+    assert [f["rule"] for f in check.get("perimeter_bypassed") or []] == [_ALLOW], check
+    report, writes = _pass(m)
+    assert not writes, writes
+    (card,) = _bypass_cards(DB)
+    reason = card["reason"]
+    assert f"The block of {ATTACKER} on Db--01 is bypassed: '{_ALLOW}'" in reason, reason
+    assert "The perimeter block of" in reason and "on nsg-subnet is bypassed" in reason, reason
+    assert "itself stays blocked" not in reason, reason
+    assert card["signal_id"].endswith(_digest([_allow_key(check["shadowed_by"][0])])), "the allow once in its id"
+    assert [r["outcome"] for r in report] == ["bypassed"], report
+
+
+@pytest.mark.parametrize("tag", ["AzureCloud", "Storage"])
+def test_an_allow_by_tag_before_a_merged_pair_is_said_unknown_never_bypassed(machine, tag):
+    """An allow by service tag on 22 before the merged pair (ISO4b's branch of the pair's reading): its membership
+    unread, the pair may be bypassed — `perimeter_precedence_unknown` names the allow, `perimeter_maybe_shadowed_by`
+    gives it, never `perimeter_bypassed`; nothing written. Its branch taken out, the pair was read as holding.
+    A public tag (the attacker's address may be in it): `VirtualNetwork` is read by the known address spaces (the
+    attacker out of them: the pair holds), `Internet` holds it for sure (bypassed) — neither is this branch."""
+    m = machine(_world())
+    _merged(m)
+    name = f"allow-{tag.lower()}-101"
+    rec = _rule_record(_rule(name, 101, dict(access="Allow", direction="Inbound", source_address_prefix=tag,
+                                             destination_address_prefix="*", destination_port_range="22")))
+    FakeAzure._put_rule(m.fake.nsgs[_SUBNET_NSG], rec)
+    m._both(_SUBNET_NSG)[1][name] = dict(rec)              # the customer's, in the design the machine keeps
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check["verified"] is True, check
+    assert check.get("perimeter_precedence_unknown") == [name], check
+    assert [f["rule"] for f in check.get("perimeter_maybe_shadowed_by") or []] == [name], check
+    assert "perimeter_bypassed" not in check and check.get("perimeter_nsg") == "nsg-subnet", check
     _, writes = _pass(m)
     assert not writes and not _bypass_cards(DB)

@@ -216,10 +216,18 @@ def _bypassing(verification: dict, ip: str) -> list[dict] | None:
     whatever the VM's own block reads — `True` too, the VM held by its own rules, the subnet's other VMs reached.
     Under a check that concluded nothing (`None`), left as before."""
     found = _own_bypassing(verification, ip)
-    perim = [f for f in verification.get("perimeter_bypassed") or [] if isinstance(f, dict)] if ip else []
-    if not perim or verification.get("verified") is None:
+    perim = _perimeter_bypassing(verification, ip)
+    if not perim:
         return found
     return (found or []) + [f for f in perim if f not in (found or [])]
+
+
+def _perimeter_bypassing(verification: dict, ip: str) -> list[dict]:
+    """A merged entry's perimeter pair: the allows before it (`perimeter_bypassed`, ISO12), [] else — and under
+    a check that concluded nothing (`None`), as before ISO12."""
+    if not ip or verification.get("verified") is None:
+        return []
+    return [f for f in verification.get("perimeter_bypassed") or [] if isinstance(f, dict)]
 
 
 def _own_bypassing(verification: dict, ip: str) -> list[dict] | None:
@@ -283,8 +291,10 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
     # Closed in the write of the new card, never before it (L1A): refused, the former still waits.
     replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}
     what = f"The block of {ip} on {vm}" if ip else f"The isolation of {vm}"
-    perim = [f for f in found if f in (verification.get("perimeter_bypassed") or [])] if ip else []
-    own = [f for f in found if f not in perim]
+    # Each read on its own side, never `found` cut in two (ISO12, c1): one allow before the VM's deny and the pair,
+    # both on the subnet's NSG, is in both — the VM said reached, the perimeter said bypassed.
+    perim = _perimeter_bypassing(verification, ip)
+    own = _own_bypassing(verification, ip) or []
     reason = ((f"{what} is bypassed: {_describe(own)} passes before "
                "Glorfindel's deny (the NSG of the NIC or of the subnet). " if own else "")
               + (f"The perimeter block of {ip} on {verification.get('perimeter_nsg') or 'the subnet NSG'} is "
