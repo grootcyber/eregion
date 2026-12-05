@@ -130,6 +130,19 @@ def test_an_operation_in_the_lists_margin_takes_the_prudent_of_the_two():
 
 
 @pytest.mark.usefixtures("one_clock")
+def test_an_operation_at_the_margin_s_very_edge_still_takes_the_prudent_of_the_two():
+    """ISO14 r2: a write landed exactly SKEW (120 s) after the list was read is still in the margin — the list,
+    which says `deny-web` covered the VM, holds; the third party's re-aim afterwards counts."""
+    f, c, vm, n = _world()
+    noted, _ = _noted(f, c, vm, [("deny-web", 3001, "10.0.1.4")])
+    f.log(_rule("deny-web"), WRITE, caller=ADMIN, at=_at(2), body=_body("10.0.1.5"))
+    f.log(_rule("deny-web"), WRITE, caller=THIRD, at=_at(30), body=_body("10.0.9.9"))
+    _landed(f)
+    seen = c.observed_actors(vm, SINCE, until=UNTIL, rules_at_isolation=noted)
+    assert _of(seen, THIRD) == {"deny-web": {WAS}}
+
+
+@pytest.mark.usefixtures("one_clock")
 def test_a_rule_of_another_form_in_a_sure_list_is_unknown_and_counts():
     """ISO14 c1 (r1, finding 2): absent from a sure list, the rule was not there; present but not a rule
     (a state of another form), what it held is unknown — the rewrite counts, never « it did not exist »."""

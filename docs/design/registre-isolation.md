@@ -51,7 +51,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
-| Moyenne | 23 | 14 | 11 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement) |
+| Moyenne | 22 | 14 | 12 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement ; R-E11, ISO14) |
 | Basse | 19 | 14 | 4 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.

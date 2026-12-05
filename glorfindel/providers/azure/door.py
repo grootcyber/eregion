@@ -33,8 +33,8 @@ that governs this VM alone, every rule counts. The subnet of the VM written coun
 ISO14 (R-E11): a rule is judged on what it held BEFORE the gesture as well — a write that re-aims
 away from the VM a rule that covered it counts, and a deletion is judged on the rule's content last
 known before it, never a stale snapshot (`door_rules.rule_before`: the latest known wins, its earlier
-operations in the window or the isolation's list read in it before the gesture, newer). Unknown
-before: it counts. The why goes on the gesture, the card says it.
+operations in the window or the isolation's list read in it before the gesture, newer; a list that says
+not takes no gesture off). Unknown before: it counts. The why goes on the gesture, the card says it.
 
 An answer of ARM that is not the shape it documents (a page without its `value` list, a `nextLink`
 that is no text, a role without its permissions) is an error: unreadable, never « nobody ».
