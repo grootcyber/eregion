@@ -67,6 +67,7 @@ COMPONENTS: dict[str, Component] = {
             "test_action_queue.py", "test_identity_operator.py", "test_operator_key.py", "test_exercise_channel.py", "test_exercise_plan.py", "test_exercise_request.py", "test_exercise_runner.py", "test_injector_channels.py", "test_llm_call.py", "test_models.py",
             "test_run_report.py", "test_runs_layout.py", "test_drill.py", "test_drill_proposal.py",
             "test_scheduled_drill.py", "test_model_spend.py", "test_identity_queue.py", "test_next_link.py",
+            "test_core_terminal.py",
         ),
     ),
     # Glorfindel — the watch, the graph, the response, its providers. The console

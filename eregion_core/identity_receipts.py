@@ -31,6 +31,7 @@ from pathlib import Path
 
 from eregion_core import action_queue as aq
 from eregion_core import watch_key
+from eregion_core.terminal import literal
 
 VERSION = 1
 DOMAIN_EXECUTOR = "eregion.identity-executor/1"
@@ -128,10 +129,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         line = public_line(args[1] if len(args) > 1 else None)
     except watch_key.KeyUnavailable as exc:
-        print(f"✗ {exc}", file=sys.stderr)
+        print(literal(f"✗ {exc}"), file=sys.stderr)
         return 1
-    print(line)
-    print(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}", file=sys.stderr)
+    print(literal(line))
+    print(literal(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}"),
+          file=sys.stderr)
     return 0
 
 
