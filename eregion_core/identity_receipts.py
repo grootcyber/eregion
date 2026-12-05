@@ -15,6 +15,11 @@ A receipt says the request (``request``, ``service``), its card and its verb, th
 state before and after). ``done`` means the verb ran and Graph was read again: ``held`` says whether the
 principal is in the state the verb leaves it in.
 
+The card, the verb and the target are said once the request is verified, empty before (IR1cn, #1666):
+``received`` is written again once verified; a ``failed`` of code ``interrupted`` (a stop, seen at the restart)
+takes them from the executor's register, else from its ``received``. Neither: empty — a reader ties the receipt
+to its request by its id.
+
 D1: the shared core — the executor writes it, the console reads it, neither importing the other.
 """
 from __future__ import annotations

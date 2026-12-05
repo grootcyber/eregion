@@ -448,6 +448,15 @@ Après I1F, AL1, C2 et A3 (27/10) :
   la console ni dans le bot : le bot montre le plan (les étapes de la carte), il n'agit pas (§3.2, Q5).
 - Tests : `tests/unit/test_console_identity_plan.py` ; mutants M3880–M3899 (`scripts/mutants/IR1a.py`).
 
+**Ce que portent les reçus d'`identity` (IR1cn, #1666, 05/12)** : l'exécutant d'identité signe un reçu par
+demande dans `runs/identity/<service>-<id>.json` (`eregion_core/identity_receipts.py`), que la console lit sans
+l'écrire. Chacun dit la carte, le verbe et la cible de sa demande une fois celle-ci vérifiée : `received`
+(réécrit après la vérification), `refused`, `done`, `failed`, et `interrupted` (au redémarrage, lu dans le
+registre d'`identity` ou dans le reçu `received`, même quand la demande est partie). Un reçu reste sans carte
+quand la demande est refusée ou coupée avant d'être vérifiée, ou quand un `identity` d'avant IR1cn l'a laissé
+(encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S`) : la console le rattache alors par l'id de sa
+demande. Détail : `docs/design/reponse-identite.md`, §9.14.
+
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.
 - M571 : une carte du plan de contrôle retrouve Restore.

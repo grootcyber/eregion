@@ -2019,6 +2019,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-recus-carte-verbe",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The identity executor's receipts received and interrupted say the card and the verb of their request: received written again once the request is verified, interrupted read at the restart in the register's entry of the verb the request took, else in the receipt received identity signed; neither, no card, the reader ties it by the request's id; no verb more, the claim, the rate and the ages unchanged; the watch's check of identity's writes still opens its card on an interrupted receipt; mutants M9867, M9868, M9871, M9872, M9876 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cn"
+   ],
+   "issue": 1666,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-tenant-test-declare",
    "composant": "glorfindel",
    "poste": "g-agir",

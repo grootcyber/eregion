@@ -2114,6 +2114,20 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   puis `refused`, `done` ou `failed`) et `runs/identity/status.json` (toutes les 10 s : ses épingles, ses
   refus, le débit), signés par sa propre clé (`~/.eregion/identity/identity_ed25519`, publique dans
   `EREGION_IDENTITY_KEY` pour qui les lit) sous son propre domaine, **`eregion.identity-executor/1`**.
+- **Ce que porte un reçu : la carte et le verbe** (IR1cn, #1666, 05/12). `refused`, `done` et `failed` disent la
+  carte, le verbe et la cible de la demande dès qu'elle est vérifiée (`identity_queue.verify`), vides avant. Le
+  reçu `received` est écrit deux fois : vide, avant toute lecture (une demande n'est jamais jugée deux fois),
+  puis de nouveau une fois la demande vérifiée, avec sa carte, son verbe et sa cible — jamais avant : un texte
+  du dehors n'entre dans un reçu qu'une fois vérifié. `interrupted` (un `failed` écrit par `recover` au
+  redémarrage, pour un reçu resté `received`) les lit là où ils restent quand la demande est partie :
+  **l'entrée du registre** du verbe que la demande a pris (`Register.of_request`, gardée 30 jours, écrite de la
+  demande vérifiée), **sinon le reçu `received`** (signé par `identity` une fois la demande vérifiée). Ni l'un
+  ni l'autre — une demande coupée pendant sa vérification, ou un reçu laissé par un `identity` d'avant IR1cn
+  — : le reçu `interrupted` reste sans carte, et un lecteur le rattache par l'id de sa demande, s'il l'a encore.
+  Rien d'autre ne change : aucun verbe de plus, la prise sous verrou, les débits, `PROPOSAL_MAX_AGE_S`,
+  `RECEIPT_KEEP_S`. La watch d'IR1d (§9.17) ne croit qu'un reçu `done` : une écriture dont le reçu est
+  `interrupted` ouvre toujours sa carte critique ; elle dit désormais « says failed, not done » plutôt que
+  « no receipt of identity for this principal ».
 - **Les demandes expirées balayées** : la console balaie son répertoire en déposant
   (`identity_queue.sweep_requests`, plus d'une heure), `identity` le montant en lecture seule.
 - **Graph et la preuve**, sous son seul certificat, jamais `DefaultAzureCredential` :
@@ -2130,7 +2144,7 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   lira ses reçus.
 
 Les tests d'IR1cf : `tests/unit/test_identity_executor.py` (un faux Graph, un faux workspace) ; les mutants
-M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`).
+M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`) ; ceux d'IR1cn, M9867, M9868, M9871, M9872 et M9876 (`scripts/mutants/IR1cn.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 
