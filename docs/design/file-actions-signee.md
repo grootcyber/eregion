@@ -1208,7 +1208,7 @@ jamais à l'appel direct sans qu'on le voie.
   `console` ou `bot` (`GLORFINDEL_AZURE_PAIR`, posée par le compose), la file allumée, **sous un
   principal à lui** (une paire complète dans son conteneur, `own_principal`), la préparation ajoute
   `service_still_writes` — information, jamais une retenue : la watch écrit, pas elle —, avec les
-  rôles à retirer (Response et Session Drain, `REMOVE_ROLES`) et la commande qui les liste ;
+  rôles à retirer (Response, et Session Drain pour la console seule : le bot ne l'a jamais tenu, `removed_roles`) et la commande qui les liste ;
   `identity_beyond_response`, qui dit à la watch de ne garder que Response, ne s'y ajoute pas. Avec
   `EREGION_ACTION_QUEUE=0`, l'appel direct a encore besoin de ses rôles : rien n'est dit.
 - **Les droits du restore, à part** (r1, C3) : `deallocate`, le restore du coffre et Run Command

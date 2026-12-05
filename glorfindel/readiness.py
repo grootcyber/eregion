@@ -163,13 +163,22 @@ def kept_said(pair: str, kept: list[str]) -> str:
             "(TOT1): without them neither the console nor the bot restores.")
 
 
+def removed_roles(pair: str) -> tuple[str, ...]:
+    """FS1d (r2): the write roles this reader held before. The bot never held Session Drain — it isolates
+    nothing (infra/glorfindel-host/main.tf, `session_drain_principals`: the console's) —, Response alone."""
+    return REMOVE_ROLES if pair == "console" else tuple(r for r in REMOVE_ROLES if "Session Drain" not in r)
+
+
 def remove_roles_fix(pair: str) -> str:
     """FS1d: what to do about a console or a bot that still writes — its write roles removed, never one granted,
     never a restore's role before the restore has a path of its own (TOT1)."""
     var = "EREGION_CONSOLE_AZURE_CLIENT_ID" if pair == "console" else "GLORFINDEL_BOT_AZURE_CLIENT_ID"
-    return (f"Remove the {pair}'s write roles ({', '.join(REMOVE_ROLES)}): from a workstation, "
-            f'az role assignment list --assignee "${var}" --all, then az role assignment delete --ids <id> for '
-            f"each assignment of those roles. {', '.join(KEPT_ROLES)} stay until the restore has a path of its "
+    roles = removed_roles(pair)
+    them = "those roles" if len(roles) > 1 else "that role"
+    return (f"Remove the {pair}'s write {'roles' if len(roles) > 1 else 'role'} ({', '.join(roles)}): "
+            f'from a workstation, az role assignment list --assignee "${var}" --all, then az role assignment '
+            f"delete --ids <id> for each assignment of {them}. {', '.join(KEPT_ROLES)} stay until the restore "
+            "has a path of its "
             "own (TOT1); besides them, only Reader (and Log Analytics Reader for the console) stays. If the watch "
             f"runs under this same principal, remove nothing: give the {pair} a pair of its own first. "
             "See docs/operations.md, “Identités Azure”.")

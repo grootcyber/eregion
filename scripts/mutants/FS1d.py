@@ -28,6 +28,11 @@ The correction c1 (relecture r1):
   M9012 the restore's rights said as writes to remove.
 - C6: M9013 the bot's 403 says « turn the queue back on » with the queue on.
 
+The correction c2 (relecture r2):
+- Constat 1: M9014 a watch under a user's token (`az login`) no longer marks the console's and the bot's
+  sign-ins — Entra's marks without GLORFINDEL_SERVICE_PRINCIPALS (glorfindel/providers/azure/activity.py).
+- Constat 3: M9190 the bot's advice names Session Drain, a role it never held (glorfindel/readiness.py).
+
 Measured by tests/unit/test_reader_identities.py (M9989: tests/unit/test_azure_roles.py)."""
 _T = "tests/unit/test_reader_identities.py"
 COMPOSE = "docker-compose.yml"
@@ -97,6 +102,13 @@ MUTANTS = [
     ("M9013", "the bot's 403 says « turn the queue back on » with the queue on (FS1d, C6)", BOT,
      "    return \"\" if enabled() else \"\\n\" + READER_403\n",
      "    return \"\\n\" + READER_403\n"),
+    ("M9014", "a watch under a user's token no longer marks the console's and the bot's sign-ins (FS1d, r2)",
+     ACTIVITY,
+     "        return configured_identities() | service_identities()\n",
+     "        return configured_identities()\n"),
+    ("M9190", "the bot's advice names Session Drain, a role it never held (FS1d, r2)", READINESS,
+     "    return REMOVE_ROLES if pair == \"console\" else tuple(r for r in REMOVE_ROLES if \"Session Drain\" not in r)\n",
+     "    return REMOVE_ROLES\n"),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 _BY_FILE = {COMPOSE: "tests/unit/test_azure_roles.py", READERS: _T, READINESS: _T, AUDIT: _T, API: _T, BOT: _T,

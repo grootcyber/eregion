@@ -115,7 +115,7 @@ def _still(a: dict) -> list[dict]:
 
 def _removed(fix: str) -> set[str]:
     """The roles a fix asks to remove: those it names in « Remove the …'s write roles (…) »."""
-    m = re.search(r"Remove the \w+'s write roles \(([^)]*)\)", fix)
+    m = re.search(r"Remove the \w+'s write roles? \(([^)]*)\)", fix)
     assert m, fix
     return {r.strip() for r in m.group(1).split(",")}
 
@@ -188,10 +188,13 @@ def test_the_audit_never_advises_a_write_role_to_a_reader_console(console_pair):
 @pytest.mark.parametrize("pair", ["console", "bot"])
 def test_the_advice_never_removes_a_restore_role_before_tot1(monkeypatch, pair):
     """M9011: the roles to remove are the response's and the drain's — Restore, Restore Neutralize and Restore
-    Staging are said to stay (docs/operations.md, step 4), never among those to remove."""
+    Staging are said to stay (docs/operations.md, step 4), never among those to remove. M9190 (r2, constat 3):
+    the bot never held Session Drain (it isolates nothing, infra/glorfindel-host/main.tf) — Response alone."""
     from glorfindel.readiness import remove_roles_fix
     fix = remove_roles_fix(pair)
-    assert _removed(fix) == {"Eregion Glorfindel Response", "Eregion Glorfindel Session Drain"}
+    held = {"console": {"Eregion Glorfindel Response", "Eregion Glorfindel Session Drain"},
+            "bot": {"Eregion Glorfindel Response"}}[pair]
+    assert _removed(fix) == held
     assert not _removed(fix) & _RESTORE_ROLES
     assert "stay until the restore has a path of its own (TOT1)" in fix
 
@@ -391,3 +394,40 @@ def test_a_write_under_the_console_s_identity_is_kept_and_marked(monkeypatch):
     assert kept["GlorfindelIdentity"] is True
     other = {**row, "Caller": "00000000-0000-0000-0000-0000000000b9"}
     assert activity.prepare_rows([other], {WATCH_OID}, frozenset({rule.lower()}))[0]["GlorfindelIdentity"] is False
+
+
+OPERATOR = "00000000-0000-0000-0000-0000000000a7"      # the operator's oid, under `az login`
+
+
+class _UserCredential:
+    """A watch launched from the venv under `az login`: a user's token, its oid the operator's."""
+    def get_token(self, _scope):
+        return types.SimpleNamespace(token=_jwt({"oid": OPERATOR, "upn": "operator@example.test",
+                                                 "scp": "user_impersonation",
+                                                 "appid": "00000000-0000-0000-0000-0000000000a8"}))
+
+
+def test_under_a_user_s_token_the_console_and_the_bot_stay_marked(monkeypatch):
+    """M9014 (r2, constat 1): a watch under `az login` — the token's ids are left out of Entra's marks (C2), never
+    GLORFINDEL_SERVICE_PRINCIPALS. A sign-in of the console or the bot carries GlorfindelIdentity, the operator's
+    own does not; a write under the console's identity stays a card, marked — never set aside."""
+    from glorfindel.providers.azure import activity, entra
+    from glorfindel.providers.azure.entra import AzureEntraDetector
+    monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GLORFINDEL_OWN_CALLERS", raising=False)
+    monkeypatch.setenv("GLORFINDEL_SERVICE_PRINCIPALS", f"{CONSOLE_APP},{BOT_APP}")
+    det = AzureEntraDetector("ws-test", credential=_UserCredential())
+    assert det.app_identities() == {CONSOLE_APP, BOT_APP} and OPERATOR in det.own_identities()
+    bot_signin = {**_console_signin(), "ActorName": "eregion-bot", "ActorId": "", "ActorAppId": BOT_APP}
+    operator = {**_console_signin(), "ActorName": "operator", "ActorId": OPERATOR, "ActorAppId": ""}
+    marks = [r["GlorfindelIdentity"] for r in entra.prepare_rows([_console_signin(), bot_signin, operator],
+                                                                det.app_identities())]
+    assert marks == [True, True, False]
+    rule = ("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/nsg"
+            "/securityRules/glorfindel-iso-vm1-nic-vm1-a1b2c3")
+    write = {"TimeGenerated": "2026-11-05T10:00:00Z",
+             "OperationNameValue": "MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/SECURITYRULES/WRITE",
+             "ActivityStatusValue": "Success", "Caller": CONSOLE_APP, "CallerIpAddress": "198.51.100.4",
+             "CallerAppId": "", "CallerObjectId": "", "_ResourceId": rule, "ResourceGroup": "rg", "CorrelationId": "c"}
+    (kept,) = activity.prepare_rows([write], det.own_identities(), frozenset({rule.lower()}))
+    assert kept["GlorfindelIdentity"] is True
