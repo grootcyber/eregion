@@ -2917,6 +2917,16 @@ briques:
     issue: 1713
     doc: docs/design/registre-isolation.md
 
+  - id: g-vm-disparue-levee
+    composant: glorfindel
+    poste: g-agir
+    nom: "The gesture the card of a VM gone gives works: glorfindel release <rg>/<vm> --yes and the queue's release reach the release of a VM proven gone (its own GET answers 404), its rules taken off the NSGs it left, its state cleared, the card closed at the next pass; a 403, a 429 or a VM created again under its name take the path of before; the door of the lift unchanged, an unreadable state kept; the queue's check says the VM no longer exists, its card stays; the unblock already lifted, pinned; no new write to Azure; mutants M417-M421 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO23]
+    issue: 1728
+    doc: docs/design/registre-isolation.md
+
   - id: g-levee-gardee-carte
     composant: glorfindel
     poste: g-agir
