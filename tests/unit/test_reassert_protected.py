@@ -13,7 +13,8 @@ each pass of the reassertion (glorfindel/reassert_protected.py):
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -237,3 +238,114 @@ def test_the_reassertion_judges_by_the_rule_of_the_guard_at_the_write(layer, ent
     held = policy.Protection(entry=entry, layer=layer, source="s")
     assert policy.refuses_block(held) is refused
     assert bool(reassert_protected.fact(held)) is refused
+
+
+# ── ISO9b (#1701, point 1): a block of the exposed zone is lifted at its deadline — its card says it, and is closed
+# then ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+_ZONE = "203.0.113.0/26"
+_OTHER_VM = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-other"
+
+
+def _exposed_block(deadline: datetime, holder: str = "") -> None:
+    """A block of the exposed zone (SEC2c): its mark as `exposed_zone.mark` writes it."""
+    from glorfindel.actions import _update_block_entry
+    from glorfindel.exposed_zone import EXPIRY_S
+    _blocked()
+    _update_block_entry(_RID, _IP, exposed={"zone": _ZONE, "source": "zone exposée",
+                                            "at": (deadline - timedelta(seconds=EXPIRY_S)).isoformat(),
+                                            "expires_at": deadline.isoformat(), "holder": holder})
+
+
+def _lifting():
+    c = _connector()
+    c.unblock_ip.return_value = {"status": "unblocked"}
+    return c
+
+
+def test_the_card_of_a_block_of_the_exposed_zone_says_its_deadline(cfg_file):
+    """M329 (ISO9b, point 1): an address of a block of the exposed zone, protected since — its card says the
+    deadline the expiry (SEC2c) lifts it at, read from the entry; never « never lifts a block alone »."""
+    deadline = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(hours=3)
+    _exposed_block(deadline)
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    [said] = _pass()
+    [card] = _cards()
+    when = deadline.isoformat()[:16].replace("T", " ")
+    assert f"exposed zone {_ZONE}" in card["reason"] and f"lifted alone at {when} UTC" in card["reason"]
+    assert "never lifts a block alone" not in card["reason"]
+    assert f"glorfindel unblock {_IP} rg/vm --yes" in card["reason"]
+    assert said["detail"] == card["reason"]
+
+
+def test_an_unreadable_deadline_is_said_as_the_next_pass(cfg_file):
+    """A deadline that can't be read is lifted at the next pass (`exposed_blocks.due`): the card says so, never the
+    value it could not read, nor a zone that is no range."""
+    from glorfindel.actions import _update_block_entry
+    _exposed_block(datetime.now(timezone.utc))
+    entry = _load_block_entries(_RID)[0]
+    _update_block_entry(_RID, _IP, exposed=dict(entry["exposed"], expires_at="<b>soon</b>", zone="<i>z</i>"))
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    _pass()
+    [card] = _cards()
+    assert "deadline unreadable" in card["reason"] and "at the next pass" in card["reason"]
+    assert "<b>" not in card["reason"] and "<i>" not in card["reason"]
+
+
+@pytest.mark.parametrize("trigger", ["deadline", "holder"])
+def test_the_lift_at_the_deadline_closes_the_card_with_its_reason(cfg_file, trigger):
+    """M330 (ISO9b, point 1): the expiry of SEC2c unchanged — the block lifted at its deadline, or as soon as the
+    address passes to another VM; the card of its protected address, pending, closed with the reason; the lift's
+    own card says it."""
+    from glorfindel import exposed_blocks
+    now = datetime.now(timezone.utc)
+    deadline = now + (timedelta(seconds=-1) if trigger == "deadline" else timedelta(hours=3))
+    _exposed_block(deadline, holder="" if trigger == "deadline" else _RID.lower())
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    assert len(_pass()) == 1
+    if trigger == "holder":
+        cn.save({"vnets": [], "public_ips": [], "prefixes": [], "frontends": [], "unread": [],
+                 "nics": [{"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/"
+                                 "networkInterfaces/nic-other", "vm": _OTHER_VM, "forwarding": False,
+                           "private_ips": [_IP]}]}, now)
+    c = _lifting()
+    [r] = exposed_blocks.expiry_pass(c, now)
+    assert r["outcome"] == "lifted"
+    c.unblock_ip.assert_called_once_with(_IP, _RID)                  # SEC2c's expiry: unchanged
+    assert _cards() == []
+    [closed] = _cards("resolved")
+    words = "Lifted at its exposed-zone deadline" if trigger == "deadline" else "address passed to another VM"
+    assert words in closed["resolution"]
+    [lifted] = [e for e in escalations.pending() if e["escalation_type"] == exposed_blocks.LIFTED_TYPE]
+    assert "Its address said protected since" in lifted["reason"]
+
+
+def test_the_lift_never_reopens_a_card_acknowledged(cfg_file):
+    """A card the human acknowledged stays as the human left it: the lift closes the pending ones alone."""
+    from glorfindel import exposed_blocks
+    now = datetime.now(timezone.utc)
+    _exposed_block(now - timedelta(seconds=1))
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    _pass()
+    [card] = _cards()
+    escalations.resolve(card["id"], "seen by a human")
+    [r] = exposed_blocks.expiry_pass(_lifting(), now)
+    assert r["outcome"] == "lifted"
+    [closed] = _cards("resolved")
+    assert closed["resolution"] == "seen by a human" and _cards() == []
+
+
+# ── ISO9b (#1701, point 3): a list of the client's network of a wrong shape ─────────────────────────────────────
+
+@pytest.mark.parametrize("shape", [{"public_ips": 42}, {"vnets": [{"name": "v", "prefixes": 7}]},
+                                   {"vnets": "10.0.0.0/8"}])
+def test_a_network_list_of_a_wrong_shape_keeps_never_block_judged(cfg_file, shape, caplog):
+    """M332 (ISO9b, point 3): the list of the client's network, JSON but of a wrong shape — the literal
+    `never_block` of glorfindel-config.yaml judged all the same, its card said; nothing says glorfindel-config.yaml
+    unreadable."""
+    _blocked()
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    cn._STORE.parent.mkdir(parents=True, exist_ok=True)
+    cn._STORE.write_text(json.dumps({"read_at": datetime.now(timezone.utc).isoformat(), **shape}))
+    assert len(_pass()) == 1 and len(_cards()) == 1
+    assert "glorfindel-config.yaml unreadable" not in caplog.text

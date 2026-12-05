@@ -165,6 +165,11 @@ def _said_lifted(entry: dict, why: str, out: dict) -> dict:
     replaced = {e["id"]: ("lift passed" if e.get("escalation_type") == FAILED_TYPE
                           else "replaced: a new block of the address, lifted in its turn")
                 for e in _pending_of(entry, (FAILED_TYPE, LIFTED_TYPE))}
+    protected = _protected_closed(entry, why)
+    if protected:
+        replaced.update(protected)
+        reason += (" Its address said protected since: its card is closed with this lift — the expiry of the "
+                   "exposed zone lifts a block, protected or not.")
     escalations.record(signal_id=f"{_card_id(entry)}-{str(mark.get('at'))[:19]}", resource_id=entry["resource_id"],
                        action="none", escalation_type=LIFTED_TYPE, severity="medium", source="real", reason=reason,
                        action_params={"ip": ip}, replaces=replaced or None,
@@ -173,6 +178,16 @@ def _said_lifted(entry: dict, why: str, out: dict) -> dict:
                                         f"{group_and_name(entry['resource_id'])} --yes (it will expire the same way)"])
     logger.warning("%s", reason)
     return {"vm": vm, "ip": ip, "why": why, "outcome": "lifted", "detail": out.get("status", "")}
+
+
+def _protected_closed(entry: dict, why: str) -> dict[str, str]:
+    """ISO9b (#1701): the pending card `protected_block` of this block (glorfindel/reassert_protected.py) — its
+    address protected since, said « held » — closed by the lift, its reason said: the expiry (decision 7 of 23/11)
+    lifts a block of the zone, protected or not. Pending only: a card the human acknowledged stays as it is."""
+    from glorfindel.reassert_protected import CARD_TYPE
+    head = ("Lifted at its exposed-zone deadline" if "deadline" in why
+            else "Lifted by the exposed zone's expiry: the address passed to another VM")
+    return {e["id"]: f"{head} ({why}), by Glorfindel alone." for e in _pending_of(entry, (CARD_TYPE,))}
 
 
 def _said_failed(entry: dict, why: str, out: dict) -> dict:
