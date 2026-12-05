@@ -6473,6 +6473,22 @@ non remise (le seul retour d'ISO31) ; `_said` perdu ; la règle sautée non not�
 carte fermée par une autre écriture — pris par leurs tests, qui lisent les cartes du magasin et
 `orphan_alerts.json`.
 
+**ISO33 (#1749) : le balayage des orphelines découpé, rien de son comportement changé.**
+`glorfindel/orphans.py` avait atteint 498 lignes et `_sweep` 239. Les boucles qui décident quelles cartes
+une passe remplace — U1O (l'adresse passée à une autre VM, une VM partie sans preuve gardée nommée) et
+I5Q (le refus gardé derrière une règle retournée) — passent, ligne pour ligne, dans
+`glorfindel/orphan_replaced.py` (`unproven_left`, `replace_moved`, `replace_unnamed`) ; la fin de la
+passe (les cartes que rien ne remplace fermées, les règles qui ne sont plus orphelines lâchées,
+`orphan_alerts.json` réécrit) devient `_end_pass`. La passe leur passe ce qu'elles partagent et reprend
+ce qu'elles rendent, aucune globale. `orphans.py` : 426 lignes, `_sweep` 139 ; le nouveau module : 128
+lignes, chaque fonction sous 50. `orphans.py` entre aux plafonds de `tests/unit/test_file_sizes.py`, le
+nouveau module y est tenu seul (300 lignes, 50 par fonction), avec le test de la garde. Aucun test
+existant modifié ; `scripts/check_paragraphs.py --code` : aucune ligne perdue. Les 11 mutants posés sur
+les lignes déplacées réancrés sur le nouveau module, texte inchangé ; M481–M483 sur les coutures (les VM
+gardées sans preuve non passées à la boucle qui remplace ; le rapport de la passe non passé à celle qui
+les garde ; les règles sautées occupées et les cartes fermées échangées en fin de passe). Les 58 mutants
+du balayage, pris.
+
 **U7D (30/10, #368) : la graine 1006, l'opérateur du démontage ; un déblocage partiel élague son
 état.** Le défaut figé en `xfail` strict par la relecture de L1B, atteint à 60 séquences.
 **La cause, établie** (instrumentée pas à pas sur la séquence réduite, puis la séquence entière
