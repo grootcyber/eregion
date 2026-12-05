@@ -2849,6 +2849,16 @@ briques:
     issue: 1712
     doc: docs/design/registre-isolation.md
 
+  - id: g-levee-dit-garde
+    composant: glorfindel
+    poste: g-agir
+    nom: "The release says what it keeps: a deny on every address kept for a turned rule says it stays, cuts the address on every port of its side (or the ports it names), the VM holding that address now or that it could not be read, and the gesture that takes it off; the release of a deleted VM with no state names the rules left for its NICs, proven by their mark (a homonym's never), with their NSG, and does not take them off, status released; no new write; mutants M412-M416 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO22]
+    issue: 1725
+    doc: docs/design/registre-isolation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
