@@ -1006,6 +1006,16 @@ briques:
     issue: 1644
     doc: docs/operations.md
 
+  - id: g-budget-jour-plein
+    composant: glorfindel
+    poste: g-decider
+    nom: "The model budget holds the day counted full until midnight UTC, whatever reserve is read later, the graves keeping theirs; a count without its day, of a day unreadable or to come is a count lost, said in English, rebuilt or counted full; a bound of 0 refuses any call; the provider's limit said by its status and kind, never its body, with its own steps; a refusal of the day counted full bounded by the counted; mutants M9951-M9962 and M9969 caught"
+    etat: main
+    release: "0.7"
+    lots: [MBC2c]
+    issue: 1657
+    doc: docs/operations.md
+
   - id: g-disjoncteur-dollars
     composant: glorfindel
     poste: g-porte
@@ -1552,6 +1562,26 @@ briques:
     release: "0.7"
     lots: [IR1cf]
     issue: 1603
+    doc: docs/design/reponse-identite.md
+
+  - id: g-identite-ecriture-sans-recu
+    composant: glorfindel
+    poste: g-agir
+    nom: "A directory write made under the identity executor's identity with no signed receipt of its own opens a critical card, decided by the code and never by the model: the bench rule reads every successful write of an application in the test tenant, no operation filtered, its actor said by its appId or its principal; the code sets aside another application's write, and makes a card of a write naming no appId and of another application's write a receipt of identity's would account for (the client id configured wrong); each write of identity's held against its receipts, read under the watch's runs through their one verification (the same verb, the same principal, done, in its window, one receipt per write); in doubt (no receipt, another key, tampered, another verb or principal, out of its window, the key or the client id unset, the receipts unreadable) the card opens; a write with its right receipt says nothing; what the query never returns said as a limit; make imladris-identity-key prints identity's public key for the watch to pin; mutants M9901-M9906, M9941-M9946 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1d]
+    issue: 1651
+    doc: docs/design/reponse-identite.md
+
+  - id: g-identite-bouton-console
+    composant: glorfindel
+    poste: g-agir
+    nom: "The identity card's button deposits the request: the console signs a request for identity bound to the card and to the watch's proposal, never an approval, and shows the workstation's command for a heavy verb (make identity-act REQUEST=<id>); the way back deposits entra_enable_principal once the verb is done; a click while any request of the card waits, a verb taken on the card (done, or failed once claimed: counted per card, as identity does; the receipts naming no card, received and interrupted, bound to their request by its id), a way back with no receipt of its verb done read refused at once with a true reason (past identity's two hours of receipts, a human's gesture), identity's own refusals (its rate among them) said on the card from its signed receipts; a card acknowledged, closed or replaced leaves no request; every word of the outside escaped; mutants M9907-M9914, M9947-M9950, M9983-M9984, M9999, M9970 and M9865-M9866 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1ce]
+    issue: 1652
     doc: docs/design/reponse-identite.md
 
   - id: g-identite-tenant-test-declare

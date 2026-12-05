@@ -135,9 +135,10 @@ def test_the_red_never_mounts_the_watchs_directory_nor_the_consoles():
 
 def test_each_service_mounts_what_it_writes_and_reads():
     want = {"watch": {("glorfindel", False), ("annatar", True), ("gothmog", True), ("console", True),
-                      ("verdicts", False), ("bot", True)},
+                      ("verdicts", False), ("bot", True),
+                      ("identity", True)},   # IR1d: identity's receipts, read-only (entra_receipts.py)
             "war-room": {("console", False), ("glorfindel", True), ("annatar", True), ("gothmog", True),
-                         ("bot", True), ("restore", True)},
+                         ("bot", True), ("restore", True), ("identity", True)},   # IR1ce: its receipts
             "bot": {("annatar", True), ("bot", False), ("glorfindel", True), ("restore", True)},
             # FS1g: the restore executor — its own receipts, the services' restore requests read-only.
             "restore": {("console", True), ("bot", True), ("restore", False)},

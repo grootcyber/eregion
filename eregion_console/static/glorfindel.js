@@ -5079,7 +5079,9 @@ function _identityPlan(e) {
   return `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
       <div style="display:flex;align-items:center;gap:6px">
         <span style="font-weight:700;font-size:11px">Plan</span>
-        <span style="color:var(--dim);font-size:10px">written by the code, never the model · no executor before IR1c: every item by hand, with your account</span>
+        <span style="color:var(--dim);font-size:10px">written by the code, never the model · ${(e.identity_queue || {}).on
+          ? 'a verb asked below, identity executes it; every step by hand, with your account'
+          : 'identity queue off: every item by hand, with your account'}</span>
         ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
       </div>
       ${plan.window ? `<div style="color:var(--red);font-size:10px;font-weight:700;margin:4px 0">⚠ ${_attr(plan.window)}</div>` : ''}
@@ -5087,10 +5089,70 @@ function _identityPlan(e) {
       <div style="color:var(--text);font-size:10px;margin:4px 0">${_attr(plan.confirm || '')}</div>
       ${said}
       ${verbs ? `<div style="color:var(--dim);font-size:10px;margin-top:4px">Verbs (the identity executor's, IR1c)</div>${verbs}` : ''}
+      ${_identityQueue(e)}
       ${steps ? `<div style="color:var(--dim);font-size:10px;margin-top:4px">Steps for a human</div>${steps}` : ''}
       ${plan.note ? `<div style="color:var(--dim);font-size:10px">${_attr(plan.note)}</div>` : ''}
       ${asked}${checks}
     </div>`;
+}
+// IR1ce (#1652): the identity queue on the card — each proposal of the watch with its button, which deposits
+// a request for identity (the console signs no approval and acts on nothing); each request with what identity
+// said of it (its receipt: state, code, reason — the server's words, as they are); for a heavy verb, the
+// command the operator types on the workstation, where the signature stays. Every field from the outside
+// (a principal's name chosen by an attacker, a reason): _attr, always.
+const _IDQ_COLORS = { asked: 'var(--dim)', received: 'var(--cyan)', done: 'var(--green)', refused: 'var(--yellow)',
+                      failed: 'var(--red)', not_taken: 'var(--yellow)' };
+function _identityRequest(q) {
+  const reason = q.reason ? ` — ${_attr(q.reason)}` : '';
+  const code = q.code ? ` <code>${_attr(q.code)}</code>` : '';
+  const cmd = q.command
+    ? `<div style="padding-left:10px">on the workstation: <code style="color:var(--blue)">${_attr(q.command)}</code></div>` : '';
+  return `<div style="font-size:10px;padding-left:10px">
+      <span style="color:${_IDQ_COLORS[q.state] || 'var(--dim)'}">${_attr(q.state || '?')}</span>
+      <code>${_attr(q.verb || '?')}</code> · ${_attr(String(q.id || '').slice(0, 8))}${code}${reason}${cmd}</div>`;
+}
+function _identityQueue(e) {
+  const qv = e.identity_queue;
+  if (!qv || typeof qv !== 'object' || !Array.isArray(qv.proposals) || !qv.proposals.length) return '';
+  if (!qv.on) return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue off (EREGION_IDENTITY_QUEUE): no verb asked from here</div>`;
+  const requests = Array.isArray(qv.requests) ? qv.requests : [];
+  const rows = qv.proposals.map(p => {
+    const id = String(p.target_id || '');
+    const who = `${p.target_name ? _attr(p.target_name) + ' ' : ''}<code title="${_attr(id)}">${_attr(id.slice(0, 8))}</code>`;
+    const mine = requests.filter(q => q.proposal === p.digest || !q.proposal);
+    // As identity counts: a request of the card that waits holds every button of the card (qv.waits); a verb
+    // taken on the card (done, or failed once claimed: p.taken) holds its verb, the way back apart.
+    const waits = !!qv.waits;
+    const ask = p.done
+      ? (p.undo && !p.undone && !waits
+        ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, p.undo)}>↩ Ask ${_attr(p.undo)}</button>` : '')
+      : p.taken
+        ? `<span style="color:var(--dim);font-size:10px">${_attr(p.taken)} taken on this card — one verb per card</span>`
+        : (!waits ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, '')}>Ask ${_attr(p.verb)}</button>` : '');
+    return `<div style="padding:3px 0 3px 8px;border-left:1px solid var(--border);margin:4px 0">
+        <div style="font-size:11px;display:flex;align-items:center;gap:6px">
+          <code style="color:var(--cyan)">${_attr(p.verb)}</code> ${who}
+          <span style="color:var(--dim);font-size:10px">${_attr(p.weight || '')}</span>
+          <span style="margin-left:auto">${ask}</span></div>
+        ${mine.map(_identityRequest).join('')}</div>`;
+  }).join('');
+  const blind = qv.receipts ? ''
+    : `<div style="color:var(--yellow);font-size:10px">identity's receipts not read here (EREGION_IDENTITY_KEY empty): what came of a request is not said</div>`;
+  return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue — the console deposits, identity executes</div>${blind}${rows}`;
+}
+// The click: the request deposited, never awaited; refused, the server's reason as it is. A heavy verb: the
+// command to type on the workstation, said and left on the card.
+async function askIdentity(escId, digest, verb) {
+  let d;
+  try {
+    d = await (await _post(`/api/identity/request/${_seg(escId)}`, { proposal: digest, verb })).json();
+  } catch (err) { toast('✗ ' + err.message); return; }
+  if (d.error) { toast('✗ ' + d.error, 8000); return; }
+  toast(d.command ? `Deposited — on the workstation: ${d.command}` : `Deposited — ${d.said || 'identity takes it'}`, 10000);
+  await refreshState();
+  const e = _escById[escId];
+  const t = e && _cardTile(e);
+  if (e && t && document.getElementById('modal').classList.contains('open')) showEscModal(t.key);
 }
 // « Verify »: the request written on the card; the watch reads Graph and notes the result. The
 // page waits a minute for it, then says it did not come (a watch stopped answers nothing).
@@ -5716,6 +5778,7 @@ const ACTIONS = {
   showIsolationModal, showReasoning, showRuleByIdx, toggleAsset, toggleBackend, closeModal,
   filterBlocks, showBlocks,                       // a VM's blocks, in their window (CON-K)
   verifyIdentity,                                 // an identity card's plan, read again on Graph by the watch (IR1a)
+  askIdentity,                                    // an identity card's verb, deposited for identity (IR1ce)
   liftAsk, confirmKeepInQuarantine, confirmReleaseHold, verifyDoor,   // LEV5: the lift and its door (lift_card.js)
   openJudgeLine,                                  // a line of TO JUDGE: its VM's window, on its card (JUG5, JUG6)
   // JUG6: a card's answers, where it is drawn ('list': To judge; 'w': its VM's window) — its note that place's.

@@ -82,7 +82,8 @@ class Watch:
         self.dispatcher.watch_channel = _startup._open_return_channel(console, dry_run, self.runs_dir)
         _startup._register_own_writes(console, self.dispatcher.watch_channel, dry_run)
         _lift_note.say_injectors(console, dry_run)          # INJ1: Orodruin unknown, said once
-        self.rules = Rules(console, self.rules_file, dry_run=dry_run, mode_override=self.mode_override)
+        self.rules = Rules(console, self.rules_file, dry_run=dry_run, mode_override=self.mode_override,
+                           runs_dir=self.runs_dir)
         self.rules.start(self.dispatcher._rule_dispatch, self.dispatcher._ip_owners)
         self.rules.start_audit()
         self.housekeeping.follow_logs(self.rules.loaded)   # LOGF1: the tables its rules read, followed
