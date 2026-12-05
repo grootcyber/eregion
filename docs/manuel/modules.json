@@ -6434,6 +6434,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-identite-imladris-coupure",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "The identity executor's network cut from Imladris's token point by a host rule, first in DOCKER-USER, laid as root at the host's start and every minute, its proof read before every start of identity; a redeployment runs the watch's checks before recreating it and starts identity again by its own gesture; the pinned known_hosts holds Imladris's key alone, and every SSH toward Imladris starts from -F none; a switch that succeeds copies the deployment's warnings to the CD's journal, identity's line to #deploy; mutants M9712-M9715, M9721-M9726 and M9780-M9783 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cj"
+   ],
+   "issue": 1502,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-cd",
    "composant": "socle",
    "poste": "s-heberger",

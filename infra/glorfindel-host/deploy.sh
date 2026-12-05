@@ -160,7 +160,52 @@ build() {
     -f glorfindel/Dockerfile "${tags[@]}" .
 }
 
+# IR1cj (#1502): the identity executor's script in this checkout (IR1ci), and whether it holds a command.
+IDENTITY_HOST=infra/glorfindel-host/identity_host.sh
+identity_has() { [ -f "$IDENTITY_HOST" ] && grep -q "^  $1) " "$IDENTITY_HOST"; }
+
+# IR1cj: identity's container, running before the deployment — by its compose label, whatever this checkout's
+# compose holds (a release from before IR1ci knows no identity). A listing that fails is said, never a sight:
+# nothing is known of identity then — neither stopped nor started here, it may still run, on the image before.
+identity_running() {
+  docker ps -q --filter label=com.docker.compose.service=identity --filter status=running \
+    || echo "⚠ identity's state is not known: docker ps failed before the deployment, and identity is neither stopped nor started here (it may still run, on the image before) — read it: docker ps --filter label=com.docker.compose.service=identity; then make imladris-identity-start (IR1cj)" >&2
+}
+
+# IR1cj: identity, if it ran before, started again on the image just made the running one — by its own gesture
+# (identity_host.sh start: its mounts, its key, the host's rule, the probe, its container read by its id), never
+# by compose alone. A refusal leaves it stopped (the safe side), said, and the deployment goes on: the watch's
+# release never hangs on identity's. A checkout without that gesture (a release from before IR1ci) stops it.
+# Every line of a refused gesture is marked « ⚠ (identity_host.sh start) »: the CD copies the « ⚠ » lines of a
+# deployment that succeeds to its journal (eregion_cd.said_on_its_way); to #deploy, it says its own text for each
+# of the three « ⚠ identity… » messages below, recognized word for word (keep them in step: IDENTITY_SAID).
+identity_again() {
+  local ran=$1 out rc=0
+  [ -n "$ran" ] || return 0
+  if identity_has start; then
+    out=$(bash "$IDENTITY_HOST" start 2>&1) || rc=$?
+    if [ "$rc" = 0 ]; then
+      [ -z "$out" ] || printf '%s\n' "$out" >&2
+    else
+      [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/⚠ (identity_host.sh start) /' >&2
+      echo "⚠ identity ran before the deployment and was not started again (its gesture refused, above): it stays stopped — make imladris-identity-start (IR1cj)" >&2
+    fi
+  else
+    # shellcheck disable=SC2086  # container ids, one per word
+    docker stop $ran >/dev/null || true
+    echo "⚠ identity ran before the deployment; this release has no gesture to start it again: stopped (IR1cj)" >&2
+  fi
+}
+
 start() {
+  # IR1cj (#1502): the watch is recreated below with its checks (identity_host.sh watch-check: the two key
+  # directories apart, its mounts as Compose resolves them — the reader's ~/.eregion/dir-reader read-only, none
+  # showing identity's key), before anything stops; a release from before IR1cj holds no such command.
+  if identity_has watch-check; then
+    bash "$IDENTITY_HOST" watch-check || die "the watch's mounts are not the ones checked: nothing started (IR1ck, IR1cj)"
+  fi
+  local identity_ran
+  identity_ran=$(identity_running)
   # Created as the operator before compose mounts them: left to docker, they would be root's,
   # and the console could not write its requests (DG-b), nor the watch its index (IA0).
   mkdir -p "$HOME/.eregion/analysis" "$HOME/.eregion/console/requests"
@@ -176,6 +221,11 @@ start() {
   # the bot could not draw its key, the watch could not keep its register). MEM2 (#1027): the
   # memory by keys too, the watch's alone (glorfindel/memory_keys.py).
   mkdir -p -m 700 "$HOME/.eregion/bot" "$HOME/.eregion/watch-queue" "$HOME/.eregion/watch-memory"
+  # IR1cj (review of IR1ci): the watch's directory reader's key directory, the watch's mount alone (read-only),
+  # where make imladris-identity-certs draws its key — made here, 0700, as the operator (left to docker, root's:
+  # the key could not be drawn there). Root's already: said, never a stop — the watch reads no key there yet.
+  mkdir -p -m 700 "$HOME/.eregion/dir-reader"
+  [ -O "$HOME/.eregion/dir-reader" ] || echo "⚠ ~/.eregion/dir-reader is not owned by $(id -un) (created by Docker as root?): the reader's key cannot be drawn there — sudo chown -R \"\$(id -u):\$(id -g)\" ~/.eregion/dir-reader (IR1cj)" >&2
   # MEM2b (#1161): made by docker for its mount (a CD installed before MEM2), the memory's directory is
   # root's, and mkdir leaves it so — the memory by keys could not open there. Said, never a stop: the
   # watch falls back on the memory by distance and says it on a card (glorfindel/memory.py).
@@ -189,7 +239,9 @@ start() {
   # host. The services are stopped first when the former layout holds something to move.
   if [ -f eregion_core/runs_layout.py ]; then
     local d
-    for d in runs/glorfindel runs/console runs/annatar runs/gothmog runs/orodruin runs/verdicts runs/bot runs/restore; do
+    # IR1cj: runs/identity too, the identity executor's (IR1ci) — never a link docker would resolve.
+    for d in runs/glorfindel runs/console runs/annatar runs/gothmog runs/orodruin runs/verdicts runs/bot runs/restore \
+             runs/identity; do
       { [ ! -L "$d" ] && { [ ! -e "$d" ] || [ -d "$d" ]; }; } \
         || die "$d is not a directory (a symlink?): nothing started. Remove it manually (SEC18)"
     done
@@ -209,6 +261,7 @@ start() {
     [ -w runs/glorfindel/network ] || die "runs/glorfindel/network is not writable (created by Docker as root?): sudo chown -R \"\$(id -u):\$(id -g)\" runs/glorfindel/network, then retry (SEC2b)"
   fi
   docker compose --profile bot up -d watch war-room bot
+  identity_again "$identity_ran"
 }
 
 # The three newest images by reference stay, and every one named (the running one, the one
