@@ -209,9 +209,13 @@ glorfindel/
                           à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed)
   internet_blocks.py    → BLK1 : l'échéance d'un blocage d'Internet, 7 jours après la dernière détection de l'adresse,
                           le plafond de garde de 200 blocages par NSG (zone exposée comptée, les plus anciens
-                          d'Internet levés) ; la levée sous le verrou de la VM, dite dans son fil (vm_notices),
-                          tracée ; internet_seen.py : la dernière détection de chaque adresse, notée par la watch, et
-                          le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais vue ») ;
+                          d'Internet levés, une paire partagée retirée entière), jamais un blocage posé à la main
+                          (`placed_by: manual`, BLK1c) ; internet_lift.py (BLK1c) : la levée sous le verrou de la VM
+                          et de l'adresse, rejugée là (politique rechargée, plafond recompté), retenue sur ce que le
+                          connecteur ne lit pas (`lift_unreadable`), dite dans son fil (vm_notices), tracée ;
+                          internet_seen.py : la dernière détection de chaque adresse, notée par la watch au moment de
+                          sa ligne, le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais
+                          vue » ; tout moment borné par lui) et les verrous des notes ;
                           watch/internet_expiry_tasks.py : la passe du ménage, environ chaque minute
   discovery.py (suite)  → DiscoveryService — thread daemon. Cadences DÉCOUPLÉES :
                             discovery (LAW Heartbeat, cheap) toutes les 60s → VM allumée apparaît vite ;
@@ -756,10 +760,22 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch (`{"since": plancher, "seen": {adresse: moment}}`, les 20 000 plus récentes,
                                 oubliée passé 7 jours) — elle renouvelle le blocage d'Internet de l'adresse ; une adresse
                                 absente : pas vue depuis le plancher (écrit à la naissance du fichier, remonté par une
-                                éviction) ; illisible, plancher compris : jamais réécrit, aucune levée par expiration
-                                (`glorfindel/internet_seen.py`)
+                                éviction ; un moment plus ancien que lui se lit comme lui) ; illisible, plancher compris
+                                (un octet qui n'est pas de l'UTF-8 aussi) : jamais réécrit, aucune levée par expiration.
+                                Borné à toute écriture, la migration de l'ancien format comprise (BLK1c) : 20 000
+                                adresses, de l'ordre du Mo au plus (`glorfindel/internet_seen.py`)
+  locks/internet-XX.lock      → BLK1c : les verrous (`flock`) des levées d'une adresse, une bande sur 256 (les deux
+                                premiers chiffres hexadécimaux du sha1 de l'adresse), pris par sa levée de la relecture
+                                à la suppression ; `locks/internet-XX.lifting` : l'adresse que cette levée tient, lue
+                                par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
+                                marque laissée par une levée coupée, la bande libre, est effacée) ;
+                                `locks/internet-seen.lock` : celui du registre, pris par chaque note
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
-                                de leurs échecs, une ligne chacune, les 5 000 dernières (`glorfindel/internet_blocks.py`)
+                                de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
+                                aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
+                                à la main ou pas encore dû, une unité du plafond arrêtée), une fois tant qu'elle ne
+                                change pas
+                                (`glorfindel/internet_lift.py`)
   probation/<vm>-<h8>.json    → LEV3, LEV4 : la probation (0600, écrit entier, avant la levée) : `status` (pending
                                 pendant la levée, active, suspended après une réisolation, ending pendant le
                                 retrait), started_at, ends_at (24 h), le verdict, l'incident (`incident_origin` :
@@ -842,7 +858,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (`unblock_failed`). Écrite ici, elle survit au redémarrage de la watch
                                 BLK1 : une entrée sans `exposed` (un blocage d'Internet) est levée par la watch 7 jours
                                 après la dernière détection de l'adresse (`blocked_at`, `internet_seen.json`), ou au-delà
-                                de 200 blocages sur son NSG (`internet_blocks.py`)
+                                de 200 blocages sur son NSG (`internet_blocks.py`) ; BLK1c : `placed_by: manual`,
+                                écrit par le geste de la CLI à la pose (`gestures.contain`), garde le blocage de toute
+                                levée par Glorfindel seul
                                 **Illisible = inconnu (SEC3, SEC4b)** : un fichier d'isolation ou de blocage qui ne se lit
                                 pas (JSON cassé, autre forme — dont des `placements` sans `resource_id` —, `unreadable_states`)
                                 n'est jamais lu « rien ». Un fichier de blocage arrête le balayage des orphelines ; un
