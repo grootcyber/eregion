@@ -25,8 +25,10 @@
 #                         the network's subnet read; the VM's token point probed from a throwaway container on
 #                         that network (glorfindel/token_point.py: silent, or nothing starts), once the host's
 #                         DOCKER-USER rule is seen laid (IR1cj, #1502: its proof, notoken.sh check); then that
-#                         very container started by its id, and
-#                         seen running once its entry guard has probed — or its last 50 lines shown, then
+#                         very container started by its id, and its ✓ said only once the executor has said
+#                         it started (its start line, STARTED below: its entry guard and its own refusals
+#                         passed, its contract read and armed), the container still running (IDS1, #1661) —
+#                         exited before, or silent for START_WAIT looks: its last 50 lines shown, then
 #                         removed. Any refusal leaves identity stopped.
 #   watch                 the watch recreated with its new environment (gesture 5): the two key directories
 #                         apart, the watch's mounts as Compose resolves them (bind or tmpfs only; its reader's
@@ -56,8 +58,17 @@ NETWORK=eregion-notoken
 # explicit flag EREGION_NOTOKEN_TEST=1 only: an EREGION_NOTOKEN_SH inherited from a shell is never run.
 NOTOKEN=/usr/local/libexec/eregion-notoken.sh
 [ "${EREGION_NOTOKEN_TEST:-}" != 1 ] || NOTOKEN="${EREGION_NOTOKEN_SH:-$NOTOKEN}"
-# Seconds after identity's start: its entry guard's probe (3 s at most) has spoken, or it has exited.
-SETTLE=6
+# IDS1 (#1661): the line the executor prints on its standard output once it has started, at the start of a line
+# (glorfindel/identity_executor.py, main): its entry guard passed (glorfindel/token_point.py, guard), then its own
+# refusals (startup_refusal, a second probe), its contract read and armed (a passive contract exits) — before it
+# loops. Its refusals go to stderr, « ✗ identity: … ». tests/unit/test_identity_host.py ties the two texts.
+STARTED='identity: runs/console/identity → runs/identity (key '
+# Looks at identity after its start, a second apart, at most (IDS1): its start line said, or it exited — else a
+# refusal. It must cover the two probes of the token point (the entry guard's, then startup_refusal's, each
+# token_point.TIMEOUT_S = 3 s when the point is silent), Python's start and the contract read in Graph:
+# tests/unit/test_identity_host.py keeps it ≥ 2 × TIMEOUT_S + 10 s. The looks themselves (docker logs, docker
+# inspect) add to the seconds slept: the wait lasts a little longer, never shorter.
+START_WAIT=20
 
 die() { echo "✗ $*" >&2; exit 1; }
 
@@ -345,17 +356,35 @@ start() {
   docker run --rm --network "$NETWORK" --entrypoint python eregion-glorfindel -m glorfindel.token_point probe || rc=$?
   [ "$rc" != 3 ] || drop "the VM's token point (169.254.169.254) answers from the network $NETWORK: the host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real tenant"
   [ "$rc" = 0 ] || drop "the probe of the token point from $NETWORK gave no verdict of silence (exit $rc)"
-  # That very container, started by its id: its own guard probes again at its entry (glorfindel/token_point.py);
-  # seen running once that guard has spoken (IR1ck) — a ✓ never said of a container that exited. Exited: its
-  # last lines shown before it is removed (they go with it), nothing else copied.
+  # That very container, started by its id: its own guard probes again at its entry (glorfindel/token_point.py),
+  # then the executor's own refusals and its contract. A ✓ only once it has said it started (STARTED, on its
+  # standard output) and still runs (IDS1, #1661) — never of a container that exited (IR1ck), never of one that
+  # has said nothing yet. Exited, or silent for START_WAIT looks: its last lines shown before it is removed (they
+  # go with it), nothing else copied.
   docker start "$cid" >/dev/null || drop "Docker could not start identity's container"
-  sleep "$SETTLE"
-  if [ "$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null)" != running ]; then
-    echo "  identity's last lines (docker logs --tail 50):" >&2
-    docker logs --tail 50 "$cid" >&2 || true
-    drop "identity started, then stopped (its entry guard refused, or it failed: its last lines above), and removed"
-  fi
-  echo "  ✓ identity runs on its network without the token point; it reads its contract, then arms or stays passive: docker compose logs identity" >&2
+  local looks=0 logs status
+  while :; do
+    logs=$(docker logs "$cid" 2>/dev/null) || logs=""
+    status=$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null) || status=""
+    if [ "$status" != running ]; then
+      last_lines "$cid"
+      drop "identity started, then stopped (its entry guard refused, or it failed: its last lines above), and removed"
+    fi
+    [[ $'\n'"$logs" != *$'\n'"$STARTED"* ]] || break
+    if [ "$looks" -ge "$START_WAIT" ]; then
+      last_lines "$cid"
+      drop "identity did not say it started within $START_WAIT s (its last lines above): stopped and removed (IDS1)"
+    fi
+    sleep 1
+    looks=$((looks + 1))
+  done
+  echo "  ✓ identity runs on its network without the token point: it said it started, its contract read and armed — docker compose logs identity" >&2
+}
+
+# A container's last lines, on stderr, before it is removed (they go with it).
+last_lines() {   # <container id>
+  echo "  identity's last lines (docker logs --tail 50):" >&2
+  docker logs --tail 50 "$1" >&2 || true
 }
 
 # A refusal once identity's container exists: removed, whatever state it reached; then the reason.

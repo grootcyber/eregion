@@ -226,6 +226,119 @@ def test_a_container_that_dies_after_its_start_gets_no_tick(tmp_path):
     assert w.state() == "absent"
 
 
+# ── IDS1 (#1661): the ✓ waits for the executor's start line, not for a fixed delay ────────────────────
+
+SCRIPT = HOST / "identity_host.sh"
+EXECUTOR = HOST.parents[1] / "glorfindel" / "identity_executor.py"
+TOKEN_POINT = HOST.parents[1] / "glorfindel" / "token_point.py"
+# What the executor needs, beyond the two probes of its token point, before it says it started: Python's start
+# and its imports (about 0.5 s measured), the contract read in Graph — and the looks' own docker calls.
+MARGIN_S = 10
+
+
+def _shell_const(name: str) -> str:
+    import re
+    (value,) = re.findall(rf"^{name}=(.*)$", SCRIPT.read_text(encoding="utf-8"), flags=re.M)
+    return value[1:-1] if value[:1] in "'\"" else value
+
+
+def _sleeps(w) -> int:
+    p = w.fake / "sleeps"
+    return len(p.read_text().splitlines()) if p.exists() else 0
+
+
+@needs_host_tools
+def test_an_executor_that_exits_after_its_probes_gets_no_tick(tmp_path):
+    """M9975 — the case of the 6.5 s (review r6 of IR1cj): the executor runs through its two probes, then its own
+    refusal makes it exit, after the old fixed delay. Still running at the first looks, never said started: its
+    exit seen, refused, its last lines shown, its container removed — never a ✓."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_DIES_AFTER="2")
+    assert code != 0 and "identity started, then stopped" in out and "nothing started" in out, out
+    assert "fake identity: its entry guard refused" in out, out
+    assert "✓ identity" not in out
+    assert w.docker()[-2:] == [f"docker logs --tail 50 {CID}", "docker compose --profile identity rm -f -s identity"]
+    assert _sleeps(w) == 2 and w.state() == "absent"
+
+
+@needs_host_tools
+def test_the_tick_waits_for_the_start_line(tmp_path):
+    """M9973: running is not enough — the ✓ comes at the look that reads the executor's start line, the
+    container still running; before it, a look a second apart."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_SAYS_AFTER="3")
+    assert code == 0 and "✓ identity runs" in out and "it said it started" in out, out
+    assert _sleeps(w) == 3 and w.state() == "running"
+    assert [c for c in w.docker() if c.startswith("docker logs")] == [f"docker logs {CID}"] * 4
+
+
+@needs_host_tools
+@pytest.mark.parametrize("said", [
+    "token point 169.254.169.254: silent — no answer within 3 s (the DROP rule's silence)",
+    " identity: runs/console/identity → runs/identity (key fake0123); one verb per card",
+    "✗ identity: not started — identity: runs/console/identity → runs/identity (key fake0123)",
+    "identity: runs/console/identity",
+], ids=["silent", "indented", "inside-a-refusal", "cut-short"])
+def test_a_container_that_never_says_it_started_is_refused_within_the_bound(tmp_path, said):
+    """M9973, M9974: still running, its start line never said at the start of a line — a line that looks like it,
+    indented, inside another or cut short, is not it: after START_WAIT looks, its last lines shown, refused, its
+    container removed; the wait bounded, never a ✓."""
+    w = _world(tmp_path)
+    w.certs()
+    wait = int(_shell_const("START_WAIT"))
+    code, out = w.run("imladris-identity-start", FAKE_LOGS=said)
+    assert code != 0 and f"identity did not say it started within {wait} s" in out, out
+    assert said in out and "✓ identity" not in out, out
+    assert w.docker()[-2:] == [f"docker logs --tail 50 {CID}", "docker compose --profile identity rm -f -s identity"]
+    assert _sleeps(w) == wait and w.state() == "absent"
+
+
+@needs_host_tools
+def test_a_start_line_from_a_container_that_exited_gets_no_tick(tmp_path):
+    """M9975: the start line in its logs, the container exited by then (its loop failed at once): refused."""
+    w = _world(tmp_path)
+    w.certs()
+    line = _shell_const("STARTED") + "fake0123); one verb per card, one an hour for the test tenant"
+    code, out = w.run("imladris-identity-start", FAKE_DIES="1", FAKE_LOGS=line)
+    assert code != 0 and "identity started, then stopped" in out and "✓ identity" not in out, out
+    assert w.state() == "absent"
+
+
+def test_the_wait_covers_the_two_probes_of_the_token_point():
+    """M9976: the entry guard waits TIMEOUT_S on a silent point, startup_refusal as long again — the wait for
+    the start line holds both, and a margin: a TIMEOUT_S raised, or START_WAIT lowered, fails here."""
+    import re
+    (timeout,) = re.findall(r"^TIMEOUT_S = ([0-9.]+)$", TOKEN_POINT.read_text(encoding="utf-8"), flags=re.M)
+    wait = int(_shell_const("START_WAIT"))
+    assert wait >= 2 * float(timeout) + MARGIN_S, (wait, timeout)
+    body = SCRIPT.read_text(encoding="utf-8").split("\nstart() {", 1)[1].split("\n}\n", 1)[0]
+    assert "    sleep 1\n" in body and '"$looks" -ge "$START_WAIT"' in body       # START_WAIT looks, a second apart
+
+
+def test_the_start_line_is_the_one_the_executor_prints(tmp_path, monkeypatch, capsys):
+    """The executor's start line, on its standard output, begins with identity_host.sh's STARTED — one renamed
+    without the other fails here; its refusals (stderr, « ✗ identity: ») never do; the fake docker's says it."""
+    import eregion_core.watch_key as watch_key
+    from glorfindel import identity_executor as ie
+    started = _shell_const("STARTED")
+    monkeypatch.setattr(ie, "startup_refusal", lambda: "")
+    monkeypatch.setattr(ie, "hold", lambda: os.open(os.devnull, os.O_RDONLY))
+    monkeypatch.setattr(watch_key, "load_or_create", lambda *a, **k: watch_key.Signer(bytes(range(32))))
+    monkeypatch.setattr(ie, "build", lambda signer, root=None: type("Executor", (), {"run_forever": lambda s: None})())
+    assert ie.main([str(tmp_path)]) == 0
+    said = capsys.readouterr()
+    assert said.out.splitlines()[0].startswith(started), said.out
+    assert started.startswith("identity: ") and "(key " in started
+    monkeypatch.setattr(ie, "startup_refusal", lambda: "no switch")
+    assert ie.main([str(tmp_path)]) == 1
+    refused = capsys.readouterr()
+    assert refused.out == "" and not refused.err.startswith(started)
+    from .test_identity_place import _FAKE_DOCKER
+    assert f"echo \"{started}" in _FAKE_DOCKER
+
+
 @needs_host_tools
 @pytest.mark.parametrize("before", ["started-twice", "after-a-restart"])
 def test_start_again_judges_a_new_container(tmp_path, before):
@@ -241,7 +354,7 @@ def test_start_again_judges_a_new_container(tmp_path, before):
         (w.fake / "state").write_text("exited\n")
     code, out = w.run("imladris-identity-start")
     assert code == 0 and "✓ identity runs" in out, out
-    last = w.docker()[-8:]
+    last = w.docker()[-9:]
     assert last[:2] == ["docker compose --profile identity rm -f -s identity",
                         "docker compose --profile identity up --no-start --no-deps identity"], last
     assert w.state() == "running"

@@ -308,7 +308,9 @@ CID = "0123456789ab"
 # docker: each call logged; identity's container state kept in a file (absent, created, running, exited),
 # and the watch's in another; `inspect` reads fake/inspect.json, its state the one kept (IR1ck). As Compose
 # does, `up --no-start` keeps a container that exists (unchanged: neither recreated nor reset to created), and
-# `stop` leaves it exited, as Docker does; `logs` prints its last lines.
+# `stop` leaves it exited, as Docker does; `logs` prints its lines — FAKE_LOGS, or the guard's refusal when it
+# dies, or else the executor's start line once FAKE_SAYS_AFTER looks have passed (IDS1: each `logs` without
+# --tail a look, counted in fake/looks; FAKE_DIES_AFTER: exited once that many looks have passed).
 _FAKE_DOCKER = r"""#!/bin/sh
 printf 'docker %s\n' "$*" >> "$FAKE_LOG"
 st="$FAKE_DIR/state"
@@ -317,10 +319,20 @@ case "$1" in
   run) case "$4" in none) exit "${FAKE_DOCKER_RUN:-0}";; eregion-notoken) exit "${FAKE_IMDS:-0}";; esac; exit 0;;
   network) echo "${FAKE_SUBNET:-172.30.251.0/24}"; exit 0;;
   inspect) [ "$(cat "$st")" != absent ] || exit 1
+           if [ -n "$FAKE_DIES_AFTER" ] && [ "$(cat "$FAKE_DIR/looks" 2>/dev/null || echo 0)" -gt "$FAKE_DIES_AFTER" ]; then
+             echo exited > "$st"
+           fi
            if [ "$2" = -f ]; then cat "$st"; else sed "s/__STATE__/$(cat "$st")/" "$FAKE_DIR/inspect.json"; fi; exit 0;;
   start) [ "$2" = "$FAKE_CID" ] || exit 1
+         rm -f "$FAKE_DIR/looks"
          if [ -n "$FAKE_DIES" ]; then echo exited > "$st"; else echo running > "$st"; fi; exit 0;;
-  logs) echo "fake identity: its entry guard refused"; exit 0;;
+  logs) if [ "$2" != --tail ]; then echo $(( $(cat "$FAKE_DIR/looks" 2>/dev/null || echo 0) + 1 )) > "$FAKE_DIR/looks"; fi
+        if [ -n "$FAKE_LOGS" ]; then printf '%s\n' "$FAKE_LOGS"
+        elif [ -n "$FAKE_DIES$FAKE_DIES_AFTER" ]; then echo "fake identity: its entry guard refused"
+        elif [ "$(cat "$FAKE_DIR/looks" 2>/dev/null || echo 0)" -gt "${FAKE_SAYS_AFTER:-0}" ]; then
+          echo "token point 169.254.169.254: silent — no answer within 3 s (the DROP rule's silence)"
+          echo "identity: runs/console/identity → runs/identity (key fake0123); one verb per card, one an hour for the test tenant"
+        fi; exit 0;;
   compose) ;;
   *) exit 0;;
 esac
@@ -400,9 +412,11 @@ def _world(tmp_path, runs: str | None = None):
            and k not in ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "SSH_AUTH_SOCK")}
     env.update({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(home),
                 "FAKE_LOG": str(log), "FAKE_H0": str(h0), "FAKE_DIR": str(fake), "FAKE_CID": CID})
-    for name in ("sleep",):            # the settling of identity's start, instant here
-        (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
-        (bin_dir / name).chmod(0o755)
+    # The looks after identity's start (IDS1): instant here, each counted in fake/sleeps; past 100, a wait that
+    # never ends — it fails, so a loop without its bound never hangs a test.
+    (bin_dir / "sleep").write_text('#!/bin/sh\necho "$*" >> "$FAKE_DIR/sleeps"\n'
+                                   '[ "$(wc -l < "$FAKE_DIR/sleeps")" -le 100 ] || exit 99\n')
+    (bin_dir / "sleep").chmod(0o755)
     # IR1cj (#1502): the host rule's check (cd/notoken.sh, root's copy on Imladris), a fake that says laid, or
     # not (FAKE_NOTOKEN), each call logged.
     notoken = fake / "notoken"
@@ -656,7 +670,7 @@ def test_start_refuses_an_image_without_the_executor(tmp_path):
 def test_start_stops_probes_then_starts_that_very_container(tmp_path):
     """The order: identity stopped and seen stopped, the mounts as Compose resolves them, the image, its old
     container removed, a new one created unstarted then read by its id (IR1ck), the network's subnet, the
-    probe, then that container started by its id, and seen running."""
+    probe, then that container started by its id: its start line read, and seen running (IDS1)."""
     w = _world(tmp_path)
     w.certs()
     code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
@@ -675,6 +689,7 @@ def test_start_stops_probes_then_starts_that_very_container(tmp_path):
         "docker network inspect -f {{range .IPAM.Config}}{{.Subnet}}{{end}} eregion-notoken",
         "docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel -m glorfindel.token_point probe",
         f"docker start {CID}",
+        f"docker logs {CID}",
         f"docker inspect -f {{{{.State.Status}}}} {CID}",
     ]
     assert w.docker()[3].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
