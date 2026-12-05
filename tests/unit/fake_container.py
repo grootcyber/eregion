@@ -15,15 +15,29 @@ CRED = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="tok"))
 
 
 def _opened(data) -> datetime | None:
-    """When a window's blob was first written: its start — None for any other blob."""
+    """When a window's blob was first written: its start when the window is written open, as an
+    injector publishes it when it opens; its end when its first write already carries one (its
+    opening never published: the blob is born when it is closed, SEC-A1c), its start when that end
+    does not read — None for any other blob. Azure takes the real moment of the first write; an
+    honest writer that publishes a window at its close cannot write it before its end: the lenient
+    side."""
     import json
     try:
-        start = json.loads(bytes(data)).get("start")
-        dt = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
-    except (ValueError, TypeError, AttributeError):
+        window = json.loads(bytes(data))
+    except (ValueError, TypeError):
         return None
-    # To the second, as the listing writes it.
-    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).replace(microsecond=0)
+    if not isinstance(window, dict):
+        return None
+    for field in ("end", "start"):
+        if window.get(field) is None:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(window[field]).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        # To the second, as the listing writes it.
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).replace(microsecond=0)
+    return None
 
 
 def _answer(status: int, content: bytes = b"") -> SimpleNamespace:
@@ -37,7 +51,8 @@ class FakeContainer:
         self.blobs: dict[str, tuple[bytes, datetime]] = {}
         # A blob's Creation-Time: its first write — for a window, its start, as an injector
         # publishes it when it opens (SEC-A1b: a window pulled starts within FUTURE_SKEW_S of its
-        # blob's creation); else the container's clock. A test sets it to say otherwise.
+        # blob's creation), its end when that first write already closes it (SEC-A1c); else the
+        # container's clock. A test sets it to say otherwise.
         self.created: dict[str, datetime] = {}
         self.clock = datetime(2020, 1, 1, tzinfo=timezone.utc)
         self.puts: list[str] = []          # blob names written, in order

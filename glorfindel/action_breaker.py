@@ -642,8 +642,11 @@ def _replay_one(connector, card: dict, say, now: float) -> dict:
     if not why and action == "block_suspicious_ip":
         ip, why = approval.address_refusal(str(params.get("ip") or ""))
     corr = card.get("corroboration") if isinstance(card.get("corroboration"), dict) else {}
-    if not why and corr.get("status") not in corroboration.PASSES:     # constat 5: its proof stands, or a human
-        why = f"its proof does not stand (corroboration: {str(corr.get('status') or 'none')[:20]})"
+    # Constat 5: its proof stands, or a human — for an address, its flows, about that address (ISO9, R-B05).
+    if not why and not corroboration.passes(action, corr, ip):
+        why = (f"its proof does not stand (corroboration: {str(corr.get('status') or 'none')[:20]}"
+               + (f", {str(corr.get('source') or 'none')[:40]}" if action in corroboration.ADDRESS_ACTIONS else "")
+               + ")")
     if not why:
         v = (_INSTALLED or Breaker(say=say)).admit(rid, action, {**held_of(card), "key": held_of(card)["motif"]})
         why = "" if v.ok else "held again (the breaker re-armed, or its state is unreadable)"

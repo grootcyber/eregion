@@ -107,7 +107,7 @@ def test_a_cut_read_drained_at_the_next_pass_is_closed_once_by_the_webhook(azure
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
     assert "Session cut done" in text and "`web`" in text
-    assert "read 0 s after the request" in text and "sessions cut, isolation checked" in text
+    assert "read 0 s after the request" in text and "host TCP sessions cut; containers, kernel tunnels and UDP not seen; isolation checked" in text
     assert posts[0]["url"] == HOOK and not _drain_cards()
     assert _load_isolation_state(_WEB)["drain"]["status"] == "drained"
     [n] = _notices()

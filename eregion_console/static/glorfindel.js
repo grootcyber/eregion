@@ -78,6 +78,7 @@ const ESC_LABELS = {
   control_plane_change: 'control plane, detection only',
   identity_change:     'Entra ID, detection only',
   protected_address:   'protected address (never blocked)',
+  protected_block:     'block held on an address now protected (never lifted alone: unblock by hand)',   // ISO9
   lateral_source:      'isolation of the source VM proposed (a brute force from the client\'s network), never run alone',
   lateral_unknown_source: 'brute force from the client\'s network, no monitored VM to isolate (to examine)',
   client_network_unreadable: 'client network unreliable (blocks outside the Internet refused)',
@@ -134,7 +135,7 @@ function _ruleTitle(e) { return Console.ruleTitle(e); }
 const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altered', 'proposed_rule',
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending', 'identity_held', 'identity_uncertain',
-  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
+  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed', 'protected_block',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
@@ -660,7 +661,7 @@ function _healthNote(s) {
 // word from the watch goes through _attr.
 const _DRAIN_CHIP = {
   pending: ['var(--orange)', 'cut pending'],
-  drained: ['var(--dim)', 'sessions cut'],
+  drained: ['var(--dim)', 'host TCP cut'],
   refused: ['var(--red)', '⚠ cut refused'],
   open: ['var(--red)', '⚠ sessions open'],
   never: ['var(--orange)', '⚠ cut never ended'],
@@ -5193,7 +5194,7 @@ function _executedDetail(e) {
   if (!_isExecuted(e) || !x || typeof x !== 'object') return '';
   const v = (x.verification && typeof x.verification === 'object') ? x.verification : {};
   const check = [v.verified === true ? 'verified' : '', v.method || '',
-    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'cut ' + v.drain : '',
+    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut ' + v.drain : '',
     v.verified_at ? String(v.verified_at).slice(0, 19).replace('T', ' ') + ' UTC' : '']
     .filter(Boolean).map(w => _attr(w)).join(' · ');
   const evidence = (Array.isArray(x.evidence) ? x.evidence : []).slice(0, 8)

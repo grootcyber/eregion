@@ -78,6 +78,7 @@ SUB = "/subscriptions/s"
 # (activity.py, `token_identities`), never the user's (LEV2, review round 1). A placeholder.
 TOOL_APPID = "0000c11a-0000-0000-0000-000000000000"
 RUN_COMMAND_ACTION = "Microsoft.Compute/virtualMachines/runCommand/action"
+DEALLOCATE_ACTION = "Microsoft.Compute/virtualMachines/deallocate/action"
 
 
 class _Journal(list):
@@ -382,10 +383,20 @@ class FakeAzure:
                                   "failed": failed if s == "Failed" else None})
         return op
 
-    def deallocate(self, vm: str) -> None:
+    def deallocate(self, vm: str, failed: bool = False) -> None:
         """The VM deallocated (`az vm deallocate`, what `glorfindel restore` does before the vault
-        restores): a Run Command on it is refused (REC1b)."""
-        self.vms[key(vm)]["power"] = "deallocated"
+        restores): a Run Command on it is refused (REC1b). Logged under `caller`, now, as the bench's
+        activity log of 09/11 gives it (ISO8: its Started, then its Succeeded, one operationId).
+        `failed` (ISO8, r1): the operation began, then failed — its Started, then its Failed, the VM
+        left as it was."""
+        if not failed:
+            self.vms[key(vm)]["power"] = "deallocated"
+        self.operations += 1
+        at = self.clock()
+        for s in ("Started", "Failed" if failed else "Succeeded"):
+            self.activity.append({"resource_id": self.vms[key(vm)]["id"], "op": DEALLOCATE_ACTION, "status": s,
+                                  "at": at, "caller": self.caller, "op_id": f"op-{self.operations:05d}",
+                                  "failed": None})
 
     def activity_log(self, resource_id: str, since: str) -> list[dict]:
         """The activity log's events on a resource since a moment, as its REST API gives them: the

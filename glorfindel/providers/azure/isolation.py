@@ -1,6 +1,7 @@
 """isolate_vm: every NIC by the quarantine NSG, else by deny rules (the fallback);
-partial isolations recorded; sessions cut through Run Command (moved from
-actions.py, A1).
+partial isolations recorded; the host's TCP sessions cut through Run Command
+(`ss -K`; containers, kernel tunnels and UDP not seen: `policy.DRAIN_CUT`, ISO10a)
+(moved from actions.py, A1).
 """
 from __future__ import annotations
 

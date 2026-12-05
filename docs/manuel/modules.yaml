@@ -2375,6 +2375,16 @@ briques:
     issue: 1662
     doc: docs/design/levee-probation.md
 
+  - id: g-levee-restore-liee
+    composant: glorfindel
+    poste: g-agir
+    nom: "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO8]
+    issue: 1681
+    doc: docs/design/registre-isolation.md
+
   - id: g-cli-sans-abonnement
     composant: glorfindel
     poste: g-agir
@@ -2787,6 +2797,16 @@ briques:
     release: "0.7"
     lots: [ISO7a]
     issue: 1690
+    doc: docs/design/registre-isolation.md
+
+  - id: g-adresse-preuve-flux
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted alone; mutants M290-M295 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO9]
+    issue: 1678
     doc: docs/design/registre-isolation.md
 
   - id: g-redaction
@@ -5389,6 +5409,16 @@ briques:
     issue: 1676
     doc: docs/design/preuves.md
 
+  - id: g-forensique-drain-dits
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The forensic access and the session drain say what they leave: a source of the signal within a declared forensic source said at the isolation (its outcome, the watch's journal, the card executed, the announcement and the card of a check that fails; perhaps, when the sources cannot be read or compared, never an isolation said failed), the drain's reach said (host TCP; containers, kernel tunnels and UDP not seen) in its outcome, its closure, the dossier (a cut said only of a drain that cut), the console and the bot; nothing else changes; mutants M313, M314, M247-M249, M219, M250 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO10a]
+    issue: 1691
+    doc: docs/design/registre-isolation.md
+
   - id: s-machine-regle-de-probation
     composant: socle
     poste: s-prouver
@@ -5506,6 +5536,15 @@ briques:
     version: "0.6.2"
     lots: [SEC-A1b]
     issue: 642
+
+  - id: s-sec-a1c
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-A1c]
+    issue: 1695
 
   - id: s-sec-d
     composant: socle

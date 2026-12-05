@@ -17,6 +17,7 @@ from glorfindel import corroboration     # SEC-A3b: the proof from another sourc
 from glorfindel import guards     # POL1: the table of the guards, in their order — the policy read in one place
 from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
 from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
+from glorfindel.response import forensic_source   # ISO10a (R-A10): a forensic source of the signal, said
 from glorfindel.actions import (
     AUTONOMOUS_ACTIONS, HUMAN_APPROVAL_REQUIRED, MODEL_GATED_ACTIONS, CloudConnector, PartialActionError,
     _first_line,
@@ -2035,6 +2036,9 @@ def execute_action(
         if action == "isolate_vm":
             outcome = connector.isolate_vm(resource_id)
             probation_decision.isolated(state, outcome)     # LEV4 (§6.5): its probation suspended, said
+            # ISO10a (R-A10): a source of the signal let in as forensic, said — the journal, then the card.
+            outcome = forensic_source.said(state["signal"], outcome, say=lambda w: _console.print(
+                f"[yellow]{_outside(w)}[/yellow]"))
         elif action == "release_isolation":
             from glorfindel.release_precondition import LiftHeld, gesture
             try:   # LEV3: the verdict read once, its guards and the door read again under the VM's lock
@@ -2473,6 +2477,8 @@ def verify_action(state: GlorfindelState, *, connector: CloudConnector) -> Glorf
         escalation_reason = state.get("escalation_reason", "")
     if escalate and action == "isolate_vm" and outcome.get("same_address_note"):   # ISO7a, R-A08: the card says it too
         escalation_reason = f"{escalation_reason}. {outcome['same_address_note']}"
+    if escalate and outcome.get("forensic_note"):    # ISO10a (R-A10): the card of the check says it too
+        escalation_reason += f" — {outcome['forensic_note']}"
     # BL1: when Azure was read back — the end of the time to contain (analysis/containment.py),
     # the debug line itself being written later (memory, notification). Only after a read-back
     # that concluded (true or false): none when no check exists for the action, or it raised.
@@ -2501,6 +2507,8 @@ def _platform_note(outcome: dict) -> str:
     if nics:
         from glorfindel.actions import PLATFORM_OPEN_NOTE
         notes.append(f"{PLATFORM_OPEN_NOTE} — {', '.join(map(str, nics))}")
+    if outcome.get("forensic_note"):                 # ISO10a (R-A10): never said held for that source
+        notes.append(str(outcome["forensic_note"]))
     drain = outcome.get("drain") if isinstance(outcome.get("drain"), dict) else {}
     if drain.get("status") == "pending" and outcome.get("drain_followed") is not False:
         # Only a drain the reassertion follows reaches a notification (not followed, the cycle is
