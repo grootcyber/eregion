@@ -369,13 +369,16 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
                        job_start: float) -> tuple[bool, list[str]]:
     """ISO8b (Q19; B1a, B1b, B2 of the review after ISO8): a deallocation ties the command to the restore by
     its whole OPERATION, its events grouped by `operationId` — none (no id): it ties nothing. Of the
-    principal that neutralized (one of its events); no `Failed` among its events, the status read whatever
-    its case or spaces (r1, 3); every status spelt as the bench measured it (MEASURED_DEALLOCATION), else
-    the lift waits for a human until it is measured; a `Succeeded` (an `Accepted` or a `Started` alone is a
-    deallocation not proven done); its FIRST event at or after the command's success, within
-    DEALLOCATE_AFTER_S (a deallocation begun before the command is not the one the restore ran after it),
-    and each of its events before the job. Never a tie on weaker proof than before. (tied, why not, for
-    each operation of the principal)."""
+    principal that neutralized (one of its events), and of it ALONE (r1, 2: ARM writes one requester per
+    operation — one whose events name another caller, a non-empty one, is not the restore's: the lift waits
+    for a human, said); no `Failed` among its events, the status read whatever its case or spaces (r1, 3);
+    every status spelt as the bench measured it (MEASURED_DEALLOCATION), else the lift waits for a human
+    until it is measured (that operation ties nothing; another of the principal still may); a `Succeeded`
+    (an `Accepted` or a `Started` alone is a deallocation not proven done); its FIRST event at or after the
+    command's success (a deallocation begun before the command is not the one the restore ran after it),
+    each of its events before the job, and an event of the principal ITSELF within DEALLOCATE_AFTER_S of the
+    command's success (r1, 2: never an event without a caller). Never a tie on weaker proof than before.
+    (tied, why not, for each operation of the principal)."""
     ops: dict[str, list[dict]] = {}
     for d in deallocations:
         ops.setdefault(str(d.get("op_id") or ""), []).append(d)
@@ -385,6 +388,8 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
             continue
         statuses = [str(e.get("status") or "") for e in events]
         times = [_epoch(e.get("at")) for e in events]
+        own = [_epoch(e.get("at")) for e in events if set(e.get("callers") or []) & who]
+        others = sorted({str(c) for e in events for c in e.get("callers") or [] if str(c).strip()} - who)
         odd = sorted({s for s in statuses if s not in MEASURED_DEALLOCATION})
         if not op:
             whys.append("a deallocation of the VM without an operationId: tied to no operation")
@@ -393,12 +398,18 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
         elif odd:
             whys.append(f"the deallocation {op[:40]} reads {', '.join(odd)[:60]!r}, not as the bench measured it "
                         "(Started, Accepted, Succeeded): the lift waits for a human until it is measured")
+        elif others:
+            whys.append(f"the deallocation {op[:40]} names another caller than the identity that restores "
+                        f"({', '.join(others)[:80]}): ARM writes one requester per operation, the lift waits for "
+                        "a human")
         elif "Succeeded" not in statuses:
             whys.append(f"the deallocation {op[:40]} has no Succeeded ({', '.join(statuses)[:60]}): not proven done")
-        elif None in times or not (neutralized_at <= min(times) <= neutralized_at + DEALLOCATE_AFTER_S) \
-                or max(times) >= job_start:
-            whys.append(f"the deallocation {op[:40]} begins before the command's success, more than "
-                        f"{DEALLOCATE_AFTER_S} s after it, or ends after the job's start")
+        elif None in times or min(times) < neutralized_at or max(times) >= job_start:
+            whys.append(f"the deallocation {op[:40]} begins before the command's success or ends after the job's "
+                        "start")
+        elif not any(neutralized_at <= t <= neutralized_at + DEALLOCATE_AFTER_S for t in own):
+            whys.append(f"the deallocation {op[:40]} has no event of the identity that restores within "
+                        f"{DEALLOCATE_AFTER_S} s after the command's success")
         else:
             return True, []
     return False, whys

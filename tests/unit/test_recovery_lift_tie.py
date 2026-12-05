@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from glorfindel import escalations, recovery_watch
@@ -423,3 +424,159 @@ def test_a_deallocation_ties_only_as_the_bench_measured_it():
     # another operation of the principal, whole and in its window, still ties
     assert _tie((5.05, "Started", "op-1"), (5.1, "Failed", "op-1"),
                 (5.3, "Started", "op-2"), (5.9, "Succeeded", "op-2")) == (True, "")
+
+
+# ── ISO8b, relecture r1: the rejudge at the decision, the deallocation of the identity, the cards a lift closes ──
+
+def test_a_consumed_mark_that_cannot_be_read_at_the_decision_is_judged_again(tmp_path, monkeypatch):
+    """r1 (1, Q17): the verdict reads, then the mark « acted on » (``consumed``) can't — at the decision, the
+    same path as a verdict that can't be read: the card says the watch judges the job again, and it does: the
+    next pass emits a new recovery_complete, which lifts (red on 78a246ca: held, never judged again)."""
+    monkeypatch.chdir(tmp_path)
+    f, c, vm = _world()
+    design = open_flows(f.snapshot(), vm)
+    sig = _restored(f, c, vm)
+    real, failed = recovery_watch.consumed, []
+
+    def busy(signal_id):
+        if not failed:
+            failed.append(signal_id)
+            raise TimeoutError("the record's lock busy")
+        return real(signal_id)
+    monkeypatch.setattr(recovery_watch, "consumed", busy)
+    writes = len(f.journal)
+    final = _process(tmp_path, c, sig)
+    assert failed == [sig["signal_id"]], "the mark read once, and it failed"
+    _held(final, "the recoveries' record cannot be read")
+    assert "the watch judges the restore job again at its next pass" in final["escalation_reason"], (
+        final["escalation_reason"])
+    assert _load_isolation_state(vm) and len(f.journal) == writes, "nothing lifted, nothing written"
+    held = [e["id"] for e in escalations.pending() if e.get("signal_id") == sig["signal_id"]]
+    again, report = _pass(c, minutes=62)
+    assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], ("judged anew", report)
+    lifted = _process(tmp_path, c, again[0])
+    assert lifted["escalate"] is False, lifted["escalation_reason"]
+    assert _load_isolation_state(vm) is None and open_flows(f.snapshot(), vm) == design
+    for card in held:
+        _closed_by(card, again[0]["signal_id"])
+
+
+def _tie_by(*events):
+    """As ``_tie``, each event with its own callers: (minutes, status, operationId, callers)."""
+    return recovery_watch.neutralized_by_the_control_plane({
+        "run_commands": [{"at": _t(5).isoformat(), "callers": ["oid-1"]}],
+        "deallocations": [{"at": _t(at).isoformat(), "callers": list(callers), "status": status, "op_id": op}
+                          for at, status, op, callers in events]}, _t(20).timestamp(), frozenset({"oid-1"}))
+
+
+def test_a_deallocation_ties_only_by_the_identity_s_own_event_and_alone():
+    """r1 (2, Q19): another caller's Started 12 s after the command, the identity's Succeeded 400 s after it,
+    one operation — no tie (red on 78a246ca, which bounded the window on any caller's event). The identity's
+    own event must fall within DEALLOCATE_AFTER_S of the command; an operation that names another caller than
+    the identity is not the restore's (ARM writes one requester per operation): held for a human, said."""
+    after = lambda s: 5 + s / 60                                                  # noqa: E731
+    got, why = _tie_by((after(12), "Started", "op-1", ["oid-2"]), (after(400), "Succeeded", "op-1", ["oid-1"]))
+    assert got is False and "not followed by the same principal's deallocation" in why, why
+    # the window on the identity's own events: an event without a caller does not open it
+    got, why = _tie_by((after(12), "Started", "op-1", []), (after(400), "Succeeded", "op-1", ["oid-1"]))
+    assert got is False and "no event of the identity that restores within 300 s" in why, why
+    # an operation that names another caller beside the identity: not the restore's, whatever its window
+    got, why = _tie_by((after(3), "Started", "op-1", ["oid-2"]), (after(40), "Succeeded", "op-1", ["oid-1"]))
+    assert got is False and "another caller than the identity that restores (oid-2)" in why, why
+    # an event without a caller names no one: the identity's operation still ties, as on the bench
+    assert _tie_by((after(3), "Started", "op-1", []), (after(40), "Succeeded", "op-1", ["oid-1"])) == (True, "")
+    assert _tie_by((after(3), "Started", "op-1", ["oid-1"]), (after(40), "Succeeded", "op-1", ["oid-1"])) == (True, "")
+
+
+def _tied_on_main(events, n: float, job_start: float, who: set[str]) -> bool:
+    """The rule of aa2b316cf (ISO8, r1): an event of the identity, not Failed, its operation never Failed, at or
+    after the command's success within DEALLOCATE_AFTER_S, before the job."""
+    failed = {op for _, status, op, _ in events if status == "Failed"} - {""}
+    return any(set(callers) & who and status != "Failed" and op not in failed
+               and n <= at <= n + recovery_watch.DEALLOCATE_AFTER_S and at < job_start
+               for at, status, op, callers in events)
+
+
+def test_a_deallocation_never_ties_on_weaker_proof_than_before():
+    """Q19: whatever the events — statuses, operations, callers, moments drawn among the edges — a tie today is
+    a tie by the rule of aa2b316cf: never a lift on a proof weaker than before."""
+    import random
+    rnd = random.Random(1702)
+    n, job = _t(5).timestamp(), _t(20).timestamp()
+    statuses = ("Started", "Accepted", "Succeeded", "Failed", "FAILED", "succeeded", "Canceled", "")
+    moments = (-30, -1, 0, 3, 12, 40, 299, 300, 301, 400, 899, 900, 901)
+    for _ in range(3000):
+        events = [(n + rnd.choice(moments), rnd.choice(statuses), rnd.choice(("op-1", "op-2", "")),
+                   rnd.choice((["oid-1"], ["oid-2"], [], ["oid-1", "oid-2"])))
+                  for _ in range(rnd.randint(1, 4))]
+        got, _ = recovery_watch.neutralized_by_the_control_plane({
+            "run_commands": [{"at": _t(5).isoformat(), "callers": ["oid-1"]}],
+            "deallocations": [{"at": datetime.fromtimestamp(at, tz=timezone.utc).isoformat(), "callers": callers,
+                               "status": status, "op_id": op} for at, status, op, callers in events]},
+            job, frozenset({"oid-1"}))
+        assert got is not True or _tied_on_main(events, n, job, {"oid-1"}), events
+
+
+def test_the_lift_never_closes_the_card_of_a_signal_glorfindel_did_not_emit(tmp_path, monkeypatch):
+    """r1 (3, Q18): a recovery_complete Glorfindel did not emit, held (its card: a clue), then a replay held at
+    the gesture, then the watch's lift — the replay's card closes, « Lifted by <signal> »; the card of the
+    signal not vouched for stays open (red on 78a246ca, which closed it)."""
+    from glorfindel import agent
+    from glorfindel.incidents import IncidentRegistry
+    monkeypatch.chdir(tmp_path)
+    reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
+    f, c, vm = _world()
+    sig = _restored(f, c, vm)
+    forged = _process(tmp_path, c, {**sig, "signal_id": "run-forged_recovery_complete"})
+    assert forged["escalate"] is True and "n'a pas émis" in forged["escalation_reason"], forged["escalation_reason"]
+    clue = [e["id"] for e in escalations.pending() if e.get("signal_id") == "run-forged_recovery_complete"]
+    assert clue, "the card of the signal not vouched for"
+    real = c.release_isolation
+    monkeypatch.setattr(c, "release_isolation", lambda rid: {"status": "release_partial", "failed": ["rule-x"]})
+    agent.execute_action({"signal": sig, "action": "release_isolation", "incident": None}, connector=c, incidents=reg)
+    monkeypatch.setattr(c, "release_isolation", real)
+    agent.escalate_to_human(agent.execute_action({"signal": sig, "action": "release_isolation", "incident": None},
+                                                 connector=c, incidents=reg))
+    replay = [e["id"] for e in escalations.pending() if "already acted on" in str(e)]
+    assert replay and not set(replay) & set(clue), "the replay's card, apart"
+    again, _ = _pass(c, minutes=62)
+    final = _process(tmp_path, c, again[0])
+    assert final["escalate"] is False and _load_isolation_state(vm) is None, final["escalation_reason"]
+    for card in replay:
+        _closed_by(card, again[0]["signal_id"])
+    for card in clue:
+        assert escalations.card_of(card).get("status") == "pending", "the clue closed by the lift"
+
+
+def test_the_lift_closes_only_the_holds_it_answers():
+    """r1 (3, Q18, narrow): of the cards that held a lift of this isolation on another recovery_complete, the
+    lift closes a replay's, a record that couldn't be read, the watch's case 1 — on a signal vouched for, never
+    folded. A hold it does not answer (a detection after the restore), a signal not vouched for (this process
+    did not emit it), a card into which another hold folded: open."""
+    from glorfindel.release_precondition import close_held
+    from glorfindel.signal_origin import vouch
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-c"
+    verdict = {"incident": {"isolated_at": "2026-01-01T00:00:00+00:00"}}
+    lift = vouch({"signal_id": "w-lift_recovery_complete", "event": "recovery_complete", "resource_id": vm})
+    vouch({"signal_id": "w-old_recovery_complete"})
+    acted = "Restore completed, lift held: this recovery_complete was already acted on (2026-…): a replay lifts nothing"
+    cases = (
+        ("w-old_recovery_complete", acted, 1, True),
+        ("w-old_recovery_complete", "Restore completed, the recoveries' record cannot be read (busy): lift held; "
+                                    "the watch judges the restore job again at its next pass", 1, True),
+        ("w-old_recovery_complete", "Restore completed, lift held by the rule (case 1): neutralization not "
+                                    "proven: …", 1, True),
+        ("w-old_recovery_complete", "Restore completed, lift held: a detection on the VM after the restore since "
+                                    "the verdict (rule-x, …): only a human lifts it", 1, False),
+        ("w-unknown_recovery_complete", acted, 1, False),
+        ("w-old_recovery_complete", acted, 2, False),
+    )
+    for sid, reason, times, closes in cases:
+        for _ in range(times):
+            escalations.record(signal_id=sid, resource_id=vm, action="release_isolation",
+                               escalation_type="release_hold", reason=reason)
+        card = next(e["id"] for e in escalations.pending() if e.get("resource_id") == vm)
+        assert (close_held(lift, vm, verdict) == [card]) is closes, (sid, reason, times)
+        if not closes:
+            assert escalations.card_of(card).get("status") == "pending", (sid, reason)
+            escalations.resolve(card, "next case")

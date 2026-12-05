@@ -5,7 +5,9 @@ deallocation of the VM, none of its calls after. M302–M306, measured by tests/
 and tests/unit/test_recovery_watch.py. The relecture r1: a deallocation that failed ties nothing (M213), the
 record under an flock between processes (M214), the deallocation the restorer's own (M215). ISO8b
 (#1702) groups the deallocations by operation (recovery_watch._deallocation_tied): M213 and M215 anchored
-there."""
+there. Since ISO8b r1, M215 is taken by the text of the reason alone: another principal's operation, no longer
+skipped, still ties nothing — no event of the identity in its window (M549), another caller named (M550) —, it
+is said as one of the identity's."""
 PRE = "glorfindel/release_precondition.py"
 WATCH = "glorfindel/recovery_watch.py"
 _T = "tests/unit/test_recovery_lift_tie.py"
@@ -27,8 +29,9 @@ MUTANTS = [
     ("M306", "the neutralization back to « any Run Command of the identity that restores »: a diagnostic, not "
      "followed by the restore's deallocation, stands in for it (ISO8, R-E10)", WATCH,
      "    if not tied:\n", "    if False:\n"),
-    ("M213", "a deallocation whose operation failed ties the command again: its Started read alone, the "
-     "restore's deallocation that never happened stands for it (ISO8, r1 3)", WATCH,
+    ("M213", "a Failed beside a Succeeded in the same deallocation operation no longer seen: an operation that "
+     "failed ties the command (ISO8, r1 3; since ISO8b a Started and its Failed alone stay untied, no "
+     "Succeeded)", WATCH,
      '        elif "failed" in {_fold_status(s) for s in statuses}:\n', "        elif False:\n"),
     ("M214", "the recoveries' record back to a lock of its process alone: the gesture's mark « acted on », "
      "written in another process, lost under the watch's note — a replay lifts twice (ISO8, r1 4)", WATCH,

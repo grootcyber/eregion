@@ -818,8 +818,10 @@ def test_the_control_plane_reads_who_ran_each_command():
     other = {"run_commands": [ran(5, "oid-1")], "deallocations": [
         {"at": _t(t).isoformat(), "callers": ["another-restorer"], "status": st, "op_id": "op-a"}
         for t, st in ((5.05, "Started"), (5.6, "Succeeded"))]}
-    assert recovery_watch.neutralized_by_the_control_plane(other, start, frozenset({"oid-1", "another-restorer"}))[0] \
-        is False, "another principal's deallocation ties nothing"
+    got, why = recovery_watch.neutralized_by_the_control_plane(other, start, frozenset({"oid-1", "another-restorer"}))
+    # ISO8b r1 (2): nor is it read as an operation of the identity's (no « names another caller »: it is not one)
+    assert got is False and why.endswith("(a diagnostic, another command)"), (
+        "another principal's deallocation ties nothing", why)
     failed = {"run_commands": [ran(5, "oid-1")], "deallocations": [
         {"at": _t(5.05).isoformat(), "callers": ["oid-1"], "status": "Failed", "op_id": "op-f"}]}
     assert recovery_watch.neutralized_by_the_control_plane(failed, start, trusted)[0] is False
