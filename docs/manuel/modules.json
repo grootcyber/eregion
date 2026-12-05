@@ -6097,6 +6097,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-identite-imladris-demarrage",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "The start of the identity executor on Imladris judged by what it says, not by a fixed delay: a tick only once the executor wrote its start line (its contract read and armed), its container still running; an exit or twenty seconds of silence refused, its last 50 lines shown, its container removed, a redeployment's warning said; the bound tied to the two probes of the token point and the line to the executor, by tests; mutants M9973-M9976 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IDS1"
+   ],
+   "issue": 1661,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-cd",
    "composant": "socle",
    "poste": "s-heberger",
