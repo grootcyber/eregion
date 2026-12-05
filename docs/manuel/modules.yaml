@@ -1242,10 +1242,10 @@ briques:
   - id: g-sites-client
     composant: glorfindel
     poste: g-garder
-    nom: "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; mutants M358-M362 caught"
+    nom: "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; the watch's start names each site's device and ExpressRoute prefix in the exposed zone and counts the sites, the read's cost and limits said; mutants M358-M362, M376-M378 caught"
     etat: main
     release: "0.7"
-    lots: [ISO15]
+    lots: [ISO15, ISO15b]
     issue: 1709
     doc: docs/azure.md
 
