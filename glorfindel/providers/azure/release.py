@@ -94,6 +94,27 @@ class ReleaseMixin:
             out += [(r, m) for r in rules if _rule_name(r).lower() in hashed]
         return out
 
+    def _mates_swept(self, vm_name: str, t: dict, targets: list[dict], rules: list, seen: set, guard: dict,
+                     own_ips: list, mates: list) -> tuple[list[tuple], list[str]]:
+        """INV2 (#1466): `reset --from-azure`'s share of _mates_iso_rules on the NSG it reads for `t`'s NIC — the
+        pairs of the VM's other NICs that this NSG no longer governs, taken off as the release takes them; the guard
+        of turned rules asked of one aimed elsewhere than the VM's addresses (I4B). Each rule judged once (`seen`,
+        updated). (to delete: (NSG rg, NSG name, rule), held: why each one stays — said)."""
+        here = (t["nsg_rg"].lower(), t["nsg_name"].lower())
+        take: list[tuple] = []
+        held: list[str] = []
+        for r, mate in self._mates_iso_rules(vm_name, t, t, targets, rules):
+            name = _rule_name(r)
+            if (here, name.lower()) in seen:
+                continue
+            seen.add((here, name.lower()))
+            if _aims_elsewhere(r, own_ips) and (why := _held_by_turned(
+                    self._network, guard, t["nsg_rg"], t["nsg_name"], name, mate["nic_id"], mates)):
+                held.append(why)
+            else:
+                take.append((t["nsg_rg"], t["nsg_name"], name))
+        return take, held
+
     def _original_view(self, t0: dict, original: str) -> dict:
         """The NIC as seen from its original NSG (away while in quarantine, or not yet put
         back on a bare NIC), placed as that NSG really is: fixed legacy names count only on

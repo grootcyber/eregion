@@ -326,6 +326,8 @@ make imladris-up                     # crée la VM (confirmation demandée) ; cl
 make imladris-fingerprint            # le premier contact (SEC-C) : l'empreinte de sa clé d'hôte, lue par Azure ; sa ligne
                                      # export HOST_SSH_FINGERPRINT=… dans .envrc, puis direnv allow (« SSH », plus bas)
 make imladris-env                    # host.env depuis ton .envrc chargé (ou : copier host.env.example et remplir)
+                                     # (un host.env existant est refusé, intact ; pour la seule identité d'Orodruin de la
+                                     # levée sur un Imladris en place : make imladris-env-injector, INJ1, plus bas)
 make imladris-push                   # host.env → ~/eregion/.env ; la config locale, le défaut en human_only, les modes d'Imladris gardés, ses niveaux jamais baissés, au format de sa release (HUMAN_ONLY=1 : tout en human_only ; IMLADRIS_CONFIG_FORMAT=autonomy : l'ancien format)
 make glorfindel-stop                 # arrête le Glorfindel local : deux watch = cartes en double
 make imladris-start REF=…            # un tag ou un commit (exigé), son image publiée vérifiée sur le poste (SEC-C) ; construit l'image sur Imladris à ce commit (le chemin de secours), lance watch + console (war-room) + bot
@@ -807,6 +809,32 @@ adresse pour son rapport : la ligne de la règle compte « N Orodruin », et le 
 autre conteneur, une autre identité (une clé, une SAS), un autre compte : c'est la carte voulue.
 **Orodruin reconstruit** (`orodruin-down`, puis `-up`) change d'identité : refaire le geste ; d'ici
 là, ses écritures refont leur carte. Pour revenir aux cartes : vider la variable (étapes 1 et 3).
+
+**L'identité d'Orodruin pour la levée (INJ1)** : la levée après un restore (LEV3) ne prouve un
+exercice que par les gestes de l'identité d'Orodruin, lue dans `GLORFINDEL_INJECTOR_PRINCIPALS` (la
+même valeur que `EREGION_ORODRUIN_PRINCIPAL_ID`, la sortie `principal_id` d'`infra/orodruin`). Vide,
+chaque restore suit la règle d'un incident réel, et la watch le dit une fois à son démarrage. Le geste
+de Jonathan, **une fois déployée une release qui porte INJ1**, depuis le poste, en zsh ; rien ne
+s'écrit dans Azure, et l'id n'est jamais affiché ni recopié de l'écran
+(`docs/operations.md`, « L'identité d'Orodruin pour la levée ») :
+
+```zsh
+cd ~/eregion && source .envrc
+grep -c '^export GLORFINDEL_INJECTOR_PRINCIPALS=' .envrc   # → 0 (sinon : la retirer d'abord)
+tail -c1 .envrc | wc -l                                    # → 1 : .envrc finit par un saut de ligne (0 : print >> .envrc d'abord)
+L=$(make orodruin-principal) && print -r -- "$L" >> .envrc; unset L   # l'état lu, en lecture seule ; refus clair sinon, rien d'écrit
+grep -cE '^export GLORFINDEL_INJECTOR_PRINCIPALS=[0-9a-f-]{36}$' .envrc   # → 1, sans l'afficher
+source .envrc
+# Un host.env neuf : make imladris-env. Un Imladris en place (host.env existe, imladris-env le refuse) :
+make imladris-env-injector       # la seule ligne GLORFINDEL_INJECTOR_PRINCIPALS, toutes les autres gardées à l'octet ; puis --check
+make imladris-push               # sans HUMAN_ONLY=1, une release publiée en place : les modes des VM gardés
+make imladris-ssh                # puis, sur Imladris : cd eregion && docker compose up -d watch
+docker compose exec watch sh -c 'test -n "$GLORFINDEL_INJECTOR_PRINCIPALS" && echo posée'   # → posée
+```
+
+Après un commit déployé à la main (`make imladris-start REF=…`), `make imladris-push` remet toutes
+les VM en `human_only` : pousser pendant qu'une release publiée tourne. **Orodruin reconstruit** :
+refaire le geste (et celui de SLF2).
 
 **Après une mise à jour de Glorfindel**, si une règle livrée recopiée a changé (n'importe quel
 champ : l'empreinte `base_sha256` est celle de la règle entière), la watch **écarte la copie** et
