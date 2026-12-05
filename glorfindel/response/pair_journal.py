@@ -70,9 +70,12 @@ def note_pair_write(nsg: str, rule: str) -> None:
     each add theirs; each begins on a line of its own, so one cut by a full disk never takes the
     next with it. Never in the way of the block, never refused in silence: logged — a note that
     could not be written whole too (ATW2), or a journal that can't be opened. Such a pair is kept in
-    this process's memory (`_UNNOTED`), which `pair_written_since` reads as the journal: a card more,
-    never one less, while the watch lives. A restart loses that memory (the warning stays the only
-    trace of the write): an acknowledged card's pair written so, then gone, reads as the card read."""
+    the memory of the process that writes it (`_UNNOTED`), which `pair_written_since` reads as the
+    journal — only the watch's is ever read: a pair the watch wrote so, a card more, never one less,
+    while the watch lives. A restart loses that memory (the warning stays the only trace of the
+    write): an acknowledged card's pair written so, then gone, reads as the card read. One written by
+    the console (its action queue off) or by `glorfindel block` stays in their memory, never read by
+    the watch: a card less, as with a lost journal, the warning in their log its only trace."""
     at = datetime.now(timezone.utc)
     line = "\n" + json.dumps({"pair": f"{nsg}/{rule}".lower(), "at": at.isoformat()})
     path = _pair_journal()
@@ -84,7 +87,7 @@ def note_pair_write(nsg: str, rule: str) -> None:
         finally:
             os.close(fd)
     except OSError as exc:
-        log.warning("perimeter pair %s/%s written unnoted (%s), kept in memory until the watch restarts",
+        log.warning("perimeter pair %s/%s written unnoted (%s), kept in this process's memory",
                     nsg, rule, exc)
         with _UNNOTED_LOCK:
             kept = _UNNOTED.setdefault(str(path), [])

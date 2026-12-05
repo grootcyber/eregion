@@ -867,10 +867,14 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Chaque note
                                 commence par un saut de ligne et s'écrit en entier (ATW2 : une écriture courte reprise ;
                                 une qui n'écrit rien est dite au journal de la watch, « written unnoted », comme un journal
-                                qui ne s'ouvre pas). Une paire écrite sans sa note est gardée dans la mémoire de la watch
-                                (les 1024 dernières, lues avec la même heure que le journal) : sa carte acquittée, la paire
+                                qui ne s'ouvre pas). Une paire écrite sans sa note est gardée dans la mémoire du processus
+                                qui l'écrit (les 1024 dernières, lues avec la même heure que le journal) ; seule celle de la
+                                watch est lue (`pair_written_since`). Écrite par la watch : sa carte acquittée, la paire
                                 repartie, est redite tant que la watch vit ; un redémarrage perd cette mémoire, le warning
-                                reste la seule trace de l'écriture (une carte de moins, comme un journal perdu). Une paire
+                                reste la seule trace de l'écriture (une carte de moins, comme un journal perdu). Écrite par
+                                la console (file d'actions éteinte) ou par `glorfindel block` : elle reste dans leur mémoire,
+                                que la watch ne lit pas — une carte de moins, comme un journal perdu, et le warning dans
+                                leur journal pour seule trace. Une paire
                                 notée après l'acquittement d'une carte qui la disait partie finit cet épisode, même repartie
                                 avant la passe. Jamais réécrit ni purgé (quelques lignes par blocage de périmètre) ; perdu ou
                                 illisible, le code revient à ce qu'il lisait avant L1W (la carte acquittée se tait)

@@ -1687,7 +1687,7 @@ briques:
   - id: g-historique-journal-ecriture-entiere
     composant: glorfindel
     poste: g-verifier
-    nom: "The history of the configuration and the journal of the perimeter pairs write each line whole or say it: a short write taken again, one that takes nothing raises; a history line raised is truncated off (raised means not written), a cut one left never takes the next, and the change is said, the watch's own lines too; a cut note of a pair logged written unnoted and kept in the watch's memory, read as the journal until a restart; mutants M9840-M9841, M9848-M9850 caught"
+    nom: "The history of the configuration and the journal of the perimeter pairs write each line whole or say it: a short write taken again, one that takes nothing raises; a history line raised is truncated off (raised means not written), a cut one left never takes the next, and the change is said, the watch's own lines too; a cut note of a pair logged written unnoted and kept in the memory of the process that writes it, only the watch's read as the journal until a restart (the console's or the CLI's never read: the warning its only trace); mutants M9840-M9841, M9848-M9850 caught"
     etat: main
     release: "0.7"
     lots: [ATW2]
