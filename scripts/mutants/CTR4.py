@@ -52,7 +52,7 @@ MUTANTS = [
      "        refusal = catalog_refusal(data)\n        if refusal:\n",
      "        refusal = catalog_refusal(data)\n        if False:\n"),
     ("M9795", "the console's /api/catalog lists a catalogue of another major as its own (CTR4)",
-     "eregion_console/api.py",
+     "eregion_console/catalog_view.py",
      "    refusal = catalog_refusal(data)      # CTR4: another major, nothing of it read\n    if refusal:\n",
      "    refusal = catalog_refusal(data)      # CTR4: another major, nothing of it read\n    if False:\n"),
     ("M9796", "the experiment schema refuses a proven experiment (CTR4)",
