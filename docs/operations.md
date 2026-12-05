@@ -3856,8 +3856,9 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` à 4 $ ou moins), une seule VM bruyante peut prendre toute la place des
     ordinaires, et celles des autres VM deviennent des cartes jusqu'à minuit UTC (une limite connue depuis MBC2 : à
     1 $ par VM, il en restait toujours, mais seulement au réel par défaut de 5 $, où la place commune dépassait la
-    part d'une VM ; un réel abaissé à 3,50 $ ou moins l'ouvrait déjà). Aucune détection n'est perdue, et les graves
-    gardent leur réserve ;
+    part d'une VM ; un réel abaissé à la réserve des graves plus 1 $ ou moins l'ouvrait déjà : 2 $ sans objet
+    essentiel, 2,50 $, 3 $ et 3,50 $ avec un, deux, puis trois objets essentiels ou plus, `reserve_of`). Aucune
+    détection n'est perdue, et les graves gardent leur réserve ;
   - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
     l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
@@ -5217,10 +5218,22 @@ comme un compte illisible ; jamais réécrit au démarrage (LIM1).
 **Le jour compté plein tient jusqu'à minuit (MBC2c).** Tant que le jour porte `filled` (le compte perdu sans
 journal, ou le journal qui ne s'écrit pas), une ordinaire et un exercice sont refusés, quelle que soit la réserve
 relue ensuite : un objet essentiel retiré de la configuration abaisse la réserve, et la borne des ordinaires
-remonterait au-dessus de ce qui a été compté plein. Les graves gardent leur réserve. La carte de l'ordinaire le
-dit (« … the day's count was lost: counted full until midnight UTC, but for the graves' reserve ») ; aucun
-disjoncteur de plus ne saute, la carte du compte l'a déjà dit. Écrit dans le compte, `filled` tient après un
-redémarrage le même jour ; minuit UTC le retire avec le jour.
+remonterait au-dessus de ce qui a été compté plein. Les graves gardent leur réserve. La carte de l'ordinaire
+le dit de deux façons, selon la réserve (le disjoncteur des ordinaires, `_refusal`, est lu avant le jour compté
+plein, `_full`) :
+
+- la réserve n'a pas bougé depuis le remplissage : la place des ordinaires est comptée jusqu'à sa borne, et c'est
+  leur disjoncteur (`real/rest`) qui refuse — la carte dit « … is past its bound, $2.50 » (avec trois objets
+  essentiels), et une alerte `model_budget_tripped` part, une fois le jour, comme pour un seau plein ;
+- la réserve a baissé depuis (un objet essentiel retiré) : la borne des ordinaires est remontée, et c'est le jour
+  compté plein qui refuse — la carte dit « … the day's count was lost: counted full until midnight UTC, but for the
+  graves' reserve » ; aucun disjoncteur de plus ne saute, la carte du compte l'a déjà dit.
+
+Les deux refusent, et la réserve des graves reste (`tests/unit/test_model_budget_full_day.py`). Un appel refusé
+au-delà de sa part un jour compté plein porte pour borne le compté, non la limite relue ensuite. Écrit dans le
+compte, `filled` tient après un redémarrage le même jour ; minuit UTC le retire avec le jour. Une limite connue :
+une horloge qui saute par-dessus minuit puis revient, la watch tournant, perd `filled` : `_roll` repart du seul
+journal du jour revenu, sans le remplissage (hors du lot, relevé par la relecture de MBC2c).
 
 Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel ; une ligne coupée
 par un disque plein ne se colle jamais à la suivante. Une ligne compte au plus 2 $ (`LINE_MAX_USD`) : une
@@ -5270,7 +5283,11 @@ ordinaire : aucune action, triage humain. »), une limite connue : `escalate_to_
 (`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256). Depuis MBC2c (#1657), la carte
 dit la limite du fournisseur par son statut et sa sorte (« the model provider's limit (HTTP 429, rate limit) »),
 jamais le corps de sa réponse : le texte du fournisseur reste dans le cycle (son raisonnement, son issue), que le
-modèle relit (`card_reason`, l'état du graphe : la raison de la carte à côté de celle du cycle). Un appel refusé
+modèle relit ; la carte prend ses mots à elle (`card_reason`, dans l'état du graphe, que rien ne relit). Sa raison
+garde la tête et la fin françaises héritées (« Décision du code, sans appel au modèle (PRT2) — … Détection
+ordinaire : aucune action, triage humain. ») autour des mots anglais de la limite : une limite connue, ces mots
+étant ceux de l'issue que relit le modèle et figés par les tests de MBC2b ; la traduire est le travail d'un lot à
+lui (les textes de sortie en anglais, sauf ceux que relit le modèle). Un appel refusé
 au-delà de la part de sa décision ajoute aux étapes ce qu'il demandait (« The call refused beyond the decision's
 share — the share of VM …: $2.96 counted today (UTC) + $0.00 held by the decisions in flight + $0.05 asked by this
 one (1 call at $0.05) is past its bound, $3.00. ») ; `Refused` porte ses chiffres (`figures` : seau, compté, réservé,

@@ -611,7 +611,7 @@ def test_a_turn_refused_keeps_its_figures_and_its_card_s_words_for_decide(tmp_pa
     assert "429 body" not in out["card_reason"]["said"] and out["card_reason"]["of"] == out["escalation_reason"]
 
 
-# ── 9. The memory per object (§5.5)───────────────────────────────────────────────────────────────
+# ── 9. The memory per object (§5.5) ───────────────────────────────────────────────────────────────
 
 def _ref(vm=VM, rule=RULE, days=1):
     return ref_.Reference(vm, rule, LATER - timedelta(days=days), (ref_.Trace("perf_minute_series", catalog.VIDE),),
