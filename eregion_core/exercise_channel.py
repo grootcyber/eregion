@@ -607,8 +607,13 @@ def _never_open(blob, now: datetime) -> bool:
     return False
 
 
+# SEC-A1c: what ``pull_whole`` counts of the channel, for the kill to say what it did not read.
+WHOLE_TALLY = ("listed", "old", "name", "large", "unreadable", "shape")
+
+
 def pull_whole(directory: Path, *, channel: str | None = None, credential=None, get=None,
-               say=print, max_blobs: int | None = None, now: datetime | None = None) -> int:
+               say=print, max_blobs: int | None = None, now: datetime | None = None,
+               tally: dict | None = None) -> int:
     """For the kill (SEC-A1b): copy into ``directory`` (an empty one of its own) every window of the
     channel, page after page of the whole listing — not the MAX_BLOBS names nor the MAX_DOWNLOADS
     blobs a pull of the watch stops at, which leave out the windows listed after them. Each window
@@ -621,10 +626,16 @@ def pull_whole(directory: Path, *, channel: str | None = None, credential=None, 
     (``_never_open``: created too long ago) is not downloaded: every one that can is. Returns how
     many were written. Each blob it says or fails on is named by ``blob_label`` (KIL3): its name
     when short and plain, else its rank in the listing — and each error it raises is a ``Said``,
-    whose ``said`` the kill prints."""
+    whose ``said`` the kill prints. ``tally`` (SEC-A1c), when given, is filled with how many blobs
+    the listing holds (``listed``) and how many were left unread, by why (WHOLE_TALLY): ``old``
+    (created too long ago to carry an open window), ``name`` (not named as a window),
+    ``large`` (past WINDOW_BYTES), ``unreadable`` (not JSON), ``shape`` (not a window's form) — so
+    the kill never says « no window open » as if it had read what it left."""
     import json
 
     from eregion_core.exercise import WINDOW_BYTES
+    counts = tally if tally is not None else {}
+    counts.update(dict.fromkeys(WHOLE_TALLY, 0))
     url = channel if channel is not None else channel_url()
     if not url:
         raise Said("no exercise channel: its windows were not read")
@@ -637,13 +648,19 @@ def pull_whole(directory: Path, *, channel: str | None = None, credential=None, 
     now = now or datetime.now(timezone.utc)
     written = 0
     for rank, blob in enumerate(_whole_listing(get, url, headers, limit), 1):
+        counts["listed"] += 1
         name = blob.findtext("Name") or ""
-        if not _SAFE_NAME.match(name) or _never_open(blob, now):
+        if not _SAFE_NAME.match(name):
+            counts["name"] += 1
+            continue
+        if _never_open(blob, now):
+            counts["old"] += 1
             continue
         label = blob_label(name, rank)
         try:
             r, body = fetch(get, f"{url}/{name}", headers, limit=WINDOW_BYTES, what=f"window {label}")
         except TooLarge as e:
+            counts["large"] += 1
             say(literal(f"[exercise-channel] {e} — no window the watch pulls, left"))
             continue
         if not r.ok:
@@ -653,9 +670,11 @@ def pull_whole(directory: Path, *, channel: str | None = None, credential=None, 
         stamped = _stamped(body, blob, None)
         try:
             why = window_shape_refusal(name, json.loads(stamped))
+            kind = "shape"
         except (ValueError, RecursionError):
-            why = "not JSON"
+            why, kind = "not JSON", "unreadable"
         if why:
+            counts[kind] += 1
             say(literal(f"[exercise-channel] blob {label}: {why} — no window the watch pulls, left"))
             continue
         (Path(directory) / name).write_bytes(stamped)
