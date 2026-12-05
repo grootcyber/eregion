@@ -56,6 +56,9 @@ const REQ_ID = /^r-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$/;
 const MAX_WIRES = 100;
 const FOLLOW_AFTER_MS = 30 * 60 * 1000;   // a request over is followed this long for its reports
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+// A wire: [experiment, target], and `true` third when « as a real incident » is ticked (LEV6) —
+// only `true` is kept, never another value.
+const wireOf = (e, t, real) => (real === true ? [e, t, true] : [e, t]);
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S.wires)); } catch (_) { /* private mode */ }
@@ -142,6 +145,14 @@ const ACTIONS = {
     const r = S.board && S.drag ? S.board.reds[S.drag.i] : null;
     S.drag = null;
     if (t && r) addWire(r.id, t.resource_id, t.name); else drawWires();
+  },
+  // LEV6: « as a real incident » — the exercise takes a real incident's path at the lift (the door,
+  // then the probation, never the lift of a proven exercise). Orodruin writes it in the window.
+  toggleReal(k) {
+    if (S.request || !Array.isArray(S.wires[k])) return;
+    const w = S.wires[k];
+    S.wires[k] = wireOf(w[0], w[1], w[2] !== true);
+    save(); renderPlan();
   },
   unwire(k) {
     if (S.request || k < 0 || k >= S.wires.length) return;
@@ -430,8 +441,10 @@ function planRow(v) {
   // A wire of the last request, over: its last result, and its run.
   const l = lineOf([v.experiment, v.target]), r = l ? lineResult(l) : null;
   const last = r ? `<div><span class="${esc(RESULT_CLS[r.style] || '')}">last: ${esc(r.text)}</span>${runLink(l.run)}</div>` : '';
+  const real = k >= 0 && !S.request ? `<div><label class="meta" title="The lift after its restore goes through the door, then the probation — as for a real incident (LEV6)">
+      <input type="checkbox" ${_on('click', 'toggleReal', k)}${S.wires[k][2] === true ? ' checked' : ''}> as a real incident</label></div>` : '';
   return `<tr><td class="ord">${v.order ? '#' + Number(v.order) : '—'}</td>
-    <td style="white-space:nowrap"><span class="rid">${esc(v.experiment)}</span> → ${esc(v.target_name)}${v.zone ? ` <span class="meta">${esc(v.zone)}</span>` : ''}</td>
+    <td style="white-space:nowrap"><span class="rid">${esc(v.experiment)}</span> → ${esc(v.target_name)}${v.zone ? ` <span class="meta">${esc(v.zone)}</span>` : ''}${real}</td>
     <td><span class="chip ${esc(st[0])}">${esc(st[1])}</span></td>
     <td class="wrap">${what}${warns}${last}</td>
     <td>${k >= 0 && !S.request ? `<button type="button" class="mini" ${_on('click', 'unwire', k)} title="Remove this wire">✕</button>` : ''}</td></tr>`;
@@ -558,6 +571,11 @@ function chronoRow(l) {
   const win = l.window ? `window ${l.window.state}${l.window.closed_by ? ' · ' + l.window.closed_by : ''}`
     : l.run ? 'window gone from this host' : '';
   const refusal = l.window && l.window.refusal ? `<div class="r-bad">not believed by Glorfindel — ${esc(l.window.refusal)}</div>` : '';
+  // LEV6: the box of the request, and whether its window says it — one without the other is said.
+  const said = l.window ? l.window.as_real === true : null;
+  const real = l.as_real === true
+    ? `<div class="meta">as a real incident${said === false ? ' — <span class="r-warn">its window does not say it: lifted as an exercise</span>' : ''}</div>`
+    : said === true ? '<div class="r-warn">its window says "as a real incident", the request did not</div>' : '';
   const t0 = l.t0 ? `T0 ${esc(hms(l.t0))}${l.provisional ? ' (the window\'s start, until its report)' : ''}` : '';
   // SEC15: the injector's T0, confronted as the campaign report confronts it — refused, no time counted.
   const t0Said = (l.t0_refused ? `<div class="r-bad">T0 not believed, no time counted — ${esc(l.t0_refused)}</div>` : '') +
@@ -570,7 +588,7 @@ function chronoRow(l) {
   return `<tr><td class="ord">#${Number(l.rank)}</td>
     <td style="white-space:nowrap"><span class="rid${fault ? ' fault' : ''}">${esc(l.experiment || '?')}</span> → ${esc(l.target_name || '?')}</td>
     <td><span class="chip ${esc(STATE_CHIP[l.state] || '')}">${esc(String(l.state).toUpperCase())}${l.code ? ' · ' + esc(l.code) : ''}</span></td>
-    <td class="wrap">${l.run ? `<span class="rid">${esc(l.run)}</span>` : ''}<div class="meta">${esc(win)}</div><div class="meta">${t0}</div>${t0Said}${refusal}</td>
+    <td class="wrap">${l.run ? `<span class="rid">${esc(l.run)}</span>` : ''}<div class="meta">${esc(win)}</div><div class="meta">${t0}</div>${t0Said}${refusal}${real}</td>
     <td class="wrap"><span class="${esc(RESULT_CLS[r.style] || '')}">${esc(r.text.replace(/^#\d+ /, ''))}</span>${l.provisional && l.detected_at ? '<div class="meta">≈ provisional: from the window, until the run\'s report</div>' : ''}<div class="meta">${decisionCell(l)}</div></td>
     <td>${cards.length ? `<a href="/glorfindel" title="TO JUDGE is on Glorfindel's page">${Number(cards.length)} card(s)${judge ? `, ${Number(judge)} to judge` : ''} ▸</a>` : ''}</td>
     <td class="wrap">${verdict}${runLink(l.run)}</td></tr>`;
@@ -619,7 +637,8 @@ function lastLine() {
 }
 function sameAsLast() {
   const w = (S.last && S.last.wires) || [];
-  return w.length > 0 && w.length === S.wires.length && w.every((x, i) => x.experiment === S.wires[i][0] && same(x.target, S.wires[i][1]));
+  return w.length > 0 && w.length === S.wires.length && w.every((x, i) => x.experiment === S.wires[i][0] && same(x.target, S.wires[i][1])
+    && (x.as_real === true) === (S.wires[i][2] === true));
 }
 // What the request running does on a target: its wire running, contained, its cards to judge.
 // Over, the card says what /api/state says of the VM — never what an old request did to it.
@@ -671,7 +690,7 @@ async function refreshFollow() {
       S.last = S.request; S.request = null; S.lastAt = Date.now();
     } else if (!S.request && d.phase !== 'over') {
       S.request = S.last; S.last = null;
-      S.wires = (S.request.wires || []).map(w => [w.experiment, w.target]); save();
+      S.wires = (S.request.wires || []).map(w => wireOf(w.experiment, w.target, w.as_real)); save();
     }
   } catch (_) { return; }
   saveRequest();
@@ -679,7 +698,7 @@ async function refreshFollow() {
 }
 async function sendRequest() {
   S.requestErr = '';
-  const body = { wires: S.wires.map(w => ({ experiment: w[0], target: w[1] })) };
+  const body = { wires: S.wires.map(w => ({ experiment: w[0], target: w[1], ...(w[2] === true ? { as_real: true } : {}) })) };
   try {
     const r = await fetch('/api/dagorlad/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                                      body: JSON.stringify(body) });
@@ -699,7 +718,8 @@ function storedRequest() {
     const q = JSON.parse(localStorage.getItem(REQ_KEY) || 'null');
     const ok = q && typeof q === 'object' && REQ_ID.test(String(q.request)) && typeof q.command === 'string'
       && Array.isArray(q.wires) && q.wires.length > 0 && q.wires.length <= MAX_WIRES
-      && q.wires.every(w => w && typeof w.experiment === 'string' && typeof w.target === 'string');
+      && q.wires.every(w => w && typeof w.experiment === 'string' && typeof w.target === 'string'
+                       && (w.as_real === undefined || typeof w.as_real === 'boolean'));
     return ok ? q : null;
   } catch (_) { return null; }
 }
@@ -996,7 +1016,8 @@ async function refreshPlan() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
     if (Array.isArray(saved)) {
-      S.wires = saved.filter(w => Array.isArray(w) && w.length === 2 && w.every(x => typeof x === 'string'))
+      S.wires = saved.filter(w => Array.isArray(w) && (w.length === 2 || (w.length === 3 && w[2] === true))
+                             && w.slice(0, 2).every(x => typeof x === 'string'))
         .slice(0, MAX_WIRES);
     }
   } catch (_) { /* private mode, or something else there */ }

@@ -165,12 +165,15 @@ def launch(argv: list[str], env: dict) -> int:
 
 
 def argv_for(experiment, wire: xr.Wire, request_id: str, typed: str = "") -> list[str]:
-    """The injector's command for a wire: Annatar for a technique, Gothmog for a fault."""
+    """The injector's command for a wire: Annatar for a technique, Gothmog for a fault. A wire
+    ticked « as a real incident » (LEV6) carries ``--as-real``: the injector writes it in its
+    window, beside the request's id."""
+    real = ["--as-real"] if wire.as_real else []
     if experiment.kind == "fault":
         return ["gothmog", "run", experiment.id, "--yes", "--request", request_id,
-                "--target", wire.target] + (["--typed-name", typed] if typed else [])
+                "--target", wire.target] + (["--typed-name", typed] if typed else []) + real
     return ["annatar", "wire", experiment.id, wire.target, "--request", request_id] + (
-        ["--typed-name", typed] if typed else [])
+        ["--typed-name", typed] if typed else []) + real
 
 
 class Busy(RuntimeError):

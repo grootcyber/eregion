@@ -254,10 +254,12 @@ def follow(request_id: str, wires: list[dict], status: dict | None, windows: lis
     for w, sw, runs, run_id, window, raw, rep, kind in sorted(found, key=lambda f: (f[7] == "fault", f[0]["rank"])):
         wstate = states.get(run_id, "") if window else ""
         line = {"rank": w["rank"], "experiment": w["experiment"], "kind": kind, "target": w["target"],
+                "as_real": w.get("as_real") is True,     # LEV6: the box of the request, as written here
                 "target_name": str(w["target"]).rstrip("/").rsplit("/", 1)[-1],
                 "state": (sw or {}).get("state") or ("running" if wstate == "open" else "launched" if runs else "queued"),
                 "heard": sw is not None, "code": (sw or {}).get("code") or "", "runs": runs, "run": run_id,
-                "window": ({k: window.get(k) for k in ("start", "end", "closed_by", "refusal")} | {"state": wstate})
+                "window": ({k: window.get(k) for k in ("start", "end", "closed_by", "refusal")}
+                           | {"state": wstate, "as_real": window.get("as_real") is True})
                 if window else None,
                 "t0": None, "t0_from": "", "provisional": False, "detection": "", "detected_at": None,
                 "detect_s": None, "decision": None, "outcome": "", "outcome_why": "", "contain_s": None,
