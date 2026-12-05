@@ -328,8 +328,9 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
         if action == "isolate_vm":
             verification = isolation_verdict(connector.verify_isolation(resource_id), result,
                                              followed=drain_followed)
-        elif action == "release_isolation":
-            verification = connector.verify_release(resource_id)
+        elif action == "release_isolation":           # ISO23: a VM gone, said so — not a raw 404
+            from glorfindel.reassert_gone import checked
+            verification = checked(connector, resource_id, lambda: connector.verify_release(resource_id))
         else:
             from glorfindel.response.policy import as_recorded
             verification = as_recorded(connector.verify_block_ip(ip, resource_id))   # L1G: the reassertion's
