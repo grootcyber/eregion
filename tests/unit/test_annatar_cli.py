@@ -69,9 +69,9 @@ def test_subcommand_help_exits_zero_without_a_fake_error():
 # invalid scenario exits 1 with its cause, --all exits 1 as soon as one is invalid and lists
 # them; all valid: 0.
 
-_VALID = ("name: av1-valid\ndescription: d\nmitre: T1486\n"
+_VALID = ("schema_version: \"1\"\nname: av1-valid\ndescription: d\nmitre: T1486\n"
           "target:\n  type: azure_vm\n  resource_group: rg\nsteps: []\n")
-_NO_TARGET = "name: av1-bad\ndescription: d\nmitre: T1486\nsteps: []\n"
+_NO_TARGET = "schema_version: \"1\"\nname: av1-bad\ndescription: d\nmitre: T1486\nsteps: []\n"
 
 
 @pytest.fixture

@@ -551,9 +551,10 @@ MUTANTS = [
      "    pass\n"),
     ("M119", "the catalog schema accepts an implemented atomic without steady_state (#165)", CATSCHEMA,
      '                  "const": "atomic"\n', '                  "const": "atomic-never"\n'),
-    # #165, review — the plan runs in the Orodruin image (no jsonschema, no schemas/); the
-    # destructive guard is shared by every engine; a failed reset is not "reset"; the Make
-    # target does not echo the subscription.
+    # #165, review — the plan stays independent of the schema, by choice (CTR4: the schema is
+    # applied at the run, by each injector, and schemas/ is in the image — the plan never reads
+    # it); the destructive guard is shared by every engine; a failed reset is not "reset"; the
+    # Make target does not echo the subscription.
     ("M120", "the synthesizer validates the atomic with jsonschema at plan time (#165)", SYN,
      "        errors = _runtime_atomic_errors(path)\n",
      "        from eregion_core.experiment import validate_experiment_file\n"

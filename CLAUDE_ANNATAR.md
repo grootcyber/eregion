@@ -15,7 +15,7 @@ Tu es spécialisé sur l'agent offensif. Lis ce fichier en début de session.
 **Tu travailles sur :**
 - `annatar/` — tout le code de l'agent offensif
 - `annatar/scenarios/azure/` — scénarios MITRE ATT&CK
-- `schemas/scenario.schema.json` — validation schema des scénarios
+- `schemas/experiment.schema.json` — le schéma des scénarios (avec Gothmog), appliqué au run par le parseur (CTR4) : `schema_version: "1"` requis ; `schemas/scenario.schema.json` n'est plus qu'un renvoi vers lui
 - `tests/unit/test_annatar*.py` — tests unitaires Annatar
 
 **Tu lis mais ne modifies pas :**

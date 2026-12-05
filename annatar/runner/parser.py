@@ -9,9 +9,9 @@ import yaml
 from rich.table import Table
 
 from annatar.console import console, outside
+from eregion_core.experiment import run_refusals
 
 
-REQUIRED_FIELDS = ["name", "description", "mitre", "target", "steps"]
 DEFAULT_ENGINE = "local-script"
 # The engines Annatar can actually run today. Anything else (a typo, or a future engine
 # like chaos-studio not wired here yet) is refused at authoring and at run time — never a run
@@ -53,17 +53,21 @@ class Scenario:
 
 
 class ScenarioParser:
-    def load(self, path: str) -> Scenario:
-        result = self.validate(path)
+    def load(self, path: str, *, schema: bool = True) -> Scenario:
+        """The scenario as Annatar runs it — refused (ValueError, its reasons) when invalid.
+
+        ``schema`` (CTR4): the experiment schema applied at the run, the default. Only the
+        plan passes ``schema=False`` — the synthesizer does not depend on the schema (M120)."""
+        result = self.validate(path, schema=schema)
         if not result.valid:
             raise ValueError(f"Invalid scenario: {result.errors}")
 
         with open(path) as f:
             data = yaml.safe_load(f)
 
-        det = data.get("detection", {})
+        det = data.get("detection") or {}
         return Scenario(
-            name=data["name"],
+            name=data.get("name", ""),
             description=data.get("description", ""),
             mitre=data.get("mitre", ""),
             version=data.get("version", "1.0.0"),
@@ -78,8 +82,17 @@ class ScenarioParser:
             engine_args=data.get("engine_args") or {},
         )
 
-    def validate(self, path: str) -> ValidationResult:
-        errors = []
+    def validate(self, path: str, *, schema: bool = True) -> ValidationResult:
+        """Is this scenario one Annatar runs? Its errors, said as causes.
+
+        CTR4: the experiment schema (``schemas/experiment.schema.json``) says the fields, their
+        types and what each kind and engine needs — applied here, at the run, by ``run_refusals``
+        (an experiment without ``schema_version``, or of another, is refused with its reason;
+        a schema that cannot be applied refuses too). The parser adds only what the schema does
+        not say: an engine Annatar can run, a ``target`` it reads (the schema also allows
+        ``targets`` alone), a Stratus scenario on the control plane, never a fault. With
+        ``schema=False`` (the plan only), those checks alone."""
+        errors: list[str] = []
         try:
             with open(path) as f:
                 data = yaml.safe_load(f)
@@ -92,8 +105,9 @@ class ScenarioParser:
             return ValidationResult(valid=False, errors=[
                 f"a scenario is a YAML mapping of its fields; this file is {kind}"])
 
-        # A non-local-script engine (atomic, R1) runs the experiment by its engine_ref;
-        # it carries no local steps. local-script still needs its steps.
+        if schema:
+            errors.extend(run_refusals(data))
+
         engine = data.get("engine", DEFAULT_ENGINE)
         if not isinstance(engine, str):   # a list, a mapping: never a TypeError, said as written
             engine = repr(engine)
@@ -102,30 +116,13 @@ class ScenarioParser:
                 f"engine '{engine}' is not one of {sorted(KNOWN_ENGINES)} — Annatar cannot "
                 "run it (no run with zero steps and a bogus attack_started)"
             )
-        required = list(REQUIRED_FIELDS)
-        if engine != DEFAULT_ENGINE:
-            required.remove("steps")
-            if not data.get("engine_ref"):
-                errors.append(f"engine '{engine}' requires 'engine_ref'")
 
-        for field_name in required:
-            if field_name not in data:
-                errors.append(f"Missing required field: '{field_name}'")
-
-        if "engine_args" in data and not isinstance(data["engine_args"], dict):
-            errors.append("engine_args must be a mapping of the test's input arguments "
-                          f"(name: value), not {type(data['engine_args']).__name__}")
-
-        if "target" in data and not isinstance(data["target"], dict):
+        # Annatar reads ``target`` (the schema accepts ``targets`` alone, a selector it does
+        # not resolve yet): required, and a mapping — never a TypeError further on.
+        if "target" not in data:
+            errors.append("Missing required field: 'target'")
+        elif not isinstance(data["target"], dict):
             errors.append("target must be a mapping (type, resource_group, …)")
-        elif "target" in data:
-            if "type" not in data["target"]:
-                errors.append("target.type is required")
-            # An entra_id target (RID2) acts in the directory — it creates and destroys its own
-            # application and service principal, not a resource under a group — so it carries no
-            # resource_group. Every other target names the group it touches.
-            if data["target"].get("type") != "entra_id" and "resource_group" not in data["target"]:
-                errors.append("target.resource_group is required")
 
         # A stratus scenario (R2) attacks the Azure control plane, not a VM (#819): a VM target
         # type, or a vm_name, is a misauthoring — refused here, at authoring, before any run. The

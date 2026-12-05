@@ -1,3 +1,4 @@
+schema_version: "1"
 name: azure-data-exfiltration
 description: Simulate large outbound data transfer, validate network anomaly detection
 mitre: T1041
