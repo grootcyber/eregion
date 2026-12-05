@@ -1455,6 +1455,28 @@ def test_an_uncovered_card_says_the_precedence_unknown_beside_its_nics():
     assert not _unverified("pending") and not c.block_suspicious_ip.called
 
 
+def test_an_uncovered_card_s_doubt_read_in_another_order_is_not_said_again():
+    """ISO4d (#1635): the uncovered card's mark keeps its doubt sorted, as the NICs. The same rules
+    passing before the pair, read in another order (Azure's listing reordered), are the same doubt:
+    no card said again, acknowledged or pending. Another rule in it is a new doubt, said."""
+    _save_block_state("vm", _IP, _RID, nsg="rg/nsg-subnet", nsg_scope="subnet", rule="pair", scoped=False,
+                      threat_port=22)
+    uncovered = {"verified": False, "method": "nsg_check", "uncovered_nics": ["nic-b"], "open_nics": ["nic-b"]}
+    c = _connector(verify_blk={**uncovered, "precedence_unknown": ["allow-storage", "allow-azurecloud"]})
+    reassert_active(c, _HUMAN)
+    (card,) = _block_cards()
+    assert "allow-azurecloud, allow-storage" in card["reason"]
+    escalations.resolve(card["id"])                           # the operator
+    c.verify_block_ip.return_value = {**uncovered, "precedence_unknown": ["allow-azurecloud", "allow-storage"]}
+    reassert_active(c, _HUMAN)
+    assert not _block_cards()                                 # the same doubt: nothing said again
+    c.verify_block_ip.return_value = {**uncovered, "precedence_unknown": ["allow-storage", "allow-sql",
+                                                                         "allow-azurecloud"]}
+    reassert_active(c, _HUMAN)
+    (card,) = _block_cards()                                  # a rule more: said
+    assert "allow-azurecloud, allow-sql, allow-storage" in card["reason"]
+
+
 def test_an_episode_is_known_over_before_any_write_of_its_pass(monkeypatch):
     """Graine 777 at 2 000 (L2C, review): the block held again, but the first write of its
     pass — its bypass mark taken off, before the drift mark — refused; the episode was not
