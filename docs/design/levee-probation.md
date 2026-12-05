@@ -13,15 +13,20 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   de la porte à côté du job qu'elle juge (`recoveries.json`, `door_read` : le verdict, ses premières
 >   raisons, l'heure) ; une lecture d'avant l'isolement en cours n'est jamais lue ; une carte
 >   `lift_door_open` sans lecture notée se lit `unreadable`, jamais `closed` ; aucune lecture et aucune
->   carte : `not_read` (la levée lit la porte à son geste, comme avant) ;
+>   carte : `not_read` (une levée qui juge un restore lit la porte à son geste ; sans restore jugé, elle suit
+>   cette lecture, et `not_read` se lève en un clic) ;
 > - **la confirmation liée à l'état de la porte** (Codex 9) : une porte `open` ou `unreadable` ne se lève
 >   jamais en un clic. La console ouvre la confirmation depuis `GET /api/lift/<vm>` (l'état que le serveur a
 >   lu, jamais un de la page) ; l'humain tape cet état, la levée le rapporte (`?door=`), et les routes
 >   `release` et `revert` refusent avant tout geste et avant la file une levée qui ne le porte pas, ou plus
 >   (`door_refused`, la raison du serveur dite). **Par aucun chemin** (relecture r1) : la porte qui compte
 >   est celle que la levée lit à son geste (`human_lift.door_of`, la règle de LEV3) ; si le plan n'en a pas
->   lu (WAIT, retenue des cas 1 à 3, restore illisible), celle du serveur (`lift_door.state`). Une seule
->   fonction, `human_lift.door_refused`, juge la CLI et la file :
+>   lu (WAIT, retenue des cas 1 à 3, restore illisible), celle du serveur (`lift_door.state`). **Une règle
+>   qui n'a pas pu être lue au geste** (un restore lu et terminé, `lift_facts.judge` qui lève) est une porte
+>   `unreadable`, sa raison dite (le type de l'erreur seul) — jamais un repli sur une lecture plus ancienne
+>   (relecture r2). Entre le plan et le geste, sous le verrou de la VM, `engage` compare aussi la porte lue :
+>   une porte qui change sous un verdict inchangé ne lève rien (`PlanChanged`). Une seule fonction,
+>   `human_lift.door_refused`, juge la CLI et la file :
 >   - **la file signée (FS1)** : la demande porte l'état confirmé dans un champ optionnel et signé, `door`,
 >     dit seulement par une levée (`release_isolation`, `reset`) ; la watch, après `plan`, refuse
 >     (`guard`, la raison dans le reçu, rien de levé) une levée dont la porte lit `open` ou `unreadable`
@@ -53,13 +58,16 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   toutes les portes (`lift_door.read_once`) ;
 > - **les preuves** : `tests/unit/test_lift_door.py`, `tests/unit/test_lift_door_queue.py` (la file),
 >   `tests/unit/test_lift_view.py` (les fonctions de la page exécutées telles quelles) ; M9927–M9940,
->   M9963–M9968.
+>   M9963–M9968, M9971–M9972.
 >
 > **Limites, écrites** : la console confirme avec la dernière lecture de la watch, la levée relit la porte
 > à son geste (la CLI comme la file) : si elles divergent, la levée refuse, la raison dite, et l'humain
-> confirme l'état relu (`--door`, ou la confirmation rouverte). Une porte `not_read` (aucun restore jugé)
-> se lève encore en un clic : la levée la lit à son geste, et un faux positif sans restore doit rester
-> levable. Verify reste sans réponse tant que la passe ne juge pas la porte (verdict `WAIT` avant la marge
+> confirme l'état relu (`--door`, ou la confirmation rouverte). Sans restore jugé (aucun restore, un
+> restore illisible ou en cours, une retenue des cas 1 à 3), la levée ne lit pas la porte à son geste : elle
+> suit la dernière lecture de la watch, et une porte `not_read` se lève en un clic (un faux positif sans
+> restore doit rester levable). Une règle illisible au geste, elle, est une porte `unreadable` (ci-dessus).
+> D'autres textes proposent encore `release --yes` sans regarder la porte (les cartes de `recovery_watch`,
+> celles de la réaffirmation, `glorfindel.js`, l'agent, le bot) : la CLI les refuse, la raison dite. Verify reste sans réponse tant que la passe ne juge pas la porte (verdict `WAIT` avant la marge
 > du journal) : la page le dit après une minute. Un Verify répété relance la passe des restores, avec ses
 > lectures d'Azure, une fois par demande (comme le Verify d'IR1a). Une VM seulement en probation (levée,
 > plus isolée ni bloquée) est dite dans `glorfindel list`, `/api/state` et le bot, mais n'est pas dessinée

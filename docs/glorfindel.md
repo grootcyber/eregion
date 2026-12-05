@@ -1058,7 +1058,9 @@ La règle de la levée (LEV3) décide ; LEV5 la montre, et ne lève rien de plus
   de `GET /api/lift/<vm>` ; l'humain tape l'état lu, la levée le rapporte (`?door=`) ; les routes `release`
   et `revert` refusent avant tout geste et avant la file (`door_refused`). **Par aucun chemin** : la levée
   relit la porte à son geste, ou prend celle du serveur si son plan n'en a pas lu (`human_lift.door_refused`,
-  une fonction pour la CLI et la file). La demande signée de la file porte l'état confirmé (`door`, champ
+  une fonction pour la CLI et la file) ; une règle qui n'a pas pu être lue au geste est une porte
+  `unreadable`, jamais un repli sur une lecture plus ancienne. Sans restore jugé, la levée suit la dernière
+  lecture de la watch : `not_read` se lève en un clic (un faux positif sans restore reste levable). La demande signée de la file porte l'état confirmé (`door`, champ
   optionnel) ; la watch refuse sans lui (`guard`, la raison dans le reçu). La CLI : `release --yes`,
   `reset --yes` (et `revert`) et `reset --from-azure --yes` refusent sans `--door <état>` ; `glorfindel list`
   n'offre `--yes` que là où la levée passerait. Avec une carte, la garde `approval_door` lit aussi la porte ;

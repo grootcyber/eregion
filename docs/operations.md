@@ -197,7 +197,9 @@ glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le r
                                              # LEV5 (Codex 9) : avec --yes, une porte lue ouverte ou illisible au
                                              # geste refuse sans --door <open|unreadable> (l'état lu, dit) ;
                                              # sans --yes, la question dit la porte. Sans porte lue au geste
-                                             # (retenue, WAIT), celle que la watch a lue compte
+                                             # (retenue, WAIT, pas de restore jugé), celle que la watch a lue
+                                             # compte (not_read : un clic) ; une règle illisible au geste se
+                                             # lit unreadable
 glorfindel probation status [<vm>] [--json]  # LEV4 : les probations — jusqu'à quand, la règle des ports, les
                                              # réisolations, les disques d'origine ; un état illisible dit
 glorfindel probation end <vm> [--yes]        # LEV4 : finir maintenant (le nom de la VM tapé, tracé) — la règle retirée

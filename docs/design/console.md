@@ -472,7 +472,7 @@ Après I1F, AL1, C2 et A3 (27/10) :
 - Les boutons d'écriture (`liftAsk`, `confirmKeepInQuarantine`, `confirmReleaseHold`) sont dans
   `_WRITE_HANDLERS` ; tout texte du dehors passe par `_attr`, aucun script en ligne (`_on`, `ACTIONS`).
 - Tests : `tests/unit/test_lift_view.py` (les fonctions de la page exécutées), `tests/unit/test_lift_door.py`,
-  `tests/unit/test_lift_door_queue.py` ; mutants M9927–M9940, M9963–M9968 (`scripts/mutants/LEV5.py`).
+  `tests/unit/test_lift_door_queue.py` ; mutants M9927–M9940, M9963–M9968, M9971–M9972 (`scripts/mutants/LEV5.py`).
 
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.
