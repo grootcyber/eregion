@@ -2849,6 +2849,16 @@ briques:
     issue: 1712
     doc: docs/design/registre-isolation.md
 
+  - id: g-registre-recale
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The isolation register read again against the merged code: the lift after a restore of a real incident closed by LEV3 and LEV4 (a door not read closed holds it with a card, otherwise a probation whose ports rule is placed first), the bench and the vocabulary keeping #690 open; the expiry and the cap of 200 blocks per NSG closed by BLK1 and BLK1c, the priority range still crossed from the 81st block of an NSG; another NIC's pair at the reset closed by INV2, the quarantine it leaves (#392) and the older names still open; the tally counted again by script, one high finding open; no code changes"
+    etat: main
+    release: "0.7"
+    lots: [ISO21]
+    issue: 1724
+    doc: docs/design/registre-isolation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
