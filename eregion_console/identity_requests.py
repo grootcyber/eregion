@@ -245,9 +245,9 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
     # ``said`` is a verb of ``UNDO`` (the way back, its value): nothing of the outside in the reason.
     if verb != said and seen["receipts"] and not _done(seen["requests"], said):
         return {"error": f"no receipt of identity read saying {said} done on this card: the way back is not asked "
-                         "from here — if identity disabled the principal (a receipt goes two hours once its request "
-                         "is gone, its register keeps the verb), a human checks it and enables it again by hand in "
-                         "the test tenant"}
+                         "from here — if identity disabled the principal (a receipt goes two hours after its last "
+                         "writing, once its request is gone, its register keeps the verb), a human checks it and "
+                         "enables it again by hand in the test tenant"}
     asked = iq.deposit(SERVICE, card_id=card_id, proposal=proposal, by=by, verb=verb, root=root)
     if "error" in asked:
         return {"error": asked["error"]}
