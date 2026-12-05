@@ -562,6 +562,25 @@ et la probation.
     avec l'id du signal ;
   - `_apply_release_precondition` le relit pour le signal garanti qu'il juge. Un verdict absent ou
     illisible donne une retenue, jamais une levée.
+- **Un `recovery_complete` lève l'isolation qu'il nomme, une fois** (ISO8, #1681, R-E03). Le verdict
+  noté porte l'isolation jugée (`isolated_at`) et le job (`job`, `job_start`, `job_end`). À la décision,
+  puis au geste sous le verrou de la VM (`release_precondition.recheck`), la levée est retenue si
+  l'isolation en cours n'est pas celle du verdict, si le job a commencé avant elle (il restaure un autre
+  incident), ou si ce `recovery_complete` a déjà été consommé. Il est marqué consommé au geste, sous le
+  verrou, avant toute écriture (`recovery_watch.consume`, à côté du job dans `recoveries.json`) : un rejeu
+  du même signal (la file, un fichier de `recovery_signals/` qui porte son id), même après une levée
+  partielle, ne lève rien. Retenu au geste, le job est rejugé par la watch, qui émet un signal neuf si la
+  reprise tient toujours. Le refus est dit au journal (« lift of … held at the decision » ou « … at the
+  gesture ») et sur une carte (« … this recovery_complete was already acted on … ») ; il ne retire
+  aucune carte.
+- **La neutralisation est celle de la restauration** (ISO8, R-E10). Le journal d'activité ne donne ni le
+  corps d'une Run Command ni un identifiant commun avec le job du coffre : le rattachement est la
+  séquence de `glorfindel restore`. La dernière Run Command réussie avant le job, d'une identité qui
+  restaure, ne compte que suivie de la désallocation de la VM par la même identité, dans les 300 s et
+  avant le job (même lecture du journal, aucun droit de plus) ; toute Run Command après elle, de cette
+  identité aussi, quel que soit son statut, est rejugée (« not attested, judged again »). Limite assumée :
+  une commande de cette identité suivie de sa propre désallocation, puis d'un restore, ne se distingue pas
+  de la neutralisation (`registre-isolation.md`, R-E10).
 
   **Un test fige le message du modèle** sur un `recovery_complete`, avec et sans verdict noté : le
   même à l'octet. C'est le modèle de `tests/unit/test_dagorlad_blind.py`.

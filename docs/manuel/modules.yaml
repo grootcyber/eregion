@@ -2356,6 +2356,16 @@ briques:
     issue: 1662
     doc: docs/design/levee-probation.md
 
+  - id: g-levee-restore-liee
+    composant: glorfindel
+    poste: g-agir
+    nom: "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO8]
+    issue: 1681
+    doc: docs/design/registre-isolation.md
+
   - id: g-cli-sans-abonnement
     composant: glorfindel
     poste: g-agir

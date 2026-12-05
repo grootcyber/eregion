@@ -154,6 +154,22 @@ distingue au journal la commande d'un humain de celle d'un attaquant). **Ce qui 
 la frontière tient autant que les identités qui restaurent, comme celle du poste ; la première
 détection n'est lue que sur une carte en attente, comme pour `--before`.
 
+**Un `recovery_complete` lève l'isolation qu'il nomme, une fois (ISO8, #1681 ; `design/registre-isolation.md`,
+R-E03 et R-E10)** : ce qui tient, une fois construit dans ISO8 :
+
+| | Menace | Ce qui la tient |
+|---|---|---|
+| E | Un `recovery_complete` ancien rejoué après un nouvel isolement, ou un isolement neuf entre l'émission et le traitement | Le verdict noté par la watch nomme l'isolement (`isolated_at`), comparé à la décision et au geste sous `_vm_lock` (LEV3) ; le job du verdict commencé avant l'isolement en cours restaure un autre incident : refusé (`release_precondition.recheck`) |
+| E | Le même `recovery_complete` traité deux fois (sa première levée a laissé la VM isolée, une course entre deux passes) | Marqué consommé au geste, sous le verrou, avant toute écriture (`recovery_watch.consume`) ; relu à la décision et au geste : un rejeu ne lève rien, le dit au journal et sur une carte (« this recovery_complete was already acted on »), n'en retire aucune. Retenu au geste, la watch rejuge le job et en émet un neuf |
+| E | Une Run Command de diagnostic de l'identité qui restaure tient lieu de neutralisation | La commande ne compte que suivie, dans les 300 s et avant le job, de la désallocation de la VM par la même identité, lue dans la même lecture du journal d'activité (aucune lecture ni aucun droit de plus) |
+| E | Un appel de la même identité après la neutralisation (ses réglages restent dans le modèle de VM) | Toute Run Command après elle, de cette identité aussi, quel que soit son statut, est rejugée : la levée retenue, une carte |
+
+**Ce qui reste, assumé** : le rattachement est la séquence, pas un identifiant d'opération (le journal ne
+donne ni le corps de la commande ni un identifiant commun avec le job du coffre) ; une commande de
+l'identité qui restaure suivie de sa propre désallocation, puis d'un restore, ne se distingue pas de la
+neutralisation — il faut tenir cette identité, qui restaure déjà. La forme des événements de
+désallocation vient du journal du banc du 09/11, à remesurer au prochain banc.
+
 **La levée après un restore, en probation (LEV1, conception)** : un restore remet un état propre,
 mais ne ferme pas le vecteur d'entrée. La levée distinguera un exercice prouvé par le plan de
 contrôle (l'identité d'Orodruin, dans la fenêtre du run, sur sa cible ; jamais l'étiquette seule, et
