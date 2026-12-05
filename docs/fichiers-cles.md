@@ -757,12 +757,17 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (un octet qui n'est pas de l'UTF-8 aussi) : jamais réécrit, aucune levée par expiration.
                                 Borné à toute écriture, la migration de l'ancien format comprise (BLK1c) : 20 000
                                 adresses, de l'ordre du Mo au plus (`glorfindel/internet_seen.py`)
-  locks/internet-XX.lock      → BLK1c : les verrous (`flock`) des détections d'une adresse, une bande sur 256 (les deux
-                                premiers chiffres hexadécimaux du sha1 de l'adresse) — pris par sa note, et par sa levée
-                                de la relecture à la suppression ; `locks/internet-seen.lock` : celui du registre
+  locks/internet-XX.lock      → BLK1c : les verrous (`flock`) des levées d'une adresse, une bande sur 256 (les deux
+                                premiers chiffres hexadécimaux du sha1 de l'adresse), pris par sa levée de la relecture
+                                à la suppression ; `locks/internet-XX.lifting` : l'adresse que cette levée tient, lue
+                                par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
+                                marque laissée par une levée coupée, la bande libre, est effacée) ;
+                                `locks/internet-seen.lock` : celui du registre, pris par chaque note
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
                                 de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
-                                aussi (`held`, leur raison), une fois tant qu'elle ne change pas
+                                aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
+                                à la main ou pas encore dû, une unité du plafond arrêtée), une fois tant qu'elle ne
+                                change pas
                                 (`glorfindel/internet_lift.py`)
   probation/<vm>-<h8>.json    → LEV3, LEV4 : la probation (0600, écrit entier, avant la levée) : `status` (pending
                                 pendant la levée, active, suspended après une réisolation, ending pendant le

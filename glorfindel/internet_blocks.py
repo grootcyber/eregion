@@ -14,9 +14,11 @@ Internet changes hands. Now:
   Internet on that NSG (the last detection the furthest) are lifted, and said, until it holds 200 —
   counted as the pairs of rules every recorded block places there (`active_blocks()`), the exposed zone's
   included, whatever their address; a perimeter's pair, shared by the VMs of a subnet, counted once and
-  taken off as one (all its holders with it, never one pair more than the excess: BLK1c). Only the blocks
-  of the Internet are lifted for the cap; an NSG past it with none left — all of the exposed zone, placed by
-  hand — is said in the log, once until it changes.
+  taken off as one (all its holders with it, BLK1c; the unit stopped at its first member not lifted at the
+  re-judgement, the rest kept and said, review r1). Never one block more than the excess needs — but an
+  entry that places two pairs on one NSG (several NICs) takes both off, one pair beyond the excess at most.
+  Only the blocks of the Internet are lifted for the cap; an NSG past it with none left — all of the exposed
+  zone, placed by hand — is said in the log, once until it changes.
 
 **The pass that gives the store its floor lifts nothing** (a first deployment, a store deleted or of the
 former shape: `table` says it `born`), **the cap included**: the blocks already placed fall 7 days after
@@ -25,13 +27,16 @@ it at the earliest, and the cap is applied from the next pass (BLK1c).
 **A block placed by hand never expires alone** (BLK1c): `glorfindel block` (glorfindel/gestures.py,
 `contain`) writes `placed_by: manual` on its entry at the placement, kept when the watch blocks the address
 again; the expiry and the cap read it — the block counted for the cap, never lifted by Glorfindel alone. An
-entry without it (placed before BLK1c, by the watch, or approved on a card) keeps BLK1's behaviour: nothing
-on it proves a human placed it (the manual actions' journal is writable by the console, no record of a
-placement).
+entry without it (placed before BLK1c, or by the watch) keeps BLK1's behaviour. **A block approved on a card
+is not marked**: the watch carries out a signed human request (glorfindel/queue_watch.py) without writing
+its provenance, so it expires as a block of the watch (review r1, 3; marking it waits for Jonathan's call).
 
-A limit, said: a perimeter's block shared by two VMs (one pair, named by both entries) — the expiry of
-one entry takes the pair off, which the other still names; the reassertion places it again, with a card of
-drift.
+**A pair shared is lifted only with all its holders** (review r1, 1): a perimeter's block named by two VMs
+(one pair on the subnet's NSG) — before a lift, under its VM's lock, every other entry that names one of its
+pairs is read again: one placed by hand, of the exposed zone or not of the Internet, or (for the expiry) not
+yet due → the lift `kept`, said once in the VM's thread and traced; the pair falls with its last holder. A
+limit: the other holder's VM lock is not held — a gesture marking it by hand between that reading and the
+deletion is not seen.
 
 A block of the Internet is a block whose entry (~/.glorfindel/blocks/<vm>.json) carries no mark of the
 exposed zone (SEC2c, glorfindel/exposed_blocks.py: 24 h, unchanged), on Azure, of an address the layers
@@ -42,10 +47,14 @@ one. The groups of addresses (CIDR) come after the 1.0.
 
 **What a lift deletes**: the connector's own unblock (`unblock_ip`), as `glorfindel unblock` — every rule
 of the address its entry names, and every block rule of the address on the NSGs of the VM's NICs (its
-sweep, the guards of I4B kept): never a rule that is not Glorfindel's, but more than the entry names. Each
-pass of the watch's housekeeping (about every minute, `expiry_pass`), in a thread of its own: each block due
-judged again and lifted under its VM's lock (glorfindel/internet_lift.py: the policy read again, the cap
-counted again, nothing deleted on what can't be read), said in the VM's thread, the watch's log, and
+sweep, the guards of I4B kept) — and on **every NSG of the subscription** when a NIC isn't placed or the VM
+is gone: never a rule that is not Glorfindel's, but more than the entry names. `lift_unreadable` reads ahead
+the VM, its NICs' NSGs and the NSGs the entry names, not the subscription's list: what only reads at the
+deletion gives a partial lift (`failed`), said, traced and tried again at the next pass — I4B removes only
+on a positive read (review r1, 4). Each pass of the watch's housekeeping (about every minute,
+`expiry_pass`), in a thread of its own: each block due judged again and lifted under its VM's lock
+(glorfindel/internet_lift.py: the policy read again, the cap counted again, the pair's other holders read
+again, nothing deleted on what can't be read), said in the VM's thread, the watch's log, and
 ~/.glorfindel/internet_lifts.jsonl.
 
 **What it can't read, it never lifts by expiry**: the last-detection store unreadable (its floor
