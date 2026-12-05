@@ -17,8 +17,9 @@ principal is in the state the verb leaves it in.
 
 The card, the verb and the target are said once the request is verified, empty before (IR1cn, #1666):
 ``received`` is written again once verified; a ``failed`` of code ``interrupted`` (a stop, seen at the restart)
-takes them from the executor's register, else from its ``received``. Neither: empty — a reader ties the receipt
-to its request by its id.
+takes them from the executor's register — the entry of its own judgement alone: the same request, the same
+service, claimed at the time of its ``received`` —, else from its ``received``. Neither: empty — a reader ties
+the receipt to its request by its id.
 
 D1: the shared core — the executor writes it, the console reads it, neither importing the other.
 """

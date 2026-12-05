@@ -452,10 +452,11 @@ Après I1F, AL1, C2 et A3 (27/10) :
 demande dans `runs/identity/<service>-<id>.json` (`eregion_core/identity_receipts.py`), que la console lit sans
 l'écrire. Chacun dit la carte, le verbe et la cible de sa demande une fois celle-ci vérifiée : `received`
 (réécrit après la vérification), `refused`, `done`, `failed`, et `interrupted` (au redémarrage, lu dans le
-registre d'`identity` ou dans le reçu `received`, même quand la demande est partie). Un reçu reste sans carte
-quand la demande est refusée ou coupée avant d'être vérifiée, ou quand un `identity` d'avant IR1cn l'a laissé
-(encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S`) : la console le rattache alors par l'id de sa
-demande. Détail : `docs/design/reponse-identite.md`, §9.14.
+registre d'`identity` ou dans le reçu `received`, même quand la demande est partie ; jamais la carte d'un
+autre jugement du même id : l'entrée du registre n'est prise que du même service et de la même heure). Un reçu
+reste sans carte quand la demande est refusée ou coupée avant d'être vérifiée, ou quand un `identity` d'avant
+IR1cn l'a laissé (encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S`) : la console le rattache alors
+par l'id de sa demande. Détail : `docs/design/reponse-identite.md`, §9.14.
 
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.

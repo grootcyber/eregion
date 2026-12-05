@@ -2120,14 +2120,28 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   puis de nouveau une fois la demande vérifiée, avec sa carte, son verbe et sa cible — jamais avant : un texte
   du dehors n'entre dans un reçu qu'une fois vérifié. `interrupted` (un `failed` écrit par `recover` au
   redémarrage, pour un reçu resté `received`) les lit là où ils restent quand la demande est partie :
-  **l'entrée du registre** du verbe que la demande a pris (`Register.of_request`, gardée 30 jours, écrite de la
-  demande vérifiée), **sinon le reçu `received`** (signé par `identity` une fois la demande vérifiée). Ni l'un
-  ni l'autre — une demande coupée pendant sa vérification, ou un reçu laissé par un `identity` d'avant IR1cn
-  — : le reçu `interrupted` reste sans carte, et un lecteur le rattache par l'id de sa demande, s'il l'a encore.
-  Rien d'autre ne change : aucun verbe de plus, la prise sous verrou, les débits, `PROPOSAL_MAX_AGE_S`,
+  **l'entrée du registre** du verbe que ce jugement a pris (`Register.of_request`, gardée 30 jours, écrite de
+  la demande vérifiée), **sinon le reçu `received`** (signé par `identity` une fois la demande vérifiée). Ni
+  l'un ni l'autre — une demande coupée pendant sa vérification, ou avant sa prise par un `identity` d'avant
+  IR1cn — : le reçu `interrupted` reste sans carte, et un lecteur le rattache par l'id de sa demande, s'il
+  l'a encore.
+- **Jamais la carte d'un autre jugement du même id** (relecture r1, constat 1). L'entrée du registre n'est
+  prise que si elle vient du jugement de ce reçu : la même demande, le même service (`claim` l'écrit dans
+  l'entrée) et la même heure (`claim` et le reçu `received` reçoivent le même `now` de `judge`, au même format
+  à la milliseconde, et ni `settle` ni le passage à `interrupted` ne la réécrivent). Un fichier du même nom
+  dans la file du bot (les id se lisent dans les reçus, en 0644), ou la même demande revenue après le balayage
+  de son reçu, coupés pendant leur vérification, ne disent donc aucune carte : jamais celle de la demande de
+  la console qui a pris son verbe. L'heure seule ne suffit pas : un `poll` à qui l'on donne son `now` juge la
+  console puis le bot à la même heure ; le service seul non plus : la même file rejouée. Une entrée d'un
+  `identity` d'avant IR1cn ne nomme pas son service : son heure seule la dit, et aucun reçu écrit depuis ne
+  porte l'heure d'une prise d'avant.
+- **Rien d'autre ne change** : aucun verbe de plus, la prise sous verrou, les débits, `PROPOSAL_MAX_AGE_S`,
   `RECEIPT_KEEP_S`. La watch d'IR1d (§9.17) ne croit qu'un reçu `done` : une écriture dont le reçu est
-  `interrupted` ouvre toujours sa carte critique ; elle dit désormais « says failed, not done » plutôt que
-  « no receipt of identity for this principal ».
+  `interrupted` ouvre toujours sa carte critique, dans tous les cas. Sa raison est plus juste quand `identity`
+  redémarre dans la fenêtre de l'écriture (le reçu `interrupted` est signé au redémarrage, et la watch ne
+  garde que les reçus signés entre 2 minutes avant et 5 minutes après l'écriture, `AFTER_S`/`BEFORE_S`) :
+  « says failed, not done » ; sinon « out of the write's window ». Avant IR1cn : « no receipt of identity for
+  this principal ».
 - **Les demandes expirées balayées** : la console balaie son répertoire en déposant
   (`identity_queue.sweep_requests`, plus d'une heure), `identity` le montant en lecture seule.
 - **Graph et la preuve**, sous son seul certificat, jamais `DefaultAzureCredential` :
@@ -2144,7 +2158,8 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   lira ses reçus.
 
 Les tests d'IR1cf : `tests/unit/test_identity_executor.py` (un faux Graph, un faux workspace) ; les mutants
-M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`) ; ceux d'IR1cn, M9867, M9868, M9871, M9872 et M9876 (`scripts/mutants/IR1cn.py`).
+M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`) ; ceux d'IR1cn, M9867, M9868, M9871, M9872 et M9876, et après la relecture r1 M9668 et M9669
+(`scripts/mutants/IR1cn.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 
