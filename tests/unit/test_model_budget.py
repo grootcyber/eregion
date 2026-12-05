@@ -154,7 +154,7 @@ def test_the_real_exhausted_an_ordinary_becomes_a_card(tmp_path):
     _exhaust(ledger)
     seen = []
     state, why, wait = decide_or_card(_det(), lambda d: seen.append(d), DecisionGate(), budget=ledger)
-    assert state is None and not seen and "budget du modèle épuisé" in why
+    assert state is None and not seen and why.startswith("over the model budget, the real budget: $5.40 counted")
     card = _cards("undecided_detection")[-1]
     assert "over the budget for real detections" in card["reason"] and card["action"] == ""
 
@@ -195,7 +195,7 @@ def test_the_exercises_exhausted_the_real_goes_on(tmp_path):
     seen = []
     state, why, _ = decide_or_card(_grave(exercise="run-d"), lambda d: seen.append(d) or {}, DecisionGate(),
                                    budget=ledger)
-    assert state is None and not seen and "exercice en pause" in why
+    assert state is None and not seen and why.startswith("exercise paused, ")
     assert "exercise paused (budget)" in _cards("undecided_detection")[-1]["reason"]
     state, _, _ = decide_or_card(_grave(), lambda d: seen.append(d) or {"decision_model": ""}, DecisionGate(),
                                  budget=ledger)
@@ -494,9 +494,9 @@ def test_a_call_outside_any_decision_is_the_real_s(tmp_path, monkeypatch):
 
 
 def test_one_vm_s_ordinaries_never_take_another_s_part(tmp_path):
-    """M7432: a VM's ordinaries at most 1 $ a day — a noisy VM refused, another still decided."""
+    """M7432: a VM's ordinaries at most its share a day (3 $, MBC2) — a noisy VM refused, another still decided."""
     ledger = _ledger(tmp_path)
-    _spend(ledger, _det(), 0.96)
+    _spend(ledger, _det(), 2.96)
     assert ledger.judge(_det(), 1).card == "budget"
     assert ledger.judge(_det(vm="vm-example-02"), 1).kind == "model"
     assert ledger.judge(_grave(), 3).kind == "model"                      # its graves are not its part
@@ -723,7 +723,7 @@ def test_a_count_with_a_value_unreadable_is_rebuilt_from_the_journal_and_said_on
 
 def test_each_kind_of_bucket_says_what_stops_and_what_goes_on(tmp_path):
     ledger = _ledger(tmp_path)
-    _spend(ledger, _det(), 0.99)
+    _spend(ledger, _det(), 2.99)
     ledger.judge(_det(), 1)                                      # its VM's part
     said = " ".join(c["reason"] for c in _cards(mb.TYPE))
     assert "this VM's ordinary detections become cards; the other VMs and the grave detections go on" in said
@@ -795,7 +795,7 @@ def test_the_cards_the_model_did_not_see_are_named_as_the_console_shows_them():
 def test_the_breaker_itself_is_unchanged(tmp_path):
     """M8887: MBC1 changes what the card says, never what trips: each bucket at its bound, to the cent."""
     ledger = _ledger(tmp_path)
-    assert [ledger._limit(k) for k in _SIX] == pytest.approx([5.0, 4.0, 5.0, 1.0, 5.0, 2.0])
+    assert [ledger._limit(k) for k in _SIX] == pytest.approx([5.0, 4.0, 5.0, 3.0, 5.0, 2.0])     # a VM's: 3 $, MBC2
     for key in _SIX:
         ledger._state["spent"] = {key: ledger._limit(key) - 0.05}
         assert ledger._refusal((key,), 1) is None, key                                  # its last call fits
@@ -803,15 +803,17 @@ def test_the_breaker_itself_is_unchanged(tmp_path):
         assert ledger._refusal((key,), 1)[0] == key, key                                # one cent past: refused
 
 
+def line(state) -> str:
+    """A cycle's line in the memory, as the model reads it back (memory._cycle_to_text)."""
+    from glorfindel.memory import _cycle_to_text
+    sig = state["signal"]
+    return _cycle_to_text({"ttp": sig.get("ttp", ""), "severity": sig.get("severity", ""),
+                           "resource_type": sig.get("resource_type", ""), "event": sig.get("event", ""),
+                           "action": state["action"], "reasoning": state["reasoning"], "outcome": None})
+
+
 # The memory's lines of three cycles of the code's path, as the model reads them back (memory._cycle_to_text).
 def _code_path_lines(tmp_path) -> dict:
-    from glorfindel.memory import _cycle_to_text
-
-    def line(state):
-        sig = state["signal"]
-        return _cycle_to_text({"ttp": sig.get("ttp", ""), "severity": sig.get("severity", ""),
-                               "resource_type": sig.get("resource_type", ""), "event": sig.get("event", ""),
-                               "action": state["action"], "reasoning": state["reasoning"], "outcome": None})
     ledger = _ledger(tmp_path)
     _exhaust(ledger)
     with patch("litellm.completion"):
@@ -842,6 +844,186 @@ def test_what_the_model_reads_back_of_the_code_s_path_is_unchanged(tmp_path):
     assert "limite du fournisseur du modèle (Rate limit reached for requests)" in lines["ordinary"]
     assert {k: hashlib.sha256(v.encode()).hexdigest() for k, v in lines.items()} == CODE_PATH_LINE_SHA256
 
+
+
+# ── MBC2 (#1463; a real brute force not decided on a VM's share, Imladris 01/12; the maintainer's decision of 02/12) ─
+
+def test_a_vm_s_share_is_three_dollars_a_day(tmp_path, monkeypatch):
+    """M9852: at 1 $, an exposed VM blocked one attacker a day alone — a decision on a brute force cost about 0.63 $
+    on 01/12, and the next, 8 calls asked (0.40 $), no longer fitted: a card, no action. Its share 3 $ by default:
+    five decided the same day, each by the model; the sixth a card. The variable still sets it."""
+    monkeypatch.delenv(mb._ENV["vm"], raising=False)
+    assert mb.VM_USD == 3.0
+    ledger = _ledger(tmp_path)
+    assert ledger._limit("real/vm/vm-example-01") == pytest.approx(3.0)
+    for _ in range(5):
+        verdict = ledger.judge(_det(), 8)
+        assert verdict.kind == "model"                          # admitted: its 8 calls fit beside what is spent
+        ledger.done(verdict)
+        _spend(ledger, _det(), 0.63)                            # what the decision of 01/12 cost
+    assert ledger.judge(_det(), 8).card == "budget"             # 3.15 $ spent: the sixth, a card
+    assert ledger.judge(_det(vm="vm-example-02"), 8).kind == "model"
+    monkeypatch.setenv(mb._ENV["vm"], "1")
+    assert _ledger(tmp_path / "one")._limit("real/vm/vm-example-01") == pytest.approx(1.0)
+
+
+def test_the_card_of_a_detection_the_budget_held_says_what_it_asked(tmp_path, monkeypatch):
+    """M9853: the card of a detection not decided showed the code's path's French (« budget du modèle épuisé, … :
+    0.63 $ comptés …, au plus 1.00 $ »), read as an error and silent on what the decision asked. It says MBC1's
+    English — counted, held, asked by this one, its bound —, in the console and in its notification."""
+    monkeypatch.delenv(mb._ENV["vm"], raising=False)
+    ledger = _ledger(tmp_path)
+    _spend(ledger, _det(), 2.9)
+    calls = DecisionGate.share(_det())
+    state, why, _ = decide_or_card(_det(), lambda d: pytest.fail("decided"), DecisionGate(), budget=ledger)
+    said = (f"over the model budget, the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the "
+            f"decisions in flight + ${calls * 0.05:.2f} asked by this one ({calls} call{'' if calls == 1 else 's'} at "
+            "$0.05) is past its bound, $3.00")
+    assert state is None and why == said
+    card = _cards("undecided_detection")[-1]
+    assert card["reason"].startswith(f"Detection without a model decision — {said}. No action")
+    assert "épuisé" not in card["reason"] and "comptés" not in card["reason"]
+    assert said in escalations.card_payload(card)["text"]                   # its notification says it too
+
+
+def test_the_card_of_an_exercise_paused_says_what_it_asked(tmp_path):
+    """M9854: the same for an exercise held by its campaign's budget: its card in English, with what it asked."""
+    ledger = _ledger(tmp_path, source=_exercise_source)
+    _spend(ledger, _det(exercise="run-a"), 1.99)
+    state, why, _ = decide_or_card(_det(exercise="run-a"), lambda d: pytest.fail("decided"), DecisionGate(),
+                                   budget=ledger)
+    assert state is None and why.startswith("exercise paused, the budget of campaign run-a: $1.99 counted today (UTC)")
+    reason = _cards("undecided_detection")[-1]["reason"]
+    assert "asked by this one" in reason and "past its bound, $2.00" in reason and "exercice" not in reason
+
+
+def test_a_grave_held_by_the_budget_keeps_the_words_the_model_reads_back(tmp_path):
+    """M9855: the card's English never reaches the code's path of a grave: its reasoning — read back by the model —
+    the French of before, without what was asked (the sha256 of `test_what_the_model_reads_back_…` pins it too)."""
+    ledger = _ledger(tmp_path)
+    _exhaust(ledger)
+    verdict = ledger.judge(_grave(), 3)
+    assert verdict.kind == "code"
+    assert verdict.why.startswith("budget du modèle épuisé, le budget du réel : 5.40 $ comptés")
+    assert verdict.decision.refused == verdict.why and "asked by this one" not in verdict.why
+
+
+# A call refused beyond the share of a decision admitted (`Ledger.before`): its cycle's line in the memory. Computed
+# on origin/main (a72f9fda), before MBC2, with the same bound (1 $: the default of then, set by its variable here).
+BEYOND_SHARE_LINE_SHA256 = "f77d95d418245f87ac3a8cef6fd8f28ef5606b665ecb2c6cc8892dccfef8ab83"
+
+
+def _beyond_share_line(tmp_path, monkeypatch) -> str:
+    monkeypatch.setenv(mb._ENV["vm"], "1")
+    ledger = _ledger(tmp_path)
+    _spend(ledger, _det(), 0.9)
+    verdict = ledger.judge(_det(), 1)
+    assert verdict.kind == "model"
+
+    def respond(data):
+        llm_call.completion_with_tool(_LiteLLM(cost=0.06), "t", model="m")       # its share's one call
+        with patch("litellm.completion") as model:
+            state = _decide(data)
+        model.assert_not_called()
+        return state
+    return line(ledger.bound(verdict, respond)(_det()))
+
+
+def test_what_the_model_reads_back_of_a_call_beyond_its_share_is_unchanged(tmp_path, monkeypatch):
+    """M9856: an ordinary admitted, its call beyond its share refused — its decision the code's, its reasoning in
+    the memory the words of before to the byte: MBC2 changes the cards, never what the model reads back."""
+    import hashlib
+    said = _beyond_share_line(tmp_path, monkeypatch)
+    assert "budget du modèle épuisé, la part de la VM vm-example-01 : 0.96 $ comptés" in said
+    assert hashlib.sha256(said.encode()).hexdigest() == BEYOND_SHARE_LINE_SHA256
+
+
+# ── MBC2b (#1644; the two cards MBC2 left in French: the provider's limit, an ordinary held by the code) ──────────
+
+def _slowed_twice(tmp_path) -> tuple[mb.Ledger, _Clock]:
+    """The provider's limit met twice: the watch slows, 60 s from the second, read 5 s later."""
+    clock = _Clock()
+    ledger = _ledger(tmp_path, clock=clock)
+    for _ in range(2):
+        with pytest.raises(_Limit):
+            _call(_LiteLLM(raises=_Limit("rate limit")))
+    clock.t += 5
+    return ledger, clock
+
+
+def test_the_card_of_the_provider_s_limit_says_it_in_english(tmp_path):
+    """M9892: while the watch slows for the provider's limit, an ordinary's card `provider_limit` (an exercise's
+    the same) said the code's path's French (« limite du fournisseur du modèle atteinte (2 fois de suite) : la
+    watch ralentit encore 56 s »); it says it in English, in the console and in its notification. The wait of a
+    grave, which only the watch's console says (« Waiting for model budget »), in English too."""
+    ledger, _ = _slowed_twice(tmp_path)
+    said = "the model provider's limit reached (2 in a row): the watch slows down for 56 s more"
+    state, why, _ = decide_or_card(_det(), lambda d: pytest.fail("decided"), DecisionGate(), budget=ledger)
+    assert state is None and why == said
+    card = _cards("undecided_detection")[-1]
+    assert card["reason"].startswith(f"Detection without a model decision — {said}. No action")
+    assert "fournisseur" not in card["reason"] and "ralentit" not in card["reason"]
+    assert said in escalations.card_payload(card)["text"]
+    assert ledger.judge(_det(exercise="run-a"), 3).why == said
+    clock = _Clock()
+    wait = _ledger(tmp_path / "once", clock=clock)
+    with pytest.raises(_Limit):
+        _call(_LiteLLM(raises=_Limit("rate limit")))
+    clock.t += 5
+    verdict = wait.judge(_grave(), 3)
+    assert verdict.kind == "wait" and verdict.why == ("the model provider's limit reached (1 in a row): the watch "
+                                                      "slows down for 26 s more")
+    assert dq._KIND_WORD["provider_limit"] == "provider limit"         # its label beside the sentence, unchanged
+
+
+# A grave on the code's path while the watch slows (`Ledger._slowed`, the limit met twice): its cycle's line in the
+# memory. Computed on origin/main (9f6ecb34), before MBC2b.
+SLOWED_GRAVE_LINE_SHA256 = "460b383555551b6f6ff93ab0b6c21d11aa9b1685b6a7402317d2ecb1658bb52a"
+
+
+def test_what_the_model_reads_back_of_a_grave_slowed_by_the_provider_is_unchanged(tmp_path):
+    """M9893: the card's English never reaches the code's path of a grave: its reasoning — read back by the model —
+    the French of before to the byte."""
+    import hashlib
+    ledger, _ = _slowed_twice(tmp_path)
+    with patch("litellm.completion") as model:
+        grave, _, _ = decide_or_card(_grave(), _decide, DecisionGate(), budget=ledger)
+    model.assert_not_called()
+    said = line(grave)
+    assert "limite du fournisseur du modèle atteinte (2 fois de suite) : la watch ralentit encore 56 s." in said
+    assert hashlib.sha256(said.encode()).hexdigest() == SLOWED_GRAVE_LINE_SHA256
+
+
+# An ordinary on the code's path, its card filed (`escalate_to_human`): its cycle's line in the memory, the outcome
+# as `store_cycle` writes it — its card's reason in it, which the model reads back. Computed on origin/main
+# (9f6ecb34), before MBC2b.
+ORDINARY_HOLD_LINE_SHA256 = "23debaa931f5f283ea3b5474d5e665ede429f161c95a0cbd3601283a64ebb982"
+
+
+def test_an_ordinary_held_by_the_code_says_it_in_english_its_reason_read_back_unchanged(tmp_path):
+    """M9894: an ordinary on the code's path (`_ordinary_hold`) had for its card's steps the snapshot's — « the code
+    alone only takes the snapshot » — and no word in English of why it was held. Its steps say it in English, and
+    that the code took no action. Its reason stays French to the byte: `escalate_to_human` copies it into the
+    cycle's outcome, and the model reads the outcome back (memory._cycle_to_text)."""
+    import hashlib
+    from glorfindel.agent import escalate_to_human
+    from glorfindel.memory import _cycle_to_text
+    _ledger(tmp_path)
+    with patch("litellm.completion", side_effect=_Limit("Rate limit reached for requests")):
+        ordinary = _decide(_det())
+    out = escalate_to_human({**ordinary, "dry_run": False})
+    card = _cards("undecided_detection")[-1]
+    assert card["suggested_steps"] == list(mb._ORDINARY_STEPS)
+    assert card["suggested_steps"][0].startswith("An ordinary detection the model did not decide")
+    assert "the code took no action" in card["suggested_steps"][1]
+    assert not any("snapshot" in s for s in card["suggested_steps"])
+    assert card["reason"].endswith("Détection ordinaire : aucune action, triage humain.")
+    sig = out["signal"]
+    said = _cycle_to_text({"ttp": sig["ttp"], "severity": sig["severity"], "resource_type": sig["resource_type"],
+                           "event": sig["event"], "action": out["action"], "reasoning": out["reasoning"],
+                           "outcome": str(out["outcome"])})
+    assert "'reason': 'Décision du code, sans appel au modèle (PRT2)" in said
+    assert hashlib.sha256(said.encode()).hexdigest() == ORDINARY_HOLD_LINE_SHA256
 
 # ── LIM1 (#1426; the 0.7.1 on Imladris: « limit unknown » until the watch's first call) ─────────────────────────
 

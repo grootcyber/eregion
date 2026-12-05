@@ -403,7 +403,8 @@ def _check_rule_coverage(resource_id: str, checks: list) -> AuditCheck:
     detail = "; ".join(f"{r['name']} ({r['table'] or '?'}) {_COVERAGE_LABEL[r['state']][0]}" for r in weak)
     fix = ("See “Disk write sampling” and “Syslog” above. The VM's DCR must collect the data its rules read."
            if weak else "Remove the exclusion from `exceptions[]` in `glorfindel-config.yaml`. "
-           "The watch reads it at startup.")
+           "The watch reads the change at its next pass (every minute), without a restart, "
+           "the posture checks with it.")
     return AuditCheck("detection", name, "warn",
                       f"{len(cov)} rules: {summary}" + "".join(f" — {x}" for x in (detail, excluded) if x) + ".",
                       fix, data=data)

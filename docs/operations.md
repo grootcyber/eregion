@@ -1465,7 +1465,11 @@ n'écrit jamais de secret Azure). Une instance d'équipe (`team.env`) n'est pas 
 6. **`.envrc`** : une copie de secours d'abord (`.envrc.pair-rotate.bak`, 0600), puis le fichier
    réécrit à côté et renommé par-dessus, ses droits gardés, puis relu. Chaque ligne qui tenait
    l'ancienne valeur prend la nouvelle (`AZURE_CLIENT_SECRET`, quand c'est une copie et pas
-   `$GLORFINDEL_AZURE_CLIENT_SECRET`) ; le commentaire d'une ligne reste.
+   `$GLORFINDEL_AZURE_CLIENT_SECRET`) ; le commentaire d'une ligne reste. La copie et le nouveau
+   fichier s'écrivent en entier ou s'arrêtent (ATW2, #1624) : une écriture courte (disque plein) est
+   reprise, une qui n'écrit rien lève ; le temporaire ou la copie est retiré, jamais renommé, `.envrc`
+   et ses droits restent tels quels, et la rotation s'arrête comme sur toute erreur (le nouveau secret
+   retiré).
 7. **Le service relancé** : `docker compose up -d --no-deps --force-recreate <service>`, la nouvelle
    valeur dans son environnement (jamais sur sa ligne), puis relu en marche. Un service qui ne tournait
    pas n'est pas démarré.
@@ -1584,7 +1588,10 @@ sont dans ta config : une config locale qui a dérivé de celle d'Imladris la re
    sert plus. Toutes les autres lignes restent à l'octet (commentaires, guillemets, fins de ligne).
    Le fichier est écrit à côté, en 0600, vérifié comme `make imladris-push` le vérifie
    (`host_env.py --check`), puis renommé par-dessus l'ancien : jamais un fichier à moitié écrit ;
-   refusé par la vérification, rien n'est remplacé.
+   refusé par la vérification, rien n'est remplacé. Écrit jusqu'au dernier octet ou pas du tout
+   (ATW1, #1608) : un `write` qui n'en prend qu'une partie, sur un disque presque plein, est suivi du
+   reste ; s'il n'en prend plus aucun (`ENOSPC`), la commande s'arrête sur l'erreur, `host.env` reste tel
+   qu'il était et le temporaire est effacé.
 4. **La pose**, par le chemin existant : `make imladris-push` (`host.env` → `~/eregion/.env`, et la
    config, les modes d'Imladris gardés).
 5. **La console seule relancée** : `docker compose up -d --no-deps --force-recreate war-room`, pour
@@ -2308,6 +2315,8 @@ encore) : séparés par des virgules ; la watch les compare en minuscules.
    d'actions et de la configuration, celles d'identité, la clé du harnais). `make imladris-env-injector`
    n'écrit que la ligne `GLORFINDEL_INJECTOR_PRINCIPALS` : remplacée si elle y est, ajoutée sinon,
    **toutes les autres lignes gardées à l'octet** (fins de ligne CRLF comprises) ; puis `host_env.py --check`.
+   Le fichier est écrit à côté (`infra/glorfindel-host/.host.env.add`), puis renommé, et seulement s'il est
+   écrit en entier (ATW1, #1608) : un disque plein arrête la commande sur l'erreur, `host.env` intact.
    Une ligne `export GLORFINDEL_INJECTOR_PRINCIPALS=…` dans `host.env` n'est ni vue ni remplacée (ni
    par `--check`) : `make imladris-env` n'en écrit jamais ; s'il y en a une, la retirer d'abord.
 4. `make imladris-push`, **sans `HUMAN_ONLY=1`**, pendant qu'une **release publiée** tourne : le push
@@ -3053,8 +3062,9 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
   `runs/glorfindel/config/installed`, pour les lecteurs de la console et du bot ;
 - une exclusion et `expected_sudo` sont relus par le RulePoller dès que la configuration appliquée
   change, sans redémarrage — **drapeau éteint aussi** : l'exclusion écrite à la main est reprise au passage
-  suivant (une minute), plus seulement au redémarrage. La découverte, le `PostureChecker` et la liaison des
-  règles à leurs backends gardent la configuration du démarrage ;
+  suivant (une minute), plus seulement au redémarrage ; le `PostureChecker` aussi (EXC3, #1633 : les
+  exclusions de la posture, son coffre de sauvegarde). La découverte (les backends, leurs intervalles) et la
+  liaison des règles à leurs backends gardent la configuration du démarrage ;
 - `glorfindel activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason <why> ».
 
 **Le geste d'urgence, drapeau allumé** : vers `human_only`, seule la demande par la console est immédiate
@@ -3072,7 +3082,13 @@ demande de configuration ; une console qui le monte encore en écriture le dit a
 
 **L'historique** : `runs/glorfindel/config/history.jsonl` (borné à 2 Mo, une génération gardée,
 `history.1.jsonl`), écrit par la watch et par la CLI dans son conteneur ; `glorfindel config history
-[--diff]`, et la section « Changes » de la page Config. Chaque ligne : l'auteur (la session de la console,
+[--diff]`, et la section « Changes » de la page Config. Ses lecteurs lisent les deux générations ensemble
+(1 Mo au plus depuis la fin, sans trou : `history.1.jsonl` lu seulement si `history.jsonl` l'a été en
+entier), sans verrou et sans jamais créer le fichier : une lecture pendant une rotation est refaite, au plus
+8 fois, puis dite (`config history` sort en erreur ; le compte des VM que la console a passées en
+`human_only` dans la fenêtre le dit dans le `loud` du reçu, sans jamais faire échouer la demande ; la page
+Config parmi ses avertissements, en texte fixe, jamais le chemin du journal), jamais un historique vide en
+silence (HST2). Chaque ligne : l'auteur (la session de la console,
 `cli`, `outside`, `watch`), l'opération et ses arguments (ce qui fait foi), l'entrée visée avant, la
 classe, les condensés, le diff (montré, jamais appliqué), les backends retirés (classés « relax »).
 L'auteur d'une demande de la file est le service que la watch a vérifié, jamais ce que la demande dit
@@ -3144,8 +3160,12 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   une version d'avant CFG2 refuse le fichier** qui la porte (clé inconnue, A3) — ne l'écrire qu'une
   fois la version qui la lit déployée. Une exclusion ne retire la VM que des règles appliquées à
   toutes les VM découvertes (`auto_apply`) : une règle écrite pour elle (`assets: [<resource_id>]`)
-  la surveille encore, et la carte le dit. Elle prend effet au démarrage de la watch (le
-  `RulePoller` garde la config qu'il a lue) : une exclusion écrite depuis attend son redémarrage.
+  la surveille encore, et la carte le dit. Elle prend effet sans redémarrage, au passage suivant de
+  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée), les contrôles
+  de posture avec elle (EXC3, #1633 : le `PostureChecker` la reprend aussi) ; drapeau `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée
+  relâche et reste retenue jusqu'à sa confirmation (`glorfindel config held`). Ce que l'exclusion
+  retire, et ce qui surveille encore la VM, se dit pareil partout (EXC2, #1626) : la bande et
+  l'infobulle de sa carte, l'Overview, GUARDRAILS, la vue « Relaxed », sa ligne d'audit.
 - **La vue « Relaxed »** (CFG3, #1139 ; `/config`, section « Relaxed ») : tout ce que le fichier relâche
   (exclusions, modes hardis, latents compris, `never_block` du client, administrateurs attendus, accès
   d'enquête, zones exposées, origines attendues — CFG3c, #1154 : « in force » ou « without effect » selon
@@ -3863,12 +3883,20 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     décision, selon la mémoire.
 - **Ce que deviennent les enveloppes**, calculé sur ces mesures et les bornes par défaut (le compte du jour,
   plus les parts en vol, plus 0,40 $, sous la borne) :
-  - **les ordinaires d'une VM** (1 $ par jour) : admises tant que la VM a dépensé 0,60 $ au plus, soit environ
-    7 à 9 décisions par jour (0,60 $ divisés par 0,097 $ à 0,067 $, plus la dernière admise), contre environ
-    18 à 54 en `fixed` (0,85 $ divisés par 0,049 $ à 0,016 $). C'est la première borne qu'une règle bruyante
-    atteindra ;
+  - **les ordinaires d'une VM** (3 $ par jour depuis MBC2, #1463 ; 1 $ avant) : admises tant que la VM a dépensé
+    2,60 $ au plus, soit environ 27 à 39 décisions par jour (2,60 $ divisés par 0,097 $ à 0,067 $, plus la dernière
+    admise), contre environ 59 à 179 en `fixed` (2,85 $ divisés par 0,049 $ à 0,016 $). Une décision sur un vrai
+    brute force a coûté environ 0,63 $ sur Imladris le 01/12 : la part en tient environ cinq le même jour, chacune
+    décidée par le modèle (à 1 $, une seule : la suivante devenait une carte, sans action ; décision de Jonathan du
+    02/12). C'est la première borne qu'une règle bruyante atteindra ;
   - **les ordinaires de toutes les VM** (5 $ moins la réserve des graves) : sans objet essentiel, 4 $, soit
-    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32 ;
+    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32. Cette place vaut le réel
+    moins la réserve (`reserve_of`) : 4 $, 3,50 $, 3 $ et 2,50 $ pour 0, 1, 2 et 3 objets essentiels ou plus. Sans
+    objet essentiel, une VM bruyante en prend au plus sa part, environ 3 $, et les autres VM gardent environ 1 $ ;
+    avec un objet essentiel, environ 0,50 $. Avec deux objets essentiels ou plus, ou un réel abaissé
+    (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` à 4 $ ou moins), une seule VM bruyante peut prendre toute la place des
+    ordinaires, et celles des autres VM deviennent des cartes jusqu'à minuit UTC (une limite connue depuis MBC2 : à
+    1 $ par VM, il en restait toujours). Aucune détection n'est perdue, et les graves gardent leur réserve ;
   - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
     l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
@@ -3880,7 +3908,7 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     `docker exec eregion-watch cat /root/.glorfindel/model_budget.json` depuis `make imladris-ssh` ; et les
     cartes `model_budget_tripped`, une par disjoncteur et par jour ;
   - la part d'une VM qui saute chaque jour : d'abord la cause (une règle bruyante, une exception de PRT3 après
-    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 2 $, environ 17 à 24 décisions) ;
+    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 5 $, environ 48 à 69 décisions) ;
   - la part des ordinaires (`real/rest`) qui saute : `GLORFINDEL_MODEL_REAL_USD_PER_DAY` ;
   - une campagne d'exercice de plus d'une vingtaine de décisions : `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` ;
   - `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` reste à 0,05 $, environ quatre fois le prix d'un appel mesuré le 24/11 ; le
@@ -5139,7 +5167,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Le réel | 5 $ par jour | `GLORFINDEL_MODEL_REAL_USD_PER_DAY` | une détection grave passe par le chemin du code ; une ordinaire devient une carte |
 | Les exercices (Annatar, Gothmog, le drill), ensemble | 5 $ par jour | `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` | l'exercice se met en pause (une carte, aucun appel) ; le réel continue |
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
-| Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
+| Les ordinaires d'une VM, dans le réel | 3 $ par jour (MBC2 ; 1 $ avant) | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
 | Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4 ; 12 en service à la 1.0, en `loop`, ENQ7) |
@@ -5185,8 +5213,9 @@ webhook ne la retient jamais), et la watch dit la part au démarrage.
 
 **En `loop`, en service à la 1.0 (ENQ7, #1528).** Le disjoncteur juge une décision sur toute sa part, les tours de
 son enquête compris : 8 appels à 0,05 $, 0,40 $, contre 0,15 $ en `fixed`. Une décision avec enquête a coûté
-0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (1 $) tient alors
-environ 7 à 9 décisions ordinaires par jour, contre 18 à 54 en `fixed`. Le détail, chaque enveloppe et ce qu'il
+0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (3 $, MBC2) tient
+alors environ 27 à 39 décisions ordinaires par jour, contre 59 à 179 en `fixed` ; environ cinq au prix d'un vrai brute
+force (0,63 $ la décision, Imladris le 01/12). Le détail, chaque enveloppe et ce qu'il
 faut vérifier ou régler : « Allumer pour de bon (1.0) », plus haut.
 
 ```yaml
@@ -5247,8 +5276,20 @@ chacun de ses appels possibles à `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` (0,05 $) �
 pour le réel (ses ordinaires et sa part hors des VM essentielles en sortent), `GLORFINDEL_MODEL_VM_USD_PER_DAY` pour
 la part d'une VM, `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN`
 pour une campagne ; et les cartes que le modèle n'a pas vues, par leur nom dans la console. Chaque détection tenue
-hors du modèle a sa carte `undecided_detection` (« au-delà du budget du réel », « exercice en pause (budget) »,
-« limite du fournisseur ») ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
+hors du modèle a sa carte `undecided_detection` — « Detection without a model decision — over the model budget,
+the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the decisions in flight + $0.40 asked by
+this one (8 calls at $0.05) is past its bound, $3.00. No action… » ; « exercise paused, … » pour un exercice —,
+en anglais depuis MBC2 (#1463) : elle dit, comme la carte du disjoncteur, ce que la décision demandait, et le
+modèle ne la relit jamais. Celle d'une détection tenue par la limite du fournisseur pendant que la watch ralentit
+(`Ledger._slowed`, carte `provider_limit`) aussi, depuis MBC2b (#1644) : « the model provider's limit reached
+(N in a row): the watch slows down for X s more » ; la même phrase dit, dans la console de la watch seule, l'attente
+d'une grave (« Waiting for model budget »). Une ordinaire passée au chemin du code (`_ordinary_hold` : la limite du
+fournisseur sur son appel, un appel refusé au-delà de sa part, un tour d'enquête refusé) a sa carte
+`undecided_detection` sans action : ses étapes disent en anglais pourquoi elle est tenue et que le code n'a rien
+fait ; sa raison, elle, reste en français à l'octet (« Décision du code, sans appel au modèle (PRT2) — … Détection
+ordinaire : aucune action, triage humain. »), une limite connue : `escalate_to_human` la copie dans l'issue du cycle
+(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256), et donner à la carte un texte à elle
+demanderait de toucher l'écriture de la carte (`agent.py`) ou ce que la mémoire range. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du

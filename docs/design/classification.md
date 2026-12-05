@@ -279,7 +279,8 @@ plafond de règle levé (Q3).
 - **`quiet` ne retire rien de la surveillance.** Toutes ses règles tournent, ses cartes et ses
   notifications sont celles de toute VM ; seul l'affichage change : son budget et son rang sont ceux de
   `standard`. Une grave sur une VM `quiet` (un rançongiciel, une exfiltration) est traitée comme
-  partout. Ce n'est pas une exclusion (`exceptions`), qui retire la VM des règles (CFG2).
+  partout. Ce n'est pas une exclusion (`exceptions`), qui retire la VM des règles appliquées à toutes
+  les VM (CFG2) — une règle écrite pour elle la surveille encore (EXC2).
 - **Les mots** (Q2, tranchée) : `essential` et `quiet` disent un objet, pas un événement ; aucun n'est un mot de
   gravité (`critical`, `high`, `medium`, `low`), ni de la file (`grave`), ni de CFG4 (`relax`, `tighten`),
   ni de la vue « Relaxed ». Écartés : `critical` (§1.4, constat 2) ; `high`/`normal`/`low` (la gravité des
@@ -298,8 +299,8 @@ plafond de règle levé (Q3).
   0,50 $ à la réserve des graves, jusqu'à 2,50 $ ; la part au-dessus du plancher ne sert qu'à ses graves ;
   une grave n'attend jamais l'argent, seul le disjoncteur général l'envoie au chemin du code
   (`model_budget.py:20-29`). Le compte reste par entrée, pas par VM (§1.1).
-- **`standard`** : le plancher de 1 $ que partagent toutes les graves ; ses ordinaires au plus 1 $ par VM
-  et par jour (`VM_USD`, `model_budget.py:88`).
+- **`standard`** : le plancher de 1 $ que partagent toutes les graves ; ses ordinaires au plus 3 $ par VM
+  et par jour (`VM_USD`, `model_budget.py:109`).
 - **`quiet` : le budget de `standard`, tranché par Jonathan le 26/11** (la question ouverte au second
   tour de relecture, « Le même budget que standard », la recommandation). La note proposait un quart de
   `VM_USD` pour ses ordinaires ; au-delà, une ordinaire serait devenue une carte `budget`, sans action seule
@@ -424,7 +425,7 @@ sort, et PRI3 avec elle.
 
 | Axe | `essential` | `standard` (défaut) | `quiet` | Quand |
 |---|---|---|---|---|
-| **(a) la réserve et le budget du modèle** | +0,50 $ par entrée, jusqu'à 2,50 $ ; la part au-dessus du plancher pour ses graves seules ; une grave n'attend jamais l'argent ni le refroidissement du fournisseur | le plancher de 1 $ ; ses ordinaires au plus 1 $ par jour | celui de `standard` (tranché le 26/11) | `essential` : l'existant |
+| **(a) la réserve et le budget du modèle** | +0,50 $ par entrée, jusqu'à 2,50 $ ; la part au-dessus du plancher pour ses graves seules ; une grave n'attend jamais l'argent ni le refroidissement du fournisseur | le plancher de 1 $ ; ses ordinaires au plus 3 $ par jour (MBC2) | celui de `standard` (tranché le 26/11) | `essential` : l'existant |
 | **(b) l'ordre dans les files**, entre les graves qui attendent une place, que la porte n'a pas aujourd'hui | d'abord, à gravité égale | ses graves avec celles de `quiet` | ses graves avec celles de `standard` | 0.6.x (PRI4) ; PRT3 en 0.7 ; les basses n'attendent jamais |
 | **(a) le verdict du budget épuisé** (la seule voie qui change ce que Glorfindel fait) | sa grave a le modèle tant que la part réservée tient | l'existant : une ordinaire en carte, une grave au chemin du code | celui de `standard` | `essential` : l'existant |
 | **(f) l'affichage** | `ESSENTIAL`, neutre, à côté du mode ; en tête du groupe | rien | `quiet`, en gris | 0.6.x (CRT1) |

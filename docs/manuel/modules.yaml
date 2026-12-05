@@ -458,6 +458,16 @@ briques:
     issue: 1174
     doc: docs/glorfindel.md
 
+  - id: g-carte-retenue
+    composant: glorfindel
+    poste: g-decider
+    nom: "A card awaiting its proof gives way to its follow-up: the card it closed names it and leaves To judge and the report's counts, one event one card; a card written past its deadline turns at once, never a wait already over beside its follow-up; a card holding its action titled by its verb, held, only while it waits, never as done, in Discord and the console"
+    etat: main
+    release: "0.7"
+    lots: [HLD1]
+    issue: 1486
+    doc: docs/glorfindel.md
+
   - id: g-fraicheur-journaux
     composant: glorfindel
     poste: g-detecter
@@ -972,6 +982,26 @@ briques:
     issue: 1426
     doc: docs/operations.md
 
+  - id: g-budget-part-vm
+    composant: glorfindel
+    poste: g-decider
+    nom: "A VM's share of the model budget at 3 $ a day by default, about five decisions on a real brute force (0.63 $ each, 01/12), each still decided by the model; the card of a detection the budget held says in English what is counted, held, asked by this one and its bound; what the model reads back stays the words of before, to the byte (sha256); mutants M9852-M9856 caught"
+    etat: main
+    release: "0.7"
+    lots: [MBC2]
+    issue: 1463
+    doc: docs/raisonnement.md
+
+  - id: g-budget-cartes-anglais
+    composant: glorfindel
+    poste: g-decider
+    nom: "The card of a detection held by the provider's limit, and a grave's wait for it, say it in English; an ordinary held by the code says in English on its steps why, and that the code took no action; its reason, which the model reads back in the cycle's outcome, and a slowed grave's reasoning stay the words of before, to the byte (sha256); mutants M9892-M9894 caught"
+    etat: main
+    release: "0.7"
+    lots: [MBC2b]
+    issue: 1644
+    doc: docs/operations.md
+
   - id: g-disjoncteur-dollars
     composant: glorfindel
     poste: g-porte
@@ -1205,6 +1235,16 @@ briques:
     release: "0.7"
     lots: [BLK1]
     issue: 1479
+    doc: docs/glorfindel.md
+
+  - id: g-levee-internet-retenue
+    composant: glorfindel
+    poste: g-garder
+    nom: "The lift of a block of an Internet address held in doubt, and said: the address dated by its own row, the store's floor bounding every moment, notes and lifts under one family of file locks (a detection noted during a lift waits for the deletion), a block placed by hand never lifted alone, nothing deleted on what the connector can't read, the policy reloaded and the cap recounted under the VM's lock, a shared pair counted once and taken off whole, only with all its holders (one placed by hand or, for the expiry, not yet due keeps it; a block file that can't be read holds it), the first pass lifting nothing (cap included), a lift done always said and traced, a note never waiting for another address's lift, writing at once the addresses no lift holds; mutants M9828-M9837, M9858-M9861, M9881-M9882 caught"
+    etat: main
+    release: "0.7"
+    lots: [BLK1c]
+    issue: 1623
     doc: docs/glorfindel.md
 
   - id: g-mouvement-lateral
@@ -1704,6 +1744,36 @@ briques:
     issue: 1466
     doc: docs/azure.md
 
+  - id: g-historique-journal-ecriture-entiere
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The history of the configuration and the journal of the perimeter pairs write each line whole or say it: a short write taken again, one that takes nothing raises; a history line raised is truncated off (raised means not written), a cut one left never takes the next, and the change is said, the watch's own lines too; a cut note of a pair logged written unnoted and kept in the memory of the process that writes it, only the watch's read as the journal until a restart (the console's or the CLI's never read: the warning its only trace); mutants M9840-M9841, M9848-M9850 caught"
+    etat: main
+    release: "0.7"
+    lots: [ATW2]
+    issue: 1624
+    doc: docs/fichiers-cles.md
+
+  - id: g-historique-rotation-deux-ecrivains
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The history of the configuration turned between two writers loses no generation: a writer whose journal another turned between its opening and its lock, or after its own rotation, sees the file it holds is no longer history.jsonl and opens it again, at most 8 times, then says it unwritten; the order forced in the tests, no sleep; mutants M9895-M9896 caught"
+    etat: main
+    release: "0.7"
+    lots: [HST1]
+    issue: 1631
+    doc: docs/fichiers-cles.md
+
+  - id: g-historique-lecture-entiere
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The history of the configuration reads whole while a writer turns it: both generations read without a lock, READ_MAX from the end and never a gap (history.1 read only when history.jsonl was read whole), never the journal created, the read taken again when a rotation came between its openings, at most 8 times, then said (the CLI exits non-zero, the count of the VMs turned human_only says it loud in a request's receipt, the console's page among its warnings in a fixed text, never a 500), never an empty history in silence; an empty journal never turned over history.1; the rotation's journal closed once; the order forced in the tests, no sleep; mutants M9897-M9900 caught"
+    etat: main
+    release: "0.7"
+    lots: [HST2]
+    issue: 1646
+    doc: docs/fichiers-cles.md
+
   - id: g-blocage-par-nsg
     composant: glorfindel
     poste: g-verifier
@@ -2158,6 +2228,16 @@ briques:
     lots: [INJ1]
     issue: 1586
     doc: docs/operations.md
+
+  - id: g-ecriture-host-env-complete
+    composant: glorfindel
+    poste: g-agir
+    nom: "The host's environment file written whole or not at all: the line added on a host in place and the console's new token are written beside it to the last byte, a write cut short by a disk nearly full followed by the rest, one that takes none stops on the error, the file in place kept and the temporary one removed, never renamed; one writing shared by both; mutants M9822-M9825 caught"
+    etat: main
+    release: "0.7"
+    lots: [ATW1]
+    issue: 1608
+    doc: docs/operations.md
   - id: g-table-des-gardes
     composant: glorfindel
     poste: g-decider
@@ -2406,6 +2486,16 @@ briques:
     issue: 1309
     doc: docs/glorfindel.md
 
+  - id: g-dossier-kql-attente-echec
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The reason of a refused query of the record names the service's fault beneath the first line of its refusal (codes, message, line and position, on one line), and the author stands beside the fact's code, apart from the reason; a passing failure (429, 5xx, timeout) while the window is open waits for the next mark, a 4xx (the 400 BadArgumentError) is unreadable at once; the hypothesis of an end in the future refuted through the pinned SDK; the cause of F1e's refusal on Imladris still to read (#1485 open); mutants M9776-M9779, M9798-M9801 caught"
+    etat: main
+    release: "0.7"
+    lots: [DOS9]
+    issue: 1485
+    doc: docs/glorfindel.md
+
   - id: g-dossier-fil-vm
     composant: glorfindel
     poste: g-verifier
@@ -2546,6 +2636,16 @@ briques:
     lots: [ISO4b]
     issue: 1582
     doc: docs/design/registre-isolation.md
+
+  - id: g-doute-cartes-voisines
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card, kept sorted: the same rules read in another order never say the card again; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 and M9877 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO4c, ISO4d]
+    issue: 1607
+    doc: docs/azure.md
 
   - id: g-redaction
     composant: glorfindel
@@ -3584,6 +3684,16 @@ briques:
     issue: 737
     doc: docs/operations.md
 
+  - id: c-paires-rotation-ecriture-entiere
+    composant: celebrimbor
+    poste: c-construire
+    nom: "A pair's rotation writes .envrc and its copy whole or stops: a short write taken again, one that takes nothing raises; never a cut .envrc renamed over the whole one nor a cut copy kept, the temporary removed, .envrc and its mode as they were, the new secret removed; a putting back that cannot be written keeps the copy and says it; mutants M9838-M9839 caught"
+    etat: main
+    release: "0.7"
+    lots: [ATW2]
+    issue: 1624
+    doc: docs/operations.md
+
   - id: c-console-jeton-rotation
     composant: celebrimbor
     poste: c-acces
@@ -4354,6 +4464,36 @@ briques:
     issue: 1128
     doc: docs/design/configuration-console.md
 
+  - id: k-exclusion-dite
+    composant: console
+    poste: k-juger
+    nom: "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart (the posture checks too since EXC3); the card's tip and band, the audit line, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847, M9851 caught"
+    etat: main
+    release: "0.7"
+    lots: [EXC2]
+    issue: 1626
+    doc: docs/design/configuration-console.md
+
+  - id: k-exclusion-sans-effet
+    composant: console
+    poste: k-juger
+    nom: "No VM counted excluded that is not: the Overview counts a VM only when an entry of exceptions[] takes a rule applied to every VM from it, or the posture checks (said apart); an entry that takes nothing (a name no rule bears, a rule written for the VM) is said an entry without effect, on its card, never greyed, and apart in the count; two VMs of one name on two backends said excluded, in doubt; mutants M9873-M9875, M9886 caught"
+    etat: main
+    release: "0.7"
+    lots: [EXC4]
+    issue: 1634
+    doc: docs/design/configuration-console.md
+
+  - id: k-exclusion-posture
+    composant: console
+    poste: k-juger
+    nom: "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker follows the applied configuration, as the RulePoller does, a change told while the watch starts included, and reads its vault in one reading; no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870, M9888-M9890 caught"
+    etat: main
+    release: "0.7"
+    lots: [EXC3, EXC3b]
+    issue: 1633
+    doc: docs/design/configuration-console.md
+
   - id: g-configuration-aller-retour
     composant: glorfindel
     poste: g-garder
@@ -4958,6 +5098,15 @@ briques:
     lots: [FLK9]
     issue: 1552
 
+  - id: s-tests-home-par-test
+    composant: socle
+    poste: s-prouver
+    nom: "The console tests that read the watch's heartbeat and the files it writes give themselves their own home folder: a file another test left in the suite's shared one no longer turns them red at random; the test that left it writes it in its own"
+    etat: main
+    release: "0.7"
+    lots: [WCF1]
+    issue: 1625
+
   - id: c-flux-sans-utilisateur-local
     composant: celebrimbor
     poste: c-acces
@@ -5057,6 +5206,16 @@ briques:
     release: "0.7"
     lots: [INV4]
     issue: 1594
+    doc: docs/design/preuves.md
+
+  - id: s-mutants-restore-iso3
+    composant: socle
+    poste: s-prouver
+    nom: "The quote, the literal and the fence of the restore's command to copy (TUI, bot), and the restore plan's answer to a time without its zone, measured again since ISO3 made the moment the plan's; six mutants caught again (M5720, M6281, M6288, M6289, M6566, M6567); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [ISO3b]
+    issue: 1638
     doc: docs/design/preuves.md
 
   - id: s-contrats-sdk-annatar

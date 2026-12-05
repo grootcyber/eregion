@@ -1410,6 +1410,73 @@ def test_rules_unread_under_a_precedence_unknown_never_end_an_episode(kind):
     assert len(_drift_cards()) == 1                           # the same episode, said once
 
 
+@pytest.mark.parametrize("unjudged", [
+    {"nics_unread": "(429) throttled: networkInterfaces.get"},
+    {"nics_unknown": ["nic-a"], "nics_unknown_why": {"nic-a": "préséance illisible"}},
+], ids=["nics_unread", "nics_unknown"])
+def test_the_nics_beside_a_precedence_unknown_are_named_and_never_widen_its_closure(unjudged):
+    """ISO4c (#1607): the VM's check now keeps, beside its precedence unknown, the NICs it didn't judge — their
+    listing unread (`nics_unread`, named first in its error) or each NIC's why (`nics_unknown`). Its rules read in
+    place still close the episode, as without them (ISO4b): kept open, the next disappearance would go unsaid.
+    The « unverified » card names the unread NICs; gone again, said a second time."""
+    c = _gone("block")
+    reassert_active(c, _HUMAN)
+    escalations.resolve(_drift_cards("pending")[0]["id"])     # the operator
+    gone = c.verify_block_ip.return_value
+    unread = f"the VM's NICs unreadable ({unjudged['nics_unread']}); " if "nics_unread" in unjudged else ""
+    c.verify_block_ip.return_value = {**_TAG_FIRST, **unjudged, "error": unread + _TAG_FIRST["error"]}
+    reassert_active(c, _HUMAN)
+    assert not _drift_mark("block")                           # over: its rules read in place
+    (card,) = _unverified("pending")
+    assert ("networkInterfaces.get" in card["reason"]) is bool(unread), card["reason"]
+    assert "allow-azurecloud" in card["reason"]
+    c.verify_block_ip.return_value = gone
+    reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2   # said, the second time
+
+
+def test_an_uncovered_card_says_the_precedence_unknown_beside_its_nics():
+    """ISO4c (#1607): a perimeter block whose check says a NIC off its subnet uncovered and, beside it, its
+    precedence unknown (an allow by tag before it): `verified: False` closes the « unverified » card — the doubt
+    goes on the uncovered card, said again when it comes, once while it lasts."""
+    _save_block_state("vm", _IP, _RID, nsg="rg/nsg-subnet", nsg_scope="subnet", rule="pair", scoped=False,
+                      threat_port=22)
+    uncovered = {"verified": False, "method": "nsg_check", "uncovered_nics": ["nic-b"], "open_nics": ["nic-b"]}
+    c = _connector(verify_blk=uncovered)
+    reassert_active(c, _HUMAN)
+    (card,) = _block_cards()
+    assert "nic-b" in card["reason"] and "precedence" not in card["reason"]
+    escalations.resolve(card["id"])                           # the operator
+    c.verify_block_ip.return_value = {**_TAG_FIRST, **uncovered}
+    for _ in range(2):
+        reassert_active(c, _HUMAN)
+    (card,) = _block_cards()
+    assert "nic-b" in card["reason"] and "precedence is unknown (allow-azurecloud" in card["reason"]
+    assert not _unverified("pending") and not c.block_suspicious_ip.called
+
+
+def test_an_uncovered_card_s_doubt_read_in_another_order_is_not_said_again():
+    """ISO4d (#1635): the uncovered card's mark keeps its doubt sorted, as the NICs. The same rules
+    passing before the pair, read in another order (Azure's listing reordered), are the same doubt:
+    no card said again, acknowledged or pending. Another rule in it is a new doubt, said."""
+    _save_block_state("vm", _IP, _RID, nsg="rg/nsg-subnet", nsg_scope="subnet", rule="pair", scoped=False,
+                      threat_port=22)
+    uncovered = {"verified": False, "method": "nsg_check", "uncovered_nics": ["nic-b"], "open_nics": ["nic-b"]}
+    c = _connector(verify_blk={**uncovered, "precedence_unknown": ["allow-storage", "allow-azurecloud"]})
+    reassert_active(c, _HUMAN)
+    (card,) = _block_cards()
+    assert "allow-azurecloud, allow-storage" in card["reason"]
+    escalations.resolve(card["id"])                           # the operator
+    c.verify_block_ip.return_value = {**uncovered, "precedence_unknown": ["allow-azurecloud", "allow-storage"]}
+    reassert_active(c, _HUMAN)
+    assert not _block_cards()                                 # the same doubt: nothing said again
+    c.verify_block_ip.return_value = {**uncovered, "precedence_unknown": ["allow-storage", "allow-sql",
+                                                                         "allow-azurecloud"]}
+    reassert_active(c, _HUMAN)
+    (card,) = _block_cards()                                  # a rule more: said
+    assert "allow-azurecloud, allow-sql, allow-storage" in card["reason"]
+
+
 def test_an_episode_is_known_over_before_any_write_of_its_pass(monkeypatch):
     """Graine 777 at 2 000 (L2C, review): the block held again, but the first write of its
     pass — its bypass mark taken off, before the drift mark — refused; the episode was not
@@ -3641,6 +3708,95 @@ def test_a_journal_that_cannot_be_written_never_stops_the_block(monkeypatch, cap
     assert "written unnoted" in caplog.text
 
 
+@pytest.mark.parametrize("then", ["zero", "enospc", "taken again"])
+def test_atw2_a_note_cut_short_is_said_and_never_takes_the_next(monkeypatch, caplog, then):
+    """ATW2 (#1624): `os.write` may take half a note without raising (a full disk). Taken again from where
+    it stopped; a write that takes none raises — the note said « written unnoted », never lost in silence —,
+    and the next note, on its own line, still reads."""
+    import os
+
+    from glorfindel.response import pair_journal
+    from glorfindel.response.pair_journal import _pair_journal, note_pair_write, pair_written_since
+
+    real, calls = os.write, []
+
+    def short(fd, data):
+        calls.append(fd)
+        if len(calls) == 1 or then == "taken again":
+            return real(fd, bytes(data)[: max(1, len(data) // 2)])
+        if then == "enospc":
+            raise OSError(28, "No space left on device")
+        return 0
+    monkeypatch.setattr(pair_journal.os, "write", short)
+    with caplog.at_level("WARNING"):
+        note_pair_write("rg/nsg-subnet", "pair")
+    monkeypatch.setattr(pair_journal.os, "write", real)
+    if then == "taken again":
+        assert len(calls) > 1 and pair_written_since({"rg/nsg-subnet/pair"}, "") and not caplog.text
+        return
+    assert "perimeter pair rg/nsg-subnet/pair written unnoted" in caplog.text
+    assert pair_written_since({"rg/nsg-subnet/pair"}, "")           # the cut note: held in memory (r1)
+    note_pair_write("rg/nsg-subnet", "other")
+    assert pair_written_since({"rg/nsg-subnet/other"}, "")           # the next one is whole
+    assert len(_pair_journal().read_text().splitlines()) == 3        # "", the cut one, the next one
+    pair_journal._UNNOTED.clear()                                    # a restart: the cut note reads as none
+    assert not pair_written_since({"rg/nsg-subnet/pair"}, "") and pair_written_since({"rg/nsg-subnet/other"}, "")
+
+
+@pytest.mark.parametrize("restart", [False, True], ids=["the watch lives", "restarted"])
+def test_atw2_a_pair_written_unnoted_then_gone_after_an_acknowledged_card_is_said(monkeypatch, caplog, restart):
+    """ATW2's review (finding 2): the pair of an acknowledged card written again by another VM's perimeter block,
+    its note cut by a full disk, then gone again before any pass. The note lost, `pair_written_since` read no
+    write and the disappearance stayed unsaid — a card less. The pair kept in memory: said anew while the watch
+    lives; a restart loses that memory (the warning its only trace), and nothing more is said."""
+    from glorfindel.response import pair_journal
+
+    _save_block_state("vm", _IP, _RID, nsg="rg/nsg-subnet", nsg_scope="subnet", rule="pair", scoped=False,
+                      threat_port=22)
+    c = _connector(verify_blk=_L1W_PAIR_GONE)
+    reassert_active(c, AutonomyConfig(default="human_only"))
+    (card,) = _block_cards()
+    escalations.resolve(card["id"])
+    real = pair_journal._write_all
+
+    def cut(fd, data):
+        real(fd, data[: len(data) // 2])
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(pair_journal, "_write_all", cut)
+    with caplog.at_level("WARNING"):
+        _another_vms_perimeter()
+    monkeypatch.setattr(pair_journal, "_write_all", real)
+    assert "perimeter pair rg/NSG-Subnet/pair written unnoted" in caplog.text
+    if restart:
+        pair_journal._UNNOTED.clear()
+    reassert_active(c, AutonomyConfig(default="human_only"))
+    after = [e for e in _block_cards() if e["id"] != card["id"]]
+    if restart:
+        assert not after, [e["reason"] for e in after]
+    else:
+        (new,) = after
+        assert "is gone" in new["reason"], new["reason"]
+    c.block_suspicious_ip.assert_not_called()
+
+
+def test_atw2_the_pairs_written_unnoted_are_bounded_and_read_with_the_journals_time(monkeypatch, caplog):
+    """The memory of the pairs written unnoted (a journal that can't be opened here): the latest UNNOTED_MAX
+    of them, read with the journal's own `since`."""
+    from glorfindel.response import pair_journal
+    from glorfindel.response.pair_journal import _pair_journal, note_pair_write, pair_written_since
+
+    _pair_journal().mkdir(parents=True)                              # never opened: every note unnoted
+    monkeypatch.setattr(pair_journal, "UNNOTED_MAX", 2)
+    with caplog.at_level("WARNING"):
+        for rule in ("a", "b", "c"):
+            note_pair_write("rg/nsg", rule)
+    assert caplog.text.count("written unnoted") == 3
+    assert not pair_written_since({"rg/nsg/a"}, "")                   # the oldest past the bound
+    assert pair_written_since({"rg/nsg/b"}, "") and pair_written_since({"rg/nsg/c"}, "2000-01-01T00:00:00+00:00")
+    assert not pair_written_since({"rg/nsg/c"}, "2999-01-01T00:00:00+00:00")
+    assert pair_written_since({"rg/nsg/c"}, "2999-01-01T00:00:00")   # a time without its zone: ever
+
+
 def test_a_line_out_of_utf8_never_silences_the_journal():
     """L1W's review: one line forged out of UTF-8 made the whole read raise — every write unseen, L1W's
     case silent again. Read line by line, the byte replaced: that line is no pair of ours, the others
@@ -3662,6 +3818,7 @@ def test_a_journal_that_is_not_a_regular_file_is_never_followed(monkeypatch, cap
 
     import glorfindel.actions as actions
     from glorfindel.actions import AzureConnector
+    from glorfindel.response import pair_journal
     from glorfindel.response.pair_journal import _pair_journal, pair_written_since
 
     journal = _pair_journal()
@@ -3689,7 +3846,10 @@ def test_a_journal_that_is_not_a_regular_file_is_never_followed(monkeypatch, cap
     assert net.security_rules.begin_create_or_update.call_count == 2
     assert "written unnoted" in caplog.text
     assert target.read_bytes() == before                             # never written through the link
-    assert not pair_written_since({"rg/subnet-nsg/glorfindel-block-192-31-196-47"}, "")   # nor read
+    pair = {"rg/subnet-nsg/glorfindel-block-192-31-196-47"}
+    assert pair_written_since(pair, "")                              # written unnoted: in memory (ATW2's review)
+    pair_journal._UNNOTED.clear()
+    assert not pair_written_since(pair, "")                          # nor read through it
     if reader is not None:
         try:
             assert os.read(reader, 4096) == b""                          # nothing went into the pipe
