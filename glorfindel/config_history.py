@@ -19,11 +19,15 @@ A line (``line``):
   change, not a state — the view « Relaxed » has no line of it; this history has, classed « relax »).
 
 The journal is bounded: past MAX_BYTES, it is renamed ``history.1.jsonl`` (one generation kept) and begun
-again. Appended under an exclusive lock, one line in one write.
+again. Appended under an exclusive lock, each line written whole or raised (ATW2, #1624: a write that took
+fewer bytes is taken again from where it stopped, one that takes none raises); a line begins with a line
+break when the file does not end with one, so a line cut by a full disk never takes the next with it — the
+reader skips the cut one alone.
 """
 from __future__ import annotations
 
 import difflib
+import errno
 import json
 import os
 from datetime import datetime, timezone
@@ -139,22 +143,39 @@ def line(*, by, before_text: str, after_text: str, op: dict | None = None, reque
     }
 
 
+_APPEND = os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC   # read: its last byte
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    """Every byte of ``data``, or OSError (ATW2): a short write taken again, one that takes none raised."""
+    view, total = memoryview(data), len(data)
+    while view:
+        n = os.write(fd, view)
+        if n <= 0:
+            raise OSError(errno.ENOSPC, f"short write: {total - len(view)} of {total} bytes written")
+        view = view[n:]
+
+
 def append(entry: dict, path: Path | None = None) -> None:
-    """One line appended, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises OSError
-    when it cannot be written (the writer says it)."""
+    """One line appended whole, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises
+    OSError when it cannot be written, whole or at all (the writer says it: ``history_error`` for a change,
+    the watch's words for an edit from outside); a line cut there is skipped by ``read``, never the next."""
     import fcntl
     path = path or history_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (json.dumps(entry, ensure_ascii=False, sort_keys=True, default=str) + "\n").encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    fd = os.open(path, _APPEND, 0o644)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         if os.fstat(fd).st_size + len(data) > MAX_BYTES:
             os.replace(path, path.with_name("history.1.jsonl"))
             os.close(fd)
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+            fd = os.open(path, _APPEND, 0o644)
             fcntl.flock(fd, fcntl.LOCK_EX)
-        os.write(fd, data)
+        size = os.fstat(fd).st_size
+        if size and os.pread(fd, 1, size - 1) != b"\n":     # a line cut before: this one begins on its own
+            data = b"\n" + data
+        _write_all(fd, data)
     finally:
         os.close(fd)
 

@@ -9,6 +9,7 @@ this journal does. Glorfindel's writes only — never the customer's, never Azur
 """
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -43,19 +44,32 @@ def _open_journal(path: Path, flags: int) -> int:
     return fd
 
 
+def _write_all(fd: int, data: bytes) -> None:
+    """Every byte of ``data``, or OSError (ATW2, #1624): a short write taken again from where it
+    stopped, one that takes none raised — a note cut by a full disk is said, never lost in silence."""
+    view, total = memoryview(data), len(data)
+    while view:
+        n = os.write(fd, view)
+        if n <= 0:
+            raise OSError(errno.ENOSPC, f"short write: {total - len(view)} of {total} bytes written")
+        view = view[n:]
+
+
 def note_pair_write(nsg: str, rule: str) -> None:
     """A perimeter pair (`nsg` « rg/name », `rule` its inbound name) about to be written by
     Glorfindel. Noted before the write — one that reached Azure and then raised (a crash, a 429
     after it) is noted too: a card more, never one less. Appended, no lock: two writers at once
     each add theirs; each begins on a line of its own, so one cut by a full disk never takes the
-    next with it. Never in the way of the block, never refused in silence: logged."""
+    next with it. Never in the way of the block, never refused in silence: logged — a note that
+    could not be written whole too (ATW2). A note lost so is read by no `pair_written_since`: the
+    warning « written unnoted » is the only trace of that write, the one case of a card less."""
     line = "\n" + json.dumps({"pair": f"{nsg}/{rule}".lower(), "at": datetime.now(timezone.utc).isoformat()})
     path = _pair_journal()
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = _open_journal(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
         try:
-            os.write(fd, line.encode())
+            _write_all(fd, line.encode())
         finally:
             os.close(fd)
     except OSError as exc:

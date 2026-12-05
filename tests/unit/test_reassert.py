@@ -3641,6 +3641,39 @@ def test_a_journal_that_cannot_be_written_never_stops_the_block(monkeypatch, cap
     assert "written unnoted" in caplog.text
 
 
+@pytest.mark.parametrize("then", ["zero", "enospc", "taken again"])
+def test_atw2_a_note_cut_short_is_said_and_never_takes_the_next(monkeypatch, caplog, then):
+    """ATW2 (#1624): `os.write` may take half a note without raising (a full disk). Taken again from where
+    it stopped; a write that takes none raises — the note said « written unnoted », never lost in silence —,
+    and the next note, on its own line, still reads."""
+    import os
+
+    from glorfindel.response import pair_journal
+    from glorfindel.response.pair_journal import _pair_journal, note_pair_write, pair_written_since
+
+    real, calls = os.write, []
+
+    def short(fd, data):
+        calls.append(fd)
+        if len(calls) == 1 or then == "taken again":
+            return real(fd, bytes(data)[: max(1, len(data) // 2)])
+        if then == "enospc":
+            raise OSError(28, "No space left on device")
+        return 0
+    monkeypatch.setattr(pair_journal.os, "write", short)
+    with caplog.at_level("WARNING"):
+        note_pair_write("rg/nsg-subnet", "pair")
+    monkeypatch.setattr(pair_journal.os, "write", real)
+    if then == "taken again":
+        assert len(calls) > 1 and pair_written_since({"rg/nsg-subnet/pair"}, "") and not caplog.text
+        return
+    assert "perimeter pair rg/nsg-subnet/pair written unnoted" in caplog.text
+    assert not pair_written_since({"rg/nsg-subnet/pair"}, "")       # the cut note reads as none
+    note_pair_write("rg/nsg-subnet", "other")
+    assert pair_written_since({"rg/nsg-subnet/other"}, "")           # the next one is whole
+    assert len(_pair_journal().read_text().splitlines()) == 3        # "", the cut one, the next one
+
+
 def test_a_line_out_of_utf8_never_silences_the_journal():
     """L1W's review: one line forged out of UTF-8 made the whole read raise — every write unseen, L1W's
     case silent again. Read line by line, the byte replaced: that line is no pair of ours, the others

@@ -306,6 +306,54 @@ def test_the_history_is_written_in_the_watchs_directory_only(world):
     assert config_history.default_dir() == Path("runs") / "glorfindel" / "config"
 
 
+_REAL_WRITE = config_history.os.write
+
+
+def _short_write(monkeypatch, then: str) -> list[int]:
+    """`os.write` that takes half of a line without raising (a full disk), then nothing: a 0 returned, or
+    ENOSPC raised; « taken again »: half at each call."""
+    real, calls = _REAL_WRITE, []
+
+    def write(fd, data):
+        calls.append(fd)
+        if len(calls) == 1 or then == "taken again":
+            return real(fd, bytes(data)[: max(1, len(data) // 2)])
+        if then == "enospc":
+            raise OSError(28, "No space left on device")
+        return 0
+    monkeypatch.setattr(config_history.os, "write", write)
+    return calls
+
+
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_atw2_a_history_line_cut_short_raises_and_never_takes_the_next(tmp_path, monkeypatch, then):
+    """ATW2 (#1624): a line cut by a full disk raises (the writer says it), and the next line begins on a line
+    of its own — before ATW2 the next one was glued to the cut one and the reader skipped both."""
+    path = tmp_path / "history.jsonl"
+    config_history.append({"after": "a", "n": 1}, path)
+    _short_write(monkeypatch, then)
+    with pytest.raises(OSError):
+        config_history.append({"after": "b", "n": 2}, path)
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    config_history.append({"after": "c", "n": 3}, path)
+    assert [x["n"] for x in config_history.read(path=path)] == [1, 3]
+    assert len(path.read_text().splitlines()) == 3                   # the first, the cut one, the next one
+
+
+def test_atw2_a_history_line_taken_again_is_whole_and_a_cut_change_is_said(tmp_path, monkeypatch):
+    path = tmp_path / "history.jsonl"
+    calls = _short_write(monkeypatch, "taken again")
+    config_history.append({"after": "a", "n": 1}, path)
+    assert len(calls) > 1 and [x["n"] for x in config_history.read(path=path)] == [1]
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    _short_write(monkeypatch, "zero")
+    monkeypatch.setattr(config_history, "_DIR", tmp_path)
+    said = config._history_line("a: 1\n", "a: 2\n", by="cli")        # what edit_config gives back
+    assert list(said) == ["history_error"]
+    assert said["history_error"].startswith("the history could not be written (short write: ")
+    assert said["history_error"].endswith(" bytes written)")
+
+
 # ── what relaxes is held until confirmed, whoever writes ─────────────────────────────────────────
 
 def test_a_relaxation_by_hand_is_held_and_what_tightens_applies_at_once(world):
