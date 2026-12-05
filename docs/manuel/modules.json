@@ -3790,6 +3790,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-orpheline-remplacee-occupee",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "An orphan rule whose card is to be replaced (U1O, I5Q), skipped by a busy pass, keeps the state it had at the start of the pass: its card stays pending while no card of the pass takes its place, what it said the rule cut is kept, the next pass replaces it still naming the VM unproven gone, once; never held on a card another write of the pass closed; no new read nor write to Azure; mutants M475-M479 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO32"
+   ],
+   "issue": 1746,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",
