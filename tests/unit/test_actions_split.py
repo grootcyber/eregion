@@ -65,6 +65,9 @@ def test_every_module_of_the_split_is_in_the_facade():
     # The start of an incident, kept in the isolation state (ISO3): merged by the state's writer, read by the
     # restore's moment — no action of the façade.
     on_disk.discard("glorfindel.response.incident")
+    # The signal's source among the declared forensic sources (ISO10a): said by the agent beside its call of
+    # isolate_vm — no action of the façade.
+    on_disk.discard("glorfindel.response.forensic_source")
     assert on_disk == set(SPLIT)
 
 

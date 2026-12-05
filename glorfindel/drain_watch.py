@@ -226,14 +226,14 @@ def _say_closed(vm: str, rid: str, ended: dict, after, report: list[dict], read:
     """The closure of a drain announced pending (DRN2): its outcome and when it was read so — once,
     by its nonce. Raises OSError when it cannot be recorded: the state then still says pending."""
     from glorfindel import vm_notices
-    from glorfindel.response.policy import drain_case, drain_said
+    from glorfindel.response.policy import DRAIN_CUT, drain_case, drain_said
     case = drain_case(ended)
     # « read » only for an outcome read on Azure: a poller lost (the watch restarted) read nothing.
     word = "read " if read else ""
     when = f", {word}{int(after)} s after the request" if isinstance(after, (int, float)) else ""
     if not case:
         title, level = "Session cut done", "ok"
-        text = f"Session cut done on {vm}{when}: sessions cut, isolation checked."
+        text = f"Session cut done on {vm}{when}: {DRAIN_CUT}; isolation checked."
     else:
         title = f"Session cut: {CASE_WORDS[case]}"
         level = "unknown" if case == "never" else "failed"
@@ -347,13 +347,13 @@ def _say_pending(vm: str, rid: str, drain: dict, got: dict, elapsed, report: lis
 def _say_ended(vm: str, rid: str, ended: dict, report: list[dict]) -> None:
     """The drain ended: its pending card closed (cut), or replaced by the card that says why not."""
     from glorfindel import escalations
-    from glorfindel.response.policy import drain_case, drain_said
+    from glorfindel.response.policy import DRAIN_CUT, drain_case, drain_said
     sid = drain_sid(vm, rid)
     waiting = [e for e in _cards(sid) if e.get("escalation_type") == PENDING_TYPE]
     case = drain_case(ended)
     after = f" in {int(ended['after_s'])} s" if isinstance(ended.get("after_s"), (int, float)) else ""
     if not case:
-        note = f"Cut done on Azure{after}: sessions cut, isolation checked."
+        note = f"Cut done on Azure{after}: {DRAIN_CUT}; isolation checked."
         for e in waiting:
             escalations.resolve(e["id"], note=note)
         report.append({"kind": "drain", "vm": vm, "outcome": "drained", "detail": note})

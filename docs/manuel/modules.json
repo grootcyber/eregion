@@ -6971,6 +6971,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-forensique-drain-dits",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The forensic access and the session drain say what they leave: a source of the signal within a declared forensic source said at the isolation (its outcome, the watch's journal, the card executed, the announcement and the card of a check that fails; perhaps, when the sources cannot be read or compared, never an isolation said failed), the drain's reach said (host TCP; containers, kernel tunnels and UDP not seen) in its outcome, its closure, the dossier (a cut said only of a drain that cut), the console and the bot; nothing else changes; mutants M313, M314, M247-M249, M219, M250 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO10a"
+   ],
+   "issue": 1691,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "s-machine-regle-de-probation",
    "composant": "socle",
    "poste": "s-prouver",
