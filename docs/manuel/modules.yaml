@@ -1227,6 +1227,16 @@ briques:
     issue: 1479
     doc: docs/glorfindel.md
 
+  - id: g-levee-internet-retenue
+    composant: glorfindel
+    poste: g-garder
+    nom: "The lift of a block of an Internet address held in doubt, and said: the address dated by its own row, the store's floor bounding every moment, notes and lifts under one family of file locks (a detection noted during a lift waits for the deletion), a block placed by hand never lifted alone, nothing deleted on what the connector can't read, the policy reloaded and the cap recounted under the VM's lock, a shared pair counted once and taken off whole, only with all its holders (one placed by hand or, for the expiry, not yet due keeps it; a block file that can't be read holds it), the first pass lifting nothing (cap included), a lift done always said and traced, a note never waiting for another address's lift, writing at once the addresses no lift holds; mutants M9828-M9837, M9858-M9861, M9881-M9882 caught"
+    etat: main
+    release: "0.7"
+    lots: [BLK1c]
+    issue: 1623
+    doc: docs/glorfindel.md
+
   - id: g-mouvement-lateral
     composant: glorfindel
     poste: g-garder
