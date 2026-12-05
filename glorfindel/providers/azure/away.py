@@ -60,9 +60,56 @@ class AwayRulesMixin:
                      and p.get("kind") == "quarantine" and p.get("nic_id") and p.get("nsg_rg") and p.get("nsg_name")})
         return left
 
+    @staticmethod
+    def _nsgs_left(state: dict, placements: bool = True) -> dict:
+        """NIC id (lowercase) → [(rg, name)]: the NSGs the state's placements by rules name (a
+        re-isolation keeps the earlier ones, _merge_isolation_placements), and those a partial
+        release kept unswept (`nsgs_left`: its placement undone meanwhile, the retry looks there
+        again) — `placements` False: those alone. Each NSG once per NIC (ISO16, R-C04)."""
+        out: dict[str, list] = {}
+
+        def add(nid: str, rg: str, name: str) -> None:
+            row = out.setdefault(nid.rstrip("/").lower(), [])
+            if (rg.lower(), name.lower()) not in {(a.lower(), b.lower()) for a, b in row}:
+                row.append((rg, name))
+        kept = state.get("nsgs_left") if isinstance(state, dict) else None
+        for k, v in (kept.items() if isinstance(kept, dict) else ()):
+            for x in (v if isinstance(k, str) and k and isinstance(v, list) else ()):
+                if isinstance(x, (list, tuple)) and len(x) == 2 and all(isinstance(y, str) and y for y in x):
+                    add(k, *x)
+        rows = state.get("placements") if isinstance(state, dict) and placements else None
+        for p in (rows if isinstance(rows, list) else ()):
+            if isinstance(p, dict) and p.get("kind") != "quarantine" and all(
+                    isinstance(p.get(f), str) and p.get(f) for f in ("nic_id", "nsg_rg", "nsg_name")):
+                add(p["nic_id"], p["nsg_rg"], p["nsg_name"])
+        return out
+
+    def _left_nsgs(self, targets: list[dict], left: dict, away: dict, keep: dict, keep_away: dict):
+        """_left_quarantine_rules's: (NIC, an NSG it left, where its search goes if it fails or keeps
+        a rule). The quarantine NSG (`left`, into `keep`); then the NSGs the state's placements by
+        rules name (`away`, _nsgs_left, into `keep_away`) — not one that governs a NIC of the VM (the
+        sweep read it, its other NICs' pairs too, INV1), nor its quarantine NSG again. A NIC still in
+        our quarantine (its undo failed) has not left its NSGs: they come back with it, kept for the
+        retry without a read (ISO16)."""
+        governs = {(t["nsg_rg"].lower(), t["nsg_name"].lower()) for m in targets for t in self._nic_nsg_views(m)}
+        for t0 in targets:
+            nid = t0["nic_id"].rstrip("/").lower()
+            q = left.get(nid)
+            if q is not None:
+                yield t0, q, keep
+            for a in away.get(nid, ()):
+                if (a[0].lower(), a[1].lower()) in governs or (q and (a[0].lower(), a[1].lower())
+                                                                == (q[0].lower(), q[1].lower())):
+                    continue
+                if t0.get("quarantine"):
+                    keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(a))
+                    continue
+                yield t0, a, keep_away
+
     def _left_quarantine_rules(self, vm_name: str, targets: list[dict], left: dict, guard: dict,
                                mates: list, own_ips: list, cache: dict, stuck: set, keep: dict,
-                               placed: dict | None = None) -> list[str]:
+                               placed: dict | None = None, away: dict | None = None,
+                               keep_away: dict | None = None) -> list[str]:
         """The release's (_sweep_isolation): a NIC that left our quarantine NSG (`left`, NIC →
         the NSG) may have rules of its own there — an isolation written while that NSG had lost
         our tag, placed on it as on any NSG the NIC carried. Off it, the NIC no longer sees it:
@@ -73,11 +120,18 @@ class AwayRulesMixin:
         for its rules on every NSG, this one included: said once). A NIC whose search there
         fails or keeps a rule goes into `keep` (NIC → the NSG), for the partial state: off the
         quarantine NSG now, its retry would no longer know to look there. `stuck`: the
-        placements whose undo just failed — not tried, nor said, twice."""
+        placements whose undo just failed — not tried, nor said, twice.
+
+        The same for an NSG a placement by rules names that the NIC left (`away`, _nsgs_left:
+        another NSG put on the NIC, or on its subnet, in its place): the sweep read only the
+        NSGs that govern the NIC now, a pair of its isolation no placement names (a crash before
+        the state's write, I4B's other pair) stayed there, `released` said, and that NSG put
+        back cut the VM off (ISO16, R-C04). Said in English, the NSG named; kept in `keep_away`
+        (NIC → [the NSGs]), the partial state's `nsgs_left`. A 404: nothing there."""
         failed: list[str] = []
         placed = placed or {}                   # the VM's state's placements (older_names, SEC-H)
-        for t0 in targets:
-            q = left.get(t0["nic_id"].rstrip("/").lower())
+        keep_away = {} if keep_away is None else keep_away
+        for t0, q, into in self._left_nsgs(targets, left, away or {}, keep, keep_away):
             if q is None or not (t0.get("own_nsg_id") or t0.get("quarantine")):
                 continue
             now = [(t["nsg_rg"], t["nsg_name"]) for t in self._nic_nsg_views(t0)] + (
@@ -85,14 +139,16 @@ class AwayRulesMixin:
             if (q[0].lower(), q[1].lower()) in {(a.lower(), b.lower()) for a, b in now}:
                 continue
             before = len(failed)
+            gone = "" if into is keep else f'{t0["nic_short"]}: on {q[0]}/{q[1]}, an NSG it no longer carries: '
             rules = self._list_rules(cache, *q)
             if rules is None:
-                failed.append(f"{q[0]}/{q[1]} : règles illisibles, levée non vérifiée")
+                failed.append(f"{q[0]}/{q[1]} : règles illisibles, levée non vérifiée" if not gone else
+                              f"{gone}rules unreadable, release not verified")
                 rules = []
             view = {**t0, "nsg_rg": q[0], "nsg_name": q[1], "scope": "nic", "shared_nsg": True, "ip_scoped": True}
             unproven: list = []
             own = self._iso_rules_on(vm_name, view, rules, placed, unproven)
-            failed += [older_left(q[0], q[1], r, t0["nic_short"], "levée non vérifiée", placed) for r in unproven]
+            failed += [gone + older_left(q[0], q[1], r, t0["nic_short"], "levée non vérifiée", placed) for r in unproven]
             for r in own:
                 name = _rule_name(r)
                 if (q[0].lower(), q[1].lower(), name.lower()) in stuck:
@@ -100,9 +156,11 @@ class AwayRulesMixin:
                 err = (_aims_elsewhere(r, own_ips) and _held_by_turned(
                     self._network, guard, q[0], q[1], name, t0["nic_id"], mates) or self._delete_rule(q[0], q[1], name))
                 if err:
-                    failed.append(err)
-            if len(failed) > before:
+                    failed.append(gone + err)
+            if len(failed) > before and into is keep:
                 keep[t0["nic_id"].rstrip("/")] = list(q)
+            elif len(failed) > before:
+                keep_away.setdefault(t0["nic_id"].rstrip("/"), []).append(list(q))
         return failed
 
     def _out_of_sight_seen(self, vm_name: str, targets: list[dict], state: dict,
@@ -138,6 +196,7 @@ class AwayRulesMixin:
         for verify_release and `reset --from-azure` (I3V). Not one that still governs it: in it
         still (said as such), or among the NSGs it carries (looked at with them)."""
         left = self._quarantines_left(state)
+        kept = self._nsgs_left(state, placements=False)          # a partial release's (ISO16)
         rows = state.get("placements") if isinstance(state, dict) else None
         placed = [p for p in (rows if isinstance(rows, list) else ()) if isinstance(p, dict)
                   and p.get("kind") != "quarantine" and p.get("nic_id") and p.get("nsg_rg") and p.get("nsg_name")]
@@ -150,6 +209,8 @@ class AwayRulesMixin:
             wanted = ([(*left[nid], "NSG de quarantaine quitté")] if nid in left else []) + [
                 (p["nsg_rg"], p["nsg_name"], "NSG d'un placement de l'état, que la carte ne porte plus")
                 for p in placed if p["nic_id"].rstrip("/").lower() == nid]
+            wanted += [(q_rg, q_name, "NSG the NIC left, its search there kept by a partial release")
+                       for q_rg, q_name in kept.get(nid, ())]
             for q_rg, q_name, why in wanted:
                 if (q_rg.lower(), q_name.lower()) not in seen:
                     seen.add((q_rg.lower(), q_name.lower()))

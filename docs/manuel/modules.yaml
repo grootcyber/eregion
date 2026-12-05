@@ -2839,6 +2839,16 @@ briques:
     issue: 1706
     doc: docs/design/registre-isolation.md
 
+  - id: g-nsg-quitte
+    composant: glorfindel
+    poste: g-agir
+    nom: "The release looks for a NIC's isolation rules on an NSG its placements name that it left (another NSG put in its place), read by its id: its proven rules taken off with the sweep's guards, a turned one kept and said, another's never touched, an unreadable listing release_partial naming the NSG and kept for the retry (nsgs_left), a 404 nothing there; verify_release and the reset read it too; a NIC still in our quarantine does not; a state without placements names none; mutants M366-M370 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO16]
+    issue: 1712
+    doc: docs/design/registre-isolation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
