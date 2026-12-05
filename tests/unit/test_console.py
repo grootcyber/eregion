@@ -998,7 +998,8 @@ def test_read_only_greys_the_buttons_that_write(runs):
     names = set(re.findall(r"'(\w+)'", js[js.index("const _WRITE_HANDLERS = ["):js.index("];", js.index("const _WRITE_HANDLERS = ["))]))
     assert names == {"doApproveAction", "confirmRestore", "doSnapshot", "confirmRelease", "confirmUnblockIp",
                      "confirmReset", "confirmExtendSubnet", "approveActionAndClose", "approveScoped",
-                     "snapshotAndClose"}
+                     "snapshotAndClose",
+                     "liftAsk", "confirmKeepInQuarantine", "confirmReleaseHold"}   # LEV5: a lift, a hold, its release
     table = js[js.index("const ACTIONS = {"):js.index("\n};", js.index("const ACTIONS = {"))]
     assert all(re.search(rf"\b{n}\b", table) for n in names)
 

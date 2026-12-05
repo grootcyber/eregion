@@ -3246,8 +3246,8 @@ MUTANTS += [
     ("M1188", "the restore route takes an anchored card (SEC1)", CON,
      '    if esc.get("escalation_type") in _ANCHORED_TYPES:\n', "    if False:\n"),
     ("M1189", "a VM name raw in a route's path: a ? or # in it changes the route (SEC1)", GJS,
-     "    const r = await _post(`/api/action/release/${_seg(vmName)}`);",
-     "    const r = await _post(`/api/action/release/${vmName}`);"),
+     "    const r = await _post(`/api/action/release/${_seg(vmName)}${door ? ",
+     "    const r = await _post(`/api/action/release/${vmName}${door ? "),
 ]
 TESTS.update({f"M{n}": "tests/unit/test_console.py" for n in range(1170, 1190)})
 
