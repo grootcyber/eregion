@@ -57,6 +57,7 @@ import os
 import stat
 import sys
 from pathlib import Path
+from eregion_core.terminal import literal
 
 ROOT = Path("runs")
 GLORFINDEL, CONSOLE, ANNATAR, GOTHMOG, ORODRUIN = "glorfindel", "console", "annatar", "gothmog", "orodruin"
@@ -313,7 +314,7 @@ def say_strays(root=None, say=print) -> int:
             continue
         _said[key] = why
         shown = "".join(c if c.isprintable() else f"\\x{ord(c):02x}" for c in str(path))
-        say(f"{shown}: {why}")
+        say(literal(f"{shown}: {why}"))
         n += 1
     return n
 
@@ -570,8 +571,8 @@ def migrate(root=None, say=print, writers=WRITERS) -> tuple[int, list[tuple[Path
         if not os.path.lexists(dir_of(w, root)):
             dir_of(w, root).mkdir()
     for path, why in left:
-        say(f"  left: {path} — {why}; never read. Move it by hand to runs/<writer>/ "
-            "if its writer is known, else keep it aside (nothing is deleted)")
+        say(literal(f"  left: {path} — {why}; never read. Move it by hand to runs/<writer>/ "
+                    "if its writer is known, else keep it aside (nothing is deleted)"))
     return moved, left
 
 
@@ -590,15 +591,15 @@ def main(argv=None) -> int:
         try:
             moved, left = migrate(root, writers=ORODRUIN_HOST if host else WRITERS)
         except Unsafe as e:
-            print(f"✗ runs/: {e} — not a real directory (a link?): nothing is moved, nothing should "
-                  "start. Remove it by hand (rm, never through it), then run it again (SEC18)",
+            print(literal(f"✗ runs/: {e} — not a real directory (a link?): nothing is moved, nothing "
+                          "should start. Remove it by hand (rm, never through it), then run it again (SEC18)"),
                   file=sys.stderr)
             return 3
-        print(f"runs/ ({root}): {moved} moved to their writer, {len(left)} left (SEC18)")
+        print(literal(f"runs/ ({root}): {moved} moved to their writer, {len(left)} left (SEC18)"))
         return 0
     found = survey(root)
     for path, why in found:
-        print(f"{path}: {why}")
+        print(literal(f"{path}: {why}"))
     return 1 if found else 0
 
 
