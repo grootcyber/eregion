@@ -30,6 +30,11 @@ is read from the rules the isolation noted (`nsg_rules_at_isolation`): it does n
 when that list shows it did not cover the VM — no list (an isolation before LEV2, or one made by
 the quarantine NSG, which reads no customer rule), or the rule not in it: it counts. On an NSG
 that governs this VM alone, every rule counts. The subnet of the VM written counts always (Q16).
+ISO14 (R-E11): a rule is judged on what it held BEFORE the gesture as well — a write that re-aims
+away from the VM a rule that covered it counts, and a deletion is judged on the rule's content last
+known before it, never a stale snapshot (`door_rules.rule_before`: its latest earlier operation in
+the window, else the isolation's list when read inside the window and before the gesture). Unknown
+before: it counts. The why goes on the gesture, the card says it.
 
 An answer of ARM that is not the shape it documents (a page without its `value` list, a `nextLink`
 that is no text, a role without its permissions) is an error: unreadable, never « nobody ».
@@ -42,7 +47,8 @@ from datetime import datetime, timezone
 from glorfindel.providers.azure.activity import is_app_token, token_identities
 from glorfindel.providers.azure.recovery import (
     ACTIVITY_PAGES, _fold, _refused, _refused_operations, _utc)
-from glorfindel.providers.azure.door_rules import _extension_type, _k, _rule_fields, door_origins, rule_covers
+from glorfindel.providers.azure.door_rules import (
+    _extension_type, _k, _rule_fields, door_origins, rule_before, rule_covers, rule_ops)
 from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 
 ARM = "https://management.azure.com"
@@ -336,6 +342,7 @@ class DoorMixin:
             out["reads"].append({"how": how, "what": what, "pages": pages, "events": len(got)})
             for e in got:
                 events.setdefault(_event_key(e), e)
+        t.update(rule_ops=rule_ops(events.values()), start=start)     # ISO14: what each rule held before
         gestures = [g for g in (self._gesture(e, t) for e in events.values()) if g]
         refused = _refused_operations([e for e, _ in gestures])
         kept = [(e, g) for e, g in gestures if not (_refused(e) or _fold(e.get("operationId")) in refused)]
@@ -369,12 +376,16 @@ class DoorMixin:
                 listed = (t.get("at_isolation") or {}).get(_k(nsg)) if nsg else None
                 was = (listed or {}).get(rid.rsplit("/", 1)[-1]) if listed is not None else None
                 g["covers"] = True if was is None else rule_covers(was, t["ips"], t["asgs"])
+                if why := rule_before(t, rid, nsg, e):   # ISO14 (R-E11): its content last known before it
+                    g.update(covers=True, why=why)
                 if not g["covers"]:
                     return None               # a rule that never covered the VM, of a shared NSG
             else:
                 body = (e.get("properties") or {}).get("requestbody") if isinstance(e.get("properties"), dict) else None
                 rule = _rule_fields(body) or (info.get("rules") or {}).get(rid.rsplit("/", 1)[-1])
                 g["covers"] = rule_covers(rule, t["ips"], t["asgs"])
+                if not g["covers"] and (why := rule_before(t, rid, nsg, e)):   # ISO14: what it held before
+                    g.update(covers=True, why=why)
                 if not g["covers"]:
                     return None               # a rule aimed at another VM of a shared NSG
         return e, g

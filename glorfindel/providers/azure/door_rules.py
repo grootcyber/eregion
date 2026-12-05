@@ -1,10 +1,30 @@
 """A rule of an NSG, and whether it reaches a VM (LEV2, #690; docs/design/levee-probation.md §4.1):
 on a shared NSG only a rule that covers the VM is a gesture on it. Read from an SDK object, a
-request body of the activity log, or what the isolation noted (`nsg_rules_at_isolation`)."""
+request body of the activity log, or what the isolation noted (`nsg_rules_at_isolation`).
+
+ISO14 (R-E11): a rule is judged on what it held BEFORE a gesture as well — a deny re-aimed away from the VM
+opens it, a rule rewritten to cover it then deleted took off what covered it. The content before, with no
+read more: the rule's latest earlier operation in the window already read (`rule_ops`), else the list the
+isolation noted, when it was read inside the window and before the gesture (`LISTED_AT`). Neither sure:
+unknown, and it counts (`rule_before`)."""
 from __future__ import annotations
 
 import ipaddress
 import json
+from datetime import timedelta
+
+# The moment an NSG's list was noted at the isolation, beside its rules (`nsg_rules_at_isolation`): never a
+# rule's name (Azure's begin with a letter or a digit). Without it (a state before ISO14): the list unsure.
+LISTED_AT = "@listed_at"
+# Azure's clock and the host's, and the order of two moments that close: a list is « before » a gesture
+# only this much before it, « in the window » only this much after its start.
+SKEW = timedelta(seconds=120)
+WAS = "covered the VM before it was rewritten"
+WRITE_UNKNOWN = "what it covered before this write is not known: it counts"
+DELETED = "covered the VM before it was deleted"
+DELETE_UNKNOWN = "what it covered when deleted is not known: it counts"
+_WRITE = "microsoft.network/networksecuritygroups/securityrules/write"
+_DELETE = "microsoft.network/networksecuritygroups/securityrules/delete"
 
 
 def _k(resource_id) -> str:
@@ -143,3 +163,67 @@ def door_origins(resource_id: str, out: dict, planned=None) -> None:
         if original:
             out["nsgs"].setdefault(str(original), None)
     out["origins_unknown"] = unknown
+
+
+def _body(e: dict):
+    return (e.get("properties") or {}).get("requestbody") if isinstance(e.get("properties"), dict) else None
+
+
+def rule_ops(events) -> dict:
+    """ISO14: the operations of each rule in the events already read, {rule id folded: [{"id", "at", "op",
+    "landed", "rule"}]}, oldest first: one per operation (its Started and its Succeeded are one), `at` its
+    first event, `landed` when an event of it says Succeeded, `rule` its request body read (None: unread)."""
+    from glorfindel.providers.azure.recovery import _utc
+    out: dict = {}
+    for n, e in enumerate(events):
+        op = str((e.get("operationName") or {}).get("value") or "").lower()
+        at = _utc(e.get("eventTimestamp"))
+        if op not in (_WRITE, _DELETE) or at is None:
+            continue
+        oid = str(e.get("operationId") or "").lower() or f"#{n}"
+        ops = out.setdefault(_k(e.get("resourceId") or e.get("resourceUri")), {})
+        o = ops.setdefault(oid, {"id": oid, "at": at, "op": op, "landed": False, "rule": None})
+        o["at"] = min(o["at"], at)
+        o["landed"] |= str((e.get("status") or {}).get("value") or "").lower() == "succeeded"
+        o["rule"] = o["rule"] or _rule_fields(_body(e))
+    return {rid: sorted(ops.values(), key=lambda o: o["at"]) for rid, ops in out.items()}
+
+
+def _said(o: dict, ips, asgs) -> str:
+    if o["op"] == _DELETE:
+        return "not"                         # after a deletion, the rule is no more
+    return "unknown" if o["rule"] is None else "covers" if rule_covers(o["rule"], ips, asgs) else "not"
+
+
+def before_said(t: dict, rid: str, nsg: str | None, e: dict) -> str:
+    """"covers", "not" or "unknown": what the rule `rid` held just before the event `e` (ISO14). Its
+    operations before it, the latest first: one landed says it; one not known to have landed (only
+    started, failed, or at the same moment) settles it only when it may have covered — else the walk goes
+    on. Then the isolation's list, sure only when read inside the window and before the event (SKEW);
+    absent from it, the rule was not there. Nothing sure: unknown."""
+    from glorfindel.providers.azure.recovery import _utc
+    at, oid = _utc(e.get("eventTimestamp")), str(e.get("operationId") or "").lower()
+    if at is None:
+        return "unknown"
+    earlier = [o for o in (t.get("rule_ops") or {}).get(rid) or [] if o["at"] <= at and (not oid or o["id"] != oid)]
+    for o in reversed(earlier):
+        said = _said(o, t["ips"], t["asgs"])
+        if (o["landed"] and o["at"] < at) or said != "not":
+            return said
+    listed = (t.get("at_isolation") or {}).get(_k(nsg)) if nsg else None
+    when = _utc(listed.get(LISTED_AT)) if isinstance(listed, dict) else None
+    start = t.get("start")
+    if when is None or start is None or when + SKEW > at or when - SKEW < start:
+        return "unknown"
+    was = listed.get(rid.rsplit("/", 1)[-1])
+    return "covers" if isinstance(was, dict) and rule_covers(was, t["ips"], t["asgs"]) else "not"
+
+
+def rule_before(t: dict, rid: str, nsg: str | None, e: dict) -> str:
+    """Why a rule's gesture counts by what the rule held before it (ISO14), said on the card; "" when it
+    did not cover the VM, sure."""
+    said = before_said(t, rid, nsg, e)
+    deleted = str((e.get("operationName") or {}).get("value") or "").lower() == _DELETE
+    if said == "covers":
+        return DELETED if deleted else WAS
+    return "" if said == "not" else DELETE_UNKNOWN if deleted else WRITE_UNKNOWN

@@ -3059,6 +3059,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-porte-regle-remaniee",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "On a shared NSG, a rule of the door's facts is judged on what it covered before a gesture: a deny re-aimed away from the VM counts, a deletion is judged on the rule's content last known before it (its latest earlier operation in the window, else the isolation's list read inside the window and before it), never a stale snapshot; unknown counts, the card says why; no read nor write to Azure more; mutants M351-M354 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO14"
+   ],
+   "issue": 1707,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-cli-sans-abonnement",
    "composant": "glorfindel",
    "poste": "g-agir",
