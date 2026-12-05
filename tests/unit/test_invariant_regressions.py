@@ -10930,6 +10930,17 @@ def test_iso4b_a_nic_on_another_subnet_behind_the_same_nsg_is_excused_on_the_sam
          ("a_way_narrowed_then_turned", DB, DB, 22, False, (key(_SUBNET), bare), "whole", "non_disruptive"))
 
 
+def test_iso4c_a_nic_off_a_perimeter_of_unknown_precedence_is_said_uncovered(monkeypatch):
+    """ISO4c (#1607): Db--01, a NIC on the app subnet and one on the data subnet (its own NSG, nothing of ours there),
+    the customer's allow of `AzureCloud` inbound at 105 on every NSG; blocked on its subnet. The check returned its
+    precedence unknown before reading db-nic-1, off the perimeter: the block said the VM's NICs unreadable, the
+    NIC the attacker reaches never said uncovered — I3 excused it, an unnamed `nics_unread` read as naming every NIC
+    off the perimeter. I3 now says uncovered a NIC off it with nothing of ours on its way, the attacker reaching it,
+    no fault played (the fake's rules and flows, A0). Red under M9821."""
+    _run(monkeypatch, _tagged(subnet_nsg=[], data_subnet=[]),
+         ("block_perimeter", DB, DB, None, False))
+
+
 @pytest.mark.parametrize("full_from", [1, 4])
 def test_iso4b_a_block_gone_again_behind_an_allow_by_tag_is_said_again(monkeypatch, full_from):
     """ISO4b's CI (round 4, py3.11, its sequence reduced): api blocked for itself (22) behind the customer's allow of

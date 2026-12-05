@@ -1827,6 +1827,15 @@ class IsolationMachine(RuleBasedStateMachine):
             named = {n for n in unread if n} if out.get("nics_unread") and set(unread) <= off else off
             said = set(out.get("uncovered_nics") or []) | (named if out.get("nics_unread") else set())
             assert said <= off, f"I3: perimeter block named {sorted(said - off)} of {vm} uncovered, behind it"
+            # A NIC off it with no rule of ours on its way (its NSG, its subnet's), the IP reaching it, no fault played:
+            # nothing of it in doubt — said uncovered, never unread under a doubt of the perimeter's own (an allow by
+            # tag before the pair: ISO4c, #1607). Read on the fake's rules and flows (A0), never the code's words.
+            port = next((e for e in actions._load_block_entries(vm) if e.get("ip") == ATTACKER), {}).get("threat_port")
+            plain = set() if self.fault_played else {
+                f[0] for f in self._attacker_flows(vm, port) if f[0] in off and not self._ours_on(vm, f[0])}
+            assert plain <= set(out.get("uncovered_nics") or []), (
+                f"I3: perimeter block left {sorted(plain - set(out.get('uncovered_nics') or []))} of {vm} unsaid "
+                f"uncovered, nothing of ours on their way, {ATTACKER} reaching them: {out}")
             # Nor one another perimeter block of ours cuts off, on its own subnet (L1Qs): « the IP
             # still reaches them » was false there.
             cut = sorted(n for n in out.get("uncovered_nics") or [] if self._perimeter_cuts(vm, n))
@@ -2475,6 +2484,12 @@ class IsolationMachine(RuleBasedStateMachine):
                 assert not cut, (
                     f"I3: the reassertion said {ATTACKER} reaches {cut} of {vm}, off its perimeter; "
                     "our perimeter block on their subnet cuts them off")
+
+    def _ours_on(self, vm: str, nic: str) -> bool:
+        """A rule named ours (`glorfindel-…`, whatever it became) on the NIC's NSG or its subnet's: the fake's rules."""
+        n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
+        return any(name.lower().startswith("glorfindel-") for g in {n["nsg"], self._subnet_nsg_of(vm, nic)} if g
+                   for name in self.fake.nsgs.get(key(g), {}).get("rules", {}))
 
     def _subnet_nsg_of(self, vm: str, nic: str) -> str | None:
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
