@@ -249,15 +249,17 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
     from glorfindel import lift_facts
     early = now < end + lift_facts.log_settle_s(lift_facts.config()[0])
     try:
-        verdict, _ = lift_facts.judge(connector, iso, now=now, job_start=_epoch(job.get("start")), job_end=end,
-                                      point_time=incident["point"], margin=0.0 if early else None)
+        verdict, seen = lift_facts.judge(connector, iso, now=now, job_start=_epoch(job.get("start")), job_end=end,
+                                         point_time=incident["point"], margin=0.0 if early else None)
     except Exception as exc:                    # the rule unreadable: the prudent way, said
         out = _unread(f"the lift's rule could not be read ({str(exc)[:160]})", incident, disks)
         return {**out, "restore": "read"}
     v = {**verdict.as_dict(), "disks": list(verdict.disks) or disks}
+    door = seen.get("door") if isinstance(seen.get("door"), dict) else {}      # LEV5: the door read at the gesture
+    read = {"door": str(door.get("verdict") or ""), "door_why": [str(w)[:200] for w in door.get("why") or []][:3]}
     if verdict.kind == "exercise" and not early:
         return {"restore": "read", "probation": False, "verdict": v, "warn": False, "incident": incident,
-                "disks": disks, "said": [f"proven exercise: lifted without probation — {verdict.reason}"]}
+                "disks": disks, "said": [f"proven exercise: lifted without probation — {verdict.reason}"], **read}
     said = [f"a restore of this VM read ({job['name']}): lifted into probation"]
     if early:
         said.append("the activity log's margin (lift.log_settle_s) is not past: a gesture of just before may "
@@ -265,7 +267,26 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
     if verdict.kind == "hold":
         said.append(f"the rule would hold this lift (case {verdict.case}): {verdict.reason}")
     return {"restore": "read", "probation": True, "verdict": v, "warn": verdict.kind == "hold" or early,
-            "incident": incident, "disks": disks, "said": said}
+            "incident": incident, "disks": disks, "said": said, **read}
+
+
+def door_refused(lift: dict, confirmed: str | None) -> str:
+    """LEV5 (Codex 9): a lift without a look (``--yes``) whose door reads open or unreadable at the gesture, the
+    human not having said that very state (``--door``): refused, why said — nothing lifted. "" otherwise."""
+    from glorfindel.lift_door import unconfirmed
+    door = str(lift.get("door") or "")
+    if not unconfirmed(door, confirmed):
+        return ""
+    why = "; ".join(lift.get("door_why") or [])[:300] or "read by the lift's rule"
+    return (f"the door reads {door} now ({why}): a lift is never one click then — confirm it with "
+            f"--door {door}, or without --yes. Nothing lifted.")
+
+
+def door_said(lift: dict) -> str:
+    """What the confirmation of a lift adds when its door reads open or unreadable at the gesture (Codex 9)."""
+    from glorfindel.lift_door import NOT_ONE_CLICK
+    door = str(lift.get("door") or "")
+    return f" — the door reads {door}, read above" if door in NOT_ONE_CLICK else ""
 
 
 def prepare(resource_id: str, lift: dict, by: str, connector=None) -> None:
@@ -311,6 +332,8 @@ def after(resource_id: str, lift: dict, result: dict, by: str) -> str:
                               incident=lift.get("incident") or {}, disks=v.get("disks") or lift.get("disks") or (),
                               by=by)
         state = probation.confirm(resource_id)
+        from glorfindel.probation_view import started
+        started(resource_id, state, by)          # LEV5: the card probation_started, information
         if late:
             return probation.said(state) + " — prepared after the lift: its ports rule NOT placed"
     except Exception as exc:

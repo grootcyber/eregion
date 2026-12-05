@@ -270,7 +270,8 @@ def respond(signals_file: str, dry_run: bool, model: str, memory_path: str | Non
 @click.argument("resource_id")
 @click.option("--dry-run", is_flag=True, help="Show what would be done without executing.")
 @click.option("--yes", is_flag=True, help="Skip confirmation prompt.")
-def release(resource_id: str, dry_run: bool, yes: bool):
+@click.option("--door", default="", help="With --yes, the door's state read and confirmed: open or unreadable (LEV5).")
+def release(resource_id: str, dry_run: bool, yes: bool, door: str):
     """Release an isolation applied by Glorfindel on a VM.
 
     RESOURCE_ID: the VM's short name, <group>/<name> (what the Discord bot's commands give) or
@@ -295,14 +296,16 @@ def release(resource_id: str, dry_run: bool, yes: bool):
 
     lift = {"probation": False}
     if not dry_run:                      # LEV3: the restore read here, the one rule of the lift (human_lift.py)
-        from glorfindel.human_lift import plan
+        from glorfindel.human_lift import door_refused, door_said, plan
         lift = plan(connector, resource_id)
         for line in lift["said"]:
             console.print(f"  {'[orange1]' if lift['warn'] else ''}{_esc_markup(_ids_masked(line))}"
                           f"{'[/orange1]' if lift['warn'] else ''}")
+        if yes and (why := door_refused(lift, door or None)):        # LEV5, Codex 9: never one click then
+            raise click.ClickException(_ids_masked(why))
     if not dry_run and not yes:
         if not click.confirm("Lift the quarantine" + (" into probation" if lift["probation"] else "")
-                             + (" — the rule would hold it, read above" if lift.get("warn") else "") + "?",
+                             + (" — the rule would hold it, read above" if lift.get("warn") else "") + door_said(lift) + "?",
                              default=False):
             console.print("Aborted.")
             return
@@ -1431,6 +1434,7 @@ def list_active(show_ids: bool):
     from datetime import datetime, timezone
     from glorfindel.actions import active_blocks, active_isolations
     from glorfindel.exposed_blocks import said as _exposed_said      # SEC2c: the exposed zone's deadline
+    from glorfindel.probation_view import ids as _probation_ids, line as _probation_line
     now = datetime.now(timezone.utc)
 
     def _age(ts: str) -> str:
@@ -1460,7 +1464,8 @@ def list_active(show_ids: bool):
     except Exception:
         _autonomy = None
 
-    all_ids_lower = sorted(set(isolations) | set(blocks) | set(discovered))
+    probations = {r.lower(): r for r in _probation_ids()}      # LEV5: a VM in probation, listed once lifted
+    all_ids_lower = sorted(set(isolations) | set(blocks) | set(discovered) | set(probations))
     if not all_ids_lower:
         console.print("[dim]No discovered VMs and no active actions.[/dim]")
         console.print("[dim]Start 'glorfindel watch' to discover assets via Heartbeat.[/dim]")
@@ -1468,16 +1473,14 @@ def list_active(show_ids: bool):
 
     console.rule(f"[bold cyan]Glorfindel — {len(all_ids_lower)} VM(s)[/bold cyan]")
     for rid_lower in all_ids_lower:
-        resource_id = discovered.get(rid_lower) or (
+        resource_id = discovered.get(rid_lower) or probations.get(rid_lower) or (
             isolations.get(rid_lower, {}).get("resource_id")
             or blocks.get(rid_lower, [{}])[0].get("resource_id", rid_lower)
         )
         vm_short = resource_id.split("/")[-1]
 
         has_action = rid_lower in isolations or rid_lower in blocks
-        status_color = "bold red" if rid_lower in isolations else (
-            "bold yellow" if rid_lower in blocks else "bold"
-        )
+        status_color = "bold red" if rid_lower in isolations else ("bold yellow" if rid_lower in blocks else "bold")
         console.print(f"[{status_color}]{vm_short}[/{status_color}]")
         # The name every command takes back to this VM (`_name_for_a_command`), else the full id,
         # shown with --ids only (MSK2).
@@ -1491,8 +1494,7 @@ def list_active(show_ids: bool):
             _mode_color = "yellow" if _mode == "human_only" else "green"
             _held = (f"  [dim](configured {_hold['configured']}, held: {_esc_markup(_ids_masked(_hold['message']))}"
                      f" → glorfindel activate {_esc_markup(target)})[/dim]") if _hold else ""
-            console.print(f"  mode: [{_mode_color}]{_mode}[/{_mode_color}]{_held}",
-                          soft_wrap=True)
+            console.print(f"  mode: [{_mode_color}]{_mode}[/{_mode_color}]{_held}", soft_wrap=True)
 
         if rid_lower in isolations:
             iso = isolations[rid_lower]
@@ -1504,8 +1506,9 @@ def list_active(show_ids: bool):
             console.print(f"  [red]{label}[/red]  {_age(ts)}{checked}")
             for w in _state_warnings(iso, "release_failed"):
                 console.print(f"    [bold red]⚠ {_esc_markup(_ids_masked(w))}[/bold red]", soft_wrap=True)
-            console.print(f"  [dim]→ glorfindel release {_esc_markup(target)} --yes[/dim]",
-                          soft_wrap=True)
+            console.print(f"  [dim]→ glorfindel release {_esc_markup(target)} --yes[/dim]", soft_wrap=True)
+        if _probation := _probation_line(resource_id):                  # LEV5: until when, what ends it
+            console.print(f"  [cyan]{_esc_markup(_ids_masked(_probation))}[/cyan]", soft_wrap=True)
 
         for b in blocks.get(rid_lower, []):
             ts = b.get("blocked_at", "")
@@ -1513,13 +1516,10 @@ def list_active(show_ids: bool):
             console.print(f"  [yellow]{label}[/yellow]   {b['ip']}  {_age(ts)}{_esc_markup(_exposed_said(b, now))}")
             for w in _state_warnings(b, "unblock_failed"):
                 console.print(f"    [bold red]⚠ {_esc_markup(_ids_masked(w))}[/bold red]", soft_wrap=True)
-            console.print(f"  [dim]→ glorfindel unblock {b['ip']} {_esc_markup(target)} --yes[/dim]",
-                          soft_wrap=True)
+            console.print(f"  [dim]→ glorfindel unblock {b['ip']} {_esc_markup(target)} --yes[/dim]", soft_wrap=True)
 
         if has_action:
-            console.print(
-                f"  [dim]→ glorfindel reset {_esc_markup(target)} --yes  (all at once)[/dim]",
-                soft_wrap=True)
+            console.print(f"  [dim]→ glorfindel reset {_esc_markup(target)} --yes  (all at once)[/dim]", soft_wrap=True)
         console.print()
 
 
@@ -1627,7 +1627,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
 
-def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = False) -> None:
+def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = False, door: str = "") -> None:
     """Shared implementation for reset/revert — what it lifts and how, glorfindel/gestures.py
     (FS1b: the watch's request of the queue runs the same code)."""
     from glorfindel.actions import AzureConnector
@@ -1664,12 +1664,14 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
     connector = AzureConnector(dry_run=dry_run)
     lift = None
     if isolations:                       # LEV3 (relecture 1): the rule read, and said, before the confirmation
-        from glorfindel.human_lift import plan
+        from glorfindel.human_lift import door_refused, door_said, plan
         lift = plan(connector, resource_id)
         for line in lift["said"]:
             console.print(f"  [orange1]{_esc_markup(_ids_masked(line))}[/orange1]")
+        if yes and (why := door_refused(lift, door or None)):        # LEV5, Codex 9: a reset lifts too
+            raise click.ClickException(_ids_masked(why))
     if not yes:
-        click.confirm("\nProceed?", abort=True)
+        click.confirm("\nProceed" + (door_said(lift) if lift else "") + "?", abort=True)
     from glorfindel.human_lift import NotPrepared
     try:
         leftovers = reset_apply(connector, resource_id, isolations, blocks, say=console.print, lift=lift)
@@ -1700,18 +1702,18 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
 @click.option("--from-azure", is_flag=True,
               help="Use the NSG rules on Azure as the source of truth (works without local "
                    "state): remove every glorfindel-* rule that belongs to this VM.")
-def reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool):
+@click.option("--door", default="", help="With --yes, the door's state read and confirmed: open or unreadable (LEV5).")
+def reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool, door: str):
     """Reset a VM to clean state: release isolation + unblock all IPs.
 
-    Use when a VM has both isolation and IP blocks and you want to clear
-    everything in one command. For finer control use 'release' or 'unblock'.
-    With --from-azure, local state is not needed (lost state file, another
+    Use when a VM has both isolation and IP blocks and you want to clear everything in one command. For finer
+    control use 'release' or 'unblock'. With --from-azure, local state is not needed (lost state file, another
     container's state): the VM's own Glorfindel rules are found on its NSGs.
 
     RESOURCE_ID: the VM's short name, <group>/<name> (what the Discord bot's commands give) or
     its full id; the VM resolved is said before anything is done, --yes too.
     """
-    _do_reset(resource_id, yes, dry_run, from_azure)
+    _do_reset(resource_id, yes, dry_run, from_azure, door)
 
 
 @cli.command("revert", hidden=True)

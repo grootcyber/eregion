@@ -311,6 +311,8 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
         # The verdict acted on (tour 3, Codex B1), never read again: a probation prepared is confirmed.
         verdict = verdict if isinstance(verdict, dict) else (noted_verdict(str(signal.get("signal_id") or "")) or {})
         if verdict.get("kind") == "probation":
-            probation.confirm(resource_id)             # prepared before the gesture (before_release)
+            from glorfindel.probation_view import started
+            # prepared before the gesture (before_release), confirmed; LEV5: its card probation_started
+            started(resource_id, probation.confirm(resource_id), "watch")
     except Exception as exc:
         say(f"probation not confirmed after the release (it stays prepared, read as a probation) — {exc}")

@@ -250,6 +250,7 @@ _ACTION_LABELS = {
     "activate_autonomy": "Autonomous response awaiting confirmation",
     "review_isolation": "Isolation to review (TTL exceeded)",
     "review_recovery": "Recovery to review (restore read on Azure, release held)",
+    "review_door": "Door to review (a third party may keep its rights; never lifted in one click)",   # LEV5
     "review_bypass": "Bypass to review (a third party's rule)",
     "repair_local_state": "Local state to repair",
     "review_left_rule": "Rule left to review (it concerns another VM)",
@@ -339,6 +340,13 @@ _ESCALATION_LABELS = {
     "probation_signal": "signal during the probation (reisolation proposed)",
     "probation_reisolated": "reisolated during the probation (reinfection?)",
     "probation_ended": "probation ended (ports rule taken off)",
+    # LEV5 (#1655): the lift after a restore held by its rule (glorfindel/response/lift.py), the probation begun.
+    "lift_signal_after_restore": "lift held: a detection on the VM after the restore",
+    "lift_human": "lift held: the VM is marked 'human lift after a restore'",
+    "lift_door_open": "lift held: the door is not proven closed (a third party may keep its rights)",
+    "lift_reinfection": "lift held: the VM was reisolated during an earlier probation",
+    "lift_ports_open": "lift held: an administration port open from the Internet",
+    "probation_started": "lifted into probation (information)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
@@ -920,6 +928,66 @@ def identity_checks_requested() -> list[dict]:
     """The pending identity cards whose « Verify » waits for the watch."""
     return [e for e in pending() if e.get("escalation_type") == "identity_change"
             and isinstance(e.get("identity_plan"), dict) and e.get("identity_check_requested")]
+
+
+@_locked
+def request_door_check(escalation_id: str) -> str:
+    """The console's « Verify » on a card ``lift_door_open`` (LEV5, §4.6): a request the watch reads, and
+    answers by reading the door now (its pass of the recoveries, run at once) — nothing lifted. The time of
+    the request; KeyError when no pending card has this id, ValueError when it is not such a card."""
+    now = datetime.now(timezone.utc).isoformat()
+
+    def change(e):
+        if e.get("escalation_type") == "lift_door_open":
+            e["door_check_requested"] = now
+
+    card = _rewrite_one(escalation_id, change)
+    if card is None:
+        raise KeyError(f"no pending card {escalation_id}")
+    if card.get("door_check_requested") != now:
+        raise ValueError("this card has no door to verify")
+    return now
+
+
+@_locked
+def note_door_read(resource_id: str, read: dict) -> int:
+    """The watch's reading of the door (LEV5), noted on the VM's pending cards ``lift_door_open`` when a
+    « Verify » asked before it (the request cleared) or the verdict changed — never a rewrite at each pass
+    for nothing new. The number of cards noted."""
+    if not _STORE.exists():
+        return 0
+    rid = str(resource_id or "").rstrip("/").lower()
+    lines, n = _read_lines(), 0
+    for i, line in enumerate(lines):
+        e = _card_of(line)
+        if e is None or e.get("status") != "pending" or e.get("escalation_type") != "lift_door_open" \
+                or str(e.get("resource_id") or "").rstrip("/").lower() != rid:
+            continue
+        answered = _not_after(e.get("door_check_requested"), read.get("read_at"))
+        if not answered and (e.get("door_read") or {}).get("verdict") == read.get("verdict"):
+            continue
+        e["door_read"] = dict(read)
+        if answered:
+            e.pop("door_check_requested", None)
+        e["updated_at"] = datetime.now(timezone.utc).isoformat()
+        lines[i], n = json.dumps(e, default=str), n + 1
+    if n:
+        _write_lines(lines)
+    return n
+
+
+def _not_after(asked, read_at) -> bool:
+    """A request answered by a reading: asked no later than read (to the second the reading notes)."""
+    try:
+        a, r = (datetime.fromisoformat(str(x).replace("Z", "+00:00")) for x in (asked, read_at))
+        return bool(asked) and a.replace(microsecond=0) <= r
+    except (TypeError, ValueError):
+        return False
+
+
+def door_checks_requested() -> list[dict]:
+    """The pending cards ``lift_door_open`` whose « Verify » waits for the watch."""
+    return [e for e in pending() if e.get("escalation_type") == "lift_door_open" and e.get("door_check_requested")]
 
 
 @_locked

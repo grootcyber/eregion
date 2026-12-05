@@ -430,6 +430,8 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
                           disks=tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ()))
         return _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
     verdict, _read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point["time"])
+    if isinstance(_read.get("door"), dict):        # LEV5: the door as a human is shown it, and Verify answered
+        _note_door(rid, name, now, isolated, _read["door"])
     if verdict.kind == WAIT:
         report.append({"vm": vm, "job": name, "outcome": "wait", "detail": verdict.reason})
         return
@@ -462,6 +464,19 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "the door read closed: lift.settle_s"})
             return
     _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
+
+
+def _note_door(rid: str, job: str, now: float, isolated: set[str], door: dict) -> None:
+    """LEV5: the door read at this pass, noted beside its job (``door_read``: what the console and the bot say
+    of it, and confirm a lift with — glorfindel/lift_door.py), and on the VM's cards ``lift_door_open`` when a
+    « Verify » waited for it or its verdict changed. Raises OSError (the record), as ``_note``."""
+    from glorfindel import escalations, lift_door
+    read = lift_door.reading(door, now)
+    _note(rid, job, now, isolated, door_read=read)
+    try:
+        escalations.note_door_read(rid, read)
+    except Exception as exc:                   # the reading stays noted beside the job: said in the log
+        log.warning("door reading not noted on the cards of %s (%s)", rid, exc)
 
 
 def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized, why: str, now: float,
