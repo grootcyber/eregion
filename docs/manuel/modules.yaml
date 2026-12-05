@@ -6420,6 +6420,16 @@ briques:
     issue: 1604
     doc: docs/design/contrats-publics.md
 
+  - id: k-catalogue-module
+    composant: console
+    poste: k-voir
+    nom: "The console's catalogue in a module of its own, nothing of its behaviour changed: eregion_console/catalog_view.py lists the techniques and faults for /api/catalog, the coverage, the exercises and the plans, the same keys, the same refusal of another major (M9795 re-anchored there, caught); api.py from 3821 lines to 3792, its ceiling lowered to that (test_file_sizes.py green again on main)"
+    etat: main
+    release: "0.7"
+    lots: [CTR4b]
+    issue: 1760
+    doc: docs/fichiers-cles.md
+
   - id: s-contrats-publics-code
     composant: socle
     poste: s-prouver
