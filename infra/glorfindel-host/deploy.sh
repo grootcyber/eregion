@@ -115,7 +115,11 @@ resolve() {
 checkout() {
   local want="${1:-}" tolerant="${2:-}" expect="${3:-}" verified="${4:-}" pair dirty rules
   point_origin
-  if ! git fetch -q --tags --force origin; then
+  # The lock's descriptor (9) closed for the fetch alone (HDT1, #1654): git fetch leaves its automatic
+  # maintenance running detached (gc --auto, maintenance --auto), which would inherit it and keep the lock
+  # after this script has exited — the next deployment refused, « in progress », with none running. This
+  # script still holds the lock throughout: only the child's copy is closed.
+  if ! git fetch -q --tags --force origin 9>&-; then
     [ -n "$tolerant" ] || die "git fetch failed: nothing deployed"
     echo "⚠ git fetch failed: resolving the reference on the VM" >&2
   fi

@@ -19,8 +19,8 @@ _S = "tests/unit/test_host_ssh.py::"
 MUTANTS = [
     # V-29: origin, and the deployment by hand.
     ("M5446", "deploy.sh fetches from the origin the VM was cloned with, never pointed at the current name (SEC-C)",
-     DEPLOY, "  point_origin\n  if ! git fetch -q --tags --force origin; then\n",
-     "  if ! git fetch -q --tags --force origin; then\n"),
+     DEPLOY, "  point_origin\n  # The lock's descriptor (9) closed for the fetch alone",
+     "  # The lock's descriptor (9) closed for the fetch alone"),
     ("M5447", "the CD fetches from the origin Imladris was cloned with, never pointed at the current name (SEC-C)",
      CD, "    point_origin(state)\n    try:\n        git(\"fetch\"", "    try:\n        git(\"fetch\""),
     ("M5448", "the deployment by hand of Imladris hands the VM a name to resolve: the verified commit dropped (SEC-C)",
