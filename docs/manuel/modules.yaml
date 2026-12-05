@@ -1704,6 +1704,16 @@ briques:
     issue: 1466
     doc: docs/azure.md
 
+  - id: g-historique-journal-ecriture-entiere
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The history of the configuration and the journal of the perimeter pairs write each line whole or say it: a short write taken again, one that takes nothing raises; a history line raised is truncated off (raised means not written), a cut one left never takes the next, and the change is said, the watch's own lines too; a cut note of a pair logged written unnoted and kept in the memory of the process that writes it, only the watch's read as the journal until a restart (the console's or the CLI's never read: the warning its only trace); mutants M9840-M9841, M9848-M9850 caught"
+    etat: main
+    release: "0.7"
+    lots: [ATW2]
+    issue: 1624
+    doc: docs/fichiers-cles.md
+
   - id: g-blocage-par-nsg
     composant: glorfindel
     poste: g-verifier
@@ -3612,6 +3622,16 @@ briques:
     version: "0.5.12"
     lots: [ROT1]
     issue: 737
+    doc: docs/operations.md
+
+  - id: c-paires-rotation-ecriture-entiere
+    composant: celebrimbor
+    poste: c-construire
+    nom: "A pair's rotation writes .envrc and its copy whole or stops: a short write taken again, one that takes nothing raises; never a cut .envrc renamed over the whole one nor a cut copy kept, the temporary removed, .envrc and its mode as they were, the new secret removed; a putting back that cannot be written keeps the copy and says it; mutants M9838-M9839 caught"
+    etat: main
+    release: "0.7"
+    lots: [ATW2]
+    issue: 1624
     doc: docs/operations.md
 
   - id: c-console-jeton-rotation

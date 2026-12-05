@@ -1464,7 +1464,11 @@ n'écrit jamais de secret Azure). Une instance d'équipe (`team.env`) n'est pas 
 6. **`.envrc`** : une copie de secours d'abord (`.envrc.pair-rotate.bak`, 0600), puis le fichier
    réécrit à côté et renommé par-dessus, ses droits gardés, puis relu. Chaque ligne qui tenait
    l'ancienne valeur prend la nouvelle (`AZURE_CLIENT_SECRET`, quand c'est une copie et pas
-   `$GLORFINDEL_AZURE_CLIENT_SECRET`) ; le commentaire d'une ligne reste.
+   `$GLORFINDEL_AZURE_CLIENT_SECRET`) ; le commentaire d'une ligne reste. La copie et le nouveau
+   fichier s'écrivent en entier ou s'arrêtent (ATW2, #1624) : une écriture courte (disque plein) est
+   reprise, une qui n'écrit rien lève ; le temporaire ou la copie est retiré, jamais renommé, `.envrc`
+   et ses droits restent tels quels, et la rotation s'arrête comme sur toute erreur (le nouveau secret
+   retiré).
 7. **Le service relancé** : `docker compose up -d --no-deps --force-recreate <service>`, la nouvelle
    valeur dans son environnement (jamais sur sa ligne), puis relu en marche. Un service qui ne tournait
    pas n'est pas démarré.

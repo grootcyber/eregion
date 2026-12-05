@@ -8,13 +8,15 @@
 - `read_h0`: the files of Imladris's watch, read by ssh through scripts/bench_h0_reader.py;
 - `Roles`: who a caller of the activity log is, as a role — the ids compared come from the
   operator's environment and from Terraform's outputs, read locally, never printed;
-- the times and durations, written as the bench's reports write them (09/11).
+- the times and durations, written as the bench's reports write them (09/11);
+- `write_all`: every byte to a file, or an error — never a file left short in silence (ATW2).
 
 Stdlib only here; the rights are read with Glorfindel's own reader (restore_rights), by the
 preflight.
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -140,6 +142,18 @@ class Result:
             first = next((w for w in warnings if w), "")
             return scrub(f"Exit code {self.rc} with warnings only" + (f": {first}"[:200] if first else ""))
         return f"code {self.rc}"
+
+
+def write_all(fd: int, data: bytes) -> None:
+    """Every byte of `data` to `fd`, or OSError (ATW2, #1624). `os.write` may take fewer than it was
+    given (a full disk, a signal) without raising: taken again from where it stopped; a write that takes
+    none raises (ENOSPC) — the caller removes what it began, never renames nor keeps a file left short."""
+    view, total = memoryview(data), len(data)
+    while view:
+        n = os.write(fd, view)
+        if n <= 0:
+            raise OSError(errno.ENOSPC, f"short write: {total - len(view)} of {total} bytes written")
+        view = view[n:]
 
 
 def run(argv: list[str], stdin: str | None = None, timeout: float = 180, env: dict | None = None) -> Result:

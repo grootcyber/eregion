@@ -3686,6 +3686,95 @@ def test_a_journal_that_cannot_be_written_never_stops_the_block(monkeypatch, cap
     assert "written unnoted" in caplog.text
 
 
+@pytest.mark.parametrize("then", ["zero", "enospc", "taken again"])
+def test_atw2_a_note_cut_short_is_said_and_never_takes_the_next(monkeypatch, caplog, then):
+    """ATW2 (#1624): `os.write` may take half a note without raising (a full disk). Taken again from where
+    it stopped; a write that takes none raises — the note said « written unnoted », never lost in silence —,
+    and the next note, on its own line, still reads."""
+    import os
+
+    from glorfindel.response import pair_journal
+    from glorfindel.response.pair_journal import _pair_journal, note_pair_write, pair_written_since
+
+    real, calls = os.write, []
+
+    def short(fd, data):
+        calls.append(fd)
+        if len(calls) == 1 or then == "taken again":
+            return real(fd, bytes(data)[: max(1, len(data) // 2)])
+        if then == "enospc":
+            raise OSError(28, "No space left on device")
+        return 0
+    monkeypatch.setattr(pair_journal.os, "write", short)
+    with caplog.at_level("WARNING"):
+        note_pair_write("rg/nsg-subnet", "pair")
+    monkeypatch.setattr(pair_journal.os, "write", real)
+    if then == "taken again":
+        assert len(calls) > 1 and pair_written_since({"rg/nsg-subnet/pair"}, "") and not caplog.text
+        return
+    assert "perimeter pair rg/nsg-subnet/pair written unnoted" in caplog.text
+    assert pair_written_since({"rg/nsg-subnet/pair"}, "")           # the cut note: held in memory (r1)
+    note_pair_write("rg/nsg-subnet", "other")
+    assert pair_written_since({"rg/nsg-subnet/other"}, "")           # the next one is whole
+    assert len(_pair_journal().read_text().splitlines()) == 3        # "", the cut one, the next one
+    pair_journal._UNNOTED.clear()                                    # a restart: the cut note reads as none
+    assert not pair_written_since({"rg/nsg-subnet/pair"}, "") and pair_written_since({"rg/nsg-subnet/other"}, "")
+
+
+@pytest.mark.parametrize("restart", [False, True], ids=["the watch lives", "restarted"])
+def test_atw2_a_pair_written_unnoted_then_gone_after_an_acknowledged_card_is_said(monkeypatch, caplog, restart):
+    """ATW2's review (finding 2): the pair of an acknowledged card written again by another VM's perimeter block,
+    its note cut by a full disk, then gone again before any pass. The note lost, `pair_written_since` read no
+    write and the disappearance stayed unsaid — a card less. The pair kept in memory: said anew while the watch
+    lives; a restart loses that memory (the warning its only trace), and nothing more is said."""
+    from glorfindel.response import pair_journal
+
+    _save_block_state("vm", _IP, _RID, nsg="rg/nsg-subnet", nsg_scope="subnet", rule="pair", scoped=False,
+                      threat_port=22)
+    c = _connector(verify_blk=_L1W_PAIR_GONE)
+    reassert_active(c, AutonomyConfig(default="human_only"))
+    (card,) = _block_cards()
+    escalations.resolve(card["id"])
+    real = pair_journal._write_all
+
+    def cut(fd, data):
+        real(fd, data[: len(data) // 2])
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(pair_journal, "_write_all", cut)
+    with caplog.at_level("WARNING"):
+        _another_vms_perimeter()
+    monkeypatch.setattr(pair_journal, "_write_all", real)
+    assert "perimeter pair rg/NSG-Subnet/pair written unnoted" in caplog.text
+    if restart:
+        pair_journal._UNNOTED.clear()
+    reassert_active(c, AutonomyConfig(default="human_only"))
+    after = [e for e in _block_cards() if e["id"] != card["id"]]
+    if restart:
+        assert not after, [e["reason"] for e in after]
+    else:
+        (new,) = after
+        assert "is gone" in new["reason"], new["reason"]
+    c.block_suspicious_ip.assert_not_called()
+
+
+def test_atw2_the_pairs_written_unnoted_are_bounded_and_read_with_the_journals_time(monkeypatch, caplog):
+    """The memory of the pairs written unnoted (a journal that can't be opened here): the latest UNNOTED_MAX
+    of them, read with the journal's own `since`."""
+    from glorfindel.response import pair_journal
+    from glorfindel.response.pair_journal import _pair_journal, note_pair_write, pair_written_since
+
+    _pair_journal().mkdir(parents=True)                              # never opened: every note unnoted
+    monkeypatch.setattr(pair_journal, "UNNOTED_MAX", 2)
+    with caplog.at_level("WARNING"):
+        for rule in ("a", "b", "c"):
+            note_pair_write("rg/nsg", rule)
+    assert caplog.text.count("written unnoted") == 3
+    assert not pair_written_since({"rg/nsg/a"}, "")                   # the oldest past the bound
+    assert pair_written_since({"rg/nsg/b"}, "") and pair_written_since({"rg/nsg/c"}, "2000-01-01T00:00:00+00:00")
+    assert not pair_written_since({"rg/nsg/c"}, "2999-01-01T00:00:00+00:00")
+    assert pair_written_since({"rg/nsg/c"}, "2999-01-01T00:00:00")   # a time without its zone: ever
+
+
 def test_a_line_out_of_utf8_never_silences_the_journal():
     """L1W's review: one line forged out of UTF-8 made the whole read raise — every write unseen, L1W's
     case silent again. Read line by line, the byte replaced: that line is no pair of ours, the others
@@ -3707,6 +3796,7 @@ def test_a_journal_that_is_not_a_regular_file_is_never_followed(monkeypatch, cap
 
     import glorfindel.actions as actions
     from glorfindel.actions import AzureConnector
+    from glorfindel.response import pair_journal
     from glorfindel.response.pair_journal import _pair_journal, pair_written_since
 
     journal = _pair_journal()
@@ -3734,7 +3824,10 @@ def test_a_journal_that_is_not_a_regular_file_is_never_followed(monkeypatch, cap
     assert net.security_rules.begin_create_or_update.call_count == 2
     assert "written unnoted" in caplog.text
     assert target.read_bytes() == before                             # never written through the link
-    assert not pair_written_since({"rg/subnet-nsg/glorfindel-block-192-31-196-47"}, "")   # nor read
+    pair = {"rg/subnet-nsg/glorfindel-block-192-31-196-47"}
+    assert pair_written_since(pair, "")                              # written unnoted: in memory (ATW2's review)
+    pair_journal._UNNOTED.clear()
+    assert not pair_written_since(pair, "")                          # nor read through it
     if reader is not None:
         try:
             assert os.read(reader, 4096) == b""                          # nothing went into the pipe
