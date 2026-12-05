@@ -18,7 +18,9 @@ still come (`pending`), the card opens a **wait** here (`held`, from `escalate_t
   signed action queue, before the proof — the entry is cancelled, no second signal.
 - **The deadline past without a proof**: the card turns `uncorroborated_signal` and says « No proof before
   10:45 UTC » (never in one click); one whose source could not be read at its last read stays
-  `corroboration_pending` and says so (Q8: `unknown` is approvable).
+  `corroboration_pending` and says so (Q8: `unknown` is approvable). The turned card takes the place of the
+  waiting one (`replaces`): one card per event, the waiting one out of TO JUDGE (HLD1, #1486) — and a card
+  written past its deadline already (a decision that ended after its entry turned) turns at once, never waits.
 - **It survives a restart**: `~/.glorfindel/corroboration_pending.json`, rewritten whole (temporary file and
   rename), under a thread lock and an flock (the watch's threads, any other process). A second signal is marked
   sent before it is sent, then taken when its decision begins (`claim`), and the entry closed when it ends
@@ -270,19 +272,27 @@ def held(state: dict, card_id: str, card_type: str, now: datetime | None = None,
                 old["cards"] = (old["cards"] + [card_id])[-CARDS_MAX:]
                 _save(data)
             return key
-        data[key] = {
+        entry = {
             "key": key, "vm": rid, "name": str(ctx.get("asset_name") or rid.rstrip("/").rsplit("/", 1)[-1]),
             "rule": str(ctx["rule_name"]), "ip": str(v.get("ip") or ""), "row": row,
             "window": list(v.get("window") or ["", ""]), "source": str(v.get("source") or ""),
             "cards": [card_id], "opened": now.isoformat(), "until": until.isoformat(), "read_at": now.isoformat(),
             "last": "pending", "last_why": str(v.get("why") or ""), "state": WAITING}
-        waiting = sorted((e for e in data.values() if e.get("state") == WAITING
-                          and str(e.get("vm") or "").rstrip("/").lower() == rid.rstrip("/").lower()),
-                         key=lambda e: str(e.get("opened") or ""))
-        while len(waiting) > PENDING_MAX:  # the list full: the oldest chased, its card says it
-            gone = waiting.pop(0)
-            chased.append(data.pop(gone["key"]))
-        _save(data)
+        if until > now:
+            data[key] = entry
+            waiting = sorted((e for e in data.values() if e.get("state") == WAITING
+                              and str(e.get("vm") or "").rstrip("/").lower() == rid.rstrip("/").lower()),
+                             key=lambda e: str(e.get("opened") or ""))
+            while len(waiting) > PENDING_MAX:  # the list full: the oldest chased, its card says it
+                gone = waiting.pop(0)
+                chased.append(data.pop(gone["key"]))
+            _save(data)
+    if until <= now:
+        # HLD1 (#1486): its deadline past already — the source's own `until`, a decision that ended after it (its
+        # entry turned meanwhile, its « Not corroborated » written): no wait, the card turns at once, folded into
+        # its successor, never left « Waiting for its proof » beside it.
+        _turn(entry)
+        return ""
     _note(card_id, f"Waiting for its proof until {_hm(until)} UTC ({v.get('source') or '?'}): if it arrives, a new "
                    "decision follows.", field={**(corroboration.card_field(v) or {}), "until": until.isoformat()})
     for e in chased:

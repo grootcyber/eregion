@@ -28,8 +28,8 @@ in zone `production`, a source « exercise » is never believed. The real never 
   graves of the critical objects alone (the maintainer's decision of 24/11): a burst of graves on VMs that are
   not critical stops before it (`real/noncritical`). A grave on a critical object draws on the whole
   envelope: it never waits for money; only the general breaker sends it to the code's path, at once.
-- **The ordinaries**: each VM at most `VM_USD` a day (1 $, `GLORFINDEL_MODEL_VM_USD_PER_DAY`); together, what
-  the reserve leaves (`real/rest`) — never the reserve.
+- **The ordinaries**: each VM at most `VM_USD` a day (3 $, `GLORFINDEL_MODEL_VM_USD_PER_DAY`; MBC2, the maintainer's
+  decision of 02/12), together what the reserve leaves (`real/rest`) — never the reserve.
 - **The exercises**: their own envelope.
 
 **The count.** Each call at its real cost — LiteLLM's price for its tokens (`litellm.completion_cost`, as
@@ -102,7 +102,11 @@ REAL, EXERCISE = "real", "exercise"
 REAL_USD = 5.0
 EXERCISE_USD = 5.0
 CAMPAIGN_USD = 2.0
-VM_USD = 1.0
+# MBC2 (#1463; the maintainer's decision of 02/12): a VM's share 3 $ a day, no longer 1 $. A decision on a real brute
+# force cost about 0.63 $ on 01/12 (its enquiry and its draws): at 1 $, an exposed VM blocked one attacker a day alone,
+# the next a card; at 3 $, about five (admitted while 2.60 $ at most are spent: at 0, 0.63, 1.26, 1.89 and 2.52 $; the
+# sixth, at 3.15 $, a card), each block still decided by the model, the real's 5 $ a day unchanged.
+VM_USD = 3.0
 UNKNOWN_USD = 0.05
 # The graves' reserve (the maintainer's decision of 24/11): a floor of 1 $ the ordinaries never take, and
 # 0.50 $ more per critical object — about ten decisions with an enquiry (0.051 $ measured on 24/11) —, up to
@@ -490,8 +494,9 @@ class Ledger:
 
     def _refusal(self, keys: tuple, calls: int) -> tuple[str, str, str] | None:
         """Under the lock: the first bucket these calls (at `UNKNOWN_USD` each) do not fit in, beside what
-        is spent today and the shares in flight — (its key, why for the breaker's card, why for the code's path), or
-        None. MBC1 (review of Driver): the card's, in English with what this decision asked; the code's path's, the
+        is spent today and the shares in flight — (its key, why for the cards, why for the code's path), or
+        None. MBC1 (review of Driver): the cards' — the breaker's, and since MBC2 (#1463) each `undecided_detection` the
+        budget held —, in English with what this decision asked; the code's path's, the
         words of before to the byte — a decision's reasoning is what the model reads back of its past cycles
         (memory._cycle_to_text): never changed by a card's translation (ENG1d, ENG1e)."""
         for key in keys:
@@ -544,7 +549,7 @@ class Ledger:
                     self._flight.add(decision)
                     return Verdict("model", decision=decision)
                 alerts = self._trip(hit[0], hit[1])
-                verdict = self._exhausted(envelope, grave, keys, hit[2])
+                verdict = self._exhausted(envelope, grave, keys, hit[1], hit[2])
         self._emit(alerts)
         return verdict
 
@@ -558,13 +563,16 @@ class Ledger:
         return Verdict("wait", why=why, wait_s=max(0.1, self._until - now))
 
     @staticmethod
-    def _exhausted(envelope: str, grave: bool, keys: tuple, why: str) -> Verdict:
+    def _exhausted(envelope: str, grave: bool, keys: tuple, card: str, read_back: str) -> Verdict:
+        """MBC2 (#1463): a card `undecided_detection` (an ordinary, an exercise) says `card`, MBC1's English with what
+        the decision asked — the model never reads it back; the code's path of a grave, `read_back`, French to the
+        byte (its reasoning, memory._cycle_to_text; ENG1d, ENG1e)."""
         if envelope == EXERCISE:
-            return Verdict("card", why=f"exercice en pause, {why}", card="exercise_budget")
+            return Verdict("card", why=f"exercise paused, {card}", card="exercise_budget")
         if grave:
-            said = f"budget du modèle épuisé, {why}"
+            said = f"budget du modèle épuisé, {read_back}"
             return Verdict("code", why=said, decision=_Decision(keys=keys, share=0, envelope=envelope, refused=said))
-        return Verdict("card", why=f"budget du modèle épuisé, {why}", card="budget")
+        return Verdict("card", why=f"over the model budget, {card}", card="budget")
 
     def bound(self, verdict: Verdict, respond):
         """`respond` with this decision's draw on the budget while it runs; given back at its end."""

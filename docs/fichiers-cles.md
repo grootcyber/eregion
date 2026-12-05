@@ -8,7 +8,8 @@ _Extrait tel quel de `CLAUDE.md` le 2026-10-15 (lot DX1) : le rôle de chaque fi
 glorfindel-config.yaml          → source unique pour la config infra (NE PAS confondre avec detection_rules.yaml)
                                    monitoring_backends: workspace_id LAW, endpoint Prometheus...
                                    action_backends: RSV vault_name + resource_group
-                                   exceptions: fnmatch patterns opt-out par VM et/ou par règle
+                                   exceptions: fnmatch patterns opt-out par VM et/ou par règle, des seules
+                                   règles appliquées à toutes les VM (une règle écrite pour la VM la surveille encore)
                                    (fichier non versionné — monté en Docker volume ou présent localement)
 
 technique_catalog.yaml          → CONTRAT PARTAGÉ Annatar↔Glorfindel (boucle purple générative).
@@ -181,7 +182,13 @@ glorfindel/
                           compute/publish (la watch, chaque minute,
                           runs/glorfindel/config/relaxed.json), load (la console, en lecture seule)
   config_history.py     → CFG5 : l'historique (runs/glorfindel/config/history.jsonl) — une ligne par changement,
-                          son auteur, son opération, sa classe, ses condensés, son diff montré, les backends retirés
+                          son auteur, son opération, sa classe, ses condensés, son diff montré, les backends retirés ;
+                          chaque ligne écrite en entier ou levée (ATW2 : une écriture courte reprise, une qui n'écrit
+                          rien lève, dite à l'auteur — la watch dit aussi ses lignes « first » et « lost ») ; levée veut
+                          dire non écrite : ce qu'elle a laissé est tronqué sous le même verrou (sinon le saut de ligne
+                          de la suivante rendait lisible un `config confirm` dit en échec) ; une ligne restée coupée (la
+                          troncature refusée aussi, dite au journal) ne prend jamais la suivante : chaque ligne commence
+                          par un saut de ligne quand le fichier ne finit pas par un
   config_applied.py     → CFG5 : ce que la watch applique (applied.json) — reconcile (au démarrage, chaque minute,
                           après une demande), merge objet par objet (ce qui relâche retenu), le défaut prudent si
                           applied.json est perdu ; applied_text, que load_glorfindel_config lit derrière le drapeau
@@ -859,9 +866,19 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   perimeter_writes.jsonl      → L1W (#492) : les écritures de paire de périmètre de Glorfindel (une par IP et sous-réseau),
                                 notées avant chaque écriture, une ligne chacune (`{"pair": "rg/nsg/règle", "at": …}`,
                                 ajoutée sans verrou, 0600, jamais à travers un lien ni ailleurs que dans un fichier
-                                ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Une paire notée après
-                                l'acquittement d'une carte qui la disait partie finit cet épisode, même repartie avant la
-                                passe. Jamais réécrit ni purgé (quelques lignes par blocage de périmètre) ; perdu ou
+                                ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Chaque note
+                                commence par un saut de ligne et s'écrit en entier (ATW2 : une écriture courte reprise ;
+                                une qui n'écrit rien est dite au journal de la watch, « written unnoted », comme un journal
+                                qui ne s'ouvre pas). Une paire écrite sans sa note est gardée dans la mémoire du processus
+                                qui l'écrit (les 1024 dernières, lues avec la même heure que le journal) ; seule celle de la
+                                watch est lue (`pair_written_since`). Écrite par la watch : sa carte acquittée, la paire
+                                repartie, est redite tant que la watch vit ; un redémarrage perd cette mémoire, le warning
+                                reste la seule trace de l'écriture (une carte de moins, comme un journal perdu). Écrite par
+                                la console (file d'actions éteinte) ou par `glorfindel block` : elle reste dans leur mémoire,
+                                que la watch ne lit pas — une carte de moins, comme un journal perdu, et le warning dans
+                                leur journal pour seule trace. Une paire
+                                notée après l'acquittement d'une carte qui la disait partie finit cet épisode, même repartie
+                                avant la passe. Jamais réécrit ni purgé (quelques lignes par blocage de périmètre) ; perdu ou
                                 illisible, le code revient à ce qu'il lisait avant L1W (la carte acquittée se tait)
   quarantine_alerts.json      → I1F : NSG de quarantaine → le changement déjà signalé (carte `quarantine_altered`) ;
                                 oublié quand le NSG est de nouveau entier, ne porte plus rien ou a disparu (relu par son ID : 404, I1S) — un acquittement ne relève pas de carte

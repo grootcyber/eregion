@@ -48,6 +48,10 @@ def _breaker(signal_id: str) -> str:
 def client(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "runs").mkdir()
+    # WCF1 (#1625): HOME this test's own — `/api/watch/status` reads the watch's heartbeat and the files it
+    # writes (log_freshness.json, subscriptions.json) under ~/.glorfindel, at each call. The suite's HOME
+    # is one folder for every worker of a run: another test's file there was read here.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     return console()
 
 
@@ -159,7 +163,8 @@ def test_an_ack_closes_the_card_never_the_breaker_and_nothing_says_otherwise():
 def test_the_watch_modal_displays_the_served_title_escaped():
     helpers = js_engine.take(
         JS, "ACTION_LABELS", "ACTION_LABELS_VERB", "ESC_LABELS", "_ESC_TITLES", "escLabel",
-        "_DETECTION_ONLY", "_RAN_TYPES", "_unattributed", "_looseTitle", "escTitle",
+        "_DETECTION_ONLY", "_RAN_TYPES", "_unattributed", "_looseTitle", "_NOT_DECISIONS", "_DID_RUN", "_TRIED",
+        "_NOT_DECISION_SIDS", "_decisionCard", "_closed", "_ranOnApproval", "_heldTitle", "escTitle",
         "_isWatchCard", "_watchCards", "_renderWatchCards", "_BREAKER_ACK", "_attr", "_on",
     )
     html = js_engine.run("{\n" + helpers + r"""

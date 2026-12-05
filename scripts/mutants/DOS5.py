@@ -40,7 +40,7 @@ MUTANTS = [
      "    start, end = catalog.window(GUEST_READS[read_id], _utc(now))\n"),
     ("M8408", "a query that fails written as no row: « no `Accepted` line », « no recurrence » where nothing was "
      "read (DOS5)", GUEST,
-     "        return catalog.Reading(read_id, catalog.ECHEC, why=FAILED.format(_cut(_first(exc), 200))), 1\n",
+     "        return catalog.Reading(read_id, catalog.ECHEC, why=FAILED.format(_failure(exc))), 1\n",
      "        return catalog.outcome(read, [], system=system, at=_utc(t), now=_utc(now)), 1\n"),
     ("M8409", "the dossier's queries taken on the detection's budget of Log Analytics: a minute the detection fills "
      "leaves the dossier unread, and the dossier counts against the detection (DOS5, the decision of 29/11)", PASS,

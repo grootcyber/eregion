@@ -211,9 +211,16 @@ def _what(kind: str, item, cfg, switch: dict) -> tuple[str, str]:
             ([f"mode {item.get('mode')}"] if "mode" in item else [])
             + ([_priority_said(item)] if "priority" in item else []))
     if kind == "exclusion":
-        rules = item.get("exclude_rules") or []
-        return str(item.get("asset_pattern")), ("excluded from every rule applied to all VMs" if item.get("exclude_all")
-                                                else "excluded from " + ", ".join(map(str, rules)))
+        # EXC2 (#1626): the posture checks are no rule applied to every VM — said apart (`posture` counts as a rule
+        # in exclude_rules, glorfindel/posture.py); exclude_all takes them too.
+        rules, pattern = item.get("exclude_rules") or [], str(item.get("asset_pattern"))
+        if item.get("exclude_all"):
+            return pattern, "excluded from every rule applied to all VMs and the posture checks"
+        named = [r for r in map(str, rules) if r != "posture"]
+        said = "excluded from " + ", ".join(named) + " where applied to all VMs"
+        if len(named) == len(rules):
+            return pattern, said
+        return pattern, (said + ", and from the posture checks") if named else "excluded from the posture checks"
     if kind == "expected_admins":
         origins = item.get("origins") or []
         return str(item.get("match")), ("sudo to root expected of " + ", ".join(map(str, item.get("accounts") or []))

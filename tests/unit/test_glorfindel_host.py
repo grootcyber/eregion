@@ -5,6 +5,7 @@ Terraform grants it read rights on the bench only, without enrolling it as a tar
 """
 import json
 import importlib.util
+import os
 import re
 from pathlib import Path
 
@@ -1440,6 +1441,56 @@ def test_add_removes_a_leftover_and_never_writes_through_a_link(tmp_path, monkey
     beside.write_text("fake-leftover\n", encoding="utf-8")
     assert host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst)) == 0
     assert not beside.exists() and oct(dst.stat().st_mode & 0o777) == "0o640"
+
+
+
+def _short_writes(monkeypatch, starts: bytes, then: str) -> None:
+    """os.write as a disk nearly full gives it (ATW1, #1608), on the file whose bytes start with `starts`
+    alone (any other descriptor written as usual): a write(2) takes fewer bytes than asked, without an error.
+    `then`: "chunks" — five bytes at most each time, every byte written in the end; "zero" — half of the
+    first write taken, the next ones none (0 returned); "enospc" — half, then ENOSPC."""
+    import errno
+    real, held = os.write, set()
+
+    def write(fd, data):
+        data = bytes(data)
+        if fd not in held and not data.startswith(starts):
+            return real(fd, data)
+        if then == "chunks":
+            held.add(fd)
+            return real(fd, data[:5])
+        if fd not in held:
+            held.add(fd)
+            return real(fd, data[:len(data) // 2])
+        if then == "zero":
+            return 0
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(host_env.os, "write", write)
+
+
+def test_add_writes_every_byte_through_short_writes(tmp_path, monkeypatch, capsys):
+    """ATW1 (#1608): a write(2) may take fewer bytes than asked, without an error — the rest written after
+    it, until the last byte: host.env whole, its mode kept, nothing left beside it."""
+    _short_writes(monkeypatch, b"# host.env of an Imladris in place", "chunks")
+    dst, rc, _ = _add(tmp_path, monkeypatch, capsys, INJECTOR_OID)
+    assert rc == 0
+    assert dst.read_bytes() == (_IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n").encode()
+    assert oct(dst.stat().st_mode & 0o777) == "0o640"
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]
+
+
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_a_short_write_never_leaves_host_env_cut_short(tmp_path, monkeypatch, capsys, then):
+    """ATW1 (#1608): half of host.env written, then nothing more (a write that takes 0 bytes, or ENOSPC) —
+    --add raises; host.env stays as it was to the byte, its mode kept, nothing left beside it (the lines
+    written by hand are what the gesture keeps: a cut file renamed over it would lose them)."""
+    _short_writes(monkeypatch, b"# host.env of an Imladris in place", then)
+    with pytest.raises(OSError):
+        _add(tmp_path, monkeypatch, capsys, INJECTOR_OID)
+    dst = tmp_path / "host.env"
+    assert dst.read_bytes() == _IN_PLACE.encode()
+    assert oct(dst.stat().st_mode & 0o777) == "0o640"
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]
 
 
 def test_the_file_written_beside_host_env_is_ignored_by_git(tmp_path):
