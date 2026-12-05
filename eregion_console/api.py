@@ -707,6 +707,7 @@ def _with_watch_titles(cards: list[dict]) -> list[dict]:
 async def state() -> dict:
     from glorfindel import escalations as esc_module
     from glorfindel.actions import active_blocks, active_isolations
+    from glorfindel.response.same_address import same_address_said   # R-A08 kept in the state (ISO28)
     from eregion_console import dossier_view, lift_view  # LEV2's door, DOS6's dossier, LEV5's lift (WCH1)
 
     now = datetime.now(timezone.utc)
@@ -741,6 +742,7 @@ async def state() -> dict:
                 "platform_open": _platform_open_nics(_iso.get("placements", [])),
                 # In our quarantine, its original unknown: the release will ask for the tag (SEC4b).
                 "original_unknown": _original_unknown_nics(_iso.get("placements", [])),
+                "same_address_note": same_address_said(vm_name, _iso),   # ISO28: another VNet's VM cut too
                 # Last time the watch re-read Azure and found the isolation in place.
                 "verified_at": _iso.get("verified_at", ""),
                 # Open sessions cut after the rules? (drain: drained|partial|failed|unsupported)

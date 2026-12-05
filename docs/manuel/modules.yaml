@@ -2829,6 +2829,16 @@ briques:
     issue: 1690
     doc: docs/design/registre-isolation.md
 
+  - id: g-meme-adresse-gardee
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The VM of another VNet that the fallback's deny cuts too, at the same address, is kept in the isolation state (both VMs, the address, the NSG, its VNet; not known when the listing is refused): a state from before reads as before, a field of another form reads not known, never nobody, the lift erases it with the state; the approval says it in its answer and on the card that follows, the reassertion's put-back says it again once, the console's tile shows it escaped; the placement unchanged, no new write to Azure; mutants M441-M445 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO28]
+    issue: 1738
+    doc: docs/design/registre-isolation.md
+
   - id: g-adresse-preuve-flux
     composant: glorfindel
     poste: g-verifier

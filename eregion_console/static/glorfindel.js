@@ -659,6 +659,13 @@ function _healthNote(s) {
       + ' (=<NSG id>, or =none).';
     out += ` <span style="${warn}" title="${_attr(why)}">⚠ original unknown</span>`;
   }
+  // ISO28 (R-A08): the fallback's deny bounded to this VM's addresses cuts a VM of another VNet that carries
+  // the same address behind the same NSG (or whether it does is not known) — kept in the isolation's state,
+  // said in ISO7a's words. Every word from the watch through _attr.
+  if (s.same_address_note) {
+    const warn = 'font-size:8px;font-weight:700;padding:0 4px;border-radius:3px;flex-shrink:0;color:var(--orange);border:1px solid color-mix(in srgb,var(--orange) 45%,transparent);background:color-mix(in srgb,var(--orange) 10%,transparent)';
+    out += ` <span style="${warn}" title="${_attr(String(s.same_address_note))}">⚠ same address</span>`;
+  }
   return out + _drainNote(s);
 }
 
@@ -4301,9 +4308,11 @@ async function doApproveAction(escId, vmName, opts) {
     if (d.capability_gap) { toast('✗ ' + d.error, 8000); return; }
     if (d.error) { toast('✗ ' + d.error, 6000); return; }
     const scopeNote = d.scope === 'subnet' ? ' — whole subnet' : '';
-    if (d.cli_instruction) { toast('✓ Approved — run: ' + d.cli_instruction, 5000); }
     // DJA1b: what the action breaker said of the approval (its incident given back, or not: an earlier trip's card).
-    else if (d.verification && d.verification.breaker) toast('✓ Action approved and executed' + scopeNote + ' — ' + String(d.verification.breaker), 12000);
+    // ISO28 (R-A08): the VM of another VNet the bounded deny cuts too, in ISO7a's words (a toast: text, never HTML).
+    const said = d.verification ? [d.verification.breaker, d.verification.same_address_note].filter(Boolean).map(String) : [];
+    if (d.cli_instruction) { toast('✓ Approved — run: ' + d.cli_instruction, 5000); }
+    else if (said.length) toast('✓ Action approved and executed' + scopeNote + ' — ' + said.join(' — '), 12000);
     else toast('✓ Action approved and executed' + scopeNote);
     refreshState();
   } catch (e) { toast('✗ ' + e.message); }
