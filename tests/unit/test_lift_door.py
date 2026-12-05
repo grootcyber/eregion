@@ -240,6 +240,11 @@ def test_door_refused_and_said_by_the_lift_read_at_the_gesture():
     assert door_refused({"door": "ajar"}, "unreadable", VM) == ""               # any other verdict: unreadable
     assert door_said({"door": "unreadable"}, VM) == " — the door reads unreadable, read above"
     assert door_said({"door": "closed"}, VM) == "" and door_said({}, VM) == ""
+    # LEV5b r1: read again at the gesture, not the server's door (not_read): the way out, never the caller's words
+    # (the console sends no door on not_read, and would loop); the server reading that very door: the caller's words
+    assert "read now with glorfindel's CLI (--door open)" in door_refused(lift, None, VM, how="via the queue")
+    _isolated()
+    _read("open")
     assert "via the queue" in door_refused(lift, None, VM, how="via the queue")
 
 

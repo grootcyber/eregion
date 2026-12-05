@@ -11331,3 +11331,118 @@ def test_inv5b_a_pair_gone_or_bypassed_on_a_governing_nsg_behind_an_unknown_quar
             assert [b["rule"] for b in seen["shadowed_by"]] == ["allow-attacker"], seen
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
+
+
+# ── INV6 (#1672): the two U1 INV5's shrinking met (its I5), red on `origin/main` bf6d6297 and on INV5's head
+# 8c882610; green on v0.7.5 and on e7020319~1, red from e7020319 on — LEV4 (#1583, the probation's ports rule),
+# first tag v0.7.6. Both oracles', both on the probation's rule: api lifted by the CLI goes into probation, its
+# ports rule (deny inbound TCP 22, 3389, 5985, 5986 from the Internet) aimed at api-nic's address, 10.1.0.4, on
+# nsg-api-nic, its own NSG. Then batch, a new VM, takes 10.1.0.4 under nsg-api-nic — the NSG its predecessor had.
+#
+# - U1a, api alive, its NIC moved to 10.1.0.20: the rule stays, `displaced`, said once, never moved (LEV4 r2) —
+#   until its end. The machine never ended a probation; its teardown wanted batch back to its whole design while
+#   api's probation still held the old address: it ends each live VM's probation now, as its clock does (§6.4) or,
+#   suspended (the clock never ends one), the operator's gesture (`glorfindel probation end`), and judges every VM
+#   strictly after (`_probations_end`). The code's end takes the rule off by name (M9025). Its `ended` is not
+#   believed alone (INV6 r1): no probation rule may stay named for the VM's NICs — where nobody took the old
+#   address, no flow would tell (the third sequence).
+# - U1b, api deleted: its probation's rule is an orphan (§7.3) — the sweep takes it off, alone, in non_disruptive.
+#   The oracle knew only `glorfindel-iso-` and `glorfindel-block-`: it read the rule's removal as the sweep opening
+#   more than orphans closed. It knows `glorfindel-probation-` now (`_OUR_DENIES`), and so does
+#   `orphans_are_reported`: a sweep that forgot the probation's prefix leaves batch cut off, unsaid (M9024).
+_INV6_EDGE_NSG = _NEW_VM_ON.format(rg="rg-edge", nic="api-nic")
+_INV6_LIFT = (
+    ("isolate", API, API, None),
+    ("release_by_the_cli", API, API, None),
+)
+_INV6_BATCH = ("create_vm", "northeurope", "rg-app1", "batch", _INV6_EDGE_NSG, "Linux")
+_INV6_BATCH_VM = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/batch"
+
+
+def _inv6_world(m: IsolationMachine, *steps) -> None:
+    """api lifted by the CLI, into probation; then the steps — each checked as the machine checks them, U1's
+    reporting too. The customer's allow of `AzureCloud` inbound at 105 (the sequences'): the Internet reaches
+    api's administration ports, its probation places its rule. Checked: that rule on nsg-api-nic, aimed at
+    10.1.0.4; batch there after, when the steps create it."""
+    m.build({**_net(api_nic={"own": "dedicated"}), "tag_allow": ("AzureCloud", "Inbound", 105)})
+    for rule, *draws in _INV6_LIFT + steps:
+        s = Script(*draws)
+        getattr(m, rule)(data=s)
+        assert not s.values, (rule, s.values)
+        m.never_more_open_than_designed()
+        m.customer_configuration_untouched()
+        m.one_vm_one_state_file()
+        m.orphans_are_reported()
+        if rule == "release_by_the_cli":
+            ours = [r for n, r in m.fake.nsgs[key(_INV6_EDGE_NSG)]["rules"].items()
+                    if n.startswith("glorfindel-probation-")]
+            assert ours and all(r["access"].lower() == "deny" and "10.1.0.4" in [r.get("destination_address_prefix")]
+                                + list(r.get("destination_address_prefixes") or []) for r in ours), \
+                f"the world: api's ports rule on nsg-api-nic, at 10.1.0.4: {ours}"
+    if any(step[0] == "create_vm" for step in steps):
+        batch = [n for n in m.fake.nics.values() if "/networkinterfaces/batch-nic-" in n["id"].lower()]
+        assert len(batch) == 1 and batch[0]["ips"] == ["10.1.0.4"] and key(batch[0]["nsg"]) == key(_INV6_EDGE_NSG), \
+            f"the world: batch at 10.1.0.4 under nsg-api-nic: {batch}"
+
+
+def test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address(monkeypatch):
+    """INV6 (#1672), U1a. api in probation, its NIC moved to 10.1.0.20; the reassertion says the rule
+    displaced; batch takes 10.1.0.4 under nsg-api-nic. Red on `origin/main` bf6d6297, in the teardown: « U1:
+    …/rg-app1/…/batch still cut off by a deleted VM's rule after the orphan sweep » — api's probation still
+    held, by design. The teardown ends it (§6.4): the rule goes, by name, and batch and api are both back to
+    their whole design. Red under M9025 (the end leaves a rule said displaced)."""
+    from glorfindel import probation
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("customer_changes_ip", _nic("rg-edge", "api-nic"), 0, 20),
+                    ("reassert", "non_disruptive", None),
+                    _INV6_BATCH)
+        assert ((probation.load(API) or {}).get("ports_rule") or {}).get("displaced_at"), \
+            f"the world: api's ports rule said displaced: {probation.load(API)}"
+    finally:
+        m.teardown()
+
+
+def test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it(monkeypatch):
+    """INV6 (#1672), U1b. api in probation, deleted; batch takes 10.1.0.4 under nsg-api-nic, cut off on its
+    administration ports from the Internet by api's ports rule — an orphan (§7.3), reported. Red on
+    `origin/main` bf6d6297: « U1: the orphan sweep opened more of …/rg-app1/…/batch than orphans closed » — the
+    oracle didn't know the probation's prefix. The sweep, in non_disruptive, takes it off, alone. Red under
+    M9024 (the sweep's prefixes without the probation's)."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("delete_vm", API), _INV6_BATCH)
+        rules = m.fake.nsgs[key(_INV6_EDGE_NSG)]["rules"]
+        assert any(n.startswith("glorfindel-probation-") for n in rules), "the world: api's ports rule left there"
+        s = Script(None, "non_disruptive")
+        m.orphan_sweep(data=s)
+        assert not s.values, s.values
+        assert not any(n.startswith("glorfindel-probation-") for n in rules), "the sweep left api's ports rule"
+        assert m._released(_INV6_BATCH_VM), "batch not back to its design after the sweep"
+    finally:
+        m.teardown()
+
+
+def test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_took_its_address(monkeypatch):
+    """INV6 r1 (#1672). api in probation, its NIC moved to 10.1.0.20; the reassertion says the rule displaced;
+    nobody takes 10.1.0.4. The rule cuts nothing today — no flow says it stayed —, and its VM alive, it is no
+    orphan: left by the end, it would stand for good, ready to cut the address's next holder. The teardown
+    ends api's probation and requires no rule of the probation's prefix named for api's NIC left on any NSG
+    (`_probations_end`, by the name, not by the code's `ended`). Red under M9025 (the end leaves a rule said
+    displaced), and under an end that takes nothing off."""
+    from glorfindel import probation
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("customer_changes_ip", _nic("rg-edge", "api-nic"), 0, 20),
+                    ("reassert", "non_disruptive", None))
+        assert ((probation.load(API) or {}).get("ports_rule") or {}).get("displaced_at"), \
+            f"the world: api's ports rule said displaced: {probation.load(API)}"
+        assert not any(n["ips"] == ["10.1.0.4"] for n in m.fake.nics.values()), \
+            "the world: nobody at 10.1.0.4"
+        assert any(n.startswith("glorfindel-probation-") for n in m.fake.nsgs[key(_INV6_EDGE_NSG)]["rules"]), \
+            "the world: api's ports rule left on nsg-api-nic, at its old address"
+    finally:
+        m.teardown()

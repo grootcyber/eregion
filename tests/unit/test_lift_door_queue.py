@@ -58,7 +58,9 @@ def test_a_lift_of_the_queue_on_a_door_open_or_unreadable_carries_that_state(wor
     r = _run(world, verb)
     assert (r["state"], r["code"]) == ("refused", "guard"), r
     assert f"the door reads {door} now" in r["reason"] and "Nothing lifted" in r["reason"]
-    assert "the request must carry that very state" in r["reason"]
+    # LEV5b r1: the server reads not_read (the console sends no door then): the way out, never the console again
+    assert "the server's door (not_read) is not the one read now" in r["reason"]
+    assert f"confirm the door read now with glorfindel's CLI (--door {door})" in r["reason"]
     assert not _flows(world), "nothing lifted"
     r = _run(world, verb, door=wrong)
     assert r["state"] == "refused" and not _flows(world), "another state: refused"
