@@ -2730,6 +2730,16 @@ briques:
     issue: 1607
     doc: docs/azure.md
 
+  - id: g-adresse-preuve-flux
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted alone; mutants M290-M295 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO9]
+    issue: 1678
+    doc: docs/design/registre-isolation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger

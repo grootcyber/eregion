@@ -60,6 +60,10 @@
   Une garde de `decide` retient toute action disruptive dont le verdict n'est pas « corroborée » pour
   l'adresse et la VM qu'elle viserait. Un verdict absent, une source en panne, en retard ou muette :
   une carte (A0).
+- **Une adresse : ses flux seuls (ISO9, #1678).** Une table qu'une VM n'écrit pas dispense de la preuve de ce
+  que la VM a fait, jamais de celle d'une adresse. Un blocage (`block_suspicious_ip`) ne part seul que sur un
+  verdict dont la source tient `flow_blobs` ; `not_required`, ou corroboré par une autre source : une carte
+  `corroboration_pending`, approuvable en un clic (§3.1, « Quelles actions »).
 - **Le prix.** Avec la corroboration, un brute force bloque seul quand les blobs prouvent la
   connexion, quelques minutes après la ligne, et la carte part tout de suite (Q3). Le sudo, la
   création de compte et la commande sensible d'AUD1 restent des cartes pour la 1.0 : le canal
@@ -124,6 +128,11 @@ L'instantané suit Q2 (§6.1) : autonome sans corroboration, plafonné.
   vérifie qu'aucun point d'entrée local de l'agent n'accepte des compteurs.
 - **`StorageBlobLogs`.** Azure Storage écrit l'adresse qu'il voit. Un utilisateur local peut faire un
   vrai envoi, par l'identité de la VM via IMDS. C'est aussi un fait réel, hors de V-01.
+- **Jamais pour une adresse** (ISO9, #1678, R-B05 du registre de l'isolation) : ces tables prouvent ce que la
+  VM a fait, pas d'où vient une adresse ; la table agrégée des flux (`NTANetAnalytics`) somme une source sur
+  10 minutes (§3.10). Une action qui nomme une adresse n'a qu'une preuve, ses flux par connexion (`flow_blobs`) :
+  sur un verdict `not_required`, le blocage est une carte. Aucune règle livrée ne bloque sur ces tables ; une
+  règle du client pourrait.
 - **Pas la table d'audit** (décision de Jonathan du 01/12, après la mesure de CR17) : ses enregistrements ne
   se distinguent pas des vrais quand un compte local sans privilège y écrit. Elle n'est jamais une preuve, et
   une requête qui la lit demande une preuve comme `Syslog`. Pour la 1.0, l'action autonome corroborée est le
@@ -187,7 +196,7 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
 | `sudo-privilege-escalation`, `t1136-001-…`, `auditd-sensitive-root-command`, `t1053-003-…`, `t1070-002-…`, `t1059-004-…` (`Syslog`) | preuve requise | **non** : une carte, pour la 1.0 | aucune pour l'instant : la table d'audit n'est pas une preuve (CR17, 01/12) |
 | une règle qui lit la table d'audit (`EregionAudit_CL`) | preuve requise (01/12) | **non** : une carte | — |
 | plan de contrôle, identités | exemptées | jamais : décision du code, une carte (AL1, C2) | — |
-| une règle du client, une règle proposée | lue par sa forme | seulement sur des tables sûres, dans des formes connues | celle de sa famille |
+| une règle du client, une règle proposée | lue par sa forme | l'isolation seulement sur des tables sûres, dans des formes connues ; le blocage d'une adresse, jamais sans ses flux (ISO9) | celle de sa famille ; pour une adresse, les blobs de flux |
 | le plancher B3a | — | **non** : il propose `isolate_vm` ; un blocage corroboré du modèle part seul à côté | aucune pour la 1.0 : l'isolement sur root reste une carte (01/12) |
 | l'instantané | — | oui, sans preuve : un par VM et par heure (Q2) | — |
 
@@ -232,7 +241,12 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
   servent à durcir (un plan plus strict). Elles ne servent jamais à exempter : une simple mention
   d'une table sûre n'exempte rien.
 - **Quelles actions.** Les actions disruptives autonomes (`_DISRUPTIVE_AUTONOMOUS`). L'instantané
-  suit Q2 : autonome sans corroboration, plafonné. La levée d'isolation n'est pas concernée : elle
+  suit Q2 : autonome sans corroboration, plafonné. **Une action qui nomme une adresse**
+  (`corroboration.ADDRESS_ACTIONS` : `block_suspicious_ip`) n'a qu'une preuve, ses flux (ISO9, #1678) : un
+  verdict `not_required`, ou `corroborated` par une source sans `flow_blobs`, vaut `unknown` pour elle — une
+  carte `corroboration_pending`, approuvable en un clic, qui dit pourquoi (`corroboration.address_unproven`).
+  La relecture d'une carte rendue par le disjoncteur demande la même chose, sur l'adresse de la carte
+  (`corroboration.passes`, `action_breaker._replay_one`). L'isolation n'en est pas concernée. La levée d'isolation n'est pas concernée : elle
   n'est autonome que sur le `recovery_complete` de Glorfindel lui-même (SEC3).
 - **Aucune dérogation.** La décision ne prévoit pas d'opt-out. Un déploiement sans source déclarée
   voit les lignes de ces tables en cartes.

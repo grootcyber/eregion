@@ -20,7 +20,13 @@ _Extrait tel quel de `CLAUDE.md` le 2026-10-15 (lot DX1) : watch, graphe LangGra
   - la disparition (`verification_failed`) et le contournement par la règle d'un tiers (`bypassed`) ;
   - la vérification qui échoue (`unverified`), les règles qu'un blocage a laissées (`rule_left`) et l'état local illisible (`state_unreadable`) ;
   - le NSG de quarantaine altéré (`quarantine_altered`) et la paire de périmètre sur un NSG ôté du sous-réseau (`perimeter_off`) ;
-  - la VM supprimée (`vm_gone`) et la règle orpheline (`orphan_rule`).
+  - la VM supprimée (`vm_gone`) et la règle orpheline (`orphan_rule`) ;
+  - un blocage tenu dont l'adresse est devenue protégée depuis (`protected_block`, ISO9, #1678) : une adresse mise
+    dans `never_block` après, ou devenue celle du client. Rejugée à chaque passe par la règle de la garde à
+    l'écriture (`policy.refuses_block`), sur la config et le réseau du client lus sur le disque, une fois par passe.
+    La carte dit la plage, la couche et la levée à la main (`glorfindel unblock <ip> <groupe>/<vm> --yes`), sans
+    bouton : le blocage reste, **jamais levé seul**. Une fois tant que le fait dure (`protected_said`) ; un autre
+    fait remplace la carte ; la config illisible : rien jugé, dit au journal (`glorfindel/reassert_protected.py`).
 
   Un blocage dit est redit s'il empire ; une isolation, non (Q5). Après un redémarrage de la watch, une disparition toujours là est redite une fois.
 - **Elle laisse** ce qu'une opération tient : une levée ou un déblocage en cours ou en échec, une écriture que le fournisseur a dite partielle. Elle laisse aussi :
