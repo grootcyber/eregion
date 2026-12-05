@@ -17,6 +17,7 @@ from glorfindel.providers.azure.older_names import older_judge, older_left, olde
 from glorfindel.providers.azure.quarantine import OriginalUnknown
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
+from glorfindel.providers.azure.turned import KeptLine
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _as_address, _first_line
 from glorfindel.response.state import (
@@ -70,15 +71,20 @@ class _KeptGuard(dict):
         return why
 
     def kept(self, failed: list[str]) -> list[dict]:
-        """Each rule kept on purpose, once: its NSG, its name, why (the guard's reason before its advice: the
-        advice is the caller's to give) and the line of `failed` that says it (`said`)."""
-        out: dict[tuple, dict] = {}
+        """Each line of `failed` that says a rule kept on purpose, once: its NSG, its name, why (the guard's
+        reason before its advice: the advice is the caller's to give) and that line (`said`). The live VM's,
+        noted here; a gone VM's, carried by its line (`KeptLine`, gone.py)."""
+        out: dict[str, dict] = {}
         for nsg, rule, reason in self.noted:
             said = next((f for f in failed
                          if f.lower().startswith(f"{nsg}/{rule} ".lower()) and f.endswith(reason)), None)
             if said is not None:
-                out.setdefault((nsg.lower(), rule.lower()), {"nsg": nsg, "rule": rule,
-                                                             "why": reason.rsplit(" — ", 1)[0], "said": said})
+                out.setdefault(str(said), {"nsg": nsg, "rule": rule, "why": reason.rsplit(" — ", 1)[0],
+                                           "said": str(said)})
+        for f in failed:
+            if isinstance(f, KeptLine):
+                out.setdefault(str(f), {"nsg": f.nsg, "rule": f.rule, "why": f.reason.rsplit(" — ", 1)[0],
+                                        "said": str(f)})
         return list(out.values())
 
 

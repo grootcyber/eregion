@@ -76,6 +76,7 @@ def test_a_rule_kept_on_purpose_is_said_on_a_card_of_its_own_never_failed(kept_w
                  f"glorfindel unblock {A} rg-app/web --yes", "every 60 minutes at most"):
         assert said in card["text"], said
     assert "remettre en refus" not in card["text"] and "as a deny" not in card["text"]
+    assert internet_lift.GESTURE in card["text"]
     assert card["detail"]["kept"] == [{"nsg": "rg-app/nsg-web", "rule": inbound, "why": card["detail"]["kept"][0]["why"]}]
     assert [(t["ip"], t["outcome"]) for t in _trace()] == [(A, "kept")]
 
@@ -157,7 +158,8 @@ def test_its_rule_taken_off_by_hand_the_block_is_lifted_within_the_bound(kept_wo
 
 
 def test_another_block_due_while_one_rests_is_lifted_at_once(kept_world):
-    """Another block of the VM, due two minutes later, is lifted at that pass — never held behind the rest."""
+    """Another block of the VM, due two minutes later, is lifted at that pass, alone: the one that rests is
+    not tried again (on main, it was, said `failed` at each pass; B was lifted there too)."""
     f, c, nsg, inbound, api, t0 = kept_world
     c.block_suspicious_ip(B, WEB)
     _set_blocked_at(B, _blocked_at(A) + timedelta(minutes=2))
@@ -197,6 +199,80 @@ def test_a_new_set_of_rules_kept_is_said_again(kept_world):
     assert len(cards) == 2 and "db-nic" in cards[-1]["text"]
 
 
+def _entry_of(ip: str, vm: str) -> dict:
+    from glorfindel.actions import _load_block_entries
+    return next((e for e in _load_block_entries(vm) if e["ip"] == ip), {})
+
+
+def _isolated_and_turned(f, c, vm, g) -> str:
+    """`vm` isolated by rules (no quarantine), its isolation's inbound deny on `g` turned into an allow by
+    someone: that rule's name."""
+    assert c.isolate_vm(vm)["status"] == "isolated"
+    iso = next(n for n, r in g["rules"].items() if n.startswith("glorfindel-iso-")
+               and r["direction"].lower() == "inbound")
+    g["rules"][iso] = {**g["rules"][iso], "access": "Allow"}
+    return iso
+
+
+def test_our_deny_kept_behind_a_turned_rule_says_a_gesture_that_holds(azure, monkeypatch):
+    """I5Q on a live VM: web's NIC moved to another address, api given the one web had behind the same NSG,
+    isolated, its isolation's inbound deny turned into an allow. The block's deny on that address is what
+    keeps the attacker out of api now: kept. The lift says `kept`, on its card, and the gesture never says
+    the deny's removal would cut api's flows — it would open them; never « put it back as a deny »."""
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    g = f.nsgs[key(nsg)]
+    block = next(n for n in g["rules"] if n.startswith("glorfindel-block-") and not n.endswith("-out"))
+    subnet = f.nics[key(nic_id("rg-app", "web-nic"))]["subnet"]
+    f.nics[key(nic_id("rg-app", "web-nic"))]["ips"] = ["10.0.0.5"]
+    api = f.add_vm("rg-app", "api", [{"rg": "rg-app", "name": "api-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                      "nsg": nsg}])
+    iso = _isolated_and_turned(f, c, api, g)
+    before = open_flows(f.snapshot(), api, (("in", A, 22), ("in", A, 443)))
+    [r], _ = _pass(f, c, _blocked_at(A) + WEEK + timedelta(seconds=1))
+    assert (r["ip"], r["outcome"]) == (A, "kept"), r
+    assert block in g["rules"] and open_flows(f.snapshot(), api, (("in", A, 22), ("in", A, 443))) == before
+    [card] = _cards(internet_lift.KEPT_KIND)
+    assert block in card["text"] and iso in card["text"], card["text"]
+    assert "would cut" not in card["text"] and "remettre en refus" not in card["text"]
+    assert "would change another VM's flows (see why)" in card["text"] and internet_lift.GESTURE in card["text"]
+
+
+def test_a_gone_vms_block_kept_behind_a_turned_rule_is_said_kept_and_rests(monkeypatch, cfg_file):
+    """The VM gone (I5Q's natural case, through the unblock's `_gone_vm_blocks`): web blocked on its
+    subnet's NSG, then deleted; batch given 10.0.0.4 there, isolated, its isolation's inbound deny turned
+    into an allow. The guard keeps web's deny, said by the placements' line and by gone.py's own: both
+    read as kept — the lift `kept`, one card, then it rests. On the head before this test: `failed`, the
+    old card, tried at each pass."""
+    from .test_orphan_sweep import _delete, _new_vm_at
+    from .test_orphan_sweep import _world as _sweep_world
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+    f, c, subnet = _sweep_world(monkeypatch)
+    web = vm_id("rg-app1", "web")
+    assert c.block_suspicious_ip(A, web)["status"] == "blocked"
+    g = f.nsgs[key(f.subnets[key(subnet)]["nsg"])]
+    block = next(n for n in g["rules"] if n.startswith("glorfindel-block-") and not n.endswith("-out"))
+    _delete(f, web)
+    batch = _new_vm_at(f, subnet, "10.0.0.4")
+    iso = _isolated_and_turned(f, c, batch, g)
+    t0 = datetime.fromisoformat(_entry_of(A, web)["blocked_at"]) + WEEK + timedelta(seconds=1)
+    tries = []
+    for m in range(16):
+        rows, calls = _pass(f, c, t0 + timedelta(minutes=m))
+        if calls["nsg.list"]:
+            tries.append(m)
+        if m == 0:
+            [r] = rows
+            assert (r["ip"], r["outcome"]) == (A, "kept"), r
+    assert tries == [0, 5, 15]
+    assert block in g["rules"] and _entry_of(A, web)
+    assert _cards(internet_lift.FAILED_KIND) == []
+    [card] = _cards(internet_lift.KEPT_KIND)
+    assert block in card["text"] and iso in card["text"] and "remettre en refus" not in card["text"]
+    assert [k["rule"] for k in card["detail"]["kept"]] == [block]
+
+
 # ── The queue: the request says the rule kept, why and the gesture ──────────────────────────
 
 @pytest.fixture
@@ -219,6 +295,7 @@ def test_the_queue_says_the_rule_kept_on_purpose_and_the_gesture(queue_world):
                  "recreate the flow", "unblock again"):
         assert said in got["reason"], said
     assert "rules still in place" not in got["reason"] and "remettre en refus" not in got["reason"]
+    assert internet_lift.GESTURE in got["reason"]           # the card's sentence, word for word
 
 
 def test_a_real_failure_in_the_queue_stays_said_as_before(queue_world):

@@ -116,6 +116,18 @@ def _turned_still(network, orphan: dict) -> str:
     return _turned_text(t) if t else ""
 
 
+class KeptLine(str):
+    """A line of an operation's `failed` that says a rule the guard keeps on purpose (ISO26, R-C08): the very
+    line as before — every reader sees the same text —, its NSG (`rg/name`), its rule and the guard's reason
+    carried along, for the unblock's `kept`. Written where the guard is asked by its own listing (a gone
+    VM's rules, gone.py); the live VM's are noted by the unblock's cache (`_KeptGuard`)."""
+
+    def __new__(cls, line: str, nsg: str, rule: str, reason: str):
+        self = super().__new__(cls, line)
+        self.nsg, self.rule, self.reason = nsg, rule, reason
+        return self
+
+
 def _turned_guard(network, nsgs: list):
     """The same guard for the writes that take off a deleted VM's denies by their names
     — its release, its unblock (I7S, I5R): a deny that holds back one of our rules turned

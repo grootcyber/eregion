@@ -107,8 +107,10 @@ def kept_on_purpose(out: dict) -> list[dict]:
     failed = [str(f) for f in out.get("failed") or []]
     if not kept or not failed or not set(failed) <= {str(k["said"]) for k in kept}:
         return []
-    return sorted(({"nsg": str(k.get("nsg", "")), "rule": str(k.get("rule", "")), "why": str(k.get("why", ""))}
-                   for k in kept), key=lambda k: (k["nsg"].lower(), k["rule"].lower()))
+    once = {(str(k.get("nsg", "")).lower(), str(k.get("rule", "")).lower()):     # a rule said twice (gone VM)
+            {"nsg": str(k.get("nsg", "")), "rule": str(k.get("rule", "")), "why": str(k.get("why", ""))}
+            for k in reversed(kept)}
+    return [once[k] for k in sorted(once)]
 
 
 def kept_text(kept: list[dict]) -> str:
@@ -116,9 +118,9 @@ def kept_text(kept: list[dict]) -> str:
     return "; ".join(f"{k['rule']} on NSG {k['nsg']} kept: {k['why']}" for k in kept)
 
 
-GESTURE = ("Taking it off would cut another VM's flows. If the rule of ours someone turned into an allow, "
-           "named above, is no longer wanted, take it off by hand; if the VM it reaches needs that flow, "
-           "recreate the flow under a rule of that VM's own first, then take that one off")
+GESTURE = ("Taking it off would change another VM's flows (see why). If the rule of ours someone turned into "
+           "an allow, named above, is no longer wanted, take it off by hand; if the VM it reaches needs that "
+           "flow, recreate the flow under a rule of that VM's own first, then take that one off")
 
 
 def resting(entries: list[dict], now: datetime) -> set[int]:

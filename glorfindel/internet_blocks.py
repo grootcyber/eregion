@@ -242,6 +242,9 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
         plan = [(e, why, "expiry", "") for e in ours if (why := due(e, seen, now))]
     taken = {id(e) for e, *_ in plan}
     capped, stuck = over_cap(every, ours, taken, seen, now)
+    resting_on = {n for e in every if id(e) in waiting for n, _ in _pairs(e)}       # ISO26: said so
+    stuck = [f"{s}, a lift kept on purpose resting until its next try" if s.split(" (")[0] in resting_on else s
+             for s in stuck]
     _say_stuck(stuck)
     plan += [(e, why, "cap", nsg) for e, why, nsg in capped]
     return report + internet_lift.lift_all(connector, plan, now)
