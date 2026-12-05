@@ -852,6 +852,34 @@ def test_the_console_with_the_flag_deposits_and_never_writes_the_file(world, con
     assert h["queue"]["on"] and h["lines"][0]["op"] == "set_mode" and h["lines"][0]["via"] == "console-token"
 
 
+def _unsettled_history(monkeypatch):
+    def unsettled(*a, **k):
+        raise OSError(11, "turned by a writer each of 8 times it was read")
+    monkeypatch.setattr(config_history, "read", unsettled)
+
+
+def test_hst2_the_consoles_history_said_unreadable_never_a_500(world, console, monkeypatch):
+    """HST2: `read` raises where it returned [] — a history turned at each read. The console's view says it in
+    `said` (shown escaped, like its other warnings), its lines empty: never a 500, the rest of the view kept."""
+    _unsettled_history(monkeypatch)
+    r = console.get("/api/config/history")
+    assert r.status_code == 200, r.text
+    h = r.json()
+    assert h["said"] == "the history could not be read (turned by a writer each of 8 times it was read): reload in a moment"
+    assert h["lines"] == [] and h["queue"]["on"] and h["applied"] is not None
+
+
+def test_hst2_the_consoles_start_never_fails_on_an_unreadable_history(world, monkeypatch, capsys):
+    """HST2: the console's start reads the view (`_say_the_config_mount`, the flag on) — a history unreadable
+    never fails it: it says the mount as before (the file in tmp is writable)."""
+    import asyncio
+
+    from eregion_console import config_routes
+    _unsettled_history(monkeypatch)
+    asyncio.run(config_routes._say_the_config_mount())                  # raised before the catch: the start failed
+    assert "✗ the console still mounts glorfindel-config.yaml writable" in capsys.readouterr().out
+
+
 def test_the_console_without_the_flag_writes_the_mode_as_before(world, console, monkeypatch):
     monkeypatch.delenv(aq.CONFIG_FLAG_ENV)
     d = console.post("/api/autonomy/vm-b", json={"mode": "human_only"}).json()

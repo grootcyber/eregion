@@ -58,12 +58,15 @@ def history(limit: int = 50) -> dict:
                    "parts": {str(k)[:40]: bool(v) for k, v in (state.get("parts") or {}).items()}}
     seen = ((state or {}).get("seen") or {}).get("digest", "")
     writable = bool(path) and os.access(path, os.W_OK)
-    lines = [_line(i) for i in reversed(config_history.read(limit=limit))]
+    said = [] if state is not None else ["the watch has not written what it applies "
+                                         "(runs/glorfindel/config/applied.json): a watch older than CFG5, or not started"]
+    try:
+        lines = [_line(i) for i in reversed(config_history.read(limit=limit))]
+    except OSError as exc:            # turned by a writer at each read (HST2): said, never a 500 nor a start failed
+        lines = []
+        said.append(f"the history could not be read ({str(exc.strerror or exc)[:200]}): reload in a moment")
     return {"queue": {"on": on, "console_writes_file": writable,
                       "said": ("the console still mounts glorfindel-config.yaml writable: with the queue, the watch "
                                "alone writes it (EREGION_CONFIG_CONSOLE_MOUNT=ro)") if on and writable else ""},
             "applied": applied, "file_changed": bool(digest and seen and digest != seen),
-            "said": "" if state is not None else ("the watch has not written what it applies "
-                                                  "(runs/glorfindel/config/applied.json): a watch older than CFG5, "
-                                                  "or not started"),
-            "lines": lines}
+            "said": "; ".join(said), "lines": lines}
