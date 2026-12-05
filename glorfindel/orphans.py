@@ -11,13 +11,13 @@ disrupts nothing. In `human_only` the card is all: no write, it says what to run
 27/10). A rule said is not said again while it stands (orphan_alerts.json): its card
 stays, or, acknowledged, stays closed; it closes once the rule is no longer an orphan. Its
 card gone from the escalation store altogether (emptied or deleted by the operator), the rule
-is said again, once (ISO29) — never on a store that does not read whole; a pass that skips it
-(busy) leaves it to the next (ISO31). A
-card says what the rule cuts — every VM, its NIC —: once that changes (an address passed
-to another VM or to nobody, a second VM cut later, the NSG no longer governing the VM),
-the card is replaced, the rule said again for what it cuts now (U1O). What comes is said at
-once; a VM leaving it stays named until the NIC that held the address proves it left (gone,
-or read without it) — a partial NIC listing never lets go of a VM still cut.
+is said again, once (ISO29) — never on a store that does not read whole; a pass that skips a rule
+(busy) leaves it as it stood, its card and what it cut, to the next (ISO31, ISO32). A card says
+what the rule cuts — every VM, its NIC —: once that changes (an address passed to another VM or
+to nobody, a second VM cut later, the NSG no longer governing the VM), the card is replaced, the
+rule said again for what it cuts now (U1O). What comes is said at once; a VM leaving it stays
+named until the NIC that held the address proves it left (gone, or read without it) — a partial
+NIC listing never lets go of a VM still cut.
 """
 from __future__ import annotations
 
@@ -46,8 +46,7 @@ def _configured_mode(autonomy, name: str) -> str:
         return "human_only"
 
 
-# ISO29 (R-C09): the rules held back from being said again while the store does not read whole — the log
-# says it once for them.
+# ISO29 (R-C09): the rules held back from being said again while the store does not read whole, logged once.
 _UNREAD_SAID: set[str] = set()
 AGAIN = " Said again: the escalation store no longer holds its card (ISO29)."
 
@@ -272,6 +271,7 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     # ISO29: a card gone from the store is no card said — the rule is said again below, what it cut kept
     # (`cut_said`: a VM that left unproven stays named). ISO31: put back if the pass skips the rule (busy).
     again = {k: alerts.pop(k) for k in _gone_from_store(alerts, orphans)}
+    start, skipped, closed = {**alerts, **again}, set(), set()     # ISO32: a rule skipped (busy) as it stood
 
     def _pending(card: str) -> bool:                # an id held that does not read: never a card (ISO31)
         return isinstance(card, str) and any(e.get("id") == card for e in escalations.pending())
@@ -394,7 +394,8 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
         if alone:
             out = _remove(connector, o, locked)
             if out.get("busy"):                   # a write on that VM: the next pass — said again then (ISO31)
-                alerts.update({k: again[k]} if k in again else {})
+                alerts.update({k: start[k]} if k in start else {})       # its card, what it cut, kept (ISO32)
+                skipped.add(k)
                 continue
             if out.get("narrowed") is True:
                 out = {**out, "removed": True}    # for the VMs it freed: as taken off
@@ -465,6 +466,7 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
         )
         for c in takes:
             del replaced[c]                       # closed in that write
+        closed.update(takes)
         if out.get("removed") is True:
             # A card of another rule of that VM, still pending, took this one in (the
             # store merges by VM): it stays open for that rule.
@@ -478,16 +480,18 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
         cut_said[k] = _with_kept(o, kept.get(k, []))
         report.append({"kind": "orphan", "vm": victims[0] if victims else nsg_name,
                        "outcome": "failed" if out else "escalated", "detail": reason})
-    for c, (note, _) in replaced.items():           # replaced by no card of this pass
-        if _pending(c):
+    for c, (note, spoke) in replaced.items():       # replaced by no card of this pass, held by no rule skipped
+        if not spoke & skipped and _pending(c):
             escalations.resolve(c, note=note)
+    for k in [k for k in skipped if alerts.get(k) in closed]:
+        del alerts[k]                               # its card closed in another's write: said at the next (ISO32)
     # A rule said that is no longer an orphan (gone, or its NIC is back): its card closes.
     # The store merges the cards of one VM: a card another standing rule shares stays.
     for k in [k for k in alerts if k not in current]:
         card = alerts.pop(k)
         if card not in alerts.values() and _pending(card):
             escalations.resolve(card, note="The rule is no longer an orphan (removed, or its NIC came back).")
-    cuts = {k: cut_said[k] for k in alerts if k in cut_said}
+    cuts = {k: v for k, v in cut_said.items() if k in alerts or k in skipped}
     doc = {**alerts, **({_SAID: cuts} if cuts else {})}
     doc.update({k: v for k, v in odd.items() if k in doc and doc[k] is None})     # written back as read (ISO31)
     if json.dumps(doc, sort_keys=True) != before:
