@@ -5,7 +5,12 @@ spaces of the VNets and of their subnets, and the client's public IPs — every 
 prefix (a NIC's, a NAT gateway's, a load balancer's frontend, one not attached), and the frontends of
 the load balancers, public and private (glorfindel/providers/azure/client_network.py) — and (SEC2c) the
 network interfaces, their VM, their addresses and whether they forward packets: what tells one host of
-the exposed zone (glorfindel/exposed_zone.py). A store written before SEC2c, without them, tells none. Kept in the
+the exposed zone (glorfindel/exposed_zone.py). A store written before SEC2c, without them, tells none. And
+(ISO15, #1709) the client's sites the subscription declares — its local network gateways, a Virtual WAN's VPN
+sites, the public prefixes an ExpressRoute Microsoft peering advertises: their addresses are the client's
+network too. A store written before ISO15, without them, tells none: what it lists still reads, their
+addresses blockable as before until the next read (the first at the watch's start), and no host of the
+exposed zone is verifiable until then (`listed`, as for SEC2c). Kept in the
 watch's own directory, `runs/glorfindel/network/client_network.json` (`STORE_PARTS`), with the time of
 the read and what could not be read — never in ~/.glorfindel (below, « Its writer »).
 
@@ -55,7 +60,9 @@ _STORE = runs_layout.dir_of(runs_layout.GLORFINDEL).joinpath(*STORE_PARTS)
 READ_INTERVAL_S = 600.0
 MAX_AGE_S = 3600.0
 FUTURE_SKEW_S = 60.0      # a read time further ahead than this: the list is not trusted
-_LISTS = ("vnets", "public_ips", "prefixes", "frontends", "nics")   # nics: SEC2c, the exposed zone's hosts
+_LISTS = ("vnets", "public_ips", "prefixes", "frontends", "nics",   # nics: SEC2c, the exposed zone's hosts
+          "local_gateways", "vpn_sites", "expressroute")             # ISO15: the client's sites
+_SITES = {"local_gateways": "local network gateway", "vpn_sites": "VPN site", "expressroute": "ExpressRoute circuit"}
 
 CARD_TYPE = "client_network_unreadable"
 CHANGE_TYPE = "network_changed"
@@ -103,6 +110,9 @@ class Snapshot:
     prefixes: tuple = ()
     frontends: tuple = ()
     nics: tuple = ()          # SEC2c: each NIC's VM, private addresses, and whether it forwards packets
+    local_gateways: tuple = ()   # ISO15: the client's sites — each {id, name, addresses, prefixes}
+    vpn_sites: tuple = ()
+    expressroute: tuple = ()
     unread: tuple = ()
     error: str = ""
     named: dict = field(default_factory=dict)
@@ -130,7 +140,8 @@ class Snapshot:
 
     def entries(self) -> list[tuple[str, str]]:
         """(range, what it is) of every address the read listed: the VNets, then the public IPs and
-        prefixes, then the load balancers' frontends."""
+        prefixes, then the load balancers' frontends, then the client's sites (ISO15), each said by its
+        source and its name."""
         out: list[tuple[str, str]] = []
         for v in self.vnets:
             out += [(p, f"VNet {v.get('name')}") for p in map(_net, v.get("prefixes") or []) if p]
@@ -145,6 +156,11 @@ class Snapshot:
         for f in self.frontends:
             if cidr := _net(f.get("address")):
                 out.append((cidr, f"{_KIND_WORDS['load_balancer_private']} {_short(f.get('lb'))}"))
+        for key, word in _SITES.items():
+            for s in getattr(self, key):
+                said = f"{word} {s.get('name') or _short(s.get('id'))}".strip()
+                out += [(c, said) for c in map(_net, list(s.get("addresses") or []) + list(s.get("prefixes") or []))
+                        if c]
         return out
 
     def resolve(self, net) -> tuple[list[str], str]:
@@ -209,6 +225,13 @@ def _wrong_shape(data: dict) -> str:
     for n in (x for x in data.get("nics") or [] if isinstance(x, dict)):
         if n.get("private_ips") is not None and not isinstance(n["private_ips"], list):
             return "'nics[].private_ips' is not a list"
+    for k in _SITES:          # ISO15: a site's addresses and prefixes, each a list
+        for s in data.get(k) or []:
+            if not isinstance(s, dict):
+                return f"'{k}[]' is not a table"
+            if wrong := next((f for f in ("addresses", "prefixes") if s.get(f) is not None
+                              and not isinstance(s[f], list)), ""):
+                return f"'{k}[].{wrong}' is not a list"
     return ""
 
 
@@ -293,7 +316,11 @@ def save(read: dict, at: datetime, networks: dict | None = None, path: Path | No
     before_kept = before.get("kept") if isinstance(before.get("kept"), dict) else {}   # SEC2c, reprise 2
     for k in {u.get("key") for u in body["unread"]} & set(_LISTS):
         if isinstance(before.get(k), list) and before[k]:
+            # ISO15: a listing read in part (a group of the local gateways refused) adds what it read to the
+            # value kept — never fewer addresses held than the read before held, nor than this one read.
+            added = [x for x in body[k] if x not in before[k]]
             body[k] = before[k]
+            body[k] += added
             kept[k] = str(before_kept.get(k) or before.get("read_at") or "")
     body["read_at"], body["kept"] = at.isoformat(), kept
     snap = Snapshot(state="fresh", read_at=body["read_at"], age_s=0.0, listed=_LISTS,

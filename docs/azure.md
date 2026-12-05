@@ -474,6 +474,38 @@ privées (`ips`), et **ses IP publiques (`public_ips`)**. Le reste de la forme n
 - **Les autres fournisseurs** : l'adaptateur AWS (et son faux, `tests/unit/fake_aws.py`) ne rend
   pas `check_nsg_access`, donc pas de `nsgs[]` ni de `public_ips`.
 
+### Les sites du client, lus avant un blocage (ISO15, #1709)
+
+La découverte du réseau du client (SEC2b, `providers/azure/client_network.py` ; `docs/glorfindel.md`,
+« Le réseau du client ») lit aussi ce que l'abonnement déclare des réseaux du client hors d'Azure : leurs
+adresses sont le réseau du client, jamais bloquées (R-B16, `docs/design/registre-isolation.md`). **Rien
+que des `GET` paginés, sous le Reader** : `Microsoft.Network/localNetworkGateways/read`, `vpnSites/read`,
+`expressRouteCircuits/read`, tous sous `*/read` ; aucun droit nouveau.
+
+| La lecture | L'appel (SDK épinglé, `azure-mgmt-network` 33.1) | Ce qui en est gardé |
+|---|---|---|
+| les passerelles de réseau local | `local_network_gateways.list(<groupe>)`, **par groupe de ressources** : le SDK n'en a pas de liste par abonnement, et la watch ne porte aucun client des groupes | l'adresse de l'équipement VPN (`gateway_ip_address`), l'espace d'adresses du site (`local_network_address_space`), l'adresse du pair BGP (`bgp_settings.bgp_peering_address`) |
+| les sites VPN d'un Virtual WAN | `vpn_sites.list()` | l'adresse du site, son espace d'adresses, son pair BGP, l'adresse de chaque lien et de son pair BGP |
+| les circuits ExpressRoute | `express_route_circuits.list_all()` | les préfixes publics qu'annonce un peering Microsoft (`microsoft_peering_config.advertised_public_prefixes`, IPv4 et IPv6) |
+
+- **Les groupes lus** sont ceux de toutes les ressources que les autres listes tiennent (VNet, IP
+  publiques, préfixes, équilibreurs, cartes et leurs VM). Un groupe refusé est dit (« local network
+  gateways (group …) », son code) ; une liste d'avant non lue laisse des groupes inconnus, dit aussi
+  (« groups unknown »). Une passerelle dans un groupe où rien d'autre n'est lu **n'est pas vue** : la
+  déclarer dans `never_block` ou un réseau nommé. Lire tous les groupes demanderait
+  `azure-mgmt-resource` dans l'image (une question au mainteneur).
+- **Une lecture en partie** (un groupe refusé) garde les passerelles de la lecture d'avant, avec leur
+  heure (`kept`), et y ajoute celles qu'elle a lues : jamais moins d'adresses tenues.
+- **Pas les routes apprises par BGP** : celles d'un peering privé d'ExpressRoute ou d'une passerelle
+  VPN (`listRoutesTable`, `getLearnedRoutes`) sont des opérations POST longues, hors du Reader ; elles ne
+  sont pas lues. Le peering privé n'est pas lu non plus. Un réseau du client que seul BGP annonce se
+  déclare dans `never_block` ou un réseau nommé.
+- **Un pair BGP privé** (une plage privée livrée le tient déjà) n'est pas doublé ; un site connu par
+  son seul FQDN n'a pas d'adresse lue : aucun nom n'est résolu.
+- **À mesurer au banc** : la forme réelle de ces objets (le banc n'a ni passerelle de réseau local, ni
+  Virtual WAN, ni circuit) ; les noms d'attributs viennent du SDK épinglé, les corps de
+  `tests/unit/test_client_sites.py` sont ceux qu'il désérialise.
+
 ## Pitfalls opérateur
 
 `backup_agent_check` retourne toujours `[]` sur les Linux VMs — `\\Process(*)\\IO Write Bytes/sec` est un counter Windows-only, Linux AMA ne le collecte pas. Idem pour `top_write_processes` (même counter). **Ce vide ne force aucune escalade** (corrigé le 20/11, DOC7 ; ce paragraphe disait le contraire) : le modèle reçoit « aucun résultat (requête vide ou données absentes) » (`_build_user_message()`), et la garde de télémétrie ne compte que les requêtes en échec ou non lancées, jamais une requête vide (`telemetry_gaps`, `glorfindel/agent.py`). Le 10/11, bree s'est ainsi isolée seule sur une écriture de sa sauvegarde nocturne ([`docs/glorfindel.md`](glorfindel.md), « Le dossier d'une isolation » ; [`design/dossier-isolation.md`](design/dossier-isolation.md), §1.3). Compter ce vide comme un trou retiendrait toute isolation autonome d'un T1486 sous Linux ; le remplacer change ce que voit le modèle : c'était DOS10, le lot du design (le contexte de la plateforme au modèle), écarté le 12/11 par Q3 (`design/dossier-isolation.md`, §11) — sans rapport avec le DOS10 du 04/12, le jeton de Glorfindel (#1601) ; y revenir serait une question pour Jonathan. L'alternative (`az backup job list` via RunCommand) ajouterait 15 à 30 s de latence et une dépendance à AZ CLI dans l'invité ; le dossier d'une isolation (DOS1) lit le job du coffre côté plateforme, après l'action.
