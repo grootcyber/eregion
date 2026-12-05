@@ -63,8 +63,8 @@ def history(limit: int = 50) -> dict:
     try:
         lines = [_line(i) for i in reversed(config_history.read(limit=limit))]
     except OSError as exc:            # turned by a writer at each read (HST2): said, never a 500 nor a start failed
-        lines = []
-        said.append(f"the history could not be read ({str(exc.strerror or exc)[:200]}): reload in a moment")
+        lines = []                    # a fixed text: never the journal's path, which the error carries
+        said.append(f"the history could not be read ({config_history.unreadable_why(exc)}): reload in a moment")
     return {"queue": {"on": on, "console_writes_file": writable,
                       "said": ("the console still mounts glorfindel-config.yaml writable: with the queue, the watch "
                                "alone writes it (EREGION_CONFIG_CONSOLE_MOUNT=ro)") if on and writable else ""},

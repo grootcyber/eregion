@@ -253,10 +253,11 @@ def _names(path: Path, fd: int | None) -> bool:
     return False
 
 
-def _tail(fd: int | None, budget: int) -> bytes:
-    """The last ``budget`` bytes the file holds, from the start of a line (a line cut by the bound skipped)."""
+def _tail(fd: int | None, budget: int) -> tuple[bytes, bool]:
+    """(the last ``budget`` bytes the file holds, from the start of a line — a line cut by the bound skipped;
+    cut: the file was not read from its start)."""
     if fd is None or budget <= 0:
-        return b""
+        return b"", False
     size = os.fstat(fd).st_size
     start = max(0, size - budget)
     raw, at = [], start
@@ -269,21 +270,23 @@ def _tail(fd: int | None, budget: int) -> bytes:
     data = b"".join(raw)
     if start:
         data = data.split(b"\n", 1)[1] if b"\n" in data else b""
-    return data
+    return data, start > 0
 
 
 def _generations(path: Path) -> tuple[bytes, bytes] | None:
-    """(history.1's tail, history.jsonl's tail), READ_MAX bytes in all from the end — as they stood together at
-    one instant: both opened, then both names looked at again; a rotation meanwhile, None (read again). The
-    descriptors held keep each inode from being given again, and nobody renames history.1 back: no ABA."""
+    """(history.1's tail, history.jsonl's tail), READ_MAX bytes in all from the end, never a gap — history.1 read
+    only when history.jsonl was read whole (a line cut by the bound there: none of history.1, older than it).
+    As they stood together at one instant: both opened, then both names looked at again; a rotation meanwhile,
+    None (read again). The descriptors held keep each inode from being given again, and nobody renames
+    history.1 back: no ABA."""
     cur = prev = None
     try:
         cur = _open_or_none(path)
         prev = _open_or_none(path.with_name(OLD_NAME))
         if not (_names(path, cur) and _names(path.with_name(OLD_NAME), prev)):
             return None
-        now = _tail(cur, READ_MAX)
-        return _tail(prev, READ_MAX - len(now)), now
+        now, cut = _tail(cur, READ_MAX)
+        return _tail(prev, 0 if cut else READ_MAX - len(now))[0], now
     finally:
         for fd in (cur, prev):
             if fd is not None:
@@ -304,7 +307,7 @@ def _lines(raw: bytes) -> list[dict]:
 
 def read(limit: int | None = None, path: Path | None = None) -> list[dict]:
     """The last lines (``limit`` at most), oldest first — history.1's then history.jsonl's, at most READ_MAX
-    bytes from the end; a line that is not one skipped. Absent or unreadable: []. A rotation by a writer during
+    bytes in all from the end, never a gap; a line that is not one skipped. Absent or unreadable: []. A rotation by a writer during
     each of REREAD_MAX reads: OSError (HST2) — never a generation half read, never [] in silence."""
     path = path or history_path()
     for _ in range(REREAD_MAX):
@@ -317,6 +320,14 @@ def read(limit: int | None = None, path: Path | None = None) -> list[dict]:
             out = _lines(got[0]) + _lines(got[1])
             return out[-limit:] if limit else out
     raise OSError(errno.EAGAIN, f"{path}: turned by a writer each of {REREAD_MAX} times it was read")
+
+
+def unreadable_why(exc: OSError) -> str:
+    """Why `read` raised, as a fixed text — never the journal's path the error carries: what the console and a
+    request's receipt show (HST2)."""
+    if exc.errno == errno.EAGAIN:
+        return "turned by a writer at each read"
+    return os.strerror(exc.errno) if exc.errno else type(exc).__name__
 
 
 def accounted(before: str, after: str, lines: list[dict]) -> dict | None:
