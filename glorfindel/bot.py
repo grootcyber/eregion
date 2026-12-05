@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_hypotheses, bot_verdict, masking, verdict_cause
+from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_verdict, masking, verdict_cause
 from glorfindel import escalations as esc_module
 from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
     _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
@@ -407,6 +407,7 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
     elif explanation and why and reason != explanation:
         fields.append(("Why nothing runs", discord_text(why)[:1024], False))
     fields += _proposed_fields(esc)
+    fields += bot_identity.confirm_fields(esc)          # IR1cm: the 8 characters, from the watch's proposal
     plan = esc.get("identity_plan")
     if isinstance(plan, dict) and plan.get("items"):
         fields += _plan_fields(plan)

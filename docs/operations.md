@@ -2103,7 +2103,8 @@ les sorties : « Le tenant de test dédié », « `identity` et le lecteur de la
 
 Un verbe lourd d'identité (désactiver le principal d'une application, §9.2 de la conception) ne part
 jamais sur un clic seul : la console dépose la demande, **l'opérateur l'approuve sur son poste**, avec
-sa clé, le nom de la cible tapé ([`design/reponse-identite.md`](design/reponse-identite.md), §9.13).
+sa clé, le nom de la cible tapé, puis les 8 premiers caractères de son object id **lus sur la carte
+Discord** ([`design/reponse-identite.md`](design/reponse-identite.md), §9.13 ; IR1cm).
 Le retour (réactiver) reste un clic.
 
 ```bash
@@ -2136,8 +2137,21 @@ make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la comman
   un dépôt à l'issue inconnue est dit **incertain** : refaire le geste, une approbation neuve remplace
   l'autre (§9.13). La clé demande le paquet `bcrypt` (`make install`). `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
   commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).
+  **IR1cm** (#1611) : après le nom, la commande demande **les 8 premiers caractères de l'object id du
+  principal, tels que la carte Discord les montre** (le champ « Confirm the target (make identity-act) »,
+  écrit depuis la proposition que la watch a signée) : exactement 8 parmi `0-9`, `a-f`, majuscules
+  acceptées ; sinon rien n'est signé. Le cadre et le JSON les masquent (`********-…`) : ils se lisent sur
+  Discord, jamais dans ce que la console a écrit. Depuis le téléphone (MOB1) : Discord dans une
+  application, le terminal du poste dans une autre. Une carte qui dit « not shown: the bot pins no watch
+  key » : le bot n'a pas `EREGION_WATCH_KEY` dans son environnement, rien ne peut être approuvé depuis elle.
+  **Avec le `docker-compose.yml` livré, c'est le cas** : le service `bot` ne reçoit pas encore cette clé, la
+  carte dit « not shown » tant qu'elle ne lui est pas donnée ; une suite le portera (après IR1cj). Une clé
+  mal formée est dite telle (« … is not a watch key »), jamais absente, et jamais réécrite. Toute suite des
+  8 caractères que la console aurait écrite ailleurs dans la demande (`by.name`, `service`, `card`) est
+  masquée elle aussi (§9.13 : ce qui reste en limite connue).
 - **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
-  (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, la
+  (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, les 8
+  caractères comparés à la proposition de la watch (un autre principal : `target_mismatch`, critique), la
   fraîcheur, le nonce —, puis compare le nom tapé au nom qu'il relit dans Graph. Une clé tirée de nouveau
   se réépingle (`unknown_key` sinon) ; une approbation périmée se refait (`expired`).
 - **L'horloge du poste.** Le poste signe l'heure, Imladris la juge (une minute d'écart admise). Un

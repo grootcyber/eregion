@@ -1692,11 +1692,13 @@ chiffrée par une phrase de passe** (ci-dessous).
      point, une chaîne `"[]"` et un tableau vide, un objet vide, un échappement et son texte, un nom qui
      ressemble à un autre (un `а` cyrillique) s'écrivent chacun à part ;
    - puis le nom de la cible, tapé, pris **tel quel** (un blanc à un bout le fait refuser, jamais rogné
-     dans le nom signé), puis « [y/N] » ;
+     dans le nom signé), puis **les 8 premiers caractères de l'object id du principal, lus sur la carte
+     Discord** que la watch envoie (IR1cm, ci-dessous : exactement 8 parmi `0-9`, `a-f`, majuscules
+     acceptées, signés en minuscules ; sinon rien n'est signé), puis « [y/N] » ;
    - elle demande **la phrase de passe** de la clé, sur le terminal et **sans écho** : si le terminal ne
      peut pas la cacher, `getpass` avertirait puis la lirait en clair — l'avertissement est un refus, avant
      toute lecture (`read_secret`) ; puis elle ouvre la clé, signe
-     **l'empreinte de la demande** (le sha256 des octets lus) **et le nom tapé**, sous le domaine
+     **l'empreinte de la demande** (le sha256 des octets lus), **le nom tapé et les 8 caractères**, sous le domaine
      `eregion.identity-operator/1`, avec une vie de 5 minutes, et dit l'heure de la signature à l'horloge
      du poste ;
    - elle dépose l'approbation à côté de la demande, `runs/console/identity/<id>.operator.json`, par le même
@@ -1706,7 +1708,9 @@ chiffrée par une phrase de passe** (ci-dessous).
 3. **`identity` la vérifie** (IR1cf, par `eregion_core/identity_operator.verify`), avec la clé qu'il épingle,
    jamais une clé lue dans `runs/` : la forme, la signature, la clé épinglée, la demande nommée par son
    `id` **et** par l'empreinte des octets qu'il a lus lui-même, la fraîcheur (5 minutes de vie au plus, une
-   minute d'écart d'horloge entre les deux hôtes), le nonce réclamé dans son registre (`operator:<nonce>`).
+   minute d'écart d'horloge entre les deux hôtes), **les 8 caractères tapés, comparés à l'object id de la
+   proposition que la watch a signée** (IR1cm : jamais à la demande de la console ; un autre principal,
+   `target_mismatch`, critique), le nonce réclamé dans son registre (`operator:<nonce>`).
    Puis il compare le nom tapé au nom qu'il relit dans Graph : un autre nom, et rien ne part. La
    vérification ne dépend pas de la garde de la clé : une approbation est la même, que la clé soit chiffrée
    ou non.
@@ -1759,9 +1763,10 @@ chiffrée par une phrase de passe** (ci-dessous).
 | tirer la clé, une fois | `make operator-key` : la phrase deux fois, puis la ligne d'épingle et l'empreinte ; une clé déjà là : sa phrase une fois, son épingle, jamais tirée de nouveau |
 | le geste | `make identity-act REQUEST=<id> [DRY_RUN=1]` |
 | le domaine signé | `eregion.identity-operator/1` |
-| l'approbation | `runs/console/identity/<id>.operator.json` : `v`, `kind` (`operator_approval`), `id` (son nonce), `request` (`id`, `digest`), `typed`, `issued_at`, `expires_at`, `key`, `sig` |
+| l'approbation | `runs/console/identity/<id>.operator.json` : `v`, `kind` (`operator_approval`), `id` (son nonce), `request` (`id`, `digest`), `typed`, `target_prefix` (IR1cm : les 8 premiers caractères de l'object id, lus sur Discord, en minuscules ; requis), `issued_at`, `expires_at`, `key`, `sig` |
 | le geste sur Imladris | `scripts/identity_remote.py` (`read`, `deposit`), envoyé entier par `python3 -I -c` : aucun lien suivi, à aucun niveau |
-| les refus | `malformed`, `unsigned`, `no_key_pinned`, `unknown_key`, `bad_signature`, `other_request`, `not_yet_valid`, `too_long`, `expired`, `replayed`, `seen_store_unavailable` ; critiques (une carte, IR1cf) : `unsigned`, `unknown_key`, `bad_signature`, `other_request`, `replayed`, `too_long` |
+| les refus | `malformed`, `unsigned`, `no_key_pinned`, `unknown_key`, `bad_signature`, `other_request`, `target_mismatch` (IR1cm), `not_yet_valid`, `too_long`, `expired`, `replayed`, `seen_store_unavailable` ; critiques (une carte, IR1cf) : `unsigned`, `unknown_key`, `bad_signature`, `other_request`, `replayed`, `too_long`, `target_mismatch` |
+| les 8 caractères sur Discord | le champ « Confirm the target (make identity-act) » de la carte (`glorfindel/bot_identity.py`, IR1cm), tiré de la proposition signée par la watch, vérifiée par la clé que le bot épingle (`EREGION_WATCH_KEY`) |
 
 **Deux horloges.** Le poste signe l'heure, Imladris la juge. Un refus `expired` ou `not_yet_valid` nomme
 l'horloge du poste comme cause possible : celle de WSL dérive après une veille. Le geste qui la remet à
@@ -1817,7 +1822,8 @@ la file d'actions ne laissent pas le temps d'ouvrir un terminal et de taper une 
 
 **Ce qui reste à brancher, dans les lots voisins** :
 - **IR1cf** : `identity` lit la demande une fois, vérifie l'approbation sur ces octets-là
-  (`identity_operator.verify`), compare `typed` au nom relu dans Graph, attend tant qu'il n'y a pas
+  (`identity_operator.verify`, avec la proposition que `proposal_refusal` lui a rendue : `proposal=`, IR1cm),
+  compare `typed` au nom relu dans Graph, attend tant qu'il n'y a pas
   d'approbation (`operator_gesture_missing` à l'expiration de la demande), fait une carte d'un refus
   critique (`too_long` compris), refuse un nom relu qui n'est pas unique dans le tenant, et une demande dont
   la cible n'est pas, à l'octet, celle de la proposition de la watch ;
@@ -1839,11 +1845,9 @@ banc (IR1e).
    étroit) ou dont la cible n'est pas un GUID tel qu'`identity` le lit (`identity_queue._GUID` :
    `8-4-4-4-12` chiffres hexadécimaux, minuscules ou majuscules) n'est ni montrée ni signée. L'avertissement
    « hors d'ASCII » porte désormais sur le **document décodé** (`out_of_ascii`), plus sur ses octets : un
-   `а` cyrillique écrit `\u0430` dans un JSON tout en ASCII est signalé. **Ouvert, à décider par
-   Jonathan** : une confirmation de l'object id lue ailleurs que dans la console (la carte Discord, IR1ce),
-   liée à l'approbation et vérifiée par `identity` contre la proposition de la watch. La proposition retenue pour la question : taper les 8 premiers
-   caractères de l'object id, lus sur l'alerte ; elle change le format de l'approbation (un champ signé) et
-   la vérification d'IR1cf, donc elle attend la décision.
+   `а` cyrillique écrit `\u0430` dans un JSON tout en ASCII est signalé. **Tranché par Jonathan le 04/12
+   (option A)** : une confirmation de l'object id lue ailleurs que dans la console, les 8 premiers
+   caractères tapés depuis la carte Discord ; faite par IR1cm (ci-dessous).
 2. **Le fichier d'hôtes, réduit à la clé vérifiée.** `HOST_SSH_FINGERPRINT` est exportée par `make
    identity-act-go` (`IDENTITY_H0_FINGERPRINT`) ; la commande relit le `known_hosts` dédié, en prend la
    première ligne Ed25519 dont la clé porte cette empreinte (les autres lignes, les autres clés, ignorées),
@@ -1887,6 +1891,62 @@ banc (IR1e).
 
 Les tests : `tests/unit/test_identity_act.py` (un faux `ssh`, un faux `docker` qui rend le montage),
 `tests/unit/test_identity_operator.py` ; les mutants M9619–M9628, M9675–M9676 (`scripts/mutants/IR1cl.py`).
+
+**Ce qu'IR1cm ferme** (#1611, 04/12 ; le point 1 de #1511, décision de Jonathan, option A). Une console
+compromise dépose une demande pour une proposition B pendant que l'opérateur croit approuver la carte A : le
+cadre, le JSON et le nom (que l'opérateur recopie) viennent tous d'elle. IR1cm ajoute **un second canal** :
+- **La commande** (`make identity-act`), après le nom, demande les 8 premiers caractères de l'object id du
+  principal, **tels que la carte Discord les montre**. Exactement 8 caractères parmi `0-9`, `a-f`, majuscules
+  acceptées, comparés en minuscules ; 7, 9, un caractère hors de l'hexadécimal, un blanc : rien n'est signé,
+  aucune phrase de passe demandée. Pour que l'opérateur ne les recopie pas depuis ce que la console a écrit,
+  **le cadre et le JSON les masquent** : `│ principal  ********-1111-…`, `"target": "********-…"` ; les 28
+  derniers caractères, immuables, restent montrés, sauf une suite des 8 caractères qu'ils porteraient
+  (masquée elle aussi : le sens sûr). La confirmation dit l'object id ainsi tapé
+  (`object id a1b2c3d4-…? [y/N]`). La console signe aussi les autres chaînes libres de la demande
+  (`by.name`, `service`, `card`) : elle pourrait y écrire ces 8 caractères. Relecture r1 : **toute suite
+  de ces 8 caractères**, dans n'importe quelle ligne que la commande affiche avant la question (l'en-tête,
+  le cadre, le JSON), est masquée en `*` : sans égard à la casse, et coupée par des blancs, des tirets, une
+  ponctuation, un échappement JSON (`\n`) ou un caractère écrit `\uXXXX` (un invisible). Le masquage plutôt
+  que le refus : une chaîne légitime peut les porter par hasard (un nom de service, l'id d'une carte), et
+  rien ne doit empêcher un geste légitime. Relecture r2 : chaque barre oblique inverse est lue avec le
+  caractère qui la suit, jamais seule ; chaque position n'a qu'une lecture, et une demande pleine d'échappements
+  (`\\`, `\"`) est masquée en un temps linéaire, au lieu de figer la commande. **Limites connues** :
+  deux moitiés séparées par une lettre ou un mot (« A1B2 then C3D4 »), réparties sur deux champs, épelées
+  ou encodées autrement (pleine chasse écrite `\uff41`, base64, à l'envers) ; et l'id de la demande que
+  l'opérateur tape lui-même (`REQUEST=`, 32 caractères choisis par la console), redit à l'étape
+  1/3 avant que la cible soit lue. Seule la carte Discord fait foi : l'opérateur qui la lit n'a besoin de rien d'autre.
+- **L'approbation** porte un champ signé de plus, `target_prefix` : requis, 8 caractères hexadécimaux en
+  minuscules. Une approbation sans lui (le format d'IR1ch) est `malformed` : aucun repli vers l'ancien format.
+  Le domaine reste `eregion.identity-operator/1` : l'ensemble exact des champs est signé et vérifié, une
+  approbation de l'ancien format ne se lit donc jamais comme une nouvelle, et aucune n'a été déployée. Les
+  4 Kio tiennent (le nom le plus large plus 8 caractères).
+- **La vérification** (`identity_operator.verify(…, proposal=…)`) compare ces 8 caractères à ceux de l'object
+  id de **la proposition que la watch a signée** (`proposed_prefix` : `plane` `identity`, `target.id` un GUID),
+  celle que `identity_queue.proposal_refusal` rend, jamais à la `target` de la demande. Une proposition qui ne
+  nomme aucun object id ne prend aucune approbation (fermé par défaut). Le refus, **`target_mismatch`**, est
+  **critique** : l'opérateur a signé un autre principal que celui que la watch propose, la console lui a donc
+  montré ou demandé une autre cible (ou il a mal lu). Il vient après `other_request`, avant la durée,
+  l'horloge et le nonce : le nonce n'est pas pris.
+- **La carte Discord** (`glorfindel/bot_identity.py`, le champ « Confirm the target (make identity-act) »)
+  montre, pour chaque proposition lourde de la carte, le verbe, le nom du principal et ses 8 caractères,
+  **tirés de la proposition signée** : vérifiée par la clé de la watch que le bot épingle (`EREGION_WATCH_KEY`,
+  `action_queue.watch_refusal`), du plan `identity`, signée pour cette carte. Une proposition qui ne tient
+  pas est dite non montrée, jamais ses caractères ; sans clé épinglée, le champ le dit et ne montre rien. Les
+  autres champs de la carte viennent toujours du magasin, que la console écrit aussi : **seul ce champ fait
+  foi**.
+
+**Ce que la confirmation tient, et sa limite.** Elle borne une console compromise seule : quoi qu'elle montre
+ou dépose, l'opérateur tape ce que la watch a signé, et `identity` compare à ce que la watch a signé. Elle ne
+borne pas un attaquant qui tient **à la fois la console et Discord** (le serveur, le jeton du bot, ou le bot
+et l'environnement où il épingle la clé de la watch) : il montre la même fausse cible sur les deux canaux.
+Elle ne borne pas non plus un opérateur qui ne lit pas la carte. Le webhook de la watch (`card_payload`) ne
+montre pas encore les 8 caractères : le bot est le chemin. **Le déploiement livré ne la tient pas encore** :
+le service `bot` de `docker-compose.yml` ne reçoit pas `EREGION_WATCH_KEY` ; avec lui, la carte dit « not
+shown: the bot pins no watch key » et aucune approbation ne se tape depuis elle, tant que la clé n'est pas
+donnée au bot. Une suite le portera, après IR1cj (le compose est hors de ce lot).
+
+Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_identity_act.py`,
+`tests/unit/test_bot_identity.py` ; les mutants M9743–M9748, M9784–M9787 (`scripts/mutants/IR1cm.py`).
 
 ### 9.14 La file d'identité et la proposition : ce qu'IR1cd a figé (#1505, 02/12)
 
@@ -1960,7 +2020,10 @@ démarrer sans lui (IR1cf).
 **Le bot montre, il n'agit pas** (décision Q5 du 05/11). Il ne peut demander aucun verbe d'identité
 (`SERVICE_VERBS["bot"]` est vide) : `deposit("bot", …)` refuse, et une demande signée par sa clé est
 refusée `verb_not_allowed`, un refus critique (une carte, décidée par le code, IR1cf). Aucun module du bot
-n'importe la file d'identité.
+n'importe la file d'identité. Il montre en revanche, depuis IR1cm (§9.13), les 8 premiers caractères de
+l'object id d'une proposition lourde (`glorfindel/bot_identity.py`) : depuis la proposition elle-même, sa
+signature vérifiée par la clé de la watch qu'il épingle, le type de carte et le champ (`identity_change`,
+`identity_proposals`) écrits chez lui, comparés à ceux de la file par un test.
 
 **Les refus** : ceux de la file d'actions, quand le cas est le même (`malformed`, `unsigned`, `no_key_pinned`,
 `unknown_key`, `bad_signature`, `wrong_service`, `not_yet_valid`, `too_long`, `expired`, `replayed`,
@@ -1977,8 +2040,9 @@ Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replay
   (`docker-compose.yml`, service `war-room`, entre guillemets comme chez `identity`), jamais dans `x-env`, que
   le bot reçoit aussi (`tests/unit/test_identity_place.py`) ;
 - **IR1cf** : `identity` relève par `waiting(after=…)`, lit la demande, attend l'approbation d'un verbe lourd,
-  puis appelle `verify(name=<l'id du fichier>)`, `identity_operator.verify` sur les mêmes octets et
-  `proposal_refusal` ; il signe ses reçus (domaine, chemin et statut à fixer avec `runs/identity/`) et fait une
+  puis appelle `verify(name=<l'id du fichier>)`, `proposal_refusal`, et `identity_operator.verify` sur les
+  mêmes octets avec la proposition que `proposal_refusal` rend (`proposal=`, IR1cm : les 8 caractères tapés
+  y sont comparés ; `target_mismatch`, critique) ; il signe ses reçus (domaine, chemin et statut à fixer avec `runs/identity/`) et fait une
   carte d'un refus critique. Et, relevé par les relectures :
   - **son propre registre des exécutions.** `consumed_key` (`sha256:…|<verbe>`) n'est pas une clé que lit
     `action_queue.ConsumedFile` (une empreinte seule) : un registre à lui, dans `~/.eregion/identity/`, écrit
