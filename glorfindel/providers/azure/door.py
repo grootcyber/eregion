@@ -32,8 +32,8 @@ the quarantine NSG, which reads no customer rule), or the rule not in it: it cou
 that governs this VM alone, every rule counts. The subnet of the VM written counts always (Q16).
 ISO14 (R-E11): a rule is judged on what it held BEFORE the gesture as well — a write that re-aims
 away from the VM a rule that covered it counts, and a deletion is judged on the rule's content last
-known before it, never a stale snapshot (`door_rules.rule_before`: its latest earlier operation in
-the window, else the isolation's list when read inside the window and before the gesture). Unknown
+known before it, never a stale snapshot (`door_rules.rule_before`: the latest known wins, its earlier
+operations in the window or the isolation's list read in it before the gesture, newer). Unknown
 before: it counts. The why goes on the gesture, the card says it.
 
 An answer of ARM that is not the shape it documents (a page without its `value` list, a `nextLink`

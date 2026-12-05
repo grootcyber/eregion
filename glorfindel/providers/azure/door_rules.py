@@ -4,9 +4,10 @@ request body of the activity log, or what the isolation noted (`nsg_rules_at_iso
 
 ISO14 (R-E11): a rule is judged on what it held BEFORE a gesture as well — a deny re-aimed away from the VM
 opens it, a rule rewritten to cover it then deleted took off what covered it. The content before, with no
-read more: the rule's latest earlier operation in the window already read (`rule_ops`), else the list the
-isolation noted, when it was read inside the window and before the gesture (`LISTED_AT`). Neither sure:
-unknown, and it counts (`rule_before`)."""
+read more: the latest content known before the gesture wins — the rule's latest earlier operation in the
+window already read (`rule_ops`), or the list the isolation noted when it was read inside the window and
+before the gesture (`LISTED_AT`), and newer than that operation. Neither sure: unknown, and it counts
+(`rule_before`)."""
 from __future__ import annotations
 
 import ipaddress
@@ -195,28 +196,46 @@ def _said(o: dict, ips, asgs) -> str:
     return "unknown" if o["rule"] is None else "covers" if rule_covers(o["rule"], ips, asgs) else "not"
 
 
-def before_said(t: dict, rid: str, nsg: str | None, e: dict) -> str:
-    """"covers", "not" or "unknown": what the rule `rid` held just before the event `e` (ISO14). Its
-    operations before it, the latest first: one landed says it; one not known to have landed (only
-    started, failed, or at the same moment) settles it only when it may have covered — else the walk goes
-    on. Then the isolation's list, sure only when read inside the window and before the event (SKEW);
-    absent from it, the rule was not there. Nothing sure: unknown."""
+def _listed(t: dict, rid: str, nsg: str | None, at) -> tuple[str, object]:
+    """What the isolation's list says the rule held, and the moment it was read: sure only when read inside
+    the window and before the event (SKEW). Absent from a sure list, the rule was not there ("not"); present
+    in another form, unknown (ISO14 c1). Not sure: ("unknown", None)."""
     from glorfindel.providers.azure.recovery import _utc
-    at, oid = _utc(e.get("eventTimestamp")), str(e.get("operationId") or "").lower()
-    if at is None:
-        return "unknown"
-    earlier = [o for o in (t.get("rule_ops") or {}).get(rid) or [] if o["at"] <= at and (not oid or o["id"] != oid)]
-    for o in reversed(earlier):
-        said = _said(o, t["ips"], t["asgs"])
-        if (o["landed"] and o["at"] < at) or said != "not":
-            return said
     listed = (t.get("at_isolation") or {}).get(_k(nsg)) if nsg else None
     when = _utc(listed.get(LISTED_AT)) if isinstance(listed, dict) else None
     start = t.get("start")
     if when is None or start is None or when + SKEW > at or when - SKEW < start:
+        return "unknown", None
+    name = rid.rsplit("/", 1)[-1]
+    if name not in listed:
+        return "not", when
+    was = listed[name]
+    if not isinstance(was, dict):
+        return "unknown", when
+    return ("covers" if rule_covers(was, t["ips"], t["asgs"]) else "not"), when
+
+
+def before_said(t: dict, rid: str, nsg: str | None, e: dict) -> str:
+    """"covers", "not" or "unknown": what the rule `rid` held just before the event `e` (ISO14). The latest
+    content known before it wins. Its operations before it, the latest first: one landed says it; one not
+    known to have landed (only started, failed, or at the same moment) settles it only when it may have
+    covered — else the walk goes on. The isolation's list (`_listed`), sure, is newer than every operation
+    older than its moment: the walk reaching one (or one in SKEW's margin around it), a list that says
+    "covers" or "unknown" says it — an older operation never takes a gesture off it; a list that says "not"
+    lets the walk go on, as before it (never a gesture less). Nothing sure: unknown."""
+    from glorfindel.providers.azure.recovery import _utc
+    at, oid = _utc(e.get("eventTimestamp")), str(e.get("operationId") or "").lower()
+    if at is None:
         return "unknown"
-    was = listed.get(rid.rsplit("/", 1)[-1])
-    return "covers" if isinstance(was, dict) and rule_covers(was, t["ips"], t["asgs"]) else "not"
+    lst, when = _listed(t, rid, nsg, at)
+    earlier = [o for o in (t.get("rule_ops") or {}).get(rid) or [] if o["at"] <= at and (not oid or o["id"] != oid)]
+    for o in reversed(earlier):
+        if when is not None and lst != "not" and o["at"] <= when + SKEW:
+            return lst                       # the list read after it, or as close: the prudent of the two
+        said = _said(o, t["ips"], t["asgs"])
+        if (o["landed"] and o["at"] < at) or said != "not":
+            return said
+    return lst
 
 
 def rule_before(t: dict, rid: str, nsg: str | None, e: dict) -> str:

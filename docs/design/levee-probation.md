@@ -772,13 +772,20 @@ plus 90 : la rétention du journal d'activité). Q4.
 
 **Ce que la règle couvrait avant le geste** (ISO14, R-E11). Sur un NSG partagé, une règle se juge sur
 son contenu d'avant le geste autant que sur celui d'après, sans aucune lecture de plus :
-- d'abord les opérations antérieures de la même règle dans la fenêtre déjà lue, la plus récente
+- **le dernier contenu connu avant le geste l'emporte** ;
+- les opérations antérieures de la même règle dans la fenêtre déjà lue, la plus récente
   d'abord : une opération aboutie (`Succeeded`) dit le contenu ; une suppression aboutie dit « absente » ;
   une opération dont l'aboutissement n'est pas connu (seulement commencée, en échec, ou au même instant)
   ne tranche que si elle a pu couvrir la VM, sinon on remonte ;
-- sinon la liste notée à l'isolement (`nsg_rules_at_isolation`), sûre seulement si elle a été lue
-  dans la fenêtre et avant le geste (`@listed_at`, à 120 s près pour l'écart des horloges) ; une règle
-  absente d'une liste sûre n'existait pas ;
+- la liste notée à l'isolement (`nsg_rules_at_isolation`), sûre seulement si elle a été lue
+  dans la fenêtre et avant le geste (`@listed_at`, à 120 s près pour l'écart des horloges), est plus
+  récente que toute opération plus ancienne qu'elle : quand on remonte jusqu'à une telle opération (ou
+  jusqu'à une opération dans la marge de 120 s autour de la liste, l'ordre des deux n'étant pas sûr), une
+  liste qui dit « couvrait » ou « illisible » l'emporte (ISO14, correction de la relecture 1 : un
+  `networkSecurityGroups/write` qui porte les règles en ligne change la règle sans opération sur elle) ;
+  une liste qui dit « ne couvrait pas » laisse la remontée continuer, comme avant elle : une opération
+  plus ancienne qui couvrait, ou inconnue, compte encore (jamais un geste de moins) ; une règle absente
+  d'une liste sûre n'existait pas, une entrée d'une autre forme est illisible et compte ;
 - rien de sûr : l'avant est **inconnu, et il compte** : un geste de plus, jamais un de moins. La carte
   le dit, en anglais et échappée : « covered the VM before it was rewritten », « covered the VM before
   it was deleted », ou que ce qu'elle couvrait n'est pas connu.
@@ -786,7 +793,11 @@ son contenu d'avant le geste autant que sur celui d'après, sans aucune lecture 
 Le coût, mesuré (`test_door_rewritten_rule.py`) : un pipeline du client qui réécrit chaque jour une
 règle d'un NSG partagé, visant une autre VM, a sa première écriture de la fenêtre d'avant l'isolement
 comptée inconnue ; son auteur garde ses droits, la levée est retenue (`lift_door_open`) sauf s'il est
-dans `lift.expected_callers`. Question posée à Jonathan, pas tranchée : (A, codé) l'inconnu compte ;
+dans `lift.expected_callers`. **Ce « une fois » suppose que le journal d'activité porte le corps de
+requête de chaque écriture** (`properties.requestbody`) : ce n'est pas mesuré ([`banc-lev2.md`](../banc-lev2.md),
+geste 11). Sans corps, ce que chaque écriture a laissé est inconnu : **chaque écriture du pipeline
+compte**, aussi après l'isolement (la liste qui dit « ne couvrait pas » ne retire pas une opération
+inconnue plus ancienne), sauf `lift.expected_callers`. Question posée à Jonathan, pas tranchée : (A, codé) l'inconnu compte ;
 (B) l'inconnu d'avant l'isolement ne compte pas, au prix d'un refus redirigé ailleurs dont le contenu
 couvrant précède la fenêtre ; (C) relire plus loin pour cette règle, une lecture de plus qui peut
 rester inconnue. Un état d'isolement d'avant ISO14 (sans `@listed_at`) rend l'avant inconnu.
