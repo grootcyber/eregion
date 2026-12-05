@@ -71,6 +71,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.capabilities",
     "glorfindel.providers.azure.nsg_addresses",
     "glorfindel.providers.azure.nsg",
+    "glorfindel.providers.azure.nsg_lock",
     "glorfindel.providers.azure.fallback_reach",
     "glorfindel.providers.azure.public_ips",
     "glorfindel.providers.azure.turned",
