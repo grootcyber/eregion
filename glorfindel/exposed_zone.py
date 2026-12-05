@@ -215,12 +215,21 @@ def _unproven_in_vnet(addr, snap, held: set) -> str:
     return ""
 
 
+def _site_devices(snap) -> set:
+    """ISO15b (#1715): the addresses of the client's sites' devices the read listed — a local network gateway's,
+    a VPN site's and its links', their public BGP peers."""
+    return {_addr(a) for key in ("local_gateways", "vpn_sites") for s in getattr(snap, key)
+            for a in s.get("addresses") or []}
+
+
 def contents(zone: str, snap) -> list[str]:
     """What the exposed range `zone` holds that is no single host, as the watch says it at its start: the
-    shared addresses the discovery read in it, the appliances' addresses."""
+    shared addresses the discovery read in it, the appliances' addresses, the client's sites' devices and the
+    prefixes an ExpressRoute circuit advertises (ISO15b) — each named by its source, as the guard holds it."""
+    from glorfindel.client_network import _net
     net = ipaddress.ip_network(zone, strict=False)
     found = [a for a in {_addr(p.get("address")) for p in snap.public_ips}
-             | {_addr(f.get("address")) for f in snap.frontends} | set(holders(snap))
+             | {_addr(f.get("address")) for f in snap.frontends} | set(holders(snap)) | _site_devices(snap)
              if a is not None and a.version == net.version and a in net]
     out = []
     for addr in sorted(found):
@@ -236,6 +245,11 @@ def contents(zone: str, snap) -> list[str]:
             continue
         if other.version == net.version and other.overlaps(net):
             out.append(f"{other} (public prefix {_short(p.get('id'))}, multiple addresses)")
+    for c in snap.expressroute:
+        for other in {ipaddress.ip_network(x) for x in filter(None, map(_net, c.get("prefixes") or []))}:
+            if other.version == net.version and other.overlaps(net):
+                out.append(f"{other} (ExpressRoute circuit {c.get('name') or _short(c.get('id'))}, a prefix a site "
+                           "of the client advertises)")
     return out
 
 
