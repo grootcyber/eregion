@@ -697,7 +697,9 @@ flowchart LR
   le journal, dit par une carte, une fois ; sans journal du jour : compté plein jusqu'à minuit **hors de la
   réserve des graves** — les ordinaires en cartes, les exercices en pause, les graves gardent le modèle, le
   dépassement borné à la réserve. Le journal qui ne s'écrit plus (un disque plein) : le même côté sûr,
-  dit une fois. Une ligne compte au plus 2 $. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
+  dit une fois. Le jour compté plein tient jusqu'à minuit, quelle que soit la réserve relue ensuite, et
+  après un redémarrage le même jour ; un compte sans jour, d'un jour illisible ou à venir est un compte
+  perdu, jamais un jour d'avant (MBC2c, #1657). Une borne à 0 refuse tout appel. Une ligne compte au plus 2 $. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
   l'une l'autre avant chaque décision et chaque appel ; le planificateur d'Annatar écrit ses appels dans
   son propre répertoire (`runs/annatar/model_spend/`, `eregion_core/model_spend.py`), compté dans les
   exercices seuls, quoi qu'en dise la ligne.

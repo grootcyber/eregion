@@ -185,6 +185,7 @@ def test_a_bound_of_zero_refuses_any_call_however_small(tmp_path, monkeypatch):
     full._state["spent"] = {"real/vm/vm-example-01": 3.0}
     assert full._refusal(("real/vm/vm-example-01",), 1)[0] == "real/vm/vm-example-01"
     assert not mb._fits(0.0, 1e-10, 0.0) and not mb._fits(0.0, 1e-10, -1.0) and mb._fits(0.0, 0.0, 1.0)
+    assert not mb._fits(3.0, 1e-13, 3.0) and not mb._fits(0.0, 1e-13, 0.0)          # never more than half asked
 
 
 def test_the_last_call_that_fits_still_fits(tmp_path):
@@ -309,10 +310,10 @@ def test_the_card_of_the_provider_s_limit_says_a_cool_down_and_the_provider_s_li
     state, why, _ = decide_or_card(_det(), lambda d: pytest.fail("decided"), DecisionGate(), budget=ledger)
     assert state is None
     steps = _cards("undecided_detection")[-1]["suggested_steps"]
-    assert steps == list(dq._PROVIDER_STEPS)
     said = " ".join(steps)
     assert "GLORFINDEL_MODEL_" not in said and "midnight" not in said and "next day" not in said
     assert "30 s" in said and "at the provider" in said
+    assert steps == list(dq._PROVIDER_STEPS)
     dq.record_undecided(_det(), "budget", "over the model budget")
     assert _cards("undecided_detection")[-1]["suggested_steps"] == list(dq._BUDGET_STEPS)
 

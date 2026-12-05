@@ -707,10 +707,11 @@ class Ledger:
                 hit = self._refusal(decision.keys, 1)
                 if hit is not None:
                     alerts = self._trip(hit[0], hit[1])
+                else:
+                    hit = self._full(decision.keys, 1)          # MBC2c (P2): the day counted full
+                if hit is not None:
                     why = f"budget du modèle épuisé, {hit[2]}"
-                elif (hit := self._full(decision.keys, 1)) is not None:     # MBC2c (P2): the day counted full
-                    why = f"budget du modèle épuisé, {hit[2]}"
-                if hit is not None:             # MBC2c (P7): the card's English and its figures, beside the text
+                    # MBC2c (P7): the card's English and its figures, beside the text the model reads back.
                     said, figures = hit[1], self._figures(hit[0], 1)
             if not why:
                 decision.calls += 1
