@@ -8,7 +8,8 @@ _Extrait tel quel de `CLAUDE.md` le 2026-10-15 (lot DX1) : le rôle de chaque fi
 glorfindel-config.yaml          → source unique pour la config infra (NE PAS confondre avec detection_rules.yaml)
                                    monitoring_backends: workspace_id LAW, endpoint Prometheus...
                                    action_backends: RSV vault_name + resource_group
-                                   exceptions: fnmatch patterns opt-out par VM et/ou par règle
+                                   exceptions: fnmatch patterns opt-out par VM et/ou par règle, des seules
+                                   règles appliquées à toutes les VM (une règle écrite pour la VM la surveille encore)
                                    (fichier non versionné — monté en Docker volume ou présent localement)
 
 technique_catalog.yaml          → CONTRAT PARTAGÉ Annatar↔Glorfindel (boucle purple générative).
