@@ -491,9 +491,31 @@ que des `GET` paginés, sous le Reader** : `Microsoft.Network/localNetworkGatewa
 - **Les groupes lus** sont ceux de toutes les ressources que les autres listes tiennent (VNet, IP
   publiques, préfixes, équilibreurs, cartes et leurs VM). Un groupe refusé est dit (« local network
   gateways (group …) », son code) ; une liste d'avant non lue laisse des groupes inconnus, dit aussi
-  (« groups unknown »). Une passerelle dans un groupe où rien d'autre n'est lu **n'est pas vue** : la
-  déclarer dans `never_block` ou un réseau nommé. Lire tous les groupes demanderait
-  `azure-mgmt-resource` dans l'image (une question au mainteneur).
+  (« groups unknown »). Une passerelle dans un groupe où rien d'autre n'est lu **n'est pas vue** : son
+  adresse reste bloquable, rien ne le dit (une lecture par groupe ne sait pas qu'un groupe lui manque). La
+  déclarer dans `never_block` ou un réseau nommé. Ce qui la fermerait : une lecture ARM de l'abonnement par
+  type de ressource (`GET /subscriptions/{id}/resources?$filter=resourceType eq
+  'Microsoft.Network/localNetworkGateways'`, sous le Reader, par `requests` comme SUBN1, aucune
+  dépendance neuve), qui donne les groupes qui portent une passerelle ; elle attend la décision du
+  mainteneur (Q23, ISO15b #1715).
+- **Le coût de chaque lecture** (toutes les 10 min, `READ_INTERVAL_S`) : en plus des cinq listes de
+  SEC2b, **un `GET` par groupe de ressources** que ces listes nomment (une page de plus par lot de
+  passerelles au-delà de la première page), un pour les sites VPN, un pour les circuits ExpressRoute
+  — G + 2 appels, G le nombre de groupes. Un 429 que les reprises du SDK absorbent coûte un appel de
+  plus, sans rien changer. **Un groupe refusé (403), disparu entre deux listes (404) ou limité au-delà
+  des reprises** rend la lecture partielle, dite (« local network gateways (group …) », son code) : la
+  zone exposée inactive et la carte `client_network_unreadable` ouverte jusqu'à la lecture entière
+  suivante (10 min plus tard), les passerelles de la lecture d'avant gardées. Côté prudent, mais du
+  bruit quand les groupes sont nombreux : un seul groupe sur cent qui refuse suffit
+  (`tests/unit/test_client_sites_said.py`).
+- **L'abonnement de connectivité n'est pas lu.** Dans une landing zone, les passerelles de réseau
+  local, les sites d'un Virtual WAN et les circuits vivent souvent dans un abonnement de connectivité,
+  à part de celui des charges. La watch ne lit que son abonnement (comme le réseau d'un abonnement B,
+  [`design/watch-multi-abonnement.md`](design/watch-multi-abonnement.md), §1.4) : **l'adresse d'un
+  équipement déclaré dans un autre abonnement reste bloquable**, et rien ne le dit (la lecture de
+  l'abonnement de la watch est entière). La déclarer dans `never_block` ou un réseau nommé ; ce qui le
+  fermerait : ajouter l'abonnement de connectivité à la watch (MSUB1, en conception : un abonnement
+  ajouté est lu comme le sien).
 - **Une lecture en partie** (un groupe refusé) garde les passerelles de la lecture d'avant, avec leur
   heure (`kept`), et y ajoute celles qu'elle a lues : jamais moins d'adresses tenues.
 - **Pas les routes apprises par BGP** : celles d'un peering privé d'ExpressRoute ou d'une passerelle
