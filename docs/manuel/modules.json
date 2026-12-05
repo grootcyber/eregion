@@ -1250,6 +1250,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-budget-part-vm",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A VM's share of the model budget at 3 $ a day by default, about five decisions on a real brute force (0.63 $ each, 01/12), each still decided by the model; the card of a detection the budget held says in English what is counted, held, asked by this one and its bound; what the model reads back stays the words of before, to the byte (sha256); mutants M9852-M9856 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MBC2"
+   ],
+   "issue": 1463,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-disjoncteur-dollars",
    "composant": "glorfindel",
    "poste": "g-porte",
