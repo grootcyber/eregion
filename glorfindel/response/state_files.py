@@ -161,3 +161,20 @@ def _write_state(directory: Path, ref: str, rid: str, payload, move: bool = True
     _atomic_write_text(target, json.dumps(payload))
     for old in olds:
         old.unlink()
+
+
+def _nsg_pair(v) -> bool:
+    """An NSG as a partial release writes it: [its group, its name], two non-empty strings."""
+    return isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(x, str) and x for x in v)
+
+
+def _release_keys_readable(data: dict) -> bool:
+    """The keys a partial release writes for its retry, absent or of the shape it writes (ISO18): the
+    quarantine NSG each NIC left (`quarantines_left`, I3R: NIC id → a pair), the other NSGs it left
+    (`nsgs_left`, ISO16: NIC id → a list of pairs). Of another shape, their readers (away.py) dropped
+    them in silence — nowhere to look again, « verified », `released`, the pair left on the NSG: the
+    state is unreadable instead, said (state.py, `_readable_shape`). Empty, they name nothing to lose."""
+    q, n = data.get("quarantines_left", {}), data.get("nsgs_left", {})
+    return (isinstance(q, dict) and all(isinstance(k, str) and k and _nsg_pair(v) for k, v in q.items())
+            and isinstance(n, dict) and all(isinstance(k, str) and k and isinstance(v, list)
+                                            and all(_nsg_pair(x) for x in v) for k, v in n.items()))
