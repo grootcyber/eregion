@@ -448,6 +448,27 @@ Après I1F, AL1, C2 et A3 (27/10) :
   la console ni dans le bot : le bot montre le plan (les étapes de la carte), il n'agit pas (§3.2, Q5).
 - Tests : `tests/unit/test_console_identity_plan.py` ; mutants M3880–M3899 (`scripts/mutants/IR1a.py`).
 
+**La levée après un restore et la probation (LEV5, #1655, 05/12)** — `eregion_console/lift_view.py`,
+`eregion_console/static/lift_card.js` (chargé avant `glorfindel.js`) ; la règle : `docs/design/levee-probation.md`.
+- **La tuile** d'une VM isolée porte la puce de sa porte (⚿ `door open`, `door unreadable`, `door closed`),
+  telle que le serveur l'a lue (`/api/state`, `lift`), et `HELD` quand une retenue la tient ; à côté, « Keep in
+  quarantine » (une garde seulement) ou « Release hold » (le nom de la VM tapé). Une VM en probation, même
+  levée, garde sa tuile : « PROBATION · until <fin> » et ce qui la suspend ou la finit (un état `probation`).
+- **Les cartes** de la levée (`release_hold`, `lift_signal_after_restore`, `lift_human`, `lift_door_open`,
+  `lift_reinfection`, `lift_ports_open`) et `probation_started` (information) ont leurs libellés ; une carte de
+  la levée dit la porte lue et porte « Lift into probation » ; une carte `lift_door_open` porte aussi
+  **🔎 Verify** (`POST /api/lift/verify/<id>`) : la watch relit la porte par le même calcul (sa passe des
+  restores, aussitôt, une fois par demande) et note sa lecture sur la carte ; la page relit l'état pendant
+  une minute, puis dit que rien n'est venu. Verify ne lève rien : la lecture seule le laisse actif.
+- **La confirmation liée à la porte** (Codex 9) : Release, Reset et « Lift into probation » passent par
+  `liftAsk`, qui lit `GET /api/lift/<vm>` ; une porte `open` ou `unreadable` demande de taper l'état lu, et
+  la levée le rapporte (`?door=`) ; le serveur refuse une levée qui ne le porte pas (`door_refused`, sa raison
+  dite). `lift_human` y est dit en lecture seule, avec ce qui manque (aucune opération de la configuration).
+- Les boutons d'écriture (`liftAsk`, `confirmKeepInQuarantine`, `confirmReleaseHold`) sont dans
+  `_WRITE_HANDLERS` ; tout texte du dehors passe par `_attr`, aucun script en ligne (`_on`, `ACTIONS`).
+- Tests : `tests/unit/test_lift_view.py` (les fonctions de la page exécutées), `tests/unit/test_lift_door.py` ;
+  mutants M9927–M9940 (`scripts/mutants/LEV5.py`).
+
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.
 - M571 : une carte du plan de contrôle retrouve Restore.

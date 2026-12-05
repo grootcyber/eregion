@@ -471,8 +471,9 @@ flowchart TB
         approval_closed["approval_closed<br/>toute carte, GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0"]
         approval_age["approval_age<br/>carte plus vieille que GLORFINDEL_APPROVAL_MAX_AGE_H"]
         approval_restore["approval_restore<br/>un restore de sa VM est venu après, ou ne se lit pas"]
+        approval_door["approval_door<br/>levée d'une VM dont la porte se lit ouverte ou illisible (LEV5)"]
         approval_unattributed --> approval_aim --> approval_uncorroborated --> approval_type
-        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore
+        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore --> approval_door
     end
     subgraph GES["Le geste d'un humain que la watch rejoue (GESTURE, étape 11 de la file signée)"]
         direction TB
@@ -1042,6 +1043,32 @@ Ces faits tenus, **la règle de la levée** décide (LEV3, ci-dessous). Sur un v
 - **`assets.lift_human`** (ou `autonomy.lift_human`, l'ancien format) : les VM dont la levée après restore est toujours humaine ; une configuration illisible rend toute levée humaine.
 
 **Ce qui reste, et les limites** : la tuile, les boutons et les libellés de la console (LEV5) ; « comme un incident réel » (LEV6) ; la relecture de la retenue d'Imladris depuis le poste n'existe pas (le poste le dit). L'identité de Glorfindel n'est excusée que sur les cibles que son état nomme **maintenant** : une isolation levée plus tôt dans la fenêtre de 7 jours fait de ses écritures d'alors un tiers (au banc, gondolin isolée et levée plusieurs fois : une carte `lift_door_open` à lire, LEV7 le mesurera).
+
+
+### Ce que voit l'humain de la levée et de la probation (LEV5, #1655)
+
+La règle de la levée (LEV3) décide ; LEV5 la montre, et ne lève rien de plus (`docs/design/levee-probation.md`,
+« Ce que LEV5 a posé »).
+
+- **La porte telle que le serveur la lit** (`glorfindel/lift_door.py`) : la dernière lecture de la watch,
+  notée à côté du job jugé (`recoveries.json`, `door_read`) ; celle d'un isolement précédent n'est jamais lue ;
+  une carte `lift_door_open` sans lecture se lit `unreadable`. La console la montre sur la tuile d'une VM
+  isolée (la puce ⚿, `/api/state`, `lift`), le bot dans le champ « Lift » de ses cartes.
+- **Jamais en un clic sur une porte ouverte ou illisible** (Codex 9) : la confirmation de la console vient
+  de `GET /api/lift/<vm>` ; l'humain tape l'état lu, la levée le rapporte (`?door=`) ; les routes `release`
+  et `revert` refusent avant tout geste et avant la file (`door_refused`). La CLI relit la porte au geste :
+  `release --yes` et `reset --yes` refusent sans `--door <état>`. Une approbation en un clic passe la garde
+  `approval_door` ; le bot n'offre pas « Revert » sur une telle porte, et ses commandes n'ont pas `--yes`.
+- **Verify** sur une carte `lift_door_open` (`POST /api/lift/verify/<id>`) : la watch lance sa passe des
+  restores aussitôt, une fois par demande (`_door_checks`), relit la porte par le même calcul et note sa
+  lecture sur la carte. Rien n'est levé ; le bouton reste en lecture seule.
+- **« Keep in quarantine »** (une garde : `hold_lift`) et **« Release hold »** (le nom de la VM tapé) ; la
+  route de la retenue attend le verrou aussi longtemps qu'un geste.
+- **La probation dite** (`glorfindel/probation_view.py`) : « PROBATION · until <fin> » et ce qui la suspend
+  ou la finit, dans `glorfindel list`, `/api/state` et le bot ; la carte `probation_started` (information,
+  fermée aussitôt) quand une probation est confirmée.
+- **`lift_human`** se lit dans la console, en lecture seule : aucune opération de la configuration ne le
+  porte encore (`glorfindel-config.yaml`, `assets.lift_human`).
 
 ### La probation (LEV4, #690)
 
