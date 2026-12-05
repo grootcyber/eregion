@@ -924,7 +924,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 oubliée quand tout se lit de nouveau — un acquittement ne relève pas de carte
                                 L2C : ne fait taire une liste que si sa carte attend, ou si la dernière est la sienne, fermée par un humain
   orphan_alerts.json          → A3 : règle orpheline (NSG/règle) → sa carte `orphan_rule` ; une règle dite ne l'est pas de nouveau
-                                tant qu'elle reste ; oubliée (carte fermée) quand elle n'est plus orpheline ou a été retirée
+                                tant qu'elle reste ; oubliée (carte fermée) quand elle n'est plus orpheline ou a été retirée ;
+                                lu et écrit par `glorfindel/orphan_alerts.py` — ISO31 : un identifiant de carte d'une
+                                autre forme compte présent, réécrit tel quel, dit une fois au journal
   dormant_alerts.json         → ORPH2 : NSG qui porte une ancienne isolation à noms fixes et ne gouverne rien → sa carte
                                 `dormant_isolation`, ses règles, les cartes et sous-réseaux qu'il gouvernait ; dite une fois, oubliée (carte
                                 fermée) quand les règles ne sont plus sur le NSG ou qu'il est supprimé (lu par son id)

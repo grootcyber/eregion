@@ -6429,6 +6429,28 @@ partie jamais redite ; une carte résolue redite ; un magasin illisible lu comme
 par la clé de la règle, redite à chaque passe ; un identifiant illisible compté absent — 5/5 pris par
 leurs tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal.
 
+**ISO31 (#1745), la relecture d'ISO29 : une passe occupée, une carte retirée, un identifiant d'une autre
+forme.** Trois défauts. (1) La passe qui redirait une règle dont la carte a quitté le magasin la sautait,
+une écriture en cours sur la VM coupée (`_remove` → `busy`, en `non_disruptive` ou `full_auto`), après
+l'avoir sortie d'`orphan_alerts.json` : la suivante la disait comme neuve, sans « Said again », et sans
+la VM partie sans preuve que la carte nommait (U1O, `kept`). (2) Une règle que la watch retirait
+elle-même sur cette passe avait, sur sa carte fermée aussitôt, « Said again » après « Glorfindel removed
+it ». (3) Un identifiant de carte qui n'est pas une chaîne dans `orphan_alerts.json` (une liste, un
+objet) faisait tomber tout le balayage, chaque minute (`unhashable type`), comme une carte sans
+identifiant dans le magasin (`KeyError`) : aucune autre orpheline dite ni retirée (registre, R-C18).
+Correctif (`glorfindel/orphans.py` ; `glorfindel/orphan_alerts.py`, nouveau, la lecture et l'écriture
+d'`orphan_alerts.json` sorties d'`orphans.py`, qui passait les 500 lignes) : une règle sautée occupée
+retrouve sa carte d'avant, la passe suivante la redit et nomme encore la VM partie ; la phrase de la redite
+jamais sur une carte retirée ; un identifiant d'une autre forme compte présent (rien de neuf, la valeur
+réécrite telle quelle, le journal une fois) ; une carte sans identifiant n'est la carte d'aucune règle.
+Rouge sur `5382dd3f` : 8 des 12 tests de `tests/unit/test_orphan_busy_pass.py` (la passe occupée,
+deux modes et la VM partie ; la carte retirée, deux modes ; l'identifiant d'une autre forme, liste et
+objet, `pass failed` ; la carte sans identifiant résolue, `pass failed`). Mutants M470–M474 : la passe
+occupée qui perd la redite ; la redite sur une carte retirée ; l'identifiant d'une autre forme lu absent ;
+puis comparé, la passe qui tombe ; la carte sans identifiant qui fait tomber la passe — pris par leurs
+tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal. Reste : une règle remplacée
+(U1O, I5Q) sautée occupée perd ce que sa carte disait couper (registre, R-C09).
+
 **U7D (30/10, #368) : la graine 1006, l'opérateur du démontage ; un déblocage partiel élague son
 état.** Le défaut figé en `xfail` strict par la relecture de L1B, atteint à 60 séquences.
 **La cause, établie** (instrumentée pas à pas sur la séquence réduite, puis la séquence entière
