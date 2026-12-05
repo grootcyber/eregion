@@ -4,12 +4,15 @@ unreadable, never closed), never a lift in one click on a door that reads open o
 console's routes, the CLI's --yes, the queue's approval, the bot's button, the page's confirmation), Verify that
 runs the watch's same pass once per request and notes its reading on the card, the probation listed once lifted
 and its card filed when it begins. M9927–M9940, measured by tests/unit/test_lift_door.py and
-tests/unit/test_lift_view.py."""
+tests/unit/test_lift_view.py; M9963–M9968 (relecture 1: by no path — the queue, the
+CLI's fallback on the server's door, reset --from-azure, `glorfindel list`), also by tests/unit/test_lift_door_queue.py."""
 DOOR = "glorfindel/lift_door.py"
 API = "eregion_console/api.py"
 LIFT_JS = "eregion_console/static/lift_card.js"
 _D = "tests/unit/test_lift_door.py"
 _V = "tests/unit/test_lift_view.py"
+_Q = "tests/unit/test_lift_door_queue.py"
+QUEUE = "glorfindel/queue_watch.py"
 
 MUTANTS = [
     ("M9927", "a door that reads unreadable lifted in one click: only an open one asks its state (LEV5, Codex 9)",
@@ -36,8 +39,8 @@ MUTANTS = [
      "    if why := False:\n"),
     ("M9932", "`glorfindel release --yes` (and reset) lifts a door read open at the gesture without --door "
      "(LEV5, Codex 9)", "glorfindel/human_lift.py",
-     "    door = str(lift.get(\"door\") or \"\")\n    if not unconfirmed(door, confirmed):\n",
-     "    door = str(lift.get(\"door\") or \"\")\n    if True:\n"),
+     "    door, why, now = door_of(lift, resource_id)\n    if not unconfirmed(door, confirmed):\n",
+     "    door, why, now = door_of(lift, resource_id)\n    if True:\n"),
     ("M9933", "a release approved in one click (the queue, the bot) lifts a VM whose door reads open (LEV5, "
      "Codex 9)", "glorfindel/approval.py",
      '    return lift_door.refusal(str(esc.get("resource_id") or ""), None) or None\n', "    return None\n"),
@@ -64,6 +67,33 @@ MUTANTS = [
      "glorfindel/cli.py",
      "    all_ids_lower = sorted(set(isolations) | set(blocks) | set(discovered) | set(probations))\n",
      "    all_ids_lower = sorted(set(isolations) | set(blocks) | set(discovered))\n"),
+    # LEV5 r1 (relecture 1): by no path — the queue, the CLI's fallback, reset --from-azure, `glorfindel list`.
+    ("M9963", "a release asked through the signed queue lifts a VM whose door reads open without its state (LEV5 "
+     "r1, Codex 9)", QUEUE,
+     "        lift = _door_gate(req, plan(self.connector, req.resource_id))   # LEV3: the restore read here",
+     "        lift = plan(self.connector, req.resource_id)   # LEV3: the restore read here"),
+    ("M9964", "a reset asked through the signed queue (the console's, the bot's Revert) lifts a VM whose door "
+     "reads open without its state (LEV5 r1, Codex 9)", QUEUE,
+     "            from glorfindel.human_lift import plan\n"
+     "            lift = _door_gate(req, plan(self.connector, req.resource_id))\n",
+     "            from glorfindel.human_lift import plan\n"
+     "            lift = plan(self.connector, req.resource_id)\n"),
+    ("M9965", "a lift whose plan read no door at the gesture (a hold, WAIT) passes in one click on a door the "
+     "watch read open (LEV5 r1, Codex 9)", "glorfindel/human_lift.py",
+     "    s = lift_door.state(resource_id)\n    return str(s.get(\"door\") or lift_door.UNREADABLE)",
+     "    s = {\"door\": lift_door.NOT_READ}\n    return str(s.get(\"door\") or lift_door.UNREADABLE)"),
+    ("M9966", "`glorfindel reset --from-azure --yes` lifts a door read open without --door (LEV5 r1, Codex 9)",
+     "glorfindel/cli.py",
+     "    if yes and lifts and (why := door_refused(lift, door or None, resource_id)):",
+     "    if yes and lifts and (why := False):"),
+    ("M9967", "`glorfindel list` offers `release --yes` on a VM whose door reads open: a command that will be "
+     "refused (LEV5 r1)", DOOR,
+     "    if s[\"door\"] not in NOT_ONE_CLICK:\n        return f\"glorfindel {verb} {target} --yes\"\n",
+     "    if True:\n        return f\"glorfindel {verb} {target} --yes\"\n"),
+    ("M9968", "a request of the queue says a door on any verb, or any state: never refused as malformed (LEV5 r1, "
+     "FS1)", "eregion_core/action_queue.py",
+     "    if \"door\" in doc and (doc[\"door\"] not in DOOR_STATES or doc[\"verb\"] not in DOOR_VERBS):\n",
+     "    if False:\n"),
 ]
 
 TESTS = {
@@ -86,4 +116,14 @@ TESTS = {
     "M9938": f"{_D}::test_the_bot_gives_no_revert_button_on_a_door_open",
     "M9939": f"{_V}::test_a_lift_on_a_door_open_or_unreadable_asks_its_state_typed",
     "M9940": f"{_D}::test_list_shows_a_vm_in_probation_once_lifted",
+    "M9963": f"{_Q}::test_a_lift_of_the_queue_on_a_door_open_or_unreadable_carries_that_state "
+             f"{_Q}::test_a_release_approved_on_its_card_is_held_to_the_door_read_at_the_gesture",
+    "M9964": f"{_Q}::test_a_lift_of_the_queue_on_a_door_open_or_unreadable_carries_that_state "
+             f"{_Q}::test_the_bots_revert_on_its_card_is_held_to_the_door",
+    "M9965": f"{_D}::test_a_lift_whose_gesture_read_no_door_is_held_to_the_servers "
+             f"{_D}::test_release_yes_held_by_a_rule_reads_the_servers_door "
+             f"{_Q}::test_no_door_read_at_the_gesture_the_servers_counts",
+    "M9966": f"{_D}::test_reset_from_azure_yes_on_a_door_open_lifts_nothing_without_its_state",
+    "M9967": f"{_D}::test_list_never_offers_a_lift_in_one_click_on_a_door_open",
+    "M9968": f"{_Q}::test_the_door_is_signed_with_the_request_and_said_only_by_a_lift",
 }
