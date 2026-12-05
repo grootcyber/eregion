@@ -20,21 +20,23 @@ A line (``line``):
 
 The journal is bounded: past MAX_BYTES, it is renamed ``history.1.jsonl`` (one generation kept) and begun
 again. Appended under an exclusive lock, each line written whole or raised (ATW2, #1624: a write that took
-fewer bytes is taken again from where it stopped, one that takes none raises); a line begins with a line
-break when the file does not end with one, so a line cut by a full disk never takes the next with it — the
-reader skips the cut one alone.
+fewer bytes is taken again from where it stopped, one that takes none raises, what it left truncated off:
+raised means not written); a line begins with a line break when the file does not end with one, so a line
+cut and left (the truncation refused too, a crash) never takes the next with it.
 """
 from __future__ import annotations
 
 import difflib
 import errno
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core import runs_layout
 
+log = logging.getLogger(__name__)
 STORE_PARTS = ("config",)
 NAME = "history.jsonl"
 MAX_BYTES = 2 * 1024 * 1024
@@ -159,7 +161,10 @@ def _write_all(fd: int, data: bytes) -> None:
 def append(entry: dict, path: Path | None = None) -> None:
     """One line appended whole, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises
     OSError when it cannot be written, whole or at all (the writer says it: ``history_error`` for a change,
-    the watch's words for an edit from outside); a line cut there is skipped by ``read``, never the next."""
+    the watch's words for its own lines and an edit from outside). Raised means not written: the bytes a cut
+    write left are truncated off under the same lock (ATW2's review — else the next line's break would make
+    a line said unwritten readable, a ``confirm`` applied); should that fail too, it is logged and the error
+    raised: a line cut short is skipped by ``read`` (never the next), one cut at its break alone may read."""
     import fcntl
     path = path or history_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -175,7 +180,14 @@ def append(entry: dict, path: Path | None = None) -> None:
         size = os.fstat(fd).st_size
         if size and os.pread(fd, 1, size - 1) != b"\n":     # a line cut before: this one begins on its own
             data = b"\n" + data
-        _write_all(fd, data)
+        try:
+            _write_all(fd, data)
+        except BaseException:
+            try:                                           # raised means nothing written: the cut part off
+                os.ftruncate(fd, size)
+            except OSError as exc:
+                log.warning("history %s: a cut line could not be taken off (%s)", path, exc.strerror or exc)
+            raise
     finally:
         os.close(fd)
 

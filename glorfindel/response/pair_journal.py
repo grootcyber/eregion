@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import stat
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,15 +56,25 @@ def _write_all(fd: int, data: bytes) -> None:
         view = view[n:]
 
 
+# The pairs written while the journal could not note them (ATW2's review): by journal (a test's tmp, a
+# machine's example), the latest UNNOTED_MAX kept — read with the journal's own `since`, lost at a restart.
+UNNOTED_MAX = 1024
+_UNNOTED: dict[str, list[tuple[str, datetime]]] = {}
+_UNNOTED_LOCK = threading.Lock()
+
+
 def note_pair_write(nsg: str, rule: str) -> None:
     """A perimeter pair (`nsg` « rg/name », `rule` its inbound name) about to be written by
     Glorfindel. Noted before the write — one that reached Azure and then raised (a crash, a 429
     after it) is noted too: a card more, never one less. Appended, no lock: two writers at once
     each add theirs; each begins on a line of its own, so one cut by a full disk never takes the
     next with it. Never in the way of the block, never refused in silence: logged — a note that
-    could not be written whole too (ATW2). A note lost so is read by no `pair_written_since`: the
-    warning « written unnoted » is the only trace of that write, the one case of a card less."""
-    line = "\n" + json.dumps({"pair": f"{nsg}/{rule}".lower(), "at": datetime.now(timezone.utc).isoformat()})
+    could not be written whole too (ATW2), or a journal that can't be opened. Such a pair is kept in
+    this process's memory (`_UNNOTED`), which `pair_written_since` reads as the journal: a card more,
+    never one less, while the watch lives. A restart loses that memory (the warning stays the only
+    trace of the write): an acknowledged card's pair written so, then gone, reads as the card read."""
+    at = datetime.now(timezone.utc)
+    line = "\n" + json.dumps({"pair": f"{nsg}/{rule}".lower(), "at": at.isoformat()})
     path = _pair_journal()
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -73,13 +84,34 @@ def note_pair_write(nsg: str, rule: str) -> None:
         finally:
             os.close(fd)
     except OSError as exc:
-        log.warning("perimeter pair %s/%s written unnoted (%s)", nsg, rule, exc)
+        log.warning("perimeter pair %s/%s written unnoted (%s), kept in memory until the watch restarts",
+                    nsg, rule, exc)
+        with _UNNOTED_LOCK:
+            kept = _UNNOTED.setdefault(str(path), [])
+            kept.append((f"{nsg}/{rule}".lower(), at))
+            del kept[:-UNNOTED_MAX]
+
+
+def _unnoted_since(path: Path, pairs: set[str], floor: datetime | None) -> bool:
+    """One of these pairs written unnoted by this process, at `floor` or after (None, or a time
+    without its zone: ever — a card more)."""
+    with _UNNOTED_LOCK:
+        kept = list(_UNNOTED.get(str(path), ()))
+    if floor is not None and floor.tzinfo is None:
+        floor = None
+    return any(p in pairs and (floor is None or at >= floor) for p, at in kept)
 
 
 def pair_written_since(pairs: set[str], since: str) -> bool:
     """One of these pairs (`rg/nsg/rule`, in lowercase — `reassert_said._pair_keys`) noted at
     `since` or after (an ISO time; empty or unreadable: ever — a card more). Unread (no journal,
-    an unreadable one): no."""
+    an unreadable one): no — but a pair this process wrote unnoted (`_UNNOTED`): yes."""
+    try:
+        floor = datetime.fromisoformat(since) if since else None
+    except ValueError:
+        floor = None
+    if _unnoted_since(_pair_journal(), pairs, floor):
+        return True
     try:
         fd = _open_journal(_pair_journal(), os.O_RDONLY)
     except OSError:
@@ -92,10 +124,6 @@ def pair_written_since(pairs: set[str], since: str) -> bool:
     # Line by line, an undecodable byte replaced: one line forged out of UTF-8 never silences the
     # others (L1W's review) — it reads as no pair of ours.
     text = raw.decode("utf-8", errors="replace")
-    try:
-        floor = datetime.fromisoformat(since) if since else None
-    except ValueError:
-        floor = None
     for line in text.splitlines():
         try:
             e = json.loads(line)

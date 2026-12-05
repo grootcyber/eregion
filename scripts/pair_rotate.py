@@ -247,8 +247,7 @@ def pair_id(lines: list[str], env: dict, var: str) -> str:
 
 
 def write_atomic(path: Path, text: str, mode: int) -> None:
-    """`text` beside `path` (created 0600, never over a file left there), then its mode, then renamed over it.
-    Written whole or raised (ATW2): a short write never renamed, the temporary removed, `path` untouched."""
+    """`text` beside `path` (0600, never over a file left there), written whole (ATW2), its mode, renamed over it."""
     tmp = path.with_name(TMP)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
