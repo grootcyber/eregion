@@ -583,9 +583,12 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   compte, la connexion de B3a ou un brute force dit ce que `EregionAudit_CL` trouve pour elle, lu champ par
   champ (`glorfindel/audit_record.py`, `glorfindel/audit_source.py`) : « audit hint, not proof: … — it
   proves nothing ». Un compte local peut écrire cette table (CR17) : l'indice ne change ni le verdict, ni le
-  mode, ni l'action, ni le type, la clé ou le débit de la carte, `full_auto` compris. Une requête bornée par
-  carte, jamais en `dry_run` ni sur le chemin d'une action autonome ; sans indice, la carte est celle
-  d'avant, et le journal dit pourquoi. La console, le bot (« Audit hint ») et `glorfindel pending` le
+  mode, ni l'action, ni le type, la clé ou le débit de la carte, `full_auto` compris. Le compte n'est comparé
+  que là où l'enregistrement le nomme (`ADD_USER`, `USER_LOGIN`) ; pour le sudo et la clé `identity`, l'indice
+  dit le compte absent. Une requête bornée (200 enregistrements) par carte, jamais en `dry_run`, jamais avant
+  une action ni pour la décider (les cartes du plancher et de la connexion de B3a la font après une action
+  prise seule, sans effet sur elle) ; sans indice (à la borne aussi, le cas courant d'un brute force venu
+  d'Internet), la carte est celle d'avant, et le journal dit pourquoi. La console, le bot (« Audit hint ») et `glorfindel pending` le
   montrent, échappé.
 - **Dit** : sur la carte (la raison, et le champ `corroboration` que lisent la console et le bot), sur la
   carte d'une action autonome (« Corroborated by flow_blobs (3 proof(s), 10:03–10:13 UTC) »), dans la ligne

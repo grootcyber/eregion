@@ -419,6 +419,145 @@ def test_the_hint_is_never_read_in_dry_run_nor_on_an_action_that_runs_alone():
         assert "_audit_hint" not in body and "audit_source" not in body
 
 
+# ── The cards filed after an action that ran alone: the floor's, the compromise's ──────────────
+
+def _floor_run(mode: str, answer: str, records) -> tuple[list, dict, list]:
+    """The sudo to a root shell, then the brute force seen succeed (B3a's pair), on the VM, in `mode`, the
+    model answering `answer` on the brute force; the audit's table holding `records`."""
+    from . import corroborated
+    ws, conn, config = Workspace(records), Recorder(), cfg()
+    with patch("glorfindel.config.load_glorfindel_config", lambda *a, **k: config), \
+            patch("glorfindel.detectors.detector_for", return_value=ws):
+        agent_ = _agent(conn, autonomy=AutonomyConfig(default=mode))
+        with patch("litellm.completion", return_value=_llm("no_action")):
+            agent_.respond(corroborated.proven(sudo(command="/bin/bash")))
+        with patch("litellm.completion", return_value=_llm(answer)):
+            final = agent_.respond(corroborated.proven(brute_force(logins=LOGIN)))
+    return conn.writes(), final, escalations.pending()
+
+
+AFTER_ALONE = ("floor_proposal", "account_compromised")      # agent.FLOOR_TYPE, COR1's card
+
+
+@pytest.mark.parametrize("mode", ["full_auto", "non_disruptive"])
+@pytest.mark.parametrize("answer", ["block_suspicious_ip", "no_action"])
+def test_the_floor_s_and_the_compromise_s_cards_say_the_hint_and_nothing_else_moves(mode, answer, tmp_path,
+                                                                                   monkeypatch):
+    """M345: the floor's card (store_cycle) and the compromise's (verify_action), filed after a block that ran
+    alone, say the hint when the table holds B3a's login — and the floor's card of a decision that ran nothing
+    too; with the record and without, the same writes, the same cards (type, action, parameters), never an
+    isolation."""
+    runs = {}
+    for name, records in (("with", [user_login(), user_cmd(cmd="/bin/bash")]), ("without", [])):
+        (tmp_path / name).mkdir()
+        monkeypatch.chdir(tmp_path / name)
+        monkeypatch.setattr(escalations, "_STORE", tmp_path / name / "escalations.jsonl")
+        runs[name] = _floor_run(mode, answer, records)
+    (w_writes, w_final, w_cards), (o_writes, o_final, o_cards) = runs["with"], runs["without"]
+    assert w_writes == o_writes == (["block_suspicious_ip"] if answer == "block_suspicious_ip" else [])
+    assert "isolate_vm" not in w_writes
+    assert w_final["outcome"].get("executed") == o_final["outcome"].get("executed")
+    shape = lambda cards: [(c["escalation_type"], c["action"], c.get("action_params")) for c in cards]  # noqa: E731
+    assert shape(w_cards) == shape(o_cards)
+    filed = {c["escalation_type"]: c for c in w_cards if c["escalation_type"] in AFTER_ALONE}
+    # the block ran alone: the floor's card (store_cycle) and the compromise's (verify_action), each apart;
+    # nothing ran: the decision's card is the floor's, the compromise said in it (escalate_to_human)
+    ran = answer == "block_suspicious_ip"
+    assert set(filed) == (set(AFTER_ALONE) if ran else {"floor_proposal"}), shape(w_cards)
+    assert filed["floor_proposal"]["action"] == "isolate_vm"           # proposed to a human, never run
+    for card in filed.values():
+        h = card["audit_hint"]
+        assert h["case"] == "login" and h["account"] == "alice" and PEER in h["said"]
+        assert h["said"].startswith("audit hint, not proof: ") and "it proves nothing" in h["said"]
+    assert all("audit_hint" not in c for c in o_cards)
+
+
+def test_a_card_turned_uncorroborated_keeps_its_hint():
+    """M346: the deadline past without a proof, the card turns `uncorroborated_signal` (corroboration_wait._turn)
+    in the write that closes the old one — its hint kept; a card without one turns without one."""
+    from glorfindel import corroboration_wait
+    said = {"case": "brute_force", "type": "USER_AUTH", "records": 3, "at": WHEN,
+            "said": f"audit hint, not proof: 3 USER_AUTH res=failed from {PEER} — it proves nothing"}
+    for i, (ip, hint_) in enumerate(((PEER, said), (OTHER_PEER, None))):     # two addresses: two cards
+        cid = escalations.record(signal_id=f"s-turn-{i}", resource_id=VM, action="block_suspicious_ip",
+                                 escalation_type=corroboration.PENDING_TYPE, reason="waiting for the flows",
+                                 ttp="T1110.001", action_params={"ip": ip}, audit_hint=hint_)
+        corroboration_wait._turn({"cards": [cid], "source": "flow_blobs", "until": "2026-12-05T10:10:00+00:00",
+                                  "last": "uncorroborated"})
+        [card] = [c for c in escalations.pending() if c["signal_id"] == f"s-turn-{i}"]
+        assert card["id"] != cid and card["escalation_type"] == corroboration.REFUSED_TYPE
+        assert card["action"] == "block_suspicious_ip" and card["action_params"] == {"ip": ip}
+        assert card.get("audit_hint") == hint_
+
+
+# ── In the verdict, the audit covers nothing: beside the flows, the flows' verdict ─────────────
+
+class _Flows:
+    """A `flow_blobs` reader in place: `status` for every line it covers."""
+    kind = "flow_blobs"
+
+    def __init__(self, status: str):
+        self.status, self.reads = status, 0
+
+    def covers(self, claim):
+        return True
+
+    def judge(self, resource_id, claims, context):
+        from glorfindel import proof_source
+        self.reads += 1
+        evidence = {"connections": 3} if self.status == "corroborated" else None
+        return [proof_source.Finding(self.status, why=f"flows: {self.status} (test)", evidence=evidence)
+                for _ in claims]
+
+
+STORAGE = ("/subscriptions/00000000-0000-0000-0000-0000000000e3/resourceGroups/rg-a3e/providers/"
+           "Microsoft.Storage/storageAccounts/flowsa3e")
+
+
+def _flows_declared(monkeypatch, flows: _Flows) -> None:
+    import sys
+    import types
+    from glorfindel import proof_source
+    module = types.ModuleType("tests_fake_flows_a3e")
+    module.source = lambda declaration: flows
+    monkeypatch.setitem(sys.modules, "tests_fake_flows_a3e", module)
+    monkeypatch.setitem(proof_source.READER_MODULES, "flow_blobs", "tests_fake_flows_a3e")
+
+
+def test_the_audit_reader_covers_no_claim():
+    from glorfindel import proof_source
+    [decl] = cfg().corroboration.sources
+    claim = proof_source.Claim(resource_id=VM, ip=PEER, rule="ssh-brute-force", ttp="T1110.001",
+                               window=(NOW, NOW), row={"SourceIP": PEER})
+    assert corroboration._covering(claim, [(decl, audit_source.AuditSource(decl), "")]) == []
+    flows = (proof_source.Declaration(kind="flow_blobs"), _Flows("corroborated"), "")
+    assert corroboration._covering(claim, [(decl, audit_source.AuditSource(decl), ""), flows]) == [flows]
+
+
+@pytest.mark.parametrize("status", ["corroborated", "uncorroborated"])
+def test_audit_declared_beside_the_flows_gives_the_flows_verdict(status, monkeypatch):
+    """The one verdict that moves from before SEC-A3e, wanted: an `audit` source then had no reader, so the
+    line was `unknown` (a card) even when the flows proved it. Now the flows' verdict stands, the same as
+    with the flows alone, the table holding a record or not; the audit alone corroborates nothing."""
+    from glorfindel.detection_rules import load_rules
+    shipped = ROOT / "glorfindel" / "rules" / "azure" / "detection_rules.yaml"
+    query = next(r for r in load_rules(shipped) if r.name == "ssh-brute-force").query
+    flows = _Flows(status)
+    _flows_declared(monkeypatch, flows)
+    flow = {"kind": "flow_blobs", "storage_account_id": STORAGE}
+    both = _parse_config({"corroboration": {"sources": [flow, {"kind": "audit"}]}})
+    alone = _parse_config({"corroboration": {"sources": [flow]}})
+    same = lambda v: {k: x for k, x in v.items() if k not in ("at", "window")}  # noqa: E731 — the clock
+    signal = brute_force()
+    verdicts = [corroboration.judge_signal(query, signal, Workspace(recs).run_query, cfg=c)
+                for c, recs in ((both, [user_auth()]), (both, []), (alone, []))]
+    assert verdicts[0]["status"] == status and verdicts[0]["source"] == "flow_blobs"
+    assert same(verdicts[0]) == same(verdicts[1]) == same(verdicts[2])
+    assert flows.reads == 3
+    audit_only = corroboration.judge_signal(query, signal, Workspace([user_auth()]).run_query, cfg=cfg())
+    assert audit_only["status"] == "unknown" and "no source corroborates" in audit_only["why"]
+
+
 # ── Said on the card: console, bot, CLI ─────────────────────────────────────────────────────────
 
 HOSTILE = {"case": "account", "type": "ADD_USER", "records": 1, "at": WHEN, "account": "<b>x",

@@ -10,8 +10,12 @@ CR17 (01/12, measured on the bench): a local account without privilege makes a r
 - **on a card only**, `card_hint` reads the table once — one query, bounded (`TAKE` rows), on the VM the
   registry gave the detection, in a window of seconds around its instant — and returns what it found, said as
   a hint (« audit hint, not proof: … — it proves nothing »). It is called where a card is filed (the agent's
-  `escalate_to_human`, the B3a floor's card), never on the path of an action that runs alone, never in dry-run.
-  Nothing it returns changes the card's type, key, debit, action or mode: a field beside them.
+  `escalate_to_human`, the B3a floor's card, the compromise's card), never before an action nor to decide one,
+  never in dry-run: the floor's and the compromise's cards read it after an action that ran alone, in the same
+  cycle, with no effect on it. Nothing it returns changes the card's type, key, debit, action or mode: a field
+  beside them. The account is compared only where the record names it (`ADD_USER`, `USER_LOGIN`); for sudo and
+  the `identity` watch the hint says the account is not in the record. At `TAKE` rows (a brute force from the
+  Internet, often), no hint.
 
 The reading is strict (`glorfindel.audit_record`), by case of the detection:
 
@@ -19,7 +23,7 @@ The reading is strict (`glorfindel.audit_record`), by case of the detection:
 |---|---|---|
 | sudo to root (T1548.003) | `USER_CMD res=success` | the command, the instant (2 s) — the account is not in the record: its uid is shown |
 | the same, on an image declared without `USER_CMD` (`sudo_without_user_cmd: true`) | `SYSCALL` `key="root_command"` `success=yes` | **uid = euid = 0** (a setuid sets only the euid), a human auid, `exe` = the path of `COMMAND=`, the instant |
-| an account created (T1136.001) | `ADD_USER res=success`, or the `SYSCALL` `key="identity"` of useradd | the account (`acct=`, ADD_USER), the instant |
+| an account created (T1136.001) | `ADD_USER res=success`, or the `SYSCALL` `key="identity"` of `/usr/sbin/useradd` (its write to the identity files, a watch: not its execve) | the account (`acct=`, ADD_USER only), the instant |
 | B3a's login (T1110.001 marked `ssh-login-after-brute-force`) | `USER_LOGIN res=success` | the account, the address, the instant of the login |
 | a brute force (T1110.001) | `USER_AUTH res=failed` | the address, counted in the window |
 

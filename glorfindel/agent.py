@@ -2730,8 +2730,10 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
 
 def _audit_hint(signal: dict) -> dict | None:
     """SEC-A3e (#1699): what the audit channel's table found for this card, shown as a hint — never a
-    proof (CR17), never read on the path of an action that runs alone: only where a card is filed, out
-    of dry-run. One query, bounded (`audit_source.card_hint`, which never raises)."""
+    proof (CR17), never read before an action nor to decide one: only where a card is filed, out of
+    dry-run. The floor's card (store_cycle) and the compromise's (verify_action) read it after an action
+    that ran alone, in the same cycle, with no effect on it. One query, bounded (`audit_source.card_hint`,
+    which never raises)."""
     from glorfindel import audit_source
     return audit_source.card_hint(signal)
 
