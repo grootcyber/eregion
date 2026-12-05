@@ -510,6 +510,7 @@ def record(
     lecon: dict | None = None,
     threshold: dict | None = None,
     corroboration: dict | None = None,
+    audit_hint: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
 
@@ -517,6 +518,10 @@ def record(
     status, its source, the address it proves, why. Kept on the card for the console and the bot, the latest
     each time the card folds; never part of the dedup (the type is: `corroboration_pending` and
     `uncorroborated_signal` never fold into one another).
+
+    `audit_hint` (SEC-A3e, #1699, glorfindel/audit_source.py): what the audit channel's table found for this
+    card, said as a hint — never a proof (CR17). Beside the card, the latest each time it folds; never part of
+    the dedup nor of what is material: it changes neither the type, nor the key, nor the debit of the card.
 
     `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
@@ -700,6 +705,8 @@ def record(
                     e["enquete"] = dict(enquete)            # ENQ5b: the latest enquiry's hypotheses
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
+                if audit_hint:
+                    e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 lines[i] = json.dumps(e, default=str)
                 _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
@@ -758,6 +765,8 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if corroboration:
         esc["corroboration"] = dict(corroboration)      # SEC-A3b
+    if audit_hint:
+        esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:

@@ -5232,7 +5232,7 @@ function _cardBody(e, vmName) {
   const lift = typeof _liftNote === 'function' ? _liftNote(e, vmName) : '';   // LEV5 (lift_card.js)
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${corro}${lift}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
+    ${corro}${_auditHintNote(e)}${lift}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
 }
 // SEC-A3b (#1391): the corroboration's verdict on the card — its status, the source it read, the address it
 // proves, why. A card « uncorroborated_signal » is never approved in one click (a source the VM does not
@@ -5247,6 +5247,13 @@ function _corroborationNote(e) {
   // SEC-A3c (#1399): a proof awaited says until when — past it, the card turns « uncorroborated_signal ».
   const until = status === 'pending' && c.until ? ` · until ${_attr(String(c.until).slice(11, 16))} UTC` : '';
   return `<div class="esc-context" style="color:${color}" title="A line a local user of the VM can write never makes Glorfindel act alone: a source it does not write must prove it">corroboration · ${_attr(_CORRO_SAID[status] || status)}${until}${c.source && c.source !== 'none' ? ` · ${_attr(c.source)}` : ''}${c.ip ? ` · ${_attr(c.ip)}` : ''}${c.why ? ` — ${_attr(c.why)}` : ''}</div>`;
+}
+// SEC-A3e (#1699): what the audit channel's table found for this card — a hint, never a proof (CR17: a local
+// account can write that table). Nothing without a hint (the card as it was); every byte through _attr.
+function _auditHintNote(e) {
+  const h = e && e.audit_hint;
+  if (!h || typeof h !== 'object' || !h.said) return '';
+  return `<div class="esc-context" style="color:var(--dim)" title="The audit channel's table is written on the VM: what it shows is a hint, never a proof — nothing runs on it">${_attr(String(h.said))}</div>`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays

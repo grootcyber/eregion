@@ -408,6 +408,9 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         fields += _executed_fields(executed, why)
     elif explanation and why and reason != explanation:
         fields.append(("Why nothing runs", discord_text(why)[:1024], False))
+    hint = esc.get("audit_hint")
+    if isinstance(hint, dict) and hint.get("said"):     # SEC-A3e: what the audit's table found — never a proof
+        fields.append(("Audit hint", discord_text(str(hint["said"]))[:_FIELD_MAX], False))
     fields += _proposed_fields(esc)
     fields += bot_identity.confirm_fields(esc)          # IR1cm: the 8 characters, from the watch's proposal
     plan = esc.get("identity_plan")
