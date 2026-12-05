@@ -1584,6 +1584,16 @@ briques:
     issue: 1666
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-recus-texte
+    composant: glorfindel
+    poste: g-agir
+    nom: "What the console says of identity's receipts says what the code does: the refusal of a way back says a receipt goes two hours after its last writing, once its request is gone; the button kept hidden by an interrupted receipt naming its card comes back two hours after identity's restart, once its request is gone; no behaviour changes; mutant M9970 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1co]
+    issue: 1673
+    doc: docs/design/console.md
+
   - id: g-identite-bouton-console
     composant: glorfindel
     poste: g-agir
@@ -2334,6 +2344,16 @@ briques:
     release: "0.7"
     lots: [LEV5]
     issue: 1655
+    doc: docs/design/levee-probation.md
+
+  - id: g-levee-config-illisible
+    composant: glorfindel
+    poste: g-agir
+    nom: "A lift's configuration that can't be read at the gesture is a door unreadable, never the watch's older reading lifted in one click (the CLI and the queue); the text of a door not read says when it is read; a refusal whose door was read again, confirmed or not, says the way out (the state read confirmed by the CLI, the configuration repaired, Verify only on a card lift_door_open); mutants M9977-M9982, M9985-M9986 caught"
+    etat: main
+    release: "0.7"
+    lots: [LEV5b]
+    issue: 1662
     doc: docs/design/levee-probation.md
 
   - id: g-cli-sans-abonnement
@@ -5319,6 +5339,16 @@ briques:
     release: "0.7"
     lots: [INV5]
     issue: 1667
+    doc: docs/design/preuves.md
+
+  - id: s-machine-regle-de-probation
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine knows the probation's ports rule: its orphan sweep oracles count a deleted VM's probation rule as an orphan to report and take off, and its teardown ends each live VM's probation, as its clock does or, suspended, the operator's gesture (`glorfindel probation end`), reads no probation rule left by its name, before judging every VM against its whole design; the two sequences INV5's shrinking found and a third where nobody took the old address, frozen, and two mutants caught (M9024, M9025); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [INV6]
+    issue: 1672
     doc: docs/design/preuves.md
 
   - id: s-mutants-restore-iso3

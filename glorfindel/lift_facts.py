@@ -135,16 +135,18 @@ def read_door(connector, iso: dict, *, since: float, now: float, job_start, job_
 
 
 def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end: float | None,
-          point_time: str = "", recovery_why: str = "", margin: float | None = None) -> tuple[Verdict, dict]:
+          point_time: str = "", recovery_why: str = "", margin: float | None = None,
+          cfg: tuple | None = None) -> tuple[Verdict, dict]:
     """The verdict of the rule on this VM's lift, and what was read (for the card and the journal):
     {"door", "exercise", "settle_s"}. `margin`: a human's lift reads the door before the log's margin is
-    past (it says so, and never proves an exercise then: glorfindel/human_lift.py)."""
+    past (it says so, and never proves an exercise then: glorfindel/human_lift.py). `cfg`: ``config()`` as the
+    caller read it (LEV5b: a human's lift reads the configuration once, and the rule judges with that read)."""
     from eregion_core.exercise import zone_of
     from glorfindel import lift_holds, lift_signals
     from glorfindel.config_lift import lift_human
     from glorfindel.response.lift import lookback_days
     rid = str(iso.get("resource_id") or "")
-    lift_cfg, patterns, cfg_why = config()
+    lift_cfg, patterns, cfg_why = config() if cfg is None else cfg
     margin = log_settle_s(lift_cfg) if margin is None else margin
     disks = tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ())
     human = lift_human(patterns, rid.rsplit("/", 1)[-1])
