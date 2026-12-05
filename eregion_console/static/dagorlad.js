@@ -572,9 +572,10 @@ function chronoRow(l) {
     : l.run ? 'window gone from this host' : '';
   const refusal = l.window && l.window.refusal ? `<div class="r-bad">not believed by Glorfindel — ${esc(l.window.refusal)}</div>` : '';
   // LEV6: the box of the request, and whether its window says it — one without the other is said.
+  // The lift reads the window only (glorfindel/response/lift.py): the path is said, never the outcome (LEV6b).
   const said = l.window ? l.window.as_real === true : null;
   const real = l.as_real === true
-    ? `<div class="meta">as a real incident${said === false ? ' — <span class="r-warn">its window does not say it: lifted as an exercise</span>' : ''}</div>`
+    ? `<div class="meta">as a real incident${said === false ? ' — <span class="r-warn">its window does not say it: the lift follows the exercise\'s rule, without probation only if the exercise\'s proof holds</span>' : ''}</div>`
     : said === true ? '<div class="r-warn">its window says "as a real incident", the request did not</div>' : '';
   const t0 = l.t0 ? `T0 ${esc(hms(l.t0))}${l.provisional ? ' (the window\'s start, until its report)' : ''}` : '';
   // SEC15: the injector's T0, confronted as the campaign report confronts it — refused, no time counted.

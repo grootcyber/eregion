@@ -3567,8 +3567,8 @@ async def exercise_request(body: dict) -> JSONResponse:
         return JSONResponse({"error": f"a request is {{\"wires\": [...]}}, 1 to {xr.MAX_WIRES} wires"},
                             status_code=400)
     read = board.read_wires(wires)          # LEV6: the box « as a real incident », a JSON boolean, apart
-    if read is None:
-        return JSONResponse({"error": board.WIRE_SHAPE}, status_code=400)
+    if isinstance(read, str):               # LEV6b: not of its shape, or the same pair twice at case aside
+        return JSONResponse({"error": read}, status_code=400)
     pairs = [(e, t) for e, t, _ in read]
     plan = await _judged(pairs)
     if plan.get("error"):
