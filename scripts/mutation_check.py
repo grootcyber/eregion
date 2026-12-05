@@ -4328,7 +4328,7 @@ MUTANTS += [
     ("M2012", "the console writes a request with a refused wire (DG-b)", CON,
      "    if refused:\n        return JSONResponse({\"error\": f\"{len(refused)} wire(s) refused",
      "    if False:\n        return JSONResponse({\"error\": f\"{len(refused)} wire(s) refused"),
-    ("M2013", "the console takes from the browser a wire's field more (a name typed, a zone) (DG-b)", CON,
+    ("M2013", "the console takes from the browser a wire's field more (a name typed, a zone) (DG-b)", BOARD,
      '        if not (isinstance(w, dict) and set(w) == {"experiment", "target"}\n',
      '        if not (isinstance(w, dict) and {"experiment", "target"} <= set(w)\n'),
     ("M2014", "the watch mounts ~/.eregion whole, the console's requests with it (DG-b)", "docker-compose.yml",
