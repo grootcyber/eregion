@@ -241,9 +241,12 @@ def _who(t: dict) -> str:
 
 
 def _ops(t: dict) -> str:
-    return ", ".join(sorted({str(g.get("operation") or "?").rsplit("/", 2)[-2] + "/" +
-                             str(g.get("operation") or "?").rsplit("/", 1)[-1]
-                             for g in t.get("gestures") or []}))[:200] or "?"
+    """The operations of an actor's gestures, and why a rule's counts by what it held before (ISO14)."""
+    ops = ", ".join(sorted({str(g.get("operation") or "?").rsplit("/", 2)[-2] + "/" +
+                            str(g.get("operation") or "?").rsplit("/", 1)[-1]
+                            for g in t.get("gestures") or []}))[:200] or "?"
+    whys = sorted({str(g["why"]) for g in t.get("gestures") or [] if g.get("why")})
+    return ops + (" — " + "; ".join(whys)[:200] if whys else "")
 
 
 def _plan(third: list[dict]) -> list[str]:

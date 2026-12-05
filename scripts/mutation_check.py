@@ -3748,8 +3748,8 @@ MUTANTS += [
     ("M1258", "a bypassed isolation never said by the reassertion (SEC4b, V-16)", R,
      "    say_bypass(vm, rid, verification, report, ref=ref)\n", ""),
     ("M1259", "a bypass said again at every pass, its acknowledgement undone (SEC4b, V-16)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n        return',
-     "    if False:\n        return"),
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
+     "    if False:\n"),
     ("M1390", "a bypassed block never said by the reassertion (SEC4b, V-16)", R,
      "    say_bypass(vm, rid, verification, report, ip=ip, ref=ref)\n", ""),
     ("M1391", "a bypass card closed on a precedence that could not be read (SEC4b, V-16)", RCA,
@@ -6255,11 +6255,11 @@ _L2C = " ".join(f"tests/unit/test_reassert.py::test_{t}" for t in (
     "a_changed_bypass_is_a_new_card_and_a_holding_isolation_closes_it"))
 MUTANTS += [
     ("M1930", "a bypass that came back read « said » from its mark alone (L2C)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
      "    if same_sid(mark, sid):\n"),
     ("M1931", "a bypass back to its marked change while another's card is pending: that card stays (L2C)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
-     '    if same_sid(mark, sid) and (cards or _last_word(f"{prefix}-", sid)):\n'),
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
+     "    if same_sid(mark, sid) and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n"),
     ("M1932", "an unreadable state that came back read « said » from state_alerts.json alone (L2C)", RCA,
      '    quiet = alerts.get("unreadable_states") == sid and (said or _last_word(_STATE_PREFIX, sid))\n',
      '    quiet = alerts.get("unreadable_states") == sid\n'),
@@ -6288,8 +6288,8 @@ MUTANTS += [
      '    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}\n',
      '    replaced = {e["id"]: "" for e in stale}\n'),
     ("M1941", "the latest bypass card of any resource read for this one's acknowledgement (L2C)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(_BYPASS_PREFIX, sid)):\n'),
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(_BYPASS_PREFIX, sid)) and was in (shape, None):\n"),
 ]
 TESTS.update({f"M{n}": _L2C for n in range(1930, 1942)})
 _L2C_SEQ = "tests/unit/test_invariant_regressions.py::test_{}_brought_back_after_a_full_disk_is_said"
@@ -10050,7 +10050,7 @@ MUTANTS += [
      _L1P_KEEP, "        if True:\n"),
     ("M3396", "a VM's block of unknown port verified on port 22 alone (L1P)", VBL,
      '            port = entry.get("threat_port")\n', '            port = entry.get("threat_port") or 22\n'),
-    ("M3397", "a perimeter block of unknown port verified on port 22 alone (L1P)", VBL,
+    ("M3397", "a perimeter block of unknown port verified on port 22 alone (L1P)", PER,
      '"outbound_dst": [ip], "port": entry.get("threat_port")})',
      '"outbound_dst": [ip], "port": entry.get("threat_port") or 22})'),
     ("M3398", "an unknown port read as no port: every inbound allow before a block an exposure (L1P)", NSG,

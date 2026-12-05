@@ -15,7 +15,7 @@ _T = "tests/unit/test_perimeter_precedence.py::"
 MUTANTS = [
     ("M315", "a merged entry's perimeter pair read by its content alone, its precedence never read: an allow before "
              "it reopens the subnet's other VMs, the check `True`, nothing said (ISO12, R-B18)",
-     _VB, "                    pair = self._pair_precedence_said(cache, perimeter, ip, entry)\n",
+     _VB, "                    pair = self._pair_precedence_said(cache, perimeter, ip, entry, list(targets.values()))\n",
      "                    pair = {}\n"),
     ("M316", "a merged entry's perimeter pair read bypassed, never said (ISO12, R-B18)",
      _PER, '            return {"perimeter_bypassed": bypass, **where}\n', "            return {}\n"),

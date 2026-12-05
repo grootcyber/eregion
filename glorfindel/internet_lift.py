@@ -190,8 +190,8 @@ def lift_all(connector, plan: list[tuple], now: datetime) -> list[dict]:
 
 def _logged(value) -> str:
     """Text from outside, for the log: its control characters shown (`\\x1b`), its line breaks too."""
-    from glorfindel.terminal import literal
-    return literal(value).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    from glorfindel.terminal import one_line
+    return one_line(value)
 
 
 def _traced(rows: list[dict], now: datetime) -> None:

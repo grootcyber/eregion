@@ -110,6 +110,20 @@ def _shared_said(addr, snap) -> str:
                 return f"adresse du préfixe public {_short(p.get('id'))} (plusieurs adresses)"
         except ValueError:
             continue
+    return _site_said(addr, snap)
+
+
+def _site_said(addr, snap) -> str:
+    """ISO15 (#1709): the address of a site's device (a local network gateway's, a VPN site's or its link's, a
+    BGP peer's) or of a prefix an ExpressRoute circuit advertises (the site's addresses Microsoft sees, a NAT
+    pool's as a rule) — a whole site behind it, never one host — "" otherwise. A site's address space is not
+    read here: a network of hosts, as a partner's range, the zone's declaration judges it (decision 6)."""
+    from glorfindel.client_network import _SITES, _net
+    for key, word in _SITES.items():
+        for s in getattr(snap, key):
+            held = list(s.get("addresses") or []) + (list(s.get("prefixes") or []) if key == "expressroute" else [])
+            if any(addr in ipaddress.ip_network(c) for c in filter(None, map(_net, held))):
+                return f"{word} {s.get('name') or _short(s.get('id'))}, a site of the client"
     return ""
 
 
