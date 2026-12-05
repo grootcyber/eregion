@@ -18,6 +18,10 @@ holds, the flows its evaluation lets through) and what the release returns, neve
 """
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from glorfindel.actions import AzureConnector
 
 from .fake_azure import FakeAzure, _rule_record, key, nic_id, open_flows, vm_id
@@ -229,3 +233,205 @@ def test_a_nic_held_in_the_quarantine_keeps_its_rules_on_the_nsg_it_comes_back_t
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
     assert _iso_on(f, a) == [] and open_flows(f.snapshot(), WEB) == before
+
+
+# ── ISO18 (#1719): a partial release's keys of another shape make the state unreadable, said ─────────────
+#
+# `quarantines_left` (I3R) and `nsgs_left` (ISO16) say where the retry looks again once the NIC is off the
+# NSG: the only record of it. A value of another shape (a hand's edit, a bug of the write) was dropped in
+# silence by their readers (away.py) — the state read, nothing there to look at, `verify_release`
+# « verified » and the release `released`, the pair left on the NSG. Now the state is unreadable, said
+# (`unreadable_states`, the `unreadable_state` card), as one whose `placements` are not a list: kept as it
+# is, never `released`. Repaired, the retry takes the normal path.
+
+def _bad(rg: str, nsg: str) -> dict:
+    """Shapes Glorfindel never writes for either key, around the NIC and the NSG it left."""
+    return {
+        "a-string": "x",
+        "nsg-as-text": {NIC: f"{rg}/{nsg}"},
+        "a-pair-short": {NIC: [[rg]]},
+        "a-name-not-text": {NIC: [[rg, 5]]},
+        "a-name-empty": {NIC: [[rg, ""]]},
+        "a-pair-long": {NIC: [[rg, nsg, "x"]]},
+        "no-nic": {"": [[rg, nsg]]},
+        "a-list": [[rg, nsg]],
+        "null": None,
+    }
+
+
+_KINDS = list(_bad("rg", "nsg"))
+
+
+def _rewritten(key_name: str, value) -> tuple:
+    """The state file's `key_name` set to `value` (a hand, a bug of the write); returns the file and the
+    text Glorfindel wrote, to repair it with."""
+    from glorfindel.response.state import _ISOLATION_STATE_DIR, _state_file
+    sf = _state_file(_ISOLATION_STATE_DIR, WEB)
+    text = sf.read_text()
+    assert key_name in json.loads(text), text
+    sf.write_text(json.dumps({**json.loads(text), key_name: value}))
+    return sf, text
+
+
+def _said_unreadable(c, sf) -> None:
+    """The state listed unreadable; the verification never « verified »; the release `release_partial`, the
+    file named, kept as it is."""
+    from glorfindel.response.state import unreadable_states
+    kept = sf.read_text()
+    assert unreadable_states() == [f"isolation/{sf.name}"], unreadable_states()
+    v = c.verify_release(WEB)
+    assert v["verified"] is False, v
+    out = c.release_isolation(WEB)
+    assert out["status"] == "release_partial", out
+    assert any(f"isolation/{sf.name}" in s for s in out["failed"]), out
+    assert sf.read_text() == kept
+
+
+def _partial_on_a(monkeypatch):
+    """ISO16's partial release: A's listing refused, its placement undone, A kept for the retry
+    (`nsgs_left`)."""
+    f, c, a, b, before, name = _isolated_then_replaced(monkeypatch)
+    real = f.network.security_rules.list
+
+    def refused(rg, nsg):
+        if nsg.lower() == "nsg-web":
+            raise RuntimeError("(AuthorizationFailed) the client does not have authorization")
+        return real(rg, nsg)
+    monkeypatch.setattr(f.network.security_rules, "list", refused)
+    assert c.release_isolation(WEB)["status"] == "release_partial"
+    monkeypatch.setattr(f.network.security_rules, "list", real)
+    return f, c, a, before, name
+
+
+@pytest.mark.parametrize("kind", _KINDS)
+def test_an_nsgs_left_of_another_shape_makes_the_state_unreadable_never_released(monkeypatch, kind):
+    """The partial state's `nsgs_left` (A, for web-nic) rewritten in another shape: before ISO18, the state
+    read with no NSG to look at — « verified », `released`, the pair left on A, and A put back cut web off.
+    Now unreadable, said, the pair still on A; repaired, the retry takes it off."""
+    f, c, a, before, name = _partial_on_a(monkeypatch)
+    sf, text = _rewritten("nsgs_left", _bad("rg-app1", "nsg-web")[kind])
+    _said_unreadable(c, sf)
+    assert _iso_on(f, a) == sorted([name, f"{name}-out"])
+    sf.write_text(text)                                          # repaired by the operator
+    assert c.release_isolation(WEB)["status"] == "released"
+    assert _iso_on(f, a) == [] and _web_on(f, a) == before
+
+
+@pytest.mark.parametrize("with_state", [False, True])
+@pytest.mark.parametrize("kind", _KINDS + ["a-list-of-pairs"])
+def test_a_quarantines_left_of_another_shape_makes_the_state_unreadable_never_released(monkeypatch, kind,
+                                                                                         with_state):
+    """I3R's partial release (the quarantine NSG web-nic leaves can't be listed, its NSG given back), with a
+    state or none (a state without placements: an older version's shape, checked all the same): its
+    `quarantines_left` rewritten in another shape — `nsgs_left`'s among them, a list of pairs. Before ISO18,
+    the state read with no quarantine NSG to look at: `released`, the pair left there. Now unreadable, said;
+    repaired, the retry takes it off."""
+    from glorfindel.actions import _clear_isolation_state
+
+    from .test_release_away import _in_quarantine, _iso_on as _q_iso_on, _refuse_listing
+    f, c, own, q = _in_quarantine(monkeypatch)
+    if not with_state:
+        _clear_isolation_state(WEB)
+    real = _refuse_listing(monkeypatch, f, q)
+    assert c.release_isolation(WEB)["status"] == "release_partial"
+    monkeypatch.setattr(f.network.security_rules, "list", real)
+    q_rg, q_name = q.split("/")[4], q.rsplit("/", 1)[-1]
+    bad = {**_bad(q_rg, q_name), "a-list-of-pairs": {NIC: [[q_rg, q_name]]}}[kind]
+    sf, text = _rewritten("quarantines_left", bad)
+    pair = _q_iso_on(f, q)
+    assert len(pair) == 2 and key(f.nics[key(NIC)]["nsg"]) == key(own)
+    _said_unreadable(c, sf)
+    assert _q_iso_on(f, q) == pair
+    sf.write_text(text)
+    assert c.release_isolation(WEB)["status"] == "released"
+    assert _q_iso_on(f, q) == []
+
+
+def test_a_state_without_either_key_reads_and_lifts_as_before(monkeypatch):
+    """A state written before these keys — an isolation's, and an older version's single-NSG record (no
+    placements) beside it on batch: both read, `released`, their rules off, the flows back."""
+    from glorfindel.response.state import _ISOLATION_STATE_DIR, unreadable_states
+    f, c, a, b = _world(monkeypatch)
+    before = {vm: open_flows(f.snapshot(), vm) for vm in (WEB, BATCH)}
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    batch_nsg = f.nics[key(BATCH_NIC)]["nsg"]
+    old = AzureConnector.ISOLATION_RULE_NAME
+    for n, direction in ((old, "Inbound"), (f"{old}-out", "Outbound")):
+        _put(f, batch_nsg, n, 150, "Deny", direction, "*", "*")
+    (_ISOLATION_STATE_DIR / "batch.json").write_text(json.dumps({
+        "resource_id": BATCH, "nsg_rg": "rg-new", "nsg_name": "nsg-batch", "rule_names": [old, f"{old}-out"],
+        "bumped": [], "isolated_at": "2026-05-01T00:00:00+00:00"}))
+    assert open_flows(f.snapshot(), BATCH) != before[BATCH]
+    assert unreadable_states() == []
+    for vm in (WEB, BATCH):
+        assert c.verify_release(vm)["verified"] is False
+        assert c.release_isolation(vm)["status"] == "released"
+        assert open_flows(f.snapshot(), vm) == before[vm]
+
+
+def test_a_state_with_both_keys_as_glorfindel_writes_them_reads_and_lifts_as_before(monkeypatch):
+    """ISO16's partial state (`nsgs_left`: A), with a `quarantines_left` of the shape I3R writes beside it
+    (an NSG web-nic left, empty since): read, « not verified » while the pair is on A, then `released`, A
+    empty, the flows back."""
+    from glorfindel.response.state import unreadable_states
+    f, c, a, before, name = _partial_on_a(monkeypatch)
+    q = f.add_nsg("rg-sec", "nsg-left-before")
+    sf, _ = _rewritten("nsgs_left", {NIC: [["rg-app1", "nsg-web"]]})
+    sf.write_text(json.dumps({**json.loads(sf.read_text()),
+                              "quarantines_left": {NIC: ["rg-sec", q.rsplit("/", 1)[-1]]}}))
+    assert unreadable_states() == []
+    v = c.verify_release(WEB)
+    assert v["verified"] is False and any(name in s for s in v["still_isolated"]), v
+    assert c.release_isolation(WEB)["status"] == "released"
+    assert _iso_on(f, a) == [] and _web_on(f, a) == before
+
+
+# ── ISO18 (#1719, r1 of ISO16): what never moves on the NSG the NIC left — green before ISO18 too ────────
+
+def test_another_vm_isolated_through_the_left_nsg_on_its_subnet_keeps_its_isolation(monkeypatch):
+    """A, the NSG web-nic left, governs another subnet too, where batch (no NSG of its own) is isolated by
+    Glorfindel — its pair on A —, beside a deny of the customer's aimed at batch. web's release takes its
+    own unnamed pair off A: batch's pair and the customer's deny stay as they were, batch's flows too."""
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f = FakeAzure()
+    a, b = f.add_nsg("rg-app1", "nsg-web"), f.add_nsg("rg-app1", "nsg-new")
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "nsg": a,
+                                 "subnet": f.add_subnet("rg-net", "vnet-hub", "app", None)}])
+    f.add_vm("rg-new", "batch", [{"rg": "rg-new", "name": "batch-nic", "ips": ["10.0.1.5"], "nsg": None,
+                                  "subnet": f.add_subnet("rg-net", "vnet-hub", "batch", a)}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    before = open_flows(f.snapshot(), WEB)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    name = _unnamed_pair(f, a)
+    f.nics[key(NIC)]["nsg"] = b
+    assert c.isolate_vm(BATCH)["status"] == "isolated"
+    _put(f, a, "customer-deny-batch", 300, "Deny", "Inbound", "*", "10.0.1.5")
+    others = {n: dict(r) for n, r in f.nsgs[key(a)]["rules"].items() if "-web-web-nic-" not in n}
+    assert any("batch" in n and n.startswith("glorfindel-iso") for n in others), others
+    assert "customer-deny-batch" in others
+    held = open_flows(f.snapshot(), BATCH)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert f.nsgs[key(a)]["rules"] == others
+    assert open_flows(f.snapshot(), BATCH) == held
+    assert name not in f.nsgs[key(a)]["rules"] and _web_on(f, a) == before
+
+
+def test_a_block_of_the_vm_on_the_nsg_it_left_is_never_taken_off_by_the_release(monkeypatch):
+    """web blocked an address (`glorfindel-block-…`) while A governed its NIC, then was isolated there; B put
+    in A's place. The release takes web's isolation off A and only that: the block stays, as it was — a
+    block is lifted by an unblock, never by a release."""
+    f, c, a, b = _world(monkeypatch)
+    assert c.block_suspicious_ip("203.0.113.7", WEB)["status"] == "blocked"
+    blocks = {n: dict(r) for n, r in f.nsgs[key(a)]["rules"].items() if n.startswith("glorfindel-block")}
+    assert blocks
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    _unnamed_pair(f, a)
+    f.nics[key(NIC)]["nsg"] = b
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _iso_on(f, a) == []
+    assert {n: r for n, r in f.nsgs[key(a)]["rules"].items() if n.startswith("glorfindel-block")} == blocks
