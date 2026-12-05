@@ -6451,7 +6451,27 @@ occupée qui perd la redite ; la redite sur une carte retirée ; l'identifiant d
 puis comparé, la passe qui tombe ; la carte sans identifiant qui fait tomber la passe ou que le balayage
 ferme (le retour à l'ancien code) — pris par leurs
 tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal. Reste : une règle remplacée
-(U1O, I5Q) sautée occupée perd ce que sa carte disait couper (registre, R-C09 ; #1746).
+(U1O, I5Q) sautée occupée perd ce que sa carte disait couper (registre, R-C09 ; #1746) — fermé par ISO32.
+
+**ISO32 (#1746), la relecture d'ISO31 (constat 3) : une carte à remplacer, sa règle sautée occupée.**
+batch coupée, sa règle dite en `human_only`, sa carte au magasin ; l'adresse passe à api, la carte réseau de
+batch ne prouve pas qu'elle l'a quittée (U1O, `kept`). Une passe en `non_disruptive` saute la règle,
+une écriture en cours sur api (`busy`) — après que la boucle d'U1O l'a sortie d'`orphan_alerts.json` et
+mise dans les cartes à remplacer : la passe fermait en fin de passe la carte de batch (« Replaced … »)
+qu'aucune carte ne remplaçait, et perdait ce qu'elle disait couper (`_said`) ; pendant une passe, aucune
+carte en attente sur la VM coupée, puis la règle redite pour api, batch jamais plus nommée.
+Correctif (`glorfindel/orphans.py`) : une règle sautée occupée retrouve l'état qu'elle avait au début de
+la passe — sa carte (y compris celle qu'U1O ou I5Q lui avait ôtée), et ce qu'elle disait couper ; une carte
+à remplacer que tient une règle sautée ne se ferme pas en fin de passe. Si une autre écriture de la passe
+l'a déjà fermée (la carte qu'elle partageait avec une règle redite, I5Q : le refus gardé derrière la règle
+retournée est redit le premier), la règle sautée n'y est pas laissée : elle sort d'`orphan_alerts.json`,
+ce qu'elle disait couper gardé, et la passe suivante la redit en nommant encore la VM partie. Aucune
+écriture ni lecture de plus à Azure ; aucune carte de plus. Rouge sur `6e574735` : 3 des 5 tests de
+`tests/unit/test_orphan_replaced_busy.py` (la carte fermée par la passe occupée, deux modes ; batch plus
+nommée à la passe suivante). Mutants M475–M479 : la passe occupée qui ferme la carte remplacée ; la clé
+non remise (le seul retour d'ISO31) ; `_said` perdu ; la règle sautée non notée ; la règle laissée sur une
+carte fermée par une autre écriture — pris par leurs tests, qui lisent les cartes du magasin et
+`orphan_alerts.json`.
 
 **U7D (30/10, #368) : la graine 1006, l'opérateur du démontage ; un déblocage partiel élague son
 état.** Le défaut figé en `xfail` strict par la relecture de L1B, atteint à 60 séquences.

@@ -11,7 +11,7 @@ _T = "tests/unit/test_orphan_busy_pass.py::"
 MUTANTS = [
     ("M470", "a rule whose card left the store, skipped by a busy pass, forgotten: said as new, the VM "
              "unproven gone no longer named (ISO31, R-C09)", ORPHANS,
-     "                alerts.update({k: again[k]} if k in again else {})\n",
+     "                alerts.update({k: start[k]} if k in start else {})       # its card, what it cut, kept (ISO32)\n",
      "                alerts.update({})\n"),
     ("M471", "« Said again » on a card the watch closes at once, the rule taken off (ISO31)", ORPHANS,
      "        if k in again and out.get(\"removed\") is not True:      # never on a card closed at once (ISO31)\n",
