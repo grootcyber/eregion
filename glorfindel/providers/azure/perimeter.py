@@ -5,7 +5,9 @@ VM's entry records may have been the gone VM's.
 """
 from __future__ import annotations
 
-from glorfindel.providers.azure.nsg import _bypass_certain, _bypass_unsure, _dropped_first
+from glorfindel.providers.azure.client_network import _space_prefixes
+from glorfindel.providers.azure.nsg import _bypass_certain, _bypass_unsure, _dropped_first, _rule_name
+from glorfindel.providers.azure.nsg_addresses import _side_in_subnet
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _held_by_turned
 from glorfindel.response.ids import _parse_nsg_resource_id
@@ -95,14 +97,14 @@ class PerimeterMixin:
             (v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t0) if v.get("nsg_rg")}
         return governs and self._perimeter_holds(cache, t0, ip, port) == "holds"
 
-    def _pair_precedence_said(self, cache: dict, perimeter, ip: str, entry: dict) -> dict:
+    def _pair_precedence_said(self, cache: dict, perimeter, ip: str, entry: dict, seen=None) -> dict:
         """A merged entry's perimeter pair, read whole, judged by its precedence as the perimeter block alone is
         (ISO12, R-B18) and said apart from the VM's own block: read by its content alone, an allow of the customer
         before it reopened the subnet's other VMs, the check `True` (the VM held by its own rules) and the
         reassertion silent. Bypassed for sure (`perimeter_bypassed`, the allows named); may be — an allow by tag,
         its membership unread (ISO4b) — or its order unread: `perimeter_precedence_unknown` (the rules, or its NSG).
         It holds: {} — the check as it was, byte for byte. Nothing read twice: the pair's own listing."""
-        shadowed, unknown = self._pair_precedence(cache, *perimeter, ip, entry)     # the perimeter alone's (verify_block)
+        shadowed, unknown = self._pair_precedence(cache, *perimeter, ip, entry, seen)     # the perimeter alone's
         where = {"perimeter_nsg": perimeter[1]}
         if bypass := _bypass_certain(shadowed):
             return {"perimeter_bypassed": bypass, **where}
@@ -110,6 +112,71 @@ class PerimeterMixin:
             return {"perimeter_precedence_unknown": [x["rule"] for x in unsure], "perimeter_maybe_shadowed_by": unsure,
                     **where}
         return {"perimeter_precedence_unknown": unknown, **where} if unknown else {}
+
+    def _pair_precedence(self, pair_cache: dict, nsg_rg: str, nsg_name: str, rule: str, ip: str, entry: dict,
+                         seen=None) -> tuple[list[dict], list[str]]:
+        """A perimeter pair's precedence over the whole subnet — no destination scope, any VM behind its NSG —, on
+        the listing its content was read from (ISO5): (the allows before it, its NSG when that is unknown). One
+        reading, the perimeter block alone's and the merged entry's (ISO12, R-B18): never a second one.
+        Said as the flows go (ISO12c): an allow a customer's deny drops first in its direction is never reached
+        (`_dropped_first`, as `_perimeter_holds` reads it); one toward no address of the subnet it protects passes
+        nothing there (`_in_subnet`, `seen` the VM's NICs as read — None: a legacy entry, as before); the `-out`
+        deny's priority unread, the inbound one's never taken for it — unknown, unless the inbound deny's own
+        proves a bypass."""
+        shadowed, unknown = self._precedence([      # on the listing the pair was read from (ISO5)
+            (nsg_rg, nsg_name, rule, {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
+                                                       "outbound_dst": [ip], "port": entry.get("threat_port")})],
+                    pair_cache)
+        if unknown:
+            return shadowed, unknown
+        rules = self._list_rules(pair_cache, nsg_rg, nsg_name) or []
+        by_name = {_rule_name(r).lower(): r for r in rules}
+        shadowed = [f for f in shadowed if not _dropped_first(rules, f, ip, None)]
+        shadowed = self._in_subnet(pair_cache, shadowed, by_name, (nsg_rg, nsg_name), entry.get("perimeter_subnet"),
+                                   seen)
+        if isinstance(getattr(by_name.get(f"{rule}-out".lower()), "priority", None), int):
+            return shadowed, unknown
+        inbound = [f for f in shadowed if f.get("direction") == "inbound"]
+        return inbound, ([] if _bypass_certain(inbound) else [f"{nsg_rg}/{nsg_name}"])
+
+    def _in_subnet(self, cache: dict, shadowed: list[dict], by_name: dict, nsg: tuple, subnet: str | None,
+                   seen) -> list[dict]:
+        """The allows before a perimeter pair whose protected side may hold an address of the subnet it protects
+        (ISO12c): the subnet its entry notes, else those of the VM's NICs behind its NSG. Proven out of it: left
+        out; not established (its ranges unread): said unknown (`precedence_unknown`, `scope_unknown`), never
+        held. The subnet's ranges read once per check, only for an allow aimed at ranges alone."""
+        if not shadowed or seen is None:
+            return shadowed
+        home = (nsg[0].lower(), nsg[1].lower())
+        on = [t for t in seen if tuple(x.lower() for x in t.get("subnet_nsg") or ()) == home
+              and (not subnet or (t.get("subnet_id") or "").lower() == subnet.lower())]
+        ids = list(dict.fromkeys([subnet] if subnet else [t["subnet_id"] for t in on if t.get("subnet_id")]))
+        ips = [a for t in on for a in t.get("private_ips") or []]
+        prefixes: list | None = None
+        out = []
+        for f in shadowed:
+            r = by_name.get(str(f.get("rule") or "").lower())
+            side = "destination" if f.get("direction") == "inbound" else "source"
+            inside = True if r is None else _side_in_subnet(r, side, [], ips)
+            if inside is None:             # its ranges against the subnet's, read now
+                if prefixes is None:
+                    spaces = [self._subnet_space(cache, i) for i in ids]
+                    prefixes = [] if not ids or None in spaces else [p for sp in spaces for p in sp]
+                inside = _side_in_subnet(r, side, prefixes, ips)
+            if inside is not False:
+                out.append(f if inside else {**f, "precedence_unknown": True, "scope_unknown": True})
+        return out
+
+    def _subnet_space(self, cache: dict, subnet: str) -> list[str] | None:
+        """A subnet's address ranges, read once per check; None when unread or none given (never « none »)."""
+        from glorfindel.response.ids import _parse_subnet_resource_id
+        k = ("subnet-space", subnet.lower(), None)
+        if k not in cache:
+            try:
+                cache[k] = _space_prefixes(self._network.subnets.get(*_parse_subnet_resource_id(subnet))) or None
+            except Exception:
+                cache[k] = None
+        return cache[k]
 
     def _off_perimeter(self, rg: str, vm_name: str, nsg_rg: str, nsg_name: str,
                        seen: list | None = None) -> list[dict]:
@@ -215,7 +282,7 @@ class PerimeterMixin:
         The NICs off it into `reach["off"]`, read once. Answers what stops the check here — the NICs
         unreadable (their subnet too: A0, never gone nor held), the pair's NSG off the subnet —, {}
         otherwise."""
-        seen: list = []
+        seen: list = reach.setdefault("seen", [])         # its NICs, the subnet's scope of its precedence (ISO12c)
         try:
             reach["off"] = self._off_perimeter(rg, vm_name, nsg_rg, nsg_name, seen=seen)
         except Exception as exc:
