@@ -62,9 +62,12 @@ included: every lift by expiry held, said), an address's moment unreadable, the 
 (`blocked_at`) unreadable whatever the store notes, glorfindel-config.yaml unreadable (the pass lifts
 nothing, said), the VM or an NSG the block may lie on unreadable (the lift held, every rule kept, said once
 in the VM's thread). The cap still holds an NSG past 200: there, a block whose age can't be read goes
-first. **A lift that fails** (Azure refuses, a rule held back, the watch read-only) keeps the entry — its
-rules keep blocking — is said once per block, and tried again at each pass until it passes or a human
-lifts it.
+first. **A lift that fails** (Azure refuses, the watch read-only, a list that can't be read) keeps the entry —
+its rules keep blocking — is said once per block, and tried again at each pass until it passes or a human
+lifts it. **A rule the unblock keeps on purpose** (I4B, I5Q: one of ours turned into an allow that another
+VM's flows hang on) is no failure (ISO26): the lift `kept`, said on a card of its own with the gesture, and
+it rests — tried again after 5 minutes, then less often, every hour at most (`internet_lift.resting`); while
+it rests, the expiry and the cap pass over it, never waiting for it.
 """
 from __future__ import annotations
 
@@ -233,6 +236,8 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
         report.append(_held(f"internet_seen.json unreadable ({exc}): no lift by expiry"))
     if seen is not None and seen.get("born"):
         return report                  # the floor written now: nothing lifted at this pass, not even for the cap
+    waiting = internet_lift.resting(every, now)           # ISO26: a lift kept on purpose rests, counted, passed over
+    ours = [e for e in ours if id(e) not in waiting]
     if seen is not None:
         plan = [(e, why, "expiry", "") for e in ours if (why := due(e, seen, now))]
     taken = {id(e) for e, *_ in plan}
