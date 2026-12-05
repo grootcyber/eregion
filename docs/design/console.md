@@ -444,9 +444,59 @@ Après I1F, AL1, C2 et A3 (27/10) :
   **unreadable (never « held »)** (jaune), chaque étape dite. Le bouton n'écrit rien sur Azure : le mode
   lecture seule le laisse actif.
 - Tout champ du plan est un texte du dehors (un nom d'application choisi par un attaquant) : écrit par
-  `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Aucun bouton d'action, ni dans
-  la console ni dans le bot : le bot montre le plan (les étapes de la carte), il n'agit pas (§3.2, Q5).
+  `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Le bot montre le plan (les
+  étapes de la carte), il n'agit pas (§3.2, Q5) ; la console a, depuis IR1ce, le bouton d'un verbe
+  d'identité (ci-dessous), jamais d'une étape de l'humain.
 - Tests : `tests/unit/test_console_identity_plan.py` ; mutants M3880–M3899 (`scripts/mutants/IR1a.py`).
+
+**Le bouton d'un verbe d'identité (IR1ce, #1652, 05/12 ; `docs/design/reponse-identite.md` §9.14)** :
+- Derrière `EREGION_IDENTITY_QUEUE=1`, sous les verbes du plan, « Identity queue — the console deposits,
+  identity executes » : chaque proposition signée par la watch (`identity_proposals`), son verbe, le
+  principal (son nom, les 8 premiers caractères de son object id, l'id entier au survol), son poids, et
+  **Ask entra_disable_principal** (`askIdentity`, `POST /api/identity/request/<carte>`). Le clic dépose
+  une demande signée par la clé de la console pour `identity` ; la console ne signe aucune approbation et
+  n'agit sur rien. Pour un verbe lourd, la réponse et la carte donnent la commande du poste,
+  `make identity-act REQUEST=<id>`.
+- Chaque demande de la carte dit son état (`asked`, `received`, `done`, `refused`, `failed`,
+  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Les reçus qu'`identity`
+  écrit avant de lire la demande — `received` (`judge`) et `failed`/`interrupted` (`recover`, à son
+  démarrage suivant) — ne nomment ni la carte ni le verbe : la console les rattache à sa demande par l'id
+  de la demande (signé dans le reçu, aléatoire, unique), et le verbe compté est celui de la demande
+  (constat 1 de la relecture r3). La console compte comme l'exécutant (constat A de la relecture r2) :
+  **tous les boutons de la carte disparaissent tant qu'une demande de la carte attend**, quelles que soient
+  sa proposition et son verbe (`waits`) ; l'aller disparaît sur toutes les propositions dès qu'un aller est
+  **pris** sur la carte — fait, ou échoué une fois pris (`failed` de code `write_failed` ou `interrupted`,
+  `TAKEN_FAILED`) —, la carte dit « … taken on this card — one verb per card ». Après l'aller fait,
+  **↩ Ask entra_enable_principal**, le retour, vient. Un refus d'`identity` d'avant la prise (débit,
+  interrupteur, registre illisible) ou un échec pendant le jugement ne prend rien : le bouton revient. Un
+  refus de la console (une demande de la carte qui attend, un verbe déjà pris sur la carte, quelle que soit
+  sa proposition : un par carte, décision du 04/12 ; un retour sans reçu lu de son aller fait) est dit en
+  toast, la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le reçu, sur
+  la carte. **Où la console diffère encore** :
+  - Elle compte d'après les reçus, que l'exécutant efface deux heures après leur dernière écriture, une fois
+    leur demande partie (`RECEIPT_KEEP_S` ; la demande est balayée au bout d'une heure), quand son registre
+    garde un verbe pris 30 jours. Passé ce délai, **ni l'aller ni le retour ne sont plus offerts d'ici pour
+    ce qui est fait** : la carte (sa proposition vit 24 h) rend l'aller, et ce clic ne mène qu'à un refus
+    d'`identity` (`card_rate` ou `proposal_consumed`), son reçu dit sur la carte ; le retour n'est plus
+    offert, et demandé, la console le refuse : « no receipt of identity read for entra_disable_principal on
+    this card: the way back is not asked from here — if identity disabled the principal (its receipts go
+    after two hours, its register keeps the verb), a human checks it and enables it again by hand in the
+    test tenant ». Le retour est alors un geste humain (aucune commande du poste ne le dépose : `make
+    identity-act` signe l'approbation d'un aller lourd, jamais un retour).
+  - Une demande balayée avant le redémarrage d'`identity` laisse un `interrupted` qui ne se rattache à
+    rien : la carte ne le dit pas, et rend le bouton ; le clic ne mène qu'au refus d'`identity`. Écrire la
+    carte et le verbe dans ces reçus (`recover`, `judge`) est un lot de suite, côté exécutant.
+  - Un `received` resté après la vie de la demande (`identity` coupée pendant le jugement, pas encore
+    redémarrée) se montre, mais ne tient plus la carte ; un clic ne mène, là encore, qu'au refus
+    d'`identity` (son registre, `claim` sous verrou).
+- Sans `EREGION_IDENTITY_KEY`, la carte dit qu'elle ne lit pas les reçus ; l'interrupteur éteint, qu'aucun
+  verbe ne se demande d'ici. Le mode lecture seule ne grise pas ce bouton : il n'écrit rien sur Azure, et
+  `identity` a ses propres droits, derrière son propre interrupteur.
+- Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
+  `/api/state`, toutes les 10 s).
+- Tests : `tests/unit/test_console_identity_requests.py` (les reçus `received` et `interrupted` produits
+  par l'exécutant lui-même, le `World` de `tests/unit/test_identity_executor.py`) ; mutants M9907–M9914,
+  M9947–M9950, M9983–M9984, M9999, M9970, M9865–M9866 (`scripts/mutants/IR1ce.py`).
 
 **Ce que portent les reçus d'`identity` (IR1cn, #1666, 05/12)** : l'exécutant d'identité signe un reçu par
 demande dans `runs/identity/<service>-<id>.json` (`eregion_core/identity_receipts.py`), que la console lit sans
