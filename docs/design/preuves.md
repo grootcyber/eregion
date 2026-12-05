@@ -4839,7 +4839,7 @@ NSG dont le balayage sort la carte jamais noté (M3061), les placements de l'ét
 une carte encore en quarantaine balayée là (M3063), une carte nue cherchée là aussi : dite deux fois
 (M3064), la garde jamais demandée (M3065), un NSG illisible lu « rien » (M3066) : 7/7 à chaque tour
 (deux tours). M07 réancré (l'appel du balayage gagne un argument).
-**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé) : le reset (`reset --from-azure`) ne cherche pas non plus sur le NSG de quarantaine
+**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé ; puis par ISO24, #392 : il cherche sur celui qu'il fait quitter) : le reset (`reset --from-azure`) ne cherche pas non plus sur le NSG de quarantaine
 qu'il fait quitter à une carte ; son oracle ne juge pas les règles laissées hors des NSG qui
 gouvernent la carte, la machine ne le voit pas.
 
@@ -5017,8 +5017,8 @@ isoler/lever, `block_then_isolate` deux fois, `taken_up_by_its_lowercase_id`, `o
 « FlakyStrategyDefinition ») ; le défaut existe sur `main`, laissé à L1G (#461). Aucune des deux ne tire
 `release_by_the_cli` ni le reset. **Après la fusion, sur `1be01d3`** : `pytest` complet, 5 910 réussis, 7 sautés ;
 `ruff` propre ; `scripts/mutant_anchors.py`, 2 335 mutants, sans faute.
-**Reste ouvert** : le reset ne cherche pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
-passage, à une carte encore en quarantaine (I3R) ; l'adaptateur AWS dit encore `released` sur un état illisible
+**Reste ouvert** : le reset ne cherchait pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
+passage, à une carte encore en quarantaine (I3R) — fermé par ISO24 (#392) ; l'adaptateur AWS dit encore `released` sur un état illisible
 (I3U).
 
 **I4G (03/11, #460) : une opération sur une VM ne coupe jamais une autre VM, par une ancienne isolation retournée

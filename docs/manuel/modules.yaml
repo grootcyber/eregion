@@ -2857,6 +2857,15 @@ briques:
     lots: [ISO16]
     issue: 1712
     doc: docs/design/registre-isolation.md
+  - id: g-reset-quarantaine-quittee
+    composant: glorfindel
+    poste: g-agir
+    nom: "reset --from-azure looks away from a NIC it takes out of our quarantine itself: one lifted to none searched like a bare NIC (D80), the preview says it; its pairs on the quarantine NSG it leaves taken off once out, never a mate's that stays; a turned rule kept and said, a homonym's or another's never touched, an unreadable listing never swept, an unreadable original kept in quarantine; old names (R-C06) open; mutants M422-M425 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO24]
+    issue: 392
+    doc: docs/azure.md
 
   - id: g-cle-levee-forme
     composant: glorfindel
