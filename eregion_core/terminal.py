@@ -26,15 +26,35 @@ import re
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
+def _text(value: object) -> str:
+    """`value` as text, never an error: a value whose `str()` raises (an exception from a library
+    that cannot say itself) is said by its type, `<TypeName: unprintable>` — the line is printed,
+    the gesture goes on (never more disruptive)."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    try:
+        return str(value)
+    except Exception:
+        try:
+            name = type(value).__name__
+            name = name if isinstance(name, str) else "object"
+        except Exception:
+            name = "object"
+        return f"<{name}: unprintable>"
+
+
 def literal(value: object) -> str:
     """`value` as text a plain `print` may write: its control characters shown (`\\x1b`), never
-    obeyed — its brackets kept, `print` reads no markup."""
-    text = "" if value is None else (value if isinstance(value, str) else str(value))
-    return _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", text)
+    obeyed — its brackets kept, `print` reads no markup. Never raises: a value that cannot be said
+    is said by its type (`_text`), and that too has its controls shown."""
+    return _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", _text(value))
 
 
 def outside(value: object) -> str:
     """`value` as text a Rich sink may print: its control characters shown, its markup escaped.
-    Rich is imported here, never with the module: eregion_core's import (its store guard) stays light."""
+    Never raises, as `literal`. Rich is imported here, never with the module: eregion_core's import
+    (its store guard) stays light."""
     from rich.markup import escape
     return escape(literal(value))

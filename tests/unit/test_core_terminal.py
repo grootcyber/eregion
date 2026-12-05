@@ -73,6 +73,23 @@ def test_outside_reaches_a_rich_sink_as_text():
     assert _rich(outside("plain — é ✗")).strip() == "plain — é ✗"
 
 
+class _Unsayable(Exception):
+    """An exception from a library that cannot say itself: its ``str()`` raises."""
+    def __str__(self):
+        raise RuntimeError("no str")
+
+
+def test_literal_and_outside_never_raise_on_a_value_that_cannot_say_itself():
+    """Never more disruptive: a value whose ``str()`` raises is said by its type — the line still
+    prints; a type's name carrying controls has them shown too."""
+    assert literal(_Unsayable()) == "<_Unsayable: unprintable>"
+    assert outside(_Unsayable()) == "<_Unsayable: unprintable>"
+    assert _rich(outside(_Unsayable())).strip() == "<_Unsayable: unprintable>"
+    evil_type = type("E[/x]\x1b[31m\x9b", (_Unsayable,), {})
+    held(literal(evil_type()))
+    held(_rich(outside(evil_type())))
+
+
 def test_the_helper_imports_no_component():
     """D1: the core's helper never borrows Glorfindel's or Annatar's."""
     src = Path(terminal.__file__).read_text()
@@ -286,6 +303,18 @@ def test_a_spend_not_journaled_is_logged_literal(tmp_path, caplog):
     with caplog.at_level(logging.WARNING, logger=model_spend.__name__):
         model_spend.record_unguarded(None, "campaign_plan", "m", None, None, clock=clock, root=tmp_path)
     held(caplog.text)
+
+
+def test_a_spend_not_journaled_whose_error_cannot_say_itself_never_raises(tmp_path, caplog):
+    """``record_unguarded`` never raises — not even on an error whose ``str()`` raises: the
+    planner's call is never broken by its journal; the log says the error by its type."""
+    from eregion_core import model_spend
+
+    def clock():
+        raise _Unsayable()
+    with caplog.at_level(logging.WARNING, logger=model_spend.__name__):
+        model_spend.record_unguarded(None, "campaign_plan", "m", None, None, clock=clock, root=tmp_path)
+    assert "not journaled (<_Unsayable: unprintable>)" in caplog.text, caplog.text
 
 
 # ── The command lines ───────────────────────────────────────────────────────────────────────
