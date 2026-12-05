@@ -231,3 +231,195 @@ def test_a_later_call_of_the_identity_that_restores_is_judged_again(tmp_path, mo
     said = " ".join(str(r) for r in report) + " ".join(str(e) for e in escalations.pending())
     assert "by a principal that restores: not attested, judged again" in said, said
     assert _load_isolation_state(vm)
+
+
+# ── ISO8b (#1702): the record that can't be read, the hold's own reason, the cards a lift closes ─────────
+
+def _unreadable_record():
+    """The record's `.lock` made a directory: every read of the record fails (IsADirectoryError)."""
+    lock = recovery_watch.RECOVERIES_FILE.with_name(recovery_watch.RECOVERIES_FILE.name + ".lock")
+    lock.unlink(missing_ok=True)
+    lock.mkdir()
+    return lock
+
+
+def _closed_by(card_id: str, signal_id: str) -> None:
+    card = escalations.card_of(card_id)
+    assert card.get("status") != "pending" and f"Lifted by {signal_id}" in str(card), card
+
+
+def test_a_record_that_cannot_be_read_at_the_decision_is_said_and_judged_again(tmp_path, monkeypatch, caplog):
+    """P1 (Q17): the record of the watch's verdicts can't be read when the queue processes the signal — red
+    on main, whose card said « no verdict … was noted ». The card and the log say the record cannot be read,
+    the lift held, nothing written on Azure; the record readable again, the watch judges the job anew at its
+    next pass, its new recovery_complete lifts — and that lift closes the card that held it (Q18)."""
+    monkeypatch.chdir(tmp_path)
+    f, c, vm = _world()
+    design = open_flows(f.snapshot(), vm)
+    sig = _restored(f, c, vm)
+    lock = _unreadable_record()
+    writes = len(f.journal)
+    with caplog.at_level(logging.WARNING):
+        final = _process(tmp_path, c, sig)
+    _held(final, "the recoveries' record cannot be read")
+    assert "no verdict" not in final["escalation_reason"], final["escalation_reason"]
+    assert "the watch judges the restore job again at its next pass" in final["escalation_reason"]
+    assert any("held at the decision" in r.getMessage() and "cannot be read" in r.getMessage()
+               for r in caplog.records), "the refusal is said in the log"
+    assert _load_isolation_state(vm) and len(f.journal) == writes, "nothing lifted, nothing written"
+    held = [e["id"] for e in escalations.pending() if e.get("signal_id") == sig["signal_id"]]
+    assert held, "the card of the hold"
+    lock.rmdir()
+    again, report = _pass(c, minutes=62)
+    assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], ("judged anew", report)
+    lifted = _process(tmp_path, c, again[0])
+    assert lifted["escalate"] is False, lifted["escalation_reason"]
+    assert _load_isolation_state(vm) is None and open_flows(f.snapshot(), vm) == design
+    for card in held:
+        _closed_by(card, again[0]["signal_id"])
+
+
+def test_a_record_that_cannot_be_read_at_the_gesture_is_said_and_judged_again(tmp_path, monkeypatch):
+    """P1 at the gesture, under the VM's lock: the record unreadable there is no « no verdict » either —
+    held, said, the watch judges the job anew once it reads again."""
+    from glorfindel import agent
+    from glorfindel.incidents import IncidentRegistry
+    monkeypatch.chdir(tmp_path)
+    reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
+    f, c, vm = _world()
+    sig = _restored(f, c, vm)
+    lock = _unreadable_record()
+    writes = len(f.journal)
+    out = agent.execute_action({"signal": sig, "action": "release_isolation", "incident": None}, connector=c,
+                               incidents=reg)
+    assert out["outcome"]["status"] == "release_held" and out["outcome"]["executed"] is False, out["outcome"]
+    why = out["escalation_reason"]
+    assert why.startswith("Lift held at the gesture: the recoveries' record cannot be read"), why
+    assert "no verdict" not in why and "the watch judges the restore job again at its next pass" in why, why
+    assert _load_isolation_state(vm) and len(f.journal) == writes
+    lock.rmdir()
+    again, _ = _pass(c, minutes=62)
+    assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], "the watch judges the job anew"
+
+
+def test_a_busy_record_at_the_emission_leaves_a_line_in_the_report(tmp_path, monkeypatch):
+    """P1: the VM's lock held by another write when the watch would emit — the pass says it in its report
+    (red on main: nothing said), emits nothing; the lock free, the next pass emits."""
+    import threading
+    from glorfindel.actions import _vm_lock
+    monkeypatch.chdir(tmp_path)
+    f, c, vm = _world()
+    _isolated(f, c, vm)
+    _points(f, vm)
+    _from_the_workstation(f, c, vm)
+    monkeypatch.setattr(recovery_watch, "_LOCK_WAIT_S", 0.2)
+    taken, done = threading.Event(), threading.Event()
+
+    def hold():
+        with _vm_lock("web"):
+            taken.set()
+            done.wait(10)
+    t = threading.Thread(target=hold)
+    t.start()
+    try:
+        assert taken.wait(5)
+        signals, report = _pass(c)
+    finally:
+        done.set()
+        t.join()
+    assert signals == [] and [r["outcome"] for r in report] == ["unreadable"], report
+    assert "held by another write" in report[0]["detail"]
+    signals, report = _pass(c, minutes=61)
+    assert len(signals) == 1 and [r["outcome"] for r in report] == ["emitted"], report
+
+
+def test_a_vouched_signal_held_by_the_watch_says_the_watch_s_reason(tmp_path, monkeypatch):
+    """P2: the watch emits a recovery_complete it vouches for and notes a HOLD (case 1, the neutralization
+    not proven) — the card says that reason, in English, not the generic « restore launched outside
+    `glorfindel restore --wait` » (red on main)."""
+    monkeypatch.chdir(tmp_path)
+    f, c, vm = _world()
+    _isolated(f, c, vm)
+    _points(f, vm)
+    f.caller = CONSOLE
+    try:
+        assert c._neutralize_run_command("rg-app", "web", f.compute.virtual_machines.get("rg-app", "web")) == {
+            "run_command_neutralized": True}
+        f.deallocate(vm)
+    finally:
+        f.caller = H0
+    f.restore(vm, "p-clean", _t(20), _t(40))
+    f.clock = lambda: _t(45)
+    _run(f, c, vm, "uptime", CONSOLE)
+    signals, _ = _pass(c)
+    assert len(signals) == 1 and signals[0]["raw_signal"]["run_command_neutralized"] is not True, signals
+    writes = len(f.journal)
+    final = _process(tmp_path, c, signals[0])
+    _held(final, "lift held by the rule (case 1): neutralization not proven")
+    assert "by a principal that restores: not attested, judged again" in final["escalation_reason"]
+    assert "--wait" not in final["escalation_reason"], final["escalation_reason"]
+    assert _load_isolation_state(vm) and len(f.journal) == writes
+
+
+def test_the_lift_closes_the_card_of_a_replay_held(tmp_path, monkeypatch):
+    """P3 (Q18): a replay held at the gesture left its card; the watch judges the job anew and its new
+    recovery_complete lifts — the replay's card closes itself, « Lifted by <signal> » (red on main: it
+    stayed pending on a VM released). A detection's card on the VM is untouched."""
+    from glorfindel import agent
+    from glorfindel.incidents import IncidentRegistry
+    monkeypatch.chdir(tmp_path)
+    reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
+    f, c, vm = _world()
+    sig = _restored(f, c, vm)
+    real = c.release_isolation
+    monkeypatch.setattr(c, "release_isolation", lambda rid: {"status": "release_partial", "failed": ["rule-x"]})
+    agent.execute_action({"signal": sig, "action": "release_isolation", "incident": None}, connector=c, incidents=reg)
+    monkeypatch.setattr(c, "release_isolation", real)
+    agent.escalate_to_human(agent.execute_action({"signal": sig, "action": "release_isolation", "incident": None},
+                                                 connector=c, incidents=reg))
+    replay = [e["id"] for e in escalations.pending() if "already acted on" in str(e)]
+    kept = _a_card(vm)
+    assert replay, "the replay's card"
+    again, _ = _pass(c, minutes=62)
+    final = _process(tmp_path, c, again[0])
+    assert final["escalate"] is False and _load_isolation_state(vm) is None, final["escalation_reason"]
+    for card in replay:
+        _closed_by(card, again[0]["signal_id"])
+    assert kept in _others(vm), "a detection's card closed by the lift"
+
+
+# ── Q19 (B1a, B1b, B2): the deallocation that ties, its whole operation, as the bench measured it ────────
+
+def _tie(*events):
+    """The neutralization by oid-1 at 5 minutes, then the deallocation events (minutes, status,
+    operationId), all by oid-1; the job at 20."""
+    return recovery_watch.neutralized_by_the_control_plane({
+        "run_commands": [{"at": _t(5).isoformat(), "callers": ["oid-1"]}],
+        "deallocations": [{"at": _t(at).isoformat(), "callers": ["oid-1"], "status": status, "op_id": op}
+                          for at, status, op in events]}, _t(20).timestamp(), frozenset({"oid-1"}))
+
+
+def test_a_deallocation_ties_only_as_the_bench_measured_it():
+    """Q19: a deallocation ties the command to the restore only with an operationId, a Succeeded, no Failed
+    (whatever its case), every status spelt as measured, its first event at or after the command's success
+    — each weaker one red on main, which tied it. The bench's own (09/11) still ties."""
+    assert _tie((5.05, "Started", "op-1"), (5.68, "Succeeded", "op-1")) == (True, "")
+    assert _tie((5.05, "Started", "op-1"), (5.06, "Accepted", "op-1"), (5.68, "Succeeded", "op-1")) == (True, "")
+    for events, said in (
+            (((5.05, "Accepted", "op-1"),), "has no Succeeded"),
+            (((5.05, "Started", "op-1"),), "has no Succeeded"),
+            (((5.05, "Started", ""), (5.6, "Succeeded", "")), "without an operationId"),
+            (((5.05, "Started", "op-1"), (5.6, "FAILED", "op-1")), "did not succeed"),
+            (((5.05, "Started", "op-1"), (5.6, " failed", "op-1")), "did not succeed"),
+            (((5.05, "Started", "op-1"), (5.5, "Succeeded", "op-1"), (5.6, "Failed", "op-1")), "did not succeed"),
+            (((5.05, "Started", "op-1"), (5.6, "succeeded", "op-1")), "not as the bench measured it"),
+            (((5.05, "Started", "op-1"), (5.6, "Canceled", "op-1"), (5.7, "Succeeded", "op-1")),
+             "not as the bench measured it"),
+            (((4.99, "Started", "op-1"), (5.6, "Succeeded", "op-1")), "begins before the command's success"),
+            (((5.05, "Started", "op-1"), (21, "Succeeded", "op-1")), "ends after the job's start")):
+        got, why = _tie(*events)
+        assert got is False and said in why and "not followed by the same principal's deallocation" in why, (
+            events, why)
+    # another operation of the principal, whole and in its window, still ties
+    assert _tie((5.05, "Started", "op-1"), (5.1, "Failed", "op-1"),
+                (5.3, "Started", "op-2"), (5.9, "Succeeded", "op-2")) == (True, "")

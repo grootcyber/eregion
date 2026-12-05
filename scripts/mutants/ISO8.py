@@ -3,7 +3,9 @@ isolation in place, the signal marked acted on at its lift and a replay held, at
 gesture —, on a neutralization tied to the restore (R-E10): the restoring identity's command followed by its
 deallocation of the VM, none of its calls after. M302–M306, measured by tests/unit/test_recovery_lift_tie.py
 and tests/unit/test_recovery_watch.py. The relecture r1: a deallocation that failed ties nothing (M213), the
-record under an flock between processes (M214), the deallocation the restorer's own (M215)."""
+record under an flock between processes (M214), the deallocation the restorer's own (M215). ISO8b
+(#1702) groups the deallocations by operation (recovery_watch._deallocation_tied): M213 and M215 anchored
+there."""
 PRE = "glorfindel/release_precondition.py"
 WATCH = "glorfindel/recovery_watch.py"
 _T = "tests/unit/test_recovery_lift_tie.py"
@@ -27,15 +29,14 @@ MUTANTS = [
      "    if not tied:\n", "    if False:\n"),
     ("M213", "a deallocation whose operation failed ties the command again: its Started read alone, the "
      "restore's deallocation that never happened stands for it (ISO8, r1 3)", WATCH,
-     ' and str(d.get("op_id") or "") not in failed\n', "\n"),
+     '        elif "failed" in {_fold_status(s) for s in statuses}:\n', "        elif False:\n"),
     ("M214", "the recoveries' record back to a lock of its process alone: the gesture's mark « acted on », "
      "written in another process, lost under the watch's note — a replay lifts twice (ISO8, r1 4)", WATCH,
      '    return _file_lock(RECOVERIES_FILE.with_name(RECOVERIES_FILE.name + ".lock"), timeout=_LOCK_WAIT_S)\n',
      '    return __import__("contextlib").nullcontext()\n'),
     ("M215", "the deallocation of anyone ties the command: another principal's (Imladris's cut, an attacker) "
      "stands for the restore's (ISO8, R-E10)", WATCH,
-     '    tied = [d for d in deallocations if set(d.get("callers") or []) & who\n',
-     "    tied = [d for d in deallocations if True\n"),
+     '        if not any(set(e.get("callers") or []) & who for e in events):\n', "        if False:\n"),
 ]
 
 TESTS = {
