@@ -2660,33 +2660,7 @@ def _iso(value) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def _catalog_entries(kind: str = "") -> dict:
-    """The technique catalog, techniques and faults, every resource type (planned ones too);
-    ``kind=technique`` (Annatar's) or ``kind=fault`` (Gothmog's) keeps one of them."""
-    import yaml
-    from eregion_core.experiment import CATALOG
-    try:
-        data = yaml.safe_load(CATALOG.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
-        return {"error": f"catalog unreadable: {exc}", "entries": []}
-    entries = []
-    for rtype, body in (data.get("resource_types") or {}).items():
-        for entry_kind, key in (("technique", "techniques"), ("fault", "faults")):
-            if kind and kind != entry_kind:
-                continue
-            for e in (body or {}).get(key) or []:
-                if not isinstance(e, dict):
-                    continue
-                entries.append({
-                    "resource_type": rtype, "kind": entry_kind,
-                    "id": str(e.get("ttp") or e.get("id") or ""),
-                    "name": e.get("name", ""), "tactic": e.get("tactic", ""),
-                    "status": e.get("status", ""), "destructive": bool(e.get("destructive")),
-                    "engine": e.get("engine") or "local-script",
-                    "log_source": e.get("log_source", ""),
-                    "expected_latency_s": e.get("expected_latency_s"),
-                })
-    return {"entries": entries}
+from eregion_console.catalog_view import _catalog_entries  # noqa: E402  (CTR4b)
 
 
 @app.get("/api/catalog")

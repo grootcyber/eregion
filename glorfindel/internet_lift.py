@@ -123,28 +123,36 @@ GESTURE = ("Taking it off would change another VM's flows (see why). If the rule
            "flow, recreate the flow under a rule of that VM's own first, then take that one off")
 
 
-def resting(entries: list[dict], now: datetime) -> set[int]:
+def resting(entries: list[dict], now: datetime, rest: dict | None = None) -> set[int]:
     """The blocks (by `id`) whose lift kept on purpose rests until its next try (ISO26): the expiry and the cap
-    pass over them. What `entries` no longer names is forgotten."""
-    live = {_rest_key(e.get("resource_id"), e.get("ip"), e.get("blocked_at")) for e in entries}
-    for k in [k for k in _rest if k not in live]:
-        del _rest[k]
-    return {id(e) for e in entries
-            if (w := _rest.get(_rest_key(e.get("resource_id"), e.get("ip"), e.get("blocked_at")))) and now < w[0]}
+    pass over them. What `entries` no longer names is forgotten. `rest`: whose rests — the Internet's by
+    default; the exposed zone's its own (ISO27, glorfindel/exposed_blocks.py): each pass forgets only what it
+    no longer names, never another's."""
+    rest = _rest if rest is None else rest
+    live = {_rest_key(e) for e in entries}
+    for k in [k for k in rest if k not in live]:
+        del rest[k]
+    return {id(e) for e in entries if (w := rest.get(_rest_key(e))) and now < w[0]}
 
 
-def _rest_key(rid, ip, blocked_at) -> tuple:
-    return str(rid or "").lower(), ip, blocked_at
+def _rest_key(of: dict) -> tuple:
+    """A block's episode: its VM, its address, when it was written — and, of the exposed zone, its mark's (a
+    block written again over a lift kept takes a new mark, a new deadline: a new episode, ISO27)."""
+    mark = of.get("exposed")
+    return (str(of.get("resource_id") or "").lower(), of.get("ip"), of.get("blocked_at"),
+            mark.get("at") if isinstance(mark, dict) else None)
 
 
-def _rested(r: dict, now: datetime) -> None:
-    """A lift kept on purpose rests, its wait doubled from the last (bounded); any other outcome ends it."""
-    k = _rest_key(r.get("resource_id"), r.get("ip"), r.get("blocked_at"))
-    if r["outcome"] == "kept" and r.get("rules"):
-        wait = min(_rest[k][1] * 2, KEPT_WAIT_MAX_S) if k in _rest else KEPT_WAIT_S
-        _rest[k] = (now + timedelta(seconds=wait), wait)
+def rested(of: dict, kept: bool, now: datetime, rest: dict | None = None) -> None:
+    """A lift kept on purpose (`kept`) rests, its wait doubled from the last (bounded); any other outcome ends
+    it. `of`: the block (its entry, or the row of its lift); `rest`: whose rests (`resting`)."""
+    rest = _rest if rest is None else rest
+    k = _rest_key(of)
+    if kept:
+        wait = min(rest[k][1] * 2, KEPT_WAIT_MAX_S) if k in rest else KEPT_WAIT_S
+        rest[k] = (now + timedelta(seconds=wait), wait)
     else:
-        _rest.pop(k, None)
+        rest.pop(k, None)
 
 
 def _judged_again(connector, entry: dict, kind: str, now: datetime, nsg: str) -> tuple[str, str] | None:
@@ -249,7 +257,7 @@ def lift_all(connector, plan: list[tuple], now: datetime) -> list[dict]:
                     r = _row(entry, why, kind, "held", f"lift cut ({type(exc).__name__}: {exc})")
             if r["outcome"] != "lifted":
                 stuck |= pairs
-            _rested(r, now)
+            rested(r, r["outcome"] == "kept" and bool(r.get("rules")), now)
             rows.append(r)
             if r["outcome"] in ("lifted", "failed"):
                 _traced([r], now)
@@ -372,12 +380,18 @@ def _notice_kept(rid: str, r: dict) -> None:
     """A lift whose unblock kept rules on purpose (ISO26): said once per set of rules kept and their reasons —
     the rules, their NSG, why, the gesture; never « put it back as a deny »."""
     from glorfindel import vm_notices
+    vm_notices.say(rid, f"internet-rule-kept-{_key(rid, r['ip'], r.get('blocked_at'), r['detail'])}", KEPT_KIND,
+                   "Internet block: a rule kept on purpose", kept_said(rid, r), level="unknown",
+                   detail={"ip": r["ip"], "kind": r["kind"], "kept": r["rules"]})
+
+
+def kept_said(rid: str, r: dict) -> str:
+    """What the card of a lift kept on purpose says (ISO26; the exposed zone's too, ISO27), from the row of its
+    lift (`ip`, `vm`, `why`, `rules`): the block due and why, each rule kept and why, the gesture, the rest, the
+    unblock by hand."""
     from glorfindel.vm_command import group_and_name
-    text = (f"The block of {r['ip']} on {r['vm']} is due ({r['why']}) but stays: {kept_text(r['rules'])}. "
+    return (f"The block of {r['ip']} on {r['vm']} is due ({r['why']}) but stays: {kept_text(r['rules'])}. "
             f"{GESTURE}. Glorfindel then lifts the block by itself at its next try — after "
             f"{KEPT_WAIT_S // 60} minutes, then less often, every {KEPT_WAIT_MAX_S // 60} minutes at most — or "
             f"at once by hand: glorfindel unblock {r['ip']} {group_and_name(rid)} --yes. Until then the rules "
             "still placed keep blocking the address, and the block stays recorded.")
-    vm_notices.say(rid, f"internet-rule-kept-{_key(rid, r['ip'], r.get('blocked_at'), r['detail'])}", KEPT_KIND,
-                   "Internet block: a rule kept on purpose", text, level="unknown",
-                   detail={"ip": r["ip"], "kind": r["kind"], "kept": r["rules"]})

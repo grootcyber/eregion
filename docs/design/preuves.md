@@ -6415,9 +6415,79 @@ de batch, et vérifie que le passage a tourné. `pytest` complet : 4 674 réussi
 `ruff` propre ; `mutant_anchors.py` sans faute ; invariants à 500 sur les graines 9001 et 42, puis à
 2 000 sur 9001, verts. `orphans.py` 401 lignes, `readers.py` 383, `sweep.py` 494 (une de moins).
 
-**Ouvert, hors lot** : un magasin d'escalades vidé par l'opérateur laisse dans `orphan_alerts.json` des
-cartes absentes du magasin ; la règle n'est jamais redite (le balayage la tient pour dite, et la comparaison
-d'U1O passe les cartes qu'il ne connaît pas). C'était déjà le cas avant U1O ; à trancher (issue ou non).
+**Ouvert, hors lot — fermé par ISO29 (#1740)** : un magasin d'escalades vidé par l'opérateur laisse dans
+`orphan_alerts.json` des cartes absentes du magasin ; la règle n'était jamais redite (le balayage la tenait
+pour dite, et la comparaison d'U1O passe les cartes qu'il ne connaît pas). C'était déjà le cas avant U1O.
+ISO29 la redit une fois (registre, R-C09) : une orpheline dite, toujours là, dont la carte n'est plus du tout
+dans le magasin, ni en attente ni résolue, a une carte neuve, du même type, du même niveau, des mêmes mots,
+qui dit pourquoi elle revient ; la carte se reconnaît par l'identifiant qu'`orphan_alerts.json` garde,
+jamais par son texte, et un identifiant illisible compte présent. Un magasin qui ne se lit pas en entier (une
+ligne qui n'est pas une carte, une lecture refusée) ne vaut jamais « vidé » : rien n'est redit, le journal le
+dit une fois. Rouge sur `d9bd91ac` : `test_orphan_said_again.py::…_is_said_again_once` (le magasin vidé ou
+supprimé, la règle toujours là, la VM toujours coupée, aucune carte). Mutants M446–M449, M464 : la carte
+partie jamais redite ; une carte résolue redite ; un magasin illisible lu comme vidé ; la carte cherchée
+par la clé de la règle, redite à chaque passe ; un identifiant illisible compté absent — 5/5 pris par
+leurs tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal.
+
+**ISO31 (#1745), la relecture d'ISO29 : une passe occupée, une carte retirée, un identifiant d'une autre
+forme.** Trois défauts. (1) La passe qui redirait une règle dont la carte a quitté le magasin la sautait,
+une écriture en cours sur la VM coupée (`_remove` → `busy`, en `non_disruptive` ou `full_auto`), après
+l'avoir sortie d'`orphan_alerts.json` : la suivante la disait comme neuve, sans « Said again », et sans
+la VM partie sans preuve que la carte nommait (U1O, `kept`). (2) Une règle que la watch retirait
+elle-même sur cette passe avait, sur sa carte fermée aussitôt, « Said again » après « Glorfindel removed
+it ». (3) Un identifiant de carte qui n'est pas une chaîne dans `orphan_alerts.json` (une liste, un
+objet) faisait tomber tout le balayage, chaque minute (`unhashable type`) : aucune autre orpheline dite
+ni retirée (registre, R-C18). Une carte sans identifiant dans le magasin : résolue, elle faisait tomber
+la passe ; en attente, le balayage la fermait à tort (`resolve(None)`).
+Correctif (`glorfindel/orphans.py` ; `glorfindel/orphan_alerts.py`, nouveau, la lecture et l'écriture
+d'`orphan_alerts.json` sorties d'`orphans.py`, qui passait les 500 lignes) : une règle sautée occupée
+retrouve sa carte d'avant, la passe suivante la redit et nomme encore la VM partie ; la phrase de la redite
+jamais sur une carte retirée ; un identifiant d'une autre forme compte présent (rien de neuf, la valeur
+réécrite telle quelle, le journal une fois) ; une carte sans identifiant n'est la carte d'aucune règle.
+Rouge sur `5382dd3f` : 8 des 12 tests de `tests/unit/test_orphan_busy_pass.py` (la passe occupée,
+deux modes et la VM partie ; la carte retirée, deux modes ; l'identifiant d'une autre forme, liste et
+objet, `pass failed` ; la carte sans identifiant, résolue `pass failed`, en attente fermée). Mutants M470–M474 : la passe
+occupée qui perd la redite ; la redite sur une carte retirée ; l'identifiant d'une autre forme lu absent ;
+puis comparé, la passe qui tombe ; la carte sans identifiant qui fait tomber la passe ou que le balayage
+ferme (le retour à l'ancien code) — pris par leurs
+tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal. Reste : une règle remplacée
+(U1O, I5Q) sautée occupée perd ce que sa carte disait couper (registre, R-C09 ; #1746) — fermé par ISO32.
+
+**ISO32 (#1746), la relecture d'ISO31 (constat 3) : une carte à remplacer, sa règle sautée occupée.**
+batch coupée, sa règle dite en `human_only`, sa carte au magasin ; l'adresse passe à api, la carte réseau de
+batch ne prouve pas qu'elle l'a quittée (U1O, `kept`). Une passe en `non_disruptive` saute la règle,
+une écriture en cours sur api (`busy`) — après que la boucle d'U1O l'a sortie d'`orphan_alerts.json` et
+mise dans les cartes à remplacer : la passe fermait en fin de passe la carte de batch (« Replaced … »)
+qu'aucune carte ne remplaçait, et perdait ce qu'elle disait couper (`_said`) ; pendant une passe, aucune
+carte en attente sur la VM coupée, puis la règle redite pour api, batch jamais plus nommée.
+Correctif (`glorfindel/orphans.py`) : une règle sautée occupée retrouve l'état qu'elle avait au début de
+la passe — sa carte (y compris celle qu'U1O ou I5Q lui avait ôtée), et ce qu'elle disait couper ; une carte
+à remplacer que tient une règle sautée ne se ferme pas en fin de passe. Si une autre écriture de la passe
+l'a déjà fermée (la carte qu'elle partageait avec une règle redite, I5Q : le refus gardé derrière la règle
+retournée est redit le premier), la règle sautée n'y est pas laissée : elle sort d'`orphan_alerts.json`,
+ce qu'elle disait couper gardé, et la passe suivante la redit en nommant encore la VM partie. Aucune
+écriture ni lecture de plus à Azure ; aucune carte de plus. Rouge sur `6e574735` : 3 des 5 tests de
+`tests/unit/test_orphan_replaced_busy.py` (la carte fermée par la passe occupée, deux modes ; batch plus
+nommée à la passe suivante). Mutants M475–M479 : la passe occupée qui ferme la carte remplacée ; la clé
+non remise (le seul retour d'ISO31) ; `_said` perdu ; la règle sautée non notée ; la règle laissée sur une
+carte fermée par une autre écriture — pris par leurs tests, qui lisent les cartes du magasin et
+`orphan_alerts.json`.
+
+**ISO33 (#1749) : le balayage des orphelines découpé, rien de son comportement changé.**
+`glorfindel/orphans.py` avait atteint 498 lignes et `_sweep` 239. Les boucles qui décident quelles cartes
+une passe remplace — U1O (l'adresse passée à une autre VM, une VM partie sans preuve gardée nommée) et
+I5Q (le refus gardé derrière une règle retournée) — passent, ligne pour ligne, dans
+`glorfindel/orphan_replaced.py` (`unproven_left`, `replace_moved`, `replace_unnamed`) ; la fin de la
+passe (les cartes que rien ne remplace fermées, les règles qui ne sont plus orphelines lâchées,
+`orphan_alerts.json` réécrit) devient `_end_pass`. La passe leur passe ce qu'elles partagent et reprend
+ce qu'elles rendent, aucune globale. `orphans.py` : 426 lignes, `_sweep` 139 ; le nouveau module : 128
+lignes, chaque fonction sous 50. `orphans.py` entre aux plafonds de `tests/unit/test_file_sizes.py`, le
+nouveau module y est tenu seul (300 lignes, 50 par fonction), avec le test de la garde. Aucun test
+existant modifié ; `scripts/check_paragraphs.py --code` : aucune ligne perdue. Les 11 mutants posés sur
+les lignes déplacées réancrés sur le nouveau module, texte inchangé ; M481–M483 sur les coutures (les VM
+gardées sans preuve non passées à la boucle qui remplace ; le rapport de la passe non passé à celle qui
+les garde ; les règles sautées occupées et les cartes fermées échangées en fin de passe). Les 58 mutants
+du balayage, pris.
 
 **U7D (30/10, #368) : la graine 1006, l'opérateur du démontage ; un déblocage partiel élague son
 état.** Le défaut figé en `xfail` strict par la relecture de L1B, atteint à 60 séquences.

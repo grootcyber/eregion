@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contract experience</title>
+<meta name="description" content="Eregion's public contract experience: what is frozen, its number, its history.">
+<link rel="stylesheet" href="contrats.css">
+</head>
+<body>
+<main>
+<header>
+  <p class="crumbs"><a href="../">Eregion</a> / <a href="index.html">contracts</a> / experience</p>
+  <h1>Contract <code>experience</code> — the experiment</h1>
+  <p class="lead">An experiment — a technique or a fault — declared in YAML, the whole schema. Annatar and Gothmog validate it at the run, never at the plan.</p>
+  <p class="rule">Version <span class="number" id="version">1.0</span>. Frozen at the release 1.0.0;
+  until then its shape may change, its line 1.0 rewritten, said in the CHANGELOG
+  (<a href="index.html#rule">the rule</a>).</p>
+</header>
+
+<section aria-labelledby="where">
+  <h2 id="where">Where it lives</h2>
+  <ul>
+    <li><a href="https://github.com/grootcyber/eregion/blob/main/schemas/experiment.schema.json"><code>schemas/experiment.schema.json</code></a>: the schema, and its number, <code>version</code></li>
+    <li><a href="https://github.com/grootcyber/eregion/blob/main/eregion_core/experiment.py"><code>eregion_core/experiment.py</code></a>: the validation at the run</li>
+  </ul>
+  <p>Its JSON Schema: <a href="experiment.schema.v1.json"><code>experiment.schema.v1.json</code></a>, whose <code>$id</code> is this address.</p>
+</section>
+
+<section aria-labelledby="frozen">
+  <h2 id="frozen">What is frozen</h2>
+  <ul>
+    <li>everything the schema accepts or refuses: fields, types, enumerations, patterns, what is required;</li>
+    <li>not its descriptions, titles, comments or examples, nor the order of keys.</li>
+  </ul>
+  <p>A document carries its major only: <code>schema_version: "1"</code>, required. A document without it, or of another major, is refused for that alone, with the reason; nothing runs.</p>
+</section>
+
+<section aria-labelledby="history">
+  <h2 id="history">Its versions</h2>
+  <div class="wrap">
+  <table>
+    <thead><tr><th>Version</th><th>Since</th><th>What changed</th></tr></thead>
+    <tbody>
+      <tr><td class="number">1.0</td><td>the release 1.0.0 (the freeze)</td>
+          <td>The shape on <code>main</code> that day. Before it, rewritten in place, never renumbered.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Each release's notes end with the contracts' numbers, and what changed since the tag before.</p>
+</section>
+
+<footer>
+  <a href="index.html">All the contracts</a> ·
+  <a href="https://github.com/grootcyber/eregion/blob/main/tests/contracts/experience/empreintes.json">Its table of fingerprints</a> ·
+  <a href="https://github.com/grootcyber/eregion/blob/main/CHANGELOG.md">Changelog</a>
+</footer>
+</main>
+</body>
+</html>

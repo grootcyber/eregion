@@ -5998,6 +5998,28 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     la borne.
   - Ce qui ne change pas : le macOS (la machine y tient en 3 à 6 min), la porte (2 400 s pour une
     machine de 13 à 23 min), la nuit (aucun délai de pile).
+- **La machine d'Azure, un tiers plus vite, sans rien tester de moins** (CI16, #1757, 05/12). Elle
+  avait grossi depuis CI12 : sur `main`, son étape prenait de 319 à 514 s à 500 séquences, et elle est
+  morte deux fois au vidage des 480 s. **Ce qui a été mesuré** (cProfile, graine 12345, 60 séquences,
+  sur un poste) : 42 % du temps dans la lecture des flux du faux Azure (`open_flows`), dont chaque
+  adresse et chaque préfixe reparsés par `ipaddress` (deux millions de fois), les règles d'un NSG
+  retriées à chaque sonde, le même monde relu à chaque invariant ; 7 % dans PyYAML, la configuration de
+  la machine reparsée à chacune de ses dix mille lectures. Le reste est surtout Glorfindel lui-même (ses
+  fichiers d'état lus et relus) : il ne change pas.
+  - **Ce qui change, côté test seulement** : le faux Azure garde ce qu'il a lu, chaque mémoire tenue
+    par tout ce qu'elle lit (`_covers` par ses deux textes et `VNET_EXTRA` ; les règles triées d'un
+    NSG le temps d'une lecture ; `open_flows` par le texte de la VM, de ses NIC, de leurs sous-réseaux
+    et NSG, de toutes les NIC du monde, des sondes et de `VNET_EXTRA`, rien de gardé quand ce texte
+    pourrait cacher une valeur) ; la configuration est toujours lue de son fichier, seul un texte déjà
+    parsé ne l'est plus, chaque appelant recevant sa copie (`_ParsedOnce`).
+  - **La machine teste la même chose** : mêmes règles, invariants, stratégies, budgets et bases. À
+    graine et budget égaux, elle tire les mêmes séquences à l'octet près (l'empreinte des choix de
+    chaque cas et des règles tirées, graines 12345 et 777) et les mêmes compteurs ; elle prend les
+    mêmes mutants, avant et après.
+  - **Mesuré sur un poste**, 200 séquences, graine 12345 : de 87 à 90 s avant, de 59 à 63 s après
+    (−30 %) ; 60 séquences : de 31 à 19 s. Projeté sur un runner à 500 : de 220 à 360 s au lieu de 319
+    à 514. Le pire cas reste au-dessus de 5 min, à 2 min de la pile des 480 s : relever le délai de
+    cette étape (`-o faulthandler_timeout`) est un geste de Jonathan sur le workflow.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
@@ -6630,6 +6652,21 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   - la branche ou le tag `vX.Y.Z` qui existe déjà ;
   - un titre vide, sur deux lignes, ou avec un guillemet droit.
 
+  **Les contrats publics** (CTR6, `scripts/release_contracts.py`, `docs/sessions.md`, « Les contrats
+  publics ») : la commande lit les tags dans Git (`git fetch --tags`, jamais l'API de GitHub), prend le
+  plus haut sous la version, et compare chaque table d'empreintes (`tests/contracts/<nom>/empreintes.json`)
+  à la sienne. Avant le gel (une 0.x), elle dit chaque contrat changé, « contract `<nom>` changed (0.x,
+  not frozen) », et si sa ligne « Contract `<nom>` X.Y » est dans la section, sans refuser. À partir de
+  la release 1.0.0, elle refuse, en nommant le contrat, un contrat changé ou nouveau sans sa ligne au
+  numéro le plus haut de sa table, une table retirée ou illisible, ou l'absence d'un tag précédent.
+  La table des numéros (« ### Contracts ») finit le corps de la PR ; `make release-draft` repasse la
+  porte et finit aussi les notes du brouillon par elle (la carte de `#releases` garde les notes seules).
+  Un tag `v*` local qui diverge de celui d'origin fait échouer ce `git fetch --tags` (« would clobber
+  existing tag ») : `make release` et `make release-draft` s'arrêtent avant la PR ou le brouillon, sur
+  « Refusé : git fetch --tags origin failed: the local tag vX.Y.Z diverges from origin's ». Ce n'est
+  pas un refus de contrat ; les tags `v*` étant protégés sur origin (SEC12), c'est le local qui est faux :
+  `git tag -d vX.Y.Z`, puis relancer.
+
   **Un échec en route n'est pas un refus.** Si le commit, le push ou la PR échoue après la création de la
   branche, la commande s'arrête en code 2. Elle dit ce qui reste, comment reprendre
   (`gh pr create --base main --head chore/release-X.Y.Z`…) et comment revenir en arrière :
@@ -7110,6 +7147,8 @@ vus qu'à la porte de la 0.6.14 (dixième passe, P10-2). `scripts/nightly_invari
 d'`invariants.yml` après ses deux machines : les jobs du run, puis le journal de chaque job qui n'est pas
 vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/unit/test_invariants.py`,
 Azure, et celle de `test_invariants_aws.py`, AWS).
+Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessaie sans l'option si
+`gh` ne la reconnaît pas et retire les séquences d'échappement et caractères de contrôle avant le classement.
 - **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
   `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
   produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un

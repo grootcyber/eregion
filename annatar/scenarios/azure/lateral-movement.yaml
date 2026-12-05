@@ -1,3 +1,4 @@
+schema_version: "1"
 name: azure-lateral-movement
 description: Simulate SSH brute force from external IP, validate network-level block response
 mitre: T1110.001

@@ -111,7 +111,7 @@ def test_the_rule_judges_with_the_configuration_the_plan_read_once(monkeypatch):
 def _cli(monkeypatch, conn):
     ran = []
     monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda dry_run=False: conn)
-    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid, **_: True)
     monkeypatch.setattr(gestures, "reset_targets", lambda rid: ([{"resource_id": rid}], []))
     monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, *a, **k: ran.append(lift.get("door"))
                         or {"status": "x", "failed": [], "deleted": [], "note": ""})
@@ -143,7 +143,7 @@ def test_the_cli_refuses_one_click_on_a_configuration_unread_and_lifts_with_door
 
 def _queue(monkeypatch, conn):
     from glorfindel.queue_watch import QueueWatch
-    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid, **_: True)
     monkeypatch.setattr(gestures, "reset_targets", lambda rid: ([{"resource_id": rid}], []))
     monkeypatch.setattr(gestures, "reset_apply", lambda c, rid, *a, **k: conn.released.append("reset") or [])
     monkeypatch.setattr(gestures, "released", lambda *a, **k: None)

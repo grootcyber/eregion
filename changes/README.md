@@ -37,3 +37,18 @@ dans un seul fichier.
 fichier. Il vérifie qu'aucune ligne n'est perdue ni ajoutée, puis retire les fragments dans le
 commit de la version. `DRY_RUN=1` montre l'assemblage. Un fragment mal formé est refusé : à la
 release, et avant, dans la PR qui l'apporte (`tests/unit/test_release.py`).
+
+**Un contrat public changé** (CTR6, `docs/sessions.md`, « Les contrats publics ») : sa ligne commence
+par « Contract `<nom>` X.Y », dans la section qui convient (Added pour un ajout ; Changed pour une
+casse, une dépréciation ou un mineur de sûreté, ce dernier dit « (safety) »), X.Y le numéro le plus
+haut de sa table (`tests/contracts/<nom>/empreintes.json`) :
+
+```markdown
+### Changed
+- **Contract `experience` 1.0 (rewritten before the freeze): ce qui change** (LOT, #N).
+```
+
+`make release` compare chaque table à celle du tag précédent, lue dans Git. Avant le gel (une 0.x),
+il dit « contract `<nom>` changed (0.x, not frozen) » sans refuser ; à partir de la release 1.0.0, un
+contrat changé sans sa ligne est refusé, nommé (`scripts/release_contracts.py`). La table des numéros
+finit le corps de la PR de version et les notes de la release.

@@ -29,7 +29,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from eregion_core.experiment import is_ready
+from eregion_core.experiment import catalog_refusal, is_ready
 
 try:
     import yaml
@@ -81,6 +81,11 @@ def load_catalog(path: str | Path | None = None) -> dict[str, dict[str, Any]]:
             data = yaml.safe_load(candidate.read_text()) or {}
         except Exception as e:  # malformed YAML — log, don't crash authoring
             logger.warning("technique_catalog unreadable (%s): %s", candidate, e)
+            return {}
+        # CTR4: a catalogue of another major is read by no reader — nothing of it, said.
+        refusal = catalog_refusal(data)
+        if refusal:
+            logger.warning("technique_catalog refused (%s): %s", candidate, refusal)
             return {}
         out: dict[str, dict[str, Any]] = {}
         for rtype, body in (data.get("resource_types") or {}).items():

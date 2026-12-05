@@ -551,9 +551,10 @@ MUTANTS = [
      "    pass\n"),
     ("M119", "the catalog schema accepts an implemented atomic without steady_state (#165)", CATSCHEMA,
      '                  "const": "atomic"\n', '                  "const": "atomic-never"\n'),
-    # #165, review — the plan runs in the Orodruin image (no jsonschema, no schemas/); the
-    # destructive guard is shared by every engine; a failed reset is not "reset"; the Make
-    # target does not echo the subscription.
+    # #165, review — the plan stays independent of the schema, by choice (CTR4: the schema is
+    # applied at the run, by each injector, and schemas/ is in the image — the plan never reads
+    # it); the destructive guard is shared by every engine; a failed reset is not "reset"; the
+    # Make target does not echo the subscription.
     ("M120", "the synthesizer validates the atomic with jsonschema at plan time (#165)", SYN,
      "        errors = _runtime_atomic_errors(path)\n",
      "        from eregion_core.experiment import validate_experiment_file\n"
@@ -1972,6 +1973,7 @@ MUTANTS += [
 # M760, M762, M763 by test_orphan_sweep.py too), the others by their unit tests (TESTS below).
 # The sweep left the posture pass for the watch's (orphans.py, D-B).
 ORP = "glorfindel/orphans.py"
+ORPR = "glorfindel/orphan_replaced.py"     # ISO33: the U1O and I5Q loops, out of orphans._sweep
 POS = "glorfindel/posture.py"
 RST = "glorfindel/providers/azure/restore.py"
 MUTANTS += [
@@ -5688,7 +5690,7 @@ _I5Q_CARD = ("tests/unit/test_orphan_sweep.py::test_a_card_said_before_the_turn_
 _I5Q_RACE = "tests/unit/test_orphan_sweep.py::test_a_rule_turned_after_the_listing_stops_the_removal"
 MUTANTS += [
     ("M1738", "a card said before the turn is kept: it still says to delete the deny that holds the VM shut (I5Q)",
-     "glorfindel/orphans.py",
+     ORPR,
      '            if not all(_names(said.get(card, ""), g) for g in group[res]):\n',
      '            if False:\n'),
     ("M1739", "the card of a kept deny says to delete it, its only step (I5Q)", "glorfindel/orphans.py",
@@ -5728,7 +5730,7 @@ TESTS["M1743"] = "tests/unit/test_invariant_regressions.py -k live_vms_release"
 # address. M1746–M1747.
 MUTANTS += [
     ("M1746", "a new kept deny folded into the VM's stale pending card: named nowhere for a pass (I5Q)",
-     "glorfindel/orphans.py",
+     ORPR,
      '        for card in ({alerts.get(f"orphan-{o[\'nsg_id\']}/{o[\'rule\']}".lower())} | pending_of.get(res, set())) - {None}:\n',
      '        for card in ({alerts.get(f"orphan-{o[\'nsg_id\']}/{o[\'rule\']}".lower())} | set()) - {None}:\n'),
     ("M1747", "a refused listing lets a live VM's deny go though its NIC moved off the address (I5Q)",
@@ -6642,13 +6644,13 @@ _U1O = " ".join(f"tests/unit/test_orphan_sweep.py::test_{t}" for t in (
     "an_orphan_whose_address_nobody_holds_any_more_is_said_of_its_nsg",
     "a_card_two_rules_share_when_one_moves_off_its_vm", "an_orphan_cutting_two_vms_says_both_with_their_nics"))
 MUTANTS += [
-    ("M2260", "an orphan's card about a VM it no longer cuts kept: the VM cut now named by none (U1O)", ORP,
+    ("M2260", "an orphan's card about a VM it no longer cuts kept: the VM cut now named by none (U1O)", ORPR,
      "        if {e[\"vm\"] for e in was} == {e[\"vm\"] for e in now}:\n",
      "        if True:\n"),
-    ("M2261", "a card replaced leaves the other rules it spoke for unsaid (U1O)", ORP,
+    ("M2261", "a card replaced leaves the other rules it spoke for unsaid (U1O)", ORPR,
      "            spoke_for = [x for x, c in alerts.items() if c == card]\n",
      "            spoke_for = [k]\n"),
-    ("M2262", "an acknowledged card: the rules still about its VM said again (U1O)", ORP,
+    ("M2262", "an acknowledged card: the rules still about its VM said again (U1O)", ORPR,
      "        spoke_for = [k]\n",
      "        spoke_for = [x for x, c in alerts.items() if c == card]\n"),
     ("M2263", "the card names the VM cut, not its NIC (U1O)", ORP,
@@ -6657,7 +6659,7 @@ MUTANTS += [
     ("M2264", "a rule cutting two VMs says the first only (U1O)", ORP,
      """            reason += "".join(f" It also cuts {h['ip']}, the address of {_who(h)}." for h in cut[1:])\n""",
      "\n"),
-    ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORP,
+    ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORPR,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
      "            dict(card=card, note=_moved(o, about[card], now))\n"),
 ]
@@ -6677,13 +6679,13 @@ _U1OR = _U1O + " " + " ".join(f"tests/unit/test_orphan_sweep.py::test_{t}" for t
     "a_card_said_before_the_review_proves_a_departure_by_the_vms_nics",
     "a_vm_deleted_with_its_nic_kept_is_let_go", "a_card_said_before_the_review_lets_go_of_a_vm_deleted"))
 MUTANTS += [
-    ("M2266", "the card's VM compared alone: a second VM cut later named by none (U1O review)", ORP,
+    ("M2266", "the card's VM compared alone: a second VM cut later named by none (U1O review)", ORPR,
      "        was = _valid(cut_said.get(k))\n        if was is None:\n",
      "        was = None\n        if was is None:\n"),
     ("M2267", "a VM its NSG no longer governs is the VM it cut: the card still says it cut (U1O review)", ORP,
      '    return [_entry("~" + (hit.get("vm_id") or o["nsg_id"]), hit) if hit',
      '    return [_entry((hit.get("vm_id") or o["nsg_id"]), hit) if hit'),
-    ("M2268", "a VM missing from the NIC listing taken for gone: a right card closed (U1O review)", ORP,
+    ("M2268", "a VM missing from the NIC listing taken for gone: a right card closed (U1O review)", ORPR,
      "        if unread:\n            kept[k] =",
      "        if False:\n            kept[k] ="),
     ("M2269", "a NIC read still holding the address counted as left: a right card closed (U1O review)", RDR,
@@ -6697,7 +6699,7 @@ MUTANTS += [
     ("M2271", "nobody holds the address: the note says it passed to the NSG (U1O review)", ORP,
      '    if not vms:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC',
      '    if False:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC'),
-    ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORP,
+    ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORPR,
      "        unread = {v for v in left if not all(",
      "        unread = set() if _vms(_said_of(o), o[\"nsg_id\"]) - _vms(was, o[\"nsg_id\"]) "
      "else {v for v in left if not all("),
@@ -9958,12 +9960,12 @@ MUTANTS += [
     ("M3416", "a quarantine's change closes the former card before writing its own (L1A)", RQ,
      '            changed.setdefault(k, {})[e["id"]] = _CHANGED\n',
      '            escalations.resolve(e["id"], note=_CHANGED)\n'),
-    ("M3417", "an orphan's card whose address passed closed before the card that replaces it (L1A, U1O)", ORP,
+    ("M3417", "an orphan's card whose address passed closed before the card that replaces it (L1A, U1O)", ORPR,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
      "            escalations.resolve(card, note=_moved(o, about[card], now))\n"),
     ("M3418", "an orphan's card replaced not closed in the write of its successor: the new one folds into it, "
               "the former text kept (L1A, I5Q)", ORP, "            replaces=takes,\n", "            replaces={},\n"),
-    ("M3419", "an orphan's card said before the turn closed before the card that replaces it (L1A, I5Q)", ORP,
+    ("M3419", "an orphan's card said before the turn closed before the card that replaces it (L1A, I5Q)", ORPR,
      _L1A_I5Q_AT, '                if _pending(card) and card not in replaced and not escalations.resolve(card, note="R"):\n'),
 ]
 TESTS.update({

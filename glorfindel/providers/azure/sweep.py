@@ -8,7 +8,9 @@ from glorfindel.providers.azure.block_names import vm_block_prefix
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
 from glorfindel.providers.azure import own_removal
-from glorfindel.providers.azure.older_names import older_judge, older_left, recorded_names as _recorded_names
+from glorfindel.providers.azure.older_names import (
+    mates_left, mates_said, older_judge, older_left, recorded_names as _recorded_names,
+)
 from glorfindel.providers.azure.nsg import _is_mark, _nic_hash, _nic_mark, _nic_owns, _rule_name
 from glorfindel.providers.azure.probation_rule import OURS_PREFIXES, PROBATION_PREFIX, probation_entries
 from glorfindel.providers.azure.turned import (
@@ -102,6 +104,9 @@ class SweepMixin:
         recorded = _recorded_names(own_state, _load_block_entries(resource_id), resource_id)
         live_probation = self._probation_kept(resource_id)       # LEV4: a live probation's rule stays
         leaving: dict[str, list] = {}
+        found: dict = {}          # ISO30: another NIC's older names, never taken; a bare NIC's (or lifted to none) judged away
+        covered = {t0["nic_id"].rstrip("/").lower() for t0 in targets if (originals.get(t0["nic_id"], "") is None
+                   if t0.get("quarantine") else not t0.get("own_nsg_id"))}
         for t in views:
             nsg_key, start = (t["nsg_rg"].lower(), t["nsg_name"].lower()), len(to_delete)
             h = hashlib.sha1(t["nic_id"].encode()).hexdigest()[:8]
@@ -177,6 +182,7 @@ class SweepMixin:
             take, held_mates = self._mates_swept(vm_name, t, targets, rules, seen, guard, own_ips, mates)
             to_delete += take
             unreadable += held_mates
+            mates_left(self._mates_iso_rules(vm_name, t, t, targets, rules, covered), t, found)
         deleted, failed = [], unreadable + self._unread(resource_id, "reset non vérifié", unreadable + failed_early)
         lifted: list[dict] = []
         for t0 in quarantined:
@@ -222,6 +228,7 @@ class SweepMixin:
                 _save_isolation_state(resource_id, {**state, "release_failed": failed})
             for entry in _load_block_entries(resource_id):
                 _update_block_entry(resource_id, entry.get("ip", ""), unblock_failed=failed)
+        said = mates_said(found, not dry_run, {(*k, n) for k, n in seen})        # once, the verdict unchanged
         return {
             "status": "dry_run" if dry_run else ("swept_partial" if failed else "swept"),
             "deleted": deleted, "failed": failed, "kept_perimeter": kept,
@@ -231,6 +238,7 @@ class SweepMixin:
                       if d not in {f"{a}/{b}/{c}" for a, b, c in to_delete
                                    if vm_block_prefix(c) or c.lower().startswith(PROBATION_PREFIX)}],
             "note": "Règles client décalées par une isolation : non restaurées sans état local.",
+            **({"older_left": said} if said else {}),
         }
 
     def nsg_listing(self) -> list:

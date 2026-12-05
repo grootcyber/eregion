@@ -13,10 +13,24 @@ rule of the block, the guards of I4B kept):
   10 min), fresh only: a list that can't be trusted tells no holder, the deadline alone then.
 
 Said each time, on the console and on Discord (a card, `LIFTED_TYPE`, by the path of every card), and in
-the watch's log. **A lift that fails** (Azure refuses, a rule held back, the watch read-only) keeps the
-entry — the rules still there keep blocking — and is said on a card of its own (`FAILED_TYPE`, high, folded
-while it lasts, closed once the lift passes); it is tried again at the next pass, every minute, until it
-passes or a human lifts the block. Blocks of the Internet carry no deadline: they do not change.
+the watch's log. **A lift that fails** (Azure refuses, a 429, a list that can't be read, the watch
+read-only) keeps the entry — the rules still there keep blocking — and is said on a card of its own
+(`FAILED_TYPE`, high, folded while it lasts, closed once the lift passes); it is tried again at the next pass,
+every minute, until it passes or a human lifts the block. Blocks of the Internet have their own expiry
+(glorfindel/internet_blocks.py, BLK1).
+
+**A rule the unblock keeps on purpose is no failure** (ISO27, the rest of R-C08; ISO26 for the Internet's): the
+guard of I4B and I5Q keeps one of our rules someone turned into an allow, that opens what it names to another
+VM (or a deny that holds such a rule back) — taken off, that VM's flows would change. When they are all the
+unblock did not take off (`internet_lift.kept_on_purpose`), the lift is `kept`: said once per set of rules kept
+and their reasons, in the VM's thread (`KEPT_KIND`, ⚠️, the words of BLK1's card, `internet_lift.kept_said`:
+the rule, its NSG, why, the gesture — never « put it back as a deny »), and in the log; a card of a failed lift
+of the block still open is closed, said why. The entry and its deadline stay while one of its rules stays.
+**It rests** as BLK1's (`internet_lift.resting`, `rested`, its rests apart from the Internet's: `_rest`): tried
+again after 5 minutes, then twice as long each time, every hour at most — each try reads the subscription's
+NSGs; its rule taken off by hand, the next try lifts the block. A detection that writes the block again while
+it rests takes a new mark, a new deadline (`state`'s rewrite, SEC2c): a new episode, judged anew, its rest
+forgotten. The rest is held in memory: a watch that restarts tries at once, never a second card.
 
 **What it reads is written in ~/.glorfindel**, which the console and the bot mount writable
 (docs/design/modele-de-menace.md, as for every block's entry): a writer of theirs could move a deadline
@@ -32,7 +46,9 @@ logger = logging.getLogger("glorfindel.exposed_blocks")
 
 LIFTED_TYPE = "exposed_block_lifted"
 FAILED_TYPE = "exposed_block_lift_failed"
+KEPT_KIND = "exposed_block_rule_kept"   # ISO27: a rule the unblock keeps on purpose, said in the VM's thread
 _LOCK_WAIT_S = 30
+_rest: dict = {}                        # ISO27: a lift kept on purpose rests (internet_lift.rested), the zone's own
 
 
 def _when(text) -> datetime | None:
@@ -85,16 +101,19 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
     was replaced are closed — after the lifts, and a fault there (the cards' file unreadable, a disk full) is
     logged, never a lift held back."""
     from glorfindel.client_network import load
+    from glorfindel.internet_lift import rested, resting
     entries = marked()
     if not entries:
         return []
     now = now or datetime.now(timezone.utc)
     snap = load(now)
     report: list[dict] = []
+    waiting = resting(entries, now, _rest)      # ISO27: a lift kept on purpose rests until its next try
     for entry in entries:
-        why = due(entry, now, snap)
+        why = "" if id(entry) in waiting else due(entry, now, snap)
         if why:
-            report.append(_lift(connector, entry, why, now, snap))
+            report.append(r := _lift(connector, entry, why, now, snap))
+            rested(entry, r["outcome"] == "kept", now, _rest)
     try:
         _close_replaced(entries)     # SEC2d: after the lifts, guarded — the cards' file never holds a lift back
     except Exception as exc:
@@ -145,6 +164,9 @@ def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
         return {"vm": vm, "ip": ip, "why": why, "outcome": "busy", "detail": "VM busy: next pass"}
     if out.get("status") in ("unblocked", "not_found"):
         return _said_lifted(entry, why, out, now)
+    from glorfindel.internet_lift import kept_on_purpose
+    if kept := kept_on_purpose(out):
+        return _said_kept(entry, why, kept)
     return _said_failed(entry, why, out)
 
 
@@ -218,6 +240,29 @@ def _said_failed(entry: dict, why: str, out: dict) -> dict:
                                         f"{group_and_name(entry['resource_id'])} --yes"])
     logger.warning("%s", reason)
     return {"vm": vm, "ip": ip, "why": why, "outcome": "failed", "detail": failed}
+
+
+def _said_kept(entry: dict, why: str, kept: list[dict]) -> dict:
+    """ISO27: a lift whose unblock kept rules on purpose — said once per set of rules kept and their reasons, in
+    the VM's thread (BLK1's words, `kept_said`) and in the log; then a card of a failed lift of this block,
+    still open, closed — never before the notice is written (a full disk: both stay, the next try says it)."""
+    from glorfindel import escalations, vm_notices
+    from glorfindel.internet_lift import _key, kept_said, kept_text
+    vm, ip, rid, mark = entry["vm_name"], entry.get("ip", ""), entry["resource_id"], entry.get("exposed") or {}
+    row = {"vm": vm, "ip": ip, "why": why, "outcome": "kept", "detail": kept_text(kept)[:600], "rules": kept}
+    text = (kept_said(rid, row) + f" Exposed zone {mark.get('zone')} ({mark.get('source')}): a detection meanwhile "
+            "writes the block again, for 24 h more.")
+    try:
+        if vm_notices.say(rid, f"exposed-rule-kept-{_key(rid, ip, mark.get('at'), row['detail'])}", KEPT_KIND,
+                          "Exposed zone block: a rule kept on purpose", text, level="unknown",
+                          detail={"ip": ip, "kept": kept}) != "already":
+            logger.warning("%s", text)
+        for e in _pending_of(entry, (FAILED_TYPE,)):
+            escalations.resolve(e["id"], "the lift is kept on purpose now (a rule the unblock's guard keeps): "
+                                         "no longer a failure, said in the VM's thread")
+    except OSError as exc:
+        logger.warning("lift of the block of %s on %s kept, not said (%s) — at its next try", ip, vm, exc)
+    return row
 
 
 def said(entry: dict, now: datetime | None = None) -> str:

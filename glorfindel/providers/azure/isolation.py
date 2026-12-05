@@ -20,7 +20,8 @@ from glorfindel.providers.azure.nsg import (
     _scope_to_nic,
     _shadowing_rules,
 )
-from glorfindel.providers.azure.quarantine import _remember_quarantine_outcome, PLATFORM_OPEN_NOTE
+from glorfindel.providers.azure.quarantine import PLATFORM_OPEN_NOTE
+from glorfindel.providers.azure.quarantine_refusal import _remember_quarantine_outcome, refused_here, refusal_noted, refusal_said
 from glorfindel.providers.azure.sdk import _enum_text, _is_iam_error
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
 from glorfindel.response.ids import _parse_vm_resource_id
@@ -84,8 +85,8 @@ class IsolationMixin:
             # of the customer's touched, nothing evaluated before its deny, untouched by a
             # `terraform apply` (the NIC resource keeps an NSG it doesn't manage). Falls
             # back to the subnet NSG's rules if attaching is refused (Azure Policy, IAM).
-            quarantine_error = ""
-            if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t):
+            quarantine_error = kept = refused_here(prior, t)     # ISO34: refused once, put back by its rules, as placed
+            if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t and not quarantine_error):
                 try:
                     placements.append(self._quarantine_placement(t, rg))
                     continue
@@ -98,7 +99,7 @@ class IsolationMixin:
                         if partial is None:
                             raise
                         raise partial from exc
-                    quarantine_error = _first_line(exc)[:_ERR_MAX]
+                    quarantine_error, kept = _first_line(exc)[:_ERR_MAX], ""     # tried, refused anew (ISO36)
             if not t.get("nsg_name"):
                 # A NIC with nothing to carry a deny, after others got theirs: what landed is
                 # recorded (partial), as any later NIC's failure — else the release has no
@@ -126,8 +127,7 @@ class IsolationMixin:
                 "bumped": [],    # customer rules moved off priority 100 (restored on release)
                 "applied": [],   # deny rules confirmed by Azure
             }
-            if quarantine_error:
-                placement["quarantine_error"] = quarantine_error
+            placement.update(refusal_noted(quarantine_error, kept))     # ISO36: read again, never tried: said so
             held = OneNsgAtATime()     # ISO17 (R-A13): read, priority chosen, pair written under the NSG's lock
             try:
                 # Never move a customer rule (a `terraform apply` puts it back, or fails
@@ -257,8 +257,7 @@ class IsolationMixin:
                 "the customer's own NSG (if any) is left untouched and goes back on release."
             )
         refused = [p["quarantine_error"] for p in placements if p.get("quarantine_error")]
-        if refused:
-            out["quarantine_refused"] = refused
+        out.update(refusal_said(placements))     # S7; ISO36: not tried again while it holds, said
         _remember_quarantine_outcome(resource_id, refused, placements)
         out.update(said_same_address(vm_name, guard))
         by_rules = [p["nic_id"].rstrip("/").rsplit("/", 1)[-1] for p in placements if p.get("kind") != "quarantine"]

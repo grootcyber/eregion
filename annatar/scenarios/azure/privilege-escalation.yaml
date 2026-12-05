@@ -1,3 +1,4 @@
+schema_version: "1"
 name: azure-privilege-escalation
 description: >
   Simulate T1548.003 — attacker with a foothold on the VM escalates to root via a

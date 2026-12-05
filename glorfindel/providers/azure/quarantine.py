@@ -45,21 +45,6 @@ PLATFORM_OPEN_NOTE = ("DNS et IMDS d'Azure encore joignables : le repli par règ
                       "pas les refuser à une seule VM (Azure exige la source « * »)")
 
 
-def _remember_quarantine_outcome(resource_id: str, refused: list, placements: list) -> None:
-    """Tell the readiness gate what the isolation met (sixth review, S7): a quarantine
-    swap refused at execution — an Azure Policy, a right the permissions read can't see —
-    becomes a reserve of the VM; an isolation that put the quarantine on every NIC clears
-    it. Best effort: never in the way of an isolation."""
-    try:
-        from glorfindel import readiness
-        if refused:
-            readiness.record_quarantine_refusal(resource_id, refused)
-        elif placements and all(p.get("kind") == "quarantine" for p in placements):
-            readiness.clear_quarantine_refusal(resource_id)
-    except Exception:
-        pass
-
-
 def _is_quarantine_nsg(nsg_id_or_name: str) -> bool:
     name = (nsg_id_or_name or "").rstrip("/").split("/")[-1].lower()
     return name.startswith(QUARANTINE_NSG_PREFIX)

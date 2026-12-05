@@ -134,7 +134,7 @@ class AwayRulesMixin:
     def _left_quarantine_rules(self, vm_name: str, targets: list[dict], left: dict, guard: dict,
                                mates: list, own_ips: list, cache: dict, stuck: set, keep: dict,
                                placed: dict | None = None, away: dict | None = None,
-                               keep_away: dict | None = None) -> list[str]:
+                               keep_away: dict | None = None, found: dict | None = None) -> list[str]:
         """The release's (_sweep_isolation): a NIC that left our quarantine NSG (`left`, NIC →
         the NSG) may have rules of its own there — an isolation written while that NSG had lost
         our tag, placed on it as on any NSG the NIC carried. Off it, the NIC no longer sees it:
@@ -152,7 +152,8 @@ class AwayRulesMixin:
         NSGs that govern the NIC now, a pair of its isolation no placement names (a crash before
         the state's write, I4B's other pair) stayed there, `released` said, and that NSG put
         back cut the VM off (ISO16, R-C04). Said in English, the NSG named; kept in `keep_away`
-        (NIC → [the NSGs]), the partial state's `nsgs_left`. A 404: nothing there."""
+        (NIC → [the NSGs]), the partial state's `nsgs_left`. A 404: nothing there. Each rule judged here is
+        None in `found` (ISO30, review r1): said here, never « left in place » besides (mates_left)."""
         failed: list[str] = []
         placed = placed or {}                   # the VM's state's placements (older_names, SEC-H)
         keep_away = {} if keep_away is None else keep_away
@@ -173,6 +174,8 @@ class AwayRulesMixin:
             view = {**t0, "nsg_rg": q[0], "nsg_name": q[1], "scope": "nic", "shared_nsg": True, "ip_scoped": True}
             unproven: list = []
             own = self._iso_rules_on(vm_name, view, rules, placed, unproven)
+            if found is not None:
+                found.update(dict.fromkeys((q[0].lower(), q[1].lower(), _rule_name(r).lower()) for r in own + unproven))
             failed += [gone + older_left(q[0], q[1], r, t0["nic_short"], "levée non vérifiée", placed) for r in unproven]
             for r in own:
                 name = _rule_name(r)

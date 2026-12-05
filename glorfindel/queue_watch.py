@@ -651,9 +651,10 @@ class QueueWatch:
     def _do_release_isolation(self, req, card, ctx):
         from glorfindel.gestures import release_needed
         from glorfindel.human_lift import after, plan
-        if not release_needed(self.connector, req.resource_id):
-            self._settle(card)
-            return "done", {"status": "nothing_to_release"}, None, "no isolation rule on Azure: state cleared"
+        if not release_needed(self.connector, req.resource_id, said=(said := [])):
+            self._settle(card)       # ISO30 (R-C06): another NIC's older names left, never judged, said on the receipt
+            return "done", {"status": "nothing_to_release", **({"older_left": said} if said else {})}, None, \
+                "no isolation rule on Azure: state cleared"
         lift = _door_gate(req, plan(self.connector, req.resource_id))   # LEV3: the restore read here, the one rule
         from glorfindel.human_lift import NotPrepared, prepare
         try:
