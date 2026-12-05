@@ -2384,6 +2384,10 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             # RDW1: the rule's ceiling brought the decision back — the model's proposal kept, said.
             ceiling=_card_ceiling(state), enquete=interrupteur.carte(state),   # ENQ5b: the hypotheses
             corroboration=corroboration.card_field(state.get("corroboration")),     # SEC-A3b: for the console, the bot
+            # ISO10c: the isolation proposed says, before the click, that the signal's source is a forensic source —
+            # unless its card says it already (ISO10a: an isolation done, its check failed).
+            forensic=forensic_source.card_field(signal) if action == "isolate_vm"
+            and not (state.get("outcome") or {}).get("forensic_note") else None,
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),
