@@ -98,10 +98,13 @@ x-azure: &azure
   AZURE_CLIENT_ID: ${GLORFINDEL_AZURE_CLIENT_ID:-}
   AZURE_CLIENT_SECRET: ${GLORFINDEL_AZURE_CLIENT_SECRET:-}
   AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
-  # Les identités de Glorfindel que l'opérateur liste (AL1) — plus celles de la console et du bot
-  # depuis FS1d (#1598) : lectrices, elles n'écrivent plus ; une écriture sous leur identité est
-  # celle d'un autre, une carte du plan de contrôle, jamais écartée comme celle de Glorfindel.
+  # Les identités de Glorfindel que l'opérateur liste (AL1) ; la console et le bot n'y sont plus depuis
+  # FS1d (#1598) : lectrices, elles n'écrivent plus ; une écriture sous leur identité est celle d'un
+  # autre, une carte du plan de contrôle, jamais écartée comme celle de Glorfindel.
   GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-}
+  # FS1d : la console et le bot restent des identités de la défense — jamais une cible (never_target),
+  # marquées dans les lignes d'Entra et du journal d'activité (GlorfindelIdentity) —, jamais écartées.
+  GLORFINDEL_SERVICE_PRINCIPALS: ${GLORFINDEL_SERVICE_PRINCIPALS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}
 
 # GLORFINDEL_AZURE_PAIR (RST1) : le nom de la paire que porte ce conteneur, une constante — ni un
 # id ni un secret. `glorfindel restore`, lancé par la console ou le bot, dit sous quelle paire il

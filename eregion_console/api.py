@@ -1227,9 +1227,18 @@ async def feed_ws(ws: WebSocket) -> None:
 _IAM_GAP_MSG = (
     "Permission denied (Azure 403) — the console's identity only reads since FS1d: never grant it a write "
     "role. The watch runs this action from the signed queue: turn it back on (EREGION_ACTION_QUEUE empty "
-    "or 1, its default). A restore runs under the restore principal, never the console's "
-    "(docs/operations.md, « Identités Azure »)."
+    "or 1, its default). See docs/operations.md, its section on the Azure identities."
 )
+# The queue on, a 403 met here is not the direct call's: never « turn it back on » — it is.
+_IAM_GAP_QUEUED_MSG = (
+    "Permission denied (Azure 403) — the console's identity only reads since FS1d: never grant it a write "
+    "role. See docs/operations.md, its section on the Azure identities."
+)
+
+
+def _iam_gap_msg() -> str:
+    """C6 (FS1d): what a 403 says — « turn the queue back on » only when it is off (EREGION_ACTION_QUEUE=0)."""
+    return _IAM_GAP_MSG if not _queue_on() else _IAM_GAP_QUEUED_MSG
 
 
 def _is_auth_gap(text: str) -> bool:
@@ -1247,7 +1256,7 @@ def _friendly_azure_error(exc: Exception, action: str = "") -> dict:
     """
     raw = str(exc)
     if _is_auth_gap(raw):
-        return {"error": _IAM_GAP_MSG, "capability_gap": True}
+        return {"error": _iam_gap_msg(), "capability_gap": True}
     first = raw.split(" Code:")[0].split("\n")[0].strip()
     return {"error": (first or raw)[:300]}
 
@@ -1265,7 +1274,7 @@ def _subprocess_result(result: "subprocess.CompletedProcess[str]") -> dict:
     if permission_denied:
         out.update({"permission_denied": True, "error": stderr.strip()})
     elif auth_gap:
-        out.update({"capability_gap": True, "error": _IAM_GAP_MSG})
+        out.update({"capability_gap": True, "error": _iam_gap_msg()})
     return out
 
 

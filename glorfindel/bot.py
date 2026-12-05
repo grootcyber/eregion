@@ -1032,7 +1032,7 @@ def _run_cli(cli_args: list[str]) -> tuple[int, str]:
     )
     out = (result.stdout + result.stderr).strip()
     if result.returncode and _AUTH_GAP.search(out):     # FS1d: the bot's direct call meets a 403, said
-        out += "\n" + READER_403
+        out += _said_403(cli_args)
     return result.returncode, out
 
 
@@ -1040,7 +1040,22 @@ def _run_cli(cli_args: list[str]) -> tuple[int, str]:
 _AUTH_GAP = re.compile(r"AuthorizationFailed|does not have authorization", re.IGNORECASE)
 READER_403 = ("Permission denied (Azure 403): the bot's identity only reads since FS1d — never grant it a write "
               "role. The watch runs a Revert from the signed queue: turn it back on (EREGION_ACTION_QUEUE empty "
-              "or 1, its default). A restore runs under the restore principal, never the bot's.")
+              "or 1, its default).")
+# C6 (FS1d): the restore stays out of the queue (Q2) — until it has a path of its own (TOT1), it runs here,
+# under the bot's own pair and the restore's roles it keeps; never « the restore principal's ».
+RESTORE_403 = ("Permission denied (Azure 403) on the restore: until the restore has a path of its own (TOT1), it "
+               "runs from the bot under the bot's identity — its own pair, with the restore's roles it keeps; on "
+               "Imladris, the VM's managed identity, which never restores (docs/operations.md, its section on the "
+               "Azure identities). The action denied is named above.")
+
+
+def _said_403(cli_args: list[str]) -> str:
+    """C6 (FS1d): what the bot adds to a 403 — the restore's sentence on a restore; on another command, the
+    reader's only with the queue off (EREGION_ACTION_QUEUE=0): the queue on, « turn it back on » is false."""
+    from eregion_core.action_queue import enabled
+    if cli_args[:1] == ["restore"]:
+        return "\n" + RESTORE_403
+    return "" if enabled() else "\n" + READER_403
 
 
 async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card_message=None,

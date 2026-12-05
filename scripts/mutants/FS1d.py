@@ -17,6 +17,17 @@ role » to an identity that only reads; M9995 no longer says a console that stil
 The 403 of the direct call: M9996 the console's text asks again to grant it the response's role
 (eregion_console/api.py); M9997 the bot prints the 403 without why (glorfindel/bot.py).
 
+The correction c1 (relecture r1):
+- C1, out of Glorfindel's own callers but still the defense's: M9008 never_target no longer reads
+  GLORFINDEL_SERVICE_PRINCIPALS — the console's principal a target (eregion_core/never_target.py); M9009 Entra's
+  marks no longer read it — a sign-in of the console no longer Glorfindel's identity
+  (glorfindel/providers/azure/activity.py).
+- C2: M9010 a service without a principal of its own (the VM's managed identity on Imladris, the watch's) taken
+  for a reader — the advice to remove the watch's roles.
+- C3: M9011 Restore Neutralize among the roles to remove before the restore has a path of its own (TOT1);
+  M9012 the restore's rights said as writes to remove.
+- C6: M9013 the bot's 403 says « turn the queue back on » with the queue on.
+
 Measured by tests/unit/test_reader_identities.py (M9989: tests/unit/test_azure_roles.py)."""
 _T = "tests/unit/test_reader_identities.py"
 COMPOSE = "docker-compose.yml"
@@ -25,6 +36,8 @@ READINESS = "glorfindel/readiness.py"
 AUDIT = "glorfindel/audit.py"
 API = "eregion_console/api.py"
 BOT = "glorfindel/bot.py"
+NEVER = "eregion_core/never_target.py"
+ACTIVITY = "glorfindel/providers/azure/activity.py"
 
 MUTANTS = [
     ("M9989", "the console's and the bot's ids among Glorfindel's own callers: their writes set aside (FS1d)",
@@ -61,7 +74,31 @@ MUTANTS = [
     ("M9998", "the writes beyond the response left out of what an identity holds (FS1d)", READERS,
      "                    \"beyond\": beyond, \"held\": sorted(held | set(beyond))}\n",
      "                    \"beyond\": beyond, \"held\": sorted(held)}\n"),
+    ("M9008", "the console's and the bot's principals a target again: never_target no longer reads "
+     "GLORFINDEL_SERVICE_PRINCIPALS (FS1d, C1)", NEVER,
+     "LOOSE_ENVS = (\"GLORFINDEL_OWN_CALLERS\", \"AZURE_CLIENT_ID\", SERVICE_PRINCIPALS_ENV)\n",
+     "LOOSE_ENVS = (\"GLORFINDEL_OWN_CALLERS\", \"AZURE_CLIENT_ID\")\n"),
+    ("M9009", "a sign-in of the console no longer marked as Glorfindel's identity in Entra's rows (FS1d, C1)",
+     ACTIVITY,
+     "                return ids | service_identities()\n",
+     "                return ids\n"),
+    ("M9010", "a service sharing the watch's identity taken for a reader: the watch's roles to remove (FS1d, C2)",
+     READINESS,
+     "    return pair if pair and own_principal() else \"\"\n",
+     "    return pair\n"),
+    ("M9011", "Restore Neutralize among the roles to remove before the restore has a path of its own (FS1d, C3)",
+     READINESS,
+     "REMOVE_ROLES = (\"Eregion Glorfindel Response\", \"Eregion Glorfindel Session Drain\")\n",
+     "REMOVE_ROLES = (\"Eregion Glorfindel Response\", \"Eregion Glorfindel Session Drain\", "
+     "\"Eregion Glorfindel Restore Neutralize\")\n"),
+    ("M9012", "the restore's rights said as writes to remove (FS1d, C3)", READINESS,
+     "    return pair, [a for a in held if a not in RESTORE_ACTIONS]\n",
+     "    return pair, held\n"),
+    ("M9013", "the bot's 403 says « turn the queue back on » with the queue on (FS1d, C6)", BOT,
+     "    return \"\" if enabled() else \"\\n\" + READER_403\n",
+     "    return \"\\n\" + READER_403\n"),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
-_BY_FILE = {COMPOSE: "tests/unit/test_azure_roles.py", READERS: _T, READINESS: _T, AUDIT: _T, API: _T, BOT: _T}
+_BY_FILE = {COMPOSE: "tests/unit/test_azure_roles.py", READERS: _T, READINESS: _T, AUDIT: _T, API: _T, BOT: _T,
+            NEVER: _T, ACTIVITY: _T}
 TESTS = {m[0]: _BY_FILE[m[2]] for m in MUTANTS}

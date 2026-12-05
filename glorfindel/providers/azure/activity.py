@@ -259,9 +259,11 @@ def is_own_call(row: dict, own: set[str], recorded: frozenset[str] | set[str] = 
             and owned_target(row, recorded))
 
 
-def _keep(row: dict, own: set[str], recorded, book) -> dict | None:
+def _keep(row: dict, own: set[str], recorded, book, service: frozenset[str] | set[str] = frozenset()
+          ) -> dict | None:
     """The row as kept, marked — or None when it is Glorfindel's own: a write it does on what
-    is its own, or the session drain of an isolation it recorded (own_run_command)."""
+    is its own, or the session drain of an isolation it recorded (own_run_command). `service`:
+    the console's and the bot's principals (FS1d) — never set aside, only marked."""
     ids = caller_ids(row)
     mine = bool(own) and bool(ids & own)
     info: dict = {}
@@ -271,19 +273,23 @@ def _keep(row: dict, own: set[str], recorded, book) -> dict | None:
         return None
     return {**row,
             "GlorfindelManaged": glorfindel_managed(row),
-            "GlorfindelIdentity": mine,
+            "GlorfindelIdentity": mine or bool(ids & set(service)),
             **({own_run_command.MARK: why, **info} if why else {})}
 
 
 def prepare_rows(rows: list[dict], own: set[str],
-                 recorded: frozenset[str] | set[str] = frozenset(), book=None) -> list[dict]:
+                 recorded: frozenset[str] | set[str] = frozenset(), book=None,
+                 service: frozenset[str] | set[str] | None = None) -> list[dict]:
     """Drop Glorfindel's own writes; mark what is left. Each kept row gains
     `GlorfindelManaged` (its target is Glorfindel's) and `GlorfindelIdentity` (Glorfindel's
-    identity, outside what it does or on what is not its own); a Run Command not attached to
+    identity, outside what it does or on what is not its own — or the console's or the bot's,
+    `service`, FS1d: readers, every write of theirs kept; read from the environment when not
+    given, `service_identities`); a Run Command not attached to
     one of its drains, `GlorfindelRunCommand` (its reason). `book`: the drains (a DrainBook,
     or a function that returns one); read from the isolation states when needed, if not
     given. The oldest operations first: one drain goes to the first Run Command after it."""
     source, read = book or own_run_command.read_book, []
+    service = service_identities() if service is None else service
 
     def once():                      # read once per call, and only for a Run Command
         if not read:
@@ -292,7 +298,7 @@ def prepare_rows(rows: list[dict], own: set[str],
 
     out = []
     for row in sorted(rows, key=lambda r: own_run_command.started(r) or 0.0):
-        if (kept := _keep(row, own, recorded, once)) is not None:
+        if (kept := _keep(row, own, recorded, once, service)) is not None:
             out.append(kept)
     return out
 
@@ -331,6 +337,16 @@ def configured_identities() -> set[str]:
     values = [os.environ.get("AZURE_CLIENT_ID", "")]
     values += (os.environ.get("GLORFINDEL_OWN_CALLERS") or "").split(",")
     return {v.strip().lower() for v in values if v and v.strip()}
+
+
+def service_identities() -> frozenset[str]:
+    """FS1d (#1598): the console's and the bot's principals (GLORFINDEL_SERVICE_PRINCIPALS, set by
+    docker-compose.yml), lowercase. Readers: never Glorfindel's own callers — a write under them is
+    never set aside (AL1) —, yet Glorfindel's identities for the marks (`GlorfindelIdentity`,
+    `GlorfindelManaged`) and never a target (eregion_core/never_target.py)."""
+    from eregion_core.never_target import SERVICE_PRINCIPALS_ENV
+    raw = os.environ.get(SERVICE_PRINCIPALS_ENV) or ""
+    return frozenset(v.strip().lower() for v in raw.split(",") if v.strip())
 
 
 def token_ids_of(credential, reader: str = "the dossier", alone: str = "recognise its gestures"
@@ -417,12 +433,13 @@ class AzureActivityDetector(AzureMonitorDetector):
         configured ids. Under a user's token (`az login`) the token's `oid` is the
         operator's, not Glorfindel's: in Entra ID's logs every action of that
         administrator would read as Glorfindel's credential used elsewhere — it is left
-        out. The Activity Log (AL1) keeps `own_identities`, the oid included."""
+        out. The Activity Log (AL1) keeps `own_identities`, the oid included. Plus the console's
+        and the bot's principals (FS1d, `service_identities`): marked, never set aside."""
         ids = self.own_identities()          # reads the token, once
         with self._id_lock:
             if self._token_is_app:
-                return ids
-        return configured_identities()
+                return ids | service_identities()
+        return configured_identities() | service_identities()
 
     def recorded(self) -> frozenset[str]:
         """`recorded_targets()` now, plus what was recorded within the last RECORDED_TTL_S: seen on disk by a
@@ -463,12 +480,12 @@ class AzureActivityDetector(AzureMonitorDetector):
         return prepare_rows(rows, self.own_identities(), self.recorded(), self.drains())
 
     def poll_alert(self, query, since, timeout_s, interval_s=10.0, verbose=True, match_row=None):
-        own, recorded = self.own_identities(), self.recorded()
+        own, recorded, service = self.own_identities(), self.recorded(), service_identities()
         self.drains()
         kept: list[dict] = []
 
         def keep(row):
-            row_kept = _keep(row, own, recorded, self.drains)
+            row_kept = _keep(row, own, recorded, self.drains, service)
             if row_kept is None or not (match_row is None or match_row(row)):
                 return False
             kept[:] = [row_kept]

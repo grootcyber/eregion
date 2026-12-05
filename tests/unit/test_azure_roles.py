@@ -255,6 +255,13 @@ def test_each_service_of_glorfindel_has_its_own_principal_and_no_fallback(monkey
                             "GLORFINDEL_BOT_AZURE_CLIENT_ID": "bot-id"}) for x in own]
     assert rendered == ["app-x"]
     assert [_render(x, {}) for x in own] == [""]
+    # FS1d (C1): still the defense's — never a target, marked in Entra's rows — by their own variable, the
+    # watch's alone; set from the services' ids, nothing to fill by hand.
+    service = {s: str(e.get("GLORFINDEL_SERVICE_PRINCIPALS", "")) for s, e in env.items()}
+    assert {s for s, v in service.items() if v} == {"watch"}
+    ids = {"EREGION_CONSOLE_AZURE_CLIENT_ID": "console-id", "GLORFINDEL_BOT_AZURE_CLIENT_ID": "bot-id"}
+    assert {_render(x, ids) for x in service["watch"].split(",")} - {""} == {"console-id", "bot-id"}
+    assert {_render(x, {}) for x in service["watch"].split(",")} == {""}
     from glorfindel.providers.azure.activity import configured_identities
     monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
     monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", ",app-x,")
