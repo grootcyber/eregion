@@ -33,11 +33,11 @@ VM = "/subscriptions/s/resourceGroups/rg-p/providers/Microsoft.Compute/virtualMa
 # path fails here before any behaviour does.
 ORDER = {
     guards.MODEL: ["executable", "confidence", "signal_guardrail", "corroboration", "release_precondition",
-                   "rule_ceiling", "telemetry", "enquiry_gaps", "never_block", "attribution", "mode", "agreement",
-                   "breaker"],
+                   "rule_ceiling", "address_proof", "telemetry", "enquiry_gaps", "never_block", "attribution", "mode",
+                   "agreement", "breaker"],
     guards.DRAW: ["executable", "confidence"],
-    guards.PROBATION: ["executable", "signal_guardrail", "corroboration", "rule_ceiling", "attribution", "mode",
-                       "probation_card", "breaker"],
+    guards.PROBATION: ["executable", "signal_guardrail", "corroboration", "rule_ceiling", "address_proof",
+                       "attribution", "mode", "probation_card", "breaker"],
     guards.BUDGET: ["release_precondition", "release_by_hand", "ordinary", "corroboration_snapshot", "attribution",
                     "mode"],
     guards.APPROVAL: ["approval_unattributed", "approval_aim", "approval_uncorroborated", "approval_type",

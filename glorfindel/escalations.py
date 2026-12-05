@@ -353,6 +353,8 @@ _ESCALATION_LABELS = {
     "probation_started": "lifted into probation (information)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
+    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py).
+    "protected_block": "block held on an address now protected (never lifted alone: unblock by hand)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
     "lateral_source": "isolation of the source VM proposed (brute force from the client's network), never executed alone",
     "lateral_unknown_source": "brute force from the client's network, no watched VM to isolate (to examine)",
@@ -1314,6 +1316,8 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   # SEC2b, SEC2c: the client's network and the exposed zone's lifts — housekeeping.
                   "client_network_unreadable", "network_changed", "exposed_block_lifted",
                   "exposed_block_lift_failed",
+                  # ISO9: a block held on an address now protected — said, its lift a human's.
+                  "protected_block",
                   # ORPH2: an older isolation said on an NSG that governs nothing — nothing to judge.
                   "dormant_isolation",
                   # PRT2: the model's breaker tripped — said, nothing decided on a detection.
