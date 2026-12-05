@@ -307,7 +307,27 @@ la carte) : deux cartes de même nom, dans deux VM de même nom, dont les ids s'
 ligne) partageaient leurs noms — la levée de l'une retirait le refus de l'autre, l'isolement de l'une réécrivait
 celui de l'autre. Sur 128 bits, deux cartes ne se rencontrent jamais ; un nom trop long pour la carte et la VM
 garde la VM, coupée, et la marque entière (au plus 80 caractères avec `-out`) ; un préfixe trop long même
-pour la VM (un blocage IPv6) garde son début et 64 bits de l'empreinte de l'adresse : un nom par adresse.
+pour la VM garde son début et 64 bits de son empreinte : un nom par préfixe.
+
+**Le nom d'un blocage IPv6 (ISO19, #1717, R-B14)** : une adresse IPv4 est nommée comme toujours
+(`glorfindel-block-<l'adresse, ses points et sa barre en tirets>`). Une adresse IPv6 gardait ses `:`, un nom
+qu'Azure refuse d'après sa documentation (lettres, chiffres, `_`, `.`, `-` ; au plus 80 caractères) : son blocage
+échouait. Elle est nommée par un **jeton** de 26 caractères, l'adresse entière en base32hex (`0-9a-v`, en
+minuscules, ni `:` ni `-`) :
+- sur le NSG d'un sous-réseau (un périmètre) : `glorfindel-block-<jeton>` (43 caractères, 47 avec `-out`) ;
+- sur une carte : `glorfindel-block-<jeton>-<marque>` (76, 80 avec `-out`) — **sans le nom de la VM** : l'adresse
+  et la marque remplissent les 80, et c'est la marque (128 bits de l'id de la carte) qui fait la règle de la carte ;
+- son second nom (I4A) : le jeton de l'adresse plus 2^128, la même marque (76 aussi ; premier caractère de 8 à f,
+  celui du premier nom de 0 à 7).
+
+Deux adresses n'ont jamais un nom commun (le nom est l'adresse entière : deux voisines d'un /64 ne se rencontrent
+pas) ; un nom IPv4 ne se lit jamais comme un nom IPv6 ni l'inverse (l'IPv4 a un `-` dans ses quatre premiers
+caractères, le jeton aucun en 26). `::ffff:a.b.c.d` est bloquée, vérifiée et débloquée sous le nom de son IPv4
+(SEC2b). La vérification, le déblocage, le reset, la promotion en périmètre, les règles d'une carte nue ou d'une
+VM supprimée, et le balayage des orphelines lisent cette forme (`providers/azure/block_names.py`). Le bloc IPv6
+d'une VM supprimée, son entrée perdue et aucune carte ne portant sa marque, ne nomme pas la VM : le déblocage le
+dit et le laisse, avec sa commande, jamais `not_found`. **Hypothèse** : la règle d'Azure sur un nom de règle est
+celle de la documentation, jamais mesurée au banc (le faux Azure des tests la tient).
 
 **La migration** : rien n'est renommé sur Azure. Ce qu'une version antérieure a posé reste sous ses noms jusqu'à
 sa levée :
