@@ -7,7 +7,8 @@ its ceiling then comes down to its size, in the same change — the ratchet, a c
 down. A change that must add to one of these files takes as many lines out of it first (into a module of
 their own, as WCH1 did with the watch); raising a ceiling is no fix. And the package born of the split,
 glorfindel/watch/: no module beyond MODULE_MAX lines, no function nor method beyond FUNCTION_MAX — a part
-a test reaches alone stays one it can read whole.
+a test reaches alone stays one it can read whole. A module cut out of a big file on its own (`MODULES`, ISO33:
+the orphan sweep's cards to replace) is held the same, alone.
 """
 from __future__ import annotations
 
@@ -22,9 +23,11 @@ CAPS = {
     "glorfindel/agent.py": 3562,
     "eregion_console/api.py": 3818,
     "glorfindel/bot.py": 1904,
+    "glorfindel/orphans.py": 426,        # ISO33: U1O, I5Q and the pass's end out of _sweep (it was 498)
 }
 SLACK = 100            # a file this many lines under its ceiling: the ceiling comes down to its size
 PACKAGES = ("glorfindel/watch",)
+MODULES = ("glorfindel/orphan_replaced.py",)     # one file each, held as a package's module (ISO33)
 MODULE_MAX = 300
 FUNCTION_MAX = 50
 
@@ -49,10 +52,12 @@ def ceiling_to_lower(root: Path, caps: dict[str, int], slack: int = SLACK) -> li
 
 def giants(root: Path, packages, module_max: int = MODULE_MAX, function_max: int = FUNCTION_MAX) -> list[str]:
     """Each module of `packages` beyond `module_max` lines, and each function — a method, a nested one
-    too — beyond `function_max`, from its `def` to its last line."""
+    too — beyond `function_max`, from its `def` to its last line. An entry that is a file is that module
+    alone (ISO33)."""
     out = []
     for pkg in packages:
-        for path in sorted((root / pkg).rglob("*.py")):
+        base = root / pkg
+        for path in [base] if base.is_file() else sorted(base.rglob("*.py")):
             rel = path.relative_to(root).as_posix()
             if (n := lines(path)) > module_max:
                 out.append(f"{rel}: {n} lines, over {module_max} — split it by concern")
@@ -75,6 +80,13 @@ def test_a_ceiling_comes_down_with_its_file():
 def test_no_module_nor_function_of_the_watch_is_a_giant():
     assert not giants(ROOT, PACKAGES)
     assert len(list((ROOT / "glorfindel/watch").glob("*.py"))) >= 8      # the package is there, read
+
+
+def test_no_module_split_out_alone_nor_its_functions_is_a_giant():
+    """ISO33 (#1749): the orphan sweep's cards to replace (U1O, I5Q), out of orphans._sweep — under
+    MODULE_MAX lines, each function under FUNCTION_MAX. A module gone from the tree is no pass."""
+    assert [m for m in MODULES if not (ROOT / m).is_file()] == []
+    assert not giants(ROOT, MODULES)
 
 
 # ── the guards themselves ─────────────────────────────────────────────────────────────────────
@@ -108,6 +120,20 @@ def test_a_method_and_a_nested_function_are_held_too(tmp_path):
     assert sorted(s.split(": ")[1].split(",")[0] for s in said) == ["inner", "method", "outer"]
     assert giants(tmp_path, ("pkg",), module_max=100, function_max=7) == []
     assert giants(tmp_path, ("pkg",), module_max=5, function_max=100) == ["pkg/m.py: 13 lines, over 5 — split it by concern"]
+
+
+def test_a_module_named_alone_is_held_like_a_package_s_own(tmp_path):
+    """ISO33: a file in the list is read itself — its lines, each function —, beside a package's modules;
+    the package's other files are not read for it."""
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "alone.py").write_text("def f():\n" + "    x = 1\n" * 5)
+    (pkg / "other.py").write_text("def g():\n" + "    x = 1\n" * 9)
+    assert giants(tmp_path, ("pkg/alone.py",), module_max=100, function_max=6) == []
+    assert giants(tmp_path, ("pkg/alone.py",), module_max=100, function_max=5) == ["pkg/alone.py:1: f, 6 lines, over 5"]
+    assert giants(tmp_path, ("pkg/alone.py",), module_max=5, function_max=100) == [
+        "pkg/alone.py: 6 lines, over 5 — split it by concern"]
+    assert len(giants(tmp_path, ("pkg",), module_max=100, function_max=5)) == 2      # the package: both
 
 
 def test_check_paragraphs_finds_code_by_whole_lines_and_prose_by_parts():
