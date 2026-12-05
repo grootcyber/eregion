@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Mapping, Protocol
 
 from eregion_core import watch_key
+from eregion_core.terminal import literal
 
 VERSION = 1
 # What a service signs (a request), and what the watch signs (a proposal, later a receipt, a
@@ -1405,9 +1406,9 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 public = watch_key.read_public(service_key_dir(args[1]), name=watch_key.SERVICE_KEY_FILE)
         except watch_key.KeyUnavailable as e:
-            print(f"✗ {args[1]}: {e}", file=sys.stderr)
+            print(literal(f"✗ {args[1]}: {e}"), file=sys.stderr)
             return 1
-        print(f"{args[1]}={watch_key.public_text(public)}")
+        print(literal(f"{args[1]}={watch_key.public_text(public)}"))
         return 0
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
         print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw]")
@@ -1422,9 +1423,9 @@ def main(argv: list[str] | None = None) -> int:
         pins.append(f"{service}={watch_key.public_text(public)}")
         missing.append(f"# {service}: fingerprint {watch_key.fingerprint(public)}")
     if pins:
-        print(f"export {KEYS_ENV}={','.join(pins)}")
+        print(literal(f"export {KEYS_ENV}={','.join(pins)}"))
     for line in missing:
-        print(line)
+        print(literal(line))
     return 0 if pins else 1
 
 
