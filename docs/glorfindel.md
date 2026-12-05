@@ -547,7 +547,10 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
 - **La garde** (`corroboration.guard`, après le garde-fou du signal, avant la précondition de levée,
   l'attribution, le mode et les tirages) retient `isolate_vm` et `block_suspicious_ip` dont le verdict
   n'est ni `corroborated` ni `not_required` **pour la VM et l'adresse que l'action viserait**. Un verdict
-  absent vaut `uncorroborated`. Deux cartes (Q8) : `corroboration_pending` (`pending`, `unknown` :
+  absent vaut `uncorroborated`. Un blocage (`block_suspicious_ip`, l'action qui nomme une adresse) exige en
+  plus la preuve des flux pour l'adresse visée (`flow_blobs` ; ISO9, R-B05, `corroboration.address_unproven`) :
+  sans elle, la carte `corroboration_pending`, sa raison le dit ; une table que la VM ne peut pas écrire
+  (`not_required`) ne suffit plus à bloquer seul. Deux cartes (Q8) : `corroboration_pending` (`pending`, `unknown` :
   approuvable en un clic, aucune source déclarée comprise) et `uncorroborated_signal` (une source vivante a dit
   non, ou un verdict sur une autre VM ou une autre adresse que la cible : jamais en un clic,
   ni par la console, ni par la file signée, ni par `approval.py`). Une décision déjà retenue par une
