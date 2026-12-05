@@ -33,6 +33,13 @@ deleted when the release is published (notify.yml); and its card goes to #releas
 button to it and its notes in short, never pinged nor deleted (REL2, notify_discord.release_ready).
 Without Discord's configuration, nothing is sent and the command succeeds.
 
+Both read the public contracts (CTR6, #1653, scripts/release_contracts.py): each table of
+tests/contracts/ — at HEAD for `prepare`, on origin/main's sha for `draft` — compared to the tag
+vX.Y.Z before the version, both read in Git, never on GitHub. A contract changed is said; before the
+freeze (a 0.x) « contract `<name>` changed (0.x, not frozen) », never refused; from the release
+1.0.0 on, refused, named, without its line « Contract `<name>` X.Y » in the version's section. The
+table of their numbers ends the pull request's body and the notes (#releases keeps the notes alone).
+
 **No path publishes.** Publishing deploys Imladris (its CD, H1): Jonathan alone publishes, on GitHub.
 Nothing here ever turns a draft into a release (tests/unit/test_release.py reads this file).
 
@@ -385,6 +392,36 @@ def manual_delivered(root: Path, version: str, day: str) -> tuple[dict, str, str
     return edits, said, ""
 
 
+# ── the public contracts (CTR6) ─────────────────────────────────────────────────────
+
+def contract_tables(root: Path, ref: str) -> dict[str, str | None]:
+    """Each contract's table at `ref`, read from Git: {directory of tests/contracts/: its
+    empreintes.json's text, None when it has none}. {} when `ref` has no tests/contracts/."""
+    _scripts_dir()
+    import release_contracts
+    listed = run(["git", "ls-tree", "-d", "--name-only", f"{ref}:{release_contracts.CONTRACTS_DIR}"], root,
+                 check=False)
+    if listed.returncode != 0:
+        return {}
+    tables: dict[str, str | None] = {}
+    for name in listed.stdout.split():
+        if release_contracts.NAME.fullmatch(name):
+            shown = run(["git", "show", f"{ref}:{release_contracts.CONTRACTS_DIR}/{name}/{release_contracts.TABLE}"],
+                        root, check=False)
+            tables[name] = shown.stdout if shown.returncode == 0 else None
+    return tables
+
+
+def contracts_since(root: Path, version: str, ref: str) -> tuple[list, str]:
+    """(each contract's state at `ref` since the tag before the version, that tag — "" without one):
+    the tags and the tables read in Git, never on GitHub."""
+    _scripts_dir()
+    import release_contracts
+    previous = release_contracts.previous_tag(git(root, "tag", "--list", "v*").split(), version)
+    before = contract_tables(root, previous) if previous else {}
+    return release_contracts.compare(contract_tables(root, ref), before), previous
+
+
 # ── prepare: the version's pull request ─────────────────────────────────────────────
 
 def _remote_has(root: Path, kind: str, name: str) -> bool:
@@ -410,7 +447,7 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
 
     if git(root, "status", "--porcelain"):
         refused.append("l'arbre n'est pas propre (git status) : rien n'est coupé d'un arbre modifié")
-    git(root, "fetch", "--quiet", "origin")
+    git(root, "fetch", "--quiet", "--tags", "origin")   # the tags too: the contracts compare to the last one
     head, main = git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "origin/main", check=False)
     if head != main:
         refused.append(f"HEAD ({head[:9]}) n'est pas origin/main à jour ({main[:9] or '—'}) : "
@@ -463,10 +500,20 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
                                                  else ({}, "", ""))
     if manual_refused:
         refused.append(manual_refused)
+    # CTR6: each contract's table since the tag before; at the freeze, its line « Contract … » or refused.
+    _scripts_dir()
+    import release_contracts
+    cut_text = (section(assembled, version)[1] if assembled else unreleased(changelog)).strip("\n")
+    changes, previous = contracts_since(root, version, "HEAD") if new is not None else ([], "")
+    contracts_said, contracts_refused = release_contracts.gate(changes, cut_text, version, previous)
+    refused += contracts_refused
+    contracts_table = release_contracts.table_md(changes, previous)
 
     say(f"Release {tag} — « {title} » ({day}), depuis {current or '—'}")
     for r in refused:
         say(f"  ✗ {r}")
+    for c in contracts_said:
+        say(f"  · {c}")
     if refused and not dry_run:
         say("Refusé : rien n'a été écrit.")
         return 1
@@ -500,7 +547,6 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
                     f"ROADMAP.md : pas de ligne {version} sous « Les prochaines releases » (ou un tableau "
                     "que #roadmap ne lit pas) — l'Orchestre la tient à la main")
     removed = [rel for rel, _ in frags]
-    cut_text = (section(assembled, version)[1] if assembled else unreleased(changelog)).strip("\n")
     lines = len([x for x in cut_text.splitlines() if x.strip()])
     subject = f"chore(release): {version} — CHANGELOG [{version}] « {title} », version du paquet"
     body = (f"La section [Unreleased] devient [{version}] ({', '.join(sections_named(cut_text)) or '—'} ; "
@@ -514,7 +560,8 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
                if MANUAL_YAML in edits else "")
             + ".\n\n"
             f"{GATE_SAID}\n\n"
-            f"Après la fusion : make release-draft VERSION={version} — un brouillon, que Jonathan publie.")
+            f"Après la fusion : make release-draft VERSION={version} — un brouillon, que Jonathan publie."
+            + (f"\n\n{contracts_table}" if contracts_table else ""))
     shown = [["git", "switch", "-c", branch],          # what runs below, call by call
              ["git", "add", *staged],
              *([["git", "rm", "-q", "--", *removed]] if removed else []),
@@ -918,6 +965,12 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
         refused.append(f"origin/main ({sha[:9]}) est en {version_of(there) or '—'}, pas {version} : "
                        f"la PR chore/release-{version} d'abord (make release)")
     heading, text = section(changelog, version)
+    # CTR6: the contracts since the tag before, against the CHANGELOG's section on origin/main.
+    _scripts_dir()
+    import release_contracts
+    changes, previous = contracts_since(root, version, sha)
+    contracts_said, contracts_refused = release_contracts.gate(changes, text, version, previous)
+    refused += contracts_refused
     if not text:
         refused.append(f"le CHANGELOG d'origin/main n'a pas de section [{version}]")
     if _local_has(root, f"refs/tags/{tag}") or _remote_has(root, "tags", tag):
@@ -938,19 +991,25 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
     if not has_content(text):
         refused.append("des notes vides (ou rien que des titres)")
     title = f"{tag} — {heading}" if heading else tag
+    contracts_table = release_contracts.table_md(changes, previous)
+    notes_text = f"{text}\n\n{contracts_table}" if contracts_table else text   # #releases keeps the text
 
     say(f"Brouillon {tag} « {title} » sur origin/main {sha}")
     if green:
         say(f"  ✓ {gate_said}")
     for r in refused:
         say(f"  ✗ {r}")
+    for c in contracts_said:
+        say(f"  · {c}")
     if refused:
         say("Refusé : rien n'a été créé.")
         return 1
 
     if dry_run:
-        say(f"\nNotes ({len(text.splitlines())} lignes{', ' + notes_file if notes_file else ', le CHANGELOG'}) :")
+        say(f"\nNotes ({len(notes_text.splitlines())} lignes{', ' + notes_file if notes_file else ', le CHANGELOG'}) :")
         say("\n".join(text.splitlines()[:12]) + ("\n…" if len(text.splitlines()) > 12 else ""))
+        if contracts_table:
+            say(f"\nthen, at the end of the notes:\n{contracts_table}")
         say("\nÀ blanc (DRY_RUN=1) — rien n'est créé, rien n'est envoyé. Lancerait :")
         say(f"  {show(['gh', 'release', 'create', tag, '--draft', '--target', sha, '--title', title, '--notes-file', '<notes>'])}")
         say("  puis la ligne du brouillon sur #agents, et son ping, et sa carte sur #releases "
@@ -959,7 +1018,7 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
 
     with tempfile.TemporaryDirectory(prefix="eregion-release-") as tmp:
         notes = Path(tmp) / "notes.md"
-        notes.write_text(text + "\n", encoding="utf-8")
+        notes.write_text(notes_text + "\n", encoding="utf-8")
         url = run(["gh", "release", "create", tag, "--draft", "--target", sha, "--title", title,
                    "--notes-file", str(notes)], root).stdout.strip().splitlines()[-1:] or [""]
         url = releases_page(url[0])
@@ -968,7 +1027,7 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
         if ids.get("ping") or ids.get("board"):
             # Where notify.yml finds #agents' messages when the release is published: it has no
             # local state (docs/atelier-discord.md). An HTML comment: unseen in the release's page.
-            notes.write_text(text + "\n\n" + MARKER.format(ping=ids.get("ping", ""), board=ids.get("board", ""))
+            notes.write_text(notes_text + "\n\n" + MARKER.format(ping=ids.get("ping", ""), board=ids.get("board", ""))
                              + "\n", encoding="utf-8")
             edit = run(["gh", "release", "edit", tag, "--notes-file", str(notes)], root, check=False)
             if edit.returncode != 0:

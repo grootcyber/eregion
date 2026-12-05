@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eregion contracts</title>
+<meta name="description" content="Eregion's public contracts: the signals, the experiment, the catalogue and the provider interface, each with its own number, its schema and its rule.">
+<!-- CTR6 (#1653): the public contracts, published (Q10.1 of docs/design/contrats-publics.md). Each
+     schema here is a byte-for-byte copy of schemas/ (tests/unit/test_release_contracts.py). -->
+<link rel="stylesheet" href="contrats.css">
+</head>
+<body>
+<main>
+<header>
+  <p class="crumbs"><a href="../">Eregion</a> / contracts</p>
+  <h1>The public contracts</h1>
+  <p class="lead">What crosses a boundary of Eregion, and what a version promises about it: four
+  contracts, each with its own number <code>MAJOR.MINOR</code>, independent of Eregion's version.</p>
+  <p class="rule"><strong>Frozen at the release 1.0.0.</strong> Until then, every contract stays at
+  <span class="number">1.0</span> and its shape may still change: the lot that changes it rewrites its
+  line 1.0 and says so in the CHANGELOG. From 1.0.0 on, an addition takes the next minor, a break the
+  next major, and a release whose contract changed without its line
+  <code>Contract `&lt;name&gt;` X.Y</code> in the CHANGELOG is refused.</p>
+</header>
+
+<section aria-labelledby="four">
+  <h2 id="four">The four contracts</h2>
+  <div class="wrap">
+  <table>
+    <thead><tr><th>Contract</th><th>Version</th><th>What it is</th><th>Schema</th></tr></thead>
+    <tbody>
+      <tr><td><a href="signaux.html"><code>signaux</code></a></td><td class="number">1.0</td>
+          <td>The line an injector writes on the runs/ channel, as the watch admits it.</td>
+          <td><a href="signal.schema.v1.json">signal.schema.v1.json</a></td></tr>
+      <tr><td><a href="experience.html"><code>experience</code></a></td><td class="number">1.0</td>
+          <td>An experiment: a technique or a fault, declared in YAML, validated at the run.</td>
+          <td><a href="experiment.schema.v1.json">experiment.schema.v1.json</a></td></tr>
+      <tr><td><a href="catalogue.html"><code>catalogue</code></a></td><td class="number">1.0</td>
+          <td>The catalogue's form and its ready statuses — never its entries.</td>
+          <td><a href="technique_catalog.schema.v1.json">technique_catalog.schema.v1.json</a></td></tr>
+      <tr><td><a href="fournisseur.html"><code>fournisseur</code></a></td><td class="number">1.0</td>
+          <td>The provider interface: what the core reads of a cloud adapter of the repository.</td>
+          <td>— (Python)</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="rule">
+  <h2 id="rule">The rule</h2>
+  <ul>
+    <li><strong>An addition</strong> (an optional field, an event, a capability, a method with a default, an
+      enumeration value) takes the next minor. An older reader ignores it, or refuses it closed and says
+      why, never reads it wrong.</li>
+    <li><strong>A break</strong> (a field removed or renamed, a meaning changed, a field made required, a
+      validation that refuses what it accepted) takes the next major.</li>
+    <li><strong>A safety tightening</strong>, for the signals only, is a minor said « (safety) », under two
+      conditions: every sample of the same major still passes it, and no value copied from the scenario
+      is bounded tighter than the experiment's schema bounds it.</li>
+    <li><strong>A deprecation</strong> lives until the contract's next major, and at least two minor
+      releases of Eregion.</li>
+    <li><strong>A reader</strong> reads every document of its major, at its minor or below; a newer one it
+      refuses closed, and says why.</li>
+  </ul>
+</section>
+
+<section aria-labelledby="release">
+  <h2 id="release">At each release</h2>
+  <p>The release compares each contract's table of fingerprints to the one of the tag before it, read in
+  Git, and ends its notes with the contracts' numbers. Before the freeze it only says a contract changed;
+  from 1.0.0 on, it refuses one changed without its CHANGELOG line, and names it.</p>
+  <p>Each schema's <code>$id</code> is its address on this site, so an editor or a tool resolves it.</p>
+</section>
+
+<footer>
+  <a href="https://github.com/grootcyber/eregion/blob/main/docs/design/contrats-publics.md">The design note</a> ·
+  <a href="https://github.com/grootcyber/eregion/blob/main/CHANGELOG.md">Changelog</a> ·
+  <a href="https://github.com/grootcyber/eregion">Repository</a>
+</footer>
+</main>
+</body>
+</html>
