@@ -200,8 +200,9 @@ glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le r
                                              # (retenue, WAIT, pas de restore jugé), celle que la watch a lue
                                              # compte (not_read : un clic) ; une règle illisible au geste, ou
                                              # sa configuration (LEV5b), se lit unreadable. Une porte relue au
-                                             # geste autre que --door : refusé, l'issue dite (Verify, ou
-                                             # --door <l'état relu>)
+                                             # geste autre que --door, ou que celle du serveur sans --door :
+                                             # refusé, l'issue dite (--door <l'état relu> ; la configuration
+                                             # illisible, la réparer ; Verify sur une carte lift_door_open)
 glorfindel probation status [<vm>] [--json]  # LEV4 : les probations — jusqu'à quand, la règle des ports, les
                                              # réisolations, les disques d'origine ; un état illisible dit
 glorfindel probation end <vm> [--yes]        # LEV4 : finir maintenant (le nom de la VM tapé, tracé) — la règle retirée

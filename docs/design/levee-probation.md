@@ -71,19 +71,24 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   1 à 3 (`lift_human` par un motif, une retenue posée, une détection après le restore) gardent leur
 >   comportement : la porte n'est pas lue, celle du serveur compte (question Q5 à Jonathan) ;
 > - **le texte de `not_read`** (`lift_door.NOT_READ_SAID`, la console et le bot) dit ce qui est vrai dans
->   chacun de ses cas : la watch lit la porte une fois un restore terminé et rien ne tenant la VM ; d'ici là,
->   une levée ne la lit qu'après un restore lu et terminé, la VM non retenue ;
-> - **le refus dit l'issue** : une porte relue au geste que la confirmation n'a pas nommée (la watch a lu
->   `closed`, le geste relit `unreadable`) refuse en disant « Verify to have the watch read the door again,
->   or confirm the door read now (glorfindel's CLI, --door unreadable) » (`human_lift.AGAIN`), dans la CLI
->   et dans le reçu de la file ; la confirmation rouverte redonnerait la lecture de la watch ;
-> - **les preuves** : `tests/unit/test_lift_door_config.py` ; M9977–M9982.
+>   chacun de ses cas : la watch lit la porte une fois un restore terminé, la marge du journal passée, et rien
+>   ne tenant la VM ; d'ici là, une levée ne la lit qu'après un restore lu et terminé, la VM non retenue ;
+> - **le refus dit l'issue** : dès que la porte relue au geste diffère de celle du serveur (celle que la
+>   console confirme), confirmée ou non (sur `closed` et `not_read`, la console n'envoie aucune porte), le
+>   refus dit, dans la CLI et dans le reçu de la file, « confirm the door read now with glorfindel's CLI
+>   (--door unreadable) » (`human_lift.AGAIN`) ; la configuration illisible, il ajoute « or repair the
+>   lift's configuration (glorfindel-config.yaml), for the rule to read the door » (`AGAIN_CONFIG`) ; sinon,
+>   Verify, seulement sur une carte `lift_door_open` en attente (`AGAIN_VERIFY`). La confirmation rouverte
+>   redonnerait la lecture de la watch. Sur la porte du serveur elle-même, les mots de l'appelant restent ;
+> - **les preuves** : `tests/unit/test_lift_door_config.py` ; M9977–M9982, M9985–M9986 (relecture r1).
 >
 > **Limites, écrites** : la console confirme avec la dernière lecture de la watch, la levée relit la porte
 > à son geste (la CLI comme la file) : si elles divergent, la levée refuse, la raison et l'issue dites
-> (LEV5b) : la confirmation rouverte redonne la lecture de la watch ; il faut que la watch relise la porte
-> (Verify, sur une carte `lift_door_open`, ou sa passe suivante), ou confirmer l'état relu par la CLI
-> (`--door`). Sans restore jugé (aucun restore, un restore illisible ou en cours, une retenue lisible des
+> (LEV5b) : la confirmation rouverte redonne la lecture de la watch ; il faut confirmer l'état relu par la
+> CLI (`--door`), ou que la watch relise la porte (Verify, sur une carte `lift_door_open`, si sa passe
+> atteint la porte). La configuration illisible, la watch, qui lit la même configuration, retient avant la
+> porte et ne la relit jamais : seule la CLI (`--door unreadable`) ou la configuration réparée débloque.
+> Sans restore jugé (aucun restore, un restore illisible ou en cours, une retenue lisible des
 > cas 1 à 3), la levée ne lit pas la porte à son geste : elle suit la dernière lecture de la watch, et une
 > porte `not_read` se lève en un clic (un faux positif sans restore doit rester levable). Une règle illisible
 > au geste, ou sa configuration, elle, est une porte `unreadable` (ci-dessus, LEV5 r2 et LEV5b).

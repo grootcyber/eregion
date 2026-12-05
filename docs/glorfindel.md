@@ -1064,9 +1064,11 @@ La règle de la levée (LEV3) décide ; LEV5 la montre, et ne lève rien de plus
   `unreadable`, jamais un repli sur une lecture plus ancienne. Sans restore jugé, ou sur une retenue lisible
   des cas 1 à 3, la levée suit la dernière lecture de la watch : `not_read` se lève en un clic (un faux
   positif sans restore reste levable) ; son texte dit quand la porte se lit (un restore terminé, rien ne
-  tenant la VM). Une porte relue au geste que la confirmation n'a pas nommée refuse en disant l'issue
-  (Verify, ou l'état relu confirmé par la CLI, `--door`) : la confirmation rouverte redonnerait la lecture
-  de la watch. La demande signée de la file porte l'état confirmé (`door`, champ
+  tenant la VM, la marge du journal passée). Une porte relue au geste qui diffère de celle du serveur,
+  confirmée ou non (la console n'envoie aucune porte sur `closed` ni `not_read`), refuse en disant l'issue :
+  l'état relu confirmé par la CLI (`--door`) ; la configuration illisible, ou bien la réparer (seules issues :
+  la watch, sur la même configuration, retient avant la porte et ne la relit pas) ; ailleurs, Verify aussi,
+  sur une carte `lift_door_open` en attente seulement. La confirmation rouverte redonnerait la lecture de la watch. La demande signée de la file porte l'état confirmé (`door`, champ
   optionnel) ; la watch refuse sans lui (`guard`, la raison dans le reçu). La CLI : `release --yes`,
   `reset --yes` (et `revert`) et `reset --from-azure --yes` refusent sans `--door <état>` ; `glorfindel list`
   n'offre `--yes` que là où la levée passerait. Avec une carte, la garde `approval_door` lit aussi la porte ;
