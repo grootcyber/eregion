@@ -68,6 +68,9 @@ def test_every_module_of_the_split_is_in_the_facade():
     # The signal's source among the declared forensic sources (ISO10a): said by the agent beside its call of
     # isolate_vm — no action of the façade.
     on_disk.discard("glorfindel.response.forensic_source")
+    # The same address in another VNet kept in the isolation state and said from it (ISO28): the sentence and its
+    # reading, for the isolation, the approval, the reassertion and the console — no action of the façade.
+    on_disk.discard("glorfindel.response.same_address")
     assert on_disk == set(SPLIT)
 
 

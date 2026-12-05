@@ -33,6 +33,7 @@ from glorfindel.reassert_perimeters import put_back_perimeters
 from glorfindel import reassert_protected   # ISO9 (R-B06): a block held, its address protected since
 from glorfindel.reassert_quarantine import _report_altered_quarantines
 from glorfindel.reassert_said import _block_drift, _situation, _worse, still_said
+from glorfindel.response.same_address import same_address_said   # R-A08 said again on the put-back (ISO28)
 from glorfindel.vm_command import group_and_name   # a command to copy names its VM so (MSK3b)
 
 log = logging.getLogger(__name__)
@@ -353,6 +354,9 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
                                    "reasserted_at": now})
         # I4B: what the rewrite left as it was, aimed at another VM — on the card.
         left = f" {put['left_note']}" if isinstance(put, dict) and put.get("left_note") else ""
+        # ISO28 (R-A08): the VM of another VNet the deny put back cuts too — read in the state the put-back
+        # just wrote (ISO7a's read, made by that write), said again on its card, once per put-back.
+        left += f" {s}." if (s := same_address_said(vm, state)) else ""
         # Said from the cloud read again, never from the write alone (RW3, #575), as a block (A0): Azure
         # confirms each deny as it writes it, never what holds once written — a rule taken off between
         # two writes, an allow placed after the plan. A read that raises is never « holds ».
