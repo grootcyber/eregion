@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 
+from glorfindel.providers.azure.fallback_reach import reach_of
 from glorfindel.providers.azure.nsg import _nic_hash, _nic_mark, _rule_name
 from glorfindel.providers.azure.public_ips import public_ip_ids
 from glorfindel.providers.azure.quarantine import _is_quarantine_nsg
@@ -215,7 +216,7 @@ class NetworkMixin:
                 **({"subnet_nsg_too": True} if own_id and subnet_nsg and tuple(
                     x.lower() for x in subnet_nsg) == (nsg_rg.lower(), nsg_name.lower()) else {}),
                 "quarantine": quarantine,
-                "location": getattr(nic, "location", None),
+                "location": getattr(nic, "location", None), **reach_of(nic),  # forwarding, every ip-config's subnet (ISO7a)
             })
         return targets
 

@@ -707,7 +707,7 @@ def _noted(f, c, vm, rules_on_shared):
     return _load_isolation_state(vm).get("nsg_rules_at_isolation") or {}, SimpleNamespace
 
 
-def test_the_rules_the_isolation_read_are_noted_with_it_and_no_call_more():
+def test_the_rules_the_isolation_read_are_noted_with_it_and_no_rule_read_more():
     """Q16: the rules of each customer NSG the plan reads anyway, noted beside the disks."""
     f, c, vm, n = _world()
     calls = []
@@ -716,7 +716,9 @@ def test_the_rules_the_isolation_read_are_noted_with_it_and_no_call_more():
     assert list(noted) == [n["shared"].lower()]
     assert {"to-api", "to-web"} <= set(noted[n["shared"].lower()])
     assert noted[n["shared"].lower()]["to-api"]["destination_address_prefix"] == "10.0.1.5"
-    assert calls.count("rule.list") == 1 and "nsg.get" not in calls
+    # The NSG read once, for its associations: whether its bounded deny cuts another VNet's NIC with the same
+    # address (ISO7a, R-A08) — never for the noting, which reads nothing more.
+    assert calls.count("rule.list") == 1 and calls.count("nsg.get") == 1
 
 
 def test_the_quarantine_path_notes_no_rules_and_a_deleted_rule_then_counts():

@@ -35,7 +35,7 @@ def _rule_covers_port(rule, port: int) -> bool:
 
 def _shadowing_rules(
     rules, priority: int | dict, *, inbound_src: list[str] | None, inbound_dst: list[str] | None,
-    outbound_src: list[str] | None, outbound_dst: list[str] | None, port: int | None = None,
+    outbound_src: list[str] | None, outbound_dst: list[str] | None, port: int | None = None, own_vnet: bool = False,
 ) -> list[dict]:
     """Customer ALLOW rules evaluated before a Glorfindel deny placed at `priority`.
 
@@ -50,7 +50,8 @@ def _shadowing_rules(
     destination outbound) reads a service tag as possibly holding a public address (ISO4): such a
     finding says `precedence_unknown` — the tag's membership is unknown, never a certain bypass,
     and `VirtualNetwork` toward a public address the known address spaces don't rule out neither
-    (`_attacker_reach`, ISO4b). The card's side, an isolation's, keeps the reading before ISO4.
+    (`_attacker_reach`, ISO4b). The card's side, an isolation's, keeps the reading before ISO4 — and, `own_vnet`
+    (the isolation's check, ISO7a R-A07), reads `VirtualNetwork` as holding the card's own addresses in any range.
 
     `port` (a block whose threat port is known, e.g. 22 for an SSH brute force): every shadowing
     allow is still reported, but `threat_port_open` says whether it lets the THREAT through (an
@@ -82,7 +83,7 @@ def _shadowing_rules(
         else:
             continue
         reach = _attacker_reach(r, attacker, far)
-        if reach and _side_covers(r, card, near):
+        if reach and _side_covers(r, card, near, own_vnet=own_vnet):
             found.append({
                 "rule": name, "priority": prio, "direction": _enum_text(getattr(r, "direction", "")),
                 "ports": getattr(r, "destination_port_range", None)

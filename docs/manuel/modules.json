@@ -3592,6 +3592,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-repli-dit",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The isolation by rules says what it doesn't cover, never verified: a VirtualNetwork allow before its deny holds the VM's addresses in any range, a bypass; a NIC that forwards traffic, or whose ip-configurations sit in two subnets behind a subnet's NSG, said partial; a NIC of another VNet with the same address behind the same NSG, cut too, said with both VMs named (the placement unchanged); behind a subnet's NSG, a NIC missing from the listing keeps the rule the orphan sweep would take off; no new write to Azure; mutants M321, M322, M195-M199 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO7a"
+   ],
+   "issue": 1690,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-adresse-preuve-flux",
    "composant": "glorfindel",
    "poste": "g-verifier",
