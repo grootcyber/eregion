@@ -2213,7 +2213,7 @@ def compromise_card(state: GlorfindelState) -> GlorfindelState:
             action_params={"ip": str(ip)} if ip else None,
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
             source=source, exercise_run=exercise_run, explanation=state.get("explanation", ""),
-            attribution=_card_attribution(signal),
+            attribution=_card_attribution(signal), audit_hint=_audit_hint(signal),     # SEC-A3e: B3a's login
         )
     return {**state, "outcome": {**out, "compromise_card": True}}
 
@@ -2384,6 +2384,11 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             # RDW1: the rule's ceiling brought the decision back — the model's proposal kept, said.
             ceiling=_card_ceiling(state), enquete=interrupteur.carte(state),   # ENQ5b: the hypotheses
             corroboration=corroboration.card_field(state.get("corroboration")),     # SEC-A3b: for the console, the bot
+            # ISO10c: the isolation proposed says, before the click, that the signal's source is a forensic source —
+            # unless its card says it already (ISO10a: an isolation done, its check failed).
+            forensic=forensic_source.card_field(signal) if action == "isolate_vm"
+            and not (state.get("outcome") or {}).get("forensic_note") else None,
+            audit_hint=_audit_hint(signal),     # SEC-A3e: what the audit's table found, a hint, never a proof
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),
@@ -2739,6 +2744,16 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
         return ""
 
 
+def _audit_hint(signal: dict) -> dict | None:
+    """SEC-A3e (#1699): what the audit channel's table found for this card, shown as a hint — never a
+    proof (CR17), never read before an action nor to decide one: only where a card is filed, out of
+    dry-run. The floor's card (store_cycle) and the compromise's (verify_action) read it after an action
+    that ran alone, in the same cycle, with no effect on it. One query, bounded (`audit_source.card_hint`,
+    which never raises)."""
+    from glorfindel import audit_source
+    return audit_source.card_hint(signal)
+
+
 def _record_floor_card(state: GlorfindelState, source: str, exercise_run: str) -> None:
     """B3a (SEC-E, #846): the model's own action ran alone, as its gates judged it, on a VM where
     the floor's facts are confirmed — the floor's card apart, which proposes isolate_vm to a human
@@ -2770,7 +2785,7 @@ def _record_floor_card(state: GlorfindelState, source: str, exercise_run: str) -
             target=_card_target(signal),
             explanation=state.get("explanation", ""),
             attribution=_card_attribution(signal),
-            ceiling=_card_ceiling(state),
+            ceiling=_card_ceiling(state), audit_hint=_audit_hint(signal),     # SEC-A3e: a hint, never a proof
         )
     except Exception as exc:          # said, and the debug line still written
         _console.print(f"[red]store_cycle: card of the floor (B3a) not written — {_outside(exc)}[/red]")

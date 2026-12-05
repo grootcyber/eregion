@@ -2802,11 +2802,21 @@ briques:
   - id: g-adresse-preuve-flux
     composant: glorfindel
     poste: g-verifier
-    nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted alone; mutants M290-M295 caught"
+    nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted by the protection (a block of the exposed zone keeps its expiry, its card saying its deadline and closed by the lift); mutants M290-M295, M329-M334 caught"
     etat: main
     release: "0.7"
-    lots: [ISO9]
+    lots: [ISO9, ISO9b]
     issue: 1678
+    doc: docs/design/registre-isolation.md
+
+  - id: g-remise-carte-nue
+    composant: glorfindel
+    poste: g-agir
+    nom: "The original NSG goes back on a NIC left bare only while it is still bare, at the release by the state, the stateless sweep and the reset from Azure: an NSG not ours put on it since is kept, the original forgotten (the reset says it left it), ours back writes nothing and is said, the placement kept; no new write to Azure; the window between the read and the NIC's PUT said (no If-Match on a NIC); an infinite isolation TTL refused like a negative one, by check-ttl and said by the watch, which keeps 4 h; mutants M347-M350 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO13]
+    issue: 1706
     doc: docs/design/registre-isolation.md
 
   - id: g-redaction
@@ -3032,6 +3042,16 @@ briques:
     version: "0.7.2"
     lots: [SEC-A3f]
     issue: 1405
+    doc: SECURITY.md
+
+  - id: s-sec-a3e
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-A3e]
+    issue: 1699
     doc: SECURITY.md
 
   - id: s-sec-a4c
@@ -5417,6 +5437,16 @@ briques:
     release: "0.7"
     lots: [ISO10a]
     issue: 1691
+    doc: docs/design/registre-isolation.md
+
+  - id: g-forensique-carte-avant-clic
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The card that proposes an isolation to a human says, before the click, that the signal's source is (or may be) a declared forensic source: its own fields and one sentence, said on the console's tile and its window, in the bot, the webhook and `glorfindel pending`, kept when the card folds or turns uncorroborated; a card without one the card of before; the same card, key and approval; the drain's label then its status read 'host TCP cut: <status>'; mutants M258, M259, M323, M324 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO10c]
+    issue: 1698
     doc: docs/design/registre-isolation.md
 
   - id: s-machine-regle-de-probation

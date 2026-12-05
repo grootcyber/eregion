@@ -898,12 +898,10 @@ def _render_proposal(p: dict) -> None:
 def _render_escalation(e: dict) -> None:
     from datetime import datetime, timezone
     from rich.table import Table
-
-    now = datetime.now(timezone.utc)
     ts = datetime.fromisoformat(e["timestamp"])
     # VP1c (#920): a time without a zone is said as written — its age not known, never guessed.
-    when = (f"{ts.strftime('%H:%M')} ({int((now - ts).total_seconds() // 60)}m ago)" if ts.tzinfo is not None
-            else f"{_outside(str(e['timestamp']))} (no time zone: age unknown)")
+    when = (f"{ts.strftime('%H:%M')} ({int((datetime.now(timezone.utc) - ts).total_seconds() // 60)}m ago)"
+            if ts.tzinfo is not None else f"{_outside(str(e['timestamp']))} (no time zone: age unknown)")
     resource_short = e["resource_id"].split("/")[-1]
     # SLF1 (#929): a detection attributed to no VM — « not attributed », its candidates, never the
     # name of the VM it is filed on.
@@ -915,8 +913,7 @@ def _render_escalation(e: dict) -> None:
         if loose["appliance"]:
             resource_short += f" — through the appliance {loose['appliance']}"
         elif cands:
-            more = f" and {len(cands) - 8} more" if len(cands) > 8 else ""
-            resource_short += f" — candidates: {', '.join(cands[:8])}{more}"
+            resource_short += f" — candidates: {', '.join(cands[:8])}" + (f" and {len(cands) - 8} more" if len(cands) > 8 else "")
 
     table = Table(show_header=False, box=None, padding=(0, 1))
     table.add_column(style="dim", width=18)
@@ -931,9 +928,12 @@ def _render_escalation(e: dict) -> None:
     table.add_row("Type", _outside(e["escalation_type"]))
     reason = _ids_masked(e["reason"])                   # the model's words: masked, then cut (MSK2)
     table.add_row("Reason", _esc_markup(reason[:120]) + ("…" if len(reason) > 120 else ""))
+    if note := str(e.get("forensic_note") or ""):    # ISO10c: the isolation proposed, said before the click
+        table.add_row("Forensic source", f"[bold red]⚠ {_esc_markup(_ids_masked(note))}[/bold red]")
     table.add_row("Run", _outside(e["run_id"]))
+    if isinstance(hint := e.get("audit_hint"), dict) and hint.get("said"):     # SEC-A3e: a hint, never a proof
+        table.add_row("Audit hint", _outside(str(hint["said"])))
     console.print(table)
-
     _render_next_steps(e)
     console.print(f"  [dim]glorfindel ack {_outside(shlex.quote(str(e['id'])))}[/dim]\n")
 
@@ -1776,7 +1776,7 @@ def memory_stats(memory_path: str | None):
 @cli.command("check-ttl")
 @click.option("--ttl", default=None, type=float, metavar="HOURS",
               help="Max isolation age in hours before its card (ttl_exceeded) — never a release. "
-                   "0 escalates every isolation at once; a negative value is refused. "
+                   "0 escalates every isolation at once; a negative value is refused, an infinite one too. "
                    "Given, it wins over GLORFINDEL_ISOLATION_TTL_H; else that variable, or 4h.")
 @click.option("--dry-run", is_flag=True)
 def check_ttl(ttl: float | None, dry_run: bool):

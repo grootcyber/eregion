@@ -145,7 +145,7 @@ def _deep_masked(value, subs, key: str = ""):
 
 
 # What a card shows of its own words: the model's (explanation, steps), Azure's names, the code's.
-_SHOWN_TEXTS = ("explanation", "reason", "rule_name", "run_id", "ttp", "severity", "action")
+_SHOWN_TEXTS = ("explanation", "reason", "rule_name", "run_id", "ttp", "severity", "action", "forensic_note")
 _SHOWN_TREES = ("target", "executed", "identity_plan")
 
 
@@ -408,6 +408,11 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         fields += _executed_fields(executed, why)
     elif explanation and why and reason != explanation:
         fields.append(("Why nothing runs", discord_text(why)[:1024], False))
+    if esc.get("forensic_note") and not isinstance(executed, dict):   # ISO10c: before the click, never after it
+        fields.append(("Forensic source", "⚠ " + discord_text(str(esc["forensic_note"]))[:1000], False))
+    hint = esc.get("audit_hint")
+    if isinstance(hint, dict) and hint.get("said"):     # SEC-A3e: what the audit's table found — never a proof
+        fields.append(("Audit hint", discord_text(str(hint["said"]))[:_FIELD_MAX], False))
     fields += _proposed_fields(esc)
     fields += bot_identity.confirm_fields(esc)          # IR1cm: the 8 characters, from the watch's proposal
     plan = esc.get("identity_plan")
@@ -451,7 +456,7 @@ def _executed_fields(executed: dict, said: str) -> list[tuple[str, str, bool]]:
     check = " · ".join(filter(None, [
         "verified" if v.get("verified") is True else "", str(v.get("method") or ""),
         f"{v['nics_covered']} NIC(s)" if v.get("nics_covered") else "",
-        str(v.get("nsg") or ""), f"host TCP session cut {v['drain']}" if v.get("drain") else "",
+        str(v.get("nsg") or ""), f"host TCP cut: {v['drain']}" if v.get("drain") else "",
         str(v.get("verified_at") or "")[:19].replace("T", " ") + " UTC" if v.get("verified_at") else ""]))
     out = [("Executed", discord_text(said)[:_FIELD_MAX], False),
            ("Mode", discord_code(str(executed.get("mode") or "?")), True)]

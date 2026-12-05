@@ -78,7 +78,7 @@ const ESC_LABELS = {
   control_plane_change: 'control plane, detection only',
   identity_change:     'Entra ID, detection only',
   protected_address:   'protected address (never blocked)',
-  protected_block:     'block held on an address now protected (never lifted alone: unblock by hand)',   // ISO9
+  protected_block:     'block held on an address now protected (the protection never lifts it: unblock by hand)',   // ISO9
   lateral_source:      'isolation of the source VM proposed (a brute force from the client\'s network), never run alone',
   lateral_unknown_source: 'brute force from the client\'s network, no monitored VM to isolate (to examine)',
   client_network_unreadable: 'client network unreliable (blocks outside the Internet refused)',
@@ -275,6 +275,12 @@ function _restoreFailure(e) {
   const f = (_state?.restore_failures || {})[e.id];
   if (!f) return '';
   return `<div class="esc-context" style="color:var(--red)" title="${_attr(f.at)}">✗ Restore refused or failed: ${_attr(f.error)}</div>`;
+}
+// ISO10c (#1698): an isolation proposed whose signal's source is (or may be) a declared forensic source says it
+// before the click — read by the watch from its config, written on the card (forensic_note). Once per text.
+function _forensicNote(cards) {
+  const notes = [...new Set((cards || []).map(c => c && c.forensic_note ? String(c.forensic_note) : '').filter(Boolean))];
+  return notes.map(n => `<div class="esc-context esc-forensic" style="color:var(--red)">⚠ ${_attr(n)}</div>`).join('');
 }
 // AL1c (#597): what a card of the control plane or of an identity is about — its `target`, read
 // by the watch in the row (glorfindel/card_target.py): an NSG and the VMs it covers, a disk's VM,
@@ -1158,6 +1164,7 @@ function _renderEscGroup(group, tile) {
     ${ctxParts ? `<div class="esc-context">${ctxParts}</div>` : ''}
     ${_targetNote(e, vmName)}
     ${_restoreFailure(e)}
+    ${_forensicNote(group)}
     <div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap" ${_on('click', 'stop')}>${actionBtns}${verdictBtns}</div>
   </div>`;
 }
@@ -5194,7 +5201,7 @@ function _executedDetail(e) {
   if (!_isExecuted(e) || !x || typeof x !== 'object') return '';
   const v = (x.verification && typeof x.verification === 'object') ? x.verification : {};
   const check = [v.verified === true ? 'verified' : '', v.method || '',
-    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut ' + v.drain : '',
+    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut: ' + v.drain : '',
     v.verified_at ? String(v.verified_at).slice(0, 19).replace('T', ' ') + ' UTC' : '']
     .filter(Boolean).map(w => _attr(w)).join(' · ');
   const evidence = (Array.isArray(x.evidence) ? x.evidence : []).slice(0, 8)
@@ -5233,7 +5240,7 @@ function _cardBody(e, vmName) {
   const lift = typeof _liftNote === 'function' ? _liftNote(e, vmName) : '';   // LEV5 (lift_card.js)
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${corro}${lift}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
+    ${corro}${_auditHintNote(e)}${lift}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
 }
 // SEC-A3b (#1391): the corroboration's verdict on the card — its status, the source it read, the address it
 // proves, why. A card « uncorroborated_signal » is never approved in one click (a source the VM does not
@@ -5248,6 +5255,13 @@ function _corroborationNote(e) {
   // SEC-A3c (#1399): a proof awaited says until when — past it, the card turns « uncorroborated_signal ».
   const until = status === 'pending' && c.until ? ` · until ${_attr(String(c.until).slice(11, 16))} UTC` : '';
   return `<div class="esc-context" style="color:${color}" title="A line a local user of the VM can write never makes Glorfindel act alone: a source it does not write must prove it">corroboration · ${_attr(_CORRO_SAID[status] || status)}${until}${c.source && c.source !== 'none' ? ` · ${_attr(c.source)}` : ''}${c.ip ? ` · ${_attr(c.ip)}` : ''}${c.why ? ` — ${_attr(c.why)}` : ''}</div>`;
+}
+// SEC-A3e (#1699): what the audit channel's table found for this card — a hint, never a proof (CR17: a local
+// account can write that table). Nothing without a hint (the card as it was); every byte through _attr.
+function _auditHintNote(e) {
+  const h = e && e.audit_hint;
+  if (!h || typeof h !== 'object' || !h.said) return '';
+  return `<div class="esc-context" style="color:var(--dim)" title="The audit channel's table is written on the VM: what it shows is a hint, never a proof — nothing runs on it">${_attr(String(h.said))}</div>`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays
@@ -5356,7 +5370,7 @@ function _escWindowGroup(group, tile, judgeable) {
   return `<div class="esc-win-group">
       <div class="esc-win-h">${box}<span class="esc-win-t">${_attr(_escGroupLabel(group, _isOor(tile)))}</span>${e.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : ''}${count > 1 ? `<span class="esc-win-n">×${count}</span>` : ''}
         <span class="esc-win-g">${_escGroupGestures(group, key, vmName)}</span></div>
-      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${cards}
+      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${_forensicNote(group)}${cards}
     </div>`;
 }
 function _renderEscWindow() {
