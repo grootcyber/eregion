@@ -187,6 +187,11 @@ services:
       EREGION_OPERATOR_OBJECT_ID: ${EREGION_OPERATOR_OBJECT_ID:-}
       EREGION_PROTECTED_IDENTITIES: ${EREGION_PROTECTED_IDENTITIES:-}
       EREGION_IDENTITY_EXECUTOR_CLIENT_ID: ${EREGION_IDENTITY_EXECUTOR_CLIENT_ID:-}
+      # IR1d (#1651) : la clé publique d'identity (~/.eregion/identity/identity_ed25519 ; sa ligne :
+      # make imladris-identity-key, ou son journal au démarrage), épinglée ici : la watch rapproche chaque écriture d'identity dans le tenant de test d'un reçu
+      # signé par elle (runs/identity, monté en lecture seule ci-dessous ; entra_receipts.py). Aucun secret ;
+      # vide ou mal écrite, aucun reçu n'est cru : chaque écriture d'identity, une carte critique.
+      EREGION_IDENTITY_KEY: ${EREGION_IDENTITY_KEY:-}
       # IR1ca (#1491) : la liste never_target du tenant de test (eregion_core/never_target.py, of_tenant) —
       # les object ids d'identity, du lecteur de la watch, de l'injecteur et du compte de la fenêtre B
       # (la sortie dir_tenant_never_target d'infra/dir-tenant). Des ids, aucun secret ; vide, toute
@@ -275,6 +280,9 @@ services:
       - ${EREGION_RUNS:-./runs}/gothmog:/app/runs/gothmog:ro
       - ${EREGION_RUNS:-./runs}/console:/app/runs/console:ro
       - ${EREGION_RUNS:-./runs}/bot:/app/runs/bot:ro
+      # IR1d (#1651) : les reçus signés d'identity, en lecture seule — chaque écriture d'identity dans le tenant
+      # de test rapprochée du sien (glorfindel/providers/azure/entra_receipts.py).
+      - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity:ro
       # Le canal local des verdicts (sans canal retour du stockage) : le verdict d'un run, jamais le
       # raisonnement — ce que le rouge lit du bleu (SEC18, eregion_core/watch_channel.py).
       - ${EREGION_RUNS:-./runs}/verdicts:/app/runs/verdicts

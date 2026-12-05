@@ -96,3 +96,38 @@ def pinned_key(environ=None) -> bytes | None:
         return None
     key, _ = watch_key.parse_pin(text)
     return key
+
+
+def public_line(directory=None) -> str:
+    """IR1d r1: the line a reader pins — ``EREGION_IDENTITY_KEY=ed25519:<base64>``, the PUBLIC half of identity's
+    key, read where identity drew it (``~/.eregion/identity/identity_ed25519``) — never drawn here, never the
+    private half. Raises ``watch_key.KeyUnavailable``."""
+    from eregion_core import identity_queue as iq
+    directory = Path(directory) if directory is not None else iq.executor_dir()
+    if not (directory / watch_key.IDENTITY_KEY_FILE).is_file():
+        raise watch_key.KeyUnavailable(f"no key of identity in {directory}: identity draws it at its first start "
+                                       "(make imladris-identity-start)")
+    public = watch_key.read_public(directory, name=watch_key.IDENTITY_KEY_FILE)
+    return f"{KEY_ENV}={watch_key.public_text(public)}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m eregion_core.identity_receipts public [DIR]`` (``make imladris-identity-key``, run in identity's
+    own container): the line to pin at the watch, on stdout alone; its fingerprint on stderr."""
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] != "public" or len(args) > 2:
+        print("usage: python -m eregion_core.identity_receipts public [DIR]", file=sys.stderr)
+        return 2
+    try:
+        line = public_line(args[1] if len(args) > 1 else None)
+    except watch_key.KeyUnavailable as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 1
+    print(line)
+    print(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

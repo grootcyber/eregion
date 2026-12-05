@@ -669,6 +669,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"identity: runs/console/identity → runs/identity (key {signer.fingerprint}); one verb per card, one "
           "an hour for the test tenant", flush=True)
+    # IR1d r1: the public half alone, the line the watch pins (make imladris-identity-key prints the same).
+    print(f"identity: to pin at the watch — {ir.KEY_ENV}={watch_key.public_text(signer.public)}", flush=True)
     executor.run_forever()
     return 0
 

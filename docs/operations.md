@@ -674,7 +674,7 @@ EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_ide
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, make -s dir-tenant-output NAME=dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
 EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (toute faite : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B
 EREGION_IDENTITY_QUEUE=1            # IR1cd : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement, éteint par défaut (Q9.5) ; à la console (son dépôt) et à identity (sa relève) ; ni EREGION_ACTION_QUEUE ni EREGION_RESTORE_QUEUE ne l'allument ; jamais au bot, qui ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14)
-EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage, son empreinte dans son journal) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la console, quand IR1ce les lira ; jamais chez identity lui-même
+EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage ; la ligne toute faite : make imladris-identity-key, dite aussi dans son journal au démarrage) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la watch (IR1d, qui accorde chaque écriture d'Entra sous l'identité d'identity à son reçu ; vide → chaque écriture une carte critique, dit), la console quand IR1ce les lira ; jamais chez identity lui-même
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -2148,6 +2148,64 @@ quand le verbe suivant peut partir ; redemander depuis la console après cette h
 **Ce qui reste avant son premier démarrage sur Imladris** : le magasin des cartes (`~/.glorfindel/`) n'est pas
 monté dans son conteneur (IR1ci : « ni `~/.glorfindel` ») ; `identity` refuse donc de démarrer tant que ce
 montage n'est pas décidé, dans le compose et `identity_host.sh` (sous le CODEOWNERS).
+
+### La watch accorde chaque écriture d'identity à son reçu (IR1d, #1651)
+
+La règle du banc `entra-identity-write-dir-tenant` (backend dédié `dir_tenant`, sa couche du banc) lit,
+toutes les 2 minutes sur l'heure passée, **chaque écriture réussie d'une application** dans le journal
+d'audit du tenant de test, sans filtre d'opération ; l'acteur y est dit par son `appId` ou par son principal
+(`servicePrincipalId`). Le filtre de l'acteur est dans le code :
+
+- une ligne sans `appId` (son principal seul) : **une carte**, de qui est l'écriture ne peut se dire (du
+  bruit accepté : le tenant de test est dédié, ses écritures d'application rares) ;
+- une ligne d'une autre application que celle d'`identity` (`EREGION_IDENTITY_EXECUTOR_CLIENT_ID`) :
+  écartée, comptée — sauf si un reçu d'`identity` la couvrirait (même principal, même verbe, `done`, dans sa
+  fenêtre) : alors une carte, l'identifiant configuré n'est sans doute pas l'`appId` d'`identity` ;
+- chaque ligne d'`identity` est tenue face à ses reçus (`runs/identity/` sous le répertoire des runs de la
+  watch, monté en lecture seule chez elle, lus par leur seule vérification,
+  `eregion_core/identity_receipts.py`, avec la clé que la watch épingle, `EREGION_IDENTITY_KEY`) :
+  - **avec son reçu juste**, rien : signé par la clé d'`identity`, `done`, le même principal, le même verbe
+    (la valeur d'`AccountEnabled` : `false` la désactivation, `true` la réactivation), signé au plus
+    5 minutes après l'écriture et au plus 2 minutes avant, et lié à aucune autre écriture (un reçu vaut une
+    écriture, ses liaisons gardées 6 h dans le statut de la règle) ;
+  - **sinon, une carte critique** (« GlorfindelUnreceipted », la raison en mots), décidée par le code : ni
+    modèle, ni action, un plan sans verbe. Dans le doute, la carte s'ouvre : aucun reçu, une autre clé, un
+    reçu retouché, un autre verbe, un autre principal, hors de sa fenêtre, pas `done`, déjà lié ; une
+    écriture d'`identity` qui n'est pas `AccountEnabled` (« Update application » sous son identité compris),
+    son heure illisible ; la clé ou l'application d'`identity` absente ou mal formée (chaque ligne une
+    carte, et la watch le dit une fois) ; les reçus illisibles ou plus de 2000.
+
+Chaque ligne n'est comptée qu'une fois (la règle relit l'heure à chaque passe ; sa carte part une fois) :
+`executor_receipts_matched`, `_cards`, `_aside` dans le statut de la règle (`rule_status.json`, `status_snapshot`), avec
+le problème de configuration s'il y en a un.
+
+**La clé d'`identity`, épinglée à la watch.** `identity` tire sa clé à son premier démarrage
+(`~/.eregion/identity/identity_ed25519` sur Imladris) ; `runs/identity/` est créé par `deploy.sh` (la
+migration des runs) et par `identity_host.sh`, sans geste à part. Le mode opératoire, une fois `identity`
+démarré (`make imladris-identity-start`) :
+
+1. `make imladris-identity-key` : lit, dans le conteneur d'`identity` sur Imladris, la moitié **publique**
+   seule et imprime la ligne `EREGION_IDENTITY_KEY=ed25519:…` (son empreinte suit, à part). `identity` dit
+   la même ligne dans son journal à chaque démarrage. Si `identity` ne tourne pas, la cible le dit et ne
+   rend rien.
+2. Copier la ligne dans le `host.env` du poste (elle remplace `EREGION_IDENTITY_KEY=`), puis
+   `make imladris-push`, qui porte `host.env` sur Imladris et la passe à la watch.
+3. Vérifier : le statut de la règle ne dit plus `unset` ni `malformed`
+   (`executor_receipts_config`), et une désactivation faite par `identity` passe sans carte.
+
+Une nouvelle clé (la clé effacée, `identity` en tire une autre) : refaire 1 à 3 ; d'ici là, chaque écriture
+d'`identity` fait une carte.
+
+**Avant de la croire au banc** : la forme réelle de la ligne (`ModifiedProperties`, l'acteur par son
+`appId`, hypothèse H-k) se mesure à IR1e. **Ce qui reste muet** (la requête ne le rend pas) : une écriture sans
+`TargetResources`, une seconde écriture de même `CorrelationId` et même cible (réduite à la plus récente),
+une ligne ingérée plus d'une heure après son `TimeGenerated`, un acteur qui ne dit ni `appId` ni
+`servicePrincipalId` ou qui agit comme utilisateur (`InitiatedBy.user`) ; un client id bien formé mais faux, pour une
+écriture d'`identity` qu'aucun reçu ne couvre ; un `rule_status.json` illisible au démarrage efface les
+liaisons (un reçu pourrait couvrir une seconde écriture dans sa fenêtre de 7 minutes). **Ce qui fait du
+bruit** : un reçu encore `received` quand la ligne est lue, un retry du SDK sous un autre `CorrelationId`, un
+acteur journalisé sans `appId`, une autre application qui écrit le même verbe sur le même principal dans la
+fenêtre d'un reçu — chacun une carte ([`design/reponse-identite.md`](design/reponse-identite.md), §9.17).
 
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 

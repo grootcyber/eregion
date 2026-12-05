@@ -493,12 +493,13 @@ BENCH_RULES = {
     "entra-sp-unusual-signin": ("identity", "AADServicePrincipalSignInLogs", set()),
     "auditd-sensitive-root-command": _DATA,
     "entra-credential-added-dir-tenant": ("identity", "AuditLogs", set()),
+    "entra-identity-write-dir-tenant": ("identity", "AuditLogs", set()),   # IR1d
 }
 
 
 @pytest.mark.parametrize("rules, expected", [(_shipped, SHIPPED), (_bench, BENCH_RULES)], ids=["shipped", "bench"])
 def test_the_shipped_and_bench_rules_are_read_as_before(rules, expected):
-    """The 20 shipped rules and the bench's 5: the same plane, table and keys as on the third round's head
+    """The 20 shipped rules and the bench's 6: the same plane, table and keys as on the third round's head
     (1e486200), no address rewritten, no name in brackets — only the storage table by its address."""
     got = {r.name: (det.plane(r), det.source_table(r), set(det.route_keys(r))) for r in rules()}
     assert got == expected
