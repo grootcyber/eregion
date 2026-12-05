@@ -1142,7 +1142,7 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     tient (`held`) ; une console ou un bot qui en tient une, la file allumée, sous **un principal à
     lui**, reçoit à sa préparation une ligne `service_still_writes` (information, jamais une retenue :
     la watch écrit, pas elle) et, à l'audit, un avertissement « … still writes » avec les rôles à
-    retirer — **Response** et **Session Drain** seulement, jamais un rôle à accorder, jamais un rôle
+    retirer — **Response**, et **Session Drain** pour la console (le bot ne l'a jamais tenu), jamais un rôle à accorder, jamais un rôle
     du restore avant TOT1. Une console déjà lectrice n'est plus jugée sur les droits de la réponse à
     l'audit (« Not checked from the console ») : c'est la watch qui les lit, les siens ;
   - **les droits du restore se disent à part** : `deallocate`, le restore du coffre et Run Command
