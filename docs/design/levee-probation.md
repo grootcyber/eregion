@@ -2,7 +2,8 @@
 
 _Conception — 10/11 (LEV1, #690), corrigée après trois relectures en Opus 5.5 (10/11) — statut :
 **toutes les questions tranchées ; les faits posés (LEV2, 10/11) et mesurés au banc (12/11) ; la règle
-en code (LEV3, 02/12) ; la probation en code (LEV4, 04/12)**. Les décisions de Jonathan sont dans l'issue, et ce sont ses commentaires qui
+en code (LEV3, 02/12) ; la probation en code (LEV4, 04/12) ; l'exercice « comme un incident réel » en
+code (LEV6, 05/12)**. Les décisions de Jonathan sont dans l'issue, et ce sont ses commentaires qui
 font foi ; elles sont reprises ci-dessous. Jonathan a tranché le 10/11 chaque question du §15 : Q1, Q11
 et Q13 d'abord, puis toutes les autres selon l'option recommandée. Le 02/12, il a tranché les deux
 questions que la mesure du 12/11 laissait : le 400 de PIM (§4.4) et le refus `Conflict` d'un accès au
@@ -143,7 +144,7 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   de son hôte, quand celle-ci tient l'isolement ;
 > - **ce qui reste** : la carte `probation_started` et la tuile (LEV5), Verify comme bouton (la watch relit à
 >   chaque passe ; `glorfindel door` relit à la demande), la règle des ports et la relecture de la porte
->   pendant la probation (LEV4), `as_real` écrit dans la fenêtre (LEV6 ; LEV3 le lit déjà). L'identité de
+>   pendant la probation (LEV4) ; `as_real` écrit dans la fenêtre (fait par LEV6, §5.3). L'identité de
 >   Glorfindel n'est excusée que sur les cibles que son état nomme maintenant : ses écritures d'une isolation
 >   déjà levée dans la fenêtre sont celles d'un tiers (une carte de plus, jamais une levée de trop ; LEV7 le
 >   mesurera au banc).
@@ -873,11 +874,40 @@ Sinon, un exercice prouvé lève sans probation, et la probation ne se mesure ja
   - le champ est fixé à la première lecture de la fenêtre, comme ses autres champs (SEC14, une fenêtre
     revue ne change que sa fin).
 
+**Ce que LEV6 a posé (05/12, #1668)** — la case, de Dagorlad à la fenêtre :
+
+- **dans la console** : une case « as a real incident » par fil du plan, tant que la demande n'est pas
+  écrite. La page envoie `as_real: true` pour un fil coché, et rien pour les autres. La route refuse un
+  `as_real` qui n'est pas un booléen JSON (`"true"`, `1`, `null` : 400, rien d'écrit). Le suivi dit la
+  case de la demande et celle de la fenêtre, et leur désaccord : une demande cochée dont la fenêtre ne
+  le dit pas est levée comme un exercice. Tout passe par `esc()`, aucun script en ligne (#254) ;
+- **dans la demande** (`eregion_core/exercise_request.py`) : `as_real` est un champ facultatif d'un fil,
+  un booléen strict, écrit seulement quand il est vrai. Un Orodruin plus ancien refuse donc une demande
+  cochée, au lieu de perdre la case sans le dire. `make orodruin-exercise` montre « · as a real
+  incident » sur le fil, avant la confirmation ;
+- **chez Orodruin** (`exercise_runner.argv_for`) : `--as-real` à l'injecteur d'un fil coché, et à lui
+  seul. `annatar wire --as-real` et `gothmog run --request … --as-real` ; `gothmog run --as-real` sans
+  `--request` est refusé ;
+- **dans la fenêtre** (`exercise.open_window`) : `as_real: true` à côté de l'identifiant de la demande,
+  jamais sans lui. Un run seul ne le porte jamais ;
+- **à la watch** : rien de neuf dans `glorfindel/`. LEV3 lisait déjà la case (`exercise_proof`, cas 4)
+  et excusait déjà l'injecteur dans sa fenêtre, avec ou sans la case. SEC14 figeait déjà tous les champs
+  d'une fenêtre à sa première lecture, `as_real` compris : la fenêtre tirée (`rewrite_refusal`) comme la
+  fenêtre locale (le registre des fenêtres vues). LEV6 le prouve. Un cycle sous une fenêtre « comme un
+  incident réel » reste étiqueté « exercise » (SEC4a) : la case change la levée, pas la mémoire ;
+- **la preuve** : `tests/unit/test_exercise_as_real.py`, un test par sens. Posée à tort, la case donne
+  une probation (cas 8) au lieu de la levée sans probation (cas 4). Omise, ou écrite autrement que
+  `true`, l'exercice demande toujours le geste de l'injecteur (« label without proof »). L'injecteur qui
+  garde ses droits dans sa fenêtre n'ouvre pas la porte ; un tiers qui garde les siens la retient.
+  Mutants M9716–M9720, M9857, M9891 (`scripts/mutants/LEV6.py`) ;
+- **ce qui reste** : `make bench-run` ne porte pas la case (§10.2, §13.8) ; un drill enregistré depuis le
+  plan (« Save as drill ») ne la garde pas : un drill rejoue un exercice ordinaire.
+
 ### 5.4 Ce que le modèle ne voit pas
 
 Ni la preuve, ni l'option, ni le verdict : rien ne passe dans le signal (§3.3), et la fenêtre ne
-passe pas au modèle aujourd'hui (B2). Le test de `test_dagorlad_blind.py` gagne un cas : une demande
-avec `as_real`, et un message au modèle identique à l'octet.
+passe pas au modèle aujourd'hui (B2). Le test de `test_dagorlad_blind.py` a gagné ce cas (LEV6) : une
+demande et une fenêtre avec `as_real`, et un message au modèle identique à l'octet.
 
 ---
 
@@ -1343,8 +1373,8 @@ l'Orchestre. Ce lot de conception n'en a pas.
    - la version d'Imladris qui porte LEV ;
    - aucune probation déjà en cours sur gondolin.
 2. **La demande** : dans Dagorlad, le fil T1486 vers gondolin, avec la case « as a real incident »,
-   puis `make orodruin-exercise REQUEST=…`. (`make bench-run`, livré par MOB1 (#711), lance déjà un
-   fil depuis le poste ; il ne porte pas encore la case, qui vient avec LEV6.)
+   puis `make orodruin-exercise REQUEST=…`. (`make bench-run`, livré par MOB1 (#711), lance aussi un
+   fil depuis le poste, mais sans la case : LEV6 ne l'a posée que dans Dagorlad, §5.3.)
 3. **La détection, l'isolement, le restore** : comme le guide T1486, étapes 4 à 6.
 4. **La levée en probation** : Imladris lit la reprise, la porte (aucun tiers : Orodruin est dans sa
    fenêtre), et lève en probation. On note :
@@ -1461,8 +1491,8 @@ Le replay privé (10/11) est suivi pour les quatre scénarios et les deux modes.
    de l'humain ; ce document le rend explicite (Q9).
 8. **`make bench-restore` et `make bench-run`** sont livrés (MOB1, #711) : le restore se lance du
    poste, ou du téléphone par le poste (`docs/demarrer/mobile.md`), et la demande d'un fil aussi.
-   La case « as a real incident » ne passe que par Dagorlad et `make orodruin-exercise` : `make
-   bench-run` ne la porte pas encore (LEV6).
+   La case « as a real incident » ne passe que par Dagorlad et `make orodruin-exercise` (LEV6) : `make
+   bench-run` ne la porte pas.
 9. **Un exercice en `human_only`** : comme dans le replay, la levée est une carte, sans probation.
 10. **Un exercice prouvé ne lève sans probation qu'en `bench` et `twin`** (§5.1). Le replay ne joue
     que le banc.

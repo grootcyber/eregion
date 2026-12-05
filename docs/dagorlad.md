@@ -135,7 +135,14 @@ juge et la lance.
 1. **« Request run from Orodruin »**, dans le plan. Le bouton reste grisé tant qu'un fil est refusé :
    retire-le d'abord. Les fils sont jugés une dernière fois ; un seul refusé, et rien n'est écrit.
    - La demande porte un identifiant (`r-<heure UTC>-<6 hex>`), son heure et, par fil, l'expérience,
-     la cible et son rang. Rien d'autre : ni zone, ni « destructive », ni résultat attendu.
+     la cible, son rang et, s'il est coché, `as_real: true`. Rien d'autre : ni zone, ni
+     « destructive », ni résultat attendu.
+   - **La case « as a real incident »** (LEV6), une par fil, se coche avant l'écriture. Cochée, la
+     fenêtre de ce fil le dira, et une VM isolée pendant l'exercice sera levée comme après un
+     incident réel : la porte, puis une probation (`docs/design/levee-probation.md` §5.3). Sans elle,
+     un exercice prouvé est levé sans probation. La case ne change ni le jugement du fil, ni ce que
+     Glorfindel dit au modèle, ni l'étiquette « exercise » du cycle. Un drill enregistré depuis le plan
+     ne la garde pas.
    - Elle est écrite dans `~/.eregion/console/requests/`, jamais dans `runs/` ni `~/.glorfindel/`.
    - Les fils sont figés jusqu'à la fin de la demande (« Suivre une demande », plus bas).
 2. **La commande.** La page la donne, à lancer sur ton poste :
@@ -147,7 +154,8 @@ juge et la lance.
    - Elle tire la demande d'Imladris (anciennement H0) par SSH, la clé d'hôte vérifiée (`HOST_SSH_FINGERPRINT`), et la porte
      à Orodruin par SSH, sa clé vérifiée aussi : `ORO_SSH_FINGERPRINT` est exigée (SEC14, V-32 ; la
      lire une fois par `make orodruin-fingerprint`, par Azure, et la poser dans ton environnement).
-   - Elle l'affiche fil par fil.
+   - Elle l'affiche fil par fil, avec « · as a real incident » sur un fil coché. Un Orodruin plus
+     ancien que LEV6 refuse une demande cochée : le redéployer d'abord.
    - Elle fait **taper le nom de la cible** de chaque fil destructif, ou non déclaré, tel qu'Azure
      l'écrit. Un autre nom, ou « n » : rien n'est envoyé.
 
@@ -167,7 +175,9 @@ juge et la lance.
    - Avant chaque fil, il relit le plafond restant à la demande entière, la watch et la cible.
    - Une VM isolée par Glorfindel est attendue 20 min au plus, puis son fil est sauté. Elle n'est
      jamais levée.
-4. **Le retour.** Chaque fenêtre porte l'identifiant de la demande ; la vue Runs les montre. Orodruin
+4. **Le retour.** Chaque fenêtre porte l'identifiant de la demande, et `as_real: true` pour un fil
+   coché ; la vue Runs les montre. Le suivi dit la case de la demande et celle de la fenêtre : une
+   demande cochée dont la fenêtre ne le dit pas sera levée comme un exercice, et la page le dit. Orodruin
    publie son verdict et le statut de la demande ; sous le plan, la page dit « Orodruin: armed », ou
    « unknown here » tant qu'il n'a rien publié. La page suit alors chaque fil, en direct.
 
