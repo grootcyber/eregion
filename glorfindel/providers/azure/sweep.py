@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
+from glorfindel.providers.azure import own_removal
 from glorfindel.providers.azure.older_names import older_judge, older_left, recorded_names as _recorded_names
 from glorfindel.providers.azure.nsg import _is_mark, _nic_hash, _nic_mark, _nic_owns, _rule_name
 from glorfindel.providers.azure.probation_rule import OURS_PREFIXES, PROBATION_PREFIX, probation_entries
@@ -489,11 +490,11 @@ class SweepMixin:
         why = self._held_reason(free, self._held_vms()) or _turned_still(self._network, {**orphan, "cut": free})
         if why:
             return {"removed": False, "why": why}       # I5Q: a rule turned since the listing too
-        from glorfindel.response.ids import _parse_nsg_resource_id
         nsg_rg, nsg_name = _parse_nsg_resource_id(orphan["nsg_id"])
         if narrow:
             err = _narrow_rule(self._network, nsg_rg, nsg_name, orphan["rule"], orphan.get("side") or "destination",
                                orphan.get("ips"), narrow)
             return {"removed": False, "narrowed": err is None, "why": err or ""}
+        own_removal.note(orphan["nsg_id"], orphan["rule"])     # ISO20: its own delete, noted before the call
         err = self._delete_rule(nsg_rg, nsg_name, orphan["rule"])
         return {"removed": err is None, "why": err or ""}
