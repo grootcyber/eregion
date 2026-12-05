@@ -5341,6 +5341,16 @@ briques:
     issue: 1667
     doc: docs/design/preuves.md
 
+  - id: g-blocage-quarantaine-inconnue-paire-partie
+    composant: glorfindel
+    poste: g-verifier
+    nom: "Behind a quarantine whose verdict is unknown, a block pair gone or bypassed on an NSG that governs the NIC leaves the NIC unknown (its quarantine unread), never said open; the rules gone still named, the bypass still said; mutants M9026, M9027, M9033 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV5b]
+    issue: 1676
+    doc: docs/design/preuves.md
+
   - id: s-machine-regle-de-probation
     composant: socle
     poste: s-prouver

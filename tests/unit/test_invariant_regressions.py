@@ -11279,6 +11279,59 @@ def test_inv5_the_check_reads_the_rules_off_a_nic_behind_an_unknown_quarantine_b
         shutil.rmtree(m.home, ignore_errors=True)
 
 
+# ── INV5b (#1676): behind a quarantine whose verdict is unknown, a pair gone or bypassed on an NSG that governs the
+# NIC never says the NIC open. web of rg-app1 in our quarantine, the configuration unreadable, its block on nsg-subnet
+# (which governs web-nic) taken off or passed by an allow: the check said web-nic in `open_nics` (« the IP is no longer
+# blocked on web-nic ») while the quarantine may cut the IP off. An old path (the condition `not ps`, L26, adf4e152,
+# 12/10, never covered it), found by INV5's review (r1, finding 1). Unknown now (`nics_unknown`, « quarantaine
+# illisible »), as L26/L1Nd say it where no placement governs the NIC; the rules gone still named (`missing_rules`),
+# the bypass still said (`shadowed_by`): nothing more open, nothing more mute. The quarantine read and letting the
+# attacker's address in (its forensic access), the NIC open is said as before.
+@pytest.mark.parametrize("how", ["gone", "bypassed", "quarantine-read"])
+def test_inv5b_a_pair_gone_or_bypassed_on_a_governing_nsg_behind_an_unknown_quarantine_never_says_the_nic_open(
+        monkeypatch, how):
+    """INV5b (#1676), at the connector: the world of INV5's shrunk sequence before its last step. Red on `origin/main`
+    782df276 (« open_nics: ['web-nic'] »); red under M9026."""
+    import shutil
+    from glorfindel.reassert_said import _block_drift
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv5_l1_world())
+        for rule, *draws in _INV5_L1_SHRUNK[:-1]:
+            getattr(m, rule)(data=Script(*draws))
+        m.chaos.plan = None
+        assert m.config["readable"] is False, "the world"
+        subnet = m.fake.nsgs[key(_SUBNET)]["rules"]
+        ours = sorted(n for n in subnet if n.startswith("glorfindel-block-") and "-web-web-nic-" in n)
+        assert len(ours) == 2, subnet
+        if how == "bypassed":
+            subnet["allow-attacker"] = dict(subnet[ours[0]], name="allow-attacker",
+                                            priority=subnet[ours[0]]["priority"] - 1, access="Allow")
+        else:
+            for n in ours:
+                subnet.pop(n)
+        if how == "quarantine-read":      # read, and the attacker's address its forensic access: it cuts nothing
+            m.config = {**m.config, "forensic": [ATTACKER], "readable": True}
+            m._write_config()
+        seen = m.connector.verify_block_ip(ATTACKER, WEB1)
+        assert seen["verified"] is False, seen
+        if how == "quarantine-read":
+            assert seen["open_nics"] == ["web-nic"] and "nics_unknown" not in seen, seen
+            return
+        assert seen["open_nics"] == [] and seen["nics_unknown"] == ["web-nic"], seen
+        assert seen["nics_unknown_why"] == {"web-nic": "quarantaine illisible"}, seen
+        card = _block_drift(ATTACKER, "web", seen)
+        assert "no longer blocked" not in card and "is not known on web-nic" in card, card
+        if how == "gone":
+            assert set(ours) <= set(seen["missing_rules"]), seen
+            assert all(f"rg-net/nsg-subnet/{n}" in seen["rules_gone"] for n in ours), seen
+            assert all(n in card for n in ours), card
+        else:
+            assert [b["rule"] for b in seen["shadowed_by"]] == ["allow-attacker"], seen
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
 
 # ── INV6 (#1672): the two U1 INV5's shrinking met (its I5), red on `origin/main` bf6d6297 and on INV5's head
 # 8c882610; green on v0.7.5 and on e7020319~1, red from e7020319 on — LEV4 (#1583, the probation's ports rule),
