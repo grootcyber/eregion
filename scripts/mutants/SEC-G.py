@@ -42,9 +42,10 @@ MUTANTS = [
     ("M5770", "make imladris-start lets a commit prefix through to cosign and to Imladris (SEC-G)", MAKE,
      "*) [ $${#EREGION_DEPLOY_REF} -eq 40 ] ||", "*) true ||"),
     # V-35: the manual tunnel.
+    # Re-anchored (IR1cj, #1502): -F none comes with HOST_SSH_OPTS, printed by ssh_opts.sh, for every target.
     ("M5771", "the manual tunnel to the console reads ~/.ssh/config: a LocalForward or a GatewayPorts slipped in (SEC-G)",
-     MAKE, "\t@ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null",
-     "\t@ssh $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null"),
+     "infra/glorfindel-host/ssh_opts.sh", "    printf '%s\\n' \"-F none -o StrictHostKeyChecking=yes",
+     "    printf '%s\\n' \"-o StrictHostKeyChecking=yes"),
     ("M5772", "the manual tunnel to the console listens without its address: GatewayPorts publishes 7007 (SEC-G)",
      MAKE, "-o ExitOnForwardFailure=yes -N -L 127.0.0.1:7007:127.0.0.1:7007 $(HOST_USER)@$(HOST_IP)\n",
      "-o ExitOnForwardFailure=yes -N -L 7007:127.0.0.1:7007 $(HOST_USER)@$(HOST_IP)\n"),

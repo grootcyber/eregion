@@ -92,6 +92,8 @@ const ESC_LABELS = {
   compromise_unchecked: 'login after a brute force not checked',
   queue_tampered:      'action queue: a request its service did not write',
   queue_unavailable:   'action queue: the watch\'s register unreadable',
+  identity_held:       'identity verb held by the rate (one per card, one an hour for the test tenant)',   // IR1cf
+  identity_uncertain:  'identity verb\'s outcome uncertain (Graph may have acted: check the principal by hand)',   // IR1cf r1
   undecided_detection: 'not decided by the model (deduplicated, ceiling, queue full, budget)',
   model_budget_tripped: 'model breaker tripped (the day\'s budget, or the provider\'s limit)',
   action_breaker:      'held: action breaker (beyond 5 isolations or blocks alone in 15 min on the fleet)',
@@ -122,7 +124,7 @@ const _DETECTION_ONLY = new Set(['control_plane_change', 'identity_change']);
 function _ruleTitle(e) { return Console.ruleTitle(e); }
 const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altered', 'proposed_rule',
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
-  'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
+  'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending', 'identity_held', 'identity_uncertain',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
@@ -2909,17 +2911,27 @@ function _handledLines(resource_id, name) {
 // and a band: what is taken from it, why, by which pattern, and the rules written for it that still
 // watch it — the sentence of glorfindel/exclusions.py (`said`), from the configuration the watch applies.
 // A reason is the operator's text: written through _attr, like everything from outside (#254). EXC2 (#1626):
-// the tip says what an exclusion does, and when — read again by the watch without a restart (CFG5), save the
-// posture checks: the PostureChecker keeps the configuration of the watch's start.
-const _EXCL_TIP = 'Read from exceptions[] in glorfindel-config.yaml. An exclusion takes the VM out of the rules applied to every VM, never out of a rule written for it: that rule still watches it. The watch reads a change at its next pass (every minute), without a restart; the posture checks take it at the next start of the watch. Behind the configuration queue, an exclusion added is held until confirmed.';
+// the tip says what an exclusion does, and when — read again by the watch without a restart (CFG5), the posture
+// checks too since EXC3 (#1633): the PostureChecker reloads the applied configuration as the RulePoller does.
+const _EXCL_TIP = 'Read from exceptions[] in glorfindel-config.yaml. An exclusion takes the VM out of the rules applied to every VM, never out of a rule written for it: that rule still watches it. The watch reads a change at its next pass (every minute), without a restart; the posture checks with it. Behind the configuration queue, an exclusion added is held until confirmed.';
 function _exclusionOf(name) {
   const vms = (_state?.exclusions || {}).vms || {};
   return Object.hasOwn(vms, name) ? vms[name] : null;
 }
+// EXC4 (#1634): an entry that takes nothing from the VM (a name of no rule, a rule written for it) — its card is
+// never greyed as excluded; its chip and band say the entry without effect.
+function _exclusionTakes(name) {
+  const x = _exclusionOf(name);
+  return !!x && x.effect !== false;
+}
+// EXC4 (r1): the chip of an entry without effect never takes the glyph nor the tip of an exclusion.
+const _EXCL_NONE_TIP = 'Read from exceptions[] in glorfindel-config.yaml. This entry names the VM but takes nothing from it: every rule applied to every VM still watches it. Its band says why (a name no rule bears, a rule written for a VM, disabled, or of another backend).';
 function _exclusionChip(name) {
   const x = _exclusionOf(name);
   if (!x) return '';
-  return `<span class="excl-chip" title="${_attr(_EXCL_TIP)}">⊘ ${x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED'}</span>`;
+  const word = x.effect === false ? 'ENTRY WITHOUT EFFECT' : x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED';
+  const [glyph, tip] = x.effect === false ? ['⚠', _EXCL_NONE_TIP] : ['⊘', _EXCL_TIP];
+  return `<span class="excl-chip" title="${_attr(tip)}">${glyph} ${word}</span>`;
 }
 function _exclusionBand(name) {
   const x = _exclusionOf(name);
@@ -3449,7 +3461,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
   const headBadges = `${offlineBadge}${unmonitoredBadge}${staleBadge}${_exclusionChip(vm_name)}`
     + `${isExpanded && !oor ? '' : _priorityMark(priority, modeBadge)}${_bareChip(net)}`
     + `${readiness && !isExpanded ? `<span style="color:var(--dim);font-size:9px;margin-left:auto">${readiness}</span>` : ''}`;
-  return `<div class="node-asset ${stateClass}${oor ? ' oor' : ''} ${isExpanded ? 'expanded' : ''}${_exclusionOf(vm_name) ? ' excluded' : ''}"
+  return `<div class="node-asset ${stateClass}${oor ? ' oor' : ''} ${isExpanded ? 'expanded' : ''}${_exclusionTakes(vm_name) ? ' excluded' : ''}"
     id="asset-${_attr(key)}"${oor ? ' data-oor="1"' : ''}>
     <div class="node-asset-header" ${_on('click', 'toggleAsset', key)}>
       <div style="display:flex;align-items:center;gap:6px">

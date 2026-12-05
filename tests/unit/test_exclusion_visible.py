@@ -89,7 +89,7 @@ def test_a_partial_exclusion_is_never_read_as_a_total_one():
     assert "“bruit du bastion”" in view["said"] and "no rule written for it" not in view["said"]
     out = exclusions(_cfg({"asset_pattern": "vm-dev-01", "exclude_rules": ["ssh-brute-force"]}), _AUTO,
                      [("vm-dev-01", _RID)])
-    assert out["count"] == {"vms": 1, "all": 0, "partial": 1}
+    assert out["count"] == {"vms": 1, "all": 0, "partial": 1, "posture": 0, "without_effect": 0}
 
 
 def test_the_band_names_the_rules_written_for_the_vm_that_still_watch_it():
@@ -131,7 +131,7 @@ def test_a_name_no_rule_bears_is_said_and_an_entry_no_vm_matches_is_counted():
     view = exclusion_of(_cfg({"asset_pattern": "vm-dev-01", "exclude_rules": ["ssh-brute-forse"]}),
                         "vm-dev-01", _RID, _AUTO)
     assert view["rules"] == [] and view["unknown"] == ["ssh-brute-forse"]
-    assert view["said"].startswith("EXCLUDED from no rule applied to every VM")
+    assert view["said"].startswith("ENTRY WITHOUT EFFECT")          # EXC4 (#1634): never « EXCLUDED »
     assert "names no rule: ssh-brute-forse" in view["said"]
     out = exclusions(_cfg({"asset_pattern": "vm-lab-*", "exclude_all": True}), _AUTO, [("vm-dev-01", _RID)])
     assert out["vms"] == {} and out["count"]["vms"] == 0 and out["idle_entries"] == ["vm-lab-*"]
@@ -140,7 +140,8 @@ def test_a_name_no_rule_bears_is_said_and_an_entry_no_vm_matches_is_counted():
 def test_the_counts_take_each_vm_once():
     cfg = _cfg({"asset_pattern": "vm-*", "exclude_all": True}, {"asset_pattern": "vm-a", "exclude_rules": ["x"]})
     out = exclusions(cfg, _AUTO, [("vm-a", ""), ("vm-b", ""), ("vm-a", ""), ("web", "")])
-    assert sorted(out["vms"]) == ["vm-a", "vm-b"] and out["count"] == {"vms": 2, "all": 2, "partial": 0}
+    assert sorted(out["vms"]) == ["vm-a", "vm-b"]
+    assert out["count"] == {"vms": 2, "all": 2, "partial": 0, "posture": 0, "without_effect": 0}
 
 
 # ── the audit line: yellow, and right ────────────────────────────────────────────────────────
@@ -166,9 +167,9 @@ def test_the_audit_line_of_an_excluded_vm_is_yellow_with_its_reason(monkeypatch)
     assert line.status == "warn"
     assert "excluded by `exceptions[]` (“bruit du bastion”): ssh-brute-force" in line.message
     assert "exceptions[]" in line.fix
-    # EXC2 (#1626, r1): read again at the watch's next pass since CFG5 — the posture checks, at its next start.
-    assert "at startup" not in line.fix
-    assert "at its next pass (every minute), without a restart; the posture checks, at its next start" in line.fix
+    # EXC2 (#1626, r1): read again at the watch's next pass since CFG5 — and the posture checks with it (EXC3, #1633).
+    assert "at startup" not in line.fix and "next start" not in line.fix
+    assert "at its next pass (every minute), without a restart, the posture checks with it" in line.fix
     monkeypatch.setattr(audit, "_load_rules", lambda: ([*_AUTO, _OWN], _cfg()))
     assert audit._check_rule_coverage(_RID, seen).status == "ok"
     no_reason = _cfg({"asset_pattern": "vm-dev-01", "exclude_all": True})
@@ -211,14 +212,15 @@ def test_the_state_carries_each_excluded_vm_and_its_band(client, monkeypatch):
     assert x["error"] == "" and sorted(x["vms"]) == ["vm-dev-01"]
     assert x["vms"]["vm-dev-01"]["said"].startswith("EXCLUDED from all 2 rules applied to every VM")
     assert "“<b>dev</b>”" in x["vms"]["vm-dev-01"]["said"]          # raw here: the page escapes it
-    assert x["count"] == {"vms": 1, "all": 1, "partial": 0}
+    assert x["count"] == {"vms": 1, "all": 1, "partial": 0, "posture": 0, "without_effect": 0}
 
 
 def test_the_overview_route_counts_and_says_what_it_cannot_read(client, monkeypatch):
     _with(monkeypatch, _cfg({"asset_pattern": "vm-web-01", "exclude_rules": ["ssh-brute-force"]},
                             {"asset_pattern": "vm-lab-*", "exclude_all": True}))
     x = client.get("/api/exclusions").json()
-    assert x["count"] == {"vms": 1, "all": 0, "partial": 1} and x["idle_entries"] == ["vm-lab-*"]
+    assert x["count"] == {"vms": 1, "all": 0, "partial": 1, "posture": 0, "without_effect": 0}
+    assert x["idle_entries"] == ["vm-lab-*"] and x["without_effect"] == []
 
     def boom(*a, **k):
         raise ConfigError("exceptions[0].reason : un texte est attendu, pas 42")
@@ -250,7 +252,7 @@ def _body(src: str, head: str) -> str:
 
 def test_the_card_of_an_excluded_vm_is_greyed_with_its_chip_and_band():
     card = _body(JS, "function _renderAssetNode(")
-    assert "${isExpanded ? 'expanded' : ''}${_exclusionOf(vm_name) ? ' excluded' : ''}\"" in card
+    assert "${isExpanded ? 'expanded' : ''}${_exclusionTakes(vm_name) ? ' excluded' : ''}\"" in card
     # SKY10 (#1290): the head's badges in one line — the chip after the stale badge, the priority's mark folded only.
     assert "${staleBadge}${_exclusionChip(vm_name)}`" in card
     assert "${isExpanded && !oor ? '' : _priorityMark(priority, modeBadge)}" in card
@@ -258,7 +260,7 @@ def test_the_card_of_an_excluded_vm_is_greyed_with_its_chip_and_band():
     band = _body(JS, "function _exclusionBand(name) {")
     assert "${_attr(x.said)}</div>" in band and 'title="${_attr(_EXCL_TIP)}"' in band
     chip = _body(JS, "function _exclusionChip(name) {")
-    assert "${x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED'}" in chip
+    assert "x.effect === false ? 'ENTRY WITHOUT EFFECT' : x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED'" in chip
     assert "return Object.hasOwn(vms, name) ? vms[name] : null;" in _body(JS, "function _exclusionOf(name) {")
     assert ".node-asset.excluded { border-style: dashed; }" in HTML and ".excl-band {" in HTML
 
@@ -294,8 +296,8 @@ def test_the_card_tip_says_what_an_exclusion_takes_and_that_no_restart_is_needed
     assert "out of the rules applied to every VM, never out of a rule written for it" in tip
     assert "that rule still watches it" in tip
     assert "at its next pass (every minute), without a restart" in tip
-    # r1: the PostureChecker keeps the configuration of the watch's start — the tip says so.
-    assert "the posture checks take it at the next start of the watch" in tip
+    # EXC3 (#1633): the PostureChecker reloads the applied configuration too — no « next start » left.
+    assert "without a restart; the posture checks with it" in tip and "next start" not in tip
     assert "held until confirmed" in tip
     assert "restart." not in tip and "from its start" not in tip
 
@@ -316,8 +318,146 @@ def test_the_example_and_the_docs_say_no_restart_and_what_still_watches():
     ops = (ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
     assert "une exclusion écrite depuis attend son redémarrage" not in ops
     assert "Elle prend effet sans redémarrage, au passage suivant de\n  la watch" in ops
-    # r1: the PostureChecker keeps the configuration of the watch's start — every « no restart » says so.
-    assert "save the posture checks, which take it at its next start" in example
-    assert "sauf les\n  contrôles de posture, qui la prennent au prochain démarrage de la watch" in ops
+    # EXC3 (#1633): the PostureChecker reloads the applied configuration too — no « next start » for the posture.
+    assert "the posture checks with it (EXC3)" in example and "next start" not in example
+    assert "les contrôles\n  de posture avec elle (EXC3" in ops
+    assert "qui la prennent au prochain démarrage" not in ops and "le `PostureChecker` garde" not in ops
     guide = (ROOT / "docs" / "guide" / "architecture.md").read_text(encoding="utf-8")
     assert "to exclude VMs from auto-discovery" not in guide
+
+
+# ── EXC4 (#1634): no VM counted excluded that is not; an entry without effect, said ─────────────────────────
+# An entry that names the VM but takes nothing from it — a name no rule bears, a rule written for the VM (an
+# exclusion never takes it), no rule at all — leaves every rule applied to every VM watching it: its card says
+# « entry without effect », never « EXCLUDED », and the Overview counts it apart.
+
+def _one(entry, rules=_AUTO, backend=""):
+    return exclusions(_cfg({"asset_pattern": "vm-dev-01", **entry}), rules, [("vm-dev-01", _RID, backend)])
+
+
+def test_a_name_no_rule_bears_excludes_nothing_and_is_never_counted():
+    out = _one({"exclude_rules": ["ssh-brute-forse"]})
+    view = out["vms"]["vm-dev-01"]
+    assert view["effect"] is False and view["rules"] == [] and view["unknown"] == ["ssh-brute-forse"]
+    assert view["said"].startswith("ENTRY WITHOUT EFFECT: exceptions[] names this VM but takes nothing from it — "
+                                   "every rule applied to every VM still watches it")
+    assert "names no rule: ssh-brute-forse" in view["said"] and "EXCLUDED" not in view["said"]
+    assert out["count"] == {"vms": 0, "all": 0, "partial": 0, "posture": 0, "without_effect": 1}
+    assert out["without_effect"] == ["vm-dev-01"]
+
+
+def test_a_rule_written_for_the_vm_alone_excludes_nothing_and_is_never_counted():
+    out = _one({"exclude_rules": ["pinned-here"], "reason": "bruit"}, [*_AUTO, _OWN])
+    view = out["vms"]["vm-dev-01"]
+    assert view["effect"] is False and view["rules"] == [] and view["unknown"] == []
+    assert view["not_taken"] == ["pinned-here"] and view["still_watching"] == ["pinned-here"]
+    assert view["said"].startswith("ENTRY WITHOUT EFFECT")
+    assert ("names what an exclusion cannot take from it (a rule written for a VM, disabled, or of another "
+            "backend): pinned-here") in view["said"]
+    assert "1 rule written for it still watches it: pinned-here" in view["said"] and "“bruit”" in view["said"]
+    assert out["count"]["vms"] == 0 and out["count"]["partial"] == 0 and out["without_effect"] == ["vm-dev-01"]
+
+
+def test_a_rule_disabled_or_of_another_backend_is_not_taken():
+    rules = [*_AUTO, _Rule("other-backend-rule", backend="prom")]
+    for name, backend in (("off", "law"), ("other-backend-rule", "law")):
+        out = _one({"exclude_rules": [name]}, rules, backend)
+        assert out["vms"]["vm-dev-01"]["effect"] is False and out["vms"]["vm-dev-01"]["not_taken"] == [name]
+        assert out["count"]["vms"] == 0 and out["without_effect"] == ["vm-dev-01"]
+
+
+def test_an_entry_that_names_no_rule_excludes_nothing():
+    out = _one({"exclude_rules": []})
+    view = out["vms"]["vm-dev-01"]
+    assert view["effect"] is False and view["said"].endswith("its entry names no rule")
+    assert out["count"]["vms"] == 0 and out["without_effect"] == ["vm-dev-01"]
+
+
+def test_a_real_exclusion_is_counted_and_a_name_beside_it_it_cannot_take_is_said():
+    out = _one({"exclude_rules": ["ssh-brute-force", "pinned-here"]}, [*_AUTO, _OWN])
+    view = out["vms"]["vm-dev-01"]
+    assert view["effect"] is True and view["rules"] == ["ssh-brute-force"] and view["not_taken"] == ["pinned-here"]
+    assert view["said"].startswith("EXCLUDED from ssh-brute-force (1 of the 2 rules applied to every VM)")
+    assert out["count"] == {"vms": 1, "all": 0, "partial": 1, "posture": 0, "without_effect": 0}
+    assert out["without_effect"] == []
+    total = _one({"exclude_all": True}, [])                   # no rule applied to every VM: the posture still taken
+    assert total["vms"]["vm-dev-01"]["effect"] is True and total["count"]["all"] == 1
+
+
+def test_the_posture_checks_alone_are_counted_apart_never_as_a_rule_applied_to_every_vm():
+    """The review of EXC2 (r2): `exclude_rules: [posture]` alone was counted « from some » rules."""
+    out = _one({"exclude_rules": ["posture"]})
+    view = out["vms"]["vm-dev-01"]
+    assert view["effect"] is True and view["posture"] and view["rules"] == []
+    assert view["said"].startswith("EXCLUDED from the posture checks only: every rule applied to every VM still "
+                                   "watches it — ")
+    assert out["count"] == {"vms": 1, "all": 0, "partial": 0, "posture": 1, "without_effect": 0}
+    both = _one({"exclude_rules": ["ssh-brute-force", "posture"]})["vms"]["vm-dev-01"]["said"]
+    assert both.startswith("EXCLUDED from ssh-brute-force (1 of the 2 rules applied to every VM), and from the "
+                           "posture checks")
+
+
+def test_the_overview_route_lists_the_vms_named_by_an_entry_without_effect(client, monkeypatch):
+    _with(monkeypatch, _cfg({"asset_pattern": "vm-web-01", "exclude_rules": ["ssh-brute-forse"]},
+                            {"asset_pattern": "vm-dev-01", "exclude_rules": ["ssh-brute-force"]}))
+    x = client.get("/api/exclusions").json()
+    assert x["count"] == {"vms": 1, "all": 0, "partial": 1, "posture": 0, "without_effect": 1}
+    assert x["without_effect"] == ["vm-web-01"] and x["vms"]["vm-web-01"]["effect"] is False
+
+
+def test_the_overview_counts_only_what_an_entry_takes_and_says_the_rest_apart():
+    line = _body(OV, "function exclusionLine() {")
+    assert "const n = Number(x.count.all) + Number(x.count.partial), p = Number(x.count.posture) || 0;" in line
+    assert "if (!n && !p && !without.length && !idle.length) return '';" in line
+    assert "excluded from the posture checks only ▸" in line
+    assert "named by an entry without effect: ${without.map(esc).join(', ')}" in line
+    assert "${vms}${posture}${noEffect}${none}" in line
+    assert "Number(x.count.vms)" not in line
+
+
+def test_the_card_of_an_entry_without_effect_is_never_greyed_and_guardrails_never_lists_it():
+    takes = _body(JS, "function _exclusionTakes(name) {")
+    assert "return !!x && x.effect !== false;" in takes
+    gr = _body((STATIC / "guardrails.js").read_text(encoding="utf-8"), "function _grExclusions(x) {")
+    assert "Object.entries(x.vms || {}).filter(([, v]) => !v || v.effect !== false)" in gr
+
+
+def test_the_chip_of_an_entry_without_effect_never_takes_the_glyph_nor_the_tip_of_an_exclusion():
+    """The review of EXC4 (r1): ⊘ and the tip « An exclusion takes the VM out of … » said an exclusion on a card
+    not greyed. A fixed text, in English: nothing from outside written raw."""
+    chip = _body(JS, "function _exclusionChip(name) {")
+    assert "const [glyph, tip] = x.effect === false ? ['⚠', _EXCL_NONE_TIP] : ['⊘', _EXCL_TIP];" in chip
+    assert 'title="${_attr(tip)}">${glyph} ${word}</span>' in chip and "⊘ ${word}" not in chip
+    none = _const(JS, "_EXCL_NONE_TIP")
+    assert "names the VM but takes nothing from it: every rule applied to every VM still watches it" in none
+    assert "An exclusion takes" not in none and "${" not in none
+
+
+def test_two_vms_of_one_name_on_two_backends_are_said_excluded_never_without_effect(tmp_path, monkeypatch):
+    """The review of EXC4 (r1): `web` in g1 on `prom`, in g2 on `law`; the watch excludes by name on every
+    backend, so `web`@g1 leaves `rule-on-b`. One backend kept per name said the entry « without effect » — the
+    dangerous way. In doubt, said excluded: every rule applied to every VM counted."""
+    from eregion_console import config_state
+    from glorfindel.config import MonitoringBackendConfig
+    monkeypatch.setenv("HOME", str(tmp_path))
+    rules = tmp_path / "detection_rules.yaml"
+    rules.write_text("rules:\n"
+                     "  - name: rule-on-b\n    ttp: T1110\n    monitoring_backend: prom\n    query: \"up\"\n"
+                     "  - name: ssh-brute-force\n    ttp: T1110\n    monitoring_backend: law\n"
+                     "    query: \"Syslog | project _ResourceId\"\n")
+    cfg = _cfg({"asset_pattern": "web", "exclude_rules": ["rule-on-b"]})
+    cfg.monitoring_backends = [MonitoringBackendConfig(name="law", type="azure_monitor", workspace_id="ws"),
+                               MonitoringBackendConfig(name="prom", type="azure_monitor", workspace_id="ws2")]
+    rid = _RID.replace("vm-dev-01", "web")
+    for order in (("prom", "law"), ("law", "prom")):           # whichever is discovered last
+        discovered = [{"name": "web", "resource_id": rid.replace("/rg/", f"/g{i}/"), "monitoring_backend": b}
+                      for i, b in enumerate(order, 1)]
+        x = config_state.exclusions(cfg, discovered, [], [], rules)
+        assert x["error"] == "", x["error"]
+        view = x["vms"]["web"]
+        assert view["effect"] is True and view["rules"] == ["rule-on-b"], view
+        assert x["count"]["vms"] == 1 and x["without_effect"] == []
+        assert "ENTRY WITHOUT EFFECT" not in view["said"]
+    one = config_state.exclusions(cfg, [{"name": "web", "resource_id": rid, "monitoring_backend": "law"}],
+                                  [], [], rules)                # one backend: its own rules only, as the watch
+    assert one["vms"]["web"]["effect"] is False and one["vms"]["web"]["not_taken"] == ["rule-on-b"]

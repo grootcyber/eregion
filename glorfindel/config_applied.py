@@ -34,8 +34,9 @@ and compared with what the watch applies.
 cannot be written leaves the last one written (the pass raises, its caller says it) — every reader of the
 configuration that goes through it (``decide``'s mode, the exclusions, ``never_block``, the readiness, the
 budget). Off, nothing is held: the file applies at its reading, as before CFG5, and the history still says
-each change (L5). **Its listeners** (``on_change``): the RulePoller's exclusions and ``expected_sudo``, read
-again once the applied configuration changes — without a restart.
+each change (L5). **Its listeners** (``on_change``): the RulePoller's exclusions and ``expected_sudo``, and the
+PostureChecker's configuration (its posture exclusions, its vault; EXC3), both told by ``Rules.reload``, read again
+once the applied configuration changes — without a restart.
 """
 from __future__ import annotations
 
@@ -154,7 +155,8 @@ def applied_text(environ=None) -> str | None:
 
 
 def on_change(listener) -> None:
-    """``listener(cfg)`` called with the applied GlorfindelConfig each time it changes (the RulePoller)."""
+    """``listener(cfg)`` called with the applied GlorfindelConfig each time it changes (``Rules.reload``: the
+    RulePoller, and the PostureChecker's posture exclusions and vault, EXC3)."""
     _LISTENERS.append(listener)
 
 

@@ -674,6 +674,7 @@ EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_ide
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, make -s dir-tenant-output NAME=dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
 EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (toute faite : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B
 EREGION_IDENTITY_QUEUE=1            # IR1cd : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement, éteint par défaut (Q9.5) ; à la console (son dépôt) et à identity (sa relève) ; ni EREGION_ACTION_QUEUE ni EREGION_RESTORE_QUEUE ne l'allument ; jamais au bot, qui ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14)
+EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage, son empreinte dans son journal) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la console, quand IR1ce les lira ; jamais chez identity lui-même
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -1937,28 +1938,51 @@ d'identité », ci-dessous).
 
 **Le réseau sans point de jeton : la règle de l'hôte.** Sur Imladris, le point de jeton de la VM
 (`169.254.169.254`) rend un jeton de l'identité managée, celle de la watch dans le tenant réel. Le réseau
-`notoken` **en sera coupé** par une règle de la chaîne `DOCKER-USER`, posée par l'hôte, comme le bac à
-sable d'Orodruin (`infra/orodruin/main.tf`) ; **elle n'est pas posée aujourd'hui** :
+`notoken` **en est coupé** par une règle de la chaîne `DOCKER-USER`, posée par l'hôte, comme le bac à
+sable d'Orodruin (`infra/orodruin/main.tf`), **en tête de la chaîne** :
 
 ```bash
-iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
+iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP    # -I sans rang : en tête
 ```
 
-Elle demande root : **ni le Makefile ni ce lot ne la posent**. Elle viendra d'**IR1cj** (#1502) : ce que
-le CD d'Imladris installe (`infra/glorfindel-host/cd/`, ou `deploy.sh`), sous le CODEOWNERS, un changement
-à part que Jonathan approuve (un service `systemd` qui la repose à chaque démarrage, après Docker, comme
-celui d'Orodruin). La même règle servira FS1d, qui placera la console, le bot et `restore` sur ce réseau,
-sans rien réécrire.
+Elle demande root : **le Makefile ne la pose pas**, le CD d'Imladris si (**IR1cj**, #1502, sous le
+CODEOWNERS). `make imladris-cd-install` installe `infra/glorfindel-host/cd/notoken.sh` en
+`/usr/local/libexec/eregion-notoken.sh` (à root, 0755 : systemd ne lance jamais la copie de
+`~/.eregion-cd`, que l'utilisateur de la VM peut écrire), et deux unités : `eregion-notoken.service`
+(`notoken.sh apply`, en root, au démarrage de l'hôte après Docker) et `eregion-notoken.timer` (15 s après
+le démarrage, puis chaque minute : un Docker redémarré ou un pare-feu rechargé la perd). Le service
+**ne démarre jamais Docker** (`Requisite=docker.service`, pas `Requires=`) : un démon que tu as arrêté reste
+arrêté, la watch avec lui ; le passage échoue, la preuve vieillit, et `identity` est refusé. Chaque appel
+d'`iptables` attend le verrou xtables 5 s au plus (`-w 5`) : Docker le tient pendant qu'il pose ses propres
+règles (un `compose up`). `apply` retire la
+règle de partout ailleurs dans la chaîne et la remet en tête (une règle `ACCEPT` posée avant elle ne la
+contourne jamais), la relit, puis écrit la chaîne dans sa **preuve**, `/run/eregion-notoken-rules`
+(à root, 0644, lisible sans root). `notoken.sh check` lit cette preuve : un fichier à root, de moins de
+180 s, dont la première règle de `DOCKER-USER` est celle-ci ; l'installation s'arrête si elle ne la voit
+pas. `make imladris-cd-uninstall` laisse la règle et ses unités (`identity` peut encore être là) : elles
+ne se retirent qu'à la main, `identity` arrêté. La même règle servira FS1d, qui placera la console, le bot
+et `restore` sur ce réseau, sans rien réécrire.
 
-**Tant qu'elle manque, une sonde juge chaque démarrage d'`identity`.** La sonde
+Ce que tu vois sur Imladris, la règle posée (depuis `make imladris-ssh`) :
+
+```bash
+sudo iptables -S DOCKER-USER | head -2      # -N DOCKER-USER, puis -A DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
+systemctl status eregion-notoken.timer      # active (waiting)
+/usr/local/libexec/eregion-notoken.sh check && echo posée
+```
+
+**La preuve, puis une sonde, jugent chaque démarrage d'`identity`.** `make imladris-identity-start`
+refuse tant que `eregion-notoken.sh check` ne voit pas la règle (non installée : `make
+imladris-cd-install`). Puis la sonde
 (`glorfindel/token_point.py`) ouvre une connexion vers `169.254.169.254:80` et rend l'un de trois verdicts :
 **silencieux** (le délai de 3 s est écoulé), **joignable** (la connexion s'ouvre, ou elle est refusée :
 quelque chose répond), **erreur** (toute autre erreur, immédiate : pas de route, `ENOBUFS`, un refus local —
 elle ne dit rien de la coupure). Seul « silencieux » laisse démarrer. **Sa portée, dite (IR1ck)** : un
 verdict d'un instant, depuis ce réseau, jamais la preuve de la règle. Le silence d'une règle DROP et celui
 d'un point de jeton en panne le temps du délai se lisent pareil, et rien ne revérifie après le démarrage :
-un point qui répond de nouveau ensuite n'arrête pas `identity`. La preuve de la règle sur l'hôte (IR1cj) et
-le contrat de l'exécuteur à son démarrage (IR1cf) ferment ce cas. La sonde sert deux fois :
+un point qui répond de nouveau ensuite n'arrête pas `identity`. La preuve de la règle sur l'hôte (IR1cj),
+reposée chaque minute, ferme ce cas pour la règle ; le contrat de l'exécuteur à son démarrage (IR1cf), pour
+l'exécuteur. La sonde sert deux fois :
 - `make imladris-identity-start` la lance depuis un conteneur jetable sur `eregion-notoken`, avant de
   démarrer `identity` ;
 - la commande du service est la garde de la sonde devant l'exécuteur (`python -m glorfindel.token_point
@@ -1966,8 +1990,21 @@ le contrat de l'exécuteur à son démarrage (IR1cf) ferment ce cas. La sonde se
 
 Et Docker ne le relance jamais seul (`restart: "no"`) : un démon ou un hôte redémarré avant que la règle soit
 reposée le ramènerait sans sonde. Après un redémarrage d'Imladris, `make imladris-identity-start` de nouveau ;
-la politique se revoit quand IR1cj pose la règle au démarrage de l'hôte. IR1cf refusera aussi dans
-l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
+la règle posée au démarrage de l'hôte (IR1cj) n'y change rien : un arrêt dit vaut mieux qu'un démarrage sans
+sonde. **Au redéploiement** (une release par le CD, ou `deploy.sh` à la main), `identity` qui tournait avant
+est relancé par son geste (`identity_host.sh start` : ses montages, sa clé, la preuve de la règle, la sonde)
+sur l'image neuve ; un refus le laisse arrêté, et le déploiement continue. `deploy.sh` le dit par des lignes
+« ⚠ » : chaque ligne du geste refusé, marquée « ⚠ (identity_host.sh start) », puis « ⚠ identity ran before the
+deployment and was not started again … ». Quand la bascule du CD réussit, il recopie ces lignes « ⚠ » dans son
+journal (`make imladris-cd-status`). Dans `#deploy`, en orange, sans ta mention, il ne dit que son propre texte :
+un texte constant pour chacun des trois messages fixes de `deploy.sh` sur `identity` (état inconnu, geste refusé,
+release sans geste), reconnu quand une ligne lui est égale en entier, jamais par son début. Rien de la sortie du
+geste, qui peut nommer l'infrastructure, ne sort du journal, pas même une ligne qu'elle coupe en deux par un `\r`,
+un NEL ou un U+2028. Si `docker ps` échoue avant le déploiement, l'état d'`identity` n'est pas connu : il n'est ni arrêté ni
+relancé (il peut tourner encore, sur l'image d'avant), et la ligne le dit, avec `docker ps --filter
+label=com.docker.compose.service=identity` et `make imladris-identity-start`. Une release d'avant IR1ci, sans ce geste, l'arrête.
+L'exécuteur refuse aussi lui-même
+(IR1cf, `startup_refusal`), comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
 son nom et son sous-réseau sont fixes (la règle les vise) ; deux instances d'Eregion sur un même hôte
 (`make team-start`) ne peuvent pas démarrer chacune son `identity`.
 
@@ -2004,7 +2041,8 @@ même cette remise échoue, le geste le dit (« identity's place could not be pu
 l'ancienne attend (`…/prev.pem`). Le certificat de l'application change à chaque rotation : le geste 3 de
 nouveau. **S'ils appartiennent à
 root** (une release a recréé la watch avant ce geste : Docker a fait `~/.eregion/dir-reader` pour son
-montage, à root, tant qu'IR1cj ne le crée pas), depuis le shell de `make imladris-ssh` :
+montage, à root ; depuis IR1cj, `deploy.sh` le crée avant, en 0700, et dit s'il est déjà à root), depuis le
+shell de `make imladris-ssh` :
 `sudo chown -R "$(id -u):$(id -g)" ~/.eregion/dir-reader ~/.eregion/identity`, puis la cible de nouveau.
 
 **Seules les parties publiques reviennent.** La réponse est gardée en mémoire, jamais écrite avant d'être
@@ -2089,22 +2127,72 @@ les sorties : « Le tenant de test dédié », « `identity` et le lecteur de la
    n'apparaît pas dans `Mounts`. Si l'un des deux est faux, le geste refuse toujours ; il ne laisse rien
    passer.
 
-**Ce qui reste à brancher, dans IR1cj (#1502, sous le CODEOWNERS)** :
-- la règle `DOCKER-USER` (ci-dessus), et sa preuve lisible sans root, comme celle d'Orodruin ;
-- `runs/identity` nommé par `deploy.sh` avec les autres répertoires d'écrivain ;
-- `~/.eregion/dir-reader` et `~/.eregion/identity` faits par `deploy.sh`, `0700`, au nom de l'utilisateur,
-  avant le démarrage de la watch : sinon une release qui recrée la watch avant le geste 2 laisse Docker
-  faire `~/.eregion/dir-reader` à root (le geste 2 le dit, et le geste pour le rendre, ci-dessus) ;
-- `identity` remis en marche à un redéploiement ou un redémarrage d'Imladris, par la même sonde :
-  aujourd'hui le CD ne démarre que la watch, la console et le bot ; après une release ou un redémarrage,
-  `make imladris-identity-start` de nouveau ;
-- le SSH isolé (`-F none`, aucun fichier d'hôtes global) dans `HOST_SSH` lui-même, pour toutes les cibles :
-  ces trois cibles l'appliquent déjà, `ssh_opts.sh` est sous le CODEOWNERS ;
-- la watch recréée par le CD ou `deploy.sh` passe par les mêmes contrôles que `make imladris-identity-watch`
-  (`identity_host.sh watch`) : aujourd'hui, une release la recrée sans eux (IR1ck). De même, un redémarrage
-  d'Imladris ou du démon Docker remonte la watch (`restart: unless-stopped`) sans aucun contrôle : Docker
-  relit alors le chemin de `~/.eregion/dir-reader` tel qu'il est à ce moment, lien compris. La séparation
-  des clés n'est vérifiée qu'au moment d'un geste.
+**Ce qu'IR1cj (#1502, sous le CODEOWNERS) a branché** :
+- la règle `DOCKER-USER` (ci-dessus), reposée chaque minute, et sa preuve lisible sans root ;
+- `runs/identity` nommé par `deploy.sh` avec les autres répertoires d'écrivain (jamais un lien) ;
+- `~/.eregion/dir-reader` fait par `deploy.sh`, `0700`, au nom de l'utilisateur, avant le démarrage de la
+  watch (déjà à root : dit, jamais un arrêt) ; `~/.eregion/identity` reste fait par le geste d'`identity`
+  (`identity_host.sh`, `certs` et `start`), que seul ce service monte ;
+- `identity` relancé au redéploiement par son geste (ci-dessus), son refus recopié au journal du CD et dit
+  dans `#deploy` quand la bascule réussit ; après un redémarrage d'Imladris, `make imladris-identity-start` de
+  nouveau ;
+- le SSH isolé dans `HOST_SSH_OPTS` lui-même, pour toutes les cibles : `-F none` en tête,
+  `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no` (`ssh_opts.sh print`), et le fichier d'hôtes épinglé
+  qui ne tient que la clé d'Imladris (`known_host.sh`, `ssh_opts.sh check` : ni autre clé, ni ligne `@`).
+  **`~/.ssh/config` n'est plus lu pour Imladris** (`-F none`, toutes les cibles : tunnel, `imladris-*`,
+  gestes d'`identity`) : ce que tu y avais réglé pour elle (`User`, `IdentityFile`, `ProxyJump`,
+  `ServerAliveInterval`) ne compte plus. L'utilisateur se pose par `HOST_USER`, la clé par `HOST_SSH_KEY`
+  (sinon l'agent SSH) ; un rebond n'est pas pris. Le même fichier d'hôtes à une clé vaut pour
+  `orodruin-known` (`~/.eregion/orodruin_known_hosts`) : après une reconstruction d'Orodruin, retire-le ;
+  le suivant n'écrit que la nouvelle clé ;
+- la watch recréée par le CD ou `deploy.sh` passe d'abord par les contrôles de `make
+  imladris-identity-watch` (`identity_host.sh watch-check`) : s'ils refusent, rien n'est recréé.
+
+**Ce qui reste** : un redémarrage d'Imladris ou du démon Docker remonte la watch (`restart:
+unless-stopped`) sans aucun contrôle : Docker relit alors le chemin de `~/.eregion/dir-reader` tel qu'il
+est à ce moment, lien compris. La séparation des clés n'est vérifiée qu'au moment d'un geste.
+
+### L'exécuteur d'identité : ce qu'il fait, son débit (IR1cf, #1603)
+
+`identity` (`python -m glorfindel.identity_executor`, la commande du service derrière la garde de la sonde)
+relève les demandes de la console (`runs/console/identity/`), les juge, et ne fait qu'un verbe et son retour :
+**désactiver le principal d'une application inscrite dans le tenant de test**, puis le réactiver
+([`design/reponse-identite.md`](design/reponse-identite.md), §9.2, §9.14). Tout autre verbe est refusé
+(`not_executed`).
+
+**Il refuse de démarrer**, et le dit sur sa sortie d'erreur (`docker compose logs identity`), sans
+l'interrupteur `EREGION_IDENTITY_QUEUE=1` ; sans les deux tenants nommés à part (`EREGION_IDENTITY_TENANT_ID`,
+`EREGION_TENANT_ID`, `EREGION_IDENTITY_SUBSCRIPTION_ID`, `EREGION_IDENTITY_RG`) ; sans une liste
+`EREGION_DIR_TENANT_NEVER_TARGET` lisible ; sans les clés publiques de la watch (`EREGION_WATCH_KEY`), de la
+console (`EREGION_QUEUE_KEYS`, `console=ed25519:…`) et de l'opérateur (`EREGION_OPERATOR_KEY`) ; avec un réglage
+régional (CERT2) ; quand le point de jeton lui répond ; sans le magasin des cartes (il relit chaque carte avant
+d'agir) ; puis quand son contrat le dit passif. Un seul `identity` par `HOME`.
+
+**Le débit : l'option C** (décision de Jonathan, 04/12) :
+- **un verbe par carte**, son retour à part (`card_rate`) ;
+- **un verbe par heure pour tout le tenant de test, retour compris** (`tenant_rate`). **Un retour après une
+  désactivation attend donc la fin de l'heure** : réactiver le principal tout de suite, c'est un geste à la
+  main dans le tenant de test.
+
+Un refus du débit fait une carte `identity_held` (« identity verb held by the rate », moyenne, jamais une décision) qui dit
+quand le verbe suivant peut partir ; redemander depuis la console après cette heure.
+
+**Ce qu'il écrit**, dans ses seuls répertoires :
+- `~/.eregion/identity/executions.json` : son registre des exécutions. Un verbe y est pris, durablement, avant
+  l'appel à Graph : un arrêt entre les deux le laisse pris (`interrupted`), jamais rejoué. Un verbe pris dont
+  la fin manque (`failed`, `interrupted`), ou que Graph relu ne montre pas, se vérifie à la main dans le
+  tenant de test : Graph a pu agir. Il fait une carte `identity_uncertain` (« identity verb's outcome
+  uncertain », haute, jamais une décision) ; un verbe coupé par un arrêt la fait au redémarrage ;
+- `~/.eregion/identity/seen.json` : ses nonces ; `identity_ed25519` : sa clé (sa partie publique,
+  `EREGION_IDENTITY_KEY`, ci-dessus) ;
+- `runs/identity/<service>-<id>.json` : le reçu de chaque demande (`received`, puis `refused` avec son code,
+  `done` avec ce que Graph relu dit, ou `failed`), et `runs/identity/status.json` toutes les 10 s, signés ;
+- une carte décidée par le code pour un refus critique (une demande forgée, rejouée, d'un autre service, une
+  approbation qui ne tient pas, une cible de `never_target`, une preuve absente) ou un registre illisible.
+
+**Ce qui reste avant son premier démarrage sur Imladris** : le magasin des cartes (`~/.glorfindel/`) n'est pas
+monté dans son conteneur (IR1ci : « ni `~/.glorfindel` ») ; `identity` refuse donc de démarrer tant que ce
+montage n'est pas décidé, dans le compose et `identity_host.sh` (sous le CODEOWNERS).
 
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 
@@ -3063,8 +3151,9 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
   `runs/glorfindel/config/installed`, pour les lecteurs de la console et du bot ;
 - une exclusion et `expected_sudo` sont relus par le RulePoller dès que la configuration appliquée
   change, sans redémarrage — **drapeau éteint aussi** : l'exclusion écrite à la main est reprise au passage
-  suivant (une minute), plus seulement au redémarrage. La découverte, le `PostureChecker` et la liaison des
-  règles à leurs backends gardent la configuration du démarrage ;
+  suivant (une minute), plus seulement au redémarrage ; le `PostureChecker` aussi (EXC3, #1633 : les
+  exclusions de la posture, son coffre de sauvegarde). La découverte (les backends, leurs intervalles) et la
+  liaison des règles à leurs backends gardent la configuration du démarrage ;
 - `glorfindel activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason <why> ».
 
 **Le geste d'urgence, drapeau allumé** : vers `human_only`, seule la demande par la console est immédiate
@@ -3082,7 +3171,13 @@ demande de configuration ; une console qui le monte encore en écriture le dit a
 
 **L'historique** : `runs/glorfindel/config/history.jsonl` (borné à 2 Mo, une génération gardée,
 `history.1.jsonl`), écrit par la watch et par la CLI dans son conteneur ; `glorfindel config history
-[--diff]`, et la section « Changes » de la page Config. Chaque ligne : l'auteur (la session de la console,
+[--diff]`, et la section « Changes » de la page Config. Ses lecteurs lisent les deux générations ensemble
+(1 Mo au plus depuis la fin, sans trou : `history.1.jsonl` lu seulement si `history.jsonl` l'a été en
+entier), sans verrou et sans jamais créer le fichier : une lecture pendant une rotation est refaite, au plus
+8 fois, puis dite (`config history` sort en erreur ; le compte des VM que la console a passées en
+`human_only` dans la fenêtre le dit dans le `loud` du reçu, sans jamais faire échouer la demande ; la page
+Config parmi ses avertissements, en texte fixe, jamais le chemin du journal), jamais un historique vide en
+silence (HST2). Chaque ligne : l'auteur (la session de la console,
 `cli`, `outside`, `watch`), l'opération et ses arguments (ce qui fait foi), l'entrée visée avant, la
 classe, les condensés, le diff (montré, jamais appliqué), les backends retirés (classés « relax »).
 L'auteur d'une demande de la file est le service que la watch a vérifié, jamais ce que la demande dit
@@ -3155,9 +3250,8 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   fois la version qui la lit déployée. Une exclusion ne retire la VM que des règles appliquées à
   toutes les VM découvertes (`auto_apply`) : une règle écrite pour elle (`assets: [<resource_id>]`)
   la surveille encore, et la carte le dit. Elle prend effet sans redémarrage, au passage suivant de
-  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée) — sauf les
-  contrôles de posture, qui la prennent au prochain démarrage de la watch (le `PostureChecker` garde
-  la configuration du démarrage) ; drapeau `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée
+  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée), les contrôles
+  de posture avec elle (EXC3, #1633 : le `PostureChecker` la reprend aussi) ; drapeau `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée
   relâche et reste retenue jusqu'à sa confirmation (`glorfindel config held`). Ce que l'exclusion
   retire, et ce qui surveille encore la VM, se dit pareil partout (EXC2, #1626) : la bande et
   l'infobulle de sa carte, l'Overview, GUARDRAILS, la vue « Relaxed », sa ligne d'audit.
@@ -5275,11 +5369,16 @@ hors du modèle a sa carte `undecided_detection` — « Detection without a mode
 the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the decisions in flight + $0.40 asked by
 this one (8 calls at $0.05) is past its bound, $3.00. No action… » ; « exercise paused, … » pour un exercice —,
 en anglais depuis MBC2 (#1463) : elle dit, comme la carte du disjoncteur, ce que la décision demandait, et le
-modèle ne la relit jamais. Deux cartes restent en français, une limite connue de MBC2 (le passage à l'anglais
-attend un lot de suite) : celle d'une détection tenue par la limite du fournisseur pendant que la watch ralentit
-(`Ledger._slowed`, carte `provider_limit` : « limite du fournisseur du modèle atteinte (N fois de suite) : la watch
-ralentit encore X s »), et celle d'une ordinaire dont l'appel a reçu cette limite (`_ordinary_hold`, « Détection
-ordinaire : aucune action, triage humain »). Ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
+modèle ne la relit jamais. Celle d'une détection tenue par la limite du fournisseur pendant que la watch ralentit
+(`Ledger._slowed`, carte `provider_limit`) aussi, depuis MBC2b (#1644) : « the model provider's limit reached
+(N in a row): the watch slows down for X s more » ; la même phrase dit, dans la console de la watch seule, l'attente
+d'une grave (« Waiting for model budget »). Une ordinaire passée au chemin du code (`_ordinary_hold` : la limite du
+fournisseur sur son appel, un appel refusé au-delà de sa part, un tour d'enquête refusé) a sa carte
+`undecided_detection` sans action : ses étapes disent en anglais pourquoi elle est tenue et que le code n'a rien
+fait ; sa raison, elle, reste en français à l'octet (« Décision du code, sans appel au modèle (PRT2) — … Détection
+ordinaire : aucune action, triage humain. »), une limite connue : `escalate_to_human` la copie dans l'issue du cycle
+(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256), et donner à la carte un texte à elle
+demanderait de toucher l'écriture de la carte (`agent.py`) ou ce que la mémoire range. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du

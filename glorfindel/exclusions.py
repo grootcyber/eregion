@@ -12,14 +12,19 @@ on the card, and its audit counted such a rule « exclue ». Here, from the file
 - ``still_watching``: the enabled rules written for this VM, which still watch it;
 - ``posture``: the posture check set aside too (`posture` counts as a rule, glorfindel/posture.py);
 - ``unknown``: names in ``exclude_rules`` that no rule bears (a typo excludes nothing);
+- ``not_taken``: names in ``exclude_rules`` that a rule bears but the exclusion cannot take from this VM — a
+  rule written for a VM, disabled, or applied to every VM of another backend;
+- ``effect``: whether the entries take anything from it — a rule applied to every VM, or the posture checks.
+  False (EXC4, #1634): an entry without effect, said apart on the card and in the Overview's count — never a
+  VM counted excluded that is not;
 - ``entries``: each entry that takes it — its pattern, its reason (``""``: none given), whether it
   is a pattern rather than the VM's name;
 - ``said``: the band of its card, one line, the text the console writes through ``_attr``.
 
 The view is read from the configuration the watch applies (behind ``EREGION_CONFIG_QUEUE=1``,
 ``applied.json``; else the file): since CFG5 the RulePoller reloads its exclusions when that configuration
-changes, at the watch's next pass (every minute), never only at its next start (the PostureChecker keeps the
-configuration of the watch's start: the posture checks take it at the next start) — an exclusion added is a
+changes, at the watch's next pass (every minute), never only at its next start, and since EXC3 (#1633) the
+PostureChecker too, for the posture checks — an exclusion added is a
 relaxation, held until confirmed behind the flag. EXC2 (#1626): the console's tip and every text that says an
 exclusion say what it takes (the rules applied to every VM) and what it leaves (a rule written for the VM).
 """
@@ -63,9 +68,13 @@ def exclusion_of(cfg, vm_name: str, resource_id: str, rules, backend: str = "") 
                            and _own(r, vm_name, resource_id)],
         "posture": any(e.excludes_rule("posture") for e in entries),
         "unknown": sorted({n for e in entries for n in e.exclude_rules if n not in known}),
+        "not_taken": sorted({n for e in entries for n in e.exclude_rules
+                             if n in known and n != "posture" and n not in excluded}),
         "entries": [{"pattern": e.asset_pattern, "reason": e.reason, "by_pattern": is_pattern(e.asset_pattern)}
                     for e in entries],
     }
+    # EXC4 (#1634): excluded is what it takes, never what it names — a name of no rule, a rule written for the VM.
+    view["effect"] = bool(view["all"] or view["rules"] or view["posture"])
     view["said"] = said(view)
     return view
 
@@ -77,13 +86,16 @@ def _rules(n: int) -> str:
 def said(view: dict) -> str:
     """The band of an excluded VM's card: what is taken from it, why, and what still watches it."""
     total, gone = view["auto_total"], view["rules"]
-    if view["all"]:
+    if not view.get("effect", True):
+        head = ("ENTRY WITHOUT EFFECT: exceptions[] names this VM but takes nothing from it — "
+                "every rule applied to every VM still watches it")
+    elif view["all"]:
         head = f"EXCLUDED from all {_rules(total)} applied to every VM"
     elif gone:
         head = f"EXCLUDED from {', '.join(gone)} ({len(gone)} of the {_rules(total)} applied to every VM)"
-    else:
-        head = "EXCLUDED from no rule applied to every VM"
-    parts = [head + (", and from the posture checks" if view["posture"] else "")]
+    else:                  # effect without a rule: the posture checks alone (EXC4, #1634)
+        head = "EXCLUDED from the posture checks only: every rule applied to every VM still watches it"
+    parts = [head + (", and from the posture checks" if view["posture"] and (view["all"] or gone) else "")]
     reasons = [e["reason"] for e in view["entries"] if e["reason"]]
     parts.append(" · ".join(f"“{r}”" for r in reasons) if reasons else "no reason given (written by hand)")
     patterns = [e["pattern"] for e in view["entries"] if e["by_pattern"]]
@@ -96,15 +108,22 @@ def said(view: dict) -> str:
     elif view["all"] or (total and len(gone) == total):
         parts.append("no rule written for it: no rule applied to every VM watches it; "
                      "a control-plane rule may still card its group or NSG")
+    if view.get("not_taken"):
+        parts.append("names what an exclusion cannot take from it (a rule written for a VM, disabled, or of "
+                     "another backend): " + ", ".join(view["not_taken"]))
     if view["unknown"]:
         parts.append("names no rule: " + ", ".join(view["unknown"]))
+    if not view.get("effect", True) and not view.get("not_taken") and not view["unknown"]:
+        parts.append("its entry names no rule")
     return " — ".join(parts)
 
 
 def exclusions(cfg, rules, assets) -> dict:
-    """Each VM of ``assets`` ((name, resource_id[, backend]) tuples) that `exceptions[]` takes, by name — and the
-    counts the Overview shows: ``vms`` (every one), ``all`` (from every rule), ``partial`` (from some),
-    and the entries that take no VM known today (a pattern, a VM not discovered yet)."""
+    """Each VM of ``assets`` ((name, resource_id[, backend]) tuples) that `exceptions[]` names, by name — and the
+    counts the Overview shows: ``vms`` (every VM an entry really takes something from), ``all`` (from every rule),
+    ``partial`` (from some rules applied to every VM), ``posture`` (from the posture checks only),
+    ``without_effect`` (named by an entry that takes nothing from it: EXC4, #1634, listed by name in
+    ``without_effect``), and the entries that take no VM known today (a pattern, a VM not discovered yet)."""
     vms: dict[str, dict] = {}
     for name, rid, *backend in assets:
         if name and name not in vms:
@@ -114,6 +133,10 @@ def exclusions(cfg, rules, assets) -> dict:
     names = [a[0] for a in assets if a[0]]
     idle = [e.asset_pattern for e in getattr(cfg, "exceptions", None) or []
             if not any(e.matches(n) for n in names)]
-    return {"vms": vms, "count": {"vms": len(vms), "all": sum(1 for v in vms.values() if v["all"]),
-                                  "partial": sum(1 for v in vms.values() if not v["all"])},
-            "idle_entries": idle}
+    taken = [v for v in vms.values() if v["effect"]]
+    without = sorted(n for n, v in vms.items() if not v["effect"])
+    return {"vms": vms, "count": {"vms": len(taken), "all": sum(1 for v in taken if v["all"]),
+                                  "partial": sum(1 for v in taken if not v["all"] and v["rules"]),
+                                  "posture": sum(1 for v in taken if not v["all"] and not v["rules"]),
+                                  "without_effect": len(without)},
+            "without_effect": without, "idle_entries": idle}

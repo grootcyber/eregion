@@ -336,7 +336,10 @@ def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
     (the card is written after the isolation and the autonomous snapshot) —, the attack began
     before, go back if needed; "": nothing says when — the operator gives it. A real card never
     reads runs/ (SEC8), and the why says so. `read_runs=False`: runs/ is not read (the bot,
-    short of time) — and the why says « non lu », never « no line »."""
+    short of time) — and the why says « non lu », never « no line ». With "before" empty, "no_zone"
+    (RTZ1: the card's or the isolation's time without its zone, its text) or "unknown" (ISO3: a start
+    `incident_bound` can't tell) may come too — read alike. A card's time it can't read is
+    answered, never raised: the TUI, the console and the bot's fallback call it unguarded."""
     loose = unzoned_isolation(resource_id)
     if loose:            # RTZ1: the earliest safe moment can't be told — asked, never guessed
         return {"before": "", "source": "", "no_zone": loose[:60],

@@ -39,6 +39,7 @@ VERIFIES = {
     "place_probation_rule": "the probation's ports rule, placed and read back (LEV4)",
     "remove_probation_rule": "the probation's ports rule taken off (LEV4)",
     "probation_rule_state": "whether the probation's ports rule is still there (LEV4)",
+    "lift_unreadable": "what a lift by Glorfindel alone can't read before it deletes (BLK1c)",
 }
 
 # What is not followed without the adapter's own (`Hooks`): the pass that would use it does nothing.
@@ -118,6 +119,12 @@ class Verifications:
         """One orphan rule taken off, under the locks of the VMs it cuts: {"removed", "why", …}.
         Default: not removed, said why."""
         return {"removed": False, "why": not_done(self, "remove_orphan_rule")}
+
+    def lift_unreadable(self, ip: str, resource_id: str) -> str:
+        """What a lift by Glorfindel alone (a block of the Internet's expiry or cap, glorfindel/internet_lift.py)
+        can't read before it deletes — the VM, an NSG the block may lie on —, read only: "" when everything
+        reads, else why (BLK1c). Default: not verifiable — every such lift held, its rules kept, said."""
+        return not_done(self, "lift_unreadable")
 
     def recent_changes(self, resource_uri: str, minutes: int = 60) -> list[str]:
         """Who wrote this resource lately, best effort: one line per write. Default: raises

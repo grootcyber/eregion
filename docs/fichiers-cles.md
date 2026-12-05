@@ -70,6 +70,15 @@ eregion_core/identity_queue.py  → IR1cd (#1505) : la file d'identité, sur le 
                                    15 min de vie), verify (l'interrupteur EREGION_IDENTITY_QUEUE d'abord), le registre
                                    des nonces d'identity (~/.eregion/identity/seen.json, request:<id>), proposal_refusal ;
                                    le bot ne demande aucun verbe. Lue par identity (IR1cf), déposée par la console (IR1ce)
+glorfindel/identity_executor.py → IR1cf (#1603) : l'exécuteur d'identité, le service `identity` — relève
+                                   runs/console/identity, attend l'approbation d'un verbe lourd, vérifie la demande,
+                                   relit la carte, proposal_refusal puis identity_operator.verify sur la proposition
+                                   rendue, ses gardes (§3.3), le débit, son registre avant Graph, Graph relu ; ne fait
+                                   que entra_disable_principal et son retour ; un refus critique fait une carte ; refuse
+                                   de démarrer (startup_refusal). Ses ports : glorfindel/identity_register.py (le
+                                   registre, le débit), eregion_core/identity_receipts.py (reçus signés,
+                                   eregion.identity-executor/1), glorfindel/providers/azure/entra_write.py (Graph),
+                                   glorfindel/providers/azure/identity_evidence.py (la preuve relue dans le workspace)
 glorfindel/token_point.py       → IR1ci : le point de jeton de la VM (169.254.169.254) sondé, trois verdicts —
                                    silencieux (délai écoulé : la règle DROP), joignable, erreur ; seul le
                                    premier laisse démarrer : la sonde de make imladris-identity-start et la
@@ -188,7 +197,10 @@ glorfindel/
                           dire non écrite : ce qu'elle a laissé est tronqué sous le même verrou (sinon le saut de ligne
                           de la suivante rendait lisible un `config confirm` dit en échec) ; une ligne restée coupée (la
                           troncature refusée aussi, dite au journal) ne prend jamais la suivante : chaque ligne commence
-                          par un saut de ligne quand le fichier ne finit pas par un
+                          par un saut de ligne quand le fichier ne finit pas par un ; `read` lit history.1.jsonl puis
+                          history.jsonl (READ_MAX depuis la fin, sans trou : history.1 seulement si history.jsonl est
+                          lu entier), sans verrou, refait si un écrivain les a tournés entre-temps (au plus 8 fois,
+                          puis OSError : jamais [] en silence) ; un journal vide ne tourne jamais (HST2)
   config_applied.py     → CFG5 : ce que la watch applique (applied.json) — reconcile (au démarrage, chaque minute,
                           après une demande), merge objet par objet (ce qui relâche retenu), le défaut prudent si
                           applied.json est perdu ; applied_text, que load_glorfindel_config lit derrière le drapeau
@@ -210,9 +222,13 @@ glorfindel/
                           à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed)
   internet_blocks.py    → BLK1 : l'échéance d'un blocage d'Internet, 7 jours après la dernière détection de l'adresse,
                           le plafond de garde de 200 blocages par NSG (zone exposée comptée, les plus anciens
-                          d'Internet levés) ; la levée sous le verrou de la VM, dite dans son fil (vm_notices),
-                          tracée ; internet_seen.py : la dernière détection de chaque adresse, notée par la watch, et
-                          le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais vue ») ;
+                          d'Internet levés, une paire partagée retirée entière), jamais un blocage posé à la main
+                          (`placed_by: manual`, BLK1c) ; internet_lift.py (BLK1c) : la levée sous le verrou de la VM
+                          et de l'adresse, rejugée là (politique rechargée, plafond recompté), retenue sur ce que le
+                          connecteur ne lit pas (`lift_unreadable`), dite dans son fil (vm_notices), tracée ;
+                          internet_seen.py : la dernière détection de chaque adresse, notée par la watch au moment de
+                          sa ligne, le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais
+                          vue » ; tout moment borné par lui) et les verrous des notes ;
                           watch/internet_expiry_tasks.py : la passe du ménage, environ chaque minute
   discovery.py (suite)  → DiscoveryService — thread daemon. Cadences DÉCOUPLÉES :
                             discovery (LAW Heartbeat, cheap) toutes les 60s → VM allumée apparaît vite ;
@@ -757,10 +773,22 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch (`{"since": plancher, "seen": {adresse: moment}}`, les 20 000 plus récentes,
                                 oubliée passé 7 jours) — elle renouvelle le blocage d'Internet de l'adresse ; une adresse
                                 absente : pas vue depuis le plancher (écrit à la naissance du fichier, remonté par une
-                                éviction) ; illisible, plancher compris : jamais réécrit, aucune levée par expiration
-                                (`glorfindel/internet_seen.py`)
+                                éviction ; un moment plus ancien que lui se lit comme lui) ; illisible, plancher compris
+                                (un octet qui n'est pas de l'UTF-8 aussi) : jamais réécrit, aucune levée par expiration.
+                                Borné à toute écriture, la migration de l'ancien format comprise (BLK1c) : 20 000
+                                adresses, de l'ordre du Mo au plus (`glorfindel/internet_seen.py`)
+  locks/internet-XX.lock      → BLK1c : les verrous (`flock`) des levées d'une adresse, une bande sur 256 (les deux
+                                premiers chiffres hexadécimaux du sha1 de l'adresse), pris par sa levée de la relecture
+                                à la suppression ; `locks/internet-XX.lifting` : l'adresse que cette levée tient, lue
+                                par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
+                                marque laissée par une levée coupée, la bande libre, est effacée) ;
+                                `locks/internet-seen.lock` : celui du registre, pris par chaque note
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
-                                de leurs échecs, une ligne chacune, les 5 000 dernières (`glorfindel/internet_blocks.py`)
+                                de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
+                                aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
+                                à la main ou pas encore dû, une unité du plafond arrêtée), une fois tant qu'elle ne
+                                change pas
+                                (`glorfindel/internet_lift.py`)
   probation/<vm>-<h8>.json    → LEV3, LEV4 : la probation (0600, écrit entier, avant la levée) : `status` (pending
                                 pendant la levée, active, suspended après une réisolation, ending pendant le
                                 retrait), started_at, ends_at (24 h), le verdict, l'incident (`incident_origin` :
@@ -843,7 +871,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (`unblock_failed`). Écrite ici, elle survit au redémarrage de la watch
                                 BLK1 : une entrée sans `exposed` (un blocage d'Internet) est levée par la watch 7 jours
                                 après la dernière détection de l'adresse (`blocked_at`, `internet_seen.json`), ou au-delà
-                                de 200 blocages sur son NSG (`internet_blocks.py`)
+                                de 200 blocages sur son NSG (`internet_blocks.py`) ; BLK1c : `placed_by: manual`,
+                                écrit par le geste de la CLI à la pose (`gestures.contain`), garde le blocage de toute
+                                levée par Glorfindel seul
                                 **Illisible = inconnu (SEC3, SEC4b)** : un fichier d'isolation ou de blocage qui ne se lit
                                 pas (JSON cassé, autre forme — dont des `placements` sans `resource_id` —, `unreadable_states`)
                                 n'est jamais lu « rien ». Un fichier de blocage arrête le balayage des orphelines ; un
@@ -1042,6 +1072,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 test (identity.pem, 0600, tiré sur Imladris par make imladris-identity-certs, jamais
                                 ramené), sa clé de reçus, son registre, l'état gardé pour le retour (IR1cf) — monté
                                 par le seul conteneur identity (docker-compose.yml)
+  identity_ed25519            → IR1cf : sa clé de reçus (tirée à son premier démarrage ; publique : EREGION_IDENTITY_KEY)
+  executions.json             → IR1cf : son registre des exécutions (glorfindel/identity_register.py) — un verbe pris
+                                avant Graph (claimed → done | failed | interrupted), le débit (un par carte, un par
+                                heure pour le tenant de test), le retour borné ; 30 jours
+  seen.json, executor.lock    → ses nonces (IR1cd) ; un seul identity par HOME (flock)
 ~/.eregion/dir-reader/        → IR1ci : la clé et le certificat du lecteur de l'annuaire du tenant de test
                                 (reader.pem, 0600, tiré de même) — monté par la seule watch, en lecture seule ;
                                 fait 0700 par make glorfindel-start avant que docker ne le fasse à root
@@ -1096,7 +1131,7 @@ Le rouge écrivait donc où le bleu écrit ses décisions, et lisait le raisonne
 |---|---|---|---|
 | `runs/glorfindel/` | la watch, et ce qui tourne dans son conteneur : le tirage du canal, le rapport de campagne, l'analyse ; la CLI de Glorfindel quand elle rejoue des signaux (`respond`) | `*_debug.jsonl`, `campaigns/<id>/` (tirées sur Imladris ; `report.md`, `report.error`, `triage.*`, `replay.json` partout), `<run_id>.json` et `.pulled-runs/` tirés, `exercises/` tirées (SEC-A1b : seulement des fenêtres, chacune sous 64 Kio ; au plus 4 096 fichiers et 32 Mio, au-delà aucune nouvelle n'est tirée ; ce qui n'est pas une fenêtre y est purgé, une pierre tombale retirée une semaine après la purge), `orodruin/` tiré ; `model_calls/<jour>.jsonl` (PRT3b, #1316 : le journal des appels au modèle de la watch, une ligne par appel — `v`, `who` le jeton du processus, `ts`, `keys` ses seaux, `usd` son prix, `null` inconnu, au plus 2 $ compté —, écrite sous verrou, `eregion_core/model_spend.py` ; ce qui reconstruit le compte perdu, et ce que deux watches d'un même hôte qui nomment le même répertoire, `GLORFINDEL_MODEL_JOURNAL_DIR`, se lisent l'une l'autre ; gardé 7 jours ; ici et jamais dans `~/.glorfindel`, que la console, le bot et l'exécuteur de restore écrivent) ; `config/relaxed.json` (CFG3 : la vue « Relaxed », calculée par la watch chaque minute et à son démarrage, lue par la console sur `/config` — `/api/config/relaxed` —, jamais calculée ni écrite par elle) ; `config/history.jsonl` et `config/applied.json` (CFG5 : l'historique de la configuration — chaque changement, son auteur, sa classe, son diff — et ce que la watch applique, ce qu'elle retient jusqu'à confirmation ; écrits par la watch et la CLI dans son conteneur, jamais par la console ni le bot) ; `network/client_network.json` (SEC2b : le réseau du client lu par la découverte — VNet et sous-réseaux, IP publiques, préfixes, frontaux privés d'équilibreur, et (SEC2c) `nics`, la VM de chaque carte, ses adresses privées et si elle transfère les paquets —, `read_at`, `unread`, `error`, `named`, `kept` (une liste non lue garde sa valeur d'avant : l'heure où elle fut lue) ; une écriture en échec est gardée en mémoire par la watch et relue par sa garde (« liste non écrite », SEC2c) ; lu par `policy.blockable_ip` dans chaque processus, jamais lu vide ; la watch seule l'écrit : jamais dans `~/.glorfindel`, que la console et le bot écrivent) | la console ; le bot, `network/` et `config/` seuls |
 | `runs/console/` | la console, la CLI de Glorfindel | `manual_actions.jsonl`, `queue/` (FS1b), `restore/` (FS1g), `identity/` (IR1ci : ses demandes pour l'exécuteur d'identité, IR1cd, et la signature de l'opérateur à côté, IR1ch) | la watch (l'analyse des levées, la file) ; `restore/` par l'exécuteur de restore ; `identity/` par l'exécuteur d'identité |
-| `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus et son statut, signés de sa clé | — (la console, avec IR1ce) |
+| `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus (`<service>-<id>.json`) et son statut (`status.json`), signés de sa clé (`eregion_core/identity_receipts.py`) | — (la console, avec IR1ce) |
 | `runs/bot/` | le bot, et la CLI qu'il lance (`EREGION_RUNS_WRITER=bot`, FS1c) | `manual_actions.jsonl`, `queue/` (FS1b) | la watch, la console (le fil, les levées) |
 | `runs/annatar/` | Annatar | `*_signals.jsonl`, `<run_id>.json`, `exercises/`, `campaigns/<id>/`, `model_spend/<jour>.jsonl` (PRT3b : les appels de son planificateur, une ligne chacun, que la watch compte dans l'enveloppe des exercices seule) | la watch, le bot (le moment d'un restore), la console |
 | `runs/gothmog/` | Gothmog | `*_signals.jsonl`, `<run_id>.json`, `exercises/` | la watch, la console |

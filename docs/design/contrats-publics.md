@@ -165,6 +165,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `probation_rule_state` (LEV4 ; `present`, `absent`, `displaced` — là, mais hors de sa place depuis la pose (sa préséance, l'adresse ou le sous-réseau de sa carte, une carte ajoutée qu'Internet atteint) : une alerte, jamais déplacée — ou `unknown` ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:64` (`_one`) | `probation_rule.py:182` |
 | appel direct | `sweep_vm_rules` | `glorfindel/cli.py:1605`, `:1626` | `azure/sweep.py:36` |
 | appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:188` | `sweep.py:442` |
+| appel direct | `lift_unreadable` (BLK1c, 05/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; ce qu'une levée par Glorfindel seul ne lit pas avant de retirer, en lecture seule ; défaut : non vérifiable, la levée retenue, ses règles gardées) | `glorfindel/internet_lift.py` (`_judged_again`) | `azure/unblock.py` (`lift_unreadable`) |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
 | appel direct | `enquiry_reads` | `glorfindel/enquiry/lecteur.py:151` | `azure/dossier_reads.py:95` |
 | appel direct (et `getattr`) | `private_ip_owners` | `glorfindel/watch/rules.py:27` ; par `getattr`, `glorfindel/agent.py:3270` | `readers.py:160` |
