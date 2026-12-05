@@ -14,12 +14,15 @@ SIGNALS  ?= $(shell ls runs/annatar/*_signals.jsonl 2>/dev/null | tail -1)
 # azurerm lit ARM_SUBSCRIPTION_ID. On le dérive de l'AZURE_SUBSCRIPTION_ID déjà
 # exporté par .envrc → les flux `make celebrimbor-*` marchent sans config en plus.
 export ARM_SUBSCRIPTION_ID ?= $(AZURE_SUBSCRIPTION_ID)
-# CFG5 (#1319) : la configuration demandée par la file signée (EREGION_CONFIG_QUEUE=1, avec EREGION_ACTION_QUEUE=1) —
+# CFG5 (#1319) : la configuration demandée par la file signée (EREGION_CONFIG_QUEUE=1, la file d'actions allumée) —
 # les montages de glorfindel-config.yaml s'inversent : la watch en écriture, la console en lecture seule
-# (docker-compose.yml), les deux drapeaux posés seulement. Sinon rien n'est posé : la console écrit le mode.
-ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)
+# (docker-compose.yml). Sinon rien n'est posé : la console écrit le mode. FSD1 (#1597) : la file d'actions est
+# le défaut — vide, elle est allumée ; seul EREGION_ACTION_QUEUE=0 l'éteint (eregion_core/action_queue.py, ``enabled``).
+ifeq ($(EREGION_CONFIG_QUEUE),1)
+ifneq ($(EREGION_ACTION_QUEUE),0)
 export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)
 export EREGION_CONFIG_CONSOLE_MOUNT := $(or $(EREGION_CONFIG_CONSOLE_MOUNT),ro)
+endif
 endif
 TF       := terraform -chdir=infra/terraform
 INSTANCE ?= default
@@ -729,6 +732,7 @@ glorfindel-start: check-azure-env build-glorfindel runs-migrate
 	docker compose up -d
 	@echo ""
 	@$(MAKE) --no-print-directory console-url || true
+	@$(PYTHON) -m eregion_core.action_queue preflight --exported >/dev/null 2>&1 || echo "  Queue     →  make queue-keys, its line in .envrc (EREGION_QUEUE_KEYS), then restart — the console's gestures wait for it (EREGION_ACTION_QUEUE=0: the direct call, one release)"
 	@echo "  Logs      →  make glorfindel-logs"
 	@echo "  Dev mode  →  make glorfindel-dev  (auto-reload on file change)"
 	@echo "  Stop      →  make glorfindel-stop"
@@ -1793,13 +1797,14 @@ imladris-watch-key: imladris-known
 
 # FS1b (#563) : les clés publiques de la console et du bot pour la file d'actions signée, à épingler
 # chez la watch — EREGION_QUEUE_KEYS dans .envrc (ce poste) ou dans host.env (Imladris). Tirées au premier
-# démarrage de chaque service avec EREGION_ACTION_QUEUE=1, dans ~/.eregion/console et ~/.eregion/bot ;
+# démarrage de chaque service (la file est le défaut depuis FSD1), dans ~/.eregion/console et ~/.eregion/bot ;
 # jamais la clé privée. queue-keys : celles de ce poste ; imladris-queue-keys : celles d'Imladris,
 # lues dans leurs conteneurs par SSH, clé d'hôte épinglée (V-32).
-# FS1c : sur Imladris, les clés d'abord, le drapeau ensuite — `pin … --draw` tire la clé du service dans son
-# propre conteneur s'il n'en a pas encore, sans le drapeau ; la ligne imprimée va dans host.env avec
-# EREGION_ACTION_QUEUE=1, en un seul push (host_env.py --check refuse le drapeau sans la clé de la
-# console, ni sans celle du bot quand il tourne). Le bot arrêté : sa clé manque, et c'est dit.
+# FS1c, FSD1 : sur Imladris, les clés d'abord — `pin … --draw` tire la clé du service dans son propre
+# conteneur s'il n'en a pas encore, file éteinte ou non ; la ligne imprimée va dans host.env, puis
+# make imladris-push (host_env.py --check refuse la file allumée — son défaut — sans la clé de la console,
+# ni sans celle du bot quand il tourne ; EREGION_ACTION_QUEUE=0 garde l'appel direct, une release). Le bot
+# arrêté : sa clé manque, et c'est dit.
 queue-keys:
 	@$(PYTHON) -m eregion_core.action_queue public
 

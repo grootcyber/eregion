@@ -119,10 +119,10 @@ graphe se compile sans point de reprise ni interruption (`graph.compile()`, `glo
 l'appelle une fois par signal. LangGraph y sert d'enchaînement : dix nœuds, cinq aiguillages. Ce n'est pas un oubli :
 - **l'humain dans la boucle vit hors du graphe** : la carte du magasin d'escalades, puis l'approbation, avec ses
   gardes (`approval.py` : `approval_refusal`, `address_refusal`, `scope_refusal`, les `held_*`, `in_perimeter`,
-  `discord_refusal`), et sa vérification après l'action (`verify_approved`). Par défaut, la console ou le bot fait
-  l'appel direct, sous ces gardes (`eregion_console/api.py`, `glorfindel/bot.py`). Derrière `EREGION_ACTION_QUEUE=1`, la file d'actions signée
-  (FS1, `queue_watch.py`, éteinte par défaut) prend le relais : la console ou le bot dépose une demande signée, que la watch
-  seule rejoue, ce qu'une interruption du graphe ne donnerait pas. Dans les deux cas, l'approbation reste hors du
+  `discord_refusal`), et sa vérification après l'action (`verify_approved`). Par défaut depuis FSD1 (#1597), la file
+  d'actions signée (FS1, `queue_watch.py`) : la console ou le bot dépose une demande signée, que la watch
+  seule rejoue, ce qu'une interruption du graphe ne donnerait pas ; avec `EREGION_ACTION_QUEUE=0`, le temps d'une
+  release, la console ou le bot fait l'appel direct, sous ces gardes (`eregion_console/api.py`, `glorfindel/bot.py`). Dans les deux cas, l'approbation reste hors du
   graphe ;
 - **ce qui doit survivre à un arrêt de la watch** est dans l'état local (l'isolation, les incidents, les escalades), pas
   dans un point de reprise du graphe.
@@ -798,7 +798,7 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   modèle. Pourquoi pas l'incident de l'`IncidentRegistry` : il est celui d'une VM, et une rafale en touche
   plusieurs ; le rendre, VM par VM, demanderait une carte par VM et ne ferait pas partir les autres actions
   de la même rafale. « Mêmes règles, même source » couvre la rafale entière, et elle seule.
-- **La carte « c'est réel ? »** : l'approuver (la console, ou la file signée derrière `EREGION_ACTION_QUEUE=1`)
+- **La carte « c'est réel ? »** : l'approuver (par la file signée, le défaut ; la console en direct avec `EREGION_ACTION_QUEUE=0`)
   fait partir son action ; toute approbation passe par `approval.verify_approved`, qui rend l'incident à
   l'autonomie (`action_breaker.approved`) — une carte d'un autre type qui porterait le champ (la carte du
   plancher B3a) ne rend rien. Ses actions partent seules de nouveau, et ne comptent plus. La watch fait
@@ -1265,9 +1265,10 @@ de la carte relue dans le magasin. Une carte écrite par la console, le bot ou l
 pas, et un rafraîchissement ne lui en donne jamais ; une clé indisponible n'empêche jamais la
 carte.
 
-**La watch relève la file d'actions signée (FS1b, #563) — derrière `EREGION_ACTION_QUEUE=1`
-seulement.** Sans ce drapeau (le défaut), rien ne change : aucune file n'est lue, la console et le
-bot gardent l'appel direct. Avec lui, un fil à part de la watch (`glorfindel/queue_watch.py`,
+**La watch relève la file d'actions signée (FS1b, #563) — le défaut depuis FSD1 (#1597).**
+`EREGION_ACTION_QUEUE` vide ou absent vaut « 1 » ; avec `EREGION_ACTION_QUEUE=0`, et rien d'autre, le
+temps d'une release, aucune file n'est lue, la console et le bot gardent l'appel direct (FS1b la
+mettait derrière « 1 » seulement). Allumée, un fil à part de la watch (`glorfindel/queue_watch.py`,
 jamais la boucle ni le battement) relève chaque seconde `runs/console/queue/` et `runs/bot/queue/`
 (montés en lecture seule chez elle), au plus 16 demandes par service et par passage. Chaque demande
 reçoit d'abord un reçu `received` (la watch ne juge jamais deux fois une demande ; un arrêt entre la
@@ -1311,8 +1312,8 @@ drapeau, elle prévient seulement, comme avant (« Another glorfindel watch appe
 dans l'environnement de la watch (`make queue-keys`, `docs/operations.md`). Tests :
 `tests/unit/test_action_queue_watch.py` ; mutants M3975–M4014.
 
-**FS1c (#571)** : la file reste derrière son drapeau, **faux par défaut** — la bascule est préparée,
-pas faite (`docs/operations.md`, « La file d'actions signée »). Les routes de la console et le
+**FS1c (#571)** : la bascule préparée, faite par FSD1 (#1597 : la file est le défaut, « 0 » seul garde
+l'appel direct ; `docs/operations.md`, « La file d'actions signée », l'ordre des gestes sur Imladris). Les routes de la console et le
 Revert du bot ne l'attendent plus : ils déposent, puis suivent le reçu (`action_queue.follow`). Une
 carte `verification_failed` née de la file porte le `signal_id` de sa demande
 (`queue-<service>-<id>`, celui du reçu), plus `approve-<carte>`. Au démarrage, la watch dit chaque

@@ -58,15 +58,16 @@ x-env: &env
   EREGION_ANALYSIS_MODEL: ${EREGION_ANALYSIS_MODEL:-}
   # Review 6 : borne d'un appel au modèle d'analyse, par tentative (vide → 300 s).
   EREGION_ANALYSIS_TIMEOUT_S: ${EREGION_ANALYSIS_TIMEOUT_S:-}
-  # FS1b (#563) : la file d'actions signée — « 1 » seulement : la console et le bot y déposent
-  # leurs gestes signés, la watch les relève et les juge. Vide (le défaut) : rien ne change, l'appel
-  # direct reste et aucune file n'est lue (docs/design/file-actions-signee.md).
+  # FS1b (#563), FSD1 (#1597) : la file d'actions signée, le défaut — la console et le bot y déposent
+  # leurs gestes signés, la watch les relève et les juge. Vide : le défaut, allumée ; « 0 » seulement
+  # garde l'appel direct, une release (docs/design/file-actions-signee.md). Passé tel quel : chaque
+  # service lit le même défaut, eregion_core/action_queue.py (``enabled``).
   EREGION_ACTION_QUEUE: ${EREGION_ACTION_QUEUE:-}
   # FS1g (#1127) : le drapeau du restore, à lui — « 1 » seulement : la console et le bot déposent leur
   # Restore pour l'exécuteur de restore, qui ne démarre qu'avec lui. Vide (le défaut) : le Restore lance
   # la CLI, comme avant, que la file d'actions soit allumée ou non.
   EREGION_RESTORE_QUEUE: ${EREGION_RESTORE_QUEUE:-}
-  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, avec EREGION_ACTION_QUEUE=1 : la console
+  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, la file d'actions allumée : la console
   # dépose une demande signée, la watch seule écrit glorfindel-config.yaml et son état (runs/glorfindel/config/),
   # et ce qui relâche est retenu jusqu'à confirmation. Avec lui, les montages du fichier s'inversent :
   # EREGION_CONFIG_WATCH_MOUNT=rw et EREGION_CONFIG_CONSOLE_MOUNT=ro (le Makefile les pose avec le drapeau ; sur

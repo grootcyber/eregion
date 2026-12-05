@@ -879,6 +879,13 @@ def proposal_fresh(card_id, fields, proposal, watch_public: bytes, now: datetime
 # ── The queue on disk (FS1b): where a service deposits, where the watch answers ───────────
 
 FLAG_ENV = "EREGION_ACTION_QUEUE"
+# FSD1 (#1597): the queue is the default — the flag empty or unset reads as FLAG_DEFAULT; « 0 » alone keeps the
+# direct call, for one release (FS1e removes it). Every reader takes it from here: the watch, the console and
+# the bot (``enabled``), host_env.py --check and the CD's preflight (``env_problems``, ``preflight``); the
+# Makefile and docker-compose.yml only hand the value through, empty when unset.
+FLAG_ON = "1"
+FLAG_OFF = "0"
+FLAG_DEFAULT = "1"
 REQUEST_KEEP_S = 3600            # a service removes its requests once answered, or after an hour
 RECEIPT_BYTES = 64 * 1024
 RECEIPT_STATES = ("received", "accepted", "done", "failed", "refused")
@@ -886,11 +893,17 @@ FINAL_STATES = ("done", "failed", "refused")
 STATUS_NAME = "status.json"
 
 
+def flag_value(environ=None) -> str:
+    """The flag as every reader takes it (FSD1): its value, or FLAG_DEFAULT when it is empty or unset."""
+    return (os.environ if environ is None else environ).get(FLAG_ENV, "") or FLAG_DEFAULT
+
+
 def enabled(environ=None) -> bool:
-    """FS1b: the console and the bot deposit a request, and the watch picks the queue up, only
-    behind ``EREGION_ACTION_QUEUE=1`` — false by default: without it, nothing changes (the direct
-    call stays, no queue is read)."""
-    return (os.environ if environ is None else environ).get(FLAG_ENV, "") == "1"
+    """FS1b: the console and the bot deposit a request, and the watch picks the queue up. FSD1 (#1597): on by
+    default — ``EREGION_ACTION_QUEUE=0``, and nothing else, keeps the direct call (no request deposited, no
+    queue read), for one release. Any other value reads as on: a typo never returns to the direct call
+    unseen (host_env.py --check refuses it before a push, ``env_problems``)."""
+    return flag_value(environ) != FLAG_OFF
 
 
 def request_dir(service: str, root=None) -> Path:
@@ -1027,8 +1040,8 @@ TAKE_S = MAX_LIFETIME_S + SKEW_S    # a request is taken within its life, or nev
 RUN_S = 600                         # a lift of a multi-NIC VM takes minutes (the CLI's timeout)
 
 
-NOT_TAKEN = (f"the watch did not take the request in {MAX_LIFETIME_S} s — is it running, with {FLAG_ENV}=1 "
-             f"and this service's key pinned ({KEYS_ENV})?")
+NOT_TAKEN = (f"the watch did not take the request in {MAX_LIFETIME_S} s — is it running, without "
+             f"{FLAG_ENV}={FLAG_OFF} and with this service's key pinned ({KEYS_ENV})?")
 
 
 def deposit_request(service: str, verb: str, resource_id: str, *, by: Mapping[str, str], root=None,
@@ -1171,7 +1184,7 @@ def posture(service: str, *, root=None, watch_public: bytes | None = None, finge
     doc, why = status_said(root=root, watch_public=watch_public)
     if doc is None:
         return {"ok": False, "why": why or (f"the watch publishes no status of the queue (runs/glorfindel/queue/"
-                                            f"{STATUS_NAME}): is it running, with {FLAG_ENV}=1?"), "status": None}
+                                            f"{STATUS_NAME}): is it running, without {FLAG_ENV}={FLAG_OFF}?"), "status": None}
     said = {k: doc.get(k) for k in ("posture", "since", "at")}
     try:
         at = datetime.fromisoformat(doc.get("at"))
@@ -1192,7 +1205,7 @@ def posture(service: str, *, root=None, watch_public: bytes | None = None, finge
     own = service_fingerprint(service) if fingerprint is None else fingerprint
     if not own:
         return {"ok": False, "why": (f"the {service}'s key of the queue is not drawn yet (~/.eregion/{service}/"
-                                     f"{watch_key.SERVICE_KEY_FILE}): restart it with {FLAG_ENV}=1"), "status": said}
+                                     f"{watch_key.SERVICE_KEY_FILE}): restart it without {FLAG_ENV}={FLAG_OFF}"), "status": said}
     if pinned != own:
         return {"ok": False, "why": (f"the watch pins another key for the {service} ({watch_key._short(pinned)}) "
                                      f"than its own ({watch_key._short(own)}): a key drawn again — pin this one "
@@ -1208,6 +1221,83 @@ def pin_problems(pins: Mapping[str, bytes], wrong=(), services=SERVICES) -> list
     out += [f"no key pinned for the {s}: its requests are refused (no_key_pinned) — {PIN_GESTURE}"
             for s in services if s not in pins]
     return out
+
+
+# FSD1 (#1597): the variable that says the bot runs (its key then pinned too), and the way back.
+BOT_RUNS_ENV = "DISCORD_BOT_TOKEN"
+OFF_GESTURE = f"{FLAG_ENV}={FLAG_OFF} keeps the direct call, for one release"
+PREFLIGHT_GESTURE = ("make imladris-queue-keys, its line in host.env, then make imladris-push "
+                     f"(docs/operations.md, “La file d'actions signée”) — or {OFF_GESTURE}")
+LOCAL_GESTURE = (f"make queue-keys here (make imladris-queue-keys on Imladris), its line in {KEYS_ENV}, then "
+                 f"restart — or {OFF_GESTURE}")
+PREFLIGHT_REFUSED = 3     # never 2: a release before FSD1 answers ``preflight`` with its usage, code 2
+
+
+def env_problems(environ=None) -> list[str]:
+    """FS1c, FSD1: what keeps the queue, read in this environment, from taking a gesture — a value of the flag
+    other than empty, « 0 » or « 1 »; or, the queue on (its default), the console's key not pinned at the
+    watch, or the bot's while the bot runs (``DISCORD_BOT_TOKEN``): the console would grey every write and
+    the watch refuse them all (no_key_pinned). host_env.py --check (``make imladris-push``) and the CD's
+    preflight (``preflight``) say it before anything moves. Empty: nothing to say."""
+    env = os.environ if environ is None else environ
+    flag = env.get(FLAG_ENV, "")
+    if flag not in ("", FLAG_OFF, FLAG_ON):
+        return [f"{FLAG_ENV}={flag[:20]!r}: the queue reads “{FLAG_OFF}” (the direct call) or “{FLAG_ON}” — empty "
+                f"is its default, “{FLAG_DEFAULT}”; anything else reads as on"]
+    if not enabled(env):
+        return []
+    pins, wrong = parse_pins(env.get(KEYS_ENV, ""))
+    services = ("console", "bot") if env.get(BOT_RUNS_ENV) else ("console",)
+    return pin_problems(pins, wrong, services)
+
+
+def odd_character(value: str) -> bool:
+    """FSD1, r2: a character neither printable ASCII nor a tab in a .env's value, before its first « #» (its
+    comment, which may say « posée le … »): a blank Python takes off where compose keeps it — U+202F, U+3000,
+    \\x1f… —, or a control. Such a value is read as it is, never « 0 »: in doubt, the queue on, its keys asked."""
+    return any(not (c == "\t" or " " <= c <= "~") for c in value.split(" #", 1)[0])
+
+
+def _unquoted(value: str) -> str:
+    """A value as ``docker run --env-file`` hands it over — the raw text after « = », its quotes and its comment
+    kept — read as compose reads that line of a .env (compose-go's dotenv): the blanks before it dropped;
+    quoted, what lies between its pair of quotes, a comment after them dropped; unquoted, cut at its first
+    « #» (a space, then a hash: the comment) and its trailing blanks dropped. Compose cuts at a space only —
+    a tab before « # » keeps the rest in the value, here too. Python's blanks are wider than compose's (U+202F,
+    U+3000, \\x1c–\\x1f): a value holding any character neither printable ASCII nor a tab (``odd_character``)
+    stays as it is — never « 0 » where compose reads something else. A quote never closed, or text after it
+    that is no comment, stays as it is too: refused (``env_problems``)."""
+    if odd_character(value):
+        return value
+    v = value.lstrip()
+    if v[:1] in ("'", '"'):
+        end = v.find(v[0], 1)
+        rest = v[end + 1:].lstrip() if end != -1 else ""
+        if end == -1 or (rest and not rest.startswith("#")):
+            return v
+        return v[1:end]
+    return v.split(" #", 1)[0].rstrip()
+
+
+def preflight(environ=None, say=print, exported=False) -> int:
+    """FSD1: ``python -m eregion_core.action_queue preflight`` — this release's own reading of the queue in the
+    environment it would run with (the CD of Imladris: ``docker run --env-file ~/eregion/.env``, each value read
+    as compose reads its line, ``_unquoted``). ``--exported`` (``make glorfindel-start``): the values as this
+    shell exports them, which compose hands over as they are — « 0 » with a blank is not « 0 ». Each problem
+    said, then PREFLIGHT_REFUSED: this release's console would refuse every gesture — the switch refused, what
+    runs kept. 0: nothing to say."""
+    env = os.environ if environ is None else environ
+    read = (lambda v: v) if exported else _unquoted
+    values = {k: read(env.get(k, "")) for k in (FLAG_ENV, KEYS_ENV, BOT_RUNS_ENV)}
+    lacking = env_problems(values)
+    for line in lacking:
+        say(f"✗ action queue: {line}")
+    if lacking:
+        say(f"The gesture: {PREFLIGHT_GESTURE}.")
+        return PREFLIGHT_REFUSED
+    state = "on" if enabled(values) else f"off ({FLAG_ENV}={FLAG_OFF})"
+    say(f"action queue: {state} — nothing to say")
+    return 0
 
 
 # ── CFG5 (#1319): a request of the configuration ──────────────────────────────────────
@@ -1233,8 +1323,8 @@ CONFIG_FLAG_ENV = "EREGION_CONFIG_QUEUE"
 
 def config_queue_enabled(environ=None) -> bool:
     """CFG5: the configuration asked through the queue — behind ``EREGION_CONFIG_QUEUE=1`` and the queue
-    itself (``EREGION_ACTION_QUEUE=1``), both, off by default. Off: nothing changes — the console writes the
-    mode itself, the file applies at its reading, as before CFG5."""
+    itself (on by default since FSD1: ``EREGION_ACTION_QUEUE=0`` turns it off), both. Off: nothing changes —
+    the console writes the mode itself, the file applies at its reading, as before CFG5."""
     env = os.environ if environ is None else environ
     return enabled(env) and env.get(CONFIG_FLAG_ENV, "") == "1"
 
@@ -1410,8 +1500,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(literal(f"{args[1]}={watch_key.public_text(public)}"))
         return 0
+    if args in (["preflight"], ["preflight", "--exported"]):
+        return preflight(exported=args[1:] == ["--exported"])
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
-        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw]")
+        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported]")
         return 2
     pins, missing = [], []
     for service in args[1:] or SERVICES:

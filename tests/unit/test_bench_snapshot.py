@@ -623,7 +623,7 @@ def snapshot_console(tmp_path, monkeypatch):
     pytest.importorskip("fastapi")
     import eregion_console.api as api
     from glorfindel import jobs
-    monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1: the direct call, said
     monkeypatch.setattr(jobs, "_JOBS_DIR", tmp_path / "active_jobs")
     monkeypatch.setattr(api, "_find_resource_id", lambda vm: bw.RID if vm == bw.VM else None)
     monkeypatch.setattr("glorfindel.config.resolve_backup_vault", lambda *a: (bw.VAULT, bw.RG, ""))

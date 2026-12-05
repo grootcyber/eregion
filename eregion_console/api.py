@@ -542,9 +542,9 @@ async def _have_a_token() -> None:
 
 @app.on_event("startup")
 async def _have_a_queue_key() -> None:
-    """FS1b: behind EREGION_ACTION_QUEUE=1 only, the console's key of the action queue drawn at its
+    """FS1b: the queue on (its default, FSD1), the console's key of the action queue drawn at its
     start (~/.eregion/console/queue_ed25519), its fingerprint said — for `make queue-keys` to pin it
-    at the watch before the first click. Without the flag: nothing."""
+    at the watch before the first click. EREGION_ACTION_QUEUE=0: nothing."""
     if not _queue_on():
         return
     from eregion_core import action_queue as _aq
@@ -850,7 +850,7 @@ async def state() -> dict:
         "exclusions": exclusions,       # CFG2 (#1128): each VM exceptions[] takes — greyed, never gone silent
         "gate": await asyncio.to_thread(config_state.gate),    # PRT3: what the accepted exceptions set aside, counted
         "read_only": _read_only(), "breaker": config_state.breaker(), "model_budget": config_state.model_budget(),   # DJA1, GRD1
-        # FS1c: behind EREGION_ACTION_QUEUE=1, whether the watch takes the console's gestures now
+        # FS1c: the queue on (its default), whether the watch takes the console's gestures now
         # (its signed status) — the page greys its write buttons by it, and says why.
         "queue": await asyncio.to_thread(_queue_state),
         "capability": capability,
@@ -1275,7 +1275,7 @@ def _subprocess_result(result: "subprocess.CompletedProcess[str]") -> dict:
 
 
 def _queue_on() -> bool:
-    """EREGION_ACTION_QUEUE=1 (FS1b): false by default — the direct call stays."""
+    """FS1b, FSD1: the queue, on by default — EREGION_ACTION_QUEUE=0 alone keeps the direct call."""
     from eregion_core.action_queue import enabled
     return enabled()
 
@@ -1347,7 +1347,7 @@ async def _gesture(fn, *args, **kwargs):
 
 async def _queued(verb: str, resource_id: str, *, ip: str = "", scope: str = "", card=None,
                   extra: dict | None = None, door: str = "") -> dict:
-    """FS1b, behind EREGION_ACTION_QUEUE=1: the gesture deposited as a request signed by the
+    """FS1b, the queue on (its default): the gesture deposited as a request signed by the
     console's key (eregion_console/action_requests.py). FS1c: never awaited — the route answers at
     once with the request's id (``pending``); the page follows its receipt by ``GET
     /api/queue/<id>``, and no thread of the console waits for the watch."""
@@ -1450,7 +1450,7 @@ def _settle_waiting() -> int:
 
 
 def _queue_state() -> dict:
-    """FS1c: the queue as the page shows it — off (the flag unset: the direct call), or on and
+    """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0: the direct call), or on and
     whether the watch takes the console's gestures now, read from the status it signs (never from
     the console's environment); the requests whose receipt came since settled."""
     from eregion_console import action_requests, restore_requests

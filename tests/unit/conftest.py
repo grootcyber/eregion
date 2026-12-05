@@ -305,8 +305,10 @@ def isolated_watch_key(tmp_path, monkeypatch):
     monkeypatch.setattr(action_queue, "KEY_ROOT", tmp_path / "service-keys")
     monkeypatch.setattr(action_queue, "QUEUE_DIR", tmp_path / "watch-queue")
     monkeypatch.delenv(action_queue.KEYS_ENV, raising=False)
-    # FS1b: the queue off, as by default — never the developer's shell's EREGION_ACTION_QUEUE.
-    monkeypatch.delenv(action_queue.FLAG_ENV, raising=False)
+    # FS1b, FSD1: the queue off — « 0 », the direct call the suite exercises — never the developer's shell's
+    # EREGION_ACTION_QUEUE. The queue is the default since FSD1: the tests of the queue turn it on, and
+    # those of the default clear the variable (test_action_queue.py, ``test_fsd1_*``).
+    monkeypatch.setenv(action_queue.FLAG_ENV, action_queue.FLAG_OFF)
     # IR1cd: identity's register of nonces in tmp, never ~/.eregion/identity; its switch off, as by default.
     import eregion_core.identity_queue as identity_queue
     monkeypatch.setattr(identity_queue, "EXECUTOR_DIR", tmp_path / "identity-executor")

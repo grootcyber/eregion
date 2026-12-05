@@ -1,7 +1,7 @@
 """The console's routes of the configuration — out of api.py (its ceiling, WCH1): a VM's mode, the default
 mode, and since CFG5 (#1319, docs/design/configuration-console.md §4) the history and what the watch applies.
 
-**The mode, two ways.** Behind ``EREGION_CONFIG_QUEUE=1`` (and the queue, ``EREGION_ACTION_QUEUE=1``), the
+**The mode, two ways.** Behind ``EREGION_CONFIG_QUEUE=1`` (and the queue on, its default), the
 console never writes glorfindel-config.yaml (it mounts it read-only): it reads the file, notes its digest
 (``base``), and deposits a request of the configuration signed by its key (``runs/console/queue/``); the
 watch checks it, writes the file, keeps the history, and its receipt is followed by ``GET /api/queue/<id>``

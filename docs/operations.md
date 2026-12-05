@@ -2932,30 +2932,41 @@ reste `make imladris-start REF=<tag>`.
 
 ---
 
-## La file d'actions signée — les clés des services (FS1b, #563 ; FS1c, #571)
+## La file d'actions signée — les clés des services (FS1b, #563 ; FS1c, #571 ; FSD1, #1597)
 
-**Rien à faire tant que `EREGION_ACTION_QUEUE` est vide** : c'est encore le défaut, l'appel direct
-de la console et du bot reste, et aucune file n'est lue. FS1c prépare la bascule sans la faire : le
-drapeau se pose à la main pour la mesure au banc (ci-dessous, « La mesure au banc »), et le défaut
-ne changera qu'après elle (`docs/design/file-actions-signee.md`, §4.2, §9).
+**La file est le défaut depuis FSD1** : `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 ». La console et
+le bot ne font plus que déposer une demande signée par **leur propre clé**, que la watch juge et
+exécute ; seule la watch écrit. **`EREGION_ACTION_QUEUE=0`**, et rien d'autre, garde l'appel direct
+d'avant (aucune demande déposée, aucune file lue), **le temps d'une release** : FS1e le retire. Une
+autre valeur que vide, « 0 » ou « 1 » est lue comme allumée — une faute de frappe ne ramène jamais à
+l'appel direct sans qu'on le voie — et `host_env.py --check` la refuse avant un push. Une seule
+lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`) ; le Makefile et le
+compose ne font que passer la valeur, vide quand elle n'est pas posée.
 
-Avec `EREGION_ACTION_QUEUE=1` (dans `.envrc` sur un poste, dans `host.env` sur Imladris — pour les trois
-services : la watch le lit aussi), la console et le bot ne font plus que déposer une demande signée
-par **leur propre clé**, que la watch juge et exécute. Chacun tire sa clé à son premier démarrage
-avec le drapeau, dans le répertoire que lui seul monte : `~/.eregion/console/queue_ed25519` et
+Le drapeau se pose dans `.envrc` sur un poste, dans `host.env` sur Imladris — pour les trois services :
+la watch le lit aussi. Chacun tire sa clé à son premier démarrage avec la file, dans le répertoire
+que lui seul monte : `~/.eregion/console/queue_ed25519` et
 `~/.eregion/bot/queue_ed25519` (32 octets, 0600 ; `make glorfindel-start` et `deploy.sh` créent
 `~/.eregion/bot` et `~/.eregion/watch-queue` au nom de l'opérateur, en 0700, avant que docker ne les
 crée au nom de root). La watch **épingle** leurs clés publiques, dans son environnement seulement :
 
-1. **Ce poste** : `make glorfindel-restart` avec le drapeau, puis `make queue-keys` — la ligne
+1. **Ce poste** : `make glorfindel-start`, puis `make queue-keys` — la ligne
    `export EREGION_QUEUE_KEYS=console=ed25519:…,bot=ed25519:…` (le bot seulement s'il tourne,
-   profil `bot`) dans ton `.envrc`, puis `make glorfindel-restart`. Jamais la clé privée.
-2. **Imladris** : **les clés d'abord, le drapeau ensuite**. `make imladris-queue-keys` (par SSH,
-   la clé d'hôte épinglée) tire la clé de la console et celle du bot dans leurs conteneurs s'ils n'en
-   ont pas encore (`pin <service> --draw`, sans le drapeau) et imprime `EREGION_QUEUE_KEYS=…` ; cette
-   ligne et `EREGION_ACTION_QUEUE=1` vont dans `host.env` ensemble, puis `make imladris-push`.
-   `host_env.py --check` (que le push lance) refuse le drapeau sans la clé de la console, ou sans
-   celle du bot quand `DISCORD_BOT_TOKEN` est posé, et un drapeau autre que « 1 ».
+   profil `bot`) dans ton `.envrc`, puis `make glorfindel-restart`. Jamais la clé privée. Tant que la
+   ligne manque, ce que tu vois est dit, jamais un refus muet : `make glorfindel-start` imprime
+   « Queue → make queue-keys, its line in .envrc… » ; la watch dit à son démarrage chaque clé qui
+   manque, puis le geste (« Action queue: make queue-keys here… — or EREGION_ACTION_QUEUE=0 keeps the
+   direct call ») ; la console grise ses boutons d'écriture et dit pourquoi en survol (le statut signé
+   de la watch : « the watch pins no key for the console »). Le choix (FSD1) : le défaut reste la file
+   sur un poste aussi, plutôt qu'un « 0 » écrit d'office — un poste est l'endroit où la file se rode,
+   et le geste se fait en une minute ; `export EREGION_ACTION_QUEUE=0` dans `.envrc` le remet à plus tard.
+2. **Imladris** : **les clés d'abord, la release ensuite** — l'ordre des gestes ci-dessous
+   (« La bascule du défaut sur Imladris »). `make imladris-queue-keys` (par SSH, la clé d'hôte
+   épinglée) tire la clé de la console et celle du bot dans leurs conteneurs s'ils n'en ont pas
+   encore (`pin <service> --draw`, sans le drapeau) et imprime `EREGION_QUEUE_KEYS=…` ; cette ligne
+   va dans `host.env`, puis `make imladris-push`. `host_env.py --check` (que le push lance) refuse
+   la file allumée — vide, son défaut, ou « 1 » — sans la clé de la console, ou sans celle du bot
+   quand `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 ».
    `make imladris-env` ne recopie jamais ces deux variables de ton `.envrc` : ce sont les clés
    de ce poste, Imladris a les siennes.
 3. **La copie des autorisés du bot** chez la watch : `DISCORD_ALLOWED_USERS` et
@@ -2970,24 +2981,24 @@ nonces vus et les propositions exécutées) est à elle seule ; illisible, elle 
 (`queue_unavailable`) — le réparer ou le retirer, la watch le recrée. Les reçus et le statut :
 `runs/glorfindel/queue/` (le bot en monte ce seul sous-répertoire, en lecture seule).
 
-**Une seule watch par HOME, le drapeau mis (SEC-B)** : une seconde est refusée et s'arrête en erreur
+**Une seule watch par HOME, la file allumée (SEC-B)** : une seconde est refusée et s'arrête en erreur
 (« Watch startup refused: another watch is already polling the action queue for this HOME », le pid de la première,
 `~/.eregion/watch-queue/watch.lock`) — arrêter l'autre (`make glorfindel-stop`), puis relancer. Une
 demande refusée `busy` (les 4 exécutions prises et 32 demandes qui attendent déjà) ou `no_slot`
 (acceptée, mais sa fin de vie passée avant son tour) n'a rien exécuté : la redemander ; sa proposition
 n'est pas consommée. Le statut signé dit ce qui tourne et ce qui attend (`executions`).
 
-**Avec le drapeau, les gestes sont asynchrones (FS1c)** : une route de la console rend aussitôt l'id
+**Avec la file, les gestes sont asynchrones (FS1c)** : une route de la console rend aussitôt l'id
 de sa demande, et la page suit son reçu (`GET /api/queue/<id>` : reçue, acceptée, puis faite,
 échouée ou refusée, et pourquoi) ; le bot dit chaque état dans le fil de la VM. Un « Approve »
 grisé dit pourquoi en survol : la watch arrêtée (son statut a plus de 60 s), en lecture seule, ou qui
 n'épingle pas la clé de la console. « signed by … the watch's key pinned here is … » : la clé de la
 watch tirée de nouveau — épingler la nouvelle (`EREGION_WATCH_KEY`, `make imladris-watch-key`).
 Plus de 4 gestes à la fois dans une console : le cinquième est refusé (503), à refaire — avec ou
-sans le drapeau. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est
+sans la file. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est
 fait ; accepté, son action, sa vérification et sa note ont toujours lieu.
 
-**Limite connue** : avec le drapeau, un geste de la console n'est noté (`manual_actions.jsonl`, le
+**Limite connue** : avec la file, un geste de la console n'est noté (`manual_actions.jsonl`, le
 fil, les levées) que lorsqu'une lecture le règle — la page qui suit son reçu, ou l'état d'une page
 ouverte. Si la console est arrêtée au moment du reçu final et qu'aucune page ne relit son état avant
 le balayage de ses demandes (une heure), le geste fait n'est pas noté ; son reçu signé, lui, reste 2 h
@@ -2995,14 +3006,46 @@ dans `runs/glorfindel/queue/`. La piste, plus tard : une tâche de fond de la co
 demandes sans attendre une lecture. Le Revert du bot, lui, est noté par le bot à la fin de son suivi
 (`runs/bot/manual_actions.jsonl`) ; un bot redémarré pendant ce suivi ne le reprend pas.
 
+### La bascule du défaut sur Imladris (FSD1) — l'ordre des gestes de Jonathan
+
+La release de FSD1 allume la file sur Imladris sans un mot de `host.env`. **Les clés doivent y être
+avant elle**, sinon la console de la release grise chaque bouton d'écriture et la watch refuse chaque
+demande (`no_key_pinned`). Sur un Imladris en place, avant de publier cette release :
+
+1. `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…` (sur la release qui
+   tourne, rien ne change encore : la file n'est pas lue).
+2. Cette ligne dans `host.env` ; une ligne `EREGION_ACTION_QUEUE=` (vide) peut rester, elle vaudra
+   « 1 » à la release de FSD1.
+3. `make imladris-push` — le `--check` tient la ligne et la file ensemble.
+4. **Puis la release** : le CD la tire et la bascule ; la watch ne dit aucune clé manquante.
+
+**Si la release arrive avant les clés** : la console grise ses boutons d'écriture et dit pourquoi,
+la watch dit à son démarrage chaque clé qui manque et le geste ; aucune écriture n'est faite en
+silence, mais aucune n'est faite. Faire les étapes 1 à 3 — ou poser `EREGION_ACTION_QUEUE=0` dans
+`host.env` et `make imladris-push`, l'appel direct le temps d'une release —, puis recréer les services
+sur Imladris (`docker compose up -d` : un `restart` ne relit pas `.env`). **Le préflight du CD** : `python -m eregion_core.action_queue preflight`, lancé dans
+l'image de la release avec le `host.env` d'Imladris (`docker run --env-file`, qui garde guillemets
+et commentaires : il lit chaque valeur comme compose lit sa ligne — une paire de guillemets retirée,
+un commentaire coupé à ` #` après une valeur sans guillemets, jamais entre guillemets ni après une
+tabulation ; une valeur qui contient un caractère ni ASCII imprimable ni tabulation, un blanc
+invisible comme U+202F, est lue telle quelle, donc refusée), dit ce qui manque et sort en 3 ; le CD
+(`infra/glorfindel-host/cd/eregion_cd.py`, sous CODEOWNERS) ne l'appelle pas encore — tant qu'il
+ne l'appelle pas, l'ordre des gestes ci-dessus est la seule garde. Appelé, il refuserait la bascule,
+dirait le geste, et Imladris garderait sa version en cours.
+
+**Un premier Imladris** (`make imladris-env` sur un `host.env` neuf) : ses conteneurs n'existent pas
+encore, donc pas de clé à épingler ; `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit.
+Une fois ses services démarrés : `make imladris-queue-keys`, sa ligne dans `host.env`, la ligne
+`EREGION_ACTION_QUEUE=0` retirée, `make imladris-push` de nouveau, puis les services recréés
+(`docker compose up -d`).
+
 ### La mesure au banc (FS1c) — l'ordre des gestes de Jonathan
 
-Sur Imladris et le banc (gondolin), avec la release de FS1c déployée. Chaque étape se vérifie avant la
-suivante ; aucune n'est faite par une session.
+Sur Imladris et le banc (gondolin). Chaque étape se vérifie avant la suivante ; aucune n'est faite par
+une session.
 
-1. **Les clés** : `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…`
-   (le drapeau n'est pas encore posé : rien ne change sur Imladris).
-2. **Le drapeau** : cette ligne et `EREGION_ACTION_QUEUE=1` dans `host.env`, puis
+1. **Les clés** : `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…`.
+2. **La file** : cette ligne dans `host.env` (et `EREGION_ACTION_QUEUE=0` retirée s'il y est), puis
    `make imladris-push` (le `--check` les tient ensemble), et le redémarrage des trois
    services. Au démarrage, la watch ne dit aucune clé manquante ; la console dit sa clé, et ses
    boutons d'écriture ne sont plus grisés une fois le statut de la watch publié (10 s).
@@ -3012,13 +3055,13 @@ suivante ; aucune n'est faite par une session.
    Puis sa levée (Release) par la file, et un Revert du bot sur une carte `verification_failed` : le
    bot dit le reçu dans le fil de la VM. Et une demande non signée déposée à la main dans
    `runs/console/queue/` : refusée (`unsigned`), une carte critique `queue_tampered`, rien sur Azure.
-4. **Le retour** : `EREGION_ACTION_QUEUE=` (vide) dans `host.env`, `make imladris-push` — la
-   console et le bot reprennent l'appel direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut
-   rester (la prochaine bascule n'aura que le drapeau à poser).
+4. **Le retour** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push` — la console et le
+   bot reprennent l'appel direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut rester (retirer
+   la ligne « 0 » suffira à rallumer la file). Ce retour vaut le temps d'une release : FS1e retire
+   l'appel direct.
 
-**La bascule du défaut**, après cette mesure, est une ligne : `action_queue.enabled` vrai sauf
-`EREGION_ACTION_QUEUE=0` (l'appel direct, le temps d'une release), dans un lot à part — puis FS1d
-(les identités lectrices), dont la release de la bascule doit précéder les gestes.
+**La bascule du défaut** est faite (FSD1) : `action_queue.enabled` vrai sauf `EREGION_ACTION_QUEUE=0`.
+Viennent ensuite FS1d (les identités lectrices), puis FS1e (l'appel direct retiré).
 
 ### L'exécuteur de restore (FS1g, #1127)
 
@@ -3129,8 +3172,9 @@ liront au journal d'activité comme un changement d'un autre. À trancher avant 
 
 ### La configuration demandée par la file (CFG5, #1319)
 
-`docs/design/configuration-console.md`, §3.3 et §4. **Le drapeau** : `EREGION_CONFIG_QUEUE=1`, avec
-`EREGION_ACTION_QUEUE=1` (les deux, « 1 » seulement) ; éteint par défaut.
+`docs/design/configuration-console.md`, §3.3 et §4. **Le drapeau** : `EREGION_CONFIG_QUEUE=1` (« 1 »
+seulement, éteint par défaut), avec la file d'actions allumée — son défaut depuis FSD1 ;
+`EREGION_ACTION_QUEUE=0` les éteint toutes deux.
 
 **Sans le drapeau, rien ne change** : la console écrit le mode elle-même (`set_asset_mode`, le fichier
 monté en écriture chez elle), le fichier s'applique à sa relecture. Une chose de plus, sans effet sur la
@@ -3193,7 +3237,7 @@ en CFG5 : la confirmation depuis la console vient avec CFG6, avec son délai et 
 **Les montages s'inversent avec le drapeau** (`docker-compose.yml`) : la watch monte
 `glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT=rw`, `ro` par défaut), la console en
 lecture seule (`EREGION_CONFIG_CONSOLE_MOUNT=ro`, `rw` par défaut). Sur un poste, `make glorfindel-start`
-les pose quand `EREGION_CONFIG_QUEUE=1` et `EREGION_ACTION_QUEUE=1` sont tous deux dans l'environnement. Le bot monte
+les pose quand `EREGION_CONFIG_QUEUE=1` est dans l'environnement et `EREGION_ACTION_QUEUE` n'y vaut pas « 0 ». Le bot monte
 `runs/glorfindel/config/` en lecture seule (le Makefile et `deploy.sh` créent le répertoire avant
 compose). Une watch qui ne peut pas écrire le fichier le dit en rouge à son démarrage et refuse chaque
 demande de configuration ; une console qui le monte encore en écriture le dit au sien.

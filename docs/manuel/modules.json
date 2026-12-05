@@ -1793,19 +1793,20 @@
    ],
    "issue": 571,
    "doc": "docs/design/file-actions-signee.md",
-   "note": "Off by default: EREGION_ACTION_QUEUE=1 turns it on."
+   "note": "Off by default until FSD1 (0.7): EREGION_ACTION_QUEUE=1 turned it on; it is now the default."
   },
   {
    "id": "g-file-defaut",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The signed queue by default, measured on the bench",
-   "etat": "prevue",
-   "release": "0.x",
+   "nom": "The signed queue by default: EREGION_ACTION_QUEUE empty or absent is on, read from one place by the watch, the console, the bot and the Makefile; only an exact 0 keeps the direct call, for one release; a host without its keys never switches silently (a first Imladris starts at 0, the queue's preflight says what lacks and the gesture, make imladris-queue-keys), and locally the start and the watch say the missing key; mutants M9842-M9845, M9862-M9864 and M9884-M9885 caught",
+   "etat": "main",
+   "release": "0.7",
    "lots": [
-    "FS1c"
+    "FSD1"
    ],
-   "issue": 571
+   "issue": 1597,
+   "doc": "docs/design/file-actions-signee.md"
   },
   {
    "id": "g-executeur-restore",
