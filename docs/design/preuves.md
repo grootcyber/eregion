@@ -6867,24 +6867,27 @@ sait pas si la quarantaine coupe l'attaquant. Son blocage est sur nsg-subnet (un
 la carte, sa préséance inconnue) et sur nsg-web-nic (hors de la carte : le NSG que la levée remettra).
 La règle `-out` de nsg-web-nic rétrécie aux ports source 0-1023 restait tue : la vérification ne lisait
 les règles hors de la carte, derrière une quarantaine inconnue, que si aucun placement ne la gouvernait
-(la condition `not ps` de L1Nd, 16/11, qui n'avait pensé que ce cas). Le contrat de L1Nd (« lues
-quand même », [`reaffirmation.md`](reaffirmation.md)) ne la posait pas. **Correctif**
-(`providers/azure/verify_block.py`) : ces règles se lisent toujours. Parties ou altérées, elles vont dans
-`missing_rules` si le chemin de l'attaquant reste inconnu (la carte dans `nics_unknown`, jamais dans
-`open_nics`), dans `held_missing` si un placement qui gouverne la carte la prouve bloquée : dites, la
-passe les repose ou alerte avant que la levée ne remette ce NSG. Le défaut date de L1Nd ; la séquence a
-besoin d'`a_deny_narrowed_at_its_source` (ISO5, c98bfa77) : rouge sur c98bfa77 et sur v0.7.5, premier tag
-v0.7.5. Figés : la séquence trouvée et la réduite, et deux cas au connecteur (préséance inconnue ; la
-carte prouvée bloquée, `allow-lateral-out` retirée). Mutants **M9883** (la condition de L1Nd revenue) et
-**M9887** (les règles lues parties oubliées quand la carte est prouvée bloquée). Les ancres de L1Nd
+(la lecture de L1Nd, 16/11, posée sous la condition `not ps` héritée de L26, adf4e152, 12/10 : L1Nd
+n'avait pensé que ce cas). Le contrat de L1Nd (« lues quand même », [`reaffirmation.md`](reaffirmation.md))
+ne la posait pas. **Correctif** (`providers/azure/verify_block.py`) : ces règles se lisent toujours.
+Parties ou altérées, elles vont dans `missing_rules` si le chemin de l'attaquant reste inconnu (la carte
+dans `nics_unknown`, jamais dans `open_nics` : depuis INV5b, aussi quand la paire du placement qui la
+gouverne est partie ou contournée), dans `held_missing` si un placement qui gouverne la carte la prouve
+bloquée : dites, la passe les repose ou alerte avant que la levée ne remette ce NSG. Le défaut date de
+L1Nd ; la séquence a besoin d'`a_deny_narrowed_at_its_source` (ISO5, c98bfa77) : rouge sur c98bfa77 et
+sur v0.7.5, premier tag v0.7.5. Figés : la séquence trouvée et la réduite, et deux cas au connecteur
+(préséance inconnue ; la carte prouvée bloquée, `allow-lateral-out` retirée). Mutants **M9883** (la
+condition `not ps` revenue sur la lecture de L1Nd) et **M9887** (les règles lues parties oubliées quand
+la carte est prouvée bloquée). Les ancres de L1Nd
 (M5477–M5484) suivent le code ; les huit restent attrapés.
 
 *I5, l'oracle.* Nuit du 05/12 (run 47480165894, sur ef7fdf4a, jeu de contrôle, shard 1/2), 9 pas réduits
 à 6 : « I5: the reassertion (no state) cut off … ». api en probation (levée par la CLI, mode
 non_disruptive), sa règle des ports retirée de nsg-api-nic par un `terraform apply`, puis une passe. LEV4
 (§7.3) remet cette règle une fois hors `human_only`, par conception (L5) ; la branche « sans état » d'I5
-lisait cette fermeture comme une coupure. **Correctif** (`test_invariants.py`, `reassert`) : pour une VM
-en probation (`probation_lifts`, le journal du test), les flux que la règle des ports ferme
+lisait cette fermeture comme une coupure. **Correctif** (`test_invariants.py`, la règle `reassert` de la
+machine ; le produit, `reassert.py`, n'est pas touché) : pour une VM en probation (`probation_lifts`, le
+journal du test), les flux que la règle des ports ferme
 (`_probation_port`) sont excusés, eux seuls ; tout autre flux fermé fait encore tomber I5. Rouge depuis
 LEV4 (e7020319, 04/12, premier tag v0.7.6), vert sur e7020319~1 et v0.7.5. Figés : la séquence en
 non_disruptive (la règle remise) et en human_only (rien remis), et un cas où la passe remet la règle plus
@@ -6908,6 +6911,26 @@ règle `*` reste lue par ses adresses, alors que le produit la traite de même. 
 Jonathan : le produit doit-il lire l'appartenance aux ASG pour ne garder que ce qui coupe vraiment ? Sans
 cela il garde plus, prudent, et la carte dit quoi faire.
 
+**INV5b (05/12, #1676) : derrière une quarantaine au verdict inconnu, une paire partie ou contournée ne
+dit jamais la carte ouverte.** Trouvé par la relecture d'INV5 (r1, constat 1), un chemin ancien. web de
+rg-app1 dans notre quarantaine, la configuration illisible ; son blocage sur nsg-subnet, qui gouverne
+web-nic, retiré (ou passé par une autorisation avant lui). La condition `not ps` de L26 ne couvre que la
+carte qu'aucun placement ne gouverne : ici la vérification jugeait le placement, puis disait web-nic dans
+`open_nics` (« the IP is no longer blocked on web-nic »), alors que la quarantaine la coupe peut-être.
+**Jugé en aval** : seuls `reassert_said` (le texte de la carte, et `_situation`/`_worse` : une carte
+ouverte ou inconnue de plus est dite de nouveau) et `_sort_off_perimeter` (un périmètre posé : « l'IP les
+atteint encore » ou « non vérifiée », le statut partiel dans les deux cas) lisent `open_nics` et
+`nics_unknown` ; la repose, l'alerte et la carte de contournement suivent `missing_rules`, `held_missing`
+et `shadowed_by`, que rien ne change. **Correctif** (`providers/azure/verify_block.py`, `_stand`) : la
+carte derrière une quarantaine inconnue, qu'aucun périmètre ne tient, va dans `nics_unknown`
+(« quarantaine illisible »), comme L26/L1Nd le disent sans placement ; les règles parties restent dans
+`missing_rules`, le contournement dans `shadowed_by`. La quarantaine lue (et qui laisse passer
+l'attaquant), la carte reste dite ouverte. Figé au connecteur
+(`test_inv5b_a_pair_gone_or_bypassed_on_a_governing_nsg_behind_an_unknown_quarantine_never_says_the_nic_open` :
+partie, contournée, quarantaine lue), rouge sur 782df276. Mutants **M9026** (l'ancien chemin revenu),
+**M9033** (les règles parties tenues, plus dites) et **M9027** (le `missing += off_gone` du `for … else`
+d'INV5 retiré, le constat 4 de la même relecture) (`scripts/mutants/INV5b.py`). **La limite** : une carte
+ajoutée depuis le blocage (`added`) n'est pas lue derrière la quarantaine ; elle suit le chemin d'avant.
 
 **INV6 (05/12, #1672) : la règle de probation, oubliée par deux oracles d'U1.** La réduction d'INV5
 (son I5) a fait tomber U1 deux fois. Rouges sur `origin/main` bf6d6297 et sur la tête d'INV5 8c882610 ;
