@@ -54,7 +54,7 @@ MUTANTS = [
     ("M6280", "the TUI's card says the model's steps raw (SEC-Fc, the defect back)", TUI,
      'lines.append(f"    • {_literal(step[:72])}\\n", style="dim")',
      'lines.append(f"    • {step[:72]}\\n", style="dim")'),
-    ("M6281", "the TUI's restore command says the card's first detection raw (SEC-Fc)", TUI,
+    ("M6281", "the TUI's restore command says its moment raw (SEC-Fc; since ISO3, the plan's)", TUI,
      "            lines.append(_literal(\n"
      '                f"    → glorfindel restore {vm_arg} --yes --before "\n'
      '                f"{before}  # before the attack began\\n"),\n',
@@ -81,12 +81,12 @@ MUTANTS = [
     ("M6287", "the TUI's ack names the card unquoted (SEC-F, V-22; its own mutant, SEC-Fc)", TUI,
      "        ack_id = shlex.quote(str(esc_id))\n",
      "        ack_id = str(esc_id)\n"),
-    ("M6288", "the TUI's restore command names the first detection unquoted (SEC-F, V-22; its own "
-     "mutant, SEC-Fc)", TUI,
+    ("M6288", "the TUI's restore command names its moment unquoted (SEC-F, V-22; its own "
+     "mutant, SEC-Fc; since ISO3, the plan's)", TUI,
      '        before = shlex.quote(str(before)) if before else "<ISO8601>"\n',
      '        before = str(before) if before else "<ISO8601>"\n'),
-    ("M6289", "the bot's restore command names the first detection unquoted (SEC-F, V-22; its own "
-     "mutant, SEC-Fc)", BOT,
+    ("M6289", "the bot's restore command names its moment unquoted (SEC-F, V-22; its own "
+     "mutant, SEC-Fc; since ISO3, the plan's)", BOT,
      '        before = _arg(before) if before else "<ISO8601>"\n',
      '        before = str(before) if before else "<ISO8601>"\n'),
     ("M6290", "pending's fallback acks the card unquoted (SEC-F; its own mutant, SEC-Fc)", CLI,

@@ -186,9 +186,22 @@ def test_a_card_given_without_zone_gives_no_moment_even_out_of_the_store(monkeyp
                         lambda rid: {"isolated_at": "2026-10-29T09:00:00+00:00"})
     plan = restore_plan.proposed_moment(VM, {"id": "abcdef0123", "first_seen": "2026-10-29T06:00:00"})
     assert plan["before"] == "" and "card abcdef01 has '2026-10-29T06:00:00'" in plan["why"]
-    # ISO3b: said by the card's own refusal (RTZ1), what it carries — `incident_bound` refuses it too,
-    # but as a start « unknown », without it.
+    # ISO3b: answered by the card's own refusal (RTZ1). `incident_bound` refuses it too, as « unknown »,
+    # and its why still says the text: only the plan's own `no_zone` field would be lost (cli.py reads
+    # `no_zone` and `unknown` alike). The key is the plan's form; the cases below, its behaviour.
     assert plan["no_zone"] == "2026-10-29T06:00:00" and "unknown" not in plan
+
+
+@pytest.mark.parametrize("first", ["2099-10-29T06:00:00", "2026-10-29"])
+def test_a_card_without_zone_in_the_future_or_a_date_alone_gives_no_moment_and_never_raises(monkeypatch, first):
+    """ISO3b: the plan answers, it never raises — the TUI's panel, the console's plan and the bot's
+    fallback call it unguarded. Taken for UTC, a future time is refused by `parse_moment` (ValueError),
+    and a date alone, « +00:00 » after it, still carries no zone (NoTimeZone): both would escape."""
+    monkeypatch.setattr("glorfindel.actions._load_isolation_state",
+                        lambda rid: {"isolated_at": "2026-10-29T09:00:00+00:00"})
+    plan = restore_plan.proposed_moment(VM, {"id": "abcdef0123", "first_seen": first})
+    assert plan["before"] == "" and f"card abcdef01 has {first!r}" in plan["why"]
+    _asks_a_zone(plan["why"])
 
 
 # ── RTZ1 review: the card clicked has its zone, an earlier pending one of the VM has none ─────────
