@@ -1258,7 +1258,7 @@ def odd_character(value: str) -> bool:
     return any(not (c == "\t" or " " <= c <= "~") for c in value.split(" #", 1)[0])
 
 
-def _unquoted(value: str) -> str:
+def env_file_value(value: str) -> str:
     """A value as ``docker run --env-file`` hands it over — the raw text after « = », its quotes and its comment
     kept — read as compose reads that line of a .env (compose-go's dotenv): the blanks before it dropped;
     quoted, what lies between its pair of quotes, a comment after them dropped; unquoted, cut at its first
@@ -1279,24 +1279,43 @@ def _unquoted(value: str) -> str:
     return v.split(" #", 1)[0].rstrip()
 
 
+def env_file_line(path: Path, name: str) -> str:
+    """The raw text after « = » on the last line of a .env that sets ``name``, as compose and ``docker run
+    --env-file`` cut its lines — at « \\n » alone (« \\r\\n » too) — and its name with ASCII blanks only (Python
+    cuts at U+2028, \\x1c… and trims wider blanks). "" when no line sets it."""
+    out = ""
+    for line in path.read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
+        key, eq, value = line.partition("=")
+        if eq and key.strip(" \t") == name:
+            out = value
+    return out
+
+
+def dotenv_value(path: Path, name: str) -> str:
+    """``name`` in a .env as compose reads it to fill a ``${…}`` (FSD1, XR): its last line, its value read as
+    compose reads it (``env_file_value``) — the reading of ``host_env.py --check``, of the CD's preflight and
+    of the Makefile's mounts of CFG5, one reading for all."""
+    return env_file_value(env_file_line(path, name))
+
+
 def preflight(environ=None, say=print, exported=False) -> int:
     """FSD1: ``python -m eregion_core.action_queue preflight`` — this release's own reading of the queue in the
     environment it would run with (the CD of Imladris: ``docker run --env-file ~/eregion/.env``, each value read
-    as compose reads its line, ``_unquoted``). ``--exported`` (``make glorfindel-start``): the values as this
+    as compose reads its line, ``env_file_value``). ``--exported`` (``make glorfindel-start``): the values as this
     shell exports them, which compose hands over as they are — « 0 » with a blank is not « 0 ». Each problem
     said, then PREFLIGHT_REFUSED: this release's console would refuse every gesture — the switch refused, what
     runs kept. 0: nothing to say."""
     env = os.environ if environ is None else environ
-    read = (lambda v: v) if exported else _unquoted
+    read = (lambda v: v) if exported else env_file_value
     values = {k: read(env.get(k, "")) for k in (FLAG_ENV, KEYS_ENV, BOT_RUNS_ENV)}
     lacking = env_problems(values)
     for line in lacking:
-        say(f"✗ action queue: {line}")
+        say(literal(f"✗ action queue: {line}"))
     if lacking:
-        say(f"The gesture: {PREFLIGHT_GESTURE}.")
+        say(literal(f"The gesture: {PREFLIGHT_GESTURE}."))
         return PREFLIGHT_REFUSED
     state = "on" if enabled(values) else f"off ({FLAG_ENV}={FLAG_OFF})"
-    say(f"action queue: {state} — nothing to say")
+    say(literal(f"action queue: {state} — nothing to say"))
     return 0
 
 
@@ -1502,8 +1521,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args in (["preflight"], ["preflight", "--exported"]):
         return preflight(exported=args[1:] == ["--exported"])
+    if args[:1] == ["dotenv"] and len(args) == 3:
+        # ``dotenv <file> <name>``: the Makefile's reading of a flag compose will read in .env (CFG5's mounts).
+        # A value that is not plain printable ASCII is said « ? »: never « 0 » nor « 1 » where compose reads
+        # something else.
+        try:
+            value = dotenv_value(Path(args[1]), args[2])
+        except (OSError, UnicodeDecodeError):
+            value = "?"
+        print(value if re.fullmatch(r"[!-~]*", value) else "?")
+        return 0
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
-        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported]")
+        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported] | dotenv <file> <name>")
         return 2
     pins, missing = [], []
     for service in args[1:] or SERVICES:

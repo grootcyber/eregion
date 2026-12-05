@@ -18,8 +18,16 @@ export ARM_SUBSCRIPTION_ID ?= $(AZURE_SUBSCRIPTION_ID)
 # les montages de glorfindel-config.yaml s'inversent : la watch en écriture, la console en lecture seule
 # (docker-compose.yml). Sinon rien n'est posé : la console écrit le mode. FSD1 (#1597) : la file d'actions est
 # le défaut — vide, elle est allumée ; seul EREGION_ACTION_QUEUE=0 l'éteint (eregion_core/action_queue.py, ``enabled``).
-ifeq ($(EREGION_CONFIG_QUEUE),1)
-ifneq ($(EREGION_ACTION_QUEUE),0)
+# FSD1, relecture croisée : compose remplit ${EREGION_CONFIG_QUEUE} depuis le shell, sinon depuis .env — Make décide
+# sur cette même valeur : celle du shell s'il la pose (même vide), sinon la dernière ligne de .env lue comme compose
+# la lit (``dotenv_value``, la lecture de host_env.py --check et du préflight du CD). Jamais celle du shell seule :
+# le drapeau dans .env seul laissait la console monter le fichier en écriture et la watch en lecture.
+EREGION_DOTENV ?= .env
+_compose_flag = $(if $(filter environment command,$(origin $(1))),$($(1)),$(if $(wildcard $(EREGION_DOTENV)),$(shell \
+	grep -qs '$(1)' '$(EREGION_DOTENV)' && $(or $(wildcard $(PYTHON)),python3) -m eregion_core.action_queue dotenv \
+	'$(EREGION_DOTENV)' $(1) 2>/dev/null)))
+ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)
+ifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)
 export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)
 export EREGION_CONFIG_CONSOLE_MOUNT := $(or $(EREGION_CONFIG_CONSOLE_MOUNT),ro)
 endif

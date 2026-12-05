@@ -774,7 +774,7 @@ def test_fsd1_preflight_cuts_a_comment_as_compose_does_never_inside_quotes():
         said.clear()
         assert aq.preflight({aq.FLAG_ENV: off}, say=said.append) == 0, off
         assert said == [f"action queue: off ({aq.FLAG_ENV}=0) — nothing to say"], off
-    assert aq._unquoted(f'"{pin_c} #x"') == f"{pin_c} #x"            # the quotes hold the whole value
+    assert aq.env_file_value(f'"{pin_c} #x"') == f"{pin_c} #x"            # the quotes hold the whole value
     for kept in ('"0 # plus tard"', "0\t# plus tard", "0#x", '"0', '"0"x', "   # note"):
         said.clear()
         assert aq.preflight({aq.FLAG_ENV: kept}, say=said.append) == aq.PREFLIGHT_REFUSED, kept
@@ -793,7 +793,7 @@ def test_fsd1_preflight_never_reads_0_behind_a_blank_compose_keeps(odd):
     said = []
     assert aq.preflight({aq.FLAG_ENV: odd}, say=said.append) == aq.PREFLIGHT_REFUSED, odd
     assert "the queue reads “0” (the direct call) or “1”" in said[0], odd
-    assert aq._unquoted(odd) == odd
+    assert aq.env_file_value(odd) == odd
     assert aq.preflight({aq.FLAG_ENV: "0 # posée le 05/12 \u202f"}, say=lambda _: None) == 0
 
 

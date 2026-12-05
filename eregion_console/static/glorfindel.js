@@ -3847,7 +3847,7 @@ async function refreshAuditVm(vmName) {
 }
 
 async function doRestore(vmName, escId, before) {
-  if (_guardReadOnly()) return;
+  if (_guardReadOnly('confirmRestore')) return;
   try {
     // The card's restore (SEC1): the server checks the card — never an anchored one — and
     // the moment (SEC4c). A refusal of the command itself comes back on the card.
@@ -4217,15 +4217,17 @@ async function doAck(escId) {
 // Why the console's write buttons are greyed, or '' — read-only credentials, or (FS1c, the queue
 // on, its default) the watch not taking the console's gestures now: its signed status
 // missing, stale, read-only, or pinning another key than the console's. Said as the server says it.
-function _writesBlocked() {
+// FSD1, XR: `action`, the button's — Restore never goes through the queue (its own path): read-only
+// credentials alone grey it. No action: the widest reason, any write's.
+function _writesBlocked(action) {
   if (_state?.read_only) return 'Read-only credentials (observe-only) — write actions disabled';
   const q = _state?.queue;
-  if (q && q.on && !q.ok) return 'Action queue: ' + String(q.why || 'the watch does not take the console\'s gestures');
+  if (q && q.on && !q.ok && action !== 'confirmRestore') return 'Action queue: ' + String(q.why || 'the watch does not take the console\'s gestures');
   return '';
 }
 
-function _guardReadOnly() {
-  const why = _writesBlocked();
+function _guardReadOnly(action) {
+  const why = _writesBlocked(action);
   if (why) {
     toast('✗ ' + why, 8000);
     return true;
@@ -4270,13 +4272,15 @@ const _WRITE_HANDLERS = [
 // list above, which the read-only guard serves.
 const _OOR_DROPS = [..._WRITE_HANDLERS, 'openActivation'];
 function _applyReadOnlyGuards(root) {
-  const why = _writesBlocked();
-  if (!why) return;
+  if (!_writesBlocked()) return;
   (root || document).querySelectorAll('button').forEach(b => {
     const action = b.getAttribute('data-on-click') || '';
     if (_WRITE_HANDLERS.includes(action)) {
-      b.disabled = true;
-      b.title = why;
+      const why = _writesBlocked(action);      // FSD1, XR: each button its own path
+      if (why) {
+        b.disabled = true;
+        b.title = why;
+      }
     }
   });
 }
@@ -4414,10 +4418,14 @@ function _askRowMark(vm) {
   return `<span class="mode-refused-mark" title="${_attr(`✗ ${_askWords(a.what)[2]} (${fmtTime(a.at)}): ${a.why} — open the row`)}">✗ ${_attr(_askWords(a.what)[2].toUpperCase())}</span>`;
 }
 // The default mode, in Config: its menu locked while its request goes, back to the real default after; its line.
+// FSD1, XR: CFG5 on (`queue.config`), the default is asked through the queue — locked too while the watch does not
+// take the console's gestures, the server's reason in its title; CFG5 off, the console writes it: as before.
 function _defaultAskPaint() {
   const sel = document.getElementById('default-mode'), out = document.getElementById('default-ask');
   if (!sel || !out) return;
-  sel.disabled = !!_state?.read_only || _askPending('');
+  const why = _state?.queue?.config && !_state?.read_only ? _writesBlocked() : '';
+  sel.disabled = !!_state?.read_only || _askPending('') || !!why;
+  if (!_state?.read_only) sel.title = why;          // read-only: its own title, from the page
   if (!_askPending('') && _state) sel.value = _state.autonomy_default || 'human_only';   // never the one not applied
   out.innerHTML = _askChip('') || _askLine('');
 }
@@ -4631,6 +4639,7 @@ async function refreshState() {
     _autoFetchAuditOnNewVm();
     renderInfra();
     renderGuardrails();                           // GRD1: what bounds Glorfindel, what was relaxed
+    _defaultAskPaint();                           // FSD1, XR: the default's menu follows the queue's posture
     _escWindowAgain();                            // JUG6: a VM's window, open, on its cards as they are now
     if (_watchCardsOpen()) _renderWatchCards();   // MBV1: an Ack, or a card come, said in the open window
     Console.setBreakers(_watchCards().filter(e => e.escalation_type === 'model_budget_tripped').length);   // the header, at once

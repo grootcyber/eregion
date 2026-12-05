@@ -30,6 +30,7 @@ from eregion_core import runs_layout
 from glorfindel import escalations
 from glorfindel.actions import AzureConnector
 
+from . import js_engine
 from .fake_azure import ATTACKER
 from .test_action_queue_watch import (
     BOT, CONSOLE, STRANGER, WATCH, WEB, _ask, _card, _console, _flows, _followed, _Picker, _receipt, _Thread,
@@ -305,14 +306,83 @@ def test_the_page_state_says_the_queue_off_or_what_the_watch_says(world, monkeyp
 
 def test_the_page_greys_its_write_buttons_by_the_queues_posture_and_follows_the_receipt():
     js = (ROOT / "eregion_console" / "static" / "glorfindel.js").read_text()
-    blocked = js.split("function _writesBlocked()", 1)[1].split("\n}\n", 1)[0]
+    blocked = js.split("function _writesBlocked(action)", 1)[1].split("\n}\n", 1)[0]
     assert "q.on && !q.ok" in blocked and "q.why" in blocked
     guards = js.split("function _applyReadOnlyGuards(root)", 1)[1].split("\n}\n", 1)[0]
-    assert "_writesBlocked()" in guards and "b.title = why" in guards
+    assert "_writesBlocked(action)" in guards and "b.title = why" in guards
     assert "/api/queue/${_seg(d.request)}" in js.split("async function _settled(d, ", 1)[1].split("\n}\n", 1)[0]
     for handler in ("doRelease", "doUnblockIp", "doBlockPromote", "doRevert", "doSnapshot", "doApproveAction"):
         body = js.split(f"async function {handler}(", 1)[1].split("\n}\n", 1)[0]
         assert "await _settled(await r.json())" in body, handler
+
+
+_RESTORE = r"""
+let _state = null;
+const toasts = [], posted = [];
+const toast = t => toasts.push(t);
+const _seg = s => s;
+const _post = async url => { posted.push(url); return { json: async () => ({ before: 'b' }) }; };
+const button = action => ({ action, disabled: false, title: '', getAttribute(n) { return n === 'data-on-click' ? action : null; } });
+const buttons = [button('confirmRestore'), button('confirmRelease')];
+const root = { querySelectorAll: () => buttons };
+FNS
+(async () => {
+  const out = {};
+  for (const [name, state] of [['queue', { read_only: false, queue: { on: true, ok: false, why: 'no key pinned' } }],
+                               ['ro', { read_only: true, queue: { on: true, ok: true, why: '' } }],
+                               ['ok', { read_only: false, queue: { on: true, ok: true, why: '' } }]]) {
+    _state = state;
+    buttons.forEach(b => { b.disabled = false; b.title = ''; });
+    _applyReadOnlyGuards(root);
+    const before = posted.length;
+    await doRestore('vm-1', 'e-1', 'b');
+    out[name] = { greyed: buttons.filter(b => b.disabled).map(b => b.action), posted: posted.length - before };
+  }
+  emit(JSON.stringify(out));
+})();
+"""
+
+
+def test_restore_follows_its_own_path_never_the_action_queues():
+    """FSD1, cross-review: the restore never goes through the action queue (the CLI, or FS1g its own executor) — a
+    console key not pinned at the watch greys the queue's writes, never Restore; read-only credentials grey both."""
+    js = (ROOT / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
+    fns = js_engine.take(js, "_writesBlocked", "_guardReadOnly", "_WRITE_HANDLERS", "_applyReadOnlyGuards", "doRestore")
+    got = json.loads(js_engine.run(_RESTORE.replace("FNS", fns)))
+    assert got["queue"] == {"greyed": ["confirmRelease"], "posted": 1}, got
+    assert got["ro"] == {"greyed": ["confirmRestore", "confirmRelease"], "posted": 0}, got
+    assert got["ok"] == {"greyed": [], "posted": 1}, got
+
+
+EVIL = "[/x] \x1b[31mred\x9b2J"
+
+
+def test_the_queues_diagnostics_at_the_start_are_said_literal(monkeypatch, capsys):
+    """FSD1, cross-review: what the console and the bot say of their key at their start — an exception that names a
+    directory, what the watch's status says — reaches the terminal as text: its controls shown, never obeyed."""
+    pytest.importorskip("fastapi")
+    pytest.importorskip("discord")
+    from types import SimpleNamespace
+
+    from eregion_console import action_requests, api
+    from glorfindel import bot
+    monkeypatch.setenv(aq.FLAG_ENV, "1")
+    real = aq.load_service_key
+
+    def unavailable(service):
+        raise watch_key.KeyUnavailable(EVIL)
+    monkeypatch.setattr(aq, "load_service_key", unavailable)
+    asyncio.run(api._have_a_queue_key())
+    printed: list = []
+    monkeypatch.setattr(bot, "_console", SimpleNamespace(print=printed.append))
+    bot._say_queue_key()
+    monkeypatch.setattr(aq, "load_service_key", real)
+    monkeypatch.setattr(action_requests, "posture", lambda root=None: {"ok": False, "why": EVIL})
+    asyncio.run(api._have_a_queue_key())
+    out = capsys.readouterr().out
+    assert out.count("\\x1b[31m") == 2 and "\x1b" not in out and "\x9b" not in out, repr(out)
+    (line,) = printed
+    assert "\\x1b[31m" in line and "\x1b" not in line and "\\[/x]" in line, repr(line)
 
 
 # ── What remains synchronous, bounded ─────────────────────────────────────────────────
@@ -634,6 +704,46 @@ def test_check_reads_the_flag_on_compose_s_lines_never_python_s(tmp_path):
         with pytest.raises(SystemExit) as exc:
             host_env.check(_host_env(tmp_path, hidden))
         assert "no key pinned for the console" in str(exc.value), hidden
+
+
+def _docker_env_file(path: str) -> dict:
+    """What ``docker run --env-file`` hands over of a host.env — the CD's preflight runs the queue's so: its lines
+    cut at « \\n » alone (a « \\r » before it dropped), a comment line or a blank one skipped, the name trimmed of
+    its blanks before it, the value the raw text after « = », its quotes and its comment kept."""
+    out = {}
+    for line in Path(path).read_bytes().decode("utf-8").split("\n"):
+        line = line.removesuffix("\r").lstrip(" \t")
+        if line and not line.startswith("#") and "=" in line:
+            name, value = line.split("=", 1)
+            out[name] = value
+    return out
+
+
+@pytest.mark.parametrize("lines, refused", [
+    (["EREGION_ACTION_QUEUE=0\t# note"], True),                       # compose cuts a comment at a space only
+    (["EREGION_QUEUE_KEYS={console}\t# note"], True),
+    (["NOTE=x\u2028EREGION_QUEUE_KEYS={console}"], True),             # U+2028: no line of compose's
+    (['EREGION_QUEUE_KEYS="{console}" # posée le 05/12'], False),     # quoted, then a comment: compose's « 0 »
+    (['EREGION_ACTION_QUEUE="0" # posée le 05/12'], False),
+    (["EREGION_ACTION_QUEUE=0 # posée le 05/12"], False),
+    (["EREGION_QUEUE_KEYS={console}   # posée le 05/12"], False),
+    (["EREGION_QUEUE_KEYS={console}", "DISCORD_BOT_TOKEN=fake-bot\t# plus tard"], True),
+])
+def test_check_reads_the_queue_as_the_cds_preflight_does(tmp_path, lines, refused):
+    """FSD1, cross-review: --check (make imladris-push) and the CD's preflight read the three variables of the queue
+    one way — compose's lines, compose's values (``env_file_value``): a tab before « # », a pin followed by a tab
+    and a note, a U+2028 inside a line, never accepted by one and refused by the other."""
+    console = f"console={watch_key.public_text(CONSOLE.public)}"
+    path = _host_env(tmp_path, *(x.format(console=console) for x in lines))
+    said: list = []
+    assert (aq.preflight(_docker_env_file(path), say=said.append) == aq.PREFLIGHT_REFUSED) is refused, said
+    if refused:
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(path)
+        assert "the signed action queue would refuse every gesture" in str(exc.value)
+        assert "fake-bot" not in str(exc.value)
+    else:
+        assert host_env.check(path) == 0
 
 
 def test_host_env_never_copies_this_workstations_queue(monkeypatch):

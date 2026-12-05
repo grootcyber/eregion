@@ -529,18 +529,6 @@ def env_value(value: str) -> str:
     return re.sub(r"\s+#.*$", "", value.strip()).strip()
 
 
-def raw_value(path: Path, name: str) -> str:
-    """FSD1, r2: the raw text after « = » on the last line that sets ``name``, as compose cuts its lines — at
-    « \\n » alone (« \\r\\n » too) — and its name with ASCII blanks only. read_env cuts at every line boundary
-    Python knows (U+2028, \\x1c…) and trims Python's blanks, wider than compose's. "" when no line sets it."""
-    out = ""
-    for line in path.read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
-        key, eq, value = line.partition("=")
-        if eq and key.strip(" \t") == name:
-            out = value
-    return out
-
-
 def model_value(value: str) -> str:
     """A model's variable of a host.env read by read_env, as the watch receives it: a pair of
     quotes around it removed, as compose removes them (`KEY=""` is empty); a value that is only
@@ -618,14 +606,12 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: {', '.join(lacking)} empty — the model's provider, {provider} "
                          f"({MODEL}), needs it: pushed, the watch could not decide.")
-    # FS1c: the queue's flag and its keys together, as the watch reads them — the flag as compose hands it over
-    # (FSD1: `KEY=" 0 "` is on, refused; only « 0 » exact turns it off), as IR1ci reads identity's. FSD1, r2: read
-    # on its raw line; a character neither printable ASCII nor a tab in it (U+202F, U+3000, \x1f…), which
-    # Python's blanks would take off and compose keeps, leaves it as it is — never « 0 », refused.
-    from eregion_core.action_queue import odd_character
-    queue = {k: model_value(env.get(k, "")) for k in (QUEUE_KEYS, "DISCORD_BOT_TOKEN")}
-    flag = raw_value(Path(dst), QUEUE_FLAG)
-    queue[QUEUE_FLAG] = flag if odd_character(flag) else compose_value(env_value(flag))
+    # FS1c: the queue's flag and its keys together, as compose hands them over (FSD1: `KEY=" 0 "` is on, refused;
+    # only « 0 » exact turns it off). FSD1, XR: the three read as the CD's preflight reads them, one reading
+    # (``dotenv_value``): each on its raw line, cut at « \n » alone; a tab before « # » kept in the value; a
+    # character neither printable ASCII nor a tab (U+202F, U+3000, \x1f…) leaving it as it is — never « 0 ».
+    from eregion_core.action_queue import dotenv_value
+    queue = {k: dotenv_value(Path(dst), k) for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")}
     lacking = queue_problems(queue)
     if lacking:
         raise SystemExit(f"{dst}: the signed action queue would refuse every gesture — " + "; ".join(lacking)
