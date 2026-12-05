@@ -396,8 +396,10 @@ def _bypass_unsure(shadowed: list[dict]) -> list[dict]:
 
 
 def _unsure_words(ip: str, unsure: list[dict]) -> str:
+    why = ("a service tag whose membership is not read" if not any(f.get("scope_unknown") for f in unsure) else
+           "its place in the subnet not read: the subnet's ranges unread (ISO12c)")
     return (f"precedence unknown: {_describe_shadowing(unsure)} passes before Glorfindel's deny and may let {ip} "
-            "through (a service tag whose membership is not read)")
+            f"through ({why})")
 
 
 def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:

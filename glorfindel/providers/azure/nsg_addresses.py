@@ -69,6 +69,31 @@ def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False, own
     return any(_prefix_covers(v, ip, tags) or (own_vnet and _holds_address(v, ip)) for v in values for ip in ips)
 
 
+def _side_in_subnet(rule, side: str, prefixes: list[str] | None, ips: list[str]) -> bool | None:
+    """A perimeter's protected side (an allow's destination inbound, its source outbound): may it hold an address
+    of the subnet the pair protects (ISO12c, R-B18)? True: it may, or covers one of the VM's `ips` there — a group,
+    no value, `*`, a tag read as before; False: every value a range or an address, none meeting the subnet's
+    `prefixes`; None: not established — its values not proven out of the subnet, its ranges not read. Read as
+    « any », an allow toward 192.0.2.0/24 was said to bypass a pair on 10.0.0.0/24."""
+    if getattr(rule, f"{side}_application_security_groups", None) or not _values(rule, side):
+        return True
+    nets = []
+    for value in _values(rule, side):
+        try:
+            nets.append(ipaddress.ip_network(str(value).strip(), strict=False))
+        except ValueError:
+            return True                       # `*`, `any`, a tag: may hold it (the reading before ISO12c)
+    if any(_prefix_covers(str(n), ip, tags=False) for n in nets for ip in ips):
+        return True
+    try:
+        spaces = [ipaddress.ip_network(str(p).strip(), strict=False) for p in prefixes or []]
+    except ValueError:
+        return None
+    if not spaces:
+        return None
+    return any(n.version == s.version and n.overlaps(s) for n in nets for s in spaces)
+
+
 def _values(rule, side: str) -> list:
     single = getattr(rule, f"{side}_address_prefix", None)
     return ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
