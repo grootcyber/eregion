@@ -97,6 +97,7 @@ class GlorfindelState(TypedDict):
     decision_draws: list[dict]  # every draw asked before a disruptive autonomous action (D-1)
     decision_model: str         # the model called (DOS2): on the debug line only, never in the memory
     uncontained: str            # a characterized detection a snapshot alone answers (V-11): its card's reason
+    card_reason: dict           # MBC2c (P8): the code's path's reason as its card says it ({of, said}), not read back
     floor: str                  # why the floor proposes isolate_vm (B3a): brute force succeeded, then root
     floor_card: bool            # the model's own action runs alone: the floor's card is apart (SEC-E, store_cycle)
     floor_displaced: str        # the action only a human approves the floor's card set aside (B3a): in its reason
@@ -1862,7 +1863,8 @@ def decide(
     mode, gate = _resolve_mode(signal, autonomy, autonomy_override, readiness_gate)
     if refused := (state.get("enquete") or {}).get("refusee"):    # PRT2, ENQ5b: an enquiry's turn refused
         from glorfindel import model_budget
-        return model_budget.code_decision(state, model_budget.Refused(refused), mode, gate, model)
+        return model_budget.code_decision(            # MBC2c (P7, P8): its figures and its card's words kept
+            state, model_budget.Refused.of(refused, (state.get("enquete") or {}).get("refus")), mode, gate, model)
 
     kwargs: dict = {}
     base_url = os.environ.get("GLORFINDEL_LLM_BASE_URL")
@@ -2263,6 +2265,9 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
     if said and not any(mark in reason for mark in _correlation_marks(said[0])):
         # COR1: whatever the card, it says the account may be compromised (or unchecked) — once (ENG1e).
         state = {**state, "escalation_reason": f"{said[1]} {state.get('escalation_reason') or ''}".strip()}
+    shown, card = state.get("escalation_reason", ""), state.get("card_reason") or {}
+    if reason and card.get("of") == reason:     # MBC2c (P8): the card's words — the outcome keeps the cycle's
+        shown = shown.replace(reason, str(card.get("said") or reason))
     action = state["action"]
     # An action attempted but not completed carries its own escalation type:
     #   write_blocked  → credentials can't write (read-only SP / IAM 403) — capability gap
@@ -2355,7 +2360,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             resource_id=signal.get("resource_id", ""),
             action=action,
             escalation_type=escalation_type,
-            reason=state.get("escalation_reason", ""),
+            reason=shown,
             run_id=signal.get("context", {}).get("run_id", ""),
             suggested_steps=steps,
             ttp=signal.get("ttp", ""),

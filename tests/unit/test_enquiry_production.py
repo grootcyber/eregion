@@ -575,6 +575,42 @@ def test_a_turn_refused_by_the_breaker_stops_the_enquiry_and_decide_takes_the_co
     assert not called.called and "PRT2" in out["reasoning"]
 
 
+def test_a_turn_refused_keeps_its_figures_and_its_card_s_words_for_decide(tmp_path):
+    """MBC2c (P7, P8), M9961: a turn refused kept its first line alone (`refusee`) — decide rebuilt the refusal
+    without its figures, and a card said the provider's body. Its figures and its card's words kept (`refus`),
+    read back by `decide`; its text read back by the model, unchanged."""
+    from glorfindel import model_budget, model_journal
+    ledger = model_budget.Ledger(tmp_path / "count.json", clock=lambda: 1_795_000_000.0, source=lambda d: ("real", ""),
+                                 zone=lambda rid: "bench", autonomy=lambda: None,
+                                 journal=model_journal.Journal(tmp_path / "calls", tmp_path / "planner"))
+    model_budget.install(ledger)
+    ledger._state["spent"] = {"real": 5.0}
+    appels = production.Appels()
+    with pytest.raises(model_budget.Refused) as refused:
+        production.tour_du_modele("m", appels)("p", "t", {"function": {"name": "t"}}, 5)
+    assert appels.refusee == str(refused.value).splitlines()[0][:300]
+    assert appels.refus["figures"]["bucket"] == "real" and "$0.05 asked by this one" in appels.refus["said"]
+    limit = type("RateLimitError", (Exception,), {"status_code": 429})("429 body of the provider\nsecond line")
+    assert model_budget.kept(limit) == {"said": "", "card": "the model provider's limit (HTTP 429, rate limit)",
+                                        "figures": {}}
+
+    class Pris(Modele):
+        def __call__(self, *a):
+            try:
+                return super().__call__(*a)
+            except Exception as exc:
+                self.refus = model_budget.kept(exc)
+                raise
+    state = _enquete(modele=Pris(raises=limit))
+    assert state["enquete"]["refus"]["card"] == "the model provider's limit (HTTP 429, rate limit)"
+    with patch("litellm.completion") as called:
+        out = agent.decide(state, model="m", autonomy=AutonomyConfig(default="human_only"))
+    assert not called.called and "429 body of the provider" in out["reasoning"]
+    assert out["card_reason"]["said"].startswith("Décision du code, sans appel au modèle (PRT2) — the model "
+                                                 "provider's limit (HTTP 429, rate limit).")
+    assert "429 body" not in out["card_reason"]["said"] and out["card_reason"]["of"] == out["escalation_reason"]
+
+
 # ── 9. The memory per object (§5.5) ───────────────────────────────────────────────────────────────
 
 def _ref(vm=VM, rule=RULE, days=1):

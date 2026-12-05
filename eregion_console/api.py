@@ -833,7 +833,8 @@ async def state() -> dict:
 
     return {
         "resources": resources,
-        "escalations": _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)),
+        "escalations": await asyncio.to_thread(identity_requests.state,   # IR1ce: and the identity queue
+            _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)), _RUNS),
         "handled": handled,
         "restores": _active_restores(),
         "restore_failures": _restore_failures(),
@@ -2018,6 +2019,7 @@ async def action_restore(vm_name: str, body: dict) -> dict:
 async def action_ack(esc_id: str) -> dict:
     from glorfindel import escalations as esc_module
     esc_module.resolve(esc_id)
+    await asyncio.to_thread(identity_requests.settle, None, _RUNS)   # IR1ce: its identity requests withdrawn
     return {"ok": True}
 
 
@@ -2038,12 +2040,12 @@ async def identity_verify(esc_id: str) -> dict:
             "said": "asked to the watch: it reads Graph at its next pass (~10 s) and notes the result on the card"}
 
 
-# The judging gestures — a verdict, a proposed one confirmed or refused, the Skip (JUG6) — in a module of their own.
-from eregion_console import judging  # noqa: E402
-app.include_router(judging.router)
-# LEV5: the lift and the probation as a human sees them — the door read by the server, Verify, the gate.
-from eregion_console import lift_view  # noqa: E402
-app.include_router(lift_view.router)
+# Routers in modules of their own: the judging gestures — a verdict, a proposed one confirmed or refused, the Skip
+# (JUG6); IR1ce (#1652): the click on an identity card's proposal, deposited for identity; LEV5: the lift and the
+# probation as a human sees them — the door read by the server, Verify, the gate.
+from eregion_console import identity_requests, judging, lift_view  # noqa: E402
+for _router in (judging.router, identity_requests.router, lift_view.router):
+    app.include_router(_router)
 
 
 def _since_start(since: str):
