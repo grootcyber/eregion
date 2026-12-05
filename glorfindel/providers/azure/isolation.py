@@ -20,7 +20,7 @@ from glorfindel.providers.azure.nsg import (
     _scope_to_nic,
     _shadowing_rules,
 )
-from glorfindel.providers.azure.quarantine import _remember_quarantine_outcome, PLATFORM_OPEN_NOTE
+from glorfindel.providers.azure.quarantine import _remember_quarantine_outcome, PLATFORM_OPEN_NOTE, refused_here
 from glorfindel.providers.azure.sdk import _enum_text, _is_iam_error
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
 from glorfindel.response.ids import _parse_vm_resource_id
@@ -84,8 +84,8 @@ class IsolationMixin:
             # of the customer's touched, nothing evaluated before its deny, untouched by a
             # `terraform apply` (the NIC resource keeps an NSG it doesn't manage). Falls
             # back to the subnet NSG's rules if attaching is refused (Azure Policy, IAM).
-            quarantine_error = ""
-            if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t):
+            quarantine_error = refused_here(prior, t)     # ISO34: refused once, put back by its rules, as placed
+            if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t and not quarantine_error):
                 try:
                     placements.append(self._quarantine_placement(t, rg))
                     continue
