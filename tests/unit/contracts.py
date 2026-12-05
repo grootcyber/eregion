@@ -185,7 +185,7 @@ def signal_schema_from_code() -> dict:
     })
     return {
         "$schema": "http://json-schema.org/draft-07/schema#",
-        "$id": "https://github.com/grootcyber/eregion/schemas/signal.schema.v1.json",
+        "$id": "https://grootcyber.github.io/eregion/contrats/signal.schema.v1.json",
         "version": f"{SIGNAL_FORMAT[0]}.{SIGNAL_FORMAT[1]}",
         "type": "object",
         "required": ["event", "ttp"],

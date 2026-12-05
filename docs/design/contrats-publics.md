@@ -582,7 +582,7 @@ l'interface, le cœur appelle onze méthodes, passe un argument non déclaré, l
    promesse de la 1.x tient sur la relecture seule.
 
 **Q10. Où un schéma se lit-il au-dehors ?**
-_Ce qu'on sait_ : l'`$id` des schémas, `https://github.com/grootcyber/eregion/schemas/…`, ne pointe vers
+_Ce qu'on sait_ (avant CTR6, qui a tranché 1) : l'`$id` des schémas, `https://github.com/grootcyber/eregion/schemas/…`, ne pointe vers
 aucun fichier servi tel quel (hypothèse : GitHub sert un fichier sous `/blob/<ref>/`, pas sous
 `/schemas/`) ; le site sert `docs/` par Pages, avec le manuel public.
 1. **`docs/contrats/` sur le site : un JSON Schema par contrat de données (signaux, expérience,
@@ -639,7 +639,7 @@ effectif, à ±50 %, comme la ROADMAP. Chaque lot demande sa plage de mutants à
 | **CTR3** | **Les signaux.** `signal_format` écrit par Annatar ; la watch lit l'absent comme `1` et refuse un majeur inconnu (dit, compté) ; `respond` passe par l'admission pour les champs, et garde `detection` d'un fichier local et `recovery_complete` du répertoire de restore ; `schemas/signal.schema.json`, tenu égal à `_FIELDS` ; les lignes de Gothmog dites hors contrat (Q6.1). | Une ligne d'aujourd'hui sans le champ est admise comme avant ; une ligne `signal_format: 2` est refusée et comptée ; `respond` ignore un champ inconnu ; un `recovery_complete` du répertoire de restore lève toujours l'isolation, et pas ailleurs ; le schéma publié et l'admission disent la même chose ; la table et les échantillons de CTR2 suivent. | CTR2, Q5, Q6 | ~7 : le majeur inconnu admis ; l'absent refusé ; `respond` qui lève sur un champ inconnu ; `respond` qui refuse `recovery_complete` du répertoire de restore ; `respond` qui l'admet hors de ce répertoire ; le schéma qui diverge | Glorfindel, Annatar | 2 j |
 | **CTR4** | **L'expérience et le catalogue** (en place, ci-dessous). `schema_version` requis, les cinq scénarios mis à jour (leurs échantillons d'avant deviennent des cas de refus dit) ; le JSON Schema au run chez Annatar et Gothmog, jamais au plan (M120 et son test gardés, son commentaire réécrit) ; `schemas/` copié dans l'image d'Annatar et dans `scripts/image_check.py` ; le parseur réduit ; `proven` aux deux schémas, si V31 ne l'a pas fait ; `version: "1"` lu par chaque lecteur du catalogue ; `scenario.schema.json` retiré ou réduit à un renvoi. | Un scénario sans numéro est refusé au run avec la raison ; un document refusé l'est en CI comme au run ; le plan d'une campagne ne lit toujours pas le schéma (M120 attrapé) ; l'image d'Annatar contient `schemas/` ; une entrée et une panne `proven` valident ; un catalogue `version: "2"` refusé, dit, par chaque lecteur. | CTR2, Q7, Q8 ; V31 en dépendance molle (fusionné ou non, CTR4 part) | ~9 : le run qui ne valide pas ; le parseur qui accepte ce que le schéma refuse ; un lecteur du catalogue qui ignore la version ; `proven` refusé par l'un des schémas ; `schemas/` absent de l'image | Annatar, Gothmog, Glorfindel | 3–4 j |
 | **CTR5** | **L'interface de fournisseur.** Les onze méthodes déclarées, chacune avec un défaut fermé ; `rules_at_isolation` dans la signature d'`observed_actors` ; `dry_run`, `read_only` déclarés, `_subscription_id` remplacé par un nom public ; les quatorze crochets déclarés avec un défaut qui dit ce qu'il ne fait pas (Q9.1), et la préparation et la console qui le disent ; `INTERFACE_VERSION` ; le majeur déclaré par chaque adaptateur, refusé s'il diffère ; un test qui relit le cœur et échoue sur un nom non déclaré ; les exemples de `CONTRIBUTING.md` et du README réalignés, vérifiés par un test. | Un adaptateur qui n'implémente que l'interface passe la préparation en disant ce qu'il ne vérifie pas et ce qu'il ne suit pas ; un adaptateur d'un autre majeur est refusé ; un `connector.<nom>` ajouté au cœur sans l'interface : rouge ; la machine à invariants reste verte sur AWS ; un exemple de doc qui diverge d'une signature : rouge. | CTR2, Q9 | ~9 : un défaut qui dit « prêt » ; un crochet absent qui se tait ; le majeur non lu ; le test de relecture du cœur qui manque un `getattr` ; un exemple de doc non comparé | Glorfindel, Console | 4–5 j |
-| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. L'`$id` compte dans l'empreinte des deux schémas : en le mettant à l'adresse du site, CTR6 réécrit leur ligne `1.0` (`tests/contracts/experience/`, `tests/contracts/catalogue/`). | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
+| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie, sans refuser, et le corps de la PR de version et les notes de la release portent la table « ### Contracts », où la ligne du contrat dit `changed` ; un lot de décembre ne paie rien de plus que sa table tenue à jour. L'`$id` compte dans l'empreinte des deux schémas : en le mettant à l'adresse du site, CTR6 réécrit leur ligne `1.0` (`tests/contracts/experience/`, `tests/contracts/catalogue/`). | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
 
 **CTR2, en place (#1350)**. Les quatre numéros sont à `1.0` : `SIGNAL_FORMAT` (`eregion_core/signals.py`),
 le `version` de chacun des deux schémas, `INTERFACE_VERSION` (`glorfindel/providers/interface.py`). Aucun
@@ -803,6 +803,34 @@ Ce qui a changé :
   Au run, chaque entrée est refusée, la raison dite, et le manifeste dit de la replanifier
   (`annatar campaign plan`, qui écrit le numéro ; `REPLAN_UNNUMBERED`, `annatar/campaign/runner.py`).
   Le refus reste un refus : seul le texte s'ajoute. Une campagne ne se répare pas à la main.
+
+**CTR6, en place (#1653).** Les contrats sont publiés, et la release les dit. Ce qui a changé :
+- **`docs/contrats/` sur le site** (Q10.1), en anglais, statique, sans script : un index qui dit la
+  règle (§4), une page par contrat (`signaux`, `experience`, `catalogue`, `fournisseur` : où il vit,
+  ce qui est figé, son numéro, la table de ses versions) et une copie, octet pour octet, de chaque
+  schéma de `schemas/` (`signal`, `experiment`, `technique_catalog`, en `.schema.v1.json`). L'accueil
+  du site y mène. `tests/unit/test_release_contracts.py` tient les copies égales, une page par contrat
+  du registre, le numéro de la page égal au plus haut de la table, chaque ligne de la table sur sa
+  page, et les liens résolus.
+- **L'`$id` à l'adresse du site** : `https://grootcyber.github.io/eregion/contrats/<nom>.schema.v1.json`,
+  pour les trois schémas et le schéma que le test tire du code des signaux. L'`$id` compte dans
+  l'empreinte de l'expérience et du catalogue : leurs lignes `1.0` sont réécrites, le numéro reste
+  `1.0` (Q12). L'empreinte des signaux lit les constantes de l'admission, pas l'`$id` : elle ne bouge
+  pas.
+- **La porte de la release** (Q11.1, Q12.1), dans `scripts/release_contracts.py` (des fonctions pures)
+  appelé par `scripts/release.py`. `make release` lit les tags dans Git (`fetch --tags`, puis
+  `git tag --list`), prend le plus haut strictement sous la version, et compare chaque table
+  d'`origin/main` à la sienne (`git show`, jamais GitHub). Avant le gel (une 0.x), un contrat changé
+  est dit, « contract `<nom>` changed (0.x, not frozen) », avec sa ligne trouvée ou non, sans refus.
+  À partir de la release 1.0.0, il est refusé, nommé, sans la ligne « Contract `<nom>` X.Y » (X.Y le
+  numéro le plus haut de sa table) dans la section de la version ; de même un contrat nouveau, une
+  table retirée ou illisible, ou l'absence d'un tag précédent. `make release-draft` repasse la même
+  porte sur la section du CHANGELOG d'`origin/main`.
+- **La table des numéros** (« ### Contracts », chaque contrat, son numéro, ce qui a changé depuis le
+  tag précédent, l'adresse des pages) finit le corps de la PR de version et les notes de la release ;
+  #releases garde les notes seules.
+- **Une limite** : la table des versions de chaque page se tient à la main. Le test exige chaque ligne
+  de la table d'empreintes sur la page, pas ce qu'elle dit du changement.
 
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des

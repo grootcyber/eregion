@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/grootcyber/eregion/schemas/experiment.schema.v1.json",
+  "$id": "https://grootcyber.github.io/eregion/contrats/experiment.schema.v1.json",
   "title": "Eregion Experiment v1",
   "version": "1.0",
   "description": "One description for a technique and a fault (E1, eighth pass). An experiment is what an injector runs against enrolled targets: a MITRE technique (Annatar) or a declared fault (Gothmog). `kind` absent means `technique`, `engine` absent means `local-script`, so the existing Annatar scenarios validate unchanged. Versioned by its $id (v1) and the `schema_version` field, required since CTR4 (#1604): an experiment says the version it is written against, and each injector applies this schema at the run (never at the plan).",

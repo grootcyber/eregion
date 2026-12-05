@@ -6440,6 +6440,56 @@ briques:
     issue: 1604
     doc: docs/design/contrats-publics.md
 
+  - id: s-contrats-site-signaux
+    composant: socle
+    poste: s-prouver
+    nom: "The signal contract published: its page on the site (what is frozen, its number, its versions) and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/signaux.html
+
+  - id: s-contrats-site-experience
+    composant: socle
+    poste: s-prouver
+    nom: "The experiment contract published: its page on the site and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there; its line 1.0 rewritten before the freeze"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/experience.html
+
+  - id: s-contrats-site-catalogue
+    composant: socle
+    poste: s-prouver
+    nom: "The catalogue contract published: its page on the site (its form and ready statuses, never its entries) and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/catalogue.html
+
+  - id: s-contrats-site-fournisseur
+    composant: socle
+    poste: s-prouver
+    nom: "The provider interface contract published: its page on the site, what the core reads of a cloud adapter, its number and its versions"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/fournisseur.html
+
+  - id: s-contrats-release
+    composant: socle
+    poste: s-prouver
+    nom: "The release says the public contracts: each table compared to the tag before, read in Git; a contract changed said before the freeze, refused from 1.0.0 on without its CHANGELOG line, named; the contracts' numbers at the end of the version's pull request and of the release notes"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/index.html
+
   - id: k-catalogue-module
     composant: console
     poste: k-voir
