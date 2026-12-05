@@ -2283,24 +2283,40 @@ Les tests, ce que chacun vérifie :
 
 **La règle** : une écriture d'Entra sous l'identité d'`identity` sans son reçu ouvre une carte critique,
 décidée par le code, jamais par le modèle ; dans le doute, la carte s'ouvre. Une écriture avec son reçu
-juste ne dit rien.
+juste ne dit rien. Cette promesse ne vaut que pour les lignes que la requête rend : ce qui reste muet est dit
+plus bas, sans détour (« Ce qui reste, dit »).
 
 **Ce qui lit** : la règle du banc `entra-identity-write-dir-tenant` (`infra/glorfindel-host/client_rules.bench.yaml`,
 backend dédié `dir_tenant` : le workspace d'audit du tenant de test, lu par Lighthouse ; sans ce backend, la
-règle est désactivée, TEN3). Elle garde, sur l'heure passée, toutes les 2 minutes, chaque « Update service
-principal » réussi fait par une application (`ActorAppId`), sa cible (`TargetId`) et ses propriétés écrites
-(`ModifiedProperties`, lues par le code, jamais par la requête). Le RulePoller tend ses lignes à
-`AzureEntraDetector.judge_writes` (`glorfindel/providers/azure/entra_receipts.py`, `judge`) avant tout
-routage, comme MID1 (`set_aside`).
+règle est désactivée, TEN3). Toutes les 2 minutes, elle lit l'heure passée d'`AuditLogs` et ne filtre que
+ceci :
+- `TimeGenerated > ago(1h)` et `Result =~ "success"` ;
+- un acteur application : son `appId` (`ActorAppId`) **ou** l'identifiant d'objet de son principal
+  (`servicePrincipalId`, `ActorId`) est dit ; Entra peut ne journaliser que le second, et une telle ligne reste
+  (relecture r1) ;
+- **aucun filtre d'opération** : chaque écriture réussie d'une application est lue, « Update service
+  principal » comme « Update application » ou un identifiant ajouté ;
+- une ligne par cible (`mv-apply` sur `TargetResources`), puis une par `CorrelationId` et `TargetId`
+  (`arg_max(TimeGenerated, *)`), avec sa cible (`TargetId`) et ses propriétés écrites (`ModifiedProperties`,
+  lues par le code, jamais par la requête).
+
+Le filtre de l'acteur est dans le code : le RulePoller tend les lignes à `AzureEntraDetector.judge_writes`
+(`glorfindel/providers/azure/entra_receipts.py`, `judge`) avant tout routage, comme MID1 (`set_aside`).
 
 **Ce qui est jugé, ligne par ligne** :
 
 | La ligne | Ce qu'elle devient |
 |---|---|
-| son acteur n'est pas l'application d'`identity` (`EREGION_IDENTITY_EXECUTOR_CLIENT_ID`, sans casse) | écartée, comptée (`aside`) : les autres règles du tenant de test lisent les écritures des autres |
+| l'application d'`identity` absente ou pas un GUID (`EREGION_IDENTITY_EXECUTOR_CLIENT_ID`) | chaque ligne une carte : de qui est l'écriture ne peut se dire ; dit dans le statut de la règle à chaque passe, une fois au journal |
+| son acteur ne dit pas d'`appId` (son principal seul, `ActorId`) | une carte : de qui est l'écriture ne peut se dire (r1). Le bruit est accepté : le tenant `dir_tenant` est dédié, ses écritures d'application rares |
+| son acteur est une autre application (`ActorAppId` ≠ celle d'`identity`, sans casse), et aucun reçu cru ne la couvrirait | écartée, comptée (`aside`) : les autres règles du tenant de test lisent les écritures des autres |
+| son acteur est une autre application, mais un reçu cru d'`identity` la couvrirait (même principal, même verbe, `done`, dans sa fenêtre) | une carte (r1, l'écho) : l'identifiant configuré n'est sans doute pas l'`appId` d'`identity` (un identifiant d'objet mis à sa place) ; la raison le dit |
 | d'`identity`, **un** reçu la couvre | rien (`matched`) |
 | d'`identity`, sans reçu qui la couvre | marquée `GlorfindelUnreceipted`, sa raison en mots : une carte **critique** (`_grave`), de type `executor_write`, que `entra_plan` ne connaît pas — un plan sans verbe, la décision du code (`_identity_decision`), sans modèle (`cards`) |
-| l'application d'`identity` absente ou pas un GUID | chaque ligne une carte : de qui est l'écriture ne peut se dire ; dit dans le statut de la règle à chaque passe, une fois au journal |
+
+Une écriture d'`identity` qui n'écrit pas `AccountEnabled` (« Update application » sous son identité, un
+identifiant ajouté à une application) fait une carte ici aussi, et C2 (`entra-credential-added`) la lit de son
+côté.
 
 **Un reçu couvre une écriture** quand tout tient : il est lu par la seule vérification d'IR1cf
 (`eregion_core/identity_receipts.said`, jamais une seconde), avec la clé d'`identity` que la watch épingle
@@ -2313,6 +2329,10 @@ d'Imladris) ; et il ne couvre aucune autre écriture. **Un reçu pour une écrit
 (reçu → ligne) est gardée 6 h dans le statut de la règle (`bound`), au-delà de la fenêtre de la règle (1 h) et
 de la vie du reçu (2 h, balayé ensuite).
 
+**Où se lisent les reçus** : sous le `runs_dir` de la watch (`runs/identity/`, monté en lecture seule), comme
+`runs_channel` et le démarrage, jamais sous le répertoire courant (r1 : `Rules` le passe au RulePoller, qui le
+passe à `judge`).
+
 **Dans le doute, la carte s'ouvre** : aucun reçu ; un reçu d'une autre clé, retouché, illisible ; d'un autre
 verbe ; d'un autre principal ; hors de sa fenêtre ; pas `done` (refusé, échoué, reçu) ; déjà lié à une autre
 écriture ; une écriture d'`identity` qui n'est pas `AccountEnabled` ; son heure ou ses propriétés illisibles
@@ -2324,21 +2344,44 @@ verbe ; d'un autre principal ; hors de sa fenêtre ; pas `done` (refusé, échou
 Les comptes (`executor_receipts_matched`, `_cards`, `_aside`, le problème de configuration) sont dans
 `rule_status.json` et `status_snapshot` ; la console ne les montre pas encore.
 
-**Les montages** : la watch monte `runs/identity/` en lecture seule (`docker-compose.yml`) et reçoit
-`EREGION_IDENTITY_KEY` ; elle n'a ni la clé privée d'`identity` ni son certificat.
+**Les montages et la clé** : la watch monte `runs/identity/` en lecture seule (`docker-compose.yml`) et reçoit
+`EREGION_IDENTITY_KEY` ; elle n'a ni la clé privée d'`identity` ni son certificat. `runs/identity/` est créé
+par `deploy.sh` avant `compose up` (`runs_layout migrate runs` : `identity` est dans ses `WRITERS`) et par
+`identity_host.sh` : aucun geste à part. La ligne à épingler, la moitié publique seule, se lit par
+`make imladris-identity-key` (dans le conteneur d'`identity` sur Imladris, `python -m
+eregion_core.identity_receipts public`) ; `identity` la dit aussi dans son journal à chaque démarrage. Le mode
+opératoire : `docs/operations.md`.
 
 **Ce qui reste, dit** :
+- **Ce que la requête ne rend pas reste muet** : une écriture dont `TargetResources` est vide (`mv-apply` ne
+  rend aucune ligne) ; une seconde écriture de même `CorrelationId` et même `TargetId`, réduite par `arg_max`
+  à la plus récente ; une ligne ingérée plus d'une heure après son `TimeGenerated` (la règle ne relit que
+  l'heure passée ; le reçu, lui, est balayé après 2 h) ; une écriture refusée par Entra (la règle garde les succès).
+- **Un client id faux** : bien formé mais pas celui d'`identity`, il écarte les écritures d'`identity` comme
+  celles d'une autre. L'écho les rattrape dès qu'un reçu cru en couvre une (une carte, la raison dite) ;
+  une écriture d'`identity` sans aucun reçu, elle, reste écartée tant que l'identifiant n'est pas corrigé. La
+  mesure d'IR1e (H-k) lit l'`appId` réel. L'écho ouvre aussi une carte quand une autre application écrit le
+  même verbe sur le même principal dans la fenêtre d'un reçu : du bruit, accepté (dans le doute).
+- **Un acteur sans `appId`** : si Entra journalise les écritures d'`identity` par son principal seul (H-k,
+  mesuré à IR1e), chacune fait une carte, reçu ou non : du bruit, jamais un silence. Écarter une telle ligne
+  demanderait l'identifiant d'objet d'`identity` configuré, un ajout au registre (`docs/design/identites.md`)
+  laissé à une suite si la mesure le demande.
+- **La course d'un reçu encore `received`** : si une passe lit l'écriture avant qu'`identity` n'ait signé son
+  reçu `done` (l'ingestion d'`AuditLogs` prend d'ordinaire plusieurs minutes, l'écriture et sa relecture
+  quelques secondes), la ligne fait une carte, et elle reste : sa carte part une fois, la ligne est comptée.
+- **Un retry du SDK** sous un autre `CorrelationId` : deux lignes pour un reçu ; la seconde fait une carte.
+- **Un `rule_status.json` illisible au démarrage** efface les liaisons (`bound`) : un reçu déjà lié pourrait
+  alors couvrir une seconde écriture de même principal et même verbe dans sa fenêtre de 7 minutes
+  (`BEFORE_S` + `AFTER_S`).
 - **root sur Imladris** tient la clé d'`identity` : il peut signer un reçu qui couvre son écriture (§9.3). La
   carte prend le certificat utilisé hors d'Imladris, ou par qui ne connaît pas Eregion.
-- **La forme de la ligne** (« Update service principal », `ModifiedProperties` et la valeur
-  d'`AccountEnabled`, sous l'identité d'`identity`) est l'hypothèse H-k (§9.9), mesurée au banc à IR1e ; si
-  elle diffère, chaque écriture d'`identity` est une carte, jamais une écriture tue.
+- **La forme de la ligne** (`ModifiedProperties` et la valeur d'`AccountEnabled`, sous l'identité
+  d'`identity`) est l'hypothèse H-k (§9.9), mesurée au banc à IR1e ; si elle diffère, chaque écriture
+  d'`identity` est une carte.
 - Une autre propriété écrite dans la même ligne n'est pas lue : seule la nouvelle valeur d'`AccountEnabled`
-  décide du verbe. Une autre opération (« Update application », un identifiant ajouté) est lue par C2
-  (`entra-credential-added`), pas par cette règle.
-- Une écriture refusée par Entra n'est pas lue (la règle garde les succès).
-- Une ligne ingérée plus de 2 h après sa signature (le reçu balayé) fait une carte.
+  décide du verbe.
 - Le `CorrelationId` de l'écriture n'est pas encore rapproché du reçu : le reçu ne le porte pas.
 
-Tests : `tests/unit/test_entra_receipts.py` (le juge seul, puis le RulePoller réel jusqu'à la décision) ;
-mutants M9901–M9906 (`scripts/mutants/IR1d.py`).
+Tests : `tests/unit/test_entra_receipts.py` (le juge seul, puis le RulePoller réel jusqu'à la décision ; la
+requête du banc ; la ligne de la clé) et `tests/unit/test_identity_place.py` (`make imladris-identity-key`) ;
+mutants M9901–M9906 et M9941–M9946 (`scripts/mutants/IR1d.py`).
