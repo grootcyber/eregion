@@ -6319,6 +6319,11 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   numéro le plus haut de sa table, une table retirée ou illisible, ou l'absence d'un tag précédent.
   La table des numéros (« ### Contracts ») finit le corps de la PR ; `make release-draft` repasse la
   porte et finit aussi les notes du brouillon par elle (la carte de `#releases` garde les notes seules).
+  Un tag `v*` local qui diverge de celui d'origin fait échouer ce `git fetch --tags` (« would clobber
+  existing tag ») : `make release` et `make release-draft` s'arrêtent avant la PR ou le brouillon, sur
+  « Refusé : git fetch --tags origin failed: the local tag vX.Y.Z diverges from origin's ». Ce n'est
+  pas un refus de contrat ; les tags `v*` étant protégés sur origin (SEC12), c'est le local qui est faux :
+  `git tag -d vX.Y.Z`, puis relancer.
 
   **Un échec en route n'est pas un refus.** Si le commit, le push ou la PR échoue après la création de la
   branche, la commande s'arrête en code 2. Elle dit ce qui reste, comment reprendre

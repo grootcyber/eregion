@@ -368,3 +368,95 @@ def test_at_the_freeze_the_notes_are_refused_without_the_line_too(work, tmp_path
     out = capsys.readouterr().out
     assert any(x.startswith("  ✗ contract `signaux` changed since v0.9.3 without its line") for x in out.splitlines())
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "create"]] == []
+
+
+def _since_the_tag(work: Path, state: str) -> None:
+    """signaux's table removed or made unreadable on main since the tag, or a new contract's table added."""
+    path = work / "tests" / "contracts" / "signaux" / "empreintes.json"
+    if state == rc.REMOVED:
+        path.unlink()
+    elif state == rc.UNREADABLE:
+        path.write_text("{", encoding="utf-8")
+    else:
+        _table(work, "nouveau", {"1.0": A})
+    git(work, "add", "-A")
+    git(work, "commit", "-qm", state)
+    git(work, "push", "-q", "origin", "main")
+
+
+@pytest.mark.parametrize("state,name,number", [(rc.REMOVED, "signaux", ""), (rc.UNREADABLE, "signaux", ""),
+                                               (rc.NEW, "nouveau", "1.0")])
+def test_a_0_x_whose_table_is_removed_unreadable_or_new_passes_and_says_0_x(work, tmp_path, capsys,
+                                                                            state, name, number):
+    """r1: the 0.x paths of `make release` end to end, as the changed one — never refused, said."""
+    _at(work, "0.4.3")
+    _since_the_tag(work, state)
+    assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 0, capsys.readouterr().out
+    said = [x for x in capsys.readouterr().out.splitlines() if x.startswith("  · contract")]
+    tail = f" — no line \"Contract `{name}` {number}\" in [0.4.4]" if number else ""
+    assert said == [f"  · contract `{name}` {state} (0.x, not frozen){tail}"]
+    assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0, capsys.readouterr().out    # and for real
+    assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["pr", "create"]]
+
+
+@pytest.mark.parametrize("state,name", [(rc.REMOVED, "signaux"), (rc.UNREADABLE, "signaux"), (rc.NEW, "nouveau")])
+def test_at_the_freeze_a_table_removed_unreadable_or_new_without_its_line_is_refused_named(work, capsys, state, name):
+    _at(work, "0.9.3")
+    _since_the_tag(work, state)
+    assert rel.main(["prepare", "1.0.0", "--title", "x", "--dry-run"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert any(x.startswith(f"  ✗ contract `{name}` {state} since v0.9.3") for x in out), out
+
+
+def test_a_0_x_without_a_tag_before_passes_and_says_so(work, tmp_path, capsys):
+    """No tag vX.Y.Z at all (the clone at 0.4.3, never tagged): nothing compared, said, never refused;
+    at the freeze, the same is refused."""
+    _table(work, "experience", {"1.0": A})
+    git(work, "add", ".")
+    git(work, "commit", "-qm", "experience's table")
+    git(work, "push", "-q", "origin", "main")
+    assert git(work, "tag", "--list") == ""
+    assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 0, capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "  · contracts: no tag vX.Y.Z before v0.4.4, nothing compared (0.x, not frozen)" in out
+    assert "| `experience` | 1.0 | — |" in out
+    assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0, capsys.readouterr().out    # and for real
+    assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["pr", "create"]]
+
+
+def test_at_the_freeze_without_a_tag_before_it_is_refused(work, capsys):
+    _at(work, "0.9.3")
+    git(work, "tag", "-d", "v0.9.3")
+    git(work, "push", "-q", "origin", ":refs/tags/v0.9.3")
+    assert rel.main(["prepare", "1.0.0", "--title", "x", "--dry-run"]) == 1
+    assert "  ✗ contracts: no tag vX.Y.Z before v1.0.0" in capsys.readouterr().out
+
+
+# ── the tags fetched: a local tag that diverges from origin's ───────────────────────
+
+@pytest.mark.parametrize("annotated", [False, True])
+def test_a_local_tag_that_diverges_from_origin_s_is_named_not_a_contract_s_refusal(work, capsys, annotated):
+    """r1: `git fetch --tags` fails on a local v* tag that diverges from origin's (« would clobber
+    existing tag ») and --quiet says nothing of it: the refusal names the tag and the remedy."""
+    _at(work, "0.4.3")
+    _since_the_tag(work, rc.NEW)
+    bad = "v0.4.2" if annotated else "v0.4.3"
+    if annotated:
+        git(work, "tag", "-a", "-m", "x", bad, "HEAD~1")
+        git(work, "push", "-q", "origin", bad)
+        git(work, "tag", "-f", "-a", "-m", "y", bad, "HEAD")
+    else:
+        git(work, "tag", "-f", bad, "HEAD")
+    assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
+    out = capsys.readouterr().out
+    assert f"Refusé : git fetch --tags origin failed: the local tag {bad} diverges from origin's" in out
+    assert f"git tag -d {bad}, then run it again" in out and "contract `" not in out
+    git(work, "tag", "-d", bad)                                                 # the remedy
+    assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 0, capsys.readouterr().out
+
+
+def test_a_fetch_that_fails_otherwise_says_git_s_own_words(work, capsys):
+    git(work, "remote", "set-url", "origin", str(work.parent / "nowhere.git"))
+    assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
+    out = capsys.readouterr().out
+    assert "Refusé : `git fetch --quiet …` a échoué (" in out and "diverges" not in out

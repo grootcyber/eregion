@@ -432,6 +432,27 @@ def _local_has(root: Path, ref: str) -> bool:
     return run(["git", "rev-parse", "-q", "--verify", ref], root, check=False).returncode == 0
 
 
+def fetch_tags(root: Path) -> None:
+    """origin and its tags (the contracts compare to the last one). A local v* tag that diverges from
+    origin's makes this fetch fail (« would clobber existing tag ») and --quiet says nothing of it: the
+    refusal names the tag. It is not a contract's refusal; the v* tags are protected on origin (SEC12),
+    so the local one is the wrong one."""
+    try:
+        git(root, "fetch", "--quiet", "--tags", "origin")
+    except Refused:
+        theirs = dict(reversed(line.split("\t", 1)) for line in
+                      git(root, "ls-remote", "--tags", "origin", "v*", check=False).splitlines() if "\t" in line)
+        ours = dict(reversed(line.split(" ", 1)) for line in
+                    git(root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/tags/v*").splitlines())
+        diverging = sorted(ref.removeprefix("refs/tags/") for ref, sha in ours.items()
+                           if theirs.get(ref, sha) != sha)
+        if not diverging:
+            raise
+        raise Refused(f"git fetch --tags origin failed: the local tag {', '.join(diverging[:3])} diverges from "
+                      f"origin's (not a contract's refusal) — git tag -d {diverging[0]}, then run it again (the "
+                      "v* tags are protected on origin: the local one is the wrong one)") from None
+
+
 def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day: str | None = None) -> int:
     day = day or date.today().isoformat()
     tag, branch = f"v{version}", f"chore/release-{version}"
@@ -447,7 +468,7 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
 
     if git(root, "status", "--porcelain"):
         refused.append("l'arbre n'est pas propre (git status) : rien n'est coupé d'un arbre modifié")
-    git(root, "fetch", "--quiet", "--tags", "origin")   # the tags too: the contracts compare to the last one
+    fetch_tags(root)   # the tags too: the contracts compare to the last one
     head, main = git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "origin/main", check=False)
     if head != main:
         refused.append(f"HEAD ({head[:9]}) n'est pas origin/main à jour ({main[:9] or '—'}) : "
@@ -957,7 +978,7 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
     if semver(version) is None:
         say(f"  ✗ VERSION « {version} » n'est pas X.Y.Z")
         return 1
-    git(root, "fetch", "--quiet", "--tags", "origin")
+    fetch_tags(root)
     sha = git(root, "rev-parse", "origin/main^{commit}")
     there = run(["git", "show", f"{sha}:pyproject.toml"], root, check=False).stdout
     changelog = run(["git", "show", f"{sha}:CHANGELOG.md"], root, check=False).stdout
