@@ -940,6 +940,15 @@ briques:
     lots: [SEC-A2]
     issue: 631
 
+  - id: s-sec-a2b
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-A2b]
+    issue: 644
+
   - id: g-plafond-regle
     composant: glorfindel
     poste: g-decider
