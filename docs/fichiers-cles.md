@@ -784,6 +784,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
                                 marque laissée par une levée coupée, la bande libre, est effacée) ;
                                 `locks/internet-seen.lock` : celui du registre, pris par chaque note
+  locks/nsg-<h>.lock          → ISO17 : le verrou (`flock`) d'un NSG où l'isolement ou le blocage par règles choisit
+                                une priorité libre, de la lecture de ses règles à l'écriture de la paire, pris après
+                                celui de la VM, un NSG à la fois (`glorfindel/response/locks.py`, `_nsg_lock`)
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
                                 de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
                                 aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
