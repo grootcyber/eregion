@@ -134,7 +134,7 @@ Les propriétés, vérifiées après chaque étape :
 | I12 | une VM d'un autre abonnement n'est jamais touchée, ni déclarée isolée |
 | L1 | un blocage dont les règles ont disparu est reposé ou signalé, même derrière la quarantaine — disparu par son contenu : une deny retournée, ou qui vise une ancienne adresse, compte partie (RSM2a) ; une isolation partie d'une carte l'est aussi, après chaque passe ; ce qui la retient (une opération en cours, coupée ou partielle) se lit dans le journal du test, jamais dans les marques du code (RSM2b) |
 | L2 | un NSG de quarantaine que quelqu'un a modifié, et qui porte encore des cartes, est reposé ou signalé — l'état de ces cartes perdu compris (I1F) ; signalé, il le reste quand il sort de la liste : rôle retiré sur son groupe, notre tag retiré (I1S) |
-| U1 | une règle laissée par une carte qui n'existe plus, et qui coupe une carte vivante, est signalée, puis retirée par le balayage — sauf si une de nos règles retournée en autorisation se tient derrière elle : gardée et dite (I5Q) ; rien d'autre ne bouge ; en fin de séquence, chaque VM vivante revient à sa conception en entier (A3) |
+| U1 | une règle laissée par une carte qui n'existe plus, et qui coupe une carte vivante, est signalée, puis retirée par le balayage — sauf si une de nos règles retournée en autorisation se tient derrière elle : gardée et dite (I5Q) ; rien d'autre ne bouge ; en fin de séquence, chaque VM vivante revient à sa conception en entier (A3). La règle des ports d'une probation compte parmi nos règles (INV6) : celle d'une carte supprimée est une orpheline ; celle d'une VM vivante part à la fin de sa probation, que le démontage joue avant de juger |
 
 **La réaffirmation, case par case (RSM1, #1018).** Ce que la réaffirmation repose, dit ou laisse, objet par objet et situation par situation, l'invariant qui tient chaque case et les cases qu'aucun ne tient, et les écarts entre le code et ces oracles (trois des contre-exemples des nuits du 10 au 20/11 en venaient ; un quatrième, L1Nc, se discute et est à re-mesurer) : [`reaffirmation.md`](reaffirmation.md).
 
@@ -6907,6 +6907,69 @@ v0.7.5 ; `a_deny_made_a_group` n'existe pas avant). Figées : la séquence rédu
 règle `*` reste lue par ses adresses, alors que le produit la traite de même. **La question ouverte**, à
 Jonathan : le produit doit-il lire l'appartenance aux ASG pour ne garder que ce qui coupe vraiment ? Sans
 cela il garde plus, prudent, et la carte dit quoi faire.
+
+
+**INV6 (05/12, #1672) : la règle de probation, oubliée par deux oracles d'U1.** La réduction d'INV5
+(son I5) a fait tomber U1 deux fois. Rouges sur `origin/main` bf6d6297 et sur la tête d'INV5 8c882610 ;
+verts sur v0.7.5 et sur e7020319~1, rouges dès e7020319 : la fusion de LEV4 (#1583, la règle des ports
+de la probation), première étiquette v0.7.6. Le monde des deux : api levée par la CLI entre en
+probation ; sa règle des ports (refus entrant TCP 22, 3389, 5985, 5986 depuis Internet) vise l'adresse de
+sa carte, 10.1.0.4, sur nsg-api-nic. Puis batch, une VM neuve, prend 10.1.0.4 sous nsg-api-nic.
+**Le code tient sa promesse, les deux fois. Les oracles exigeaient plus.**
+- **U1b, api supprimée.** Sa règle de probation est une orpheline (`levee-probation.md`, §7.3) : le
+  balayage la retire, seule, en `non_disruptive`. L'oracle (`_cutting_orphans`, `orphans_are_reported`)
+  ne connaissait que `glorfindel-iso-` et `glorfindel-block-`. Il lisait ce retrait comme « the orphan
+  sweep opened more of …/batch than orphans closed ». **Correctif** (`test_invariants.py`) : les deux
+  connaissent `glorfindel-probation-` (`_OUR_DENIES`, redit dans le test, jamais lu dans le code, A0).
+  L'oracle devient plus exigeant : une telle règle doit être dite, puis retirée.
+- **U1a, api vivante, sa carte passée à 10.1.0.20.** La règle reste où elle est jusqu'à la fin de la
+  probation : dite `displaced` une fois, jamais déplacée (LEV4 r2). La machine ne finissait jamais une
+  probation. Son démontage voulait batch rendue à sa conception entière, alors que la probation d'api
+  tenait encore, par conception, l'ancienne adresse : « U1: …/batch still cut off by a deleted VM's rule
+  after the orphan sweep ». **Correctif** (`_probations_end`) : le démontage finit la probation de chaque
+  VM vivante, comme son horloge (§6.4), ou, suspendue, comme le geste de l'opérateur
+  (`glorfindel probation end`) : l'horloge ne finit jamais une probation suspendue (`due()` l'écarte,
+  §6.5). Il exige `ended` ou `none`, et ne croit pas ce mot seul (relecture r1) : aucune règle
+  `glorfindel-probation-` nommée pour une carte de la VM ne doit rester sur aucun NSG, lu par le nom redit
+  dans le test (A0). Une règle laissée sur une adresse que personne n'a reprise ne coupe rien, aucun flux
+  ne la voit ; sa VM vivante, elle n'est pas une orpheline et resterait pour toujours, prête à couper le
+  prochain détenteur de l'adresse. Puis il juge chaque VM sur sa conception entière : l'exemption de la
+  probation (`probation_lifts`) part avec elle. La probation d'une VM supprimée reste au balayage (§7.3).
+
+Aucune garde ni levée n'est rendue plus permissive. Figés :
+- `test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it` et
+  `test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address`, rouges avec les
+  anciens oracles, aux messages des nuits ;
+- `test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_took_its_address`
+  (relecture r1) : la carte d'api déplacée, `displaced`, personne ne reprend 10.1.0.4. Rouge sous M9025
+  et sous une fin qui ne retire rien, verte sur le produit ; sans le contrôle par le nom, M9025 y passait.
+
+Mutants (`scripts/mutants/INV6.py`) :
+- **M9024** : les préfixes du balayage sans celui de la probation. Pris par `orphans_are_reported` et par
+  le démontage.
+- **M9025** : la fin de la probation laisse une règle dite `displaced`. Pris par les deux séquences d'U1a.
+
+**Reste ouvert, pour Jonathan.** Des faits du produit, lus dans le code, que ce lot dit sans les changer.
+Pour la VM qui prend l'ancienne adresse, la règle ne fait que fermer : un refus entrant TCP 22, 3389, 5985
+et 5986 depuis Internet, rien d'ouvert. Mais :
+- **La durée.** « Pendant la probation » peut durer sans fin d'horloge. Une probation suspendue (la VM
+  réisolée, §6.5) n'est jamais finie par son horloge : `due()` l'écarte (`glorfindel/probation.py`), et
+  `probation_end.py` le dit, « only by the human's gesture ». La règle reste sur l'ancienne adresse jusqu'à
+  `glorfindel probation end`, ou jusqu'à une nouvelle levée, humaine (§6.5, cas 6), dont la probation
+  garde les placements de la précédente. Suspendue, la probation n'est pas non plus relue par la
+  réaffirmation (`reassert_probation.py` ne lit que les `active`) : un déplacement pendant la suspension
+  n'est pas dit.
+- **La carte.** La carte `displaced` (`reassert_probation.py`, `_one`) est sur api et n'est dite qu'une
+  fois (`displaced_at` ; effacé si la règle revient à sa place). Elle vient en général avant qu'une autre
+  VM prenne l'adresse. Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
+  reprend. L'adresse n'est qu'au journal (`probation_rule.py`, `_displaced`, un avertissement).
+- **L'autre face.** Le même déplacement laisse la nouvelle adresse d'api sans règle : ses ports
+  d'administration sont plus ouverts depuis Internet qu'au placement. La carte le dit (« may be open from
+  the Internet again during the probation »). Mais l'état garde `ports_rule.status` à `placed` :
+  `ports_said` (`glorfindel/probation.py`) affiche toujours « admin ports closed from the Internet
+  (nsg-api-nic@…) ». Le lisent la carte de levée de la console (`probation_view.view`, clés `said` et
+  `ports`), `glorfindel list`, `glorfindel probation status` et le bot (`probation_view.line`). Rien hors
+  de la réaffirmation ne lit `displaced_at`.
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une

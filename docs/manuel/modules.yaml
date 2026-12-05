@@ -2326,6 +2326,16 @@ briques:
     issue: 1668
     doc: docs/design/levee-probation.md
 
+  - id: g-exercice-comme-reel-suivi
+    composant: glorfindel
+    poste: g-agir
+    nom: "After the box as a real incident: Dagorlad's follow says the lift's path when a ticked request's window does not carry the box (without probation only if the exercise's proof holds), never an outcome, both disagreements drawn by the page's own code under test; the same pair twice at the target's case aside refused before the plan, a 400 that says why, nothing written; the window's box alone leaves the model's message unchanged to the byte; mutants M9251, M9670 caught"
+    etat: main
+    release: "0.7"
+    lots: [LEV6b]
+    issue: 1677
+    doc: docs/design/levee-probation.md
+
   - id: g-levee-probation-code
     composant: glorfindel
     poste: g-agir
@@ -5339,6 +5349,16 @@ briques:
     release: "0.7"
     lots: [INV5]
     issue: 1667
+    doc: docs/design/preuves.md
+
+  - id: s-machine-regle-de-probation
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine knows the probation's ports rule: its orphan sweep oracles count a deleted VM's probation rule as an orphan to report and take off, and its teardown ends each live VM's probation, as its clock does or, suspended, the operator's gesture (`glorfindel probation end`), reads no probation rule left by its name, before judging every VM against its whole design; the two sequences INV5's shrinking found and a third where nobody took the old address, frozen, and two mutants caught (M9024, M9025); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [INV6]
+    issue: 1672
     doc: docs/design/preuves.md
 
   - id: s-mutants-restore-iso3
