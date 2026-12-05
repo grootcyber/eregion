@@ -3327,11 +3327,12 @@
    "id": "g-doute-cartes-voisines",
    "composant": "glorfindel",
    "poste": "g-verifier",
-   "nom": "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 caught",
+   "nom": "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card, kept sorted: the same rules read in another order never say the card again; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 and M9877 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO4c"
+    "ISO4c",
+    "ISO4d"
    ],
    "issue": 1607,
    "doc": "docs/azure.md"
