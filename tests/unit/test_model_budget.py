@@ -320,7 +320,8 @@ def test_the_provider_s_limit_is_the_code_s_path_never_a_failed_cycle(tmp_path):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
     assert state["decision_model"] == "example/model" and dq.calls_made(_grave(), state, 3) == 1
-    assert "limite du fournisseur" in state["uncontained"]
+    assert "limite du fournisseur" in state["reasoning"]        # MBC2c (P8): the card, by its status and kind
+    assert "the model provider's limit (HTTP 429, rate limit)" in state["uncontained"] and "Rate limit reached" not in state["uncontained"]
 
 
 class _SpendCap(Exception):
@@ -367,7 +368,7 @@ def test_both_spend_limits_of_the_provider_are_read_as_its_limit(tmp_path, exc):
     with patch("litellm.completion", side_effect=exc):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
-    assert "limite du fournisseur" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
+    assert "limite du fournisseur" in state["reasoning"] and "the model provider's limit (HTTP" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
 
 
 def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
