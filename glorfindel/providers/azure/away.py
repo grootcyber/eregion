@@ -11,11 +11,40 @@ from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned, 
 from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
+from glorfindel.response.state import _recorded_original, _UNKNOWN
 from glorfindel.response.unread import _own_unread
 
 
 class AwayRulesMixin:
-    """_away_rules, _away_split, _left_quarantine_rules (part of AzureConnector)."""
+    """_away_rules, _away_split, _left_quarantine_rules, _reset_originals (part of AzureConnector)."""
+
+    def _reset_originals(self, quarantined: list[dict], views: list[dict], unreadable: list[str]) -> dict:
+        """`reset --from-azure`'s NICs in our quarantine: NIC id → its original (None: it had no NSG), from the
+        local state first, then our tag — as the release (L27); the state's « none » yields to our tag when it
+        names an NSG (I8S). One that can't be read is said in `unreadable` and left out: it stays in quarantine.
+        Added to `views`: its original's (rules an earlier fallback left there, L24), and our quarantine NSG it
+        leaves (`leaving`: its rules there written while that NSG had lost our tag, I3R — out of the reset's
+        sight, `swept` said with the pair left; taken off only once the NIC is out of it, ISO24, #392)."""
+        originals: dict[str, str | None] = {}
+        for t0 in quarantined:
+            try:
+                original = _recorded_original(t0["nic_id"])
+                if original is _UNKNOWN:
+                    original = self._original_from_tags(t0["quarantine"], t0["nic_id"])
+                elif original is None:
+                    original = self._tag_over_none(t0["quarantine"], t0["nic_id"])
+                # Recorded once known: kept as « none » before an unreadable tag, the NIC was put back bare
+                # and the tag deleted (I8S, review).
+                originals[t0["nic_id"]] = original
+            except Exception as exc:
+                unreadable.append(f'{t0["nic_short"]}: NSG d\'origine illisible ({_first_line(exc)[:_ERR_MAX]})')
+                continue
+            if original:
+                views.append(self._original_view(t0, original))
+            q = t0["quarantine"]
+            views.append({**t0, "nsg_rg": q["nsg_rg"], "nsg_name": q["nsg_name"], "scope": "nic", "shared_nsg": True,
+                          "ip_scoped": True, "leaving": True})
+        return originals
 
     def _unread(self, resource_id: str, unverified: str, said=()) -> list[str]:
         """_own_unread (I3U): this VM's isolation state unreadable, said — with where to look
@@ -224,7 +253,7 @@ class AwayRulesMixin:
 
     def _away_split(self, vm_name: str, targets: list[dict], guard: dict, mates: list, skip,
                     blocks: bool = False, unverified: str = "levée non vérifiée",
-                    recorded: dict | None = None) -> tuple[list[str], list[tuple]]:
+                    recorded: dict | None = None, lifted: list[dict] = ()) -> tuple[list[str], list[tuple]]:
         """A NIC of the VM with no NSG of its own (taken off by someone, its quarantine
         lifted to « none »): the NSG it carried is out of the sweep's sight, and a rule of
         its isolation kept there by an earlier release (I4C: a rule someone turned into an
@@ -234,8 +263,9 @@ class AwayRulesMixin:
         as for a gone VM (I7S); its blocks' too with `blocks` (the reset). Returns what the
         guard keeps, said « gardée », and the (rg, NSG, rule) to take off. Skipped: the NSGs
         that govern the NIC (swept for it already), and what `skip(nsg_key, name)` says.
-        A listing that fails is said: nothing found is not nothing there (A0)."""
-        bare = [t0 for t0 in targets if not t0.get("quarantine") and not t0.get("own_nsg_id")]
+        A listing that fails is said: nothing found is not nothing there (A0). `lifted`: the NICs the reset
+        takes out of our quarantine to « none » — bare once it has written, read before (ISO24, #392)."""
+        bare = [t0 for t0 in targets if not t0.get("quarantine") and not t0.get("own_nsg_id")] + list(lifted)
         if not bare:
             return [], []
         views = {t0["nic_id"]: {(t["nsg_rg"].lower(), t["nsg_name"].lower()) for t in self._nic_nsg_views(t0)}

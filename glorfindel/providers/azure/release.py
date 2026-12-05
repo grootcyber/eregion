@@ -81,13 +81,16 @@ class ReleaseMixin:
         it still governs another NIC of the VM (a second subnet sharing it), the state lost: each NIC's
         pass looked only at its own views, the first NIC's pair stayed on an NSG the release had just
         read, and `released` was said (the CI of #1455, 01/12). An NSG that governs the other NIC
-        is left to that NIC's own pass. (rule, the NIC it is named for)."""
+        is left to that NIC's own pass — our quarantine it is in too: its rules there may be all that cuts
+        it off (ISO24, #392). (rule, the NIC it is named for)."""
         here = (t["nsg_rg"].lower(), t["nsg_name"].lower())
         out: list[tuple] = []
         for m in targets:
             if m["nic_id"].rstrip("/").lower() == t0["nic_id"].rstrip("/").lower():
                 continue
             if here in {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(m)}:
+                continue
+            if (q := m.get("quarantine")) and here == (q["nsg_rg"].lower(), q["nsg_name"].lower()):
                 continue
             hashed = {n.lower() for b in self._placement_rule_bases("glorfindel-iso", vm_name, m["nic_short"],
                                                                     m["nic_id"]) for n in (b, f"{b}-out")}
