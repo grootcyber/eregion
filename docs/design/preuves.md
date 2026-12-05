@@ -7003,6 +7003,35 @@ et 5986 depuis Internet, rien d'ouvert. Mais :
   `ports`), `glorfindel list`, `glorfindel probation status` et le bot (`probation_view.line`). Rien hors
   de la réaffirmation ne lit `displaced_at`.
 
+**ISO25 (05/12, #1730) : un refus gardé devant notre règle de probation retournée, l'oracle d'I7.** La
+passe profonde de la nuit du 05/12 (run 47517442484, sur ce62ecd6) a fait tomber I7 au démontage, rejoué
+par la CI de toutes les PR : « I7: the teardown's unblock of …/rg-edge/…/api said unblock_partial, rules
+kept that no other VM's flows hang on: ['nsg-edge/glorfindel-block-192-31-196-7-api-api-nic-…'] ».
+Verte sur v0.7.5, rouge dès LEV4 (e7020319). 416 lignes réduites à la main à quatre pas. Le monde : api,
+nue derrière nsg-edge (le NSG de son sous-réseau), isolée dans notre quarantaine puis levée par la CLI ;
+sa probation pose sa règle des ports sur nsg-edge, à l'adresse d'api-nic, 10.1.0.4. Quelqu'un la
+retourne en autorisation (priorité 100, depuis Internet). Puis api est bloquée (sa paire sur nsg-edge, à
+10.1.0.4, priorité 200), sa règle sortante retournée aussi ; api-nic passe à 10.1.0.5 et une VM neuve,
+rg-app2/api, prend 10.1.0.4 sur le même sous-réseau. Le déblocage retire la règle sortante et garde la
+règle entrante : « gardée : notre règle glorfindel-probation-… (nsg-edge), retournée en autorisation par
+quelqu'un, vise 10.1.0.4 … — la retirer à la main si elle n'est plus voulue ».
+**Le code a raison.** Depuis LEV4, `_TURNED_NAMES` (`providers/azure/turned.py`) compte le préfixe de
+la probation parmi nos règles qu'un refus retient (I5Q, « said, never fixed ») ; le refus est gardé, la
+règle nommée, et le geste dit n'est jamais « la remettre en refus » (cela fermerait les ports
+d'administration de rg-app2/api). L'oracle (`_behind_turned`, `_older_held`) ne connaissait que
+`glorfindel-iso-` et `glorfindel-block-` : il ne trouvait aucune raison au refus. **Correctif**
+(`test_invariants.py`, `_OUR_TURNED`, redit dans le test, jamais lu dans le code, A0) : les deux
+connaissent la probation ; l'opérateur remet la règle comme elle était, ce que la carte demande, et le
+déblocage du démontage passe. `_turned_aimed_elsewhere` n'est pas étendu : le retrait de la règle de
+probation par sa fin n'interroge pas `_held_by_turned`. Le produit n'est pas touché. Figée :
+`test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted`, rouge sur `origin/main`
+be7de01e au message de la nuit ; l'exemple de la nuit passe (DidNotReproduce). Mutants
+(`scripts/mutants/ISO25.py`) : **M426** (le préfixe de la probation retiré des règles retournées du code :
+le refus retiré, tu), **M427** (« la remettre en refus » pour une règle de probation), **M428** (la règle
+retournée plus nommée sur la carte). **La limite**, celle d'I5Q : la garde ne lit pas les priorités. Ici
+la règle retournée, à 100, passe déjà avant le refus, à 200 : garder le refus est prudent, pas
+nécessaire aux flux ; il ne retient que l'adresse de l'attaquant.
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre
