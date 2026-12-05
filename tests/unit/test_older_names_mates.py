@@ -261,7 +261,7 @@ def test_the_cli_release_with_nothing_else_to_lift_says_it_once(monkeypatch):
 
 # ── review r1 ──────────────────────────────────────────────────────────────────────────────────
 
-def _namesakes(monkeypatch):
+def _namesakes(monkeypatch, ip: str = "10.0.0.6"):
     """db, three NICs: db-nic-a and rg-app1's db-nic on the app subnet (nsg-subnet), rg-x's db-nic on the data
     subnet (no NSG there, nsg-b of its own): two NICs of one short name in two groups — one name before L24."""
     monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
@@ -278,7 +278,7 @@ def _namesakes(monkeypatch):
     c._subscription_id = "s"
     c.recent_changes = lambda *a, **k: []
     base = AzureConnector()._legacy_rule_base("glorfindel-iso", "db", "db-nic", nic_id("rg-app1", "db-nic"))
-    return f, c, s_nsg, _pair(f, s_nsg, base, ip="10.0.0.6")
+    return f, c, s_nsg, _pair(f, s_nsg, base, ip=ip)
 
 
 def test_the_release_never_says_left_a_rule_another_view_just_took_off(monkeypatch, caplog):
@@ -357,3 +357,34 @@ def test_a_nic_out_of_the_quarantine_has_its_older_name_said_once(monkeypatch):
     for name in (base, f"{base}-out"):
         assert name in f.nsgs[key(q)]["rules"]
         assert sum(f"/{name} " in s for s in out["failed"] + out.get("older_left", [])) == 1, out
+
+
+# ── review r2 ──────────────────────────────────────────────────────────────────────────────────
+
+def test_a_name_before_l24_on_an_nsg_that_still_governs_the_other_nic_is_never_said(monkeypatch, caplog):
+    """Review r2, 1: nsg-subnet still on db-nic-b's subnet; db-nic-b's pair before L24 there, aimed at an address
+    foreign to it — neither its own (its pass), nor unproven (names before SEC-H only): no view marks it judged.
+    Read for db-nic-a, that NSG still governs db-nic-b: never said « on an NSG that no longer governs it » — not by
+    the release, not by its verification, not by the reset, nor in the log; the pair stays (M480)."""
+    caplog.set_level(logging.DEBUG)
+    f, c, s_nsg = _world(monkeypatch, b_governed=True)
+    names = _pair(f, s_nsg, _legacy_b(), ip="10.0.9.9")
+    outs = [c.verify_release(DB), c.release_isolation(DB), c.sweep_vm_rules(DB, dry_run=True), c.sweep_vm_rules(DB)]
+    for name in names:
+        assert name in f.nsgs[key(s_nsg)]["rules"], outs
+        assert not any(_said(out, name) for out in outs), outs
+        assert not [r for r in caplog.records if "no longer governs" in r.getMessage()], caplog.records
+
+
+def test_namesakes_a_pair_aimed_elsewhere_is_said_once_never_taken(monkeypatch):
+    """Review r2, note 2: the name before L24 that rg-x's db-nic and rg-app1's db-nic share, aimed at an address of
+    neither, on nsg-subnet (which governs rg-app1's, not rg-x's): whose it is, nothing proves. It stays, said once
+    as rg-x's « not proven to be this VM's » — never silenced: rg-app1's db-nic's own pass says nothing of a name
+    before L24 aimed elsewhere (R-C06, « Reste »)."""
+    f, c, s_nsg, names = _namesakes(monkeypatch, ip="10.0.9.9")
+    out = c.release_isolation(DB)
+    assert out["status"] == "released", out
+    for name in names:
+        assert name in f.nsgs[key(s_nsg)]["rules"], out
+        said = _said(out, name)
+        assert len(said) == 1 and "not proven" in said[0], out

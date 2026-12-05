@@ -2,10 +2,12 @@
 `reset --from-azure` reads for one NIC and that no longer governs the other one, said at the gesture (the result's
 `older_left`, once in the log), the verdict unchanged — never taken off; a name under the NIC's 128-bit mark still
 taken (INV1/INV2), never said; a rule a view of the gesture took off or judged never said (review r1); a release
-with nothing else to lift says it through its verification. M465–M469, measured by
-tests/unit/test_older_names_mates.py. Review r1: the first M468 (a name under the mark said too) and M469 (said from
-an NSG still governing the other NIC) became equivalent — the keys a view takes off or judges are None in `found`
-(never said), a second guard of the same property; their numbers went to that guard and to the verification."""
+with nothing else to lift says it through its verification. M465–M469 and M480, measured by
+tests/unit/test_older_names_mates.py. Review r1: the first M468 (a name under the mark said too) is equivalent — a
+name under the mark is judged wherever it is read (the release's `own`, None in `found`; the reset's `seen`; the
+verification's `still`, then not verified, nothing said); its number went to that None-marking. The first M469 (said
+from an NSG still governing the other NIC) is not (review r2): back as M480, its number kept by the verification."""
+REL = "glorfindel/providers/azure/release.py"
 SWP = "glorfindel/providers/azure/sweep.py"
 VER = "glorfindel/providers/azure/verify.py"
 OLD = "glorfindel/providers/azure/older_names.py"
@@ -35,5 +37,11 @@ MUTANTS = [
              "nothing else to lift stops at « No active isolation », the rule unsaid (review r1, R-C06, ISO30)", VER,
      "            mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found)\n",
      "            pass\n"),
+    ("M480", "another NIC's older name said from an NSG that still governs that NIC: a name before L24 aimed "
+             "elsewhere said « on an NSG that no longer governs it » — false — by the release, its verification "
+             "and the reset (review r2, R-C06, ISO30)", REL,
+     "            if here in {(v[\"nsg_rg\"].lower(), v[\"nsg_name\"].lower()) for v in self._nic_nsg_views(m)}:\n",
+     "            if older_covered is None and here in {(v[\"nsg_rg\"].lower(), v[\"nsg_name\"].lower()) "
+     "for v in self._nic_nsg_views(m)}:\n"),
 ]
 TESTS = {m[0]: _T for m in MUTANTS}
