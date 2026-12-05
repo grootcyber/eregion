@@ -5527,6 +5527,16 @@ briques:
     issue: 1672
     doc: docs/design/preuves.md
 
+  - id: s-machine-probation-retournee
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine knows the probation's ports rule among our rules turned into an allow: a deny of ours kept in front of it for the VM given its address since, said with the rule named and taken off by hand, never put back as a deny, is no longer read by I7 as kept without a reason; the night's counter-example of 05/12 (I7 at the teardown, red from LEV4 on) shrunk to four steps and frozen, the night's example passing; mutants M426-M428 caught; the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [ISO25]
+    issue: 1730
+    doc: docs/design/preuves.md
+
   - id: s-mutants-restore-iso3
     composant: socle
     poste: s-prouver
