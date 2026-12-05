@@ -103,7 +103,9 @@ les expériences de chaos en cours et ferme les fenêtres d'exercice ouvertes, p
 reste en vol. Voir « L'arrêt d'urgence arrête ce qui tourne ». Depuis SEC-A1b (#642), il lit le
 canal en entier, page après page, et son étape `close` échoue sur une liste qu'il ne lit pas
 toute ou une fenêtre qu'il ne peut télécharger : il ne dit jamais les fenêtres closes sans les
-avoir toutes vues (`exercise_channel.pull_whole`).
+avoir toutes vues (`exercise_channel.pull_whole`). Depuis SEC-A1c (#1695), il dit combien de
+blobs le canal liste et combien il en a laissés, par raison : « no exercise window open in the
+channel » seulement quand il n'en a laissé aucun pour une autre raison que son âge.
 
 ## Les cibles Make
 

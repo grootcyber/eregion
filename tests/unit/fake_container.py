@@ -15,11 +15,15 @@ CRED = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="tok"))
 
 
 def _opened(data) -> datetime | None:
-    """When a window's blob was first written: its start — None for any other blob."""
+    """When a window's blob was first written: its start when the window is written open, as an
+    injector publishes it when it opens; its end when its first write already carries one (its
+    opening never published: the blob is born when it is closed, SEC-A1c) — None for any other
+    blob."""
     import json
     try:
-        start = json.loads(bytes(data)).get("start")
-        dt = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+        window = json.loads(bytes(data))
+        first = window.get("end") if window.get("end") is not None else window.get("start")
+        dt = datetime.fromisoformat(str(first).replace("Z", "+00:00"))
     except (ValueError, TypeError, AttributeError):
         return None
     # To the second, as the listing writes it.
@@ -37,7 +41,8 @@ class FakeContainer:
         self.blobs: dict[str, tuple[bytes, datetime]] = {}
         # A blob's Creation-Time: its first write — for a window, its start, as an injector
         # publishes it when it opens (SEC-A1b: a window pulled starts within FUTURE_SKEW_S of its
-        # blob's creation); else the container's clock. A test sets it to say otherwise.
+        # blob's creation), its end when that first write already closes it (SEC-A1c); else the
+        # container's clock. A test sets it to say otherwise.
         self.created: dict[str, datetime] = {}
         self.clock = datetime(2020, 1, 1, tzinfo=timezone.utc)
         self.puts: list[str] = []          # blob names written, in order
