@@ -7087,9 +7087,13 @@ Une séquence trouvée la nuit est rejouée en premier à chaque push jusqu'à s
   un NSG que l'identité ne lit plus manque à cette liste sans erreur (hypothèse I1S). Une liste des cartes
   partielle (droits de lecture), des VNets qui se recouvrent et une carte recréée sous une VM
   vivante ne sont pas dans la machine : des tests unitaires couvrent les gardes
-  (`test_orphan_sweep.py`). La garde « liste partielle » ne lit que les NSG attachés aux cartes :
-  des VNets qui se recouvrent derrière un NSG de subnet, une carte de l'autre VNet absente de la
-  liste, ne sont pas détectés (une règle peut alors être prise pour orpheline).
+  (`test_orphan_sweep.py`). La garde « liste partielle » lit aussi, depuis ISO7a (#1690, R-C02),
+  les cartes de chaque sous-réseau derrière un NSG de subnet, sur le sous-réseau : une carte de
+  l'autre VNet absente de la liste, ou un sous-réseau illisible, et la règle reste, dite
+  (`test_fallback_said.py`, M199). Ce que le repli par règles ne couvre pas (une carte qui fait
+  suivre le trafic, des ip-configs dans deux sous-réseaux, `VirtualNetwork` hors RFC 1918, la même
+  adresse dans un autre VNet) est dit par la vérification et l'isolement (ISO7a, M321, M322,
+  M195–M198) ; le faux Azure sait ces mondes, la machine ne les tire pas encore.
 - **Couches au-dessus du NSG** : règles d'administration d'Azure Virtual Network Manager,
   routes, pare-feu. Elles peuvent contourner une isolation et ne sont pas encore lues.
 - **Hypothèses du faux Azure** non mesurées : le code d'erreur d'un NSG d'une autre région,
