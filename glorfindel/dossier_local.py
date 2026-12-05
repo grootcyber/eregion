@@ -133,6 +133,16 @@ def _drain(state: dict, kind: str, now: str) -> dict:
     if case == "never":                # DOS4: never confirmed — perhaps cut, perhaps not: unknown
         return fact("F5b", "drain", etat=ILLISIBLE, valeurs=valeurs, **common, dit="drain never confirmed",
                     pourquoi=drain_said(drain))
+    status = valeurs["statut"]
+    if not case and status != "drained":   # ISO10a c1: only a drain that ran `ss` says the cut, never more
+        if status == "dry_run":
+            return fact("F5b", "drain", etat=SANS_OBJET, valeurs=valeurs, **common, dit="no session cut: dry_run")
+        if status == "unavailable":        # AWS (MC1): no drain on this provider, the sessions kept
+            reason = str(drain.get("reason") or "").strip()
+            return fact("F5b", "drain", etat=LU, valeurs=valeurs, **common,
+                        dit="no session cut: unavailable" + (f" ({reason})" if reason else ""))
+        return fact("F5b", "drain", etat=ILLISIBLE, valeurs=valeurs, **common, dit="drain unknown",
+                    pourquoi=f"no session cut said: {status or 'no status'}")
     said = drain_said(drain) if case else f"drain done: {DRAIN_CUT}"
     if "duree_s" in valeurs:
         said += f", in {valeurs['duree_s']} s"

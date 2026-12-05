@@ -100,6 +100,22 @@ def test_the_dossier_says_the_reach():
     assert f["etat"] == "lu" and f["dit"] == f"drain done: {CUT}"
 
 
+@pytest.mark.parametrize("drain, etat, dit", [
+    ({"status": "unavailable", "reason": "no session cut on AWS"}, "lu",
+     "no session cut: unavailable (no session cut on AWS)"),
+    ({"status": "dry_run"}, "sans_objet", "no session cut: dry_run"),
+    ({"status": "skipped"}, "illisible", "drain unknown"),
+])
+def test_the_dossier_says_the_cut_only_of_a_drain_that_cut(drain, etat, dit):
+    """No drain on the provider (AWS), a dry run, a status it does not know: never « drain done », never a
+    cut it did not make (review r1)."""
+    from glorfindel import dossier, dossier_local
+    f = dossier_local._drain({"signal": {"resource_id": WEB}, "outcome": {"drain": drain}},
+                             dossier.ISOLATION, "2026-12-05T09:00:00+00:00")
+    assert (f["etat"], f["dit"]) == (etat, dit)
+    assert "cut;" not in f["dit"] and "drain done" not in f["dit"]
+
+
 def test_the_bot_s_card_says_the_cut_was_host_tcp():
     pytest.importorskip("discord")
     from glorfindel import bot
