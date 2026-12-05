@@ -2931,6 +2931,19 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-levee-config-illisible",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A lift's configuration that can't be read at the gesture is a door unreadable, never the watch's older reading lifted in one click (the CLI and the queue); the text of a door not read says when it is read; a refusal whose door was read again says the way out (Verify, or the state read confirmed); mutants M9977-M9982 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "LEV5b"
+   ],
+   "issue": 1662,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-cli-sans-abonnement",
    "composant": "glorfindel",
    "poste": "g-agir",

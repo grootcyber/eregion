@@ -467,7 +467,9 @@ Après I1F, AL1, C2 et A3 (27/10) :
   `liftAsk`, qui lit `GET /api/lift/<vm>` ; une porte `open` ou `unreadable` demande de taper l'état lu, et
   la levée le rapporte (`?door=`) ; le serveur refuse une levée qui ne le porte pas (`door_refused`, sa raison
   dite). Par la file (FS1), la demande signée porte cet état (`door`) et la watch relit la porte au geste : un
-  état qui n'est plus le bon revient refusé dans le reçu. `/api/state` lit les reprises et les cartes en attente
+  état qui n'est plus le bon revient refusé dans le reçu ; relu au geste autrement que confirmé, le refus dit
+  l'issue (LEV5b : Verify, ou l'état relu confirmé par la CLI), la confirmation rouverte redonnant la lecture
+  de la watch. Une porte `not_read` se dit par `lift_door.NOT_READ_SAID` (quand la watch la lit). `/api/state` lit les reprises et les cartes en attente
   une fois par relève, pour toutes les portes. `lift_human` y est dit en lecture seule, avec ce qui manque (aucune opération de la configuration).
 - Les boutons d'écriture (`liftAsk`, `confirmKeepInQuarantine`, `confirmReleaseHold`) sont dans
   `_WRITE_HANDLERS` ; tout texte du dehors passe par `_attr`, aucun script en ligne (`_on`, `ACTIONS`).

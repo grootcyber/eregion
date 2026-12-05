@@ -14,7 +14,7 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   raisons, l'heure) ; une lecture d'avant l'isolement en cours n'est jamais lue ; une carte
 >   `lift_door_open` sans lecture notée se lit `unreadable`, jamais `closed` ; aucune lecture et aucune
 >   carte : `not_read` (une levée qui juge un restore lit la porte à son geste ; sans restore jugé, elle suit
->   cette lecture, et `not_read` se lève en un clic) ;
+>   cette lecture, et `not_read` se lève en un clic ; son texte : LEV5b, ci-dessous) ;
 > - **la confirmation liée à l'état de la porte** (Codex 9) : une porte `open` ou `unreadable` ne se lève
 >   jamais en un clic. La console ouvre la confirmation depuis `GET /api/lift/<vm>` (l'état que le serveur a
 >   lu, jamais un de la page) ; l'humain tape cet état, la levée le rapporte (`?door=`), et les routes
@@ -22,9 +22,9 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   (`door_refused`, la raison du serveur dite). **Par aucun chemin** (relecture r1) : la porte qui compte
 >   est celle que la levée lit à son geste (`human_lift.door_of`, la règle de LEV3) ; si le plan n'en a pas
 >   lu (WAIT, retenue des cas 1 à 3, restore illisible), celle du serveur (`lift_door.state`). **Une règle
->   qui n'a pas pu être lue au geste** (un restore lu et terminé, `lift_facts.judge` qui lève) est une porte
->   `unreadable`, sa raison dite (le type de l'erreur seul) — jamais un repli sur une lecture plus ancienne
->   (relecture r2). Entre le plan et le geste, sous le verrou de la VM, `engage` compare aussi la porte lue :
+>   qui n'a pas pu être lue au geste** (un restore lu et terminé, `lift_facts.judge` qui lève, ou sa
+>   configuration illisible : LEV5b) est une porte `unreadable`, sa raison dite (le type de l'erreur seul) —
+>   jamais un repli sur une lecture plus ancienne (relecture r2). Entre le plan et le geste, sous le verrou de la VM, `engage` compare aussi la porte lue :
 >   une porte qui change sous un verdict inchangé ne lève rien (`PlanChanged`). Une seule fonction,
 >   `human_lift.door_refused`, juge la CLI et la file :
 >   - **la file signée (FS1)** : la demande porte l'état confirmé dans un champ optionnel et signé, `door`,
@@ -60,12 +60,33 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   `tests/unit/test_lift_view.py` (les fonctions de la page exécutées telles quelles) ; M9927–M9940,
 >   M9963–M9968, M9971–M9972.
 >
+> **Ce que LEV5b a posé (05/12, #1662)** — trois limites de la relecture r3 de LEV5 :
+> - **une configuration illisible au geste est une porte illisible** : la règle tient alors toute levée (une
+>   retenue « config », cas 3) et n'atteint jamais la porte ; le plan de la levée (`human_lift._judged`) rend
+>   `door: unreadable`, sa raison dite sans le texte de l'erreur (`CONFIG_UNREAD`), jamais la porte du serveur
+>   (`not_read`, `closed`). La configuration est lue une fois, et la règle juge avec cette lecture
+>   (`lift_facts.judge(cfg=…)`). Par tous les chemins : la CLI (`release`, `reset`, `revert`,
+>   `reset --from-azure`) et la file (`_do_release_isolation`, `_do_reset`) refusent un clic, et la levée
+>   passe avec la porte confirmée (`--door unreadable`, `door: "unreadable"`). Les retenues lisibles des cas
+>   1 à 3 (`lift_human` par un motif, une retenue posée, une détection après le restore) gardent leur
+>   comportement : la porte n'est pas lue, celle du serveur compte (question Q5 à Jonathan) ;
+> - **le texte de `not_read`** (`lift_door.NOT_READ_SAID`, la console et le bot) dit ce qui est vrai dans
+>   chacun de ses cas : la watch lit la porte une fois un restore terminé et rien ne tenant la VM ; d'ici là,
+>   une levée ne la lit qu'après un restore lu et terminé, la VM non retenue ;
+> - **le refus dit l'issue** : une porte relue au geste que la confirmation n'a pas nommée (la watch a lu
+>   `closed`, le geste relit `unreadable`) refuse en disant « Verify to have the watch read the door again,
+>   or confirm the door read now (glorfindel's CLI, --door unreadable) » (`human_lift.AGAIN`), dans la CLI
+>   et dans le reçu de la file ; la confirmation rouverte redonnerait la lecture de la watch ;
+> - **les preuves** : `tests/unit/test_lift_door_config.py` ; M9977–M9982.
+>
 > **Limites, écrites** : la console confirme avec la dernière lecture de la watch, la levée relit la porte
-> à son geste (la CLI comme la file) : si elles divergent, la levée refuse, la raison dite, et l'humain
-> confirme l'état relu (`--door`, ou la confirmation rouverte). Sans restore jugé (aucun restore, un
-> restore illisible ou en cours, une retenue des cas 1 à 3), la levée ne lit pas la porte à son geste : elle
-> suit la dernière lecture de la watch, et une porte `not_read` se lève en un clic (un faux positif sans
-> restore doit rester levable). Une règle illisible au geste, elle, est une porte `unreadable` (ci-dessus).
+> à son geste (la CLI comme la file) : si elles divergent, la levée refuse, la raison et l'issue dites
+> (LEV5b) : la confirmation rouverte redonne la lecture de la watch ; il faut que la watch relise la porte
+> (Verify, sur une carte `lift_door_open`, ou sa passe suivante), ou confirmer l'état relu par la CLI
+> (`--door`). Sans restore jugé (aucun restore, un restore illisible ou en cours, une retenue lisible des
+> cas 1 à 3), la levée ne lit pas la porte à son geste : elle suit la dernière lecture de la watch, et une
+> porte `not_read` se lève en un clic (un faux positif sans restore doit rester levable). Une règle illisible
+> au geste, ou sa configuration, elle, est une porte `unreadable` (ci-dessus, LEV5 r2 et LEV5b).
 > D'autres textes proposent encore `release --yes` sans regarder la porte (les cartes de `recovery_watch`,
 > celles de la réaffirmation, `glorfindel.js`, l'agent, le bot) : la CLI les refuse, la raison dite. Verify reste sans réponse tant que la passe ne juge pas la porte (verdict `WAIT` avant la marge
 > du journal) : la page le dit après une minute. Un Verify répété relance la passe des restores, avec ses
