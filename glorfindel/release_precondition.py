@@ -213,13 +213,20 @@ def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False)
         return connector.release_isolation(resource_id), verdict
 
 
+ACTED_ON = "was already acted on"
+REJUDGED = "the watch judges the restore job again at its next pass (a new recovery_complete, its own lift)"
+
+
 def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:
-    """``_before_release``, its hold said in the log (ISO8): the card says it too (agent.execute_action)."""
+    """``_before_release``, its hold said in the log (ISO8): the card says it too (agent.execute_action). A
+    replay held at the real gesture says what follows (r1, 5): ``gesture`` has the watch judge the job again."""
     try:
         return _before_release(signal, resource_id, connector=connector, dry_run=dry_run)
     except LiftHeld as held:
+        if not dry_run and ACTED_ON in str(held):       # only the gesture reads it for real, and rejudges
+            held = LiftHeld(f"{held}; {REJUDGED}", door=held.door)
         log.warning("lift of %s held at the gesture: %s", resource_id, held)
-        raise
+        raise held from None
 
 
 def _before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:

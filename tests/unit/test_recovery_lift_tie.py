@@ -128,6 +128,10 @@ def test_the_replay_is_held_at_the_gesture_too(tmp_path, monkeypatch, caplog):
                for r in caplog.records), "the refusal is said in the log"
     assert out["outcome"]["status"] == "release_held" and out["outcome"]["executed"] is False, out["outcome"]
     assert out["escalation_reason"].startswith("Lift held at the gesture: this recovery_complete was already acted on")
+    # ISO8 (r1, 5): the card says the watch judges the job again — what changes/ISO8.md says.
+    agent.escalate_to_human(out)
+    card = [e for e in escalations.pending() if "already acted on" in str(e)]
+    assert card and "the watch judges the restore job again at its next pass" in str(card[-1]), card
     assert _load_isolation_state(vm) and len(f.journal) == writes
     again, report = _pass(c, minutes=62)
     assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], "the watch judges the job anew"
