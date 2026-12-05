@@ -2839,6 +2839,15 @@ briques:
     issue: 1706
     doc: docs/design/registre-isolation.md
 
+  - id: g-blocage-ipv6-nom
+    composant: glorfindel
+    poste: g-agir
+    nom: "An IPv6 address blocked under a rule name Azure takes: a token of the whole address (base32hex, no colon), the NIC's mark beside it and no VM name, its second name shifted past 2^128; never one name for two addresses, an IPv4 name the same to the byte, ::ffff:a.b.c.d verified as its IPv4; every path that reads a block reads that form, BLK1 counts it as an IPv4; Azure's naming rule still to measure at the bench; mutants M386-M389, M394 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO19]
+    issue: 1717
+    doc: docs/azure.md
   - id: g-nsg-quitte
     composant: glorfindel
     poste: g-agir
@@ -5517,6 +5526,16 @@ briques:
     release: "0.7"
     lots: [INV6]
     issue: 1672
+    doc: docs/design/preuves.md
+
+  - id: s-machine-probation-retournee
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine knows the probation's ports rule among our rules turned into an allow: a deny of ours kept in front of it for the VM given its address since, said with the rule named and taken off by hand, never put back as a deny, is no longer read by I7 as kept without a reason; the night's counter-example of 05/12 (I7 at the teardown, red from LEV4 on) shrunk to four steps and frozen, the night's example passing; mutants M426-M428 caught; the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [ISO25]
+    issue: 1730
     doc: docs/design/preuves.md
 
   - id: s-mutants-restore-iso3
