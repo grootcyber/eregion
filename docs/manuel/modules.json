@@ -496,6 +496,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-plan-controle-retrait-orpheline",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "The watch's own removal of an orphan rule is its own when its row lands: noted before the call to Azure, dropped only under Glorfindel's identity, for the delete of that exact rule and nothing else, within the removal's window and the two hours of the exclusion's memory; another rule, another operation, another caller, a row out of the window or a note that can't be read keep their card; an alert's wait reads the watch's writes as it judges each row, not once before; no write to Azure more; mutants M395-M399 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO20"
+   ],
+   "issue": 1720,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-entra",
    "composant": "glorfindel",
    "poste": "g-detecter",
@@ -3660,6 +3673,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-blocage-ipv6-nom",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "An IPv6 address blocked under a rule name Azure takes: a token of the whole address (base32hex, no colon), the NIC's mark beside it and no VM name, its second name shifted past 2^128; never one name for two addresses, an IPv4 name the same to the byte, ::ffff:a.b.c.d verified as its IPv4; every path that reads a block reads that form, BLK1 counts it as an IPv4; Azure's naming rule still to measure at the bench; mutants M386-M389, M394 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO19"
+   ],
+   "issue": 1717,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-nsg-quitte",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -3670,6 +3696,32 @@
     "ISO16"
    ],
    "issue": 1712,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-reset-quarantaine-quittee",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "reset --from-azure looks away from a NIC it takes out of our quarantine itself: one lifted to none searched like a bare NIC (D80), the preview says it; its pairs on the quarantine NSG it leaves taken off once out, a mate's still in that quarantine never taken, whichever NIC reads it; a turned rule kept and said, a homonym's or another's never touched, an unreadable listing never swept, an unreadable original kept in quarantine; old names (R-C06) open; mutants M422-M425, M430 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO24"
+   ],
+   "issue": 392,
+   "doc": "docs/azure.md"
+  },
+  {
+   "id": "g-registre-recale",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The isolation register read again against the merged code: the lift after a restore of a real incident closed by LEV3 and LEV4 (a door not read closed holds it with a card, otherwise a probation whose ports rule is placed first), the bench and the vocabulary keeping #690 open; the expiry and the cap of 200 blocks per NSG closed by BLK1 and BLK1c, the priority range still crossed from the 81st block of an NSG; another NIC's pair at the reset closed by INV2, the quarantine it leaves (#392) and the older names still open; the tally counted again by script, one high finding open; no code changes",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO21"
+   ],
+   "issue": 1724,
    "doc": "docs/design/registre-isolation.md"
   },
   {
@@ -3697,6 +3749,19 @@
    ],
    "issue": 1713,
    "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-levee-gardee-carte",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A rule the unblock's guard keeps on purpose (I4B, I5Q, LEV4) has a card of its own: BLK1's expiry says the lift kept, never failed, once per set of rules kept, with the rule, why and the gesture (never put it back to a refusal); the block rests, tried after 5 minutes then less often, every hour at most, the subscription's NSGs no longer listed at each pass; the rule taken off by hand, lifted within the hour; the expiry and the cap pass over a block that rests; nothing more taken off, a real failure still failed; the action queue's receipt names the rule kept and the gesture; mutants M431-M435 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO26"
+   ],
+   "issue": 1735,
+   "doc": "docs/glorfindel.md"
   },
   {
    "id": "g-levee-dit-garde",
@@ -7126,6 +7191,19 @@
     "INV6"
    ],
    "issue": 1672,
+   "doc": "docs/design/preuves.md"
+  },
+  {
+   "id": "s-machine-probation-retournee",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The invariant machine knows the probation's ports rule among our rules turned into an allow: a deny of ours kept in front of it for the VM given its address since, said with the rule named and taken off by hand, never put back as a deny, is no longer read by I7 as kept without a reason; the night's counter-example of 05/12 (I7 at the teardown, red from LEV4 on) shrunk to four steps and frozen, the night's example passing; mutants M426-M428 caught; the product unchanged",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO25"
+   ],
+   "issue": 1730,
    "doc": "docs/design/preuves.md"
   },
   {

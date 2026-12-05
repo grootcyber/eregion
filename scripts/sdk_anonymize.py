@@ -12,7 +12,8 @@ The same real, the same stand-in, across every file of a capture (`Anonymizer`):
   hex → `0…0<n>`, the same real the same stand-in; a rule of Glorfindel whose VM and NIC the capture
   did not meet (a NIC of another group) → its names replaced whole, `res-example-<n>` (SDK1c);
 - IPv4: private → 10.240.<n>.<last octet> (by /24), public → 192.0.2.0/24, 198.51.100.0/24,
-  203.0.113.0/24, also dashed in a block's name; IPv6 → 2001:db8::<n> (the documentation range);
+  203.0.113.0/24, also dashed in a block's name; IPv6 → 2001:db8::<n> (the documentation range), also as
+  a block's token (ISO19: the token of the stand-in, a second name kept second);
   Azure's platform addresses kept; MACs → 00-00-5E-00-53-<n>; e-mail addresses → example.org;
 - a domain outside Azure's → `domain-example-<n>.example.org`, whole (under Azure's suffixes, its
   first label);
@@ -149,6 +150,11 @@ BLOCK_V4 = re.compile(r"(\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?)(?:-(.*))?")
 # The 76-character base has room for nine address characters and a 16-hex hash.
 # The second base uses the last two characters of that hash for its b suffix.
 CUT_V6 = re.compile(r"([0-9a-f:-]{9})-([0-9a-f]{16}|[0-9a-f]{14}-b)-([0-9a-f]{32})")
+# An IPv6 block's name since ISO19 (glorfindel/providers/azure/block_names.py): the address whole in a token of
+# 26 base32hex characters (`int(token, 32)`), its second name the address plus 2^128; then the NIC's mark or
+# nothing. The token is the address: replaced by the token of its stand-in, the second name kept second.
+BLOCK_V6_TOKEN = re.compile(r"([0-9a-v]{26})(?:-([0-9a-f]{32}))?")
+V6_SECOND = 1 << 128
 RULE_MARK = re.compile(r"(?:([a-z0-9][a-z0-9_.-]*?)-)?(?:(b)-)?([0-9a-f]{32}|[0-9a-f]{8}|[0-9a-f]{6})")
 RULE_NAMES = re.compile(r"[a-z0-9][a-z0-9_.-]*")
 ORIG_MARK = re.compile(r"(?<![a-z0-9-])(glorfindel-orig-)([0-9a-f]{12})(?![a-z0-9])", re.IGNORECASE)
@@ -179,6 +185,21 @@ def _ipv6(text: str):
         return None
 
 
+def _token_address(token: str):
+    """The address an IPv6 block's token names and whether it is the second name; None past both."""
+    n = int(token, 32)
+    return None if n >= 2 * V6_SECOND else (ipaddress.IPv6Address(n % V6_SECOND), n >= V6_SECOND)
+
+
+def _v6_token(addr: ipaddress.IPv6Address, second: bool) -> str:
+    """The token of `addr` (block_names.py `_token`), shifted past 2^128 for a second name."""
+    n, digits = int(addr) + (V6_SECOND if second else 0), []
+    for _ in range(26):
+        n, d = divmod(n, 32)
+        digits.append("0123456789abcdefghijklmnopqrstuv"[d])
+    return "".join(reversed(digits))
+
+
 def _block_v6(body: str):
     """Split at the only boundary that yields an IPv6 address and a possible rule suffix."""
     candidates = []
@@ -203,6 +224,10 @@ def _rule_parts(rule: str):
         body = base[len(prefix):]
         if v4 := BLOCK_V4.fullmatch(body):
             address, tail = v4.group(1), v4.group(2) or ""
+        elif tok := BLOCK_V6_TOKEN.fullmatch(body):
+            if _token_address(tok[1]) is None:
+                return None
+            return prefix + tok[1], "", tok[2] or "", direction, ""
         elif cut := CUT_V6.fullmatch(body):
             return prefix + cut[1] + "-" + cut[2].removesuffix("-b"), "", cut[3], (
                 ("-b" if cut[2].endswith("-b") else "") + direction), "cut IPv6"
@@ -258,6 +283,9 @@ def _rule_leak(rule: str, marks: set[str]) -> str:
                 return "an unrecognized IPv4 address in a Glorfindel block"
             if not _ip_of_stand_in(dotted):
                 return "a real IPv4 address in a Glorfindel block"
+        elif BLOCK_V6_TOKEN.fullmatch(address):
+            if not _ipv6_of_stand_in(str(_token_address(address)[0])):
+                return "a real IPv6 address in a Glorfindel block"
         elif not _ipv6_of_stand_in(address.replace("-", ":")):
             return "a real IPv6 address in a Glorfindel block"
     if names and not STAND_INS.fullmatch(names):
@@ -343,6 +371,7 @@ class Anonymizer:
         self.nets: dict[str, int] = {}
         self.publics = 0
         self.ipv6s: dict[str, str] = {}
+        self.v6_tokens: dict[str, str] = {}        # an IPv6 block's token → its stand-in's (ISO19)
         self.macs: dict[str, str] = {}
         self.emails: dict[str, str] = {}
         self.domains: dict[str, str] = {}
@@ -410,6 +439,14 @@ class Anonymizer:
         if key not in self.ipv6s:
             self.ipv6s[key] = str(DOC_V6.network_address + len(self.ipv6s) + 1)
         return self.ipv6s[key]
+
+    def v6_token(self, real: str) -> str:
+        """An IPv6 block's token (ISO19): the token of its address's stand-in, a second name kept second."""
+        addr, second = _token_address(real)
+        fake = _v6_token(ipaddress.IPv6Address(self.ipv6(str(addr))), second)
+        if fake != real:
+            self.v6_tokens[real] = fake
+        return fake
 
     def mac(self, real: str) -> str:
         key = real.upper().replace(":", "-")
@@ -592,6 +629,8 @@ class Anonymizer:
             fragment, digest = prefix.rsplit("-", 1)
             address = self._ipv6_stand_in(f"{fragment}-{digest[:14]}")
             prefix = BLOCK_PREFIX + address
+        elif BLOCK_V6_TOKEN.fullmatch(prefix.removeprefix(BLOCK_PREFIX)):
+            prefix = BLOCK_PREFIX + self.v6_token(prefix.removeprefix(BLOCK_PREFIX))
         elif prefix.startswith(BLOCK_PREFIX) and not BLOCK_V4.fullmatch(prefix.removeprefix(BLOCK_PREFIX)):
             address = prefix.removeprefix(BLOCK_PREFIX)
             fake = self.ipv6(address.replace("-", ":"))
@@ -618,7 +657,7 @@ class Anonymizer:
         return {"guid": set(self.guids),
                 "name": {n for n in self.names if len(n) >= 3},
                 "ip": ({ip for ip in self.ips} | {ip.replace(".", "-") for ip in self.ips}) - fakes,
-                "ipv6": set(self.ipv6s), "domain": set(self.domains),
+                "ipv6": set(self.ipv6s) | set(self.v6_tokens), "domain": set(self.domains),
                 "tag key": {k for k in self.tag_keys if not self._public_word(k)},
                 "mac": set(self.macs) - set(self.macs.values()), "email": set(self.emails),
                 "mark": set(self.marks) - set(self.marks.values()), "hex": set(self.hexes)}

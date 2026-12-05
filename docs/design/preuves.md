@@ -76,7 +76,7 @@ az login
 
 L'abonnement se donne sur la ligne, lu à l'instant : un `AZURE_SUBSCRIPTION_ID` exporté à la main peut avoir été remplacé depuis (direnv qui recharge `.envrc`). L'anonymisation remplace GUID, noms, marques, IPv4 et IPv6, MAC, courriels, domaines hors Azure, clés et valeurs de tags, textes libres et secrets ; la vérification refuse d'écrire si un réel rencontré reste ou si une valeur d'une forme connue n'est pas celle d'un remplaçant. **Ce que la première capture au banc a refusé (02/12) est maintenant remplacé (SDK1c, #1521)** : les clés d'étiquettes (gardées seulement celles de Glorfindel, `glorfindel-orig-<marque>` (32 hex, ou les 12 d'une version antérieure), et la liste fermée de celles d'Eregion que le dépôt écrit, `eregion`, `eregion-target`, `eregion-zone`, `managed-by`, `annatar-test`, `always-on`, `canary-run` ; toute autre remplacée, et la valeur de chacune aussi, sauf un mot qui ne nomme personne comme `bench` ou `true`, ou un id ARM entier ; un id accolé à d'autres mots est un texte libre) ; la clé SSH, le `customData` et le `script` d'une extension CustomScript (un long base64) dans leur champ connu — la même forme sous toute autre clé reste refusée ; la marque d'une carte réseau à la fin du nom d'une règle de Glorfindel, recalculée par `_nic_mark` depuis l'id anonymisé de la carte quand la capture l'a vue, dans n'importe lequel de ses fichiers (le listing des règles ne nomme pas la carte), une marque de remplacement stable sinon, et les noms de la VM et de la carte d'une règle jamais vue remplacés en bloc. `check` refuse toujours un 32 hex qui n'est ni un remplaçant ni la marque d'une carte de remplaçant, et maintenant une règle de Glorfindel qui nomme quelque chose de réel. **Le disque nommé par Azure (SDK1e, #1591)** : un nom rencontré qui porte 32 hex — le disque d'OS `<vm>_OsDisk_1_<32 hex>`, un disque de données `<vm>_disk2_<32 hex>` — est remplacé entier par son remplaçant avant tout 32 hex ; avant, ses 32 hex étaient remplacés seuls, le nom restait à moitié réel et la capture était refusée (« an ARM id naming something real »). Ce refus dit maintenant où : le chemin JSON de l'id (`responses[0].body.properties.storageProfile.osDisk.managedDisk.id`) et le genre du segment refusé (`disks`, `resourcegroups`), jamais sa valeur ; une clé du chemin n'est dite que si elle a la forme d'une clé du schéma et n'est pas celle d'une étiquette (sinon `*` : une clé d'étiquette, une clé qui est un id ARM, un nom à tiret), et un type de segment qu'il ne connaît pas se dit `another type`. Le message d'`anonymize` dit chaque genre de fuite d'abord, puis au plus trois chemins d'id refusés par fichier et le compte des autres : les 25 disques refusés d'une VM n'en chassent pas une IPv4. Un nom fait de 32 hex seuls n'est pas un disque d'Azure : il garde le remplaçant des 32 hex, comme avant. **Limite connue** : un id ARM entier en capitales (`/SUBSCRIPTIONS/…/PROVIDERS/MICROSOFT.COMPUTE/…`, qu'Azure écrit parfois dans le journal d'activité ou un champ de sauvegarde) fait prendre `MICROSOFT.COMPUTE` pour un domaine, l'espace de noms étant lu sensible à la casse : la capture est refusée (« a real domain »), côté sûr, rien n'est écrit ; une fiche de suivi si la capture réelle bute dessus. **La relecture de chaque fichier par le mainteneur reste le dernier filet** : un mot d'un texte libre qu'aucun id, aucune clé ni aucune forme ne nomme (le nom d'une personne, d'un serveur) ne se distingue pas d'un autre mot. Ces contrats ont montré un défaut, corrigé (un `dataDisks` absent faisait dire la VM illisible à l'audit), et une limite, dite (une `ipConfiguration` à préfixe, `docs/azure.md`). Depuis la relecture de SDK1b, le processus de test ne sort pas de la machine : une garde (`tests/unit/network_guard.py`, le crochet d'audit de Python, posée par la conftest) refuse toute connexion, résolution de nom (directe ou inverse) ou datagramme au-delà du loopback, et dit quoi faire à la place (un ARM en mémoire, `tests/unit/sdk_mgmt.py`, `dry_run=True`, un serveur sur le loopback). **Sa limite** : elle tient le processus de test et ses workers, ceux qui chargent la conftest ; pas un sous-processus qu'un test lance sans elle (`python -c …`, `curl`), ni un relais sur le loopback qui renverrait au-delà.
 
-Les limites connues de l'anonymisation (SDK1b, non bloquantes) : un nom tiré d'une clé (l'utilisateur de la VM, son hôte) et égal à un mot d'une valeur est remplacé partout — `adminUsername: "linux"` fausse `osType` ; le texte libre sous une clé que l'anonymisation ne liste pas reste à la relecture humaine. Les anciennes marques de 6 et 8 hex, les noms de règles sans marque et les marques de 12 hex des anciennes clés `glorfindel-orig-` sont couverts depuis SDK1d (#1529), y compris pour les VM et cartes absentes de la capture. Pour les noms de blocages IPv6, l'adresse complète avec deux-points ou tirets est vérifiée. La forme coupée reçoit une adresse de documentation à la place du fragment et de son empreinte. `check` refuse les formes ambiguës ou non reconnues. L'acceptation du caractère `:` par Azure dans un nom de règle NSG reste une hypothèse.
+Les limites connues de l'anonymisation (SDK1b, non bloquantes) : un nom tiré d'une clé (l'utilisateur de la VM, son hôte) et égal à un mot d'une valeur est remplacé partout — `adminUsername: "linux"` fausse `osType` ; le texte libre sous une clé que l'anonymisation ne liste pas reste à la relecture humaine. Les anciennes marques de 6 et 8 hex, les noms de règles sans marque et les marques de 12 hex des anciennes clés `glorfindel-orig-` sont couverts depuis SDK1d (#1529), y compris pour les VM et cartes absentes de la capture. Pour les noms de blocages IPv6, l'adresse complète avec deux-points ou tirets est vérifiée ; le nom d'ISO19 (#1717), un jeton de 26 caractères qui est l'adresse entière en base32hex, reçoit le jeton de l'adresse de remplacement (le second nom reste second, la marque et `-out` comme pour l'IPv4), et `check` refuse un jeton qui ne se lit pas en une adresse de documentation. La forme coupée reçoit une adresse de documentation à la place du fragment et de son empreinte. `check` refuse les formes ambiguës ou non reconnues. L'acceptation du caractère `:` par Azure dans un nom de règle NSG reste une hypothèse.
 
 ## La machine à invariants
 
@@ -4839,9 +4839,8 @@ NSG dont le balayage sort la carte jamais noté (M3061), les placements de l'ét
 une carte encore en quarantaine balayée là (M3063), une carte nue cherchée là aussi : dite deux fois
 (M3064), la garde jamais demandée (M3065), un NSG illisible lu « rien » (M3066) : 7/7 à chaque tour
 (deux tours). M07 réancré (l'appel du balayage gagne un argument).
-**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé) : le reset (`reset --from-azure`) ne cherche pas non plus sur le NSG de quarantaine
-qu'il fait quitter à une carte ; son oracle ne juge pas les règles laissées hors des NSG qui
-gouvernent la carte, la machine ne le voit pas.
+**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé ; puis par ISO24, #392 : il cherche sur celui qu'il fait quitter) : l'oracle du reset (`reset --from-azure`) ne juge pas les
+règles laissées hors des NSG qui gouvernent la carte, la machine ne le voit pas.
 
 **Après la relecture d'I3R.** (1) **Une levée partielle oubliait le NSG de quarantaine quitté** (point
 bloquant, les sondes du relecteur) : `left` ne venait que des placements de quarantaine de l'état et
@@ -5017,8 +5016,10 @@ isoler/lever, `block_then_isolate` deux fois, `taken_up_by_its_lowercase_id`, `o
 « FlakyStrategyDefinition ») ; le défaut existe sur `main`, laissé à L1G (#461). Aucune des deux ne tire
 `release_by_the_cli` ni le reset. **Après la fusion, sur `1be01d3`** : `pytest` complet, 5 910 réussis, 7 sautés ;
 `ruff` propre ; `scripts/mutant_anchors.py`, 2 335 mutants, sans faute.
-**Reste ouvert** : le reset ne cherche pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
-passage, à une carte encore en quarantaine (I3R) ; l'adaptateur AWS dit encore `released` sur un état illisible
+**Reste ouvert** : le reset ne cherchait pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
+passage, à une carte encore en quarantaine (I3R) — fermé par ISO24 (#392), qui ferme aussi un trou de la
+lecture hors de vue (relecture d'ISO24) : la paire d'une autre carte de la VM restée dans la quarantaine y
+était retirée par la lecture d'une carte sortie, l'autre ouverte (M430) ; l'adaptateur AWS dit encore `released` sur un état illisible
 (I3U).
 
 **I4G (03/11, #460) : une opération sur une VM ne coupe jamais une autre VM, par une ancienne isolation retournée
@@ -7002,6 +7003,38 @@ et 5986 depuis Internet, rien d'ouvert. Mais :
   (nsg-api-nic@…) ». Le lisent la carte de levée de la console (`probation_view.view`, clés `said` et
   `ports`), `glorfindel list`, `glorfindel probation status` et le bot (`probation_view.line`). Rien hors
   de la réaffirmation ne lit `displaced_at`.
+
+**ISO25 (05/12, #1730) : un refus gardé devant notre règle de probation retournée, l'oracle d'I7.** La
+passe profonde de la nuit du 05/12 (run 47517442484, sur ce62ecd6) a fait tomber I7 au démontage, rejoué
+par la CI de toutes les PR : « I7: the teardown's unblock of …/rg-edge/…/api said unblock_partial, rules
+kept that no other VM's flows hang on: ['nsg-edge/glorfindel-block-192-31-196-7-api-api-nic-…'] ».
+Verte sur v0.7.5, rouge dès LEV4 (e7020319). 416 lignes réduites à la main à quatre pas. Le monde : api,
+nue derrière nsg-edge (le NSG de son sous-réseau), isolée dans notre quarantaine puis levée par la CLI ;
+sa probation pose sa règle des ports sur nsg-edge, à l'adresse d'api-nic, 10.1.0.4. Quelqu'un la
+retourne en autorisation (priorité 100, depuis Internet). Puis api est bloquée (sa paire sur nsg-edge, à
+10.1.0.4, priorité 200), sa règle sortante retournée aussi ; api-nic passe à 10.1.0.5 et une VM neuve,
+rg-app2/api, prend 10.1.0.4 sur le même sous-réseau. Le déblocage garde les deux règles et rend
+`unblock_partial` : l'entrante, devant la règle de probation retournée (I5Q : « gardée : notre règle
+glorfindel-probation-… (nsg-edge), retournée en autorisation par quelqu'un, vise 10.1.0.4 … — la retirer
+à la main si elle n'est plus voulue ») ; la sortante retournée, qui vise l'adresse de rg-app2/api (I4B) ;
+chacune dite « gardée ».
+**Le code a raison.** Depuis LEV4, `_TURNED_NAMES` (`providers/azure/turned.py`) compte le préfixe de
+la probation parmi nos règles qu'un refus retient (I5Q, « said, never fixed ») ; le refus est gardé, la
+règle nommée, et le geste dit n'est jamais « la remettre en refus » (cela fermerait les ports
+d'administration de rg-app2/api). L'oracle (`_behind_turned`, `_older_held`) ne connaissait que
+`glorfindel-iso-` et `glorfindel-block-` : il ne trouvait aucune raison au refus. **Correctif**
+(`test_invariants.py`, `_OUR_TURNED`, redit dans le test, jamais lu dans le code, A0) : les deux
+connaissent la probation ; l'opérateur du démontage la remet comme elle était (le geste générique de
+l'oracle, `_operator_puts_turned_back` ; la carte, elle, dit de la retirer à la main), et le déblocage du
+démontage passe. `_turned_aimed_elsewhere` n'est pas étendu : le retrait de la règle de
+probation par sa fin n'interroge pas `_held_by_turned`. Le produit n'est pas touché. Figée :
+`test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted`, rouge sur `origin/main`
+be7de01e au message de la nuit ; l'exemple de la nuit passe (DidNotReproduce). Mutants
+(`scripts/mutants/ISO25.py`) : **M426** (le préfixe de la probation retiré des règles retournées du code :
+le refus retiré, tu), **M427** (« la remettre en refus » pour une règle de probation), **M428** (la règle
+retournée plus nommée sur la carte). **La limite**, celle d'I5Q : la garde ne lit pas les priorités. Ici
+la règle retournée, à 100, passe déjà avant le refus, à 200 : garder le refus est prudent, pas
+nécessaire aux flux ; il ne retient que l'adresse de l'attaquant.
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
