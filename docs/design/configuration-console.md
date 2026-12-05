@@ -459,7 +459,7 @@ watch, un nonce, une vie de 120 s, un reçu signé par la watch.
 
 ### 4.2 Ce que cela demande à FS1
 
-FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`). Proposé :
+FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`) — le défaut depuis FSD1 (#1597). Proposé :
 
 1. **Un nouveau genre de demande**, `config_request`, à côté de `request`. Ses champs sont exacts,
    comme ceux de `request` (un champ de plus refuse la demande), bornés à 4 Ko. Il a son propre domaine
@@ -570,8 +570,8 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
 
 ### 4.6 Livré par CFG5 (#1319, 30/11)
 
-**Le drapeau** : `EREGION_CONFIG_QUEUE=1`, avec `EREGION_ACTION_QUEUE=1` (`action_queue.config_queue_enabled`),
-éteint par défaut ; éteint, rien ne change que l'historique (L5). Le détail des gestes : `docs/operations.md`,
+**Le drapeau** : `EREGION_CONFIG_QUEUE=1`, avec la file d'actions allumée — son défaut depuis FSD1,
+`EREGION_ACTION_QUEUE=0` les éteint toutes deux (`action_queue.config_queue_enabled`) —, éteint par défaut ; éteint, rien ne change que l'historique (L5). Le détail des gestes : `docs/operations.md`,
 « La configuration demandée par la file ».
 
 - **Le genre** (`eregion_core/action_queue.py`) : `config_request`, ses champs exacts (`CONFIG_FIELDS` : `v`,

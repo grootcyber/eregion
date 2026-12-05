@@ -5,8 +5,9 @@
 > 05/11 (#563, §8) : la watch relève la file, la console et le bot y déposent — derrière
 > `EREGION_ACTION_QUEUE=1`, faux par défaut : sans lui, rien ne change. FS1c fait le 05/11 (#571,
 > §9) : les routes asynchrones, le bot qui dit le reçu, les boutons selon le statut de la watch, les
-> retouches de FS1b, la bascule préparée — le drapeau reste faux par défaut, jusqu'à la mesure au
-> banc.** FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
+> retouches de FS1b, la bascule préparée. FSD1 fait le 05/12 (#1597, §12) : la file est le défaut —
+> `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 », « 0 » seul garde l'appel direct, le temps d'une
+> release.** FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
 > refus de démarrer quand IMDS lui répond — il refuse chaque demande jusqu'à TOT1. Ce document
 > prépare FS1, le dernier prérequis de sûreté avant toute VM hors du banc (ROADMAP, « Critères de
 > la 1.0 »).
@@ -556,8 +557,9 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
 1. **La file à côté de l'appel direct** (FS1a, FS1b). La watch relève la file et l'exécute. La
    console et le bot ne déposent une demande que si `EREGION_ACTION_QUEUE=1` ; sinon, l'appel
    direct reste. Rien ne change par défaut.
-2. **La file par défaut** (FS1c). On la mesure au banc avec Jonathan, puis l'appel direct ne reste
-   que derrière `EREGION_ACTION_QUEUE=0`, le temps d'une release.
+2. **La file par défaut** (FS1c prépare, FSD1 fait, §12). L'appel direct ne reste que derrière
+   `EREGION_ACTION_QUEUE=0`, le temps d'une release ; les clés épinglées sur Imladris avant la release
+   qui bascule.
 3. **Les identités lectrices** (FS1d). Les rôles de la console et du bot sont retirés, et Imladris est
    séparé (Q3). À partir de là, l'appel direct échoue sur un 403, et c'est dit.
 4. **Le retrait de l'appel direct** (FS1e). Plus aucun appel d'écriture dans `eregion_console/` ni
@@ -567,7 +569,8 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
 ### 4.2 Les gestes de Jonathan
 
 - **L'épinglage** : `make imladris-queue-keys`, puis la ligne `EREGION_QUEUE_KEYS` dans
-  `host.env`. Sur un poste : `make queue-keys`, puis `.envrc`.
+  `host.env`, puis `make imladris-push` — **avant** la release de FSD1 (§12). Sur un poste :
+  `make queue-keys`, puis `.envrc`.
 - **Les copies de la liste Discord** dans l'environnement de la watch (§2.7).
 - **Au banc, avec FS1c** : une approbation d'isolation sur gondolin par la file, puis sa levée, et
   un Revert du bot. On y vérifie les reçus et les cartes critiques (une demande non signée déposée
@@ -623,6 +626,7 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP.
 | **FS1a** ✅ 05/11 | Le format et sa vérification : `eregion_core/action_queue.py` (forme, domaines, signature, fraîcheur, nonce, les refus), la clé de service tirée (factorisée avec `watch_key`), la proposition signée sur les cartes par la watch. Tests et mutants. Aucun changement de comportement. | Glorfindel | 2–3 j |
 | **FS1b** ✅ 05/11 | La watch relève la file : le fil, le registre, le rattachement, les gardes rejouées (sorties de la console en code partagé), l'exécution sous `_vm_lock`, les reçus et le statut signés, les cartes critiques. La console et le bot déposent, derrière `EREGION_ACTION_QUEUE=1`. Le nouvel écrivain `runs/bot/`, les montages. | Glorfindel, Console, bot | 4–5 j |
 | **FS1c** ✅ 05/11 | Les routes d'écriture asynchrones (`GET /api/queue/<id>`, la page suit le reçu), le bot dit le reçu, les boutons grisés selon le statut de la watch, les retouches de FS1b ; la bascule préparée (§9). La mesure au banc avec Jonathan, puis le défaut : une ligne. | Console, bot, Tests | 2–3 j |
+| **FSD1** ✅ 05/12 | La file par défaut (§12) : une seule lecture du drapeau, « 0 » seul pour l'appel direct ; `host_env.py --check` et le préflight du CD tiennent la file à ses clés ; un premier Imladris écrit « 0 », dit. | Glorfindel, Console, Imladris | 1 j + geste |
 | **FS1d** | Les identités lectrices : le compose, `docs/operations.md` « Identités Azure », le Terraform d'Imladris selon le Q3, les rôles de la console et du bot, `GLORFINDEL_OWN_CALLERS`, la préparation (`check_permissions`) qui dit une console qui écrit encore. Les gestes de Jonathan. | Imladris (Infra), Glorfindel | 2–3 j + gestes |
 | **FS1e** | Le retrait de l'appel direct, le test de frontière du code, le modèle de menace (§3.3), SID1 resserré. | Glorfindel, Console | 1–2 j |
 | **FS1f** | Selon le Q5 : le mode, les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule. | Glorfindel, Console, bot | 3–4 j |
@@ -814,8 +818,8 @@ console et le bot gardent l'appel direct, aucune file n'est relevée, aucune dem
 
 ## 8. FS1b, fait (05/11, #563)
 
-**Derrière `EREGION_ACTION_QUEUE=1` seulement**, lu par les trois services (`action_queue.enabled` :
-« 1 », rien d'autre) ; vide, le défaut, rien ne change — aucune file n'est lue, aucune demande
+**Derrière `EREGION_ACTION_QUEUE=1` seulement** (en FS1b ; depuis FSD1, la file est le défaut, §12),
+lu par les trois services (`action_queue.enabled` : « 1 », rien d'autre) ; vide, le défaut, rien ne change — aucune file n'est lue, aucune demande
 écrite, l'appel direct reste (`tests/unit/test_action_queue_watch.py` le prouve pour la watch, la
 console et le bot). Chaque point du §7 « Pour FS1b » est tenu :
 
@@ -903,11 +907,11 @@ restore).
 
 ## 9. FS1c, fait (05/11, #571)
 
-**Le drapeau reste faux par défaut.** Sans clés de service épinglées, la console d'Imladris refuserait
-toute approbation à la release suivante : la bascule est préparée et testée, pas faite. Elle sera
-une ligne (`action_queue.enabled` : `"1"` par défaut, `"0"` pour l'appel direct, le temps d'une
-release), après la mesure au banc (`docs/operations.md`, « La file d'actions signée », l'ordre des
-gestes de Jonathan).
+**Le drapeau reste faux par défaut** (en FS1c ; FSD1 le bascule, §12). Sans clés de service épinglées,
+la console d'Imladris refuserait toute approbation à la release suivante : la bascule est préparée et
+testée, pas faite. Elle sera une ligne (`action_queue.enabled` : `"1"` par défaut, `"0"` pour l'appel
+direct, le temps d'une release), après la mesure au banc (`docs/operations.md`, « La file d'actions
+signée », l'ordre des gestes de Jonathan).
 
 - **Les routes asynchrones** (`eregion_console/api.py`, `_queued`). Une route d'écriture dépose la
   demande (`action_queue.deposit_request`) et rend aussitôt `{"via": "queue", "request": <id>,
@@ -993,7 +997,7 @@ l'identité de la watch » que les identités lectrices rendent mesurable.
 
 Les cinq points de l'audit du 06/11 qui empêchaient d'activer la file (V-06, V-08, V-09, V-10, V-12)
 sont fermés. **Le drapeau reste faux par défaut** : sa bascule, après la mesure au banc, est hors de
-ce lot.
+ce lot (FSD1, §12).
 
 - **Une proposition n'est signée que depuis l'état de la watch** (audit du 06/11, V-06 ;
   `glorfindel/escalations.py`, `_propose`, `_held`). À l'écriture d'une carte, depuis sa décision
@@ -1147,3 +1151,38 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **Un drapeau à lui** : `EREGION_RESTORE_QUEUE`, éteint par défaut. L'exécuteur, la console et le bot
   le suivent pour le restore, jamais `EREGION_ACTION_QUEUE` : la file d'actions peut basculer (FS1c)
   sans toucher au bouton Restore d'aujourd'hui. Mutants M7272–M7279.
+
+## 12. FSD1, la file par défaut, fait (05/12, #1597)
+
+**`EREGION_ACTION_QUEUE` vide ou absent vaut « 1 »** : la console et le bot déposent une demande
+signée, la watch seule écrit. **« 0 », et rien d'autre, garde l'appel direct**, le temps d'une
+release (FS1e le retire). Une autre valeur est lue comme allumée : une faute de frappe ne ramène
+jamais à l'appel direct sans qu'on le voie.
+
+- **Une seule lecture** (`eregion_core/action_queue.py`) : `FLAG_DEFAULT`, `flag_value`, `enabled`
+  pour la watch, la console et le bot ; `env_problems` pour `host_env.py --check` et le préflight.
+  Le Makefile et `docker-compose.yml` ne font que passer la valeur, vide quand elle n'est pas posée ;
+  la configuration par la file (CFG5) suit : `EREGION_CONFIG_QUEUE=1` suffit, sauf « 0 ».
+- **Jamais une bascule muette sur un hôte sans clés.** `host_env.py --check` (`make imladris-push`)
+  refuse la file allumée — vide compris — sans la clé de la console, ou sans celle du bot quand
+  `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 » ; il dit le geste.
+  `python -m eregion_core.action_queue preflight` lit la release dans l'environnement où elle
+  tournerait, dit ce qui manque et sort en 3 (jamais 2 : une release d'avant FSD1 répond 2, son
+  usage). **Le CD d'Imladris ne l'appelle pas encore** (`infra/glorfindel-host/cd/eregion_cd.py`,
+  sous CODEOWNERS : le diff est proposé à Jonathan) ; tant qu'il ne l'appelle pas, la garde est
+  l'ordre des gestes (`docs/operations.md`, « La bascule du défaut sur Imladris ») : les clés, leur
+  ligne, le push, puis la release. Une release arrivée avant les clés ne bascule pas en silence : la
+  console grise ses boutons d'écriture et dit pourquoi, la watch dit chaque clé qui manque et le geste.
+- **Un premier Imladris** : `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` dans un `host.env`
+  neuf (ses conteneurs n'existent pas encore, aucune clé à épingler) et le dit, avec le geste qui
+  rallume la file.
+- **Sur un poste, sans clés** : la file reste le défaut. `make glorfindel-start` dit le geste ; la
+  watch dit à son démarrage chaque clé qui manque, puis « make queue-keys here… — or
+  EREGION_ACTION_QUEUE=0 keeps the direct call » ; la console grise ses boutons et dit pourquoi.
+  Le choix : un poste est l'endroit où la file se rode, le geste prend une minute, et un « 0 » écrit
+  d'office ferait passer la bascule à côté de ceux qui en ont le plus besoin.
+- **Les tests de FS1c « sans drapeau »** posent « 0 » explicitement (`tests/unit/conftest.py` le pose
+  pour toute la suite ; un test allume la file par monkeypatch). Tests :
+  `tests/unit/test_action_queue.py`, `test_action_queue_async.py`, `test_action_queue_watch.py`,
+  `test_glorfindel_host.py`, `test_profiles.py`. Mutants M9842–M9845 ; M4005, M4068, M8546 et M8583
+  réancrés.

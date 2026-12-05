@@ -39,6 +39,8 @@ make team-stop  TEAM=bleue
 
 **Ce qu'une équipe ne reçoit pas.** `make team-start` lance docker compose sous `env -i`. Ton shell n'atteint donc jamais l'instance d'une équipe : ni ton `.envrc`, ni ton abonnement, ni tes clés. docker compose préfère l'environnement au fichier `--env-file`, alors sans `env -i`, ton abonnement l'emporterait sur le sien. Seuls passent le `PATH` et l'accès à docker (`DOCKER_CONFIG`, `DOCKER_HOST`, `DOCKER_CONTEXT`).
 
+**La file d'actions signée, le défaut (FSD1).** Les boutons d'écriture de sa console déposent une demande, que sa watch seule exécute. Ses clés sont les siennes, dans son HOME : après un premier `team-start`, `HOME=~/.eregion/teams/<équipe> .venv/bin/python -m eregion_core.action_queue public` imprime la ligne `EREGION_QUEUE_KEYS=…`, à mettre dans son `team.env` (sans `export`), puis `team-start` de nouveau. Sans elle, sa watch dit la clé qui manque et sa console grise ses boutons d'écriture ; `EREGION_ACTION_QUEUE=0` dans son `team.env` garde l'appel direct, le temps d'une release.
+
 **Ce que chaque conteneur reçoit.** Dans l'instance d'une équipe, chaque conteneur ne reçoit que sa part de `team.env`, comme partout (M-3). `make team-config TEAM=<équipe>` affiche ce que reçoit l'instance, valeurs comprises : ne le colle nulle part.
 
 **Les injecteurs.** Ils restent par banc, depuis l'Orodruin de l'équipe ([detection.md](detection.md), [resilience.md](resilience.md)). Ils lisent le battement de la watch de leur équipe sur son canal retour (`EREGION_WATCH_CHANNEL` dans son `team.env`).

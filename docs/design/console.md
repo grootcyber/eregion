@@ -2196,9 +2196,9 @@ ne l'était pas.
 
 ### Les gestes d'écriture par la file d'actions signée (FS1b, #563, 05/11)
 
-**Derrière `EREGION_ACTION_QUEUE=1` seulement** ; faux par défaut, et alors rien ne change : chaque
-route garde son appel direct, aucune demande n'est écrite (`tests/unit/test_action_queue_watch.py`
-le prouve). Avec le drapeau, les routes d'écriture — Approve & execute (`/api/action/approve/{id}` :
+**Le défaut depuis FSD1 (#1597)** — `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 » ; avec
+`EREGION_ACTION_QUEUE=0`, et rien d'autre, le temps d'une release, chaque route garde son appel direct,
+aucune demande n'est écrite (`tests/unit/test_action_queue_async.py` le prouve). Avec la file, les routes d'écriture — Approve & execute (`/api/action/approve/{id}` :
 isoler, bloquer, instantané, lever), Release, Reset (`revert`), Extend to subnet (`block-promote`),
 Unblock, Snapshot — n'appellent plus Azure : elles déposent une **demande signée par la clé de la
 console** (`~/.eregion/console/queue_ed25519`, tirée au démarrage de la console avec le drapeau, son
@@ -2246,7 +2246,9 @@ plus (ci-dessous).
   aussitôt (503, `busy`), jamais en file : une rafale de clics n'occupe plus les fils des autres routes.
   Un geste prend **une** place, à l'entrée de sa route (`_one_slot`), et la garde jusqu'au bout :
   refusé, rien n'est fait ; accepté, son action, sa vérification et sa note ont toujours lieu.
-- **Le drapeau reste faux par défaut** (la bascule, après la mesure au banc : `docs/operations.md`).
+- **La file est le défaut depuis FSD1** (`docs/operations.md`, « La bascule du défaut sur Imladris » :
+  les clés épinglées avant la release). Sans la clé de la console épinglée, ses boutons d'écriture sont
+  grisés et disent pourquoi — jamais un refus muet.
 - Code : `eregion_console/action_requests.py` (`deposit`, `follow`, `posture`, `answer`),
   `eregion_core/action_queue.py` (`deposit_request`, `follow`, `receipt_said`, `posture`) ; tests :
   `tests/unit/test_action_queue_async.py` ; conception : [`file-actions-signee.md`](file-actions-signee.md), §9.

@@ -36,7 +36,8 @@ eregion_core/action_queue.py    → FS1a (#551) : la file d'actions signée, son
                                    fraîcheur, nonce, verbe, débit), proposal_refusal ; la clé d'un service tirée par le
                                    code de watch_key (~/.eregion/console|bot/queue_ed25519). FS1b (#563) : la file sur
                                    le disque (deposit, read_receipt, await_receipt, ask : le geste d'un service, son reçu
-                                   attendu), le drapeau EREGION_ACTION_QUEUE (enabled : « 1 », faux par défaut), le
+                                   attendu), le drapeau EREGION_ACTION_QUEUE (enabled ; FSD1 : vrai par défaut, « 0 » seul l'éteint ;
+                                   env_problems, preflight : la file tenue à ses clés, pour --check et le CD), le
                                    registre durable (SeenFile, ConsumedFile, fsync), le débit avant le registre,
                                    proposal_fresh ; `python -m eregion_core.action_queue public|pin` (make queue-keys).
                                    FS1c (#571) : deposit_request (déposée, jamais attendue), follow (une lecture : reçu,
@@ -46,7 +47,7 @@ eregion_core/action_queue.py    → FS1a (#551) : la file d'actions signée, son
                                    SEC-B (#634) : decision_fields, sign_fields (la watch signe ses propres champs), la
                                    demande comparée à la proposition à l'octet, not_ascii ; les registres sous un flock
                                    entre processus (_between_processes : seen.json.lock, consumed.json.lock)
-glorfindel/queue_watch.py       → FS1b (#563) : la watch relève la file (derrière EREGION_ACTION_QUEUE=1), dans un fil
+glorfindel/queue_watch.py       → FS1b (#563) : la watch relève la file (le défaut, FSD1 ; pas avec EREGION_ACTION_QUEUE=0), dans un fil
                                    à elle — reçu received, vérification, rattachement, gardes rejouées, posture,
                                    proposition consommée, accepted, exécution sous _vm_lock, done/failed ; reçus et
                                    statut signés (runs/glorfindel/queue/), cartes queue_tampered (critiques) et
@@ -117,8 +118,8 @@ glorfindel/providers/azure/probation_ports.py → LEV4 : la règle des ports pla
 glorfindel/providers/azure/probation_rule.py  → LEV4 : la règle sur Azure (`glorfindel-probation-*`) — les NSG que la VM
                                    aura hors de la quarantaine, la pose et la relecture AVANT le retrait de la
                                    quarantaine, le retrait à la fin, sa lecture par la réaffirmation
-eregion_console/action_requests.py → FS1b : le côté console de la file (ask, answer) — les routes d'écriture, derrière
-                                   EREGION_ACTION_QUEUE=1. FS1c : deposit, follow, withdraw, waiting, posture — la route
+eregion_console/action_requests.py → FS1b : le côté console de la file (ask, answer) — les routes d'écriture, par défaut
+                                   (FSD1 ; l'appel direct avec EREGION_ACTION_QUEUE=0). FS1c : deposit, follow, withdraw, waiting, posture — la route
                                    rend l'id de sa demande, la page suit le reçu (GET /api/queue/<id>)
 eregion_core/runs_layout.py     → SEC18 (N-05) : runs/ un répertoire par écrivain — glorfindel/, console/, annatar/,
                                    gothmog/, orodruin/, verdicts/, bot/ (FS1b : ses demandes de la file, queue/ ; FS1c : ses gestes,
