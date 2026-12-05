@@ -19,7 +19,9 @@ A line (``line``):
   change, not a state — the view « Relaxed » has no line of it; this history has, classed « relax »).
 
 The journal is bounded: past MAX_BYTES, it is renamed ``history.1.jsonl`` (one generation kept) and begun
-again. Appended under an exclusive lock, each line written whole or raised (ATW2, #1624: a write that took
+again — by the writer that holds the lock on the file ``history.jsonl`` names, never on one another writer
+turned between its opening and its lock (HST1, #1631: that one renamed the new journal over the generation
+it held, lost). Appended under an exclusive lock, each line written whole or raised (ATW2, #1624: a write that took
 fewer bytes is taken again from where it stopped, one that takes none raises, what it left truncated off:
 raised means not written); a line begins with a line break when the file does not end with one, so a line
 cut and left (the truncation refused too, a crash) never takes the next with it.
@@ -42,6 +44,7 @@ NAME = "history.jsonl"
 MAX_BYTES = 2 * 1024 * 1024
 DIFF_MAX = 8 * 1024
 READ_MAX = 1024 * 1024        # the tail read back (the console, the watch's confirmations)
+REOPEN_MAX = 8                # the journal turned by another between our opening and our lock: opened again (HST1)
 KINDS = ("change", "confirm", "first", "lost")
 CLI = {"via": "cli", "user": "", "name": "", "session": ""}
 
@@ -158,6 +161,36 @@ def _write_all(fd: int, data: bytes) -> None:
         view = view[n:]
 
 
+def _same_file(fd: int, path: Path) -> bool:
+    """The file ``fd`` holds is the one ``path`` names now — False when ``path`` is gone or names another."""
+    try:
+        now = os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    held = os.fstat(fd)
+    return (held.st_ino, held.st_dev) == (now.st_ino, now.st_dev)
+
+
+def _open_locked(path: Path) -> int:
+    """``path`` opened and locked exclusively — the file it names once the lock is held (HST1, #1631). Another
+    writer may turn the journal between our opening and our lock: the file we then hold is
+    ``history.1.jsonl``, and a rotation of ours would rename the new journal over it, a generation lost.
+    So, the lock held, the file held is compared to the one ``path`` names (inode, device); another, or
+    none, it is closed and opened again — at most REOPEN_MAX times, then OSError (raised: not written)."""
+    import fcntl
+    for _ in range(REOPEN_MAX):
+        fd = os.open(path, _APPEND, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            if _same_file(fd, path):
+                return fd
+        except BaseException:
+            os.close(fd)
+            raise
+        os.close(fd)
+    raise OSError(errno.EAGAIN, f"{path}: turned by another writer each of {REOPEN_MAX} times it was opened")
+
+
 def append(entry: dict, path: Path | None = None) -> None:
     """One line appended whole, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises
     OSError when it cannot be written, whole or at all (the writer says it: ``history_error`` for a change,
@@ -165,18 +198,16 @@ def append(entry: dict, path: Path | None = None) -> None:
     write left are truncated off under the same lock (ATW2's review — else the next line's break would make
     a line said unwritten readable, a ``confirm`` applied); should that fail too, it is logged and the error
     raised: a line cut short is skipped by ``read`` (never the next), one cut at its break alone may read."""
-    import fcntl
     path = path or history_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (json.dumps(entry, ensure_ascii=False, sort_keys=True, default=str) + "\n").encode("utf-8")
-    fd = os.open(path, _APPEND, 0o644)
+    fd = _open_locked(path)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
         if os.fstat(fd).st_size + len(data) > MAX_BYTES:
             os.replace(path, path.with_name("history.1.jsonl"))
             os.close(fd)
-            fd = os.open(path, _APPEND, 0o644)
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            fd = -1
+            fd = _open_locked(path)                        # checked again: another may have turned it since
         size = os.fstat(fd).st_size
         if size and os.pread(fd, 1, size - 1) != b"\n":     # a line cut before: this one begins on its own
             data = b"\n" + data
@@ -189,7 +220,8 @@ def append(entry: dict, path: Path | None = None) -> None:
                 log.warning("history %s: a cut line could not be taken off (%s)", path, exc.strerror or exc)
             raise
     finally:
-        os.close(fd)
+        if fd >= 0:
+            os.close(fd)
 
 
 def read(limit: int | None = None, path: Path | None = None) -> list[dict]:

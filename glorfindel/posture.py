@@ -69,9 +69,9 @@ class PostureChecker:
     # ── Public ────────────────────────────────────────────────────────────────
 
     def reload(self, cfg) -> None:
-        """EXC3 (#1633): the applied configuration changed (``config_applied.on_change``, the watch's pass) — the
-        exclusions the posture checks read taken at once, under the checker's lock, never at the watch's next
-        start (as ``Rules.reload`` does for the RulePoller)."""
+        """EXC3 (#1633): the applied configuration changed (``config_applied.on_change``, the watch's pass, through
+        ``Rules.reload``, which tells the RulePoller too) — the exclusions and the vault the posture checks read
+        taken at once, under the checker's lock, never at the watch's next start."""
         with self._lock:
             self._cfg = cfg
 
@@ -145,10 +145,10 @@ class PostureChecker:
         """
         if self._dry_run or self._connector is None:
             return {}
-        vault = self._vault_name()
+        vault, vault_rg = self._vault()
         if not vault:
             return {}
-        vault_rg = self._vault_rg() or fallback_rg
+        vault_rg = vault_rg or fallback_rg
         if not vault_rg:
             return {}
         try:
@@ -233,17 +233,15 @@ class PostureChecker:
                 if v.get("status") == "pending"
             ]
 
-    def _vault_name(self) -> str:
+    def _vault(self) -> tuple[str, str]:
+        """The vault's name and its own resource group (central vault ≠ VM RG; an empty group → the caller
+        falls back to the VM's RG, sandbox: vault and VM co-located) — from ONE reading of the configuration
+        (EXC3b, #1643): a reload between two readings never pairs the new vault's name with the old one's group."""
         cfg = self._config()
         rsv = cfg.backup_vault() if cfg else None
-        return rsv.vault_name if rsv and rsv.vault_name else ""
-
-    def _vault_rg(self) -> str:
-        """The vault's own resource group (central vault ≠ VM RG). Empty → caller
-        falls back to the VM's RG (sandbox: vault and VM co-located)."""
-        cfg = self._config()
-        rsv = cfg.backup_vault() if cfg else None
-        return rsv.resource_group if rsv and rsv.resource_group else ""
+        if not rsv:
+            return "", ""
+        return rsv.vault_name or "", rsv.resource_group or ""
 
     # ── Checks ────────────────────────────────────────────────────────────────
 
@@ -261,8 +259,7 @@ class PostureChecker:
             return []
 
         gaps: list[PostureGap] = []
-        vault = self._vault_name()
-        vault_rg = self._vault_rg()
+        vault, vault_rg = self._vault()
         rid = asset.resource_id
         vm = asset.name
         rg = _rg(rid)

@@ -992,6 +992,16 @@ briques:
     issue: 1463
     doc: docs/raisonnement.md
 
+  - id: g-budget-cartes-anglais
+    composant: glorfindel
+    poste: g-decider
+    nom: "The card of a detection held by the provider's limit, and a grave's wait for it, say it in English; an ordinary held by the code says in English on its steps why, and that the code took no action; its reason, which the model reads back in the cycle's outcome, and a slowed grave's reasoning stay the words of before, to the byte (sha256); mutants M9892-M9894 caught"
+    etat: main
+    release: "0.7"
+    lots: [MBC2b]
+    issue: 1644
+    doc: docs/operations.md
+
   - id: g-disjoncteur-dollars
     composant: glorfindel
     poste: g-porte
@@ -1732,6 +1742,16 @@ briques:
     release: "0.7"
     lots: [ATW2]
     issue: 1624
+    doc: docs/fichiers-cles.md
+
+  - id: g-historique-rotation-deux-ecrivains
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The history of the configuration turned between two writers loses no generation: a writer whose journal another turned between its opening and its lock, or after its own rotation, sees the file it holds is no longer history.jsonl and opens it again, at most 8 times, then says it unwritten; the order forced in the tests, no sleep; mutants M9895-M9896 caught"
+    etat: main
+    release: "0.7"
+    lots: [HST1]
+    issue: 1631
     doc: docs/fichiers-cles.md
 
   - id: g-blocage-par-nsg
@@ -4447,10 +4467,10 @@ briques:
   - id: k-exclusion-posture
     composant: console
     poste: k-juger
-    nom: "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker listens to the applied configuration, as the RulePoller does, and no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870 caught"
+    nom: "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker follows the applied configuration, as the RulePoller does, a change told while the watch starts included, and reads its vault in one reading; no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870, M9888-M9890 caught"
     etat: main
     release: "0.7"
-    lots: [EXC3]
+    lots: [EXC3, EXC3b]
     issue: 1633
     doc: docs/design/configuration-console.md
 
@@ -5166,6 +5186,16 @@ briques:
     release: "0.7"
     lots: [INV4]
     issue: 1594
+    doc: docs/design/preuves.md
+
+  - id: s-mutants-restore-iso3
+    composant: socle
+    poste: s-prouver
+    nom: "The quote, the literal and the fence of the restore's command to copy (TUI, bot), and the restore plan's answer to a time without its zone, measured again since ISO3 made the moment the plan's; six mutants caught again (M5720, M6281, M6288, M6289, M6566, M6567); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [ISO3b]
+    issue: 1638
     doc: docs/design/preuves.md
 
   - id: s-contrats-sdk-annatar

@@ -554,13 +554,20 @@ class Ledger:
         return verdict
 
     def _slowed(self, envelope: str, grave: bool, critical: bool, keys: tuple, now: float) -> Verdict:
-        why = (f"limite du fournisseur du modèle atteinte ({self._strikes} fois de suite) : la watch ralentit "
-               f"encore {int(self._until - now) + 1} s")
+        """MBC2b (#1644): as `_exhausted` — the card `provider_limit` (an ordinary, an exercise) and the wait of a
+        grave (the watch's console alone, `dispatch._say_decided`) say `said`, in English; the code's path of a
+        grave, `read_back`, French to the byte (its reasoning, memory._cycle_to_text; ENG1d, ENG1e)."""
+        left = int(self._until - now) + 1
+        said = (f"the model provider's limit reached ({self._strikes} in a row): the watch slows down for {left} s "
+                "more")
         if envelope == EXERCISE or not grave:
-            return Verdict("card", why=why, card="provider_limit")
+            return Verdict("card", why=said, card="provider_limit")
         if critical or self._strikes >= 2:
-            return Verdict("code", why=why, decision=_Decision(keys=keys, share=0, envelope=envelope, refused=why))
-        return Verdict("wait", why=why, wait_s=max(0.1, self._until - now))
+            read_back = (f"limite du fournisseur du modèle atteinte ({self._strikes} fois de suite) : la watch ralentit "
+                         f"encore {left} s")
+            return Verdict("code", why=read_back,
+                           decision=_Decision(keys=keys, share=0, envelope=envelope, refused=read_back))
+        return Verdict("wait", why=said, wait_s=max(0.1, self._until - now))
 
     @staticmethod
     def _exhausted(envelope: str, grave: bool, keys: tuple, card: str, read_back: str) -> Verdict:
@@ -828,6 +835,13 @@ _CODE_STEPS = (
     "Isolate the VM or block the source by hand if the detection calls for it: the code alone only takes the "
     "snapshot, under the VM's mode.",
 )
+# MBC2b (#1644): an ordinary on the code's path — what its French reason says, in English, and nothing taken.
+_ORDINARY_STEPS = (
+    "An ordinary detection the model did not decide (its call refused: the day's budget, or the provider's "
+    "limit): no action, human triage.",
+    "Judge the detection, and isolate the VM or block the source by hand if it calls for it: the code took no "
+    "action.",
+)
 
 
 def _cap_snapshot(d: dict, signal: dict, verdict, lead: str) -> None:
@@ -856,10 +870,14 @@ def _release_by_hand(d: dict, release: bool, lead: str) -> None:
 
 
 def _ordinary_hold(d: dict, ordinary: bool, lead: str) -> None:
-    """The guard `ordinary` (POL1): an ordinary detection on the code's path — no action, a card."""
+    """The guard `ordinary` (POL1): an ordinary detection on the code's path — the provider's limit on its call,
+    a call beyond its share, a round of the enquiry refused — no action, a card. MBC2b (#1644): its reason stays
+    French to the byte — `escalate_to_human` copies it into the cycle's outcome, which the model reads back
+    (memory._cycle_to_text; ENG1d, ENG1e); its steps, which no model reads, say it in English."""
     if ordinary:
         d["escalate"], d["held_by"] = True, "model_budget"
         d["escalation_reason"] = f"{lead} Détection ordinaire : aucune action, triage humain."
+        d["suggested_steps"] = list(_ORDINARY_STEPS)
 
 
 def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model: str) -> dict:
@@ -869,8 +887,8 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     proposed on its card); run alone, SEC4a's card beside it says nothing is contained (`_contained_now`: a VM
     already contained has none). B3a's floor proposes the isolation where its pair is confirmed — never runs
     it. The release after a restore: its precondition read (what a restored disk may replay, an origin not
-    vouched for), then a card — the VM stays isolated until a human approves it. An ordinary one (a limit of
-    the provider on its call): no action, a card. `decision_model` set only when the provider was reached
+    vouched for), then a card — the VM stays isolated until a human approves it. An ordinary one (the provider's
+    limit on its call, a call beyond its share, a round of the enquiry refused): no action, a card. `decision_model` set only when the provider was reached
     (its limit): the gate counts that call."""
     from glorfindel import agent, guards
     from glorfindel.decision_queue import LOW, call_class

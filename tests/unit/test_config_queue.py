@@ -402,6 +402,88 @@ def test_atw2_the_watchs_own_history_line_cut_short_is_said_and_the_watch_goes_o
     config_applied.reconcile(say=world["said"].append)                             # the watch goes on
 
 
+# ── HST1 (#1631): a rotation between two writers loses no generation ─────────────────────────────
+
+def _between_open_and_lock(monkeypatch, at: dict):
+    """`fcntl.flock` that runs ``at[n]`` — another writer — just before the n-th exclusive lock asked, the file
+    already opened: the order forced, no sleep. What the other writer locks passes straight through."""
+    import fcntl
+    real, asked, busy = fcntl.flock, [], []
+
+    def flock(fd, op):
+        if not busy and op == fcntl.LOCK_EX:
+            asked.append(fd)
+            if (other := at.get(len(asked))) is not None:
+                busy.append(fd)
+                try:
+                    other()
+                finally:
+                    busy.pop()
+        return real(fd, op)
+    monkeypatch.setattr(fcntl, "flock", flock)
+    return asked
+
+
+def _ns(path):
+    return [json.loads(t)["n"] for t in path.read_text().splitlines()] if path.exists() else []
+
+
+def _three_lines(tmp_path, monkeypatch):
+    """history.jsonl full with 1, 2, 3: a fourth line turns it (a line 23 or 24 bytes, MAX_BYTES 75)."""
+    monkeypatch.setattr(config_history, "MAX_BYTES", 75)
+    path = tmp_path / "history.jsonl"
+    for n in (1, 2, 3):
+        config_history.append({"after": "a", "n": n}, path)
+    assert _ns(path) == [1, 2, 3] and not (tmp_path / "history.1.jsonl").exists()
+    return path, tmp_path / "history.1.jsonl"
+
+
+@pytest.mark.parametrize("other", ["turned and begun again", "turned, not yet begun"])
+def test_hst1_a_rotation_between_the_opening_and_the_lock_loses_no_generation(tmp_path, monkeypatch, other):
+    """HST1 (#1631): B opens history.jsonl (X, full); before B's lock, A turns X into history.1 and begins a new
+    history.jsonl (Y) with its line — or has only renamed X. Before HST1, B locked X, saw it full and renamed
+    `path` — Y — over history.1: X and its three lines lost (or, Y not yet begun, B raised). B now sees the file
+    it holds is no longer the one `path` names, and opens it again."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+
+    def a():
+        if other == "turned and begun again":
+            config_history.append({"after": "a", "n": 20}, path)
+        else:
+            path.rename(old)
+    _between_open_and_lock(monkeypatch, {1: a})
+    config_history.append({"after": "b", "n": 10}, path)
+    assert _ns(old) == [1, 2, 3]                                      # the generation X, kept whole
+    assert _ns(path) == ([20, 10] if other == "turned and begun again" else [10])
+    assert [x["n"] for x in config_history.read(path=path)] == _ns(path)
+
+
+def test_hst1_the_journal_begun_again_is_checked_too(tmp_path, monkeypatch):
+    """HST1: B turns X and opens the new journal Z; before B's lock, others fill Z and turn it (one generation
+    kept: X goes, by design). Unchecked, B wrote its line into Z — now history.1, which `read` never reads: a
+    `confirm` the watch never sees. Checked, it goes into the journal that is."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+
+    def others():
+        for n in (20, 21, 22, 23):
+            config_history.append({"after": "a", "n": n}, path)
+    _between_open_and_lock(monkeypatch, {2: others})
+    config_history.append({"after": "b", "n": 10}, path)
+    assert _ns(old) == [20, 21, 22]
+    assert [x["n"] for x in config_history.read(path=path)] == [23, 10]
+
+
+def test_hst1_a_journal_turned_at_each_opening_raises_and_never_loops(tmp_path, monkeypatch):
+    """HST1: the reopening is bounded — a journal turned before every lock raises OSError (raised: not written),
+    each generation it held kept."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+    asked = _between_open_and_lock(monkeypatch, dict.fromkeys(range(1, 50), lambda: path.rename(old)))
+    with pytest.raises(OSError, match="turned by another writer"):
+        config_history.append({"after": "b", "n": 10}, path)
+    assert len(asked) == config_history.REOPEN_MAX
+    assert 10 not in _ns(path) + _ns(old)
+
+
 # ── what relaxes is held until confirmed, whoever writes ─────────────────────────────────────────
 
 def test_a_relaxation_by_hand_is_held_and_what_tightens_applies_at_once(world):
@@ -619,9 +701,11 @@ def test_a_change_applied_reloads_the_pollers_exclusions(world):
 
 # ── EXC3 (#1633): the posture checks, too, take an exclusion changed without a restart ──────────────────────────
 
-def _watch_posture(monkeypatch):
+def _watch_posture(monkeypatch, between=None):
     """The PostureChecker the watch's start builds (``Rules._start_discovery``), Azure and the discovery stubbed —
-    the one its pass then reloads, or not. Returns ``checks(*vms)``: the VMs a posture pass checks."""
+    the one its pass then reloads (through ``Rules.reload``, listened as the start does), or not. ``between``: a
+    change told after the start read the configuration, before the PostureChecker is built (EXC3b). Returns
+    ``checks(*vms)``: the VMs a posture pass checks."""
     from types import SimpleNamespace
     import glorfindel.actions
     import glorfindel.discovery
@@ -634,9 +718,13 @@ def _watch_posture(monkeypatch):
     monkeypatch.setattr(glorfindel.discovery, "get_registry", MagicMock())
     monkeypatch.setattr(glorfindel.discovery, "start_discovery", lambda cfg, **kw: built.update(kw))
     monkeypatch.setattr(Rules, "_expand_loop", lambda self, registry, cfg: None)
-    start = config.load_glorfindel_config()
+    rules = Rules(MagicMock(), "rules.yaml", dry_run=False, mode_override=None)
+    config_applied.on_change(rules.reload)                   # as the watch's start: listened, then read
+    start = rules.cfg = config.load_glorfindel_config()
     start.monitoring_backends = [SimpleNamespace(discovery=SimpleNamespace(interval_s=600))]
-    Rules(MagicMock(), "rules.yaml", dry_run=False, mode_override=None)._start_discovery(start)
+    if between is not None:
+        between()                                             # the queue's thread runs before Rules.start ends
+    rules._start_discovery(start)
     posture, checked = built["posture_checker"], []
     posture._connector = None                     # no vault, no orphan sweep: the exclusions alone are read
     posture._check_asset = lambda asset: checked.append(asset.name) or []
@@ -679,6 +767,33 @@ def test_behind_the_flag_the_posture_reads_the_applied_configuration_never_a_hel
     assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
     config_applied.reconcile(say=world["said"].append, confirmed={"exceptions:vm-b"})    # confirmed: applied
     assert checks("vm-old", "vm-b") == ["vm-old"]
+
+
+# ── EXC3b (#1643): the posture misses no change told while the watch starts ────────────────────────────────────
+
+def test_exc3b_a_change_told_before_the_posture_listened_is_the_posture_s_at_its_first_pass(world, monkeypatch):
+    """The queue's thread runs before ``Rules.start``: a change told after the start read the configuration, before
+    the PostureChecker was built, went to the RulePoller — the posture takes it too, at its first pass."""
+    checks = _watch_posture(monkeypatch, between=lambda: _ask(world, "unexclude", {"vm": "vm-old"}))
+    assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
+
+
+def test_exc3b_a_change_told_while_the_start_reads_the_configuration_is_kept(world, monkeypatch):
+    """``Rules.start`` listens before it reads: a change told during its reading is kept, never the older reading
+    over it — the configuration the posture then starts from."""
+    from glorfindel.watch.rules import Rules
+    real, told = config.load_glorfindel_config, []
+
+    def reading():
+        cfg = real()                                           # the start's reading: vm-old excluded
+        if not told:
+            told.append(_ask(world, "unexclude", {"vm": "vm-old"})["state"])    # the queue's thread, meanwhile
+        return cfg
+    monkeypatch.setattr(config, "load_glorfindel_config", reading)
+    rules = Rules(MagicMock(), str(world["tmp"] / "no-rules.yaml"), dry_run=True, mode_override=None)
+    rules.start(MagicMock(), {})
+    assert told == ["done"]
+    assert rules.cfg is not None and not rules.cfg.is_excluded("vm-old", "r")
 
 
 # ── the console: it asks, never writes ───────────────────────────────────────────────────────────
