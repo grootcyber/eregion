@@ -192,7 +192,11 @@ MUTANTS = [
      "    if secret and cert:", "    if secret and not cert:"),
     ("M8900", "the bench directory rule reads the WRONG backend — azure_monitor (the real tenant) "
      "instead of the dedicated tenant's workspace (TEN2)", CLIENT_RULES,
-     "monitoring_backend: dir_tenant", "monitoring_backend: azure_monitor"),
+     # IR1d: a second rule on dir_tenant in the file — the anchor names the first one's query
+     "monitoring_backend: dir_tenant\n    query: |\n      AuditLogs\n      | where TimeGenerated > ago(1h)\n"
+     "      | where OperationName has_any",
+     "monitoring_backend: azure_monitor\n    query: |\n      AuditLogs\n      | where TimeGenerated > ago(1h)\n"
+     "      | where OperationName has_any"),
     # ── La 3ᵉ relecture 5.5 : fail-open d'arm, double armement du moteur, filet plan de contrôle ──
     ("M8901", "a directory arming trusts a SUPPLIED armed verdict (fail-open ORG1-style) — a session "
      "sorts on the sandbox guarantee without read_sandbox ever read (TEN2)", ORODRUIN,

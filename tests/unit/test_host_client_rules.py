@@ -34,6 +34,7 @@ CANARY = "nsg-change-outside-glorfindel"      # CAN2: its appid from the environ
 SIGNIN = "entra-sp-unusual-signin"             # CAN3: the same variable
 AUDITD = "auditd-sensitive-root-command"       # WL2: bree's journalctl routine
 ENTRA = "entra-credential-added-dir-tenant"    # TEN2: a NEW client rule (added, not an override)
+WRITES = "entra-identity-write-dir-tenant"     # IR1d: a NEW client rule too
 IP = "192.0.2.10"   # TEST-NET-1: no machine answers there
 APPROVED = {"name": "log-clearing", "ttp": "T1070.002", "assets": ["auto"], "monitoring_backends": ["law-main"],
             "query": 'Syslog\n| where SyslogMessage has "rm -f /var/log"\n'}
@@ -123,7 +124,7 @@ def test_an_h0_without_a_layer_gets_one_and_a_second_push_changes_nothing(tmp_pa
     res, _, home = _make(tmp_path)
     assert res.returncode == 0, res.stdout + res.stderr
     layer = home / ".glorfindel" / "client_rules.yaml"
-    assert list(_rules(layer)) == [NAME, CANARY, SIGNIN, AUDITD, ENTRA]
+    assert list(_rules(layer)) == [NAME, CANARY, SIGNIN, AUDITD, ENTRA, WRITES]
     first = layer.read_text()
     res, _, _ = _make(tmp_path)
     assert res.returncode == 0 and f"unchanged: “{NAME}”" in res.stdout
@@ -210,7 +211,7 @@ def test_merge_replaces_by_name_and_keeps_every_other_entry(tmp_path):
     said = host_client_rules.merge(BENCH, h0, out)
     assert f"replaced: “{NAME}”" in said
     data = yaml.safe_load(out.read_text())
-    assert [r["name"] for r in data["rules"]] == ["log-clearing", NAME, CANARY, SIGNIN, AUDITD, ENTRA]
+    assert [r["name"] for r in data["rules"]] == ["log-clearing", NAME, CANARY, SIGNIN, AUDITD, ENTRA, WRITES]
     assert data["rules"][1]["interval_s"] == 30 and data["assets"] == [{"name": "a", "type": "azure_vm"}]
     assert not list(tmp_path.glob(".out.yaml.*"))
 

@@ -891,13 +891,24 @@ _MISSED_STEPS = (
 )
 # PRT2: a detection the budget in dollars, or the provider's limit, kept from the model.
 _BUDGET_STEPS = (
-    "Read the detection: the model did not see it because the daily budget or provider limit was reached. "
+    "Read the detection: the model did not see it because the daily budget was reached. "
     "No action was taken.",
     "Act manually if the detection requires it. The budget resets at midnight UTC. To raise it, set the "
     "GLORFINDEL_MODEL_* variables and restart the watch (docs/operations.md).",
     "A paused exercise resumes with the next day's budget. Real detections never wait for an exercise.",
 )
-_BUDGET_KINDS = ("budget", "exercise_budget", "provider_limit")
+_BUDGET_KINDS = ("budget", "exercise_budget")
+# MBC2c (P5, P10): the provider's limit — a short cool-down, never the day's budget: nothing waits for tomorrow, no
+# variable of Eregion raises it.
+_PROVIDER_STEPS = (
+    "Read the detection: the model did not see it because the model provider refused a call for its limit. "
+    "No action was taken.",
+    "The watch slows down for a short while: 30 s, doubled at each limit again, at most 5 min; it calls the "
+    "model again once the cool-down ends, and a call served ends it.",
+    "If it comes back, check the limits at the provider for the key's organisation or workspace: its rate, its "
+    "spend cap, its credit. Nothing to raise in Eregion.",
+    "Act manually if the detection requires it.",
+)
 # PRT3b: an exercise held by its part of the minute — said once an episode.
 _SHARE_STEPS = (
     "Nothing to do for the real: its part of each minute stays free; the exercises go on when the minute "
@@ -973,7 +984,8 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False) 
         escalation_type="undecided_detection",
         reason=reason,
         run_id=str(ctx.get("run_id") or ""),
-        suggested_steps=list(_BUDGET_STEPS if kind in _BUDGET_KINDS else _MISSED_STEPS
+        suggested_steps=list(_BUDGET_STEPS if kind in _BUDGET_KINDS else _PROVIDER_STEPS
+                             if kind == "provider_limit" else _MISSED_STEPS
                              if data.get("event") == "detection_missed" else _UNDECIDED_STEPS),
         ttp=str(data.get("ttp") or ""),
         severity=str(data.get("severity") or ""),
