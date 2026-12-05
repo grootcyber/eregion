@@ -2,8 +2,9 @@
 row's moment, the store's notes and the lifts under one family of locks (the address's stripe, then the
 file), the floor bounding every moment, a block placed by hand never lifted by Glorfindel alone, nothing
 deleted on what can't be read, the policy read again under the VM's lock, the cap counting a shared pair
-once and taking it off whole, a lift said whatever raises after it, the first pass lifting nothing.
-M9828–M9837, measured by tests/unit/test_internet_lift_held.py."""
+once and taking it off whole, a lift said whatever raises after it, the first pass lifting nothing; after the review r1, a pair shared with a block placed by hand or not yet due
+kept, a note never waiting for another address's lift, the cap's unit stopped at its first member not lifted,
+an adapter without the read holding every lift. M9828–M9837, M9858–M9861, measured by tests/unit/test_internet_lift_held.py."""
 BLOCKS = "glorfindel/internet_blocks.py"
 SEEN = "glorfindel/internet_seen.py"
 LIFT = "glorfindel/internet_lift.py"
@@ -16,7 +17,9 @@ MUTANTS = [
      '    return {ip: min(dated.get(ip, now), now) for ip in found - {""}}\n',
      '    return {ip: min(max(dated.values(), default=now), now) for ip in found - {""}}\n'),
     ("M9829", "a note's read and write of the store under no lock of the file: two writers, one note lost "
-     "(BLK1c)", SEEN, "            with _store_lock():\n", "            with contextlib.nullcontext():\n"),
+     "(BLK1c)", SEEN,
+     "            with _store_lock():                # a lift reads the store under it too: before it, or after it\n",
+     "            with contextlib.nullcontext():\n"),
     ("M9830", "a lift without its address's lock: a detection noted between the reading and the deletion "
      "(BLK1c)", LIFT,
      "        with actions._vm_lock(vm, timeout=_LOCK_WAIT_S), internet_seen.address_lock(ip, "
@@ -32,18 +35,30 @@ MUTANTS = [
      "        why = connector.lift_unreadable(ip, rid)\n", '        why = ""\n'),
     ("M9834", "the policy never read again under the VM's lock: an address put in never_block while the "
      "lift waits, lifted all the same (BLK1c)", LIFT,
-     "        if not internet_blocks.of_internet(cur, load_glorfindel_config(), load(now)):\n",
+     "        if not internet_blocks.of_internet(cur, cfg, snap):\n",
      "        if False:\n"),
     ("M9835", "the cap lifts a block alone when its pair is shared: an NSG left over its cap, or one pair "
      "more taken than its excess (BLK1c)", BLOCKS,
      "    unit, todo = {id(e): e}, [e]\n", "    unit, todo = {id(e): e}, []\n"),
     ("M9836", "a lift that raises cuts the pass: the lifts done before it never said, the next ones never "
      "tried (BLK1c)", LIFT,
-     "                r = lift(connector, entry, why, kind, now, nsg)\n            except Exception as exc:\n",
-     "                r = lift(connector, entry, why, kind, now, nsg)\n            except LookupError as exc:\n"),
+     "                    r = lift(connector, entry, why, kind, now, nsg)\n                except Exception as exc:\n",
+     "                    r = lift(connector, entry, why, kind, now, nsg)\n                except LookupError as exc:\n"),
     ("M9837", "the pass that writes the store's floor lifts for the cap: a first deployment past the cap "
      "lifts at once (BLK1c)", BLOCKS,
      '    if seen is not None and seen.get("born"):\n', "    if False:\n"),
+    ("M9858", "a pair shared with a block placed by hand, or not yet due, taken off by the other holder's expiry "
+     "(BLK1c, review r1)", LIFT, '    if shared:\n        return "kept", shared\n',
+     '    if False:\n        return "kept", shared\n'),
+    ("M9859", "a note waits for the lift of another address of its stripe: the RulePoller held for minutes "
+     "(BLK1c, review r1)", SEEN,
+     '                lifting = [ip for ip in found if _lifting(_stripe(ip)) in (ip, "?")]\n',
+     '                lifting = [ip for ip in found if _lifting(_stripe(ip)) != ""]\n'),
+    ("M9860", "the cap's unit lifted on past a member not lifted: the shared pair taken off by the one after "
+     "(BLK1c, review r1)", LIFT, "            if pairs & stuck:\n", "            if False:\n"),
+    ("M9861", "an adapter without the read of what a lift deletes read as readable: an expiry lifted blind "
+     "(BLK1c, review r1)", "glorfindel/providers/declared.py",
+     '        return not_done(self, "lift_unreadable")\n', '        return ""\n'),
 ]
 TESTS = {
     "M9828": f"{_T}::test_a_searched_row_dates_its_own_address",
@@ -58,4 +73,9 @@ TESTS = {
     "M9836": f"{_T}::test_a_lift_that_raises_never_hides_the_ones_before "
              f"{_T}::test_a_store_unreadable_after_a_lift_never_hides_it",
     "M9837": f"{_T}::test_a_first_pass_lifts_nothing_not_even_for_the_cap",
+    "M9858": f"{_T}::test_a_pair_shared_with_a_block_placed_by_hand_stays_when_the_other_holder_expires "
+             f"{_T}::test_a_pair_shared_with_a_block_not_yet_due_stays_until_both_are",
+    "M9859": f"{_T}::test_a_note_of_another_address_never_waits_for_a_lift",
+    "M9860": f"{_T}::test_the_cap_s_unit_stops_at_its_first_member_not_lifted",
+    "M9861": f"{_T}::test_an_adapter_without_the_read_holds_every_lift_by_expiry",
 }

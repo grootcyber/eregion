@@ -424,3 +424,189 @@ def test_a_moment_with_an_offset_is_said_in_utc():
 def test_the_locks_live_next_to_the_store():
     """Redirected with it by the tests' home: never a lock file in the real ~/.glorfindel."""
     assert internet_seen._lock_dir() == internet_seen.SEEN_FILE.parent / "locks"
+
+
+# ── 11. After the review r1: a pair shared, a note of another address, the cap's unit, the reads ────
+
+def _subnet(monkeypatch):
+    """Two VMs on one subnet behind its NSG, none on their NICs: a perimeter's pair, one for both."""
+    from glorfindel.actions import AzureConnector
+
+    from .fake_azure import FakeAzure, vm_id
+    f = FakeAzure()
+    snsg = f.add_nsg("rg-net", "nsg-subnet")
+    subnet = f.add_subnet("rg-net", "vnet", "app", snsg)
+    for i, name in enumerate(("v1", "v2")):
+        f.add_vm("rg-app", name, [{"rg": "rg-app", "name": f"{name}-nic", "ips": [f"10.0.0.{4 + i}"],
+                                   "subnet": subnet, "nsg": None}])
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute, c._subscription_id = f.network, f.compute, "s"
+    return f, c, snsg, vm_id("rg-app", "v1"), vm_id("rg-app", "v2")
+
+
+def _of(rid: str, ip: str = A) -> dict:
+    from glorfindel.actions import _load_block_entries
+    return next((e for e in _load_block_entries(rid) if e["ip"] == ip), {})
+
+
+def _at(rid: str, at: datetime) -> None:
+    from glorfindel.actions import _update_block_entry
+    _update_block_entry(rid, A, blocked_at=at.isoformat())
+
+
+def test_a_pair_shared_with_a_block_placed_by_hand_stays_when_the_other_holder_expires(cfg_file, monkeypatch):
+    """M9858 (review r1, 1): v1's perimeter placed by hand, v2's by the watch, one pair on the subnet's NSG —
+    v2's expiry would take it off, v1's block with it: v2 kept, said once in its thread and traced."""
+    from glorfindel import gestures
+    f, c, snsg, v1, v2 = _subnet(monkeypatch)
+    gestures.contain(c, "block_suspicious_ip", v1, ip=A, scope="subnet", record=None, drain_followed=False)
+    c.block_suspicious_ip(A, v2, scope="subnet")
+    before = _rules(f, snsg)
+    assert before and _of(v1)["placed_by"] == "manual" and "placed_by" not in _of(v2)
+    late = datetime.fromisoformat(_of(v2)["blocked_at"]) + 2 * WEEK
+    for _ in range(2):
+        [r] = internet_blocks.expiry_pass(c, late)
+        assert (r["vm"], r["outcome"]) == ("v2", "kept") and "on v1, placed by hand" in r["detail"]
+    assert _rules(f, snsg) == before and _of(v1) and _of(v2)
+    [notice] = _notices(internet_lift.HELD_KIND)
+    assert notice["resource_id"] == v2 and "kept" in notice["text"] and A in notice["text"]
+    assert [t["outcome"] for t in _trace()] == ["kept"]                       # once until it changes
+
+
+def test_a_pair_shared_with_a_block_not_yet_due_stays_until_both_are(cfg_file, monkeypatch):
+    f, c, snsg, v1, v2 = _subnet(monkeypatch)
+    c.block_suspicious_ip(A, v1, scope="subnet")
+    c.block_suspicious_ip(A, v2, scope="subnet")
+    before = _rules(f, snsg)
+    t0 = datetime.fromisoformat(_of(v1)["blocked_at"])
+    _at(v2, t0 + timedelta(days=5))
+    [r] = internet_blocks.expiry_pass(c, t0 + WEEK + timedelta(hours=1))
+    assert (r["vm"], r["outcome"]) == ("v1", "kept") and "on v2, not yet due" in r["detail"]
+    assert _rules(f, snsg) == before and _of(v1)
+    rows = internet_blocks.expiry_pass(c, t0 + 2 * WEEK)
+    assert sorted(r["outcome"] for r in rows) == ["lifted", "lifted"] and not _rules(f, snsg) & before
+
+
+def _same_stripe(ip: str) -> str:
+    """Another documentation address (RFC 5737) whose lock's stripe is `ip`'s."""
+    return next(o for net in ("192.0.2", "198.51.100", "203.0.113") for i in range(1, 255)
+                if (o := f"{net}.{i}") != ip and internet_seen._stripe(o) == internet_seen._stripe(ip))
+
+
+def test_a_note_of_another_address_never_waits_for_a_lift(azure):
+    """M9859 (review r1, 2): the RulePoller notes a detection of another address of the same stripe while a
+    lift holds it — noted at once, never held for the lift (its Azure calls, up to minutes); a note of the
+    lifted address itself still waits (M9830)."""
+    f, c, nsg = azure
+    other = _same_stripe(A)
+    c.block_suspicious_ip(A, WEB)
+    late = _blocked_at(A) + WEEK + timedelta(hours=1)
+    [entry] = internet_blocks.recorded()
+    real, seen = c.unblock_ip, {}
+
+    def unblock(ip, rid):
+        t = threading.Thread(target=internet_seen.note, args=(_detection(other, late),), kwargs={"now": late})
+        t.start()
+        t.join(timeout=5)
+        seen["waited"] = t.is_alive()
+        return real(ip, rid)
+
+    c.unblock_ip = unblock
+    assert internet_lift.lift(c, entry, "due", "expiry", late)["outcome"] == "lifted"
+    assert seen["waited"] is False and internet_seen.table(late)["seen"].get(other) == late.isoformat()
+
+
+def test_a_mark_left_by_a_lift_cut_short_holds_no_note():
+    """A lift killed while it held its stripe leaves its mark: the stripe free, the note clears it — never
+    waits its 120 s."""
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    mark = internet_seen._lifting_file(internet_seen._stripe(A))
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(A)
+    assert internet_seen.note(_detection(A, now), now=now) == [A] and not mark.exists()
+
+
+def test_the_cap_s_unit_stops_at_its_first_member_not_lifted(cfg_file, monkeypatch):
+    """M9860 (review r1, 5): a perimeter's pair, its two holders lifted together for the cap — the first held
+    (its VM unreadable), the second kept, said: never the pair taken off by the one after."""
+    f, c, snsg, v1, v2 = _subnet(monkeypatch)
+    c.block_suspicious_ip(A, v1, scope="subnet")
+    c.block_suspicious_ip(A, v2, scope="subnet")
+    before = _rules(f, snsg)
+    monkeypatch.setattr(internet_blocks, "CAP_PER_NSG", 0)
+    real = c.lift_unreadable
+    c.lift_unreadable = lambda ip, rid: "VM v1 unreadable (refused)" if rid == v1 else real(ip, rid)
+    plan = [(_of(v1) | {"vm_name": "v1"}, "cap", "cap", "rg-net/nsg-subnet"),
+            (_of(v2) | {"vm_name": "v2"}, "cap", "cap", "rg-net/nsg-subnet")]
+    rows = internet_lift.lift_all(c, plan, datetime.now(timezone.utc))
+    assert [(r["vm"], r["outcome"]) for r in rows] == [("v1", "held"), ("v2", "kept")]
+    assert "of its unit not lifted" in rows[1]["detail"] and _rules(f, snsg) == before
+    assert {t["outcome"] for t in _trace()} == {"held", "kept"}
+
+
+def test_a_subnet_nsg_that_can_t_be_read_keeps_the_rules(azure):
+    """Review r1, 6: the NSG of a NIC's subnet unread — held, every rule kept."""
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    before = _rules(f, nsg)
+
+    def refused(nic):
+        raise _forbidden("subnet")
+
+    c._subnet_nsg_of = refused
+    assert "the NSG of web-nic's subnet unreadable" in c.lift_unreadable(A, WEB)
+    [r] = internet_blocks.expiry_pass(c, _blocked_at(A) + 2 * WEEK)
+    assert r["outcome"] == "held" and _rules(f, nsg) == before and _entry(A)
+
+
+def test_an_original_nsg_unknown_keeps_the_rules(azure):
+    from glorfindel.providers.azure.quarantine import OriginalUnknown
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    before = _rules(f, nsg)
+
+    def unknown(t0, rg):
+        raise OriginalUnknown("neither the state nor the tag says it")
+
+    c._original_away = unknown
+    assert "the original NSG of web-nic unknown" in c.lift_unreadable(A, WEB)
+    [r] = internet_blocks.expiry_pass(c, _blocked_at(A) + 2 * WEEK)
+    assert r["outcome"] == "held" and _rules(f, nsg) == before and _entry(A)
+
+
+def test_a_vm_gone_reads_as_gone_its_entry_s_nsg_still_read(azure):
+    """A VM in 404 reads as gone (the unblock's sweep of the subscription follows, read at the deletion); the
+    NSG its entry names is still read before: unreadable, held."""
+    from .fake_azure import not_found
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+
+    def gone(rg, name, *a, **k):
+        raise not_found(name)
+
+    def refused(rg, name, *a, **k):
+        raise _forbidden(name)
+
+    f.compute.virtual_machines.get = gone
+    assert c.lift_unreadable(A, WEB) == ""
+    c._network.security_rules.list = refused
+    assert c.lift_unreadable(A, WEB) == "NSG rg-app/nsg-web unreadable"
+
+
+def test_an_adapter_without_the_read_holds_every_lift_by_expiry(azure):
+    """M9861 (review r1, 6): an adapter that does not provide `lift_unreadable` — the contract's default
+    says why, never "readable": the lift held, nothing deleted."""
+    from glorfindel.providers.declared import Verifications
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    [entry] = internet_blocks.recorded()
+    calls = []
+
+    class Bare(Verifications):
+        def unblock_ip(self, ip, rid):
+            calls.append(ip)
+            return {"status": "unblocked"}
+
+    r = internet_lift.lift(Bare(), entry, "due", "expiry", _blocked_at(A) + 2 * WEEK)
+    assert r["outcome"] == "held" and "Bare: lift_unreadable not provided" in r["detail"] and calls == []

@@ -11,17 +11,23 @@ last detection of the address, or their NSG's cap of guard — and hands them he
   `blocked_at`), still without a mark of the exposed zone, never placed by hand (`placed_by`: never lifted
   by Glorfindel alone), glorfindel-config.yaml and the client's network read again (an address put in
   `never_block` while the lift waited is kept), for an expiry still due (a detection noted since renews it),
-  for the cap its NSG still past it (counted again: another lift may have brought it back);
+  for the cap its NSG still past it (counted again: another lift may have brought it back); **every other
+  entry naming one of its pairs** (a perimeter's, shared by a subnet's VMs) read again — placed by hand, of
+  the exposed zone or not of the Internet, or not yet due: the lift `kept`, the pair left to its other holder
+  (review r1, 1; that holder's VM lock is not held);
 - **nothing deleted on what can't be read** (`connector.lift_unreadable`): the VM, a NIC's subnet NSG, the
   original NSG of a NIC in quarantine, the rules of any NSG the block lies on — one of them unreadable, the
   lift is held, every rule kept (the unblock deletes the entry's rules by name before it reads the rest);
-- then the connector's own unblock (`unblock_ip`: only the rules its entry names, the guards of I4B kept).
+- then the connector's own unblock (`unblock_ip`: the rules its entry names, its sweep of the NICs' NSGs —
+  of the subscription's when a NIC isn't placed or the VM is gone, read there only: a partial lift then,
+  said and tried again —, the guards of I4B kept). For the cap, a unit (the blocks sharing a pair) stops at
+  its first member not lifted: the rest `kept`, said (review r1, 5).
 
 **Said, whatever comes after**: each lift or failure traced at once in ~/.glorfindel/internet_lifts.jsonl
 (`TRACE_FILE`, the latest `TRACE_KEPT`), then said in the VM's thread (one notice per VM and per pass for
-the lifts, one per block for a failure or a hold) and in the watch's log — a lift that raises, a store that
-turns unreadable after a lift, never hide the lifts before it. A lift held is said once per block and per
-reason (the thread, the log, the trace), tried again at each pass. What reaches the log from outside (an
+the lifts, one per block for a failure, a hold or a block kept) and in the watch's log — a lift that
+raises, a store that turns unreadable after a lift, never hide the lifts before it. A lift held or kept is
+said once per block and per reason (the thread, the log, the trace), tried again at each pass. What reaches the log from outside (an
 Azure error) is written with its control characters shown, never obeyed.
 """
 from __future__ import annotations
@@ -89,13 +95,16 @@ def _judged_again(connector, entry: dict, kind: str, now: datetime, nsg: str) ->
     if cur.get("placed_by") == internet_blocks.BY_HAND:
         return "kept", "placed by hand"
     try:                                       # the policy read again: what changed while the lift waited
-        if not internet_blocks.of_internet(cur, load_glorfindel_config(), load(now)):
+        cfg, snap = load_glorfindel_config(), load(now)
+        if not internet_blocks.of_internet(cur, cfg, snap):
             return "kept", "no longer of the Internet"
     except Exception as exc:
         return "held", f"glorfindel-config.yaml unreadable ({type(exc).__name__})"
+    seen = None
     if kind == "expiry":
         try:
-            if not internet_blocks.due(cur, table(now), now):
+            seen = table(now)
+            if not internet_blocks.due(cur, seen, now):
                 return "renewed", "a detection of the address since"
         except Unreadable as exc:
             return "held", f"internet_seen.json unreadable ({exc})"
@@ -104,6 +113,9 @@ def _judged_again(connector, entry: dict, kind: str, now: datetime, nsg: str) ->
                   for p in internet_blocks._pairs(b) if p[0] == nsg}
         if len(placed) <= internet_blocks.CAP_PER_NSG:
             return "kept", f"its NSG back within its cap ({len(placed)} placed)"
+    shared = _shared_with(cur, cfg, snap, seen, now)
+    if shared:
+        return "kept", shared
     try:
         why = connector.lift_unreadable(ip, rid)
     except Exception as exc:                   # an adapter that raises: held as one that can't read
@@ -111,18 +123,53 @@ def _judged_again(connector, entry: dict, kind: str, now: datetime, nsg: str) ->
     return ("held", f"nothing deleted on what can't be read: {why}") if why else None
 
 
+def _shared_with(cur: dict, cfg, snap, seen: dict | None, now: datetime) -> str:
+    """Why another block naming one of `cur`'s pairs (a perimeter's, on the NSG of a subnet: one pair for the
+    VMs of the subnet) keeps it — that block placed by hand, of the exposed zone, no longer of the Internet,
+    or, for an expiry (`seen`), not yet due: `cur`'s lift would take its rules off (BLK1c, review r1). ""
+    when every other holder may go with it. Read under `cur`'s locks, not the other VM's."""
+    from glorfindel import internet_blocks as ib
+    from glorfindel.actions import active_blocks
+    mine, me = ib._pairs(cur), (str(cur.get("resource_id")).lower(), cur.get("ip"))
+    for other in active_blocks():
+        if (str(other.get("resource_id")).lower(), other.get("ip")) == me or not ib._pairs(other) & mine:
+            continue
+        whose = f"the block of {other.get('ip')} on {str(other.get('resource_id')).rstrip('/').rsplit('/', 1)[-1]}"
+        if other.get("placed_by") == ib.BY_HAND:
+            return f"its rules shared with {whose}, placed by hand"
+        if not ib.of_internet(other, cfg, snap):
+            return f"its rules shared with {whose}, of the exposed zone or not of the Internet"
+        if seen is not None and not ib.due(other, seen, now):
+            return f"its rules shared with {whose}, not yet due"
+    return ""
+
+
+def _row(entry: dict, why: str, kind: str, outcome: str, detail: str) -> dict:
+    return {"vm": entry.get("vm_name", ""), "ip": entry.get("ip", ""), "why": why, "kind": kind,
+            "resource_id": entry.get("resource_id", ""), "blocked_at": entry.get("blocked_at"),
+            "outcome": outcome, "detail": detail[:600]}
+
+
 def lift_all(connector, plan: list[tuple], now: datetime) -> list[dict]:
     """Each `(entry, why, kind, nsg)` lifted in turn, each lift or failure traced as soon as it is done, all
-    said at the end — whatever raises in between (a lift that raises: held, the next ones still tried)."""
+    said at the end — whatever raises in between (a lift that raises: held, the next ones still tried). For
+    the cap, a block sharing a pair with one of its unit not lifted is kept, said: its pair stays whole
+    (BLK1c, review r1)."""
+    from glorfindel.internet_blocks import _pairs
     rows: list[dict] = []
+    stuck: set = set()                  # the pairs of a cap's unit one of whose members was not lifted
     try:
         for entry, why, kind, nsg in plan:
-            try:
-                r = lift(connector, entry, why, kind, now, nsg)
-            except Exception as exc:
-                r = {"vm": entry.get("vm_name", ""), "ip": entry.get("ip", ""), "why": why, "kind": kind,
-                     "resource_id": entry.get("resource_id", ""), "blocked_at": entry.get("blocked_at"),
-                     "outcome": "held", "detail": f"lift cut ({type(exc).__name__}: {exc})"[:600]}
+            pairs = _pairs(entry) if kind == "cap" else set()
+            if pairs & stuck:
+                r = _row(entry, why, kind, "kept", "its rules shared with a block of its unit not lifted")
+            else:
+                try:
+                    r = lift(connector, entry, why, kind, now, nsg)
+                except Exception as exc:
+                    r = _row(entry, why, kind, "held", f"lift cut ({type(exc).__name__}: {exc})")
+            if r["outcome"] != "lifted":
+                stuck |= pairs
             rows.append(r)
             if r["outcome"] in ("lifted", "failed"):
                 _traced([r], now)
@@ -145,21 +192,22 @@ def _traced(rows: list[dict], now: datetime) -> None:
 
 
 def _said(rows: list[dict], now: datetime) -> None:
-    """The lifts, failures and holds logged and said in their VM's thread; a hold traced and said once per
-    block and per reason. Never raises: a notice that can't be written is logged — the lift is done."""
+    """The lifts, failures, holds and blocks kept logged and said in their VM's thread; a hold or a block kept
+    traced and said once per block and per reason. Never raises: a notice that can't be written is logged —
+    the lift is done."""
     held = []
     for r in rows:
         key = (r["resource_id"], r["ip"], r.get("blocked_at"))
-        if r["outcome"] == "held" and _held_said.get(key) != r["detail"]:
+        if r["outcome"] in ("held", "kept") and _held_said.get(key) != r["detail"]:
             _held_said[key] = r["detail"]
             r["new"] = True
             held.append(r)
-        elif r["outcome"] in ("lifted", "gone", "kept"):
+        elif r["outcome"] in ("lifted", "gone"):
             _held_said.pop(key, None)
     done = [r for r in rows if r["outcome"] in ("lifted", "failed")]
     for r in [*done, *held]:
         what = {"lifted": "lifted by Glorfindel alone", "failed": "not lifted, its lift failed",
-                "held": "not lifted, its lift held"}[r["outcome"]]
+                "held": "not lifted, its lift held", "kept": "not lifted, kept"}[r["outcome"]]
         logger.warning("block of %s on %s %s (%s): %s", _logged(r["ip"]), _logged(r["vm"]), what,
                        _logged(r["why"]), _logged(r["detail"]))
     _traced(held, now)
@@ -172,7 +220,7 @@ def _said(rows: list[dict], now: datetime) -> None:
             for r in mine:
                 if r["outcome"] == "failed":
                     _notice_failed(rid, r)
-                elif r["outcome"] == "held":
+                elif r["outcome"] in ("held", "kept"):
                     _notice_held(rid, r)
         except OSError as exc:
             logger.warning("lift of Internet blocks on %s not said (%s)", rid.rsplit("/", 1)[-1], exc)
@@ -225,12 +273,14 @@ def _notice_failed(rid: str, r: dict) -> None:
 
 
 def _notice_held(rid: str, r: dict) -> None:
-    """A lift held in doubt, said once per block and per reason: every rule kept, tried again at each pass."""
+    """A lift held in doubt, or a block kept (BLK1c, r1: its rules shared with a block that stays), said once
+    per block and per reason: every rule kept, judged again at each pass."""
     from glorfindel import vm_notices
     from glorfindel.vm_command import group_and_name
-    text = (f"Lift of the block of {r['ip']} on {r['vm']} held ({r['why']}): {r['detail']}. Nothing deleted: "
-            "its rules keep blocking the address; Glorfindel tries again at each pass (about every minute). "
-            f"Lift it by hand if it is no longer wanted: glorfindel unblock {r['ip']} {group_and_name(rid)} --yes")
+    text = (f"Lift of the block of {r['ip']} on {r['vm']} {r['outcome']} ({r['why']}): {r['detail']}. Nothing "
+            "deleted: its rules keep blocking the address; Glorfindel judges it again at each pass (about every "
+            f"minute). Lift it by hand if it is no longer wanted: glorfindel unblock {r['ip']} "
+            f"{group_and_name(rid)} --yes")
     vm_notices.say(rid, f"internet-lift-held-{_key(rid, r['ip'], r.get('blocked_at'), r['detail'])}", HELD_KIND,
-                   "Internet block: lift held", text, level="unknown",
-                   detail={"ip": r["ip"], "kind": r["kind"], "held": r["detail"]})
+                   f"Internet block: lift {r['outcome']}", text, level="unknown",
+                   detail={"ip": r["ip"], "kind": r["kind"], r["outcome"]: r["detail"]})

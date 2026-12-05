@@ -23,11 +23,14 @@ earliest. **The floor bounds every moment read** (BLK1c): a moment older than it
 another hand, a detection replayed after its eviction — reads as the floor, never a lift sooner.
 
 **One writer at a time, between processes too** (BLK1c): each read-modify-write of the file under the lock
-of a stable file (`flock`, as `_vm_lock`: ~/.glorfindel/locks/internet-seen.lock), and each address under
-the lock of its stripe (`address_lock`, one of 256): a note takes its addresses' before it writes, a lift
-its address's before it reads the last detection again, held until its rules are deleted — a note
-published meanwhile waits for the deletion, never slips between the reading and it
-(glorfindel/internet_lift.py).
+of a stable file (`flock`, as `_vm_lock`: ~/.glorfindel/locks/internet-seen.lock). A lift holds its
+address's lock (`address_lock`: its stripe, one of 256, the address it lifts written next to it) from
+reading the last detection again to the deletion of its rules (glorfindel/internet_lift.py); a note reads,
+under the file's lock, whether a lift of one of **its own** addresses holds a stripe, and waits only for
+that one (`_NOTE_WAIT_S` at most, then noted all the same, said) — never for the lift of another address of
+the stripe: the RulePoller's thread, which notes each detection, is never held by a lift that is not of its
+addresses (BLK1c, review r1). A note written before the lift's reading renews the block; one published
+meanwhile waits for the deletion, never slips between the reading and it.
 
 Per address, never per VM: an address blocked on a VM no longer reaches it, the detection that renews
 its block is the one seen elsewhere. Nothing here goes to the model, and nothing here blocks or lifts.
@@ -47,6 +50,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -119,11 +123,54 @@ def _store_lock():
     return _file_lock(_lock_dir() / "internet-seen.lock")
 
 
+def _lifting_file(stripe: str) -> Path:
+    return _lock_dir() / f"internet-{stripe}.lifting"
+
+
+def _lifting(stripe: str) -> str:
+    """The address whose lift holds this stripe — "" none; "?" unreadable: waited for, the safe way."""
+    try:
+        return _lifting_file(stripe).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return ""
+    except (OSError, UnicodeDecodeError):
+        return "?"
+
+
+@contextlib.contextmanager
 def address_lock(ip, timeout: float | None = None):
-    """The lock of `ip`'s detections (its stripe, one of 256, shared between processes): a lift holds it from
-    reading the last detection again to the deletion of its rules; a note of `ip` waits for it. Raises
-    TimeoutError past `timeout`."""
-    return _stripe_lock(_stripe(ip), timeout)
+    """The lock of `ip`'s lift (its stripe, one of 256, shared between processes), the address written next
+    to it while held: a lift holds it from reading the last detection again to the deletion of its rules; a
+    note of `ip` waits for it, a note of another address never (BLK1c, r1). Raises TimeoutError past
+    `timeout`; OSError when the address can't be written (the lift then held: a note could slip by)."""
+    from glorfindel.response.state import _atomic_write_text
+    stripe = _stripe(ip)
+    with _stripe_lock(stripe, timeout):
+        _atomic_write_text(_lifting_file(stripe), address(ip))
+        try:
+            yield
+        finally:
+            try:
+                _lifting_file(stripe).unlink(missing_ok=True)
+            except OSError as exc:      # left: the next note of it finds the stripe free, and clears it
+                logger.warning("lift of %s: its mark not cleared (%s)", address(ip), exc)
+
+
+def _lift_over(ip: str, deadline: float) -> bool:
+    """Waits while a lift of `ip` holds its stripe: True once it is over, False past `deadline`. A mark left
+    by a lift cut short (its stripe free) is cleared, under the stripe."""
+    stripe = _stripe(ip)
+    while _lifting(stripe) in (ip, "?"):
+        try:
+            with _stripe_lock(stripe, timeout=0):
+                _lifting_file(stripe).unlink(missing_ok=True)
+            return True
+        except TimeoutError:
+            pass
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+    return True
 
 
 def _load() -> dict:
@@ -153,7 +200,8 @@ def _load() -> dict:
 
 def note(signal: dict, now: datetime | None = None) -> list[str]:
     """The addresses this detection names, noted at their moment (a later one kept): the addresses noted.
-    Under the lock of their stripes, then of the file (BLK1c). Never raises: a note lost is said in the log
+    Under the file's lock, after the lift of any of its own addresses — never another's (BLK1c, r1): the
+    RulePoller's thread notes here. Never raises: a note lost is said in the log
     (the block then expires on its previous detection, and the next one blocks it again)."""
     try:
         if not isinstance(signal, dict) or signal.get("event") in ("recovery_complete", "detection_timeout"):
@@ -162,30 +210,37 @@ def note(signal: dict, now: datetime | None = None) -> list[str]:
         found = _moments(signal, now)
         if not found:
             return []
-        with contextlib.ExitStack() as held:
-            try:                       # its addresses' stripes, in order: a lift of one of them finishes first
-                for stripe in sorted({_stripe(ip) for ip in found}):
-                    held.enter_context(_stripe_lock(stripe, _NOTE_WAIT_S))
-            except TimeoutError:
-                logger.warning("detection of %s noted without waiting longer for the lift of its block",
-                               ", ".join(sorted(found)))
-            with _store_lock():
-                try:
-                    data = _load()
-                except Unreadable as exc:
-                    logger.warning("internet_seen.json unreadable (%s): detection of %s not noted, no lift "
-                                   "by expiry while it lasts", exc, ", ".join(sorted(found)))
-                    return []
-                seen = data["seen"]
-                for ip, at in found.items():
-                    before = _when(seen.get(ip))
-                    if before is None or at > before:
-                        seen[ip] = at.isoformat()
-                _write(_kept(seen, _when(data["since"]) or now, now))
-        return sorted(found)
+        deadline = time.monotonic() + _NOTE_WAIT_S
+        while True:
+            with _store_lock():                # a lift reads the store under it too: before it, or after it
+                lifting = [ip for ip in found if _lifting(_stripe(ip)) in (ip, "?")]
+                if not lifting or time.monotonic() >= deadline:
+                    if lifting:
+                        logger.warning("detection of %s noted without waiting longer for the lift of its "
+                                       "block", ", ".join(sorted(lifting)))
+                    return _noted(found, now)
+            for ip in lifting:                 # a lift of one of its own addresses: waited for, outside
+                _lift_over(ip, deadline)
     except Exception as exc:                 # never a detection lost for a note
         logger.warning("detection not noted for the blocks' expiry: %s", exc)
         return []
+
+
+def _noted(found: dict, now: datetime) -> list[str]:
+    """`found` written in the store — under its lock, held by the caller."""
+    try:
+        data = _load()
+    except Unreadable as exc:
+        logger.warning("internet_seen.json unreadable (%s): detection of %s not noted, no lift by expiry while "
+                       "it lasts", exc, ", ".join(sorted(found)))
+        return []
+    seen = data["seen"]
+    for ip, at in found.items():
+        before = _when(seen.get(ip))
+        if before is None or at > before:
+            seen[ip] = at.isoformat()
+    _write(_kept(seen, _when(data["since"]) or now, now))
+    return sorted(found)
 
 
 def _kept(seen: dict, since: datetime, now: datetime) -> dict:

@@ -20,7 +20,7 @@ MUTANTS = [
      '    return max(placed, noted), ""\n', '    return placed, ""\n'),
     ("M9738", "the expiry never judged again under the VM's lock: a detection noted since the judgement, the "
      "block lifted all the same (BLK1)", LIFT,
-     "            if not internet_blocks.due(cur, table(now), now):\n", "            if False:\n"),
+     "            if not internet_blocks.due(cur, seen, now):\n", "            if False:\n"),
     ("M9739", "a store of detections that can't be read read as an empty one noting since ever: every block "
      "of the Internet lifted by its expiry on a fact nobody can read (BLK1)", BLOCKS,
      "        seen = None\n", '        seen = {"since": "1970-01-01T00:00:00+00:00", "seen": {}}\n'),
