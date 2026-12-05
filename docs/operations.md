@@ -3382,7 +3382,7 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   **Reader** y voit : `Microsoft.Network/virtualNetworks/read`, `publicIPAddresses/read`,
   `publicIPPrefixes/read`, `loadBalancers/read`, qu'il porte déjà ; aucun droit nouveau. Une adresse
   de ce réseau n'est **jamais bloquée**. Gardé dans `runs/glorfindel/network/client_network.json`, que la watch seule écrit (la console et le bot le lisent en lecture seule ; jamais dans `~/.glorfindel`, qu'ils écrivent). **Une liste
-  non fiable** — jamais lue, illisible, une lecture partielle (une liste refusée : elle garde la valeur
+  non fiable** — jamais lue, illisible (pas du JSON, ou un JSON d'une autre forme : une liste qui n'en est pas une, ISO9b), une lecture partielle (une liste refusée : elle garde la valeur
   de la lecture d'avant, avec son heure) ou en échec, une liste qu'on ne peut pas écrire, une heure de
   lecture à plus d'une minute dans le futur, ou plus
   vieille d'**une heure** (`client_network.MAX_AGE_S`, six lectures manquées) — n'est jamais lue
