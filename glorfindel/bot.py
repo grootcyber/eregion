@@ -410,6 +410,9 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         fields.append(("Why nothing runs", discord_text(why)[:1024], False))
     if esc.get("forensic_note") and not isinstance(executed, dict):   # ISO10c: before the click, never after it
         fields.append(("Forensic source", "⚠ " + discord_text(str(esc["forensic_note"]))[:1000], False))
+    hint = esc.get("audit_hint")
+    if isinstance(hint, dict) and hint.get("said"):     # SEC-A3e: what the audit's table found — never a proof
+        fields.append(("Audit hint", discord_text(str(hint["said"]))[:_FIELD_MAX], False))
     fields += _proposed_fields(esc)
     fields += bot_identity.confirm_fields(esc)          # IR1cm: the 8 characters, from the watch's proposal
     plan = esc.get("identity_plan")

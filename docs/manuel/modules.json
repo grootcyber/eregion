@@ -3917,6 +3917,19 @@
    "doc": "SECURITY.md"
   },
   {
+   "id": "s-sec-a3e",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-A3e"
+   ],
+   "issue": 1699,
+   "doc": "SECURITY.md"
+  },
+  {
    "id": "s-sec-a4c",
    "composant": "socle",
    "poste": "s-signer",

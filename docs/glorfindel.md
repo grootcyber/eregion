@@ -573,10 +573,23 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
 - **Les sources** : sans source déclarée (`corroboration.sources` de
   `glorfindel-config.yaml`), une détection de ces tables est une carte `corroboration_pending`, approuvable en
   un clic par un humain (`unknown`, « no source » : décision de Jonathan du 30/11) ; une
-  source déclarée dont le lecteur n'est pas dans cette version (`audit` avant SEC-A3e) donne `unknown`, une
+  source déclarée dont le lecteur n'est pas dans cette version donne `unknown`, une
   carte approuvable. `flow_blobs`, la preuve d'un brute force, est livrée par SEC-A3f (ci-dessous, « La preuve
-  d'une connexion par les blobs de flux »). Le geste de déploiement : [`operations.md`](operations.md),
+  d'une connexion par les blobs de flux »). `audit` ne couvre aucune ligne du verdict (SEC-A3e) : il ne
+  retient rien et ne prouve rien. Le geste de déploiement : [`operations.md`](operations.md),
   « Déclarer les sources de preuve sur Imladris (SEC-A3b) ».
+- **L'indice de l'audit** (SEC-A3e, #1699 ; [`design/corroboration.md`](design/corroboration.md), §3.9,
+  « Livré ») : avec une source `audit` déclarée, une carte déposée sur un sudo vers root, une création de
+  compte, la connexion de B3a ou un brute force dit ce que `EregionAudit_CL` trouve pour elle, lu champ par
+  champ (`glorfindel/audit_record.py`, `glorfindel/audit_source.py`) : « audit hint, not proof: … — it
+  proves nothing ». Un compte local peut écrire cette table (CR17) : l'indice ne change ni le verdict, ni le
+  mode, ni l'action, ni le type, la clé ou le débit de la carte, `full_auto` compris. Le compte n'est comparé
+  que là où l'enregistrement le nomme (`ADD_USER`, `USER_LOGIN`) ; pour le sudo et la clé `identity`, l'indice
+  dit le compte absent. Une requête bornée (200 enregistrements) par carte, jamais en `dry_run`, jamais avant
+  une action ni pour la décider (les cartes du plancher et de la connexion de B3a la font après une action
+  prise seule, sans effet sur elle) ; sans indice (à la borne aussi, le cas courant d'un brute force venu
+  d'Internet), la carte est celle d'avant, et le journal dit pourquoi. La console, le bot (« Audit hint ») et `glorfindel pending` le
+  montrent, échappé.
 - **Dit** : sur la carte (la raison, et le champ `corroboration` que lisent la console et le bot), sur la
   carte d'une action autonome (« Corroborated by flow_blobs (3 proof(s), 10:03–10:13 UTC) »), dans la ligne
   de debug, dans la mémoire (`corroborated`), compté par règle dans `rule_status.json` (`corroboration` :

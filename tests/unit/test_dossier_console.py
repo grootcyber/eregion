@@ -344,7 +344,7 @@ def test_a_card_without_a_dossier_never_breaks():
 
 _DETAIL = js_engine.take(_GF, "_cardDetail", "_cardBody", "_cardQuery", "_cardSteps", "_looseSteps", "_ceilingOf",
                          "_ceilingNote", "_isExecuted", "_executedDetail", "ACTION_LABELS", "ACTION_LABELS_VERB",
-                         "actionLabelVerb") + r"""
+                         "actionLabelVerb", "_auditHintNote") + r"""
 const escTitle = e => 'Lesson', _relTime = iso => 'at ' + iso, _escCtx = () => '', _targetNote = () => '';
 const _identityPlan = () => '', _enquiryNote = () => '', _unattributed = () => null;
 """
