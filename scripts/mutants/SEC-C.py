@@ -64,14 +64,17 @@ MUTANTS = [
      "            if known.returncode != 0:\n                raise Unverified(f\"cannot determine the order of",
      "            if False:\n                raise Unverified(f\"cannot determine the order of"),
     # V-26: Imladris's host key required.
-    # Re-anchored (CDI2, #922): HOST_SSH_OPTS is printed by infra/glorfindel-host/ssh_opts.sh now.
+    # Re-anchored (CDI2, #922): HOST_SSH_OPTS is printed by infra/glorfindel-host/ssh_opts.sh now; and (IR1cj,
+    # #1502) the form it prints opens on -F none, with no global known_hosts and no key learned.
     ("M5461", "ssh toward Imladris falls back to accept-new without HOST_SSH_FINGERPRINT (SEC-C)",
      "infra/glorfindel-host/ssh_opts.sh",
-     "    printf '%s\\n' \"-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o HostKeyAlgorithms=ssh-ed25519 "
+     "    printf '%s\\n' \"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known "
+     "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519 "
      "${key:+-i $key -o IdentitiesOnly=yes}\"\n",
      "    [ -n \"${HOST_SSH_FINGERPRINT:-}\" ] || { printf '%s\\n' \"-o StrictHostKeyChecking=accept-new "
      "${key:+-i $key -o IdentitiesOnly=yes}\"; exit 0; }\n"
-     "    printf '%s\\n' \"-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o HostKeyAlgorithms=ssh-ed25519 "
+     "    printf '%s\\n' \"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known "
+     "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519 "
      "${key:+-i $key -o IdentitiesOnly=yes}\"\n"),
     ("M5462", "known_host.sh lets a command toward Imladris go without its fingerprint (SEC-C)", KH,
      'if [ -z "$want" ]; then\n  case "$var" in\n',

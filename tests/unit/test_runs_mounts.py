@@ -284,22 +284,14 @@ def test_a_writers_directory_that_is_a_link_is_never_made_nor_mounted(name, tmp_
     assert _shell(_variable(name), tmp_path).returncode == 0 and (tmp_path / "runs" / "annatar").is_dir()
 
 
-# IR1ci: the identity executor's directory is not named by deploy.sh yet (CODEOWNERS: Jonathan's PR,
-# docs/operations.md, « L'exécuteur d'identité sur Imladris »): the migration deploy.sh runs refuses it as
-# a link and makes it as the operator (runs_layout.unsafe, migrate), and make imladris-identity-start
-# checks it before identity starts (tests/unit/test_identity_place.py). Once deploy.sh names it, this goes.
-NOT_IN_DEPLOY_YET = {"identity"}
-
-
 def test_h0_refuses_a_writers_directory_that_is_a_link(tmp_path):
     """M3335: deploy.sh holds each writer's directory as a real one before anything starts, and
     stops the services before moving a former layout."""
     start = DEPLOY.split("\nstart() {", 1)[1].split("\n}", 1)[0]
     check = start.index('[ ! -L "$d" ]')
     assert check < start.index("python3 -m eregion_core.runs_layout migrate runs")
-    assert all(f"runs/{w}" in start for w in runs_layout.WRITERS if w not in NOT_IN_DEPLOY_YET)
-    for w in NOT_IN_DEPLOY_YET:
-        assert w in runs_layout.WRITERS
+    # IR1cj (#1502): every writer, the identity executor's included — no exemption left.
+    assert all(f"runs/{w}" in start for w in runs_layout.WRITERS)
     assert start.index("runs_layout pending runs") < start.index("migrate runs ||")
     assert "stop watch war-room bot" in start
 

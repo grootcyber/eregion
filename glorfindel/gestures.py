@@ -27,8 +27,18 @@ def released(resource_id: str) -> None:
 def release_needed(connector, resource_id: str) -> bool:
     """False when no NIC still carries an isolation rule — then the stale state is cleared, so the
     console updates. A partially isolated VM (one NIC still cut off) needs its release: the former
-    test (``not verify_isolation()``) cleared its state, the rule left orphaned."""
-    verification = connector.verify_release(resource_id)
+    test (``not verify_isolation()``) cleared its state, the rule left orphaned. ISO23 (#1728): a VM
+    proven gone (its own GET answers 404, `reassert_gone._is_gone`) needs it too — its check could not
+    read its NICs and raised, so the gesture its card gives (`glorfindel release … --yes`, the queue's)
+    failed before `release_isolation`, the one that knows a VM gone. A 403, a 429, a network error:
+    not gone — it raises, as before, the state kept."""
+    try:
+        verification = connector.verify_release(resource_id)
+    except Exception:
+        from glorfindel.reassert_gone import _is_gone
+        if _is_gone(connector, resource_id):      # its own GET, 404: proven gone, nothing else
+            return True
+        raise
     if verification.get("verified"):
         from glorfindel.actions import _clear_isolation_state
         _clear_isolation_state(resource_id)      # by id: two VMs may share a name

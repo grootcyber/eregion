@@ -9,7 +9,7 @@ import threading
 import time
 
 from glorfindel.providers.azure import run_command
-from glorfindel.providers.azure.fallback_reach import note_same_address, said_same_address
+from glorfindel.providers.azure.fallback_reach import kept_same_address, note_same_address, said_same_address
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime, plan_holding
 from glorfindel.providers.azure.noted import RulesSeen, disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
@@ -209,6 +209,7 @@ class IsolationMixin:
             "nsg_rg": first["nsg_rg"], "nsg_name": first["nsg_name"], "nsg_scope": first["scope"],
             "rule_names": [p["rule_in"] for p in placements] + [p["rule_out"] for p in placements],
             **({"original_unknown": unknown} if unknown else {}),
+            **kept_same_address(guard),             # R-A08 kept (ISO28): read back by the approval, the reassertion
             "disks_at_isolation": {k: v for k, v in disks.items() if k != "zone"},
             "zone_at_isolation": disks["zone"],
             "nsg_rules_at_isolation": nsg_rules_at_isolation(rules_seen, prior, resource_id),
