@@ -73,6 +73,9 @@
 # The CD of Imladris, and what it installs next to it (AGENT_FILES).
 /infra/glorfindel-host/cd/              @grootcyber
 /infra/glorfindel-host/deploy.sh        @grootcyber
+# What deploy.sh runs at each redeployment (IR1cj, #1502): identity's own gesture (its mounts, its key, the
+# host's rule, the probe) to start it again, and the watch's checks before it is recreated.
+/infra/glorfindel-host/identity_host.sh @grootcyber
 
 # What the Makefile calls to reach Imladris from the maintainer's workstation (CDI2, #922): the host
 # key's check, and the SSH options that pin it. The CD's recipes that run sudo there are under cd/.

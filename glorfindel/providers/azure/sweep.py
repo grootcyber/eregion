@@ -7,7 +7,10 @@ from __future__ import annotations
 from glorfindel.providers.azure.block_names import vm_block_prefix
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
-from glorfindel.providers.azure.older_names import older_judge, older_left, recorded_names as _recorded_names
+from glorfindel.providers.azure import own_removal
+from glorfindel.providers.azure.older_names import (
+    mates_left, mates_said, older_judge, older_left, recorded_names as _recorded_names,
+)
 from glorfindel.providers.azure.nsg import _is_mark, _nic_hash, _nic_mark, _nic_owns, _rule_name
 from glorfindel.providers.azure.probation_rule import OURS_PREFIXES, PROBATION_PREFIX, probation_entries
 from glorfindel.providers.azure.turned import (
@@ -23,9 +26,7 @@ from glorfindel.response.state import (
     _clear_isolation_state,
     _load_block_entries,
     _load_isolation_state,
-    _recorded_original,
     _save_isolation_state,
-    _UNKNOWN,
     _update_block_entry,
     unreadable_states,
 )
@@ -90,27 +91,9 @@ class SweepMixin:
             views += [v for v in self._out_of_sight_views(targets, {"placements": placed})
                       if (v["nsg_rg"].lower(), v["nsg_name"].lower(), v["nic_id"].rstrip("/").lower()) not in looked]
         failed_early: list[str] = []
-        for t0 in quarantined:
-            try:
-                # The local state first, when there is one, then our tag — as the release
-                # does. From the tag only, a reset with the state in hand stopped on an
-                # original it knew (L27).
-                original = _recorded_original(t0["nic_id"])
-                if original is _UNKNOWN:
-                    original = self._original_from_tags(t0["quarantine"], t0["nic_id"])
-                elif original is None:
-                    # The state's "none" yields to our tag when it names an NSG (I8S).
-                    original = self._tag_over_none(t0["quarantine"], t0["nic_id"])
-                # Recorded once known: kept as "none" before an unreadable tag, the NIC
-                # was put back bare and the tag deleted (I8S, review).
-                originals[t0["nic_id"]] = original
-            except Exception as exc:
-                unreadable.append(f'{t0["nic_short"]}: NSG d\'origine illisible ({_first_line(exc)[:_ERR_MAX]})')
-                continue
-            if original:
-                # Hidden behind the quarantine: its own NSG, where an earlier fallback
-                # may have left rules (L24).
-                views.append(self._original_view(t0, original))
+        # Each quarantined NIC's original (state, then our tag), its NSG's view, and our quarantine NSG it
+        # leaves — its rules there taken off once it is out of it (ISO24, #392, away.py).
+        originals = self._reset_originals(quarantined, views, unreadable)
         bare = self._reset_bare_nics(targets, rg, views, failed_early)
         # I4B: a rule of ours aimed elsewhere than the VM's addresses asks the guard before it
         # goes (_held_by_turned): one turned into an allow that opens the VM given an old
@@ -120,8 +103,12 @@ class SweepMixin:
         mates = [t0["nic_id"] for t0 in targets]
         recorded = _recorded_names(own_state, _load_block_entries(resource_id), resource_id)
         live_probation = self._probation_kept(resource_id)       # LEV4: a live probation's rule stays
+        leaving: dict[str, list] = {}
+        found: dict = {}          # ISO30: another NIC's older names, never taken; a bare NIC's (or lifted to none) judged away
+        covered = {t0["nic_id"].rstrip("/").lower() for t0 in targets if (originals.get(t0["nic_id"], "") is None
+                   if t0.get("quarantine") else not t0.get("own_nsg_id"))}
         for t in views:
-            nsg_key = (t["nsg_rg"].lower(), t["nsg_name"].lower())
+            nsg_key, start = (t["nsg_rg"].lower(), t["nsg_name"].lower()), len(to_delete)
             h = hashlib.sha1(t["nic_id"].encode()).hexdigest()[:8]
             iso_names = {n.lower() for n in self._isolation_names_for_target(vm_name, t)}
             iso_bases = self._placement_rule_bases("glorfindel-iso", vm_name, t["nic_short"], t["nic_id"])
@@ -187,16 +174,17 @@ class SweepMixin:
                 elif prefix is None and name.startswith("glorfindel-block-"):
                     seen.add((nsg_key, name.lower()))
                     kept.append(f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}')   # perimeter block
-            # INV2 (#1466): the pairs of the VM's other NICs on this NSG, which no longer governs them, as the release.
+            if t.get("leaving"):   # ISO24: its NIC's own, only once it is out of it
+                leaving[t["nic_id"]] = to_delete[start:]
+                del to_delete[start:]
+            # INV2 (#1466): the pairs of the VM's other NICs on this NSG, which no longer governs them, as the release —
+            # never one's still in it, our quarantine included (_mates_iso_rules, ISO24).
             take, held_mates = self._mates_swept(vm_name, t, targets, rules, seen, guard, own_ips, mates)
             to_delete += take
             unreadable += held_mates
-        held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,
-                                      recorded=recorded,
-                                      blocks=True, unverified="reset non vérifié")   # a bare NIC's (D80)
-        unreadable += held
-        to_delete += gone
+            mates_left(self._mates_iso_rules(vm_name, t, t, targets, rules, covered), t, found)
         deleted, failed = [], unreadable + self._unread(resource_id, "reset non vérifié", unreadable + failed_early)
+        lifted: list[dict] = []
         for t0 in quarantined:
             q = t0["quarantine"]
             if t0["nic_id"] not in originals:
@@ -204,15 +192,21 @@ class SweepMixin:
             original = originals[t0["nic_id"]]
             label = (f'{t0["nic_short"]}: retirer {q["nsg_name"]}'
                      + (f' (remettre {original.rstrip("/").split("/")[-1]})' if original else ""))
-            if dry_run:
-                deleted.append(label)
-                continue
             try:
-                self._unquarantine(t0["nic_id"], q, original)
+                if not dry_run:
+                    self._unquarantine(t0["nic_id"], q, original)
                 deleted.append(label)
+                lifted.append(t0)
             except Exception as exc:
                 failed.append(f"{label} : {_first_line(exc)[:_ERR_MAX]}")
-        failed += failed_early
+        to_delete += [x for t0 in lifted for x in leaving.get(t0["nic_id"], ())]
+        # A bare NIC's rules looked for away from it (D80) — one the reset itself lifts to « none » too (ISO24, #392).
+        held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,
+                                      recorded=recorded,
+                                      lifted=[t0 for t0 in lifted if originals[t0["nic_id"]] is None],
+                                      blocks=True, unverified="reset non vérifié")   # a bare NIC's (D80)
+        failed += held + failed_early
+        to_delete += gone
         self._reset_put_back_bare(targets, bare, dry_run, deleted, failed)
         for nsg_rg, nsg_name, name in to_delete:
             if dry_run:
@@ -234,6 +228,7 @@ class SweepMixin:
                 _save_isolation_state(resource_id, {**state, "release_failed": failed})
             for entry in _load_block_entries(resource_id):
                 _update_block_entry(resource_id, entry.get("ip", ""), unblock_failed=failed)
+        said = mates_said(found, not dry_run, {(*k, n) for k, n in seen})        # once, the verdict unchanged
         return {
             "status": "dry_run" if dry_run else ("swept_partial" if failed else "swept"),
             "deleted": deleted, "failed": failed, "kept_perimeter": kept,
@@ -243,6 +238,7 @@ class SweepMixin:
                       if d not in {f"{a}/{b}/{c}" for a, b, c in to_delete
                                    if vm_block_prefix(c) or c.lower().startswith(PROBATION_PREFIX)}],
             "note": "Règles client décalées par une isolation : non restaurées sans état local.",
+            **({"older_left": said} if said else {}),
         }
 
     def nsg_listing(self) -> list:
@@ -487,11 +483,11 @@ class SweepMixin:
         why = self._held_reason(free, self._held_vms()) or _turned_still(self._network, {**orphan, "cut": free})
         if why:
             return {"removed": False, "why": why}       # I5Q: a rule turned since the listing too
-        from glorfindel.response.ids import _parse_nsg_resource_id
         nsg_rg, nsg_name = _parse_nsg_resource_id(orphan["nsg_id"])
         if narrow:
             err = _narrow_rule(self._network, nsg_rg, nsg_name, orphan["rule"], orphan.get("side") or "destination",
                                orphan.get("ips"), narrow)
             return {"removed": False, "narrowed": err is None, "why": err or ""}
+        own_removal.note(orphan["nsg_id"], orphan["rule"])     # ISO20: its own delete, noted before the call
         err = self._delete_rule(nsg_rg, nsg_name, orphan["rule"])
         return {"removed": err is None, "why": err or ""}

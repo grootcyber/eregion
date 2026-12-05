@@ -4839,9 +4839,8 @@ NSG dont le balayage sort la carte jamais noté (M3061), les placements de l'ét
 une carte encore en quarantaine balayée là (M3063), une carte nue cherchée là aussi : dite deux fois
 (M3064), la garde jamais demandée (M3065), un NSG illisible lu « rien » (M3066) : 7/7 à chaque tour
 (deux tours). M07 réancré (l'appel du balayage gagne un argument).
-**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé) : le reset (`reset --from-azure`) ne cherche pas non plus sur le NSG de quarantaine
-qu'il fait quitter à une carte ; son oracle ne juge pas les règles laissées hors des NSG qui
-gouvernent la carte, la machine ne le voit pas.
+**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé ; puis par ISO24, #392 : il cherche sur celui qu'il fait quitter) : l'oracle du reset (`reset --from-azure`) ne juge pas les
+règles laissées hors des NSG qui gouvernent la carte, la machine ne le voit pas.
 
 **Après la relecture d'I3R.** (1) **Une levée partielle oubliait le NSG de quarantaine quitté** (point
 bloquant, les sondes du relecteur) : `left` ne venait que des placements de quarantaine de l'état et
@@ -5017,8 +5016,10 @@ isoler/lever, `block_then_isolate` deux fois, `taken_up_by_its_lowercase_id`, `o
 « FlakyStrategyDefinition ») ; le défaut existe sur `main`, laissé à L1G (#461). Aucune des deux ne tire
 `release_by_the_cli` ni le reset. **Après la fusion, sur `1be01d3`** : `pytest` complet, 5 910 réussis, 7 sautés ;
 `ruff` propre ; `scripts/mutant_anchors.py`, 2 335 mutants, sans faute.
-**Reste ouvert** : le reset ne cherche pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
-passage, à une carte encore en quarantaine (I3R) ; l'adaptateur AWS dit encore `released` sur un état illisible
+**Reste ouvert** : le reset ne cherchait pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
+passage, à une carte encore en quarantaine (I3R) — fermé par ISO24 (#392), qui ferme aussi un trou de la
+lecture hors de vue (relecture d'ISO24) : la paire d'une autre carte de la VM restée dans la quarantaine y
+était retirée par la lecture d'une carte sortie, l'autre ouverte (M430) ; l'adaptateur AWS dit encore `released` sur un état illisible
 (I3U).
 
 **I4G (03/11, #460) : une opération sur une VM ne coupe jamais une autre VM, par une ancienne isolation retournée
@@ -6414,9 +6415,43 @@ de batch, et vérifie que le passage a tourné. `pytest` complet : 4 674 réussi
 `ruff` propre ; `mutant_anchors.py` sans faute ; invariants à 500 sur les graines 9001 et 42, puis à
 2 000 sur 9001, verts. `orphans.py` 401 lignes, `readers.py` 383, `sweep.py` 494 (une de moins).
 
-**Ouvert, hors lot** : un magasin d'escalades vidé par l'opérateur laisse dans `orphan_alerts.json` des
-cartes absentes du magasin ; la règle n'est jamais redite (le balayage la tient pour dite, et la comparaison
-d'U1O passe les cartes qu'il ne connaît pas). C'était déjà le cas avant U1O ; à trancher (issue ou non).
+**Ouvert, hors lot — fermé par ISO29 (#1740)** : un magasin d'escalades vidé par l'opérateur laisse dans
+`orphan_alerts.json` des cartes absentes du magasin ; la règle n'était jamais redite (le balayage la tenait
+pour dite, et la comparaison d'U1O passe les cartes qu'il ne connaît pas). C'était déjà le cas avant U1O.
+ISO29 la redit une fois (registre, R-C09) : une orpheline dite, toujours là, dont la carte n'est plus du tout
+dans le magasin, ni en attente ni résolue, a une carte neuve, du même type, du même niveau, des mêmes mots,
+qui dit pourquoi elle revient ; la carte se reconnaît par l'identifiant qu'`orphan_alerts.json` garde,
+jamais par son texte, et un identifiant illisible compte présent. Un magasin qui ne se lit pas en entier (une
+ligne qui n'est pas une carte, une lecture refusée) ne vaut jamais « vidé » : rien n'est redit, le journal le
+dit une fois. Rouge sur `d9bd91ac` : `test_orphan_said_again.py::…_is_said_again_once` (le magasin vidé ou
+supprimé, la règle toujours là, la VM toujours coupée, aucune carte). Mutants M446–M449, M464 : la carte
+partie jamais redite ; une carte résolue redite ; un magasin illisible lu comme vidé ; la carte cherchée
+par la clé de la règle, redite à chaque passe ; un identifiant illisible compté absent — 5/5 pris par
+leurs tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal.
+
+**ISO31 (#1745), la relecture d'ISO29 : une passe occupée, une carte retirée, un identifiant d'une autre
+forme.** Trois défauts. (1) La passe qui redirait une règle dont la carte a quitté le magasin la sautait,
+une écriture en cours sur la VM coupée (`_remove` → `busy`, en `non_disruptive` ou `full_auto`), après
+l'avoir sortie d'`orphan_alerts.json` : la suivante la disait comme neuve, sans « Said again », et sans
+la VM partie sans preuve que la carte nommait (U1O, `kept`). (2) Une règle que la watch retirait
+elle-même sur cette passe avait, sur sa carte fermée aussitôt, « Said again » après « Glorfindel removed
+it ». (3) Un identifiant de carte qui n'est pas une chaîne dans `orphan_alerts.json` (une liste, un
+objet) faisait tomber tout le balayage, chaque minute (`unhashable type`) : aucune autre orpheline dite
+ni retirée (registre, R-C18). Une carte sans identifiant dans le magasin : résolue, elle faisait tomber
+la passe ; en attente, le balayage la fermait à tort (`resolve(None)`).
+Correctif (`glorfindel/orphans.py` ; `glorfindel/orphan_alerts.py`, nouveau, la lecture et l'écriture
+d'`orphan_alerts.json` sorties d'`orphans.py`, qui passait les 500 lignes) : une règle sautée occupée
+retrouve sa carte d'avant, la passe suivante la redit et nomme encore la VM partie ; la phrase de la redite
+jamais sur une carte retirée ; un identifiant d'une autre forme compte présent (rien de neuf, la valeur
+réécrite telle quelle, le journal une fois) ; une carte sans identifiant n'est la carte d'aucune règle.
+Rouge sur `5382dd3f` : 8 des 12 tests de `tests/unit/test_orphan_busy_pass.py` (la passe occupée,
+deux modes et la VM partie ; la carte retirée, deux modes ; l'identifiant d'une autre forme, liste et
+objet, `pass failed` ; la carte sans identifiant, résolue `pass failed`, en attente fermée). Mutants M470–M474 : la passe
+occupée qui perd la redite ; la redite sur une carte retirée ; l'identifiant d'une autre forme lu absent ;
+puis comparé, la passe qui tombe ; la carte sans identifiant qui fait tomber la passe ou que le balayage
+ferme (le retour à l'ancien code) — pris par leurs
+tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal. Reste : une règle remplacée
+(U1O, I5Q) sautée occupée perd ce que sa carte disait couper (registre, R-C09 ; #1746).
 
 **U7D (30/10, #368) : la graine 1006, l'opérateur du démontage ; un déblocage partiel élague son
 état.** Le défaut figé en `xfail` strict par la relecture de L1B, atteint à 60 séquences.

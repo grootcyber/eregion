@@ -23,8 +23,9 @@ MUTANTS = [
      '  if [ "$known" -ef "${HOME:-/nonexistent}/.ssh/known_hosts" ] || [ "$known" -ef /etc/ssh/ssh_known_hosts ]; '
      "then\n    return 1\n  fi\n",
      ""),
+    # Re-anchored (IR1cj, #1502): the line now returns before the one-key check.
     ("M6573", "a known_hosts without Imladris's key taken: never the one imladris-known checked (CDI2)", OPTS,
-     '  ssh-keygen -F "$HOST_IP" -f "$known" >/dev/null 2>&1\n',
+     '  ssh-keygen -F "$HOST_IP" -f "$known" >/dev/null 2>&1 || return 1\n',
      "  true\n"),
     # The refusal of a drift removed: the owned scripts believe the Makefile again.
     ("M6574", "the sudo recipes' script believes the Makefile's SSH options: no check before sudo (CDI2)", SUDO,

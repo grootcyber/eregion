@@ -896,7 +896,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 ou le retirer à la main après avoir cherché les règles glorfindel-iso de ses cartes sur
                                 `nsg-glorfindel-quarantine-<région>` (que le message nomme).
                                 Isolation : `original_unknown` — les cartes en quarantaine dont l'original est inconnu
-                                (la levée demandera le tag). `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
+                                (la levée demandera le tag). `same_address` / `same_address_unread` (ISO28, R-A08) — la carte
+                                d'un autre VNet à la même adresse que le refus du repli coupe aussi, ou « pas connu » ; lus par
+                                l'approbation, la réaffirmation et la console ; une autre forme se lit « pas connu ». `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
                                 Blocage : `left_said` — les règles laissées déjà dites (I4A, carte `rule_left`). L2C : ces marques
                                 ne font taire un changement que si sa carte attend, ou si la dernière carte est la sienne, fermée par un humain.
                                 `drift_alerted_at` (relecture de L2C) : une disparition dite ne se tait que si la dernière carte de son alerte
@@ -925,7 +927,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 oubliée quand tout se lit de nouveau — un acquittement ne relève pas de carte
                                 L2C : ne fait taire une liste que si sa carte attend, ou si la dernière est la sienne, fermée par un humain
   orphan_alerts.json          → A3 : règle orpheline (NSG/règle) → sa carte `orphan_rule` ; une règle dite ne l'est pas de nouveau
-                                tant qu'elle reste ; oubliée (carte fermée) quand elle n'est plus orpheline ou a été retirée
+                                tant qu'elle reste ; oubliée (carte fermée) quand elle n'est plus orpheline ou a été retirée ;
+                                lu et écrit par `glorfindel/orphan_alerts.py` — ISO31 : un identifiant de carte d'une
+                                autre forme compte présent, réécrit tel quel, dit une fois au journal
   dormant_alerts.json         → ORPH2 : NSG qui porte une ancienne isolation à noms fixes et ne gouverne rien → sa carte
                                 `dormant_isolation`, ses règles, les cartes et sous-réseaux qu'il gouvernait ; dite une fois, oubliée (carte
                                 fermée) quand les règles ne sont plus sur le NSG ou qu'il est supprimé (lu par son id)
