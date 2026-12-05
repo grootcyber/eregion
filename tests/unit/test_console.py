@@ -38,8 +38,10 @@ def _now_when_the_test_starts():
 
 @pytest.fixture()
 def runs(tmp_path, monkeypatch):
-    """runs/ in tmp, the console's working directory; the windows where the conftest puts them."""
+    """runs/ in tmp, the console's working directory; the windows where the conftest puts them. HOME this
+    test's own (WCF1, #1625): the sections read the watch's heartbeat there, never another test's."""
     monkeypatch.delenv("GLORFINDEL_WARROOM_TOKEN", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.chdir(tmp_path)
     d = tmp_path / "runs"
     d.mkdir()

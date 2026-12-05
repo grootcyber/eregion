@@ -6458,6 +6458,18 @@
    "issue": 1552
   },
   {
+   "id": "s-tests-home-par-test",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The console tests that read the watch's heartbeat and the files it writes give themselves their own home folder: a file another test left in the suite's shared one no longer turns them red at random; the test that left it writes it in its own",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WCF1"
+   ],
+   "issue": 1625
+  },
+  {
    "id": "c-flux-sans-utilisateur-local",
    "composant": "celebrimbor",
    "poste": "c-acces",

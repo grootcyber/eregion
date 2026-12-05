@@ -48,6 +48,10 @@ def _breaker(signal_id: str) -> str:
 def client(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "runs").mkdir()
+    # WCF1 (#1625): HOME this test's own — `/api/watch/status` reads the watch's heartbeat and the files it
+    # writes (log_freshness.json, subscriptions.json) under ~/.glorfindel, at each call. The suite's HOME
+    # is one folder for every worker of a run: another test's file there was read here.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     return console()
 
 
