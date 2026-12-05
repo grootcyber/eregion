@@ -1574,6 +1574,16 @@ briques:
     issue: 1651
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-bouton-console
+    composant: glorfindel
+    poste: g-agir
+    nom: "The identity card's button deposits the request: the console signs a request for identity bound to the card and to the watch's proposal, never an approval, and shows the workstation's command for a heavy verb (make identity-act REQUEST=<id>); the way back deposits entra_enable_principal once the verb is done; a click while any request of the card waits, a verb taken on the card (done, or failed once claimed: counted per card, as identity does; the receipts naming no card, received and interrupted, bound to their request by its id), a way back with no receipt of its verb done read refused at once with a true reason (past identity's two hours of receipts, a human's gesture), identity's own refusals (its rate among them) said on the card from its signed receipts; a card acknowledged, closed or replaced leaves no request; every word of the outside escaped; mutants M9907-M9914, M9947-M9950, M9983-M9984, M9999, M9970 and M9865-M9866 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1ce]
+    issue: 1652
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-tenant-test-declare
     composant: glorfindel
     poste: g-agir
