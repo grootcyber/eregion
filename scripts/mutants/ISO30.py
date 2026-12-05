@@ -6,16 +6,16 @@ with nothing else to lift says it through its verification. M465–M469, measure
 tests/unit/test_older_names_mates.py. Review r1: the first M468 (a name under the mark said too) and M469 (said from
 an NSG still governing the other NIC) became equivalent — the keys a view takes off or judges are None in `found`
 (never said), a second guard of the same property; their numbers went to that guard and to the verification."""
-REL = "glorfindel/providers/azure/release.py"
 SWP = "glorfindel/providers/azure/sweep.py"
 VER = "glorfindel/providers/azure/verify.py"
+OLD = "glorfindel/providers/azure/older_names.py"
 _T = "tests/unit/test_older_names_mates.py"
 
 MUTANTS = [
     ("M465", "the release no longer says another NIC's older name on an NSG that no longer governs it: the rule "
-             "stays there unsaid, `released` (R-C06, ISO30)", REL,
-     "                mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found, stuck)\n",
-     "                pass\n"),
+             "stays there unsaid, `released` (R-C06, ISO30)", OLD,
+     "    mates_left(pairs, t, found, stuck)\n",
+     "    pass\n"),
     ("M466", "`reset --from-azure` no longer says another NIC's older name on an NSG that no longer governs it: "
              "the rule stays there unsaid, `swept` (R-C06, ISO30)", SWP,
      "            mates_left(self._mates_iso_rules(vm_name, t, t, targets, rules, covered), t, found)\n",
@@ -27,10 +27,10 @@ MUTANTS = [
      "self._mates_iso_rules(vm_name, t, t, targets, rules, covered)]\n"),
     ("M468", "the release no longer marks the rules its views take off or judge: a pair one NIC's own pass took off "
              "said « left in place » from another NIC's reading, with the command that would delete it (review r1, "
-             "R-C06, ISO30)", REL,
-     "                found.update(dict.fromkeys(((t[\"nsg_rg\"].lower(), t[\"nsg_name\"].lower(), "
-     "_rule_name(r).lower())\n                                            for r in [r for r, _ in own] + unproven)))\n",
-     "                pass\n"),
+             "R-C06, ISO30)", OLD,
+     "    found.update(dict.fromkeys((t[\"nsg_rg\"].lower(), t[\"nsg_name\"].lower(), _rule_name(r).lower()) "
+     "for r in judged))\n",
+     "    pass\n"),
     ("M469", "the verification of the release no longer says another NIC's older name: a release that finds "
              "nothing else to lift stops at « No active isolation », the rule unsaid (review r1, R-C06, ISO30)", VER,
      "            mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found)\n",

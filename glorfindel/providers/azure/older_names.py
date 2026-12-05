@@ -167,6 +167,25 @@ def mates_left(pairs, t: dict, into: dict, skip=frozenset()) -> None:
             into.setdefault(k, mate_left(t["nsg_rg"], t["nsg_name"], r, m["nic_short"]))
 
 
+def mates_seen(pairs, t: dict, found: dict, stuck, judged) -> None:
+    """One view of the release (ISO30, review r1): `pairs` into `found` (mates_left), then each rule of `judged` —
+    what that view takes off or judges: its NIC's, another NIC's under its mark, the unproven — None there: a rule
+    one view takes off is never said « left in place » from another's reading (two NICs of one short name)."""
+    mates_left(pairs, t, found, stuck)
+    found.update(dict.fromkeys((t["nsg_rg"].lower(), t["nsg_name"].lower(), _rule_name(r).lower()) for r in judged))
+
+
+def mate_older(conn, vm_name: str, t: dict, m: dict, hashed: set, covered: set) -> set[str]:
+    """The OLDER names (lowercase) of the VM's other NIC `m` on `t`'s NSG (`_mates_iso_rules`, ISO30, R-C06): before
+    SEC-H — unless `m` is in `covered` (lowercase ids: bare, judged by its search away from it, D80) — and before
+    L24; never one under its 128-bit mark (`hashed`, INV1 takes those), nor one of `t`'s own names."""
+    older = [] if m["nic_id"].rstrip("/").lower() in covered else [*conn._older_rule_bases(
+        "glorfindel-iso", vm_name, m["nic_short"], m["nic_id"])]
+    older.append(conn._legacy_rule_base("glorfindel-iso", vm_name, m["nic_short"], m["nic_id"]))
+    return ({n.lower() for b in older for n in (b, f"{b}-out")} - hashed
+            - {n.lower() for n in conn._isolation_names_for_target(vm_name, t)})
+
+
 def mates_said(found: dict, gesture: bool, judged=frozenset()) -> list[str]:
     """What `found` (mates_left) says, but a rule another view of the gesture judged since (`judged`, keys as
     `found`'s: a NIC's own reading of that NSG out of its sight); in the log once, at a gesture — never a dry run's
