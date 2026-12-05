@@ -10,7 +10,7 @@ import time
 
 from glorfindel.providers.azure import run_command
 from glorfindel.providers.azure.fallback_reach import note_same_address, said_same_address
-from glorfindel.providers.azure.noted import disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
+from glorfindel.providers.azure.noted import RulesSeen, disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
     _describe_shadowing,
@@ -68,7 +68,7 @@ class IsolationMixin:
         disks = {**disks, "zone": zone_at_isolation(seen[0] if seen else None, prior)}
         # The rules of each customer NSG the plan reads anyway (Q16): a rule deleted later is judged
         # on what it covered. The quarantine NSG's path reads none of them: nothing noted there.
-        rules_seen: dict = {}
+        rules_seen: dict = RulesSeen()          # ISO14: each list, and when it was read
         quarantine_on, _ = self._quarantine_settings()
 
         placements: list[dict] = []
