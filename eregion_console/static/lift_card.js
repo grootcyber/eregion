@@ -42,11 +42,11 @@ function _liftChip(s, vmName, buttons) {
   const chip = _LIFT_DOOR_CHIP[l.door];
   const door = chip ? ` <span style="${_LIFT_CSS};color:${chip.color}" title="${_attr(l.said || '')}">⚿ ${chip.label}</span>` : '';
   const h = l.hold && typeof l.hold === 'object' ? l.hold : null;
-  const held = h ? ` <span style="${_LIFT_CSS};color:var(--yellow)" title="${_attr('Kept in quarantine by ' + (h.by || '?') + (h.at ? ' at ' + h.at : '') + (h.why ? ': ' + h.why : '') + '. The lift after a restore is refused until a human releases the hold.')}">HELD</span>` : '';
+  const held = h ? ` <span style="${_LIFT_CSS};color:var(--yellow)" title="${_attr('Kept in quarantine by ' + (h.by || '?') + (h.at ? ' at ' + h.at : '') + (h.why ? ': ' + h.why : '') + '. The watch never lifts this VM alone while it holds; a human\'s lift still passes, with a warning, and the hold stays.')}">HELD</span>` : '';
   if (!buttons) return door + held;
   const btn = h
     ? `<button class="action" style="font-size:8px;padding:0 5px" ${_on('click', 'confirmReleaseHold', vmName)}>Release hold</button>`
-    : `<button class="action" style="font-size:8px;padding:0 5px" ${_on('click', 'confirmKeepInQuarantine', vmName)} title="A guard only: the lift after a restore held until a human releases it">Keep in quarantine</button>`;
+    : `<button class="action" style="font-size:8px;padding:0 5px" ${_on('click', 'confirmKeepInQuarantine', vmName)} title="A guard only: the watch never lifts this VM alone while it holds; a human's lift passes with a warning">Keep in quarantine</button>`;
   return `${door}${held} ${btn}`;
 }
 
@@ -81,7 +81,7 @@ async function liftAsk(vmName, gesture) {
   const lines = [revert ? 'Remove isolation AND all IP blocks in one operation.'
                         : 'Remove the NSG isolation rule. IP blocks (if any) remain active.',
     'The door, as the server read it: ' + String(l.said || '?') + '.'];
-  if (l.hold) lines.push('Kept in quarantine by ' + String(l.hold.by || '?') + ': a lift after a restore is refused until the hold is released.');
+  if (l.hold) lines.push('Kept in quarantine by ' + String(l.hold.by || '?') + ': the watch never lifts it alone; a human\'s lift passes with a warning, and the hold stays until released.');
   if (l.lift_human && l.lift_human.marked) lines.push('Marked "human lift after a restore": only a human lifts it. ' + String(l.lift_human.missing || ''));
   if (l.probation && l.probation.said) lines.push('Probation: ' + String(l.probation.said));
   const title = (revert ? 'Reset ' : 'Release isolation — ') + vmName;
@@ -113,7 +113,7 @@ function _typedModal(title, body, cmd, label, want, fn) {
 function confirmKeepInQuarantine(vmName) {
   if (_guardReadOnly()) return;
   openModal('Keep in quarantine — ' + vmName,
-    'The lift after a restore is held until a human releases the hold: the watch never lifts this VM alone, and a human\'s lift is refused while it holds. Nothing changes on Azure.',
+    'The lift after a restore is held until a human releases the hold: the watch never lifts this VM alone. A human\'s lift still passes, with a warning, and the hold stays. Nothing changes on Azure.',
     `glorfindel lift-hold set ${vmName} --yes`, 'Keep in quarantine', 'action', () => _liftHold(vmName, 'hold_lift', ''));
 }
 
