@@ -2940,8 +2940,10 @@ exécute ; seule la watch écrit. **`EREGION_ACTION_QUEUE=0`**, et rien d'autre,
 d'avant (aucune demande déposée, aucune file lue), **le temps d'une release** : FS1e le retire. Une
 autre valeur que vide, « 0 » ou « 1 » est lue comme allumée — une faute de frappe ne ramène jamais à
 l'appel direct sans qu'on le voie — et `host_env.py --check` la refuse avant un push. Une seule
-lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`) ; le Makefile et le
-compose ne font que passer la valeur, vide quand elle n'est pas posée.
+lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`, `dotenv_value`) ; le
+compose passe la valeur, vide quand elle n'est pas posée. Le Makefile, lui, décide des montages de
+la configuration par la file (CFG5) sur la valeur que compose lira : celle du shell s'il la pose,
+sinon la ligne du `.env` lue par `dotenv_value` (`docs/design/file-actions-signee.md`, §12).
 
 Le drapeau se pose dans `.envrc` sur un poste, dans `host.env` sur Imladris — pour les trois services :
 la watch le lit aussi. Chacun tire sa clé à son premier démarrage avec la file, dans le répertoire
@@ -3026,7 +3028,8 @@ demande (`no_key_pinned`). Sur un Imladris en place, avant de publier cette rele
 la watch dit à son démarrage chaque clé qui manque et le geste ; aucune écriture n'est faite en
 silence, mais aucune n'est faite. Faire les étapes 1 à 3 — ou poser `EREGION_ACTION_QUEUE=0` dans
 `host.env` et `make imladris-push`, l'appel direct le temps d'une release —, puis recréer les services
-sur Imladris (`docker compose up -d` : un `restart` ne relit pas `.env`). Ce cas ne se présente
+sur Imladris (`docker compose --profile bot up -d watch war-room bot` : un `restart` ne relit pas
+`.env`, et sans `--profile bot` le bot n'est pas recréé). Ce cas ne se présente
 qu'avec un agent du CD pas encore réinstallé (étape 4). **Le préflight du CD** : `python -m
 eregion_core.action_queue preflight`, lancé dans l'image de la release, sans réseau, avec le
 `host.env` d'Imladris (`docker run --env-file`, qui garde guillemets et commentaires : il lit chaque
@@ -3044,7 +3047,7 @@ variables de la file par la même lecture (`dotenv_value`) : ce que l'un accepte
 encore, donc pas de clé à épingler ; `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit.
 Une fois ses services démarrés : `make imladris-queue-keys`, sa ligne dans `host.env`, la ligne
 `EREGION_ACTION_QUEUE=0` retirée, `make imladris-push` de nouveau, puis les services recréés
-(`docker compose up -d`).
+(`docker compose --profile bot up -d watch war-room bot`).
 
 ### La mesure au banc (FS1c) — l'ordre des gestes de Jonathan
 
@@ -3054,7 +3057,8 @@ une session.
 1. **Les clés** : `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…`.
 2. **La file** : cette ligne dans `host.env` (et `EREGION_ACTION_QUEUE=0` retirée s'il y est), puis
    `make imladris-push` (le `--check` les tient ensemble), et les trois services **recréés**
-   (`docker compose up -d` sur Imladris : un `restart` ne relit pas `.env`). Au démarrage, la watch
+   (`docker compose --profile bot up -d watch war-room bot` sur Imladris : un `restart` ne relit pas
+   `.env`, et sans `--profile bot` le bot garde l'ancienne valeur). Au démarrage, la watch
    ne dit aucune clé manquante ; la console dit sa clé, et ses boutons d'écriture ne sont plus grisés
    une fois le statut de la watch publié (10 s).
 3. **Une approbation de bout en bout** : une carte d'isolation de gondolin approuvée dans la console
@@ -3064,7 +3068,8 @@ une session.
    bot dit le reçu dans le fil de la VM. Et une demande non signée déposée à la main dans
    `runs/console/queue/` : refusée (`unsigned`), une carte critique `queue_tampered`, rien sur Azure.
 4. **Le retour** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push`, puis les trois
-   services recréés (`docker compose up -d` sur Imladris) — la console et le bot reprennent l'appel
+   services recréés (`docker compose --profile bot up -d watch war-room bot` sur Imladris) — la
+   console et le bot reprennent l'appel
    direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut rester (retirer la ligne « 0 » suffira à
    rallumer la file). Ce retour vaut le temps d'une release : FS1e retire l'appel direct.
 
