@@ -5037,6 +5037,16 @@ briques:
     lots: [H1, H1b, H1c, H1d]
     issue: 244
 
+  - id: s-deploiement-verrou-rendu
+    composant: socle
+    poste: s-heberger
+    nom: "A deployment by hand of Imladris no longer refused as in progress when none runs: the automatic maintenance a fetch leaves running never keeps the deployment lock, which the script still holds from its start to its end; every refusal unchanged; the deployment tests say the script's exit code and stderr when they fail; mutants M9925-M9926 caught"
+    etat: main
+    release: "0.7"
+    lots: [HDT1]
+    issue: 1654
+    doc: infra/glorfindel-host/README.md
+
   - id: s-profils
     composant: socle
     poste: s-heberger
