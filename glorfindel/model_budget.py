@@ -104,8 +104,8 @@ EXERCISE_USD = 5.0
 CAMPAIGN_USD = 2.0
 # MBC2 (#1463; the maintainer's decision of 02/12): a VM's share 3 $ a day, no longer 1 $. A decision on a real brute
 # force cost about 0.63 $ on 01/12 (its enquiry and its draws): at 1 $, an exposed VM blocked one attacker a day alone,
-# the next a card; at 3 $, about four to five (admitted while 2.60 $ at most are spent), each block still decided by
-# the model, the real's 5 $ a day unchanged.
+# the next a card; at 3 $, about five (admitted while 2.60 $ at most are spent: at 0, 0.63, 1.26, 1.89 and 2.52 $; the
+# sixth, at 3.15 $, a card), each block still decided by the model, the real's 5 $ a day unchanged.
 VM_USD = 3.0
 UNKNOWN_USD = 0.05
 # The graves' reserve (the maintainer's decision of 24/11): a floor of 1 $ the ordinaries never take, and

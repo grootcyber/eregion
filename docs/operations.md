@@ -3813,8 +3813,13 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     décidée par le modèle (à 1 $, une seule : la suivante devenait une carte, sans action ; décision de Jonathan du
     02/12). C'est la première borne qu'une règle bruyante atteindra ;
   - **les ordinaires de toutes les VM** (5 $ moins la réserve des graves) : sans objet essentiel, 4 $, soit
-    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32. Une seule VM bruyante peut
-    en prendre 3 $, sa part : les autres VM gardent le reste, et les graves leur réserve ;
+    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32. Cette place vaut le réel
+    moins la réserve (`reserve_of`) : 4 $, 3,50 $, 3 $ et 2,50 $ pour 0, 1, 2 et 3 objets essentiels ou plus. Sans
+    objet essentiel, une VM bruyante en prend au plus sa part, environ 3 $, et les autres VM gardent environ 1 $ ;
+    avec un objet essentiel, environ 0,50 $. Avec deux objets essentiels ou plus, ou un réel abaissé
+    (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` à 4 $ ou moins), une seule VM bruyante peut prendre toute la place des
+    ordinaires, et celles des autres VM deviennent des cartes jusqu'à minuit UTC (une limite connue depuis MBC2 : à
+    1 $ par VM, il en restait toujours). Aucune détection n'est perdue, et les graves gardent leur réserve ;
   - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
     l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
@@ -5196,9 +5201,13 @@ la part d'une VM, `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `G
 pour une campagne ; et les cartes que le modèle n'a pas vues, par leur nom dans la console. Chaque détection tenue
 hors du modèle a sa carte `undecided_detection` — « Detection without a model decision — over the model budget,
 the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the decisions in flight + $0.40 asked by
-this one (8 calls at $0.05) is past its bound, $3.00. No action… » ; « exercise paused, … » pour un exercice ;
-« limite du fournisseur » —, en anglais depuis MBC2 (#1463) : elle dit, comme la carte du disjoncteur, ce que la
-décision demandait, et le modèle ne la relit jamais ; ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
+this one (8 calls at $0.05) is past its bound, $3.00. No action… » ; « exercise paused, … » pour un exercice —,
+en anglais depuis MBC2 (#1463) : elle dit, comme la carte du disjoncteur, ce que la décision demandait, et le
+modèle ne la relit jamais. Deux cartes restent en français, une limite connue de MBC2 (le passage à l'anglais
+attend un lot de suite) : celle d'une détection tenue par la limite du fournisseur pendant que la watch ralentit
+(`Ledger._slowed`, carte `provider_limit` : « limite du fournisseur du modèle atteinte (N fois de suite) : la watch
+ralentit encore X s »), et celle d'une ordinaire dont l'appel a reçu cette limite (`_ordinary_hold`, « Détection
+ordinaire : aucune action, triage humain »). Ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
