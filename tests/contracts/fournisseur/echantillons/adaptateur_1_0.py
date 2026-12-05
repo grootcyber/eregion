@@ -101,6 +101,8 @@ CALLS = {
     "sweep_vm_rules": {"resource_id": _VM, "dry_run": True},
     "remove_orphan_rule": {"orphan": {"nsg_id": _NSG, "rule": "glorfindel-sample"}},
     "recent_changes": {"resource_uri": _NIC},
+    # BLK1c: what a lift by Glorfindel alone can't read before it deletes — by default, not verifiable: held.
+    "lift_unreadable": {"ip": "203.0.113.9", "resource_id": _VM},
     "enquiry_reads": {"resource_id": _VM, "at": _SINCE, "only": ["sample"]},
     "private_ip_owners": {},
     "control_topology": {},
@@ -161,6 +163,7 @@ DEFAULTS = {
         "remove_probation_rule": {"returns": '{\'removed\': [], \'failed\': ["SampleConnector: remove_probation_rule not provided — the probation\'s ports rule taken off (LEV4): not verifiable"]}'},
         "private_ip_owners": {"raises": 'NotProvided: SampleConnector: private_ip_owners not provided — which VM holds a private address: not verifiable'},
         "read_quarantine": {"raises": 'NotProvided: SampleConnector: read_quarantine not provided — a quarantine group read again when the listing missed it: not followed'},
+        "lift_unreadable": {"returns": "\"SampleConnector: lift_unreadable not provided — what a lift by Glorfindel alone can't read before it deletes (BLK1c): not verifiable\""},
         "recent_changes": {"raises": "NotProvided: SampleConnector: recent_changes not provided — who wrote the VM's network card lately: not verifiable"},
         "remove_orphan_rule": {"returns": "{'removed': False, 'why': 'SampleConnector: remove_orphan_rule not provided — the removal of an orphan rule: not verifiable'}"},
         "superseded_drains": {"raises": 'NotProvided: SampleConnector: superseded_drains not provided — the session cut after an isolation: not followed'},

@@ -44,9 +44,13 @@ ATTACKER = "203.0.113.7"
 @pytest.fixture()
 def world(monkeypatch, tmp_path):
     """web in rg-app1: its NIC behind its own NSG, on a subnet with its NSG; the connector a real one
-    on the in-memory Azure, made for each command as the CLI makes it; web discovered."""
+    on the in-memory Azure, made for each command as the CLI makes it; web discovered. Its own HOME
+    (WCF1): the CLI reads the watch's heartbeat under ~/.glorfindel at each call
+    (`watch_gate.local_beat`), so one another test leaves in the suite's HOME is never read."""
     for var in ("GLORFINDEL_READ_ONLY", "GLORFINDEL_WEBHOOK_URL", "DISCORD_BOT_TOKEN"):
         monkeypatch.delenv(var, raising=False)
+    (tmp_path / "home").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(escalations, "notify_action", lambda **kw: None, raising=False)

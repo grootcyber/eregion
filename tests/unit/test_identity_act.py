@@ -9,7 +9,8 @@ nor the key's passphrase read without echo; the passphrase never said; the reque
 read alike; its very bytes signed, the approval beside it, opened without a link at any level; identity's
 check passes on what was deposited — and refuses it once the request changed. IR1cl (#1511): the known_hosts
 given to ssh a private copy of the pinned key alone, the ssh of the pinned form alone, the directory the one
-Compose resolves (a fake ``docker``), what is approved framed, an outcome unknown said uncertain."""
+Compose resolves (a fake ``docker``), what is approved framed, an outcome unknown said uncertain. IR1cm (#1611):
+the first 8 characters of the object id typed from the Discord card, hidden in the frame and the JSON, signed."""
 from __future__ import annotations
 
 import base64
@@ -18,13 +19,17 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shlex
 import shutil
+import signal
 import stat
 import struct
 import subprocess
 import sys
+import time
 import types
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -50,7 +55,11 @@ from eregion_core import operator_key as ok  # noqa: E402
 from eregion_core import watch_key  # noqa: E402
 
 RID = "0123456789abcdef0123456789abcdef"
-TARGET = "11111111-1111-1111-1111-111111111111"
+TARGET = "a1b2c3d4-1111-1111-1111-111111111111"
+PREFIX = TARGET[:8]                 # IR1cm: what the Discord card shows, typed by the operator
+# The watch's proposal the request answers, as identity_queue.proposal_refusal returns it (its plane, its target):
+# the one the 8 characters are compared with.
+PROPOSAL = {"plane": "identity", "target": {"type": "servicePrincipal", "id": TARGET}}
 
 
 def _request(**change) -> bytes:
@@ -162,8 +171,8 @@ def _main(*answers, args=(), env=None, tty=True, key=None, home=None, said=None,
 def _identity_check(folder, key_dir):
     pin = ok.load(PASS, key_dir, home=HOME, homes=NOWHERE).public
     return op.verify((folder / f"{RID}{op.SUFFIX}").read_bytes(), request_id=RID,
-                     request_bytes=(folder / f"{RID}.json").read_bytes(), pin=pin, now=datetime.now(timezone.utc),
-                     seen=aq.SeenFile(folder.parent / "seen.json"))
+                     request_bytes=(folder / f"{RID}.json").read_bytes(), proposal=PROPOSAL, pin=pin,
+                     now=datetime.now(timezone.utc), seen=aq.SeenFile(folder.parent / "seen.json"))
 
 
 def _steps():
@@ -186,7 +195,7 @@ def _known_of(call: list[str]) -> str:
 
 def test_the_request_s_very_bytes_are_signed_and_the_approval_lies_beside_it(imladris, key_dir, known):
     folder, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 0, said
     path = folder / f"{RID}{op.SUFFIX}"
     doc = json.loads(path.read_bytes())
@@ -210,7 +219,7 @@ def test_the_request_is_shown_as_json_two_requests_never_alike(imladris, key_dir
                          "card": {"name": "a"}, "card.name": "b", "s": "[]", "l": [], "e": {},
                          "name": "\u0430pp-target", "sig": "S" * 88}, ensure_ascii=False).encode()
     (folder / f"{RID}.json").write_bytes(tricky)
-    code, said = _main("app-target", "n", key=key_dir)
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
     text = "\n".join(said)
     assert code == 1 and "\x1b" not in text and "\u0430" not in text
     assert '"note": "x\\u001b[2Jy"' in text and '"esc": "\\\\u001b"' in text        # the escape and its text apart
@@ -224,7 +233,7 @@ def test_the_request_is_shown_as_json_two_requests_never_alike(imladris, key_dir
 
 def test_a_request_changed_after_the_gesture_is_refused_by_identity(imladris, key_dir):
     folder, _ = imladris
-    assert _main("app-target", "y", key=key_dir)[0] == 0
+    assert _main("app-target", PREFIX, "y", key=key_dir)[0] == 0
     (folder / f"{RID}.json").write_bytes(REQUEST.replace(TARGET.encode(), b"22222222-2222-2222-2222-222222222222"))
     with pytest.raises(op.Refused) as e:
         _identity_check(folder, key_dir)
@@ -233,7 +242,7 @@ def test_a_request_changed_after_the_gesture_is_refused_by_identity(imladris, ke
 
 def test_dry_run_signs_nothing_it_deposits(imladris, key_dir):
     folder, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir, env={"IDENTITY_DRY_RUN": "1"})
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, env={"IDENTITY_DRY_RUN": "1"})
     assert code == 0 and any(s.startswith("DRY_RUN: nothing deposited") for s in said)
     assert not (folder / f"{RID}{op.SUFFIX}").exists()
     assert len(calls()) == 1 and calls()[0][-1].endswith(f" read {RID} {act.READ_MAX}")   # the read alone
@@ -244,7 +253,7 @@ def test_dry_run_signs_nothing_it_deposits(imladris, key_dir):
 @pytest.mark.parametrize("secret", ["correct horse battery stapler", ""])
 def test_a_wrong_or_no_passphrase_signs_nothing_and_is_never_said(imladris, key_dir, secret):
     folder, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir, secret=secret)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, secret=secret)
     assert code == 1 and "The operator's key" in said[-1]
     assert not (folder / f"{RID}{op.SUFFIX}").exists() and len(calls()) == 1
     assert not secret or secret not in "\n".join(said)
@@ -252,7 +261,7 @@ def test_a_wrong_or_no_passphrase_signs_nothing_and_is_never_said(imladris, key_
 
 def test_a_terminal_that_cannot_hide_the_passphrase_signs_nothing(imladris, key_dir):
     folder, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir, secret=None)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, secret=None)
     assert code == 1 and "could not hide the passphrase" in said[-1]
     assert not (folder / f"{RID}{op.SUFFIX}").exists()
 
@@ -270,18 +279,21 @@ def test_the_passphrase_is_asked_after_the_name_never_before_the_request_is_show
     asked: list[str] = []
     code = act.main([], {"IDENTITY_H0_SSH": SSH, "IDENTITY_H0_FINGERPRINT": FINGERPRINT, "IDENTITY_REQUEST": RID},
                     cwd=Path("/"), here=Path("/"),
-                    ask=lambda q: asked.append(q) or ("app-target" if "name" in q else "y"), say=asked.append,
+                    ask=lambda q: asked.append(q) or ("app-target" if "name" in q else
+                                                      PREFIX if "8 characters" in q else "y"), say=asked.append,
                     ask_secret=lambda q: asked.append(f"SECRET {q}") or PASS, tty=True, directory=key_dir,
                     home=HOME, homes=NOWHERE)
     assert code == 0
     order = [i for i, q in enumerate(asked) if q.startswith(("Type the", "Sign the", "SECRET"))]
-    assert [asked[i].split()[0] for i in order] == ["Type", "Sign", "SECRET"]
+    assert [" ".join(asked[i].split()[:3]) for i in order] == ["Type the target's", "Type the first", "Sign the approval",
+                                                                "SECRET Passphrase of"]
 
 
 # ── Each refusal: nothing signed, nothing deposited ───────────────────────────────────
 
-@pytest.mark.parametrize("answers", [(), ("",), ("app-target",), ("app-target", "n"), (" ", "y"),
-                                     ("app-target ", "y"), (" app-target", "y")])
+@pytest.mark.parametrize("answers", [(), ("",), ("app-target",), ("app-target", PREFIX, "n"), (" ", "y"),
+                                     ("app-target ", PREFIX, "y"), (" app-target", PREFIX, "y"),
+                                     ("app-target", PREFIX)])
 def test_without_a_name_typed_as_it_is_and_a_yes_nothing_is_signed(imladris, key_dir, answers):
     folder, calls = imladris
     assert _main(*answers, key=key_dir)[0] == 1
@@ -291,35 +303,35 @@ def test_without_a_name_typed_as_it_is_and_a_yes_nothing_is_signed(imladris, key
 
 def test_a_code_session_is_refused_before_anything(imladris, key_dir, tmp_path):
     folder, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir, env={"EREGION_AGENT_SESSION": "1"})
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, env={"EREGION_AGENT_SESSION": "1"})
     assert code == 1 and "never holds nor uses the operator's key" in said[0]
     lot = tmp_path / ".claude" / "worktrees" / "lot"
     lot.mkdir(parents=True)
-    assert _main("app-target", "y", key=key_dir, where=lot)[0] == 1
+    assert _main("app-target", PREFIX, "y", key=key_dir, where=lot)[0] == 1
     assert calls() == [] and not (folder / f"{RID}{op.SUFFIX}").exists()
 
 
 def test_on_imladris_the_command_refuses(imladris, key_dir, tmp_path):
     _, calls = imladris
     (tmp_path / ok.IMLADRIS_MARK).touch()
-    code, said = _main("app-target", "y", key=key_dir, home=tmp_path)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, home=tmp_path)
     assert code == 1 and "this host is Imladris" in said[0] and calls() == []
     homes = tmp_path / "home"
     (homes / "glorfindel").mkdir(parents=True)
     (homes / "glorfindel" / ok.IMLADRIS_MARK).touch()
-    code, said = _main("app-target", "y", key=key_dir, homes=homes)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, homes=homes)
     assert code == 1 and "this host is Imladris" in said[0] and calls() == []
 
 
 def test_without_a_terminal_nothing_is_read(imladris, key_dir):
     _, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir, tty=False)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, tty=False)
     assert code == 1 and "No terminal" in said[0] and calls() == []
 
 
 def test_without_the_operator_s_key_nothing_is_read_and_none_is_drawn(imladris, tmp_path):
     _, calls = imladris
-    code, said = _main("app-target", "y", key=tmp_path / "none")
+    code, said = _main("app-target", PREFIX, "y", key=tmp_path / "none")
     assert code == 1 and "make operator-key" in said[-1] and calls() == []
     assert not (tmp_path / "none").exists()
 
@@ -333,16 +345,16 @@ def test_a_request_id_that_is_none_reads_nothing(imladris, key_dir, rid):
 def test_a_request_absent_a_link_or_a_fifo_on_imladris_is_never_signed(imladris, key_dir, tmp_path):
     folder, _ = imladris
     (folder / f"{RID}.json").unlink()
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "no request" in said[-1]
     target = tmp_path / "elsewhere.json"
     target.write_bytes(REQUEST)
     (folder / f"{RID}.json").symlink_to(target)
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "a link" in said[-1] and not (folder / f"{RID}{op.SUFFIX}").exists()
     (folder / f"{RID}.json").unlink()
     os.mkfifo(folder / f"{RID}.json")
-    code, said = _main("app-target", "y", key=key_dir)           # never blocks: refused at once
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)           # never blocks: refused at once
     assert code == 1 and "not a regular file" in said[-1]
 
 
@@ -356,7 +368,7 @@ def test_a_directory_on_the_way_that_is_a_link_is_never_followed(imladris, key_d
     real = tmp_path / f"real-{linked}"
     here.rename(real)
     here.symlink_to(real)
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "is a link or not a directory" in said[-1]
     with pytest.raises(RuntimeError, match="is a link or not a directory"):
         _deposit()
@@ -373,14 +385,14 @@ def test_a_directory_on_the_way_that_is_a_link_is_never_followed(imladris, key_d
 def test_what_is_not_strictly_that_request_is_never_signed(imladris, key_dir, content):
     folder, _ = imladris
     (folder / f"{RID}.json").write_bytes(content)
-    assert _main("app-target", "y", key=key_dir)[0] == 1
+    assert _main("app-target", PREFIX, "y", key=key_dir)[0] == 1
     assert not (folder / f"{RID}{op.SUFFIX}").exists()
 
 
 def test_a_request_beyond_the_bound_is_never_signed_even_valid(imladris, key_dir):
     folder, _ = imladris
     (folder / f"{RID}.json").write_bytes(json.dumps({"id": RID, "pad": "x" * act.READ_MAX}).encode())
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and f"larger than {act.READ_MAX} bytes" in said[-1]
     assert not (folder / f"{RID}{op.SUFFIX}").exists()
 
@@ -393,7 +405,7 @@ def test_a_request_beyond_the_bound_is_never_signed_even_valid(imladris, key_dir
 ])
 def test_an_ssh_that_is_not_the_pinned_one_alone_reads_nothing(imladris, key_dir, known, line, why):
     _, calls = imladris
-    code, said = _main("app-target", "y", key=key_dir, env={"IDENTITY_H0_SSH": line.format(k=known)})
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, env={"IDENTITY_H0_SSH": line.format(k=known)})
     assert code == 1 and why in said[-1] and calls() == []
 
 
@@ -585,10 +597,10 @@ def test_no_passphrase_reaches_the_script_but_its_terminal():
 # Point 1: what is approved, framed; a look-alike warned whatever its bytes.
 
 def test_what_is_approved_is_framed_verb_tenant_and_the_principal_s_object_id(imladris, key_dir):
-    code, said = _main("app-target", "n", key=key_dir)
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
     text = "\n".join(said)
     assert code == 1 and "│ verb       entra_disable_principal" in text and "│ tenant     dir_tenant" in text
-    assert f"│ principal  {TARGET}" in text
+    assert f"│ principal  ********{TARGET[8:]}" in text          # IR1cm: its first 8 characters hidden
     assert text.index("What you approve") < text.index('"verb": "entra_disable_principal"')
 
 
@@ -597,7 +609,7 @@ def test_what_is_approved_is_framed_verb_tenant_and_the_principal_s_object_id(im
 def test_a_request_that_names_no_verb_tenant_and_principal_is_never_signed(imladris, key_dir, change):
     folder, _ = imladris
     (folder / f"{RID}.json").write_bytes(_request(**change))
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "does not name a verb of identity" in said[-1]
     assert not any(s.startswith("Type the") for s in said) and not (folder / f"{RID}{op.SUFFIX}").exists()
 
@@ -610,19 +622,21 @@ def test_a_tenant_the_executor_refuses_is_never_framed(imladris, key_dir, tenant
     frame — a look-alike, blanks, a length it refuses are never shown as what is approved."""
     folder, _ = imladris
     (folder / f"{RID}.json").write_bytes(_request(tenant=tenant))
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "does not name a verb of identity" in said[-1]
     assert not any("What you approve" in s for s in said) and not (folder / f"{RID}{op.SUFFIX}").exists()
 
 
 def test_an_object_id_in_capitals_is_framed_as_the_executor_takes_it(imladris, key_dir):
     """IR1cl r1: identity takes an object id in capitals (identity_queue._GUID): the frame does too, or the
-    gesture would be impossible."""
+    gesture would be impossible. IR1cm r1: its tail never holds a run of its 8 first characters (« ABCD-EF01 »
+    would be masked, as anything the operator could copy them from)."""
     folder, _ = imladris
-    upper = "ABCDEF01-2345-6789-ABCD-EF0123456789"
+    upper = "ABCDEF01-2345-6789-ABCD-0123456789EF"
     (folder / f"{RID}.json").write_bytes(_request(target=upper))
-    code, said = _main("app-target", "n", key=key_dir)
-    assert code == 1 and f"  │ principal  {upper}   (its object id: it never changes — compare it with the card's)" in said
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
+    assert code == 1 and (f"  │ principal  ********{upper[8:]}   (its object id: it never changes — its first 8 "
+                          "characters are on the Discord card)") in said
 
 
 def test_a_look_alike_written_in_ascii_bytes_is_still_warned(imladris, key_dir):
@@ -630,7 +644,7 @@ def test_a_look_alike_written_in_ascii_bytes_is_still_warned(imladris, key_dir):
     data = _request(card="\u0430pp-target")                    # json.dumps: \u0430, every byte ASCII
     assert data.isascii()
     (folder / f"{RID}.json").write_bytes(data)
-    code, said = _main("app-target", "n", key=key_dir)
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
     assert code == 1 and any("out of ASCII" in s and s.startswith("⚠") for s in said)
     assert act.out_of_ascii({"k": [{"\u0430": "a"}]}) and not act.out_of_ascii({"k": ["a", 1, None]})
 
@@ -663,7 +677,7 @@ def test_a_temporary_directory_ssh_would_read_otherwise_is_refused_before_ssh(im
     monkeypatch.setattr(act.tempfile, "tempdir", str(odd))
     with pytest.raises(RuntimeError, match="not a plain absolute path"):
         _steps()._base()
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "set TMPDIR to a plain path" in said[-1]
     assert calls() == [] and list(odd.iterdir()) == [] and not (folder / f"{RID}{op.SUFFIX}").exists()
 
@@ -679,7 +693,7 @@ def test_without_the_pinned_key_in_the_dedicated_file_nothing_is_sent(imladris, 
                                                                       fingerprint, why):
     _, calls = imladris
     known.write_text(content)
-    code, said = _main("app-target", "y", key=key_dir, env={"IDENTITY_H0_FINGERPRINT": fingerprint})
+    code, said = _main("app-target", PREFIX, "y", key=key_dir, env={"IDENTITY_H0_FINGERPRINT": fingerprint})
     assert code == 1 and why in said[-1] and calls() == []
 
 
@@ -739,7 +753,7 @@ def test_the_directory_is_the_one_compose_resolves_its_root_moved(imladris, key_
     (moved / f"{RID}.json").write_bytes(REQUEST)
     (tmp_path / "compose.json").write_text(json.dumps(_compose(moved, {"type": "volume", "source": "x",
                                                                        "target": "/data"})))
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 0, said
     assert (moved / f"{RID}{op.SUFFIX}").exists() and not (home / act.REMOTE_DIR / f"{RID}{op.SUFFIX}").exists()
     docker = [json.loads(ln) for ln in (tmp_path / "docker.jsonl").read_text().splitlines()]
@@ -766,7 +780,7 @@ def test_a_directory_compose_does_not_resolve_below_the_home_reads_and_writes_no
     else:
         got = compose(home, folder) if callable(compose) else compose
         path.write_text(got if isinstance(got, str) else json.dumps(got))
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and "nothing read nor written" in said[-1], said
     with pytest.raises(RuntimeError, match="not deposited") as e:
         _deposit()
@@ -783,7 +797,7 @@ def act_remote():
 def test_an_approval_of_the_widest_name_is_signed_deposited_and_verified(imladris, key_dir):
     folder, _ = imladris
     wide = "\U0001f600" * op.TYPED_MAX
-    code, said = _main(wide, "y", key=key_dir)
+    code, said = _main(wide, PREFIX, "y", key=key_dir)
     assert code == 0, said
     assert _identity_check(folder, key_dir).typed == wide
     assert act_remote().APPROVAL_MAX == op.MAX_BYTES
@@ -792,7 +806,7 @@ def test_an_approval_of_the_widest_name_is_signed_deposited_and_verified(imladri
 def test_an_approval_identity_would_refuse_for_its_size_is_never_signed(imladris, key_dir, monkeypatch):
     folder, calls = imladris
     monkeypatch.setattr(op, "MAX_BYTES", 200)
-    code, said = _main("app-target", "y", key=key_dir)
+    code, said = _main("app-target", PREFIX, "y", key=key_dir)
     assert code == 1 and said[-1].endswith("nothing signed.") and "200 bytes" in said[-1]
     assert len(calls()) == 1 and not (folder / f"{RID}{op.SUFFIX}").exists()
 
@@ -826,8 +840,8 @@ def test_the_command_says_an_uncertain_deposit_with_the_approval_s_id(key_dir):
             raise act.Uncertain("Imladris did not answer over SSH in 60 s")
     fake, said = Fake(), []
     code = act.main([], {"IDENTITY_REQUEST": RID}, cwd=Path("/"), here=Path("/"), ask=lambda q: "app-target"
-                    if "name" in q else "y", say=said.append, ask_secret=lambda q: PASS, steps=fake, tty=True,
-                    directory=key_dir, home=HOME, homes=NOWHERE)
+                    if "name" in q else PREFIX if "8 characters" in q else "y", say=said.append,
+                    ask_secret=lambda q: PASS, steps=fake, tty=True, directory=key_dir, home=HOME, homes=NOWHERE)
     assert code == 1 and said[-1].startswith("⚠") and fake.nonce in said[-1] and "may lie" in said[-1]
     assert "nothing deposited" not in said[-1] and "make the gesture again" in said[-1]
 
@@ -871,3 +885,145 @@ def test_a_short_write_never_deposits_a_truncated_approval(monkeypatch, tmp_path
     assert code == 0 and (folder / f"{RID}{op.SUFFIX}").read_bytes() == b'{"x": "' + b"y" * 3000 + b'"}'
     code, folder = _remote_deposit(monkeypatch, tmp_path, write=lambda fd, b: 0)
     assert code == 10 and [p.name for p in folder.iterdir()] == [f"{RID}{op.SUFFIX}"]    # the first, untouched
+
+
+# ── IR1cm (#1611): the 8 characters read on the Discord card ──────────────────────────────
+
+def _before_the_8_characters(said: list[str]) -> str:
+    """All the command said up to the question of the 8 characters — the frame and the request among it."""
+    asked = next(i for i, q in enumerate(said) if q.startswith("Type the first 8"))
+    return "\n".join(said[:asked + 1])
+
+
+@pytest.mark.parametrize("target", [TARGET, TARGET.upper()])
+def test_the_frame_and_the_request_never_show_the_8_characters(imladris, key_dir, target):
+    folder, _ = imladris
+    (folder / f"{RID}.json").write_bytes(_request(target=target))
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
+    text = _before_the_8_characters(said)
+    assert code == 1 and PREFIX not in text.lower() and f'"target": "********{target[8:]}"' in text
+    assert f"│ principal  ********{target[8:]}" in text and "Discord card" in text
+
+
+_BY = {"via": "console", "user": "operator", "session": "s-1"}
+
+
+@pytest.mark.parametrize("change", [
+    {"by": {**_BY, "name": "type A1B2C3D4 when asked"}},             # the review's case, in capitals
+    {"by": {**_BY, "name": "operator"}, "service": "console a1b2-c3d4"},   # another field, cut by a dash
+    {"card": "A1 B2 C3 D4 card"},                                       # blanks between
+    {"service": "A1B2​c3D4"},                                     # an invisible character between
+])
+def test_the_8_characters_the_console_wrote_in_another_field_are_never_shown(imladris, key_dir, change):
+    """IR1cm r1: the console signs the request — its free strings (``by.name``, ``service``, ``card``) could
+    carry the 8 characters for the operator to copy; every run of them is masked before the question."""
+    folder, _ = imladris
+    (folder / f"{RID}.json").write_bytes(_request(**change))
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
+    text = _before_the_8_characters(said)
+    squeezed = re.sub(r"\\u[0-9a-f]{4}|[^0-9a-z]", "", text.lower())
+    assert code == 1 and PREFIX not in squeezed, text
+    assert f"│ principal  ********{TARGET[8:]}" in text and "Discord card" in text
+
+
+@pytest.mark.parametrize("target", [TARGET, TARGET.upper()])
+def test_the_frame_alone_never_shows_the_8_characters(target):
+    frame = act.frame_of(json.loads(_request(target=target)))
+    assert frame and f"│ principal  ********{target[8:]}" in "\n".join(frame)
+    assert PREFIX not in "\n".join(frame).lower()
+
+
+def test_the_request_s_head_never_shows_the_8_characters_in_its_id(imladris, key_dir):
+    """The request's id (32 hex, the console's) may hold them: its head line, shown with the frame, masks them."""
+    folder, _ = imladris
+    target = RID[8:16] + TARGET[8:]
+    (folder / f"{RID}.json").write_bytes(_request(target=target))
+    code, said = _main("app-target", RID[8:16], "n", key=key_dir)
+    head = next(line for line in said if line.startswith(f"Request {RID[:8]}"))
+    assert code == 1 and RID[8:16] not in head and head.startswith(f"Request {RID.replace(RID[8:16], '*' * 8)} (")
+
+
+def test_a_name_that_holds_the_8_characters_is_masked_the_rest_of_the_line_kept():
+    assert act.hidden('    "name": "type A1B2C3D4 when asked",', PREFIX) == '    "name": "type ******** when asked",'
+    assert act.hidden("e5f6a7b8 and a1b2c3d5", PREFIX) == "e5f6a7b8 and a1b2c3d5"     # not them: kept
+
+
+@contextmanager
+def _within(seconds: float):
+    """The block stopped by an alarm after ``seconds`` (IR1cm r2): a masking that takes exponential time fails
+    the test cleanly — ``re`` checks signals while it matches — never hangs it nor the mutants' run."""
+    def late(signum, frame):
+        pytest.fail(f"more than {seconds} s: the masking backtracks (IR1cm r2)")
+    before = signal.signal(signal.SIGALRM, late)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def test_a_request_full_of_escapes_is_shown_in_well_under_a_second():
+    """IR1cm r2: ``by.name`` is a free string the console signs — the 8 characters' first one, then backslashes
+    and quotes (``\\\\`` and ``\\"`` in the JSON) and no second one: the masking reads each position one way,
+    so a request of 4 KiB is shown at once, the question asked, nothing signed on « n »."""
+    data = _request(by={**_BY, "name": PREFIX[0] + '\\"' * 880 + "q"})
+    assert 3500 < len(data) <= op.MAX_BYTES                     # about 4 KiB, under the approval's bound
+    said, answers = [], iter(["app-target", PREFIX, "n"])
+    with _within(5):
+        start = time.monotonic()
+        assert act.confirm(RID, data, lambda prompt: (said.append(prompt), next(answers))[1], said.append) is None
+        assert time.monotonic() - start < 1
+    assert any(q.startswith("Type the first 8") for q in said) and said[-1] == "Nothing signed."
+
+
+def test_a_long_run_of_escapes_is_masked_or_kept_in_linear_time():
+    """IR1cm r2: ``hidden`` straight — a long run of escapes between two of the 8 characters still masks them
+    (the run is no letter nor digit), and one that ends on another character keeps the line as it is."""
+    kept = "a" + "\\\\" * 3000 + "q"
+    run = "a" + '\\"\\n\\u200b-' * 500 + "1b2c3d4"
+    with _within(5):
+        start = time.monotonic()
+        assert act.hidden(kept, PREFIX) == kept
+        assert act.hidden(run, PREFIX) == "*" * len(run)
+        assert act.hidden("x" + run + "x", PREFIX) == "x" + "*" * len(run) + "x"
+        assert time.monotonic() - start < 1
+
+
+def test_the_8_characters_typed_are_signed_and_identity_takes_them(imladris, key_dir):
+    folder, _ = imladris
+    assert _main("app-target", PREFIX, "y", key=key_dir)[0] == 0
+    doc = json.loads((folder / f"{RID}{op.SUFFIX}").read_bytes())
+    assert doc["target_prefix"] == PREFIX and _identity_check(folder, key_dir).target_prefix == PREFIX
+
+
+def test_the_8_characters_in_capitals_are_taken_signed_in_lower_case(imladris, key_dir):
+    folder, _ = imladris
+    code, said = _main("app-target", PREFIX.upper(), "y", key=key_dir)
+    assert code == 0, said
+    assert json.loads((folder / f"{RID}{op.SUFFIX}").read_bytes())["target_prefix"] == PREFIX
+    assert _identity_check(folder, key_dir).target_prefix == PREFIX
+
+
+@pytest.mark.parametrize("typed", [PREFIX[:7], PREFIX + "1", "a1b2c3dz", " " + PREFIX[:7], PREFIX + " ", "",
+                                   "a1b2-c3d", "\uff41" + PREFIX[1:]])
+def test_8_characters_that_are_none_sign_nothing_and_ask_no_passphrase(imladris, key_dir, typed):
+    folder, calls = imladris
+    secrets_asked: list[str] = []
+    said: list[str] = []
+    queue = ["app-target", typed, "y"]
+    code = act.main([], {"PATH": os.environ["PATH"], "IDENTITY_H0_SSH": SSH, "IDENTITY_H0_FINGERPRINT": FINGERPRINT,
+                         "IDENTITY_REQUEST": RID}, cwd=Path("/"), here=Path("/"), ask=lambda q: queue.pop(0),
+                    say=said.append, ask_secret=lambda q: secrets_asked.append(q) or PASS, tty=True,
+                    directory=key_dir, home=HOME, homes=NOWHERE)
+    assert code == 1 and "first 8 characters" in said[-1] and said[-1].endswith("nothing signed.")
+    assert secrets_asked == [] and len(calls()) == 1 and not (folder / f"{RID}{op.SUFFIX}").exists()
+
+
+def test_8_characters_of_another_principal_are_signed_and_identity_refuses_them_critical(imladris, key_dir):
+    """The command cannot know the watch's proposal: it signs what the operator read; identity compares (IR1cf)."""
+    folder, _ = imladris
+    assert _main("app-target", "e5f6a7b8", "y", key=key_dir)[0] == 0
+    with pytest.raises(op.Refused) as e:
+        _identity_check(folder, key_dir)
+    assert e.value.code == "target_mismatch" and e.value.critical

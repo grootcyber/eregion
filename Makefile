@@ -372,7 +372,7 @@ help:
 	@echo ""
 	@echo "The operator's gesture for a heavy verb of identity (IR1ch) — docs/design/reponse-identite.md, §9.13:"
 	@echo "  make operator-key                            Draw the operator's key once on the workstation, print its pin (EREGION_OPERATOR_KEY)"
-	@echo "  make identity-act REQUEST=<id> [DRY_RUN=1]   Read the request on Imladris, show it, type the target's name, sign, deposit"
+	@echo "  make identity-act REQUEST=<id> [DRY_RUN=1]   Read the request on Imladris, show it, type the name and the 8 characters of the Discord card, sign, deposit"
 	@echo ""
 	@echo "Gothmog (G0, G1) — une panne déclarée, depuis Orodruin (gothmog/README.md) :"
 	@echo "  make gothmog-preflight [FAULT=vm-shutdown]   Contrat, cibles, état normal, droits, agent, séries — rien d'écrit"
@@ -2132,8 +2132,10 @@ bench-restore-go:
 # d'identité (scripts/identity_act.py). operator-key : sa clé Ed25519, tirée une fois sur le poste — jamais sur
 # Imladris, jamais dans une session d'agent —, jamais retirée ; sa partie publique imprimée, à épingler chez
 # identity (EREGION_OPERATOR_KEY dans host.env). identity-act REQUEST=<id> : la demande lue sur Imladris par
-# le SSH épinglé, montrée, le nom de la cible tapé dans un terminal (le poste, ou le téléphone par le poste :
-# MOB1), puis l'empreinte de la demande et le nom tapé signés, et l'approbation déposée à côté de la demande.
+# le SSH épinglé, montrée, le nom de la cible et les 8 premiers caractères de son object id — lus sur la carte
+# Discord que la watch envoie, jamais sur la demande (IR1cm) — tapés dans un terminal (le poste, ou le
+# téléphone par le poste : MOB1), puis l'empreinte de la demande, le nom et les 8 caractères signés, et
+# l'approbation déposée à côté de la demande.
 # Comme bench-run : le garde d'abord, seul (rien d'autre développé avant lui) ; puis une sous-make développe
 # HOST_SSH et vérifie la clé d'hôte d'Imladris (HOST_KNOWN_CHECK : sans HOST_SSH_FINGERPRINT, rien ne part).
 # Relecture r2 : le SSH du geste est celui d'IR1ci (IDENTITY_SSH) — ses options relues par ssh_opts.sh check

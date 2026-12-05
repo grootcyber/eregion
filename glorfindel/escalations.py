@@ -259,6 +259,49 @@ _ACTION_LABELS = {
     "review_dormant_isolation": "Possible old isolation to check (nothing is removed)",
 }
 
+# HLD1 (#1486): the labels above are past participles, for what ran. A decision's card whose action did not run
+# — held for a human by a mode, a gate, the corroboration — says its verb, held: « Suspicious IP blocked » over
+# cards the corroboration held read blocks that never left (Imladris, 02/12). `action_label`.
+_HELD_VERBS = {
+    "isolate_vm": "Isolate VM",
+    "release_isolation": "Release isolation",
+    "snapshot": "Create forensic snapshot",
+    "block_suspicious_ip": "Block suspicious IP",
+}
+# The cards written once their action ran: alone (JUG1), its check failed, a probation's reisolation by the code
+# (LEV4). The console's `_DID_RUN` — its own `_RAN_TYPES` is ATT1's, wider (a write tried counts there).
+_DID_RUN_TYPES = frozenset({"autonomous_action", "verification_failed", "probation_reisolated"})
+_TRIED_TYPES = frozenset({"write_blocked", "action_failed"})            # tried, did not go through
+# A card closed by its action run on approval says so in its resolution: the console's direct path
+# (`EXECUTED_ON_APPROVAL`), the action queue's (« executed by the action queue (FS1b) », queue_watch._settle).
+EXECUTED_ON_APPROVAL = "executed on approval in the console"
+_EXECUTED_PREFIX = "executed "
+
+
+def ran_on_approval(e: dict) -> bool:
+    """HLD1: a closed card whose action ran once approved — its resolution says it (`_EXECUTED_PREFIX`)."""
+    return (str(e.get("status") or "pending") != "pending"
+            and str(e.get("resolution") or "").startswith(_EXECUTED_PREFIX))
+
+
+def action_label(e: dict) -> str:
+    """What a card's action is called, as the card stands (HLD1): its past label when it ran (alone, or once
+    approved), or on a card that holds no decision (the reassertion's, housekeeping: about an action that was
+    taken); else its verb — « Block suspicious IP — held » while it waits, « … — not done » when it was tried and
+    refused, the verb bare on a card closed without it running (acknowledged). "" for an action without a label."""
+    e = e or {}
+    action = str(e.get("action") or "")
+    verb = _HELD_VERBS.get(action)
+    etype = e.get("escalation_type")
+    if verb is None or etype in _DID_RUN_TYPES or not is_decision(e) or ran_on_approval(e):
+        return _ACTION_LABELS.get(action, "")
+    if etype in _TRIED_TYPES:
+        return f"{verb} — not done"
+    if str(e.get("status") or "pending") != "pending":
+        return verb                       # closed, nothing ran: never « held » on a card no longer holding
+    return f"{verb} — held"
+
+
 _ESCALATION_LABELS = {
     "low_confidence": "confidence too low",
     "destructive_action": "destructive action",
@@ -291,6 +334,10 @@ _ESCALATION_LABELS = {
     "readiness_hold": "VM held in observation (readiness)",
     "queue_tampered": "action queue: a request its service did not write (FS1b)",
     "queue_unavailable": "action queue: the watch's register unreadable (FS1b)",
+    # IR1cf (#1603, option C): identity held a verb — one per card, one an hour for the test tenant.
+    "identity_held": "identity verb held by the rate (one per card, one an hour for the test tenant)",
+    # IR1cf r1: a verb whose outcome is not known (the write failed, not held, cut by a stop) — Graph may have acted.
+    "identity_uncertain": "identity verb's outcome uncertain (Graph may have acted: check the principal by hand)",
     "control_plane_change": "control plane changed (detection only)",
     # LEV4 (#690, §6.3): a signal on a VM in probation, its reisolation by the code, the probation's end.
     "probation_signal": "signal during the probation (reisolation proposed)",
@@ -646,7 +693,7 @@ def record(
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
                 lines[i] = json.dumps(e, default=str)
-                _write_lines(lines)
+                _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
 
     esc = {
@@ -723,9 +770,32 @@ def record(
     _propose(esc, _decision(action, resource_id, escalation_type, action_params))
     # Rewritten whole, as every write of the store: an append seen half-done by a reader
     # made its last line unreadable (SEC3, V-10). The cards it replaces closed in it (L1A).
+    lines = _followed(lines, replaces, now, esc["id"])     # HLD1: the cards it closed name it
     _write_lines([ln for ln in lines if ln.strip()] + [json.dumps(esc, default=str)])
     _after_unlock(_notify, esc)
     return esc["id"]
+
+
+# HLD1 (#1486): a card closed by the card that takes its place (`replaces`) names it, and when (`REPLACED_AT`). One
+# event, one card to judge: it leaves TO JUDGE and the report's counts while its successor carries its verdict
+# (`covered`). A card awaiting its proof (corroboration_wait) stood in TO JUDGE beside its « Not corroborated ».
+REPLACED_FIELD = "replaced_by"
+REPLACED_AT = "replaced_at"
+
+
+def _followed(lines: list[str], replaces: dict[str, str] | None, now: str, by: str) -> list[str]:
+    """The store's lines, each card of `replaces` this write closed (`_replaced`: closed at `now`) naming `by`, its
+    successor — never one a human closed before."""
+    if not replaces:
+        return lines
+    out = []
+    for line in lines:
+        e = _card_of(line)
+        if isinstance(e, dict) and e.get("id") in replaces and e.get("resolved_at") == now and e.get("id") != by:
+            e[REPLACED_FIELD], e[REPLACED_AT] = by, now
+            line = json.dumps(e, default=str)
+        out.append(line)
+    return out
 
 
 def _replaced(lines: list[str], replaces: dict[str, str], now: str) -> list[str]:
@@ -1095,7 +1165,8 @@ def card_payload(esc: dict) -> dict:
     action = str(esc.get("action") or "")
     resource_short = webhook_code(name_said(rid))
     # RTT1a: a cloud card, which holds no action, is headed by its rule's title.
-    label = _ACTION_LABELS.get(action) or webhook_text(shown(card_title(esc) or action))
+    # HLD1: a card held says its verb, held — never « blocked » for a block that never left.
+    label = action_label(esc) or webhook_text(shown(card_title(esc) or action))
     type_label = escalation_label(esc)        # DJA1b: the breaker's alert says its count
     parts = [shown(esc.get("ttp", "")), shown(esc.get("severity", "")), type_label]
     meta = webhook_text(" · ".join(filter(None, parts)))
@@ -1161,7 +1232,8 @@ DISRUPTIVE_ACTIONS = ("isolate_vm", "block_suspicious_ip")
 # Cards that are not a decision on a detection: posture, housekeeping, proposals.
 _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_rule", "readiness_hold",
                   "ttl_exceeded", "detection_blocked", "bypassed", "state_unreadable", "rule_left",
-                  "unverified", "queue_tampered", "queue_unavailable", "drain_pending",
+                  "unverified", "queue_tampered", "queue_unavailable", "drain_pending", "identity_held",
+                  "identity_uncertain",
                   # SEC2b, SEC2c: the client's network and the exposed zone's lifts — housekeeping.
                   "client_network_unreadable", "network_changed", "exposed_block_lifted",
                   "exposed_block_lift_failed",
@@ -1456,6 +1528,37 @@ def recurrence(e: dict, escs: list[dict] | None = None, days: int = 7) -> dict |
             "last_verdict": last.get("verdict")}
 
 
+def _instant(value) -> datetime | None:
+    try:
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
+def replaced_unjudged(e: dict, by_id: dict[str, dict]) -> bool:
+    """HLD1: a card another took the place of (`REPLACED_FIELD`), never judged, whose successor carries its
+    verdict: that successor in `by_id` (the store's cards by id), a decision's card, and not judged yet — or
+    judged after it took this one's place. Else (the successor gone, a card of housekeeping, or judged before: a
+    new wait folded into a card judged already) the card stays to judge — never an event left unjudged."""
+    if not e.get(REPLACED_FIELD) or e.get("verdict") in VERDICTS:
+        return False
+    s = by_id.get(str(e.get(REPLACED_FIELD)))
+    if not isinstance(s, dict) or not is_decision(s):
+        return False
+    if s.get("verdict") not in VERDICTS:
+        return True
+    judged, replaced = _instant(s.get("verdict_at")), _instant(e.get(REPLACED_AT) or e.get("resolved_at"))
+    return judged is not None and replaced is not None and judged >= replaced
+
+
+def covered(cards: list[dict]) -> set[str]:
+    """HLD1: the ids of `cards` that their successor, among `cards`, carries (`replaced_unjudged`) — out of TO
+    JUDGE and the report's counts: one event, one card to judge."""
+    by_id = {str(c.get("id")): c for c in cards if isinstance(c, dict) and c.get("id")}
+    return {i for i, e in by_id.items() if replaced_unjudged(e, by_id)}
+
+
 def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     """The decision cards still waiting for the operator's verdict, newest first — pending
     or acknowledged (a verdict is independent of the ack): what the War Room's "To judge"
@@ -1473,8 +1576,11 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     # JUG6: each card's rule, as the report counts it over all time (observation_report(None)["by_rule"]):
     # what helps the operator judge — said on the card, never judged for them.
     records = rule_counts([x for x in escs if is_decision(x) and x.get("source") != "exercise"])
+    left = covered(escs)
     for e in escs:
         if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD):
+            continue
+        if str(e.get("id")) in left:       # HLD1: its successor is the one to judge
             continue
         at = _zoned(e)
         if since is not None and at is not None and at < since:
@@ -1488,6 +1594,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             # JUG1: what the console opens a line on — the card's steps, and what an action taken
             # alone did and how it was checked.
             "suggested_steps", "executed", "run_id", "signal_id")}
+        # HLD1: acknowledged, or closed by its action run on approval — the console's title says which.
+        card["resolution"] = e.get("resolution")
         # VRD1: an action can have been too strong only after a gesture — what the console offers.
         card["gesture"] = verdict_cause.gesture(e.get("action"))
         card["exercise"] = e.get("source") == "exercise"
@@ -1515,7 +1623,10 @@ def rule_counts(cards: list[dict]) -> dict[str, dict]:
     """The verdicts by detection rule over ``cards``: the report's ``by_rule`` (``observation_report``) and, over
     all time, each card's record in TO JUDGE (JUG6: « this rule so far ») — counted one way, never two."""
     out: dict[str, dict] = {}
+    left = covered(cards)
     for e in cards:
+        if str(e.get("id")) in left:       # HLD1: one event, counted on its successor
+            continue
         v = e.get("verdict") if e.get("verdict") in VERDICTS else "unjudged"
         out.setdefault(rule_of(e) or "(no rule)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
     return out
@@ -1551,8 +1662,10 @@ def observation_report(since: datetime | None = None) -> dict:
     skipped = 0
     block_ips: list[str] = []
     counted: list[dict] = []
-    for e in all_escalations():
-        if not is_decision(e):
+    escs = all_escalations()
+    left = covered(escs)
+    for e in escs:
+        if not is_decision(e) or str(e.get("id")) in left:     # HLD1: one event, counted on its successor
             continue
         if since is not None:
             at = _zoned(e)
