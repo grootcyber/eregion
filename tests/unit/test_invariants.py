@@ -533,7 +533,7 @@ def _refused_lifts_started_nothing(releasing: set, ops, results: dict, under_way
 
 def _fresh_lock_registries() -> None:
     """New registries of in-process locks: nothing shared with a thread that never unwound."""
-    locks._VM_LOCKS, locks._QUARANTINE_LOCKS, locks._FILE_LOCKS = {}, {}, {}
+    locks._VM_LOCKS, locks._QUARANTINE_LOCKS, locks._FILE_LOCKS, locks._NSG_LOCKS = {}, {}, {}, {}
 
 
 def _scheduled(real):
@@ -676,6 +676,19 @@ def _probation_port(flow: tuple) -> bool:
     INTERNET and ATTACKER (`Internet` service tag of the fake)."""
     return (flow[2] == "in" and flow[4] in (22, 3389, 5985, 5986) and (len(flow) < 6 or flow[5] == "tcp")
             and flow[3] in (INTERNET, ATTACKER))
+
+
+# INV6 (#1672): the denies of ours a NIC's mark names — its isolation's, its block's, and since LEV4 its
+# probation's ports rule (§7.3: one left by a NIC that no longer exists is an orphan like the others). Restated
+# here, never read from the code's prefixes (A0): a sweep that forgot the probation's is caught by U1.
+_OUR_DENIES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")
+
+# ISO25 (#1730, the night of 05/12): the rules of ours that, turned into an allow by someone, a deny of ours
+# holds back (I5Q, _behind_turned; D79, _older_held) — since LEV4 the probation's ports rule as well: turned, it
+# opens the administration ports of whichever NIC took its address, and the unblock keeps the deny that stands
+# in front of it, said (« gardée », the rule named). Restated here, never read from the code's names (A0): the
+# oracle knew the isolation's and the block's alone, and judged that deny kept without a reason (I7).
+_OUR_TURNED = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")
 
 
 class IsolationMachine(RuleBasedStateMachine):
@@ -1827,6 +1840,15 @@ class IsolationMachine(RuleBasedStateMachine):
             named = {n for n in unread if n} if out.get("nics_unread") and set(unread) <= off else off
             said = set(out.get("uncovered_nics") or []) | (named if out.get("nics_unread") else set())
             assert said <= off, f"I3: perimeter block named {sorted(said - off)} of {vm} uncovered, behind it"
+            # A NIC off it with no rule of ours on its way (its NSG, its subnet's), the IP reaching it, no fault played:
+            # nothing of it in doubt — said uncovered, never unread under a doubt of the perimeter's own (an allow by
+            # tag before the pair: ISO4c, #1607). Read on the fake's rules and flows (A0), never the code's words.
+            port = next((e for e in actions._load_block_entries(vm) if e.get("ip") == ATTACKER), {}).get("threat_port")
+            plain = set() if self.fault_played else {
+                f[0] for f in self._attacker_flows(vm, port) if f[0] in off and not self._ours_on(vm, f[0])}
+            assert plain <= set(out.get("uncovered_nics") or []), (
+                f"I3: perimeter block left {sorted(plain - set(out.get('uncovered_nics') or []))} of {vm} unsaid "
+                f"uncovered, nothing of ours on their way, {ATTACKER} reaching them: {out}")
             # Nor one another perimeter block of ours cuts off, on its own subnet (L1Qs): « the IP
             # still reaches them » was false there.
             cut = sorted(n for n in out.get("uncovered_nics") or [] if self._perimeter_cuts(vm, n))
@@ -2060,8 +2082,12 @@ class IsolationMachine(RuleBasedStateMachine):
                 self._shut_shared(vm, flows[vm], after[vm], shared[vm], "I5: the reassertion")
             elif not had_state[vm]:
                 strip = (lambda fl: frozenset(f for f in fl if f[3] != ATTACKER)) if perimeter else (lambda fl: fl)
-                self._only_sealed(vm, strip(flows[vm]), strip(after[vm]), "I5: the reassertion (no state)",
-                                  reopenable)
+                before = strip(flows[vm])
+                if key(vm) in self.probation_lifts:
+                    # LEV4 (§7.3, INV5): in probation, its ports rule taken off is put back by the pass —
+                    # its closure, and only it: the flows that rule closes (`_probation_port`), never more.
+                    before = frozenset(f for f in before if not _probation_port(f) or f in after[vm])
+                self._only_sealed(vm, before, strip(after[vm]), "I5: the reassertion (no state)", reopenable)
         for vm in releasing:
             assert self._footprint(vm) <= footprints[vm], f"I9: the reassertion isolated {vm} again mid-release"
         if not mixed and single == "human_only":
@@ -2475,6 +2501,12 @@ class IsolationMachine(RuleBasedStateMachine):
                 assert not cut, (
                     f"I3: the reassertion said {ATTACKER} reaches {cut} of {vm}, off its perimeter; "
                     "our perimeter block on their subnet cuts them off")
+
+    def _ours_on(self, vm: str, nic: str) -> bool:
+        """A rule named ours (`glorfindel-…`, whatever it became) on the NIC's NSG or its subnet's: the fake's rules."""
+        n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
+        return any(name.lower().startswith("glorfindel-") for g in {n["nsg"], self._subnet_nsg_of(vm, nic)} if g
+                   for name in self.fake.nsgs.get(key(g), {}).get("rules", {}))
 
     def _subnet_nsg_of(self, vm: str, nic: str) -> str | None:
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
@@ -4413,6 +4445,7 @@ class IsolationMachine(RuleBasedStateMachine):
             if vm not in self.deleted:
                 left = self._named_leftovers(self.fake.vms[key(vm)]["nics"], "glorfindel-block-", skip=self._loose(vm))
                 assert not left, f"I7: block rules of {vm} left after unblock: {left}"
+        self._probations_end()
         for vm in self.live:
             # Own view: what could still cut a live VM off is the leftover of a deleted
             # VM whose state was lost, on an IP the live one got since — a known limit
@@ -4430,6 +4463,27 @@ class IsolationMachine(RuleBasedStateMachine):
         for vm, recorded in deleted_records.items():
             left = [r for r in self._named_leftovers(self.deleted[vm]) if r.split("/")[-1] in recorded]
             assert not left, f"I7: rules of the deleted {vm} left: {left}"
+
+    def _probations_end(self):
+        """INV6 (#1672): each live VM's probation ended, as its clock ends it (§6.4) or, suspended (the
+        clock never ends one: `due()` leaves it out), as the operator's gesture does (`glorfindel probation
+        end`) — the machine never lets one run out. Its ports rule, aimed at the address its NIC had when it
+        was placed, stays put while the probation lives (an address changed: `displaced`, said once, never
+        moved — LEV4 r2): on a shared NSG it closes the administration ports from the Internet of whichever
+        NIC took that address since. Its end takes it off, by name, wherever it stands; then every live VM is
+        judged against its whole design — the probation's exemption (`probation_lifts`) gone with it. A
+        deleted VM's probation is left to the orphan sweep (§7.3).
+
+        The code's `ended` is not believed alone (INV6 r1): no rule of the probation's prefix named for one of
+        the VM's NICs may stand on any NSG after it, by the naming restated here (A0), whatever the flows say
+        — a rule left on an address nobody took cuts nothing today, and would cut its next holder for good:
+        its VM alive, it is no orphan."""
+        for vm in self.live:
+            out = probation.end(self.connector, vm, by="the teardown")
+            assert out["status"] in ("ended", "none"), f"I7: the probation of {vm} could not be ended: {out}"
+            left = self._named_leftovers(self.fake.vms[key(vm)]["nics"], "glorfindel-probation-")
+            assert not left, f"I7: probation rules of {vm} left after its end: {left}"
+            self.probation_lifts.discard(key(vm))
 
     # ── always ──────────────────────────────────────────────────────────────────
 
@@ -4623,7 +4677,7 @@ class IsolationMachine(RuleBasedStateMachine):
         out = set()
         for k, g in self.fake.nsgs.items():
             for name, r in g["rules"].items():
-                if (not name.startswith(("glorfindel-iso-", "glorfindel-block-")) or r["access"].lower() != "deny"
+                if (not name.startswith(_OUR_DENIES) or r["access"].lower() != "deny"
                         or not any(h in name for h in gone)):
                     continue
                 side = "destination" if r["direction"].lower() == "inbound" else "source"
@@ -4814,7 +4868,7 @@ class IsolationMachine(RuleBasedStateMachine):
             return False
 
         turned = [(k, n, after) for (k, n), (before, after) in self.tampered.items()
-                  if before is not None and n.startswith(("glorfindel-iso-", "glorfindel-block-"))
+                  if before is not None and n.startswith(_OUR_TURNED)
                   and after["access"].lower() == "allow" and self.fake.nsgs.get(k, {}).get("rules", {}).get(n) == after]
         mine = {key(c) for c in self.fake.vms.get(key(vm), {}).get("nics", [])}
         out: dict = {}
@@ -4967,7 +5021,15 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _cutting_others(self) -> set:
         """(NSG, rule) of our denies named for one NIC, aimed at an address another live
-        NIC holds now, on an NSG that governs it — the test's records, the convention."""
+        NIC holds now, on an NSG that governs it — the test's records, the convention.
+
+        INV5 (the night of 04/12, I7): an isolation's deny made a group on its own side (ISO5's
+        `a_deny_made_a_group`, no address left there) is read as the code reads it (`_cuts_all`):
+        who a group takes in is never read, so it may take in every NIC its NSG governs, its own
+        VM's excepted. The code keeps it, said, while one of our rules turned into an allow waits
+        behind it for another VM's NIC — the operator's step then puts that rule back, as the
+        card asks. Read by addresses alone, the oracle saw nothing for the operator to do and
+        the release failed I7."""
         out = set()
         for k, g in self.fake.nsgs.items():
             for name, r in g["rules"].items():
@@ -4975,11 +5037,30 @@ class IsolationMachine(RuleBasedStateMachine):
                     continue
                 side = "destination" if r["direction"].lower() == "inbound" else "source"
                 ips = set([r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []))
+                group, its = self._group_only(name, r), self._its_vms_nics(name)
                 for n in self.fake.nics.values():
                     governs = k in {key(x) for x in (n["nsg"], self.fake.subnets[key(n["subnet"])]["nsg"]) if x}
-                    if governs and ips & set(n["ips"]) and not any(m in name for m in _nic_marks(n["id"])):
+                    if group:
+                        if governs and n["ips"] and key(n["id"]) not in its:
+                            out.add((k, name))
+                    elif governs and ips & set(n["ips"]) and not any(m in name for m in _nic_marks(n["id"])):
                         out.add((k, name))
         return out
+
+    @staticmethod
+    def _group_only(name: str, r: dict) -> bool:
+        """INV5: an isolation's deny with no address on its own side — made a group (ISO5): whom it
+        takes in is not read, by the test as by the code (`_cuts_all`)."""
+        side = "destination" if r["direction"].lower() == "inbound" else "source"
+        return (name.startswith("glorfindel-iso-") and r["access"].lower() == "deny"
+                and not [v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or [])
+                         if v])
+
+    def _its_vms_nics(self, name: str) -> set:
+        """INV5: the NICs (keys) of the VM a rule is named for — by the convention, a NIC's mark in
+        the name —, the deleted VMs' too: a deny of its own isolation never cuts them off."""
+        vms = [*self.fake.vms.values(), *({"nics": nics} for nics in self.deleted.values())]
+        return {key(n) for v in vms if any(m in name for n in v["nics"] for m in _nic_marks(n)) for n in v["nics"]}
 
     def _behind_turned(self, cutting: set) -> dict:
         """I5Q: the orphan rules (of _cutting_orphans) that hold back one of our rules
@@ -5009,7 +5090,7 @@ class IsolationMachine(RuleBasedStateMachine):
             return False
 
         turned = [(k, n, after) for (k, n), (before, after) in self.tampered.items()
-                  if before is not None and n.startswith(("glorfindel-iso-", "glorfindel-block-"))
+                  if before is not None and n.startswith(_OUR_TURNED)
                   and after["access"].lower() == "allow" and self.fake.nsgs.get(k, {}).get("rules", {}).get(n) == after]
         out: dict = {}
         self.turned_behind, self.turned_for = set(), {}
@@ -5017,12 +5098,16 @@ class IsolationMachine(RuleBasedStateMachine):
             r = self.fake.nsgs[k]["rules"][name]
             side = "destination" if r["direction"].lower() == "inbound" else "source"
             ips = {v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []) if v}
+            group, its = self._group_only(name, r), self._its_vms_nics(name)   # INV5: _cutting_others
             for vm in self.live:
                 for nic in self._nics(vm):
+                    if group and key(nic["id"]) in its:
+                        continue
                     chain = {key(g) for g in (nic["nsg"], self.fake.subnets[key(nic["subnet"])]["nsg"]) if g}
+                    aimed = set(nic["ips"]) if group else ips & set(nic["ips"])
                     for tk, tn, t in turned:
                         if (k in chain and tk in chain and t["direction"].lower() == r["direction"].lower()
-                                and any(takes_in(t, side, ip) for ip in ips & set(nic["ips"]))):
+                                and any(takes_in(t, side, ip) for ip in aimed)):
                             out.setdefault((k, name), set()).add(key(vm))
                             self.turned_behind.add((tk, tn))
                             self.turned_for.setdefault((k, name), set()).add(tn)
@@ -5102,7 +5187,7 @@ class IsolationMachine(RuleBasedStateMachine):
         harmful = set()
         for g in self.fake.nsgs.values():
             for name, r in g["rules"].items():
-                if not name.startswith(("glorfindel-iso-", "glorfindel-block-")) or r["access"].lower() != "deny":
+                if not name.startswith(_OUR_DENIES) or r["access"].lower() != "deny":
                     continue
                 if not any(h in name for h in gone):
                     continue
@@ -5208,6 +5293,8 @@ def invariant_env(monkeypatch) -> None:
     monkeypatch.setattr(reassert, "datetime", _Clock)
     monkeypatch.setattr(actions, "_vm_lock", _busy(_scheduled(actions._vm_lock)))
     monkeypatch.setattr(actions, "_quarantine_lock", _scheduled(actions._quarantine_lock))
+    # The lock of an NSG a free priority is chosen on (ISO17): held across the scheduler's turns, as the VM's.
+    monkeypatch.setattr(actions, "_nsg_lock", _scheduled(actions._nsg_lock))
     # The escalations store's lock (SEC3) too: a thread stopped at its write inside it
     # left the other blocked there, out of the scheduler's sight (I3F, #292).
     monkeypatch.setattr(locks, "_file_lock", _scheduled(locks._file_lock))

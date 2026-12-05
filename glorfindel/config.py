@@ -139,8 +139,8 @@ def isolation_ttl_h(option: float | None = None) -> float:
 
     `option` (`check-ttl --ttl`) wins when it is given, 0 included; otherwise
     GLORFINDEL_ISOLATION_TTL_H, 4 h when unset or empty. 0 means « escalate every isolation at
-    once » (Jonathan, 14/11), by the option as by the variable. A negative value, or one that is not a
-    number (unreadable, `nan`), raises TTLRefused with its reason — never a fallback here: what to do
+    once » (Jonathan, 14/11), by the option as by the variable. A negative value, one that is not a
+    number (unreadable, `nan`), or an infinite one (`inf`, `1e999`: no card ever, R-F11) raises TTLRefused with its reason — never a fallback here: what to do
     with a refused TTL is the caller's (refused by `check-ttl`, said by the watch, which keeps 4 h).
 
     Before, `check-ttl --ttl 0` was silently the variable or 4 h (`ttl or …`), a negative TTL
@@ -163,6 +163,10 @@ def isolation_ttl_h(option: float | None = None) -> float:
         raise TTLRefused(f"{said}: unreadable, expected a number of hours")
     if value < 0:
         raise TTLRefused(f"{said}: negative TTL refused (0 escalates all isolations immediately)")
+    if math.isinf(value):
+        # `inf`, `Infinity`, `1e999` (R-F11): no isolation would ever reach it — never its card.
+        raise TTLRefused(f"{said}: infinite TTL refused (no isolation would ever be escalated), "
+                         "expected a number of hours")
     return value
 
 
@@ -345,9 +349,10 @@ def vm_name_matches(asset_name: str, pattern: str) -> bool:
 
 @dataclass
 class ExceptionConfig:
-    """Opt-out rule: prevent a rule (or all rules) from being applied to an asset."""
+    """Opt-out rule: keep a rule applied to every discovered VM (`auto_apply`), or all of them, off an asset.
+    A rule written for the VM (`assets: [<resource_id>]`) still watches it (EXC2, glorfindel/exclusions.py)."""
     asset_pattern: str           # fnmatch pattern matched against VM name, case ignored (AUC)
-    exclude_all: bool = False    # exclude from all rules
+    exclude_all: bool = False    # exclude from all rules applied to every VM, posture included
     exclude_rules: list[str] = field(default_factory=list)  # specific rule names
     # CFG2 (#1128): why the VM is set aside — optional, said on its card, in its audit line and the
     # Overview (glorfindel/exclusions.py); "" when the file gives none (written before CFG2).

@@ -464,7 +464,7 @@ function caption(){
  if(t<30)return h?'The model recommends isolate_vm. The guards check the decision. In human_only, the default, Glorfindel stops there and asks you.':FA()?'The model recommends isolate_vm. In full_auto nobody is asked: the guards and three agreeing draws of the model are the only gate.':'The model recommends isolate_vm. The guards check it, and three draws of the model must agree before it acts alone.';
  if(t<31)return h?(wa()?'Nothing changes on Azure until you approve. Glorfindel has said what it would do, and why.':'Approved. Glorfindel applies isolate_vm through the Azure API.'):'Every guard passed. Glorfindel applies isolate_vm through the Azure API, alone.';
  if(t<38)return 'Each network card swaps to Glorfindel’s quarantine NSG. Internet, VNet, Azure DNS and IMDS are denied. The VM keeps running, and your own NSG stays intact.';
- if(t<43)return 'Glorfindel reads Azure back: the quarantine NSG on every NIC, no allow rule ahead of the deny, open sessions cut.';
+ if(t<43)return 'Glorfindel reads Azure back: the quarantine NSG on every NIC, no allow rule ahead of the deny, the host’s open TCP sessions cut (containers, kernel tunnels and UDP not seen).';
  if(t<47)return wa()?'Nothing is restored until you approve. The restore point is pre-filled: before the attack started.':FA()?'Shown here alone, but not decided: today a restore asks a human in every mode. Letting it run alone would be a separate setting, allow_destructive, empty by default and not read by the decision today.':'Restoring from backup is destructive. Today a human decides, in every mode available.';
  if(t<55)return 'Azure Backup restores the disks from before the attack.';
  if(t<62){if(h)return t<57.02?'The restore is done. Glorfindel recommends lifting the quarantine, and waits for you.':'Approved. Your own NSG comes back on every NIC, and the network reconnects.';return 'The restore is done. Glorfindel lifts the quarantine alone, and only on its own recovery signal. Your NSG comes back on every NIC.'}
@@ -496,7 +496,7 @@ const ROWS={
         {t:28.9,txt:'Three model draws agree',v:()=>HO()?'skipped, you decide':'3 of 3',st:()=>HO()?'skip':'ok'}],
  proof:[{t:38.7,txt:'Quarantine NSG on every NIC',v:'verified'},
         {t:39.5,txt:'No allow rule ahead of the deny',v:'verified'},
-        {t:40.3,txt:'Open sessions cut',v:'verified'},
+        {t:40.3,txt:'Host TCP sessions cut',v:'verified'},
         {t:54.7,txt:'Disks restored, before T0',v:'recovery_complete'},
         {t:59.8,txt:'Your NSG back on every NIC',v:'verified'},
         {t:63.2,txt:'Cycle stored, marked exercise',v:'never a precedent'}]};

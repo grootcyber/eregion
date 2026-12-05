@@ -35,7 +35,7 @@ from glorfindel.providers.azure.unblock import UnblockMixin
 from glorfindel.providers.azure.verify import VerifyMixin
 from glorfindel.providers.azure.verify_block import VerifyBlockMixin
 from glorfindel.providers.interface import CloudConnector
-from glorfindel.response.ids import _subscription_of
+from glorfindel.response.ids import _parse_vm_resource_id, _subscription_of, NotAVmId, standalone_vm_id
 from glorfindel.response.locks import _vm_lock, writer_wait_s
 from glorfindel.response.policy import WrongSubscriptionError
 
@@ -197,6 +197,48 @@ def _one_writer(method):
     return wrapper
 
 
+def _a_vm_id(method):
+    """A standalone VM's id or nothing (ISO17, R-A14): the actions aimed at a VM take the last segment of their
+    `resource_id` as the VM's name — a scale set's instance, a NIC's or a disk's id named a VM, and that VM was
+    isolated. Refused before any read, any write and any lock (this guard is the outermost); the id passed on
+    without its trailing slash. A record kept under such an id (an older version's) is named, with the id that
+    lifts it — read locally, nothing written."""
+    import functools
+    import inspect
+
+    signature = inspect.signature(method)
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        if self.dry_run:
+            return method(self, *args, **kwargs)
+        bound = signature.bind(self, *args, **kwargs)
+        given = bound.arguments.get("resource_id")
+        try:
+            bound.arguments["resource_id"] = standalone_vm_id(given)
+        except NotAVmId as exc:
+            raise NotAVmId(f"{exc}{_kept_under(given)}") from None
+        return method(*bound.args, **bound.kwargs)
+    return wrapper
+
+
+def _kept_under(given) -> str:
+    """What the local records keep under an id that is no VM's, and the gesture: '' when nothing."""
+    from glorfindel.response.state import _load_block_entries, _load_isolation_state
+    try:
+        _, name = _parse_vm_resource_id(given)
+        what = [w for w, kept in (("an isolation", _load_isolation_state(given)),
+                                  ("a block", _load_block_entries(given))) if kept]
+    except Exception:
+        return ""
+    if not what or not name:
+        return ""
+    rg = _parse_vm_resource_id(given)[0]
+    vm = f"/subscriptions/{_subscription_of(given)}/resourceGroups/{rg}/providers/Microsoft.Compute/virtualMachines/{name}"
+    return (f". {' and '.join(what)} of VM {name} {'are' if len(what) > 1 else 'is'} recorded under this id (an older version's): lift it with the "
+            f"VM's own id, {vm} — the release reads every rule of the VM on Azure and takes Glorfindel's off")
+
+
 def _orphan_writer(method):
     """remove_orphan_rule (SEC3, N-07) through the same two guards as the other writes: the
     subscription of the NSG it writes, then the lock of every VM the rule cuts, held for
@@ -234,6 +276,10 @@ for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_rel
               "observed_restore", "observed_actors", "observed_rights", "vm_power"):
     if hasattr(AzureConnector, _name):
         setattr(AzureConnector, _name, _same_subscription(getattr(AzureConnector, _name)))
+# Last, so outermost: refused before the subscription's guard, the VM's lock and any read (ISO17).
+for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
+              "sweep_vm_rules"):
+    setattr(AzureConnector, _name, _a_vm_id(getattr(AzureConnector, _name)))
 
 
 def explicit_credential(environ):

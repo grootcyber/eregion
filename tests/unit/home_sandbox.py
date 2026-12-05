@@ -15,6 +15,10 @@ Now, as tests/unit/conftest.py is imported, before any module of the repository 
   fetched once — CI8, CI6b, FLK1), which a test that embeds a text loads; through the link it
   stays where the CI restores it and where it was fetched before. Nothing else of the real HOME
   is joinable through the throwaway one: no ~/.glorfindel, ~/.config, ~/.ssh, ~/.gitconfig.
+  It is one folder for the whole run, every xdist worker's: a test that writes or reads a file a
+  module computes under HOME at each call (the watch's heartbeat, log_freshness.json,
+  subscriptions.json, read by /api/watch/status) sets its own HOME first (WCF1, #1625) — else
+  another test's file, left there on any worker, is read.
 - The operator's HOME, as it was, is kept in `REAL_VAR`; the throwaway one in `HOME_VAR`. A
   process that inherits both, its HOME still the throwaway one (an xdist worker of a controller
   that loaded this conftest, a pytest a test starts), uses them as they are; any other (a pytest

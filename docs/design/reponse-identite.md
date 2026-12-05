@@ -1063,7 +1063,8 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
   ([`file-actions-signee.md`](file-actions-signee.md), « Les décisions de Jonathan (04/11) »).
   L'exécuteur de restore refuse donc de démarrer sur Imladris (`glorfindel/restore_executor.py:132`).
   Orodruin a déjà une telle règle, pour le réseau de son bac à sable
-  (`infra/orodruin/main.tf:272`) : c'est le modèle.
+  (`infra/orodruin/main.tf:272`) : c'est le modèle. *Depuis IR1cj (#1502)* : la règle est écrite pour
+  le réseau `notoken`, par le CD d'Imladris (`infra/glorfindel-host/cd/notoken.sh`, verrou 2 du §9.3).
 
 ### 9.2 Le verbe : désactiver le principal, puis le réactiver
 
@@ -1162,7 +1163,7 @@ secret retiré à la main), remettre (le principal réactivé, vérifié).
 
 | Pièce | Où elle tourne | Ce qu'elle tient | Pourquoi là |
 |---|---|---|---|
-| `identity`, le processus | un conteneur à part sur Imladris, `eregion-identity`, sous le profil `identity`, sur un réseau Docker qui sera coupé du point de jeton (la règle de l'hôte : IR1cj, #1502) ; démarré par `make imladris-identity-start`, jamais relancé par Docker seul tant qu'IR1cj ne repose pas la règle au démarrage de l'hôte | son certificat du tenant de test ; sa clé de reçus ; son registre des nonces ; l'état gardé pour le retour ; les clés publiques épinglées de la watch, de la console et de l'opérateur | la file vit sur le disque d'Imladris (`runs/`) : il relève là où la console dépose, à toute heure |
+| `identity`, le processus | un conteneur à part sur Imladris, `eregion-identity`, sous le profil `identity`, sur un réseau Docker coupé du point de jeton (la règle de l'hôte, reposée au démarrage et chaque minute : IR1cj, #1502) ; démarré par son geste, `make imladris-identity-start` ou `deploy.sh` au redéploiement s'il tournait avant, jamais relancé par Docker seul | son certificat du tenant de test ; sa clé de reçus ; son registre des nonces ; l'état gardé pour le retour ; les clés publiques épinglées de la watch, de la console et de l'opérateur | la file vit sur le disque d'Imladris (`runs/`) : il relève là où la console dépose, à toute heure |
 | `identity`, l'identité | une application mono-tenant du tenant de test et son principal, déclarés dans `infra/dir-tenant/`, appliqués depuis la fenêtre B, éteints par défaut | `Application.ReadWrite.OwnedBy` ; Directory Readers ; Log Analytics Reader sur le groupe du workspace d'audit ; la propriété de l'application cible | native du tenant où elle agit : son certificat ne vaut que là (H-b) |
 | le lecteur de la watch | dans le processus de la watch, sur Imladris ; son application, dans le tenant de test | son certificat ; `Application.Read.All` | la watch écrit le plan et vérifie l'acte (Q9.7) ; Lighthouse ne lui donne pas Graph (H-a) |
 | la clé de l'opérateur | le poste de l'opérateur, jamais Imladris | une clé Ed25519, comme celles des services de la file (`eregion_core/action_queue.py:7`) ; sa partie publique épinglée chez `identity` | le geste d'un verbe lourd (décision du Q4, 05/11) |
@@ -1209,15 +1210,18 @@ profond au plus visible :
    l'identité managée d'Imladris, celle de la watch dans le tenant réel. `identity` refusera de
    démarrer quand ce point lui répond (IR1cf), comme `restore` (`glorfindel/restore_executor.py:132`). Le
    mécanisme est celui de FS1d, écrit une fois : un réseau Docker dont la sortie vers le point de
-   jeton sera coupée par une règle `DOCKER-USER`, comme le bac à sable d'Orodruin
+   jeton est coupée par une règle `DOCKER-USER`, comme le bac à sable d'Orodruin
    (`infra/orodruin/main.tf:272`). IR1ci écrit le réseau et n'y place qu'`identity` ; la règle `DOCKER-USER`, sous le CODEOWNERS,
-   viendra d'IR1cj (#1502) ; FS1d y placera la console, le bot et `restore`, sans rien réécrire. D'ici
-   là, rien ne coupe le point de jeton : `make imladris-identity-start` refuse de démarrer `identity` si
-   ce point ne se tait pas depuis ce réseau au moment de la sonde, et la garde de son entrée
-   (`glorfindel/token_point.py`) refuse de même, quel que soit ce qui le démarre. Un verdict d'un instant,
-   jamais la preuve de la coupure (IR1ck) : un point de jeton en panne le temps du délai se tait aussi, et
-   rien ne revérifie après le démarrage ; la preuve de la règle (IR1cj) et le contrat de l'exécuteur
-   (IR1cf) ferment ce cas.
+   vient d'IR1cj (#1502) : `infra/glorfindel-host/cd/notoken.sh`, installé par le CD d'Imladris, lancé
+   en root par `eregion-notoken.service` au démarrage de l'hôte puis chaque minute par son timer ; la
+   règle remise **en tête** de la chaîne (une règle posée avant elle ne la contourne pas), sa preuve
+   écrite dans `/run/eregion-notoken-rules`, à root, lisible sans root. FS1d y placera la console, le bot
+   et `restore`, sans rien réécrire. `make imladris-identity-start` (et `deploy.sh`, qui le relance au
+   redéploiement) refuse de démarrer `identity` tant que cette preuve manque, a plus de trois minutes ou
+   ne porte pas la règle en tête, puis si le point ne se tait pas depuis ce réseau au moment de la sonde ;
+   la garde de son entrée (`glorfindel/token_point.py`) refuse de même, quel que soit ce qui le démarre.
+   La sonde reste un verdict d'un instant (IR1ck) ; la preuve dit que la règle est posée, jamais que rien
+   d'autre n'ouvre le chemin ; le contrat de l'exécuteur (IR1cf) ferme le reste.
 3. **Aucun autre identifiant monté** : ni session `az`, ni variable `AZURE_*` ou `ARM_*`. Il ne
    prend que son certificat, jamais `DefaultAzureCredential` (IR1b). Des tests du compose le
    figent, sur le modèle de `tests/unit/test_runs_mounts.py` : pas de `network_mode: host`, aucune
@@ -1378,8 +1382,9 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
 4. **Publier la release qui porte IR1ca à IR1ci et IR1d**, puis la laisser au CD d'Imladris
    (`infra/glorfindel-host/README.md`, « Le CD d'Imladris »). Ce que ça ouvre : le code d'`identity`,
    du lecteur et du réseau `notoken` sur Imladris, éteint. Le point de jeton n'en est coupé qu'avec la
-   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : sans elle, la sonde refuse de démarrer
-   `identity` tant que le point de jeton répond depuis son réseau (un verdict d'un instant, ci-dessus).
+   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : `make imladris-cd-install` de nouveau
+   après la release qui la porte (le CD n'installe pas ses propres unités) ; sans elle, `make
+   imladris-identity-start` refuse de démarrer `identity`.
 5. **Sur Imladris, l'environnement** (`host.env`) :
    - pour `identity` : l'identifiant de son application, le tenant de test et son abonnement, le
      tenant réel, le chemin de son certificat, les `id` de `never_target` du tenant de test, le
@@ -1415,12 +1420,13 @@ n'y sont nulle part.
 | **IR1cb** | Le contrat et l'inscription, pour le tenant de test | Les variables séparées du verrou 4 (§9.3) ; le refus si elles sont égales, vides ou absentes, un mutant par refus. Une portée d'inscription pour le tenant de test (`IdentityScope` : le tenant, l'abonnement, le groupe du workspace, le nom du banc). La moitié d'ARM vérifiée au démarrage, une seule lecture (H-l). **Deux réserves** : `EREGION_IDENTITY_EXECUTOR_CLIENT_ID`, que la watch lit aussi pour `never_target` (`eregion_core/never_target.py:50`, `docker-compose.yml:190`), porte désormais l'application du tenant de test : IR1cb dit ce qu'il porte, et si celle du tenant réel garde un nom à elle ; le nom du banc ne doit pas être pris par une instance de Celebrimbor (`infra/terraform/locals.tf:40`). **Tranchées par IR1cb : §9.12.** Faux Graph, faux ARM, tests, mutants | 2 j | rien | Glorfindel |
 | **IR1cc** | Les deux applications du tenant de test, en Terraform | Dans `infra/dir-tenant/`, deux fichiers, chacun derrière son drapeau (§9.4) : `identity`, la cible, les étiquettes, les rôles, le consentement ; le lecteur de la watch et son consentement. Les sorties pour `never_target`. `tftest` : éteint, rien ; allumé, ces portées exactement ; l'injecteur inchangé dans tous les cas. `identites.md` (les deux lignes passent de « prévue » à « dépôt »). Coordonné avec l'Orchestre rouge : le module porte l'injecteur (TEN2b) | 2 j | rien | Infra |
 | **IR1ci** | La place d'`identity` et du lecteur sur Imladris | Le réseau Docker `notoken`, déclaré pour être coupé du point de jeton, le mécanisme de FS1d écrit une fois (§9.3, verrou 2) ; la coupure elle-même, la règle `DOCKER-USER` de l'hôte, vient d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, une sonde et une garde d'entrée refusent de démarrer `identity`. Le service `identity` (conteneur `eregion-identity`) sous son profil, sur ce réseau, durci comme `restore` ; ses montages (`runs/console/identity/` en lecture, `runs/identity/`, son répertoire de clés). Le montage du certificat du lecteur dans la seule watch. Les cibles `make` : tirer les deux certificats, démarrer `identity`. Les tests du compose du verrou 3. `host.env.example`, `docs/operations.md` | 2–3 j | rien | Infra |
+| **IR1cj** | La coupure du point de jeton sur Imladris, et `identity` au redéploiement | La règle `DOCKER-USER` de l'hôte (verrou 2, §9.3) : `cd/notoken.sh` et ses unités `systemd`, au démarrage puis chaque minute, sa preuve lisible sans root, lue avant la sonde. `deploy.sh` : `runs/identity`, `~/.eregion/dir-reader` 0700, les contrôles de la watch avant de la recréer, `identity` relancé par son geste s'il tournait. Le fichier d'hôtes épinglé ne tient qu'une clé ; `-F none` pour toute cible vers Imladris | 1–2 j | IR1ci, IR1ck | Infra |
 | **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`CertificateCredential`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
 | **IR1ch** | La clé de l'opérateur, et la commande du poste | **Conçoit la forme du geste** (réponse au Q9.1), en partant de celle du §3.2, proposée ici. La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, figé au §9.13). La commande du poste (`make identity-act`, le nom du §3.2, figé au §9.13) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
 | **IR1cd** | La file d'identité et la proposition | `eregion_core/identity_queue.py`, sur le modèle de `restore_queue.py` : le domaine, le répertoire, la vérification, le registre des nonces. La proposition signée par la watch sur la carte, avec le poids du verbe. L'interrupteur (Q9.5). Le bot refuse toute demande d'identité. Tests, mutants | 2 j | IR1ca | Glorfindel |
 | **IR1ce** | La console : la demande, l'attente de l'opérateur, le reçu, le retour | Un clic sur la proposition dépose la demande. La carte dit l'état, lu dans les reçus et les signatures : demandée, en attente de l'opérateur (avec la commande exacte à taper), refusée et pourquoi, faite, vérifiée. Le bouton du retour, un clic. Discord montre, n'agit pas. Rien du dehors écrit brut (#254) | 1,5–2 j | IR1cd, IR1ch | Console |
 | **IR1cf** | `identity` et son premier verbe | `glorfindel/identity_executor.py`, sur le modèle de `restore_executor.py` : le refus de démarrer (l'interrupteur, les deux tenants, le point de jeton), le contrat, la demande, la signature de l'opérateur, la proposition, les gardes (§3.3, et le nom tapé relu), l'état gardé, la désactivation, la relecture, le reçu signé, le retour et sa règle (§9.2), les cartes critiques. `modele-de-menace.md` : les deux ponts, l'injecteur qui peut prendre `identity`, root sur Imladris (§9.3). Tests, mutants | 3–4 j | IR1cb, IR1cd, IR1ch | Glorfindel |
-| **IR1d** | `identity` surveillé | Une règle sur le backend `dir_tenant` lit les écritures d'Entra sous l'identité d'`identity`. Accordée à un reçu (la désactivation comme la réactivation) : rien de plus. Sans reçu : une carte critique, décidée par le code | 2–3 j | IR1cf | Glorfindel |
+| **IR1d** | `identity` surveillé | Une règle sur le backend `dir_tenant` lit les écritures d'Entra sous l'identité d'`identity`. Accordée à un reçu (la désactivation comme la réactivation) : rien de plus. Sans reçu : une carte critique, décidée par le code. Fait (#1651) : §9.17 | 2–3 j | IR1cf | Glorfindel |
 | **IR1e** | Au banc | Les gestes du §9.6 ; puis le constat, le plan, la demande, la signature, l'exécution, la vérification et le retour, chacun mesuré ; les témoins du bornage ; les hypothèses du §9.9 | gestes | tout ce qui précède | Jonathan, Tests |
 
 **En tout** : 20 à 25 jours de sessions, dont 14,5 à 18 de la session Glorfindel, 4 à 5 d'Infra, 1,5
@@ -1692,11 +1698,13 @@ chiffrée par une phrase de passe** (ci-dessous).
      point, une chaîne `"[]"` et un tableau vide, un objet vide, un échappement et son texte, un nom qui
      ressemble à un autre (un `а` cyrillique) s'écrivent chacun à part ;
    - puis le nom de la cible, tapé, pris **tel quel** (un blanc à un bout le fait refuser, jamais rogné
-     dans le nom signé), puis « [y/N] » ;
+     dans le nom signé), puis **les 8 premiers caractères de l'object id du principal, lus sur la carte
+     Discord** que la watch envoie (IR1cm, ci-dessous : exactement 8 parmi `0-9`, `a-f`, majuscules
+     acceptées, signés en minuscules ; sinon rien n'est signé), puis « [y/N] » ;
    - elle demande **la phrase de passe** de la clé, sur le terminal et **sans écho** : si le terminal ne
      peut pas la cacher, `getpass` avertirait puis la lirait en clair — l'avertissement est un refus, avant
      toute lecture (`read_secret`) ; puis elle ouvre la clé, signe
-     **l'empreinte de la demande** (le sha256 des octets lus) **et le nom tapé**, sous le domaine
+     **l'empreinte de la demande** (le sha256 des octets lus), **le nom tapé et les 8 caractères**, sous le domaine
      `eregion.identity-operator/1`, avec une vie de 5 minutes, et dit l'heure de la signature à l'horloge
      du poste ;
    - elle dépose l'approbation à côté de la demande, `runs/console/identity/<id>.operator.json`, par le même
@@ -1706,7 +1714,9 @@ chiffrée par une phrase de passe** (ci-dessous).
 3. **`identity` la vérifie** (IR1cf, par `eregion_core/identity_operator.verify`), avec la clé qu'il épingle,
    jamais une clé lue dans `runs/` : la forme, la signature, la clé épinglée, la demande nommée par son
    `id` **et** par l'empreinte des octets qu'il a lus lui-même, la fraîcheur (5 minutes de vie au plus, une
-   minute d'écart d'horloge entre les deux hôtes), le nonce réclamé dans son registre (`operator:<nonce>`).
+   minute d'écart d'horloge entre les deux hôtes), **les 8 caractères tapés, comparés à l'object id de la
+   proposition que la watch a signée** (IR1cm : jamais à la demande de la console ; un autre principal,
+   `target_mismatch`, critique), le nonce réclamé dans son registre (`operator:<nonce>`).
    Puis il compare le nom tapé au nom qu'il relit dans Graph : un autre nom, et rien ne part. La
    vérification ne dépend pas de la garde de la clé : une approbation est la même, que la clé soit chiffrée
    ou non.
@@ -1759,9 +1769,10 @@ chiffrée par une phrase de passe** (ci-dessous).
 | tirer la clé, une fois | `make operator-key` : la phrase deux fois, puis la ligne d'épingle et l'empreinte ; une clé déjà là : sa phrase une fois, son épingle, jamais tirée de nouveau |
 | le geste | `make identity-act REQUEST=<id> [DRY_RUN=1]` |
 | le domaine signé | `eregion.identity-operator/1` |
-| l'approbation | `runs/console/identity/<id>.operator.json` : `v`, `kind` (`operator_approval`), `id` (son nonce), `request` (`id`, `digest`), `typed`, `issued_at`, `expires_at`, `key`, `sig` |
+| l'approbation | `runs/console/identity/<id>.operator.json` : `v`, `kind` (`operator_approval`), `id` (son nonce), `request` (`id`, `digest`), `typed`, `target_prefix` (IR1cm : les 8 premiers caractères de l'object id, lus sur Discord, en minuscules ; requis), `issued_at`, `expires_at`, `key`, `sig` |
 | le geste sur Imladris | `scripts/identity_remote.py` (`read`, `deposit`), envoyé entier par `python3 -I -c` : aucun lien suivi, à aucun niveau |
-| les refus | `malformed`, `unsigned`, `no_key_pinned`, `unknown_key`, `bad_signature`, `other_request`, `not_yet_valid`, `too_long`, `expired`, `replayed`, `seen_store_unavailable` ; critiques (une carte, IR1cf) : `unsigned`, `unknown_key`, `bad_signature`, `other_request`, `replayed`, `too_long` |
+| les refus | `malformed`, `unsigned`, `no_key_pinned`, `unknown_key`, `bad_signature`, `other_request`, `target_mismatch` (IR1cm), `not_yet_valid`, `too_long`, `expired`, `replayed`, `seen_store_unavailable` ; critiques (une carte, IR1cf) : `unsigned`, `unknown_key`, `bad_signature`, `other_request`, `replayed`, `too_long`, `target_mismatch` |
+| les 8 caractères sur Discord | le champ « Confirm the target (make identity-act) » de la carte (`glorfindel/bot_identity.py`, IR1cm), tiré de la proposition signée par la watch, vérifiée par la clé que le bot épingle (`EREGION_WATCH_KEY`) |
 
 **Deux horloges.** Le poste signe l'heure, Imladris la juge. Un refus `expired` ou `not_yet_valid` nomme
 l'horloge du poste comme cause possible : celle de WSL dérive après une veille. Le geste qui la remet à
@@ -1817,7 +1828,8 @@ la file d'actions ne laissent pas le temps d'ouvrir un terminal et de taper une 
 
 **Ce qui reste à brancher, dans les lots voisins** :
 - **IR1cf** : `identity` lit la demande une fois, vérifie l'approbation sur ces octets-là
-  (`identity_operator.verify`), compare `typed` au nom relu dans Graph, attend tant qu'il n'y a pas
+  (`identity_operator.verify`, avec la proposition que `proposal_refusal` lui a rendue : `proposal=`, IR1cm),
+  compare `typed` au nom relu dans Graph, attend tant qu'il n'y a pas
   d'approbation (`operator_gesture_missing` à l'expiration de la demande), fait une carte d'un refus
   critique (`too_long` compris), refuse un nom relu qui n'est pas unique dans le tenant, et une demande dont
   la cible n'est pas, à l'octet, celle de la proposition de la watch ;
@@ -1839,11 +1851,9 @@ banc (IR1e).
    étroit) ou dont la cible n'est pas un GUID tel qu'`identity` le lit (`identity_queue._GUID` :
    `8-4-4-4-12` chiffres hexadécimaux, minuscules ou majuscules) n'est ni montrée ni signée. L'avertissement
    « hors d'ASCII » porte désormais sur le **document décodé** (`out_of_ascii`), plus sur ses octets : un
-   `а` cyrillique écrit `\u0430` dans un JSON tout en ASCII est signalé. **Ouvert, à décider par
-   Jonathan** : une confirmation de l'object id lue ailleurs que dans la console (la carte Discord, IR1ce),
-   liée à l'approbation et vérifiée par `identity` contre la proposition de la watch. La proposition retenue pour la question : taper les 8 premiers
-   caractères de l'object id, lus sur l'alerte ; elle change le format de l'approbation (un champ signé) et
-   la vérification d'IR1cf, donc elle attend la décision.
+   `а` cyrillique écrit `\u0430` dans un JSON tout en ASCII est signalé. **Tranché par Jonathan le 04/12
+   (option A)** : une confirmation de l'object id lue ailleurs que dans la console, les 8 premiers
+   caractères tapés depuis la carte Discord ; faite par IR1cm (ci-dessous).
 2. **Le fichier d'hôtes, réduit à la clé vérifiée.** `HOST_SSH_FINGERPRINT` est exportée par `make
    identity-act-go` (`IDENTITY_H0_FINGERPRINT`) ; la commande relit le `known_hosts` dédié, en prend la
    première ligne Ed25519 dont la clé porte cette empreinte (les autres lignes, les autres clés, ignorées),
@@ -1855,8 +1865,10 @@ banc (IR1e).
    SSH (« set TMPDIR to a plain path »). Une clé absente ou une empreinte qui ne correspond à aucune ligne : rien n'est lu. La commande
    SSH n'est plus passée telle quelle : elle doit avoir exactement la forme épinglée (`-F none`, les options
    de la liste blanche, une seule fois chacune, `-i` un chemin simple, `user@IPv4`), puis elle est **refaite**
-   à partir de ce qui a été vérifié (`ssh_form`). Le même défaut pour les autres cibles (`known_host.sh`,
-   sous le CODEOWNERS) reste à IR1cj.
+   à partir de ce qui a été vérifié (`ssh_form`). Pour les autres cibles, IR1cj (#1502) épingle le fichier
+   lui-même : `known_host.sh` et `ssh_opts.sh check` refusent un fichier d'hôtes qui porte une autre clé
+   que celle de l'empreinte, ou une ligne `@cert-authority` ou `@revoked` ; et `-F none`,
+   `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no` sont dans `HOST_SSH_OPTS`, pour toutes.
 3. **Un seul répertoire de demandes.** `identity_remote.py` ne porte plus de chemin : il demande à Compose,
    dans `~/eregion`, la source du montage `/app/runs/console/identity` du service `identity` (`docker
    compose --profile identity config --format json identity`, son `.env` et `EREGION_RUNS` compris : ce
@@ -1887,6 +1899,62 @@ banc (IR1e).
 
 Les tests : `tests/unit/test_identity_act.py` (un faux `ssh`, un faux `docker` qui rend le montage),
 `tests/unit/test_identity_operator.py` ; les mutants M9619–M9628, M9675–M9676 (`scripts/mutants/IR1cl.py`).
+
+**Ce qu'IR1cm ferme** (#1611, 04/12 ; le point 1 de #1511, décision de Jonathan, option A). Une console
+compromise dépose une demande pour une proposition B pendant que l'opérateur croit approuver la carte A : le
+cadre, le JSON et le nom (que l'opérateur recopie) viennent tous d'elle. IR1cm ajoute **un second canal** :
+- **La commande** (`make identity-act`), après le nom, demande les 8 premiers caractères de l'object id du
+  principal, **tels que la carte Discord les montre**. Exactement 8 caractères parmi `0-9`, `a-f`, majuscules
+  acceptées, comparés en minuscules ; 7, 9, un caractère hors de l'hexadécimal, un blanc : rien n'est signé,
+  aucune phrase de passe demandée. Pour que l'opérateur ne les recopie pas depuis ce que la console a écrit,
+  **le cadre et le JSON les masquent** : `│ principal  ********-1111-…`, `"target": "********-…"` ; les 28
+  derniers caractères, immuables, restent montrés, sauf une suite des 8 caractères qu'ils porteraient
+  (masquée elle aussi : le sens sûr). La confirmation dit l'object id ainsi tapé
+  (`object id a1b2c3d4-…? [y/N]`). La console signe aussi les autres chaînes libres de la demande
+  (`by.name`, `service`, `card`) : elle pourrait y écrire ces 8 caractères. Relecture r1 : **toute suite
+  de ces 8 caractères**, dans n'importe quelle ligne que la commande affiche avant la question (l'en-tête,
+  le cadre, le JSON), est masquée en `*` : sans égard à la casse, et coupée par des blancs, des tirets, une
+  ponctuation, un échappement JSON (`\n`) ou un caractère écrit `\uXXXX` (un invisible). Le masquage plutôt
+  que le refus : une chaîne légitime peut les porter par hasard (un nom de service, l'id d'une carte), et
+  rien ne doit empêcher un geste légitime. Relecture r2 : chaque barre oblique inverse est lue avec le
+  caractère qui la suit, jamais seule ; chaque position n'a qu'une lecture, et une demande pleine d'échappements
+  (`\\`, `\"`) est masquée en un temps linéaire, au lieu de figer la commande. **Limites connues** :
+  deux moitiés séparées par une lettre ou un mot (« A1B2 then C3D4 »), réparties sur deux champs, épelées
+  ou encodées autrement (pleine chasse écrite `\uff41`, base64, à l'envers) ; et l'id de la demande que
+  l'opérateur tape lui-même (`REQUEST=`, 32 caractères choisis par la console), redit à l'étape
+  1/3 avant que la cible soit lue. Seule la carte Discord fait foi : l'opérateur qui la lit n'a besoin de rien d'autre.
+- **L'approbation** porte un champ signé de plus, `target_prefix` : requis, 8 caractères hexadécimaux en
+  minuscules. Une approbation sans lui (le format d'IR1ch) est `malformed` : aucun repli vers l'ancien format.
+  Le domaine reste `eregion.identity-operator/1` : l'ensemble exact des champs est signé et vérifié, une
+  approbation de l'ancien format ne se lit donc jamais comme une nouvelle, et aucune n'a été déployée. Les
+  4 Kio tiennent (le nom le plus large plus 8 caractères).
+- **La vérification** (`identity_operator.verify(…, proposal=…)`) compare ces 8 caractères à ceux de l'object
+  id de **la proposition que la watch a signée** (`proposed_prefix` : `plane` `identity`, `target.id` un GUID),
+  celle que `identity_queue.proposal_refusal` rend, jamais à la `target` de la demande. Une proposition qui ne
+  nomme aucun object id ne prend aucune approbation (fermé par défaut). Le refus, **`target_mismatch`**, est
+  **critique** : l'opérateur a signé un autre principal que celui que la watch propose, la console lui a donc
+  montré ou demandé une autre cible (ou il a mal lu). Il vient après `other_request`, avant la durée,
+  l'horloge et le nonce : le nonce n'est pas pris.
+- **La carte Discord** (`glorfindel/bot_identity.py`, le champ « Confirm the target (make identity-act) »)
+  montre, pour chaque proposition lourde de la carte, le verbe, le nom du principal et ses 8 caractères,
+  **tirés de la proposition signée** : vérifiée par la clé de la watch que le bot épingle (`EREGION_WATCH_KEY`,
+  `action_queue.watch_refusal`), du plan `identity`, signée pour cette carte. Une proposition qui ne tient
+  pas est dite non montrée, jamais ses caractères ; sans clé épinglée, le champ le dit et ne montre rien. Les
+  autres champs de la carte viennent toujours du magasin, que la console écrit aussi : **seul ce champ fait
+  foi**.
+
+**Ce que la confirmation tient, et sa limite.** Elle borne une console compromise seule : quoi qu'elle montre
+ou dépose, l'opérateur tape ce que la watch a signé, et `identity` compare à ce que la watch a signé. Elle ne
+borne pas un attaquant qui tient **à la fois la console et Discord** (le serveur, le jeton du bot, ou le bot
+et l'environnement où il épingle la clé de la watch) : il montre la même fausse cible sur les deux canaux.
+Elle ne borne pas non plus un opérateur qui ne lit pas la carte. Le webhook de la watch (`card_payload`) ne
+montre pas encore les 8 caractères : le bot est le chemin. **Le déploiement livré ne la tient pas encore** :
+le service `bot` de `docker-compose.yml` ne reçoit pas `EREGION_WATCH_KEY` ; avec lui, la carte dit « not
+shown: the bot pins no watch key » et aucune approbation ne se tape depuis elle, tant que la clé n'est pas
+donnée au bot. Une suite le portera, après IR1cj (le compose est hors de ce lot).
+
+Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_identity_act.py`,
+`tests/unit/test_bot_identity.py` ; les mutants M9743–M9748, M9784–M9787 (`scripts/mutants/IR1cm.py`).
 
 ### 9.14 La file d'identité et la proposition : ce qu'IR1cd a figé (#1505, 02/12)
 
@@ -1960,7 +2028,10 @@ démarrer sans lui (IR1cf).
 **Le bot montre, il n'agit pas** (décision Q5 du 05/11). Il ne peut demander aucun verbe d'identité
 (`SERVICE_VERBS["bot"]` est vide) : `deposit("bot", …)` refuse, et une demande signée par sa clé est
 refusée `verb_not_allowed`, un refus critique (une carte, décidée par le code, IR1cf). Aucun module du bot
-n'importe la file d'identité.
+n'importe la file d'identité. Il montre en revanche, depuis IR1cm (§9.13), les 8 premiers caractères de
+l'object id d'une proposition lourde (`glorfindel/bot_identity.py`) : depuis la proposition elle-même, sa
+signature vérifiée par la clé de la watch qu'il épingle, le type de carte et le champ (`identity_change`,
+`identity_proposals`) écrits chez lui, comparés à ceux de la file par un test.
 
 **Les refus** : ceux de la file d'actions, quand le cas est le même (`malformed`, `unsigned`, `no_key_pinned`,
 `unknown_key`, `bad_signature`, `wrong_service`, `not_yet_valid`, `too_long`, `expired`, `replayed`,
@@ -1969,46 +2040,226 @@ n'importe la file d'identité.
 d'`identity` du §3.3, dont les codes sont fixés ici pour qu'ils tiennent en une liste fermée (`not_enrolled`,
 `zone`, `never_target`, `operator_gesture_missing`, `evidence_mismatch`, `nothing_to_do`, `beyond_contract`).
 Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replayed`, `verb_not_allowed`,
-`never_target`, `evidence_mismatch`.
+`never_target`, `evidence_mismatch`. IR1cf y ajoute les siens (ci-dessous) : `not_executed`, `proposal_too_old`,
+`name_not_unique`, `unreadable`, `card_rate`, `tenant_rate`, `register_unavailable`.
 
 **Ce qui reste à brancher** :
 - **IR1ci** (#1499, fusionné) : `runs_layout` nomme `console/identity` et `runs/identity/`, ce que
   `request_dir` suit ; IR1cd a posé `EREGION_IDENTITY_QUEUE` dans l'environnement de la console
   (`docker-compose.yml`, service `war-room`, entre guillemets comme chez `identity`), jamais dans `x-env`, que
   le bot reçoit aussi (`tests/unit/test_identity_place.py`) ;
-- **IR1cf** : `identity` relève par `waiting(after=…)`, lit la demande, attend l'approbation d'un verbe lourd,
-  puis appelle `verify(name=<l'id du fichier>)`, `identity_operator.verify` sur les mêmes octets et
-  `proposal_refusal` ; il signe ses reçus (domaine, chemin et statut à fixer avec `runs/identity/`) et fait une
-  carte d'un refus critique. Et, relevé par les relectures :
-  - **son propre registre des exécutions.** `consumed_key` (`sha256:…|<verbe>`) n'est pas une clé que lit
-    `action_queue.ConsumedFile` (une empreinte seule) : un registre à lui, dans `~/.eregion/identity/`, écrit
-    durablement et sous verrou avant l'appel à Graph, comme celui de la watch ; le verbe consommé avant sa
-    garde d'état (`nothing_to_do`) ne doit pas brûler le retour ;
-  - **l'âge d'une proposition.** Une proposition d'identité n'en a pas dans la file (la carte ne se replie
-    jamais, la watch ne la re-signe pas) : `identity` borne l'âge qu'il accepte, lu dans son `issued_at`
-    signé, en plus de la preuve relue (§3.3, garde 6) ;
-  - **une carte close ne rouvre rien** (relecture croisée). Le magasin des cartes a plusieurs écrivains (la
-    watch, la console, le bot, la CLI) : un statut remis à `pending` y est indiscernable d'une carte qui
-    attend, et la file seule ne peut pas le savoir, elle ne lit que des octets signés qui n'ont pas changé.
-    Ce qui ferme : à chaque regard sur une demande qui attend (le geste, son tour), `identity` relit la carte ;
-    une carte qui n'attend plus, la demande est refusée (`card_not_pending`) **et son nonce pris** dans son
-    registre, écrit par lui seul : une carte rouverte ensuite ne retrouve qu'une demande consommée. La console,
-    en résolvant une carte, retire ses demandes (IR1ce). Ce qui reste : une carte close puis rouverte entre deux
-    regards d'`identity` (sa période de relève), à dire au modèle de menace qu'écrit IR1cf ;
-  - **un aller consommé ne prouve pas que l'exécuteur a agi** (relecture du tour 2). `proposal_refusal` ne
-    prend le retour qu'après l'aller consommé, mais le registre dit qu'un verbe a été pris, pas qu'il a
-    désactivé quelque chose (`nothing_to_do`, un échec de Graph). Le retour exige donc aussi l'état gardé du
-    §9.2 : ne réactiver que ce qu'`identity` a lui-même désactivé, vu actif juste avant, et encore désactivé ;
-- **IR1ce** : un clic dépose la demande (`deposit("console", card_id=…, proposal=…, by=…)`), le retour d'un
-  clic (`verb="entra_enable_principal"`, une fois l'aller fait), puis la commande `make identity-act
-  REQUEST=<id>` ; en résolvant une carte, la console retire ses demandes d'identité.
-- **IR1ce ou IR1cf : balayer les demandes expirées** (relecture du tour 2), comme `action_queue.sweep_requests`
-  pour la file d'actions. `waiting` les écarte, mais `SCAN_MAX` (4 096) compte les entrées du répertoire avant
-  tout filtre : un répertoire qui ne serait jamais balayé finirait par cacher les demandes neuves derrière les
-  anciennes.
+- **IR1ce** (#1652, branché, ci-dessous) : un clic dépose la demande (`deposit("console", card_id=…,
+  proposal=…, by=…)`), le retour d'un clic (`verb="entra_enable_principal"`, une fois l'aller fait), puis la
+  commande `make identity-act REQUEST=<id>` ; en résolvant une carte, la console retire ses demandes d'identité.
 
 Les tests : `tests/unit/test_identity_queue.py`, `tests/unit/test_identity_queue_watch.py` (le plan d'IR1ca sur
 un faux Graph du tenant de test) ; les mutants M9154–M9165 et M9182–M9187 (`scripts/mutants/IR1cd.py`).
+
+**Ce qu'IR1cf a branché** (#1603, 05/12) : l'exécuteur, `glorfindel/identity_executor.py`, sur le modèle
+de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.2 et son retour
+(`entra_disable_principal`, `entra_enable_principal`) ; tout autre verbe de la liste est refusé
+(`not_executed`), comme une demande d'un autre tenant que `dir_tenant`.
+
+- **Son démarrage** (`startup_refusal`) : l'interrupteur, les deux tenants nommés à part (IR1cb), la liste
+  `never_target` du tenant de test lisible, les clés épinglées (la watch, la console, l'opérateur), aucun
+  réglage régional (CERT2), la sonde du point de jeton silencieuse (IR1ci), et le magasin des cartes présent
+  (il relit la carte à chaque regard). Puis son contrat (`identity_contract.start`) : passif, il sort. Un seul
+  exécuteur par `HOME` (un `flock`).
+- **L'ordre de ses gardes**, de la moins chère à la plus chère, sans écriture dans Graph avant son registre :
+  le reçu `received` (une demande n'est jamais jugée deux fois) ; `verify` (le nonce pris) ; la carte relue,
+  puis `proposal_refusal`, les verbes de son registre comme consommés ; puis `identity_operator.verify` sur les
+  mêmes octets, **avec la proposition que `proposal_refusal` rend**, jamais une proposition venue de la demande
+  ni de la console (IR1cm : les 8 caractères tapés y sont comparés) ; le verbe exécuté, et pour l'aller, le
+  verbe que la carte propose (une carte qui propose la réactivation ne vaut jamais une désactivation) ; l'âge
+  de la proposition ; `never_target` sur les ids de la proposition, avant toute lecture ; le contrat relu
+  (`beyond_contract`) ; l'inscription (`not_enrolled`, `zone`) ; la preuve relue dans le workspace
+  (`evidence_mismatch`) ; **puis** le débit ; le principal lu dans Graph : son nom porté par lui seul dans le
+  tenant (`name_not_unique`), le nom tapé égal à celui que Graph lit (`operator_gesture_missing`), son état
+  (`nothing_to_do`) ; la carte relue une dernière fois (`card_not_pending`). Puis son registre, puis Graph,
+  puis Graph relu. Le débit passe après les gardes dont le refus est critique (relecture r1 d'IR1cf) : une
+  carte retenue par l'heure ne cache jamais une cible interdite ni une preuve absente. L'inscription (des
+  lectures dans Graph) et la preuve se lisent donc avant le débit : des lectures seules, sur une demande signée et, pour l'aller, approuvée, dont le volume
+  reste borné par les gestes de l'opérateur et le débit de la file.
+- **Une demande qui attend le geste de l'opérateur** n'attend que si elle peut encore agir : déposée par la
+  console, signée par une clé épinglée de la console, son nonce libre (lu sans être pris,
+  `SeenFile.holds`), le verbe de l'aller, une durée de vie dans la borne, émise sans avance d'horloge, pas
+  expirée, sa carte en attente. Sinon elle est jugée tout de suite : une demande forgée, rejouée ou trop
+  longue fait sa carte critique au premier regard, jamais à l'expiration de la carte.
+- **La liste critique** : celle de la file, plus `too_long` (la console n'en écrit jamais), plus celle de
+  l'approbation de l'opérateur, en une ligne (`CRITICAL = iq.CRITICAL | {"too_long"} | iop.CRITICAL`) :
+  `target_mismatch` (IR1cm) y entre. Un refus critique fait une carte décidée par le code ; un registre
+  illisible aussi (`register_unavailable`), à l'aller comme au retour. Au plus une carte par service, par
+  code et par heure.
+- **Une issue inconnue fait une carte** : un verbe dont Graph a pu agir sans qu'`identity` le sache — un
+  appel qui échoue (`failed`), une écriture que Graph relu ne montre pas (`done` sans `held`), un verbe coupé
+  par un arrêt (`interrupted`, vu au redémarrage) — fait une carte `identity_uncertain` (haute, jamais une
+  décision) : un humain vérifie le principal à la main.
+- **Son registre des exécutions** (`glorfindel/identity_register.py`, `~/.eregion/identity/executions.json`,
+  le montage d'IR1ci) : une entrée par `consumed_key`, écrite durablement (le fichier puis son répertoire,
+  `fsync`) et sous verrou **avant** l'appel à Graph (`claimed`), puis `done` (Graph relu : `held`, l'état
+  d'avant et d'après), `failed` (le verbe reste pris : Graph a pu agir, un humain vérifie) ou `interrupted`
+  (un arrêt entre les deux, au redémarrage : jamais rejoué). Un verbe refusé par sa garde d'état
+  (`nothing_to_do`) n'écrit rien : il ne brûle ni lui-même ni son retour.
+- **Le retour borné** : il n'est pris que si le registre dit que ce verbe-là, sur cette proposition-là, a été
+  fait par `identity` (`done`, le principal vu actif juste avant) ; sinon `nothing_to_undo`. Le principal
+  doit encore être désactivé.
+- **L'âge d'une proposition** : 24 h au plus (`PROPOSAL_MAX_AGE_S`), lu dans son `issued_at` signé, pour
+  l'aller ; au-delà, `proposal_too_old`, une étape de l'humain. Le retour n'a pas de borne d'âge à lui : il
+  suit un aller fait.
+- **Le débit, l'option C de Jonathan (04/12)** : **un verbe par carte** (son retour à part, `card_rate`) et
+  **un verbe par heure pour tout le tenant de test**, retour compris (`tenant_rate`). Un retour après une
+  désactivation attend donc la fin de l'heure. Jugé après les gardes critiques (l'inscription et la preuve
+  déjà lues) et avant la lecture du principal dans Graph, puis de nouveau sous le verrou de la prise. Un refus du débit fait une carte `identity_held` (moyenne, jamais une décision) qui dit
+  quand le verbe suivant peut partir.
+- **Une carte close ne rouvre rien** : à chaque regard sur une demande qui attend le geste de l'opérateur,
+  la carte est relue ; une carte qui n'attend plus refuse la demande (`card_not_pending`), son nonce pris.
+  Elle est relue encore juste avant la prise du registre, après la lecture de Graph et de la preuve : une
+  carte close pendant ces lectures n'est jamais suivie d'un verbe. Reste une fenêtre de quelques
+  millisecondes entre cette relecture et l'écriture dans Graph, et une carte close pendant l'écriture : le
+  verbe part quand même, son reçu et son registre le disent. Reste aussi une carte close puis rouverte entre
+  deux regards (2 s). Les deux sont dits au modèle de menace (§7).
+- **Ses reçus** (`eregion_core/identity_receipts.py`) : `runs/identity/<service>-<id>.json` (`received`,
+  puis `refused`, `done` ou `failed`) et `runs/identity/status.json` (toutes les 10 s : ses épingles, ses
+  refus, le débit), signés par sa propre clé (`~/.eregion/identity/identity_ed25519`, publique dans
+  `EREGION_IDENTITY_KEY` pour qui les lit) sous son propre domaine, **`eregion.identity-executor/1`**.
+- **Ce que porte un reçu : la carte et le verbe** (IR1cn, #1666, 05/12). `refused`, `done` et `failed` disent la
+  carte, le verbe et la cible de la demande dès qu'elle est vérifiée (`identity_queue.verify`), vides avant. Le
+  reçu `received` est écrit deux fois : vide, avant toute lecture (une demande n'est jamais jugée deux fois),
+  puis de nouveau une fois la demande vérifiée, avec sa carte, son verbe et sa cible — jamais avant : un texte
+  du dehors n'entre dans un reçu qu'une fois vérifié. `interrupted` (un `failed` écrit par `recover` au
+  redémarrage, pour un reçu resté `received`) les lit là où ils restent quand la demande est partie :
+  **l'entrée du registre** du verbe que ce jugement a pris (`Register.of_request`, gardée 30 jours, écrite de
+  la demande vérifiée), **sinon le reçu `received`** (signé par `identity` une fois la demande vérifiée). Ni
+  l'un ni l'autre — une demande coupée pendant sa vérification, ou avant sa prise par un `identity` d'avant
+  IR1cn — : le reçu `interrupted` reste sans carte, et un lecteur le rattache par l'id de sa demande, s'il
+  l'a encore.
+- **Jamais la carte d'un autre jugement du même id** (relecture r1, constat 1). L'entrée du registre n'est
+  prise que si elle vient du jugement de ce reçu : la même demande, le même service (`claim` l'écrit dans
+  l'entrée) et la même heure (`claim` et le reçu `received` reçoivent le même `now` de `judge`, au même format
+  à la milliseconde, et ni `settle` ni le passage à `interrupted` ne la réécrivent). Un fichier du même nom
+  dans la file du bot (les id se lisent dans les reçus, en 0644), ou la même demande revenue après le balayage
+  de son reçu, coupés pendant leur vérification, ne disent donc aucune carte : jamais celle de la demande de
+  la console qui a pris son verbe. L'heure seule ne suffit pas : un `poll` à qui l'on donne son `now` juge la
+  console puis le bot à la même heure ; le service seul non plus : la même file rejouée. Une entrée d'un
+  `identity` d'avant IR1cn ne nomme pas son service : son heure seule la dit, et aucun reçu écrit depuis ne
+  porte l'heure d'une prise d'avant.
+- **Rien d'autre ne change** : aucun verbe de plus, la prise sous verrou, les débits, `PROPOSAL_MAX_AGE_S`,
+  `RECEIPT_KEEP_S`. La watch d'IR1d (§9.17) ne croit qu'un reçu `done` : une écriture dont le reçu est
+  `interrupted` ouvre toujours sa carte critique, dans tous les cas. Sa raison est plus juste quand `identity`
+  redémarre dans la fenêtre de l'écriture (le reçu `interrupted` est signé au redémarrage, et la watch ne
+  garde que les reçus signés entre 2 minutes avant et 5 minutes après l'écriture, `AFTER_S`/`BEFORE_S`) :
+  « says failed, not done » ; sinon « out of the write's window ». Avant IR1cn : « no receipt of identity for
+  this principal ».
+- **Les demandes expirées balayées** : la console balaie son répertoire en déposant
+  (`identity_queue.sweep_requests`, plus d'une heure), `identity` le montant en lecture seule.
+- **Graph et la preuve**, sous son seul certificat, jamais `DefaultAzureCredential` :
+  `glorfindel/providers/azure/entra_write.py` (le principal, les principaux d'un nom, `accountEnabled`,
+  aucune redirection suivie) et `identity_evidence.py` (la ligne d'`AuditLogs` ou
+  d'`AADServicePrincipalSignInLogs` que la proposition nomme, sur sa cible, les 3 derniers jours). **Deux
+  hypothèses à mesurer au banc (IR1e)** : Log Analytics Reader au groupe suffit à lister son workspace et à
+  le lire ; Directory Readers suffit aux lectures de l'inscription.
+- **Ce qui reste** : le magasin des cartes n'est pas monté chez `identity` (le compose d'IR1ci ne lui donne
+  pas `~/.glorfindel`) : `identity` refuse de démarrer tant qu'on ne l'a pas décidé, dans le compose et
+  `identity_host.sh` (IR1ck, sous le CODEOWNERS). **La décision porte sur la lecture et l'écriture** :
+  `identity` relit les cartes, et il en écrit (ses refus critiques, `identity_held`, `identity_uncertain`) ;
+  un montage en lecture seule laisserait ses cartes sans magasin. Elle est à Jonathan. La console (IR1ce)
+  lit ses reçus (ci-dessous).
+
+Les tests d'IR1cf : `tests/unit/test_identity_executor.py` (un faux Graph, un faux workspace) ; les mutants
+M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`) ; ceux d'IR1cn, M9867, M9868, M9871, M9872 et M9876, et après la relecture r1 M9668 et M9669
+(`scripts/mutants/IR1cn.py`).
+
+**Ce qu'IR1ce a branché** (#1652, 05/12) : le côté console de la file, `eregion_console/identity_requests.py`,
+derrière `EREGION_IDENTITY_QUEUE=1`. La console dépose ; elle n'agit jamais, ne signe aucune approbation de
+l'opérateur et n'attend rien.
+
+- **Le bouton.** Chaque proposition que la watch a signée sur une carte d'identité a son bouton (« Ask
+  entra_disable_principal »), avec le principal visé : son nom et les 8 premiers caractères de son object id
+  (l'id entier au survol). Le clic (`POST /api/identity/request/<carte>`, le condensé de la proposition)
+  dépose `deposit("console", card_id=…, proposal=…, by=…)` : la proposition est celle de la carte telle que
+  le magasin la tient, prise par son condensé, jamais celle de la page. Pour un verbe lourd, la réponse et la
+  carte donnent la commande du poste, `make identity-act REQUEST=<id>` : la signature reste sur le poste.
+- **Le retour.** Une fois le reçu d'`identity` « done » pour l'aller, la carte offre « ↩ Ask
+  entra_enable_principal », qui dépose `verb="entra_enable_principal"` sur la même proposition, sans geste
+  de l'opérateur.
+- **Les refus de la console**, tout de suite, la raison dite par le serveur et montrée telle quelle :
+  l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
+  porte pas, un verbe qu'elle ne propose pas, **une demande de la carte qui attend déjà, quels que soient sa
+  proposition et son verbe** (son reçu d'abord), un verbe déjà pris sur la carte (`card_rate`), un retour
+  sans reçu lu de son aller fait sur la carte (quand les reçus se lisent : « no receipt of identity read saying
+  entra_disable_principal done on this card », ci-dessous). **Le débit de la carte se compte par
+  carte**, comme l'exécutant le compte (son registre, l'option C de Jonathan du 04/12 : un verbe par carte,
+  un par heure) : un aller pris sur une proposition de la carte refuse l'aller de toute autre proposition de
+  la même carte ; le retour, à part, une fois par proposition. **Pris**, comme le registre le tient
+  (constat A de la relecture r2, `TAKEN_FAILED`, lu dans `glorfindel/identity_executor.py`) : le reçu dit
+  `done` (`_run`, après `register.claim`), ou `failed` de code `write_failed` (l'écriture dans Graph a
+  échoué après la prise : Graph a pu agir, le verbe reste pris) ou `interrupted` (`recover`, au démarrage
+  suivant : un reçu resté `received`). Un `interrupted` peut venir d'une coupure d'avant la prise : la
+  console le compte quand même, plus stricte là où elle ne peut pas trancher, et le reçu demande de vérifier
+  le principal à la main. **Un reçu nomme la carte et le verbe de sa demande une fois celle-ci vérifiée**
+  (IR1cn, ci-dessus : `received` réécrit, `interrupted` lu dans l'entrée du registre de son jugement) : la
+  console le rattache à cette carte seule, sa demande partie ou non. **Un reçu sans carte** — `received`
+  écrit d'abord, avant la vérification ; `interrupted` d'une demande coupée avant d'être vérifiée ; un reçu
+  d'un `identity` d'avant IR1cn — se rattache à sa demande par l'id de la demande (constat 1 de la relecture
+  r3) — signé dans le reçu, lié au nom de son fichier, aléatoire et unique —, et la console compte le verbe
+  de la demande ; un reçu sans carte ne se dit jamais seul. **Limite** : un reçu sans carte dont la demande
+  est balayée (au bout d'une heure) avant le redémarrage d'`identity` ne se rattache à rien ; la carte rend
+  alors le bouton, et le clic est jugé par `identity` (son registre, `claim` sous verrou). Ne prennent rien : tout `refused` (les débits `card_rate` et `tenant_rate`,
+  `proposal_consumed`, l'interrupteur, `register_unavailable`… : aucune entrée écrite au registre) et un
+  `failed` sans code (une exception pendant le jugement, « nothing done »). La console le dit plus tôt,
+  d'après les reçus ; sans eux, l'exécutant le refuse. **Où elle diffère encore** : l'exécutant efface un
+  reçu deux heures après sa dernière écriture, sa demande partie (`RECEIPT_KEEP_S` ; la demande, balayée au
+  bout d'une heure), quand son registre garde le verbe pris 30 jours (`KEEP_DAYS`). Passé ce délai, **ni
+  l'aller ni le retour ne sont plus offerts d'ici pour ce qui est fait** : la carte (sa proposition vit 24 h,
+  `PROPOSAL_MAX_AGE_S`) rend l'aller, et ce clic ne mène qu'à un refus d'`identity` (`card_rate` ou
+  `proposal_consumed`, son reçu dit sur la carte) ; le retour n'est plus offert, et demandé, la console le
+  refuse avec une raison vraie : « no receipt of identity read saying entra_disable_principal done on this
+  card: the way back is not asked from here — if identity disabled the principal (a receipt goes two hours
+  after its last writing, once its request is gone, its register keeps the verb), a human checks it and
+  enables it again by hand in the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
+  relecture r4 d'IR1ce). Le retour
+  est alors un **geste humain** : aucune commande du poste ne le dépose (`make identity-act` signe
+  l'approbation d'un aller lourd). L'exécutant, lui, l'accepterait (son registre, `PROPOSAL_MAX_AGE_S` ne
+  bornant que l'aller) : garder les reçus `done` aussi longtemps que l'entrée du registre est une suite
+  possible, côté exécutant. Un `received` resté passé la vie de la demande (`identity` coupée pendant le
+  jugement, pas encore redémarrée) se montre sans tenir la carte : un clic ne mène qu'au refus d'`identity`
+  (`claim` sous verrou). L'exécutant reste l'autorité.
+  **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
+  dans l'heure dépose, et le reçu `refused`/`tenant_rate` dit sur la carte, avec sa raison, quand le verbe
+  suivant peut partir. La console ne tient pas son propre compte de l'heure : il divergerait de celui de
+  l'exécuteur (l'heure du dépôt n'est pas celle de l'exécution, et une demande refusée pour un geste absent
+  ne compte pas).
+- **Les reçus**, lus en lecture seule (`runs/identity/`, monté dans la console par `docker-compose.yml`) et
+  crus seulement sous la clé publique d'`identity` épinglée, `EREGION_IDENTITY_KEY` (les 256 plus récents,
+  chaque version vérifiée une fois). Vide : la carte dit qu'elle ne lit aucun reçu. Une demande passée sa vie
+  sans reçu est dite « not_taken ». La même clé, la même lecture (`identity_receipts.pinned_key`) : la watch
+  l'épingle aussi depuis IR1d (§9.17), pour tenir chaque écriture d'`identity` face à son reçu. `host_env.py
+  --check` refuse une clé que ni la watch ni la console ne liraient (« identity's receipts would be believed
+  by no reader ») et, l'interrupteur allumé, dit une clé vide sans refuser : chaque écriture d'`identity` une
+  carte critique à la watch, aucun reçu lu à la console ; sa ligne, `make imladris-identity-key`.
+- **Une carte résolue** (acquittée, fermée, remplacée, expirée, disparue) ne laisse aucune demande :
+  `identity_queue.withdraw_cards` retire ses demandes, et l'approbation de l'opérateur posée à côté, à
+  l'acquittement par la console, à chaque lecture de l'état de la page, et toutes les 10 s tant que la
+  console tourne avec l'interrupteur. `identity` refuse aussi une carte qui n'attend plus (IR1cf). Une carte
+  absente de la photo des cartes en attente ne perd ses demandes que si le magasin, relu une fois les
+  demandes listées, dit qu'elle n'attend plus : une carte née après la photo garde la demande déposée
+  depuis. Une demande qui ne se retire pas (un droit, un disque) est journalisée, les suivantes se retirent ;
+  des cartes illisibles ne retirent plus rien.
+- **Le balayage des demandes expirées** est déjà fait par IR1cf : `deposit` appelle `sweep_requests` (au plus
+  `SCAN_MAX` entrées, 4096) avant d'écrire.
+- **Rien du dehors écrit brut** (#254, #257) : le nom du principal, le code et la raison d'un reçu passent par
+  `_attr` ; le bouton nomme son action (`askIdentity`), aucun gestionnaire en ligne.
+- **Ses répertoires** : `runs/identity` est créé à l'opérateur par `runs_layout migrate` (`identity` est un
+  écrivain de `runs/`, SEC18), que `deploy.sh` lance avant `docker compose up` sur Imladris et
+  `make glorfindel-start` sur un poste ; `runs/console/identity`, par `identity_host.sh` ou par le premier
+  dépôt de la console. **Une limite déjà connue**, la même que pour `runs/restore` : `make glorfindel-ui` ne
+  lance pas `runs-migrate` ; sur un `runs/` jamais migré, Docker y créerait `runs/identity`, le répertoire
+  monté, à root.
+
+Les tests d'IR1ce : `tests/unit/test_console_identity_requests.py` (les reçus `received` et `interrupted`
+produits par l'exécutant lui-même, le `World` de `tests/unit/test_identity_executor.py`) ; les mutants
+M9907–M9914 et, après les relectures r1, r2 et r3, M9947–M9950, M9983–M9984, M9999, M9970 et M9865–M9866
+(`scripts/mutants/IR1ce.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 
@@ -2156,3 +2407,112 @@ Les tests, ce que chacun vérifie :
   gardes : les mêmes mots et le même code qu'un refus au démarrage. `tests/unit/test_dir_reader.py` : le refus du lecteur, la variable nommée.
 - Les mutants M9381–M9386, M9390–M9395 et M9411–M9413 (`scripts/mutants/CERT2.py`, chacun dit ce qui le
   prend).
+
+### 9.17 `identity` surveillé : ce qu'IR1d a retenu (#1651, 05/12)
+
+**La règle** : une écriture d'Entra sous l'identité d'`identity` sans son reçu ouvre une carte critique,
+décidée par le code, jamais par le modèle ; dans le doute, la carte s'ouvre. Une écriture avec son reçu
+juste ne dit rien. Cette promesse ne vaut que pour les lignes que la requête rend : ce qui reste muet est dit
+plus bas, sans détour (« Ce qui reste, dit »).
+
+**Ce qui lit** : la règle du banc `entra-identity-write-dir-tenant` (`infra/glorfindel-host/client_rules.bench.yaml`,
+backend dédié `dir_tenant` : le workspace d'audit du tenant de test, lu par Lighthouse ; sans ce backend, la
+règle est désactivée, TEN3). Toutes les 2 minutes, elle lit l'heure passée d'`AuditLogs` et ne filtre que
+ceci :
+- `TimeGenerated > ago(1h)` et `Result =~ "success"` ;
+- un acteur application : son `appId` (`ActorAppId`) **ou** l'identifiant d'objet de son principal
+  (`servicePrincipalId`, `ActorId`) est dit ; Entra peut ne journaliser que le second, et une telle ligne reste
+  (relecture r1) ;
+- **aucun filtre d'opération** : chaque écriture réussie d'une application est lue, « Update service
+  principal » comme « Update application » ou un identifiant ajouté ;
+- une ligne par cible (`mv-apply` sur `TargetResources`), puis une par `CorrelationId` et `TargetId`
+  (`arg_max(TimeGenerated, *)`), avec sa cible (`TargetId`) et ses propriétés écrites (`ModifiedProperties`,
+  lues par le code, jamais par la requête).
+
+Le filtre de l'acteur est dans le code : le RulePoller tend les lignes à `AzureEntraDetector.judge_writes`
+(`glorfindel/providers/azure/entra_receipts.py`, `judge`) avant tout routage, comme MID1 (`set_aside`).
+
+**Ce qui est jugé, ligne par ligne** :
+
+| La ligne | Ce qu'elle devient |
+|---|---|
+| l'application d'`identity` absente ou pas un GUID (`EREGION_IDENTITY_EXECUTOR_CLIENT_ID`) | chaque ligne une carte : de qui est l'écriture ne peut se dire ; dit dans le statut de la règle à chaque passe, une fois au journal |
+| son acteur ne dit pas d'`appId` (son principal seul, `ActorId`) | une carte : de qui est l'écriture ne peut se dire (r1). Le bruit est accepté : le tenant `dir_tenant` est dédié, ses écritures d'application rares |
+| son acteur est une autre application (`ActorAppId` ≠ celle d'`identity`, sans casse), et aucun reçu cru ne la couvrirait | écartée, comptée (`aside`) : les autres règles du tenant de test lisent les écritures des autres |
+| son acteur est une autre application, mais un reçu cru d'`identity` la couvrirait (même principal, même verbe, `done`, dans sa fenêtre) | une carte (r1, l'écho) : l'identifiant configuré n'est sans doute pas l'`appId` d'`identity` (un identifiant d'objet mis à sa place) ; la raison le dit |
+| d'`identity`, **un** reçu la couvre | rien (`matched`) |
+| d'`identity`, sans reçu qui la couvre | marquée `GlorfindelUnreceipted`, sa raison en mots : une carte **critique** (`_grave`), de type `executor_write`, que `entra_plan` ne connaît pas — un plan sans verbe, la décision du code (`_identity_decision`), sans modèle (`cards`) |
+
+Une écriture d'`identity` qui n'écrit pas `AccountEnabled` (« Update application » sous son identité, un
+identifiant ajouté à une application) fait une carte ici aussi, et C2 (`entra-credential-added`) la lit de son
+côté.
+
+**Un reçu couvre une écriture** quand tout tient : il est lu par la seule vérification d'IR1cf
+(`eregion_core/identity_receipts.said`, jamais une seconde), avec la clé d'`identity` que la watch épingle
+(`EREGION_IDENTITY_KEY`, jamais chez `identity` lui-même) ; son état est `done` ; sa cible est le `TargetId` de
+la ligne (sans casse) ; son verbe est celui que dit la nouvelle valeur d'`AccountEnabled` (`false` :
+`entra_disable_principal`, `true` : `entra_enable_principal` ; exactement une telle propriété dans la ligne) ;
+l'écriture est journalisée au plus 5 minutes avant la signature du reçu et au plus 2 minutes après
+(`BEFORE_S`, `AFTER_S` : l'écriture, sa relecture et la signature, puis deux horloges, celle d'Entra et celle
+d'Imladris) ; et il ne couvre aucune autre écriture. **Un reçu pour une écriture** : la liaison
+(reçu → ligne) est gardée 6 h dans le statut de la règle (`bound`), au-delà de la fenêtre de la règle (1 h) et
+de la vie du reçu (2 h, balayé ensuite).
+
+**Où se lisent les reçus** : sous le `runs_dir` de la watch (`runs/identity/`, monté en lecture seule), comme
+`runs_channel` et le démarrage, jamais sous le répertoire courant (r1 : `Rules` le passe au RulePoller, qui le
+passe à `judge`).
+
+**Dans le doute, la carte s'ouvre** : aucun reçu ; un reçu d'une autre clé, retouché, illisible ; d'un autre
+verbe ; d'un autre principal ; hors de sa fenêtre ; pas `done` (refusé, échoué, reçu) ; déjà lié à une autre
+écriture ; une écriture d'`identity` qui n'est pas `AccountEnabled` ; son heure ou ses propriétés illisibles
+(au-delà de 16 Ko) ; la clé d'`identity` absente ou mal formée ; le répertoire des reçus illisible, ou plus de
+2000 reçus. La raison de la carte le dit, et combien de reçus n'ont pas été crus.
+
+**Compté une fois** : la règle relit l'heure à chaque passe ; une ligne déjà jugée (`seen`, gardé 6 h, les
+1000 plus récentes) n'est plus comptée, et sa carte ne part qu'une fois (la déduplication du RulePoller).
+Les comptes (`executor_receipts_matched`, `_cards`, `_aside`, le problème de configuration) sont dans
+`rule_status.json` et `status_snapshot` ; la console ne les montre pas encore.
+
+**Les montages et la clé** : la watch monte `runs/identity/` en lecture seule (`docker-compose.yml`) et reçoit
+`EREGION_IDENTITY_KEY` ; elle n'a ni la clé privée d'`identity` ni son certificat. `runs/identity/` est créé
+par `deploy.sh` avant `compose up` (`runs_layout migrate runs` : `identity` est dans ses `WRITERS`) et par
+`identity_host.sh` : aucun geste à part. La ligne à épingler, la moitié publique seule, se lit par
+`make imladris-identity-key` (dans le conteneur d'`identity` sur Imladris, `python -m
+eregion_core.identity_receipts public`) ; `identity` la dit aussi dans son journal à chaque démarrage. Le mode
+opératoire : `docs/operations.md`.
+
+**Ce qui reste, dit** :
+- **Ce que la requête ne rend pas reste muet** : une écriture dont `TargetResources` est vide (`mv-apply` ne
+  rend aucune ligne) ; une seconde écriture de même `CorrelationId` et même `TargetId`, réduite par `arg_max`
+  à la plus récente ; une ligne ingérée plus d'une heure après son `TimeGenerated` (la règle ne relit que
+  l'heure passée ; le reçu, lui, est balayé après 2 h) ; une écriture refusée par Entra (la règle garde les succès) ;
+  un acteur qui ne dit ni `appId` ni `servicePrincipalId`, ou qui agit comme utilisateur (`InitiatedBy.user`),
+  écarté par la requête (`identity` agit en application seule, par son certificat).
+- **Un client id faux** : bien formé mais pas celui d'`identity`, il écarte les écritures d'`identity` comme
+  celles d'une autre. L'écho les rattrape dès qu'un reçu cru en couvre une (une carte, la raison dite) ;
+  une écriture d'`identity` sans aucun reçu, elle, reste écartée tant que l'identifiant n'est pas corrigé. La
+  mesure d'IR1e (H-k) lit l'`appId` réel. L'écho ouvre aussi une carte quand une autre application écrit le
+  même verbe sur le même principal dans la fenêtre d'un reçu : du bruit, accepté (dans le doute).
+- **Un acteur sans `appId`** : si Entra journalise les écritures d'`identity` par son principal seul (H-k,
+  mesuré à IR1e), chacune fait une carte, reçu ou non : du bruit, jamais un silence. Écarter une telle ligne
+  demanderait l'identifiant d'objet d'`identity` configuré, un ajout au registre (`docs/design/identites.md`)
+  laissé à une suite si la mesure le demande.
+- **La course d'un reçu encore `received`** : si une passe lit l'écriture avant qu'`identity` n'ait signé son
+  reçu `done` (l'ingestion d'`AuditLogs` prend d'ordinaire plusieurs minutes, l'écriture et sa relecture
+  quelques secondes), la ligne fait une carte, et elle reste : sa carte part une fois, la ligne est comptée.
+- **Un retry du SDK** sous un autre `CorrelationId` : deux lignes pour un reçu ; la seconde fait une carte.
+- **Un `rule_status.json` illisible au démarrage** efface les liaisons (`bound`) : un reçu déjà lié pourrait
+  alors couvrir une seconde écriture de même principal et même verbe dans sa fenêtre de 7 minutes
+  (`BEFORE_S` + `AFTER_S`).
+- **root sur Imladris** tient la clé d'`identity` : il peut signer un reçu qui couvre son écriture (§9.3). La
+  carte prend le certificat utilisé hors d'Imladris, ou par qui ne connaît pas Eregion.
+- **La forme de la ligne** (`ModifiedProperties` et la valeur d'`AccountEnabled`, sous l'identité
+  d'`identity`) est l'hypothèse H-k (§9.9), mesurée au banc à IR1e ; si elle diffère, chaque écriture
+  d'`identity` est une carte.
+- Une autre propriété écrite dans la même ligne n'est pas lue : seule la nouvelle valeur d'`AccountEnabled`
+  décide du verbe.
+- Le `CorrelationId` de l'écriture n'est pas encore rapproché du reçu : le reçu ne le porte pas.
+
+Tests : `tests/unit/test_entra_receipts.py` (le juge seul, puis le RulePoller réel jusqu'à la décision ; la
+requête du banc ; la ligne de la clé) et `tests/unit/test_identity_place.py` (`make imladris-identity-key`) ;
+mutants M9901–M9906 et M9941–M9946 (`scripts/mutants/IR1d.py`).

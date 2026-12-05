@@ -404,6 +404,26 @@ def test_the_route_says_a_skipped_card_of_the_run_never_to_judge(client, tmp_pat
     assert {c["id"]: c["to_judge"] for c in w["cards"]} == {ids[0]: True, ids[1]: False, ids[2]: False}
 
 
+def test_the_route_says_a_card_replaced_by_its_follow_up_never_to_judge(client, tmp_path):
+    """HLD1 (#1486): a card awaiting its proof, closed by its follow-up « Not corroborated » (`replaces`), is one
+    event with it: Dagorlad counts its follow-up to judge, never both."""
+    from glorfindel import escalations
+    rid = client.post("/api/dagorlad/requests",
+                      json={"wires": [{"experiment": "T1110.001", "target": GONDOLIN}]}).json()["request"]
+    now = datetime.now(timezone.utc)
+    _write_window(_window("run-live", start=now - timedelta(minutes=2), request=rid))
+    waiting = escalations.record(signal_id="rule-ssh-brute-force-00000001", resource_id=GONDOLIN,
+                                 action="block_suspicious_ip", escalation_type="corroboration_pending", reason="r",
+                                 rule_name="ssh-brute-force")
+    follow_up = escalations.record(signal_id="rule-ssh-brute-force-00000001", resource_id=GONDOLIN,
+                                   action="block_suspicious_ip", escalation_type="uncorroborated_signal", reason="r",
+                                   rule_name="ssh-brute-force", replaces={waiting: "Not corroborated"})
+    lines = escalations._read_lines()
+    escalations._write_lines([json.dumps({**json.loads(ln), "source": "exercise", "exercise_run": "run-live"}) for ln in lines])
+    [w] = client.get(f"/api/dagorlad/requests/{rid}").json()["wires"]
+    assert {c["id"]: c["to_judge"] for c in w["cards"]} == {waiting: False, follow_up: True}
+
+
 def test_the_route_confronts_a_runs_t0_with_the_windows_held_here(client, tmp_path):
     """SEC15 (#425): the route gives the follow the windows this host holds — a run's T0 moved
     later than the attack time the watch received in the run is refused there, and said."""

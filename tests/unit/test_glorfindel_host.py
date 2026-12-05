@@ -5,6 +5,7 @@ Terraform grants it read rights on the bench only, without enrolling it as a tar
 """
 import json
 import importlib.util
+import os
 import re
 from pathlib import Path
 
@@ -623,12 +624,17 @@ def test_each_container_receives_only_its_secrets():
     # EREGION_WATCH_KEY: the watch's PUBLIC key, pinned by the injectors and the console (SEC19).
     # EREGION_QUEUE_KEYS: the console's and the bot's PUBLIC keys, pinned by the watch alone (FS1b).
     # EREGION_OPERATOR_KEY: the operator's PUBLIC key, pinned by the identity executor alone (IR1ch).
+    # EREGION_IDENTITY_KEY: identity's PUBLIC key, pinned by the watch, which reads its receipts (IR1d),
+    # and by the console, which says on the card what came of a request (IR1ce).
     assert unplaced <= {"AZURE_API_BASE", "AZURE_API_VERSION", "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS",
-                        "EREGION_OPERATOR_KEY"}, unplaced
+                        "EREGION_OPERATOR_KEY", "EREGION_IDENTITY_KEY"}, unplaced
     # FS1g: the restore executor pins them too — its own copy, for its own queue; IR1ci: the identity
     # executor, the console's key for its requests.
     assert {s for s, e in env.items() if "EREGION_QUEUE_KEYS" in e} == {"watch", "restore", "identity"}
     assert {s for s, e in env.items() if "EREGION_OPERATOR_KEY" in e} == {"identity"}
+    # IR1d: never at identity itself — the key that signs is not the one that believes.
+    assert "EREGION_IDENTITY_KEY" not in env["identity"]
+    assert {s for s, e in env.items() if "EREGION_IDENTITY_KEY" in e} == {"watch", "war-room"}
     for service, needed in NEEDED.items():
         assert needed - set(env[service]) == set(), service
     # No container takes the whole .env: env_file would hand it every secret.
@@ -1438,6 +1444,56 @@ def test_add_removes_a_leftover_and_never_writes_through_a_link(tmp_path, monkey
     beside.write_text("fake-leftover\n", encoding="utf-8")
     assert host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst)) == 0
     assert not beside.exists() and oct(dst.stat().st_mode & 0o777) == "0o640"
+
+
+
+def _short_writes(monkeypatch, starts: bytes, then: str) -> None:
+    """os.write as a disk nearly full gives it (ATW1, #1608), on the file whose bytes start with `starts`
+    alone (any other descriptor written as usual): a write(2) takes fewer bytes than asked, without an error.
+    `then`: "chunks" — five bytes at most each time, every byte written in the end; "zero" — half of the
+    first write taken, the next ones none (0 returned); "enospc" — half, then ENOSPC."""
+    import errno
+    real, held = os.write, set()
+
+    def write(fd, data):
+        data = bytes(data)
+        if fd not in held and not data.startswith(starts):
+            return real(fd, data)
+        if then == "chunks":
+            held.add(fd)
+            return real(fd, data[:5])
+        if fd not in held:
+            held.add(fd)
+            return real(fd, data[:len(data) // 2])
+        if then == "zero":
+            return 0
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(host_env.os, "write", write)
+
+
+def test_add_writes_every_byte_through_short_writes(tmp_path, monkeypatch, capsys):
+    """ATW1 (#1608): a write(2) may take fewer bytes than asked, without an error — the rest written after
+    it, until the last byte: host.env whole, its mode kept, nothing left beside it."""
+    _short_writes(monkeypatch, b"# host.env of an Imladris in place", "chunks")
+    dst, rc, _ = _add(tmp_path, monkeypatch, capsys, INJECTOR_OID)
+    assert rc == 0
+    assert dst.read_bytes() == (_IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n").encode()
+    assert oct(dst.stat().st_mode & 0o777) == "0o640"
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]
+
+
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_a_short_write_never_leaves_host_env_cut_short(tmp_path, monkeypatch, capsys, then):
+    """ATW1 (#1608): half of host.env written, then nothing more (a write that takes 0 bytes, or ENOSPC) —
+    --add raises; host.env stays as it was to the byte, its mode kept, nothing left beside it (the lines
+    written by hand are what the gesture keeps: a cut file renamed over it would lose them)."""
+    _short_writes(monkeypatch, b"# host.env of an Imladris in place", then)
+    with pytest.raises(OSError):
+        _add(tmp_path, monkeypatch, capsys, INJECTOR_OID)
+    dst = tmp_path / "host.env"
+    assert dst.read_bytes() == _IN_PLACE.encode()
+    assert oct(dst.stat().st_mode & 0o777) == "0o640"
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]
 
 
 def test_the_file_written_beside_host_env_is_ignored_by_git(tmp_path):

@@ -39,12 +39,28 @@ def zone_at_isolation(vm, previous: dict | None) -> str:
     return zone
 
 
+class RulesSeen(dict):
+    """`rules_seen` of an isolation, {(group, NSG): its rules as the plan listed them}, and when each was
+    put here — just after its listing (ISO14): `listed_at`. A list is the rules' content before a gesture
+    only when read before it; the moment on the host's clock, its distance to Azure's under SKEW."""
+
+    def __init__(self):
+        super().__init__()
+        self.listed_at: dict = {}
+
+    def __setitem__(self, key, value):
+        from datetime import datetime, timezone
+        self.listed_at[key] = datetime.now(timezone.utc).isoformat()
+        super().__setitem__(key, value)
+
+
 def nsg_rules_at_isolation(seen: dict, previous: dict | None, resource_id: str) -> dict:
     """The rules of each customer NSG the isolation read, noted with it (Q16, LEV2): {NSG id,
-    lowercase: {rule name, lowercase: rule_record}}. A rule DELETED later from a shared NSG is judged
-    on what it covered then (glorfindel/providers/azure/door.py). An NSG the state already notes
-    keeps its first list. Read by the plan anyway: no call more."""
-    from glorfindel.providers.azure.door_rules import rule_record
+    lowercase: {rule name, lowercase: rule_record, LISTED_AT: when it was read}}. A rule of a shared NSG
+    written or DELETED later is judged on what it covered before (glorfindel/providers/azure/door.py,
+    ISO14): this list, when read before the gesture. An NSG the state already notes keeps its first list
+    and its moment. Read by the plan anyway: no call more."""
+    from glorfindel.providers.azure.door_rules import LISTED_AT, rule_record
     from glorfindel.response.ids import _subscription_of
     sub = _subscription_of(resource_id)
     out: dict = {}
@@ -53,6 +69,8 @@ def nsg_rules_at_isolation(seen: dict, previous: dict | None, resource_id: str) 
             continue
         nid = f"/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.Network/networkSecurityGroups/{name}"
         out[nid.lower()] = {str(getattr(r, "name", "") or "").lower(): rule_record(r) for r in rules or []}
+        if (rg, name) in getattr(seen, "listed_at", {}):
+            out[nid.lower()][LISTED_AT] = seen.listed_at[(rg, name)]
     kept = (previous or {}).get("nsg_rules_at_isolation")
     if isinstance(kept, dict):
         out.update({k: v for k, v in kept.items() if isinstance(v, dict)})

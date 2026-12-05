@@ -1380,7 +1380,7 @@ def _ours(signal: dict, verdict: str | None = "probation") -> dict:
         recovery_watch._note(rid.rstrip("/").lower(), "job-t", time.time(), {rid.rstrip("/").lower()},
                              signal_id=sig["signal_id"],
                              verdict={"kind": verdict, "case": 8, "reason": "the test's", "resource_id": rid,
-                                      "incident": {"isolated_at": at, "job": "job-t",
+                                      "incident": {"isolated_at": at, "job": "job-t", "job_start": "2026-06-09T09:10:00+00:00",
                                                    "job_end": "2026-06-09T09:30:00+00:00"}})
     return sig
 

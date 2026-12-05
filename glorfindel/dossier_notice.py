@@ -187,16 +187,17 @@ def _cut(text, n: int) -> str:
 
 
 def fact_line(f: dict, doc: dict | None = None) -> str:
-    """One fact, on one line: its state, its code, what it says, why it is unreadable, whose word it is."""
+    """One fact, on one line: its state, its code, whose word it is, what it says, why. The author beside the code,
+    apart from the why (DOS9, #1485: « [guest, forgeable] » after the why read as part of the refusal)."""
     state, said, why = state_of(f, doc)
     line = f"{said} · {f.get('code') or '?'} {f.get('id') or ''}".rstrip()
+    author = str(f.get("auteur") or "")
+    if "forgeable" in author or "provocable" in author:
+        line += " [guest, forgeable]" if "forgeable" in author else " [guest, provocable]"
     if f.get("dit"):
         line += f" — {f['dit']}"
     if why:
         line += f" — why: {why}"
-    author = str(f.get("auteur") or "")
-    if "forgeable" in author or "provocable" in author:
-        line += " [guest, forgeable]" if "forgeable" in author else " [guest, provocable]"
     if str(f.get("mesure") or "").startswith(TO_MEASURE):
         line += " (to measure)"
     return _cut(line, LINE_CUT)

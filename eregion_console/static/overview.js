@@ -35,12 +35,19 @@ function exclusionLine() {
   if (!x) return '';
   if (x.error || !x.count)
     return `<div class="line warn"><span>⚠ exceptions[] not read: ${esc(x.error || 'no count')} — an excluded VM can't be counted</span></div>`;
-  const n = Number(x.count.vms), idle = Array.isArray(x.idle_entries) ? x.idle_entries : [];
-  if (!n && !idle.length) return '';
-  const vms = n ? `<a href="/glorfindel" class="warn">⊘ ${n} VM${n > 1 ? 's' : ''} excluded from detection rules ▸</a>
-    <span class="dim">${Number(x.count.all)} from every rule applied to all VMs · ${Number(x.count.partial)} from some · each card says why, and what still watches it</span>` : '';
+  // EXC4 (#1634): a VM is counted excluded only when an entry takes something from it — a rule applied to every
+  // VM, or the posture checks (said apart); an entry that takes nothing (a name of no rule, a rule written for the
+  // VM) is said apart too, never counted excluded.
+  const idle = Array.isArray(x.idle_entries) ? x.idle_entries : [];
+  const without = Array.isArray(x.without_effect) ? x.without_effect : [];
+  const n = Number(x.count.all) + Number(x.count.partial), p = Number(x.count.posture) || 0;
+  if (!n && !p && !without.length && !idle.length) return '';
+  const vms = n ? `<a href="/glorfindel" class="warn">⊘ ${n} VM${n > 1 ? 's' : ''} excluded from the rules applied to every VM ▸</a>
+    <span class="dim">${Number(x.count.all)} from every one · ${Number(x.count.partial)} from some · a rule written for a VM still watches it · each card says why, and which</span>` : '';
+  const posture = p ? `<a href="/glorfindel" class="warn">⊘ ${p} VM${p > 1 ? 's' : ''} excluded from the posture checks only ▸</a>` : '';
+  const noEffect = without.length ? `<span class="warn" title="An entry of exceptions[] names the VM but takes nothing from it: it names no rule, or a rule written for a VM, disabled or of another backend. Every rule applied to every VM still watches it.">⚠ ${Number(without.length)} VM${without.length > 1 ? 's' : ''} named by an entry without effect: ${without.map(esc).join(', ')}</span>` : '';
   const none = idle.length ? `<span class="dim" title="An entry of exceptions[] that takes no VM the discovery knows today: it takes one the day it appears">${Number(idle.length)} entr${idle.length > 1 ? 'ies' : 'y'} of exceptions[] take${idle.length > 1 ? '' : 's'} no VM today: ${idle.map(esc).join(', ')}</span>` : '';
-  return `<div class="line">${vms}${none}</div>`;
+  return `<div class="line">${vms}${posture}${noEffect}${none}</div>`;
 }
 
 function lastRun(injector) {

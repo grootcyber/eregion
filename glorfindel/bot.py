@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_hypotheses, bot_verdict, masking, verdict_cause
+from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_verdict, masking, verdict_cause
 from glorfindel import escalations as esc_module
 from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
     _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
@@ -145,7 +145,7 @@ def _deep_masked(value, subs, key: str = ""):
 
 
 # What a card shows of its own words: the model's (explanation, steps), Azure's names, the code's.
-_SHOWN_TEXTS = ("explanation", "reason", "rule_name", "run_id", "ttp", "severity", "action")
+_SHOWN_TEXTS = ("explanation", "reason", "rule_name", "run_id", "ttp", "severity", "action", "forensic_note")
 _SHOWN_TREES = ("target", "executed", "identity_plan")
 
 
@@ -216,6 +216,8 @@ def _cli_command(esc: dict) -> str:
     # MSK3: the VM by the name a command takes back to it, never its full id — the message is
     # pasted from the channel; an ambiguous name gives « <id: glorfindel list --ids> ».
     rid = _vm_for_a_command(esc["resource_id"])
+    if (lift := bot_lift.commands(esc, rid, esc_id)) is not None:   # LEV5: the door read, the lift asked
+        return lift
     if esc.get("escalation_type") == esc_module.EXECUTED_TYPE:
         # JUG1: an action Glorfindel took alone — judged, and undone (if judged wrong) by the
         # usual path, never by a button of its card.
@@ -406,7 +408,13 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         fields += _executed_fields(executed, why)
     elif explanation and why and reason != explanation:
         fields.append(("Why nothing runs", discord_text(why)[:1024], False))
+    if esc.get("forensic_note") and not isinstance(executed, dict):   # ISO10c: before the click, never after it
+        fields.append(("Forensic source", "⚠ " + discord_text(str(esc["forensic_note"]))[:1000], False))
+    hint = esc.get("audit_hint")
+    if isinstance(hint, dict) and hint.get("said"):     # SEC-A3e: what the audit's table found — never a proof
+        fields.append(("Audit hint", discord_text(str(hint["said"]))[:_FIELD_MAX], False))
     fields += _proposed_fields(esc)
+    fields += bot_identity.confirm_fields(esc)          # IR1cm: the 8 characters, from the watch's proposal
     plan = esc.get("identity_plan")
     if isinstance(plan, dict) and plan.get("items"):
         fields += _plan_fields(plan)
@@ -448,7 +456,7 @@ def _executed_fields(executed: dict, said: str) -> list[tuple[str, str, bool]]:
     check = " · ".join(filter(None, [
         "verified" if v.get("verified") is True else "", str(v.get("method") or ""),
         f"{v['nics_covered']} NIC(s)" if v.get("nics_covered") else "",
-        str(v.get("nsg") or ""), f"session cut {v['drain']}" if v.get("drain") else "",
+        str(v.get("nsg") or ""), f"host TCP cut: {v['drain']}" if v.get("drain") else "",
         str(v.get("verified_at") or "")[:19].replace("T", " ") + " UTC" if v.get("verified_at") else ""]))
     out = [("Executed", discord_text(said)[:_FIELD_MAX], False),
            ("Mode", discord_code(str(executed.get("mode") or "?")), True)]
@@ -848,7 +856,8 @@ async def _pending_reply(interaction: discord.Interaction) -> None:
         return
     lines = []
     for e in escs[:5]:
-        label = _ACTION_LABELS.get(e["action"]) or discord_text(_masked(card_title(e) or e["action"], e))  # RTT1a
+        # RTT1a; HLD1: a card held says its verb, held — never « blocked » for a block that never left.
+        label = esc_module.action_label(e) or discord_text(_masked(card_title(e) or e["action"], e))
         short = masking.name_said(e["resource_id"])     # MSK3
         # SLF1: a detection attributed to no VM is on none — never its anchor's name.
         on = "unattributed" if esc_module.unattributed(e) is not None else f"on {discord_code(short)}"
@@ -1242,6 +1251,8 @@ def _make_action_button(esc: dict) -> discord.ui.Button | None:
     if action == "restore_from_backup":
         return _RestoreButton(esc)
     if esc_type == "verification_failed":
+        if bot_lift.withheld(esc):          # LEV5, Codex 9: a revert lifts — never one click on a door open
+            return None
         return _ExecuteButton(
             esc, "↩️ Revert",
             discord.ButtonStyle.danger,
@@ -1385,6 +1396,8 @@ def _build_embed(esc: dict) -> discord.Embed:
     embed = discord.Embed(title=_embed_title(esc), description=description, color=color)
     for name, value, inline in fields + ([(*hf, False)] if (hf := bot_hypotheses.field(esc)) else []):
         embed.add_field(name=name, value=value, inline=inline)          # ENQ6a: the hypotheses' field
+    if lf := bot_lift.field(esc):                                       # LEV5: the door, the probation
+        embed.add_field(name=lf[0], value=_masked(lf[1], esc)[:1024], inline=False)
     embed.add_field(name="State", value=_card_state_line(esc), inline=False)
     embed.set_footer(text=f"Run: {_masked(esc.get('run_id', ''), esc)} · ID: {esc['id'][:8]}")
     return embed

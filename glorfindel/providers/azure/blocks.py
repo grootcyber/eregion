@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
+    _describe_left,
     _describe_shadowing,
     _ip_scoped,
     _pair_priorities,
@@ -15,6 +16,8 @@ from glorfindel.providers.azure.nsg import (
     _shadowing_rules,
     _takes_in,
 )
+from glorfindel.providers.azure.block_names import block_rule_prefix
+from glorfindel.providers.azure.nsg_lock import holding_one_nsg, OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.exposed_zone import mark as exposed_mark
 from glorfindel.providers.azure.turned import _waits_for
@@ -235,14 +238,17 @@ class BlockMixin:
                 "ips": t["private_ips"], "rule": base,
             }
             applied: list[str] = []
+            held = OneNsgAtATime()     # ISO17 (R-A13): as the isolation's, one NSG's lock at a time
             try:
                 # Same placement rule as the isolation: no customer rule moved; when an
                 # allow before the deny lets the THREAT through on this NSG, the NIC's
                 # other NSG (its subnet's) holds the deny instead.
+                held.take(nsg_rg, nsg_name)
                 plan = self._plan_block(t, ip, nsg_rg, nsg_name, _scope_to_nic(t), assigned, threat_port,
                                         pairs, holders, _ip_scoped(t))
                 alt = t.get("alt_nsg")
                 if plan["bypassed"] and alt:
+                    held.take(alt["nsg_rg"], alt["nsg_name"])
                     alt_plan = self._plan_block(t, ip, alt["nsg_rg"], alt["nsg_name"], True,
                                                 assigned, threat_port, pairs, holders, True)
                     if not alt_plan["certain"] and (plan["certain"] or not alt_plan["bypassed"]):  # better (ISO4b)
@@ -253,6 +259,10 @@ class BlockMixin:
                         })
                         nsg_rg, nsg_name, nsg_key = alt["nsg_rg"], alt["nsg_name"], alt_plan["nsg_key"]
                         plan = alt_plan
+                    else:              # back to the first NSG, read again under its lock (ISO17)
+                        held.take(nsg_rg, nsg_name)
+                        plan = self._plan_block(t, ip, nsg_rg, nsg_name, _scope_to_nic(t), assigned, threat_port,
+                                                pairs, holders, _ip_scoped(t))
                 priority = plan["priority"]
                 in_name, out_name = plan["own"]
                 placement["rule"] = in_name
@@ -309,6 +319,8 @@ class BlockMixin:
                     f"`glorfindel unblock {ip} <resource_id>` pour les retirer.",
                     cause=exc, covered=[p["rule"] for p in placements], failed_nic=failed_nic,
                 ) from exc
+            finally:
+                held.release()
             assigned.setdefault(nsg_key, set()).update(priority.values())
             placements.append(placement)
 
@@ -354,9 +366,10 @@ class BlockMixin:
                                           for s in p.get(k, [])])
         return out
 
+    @holding_one_nsg
     def _block_ip_subnet(
         self, ip: str, resource_id: str, rg: str, vm_name: str, replace: bool,
-        threat_port: int | None = None, exposed: dict | None = None,
+        threat_port: int | None = None, exposed: dict | None = None, held: OneNsgAtATime | None = None,
     ) -> dict:
         """Perimeter block — one any rule on the SUBNET NSG (covers all VMs on the
         subnet + future). replace=True promotes a prior VM-scoped block: create the
@@ -376,6 +389,7 @@ class BlockMixin:
         except Exception as exc:              # unknown: no NIC's own block taken off
             off, off_ids, unread = [], None, _first_line(exc)
 
+        held.take(nsg_rg, nsg_name)           # ISO17 (R-A13): let go once its pair is written, or at the end
         existing = list(self._network.security_rules.list(nsg_rg, nsg_name))
         # Put back by the reassertion, it keeps its place (see _pair_priorities).
         priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, 10)
@@ -385,6 +399,7 @@ class BlockMixin:
         self._put_deny_rule(nsg_rg, nsg_name, rule_name, "Inbound", priority["inbound"], src=ip, dst="*")
         self._put_deny_rule(nsg_rg, nsg_name, f"{rule_name}-out", "Outbound", priority["outbound"],
                             src="*", dst=ip)
+        held.release()
 
         promoted_from, kept, guarded = None, [], []
         if replace:
@@ -478,23 +493,4 @@ class BlockMixin:
             return rules is None or bool(mine & {_rule_name(r).lower() for r in rules})
         return alive
 
-    def _block_rule_prefix(self, ip: str) -> str:
-        return f"glorfindel-block-{ip.replace('.', '-').replace('/', '-')}"
-
-
-def _describe_left(left: list[dict]) -> str:
-    """What a block left as it was (I4A), and how to take it off."""
-    return "Laissée(s) telle(s) quelle(s) : " + " ; ".join(
-        f"{x['rule']} ({x['nsg']}), " + (
-            f"à nous, sur {x['to']}, n'a pas pu être retirée ({x['on']}) — si elle vise l'ancienne adresse, elle "
-            "coupe la VM qui l'a reçue ; " if x.get("kind") == "drop_failed" else
-            f"notre deny sur {x['to']}, avant {x['on']} ; celle qui la remplace passe après — la retirer "
-            "ouvrirait la VM bloquée" + (f" ; il couvre aussi {x['also']}" if x.get("also") else "") + " ; "
-            if x.get("kind") == "before_allow" else
-            f"notre deny sur {x['to']}, plus une adresse de la VM bloquée : {x['on']} — une règle à notre nom "
-            "passée en autorisation par un tiers l'attend derrière, le retirer ouvrirait cette VM ; "
-            if x.get("kind") == "deny" else
-            f"règle du blocage retournée en autorisation par un tiers, vise {x['to']} — plus une adresse de la VM "
-            f"bloquée : {x['on']}. La réécrire changerait les flux de cette VM ; ")
-        + f"à retirer à la main si elle n'est plus voulue (az network nsg rule delete -g {x['nsg'].split('/', 1)[0]} "
-        f"--nsg-name {x['nsg'].split('/', 1)[-1]} -n {x['rule']})" for x in left) + "."
+    _block_rule_prefix = staticmethod(block_rule_prefix)        # an IPv6's, its token (ISO19)

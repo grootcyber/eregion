@@ -108,5 +108,6 @@ TESTS = {
     "M5717": f"{_T}::test_pending_one_card_unreadable_never_hides_the_next",
     "M5718": f"{_T}::test_the_tui_feed_shows_a_line_from_outside_as_it_is",
     "M5719": f"{_T}::test_each_argument_of_the_bot_s_command_is_quoted_for_the_shell",
-    "M5720": f"{_T}::test_the_command_s_block_is_never_closed_by_what_it_holds",
+    "M5720": f"{_T}::test_the_command_s_block_is_never_closed_by_what_it_holds "
+             f"{_T}::test_a_raw_moment_is_still_quoted_and_fenced_by_the_bot",   # ISO3b: the moment posed raw
 }

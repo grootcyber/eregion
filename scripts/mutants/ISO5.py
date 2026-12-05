@@ -67,7 +67,7 @@ MUTANTS = [
               "first kept its number (ISO5's review)", _VBL,
      "            for t in targets], pair_cache)\n", "            for t in targets])\n"),
     ("M9363", "a perimeter block alone reads its precedence on a second listing: a deny narrowed since the first "
-              "kept its number (ISO5's review)", _VBL,
+              "kept its number (ISO5's review)", "glorfindel/providers/azure/perimeter.py",
      "                                                       \"outbound_dst\": [ip], \"port\": entry.get(\"threat_port\")})],\n"
      "                    pair_cache)\n",
      "                                                       \"outbound_dst\": [ip], \"port\": entry.get(\"threat_port\")})])\n"),

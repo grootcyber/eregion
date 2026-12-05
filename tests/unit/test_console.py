@@ -38,8 +38,10 @@ def _now_when_the_test_starts():
 
 @pytest.fixture()
 def runs(tmp_path, monkeypatch):
-    """runs/ in tmp, the console's working directory; the windows where the conftest puts them."""
+    """runs/ in tmp, the console's working directory; the windows where the conftest puts them. HOME this
+    test's own (WCF1, #1625): the sections read the watch's heartbeat there, never another test's."""
     monkeypatch.delenv("GLORFINDEL_WARROOM_TOKEN", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.chdir(tmp_path)
     d = tmp_path / "runs"
     d.mkdir()
@@ -422,7 +424,7 @@ def test_a_card_of_the_reassertion_is_never_grouped_nor_acked_with_one_of_anothe
     assert "const origin = _fromDrain(e) ? `drain|${key}` : key;" in group
     # JUG1 review: an action taken alone, a group of its own — never acknowledged with a held card.
     assert "const kind = _isExecuted(e) ? `executed|${origin}` : origin;" in group
-    assert "map.get(kind).push(e);" in group and "map.set(kind, [])" in group
+    assert "map.get(group).push(e);" in group and "map.set(group, [])" in group
     assert re.search(r"const _DRAIN_FOLLOW = '([^']+)';", js).group(1) == escalations._DRAIN_FOLLOW
     assert "startsWith(_DRAIN_FOLLOW)" in _js_function(js, "function _fromDrain(e)")
     acks = re.findall(r"_on\('click', '(?:doAckAll|ackAllAndClose)', ([^)]*)\)", js)
@@ -996,7 +998,8 @@ def test_read_only_greys_the_buttons_that_write(runs):
     names = set(re.findall(r"'(\w+)'", js[js.index("const _WRITE_HANDLERS = ["):js.index("];", js.index("const _WRITE_HANDLERS = ["))]))
     assert names == {"doApproveAction", "confirmRestore", "doSnapshot", "confirmRelease", "confirmUnblockIp",
                      "confirmReset", "confirmExtendSubnet", "approveActionAndClose", "approveScoped",
-                     "snapshotAndClose"}
+                     "snapshotAndClose",
+                     "liftAsk", "confirmKeepInQuarantine", "confirmReleaseHold"}   # LEV5: a lift, a hold, its release
     table = js[js.index("const ACTIONS = {"):js.index("\n};", js.index("const ACTIONS = {"))]
     assert all(re.search(rf"\b{n}\b", table) for n in names)
 

@@ -3,6 +3,7 @@ allow before our deny (moved from actions.py, A1).
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.fallback_reach import fallback_gaps
 from glorfindel.providers.azure.nsg import (_deny_applies, _deny_isolates, _deny_slot, _describe_shadowing,
                                             _rule_name, _shadowing_rules)
 from glorfindel.providers.azure.quarantine import _is_quarantine_nsg, PLATFORM_OPEN_NOTE
@@ -97,21 +98,31 @@ class VerifyMixin:
         shadowed: list[dict] = []
         unknown: list[str] = []
         bypassed: list[dict] = []           # the NICs no deny of ours holds (L1B)
+        gaps: list[dict] = []               # held, but not whole: the fallback's reach (ISO7a)
         for t in targets:
+            # The card's side: `VirtualNetwork` holds its own addresses, whatever their range (ISO7a, R-A07).
             scope = {"inbound_src": None, "inbound_dst": t["private_ips"] or None,
-                     "outbound_src": t["private_ips"] or None, "outbound_dst": None}
+                     "outbound_src": t["private_ips"] or None, "outbound_dst": None, "own_vnet": True}
             nic_shadowed: list[dict] = []
             nic_unknown: list[str] = []
+            nic_gaps: list[str] = []
             for nsg_rg, nsg_name, rule in found[t["nic_id"]]:
                 res = self._shadowed_deny(cache, nsg_rg, nsg_name, rule, **scope)
                 if res == []:
-                    break                              # one deny holds for this NIC
-                if res is None:
+                    # It holds — for the NIC's own addresses, on the ip-configurations its NSG governs: what it
+                    # forwards, another subnet's ip-configuration, said (R-A09, R-A12), never « verified ».
+                    why = fallback_gaps(t, nsg_rg, nsg_name, rule, self._list_rules(cache, nsg_rg, nsg_name))
+                    if not why:
+                        break                          # one deny holds for this NIC, whole
+                    nic_gaps += [w for w in why if w not in nic_gaps]
+                elif res is None:
                     nic_unknown.append(f"{nsg_rg}/{nsg_name}")
                 else:
                     nic_shadowed += res
             else:
-                if nic_unknown:
+                if nic_gaps:
+                    gaps.append({"nic": t["nic_short"], "why": nic_gaps})
+                elif nic_unknown:
                     unknown += [u for u in nic_unknown if u not in unknown]
                 else:
                     shadowed += nic_shadowed
@@ -132,6 +143,10 @@ class VerifyMixin:
             }
         if unknown:
             return self._precedence_unknown(unknown, nics_covered=len(targets))
+        if gaps:
+            # Held in part: nothing gone (no rewrite), no allow to name — its own verdict (ISO7a).
+            return {"verified": False, "method": "nsg_check", "fallback_gaps": gaps, "nics_covered": len(targets),
+                    "error": "isolation partial: " + " ; ".join(f'{g["nic"]}: {", ".join(g["why"])}' for g in gaps)}
         # Isolated by rules (the quarantine was refused): said, not hidden (Q15).
         platform_open = [t["nic_short"] for t in targets if t["nic_id"] not in held]
         return {"verified": True, "method": "nsg_check", "nics_covered": len(targets),
@@ -192,7 +207,7 @@ class VerifyMixin:
             prio = {d: s for d, s in slots.items() if s is not None}
             if prio:
                 found += [{**f, "nsg": f'{t["nsg_rg"]}/{t["nsg_name"]}'} for f in _shadowing_rules(
-                    rules, prio, inbound_src=None, inbound_dst=ips, outbound_src=ips, outbound_dst=None)]
+                    rules, prio, inbound_src=None, inbound_dst=ips, outbound_src=ips, outbound_dst=None, own_vnet=True)]
         return [f for i, f in enumerate(found) if f not in found[:i]]     # once each (two names' halves)
 
     def _shadowed_deny(
@@ -254,6 +269,10 @@ class VerifyMixin:
         uncovered". A release that failed on one NIC (or on one direction of a single
         NIC) therefore passed as verified while that NIC stayed cut off. A rule whose
         presence can't be read counts as still there: no success claim on an unknown.
+
+        Verified, it also says (`older_left`, read only, on the NSGs read here, never in the log: a gesture's to say)
+        what a release would leave and say — an older name of another NIC of the VM on an NSG that no longer governs
+        that NIC (ISO30, R-C06; `mates_left`): never judged, never a reason not to verify.
         """
         if self.dry_run:
             return {"verified": True, "method": "dry_run"}
@@ -275,7 +294,7 @@ class VerifyMixin:
         recorded = {(p.get("nic_id") or "").rstrip("/").lower(): p
                     for p in state.get("placements") or []
                     if p.get("kind") == "quarantine"}
-        from glorfindel.providers.azure.older_names import recorded_names
+        from glorfindel.providers.azure.older_names import mates_left, recorded_names
         from glorfindel.response.state import _load_block_entries
         placed = recorded_names(state, _load_block_entries(resource_id), resource_id)
         for t0 in targets:
@@ -312,6 +331,8 @@ class VerifyMixin:
                 still.append(f'{t0["nic_short"]} : sans NSG, '
                              f'{original.rstrip("/").rsplit("/", 1)[-1]} non remis')
         cache: dict = {}
+        found: dict = {}
+        covered = {m["nic_id"].rstrip("/").lower() for m in targets if not m.get("quarantine") and not m.get("own_nsg_id")}
         unknown += [f'{t0["nic_short"]}:NSG du subnet' for t0 in targets if t0.get("subnet_unreadable")]
         for t0, t in ((t0, v) for t0 in targets for v in self._nic_nsg_views(t0)):
             rules = self._list_rules(cache, t["nsg_rg"], t["nsg_name"])
@@ -325,6 +346,7 @@ class VerifyMixin:
             # takes it off there (_mates_iso_rules) — left by a partial one, it is no release verified.
             still += [f'{m["nic_short"]}:{_rule_name(r)} (on {t["nsg_name"]}, read for {t["nic_short"]})'
                       for r, m in self._mates_iso_rules(vm_name, t, t0, targets, rules)]
+            mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found)
             # An earlier version's name not proven the NIC's (SEC-H): left by the release, never read gone.
             unknown += [f'{t["nic_short"]}:{_rule_name(r)} (nom d\'une version antérieure, sur {t["nsg_name"]}, '
                         "que rien ne prouve être le sien : à retirer à la main si c'est le cas)" for r in unproven]
@@ -362,4 +384,4 @@ class VerifyMixin:
                     "still_isolated": still, "unreadable": unknown,
                     **({"original_unknown": untraced} if untraced else {}),
                     "error": f"isolation toujours présente : {detail}"}
-        return {"verified": True, "method": "nsg_check"}
+        return {"verified": True, "method": "nsg_check", **({"older_left": list(found.values())} if found else {})}

@@ -110,6 +110,20 @@ def _shared_said(addr, snap) -> str:
                 return f"adresse du préfixe public {_short(p.get('id'))} (plusieurs adresses)"
         except ValueError:
             continue
+    return _site_said(addr, snap)
+
+
+def _site_said(addr, snap) -> str:
+    """ISO15 (#1709): the address of a site's device (a local network gateway's, a VPN site's or its link's, a
+    BGP peer's) or of a prefix an ExpressRoute circuit advertises (the site's addresses Microsoft sees, a NAT
+    pool's as a rule) — a whole site behind it, never one host — "" otherwise. A site's address space is not
+    read here: a network of hosts, as a partner's range, the zone's declaration judges it (decision 6)."""
+    from glorfindel.client_network import _SITES, _net
+    for key, word in _SITES.items():
+        for s in getattr(snap, key):
+            held = list(s.get("addresses") or []) + (list(s.get("prefixes") or []) if key == "expressroute" else [])
+            if any(addr in ipaddress.ip_network(c) for c in filter(None, map(_net, held))):
+                return f"{word} {s.get('name') or _short(s.get('id'))}, a site of the client"
     return ""
 
 
@@ -201,17 +215,28 @@ def _unproven_in_vnet(addr, snap, held: set) -> str:
     return ""
 
 
+def _site_devices(snap) -> set:
+    """ISO15b (#1715): the addresses of the client's sites' devices the read listed — a local network gateway's,
+    a VPN site's and its links', their public BGP peers."""
+    return {_addr(a) for key in ("local_gateways", "vpn_sites") for s in getattr(snap, key)
+            for a in s.get("addresses") or []}
+
+
 def contents(zone: str, snap) -> list[str]:
     """What the exposed range `zone` holds that is no single host, as the watch says it at its start: the
-    shared addresses the discovery read in it, the appliances' addresses."""
+    shared addresses the discovery read in it, the appliances' addresses, the client's sites' devices and the
+    prefixes an ExpressRoute circuit advertises (ISO15b) — each named by its source, as the guard holds it."""
+    from glorfindel.client_network import _net
     net = ipaddress.ip_network(zone, strict=False)
     found = [a for a in {_addr(p.get("address")) for p in snap.public_ips}
-             | {_addr(f.get("address")) for f in snap.frontends} | set(holders(snap))
+             | {_addr(f.get("address")) for f in snap.frontends} | set(holders(snap)) | _site_devices(snap)
              if a is not None and a.version == net.version and a in net]
     out = []
     for addr in sorted(found):
         why = not_one_host(addr, zone, snap)
-        if (why and "réservée" not in why and "diffusion" not in why
+        # The reserved address is told by the head of its text, never a word in it: since ISO15b a site's name,
+        # from Azure, is in `why` (a gateway « lng-diffusion » was held without a word, the review r1 of ISO15b).
+        if (why and not why.startswith(("adresse réservée par Azure", "adresse de réseau ou de diffusion"))
                 and not why.startswith(("Azure-reserved address", "network or broadcast address"))):
             detail = why.removesuffix(" : pas un seul hôte").removesuffix(": not a single host")
             out.append(f"{addr} ({detail})")
@@ -222,6 +247,11 @@ def contents(zone: str, snap) -> list[str]:
             continue
         if other.version == net.version and other.overlaps(net):
             out.append(f"{other} (public prefix {_short(p.get('id'))}, multiple addresses)")
+    for c in snap.expressroute:
+        for other in {ipaddress.ip_network(x) for x in filter(None, map(_net, c.get("prefixes") or []))}:
+            if other.version == net.version and other.overlaps(net):
+                out.append(f"{other} (ExpressRoute circuit {c.get('name') or _short(c.get('id'))}, a prefix a site "
+                           "of the client advertises)")
     return out
 
 

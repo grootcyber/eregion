@@ -181,6 +181,9 @@ def test_the_notice_says_the_glance_line_then_the_unreadable_first_then_what_its
     assert states[:2] == ["unreadable", "unreadable"] and "F4a ssh_accepted" in facts[0]
     assert "why: the query did not complete" in facts[0] and "[guest, forgeable]" in facts[0]
     assert "(to measure)" in facts[0]
+    # M9779 (DOS9, #1485): the author beside the code, apart from the why — after it, it read as the refusal's.
+    assert "F4a ssh_accepted [guest, forgeable] — " in facts[0]
+    assert facts[0].index("[guest, forgeable]") < facts[0].index(" — why: ")
     words = ["unreadable", "not composed", "waiting", "read", "empty", "not applicable"]
     ranks = [next(i for i, w_ in enumerate(words) if s.startswith(w_)) for s in states]
     assert ranks == sorted(ranks)                     # unreadable, not composed, waiting, read, empty, not applicable

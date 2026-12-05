@@ -8,7 +8,8 @@
 > Les trois sont publiés dans la 0.7.2, le 01/12. **La 1.0 après CR17 (décision de Jonathan du 01/12, §6.1 ter)** :
 > mesurée le 01/12, CR17 ne tient pas, et la table d'audit n'est jamais une preuve (§5.1). L'action autonome
 > corroborée de la 1.0 est le blocage de l'adresse d'un brute force, prouvé par les flux, hors de la VM ;
-> l'isolement sur root reste une carte, l'audit y est montré comme un indice (SEC-A3e réduit, §7).
+> l'isolement sur root reste une carte, l'audit y est montré comme un indice (SEC-A3e réduit, §7). **L'indice
+> est livré (SEC-A3e, #1699)** : §3.9, « Livré » — l'audit ne couvre aucune ligne du verdict.
 > Ce document prépare les lots SEC-A3a à SEC-A3f (§7). Les mesures du §5 sont des gestes de
 > Jonathan, au banc, à faire avant le code : décision du 09/11, « mesurer au banc quelles sources
 > sont disponibles avant d'écrire le code ».
@@ -60,6 +61,10 @@
   Une garde de `decide` retient toute action disruptive dont le verdict n'est pas « corroborée » pour
   l'adresse et la VM qu'elle viserait. Un verdict absent, une source en panne, en retard ou muette :
   une carte (A0).
+- **Une adresse : ses flux seuls (ISO9, #1678).** Une table qu'une VM n'écrit pas dispense de la preuve de ce
+  que la VM a fait, jamais de celle d'une adresse. Un blocage (`block_suspicious_ip`) ne part seul que sur un
+  verdict dont la source tient `flow_blobs` ; `not_required`, ou corroboré par une autre source : une carte
+  `corroboration_pending`, approuvable en un clic (§3.1, « Quelles actions »).
 - **Le prix.** Avec la corroboration, un brute force bloque seul quand les blobs prouvent la
   connexion, quelques minutes après la ligne, et la carte part tout de suite (Q3). Le sudo, la
   création de compte et la commande sensible d'AUD1 restent des cartes pour la 1.0 : le canal
@@ -124,6 +129,11 @@ L'instantané suit Q2 (§6.1) : autonome sans corroboration, plafonné.
   vérifie qu'aucun point d'entrée local de l'agent n'accepte des compteurs.
 - **`StorageBlobLogs`.** Azure Storage écrit l'adresse qu'il voit. Un utilisateur local peut faire un
   vrai envoi, par l'identité de la VM via IMDS. C'est aussi un fait réel, hors de V-01.
+- **Jamais pour une adresse** (ISO9, #1678, R-B05 du registre de l'isolation) : ces tables prouvent ce que la
+  VM a fait, pas d'où vient une adresse ; la table agrégée des flux (`NTANetAnalytics`) somme une source sur
+  10 minutes (§3.10). Une action qui nomme une adresse n'a qu'une preuve, ses flux par connexion (`flow_blobs`) :
+  sur un verdict `not_required`, le blocage est une carte. Aucune règle livrée ne bloque sur ces tables ; une
+  règle du client pourrait.
 - **Pas la table d'audit** (décision de Jonathan du 01/12, après la mesure de CR17) : ses enregistrements ne
   se distinguent pas des vrais quand un compte local sans privilège y écrit. Elle n'est jamais une preuve, et
   une requête qui la lit demande une preuve comme `Syslog`. Pour la 1.0, l'action autonome corroborée est le
@@ -187,7 +197,7 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
 | `sudo-privilege-escalation`, `t1136-001-…`, `auditd-sensitive-root-command`, `t1053-003-…`, `t1070-002-…`, `t1059-004-…` (`Syslog`) | preuve requise | **non** : une carte, pour la 1.0 | aucune pour l'instant : la table d'audit n'est pas une preuve (CR17, 01/12) |
 | une règle qui lit la table d'audit (`EregionAudit_CL`) | preuve requise (01/12) | **non** : une carte | — |
 | plan de contrôle, identités | exemptées | jamais : décision du code, une carte (AL1, C2) | — |
-| une règle du client, une règle proposée | lue par sa forme | seulement sur des tables sûres, dans des formes connues | celle de sa famille |
+| une règle du client, une règle proposée | lue par sa forme | l'isolation seulement sur des tables sûres, dans des formes connues ; le blocage d'une adresse, jamais sans ses flux (ISO9) | celle de sa famille ; pour une adresse, les blobs de flux |
 | le plancher B3a | — | **non** : il propose `isolate_vm` ; un blocage corroboré du modèle part seul à côté | aucune pour la 1.0 : l'isolement sur root reste une carte (01/12) |
 | l'instantané | — | oui, sans preuve : un par VM et par heure (Q2) | — |
 
@@ -232,7 +242,14 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
   servent à durcir (un plan plus strict). Elles ne servent jamais à exempter : une simple mention
   d'une table sûre n'exempte rien.
 - **Quelles actions.** Les actions disruptives autonomes (`_DISRUPTIVE_AUTONOMOUS`). L'instantané
-  suit Q2 : autonome sans corroboration, plafonné. La levée d'isolation n'est pas concernée : elle
+  suit Q2 : autonome sans corroboration, plafonné. **Une action qui nomme une adresse**
+  (`corroboration.ADDRESS_ACTIONS` : `block_suspicious_ip`) n'a qu'une preuve, ses flux (ISO9, #1678) : un
+  verdict `not_required`, ou `corroborated` par une source sans `flow_blobs`, vaut `unknown` pour elle — une
+  carte `corroboration_pending`, approuvable en un clic, qui dit pourquoi (`corroboration.address_unproven`).
+  Cette garde-là (`corroboration.address_guard`) passe après le plafond de la règle : elle juge l'action qui
+  partirait ; un blocage que la règle ne permet pas, ramené à l'instantané, garde son instantané seul.
+  La relecture d'une carte rendue par le disjoncteur demande la même chose, sur l'adresse de la carte
+  (`corroboration.passes`, `action_breaker._replay_one`). L'isolation n'en est pas concernée. La levée d'isolation n'est pas concernée : elle
   n'est autonome que sur le `recovery_complete` de Glorfindel lui-même (SEC3).
 - **Aucune dérogation.** La décision ne prévoit pas d'opt-out. Un déploiement sans source déclarée
   voit les lignes de ces tables en cartes.
@@ -489,6 +506,54 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
 `CAP_AUDIT_WRITE`. Un utilisateur sans privilège ne peut pas en émettre (CR7). Le noyau y ajoute
 `pid`, `uid`, `auid`, `ses`. Le texte `msg='…'` vient du programme lui-même.
 
+> **Livré (SEC-A3e, #1699) : un indice sur la carte, jamais une preuve.** CR17 (01/12) : un compte
+> local fait arriver dans la table un enregistrement qu'aucune colonne ne distingue d'un vrai. La
+> lecture ci-dessus sert donc à **dire** sur la carte ce que la table trouve, jamais à décider.
+>
+> - **Le lecteur** : `glorfindel/audit_record.py` (un enregistrement, lu par ses champs ; la partie
+>   enrichie coupée ; une ligne, un champ deux fois, une guillemet non fermée : rien de lu) et
+>   `glorfindel/audit_source.py` (le cas de la détection, la requête, la correspondance). Les cas :
+>   le sudo vers root (T1548.003) par `USER_CMD res=success` de la même commande, à ±2 s, ou, sur une
+>   image déclarée sans `USER_CMD` (`sudo_without_user_cmd: true` dans la déclaration, jamais décidé
+>   enregistrement par enregistrement), l'`execve` à uid = euid = 0 sous un `auid` humain, dont l'`exe`
+>   est le chemin de `COMMAND=` ; la création d'un compte (T1136.001) par `ADD_USER` `res=success` du
+>   même compte (`acct=`), à ±2 s, ou, sans `ADD_USER`, un `SYSCALL` réussi sous la clé `identity` dont
+>   l'`exe` est `/usr/sbin/useradd`, à ±2 s ; la connexion de B3a par `USER_LOGIN` `res=success` du même
+>   compte, de la même adresse, à ±2 s ; un brute force par les `USER_AUTH` `res=failed` de son adresse
+>   (champ `addr=`) dans les 15 minutes.
+> - **Le compte comparé, quand l'enregistrement le nomme** : `ADD_USER` et `USER_LOGIN` (`acct=`).
+>   Ailleurs, aucun compte n'est comparé, et l'indice le dit (« the account not in the record ») : le
+>   sudo (`USER_CMD` porte l'uid de l'appelant, montré, pas son nom ; l'`execve` à uid = euid = 0, son
+>   `auid`) et le `SYSCALL` d'`identity`. `identity` est une surveillance de fichiers
+>   (`-w /etc/passwd -p wa -k identity`, et les autres fichiers d'identité :
+>   `infra/terraform/audit_channel.yaml`, `infra/terraform/scripts/audit_channel.sh`) : le `SYSCALL`
+>   trouvé est l'écriture de `useradd` dans ces fichiers, pas son `execve`, et il ne nomme pas le compte
+>   créé. Un enregistrement d'un autre compte, à la même commande et au même instant, peut donc faire
+>   l'indice : il reste un indice, et ne change rien (comparer aussi les uid, et dire le compte absent :
+>   une question ouverte, posée à Jonathan).
+> - **La borne** : la requête lit au plus 200 enregistrements (`take 200`) ; à la borne, aucun indice.
+>   Pour un brute force, elle lit les `USER_AUTH` de la VM en 15 minutes, toutes adresses : au-delà de
+>   200, la carte n'a pas d'indice — le cas courant d'une force brute venue d'Internet. Un compte côté
+>   serveur (`summarize count()`) lirait l'adresse dans le texte, pas dans son champ : il n'est pas fait.
+> - **Ce qui est dit** : « audit hint, not proof: … — it proves nothing (a local account can write this
+>   table, CR17); nothing runs on it », au plus 300 caractères, les valeurs de la table bornées à
+>   64 caractères ; dans le champ `audit_hint` de la carte, lu par la console (échappé), le bot
+>   (« Audit hint ») et `glorfindel pending` (jamais brut au terminal).
+> - **Rien ne bouge** : la source `audit` ne couvre aucune ligne (`covers` faux) ; le verdict, le
+>   mode, l'action, le type, la clé et le débit de la carte sont ceux d'avant, `full_auto` compris.
+>   L'indice n'est ni dans la clé de repli ni dans la matérialité de la carte.
+> - **Sans indice** (aucune source `audit` déclarée, pas de workspace, la table illisible, vide, à sa
+>   borne, rien qui corresponde) : la carte est celle d'avant, octet pour octet, et une ligne le dit
+>   dans le journal (`glorfindel.audit_source`).
+> - **Le coût** : une requête par carte déposée (la carte de la décision, celle du plancher, celle de
+>   la connexion de B3a), bornée (`take 200`, la fenêtre de ±2 s, 15 minutes pour un brute force),
+>   sur la VM du registre ; aucune en `dry_run`, jamais avant une action ni pour la décider. Les
+>   cartes du plancher et de la connexion de B3a se déposent après une action prise seule, dans le même
+>   cycle (`store_cycle`, `verify_action`) : leur requête suit l'action, sans effet sur elle.
+> - **À mesurer au banc (CR8)** : la forme exacte de `USER_CMD` (`cmd=` en hexadécimal), le compte
+>   de `USER_LOGIN` et d'`ADD_USER` (`acct=`, ou `id=` sur certaines images), et `_ResourceId`
+>   rempli sur la table. Un écart ne fait qu'un indice absent, jamais une action.
+
 ### 3.10 La preuve d'une connexion, et ce qu'elle ne fait pas
 
 - **Un flux autorisé ne prouve pas sa source.** `allow-ssh` est ouvert à `*`
@@ -612,7 +677,8 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
 source par type. Clés communes : `kind` (`flow_blobs` | `audit`, `proof_source.KINDS`), `wait_s` (facultatif,
 au plus 3600 s : le délai de l'attente, SEC-A3c ; sans lui, 180 s pour `flow_blobs` (CR5, mesuré le 01/12), 180 s pour `audit`). Clés de chaque type (`proof_source.KIND_KEYS`) :
 `flow_blobs.storage_account_id` (obligatoire, l'**id de ressource** complet du compte des flux, jamais son
-nom : §5.4) ; `audit.table` (par défaut `EregionAudit_CL`, le contrat d'`infra/terraform/audit_channel.yaml`).
+nom : §5.4) ; `audit.table` (par défaut `EregionAudit_CL`, le contrat d'`infra/terraform/audit_channel.yaml`) et
+`audit.sudo_without_user_cmd` (booléen, faux par défaut : l'image déclarée sans `USER_CMD`, §3.9 ; SEC-A3e).
 Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.
 
 **Le contrat, en cinq règles** :
@@ -648,9 +714,9 @@ Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.
    cœur n'écrit `corroborated` que lu dans un `Finding` de la source pour ce `Claim` même. Plusieurs sources
    couvrent une ligne : **toutes** doivent corroborer ; le pire statut l'emporte (`uncorroborated`, puis
    `unknown`, puis `pending`). L'audit n'en est pas une depuis CR17 (01/12) : comme indice, il ne couvre
-   aucune ligne dans le verdict, et n'empêche donc jamais la preuve par les flux. Le lecteur d'aujourd'hui
-   n'est pas encore réduit : une source `audit` déclarée donne `unknown` et retiendrait le blocage. Elle ne
-   se déclare pas avant SEC-A3e.
+   aucune ligne dans le verdict, et n'empêche donc jamais la preuve par les flux. Depuis SEC-A3e (#1699),
+   le lecteur est réduit : `glorfindel.audit_source` ne couvre aucune ligne (`covers` faux), une source
+   `audit` déclarée ne retient donc plus rien ; elle ne sert qu'à l'indice de la carte (§3.9, « Livré »).
 
 **Ce que le cœur garde pour lui** : la liste blanche par la forme de la requête (Q4,
 `glorfindel/corroboration_query.py`), les lignes qui ne sont jamais corroborées (une ligne de synthèse, une
@@ -672,7 +738,7 @@ et le plafond est dit dans la première étape de la carte. Une liste qui nomme 
 | **Sudo vers root, création de compte, commande sensible d'AUD1** | cartes pour la 1.0 : l'audit n'est jamais une preuve (CR17, 01/12) ; SEC-A3e le montre sur la carte comme un indice |
 | **Plancher B3a** | carte qui propose `isolate_vm`, pour la 1.0 (CR17, 01/12) ; le blocage corroboré par les flux part seul à côté |
 | **Collecte** | **rien de plus pour les flux** : les blobs sont déjà écrits au banc (rétention 7 jours). Leur coût n'est pas relevé dans `docs/operations.md` (« Coûts réels ») : à relever sur la facture (§5, geste 1). Canal d'audit : l'ingestion Analytics, 2,99 USD le Go en West Europe au-delà des 5 Go gratuits du mois (même tarif qu'AUD1). Estimation pour une VM exposée : ~5 000 tentatives SSH par jour × 2 enregistrements × ~400 octets, soit ~0,12 Go par mois, plus les `execve` des deux clés d'AUD1. Le banc reste sous 1 USD par mois, à mesurer (CR10). Le canal A remplaçant `local6` (Q7), le volume d'AUD1 dans `Syslog` disparaît |
-| **Requêtes** | pour l'audit, une par VM et par passe quand une ligne en a besoin, plus les relectures en attente (au plus une par minute et par VM). Gratuites sur le niveau Analytics |
+| **Requêtes** | pour l'audit, l'indice de SEC-A3e : une requête bornée (`take 200`) par carte déposée, jamais avant une action ni pour la décider, aucune en `dry_run` ; à la borne, aucun indice — le plus souvent pour un brute force venu d'Internet (§3.9, « Livré »). Gratuites sur le niveau Analytics |
 | **Appels au modèle** | aucun de plus pour la garde. Avec l'attente (SEC-A3c, livrée), une décision de plus **par adresse corroborée** (une entrée, un second signal au plus) : un appel, plus les tirages d'une action disruptive (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), dans la classe basse du plafond |
 | **Le chemin `attack_started` (`respond`, exercices)** | **pas d'attente** sur ce chemin (§3.2). Comme les blobs arrivent en général avant la ligne `Syslog`, un T1110 d'exercice (BL1, Annatar depuis Orodruin) devrait être corroboré quand `poll_alert` le trouve ; s'il ne l'est pas, c'est une carte. À mesurer (CR5) avant de compter sur BL1. Un T1486 d'exercice (`Perf`) ne change pas |
 | **Instantanés** | le plafond retenu (Q2) : un instantané autonome non corroboré au plus par VM et par heure, soit 24 par jour et par VM ; les suivants sont dits sur la carte. La file de décision seule ne borne pas assez le coût d'un flot de lignes forgées (lecture du code, à vérifier dans SEC-A3b) |
@@ -941,7 +1007,7 @@ Mutants réservés : **M4530–M4539 et M4579–M4587**, répartis ci-dessous. L
    jamais agir ;
 5. SEC-A3d, puis l'étape 5 ;
 6. SEC-A3e, **réduit le 01/12** (§6.1 ter) : l'audit montré comme un indice, jamais comme une
-   preuve ; il sort du chemin critique de la 1.0 ;
+   preuve ; il sort du chemin critique de la 1.0. **Livré (#1699)** : §3.9, « Livré » ;
 7. l'étape 6, qui n'attend plus SEC-A3e.
 
 Chaque lot met à jour les **deux** lignes « S » du §4 du modèle de menace pour ce qu'il ferme :
@@ -957,7 +1023,7 @@ ferme quand V-01 y passe dans « ce qui tient ».
 | **SEC-A3c** — attendre la preuve (Q3) | Glorfindel | L'état `pending` borné (nombre, `wait_s` par source), la relecture au plus par minute, le second signal clé par (VM, règle, adresse) dans la file de décision, la carte mise à jour et son type changé à l'échéance. L'état survit à un redémarrage de la watch. | Tests. Une preuve qui arrive dans `wait_s` donne une action autonome et une carte mise à jour. Une preuve qui arrive après donne une carte « aucune preuve avant … », de type `uncorroborated_signal`, et aucune action. **Une carte acquittée, rejetée ou approuvée par un humain avant la preuve annule l'action en attente.** Une entrée par (VM, règle, adresse), un second signal au plus par entrée, de classe basse ; il n'est pas dédoublonné par SEC-A2. Une liste d'attente pleine chasse l'entrée la plus ancienne, et sa carte le dit. Après un redémarrage, rien n'est perdu ni rejoué en double. | M4535 (attente non bornée), M4536 (second signal dédoublonné) |
 | **SEC-A3f** — la preuve d'une connexion par les blobs de flux (Q5) | Glorfindel, Infra | **Prérequis** : le lot Infra, à part, qui sépare le compte des flux (un compte dédié, ou le rôle des VM restreint au conteneur `exfil-target`), avec un `terraform test` « aucune identité de VM n'a de rôle sur le compte des flux » (CR15). Glorfindel : un lecteur des blobs horaires de toutes les interfaces de la VM, de préférence sur le lecteur de blobs existant (`eregion_core/exercise_channel.py` : REST, identité managée, sans clé partagée, ses bornes SEC5, SEC17, V-21, SEC14), sinon un adaptateur `glorfindel/providers/azure/flow_blobs.py` qui garde les mêmes bornes (et, s'il prend `azure-storage-blob`, ce SDK seulement là, MC0, la dépendance ajoutée à `pyproject.toml` et `make lock` dans la même PR). Il lit les blocs nouveaux, borné en octets et en enregistrements, avec un lecteur strict des 5-tuples (la version du format vérifiée ; un enregistrement mal formé, une version inconnue : `unknown`). Le critère de §3.10 : même 5-tuple, adresse de la ligne vers le port 22 de l'une des adresses de l'une des interfaces de la VM du registre, autorisé, plus qu'une poignée de main dans chaque sens (seuils de CR13) ; le rapprochement des ports si CR13 le retient. Le test de vie (CR6). **Au démarrage et à chaque relecture de la configuration**, la source est refusée (`unknown`, une carte) si une attribution sur le compte déclaré, ou au-dessus, nomme l'identité d'une VM du registre avec une écriture de données ou `listKeys` (le rôle `Reader` suffit à lire les attributions). Infra : le rôle `Storage Blob Data Reader` de l'identité d'Imladris sur le seul compte des flux (désactivé par défaut, CI4 si un fournisseur change). `docs/operations.md` : les gestes, le coût (§5, geste 1), le retour en arrière. | Le lot Infra à part est fusionné et appliqué, CR15 mesurée. Tests sur de faux blobs. Un SYN seul, des SYN-ACK retransmis, des RST en nombre sur un 5-tuple (une source usurpée) ne prouvent rien. Une connexion établie de l'adresse prouve, vers n'importe quelle adresse de n'importe quelle interface de la VM du registre. Un 5-tuple refusé, vers un autre port, vers l'adresse d'une autre VM ou depuis une autre adresse ne prouve rien ; une ligne dont `Computer` ou `HostIP` nomme une autre VM que celle du registre : seul le 5-tuple vers les adresses du registre compte. Un blob illisible, trop grand, d'une version inconnue, une lecture refusée (403) : `unknown`, une carte. Aucun blob récent : source muette. Une attribution d'écriture de données ou de `listKeys` à l'identité d'une VM du registre, sur le compte ou au-dessus : la source refusée, une carte. Le lecteur ne lit que le compte déclaré. | M4534 (adresse de la VM lue dans la ligne, `Computer` ou `HostIP`, au lieu des adresses du registre), M4583 (seuil par connexion retiré : une poignée de main prouve), M4586 (un 5-tuple refusé, ou vers un autre port, compté), M4587 (vérification des écrivains du compte retirée). **Livré (#1405)** : §3.10, « Livré » ; de la relecture, M8920 (les attributions sous le compte non lues), M8921 (les définitions de rôle gardées d'une vérification à l'autre), M8922 (une définition de rôle écrite non comptée) ; le rôle d'Imladris, `infra/glorfindel-host/flow_blobs_reader.tf` |
 | **SEC-A3d** — le canal d'audit au banc (Q1) | Infra | Derrière un drapeau désactivé (`audit_channel_enabled`) : la DCR d'un journal texte sur `/var/log/audit/audit.log`, la table `EregionAudit_CL` et sa transformation (les types gardés), les règles d'audit qui manquent (`identity`). Le contrat est testé sans Azure (`terraform test`, `tests/unit/test_bench_auditd.py`). **Écrit le 30/11** (#1372) : `audit_channel.tf`, le contrat dans `audit_channel.yaml`, `scripts/audit_channel.sh` ; les droits d'`audit.log` : root, `0640` `root:adm` (défaut, `audit_channel_log_group`) ou `0600` `root:root`. Les gestes et le retour en arrière vont dans `docs/operations.md`. Un fournisseur Terraform nouveau, s'il en faut un (azapi), suit CI4 : `make providers-lock`, une PR, le plan de Jonathan. | Le plan contre un faux azurerm montre l'ajout, et rien quand le drapeau est faux. Le contrat entre le script, la DCR et le lecteur est le même dans les trois. Le chemin `audit.log` et ses droits sont écrits. Jonathan applique ; l'étape 5 du §5 est faite. | — (Terraform : le contrat de `terraform test`) |
-| **SEC-A3e** — l'audit, un indice (réduit le 01/12, après CR17, §6.1 ter ; avant : « l'audit corrobore ») | Glorfindel | La source `audit` lit la table strictement (§3.9) : le sudo (`USER_CMD`, ou l'`execve` à uid = euid = 0 sur une image déclarée sans `USER_CMD`), la création de compte (`identity` ou `ADD_USER`), la connexion de B3a (`USER_LOGIN`), les `USER_AUTH` du brute force. Ce qu'elle trouve est **montré sur la carte comme un indice, jamais comme une preuve** : aucun verdict `corroborated` ne vient d'elle, et rien ne part seul sur elle. Le plancher B3a reste une carte. Les règles d'AUD1 et de VM3 donnent des cartes, qu'elles lisent `Syslog` ou la table (Q7). Hors du chemin critique de la 1.0. | Tests sur de faux enregistrements. Un vrai sudo et un sudo forgé donnent tous deux une carte, jamais une action autonome ; la carte dit l'indice, et qu'il ne prouve rien. Un enregistrement d'audit ne change ni le verdict ni ce que le mode permet. **Un setuid (`passwd`, `chsh`) lancé par un compte sans privilège ne fait aucun indice.** Un fichier nommé `addr=…`, un `comm` choisi, un argument qui imite un champ, un champ lu seulement dans la partie enrichie (après 0x1d), un compte différent ou un instant à plus de 2 s n'en font pas non plus. B3a reste une carte, ses deux faits montrés. Docs et modèle de menace à jour (les deux lignes « S »). | M4537 (sous-chaîne au lieu du champ), M4538 (compte non comparé), M4539 (tolérance de 2 s retirée), M4584 (uid réel non comparé : un setuid fait un indice), M4585 (champ lu dans la partie enrichie) : la lecture de l'indice reste stricte. La table hors des preuves est déjà tenue par M8941 (SEC-A3f) |
+| **SEC-A3e** — l'audit, un indice (réduit le 01/12, après CR17, §6.1 ter ; avant : « l'audit corrobore ») — **livré (#1699)** | Glorfindel | La source `audit` lit la table strictement (§3.9) : le sudo (`USER_CMD`, ou l'`execve` à uid = euid = 0 sur une image déclarée sans `USER_CMD`), la création de compte (`identity` ou `ADD_USER`), la connexion de B3a (`USER_LOGIN`), les `USER_AUTH` du brute force. Ce qu'elle trouve est **montré sur la carte comme un indice, jamais comme une preuve** : aucun verdict `corroborated` ne vient d'elle, et rien ne part seul sur elle. Le plancher B3a reste une carte. Les règles d'AUD1 et de VM3 donnent des cartes, qu'elles lisent `Syslog` ou la table (Q7). Hors du chemin critique de la 1.0. | Tests sur de faux enregistrements. Un vrai sudo et un sudo forgé donnent tous deux une carte, jamais une action autonome ; la carte dit l'indice, et qu'il ne prouve rien. Un enregistrement d'audit ne change ni le verdict ni ce que le mode permet. **Un setuid (`passwd`, `chsh`) lancé par un compte sans privilège ne fait aucun indice.** Un fichier nommé `addr=…`, un `comm` choisi, un argument qui imite un champ, un champ lu seulement dans la partie enrichie (après 0x1d), un compte différent là où l'enregistrement le nomme (`ADD_USER`, `USER_LOGIN` ; ailleurs l'indice dit le compte absent) ou un instant à plus de 2 s n'en font pas non plus. B3a reste une carte, ses deux faits montrés. Docs et modèle de menace à jour (les deux lignes « S »). | M4537 (sous-chaîne au lieu du champ), M4538 (compte non comparé), M4539 (tolérance de 2 s retirée), M4584 (uid réel non comparé : un setuid fait un indice), M4585 (champ lu dans la partie enrichie) : la lecture de l'indice reste stricte. La table hors des preuves est déjà tenue par M8941 (SEC-A3f). M345 (les cartes déposées après une action prise seule, plancher et connexion de B3a, perdent l'indice), M346 (la carte tournée `uncorroborated_signal` le perd) |
 
 ## 8. Sources
 

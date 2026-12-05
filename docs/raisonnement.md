@@ -321,6 +321,7 @@ flowchart TB
         ordinary["ordinary · BUDGET<br/>détection ordinaire : une carte, aucune action (PRT2) → model_budget"]
         corroboration_snapshot["corroboration_snapshot · BUDGET<br/>instantané sans preuve, au-delà d'un par VM et par heure (Q2) → corroboration"]
         rule_ceiling["rule_ceiling · MODEL PROBATION<br/>ramène à l'instantané ce que la règle ne permet pas (RDW1)"]
+        address_proof["address_proof · MODEL PROBATION<br/>une adresse que ses flux ne prouvent pas, après le plafond (ISO9, R-B05) → corroboration"]
         telemetry["telemetry · MODEL<br/>disruptive alors qu'une requête de l'enquête a échoué (G2, ENQ5d) → telemetry"]
         enquiry_gaps["enquiry_gaps · MODEL<br/>dit les trous de l'enquête sur la carte (ENQ5b), ne retient rien"]
         never_block["never_block · MODEL<br/>blocage d'une adresse protégée (SEC2) → never_block"]
@@ -331,7 +332,7 @@ flowchart TB
         breaker["breaker · MODEL PROBATION<br/>au-delà du plafond d'actions seules du parc (DJA1) → breaker"]
         executable --> confidence --> signal_guardrail --> corroboration --> release_precondition
         release_precondition --> release_by_hand --> ordinary --> corroboration_snapshot --> rule_ceiling
-        rule_ceiling --> telemetry --> enquiry_gaps --> never_block --> attribution --> mode
+        rule_ceiling --> address_proof --> telemetry --> enquiry_gaps --> never_block --> attribution --> mode
         mode --> probation_card --> agreement --> breaker
     end
     subgraph APP["L'approbation en un clic (APPROVAL) — la console, le rejeu d'une décision approuvée"]
@@ -344,8 +345,9 @@ flowchart TB
         approval_closed["approval_closed<br/>toute carte, GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0"]
         approval_age["approval_age<br/>carte plus vieille que GLORFINDEL_APPROVAL_MAX_AGE_H"]
         approval_restore["approval_restore<br/>un restore de sa VM est venu après, ou ne se lit pas"]
+        approval_door["approval_door<br/>levée d'une VM dont la porte se lit ouverte ou illisible (LEV5)"]
         approval_unattributed --> approval_aim --> approval_uncorroborated --> approval_type
-        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore
+        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore --> approval_door
     end
     subgraph GES["Le geste d'un humain que la watch rejoue (GESTURE, étape 11 de la file signée)"]
         direction TB
@@ -372,7 +374,9 @@ flowchart TB
   confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, **la corroboration**
   (SEC-A3b, `corroboration.guard`, `_apply_corroboration_guard` de la conception : une action disruptive tirée
   d'une ligne que la VM écrit, sans le verdict `corroborated` d'une autre source pour sa cible exacte, est
-  retenue ; un instantané sans preuve part seul une fois par VM et par heure, Q2 — §2.3 bis), la précondition de levée, le plafond de la règle, la garde de
+  retenue ; un instantané sans preuve part seul une fois par VM et par heure, Q2 — §2.3 bis), la précondition de levée, le plafond de la règle, la preuve de
+  l'adresse (ISO9, R-B05, `corroboration.address_guard` : un blocage sans ses flux est retenu, jugé sur l'action
+  que le plafond laisse — ramené à l'instantané, il garde son instantané seul), la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
   d'autonomie. Ensuite l'accord des tirages (`_draw_and_agree`, `agent.py:1677`), puis le **disjoncteur des actions**
@@ -590,7 +594,7 @@ flowchart LR
     S -->|"exercice, banc<br/>ou jumeau"| EX{"exercices :<br/>5 $ par jour,<br/>2 $ par campagne"}
     S -->|"réel, production,<br/>inconnue"| G{"grave<br/>ou critique ?"}
     G -->|"oui"| R1{"le réel, 5 $ par jour :<br/>le plancher de 1 $ pour toutes les graves,<br/>0,50 $ par objet critique<br/>pour les siennes seules<br/>(au plus 2,50 $)"}
-    G -->|"non"| R3{"le réel hors de<br/>la réserve des graves,<br/>et 1 $ par VM"}
+    G -->|"non"| R3{"le réel hors de<br/>la réserve des graves,<br/>et 3 $ par VM"}
     EX -->|"place"| GATE["la porte de PRT1<br/>puis decide"]
     R1 -->|"place"| GATE
     R3 -->|"place"| GATE
@@ -625,7 +629,7 @@ flowchart LR
   critiques ne sert qu'aux graves des objets critiques (décision de Jonathan du 24/11) : une rafale de
   graves sur des VM non critiques s'arrête avant elle (`real/noncritical`), et une grave sur un objet
   critique puise dans toute l'enveloppe — seul le disjoncteur général l'envoie au chemin du code. Les
-  ordinaires partagent ce que la réserve laisse (4 $ sans objet critique), au plus 1 $ par VM et par jour,
+  ordinaires partagent ce que la réserve laisse (4 $ sans objet critique), au plus 3 $ par VM et par jour (MBC2, #1463 ; 1 $ avant),
   et ne touchent jamais la réserve. Les exercices, leur enveloppe.
 - **« N'attend jamais »**, ce que le code fait : la part qu'apportent les objets critiques est réservée à
   leurs graves (aucune autre grave, aucune ordinaire n'y puise), et une grave sur un objet critique n'est
@@ -697,7 +701,9 @@ flowchart LR
   le journal, dit par une carte, une fois ; sans journal du jour : compté plein jusqu'à minuit **hors de la
   réserve des graves** — les ordinaires en cartes, les exercices en pause, les graves gardent le modèle, le
   dépassement borné à la réserve. Le journal qui ne s'écrit plus (un disque plein) : le même côté sûr,
-  dit une fois. Une ligne compte au plus 2 $. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
+  dit une fois. Le jour compté plein tient jusqu'à minuit, quelle que soit la réserve relue ensuite, et
+  après un redémarrage le même jour ; un compte sans jour, d'un jour illisible ou à venir est un compte
+  perdu, jamais un jour d'avant (MBC2c, #1657). Une borne à 0 refuse tout appel. Une ligne compte au plus 2 $. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
   l'une l'autre avant chaque décision et chaque appel ; le planificateur d'Annatar écrit ses appels dans
   son propre répertoire (`runs/annatar/model_spend/`, `eregion_core/model_spend.py`), compté dans les
   exercices seuls, quoi qu'en dise la ligne.
@@ -1808,8 +1814,10 @@ vides sur les épisodes réels (ENQ5a). La mémoire seule, puis les deux éteint
 - **Le budget en dollars** (§2.5, PRT2) : une décision est jugée sur toute sa part, les tours de son enquête
   compris, 8 appels à 0,05 $ (0,40 $ contre 0,15 $ en `fixed`). Une décision avec enquête a coûté 0,097 $ sur les
   épisodes réels et 0,067 $ sur les cas enregistrés au banc le 26/11 (ENQ5a, le bilan sur #1162 ; 0,049 $ et
-  0,016 $ la décision seule), environ 0,05 $ au harnais le 24/11 (§10.2) : la part d'une VM (1 $) tient environ
-  7 à 9 décisions ordinaires par jour au lieu de 18 à 54, une campagne d'exercice (2 $) environ 17 à 24.
+  0,016 $ la décision seule), environ 0,05 $ au harnais le 24/11 (§10.2) : la part d'une VM (3 $ depuis MBC2) tient environ
+  27 à 39 décisions ordinaires par jour au lieu de 59 à 179, une campagne d'exercice (2 $) environ 17 à 24. Une
+  décision sur un vrai brute force a coûté environ 0,63 $ sur Imladris le 01/12 : la part d'une VM en tient environ
+  cinq le même jour, chacune décidée par le modèle (à 1 $, une seule ; décision de Jonathan du 02/12).
 - **Ce qui reste à mesurer, au run de bout en bout de l'allumage** : les citations vérifiées et les trous sur les
   vraies lectures, la durée sous T, le coût du jour dans `model_budget.json`. Les lectures vides d'ENQ5a
   (`top_write_processes`, `root_commands`, `backup_agent_check`) le restent tant que leur collecte manque

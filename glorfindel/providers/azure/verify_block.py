@@ -7,6 +7,7 @@ from glorfindel.providers.azure.block_pair import BlockPairMixin
 from glorfindel.providers.azure.nsg import (_block_bypassed, _bypass_certain, _bypass_unsure, _describe_shadowing,
                                             _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
+from glorfindel.providers.azure.unblock import _entry_ip
 from glorfindel.response.ids import _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.state import _load_block_entries
@@ -18,6 +19,9 @@ def _ways(names: list[str]) -> str:
     said as the whole."""
     out = {str(n).lower().endswith("-out") for n in names}
     return "" if out == {True, False} else " outbound" if out == {True} else " inbound"
+
+
+_Q_UNREAD = "quarantaine illisible"   # why a NIC behind a quarantine unread is not judged (L1Nd, INV5b)
 
 
 class VerifyBlockMixin(BlockPairMixin):
@@ -34,6 +38,8 @@ class VerifyBlockMixin(BlockPairMixin):
 
         self._ensure_clients()
         rg, vm_name = _parse_vm_resource_id(resource_id)
+        # The address as the block wrote it (ISO19, as the unblock reads it): `::ffff:a.b.c.d` its IPv4's.
+        ip = _entry_ip(_load_block_entries(resource_id), ip)
         entry = next((e for e in _load_block_entries(resource_id) if e.get("ip") == ip), None)
 
         # Multi-NIC VM block: every NIC must be blocked — by ONE of its placements, both
@@ -75,6 +81,7 @@ class VerifyBlockMixin(BlockPairMixin):
             # the card left it out (I3P, review).
             undecided, proven = [], []
             unknown_why: dict = {}          # why each NIC is not judged, said by the perimeter block (I3Q)
+            q_unknown: set[str] = set()     # NICs behind a quarantine whose verdict is unknown (INV5b)
 
             def _stand(t0) -> bool:
                 # Where a NIC stands once its own block no longer holds: cut off by a
@@ -84,6 +91,12 @@ class VerifyBlockMixin(BlockPairMixin):
                 if holds == "holds":
                     held_by.append(short)
                     return True
+                if short in q_unknown and holds == "no":
+                    # Its pair on a governing NSG gone or bypassed, the quarantine unread (INV5b): it may cut the IP
+                    # off — unknown, never « plus bloquée » (as L26/L1Nd say it where no placement governs it).
+                    undecided.append(short)
+                    unknown_why[short] = _Q_UNREAD
+                    return False
                 if short:
                     (unsure if holds == "unknown" else open_nics).append(short)
                 return False
@@ -110,6 +123,7 @@ class VerifyBlockMixin(BlockPairMixin):
                 # quarantine then blocks everything, as long as it is intact; emptied, the
                 # attacker went through while the block's rules read as present (L26).
                 t0 = targets.get(nic) if isinstance(nic, str) else None
+                off_gone: list[str] = []         # its rules off the NIC, read gone behind an unknown quarantine
                 if t0 is not None:
                     governing = {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t0)}
                     off = [p for p in ps if (p["nsg_rg"].lower(), p["nsg_name"].lower()) not in governing]
@@ -128,7 +142,7 @@ class VerifyBlockMixin(BlockPairMixin):
                                     held_missing += names
                             proven.append(t0["nic_short"])
                             continue
-                        if q == "unknown" and not ps:
+                        if q == "unknown":
                             # Unknown whether the quarantine cuts the IP off (the config unread: its
                             # forensic access unknown) — but the block's own rules, off the NIC, are
                             # read all the same (L1Nd, #795): gone (their NSG deleted, a `terraform
@@ -136,17 +150,23 @@ class VerifyBlockMixin(BlockPairMixin):
                             # bloquée » —, as where a perimeter is unread (`_lost`, I3P). Said
                             # unknown alone, the pass wrote an « unverified » card and the
                             # disappearance went unsaid while the config stayed unread. Unreadable
-                            # (a 429), they stay unknown, never read absent (A0).
+                            # (a 429), they stay unknown, never read absent (A0). Read too when another
+                            # placement lies on an NSG that governs the NIC (INV5): only that one was
+                            # judged, and a rule narrowed on the NIC's own NSG, the one the release
+                            # puts back, went unsaid.
                             own_ips = (current or {}).get(nic) or None
                             for placement in off:
                                 st, names = self._block_pair_state(
                                     cache, placement["nsg_rg"], placement["nsg_name"], placement["rule"], ip,
                                     own_ips or placement.get("ips") or None)
                                 if st in ("absent", "altered"):
-                                    missing += names
+                                    off_gone += names
+                        q_unknown.update([t0["nic_short"]] if q == "unknown" else [])
+                        if q == "unknown" and not ps:
+                            missing += off_gone
                             unread.append(f'{t0["nic_short"]}: {t0["quarantine"]["nsg_name"]}')
                             undecided.append(t0["nic_short"])
-                            unknown_why[t0["nic_short"]] = "quarantaine illisible"
+                            unknown_why[t0["nic_short"]] = _Q_UNREAD
                             continue
                     # Its subnet's NSG unread (a 429): a placement off its views may lie there —
                     # never « ne gouverne plus », its rules put back on a guess and the NIC said
@@ -200,8 +220,10 @@ class VerifyBlockMixin(BlockPairMixin):
                     else:
                         exposure += found
                         proven += [t0["nic_short"]] if t0 else []
+                        held_missing += off_gone    # blocked here, its rules off it gone: said (INV5)
                         break                       # this NIC is blocked
                 else:
+                    missing += off_gone
                     if nic_bypass:
                         bypass += [f for f in nic_bypass if f not in bypass]
                         if nic_half:
@@ -234,6 +256,8 @@ class VerifyBlockMixin(BlockPairMixin):
                     unread += [f"{n} ({perimeter[1]})" for n in names]
                     # Unread: never « gone » (A0), nor « denied for ALL VMs » (I3W's review) — by name.
                     pair = {"pair_unread": names, "perimeter_nsg": perimeter[1]}
+                else:                            # whole: its precedence too, said apart from the VM's (ISO12)
+                    pair = self._pair_precedence_said(cache, perimeter, ip, entry, list(targets.values()))
             # NICs unread: no perimeter checked for them — not known, never « plus bloquée » (I3P).
             said = {**({"held_by_perimeter": held_by, "perimeter_rule": self._block_rule_prefix(ip)} if held_by else {}),
                     **({"perimeter_unread": unsure} if unsure else {}),
@@ -269,7 +293,11 @@ class VerifyBlockMixin(BlockPairMixin):
                     return {**said_unknown, "verified": False, "held_missing": held_missing, **said,
                             **self._rules_seen(cache, entry),
                             "error": f"rules missing: {', '.join(held_missing)}; {said_unknown['error']}"}
-                return {**said_unknown, **pair}
+                # The NICs not judged beside it kept (ISO4c, #1607): their listing unread (`nics_unread`, named in its
+                # error too), each NIC's why (`nics_unknown`) — dropped, the card named none. Its rules read in place
+                # close their episode all the same (`_unknown_in_place`: said again, never silenced).
+                return {**said_unknown, **said, **({"error": f"the VM's NICs unreadable ({nics_unread}); "
+                                                             f"{said_unknown['error']}"} if nics_unread else {})}
             if nics_unread:
                 return {"verified": None, "method": "nsg_check", **pair,
                         "error": f"blocage non vérifiable : cartes illisibles ({nics_unread})"}
@@ -294,15 +322,16 @@ class VerifyBlockMixin(BlockPairMixin):
                                                                             entry.get("perimeter_subnet"))):
                 return stop
             if not missing:
-                # A perimeter block has no destination scope: any VM behind the NSG.
-                shadowed, unknown = self._precedence([      # on the listing the pair was read from (ISO5)
-                    (nsg_rg, nsg_name, entry["rule"], {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
-                                                       "outbound_dst": [ip], "port": entry.get("threat_port")})],
-                    pair_cache)
-                if self._threat_open(shadowed):
+                # A perimeter block has no destination scope: any VM behind the NSG (the merged entry's reading, ISO12),
+                # of the subnet it protects (ISO12c: the NICs read by `_pair_at_home`; a legacy entry, as before).
+                shadowed, unknown = self._pair_precedence(pair_cache, nsg_rg, nsg_name, entry["rule"], ip, entry,
+                                                          reach.get("seen"))
+                if _bypass_certain(shadowed):
                     return self._block_bypassed(ip, shadowed)
-                if unknown:
-                    return self._precedence_unknown(unknown, rule=entry["rule"])
+                # Its precedence unknown (an allow by tag before it, its order unread, ISO4b): the NICs off its subnet
+                # read all the same — one it doesn't cover said with the doubt, never left unsaid (ISO4c, #1607).
+                doubt = (self._block_bypassed(ip, shadowed) if self._threat_open(shadowed) else
+                         self._precedence_unknown(unknown, rule=entry["rule"]) if unknown else {})
                 held: list[str] = []
                 if entry.get("scoped") is False:     # the VM's NICs it doesn't cover (RB1, review)
                     targets = reach["off"]          # read once, before its precedence (RSM3)
@@ -315,12 +344,16 @@ class VerifyBlockMixin(BlockPairMixin):
                     unsure = [n for n, s in stand.items() if s == "unknown"]
                     said = {**({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {}),
                             **({"perimeter_unread": unsure} if unsure else {})}
+                    also = f"; {doubt['error']}" if doubt else ""
                     if off:
-                        return {"verified": False, "method": "nsg_check", "uncovered_nics": off, "open_nics": off,
-                                **said, "error": f"le périmètre ne couvre pas {', '.join(off)} (autre subnet)"}
+                        return {**doubt, "verified": False, "method": "nsg_check", "uncovered_nics": off,
+                                "open_nics": off, **said,
+                                "error": f"le périmètre ne couvre pas {', '.join(off)} (autre subnet)" + also}
                     if unsure:
-                        return {"verified": None, "method": "nsg_check", **said,
-                                "error": f"blocage non vérifiable : périmètre de {', '.join(unsure)} illisible"}
+                        return {**doubt, "verified": None, "method": "nsg_check", **said,
+                                "error": f"blocage non vérifiable : périmètre de {', '.join(unsure)} illisible" + also}
+                if doubt:
+                    return {**doubt, **({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {})}
                 return {"verified": True, "method": "nsg_check", "rule": entry["rule"],
                         **({"held_by_perimeter": held} if held else {}),
                         **({"exposure": shadowed} if shadowed else {})}

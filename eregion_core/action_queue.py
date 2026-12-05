@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Mapping, Protocol
 
 from eregion_core import watch_key
+from eregion_core.terminal import literal
 
 VERSION = 1
 # What a service signs (a request), and what the watch signs (a proposal, later a receipt, a
@@ -118,6 +119,12 @@ def unattributed_aim(card) -> bool:
 REQUEST_FIELDS = ("v", "kind", "id", "service", "by", "verb", "resource_id", "ip", "scope", "card",
                   "issued_at", "expires_at", "key", "sig")
 SIGNATURE_FIELDS = ("key", "sig")
+# LEV5 r1 (Codex 9): a field a request may hold, under its signature — ``door``, the state of the lift's door the
+# human confirmed (the console's ``?door=``), said only by a lift and only when confirmed. Absent: no door
+# confirmed (a request of before reads as it did). An older watch refuses it closed (« a field it never holds »).
+OPTIONAL_FIELDS = ("door",)
+DOOR_STATES = ("open", "closed", "unreadable", "not_read")     # glorfindel/lift_door.py, STATES
+DOOR_VERBS = ("release_isolation", "reset")
 BY_FIELDS = ("via", "user", "name", "session")
 CARD_FIELDS = ("id", "proposal")
 PROPOSAL_FIELDS = ("v", "kind", "card", "action", "resource_id", "ip", "port", "escalation_type",
@@ -230,6 +237,7 @@ class Request:
     issued_at: datetime
     expires_at: datetime
     key: str
+    door: str = ""              # LEV5 r1: the door's state the human confirmed ("" none)
 
 
 # ── The keys ─────────────────────────────────────────────────────────────────────────
@@ -295,9 +303,10 @@ def _iso(at: datetime) -> str:
 def new_request(signer: watch_key.Signer, *, service: str, verb: str, resource_id: str,
                 by: Mapping[str, str] | None = None, ip: str = "", scope: str = "",
                 card: tuple[str, str] | None = None, now: datetime | None = None,
-                lifetime_s: float = MAX_LIFETIME_S, nonce: str | None = None) -> dict:
+                lifetime_s: float = MAX_LIFETIME_S, nonce: str | None = None, door: str = "") -> dict:
     """A request, signed by ``signer`` (the service's key) under DOMAIN_REQUEST. ``card``: the card's
-    id and the digest of its proposal (``digest``)."""
+    id and the digest of its proposal (``digest``). ``door`` (LEV5 r1): the door's state the human confirmed
+    for a lift — held only when said."""
     now = now or datetime.now(timezone.utc)
     body = {
         "v": VERSION, "kind": "request", "id": nonce or secrets.token_hex(16), "service": service,
@@ -307,6 +316,8 @@ def new_request(signer: watch_key.Signer, *, service: str, verb: str, resource_i
         "issued_at": _iso(now), "expires_at": _iso(now + timedelta(seconds=lifetime_s)),
         "key": signer.fingerprint,
     }
+    if door:
+        body["door"] = door
     body["sig"] = signer.sign(DOMAIN_REQUEST, body)
     return body
 
@@ -378,7 +389,7 @@ def _str(doc: dict, name: str) -> str:
 def _form(doc: dict) -> tuple[datetime, datetime]:
     """Step 2: exactly its fields, each of its kind (``key`` and ``sig`` are the signature: their
     absence is step 3's)."""
-    extra = sorted(set(doc) - set(REQUEST_FIELDS))
+    extra = sorted(set(doc) - set(REQUEST_FIELDS) - set(OPTIONAL_FIELDS))
     if extra:
         raise Refused("malformed", f"a field it never holds: {', '.join(str(f)[:40] for f in extra)}")
     missing = [f for f in REQUEST_FIELDS if f not in doc and f not in SIGNATURE_FIELDS]
@@ -403,6 +414,9 @@ def _form(doc: dict) -> tuple[datetime, datetime]:
             raise Refused("malformed", "card's id is not a string")
         if not isinstance(card["proposal"], str) or not _DIGEST.fullmatch(card["proposal"]):
             raise Refused("malformed", "card's proposal is not sha256:<64 hex>")
+    if "door" in doc and (doc["door"] not in DOOR_STATES or doc["verb"] not in DOOR_VERBS):
+        raise Refused("malformed", f"door is said only by a lift ({', '.join(DOOR_VERBS)}), as one of "
+                                   f"{', '.join(DOOR_STATES)}")
     issued = _time(doc["issued_at"], "issued_at")
     expires = _time(doc["expires_at"], "expires_at")
     if expires <= issued:
@@ -508,7 +522,7 @@ def verify_request(data, *, service: str, pins: Mapping[str, bytes], now: dateti
     return Request(id=doc["id"], service=service, by=dict(doc["by"]), verb=verb,
                    resource_id=doc["resource_id"], ip=doc["ip"], scope=doc["scope"],
                    card_id=card["id"] if card else None, proposal=card["proposal"] if card else None,
-                   issued_at=issued, expires_at=expires, key=said)
+                   issued_at=issued, expires_at=expires, key=said, door=doc.get("door", ""))
 
 
 # ── The watch's register of nonces ────────────────────────────────────────────────────
@@ -598,6 +612,13 @@ class SeenFile:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             channel_reader.write_file(self.path, json.dumps(kept, sort_keys=True), mode=0o600, sync=True)
             return True
+
+    def holds(self, nonce: str, now: datetime) -> bool:
+        """IR1cf: whether ``nonce`` is kept still — read, never taken (the identity executor, before it lets a
+        request wait for its approval). Unreadable: OSError or ValueError, as ``claim``."""
+        with self._lock:
+            until = self._read().get(nonce)
+        return until is not None and datetime.fromisoformat(until) > now
 
 
 # ── The watch's register of the proposals executed (FS1b) ─────────────────────────────
@@ -1011,7 +1032,7 @@ NOT_TAKEN = (f"the watch did not take the request in {MAX_LIFETIME_S} s — is i
 
 
 def deposit_request(service: str, verb: str, resource_id: str, *, by: Mapping[str, str], root=None,
-                    ip: str = "", scope: str = "", card: tuple[str, str] | None = None) -> dict:
+                    ip: str = "", scope: str = "", card: tuple[str, str] | None = None, door: str = "") -> dict:
     """FS1c: a service's gesture as a request of the queue, deposited and never awaited — signed by
     its key (drawn at its first use), written in its directory. ``{"request": id}``, or
     ``{"error": …}`` when the service could not ask. Its fate is read by ``follow``."""
@@ -1021,7 +1042,7 @@ def deposit_request(service: str, verb: str, resource_id: str, *, by: Mapping[st
         return {"error": f"the {service}'s key of the action queue is unavailable: {e}"}
     sweep_requests(service, root)
     request = new_request(signer, service=service, verb=verb, resource_id=resource_id, by=by, ip=ip,
-                          scope=scope, card=card)
+                          scope=scope, card=card, door=door)
     try:
         deposit(request, root)
     except OSError as e:
@@ -1385,9 +1406,9 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 public = watch_key.read_public(service_key_dir(args[1]), name=watch_key.SERVICE_KEY_FILE)
         except watch_key.KeyUnavailable as e:
-            print(f"✗ {args[1]}: {e}", file=sys.stderr)
+            print(literal(f"✗ {args[1]}: {e}"), file=sys.stderr)
             return 1
-        print(f"{args[1]}={watch_key.public_text(public)}")
+        print(literal(f"{args[1]}={watch_key.public_text(public)}"))
         return 0
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
         print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw]")
@@ -1402,9 +1423,9 @@ def main(argv: list[str] | None = None) -> int:
         pins.append(f"{service}={watch_key.public_text(public)}")
         missing.append(f"# {service}: fingerprint {watch_key.fingerprint(public)}")
     if pins:
-        print(f"export {KEYS_ENV}={','.join(pins)}")
+        print(literal(f"export {KEYS_ENV}={','.join(pins)}"))
     for line in missing:
-        print(line)
+        print(literal(line))
     return 0 if pins else 1
 
 
