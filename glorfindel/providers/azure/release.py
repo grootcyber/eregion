@@ -336,16 +336,17 @@ class ReleaseMixin:
         keep: dict = {}                      # the quarantine NSGs left unswept, for the retry (I3R)
         keep_away: dict = {}                 # and the others the NICs left (ISO16)
         told: list = []                      # a deleted VM's rules no record names: said, left (ISO22)
-        failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, left=self._quarantines_left(state),
-                                        keep=keep, away=self._nsgs_left(state), keep_away=keep_away, told=told)
+        failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, told=told,
+                                        left=self._quarantines_left(state),
+                                        keep=keep, away=self._nsgs_left(state), keep_away=keep_away)
         said = {"left": told} if told else {}
 
         if _isolation_unreadable(resource_id):
             # Its state kept as it is, never `released` (I3U, #440): cleared, the quarantine NSG
             # a partial release left rules on (I3R) was known from nowhere; written over, the
             # next release read our tag in its place (SEC4b).
-            return {"status": "release_partial", "resource_id": resource_id,
-                    "failed": failed + self._unread(resource_id, "levée non vérifiée", failed), **said}
+            return {"status": "release_partial", "resource_id": resource_id, **said,
+                    "failed": failed + self._unread(resource_id, "levée non vérifiée", failed)}
         if failed:
             from datetime import datetime, timezone
             _save_isolation_state(resource_id, {
