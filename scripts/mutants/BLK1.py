@@ -2,9 +2,11 @@
 address, each new detection renews it, a cap of guard of 200 blocks per NSG (the oldest lifted past it),
 lifted by the watch only on what it reads (the block of the Internet, judged again under its VM's lock, the
 store of detections readable, an absence from it read as its floor, never as "never seen"). M9735–M9740,
-M9764–M9771 (the corrections of the first review), measured by tests/unit/test_internet_blocks.py."""
+M9764–M9771 (the corrections of the first review), measured by tests/unit/test_internet_blocks.py. The lift
+judged again under the VM's lock moved to glorfindel/internet_lift.py with BLK1c (#1623)."""
 BLOCKS = "glorfindel/internet_blocks.py"
 SEEN = "glorfindel/internet_seen.py"
+LIFT = "glorfindel/internet_lift.py"
 _T = "tests/unit/test_internet_blocks.py"
 
 MUTANTS = [
@@ -17,8 +19,8 @@ MUTANTS = [
      "address still seen (BLK1)", BLOCKS,
      '    return max(placed, noted), ""\n', '    return placed, ""\n'),
     ("M9738", "the expiry never judged again under the VM's lock: a detection noted since the judgement, the "
-     "block lifted all the same (BLK1)", BLOCKS,
-     "                    if not due(cur, table(now), now):\n", "                    if False:\n"),
+     "block lifted all the same (BLK1)", LIFT,
+     "            if not internet_blocks.due(cur, table(now), now):\n", "            if False:\n"),
     ("M9739", "a store of detections that can't be read read as an empty one noting since ever: every block "
      "of the Internet lifted by its expiry on a fact nobody can read (BLK1)", BLOCKS,
      "        seen = None\n", '        seen = {"since": "1970-01-01T00:00:00+00:00", "seen": {}}\n'),
@@ -34,18 +36,19 @@ MUTANTS = [
     ("M9766", "the cap counts only the blocks of the Internet: an NSG past 200 with the exposed zone's "
      "blocks keeps them all (BLK1)", BLOCKS,
      "    capped, stuck = over_cap(every, ours, taken, seen, now)\n",
-     "    capped, stuck = over_cap(entries, ours, taken, seen, now)\n"),
+     "    capped, stuck = over_cap(ours, ours, taken, seen, now)\n"),
     ("M9767", "a block marked of the exposed zone since its judgement lifted as one of the Internet (BLK1)",
-     BLOCKS, '            if "exposed" in cur:\n', "            if False:\n"),
+     LIFT, '    if "exposed" in cur:\n', "    if False:\n"),
     ("M9768", "the block's moment never read again under the VM's lock: a block placed anew since lifted on "
-     "the old judgement (BLK1)", BLOCKS,
-     '            if cur.get("blocked_at") != entry.get("blocked_at"):\n', "            if False:\n"),
+     "the old judgement (BLK1)", LIFT,
+     '    if cur.get("blocked_at") != entry.get("blocked_at"):\n', "    if False:\n"),
     ("M9769", "an address whose noted moment can't be read read as never seen: its block lifted by its "
      "expiry (BLK1)", SEEN,
      '        return None, f"its last detection unreadable ({str(seen.get(ip))[:40]!r})"\n',
      '        return datetime.min.replace(tzinfo=timezone.utc), ""\n'),
     ("M9770", "a detection dated in the future noted as such: its block kept past 7 days from its note "
-     "(BLK1)", SEEN, "    return min(at, now)\n", "    return at\n"),
+     "(BLK1)", SEEN, '    return {ip: min(dated.get(ip, now), now) for ip in found - {""}}\n',
+     '    return {ip: dated.get(ip, now) for ip in found - {""}}\n'),
     ("M9771", "an eviction for room never raises the store's floor: an address seen hours ago, evicted, "
      "its block lifted as never seen (BLK1)", SEEN,
      "    since = max([since, *evicted])\n", "    since = since\n"),

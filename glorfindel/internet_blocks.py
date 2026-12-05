@@ -1,5 +1,5 @@
-"""The expiry of a block of an Internet address (BLK1, #1479; decision of Jonathan, 02/12): lifted by the
-watch, said in the VM's thread, traced.
+"""The expiry of a block of an Internet address (BLK1, #1479; decision of Jonathan, 02/12): judged by the
+watch, lifted under its VM's lock (glorfindel/internet_lift.py), said in the VM's thread, traced.
 
 On the bench, 51 blocks of Internet addresses sat on bree for 19 days, never lifted: a block of the
 Internet had no end, the rules of an NSG pile up (Azure holds 1000 per NSG), and an address of the
@@ -8,15 +8,26 @@ Internet changes hands. Now:
 - **7 days after the last detection of the address** (`EXPIRY_S`), its block is lifted: the last
   detection is the latest of the block's own moment (`blocked_at`) and of the address's noted detection
   (glorfindel/internet_seen.py) — or, the address absent from the store, of the store's floor (`since`:
-  an absence says "not seen since the store notes", never "never seen") — **each new detection renews
-  it**, wherever it is seen. A first deployment lifts nothing at its first pass: the blocks already placed
-  fall 7 days after it;
+  an absence says "not seen since the store notes", never "never seen"; a moment older than the floor read
+  as it) — **each new detection renews it**, wherever it is seen;
 - **a cap of guard, `CAP_PER_NSG` blocks per NSG** (200, 400 rules): past it, the oldest blocks of the
   Internet on that NSG (the last detection the furthest) are lifted, and said, until it holds 200 —
   counted as the pairs of rules every recorded block places there (`active_blocks()`), the exposed zone's
-  included, whatever their address; a perimeter's pair, shared by the VMs of a subnet, counted once. Only
-  the blocks of the Internet are lifted for the cap; an NSG past it with none left is said in the log,
-  once until it changes.
+  included, whatever their address; a perimeter's pair, shared by the VMs of a subnet, counted once and
+  taken off as one (all its holders with it, never one pair more than the excess: BLK1c). Only the blocks
+  of the Internet are lifted for the cap; an NSG past it with none left — all of the exposed zone, placed by
+  hand — is said in the log, once until it changes.
+
+**The pass that gives the store its floor lifts nothing** (a first deployment, a store deleted or of the
+former shape: `table` says it `born`), **the cap included**: the blocks already placed fall 7 days after
+it at the earliest, and the cap is applied from the next pass (BLK1c).
+
+**A block placed by hand never expires alone** (BLK1c): `glorfindel block` (glorfindel/gestures.py,
+`contain`) writes `placed_by: manual` on its entry at the placement, kept when the watch blocks the address
+again; the expiry and the cap read it — the block counted for the cap, never lifted by Glorfindel alone. An
+entry without it (placed before BLK1c, by the watch, or approved on a card) keeps BLK1's behaviour: nothing
+on it proves a human placed it (the manual actions' journal is writable by the console, no record of a
+placement).
 
 A limit, said: a perimeter's block shared by two VMs (one pair, named by both entries) — the expiry of
 one entry takes the pair off, which the other still names; the reassertion places it again, with a card of
@@ -29,40 +40,35 @@ shipped —, expected origin, exposed zone nor client's network): never an inter
 client's network that can't be trusted holds no lift: a block placed as one of the Internet is lifted as
 one. The groups of addresses (CIDR) come after the 1.0.
 
-Each pass of the watch's housekeeping (about every minute, `expiry_pass`), in a thread of its own: each
-block due is lifted under its VM's lock, its entry read again and judged again there (the same block —
-its `blocked_at` —, still of the Internet, and for an expiry still due: a detection noted since keeps it),
-by the connector's own unblock (`unblock_ip`: only the rules its entry names, the guards of I4B kept —
-never a rule that is not Glorfindel's). Said in the VM's thread (glorfindel/vm_notices.py: one notice
-per VM and per pass for the lifts, one per block for a failure), in the watch's log, and traced, one line
-per lift or failure, in ~/.glorfindel/internet_lifts.jsonl (`TRACE_FILE`, the latest `TRACE_KEPT`).
+**What a lift deletes**: the connector's own unblock (`unblock_ip`), as `glorfindel unblock` — every rule
+of the address its entry names, and every block rule of the address on the NSGs of the VM's NICs (its
+sweep, the guards of I4B kept): never a rule that is not Glorfindel's, but more than the entry names. Each
+pass of the watch's housekeeping (about every minute, `expiry_pass`), in a thread of its own: each block due
+judged again and lifted under its VM's lock (glorfindel/internet_lift.py: the policy read again, the cap
+counted again, nothing deleted on what can't be read), said in the VM's thread, the watch's log, and
+~/.glorfindel/internet_lifts.jsonl.
 
 **What it can't read, it never lifts by expiry**: the last-detection store unreadable (its floor
 included: every lift by expiry held, said), an address's moment unreadable, the block's own moment
 (`blocked_at`) unreadable whatever the store notes, glorfindel-config.yaml unreadable (the pass lifts
-nothing, said). The cap still holds an NSG past 200: there, a block whose age can't be read goes first.
-**A lift that fails** (Azure refuses, a rule held back, the watch read-only) keeps the entry — its rules
-keep blocking — is said once per block, and tried again at each pass until it passes or a human lifts it.
+nothing, said), the VM or an NSG the block may lie on unreadable (the lift held, every rule kept, said once
+in the VM's thread). The cap still holds an NSG past 200: there, a block whose age can't be read goes
+first. **A lift that fails** (Azure refuses, a rule held back, the watch read-only) keeps the entry — its
+rules keep blocking — is said once per block, and tried again at each pass until it passes or a human
+lifts it.
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
+from glorfindel import internet_lift
 from glorfindel.internet_seen import EXPIRY_S, address
 
 logger = logging.getLogger("glorfindel.internet_blocks")
 
 CAP_PER_NSG = 200
-LIFTED_KIND = "internet_block_lifted"
-FAILED_KIND = "internet_block_lift_failed"
-TRACE_FILE = Path.home() / ".glorfindel" / "internet_lifts.jsonl"
-TRACE_KEPT = 5000
-_LOCK_WAIT_S = 30
-_SAID_MAX = 20                      # the addresses a notice names; the rest in the log and the trace
+BY_HAND = "manual"                  # `placed_by` of a block placed by a human's gesture: never lifted alone
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -75,10 +81,10 @@ def _when(text) -> datetime | None:
 
 
 def recorded() -> list[dict]:
-    """The recorded blocks with no mark of the exposed zone (a cheap local read: no Azure call, no thread,
-    when there are none)."""
+    """The recorded blocks of a VM (a cheap local read: no Azure call, no thread, when there are none) —
+    the exposed zone's included: they count for the cap, an NSG past it all of theirs said (BLK1c)."""
     from glorfindel.actions import active_blocks
-    return [b for b in active_blocks() if "exposed" not in b and b.get("resource_id")]
+    return [b for b in active_blocks() if b.get("resource_id")]
 
 
 def of_internet(entry: dict, cfg, snap) -> bool:
@@ -111,7 +117,8 @@ def due(entry: dict, seen: dict, now: datetime) -> str:
     last, _why = last_detection(entry, seen, now)
     if last is None or now < last + timedelta(seconds=EXPIRY_S):
         return ""
-    return f"7 days without a detection of the address (the last {last.isoformat()[:16].replace('T', ' ')} UTC)"
+    said = last.astimezone(timezone.utc).isoformat()[:16].replace("T", " ")
+    return f"7 days without a detection of the address (the last {said} UTC)"
 
 
 def _pairs(entry: dict) -> set[tuple[str, str]]:
@@ -131,34 +138,53 @@ def _age(entry: dict, seen: dict | None, now: datetime) -> datetime:
     return last_detection(entry, seen, now)[0] or _EPOCH
 
 
+def _unit(e: dict, holders: dict, eligible: dict, by_id: dict) -> list[dict]:
+    """`e` and every block that shares a pair with it, step by step (a perimeter's pair, named by the
+    entries of the VMs of a subnet): lifted together, their pairs taken off whole — [] when one of them may
+    not be lifted (of the exposed zone, placed by hand, already taken): its pair stays, lifting `e` alone
+    would take no pair off the NSG (BLK1c)."""
+    unit, todo = {id(e): e}, [e]
+    while todo:
+        for pair in _pairs(todo.pop()):
+            for other in holders.get(pair[0], {}).get(pair, ()):
+                if other not in unit:
+                    if other not in eligible:
+                        return []
+                    unit[other] = by_id[other]
+                    todo.append(by_id[other])
+    return list(unit.values())
+
+
 def over_cap(entries: list[dict], internet_entries: list[dict], taken: set[int], seen: dict | None,
-             now: datetime) -> tuple[list[tuple[dict, str]], list[str]]:
+             now: datetime) -> tuple[list[tuple[dict, str, str]], list[str]]:
     """(the blocks of the Internet to lift so that no NSG holds more than `CAP_PER_NSG` pairs — the oldest
-    first —, the NSGs left past the cap with no block of the Internet to lift): every recorded block's
-    pairs counted (`entries`), the blocks already taken (`taken`, by `id`) counted as gone."""
+    first, each with every block sharing a pair with it: `(entry, why, its NSG)` —, the NSGs left past the
+    cap with no block of the Internet to lift): every recorded block's pairs counted (`entries`), a pair
+    shared counted once, the blocks already taken (`taken`, by `id`) counted as gone."""
     holders: dict[str, dict[tuple, set[int]]] = {}
+    by_id = {id(e): e for e in entries}
     for e in entries:
         if id(e) not in taken:
             for nsg, rule in _pairs(e):
                 holders.setdefault(nsg, {}).setdefault((nsg, rule), set()).add(id(e))
+    eligible = {id(e) for e in internet_entries if id(e) not in taken}
     order = sorted((e for e in internet_entries if id(e) not in taken), key=lambda e: _age(e, seen, now))
-    out: list[tuple[dict, str]] = []
+    out: list[tuple[dict, str, str]] = []
     stuck: list[str] = []
     for nsg in sorted(holders):
         while len(holders[nsg]) > CAP_PER_NSG:
-            victim = next((e for e in order if id(e) not in taken and any(n == nsg for n, _ in _pairs(e))), None)
-            if victim is None:
+            unit = next((u for e in order if id(e) in eligible and any(n == nsg for n, _ in _pairs(e))
+                         and (u := _unit(e, holders, eligible, by_id))), None)
+            if unit is None:
                 stuck.append(f"{nsg} ({len(holders[nsg])})")
                 break
-            out.append((victim, f"cap of {CAP_PER_NSG} blocks on NSG {nsg} passed ({len(holders[nsg])} placed): "
-                                "the oldest lifted"))
-            taken.add(id(victim))
-            for pair in _pairs(victim):
-                held = holders.get(pair[0], {}).get(pair)
-                if held is not None:
-                    held.discard(id(victim))
-                    if not held:
-                        del holders[pair[0]][pair]
+            why = f"cap of {CAP_PER_NSG} blocks on NSG {nsg} passed ({len(holders[nsg])} placed): the oldest lifted"
+            for victim in unit:
+                out.append((victim, why, nsg))
+                taken.add(id(victim))
+                eligible.discard(id(victim))
+                for pair in _pairs(victim):
+                    holders.get(pair[0], {}).pop(pair, None)
     return out, stuck
 
 
@@ -174,21 +200,20 @@ def _say_stuck(stuck: list[str]) -> None:
 
 
 def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
-    """Each block of the Internet due — expired, or past its NSG's cap — lifted and said:
-    `[{vm, ip, why, kind, outcome, detail}]` (`kind`: expiry, cap, or held: nothing lifted, why in
-    `why`). Never raises for one entry: the others are still read."""
-    from glorfindel.actions import active_blocks
+    """Each block of the Internet due — expired, or past its NSG's cap — lifted and said
+    (glorfindel/internet_lift.py): `[{vm, ip, why, kind, outcome, detail}]` (`kind`: expiry, cap, or held:
+    nothing judged, why in `why`). The pass that gives the store its floor lifts nothing, the cap included.
+    Never raises for one entry: the others are still read."""
     from glorfindel.client_network import load
     from glorfindel.config import load_glorfindel_config
     from glorfindel.internet_seen import Unreadable, table
-    every = [b for b in active_blocks() if b.get("resource_id")]       # the cap counts them all
-    entries = [b for b in every if "exposed" not in b]
-    if not entries:
+    every = recorded()                                    # the cap counts them all, the exposed zone's too
+    if not every:
         return []
     now = now or datetime.now(timezone.utc)
     try:
         cfg, snap = load_glorfindel_config(), load(now)
-        ours = [e for e in entries if of_internet(e, cfg, snap)]
+        ours = [e for e in every if e.get("placed_by") != BY_HAND and of_internet(e, cfg, snap)]
     except Exception as exc:
         return [_held(f"glorfindel-config.yaml unreadable ({type(exc).__name__}): no block of the Internet judged")]
     report, plan = [], []
@@ -197,120 +222,16 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
     except Unreadable as exc:
         seen = None
         report.append(_held(f"internet_seen.json unreadable ({exc}): no lift by expiry"))
+    if seen is not None and seen.get("born"):
+        return report                  # the floor written now: nothing lifted at this pass, not even for the cap
     if seen is not None:
-        plan = [(e, why, "expiry") for e in ours if (why := due(e, seen, now))]
-    taken = {id(e) for e, _, _ in plan}
+        plan = [(e, why, "expiry", "") for e in ours if (why := due(e, seen, now))]
+    taken = {id(e) for e, *_ in plan}
     capped, stuck = over_cap(every, ours, taken, seen, now)
     _say_stuck(stuck)
-    plan += [(e, why, "cap") for e, why in capped]
-    lifts = [_lift(connector, e, why, kind, now) for e, why, kind in plan]
-    _said(lifts, now)
-    return report + lifts
+    plan += [(e, why, "cap", nsg) for e, why, nsg in capped]
+    return report + internet_lift.lift_all(connector, plan, now)
 
 
 def _held(why: str) -> dict:
     return {"vm": "", "ip": "", "why": why, "kind": "held", "outcome": "held", "detail": ""}
-
-
-def _lift(connector, entry: dict, why: str, kind: str, now: datetime) -> dict:
-    """Under the VM's lock, the entry read again and judged again: lifted only when the block it holds now
-    is the one judged — still without a mark of the exposed zone, the same `blocked_at`, and for an expiry
-    still due (a detection noted since renews it)."""
-    from glorfindel.actions import _load_block_entries, _vm_lock
-    from glorfindel.internet_seen import Unreadable, table
-    from glorfindel.response.policy import _first_line
-    vm, ip, rid = entry["vm_name"], entry.get("ip", ""), entry["resource_id"]
-    base = {"vm": vm, "ip": ip, "why": why, "kind": kind, "resource_id": rid, "blocked_at": entry.get("blocked_at")}
-    try:
-        with _vm_lock(vm, timeout=_LOCK_WAIT_S):
-            cur = next((e for e in _load_block_entries(rid) if e.get("ip") == ip), None)
-            if cur is None:
-                return {**base, "outcome": "gone", "detail": "lifted meanwhile"}
-            if "exposed" in cur:
-                return {**base, "outcome": "renewed", "detail": "of the exposed zone since"}
-            if cur.get("blocked_at") != entry.get("blocked_at"):
-                return {**base, "outcome": "renewed", "detail": "a new block since"}
-            if kind == "expiry":
-                try:
-                    if not due(cur, table(now), now):
-                        return {**base, "outcome": "renewed", "detail": "a detection of the address since"}
-                except Unreadable as exc:
-                    return {**base, "outcome": "held", "detail": f"internet_seen.json unreadable ({exc})"}
-            try:
-                out = connector.unblock_ip(ip, rid)
-            except Exception as exc:
-                out = {"status": "error", "failed": [f"{type(exc).__name__}: {_first_line(exc)}"]}
-    except TimeoutError:
-        return {**base, "outcome": "busy", "detail": "VM busy: next pass"}
-    if out.get("status") in ("unblocked", "not_found"):
-        return {**base, "outcome": "lifted", "detail": str(out.get("status"))}
-    failed = "; ".join(str(f) for f in out.get("failed") or []) or str(out.get("status") or "?")
-    return {**base, "outcome": "failed", "detail": failed[:600]}
-
-
-def _said(lifts: list[dict], now: datetime) -> None:
-    """The lifts and the failures traced, logged, and said in their VM's thread. Never raises: a trace or
-    a notice that can't be written is logged — the lift is done, its rules gone from Azure."""
-    done = [r for r in lifts if r["outcome"] in ("lifted", "failed")]
-    for r in done:
-        logger.warning("block of %s on %s %s (%s): %s", r["ip"], r["vm"],
-                       "lifted by Glorfindel alone" if r["outcome"] == "lifted" else "not lifted, its lift failed",
-                       r["why"], r["detail"])
-    try:
-        _trace(done, now)
-    except OSError as exc:
-        logger.warning("lifts of Internet blocks not traced (%s)", exc)
-    by_vm: dict[str, list[dict]] = {}
-    for r in done:
-        by_vm.setdefault(r["resource_id"], []).append(r)
-    for rid, rows in by_vm.items():
-        try:
-            _notice(rid, [r for r in rows if r["outcome"] == "lifted"], now)
-            for r in (r for r in rows if r["outcome"] == "failed"):
-                _notice_failed(rid, r)
-        except OSError as exc:
-            logger.warning("lift of Internet blocks on %s not said (%s)", rid.rsplit("/", 1)[-1], exc)
-
-
-def _trace(rows: list[dict], now: datetime) -> None:
-    if not rows:
-        return
-    from glorfindel.response.state import _atomic_write_text
-    try:
-        kept = TRACE_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
-    except FileNotFoundError:
-        kept = []
-    kept += [json.dumps({"at": now.isoformat(), **r}, default=str) for r in rows]
-    TRACE_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _atomic_write_text(TRACE_FILE, "\n".join(kept[-TRACE_KEPT:]) + "\n")
-
-
-def _key(*parts) -> str:
-    return hashlib.sha256("|".join(str(p) for p in parts).lower().encode()).hexdigest()[:16]
-
-
-def _notice(rid: str, rows: list[dict], now: datetime) -> None:
-    """One notice per VM and per pass: the blocks of the Internet it lifted, each with why."""
-    if not rows:
-        return
-    from glorfindel import vm_notices
-    vm = rid.rstrip("/").rsplit("/", 1)[-1]
-    named = "; ".join(f"{r['ip']} ({r['why']})" for r in rows[:_SAID_MAX])
-    more = f"; and {len(rows) - _SAID_MAX} more (the watch's log)" if len(rows) > _SAID_MAX else ""
-    text = (f"Glorfindel lifted alone {len(rows)} block(s) of Internet addresses on {vm}: {named}{more}. "
-            "A block of an Internet address expires 7 days after the last detection of the address, and an "
-            f"NSG holds at most {CAP_PER_NSG} blocks; the next detection blocks the address again.")
-    vm_notices.say(rid, f"internet-lift-{_key(rid, now.isoformat())}", LIFTED_KIND, "Internet blocks lifted",
-                   text, level="ok", detail={"lifted": [{k: r[k] for k in ("ip", "kind", "why")} for r in rows]})
-
-
-def _notice_failed(rid: str, r: dict) -> None:
-    """A lift that failed, said once per block (its `blocked_at`): tried again at each pass, silently."""
-    from glorfindel import vm_notices
-    from glorfindel.vm_command import group_and_name
-    text = (f"Lift of the block of {r['ip']} on {r['vm']} failed ({r['why']}): {r['detail']}. The rules still "
-            "placed keep blocking the address; Glorfindel tries again at each pass (about every minute). "
-            f"Lift it by hand: glorfindel unblock {r['ip']} {group_and_name(rid)} --yes")
-    vm_notices.say(rid, f"internet-lift-failed-{_key(rid, r['ip'], r.get('blocked_at'))}", FAILED_KIND,
-                   "Internet block: lift failed", text, level="failed",
-                   detail={"ip": r["ip"], "kind": r["kind"], "failed": r["detail"]})
