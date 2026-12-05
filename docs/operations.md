@@ -5972,6 +5972,8 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     `bool`, `NoneType`, les adresses et réseaux IPv4/IPv6 d'`ipaddress` et les conteneurs
     `dict`, `list`, `tuple`, `set`, `frozenset` dont toutes les clés et valeurs suivent cette
     même règle. Toute autre valeur fait relire les flux sans les mémoriser.
+    Ses tests sont dans `tests/unit/test_fake_azure_flows.py`, jamais dans `test_invariants.py`,
+    que la CI lance seul pour la machine (`test_workflows.py` le vérifie).
   - **La machine teste la même chose** : mêmes règles, invariants, stratégies, budgets et bases. À
     graine et budget égaux, elle tire les mêmes séquences à l'octet près (l'empreinte des choix de
     chaque cas et des règles tirées, graines 12345 et 777) et les mêmes compteurs ; elle prend les
