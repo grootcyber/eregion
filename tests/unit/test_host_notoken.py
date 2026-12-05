@@ -1,0 +1,529 @@
+"""IR1cj (#1502; docs/design/reponse-identite.md, §9.3, the lock 2) — the network `notoken` (172.30.251.0/24, the
+identity executor's) cut from the VM's token point on Imladris, and what a deployment does with identity:
+
+- infra/glorfindel-host/cd/notoken.sh lays a DOCKER-USER rule that DROPs 169.254.169.254 from that network, FIRST in
+  the chain (a rule put before it never lets the point answer), writes the chain to its proof, and `check` reads
+  that proof: root's, fresh, the rule first;
+- eregion-notoken.service lays it at the host's start, after Docker; its timer every minute; cd/install.sh installs
+  the root-owned copy, enables both, lays it at once and reads its proof;
+- identity_host.sh `start` refuses while the rule is not seen laid (tests/unit/test_identity_place.py), and
+  `watch-check` holds the watch's checks alone;
+- deploy.sh runs those checks before it brings the watch up, makes ~/.eregion/dir-reader as the operator, refuses
+  runs/identity as a link, and starts identity again — by its own gesture — when it ran before.
+
+Nothing touches iptables for real: a fake `iptables` on the PATH keeps the chain in a file. No Imladris, no Docker,
+no Azure, no model.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+from .test_host_deploy import Repo, _fake_bin, _git
+from .test_identity_place import HOST, _world, needs_host_tools
+
+CD = HOST / "cd"
+NOTOKEN = CD / "notoken.sh"
+LINE = "-A DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP"
+RETURN = "-A DOCKER-USER -j RETURN"
+
+pytestmark = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("awk") is None,
+                                reason="bash and awk needed")
+
+# iptables: each call logged; DOCKER-USER kept in a file, one `-A` line per rule (absent: no chain, Docker down).
+# Every call must wait for the xtables lock (-w 5, first): one that does not is refused, as a held lock would.
+_FAKE_IPTABLES = r"""#!/bin/bash
+printf 'iptables %s\n' "$*" >> "$FAKE_LOG"
+[ "$1 $2" = "-w 5" ] || { echo "iptables: Another app is currently holding the xtables lock." >&2; exit 4; }
+shift 2
+st="$FAKE_CHAIN"
+[ -f "$st" ] || { echo "iptables: No chain/target/match by that name." >&2; exit 1; }
+op=$1; shift; [ "$1" = DOCKER-USER ] || exit 2; shift
+case "$op" in
+  -S) echo "-N DOCKER-USER"; cat "$st";;
+  -C) grep -qxF -- "-A DOCKER-USER $*" "$st";;
+  -D) line="-A DOCKER-USER $*"; grep -qxF -- "$line" "$st" || exit 1
+      awk -v l="$line" '!done && $0 == l { done = 1; next } { print }' "$st" > "$st.t" && mv "$st.t" "$st";;
+  -I) [ "$1" = 1 ] || exit 2; shift; { printf '%s\n' "-A DOCKER-USER $*"; cat "$st"; } > "$st.t" && mv "$st.t" "$st";;
+  *) exit 2;;
+esac
+"""
+
+_FAKE_ID = """#!/bin/sh
+[ "$1" = -u ] && { echo "${FAKE_UID:-0}"; exit 0; }
+exec /usr/bin/id "$@"
+"""
+
+
+class Host:
+    """Imladris's root, as notoken.sh sees it: a fake iptables and id first on the PATH, its proof in a tmp dir,
+    owned by this test's user (EREGION_NOTOKEN_OWNER) — both overrides read under EREGION_NOTOKEN_TEST=1."""
+
+    def __init__(self, tmp_path: Path, chain: list[str] | None):
+        self.bin, self.chain, self.log = tmp_path / "bin", tmp_path / "chain", tmp_path / "calls.log"
+        self.proof = tmp_path / "run" / "eregion-notoken-rules"
+        self.proof.parent.mkdir()
+        self.bin.mkdir()
+        for name, text in (("iptables", _FAKE_IPTABLES), ("id", _FAKE_ID)):
+            (self.bin / name).write_text(text)
+            (self.bin / name).chmod(0o755)
+        if chain is not None:
+            self.chain.write_text("".join(f"{r}\n" for r in chain))
+        self.log.write_text("")
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("EREGION_", "FAKE_"))},
+                    "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log),
+                    "FAKE_CHAIN": str(self.chain), "EREGION_NOTOKEN_PROOF": str(self.proof),
+                    "EREGION_NOTOKEN_OWNER": str(os.getuid()), "EREGION_NOTOKEN_TEST": "1"}
+
+    def run(self, *args, **extra):
+        res = subprocess.run(["bash", str(NOTOKEN), *args], env={**self.env, **extra}, capture_output=True,
+                             text=True, timeout=30)
+        return res.returncode, res.stdout + res.stderr
+
+    def rules(self) -> list[str]:
+        return self.chain.read_text().splitlines()
+
+    def calls(self) -> list[str]:
+        return self.log.read_text().splitlines()
+
+
+# ── notoken.sh apply: the rule first in DOCKER-USER, its proof written ─────────────────────────────
+
+
+def test_apply_lays_the_rule_first_and_writes_its_proof(tmp_path):
+    h = Host(tmp_path, [RETURN])
+    code, out = h.run("apply")
+    assert code == 0 and "cut from the token point" in out, out
+    assert h.rules() == [LINE, RETURN]
+    assert h.proof.read_text().splitlines() == ["-N DOCKER-USER", LINE, RETURN]
+    assert stat.S_IMODE(h.proof.stat().st_mode) == 0o644
+    assert not (h.proof.parent / "eregion-notoken-rules.tmp").exists()
+    assert h.run("check") == (0, "")
+
+
+@pytest.mark.parametrize("chain", [
+    ["-A DOCKER-USER -s 172.30.251.0/24 -j ACCEPT", LINE, RETURN],          # another hand's ACCEPT before it
+    ["-A DOCKER-USER -j ACCEPT", LINE, RETURN, LINE],                         # and the rule twice, below
+    ["-A DOCKER-USER -s 10.0.0.0/8 -j ACCEPT", RETURN],
+])
+def test_apply_moves_the_rule_above_whatever_stands_before_it(tmp_path, chain):
+    """M9721: the rule first, whatever another hand put before it — an ACCEPT for that network let the token
+    point answer while a DROP stood below it. It stands once, every other rule kept in its order."""
+    h = Host(tmp_path, chain)
+    code, out = h.run("apply")
+    assert code == 0, out
+    others = [r for r in chain if r != LINE]
+    assert h.rules() == [LINE, *others]
+    assert h.run("check")[0] == 0
+
+
+def test_apply_on_a_rule_already_first_changes_nothing_but_its_proof(tmp_path):
+    h = Host(tmp_path, [LINE, "-A DOCKER-USER -j ACCEPT", LINE, RETURN])
+    code, out = h.run("apply")
+    assert code == 0, out
+    assert h.rules() == [LINE, "-A DOCKER-USER -j ACCEPT", LINE, RETURN]
+    assert [c for c in h.calls() if not c.startswith("iptables -w 5 -S")] == []
+    assert h.proof.exists()
+
+
+def test_every_iptables_call_waits_for_the_xtables_lock(tmp_path):
+    """M9782 (review r1): Docker holds the xtables lock while it lays its own rules (a compose up) — every call
+    waits for it up to 5 s (-w 5), or the pass is lost and the proof ages a minute."""
+    h = Host(tmp_path, ["-A DOCKER-USER -j ACCEPT", LINE, RETURN])
+    code, out = h.run("apply")
+    assert code == 0, out
+    calls = h.calls()
+    assert {c.split()[3] for c in calls} == {"-S", "-C", "-D", "-I"}
+    assert all(c.startswith("iptables -w 5 ") for c in calls), calls
+
+
+def test_apply_without_the_chain_writes_no_proof(tmp_path):
+    """Docker not started: no DOCKER-USER chain — nothing laid, no proof written; the one there ages out."""
+    h = Host(tmp_path, None)
+    code, out = h.run("apply")
+    assert code != 0 and "DOCKER-USER not read" in out, out
+    assert not h.proof.exists()
+
+
+def test_apply_as_anyone_but_root_lays_nothing(tmp_path):
+    h = Host(tmp_path, [RETURN])
+    code, out = h.run("apply", FAKE_UID="1000")
+    assert code != 0 and "run as root" in out, out
+    assert h.calls() == [] and h.rules() == [RETURN] and not h.proof.exists()
+
+
+def test_a_rule_that_does_not_stay_first_is_said_and_no_proof_written(tmp_path):
+    """An iptables that takes the insert but keeps another rule first (a reload racing it): refused, said."""
+    h = Host(tmp_path, ["-A DOCKER-USER -j ACCEPT", RETURN])
+    sneaky = h.bin / "iptables"
+    sneaky.write_text(_FAKE_IPTABLES.replace('{ printf \'%s\\n\' "-A DOCKER-USER $*"; cat "$st"; }',
+                                             '{ head -n1 "$st"; printf \'%s\\n\' "-A DOCKER-USER $*"; '
+                                             'tail -n +2 "$st"; }'))
+    code, out = h.run("apply")
+    assert code != 0 and "not first in DOCKER-USER" in out, out
+    assert not h.proof.exists()
+
+
+def test_neither_apply_nor_check_takes_another_word(tmp_path):
+    h = Host(tmp_path, [RETURN])
+    for args in ((), ("remove",), ("apply;id",)):
+        code, out = h.run(*args)
+        assert code != 0 and "apply or check" in out, out
+    assert h.calls() == []
+
+
+# ── notoken.sh check: root's proof, fresh, the rule first ──────────────────────────────────────────
+
+
+def _laid(h: Host) -> None:
+    assert h.run("apply")[0] == 0
+
+
+def test_check_without_a_proof_says_the_rule_is_not_laid(tmp_path):
+    h = Host(tmp_path, [RETURN])
+    code, out = h.run("check")
+    assert code != 0 and "no proof of the rule" in out and "make imladris-cd-install" in out, out
+
+
+def test_check_refuses_a_proof_that_is_a_link(tmp_path):
+    h = Host(tmp_path, [RETURN])
+    real = tmp_path / "elsewhere"
+    real.write_text(f"-N DOCKER-USER\n{LINE}\n")
+    h.proof.symlink_to(real)
+    code, out = h.run("check")
+    assert code != 0 and "no proof of the rule" in out, out
+
+
+def test_check_refuses_a_proof_that_is_not_roots(tmp_path):
+    h = Host(tmp_path, [RETURN])
+    _laid(h)
+    code, out = h.run("check", EREGION_NOTOKEN_OWNER=str(os.getuid() + 1))
+    assert code != 0 and "is not root's" in out, out
+
+
+def test_check_reads_the_tests_overrides_only_under_their_flag(tmp_path):
+    """M9783 (review r1): EREGION_NOTOKEN_PROOF and _OWNER, the tests' overrides, inherited from a shell without
+    EREGION_NOTOKEN_TEST=1, never move `check` to a file the VM's user wrote: root's proof in /run is read."""
+    h = Host(tmp_path, [RETURN])
+    _laid(h)
+    assert h.run("check")[0] == 0                                    # under the flag: the test's proof, taken
+    code, out = h.run("check", EREGION_NOTOKEN_TEST="")
+    assert code != 0, out
+    assert str(h.proof) not in out and "/run/eregion-notoken-rules" in out, out
+
+
+@pytest.mark.parametrize("age, ok", [(170, True), (200, False), (3600, False)])
+def test_check_refuses_a_proof_its_timer_no_longer_writes(tmp_path, age, ok):
+    """M9722: the timer writes it every 60 s — older than 180 s, the rule is no longer seen (Docker restarted and
+    the chain flushed, the timer stopped): refused, whatever it says."""
+    h = Host(tmp_path, [RETURN])
+    _laid(h)
+    then = time.time() - age
+    os.utime(h.proof, (then, then))
+    code, out = h.run("check")
+    assert (code == 0) is ok, out
+    if not ok:
+        assert "s old (more than 180)" in out and "eregion-notoken.timer" in out
+
+
+@pytest.mark.parametrize("first", [
+    "-A DOCKER-USER -j ACCEPT",
+    "-A DOCKER-USER -s 172.30.250.0/24 -d 169.254.169.254/32 -j DROP",        # Orodruin's sandbox, not this one
+    "-A DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j RETURN",
+    "-A DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP -m comment --comment x",
+])
+def test_check_refuses_a_proof_whose_first_rule_is_another(tmp_path, first):
+    h = Host(tmp_path, [RETURN])
+    h.proof.write_text(f"-N DOCKER-USER\n{first}\n{LINE}\n{RETURN}\n")
+    code, out = h.run("check")
+    assert code != 0 and "is not the cut of 172.30.251.0/24" in out, out
+
+
+def test_the_rule_names_the_compose_networks_subnet():
+    """The subnet the script cuts is the one docker-compose.yml gives `notoken` — and identity_host.sh checks."""
+    import yaml
+    compose = yaml.safe_load((HOST.parents[1] / "docker-compose.yml").read_text(encoding="utf-8"))
+    (subnet,) = [c["subnet"] for c in compose["networks"]["notoken"]["ipam"]["config"]]
+    text = NOTOKEN.read_text(encoding="utf-8")
+    assert f"SUBNET={subnet}\n" in text and "TOKEN_POINT=169.254.169.254/32\n" in text
+    assert f"SUBNET={subnet}\n" in (HOST / "identity_host.sh").read_text(encoding="utf-8")
+
+
+# ── The units, and their installation ──────────────────────────────────────────────────────────────
+
+
+def _unit(name: str) -> dict[str, list[str]]:
+    """A systemd unit as KEY → values (comments dropped)."""
+    out: dict[str, list[str]] = {}
+    for line in (CD / name).read_text(encoding="utf-8").splitlines():
+        if line.startswith(("#", "[")) or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        out.setdefault(k, []).append(v)
+    return out
+
+
+def test_the_service_lays_the_rule_as_root_from_the_root_owned_copy_after_docker():
+    s = _unit("eregion-notoken.service")
+    assert s["ExecStart"] == ["/usr/local/libexec/eregion-notoken.sh apply"]
+    assert s["Type"] == ["oneshot"]
+    assert "User" not in s and "Group" not in s                     # root: iptables
+    # M9781 (review r1): Requisite=, never Requires= (nor Wants=, BindsTo=): the timer's pass every minute
+    # never starts a Docker the operator stopped — the watch would come back with it.
+    assert s["After"] == ["docker.service"] and s["Requisite"] == ["docker.service"]
+    assert not {"Requires", "Wants", "BindsTo", "Upholds"} & set(s)
+    assert s["WantedBy"] == ["multi-user.target"]                    # at the host's start
+
+
+def test_the_timer_lays_it_again_every_minute_within_the_proofs_age():
+    t = _unit("eregion-notoken.timer")
+    assert t == {"OnBootSec": ["15s"], "OnUnitActiveSec": ["60s"], "AccuracySec": ["5s"],
+                 "Description": t["Description"], "WantedBy": ["timers.target"]}
+    # three passes of the timer fit in the proof's age: one missed pass is never a refusal
+    assert 3 * 60 <= int(NOTOKEN.read_text().split("PROOF_MAX_AGE=")[1].split()[0])
+
+
+def _install_lines() -> list[str]:
+    return [ln.strip() for ln in (CD / "install.sh").read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def test_install_lays_the_cut_from_the_root_owned_copy_enabled_at_the_hosts_start():
+    """M9723: installed root's (never run from ~/.eregion-cd, which the VM's user writes), the service enabled at
+    the host's start, the timer on, the rule laid at once, its proof read — each step stopping the install."""
+    lines = _install_lines()
+
+    def at(prefix: str) -> int:
+        (i,) = [n for n, ln in enumerate(lines) if ln.startswith(prefix)]
+        return i
+
+    steps = [
+        at('install -D -o root -g root -m 0755 "$SRC/notoken.sh" "$NOTOKEN"'),
+        at('install -o root -g root -m 0644 "$SRC/$unit" "$UNITS/$unit"'),
+        at("systemctl enable eregion-notoken.service "),
+        at("systemctl enable --now eregion-notoken.timer "),
+        at("systemctl start eregion-notoken.service "),
+        at('"$NOTOKEN" check '),
+    ]
+    assert steps == sorted(steps)
+    for i in steps[2:]:
+        assert "|| die " in lines[i], lines[i]
+    assert "NOTOKEN=/usr/local/libexec/eregion-notoken.sh" in lines
+    assert "for unit in eregion-notoken.service eregion-notoken.timer; do" in lines
+
+
+def test_remove_keeps_the_cut_and_says_so():
+    text = (CD / "install.sh").read_text(encoding="utf-8")
+    remove = text.split('if [ "${1:-}" = "--remove" ]; then')[1].split("\nfi\n")[0]
+    assert "eregion-notoken" not in remove.replace("the notoken cut stays (eregion-notoken.service and .timer", "")
+    assert "the notoken cut stays" in remove
+
+
+# ── identity_host.sh watch-check: the watch's checks alone, nothing recreated ─────────────────────
+
+
+def _watch_check(w, tmp_path, **extra):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FAKE_", "EREGION_", "HOST_", "IDENTITY_"))}
+    env.update({"PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(w.h0),
+                "FAKE_LOG": str(w.log), "FAKE_H0": str(w.h0), "FAKE_DIR": str(w.fake), **extra})
+    res = subprocess.run(["bash", str(HOST / "identity_host.sh"), "watch-check"], cwd=w.h0 / "eregion", env=env,
+                         capture_output=True, text=True, timeout=60)
+    return res.returncode, res.stdout + res.stderr
+
+
+@needs_host_tools
+def test_watch_check_reads_the_watchs_mounts_and_recreates_nothing(tmp_path):
+    w = _world(tmp_path)
+    w.certs()
+    w.log.write_text("")
+    code, out = _watch_check(w, tmp_path)
+    assert code == 0, out
+    assert w.docker() == ["docker compose config --format json watch"]
+
+
+@needs_host_tools
+def test_watch_check_refuses_a_watch_mount_showing_identitys_key(tmp_path):
+    import json
+    w = _world(tmp_path)
+    w.certs()
+    cfg = json.loads((w.fake / "config.json").read_text())
+    cfg["services"]["watch"]["volumes"].append({"type": "bind", "source": str(w.h0 / ".eregion"), "target": "/e"})
+    (w.fake / "config.json").write_text(json.dumps(cfg))
+    code, out = _watch_check(w, tmp_path)
+    assert code != 0 and "/e would show identity's key directory" in out, out
+    assert not [c for c in w.docker() if " up " in c]
+
+
+@needs_host_tools
+def test_watch_check_refuses_a_key_with_another_name(tmp_path):
+    w = _world(tmp_path)
+    w.certs()
+    ident = w.h0 / ".eregion" / "identity" / "identity.pem"
+    reader = w.h0 / ".eregion" / "dir-reader" / "reader.pem"
+    reader.unlink()
+    os.link(ident, reader)
+    code, out = _watch_check(w, tmp_path)
+    assert code != 0 and "has another name (a hard link)" in out, out
+
+
+# ── deploy.sh: the watch's checks first, identity started again by its own gesture ────────────────
+
+_FAKE_IDENTITY_HOST = """#!/bin/bash
+# A fake of identity_host.sh in the deployed checkout: each gesture logged, its answer the test's.
+echo "identity_host $*" >> "$FAKE_DOCKER_LOG"
+case "${1:-}" in
+  start) [ -z "${FAKE_START_SAYS:-}" ] || echo "$FAKE_START_SAYS" >&2; exit "${FAKE_START_RC:-0}" ;;
+  watch-check) exit "${FAKE_CHECK_RC:-0}" ;;
+esac
+exit 2
+"""
+
+# runs_layout as the deployment calls it: nothing pending, the migration done.
+_FAKE_RUNS_LAYOUT = "import sys\nsys.exit(1 if sys.argv[1:2] == ['pending'] else 0)\n"
+
+_DOCKER_PS = """#!/bin/bash
+# docker ps answered here (FAKE_RAN: identity's running container); every other call to the base fake.
+if [ "$1" = ps ]; then
+  echo "$*" >> "$FAKE_DOCKER_LOG"
+  [ -z "${FAKE_PS_FAIL:-}" ] || exit 1
+  [ -z "${FAKE_RAN:-}" ] || echo "$FAKE_RAN"
+  exit 0
+fi
+exec "$(dirname "$0")/docker-base" "$@"
+"""
+
+
+class Deployed:
+    """test_host_deploy's `origin` and VM clone, with a fourth commit tagged v0.12.0 that holds identity_host.sh
+    (a fake: start and watch-check) and runs_layout (so the runs/ directories are read); a docker that answers
+    `ps` for identity's container."""
+
+    def __init__(self, tmp_path):
+        self.repo = repo = Repo(tmp_path)
+        host = repo.work / "infra" / "glorfindel-host"
+        host.mkdir(parents=True)
+        (host / "identity_host.sh").write_text(_FAKE_IDENTITY_HOST)
+        (repo.work / "eregion_core").mkdir()
+        (repo.work / "eregion_core" / "runs_layout.py").write_text(_FAKE_RUNS_LAYOUT)
+        _git(repo.work, repo.env, "add", "-A")
+        _git(repo.work, repo.env, "commit", "-q", "-m", "c4")
+        self.c4 = _git(repo.work, repo.env, "rev-parse", "HEAD")
+        _git(repo.work, repo.env, "tag", "v0.12.0", self.c4)
+        _git(repo.work, repo.env, "push", "-q", "origin", "main", "--tags")
+        bin_dir, self.log, fake = _fake_bin(tmp_path)
+        (bin_dir / "docker").rename(bin_dir / "docker-base")
+        (bin_dir / "docker").write_text(_DOCKER_PS)
+        (bin_dir / "docker").chmod(0o755)
+        self.env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+        self.home = Path(repo.env["HOME"])
+
+    def deploy(self, ref="v0.12.0", commit=None, **extra):
+        return self.repo.deploy(ref, commit or self.c4, env={**self.env, **extra})
+
+    def calls(self) -> list[str]:
+        return self.log.read_text().splitlines()
+
+    def index(self, prefix: str) -> int:
+        (i,) = [n for n, c in enumerate(self.calls()) if c.startswith(prefix)]
+        return i
+
+
+UP = "compose --profile bot up -d watch war-room bot"
+PS = "ps -q --filter label=com.docker.compose.service=identity --filter status=running"
+
+
+@pytest.fixture
+def deployed(tmp_path):
+    if shutil.which("git") is None:
+        pytest.skip("git needed")
+    return Deployed(tmp_path)
+
+
+def test_the_watch_is_brought_up_only_after_its_checks(deployed):
+    """M9725: deploy.sh — by hand or by the CD — runs identity_host.sh watch-check before anything stops or
+    starts: the watch's mounts as Compose resolves them, the two key directories apart."""
+    res = deployed.deploy()
+    assert res.returncode == 0, res.stderr
+    assert deployed.index("identity_host watch-check") < deployed.index(PS) < deployed.index(UP)
+    assert not any(c.startswith("identity_host start") for c in deployed.calls())   # identity was not running
+
+
+def test_a_watch_check_that_refuses_starts_nothing(deployed):
+    res = deployed.deploy(FAKE_CHECK_RC="1", FAKE_RAN="abc123")
+    assert res.returncode != 0 and "the watch's mounts are not the ones checked: nothing started" in res.stderr
+    calls = deployed.calls()
+    assert not any(c.startswith(("compose", "identity_host start", "stop")) for c in calls), calls
+
+
+def test_identity_running_before_is_started_again_by_its_own_gesture_after_the_watch(deployed):
+    """M9726: identity ran on the image just replaced — started again on the new one by identity_host.sh start
+    (its mounts, its key, the host's rule, the probe), after the watch is up; never left on the old image."""
+    res = deployed.deploy(FAKE_RAN="abc123")
+    assert res.returncode == 0, res.stderr
+    assert deployed.index(UP) < deployed.index("identity_host start")
+
+
+def test_identity_refused_at_its_start_stays_stopped_and_the_deployment_goes_on(deployed):
+    """Each line of the refused gesture marked « ⚠ (identity_host.sh start) » — the CD copies them to its journal
+    — then the line that says it, « ⚠ identity… », which the CD sends to #deploy as well."""
+    says = "✗ the probe said no: nothing started."
+    res = deployed.deploy(FAKE_RAN="abc123", FAKE_START_RC="1", FAKE_START_SAYS=says)
+    assert res.returncode == 0, res.stderr
+    lines = res.stderr.splitlines()
+    (said,) = [ln for ln in lines if ln.startswith("⚠ identity ")]
+    assert "identity ran before the deployment and was not started again" in said
+    assert lines.index(f"⚠ (identity_host.sh start) {says}") < lines.index(said)
+    assert "deployed: v0.12.0" in res.stdout
+
+
+def test_identity_started_again_says_its_gesture_unmarked(deployed):
+    res = deployed.deploy(FAKE_RAN="abc123", FAKE_START_SAYS="  ✓ identity runs")
+    assert res.returncode == 0, res.stderr
+    assert "  ✓ identity runs" in res.stderr.splitlines()
+    assert not [ln for ln in res.stderr.splitlines() if "identity" in ln and ln.startswith("⚠")]
+
+
+def test_a_failed_listing_is_said_and_starts_no_identity(deployed):
+    """Review r1: docker ps failed — identity is neither stopped nor started: its state is said unknown, with what
+    reads it and the gesture that starts it, never « not started again » (it may still run, on the image before)."""
+    res = deployed.deploy(FAKE_PS_FAIL="1", FAKE_RAN="abc123")
+    assert res.returncode == 0, res.stderr
+    (said,) = [ln for ln in res.stderr.splitlines() if "identity's state is not known" in ln]
+    assert said.startswith("⚠ identity")                            # the CD sends it to #deploy
+    assert "docker ps --filter label=com.docker.compose.service=identity" in said
+    assert "make imladris-identity-start" in said and "not started again" not in said
+    assert not any(c.startswith("identity_host start") for c in deployed.calls())
+
+
+def test_a_release_without_identitys_gesture_stops_identity(deployed):
+    """A release from before IR1ci (v0.2.0: no identity_host.sh) — its compose knows no identity: identity is
+    stopped, said, rather than left running on an image that is no longer the one deployed."""
+    c1 = deployed.repo.commits[0]
+    res = deployed.deploy("v0.2.0", c1, FAKE_RAN="abc123")
+    assert res.returncode == 0, res.stderr
+    assert "stop abc123" in deployed.calls()
+    assert "this release has no gesture to start it again: stopped" in res.stderr
+    assert not any(c.startswith("identity_host") for c in deployed.calls())
+
+
+def test_the_readers_directory_is_made_by_the_operator_0700(deployed):
+    res = deployed.deploy()
+    assert res.returncode == 0, res.stderr
+    d = deployed.home / ".eregion" / "dir-reader"
+    assert d.is_dir() and stat.S_IMODE(d.stat().st_mode) == 0o700 and d.stat().st_uid == os.getuid()
+
+
+def test_runs_identity_as_a_link_starts_nothing(deployed, tmp_path):
+    runs = deployed.repo.vm / "runs"
+    runs.mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    (runs / "identity").symlink_to(tmp_path / "elsewhere")
+    res = deployed.deploy()
+    assert res.returncode != 0 and "runs/identity is not a directory (a symlink?)" in res.stderr, res.stderr
+    assert not any(c.startswith("compose") for c in deployed.calls())

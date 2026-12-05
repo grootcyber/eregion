@@ -895,7 +895,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 ou le retirer à la main après avoir cherché les règles glorfindel-iso de ses cartes sur
                                 `nsg-glorfindel-quarantine-<région>` (que le message nomme).
                                 Isolation : `original_unknown` — les cartes en quarantaine dont l'original est inconnu
-                                (la levée demandera le tag). `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
+                                (la levée demandera le tag). `same_address` / `same_address_unread` (ISO28, R-A08) — la carte
+                                d'un autre VNet à la même adresse que le refus du repli coupe aussi, ou « pas connu » ; lus par
+                                l'approbation, la réaffirmation et la console ; une autre forme se lit « pas connu ». `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
                                 Blocage : `left_said` — les règles laissées déjà dites (I4A, carte `rule_left`). L2C : ces marques
                                 ne font taire un changement que si sa carte attend, ou si la dernière carte est la sienne, fermée par un humain.
                                 `drift_alerted_at` (relecture de L2C) : une disparition dite ne se tait que si la dernière carte de son alerte
