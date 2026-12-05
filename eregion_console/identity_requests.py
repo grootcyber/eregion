@@ -12,9 +12,11 @@ to type, ``make identity-act REQUEST=<id>`` (IR1ch, IR1cl) — the signature sta
 **What the console refuses at once**, its reason said by the server (the page shows it as it is): the switch
 off, a card that does not wait or is not an identity card, a proposal the card does not carry, a verb it does
 not propose, any request of this card that waits already (whatever its proposal and its verb), a verb
-``identity`` took already on this card (``card_rate``: its way back alone remains), a way back before its verb
-was done. *Taken* as ``identity``'s register counts it (``TAKEN_FAILED``): done, or failed once claimed. The
-rest is ``identity``'s:
+``identity`` took already on this card (``card_rate``: its way back alone remains), a way back with no receipt
+of ``identity`` read for its verb done (before it, or past ``RECEIPT_KEEP_S``: a human's gesture then). *Taken*
+as ``identity``'s register counts it (``TAKEN_FAILED``): done, or failed once claimed. A receipt naming no card
+(``received``, ``interrupted``: written before ``identity`` read the request) is bound to the console's request
+by its id. The rest is ``identity``'s:
 its receipt says why (``runs/identity/``, read here read-only, signed by its key, pinned in
 ``EREGION_IDENTITY_KEY``) — the rate of the tenant (``tenant_rate``: one verb an hour, the way back included)
 among them, on the card.
@@ -45,8 +47,11 @@ _WAY_BACK = frozenset(iq.UNDO.values())
 # ``_run`` and ``recover``): its receipt says ``done``, or ``failed`` once the verb was claimed — the write in Graph
 # failed (``write_failed``: Graph may have acted, the verb stays taken), or a stop of identity cut it
 # (``interrupted``, said at its next start; a cut before the claim is said so too: counted all the same, the
-# console the stricter where it cannot tell, a human checks the principal). A refusal (the rates, the switch, the
-# register unreadable…: no entry written) and a failure while judged (no code: nothing done) take nothing.
+# console the stricter where it cannot tell, a human checks the principal). ``recover`` writes that receipt with
+# no card and no verb (it never read the request): ``view`` binds it to the console's request by its id, the
+# verb counted the request's; a request swept before identity's restart leaves it bound to nothing. A refusal (the
+# rates, the switch, the register unreadable…: no entry written) and a failure while judged (no code: nothing
+# done) take nothing.
 TAKEN_FAILED = frozenset({"write_failed", "interrupted"})
 
 
@@ -137,11 +142,16 @@ def view(card: dict, *, root=None, mine=None, read=None, now: float | None = Non
     card_id = str(card.get("id") or "")
     mine = iq.requests_of(SERVICE, root) if mine is None else mine
     read = receipts(root) if read is None else read
-    by_id = {str(r.get("request") or ""): r for r in (read or []) if r.get("card") == card_id}
+    # The receipts by their request: those naming this card, and those naming none — identity writes ``received``
+    # and ``interrupted`` (``judge``, ``recover``) before it reads the request: bound to a request of this card by
+    # its id alone (signed with the receipt, random, unique), the verb counted the request's.
+    by_id = {str(r.get("request") or ""): r for r in (read or []) if r.get("card") in (card_id, "")}
     requests = [_request_said(q, by_id.pop(str(q["id"]), None), now) for q in mine
                 if (q.get("card") or {}).get("id") == card_id]
-    # Swept or withdrawn since (an hour after its writing): its receipt alone says what came of it.
-    requests += [_request_said({"id": rid, "verb": r.get("verb"), "card": {}}, r, now) for rid, r in by_id.items()]
+    # Swept or withdrawn since (an hour after its writing): its receipt alone says what came of it — one that
+    # names this card; a receipt naming none, its request gone, is bound to no card.
+    requests += [_request_said({"id": rid, "verb": r.get("verb"), "card": {}}, r, now) for rid, r in by_id.items()
+                 if card_id and r.get("card") == card_id]
     held = _taken(requests, forward=True)       # one verb per card, its way back aside (identity's PER_CARD)
     shown = []
     for p in proposals(card):
@@ -225,8 +235,13 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
     if ran is not None:
         how = ran["state"] + (f", {ran['code']}" if ran.get("code") else "")
         return {"error": f"{iq.REFUSALS['card_rate']} — {ran['verb']} is taken on this card ({how})"}
+    # The way back once a receipt of identity says its verb done here. None read — never asked, or its receipt
+    # gone (``RECEIPT_KEEP_S``, two hours) while identity's register keeps the verb 30 days: not asked from here.
+    # ``said`` is a verb of ``UNDO`` (the way back, its value): nothing of the outside in the reason.
     if verb != said and seen["receipts"] and not _done(seen["requests"], said):
-        return {"error": f"{iq.REFUSALS['nothing_to_undo']} ({said} is not done on this card)"}
+        return {"error": f"no receipt of identity read for {said} on this card: the way back is not asked from "
+                         "here — if identity disabled the principal (its receipts go after two hours, its register "
+                         "keeps the verb), a human checks it and enables it again by hand in the test tenant"}
     asked = iq.deposit(SERVICE, card_id=card_id, proposal=proposal, by=by, verb=verb, root=root)
     if "error" in asked:
         return {"error": asked["error"]}

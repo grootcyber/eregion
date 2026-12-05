@@ -6,14 +6,15 @@ of the outside escaped on the page.
 
 A throwaway HOME, the stores in tmp (tests/unit/conftest.py); keys from fixed seeds or drawn in tmp, never a real
 one; no Azure, no Graph, no network, no model. Every id is a placeholder. Mutants M9907–M9914, M9947–M9950,
-M9983–M9984 (scripts/mutants/IR1ce.py).
+M9983–M9984, M9999, M9970, M9865–M9866 (scripts/mutants/IR1ce.py). identity's receipts written before it reads
+the request (``received``, ``interrupted``) come from identity itself (tests/unit/test_identity_executor.py's World).
 """
 from __future__ import annotations
 
 import json
 import itertools
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,8 @@ APP = "00000000-0000-0000-0000-0000000000c1"
 VM = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm1"
 HOSTILE = '<img src=x onerror="fetch(`/api/action/revert/vm1`)">'
 JS = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
+# The console's refusal of a way back with no receipt of identity read for its verb done on the card (r3, finding 2).
+_NO_RECEIPT = "no receipt of identity read for entra_disable_principal on this card: the way back is not asked from here"
 
 
 def _plan(name="app-target") -> dict:
@@ -174,12 +177,13 @@ def test_the_rate_of_the_card_counts_every_proposal_as_identity_does(runs):
     assert _ask(cid, p1, "entra_enable_principal")["verb"] == "entra_enable_principal"
 
 
-@pytest.mark.parametrize("code", ["write_failed", "interrupted"])
-def test_a_verb_failed_once_taken_holds_the_card_as_identity_counts_it(runs, code):
+def test_a_verb_failed_once_taken_holds_the_card_as_identity_counts_it(runs):
     """M9983 (r2, finding A): identity's register keeps a verb claimed whatever came of it — its write in Graph
-    failed (``write_failed``: Graph may have acted) or a stop cut it (``interrupted``): the console counts it
-    taken too — no button for the verb on any proposal of the card, a click refused (``card_rate``), nothing
-    deposited; the way back of a verb never done stays refused (``nothing_to_undo``)."""
+    failed (``write_failed``, its receipt naming the card and the verb: ``_run`` writes it with the request read):
+    the console counts it taken too — no button for the verb on any proposal of the card, a click refused
+    (``card_rate``), nothing deposited; the way back of a verb never done stays refused. ``interrupted``, as
+    ``recover`` writes it: test_a_verb_cut_by_a_stop_of_identity_holds_the_card_from_its_real_receipt."""
+    code = "write_failed"
     cid, p1, p2 = _two_proposals()
     rid = _ask(cid, p1)["request"]
     _receipt(runs, rid, cid, "entra_disable_principal", "failed", code=code, reason="Graph may have acted")
@@ -192,8 +196,84 @@ def test_a_verb_failed_once_taken_holds_the_card_as_identity_counts_it(runs, cod
         out = _ask(cid, proposal)
         assert iq.REFUSALS["card_rate"] in out["error"]
         assert f"entra_disable_principal is taken on this card (failed, {code})" in out["error"]
-    assert iq.REFUSALS["nothing_to_undo"] in _ask(cid, p1, "entra_enable_principal")["error"]
+    assert _NO_RECEIPT in _ask(cid, p1, "entra_enable_principal")["error"]
     assert [q["id"] for q in iq.requests_of("console", runs)] == [rid]
+
+
+# ── The receipts identity writes before it reads the request: no card, no verb ───────
+
+def _executor_world(tmp_path, monkeypatch):
+    """identity itself (tests/unit/test_identity_executor.py's World: its key, its register, its receipts), the
+    console reading the same runs/ under identity's key pinned, the queue on, the card served from the World."""
+    from tests.unit import test_identity_executor as tie
+    import eregion_console.identity_requests as idr
+    from glorfindel import escalations
+    w = tie.World(tmp_path)
+    monkeypatch.setenv(iq.FLAG_ENV, "1")
+    monkeypatch.setenv(ir.KEY_ENV, watch_key.public_text(tie.IDENTITY.public))
+    monkeypatch.setattr(idr, "_SEEN", {})
+    monkeypatch.setattr(escalations, "card_of", lambda ref: next(c for c in w.cards if c["id"] == ref))
+    return tie, w
+
+
+def _page(card_id, qv) -> str:
+    return js_engine.run(_HELPERS + f"emit(_identityQueue({json.dumps({'id': card_id, 'identity_queue': qv})}));")
+
+
+def test_a_verb_cut_by_a_stop_of_identity_holds_the_card_from_its_real_receipt(tmp_path, monkeypatch):
+    """M9999, M9866, M9983 (r3, finding 1): identity claims the verb, a stop cuts it before Graph answers — its
+    receipt says ``received``, then ``recover`` writes ``failed``/``interrupted`` at its next start, both with no
+    card and no verb (it never read the request). The console binds each to its request by the id, the verb the
+    request's: ``received`` shown and holding the card, then ``interrupted`` counted taken — no button, never
+    « never taken » even past the request's life, the click refused (``card_rate``), nothing deposited."""
+    import eregion_console.identity_requests as idr
+    tie, w = _executor_world(tmp_path, monkeypatch)
+    w.graph.fail = tie._Crash()
+    rid = w.ask()
+    with pytest.raises(tie._Crash):
+        w.run(rid)
+    assert w.register().entry(f"{aq.digest(tie.PROPOSAL)}|entra_disable_principal")["state"] == "claimed"
+    (card,) = w.cards
+    assert (w.receipt(rid)["state"], w.receipt(rid)["card"], w.receipt(rid)["verb"]) == ("received", "", "")
+    qv = idr.view(card, root=w.root)
+    (q,) = qv["requests"]
+    assert (q["id"], q["state"], q["verb"], q["live"]) == (rid, "received", "entra_disable_principal", True)
+    assert qv["waits"] and "askIdentity" not in _page(card["id"], qv) and "received" in _page(card["id"], qv)
+    w.graph.fail = None
+    assert w.new().recover(tie.NOW + timedelta(minutes=1)) == 1
+    said = w.receipt(rid)
+    assert (said["state"], said["code"], said["card"], said["verb"]) == ("failed", "interrupted", "", "")
+    for now in (time.time(), time.time() + iq.MAX_LIFETIME_S + iq.SKEW_S + 60):
+        qv = idr.view(card, root=w.root, now=now)
+        (q,) = qv["requests"]
+        assert (q["state"], q["code"], q["verb"], q["live"]) == ("failed", "interrupted", "entra_disable_principal",
+                                                                 False)
+        assert [p["taken"] for p in qv["proposals"]] == ["entra_disable_principal"] and not qv["waits"]
+        html = _page(card["id"], qv)
+        assert "askIdentity" not in html and "never taken" not in html
+        out = idr.ask(card["id"], aq.digest(tie.PROPOSAL), root=w.root, by={"via": "test"}, now=now)
+        assert iq.REFUSALS["card_rate"] in out["error"]
+        assert "entra_disable_principal is taken on this card (failed, interrupted)" in out["error"]
+    assert [q["id"] for q in iq.requests_of("console", w.root)] == [rid]
+
+
+def test_a_receipt_naming_no_card_its_request_gone_is_said_on_no_card(tmp_path, monkeypatch):
+    """M9865 (r3, finding 1, its limit): ``interrupted`` written once the console's request is gone (swept, an
+    hour on, before identity's restart) names no card: bound to nothing, said on no card — never on another."""
+    import eregion_console.identity_requests as idr
+    tie, w = _executor_world(tmp_path, monkeypatch)
+    w.graph.fail = tie._Crash()
+    rid = w.ask()
+    with pytest.raises(tie._Crash):
+        w.run(rid)
+    w.graph.fail = None
+    w.new().recover(tie.NOW + timedelta(minutes=1))
+    iq.withdraw("console", rid, w.root)
+    assert w.receipt(rid)["card"] == ""
+    (card,) = w.cards
+    for c in (card, {**card, "id": "card-2"}):
+        qv = idr.view(c, root=w.root)
+        assert qv["requests"] == [] and [p["taken"] for p in qv["proposals"]] == [""]
 
 
 @pytest.mark.parametrize("state,code", [("refused", "tenant_rate"), ("refused", "queue_off"),
@@ -237,7 +317,7 @@ def test_the_way_back_deposits_enable_principal_once_the_verb_is_done(runs):
     """M9910: the way back of a disabling: entra_enable_principal, on the same proposal; no gesture to type."""
     cid, proposal = _card()
     before = _ask(cid, proposal, "entra_enable_principal")
-    assert iq.REFUSALS["nothing_to_undo"] in before["error"]
+    assert _NO_RECEIPT in before["error"]
     rid = _ask(cid, proposal)["request"]
     _receipt(runs, rid, cid, "entra_disable_principal", "done")
     p = _view(cid)["proposals"][0]
@@ -246,6 +326,27 @@ def test_the_way_back_deposits_enable_principal_once_the_verb_is_done(runs):
     assert back["verb"] == "entra_enable_principal" and "command" not in back
     doc = iq.own_request("console", back["request"], runs)
     assert doc["verb"] == "entra_enable_principal" and doc["card"]["proposal"] == aq.digest(proposal)
+
+
+def test_past_the_receipts_keep_the_way_back_is_a_humans_gesture_said_true(runs):
+    """M9970 (r3, finding 2): the verb done, then identity's receipt removed two hours on (``RECEIPT_KEEP_S``, its
+    request gone) while its register keeps the verb 30 days — the console reads no receipt of it: the way back
+    refused with a reason that is true (no receipt read, never « never ran »), naming the human's gesture; nothing
+    deposited. The way forward the card shows again only leads to identity's refusal (``card_rate``,
+    ``proposal_consumed``: tests/unit/test_identity_executor.py)."""
+    import shutil
+    cid, proposal = _card()
+    rid = _ask(cid, proposal)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", "done")
+    assert _view(cid)["proposals"][0]["done"]
+    ir.receipt_path("console", rid, runs).unlink()
+    shutil.rmtree(iq.request_dir("console", runs))
+    p = _view(cid)["proposals"][0]
+    assert (p["done"], p["taken"], p["undone"]) == (False, "", False)
+    back = _ask(cid, proposal, "entra_enable_principal")["error"]
+    assert back.startswith(_NO_RECEIPT) and "never ran" not in back
+    assert "a human checks it and enables it again by hand in the test tenant" in back
+    assert not iq.request_dir("console", runs).exists()
 
 
 def test_no_verb_the_card_does_not_propose(runs):
