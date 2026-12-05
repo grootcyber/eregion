@@ -400,6 +400,13 @@ def _source_card_words() -> str:
             "tient l'adresse, quand il y en a une." if lateral.on() else "")
 
 
+def refuses_block(held: Protection) -> bool:
+    """The rule of the guard at the write (`blockable_ip`): a protected address — the platform, `never_block`, an
+    expected origin, the client's network — is never blocked; one host of the exposed zone, the Internet are.
+    Read by the reassertion too (ISO9, R-B06: a block held whose address became protected since, said)."""
+    return held.layer == CLIENT or (bool(held.entry) and held.layer != EXPOSED)
+
+
 def blockable_ip(ip: str, exposed: bool = True) -> str:
     """`single_host_ip`, and never a protected address (SEC2, SEC2b): the platform, `never_block`,
     the client's network. Every block goes through here — the agent's, an approval's, the CLI's, a
@@ -412,12 +419,12 @@ def blockable_ip(ip: str, exposed: bool = True) -> str:
         raise ProtectedAddressError(
             f"blocage de {addr} refusé : liste never_block illisible "
             f"(glorfindel-config.yaml : {_first_line(exc)})") from exc
-    if held.layer == CLIENT:
+    if refuses_block(held) and held.layer == CLIENT:
         raise ProtectedAddressError(
             f"blocage de {addr} refusé : réseau du client ({held.entry}, {held.source}) — Glorfindel ne "
             "bloque jamais une adresse du réseau du client ; à examiner par un humain"
             + degraded_words(held.degraded))
-    if held.entry and held.layer != EXPOSED:
+    if refuses_block(held):
         raise ProtectedAddressError(
             f"blocage de {addr} refusé : adresse protégée ({held.entry}, {held.source}) — "
             "Glorfindel ne la bloque jamais ; à examiner par un humain")

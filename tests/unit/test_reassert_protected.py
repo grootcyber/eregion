@@ -1,0 +1,178 @@
+"""ISO9 (#1678, R-B06): a block held whose address became protected since — said on a card, never lifted alone.
+
+The register of the isolation path (docs/design/registre-isolation.md, R-B06): the guard at the write
+(`policy.blockable_ip`) judges an address once, when its block is written. An address put in `never_block`
+after, or become the client's (a public IP the discovery read since), stayed blocked without a word. Now, at
+each pass of the reassertion (glorfindel/reassert_protected.py):
+
+- protected now: one card `protected_block` on the block's VM — its address, why, the lift by hand — with no
+  button; the block held, never lifted by Glorfindel;
+- once while the fact lasts: a second pass says nothing; a fact that changes replaces its card; an address no
+  longer protected has its mark taken off (protected again, said again);
+- glorfindel-config.yaml unreadable: nothing judged, no card, nothing lifted.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
+
+import pytest
+
+from eregion_core import action_queue
+from glorfindel import config, escalations, readiness, reassert_protected
+from glorfindel import client_network as cn
+from glorfindel.actions import _load_block_entries, _save_block_state
+from glorfindel.config import AutonomyConfig
+from glorfindel.reassert import reassert_active
+from glorfindel.response import policy
+
+_RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
+_IP = "203.0.113.9"
+_ACT = AutonomyConfig(default="non_disruptive")
+
+
+@pytest.fixture(autouse=True)
+def _vm_is_ready():
+    readiness.record_assessment(readiness._verdict("vm", []), _RID)
+
+
+@pytest.fixture
+def cfg_file(tmp_path, monkeypatch):
+    path = tmp_path / "glorfindel-config.yaml"
+    monkeypatch.setattr(config, "_DEFAULT_PATHS", [path])
+    path.write_text("{}\n")
+    return path
+
+
+def _blocked(ip: str = _IP) -> None:
+    _save_block_state("vm", ip, _RID, placements=[{"nsg_rg": "rg", "nsg_name": "nsg", "rule": "r"}],
+                      threat_port=22)
+
+
+def _connector():
+    c = MagicMock()
+    c.verify_isolation.return_value = {"verified": True}
+    c.verify_block_ip.return_value = {"verified": True}
+    return c
+
+
+def _cards(status: str = "pending") -> list[dict]:
+    return [e for e in escalations.all_escalations() if e.get("escalation_type") == reassert_protected.CARD_TYPE
+            and e.get("status") == status]
+
+
+def _pass(c=None) -> list[dict]:
+    return [r for r in reassert_active(c or _connector(), _ACT) if r.get("outcome") == "protected"]
+
+
+def _client_owns(ip: str) -> None:
+    """The discovery read `ip` as a public IP of the client's NAT gateway."""
+    cn.save({"public_ips": [{"id": "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/"
+                                   "publicIPAddresses/pip-nat", "address": ip, "kind": "nat_gateway",
+                             "attached_to": "nat-egress"}]}, datetime.now(timezone.utc))
+
+
+def _no_lift(c) -> None:
+    c.unblock_ip.assert_not_called()
+    c.remove_block.assert_not_called()
+    assert [e["ip"] for e in _load_block_entries(_RID)] == [_IP]
+
+
+def test_never_block_added_after_the_block_is_said_once_and_nothing_lifted(cfg_file):
+    """M293, M294: `never_block` written after the block — one card on two passes, its text says the range and the
+    lift by hand; the block stays; the card has no button."""
+    _blocked()
+    c = _connector()
+    assert _pass(c) == [] and _cards() == []                          # an Internet address: nothing to say
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    [said] = _pass(c)
+    assert said["ip"] == _IP and said["vm"] == "vm"
+    [card] = _cards()
+    assert card["resource_id"] == _RID and card["action"] == "none" and card["severity"] == "high"
+    assert card["action_params"] == {"ip": _IP}
+    assert f"{_IP}/32" in card["reason"] and "never_block" in card["reason"]
+    assert f"glorfindel unblock {_IP} rg/vm --yes" in card["reason"]
+    assert "never lifts a block alone" in card["reason"]
+    assert action_queue.proposed_verbs(card) == frozenset()          # no button: a human lifts it by hand
+    assert _load_block_entries(_RID)[0][reassert_protected.MARK] == f"{policy.NEVER_BLOCK} {_IP}/32"
+    assert _pass(c) == [] and len(_cards()) == 1                     # the same fact: said once
+    _no_lift(c)
+
+
+def test_an_address_become_the_clients_is_said(cfg_file):
+    """A public IP the discovery read since: the client's network, said with what it is."""
+    _blocked()
+    _client_owns(_IP)
+    [said] = _pass()
+    assert policy.CLIENT in _load_block_entries(_RID)[0][reassert_protected.MARK]
+    [card] = _cards()
+    assert "nat-egress" in card["reason"] and policy.CLIENT in card["reason"]
+
+
+def test_a_fact_that_changes_replaces_its_card(cfg_file):
+    """Another range: its card again, which replaces the one before — one pending, never two."""
+    _blocked()
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    _pass()
+    [first] = _cards()
+    cfg_file.write_text("never_block: [203.0.113.0/24]\n")
+    assert len(_pass()) == 1
+    [card] = _cards()
+    assert card["id"] != first["id"] and "203.0.113.0/24" in card["reason"]
+    [closed] = _cards("resolved")
+    assert closed["id"] == first["id"] and "protection of its address changed" in closed["resolution"]
+
+
+def test_no_longer_protected_takes_the_mark_off_and_protected_again_is_said_again(cfg_file):
+    _blocked()
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    _pass()
+    cfg_file.write_text("{}\n")
+    assert _pass() == []
+    assert not _load_block_entries(_RID)[0].get(reassert_protected.MARK)
+    [card] = _cards()                                 # its card left to the human: a block still held
+    escalations.resolve(card["id"], "seen")
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    assert len(_pass()) == 1 and len(_cards()) == 1
+
+
+def test_an_unreadable_config_judges_nothing_and_lifts_nothing(cfg_file, caplog):
+    """glorfindel-config.yaml unreadable: no card, the marks as they are, nothing lifted — said in the log."""
+    _blocked()
+    cfg_file.write_text("never_block: [ :\n")
+    c = _connector()
+    assert _pass(c) == [] and _cards() == []
+    assert "glorfindel-config.yaml unreadable" in caplog.text
+    _no_lift(c)
+
+
+def test_a_card_not_written_leaves_no_mark(cfg_file, monkeypatch):
+    """A card that can't be written (a full disk): no mark, the pass going on — said at the next pass."""
+    _blocked()
+    cfg_file.write_text(f"never_block: [{_IP}/32]\n")
+    full = [True]
+    record = escalations.record
+
+    def once_full(**kw):
+        if full.pop() if full else False:
+            raise OSError("No space left on device")
+        return record(**kw)
+    monkeypatch.setattr(escalations, "record", once_full)
+    assert _pass() == []                                              # the pass goes on, nothing said
+    assert not _load_block_entries(_RID)[0].get(reassert_protected.MARK)
+    assert len(_pass()) == 1 and len(_cards()) == 1                   # said at the next pass
+
+
+@pytest.mark.parametrize("layer,entry,refused", [
+    (policy.PLATFORM, "168.63.129.16/32", True),
+    (policy.NEVER_BLOCK, "203.0.113.9/32", True),
+    (policy.EXPECTED, "10.0.0.0/8", True),
+    (policy.CLIENT, "10.0.0.0/8", True),
+    (policy.EXPOSED, "198.51.100.0/28", False),
+    ("", "", False),
+])
+def test_the_reassertion_judges_by_the_rule_of_the_guard_at_the_write(layer, entry, refused):
+    """M295: one rule, `policy.refuses_block`, read by the write and by the reassertion."""
+    held = policy.Protection(entry=entry, layer=layer, source="s")
+    assert policy.refuses_block(held) is refused
+    assert bool(reassert_protected.fact(held)) is refused
