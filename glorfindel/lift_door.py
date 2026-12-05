@@ -112,3 +112,14 @@ def refusal(resource_id: str, confirmed: str | None) -> str:
         return ""
     return (f"Nothing lifted: {said(s)}. A lift is never one click then — read the door's state, then confirm "
             "the lift with it ('Lift into probation').")
+
+
+def command(resource_id: str, verb: str, target: str, lifts: bool = True) -> str:
+    """LEV5 r1: the command ``glorfindel list`` offers for a lift — ``<verb> <target> --yes`` while the server's
+    door lets a lift through in one click (or nothing is lifted); a door that reads open or unreadable: said,
+    and the command without --yes (it asks, the door said), after ``glorfindel door``."""
+    s = state(resource_id) if lifts else {"door": NOT_READ}
+    if s["door"] not in NOT_ONE_CLICK:
+        return f"glorfindel {verb} {target} --yes"
+    return (f"the door reads {s['door']} (never one click): glorfindel door {target}, then glorfindel {verb} "
+            f"{target} without --yes")

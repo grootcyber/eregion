@@ -233,12 +233,28 @@ def test_a_verify_request_waits_for_a_busy_pass_and_never_runs_a_pass_turned_off
 def test_door_refused_and_said_by_the_lift_read_at_the_gesture():
     from glorfindel.human_lift import door_refused, door_said
     lift = {"door": "open", "door_why": ["x keeps Owner"]}
-    why = door_refused(lift, None)
+    why = door_refused(lift, None, VM)
     assert "the door reads open now (x keeps Owner)" in why and "--door open" in why and "Nothing lifted" in why
-    assert door_refused(lift, "unreadable") and door_refused(lift, "open") == ""
-    assert door_refused({"door": "closed"}, None) == "" and door_refused({}, None) == ""
-    assert door_said({"door": "unreadable"}) == " — the door reads unreadable, read above"
-    assert door_said({"door": "closed"}) == "" and door_said({}) == ""
+    assert door_refused(lift, "unreadable", VM) and door_refused(lift, "open", VM) == ""
+    assert door_refused({"door": "closed"}, None, VM) == "" and door_refused({}, None, VM) == ""
+    assert door_refused({"door": "ajar"}, "unreadable", VM) == ""               # any other verdict: unreadable
+    assert door_said({"door": "unreadable"}, VM) == " — the door reads unreadable, read above"
+    assert door_said({"door": "closed"}, VM) == "" and door_said({}, VM) == ""
+    assert "via the queue" in door_refused(lift, None, VM, how="via the queue")
+
+
+def test_a_lift_whose_gesture_read_no_door_is_held_to_the_servers(monkeypatch):
+    """LEV5 r1 (blocking 2): WAIT, a hold of cases 1 to 3, a restore unread — no door read at the gesture: the
+    server's (the watch's last reading, a pending card) counts, never « nothing to confirm »."""
+    from glorfindel.human_lift import door_of, door_refused, door_said
+    _isolated()
+    assert door_of({}, VM) == ("not_read", [], False) and door_refused({}, None, VM) == ""
+    _read("open")
+    why = door_refused({"said": ["case 3"]}, None, VM)
+    assert "the door reads open as the watch last read it" in why and "x acted and keeps Owner" in why
+    assert door_refused({}, "open", VM) == "" and door_refused({}, "unreadable", VM)
+    assert door_said({}, VM) == " — the door reads open as the watch last read it, read above"
+    assert door_of({"door": "closed"}, VM)[0] == "closed"                      # the gesture's reading first
 
 
 def test_judged_carries_the_door_read_at_the_gesture(monkeypatch):
@@ -295,7 +311,8 @@ def test_release_yes_on_a_door_closed_lifts_as_before(monkeypatch):
     assert ran == [VM]
 
 
-def test_reset_yes_on_a_door_open_lifts_nothing_without_its_state(monkeypatch):
+@pytest.mark.parametrize("verb", ["reset", "revert"])     # LEV5 r1 (minor 4): the hidden alias takes --door
+def test_reset_yes_on_a_door_open_lifts_nothing_without_its_state(monkeypatch, verb):
     from glorfindel import cli, gestures, human_lift
     applied = []
     monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
@@ -305,10 +322,70 @@ def test_reset_yes_on_a_door_open_lifts_nothing_without_its_state(monkeypatch):
     monkeypatch.setattr(gestures, "reset_apply", lambda *a, **k: applied.append(a[1]) or [])
     monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
     _isolated()
-    r = CliRunner().invoke(cli.cli, ["reset", VM, "--yes"])
+    r = CliRunner().invoke(cli.cli, [verb, VM, "--yes"])
     assert r.exit_code != 0 and applied == [] and "--door open" in " ".join(r.output.split())
-    r = CliRunner().invoke(cli.cli, ["reset", VM, "--yes", "--door", "open"])
+    r = CliRunner().invoke(cli.cli, [verb, VM, "--yes", "--door", "open"])
     assert applied == [VM], r.output
+
+
+def test_release_yes_held_by_a_rule_reads_the_servers_door(monkeypatch):
+    """LEV5 r1 (blocking 2, case 3): « Keep in quarantine » held, the plan reads no door — the server's door
+    (open) counts: --yes lifts nothing, ``--door open`` lifts."""
+    from glorfindel import cli, gestures, human_lift
+    ran = []
+    _isolated()
+    _read("open")
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(human_lift, "plan", lambda c, rid: {"probation": True, "warn": True,
+                                                            "said": ["the rule would hold this lift (case 3)"]})
+    monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, **k: ran.append(rid) or {"status": "x"})
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    r = CliRunner().invoke(cli.cli, ["release", VM, "--yes"])
+    out = " ".join(r.output.split())
+    assert r.exit_code != 0 and ran == [] and "the door reads open as the watch last read it" in out
+    CliRunner().invoke(cli.cli, ["release", VM, "--yes", "--door", "open"])
+    assert ran == [VM]
+
+
+class _Sweep(_Conn):
+    def sweep_vm_rules(self, rid, dry_run=False):
+        return {"failed": [], "deleted": ["glorfindel-isolate-in"], "kept_perimeter": [],
+                "lifts": ["glorfindel-isolate-in"]}
+
+
+def test_reset_from_azure_yes_on_a_door_open_lifts_nothing_without_its_state(monkeypatch):
+    """LEV5 r1: ``reset --from-azure`` lifts a quarantine too — the same gate (by no path), ``--door`` its
+    confirmation."""
+    from glorfindel import cli, human_lift
+    ran = []
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", _Sweep)
+    monkeypatch.setattr(human_lift, "plan", lambda c, rid: {"probation": False, "said": [], "door": "unreadable",
+                                                            "door_why": ["a tenant unread"]})
+    monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, *a, **k: ran.append(rid) or {
+        "deleted": ["glorfindel-isolate-in"], "failed": [], "kept_perimeter": []})
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    r = CliRunner().invoke(cli.cli, ["reset", VM, "--from-azure", "--yes"])
+    assert r.exit_code != 0 and ran == [] and "the door reads unreadable now" in " ".join(r.output.split())
+    CliRunner().invoke(cli.cli, ["reset", VM, "--from-azure", "--yes", "--door", "unreadable"])
+    assert ran == [VM]
+
+
+def test_list_never_offers_a_lift_in_one_click_on_a_door_open(monkeypatch):
+    """LEV5 r1: ``glorfindel list`` offers ``release --yes`` only where the lift would pass — a door that reads
+    open or unreadable: said, ``glorfindel door`` then the command without --yes."""
+    from glorfindel import cli
+    from glorfindel.lift_door import command
+    _isolated()
+    assert command(VM, "release", "rg-l/vm-l") == "glorfindel release rg-l/vm-l --yes"
+    _read("unreadable")
+    said = command(VM, "release", "rg-l/vm-l")
+    assert "--yes" not in said.replace("without --yes", "") and "glorfindel door rg-l/vm-l" in said
+    assert command(VM, "reset", "rg-l/vm-l", lifts=False) == "glorfindel reset rg-l/vm-l --yes"   # blocks only
+    r = CliRunner().invoke(cli.cli, ["list"])
+    out = " ".join(r.output.split())
+    assert "release rg-l/vm-l --yes" not in out and "reset rg-l/vm-l --yes" not in out, out
+    assert "the door reads unreadable (never one click)" in out
 
 
 # ── The approval in one click (the console's, the queue's, the breaker's) ───────────────────────

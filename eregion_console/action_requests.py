@@ -27,10 +27,12 @@ WAITING_MAX = 64            # requests of the console settled per read of the pa
 
 
 def deposit(verb: str, resource_id: str, *, root, by: dict, ip: str = "", scope: str = "",
-            card: tuple[str, str] | None = None) -> dict:
+            card: tuple[str, str] | None = None, door: str = "") -> dict:
     """FS1c: the gesture deposited by the console, never awaited (``action_queue.deposit_request``):
-    ``{"request": id}`` or ``{"error": …}``."""
-    return aq.deposit_request(SERVICE, verb, resource_id, by=by, root=root, ip=ip, scope=scope, card=card)
+    ``{"request": id}`` or ``{"error": …}``. ``door`` (LEV5 r1): the door's state the human confirmed for a
+    lift, signed with it — the watch reads the door again at the gesture and holds the lift to it."""
+    return aq.deposit_request(SERVICE, verb, resource_id, by=by, root=root, ip=ip, scope=scope, card=card,
+                              door=door)
 
 
 def ask(verb: str, resource_id: str, *, root, by: dict, ip: str = "", scope: str = "",

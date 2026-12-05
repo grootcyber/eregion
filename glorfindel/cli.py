@@ -301,11 +301,11 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
         for line in lift["said"]:
             console.print(f"  {'[orange1]' if lift['warn'] else ''}{_esc_markup(_ids_masked(line))}"
                           f"{'[/orange1]' if lift['warn'] else ''}")
-        if yes and (why := door_refused(lift, door or None)):        # LEV5, Codex 9: never one click then
+        if yes and (why := door_refused(lift, door or None, resource_id)):        # LEV5, Codex 9: never one click
             raise click.ClickException(_ids_masked(why))
     if not dry_run and not yes:
         if not click.confirm("Lift the quarantine" + (" into probation" if lift["probation"] else "")
-                             + (" — the rule would hold it, read above" if lift.get("warn") else "") + door_said(lift) + "?",
+                             + (" — the rule would hold it, read above" if lift.get("warn") else "") + door_said(lift, resource_id) + "?",
                              default=False):
             console.print("Aborted.")
             return
@@ -1434,6 +1434,7 @@ def list_active(show_ids: bool):
     from datetime import datetime, timezone
     from glorfindel.actions import active_blocks, active_isolations
     from glorfindel.exposed_blocks import said as _exposed_said      # SEC2c: the exposed zone's deadline
+    from glorfindel.lift_door import command as _lift_command                    # LEV5 r1: never --yes on a door open
     from glorfindel.probation_view import ids as _probation_ids, line as _probation_line
     now = datetime.now(timezone.utc)
 
@@ -1506,7 +1507,7 @@ def list_active(show_ids: bool):
             console.print(f"  [red]{label}[/red]  {_age(ts)}{checked}")
             for w in _state_warnings(iso, "release_failed"):
                 console.print(f"    [bold red]⚠ {_esc_markup(_ids_masked(w))}[/bold red]", soft_wrap=True)
-            console.print(f"  [dim]→ glorfindel release {_esc_markup(target)} --yes[/dim]", soft_wrap=True)
+            console.print(f"  [dim]→ {_esc_markup(_lift_command(resource_id, 'release', target))}[/dim]", soft_wrap=True)
         if _probation := _probation_line(resource_id):                  # LEV5: until when, what ends it
             console.print(f"  [cyan]{_esc_markup(_ids_masked(_probation))}[/cyan]", soft_wrap=True)
 
@@ -1519,7 +1520,7 @@ def list_active(show_ids: bool):
             console.print(f"  [dim]→ glorfindel unblock {b['ip']} {_esc_markup(target)} --yes[/dim]", soft_wrap=True)
 
         if has_action:
-            console.print(f"  [dim]→ glorfindel reset {_esc_markup(target)} --yes  (all at once)[/dim]", soft_wrap=True)
+            console.print(f"  [dim]→ {_esc_markup(_lift_command(resource_id, 'reset', target, rid_lower in isolations))}  (all at once)[/dim]", soft_wrap=True)
         console.print()
 
 
@@ -1564,8 +1565,8 @@ def _state_warnings(entry: dict, failed_key: str) -> list[str]:
     return out
 
 
-def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
-    """reset --from-azure: the rules on Azure are the truth, local state is not needed."""
+def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str = "") -> None:
+    """reset --from-azure: the rules on Azure are the truth, local state is not needed; a lift, the door first (LEV5)."""
     from glorfindel.actions import AzureConnector
 
     vm_short = resource_id.split("/")[-1]
@@ -1590,7 +1591,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
             sys.exit(2)
         return
     from glorfindel.actions import _load_isolation_state
-    from glorfindel.human_lift import NotPrepared, PlanChanged, after, engage, plan
+    from glorfindel.human_lift import NotPrepared, PlanChanged, after, door_refused, engage, plan
     # LEV3 (relecture 1): a sweep that takes off more than blocks lifts a quarantine — the one rule, read
     # before the confirmation, the probation prepared before the gesture, confirmed after it.
     lifts = bool(preview.get("lifts", preview["deleted"]))   # tour 3: typed by the sweep, never by a label
@@ -1598,9 +1599,10 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
         "isolated_at": str((_load_isolation_state(resource_id) or {}).get("isolated_at") or "")}}
     for line in lift["said"]:
         console.print(f"  [orange1]{_esc_markup(_ids_masked(line))}[/orange1]")
+    if yes and lifts and (why := door_refused(lift, door or None, resource_id)):   # LEV5 r1: the same gate
+        raise click.ClickException(_ids_masked(why))
     if not yes:
-        click.confirm("\nProceed" + (" (the quarantine lifted into probation)" if lift["probation"] else "") + "?",
-                      abort=True)
+        click.confirm("\nProceed" + (" (the quarantine lifted into probation)" if lift["probation"] else "") + "?", abort=True)
     def same():                          # under the lock: the sweep that runs is the one confirmed (Codex B4)
         again = connector.sweep_vm_rules(resource_id, dry_run=True)
         if (sorted(again["deleted"]), sorted(again.get("lifts", again["deleted"]))) != \
@@ -1636,10 +1638,8 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
     resource_id = _resolve_resource_id(resource_id)
     _say_vm(resource_id)                        # read back before anything, --yes too (MSK3)
     if from_azure:
-        _do_reset_from_azure(resource_id, yes, dry_run)
-        return
-    # Case-insensitive match; release_isolation clears the local file even when Azure has no
-    # matching rule, so matching here is enough to recover.
+        return _do_reset_from_azure(resource_id, yes, dry_run, door)
+    # Case-insensitive; release_isolation clears the local file even when Azure has no matching rule.
     isolations, blocks = reset_targets(resource_id)
 
     if not isolations and not blocks:
@@ -1654,8 +1654,7 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
         console.print(f"  • Unblock {b['ip']}")
 
     if dry_run:
-        # An outline, never « clean »: nothing is read on Azure, nothing written — it said
-        # « Reset complete — <vm> is clean » (I3V, #450).
+        # An outline, never « clean »: nothing read on Azure, nothing written (I3V, #450).
         would = (["lift isolation"] if isolations else []) + [f"unblock {b['ip']}" for b in blocks]
         console.print(f"\n[yellow]DRY RUN — no changes made. Reset would: {', '.join(would)} "
                       f"on {vm_short} (no Azure reads: `--from-azure --dry-run` shows the rules).[/yellow]")
@@ -1668,10 +1667,10 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
         lift = plan(connector, resource_id)
         for line in lift["said"]:
             console.print(f"  [orange1]{_esc_markup(_ids_masked(line))}[/orange1]")
-        if yes and (why := door_refused(lift, door or None)):        # LEV5, Codex 9: a reset lifts too
+        if yes and (why := door_refused(lift, door or None, resource_id)):        # LEV5, Codex 9: a reset lifts too
             raise click.ClickException(_ids_masked(why))
     if not yes:
-        click.confirm("\nProceed" + (door_said(lift) if lift else "") + "?", abort=True)
+        click.confirm("\nProceed" + (door_said(lift, resource_id) if lift else "") + "?", abort=True)
     from glorfindel.human_lift import NotPrepared
     try:
         leftovers = reset_apply(connector, resource_id, isolations, blocks, say=console.print, lift=lift)
@@ -1720,10 +1719,11 @@ def reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool, door: st
 @click.argument("resource_id")
 @click.option("--yes", is_flag=True)
 @click.option("--dry-run", is_flag=True)
-def revert(resource_id: str, yes: bool, dry_run: bool):
+@click.option("--door", default="", help="With --yes, the door's state read and confirmed (LEV5), as reset.")
+def revert(resource_id: str, yes: bool, dry_run: bool, door: str):
     """Alias for 'reset' (deprecated name)."""
     console.print("[dim]Note: 'revert' is an alias — prefer 'glorfindel reset'[/dim]")
-    _do_reset(resource_id, yes, dry_run)
+    _do_reset(resource_id, yes, dry_run, door=door)
 
 
 @cli.command("watch-key")

@@ -1342,7 +1342,7 @@ async def _gesture(fn, *args, **kwargs):
 
 
 async def _queued(verb: str, resource_id: str, *, ip: str = "", scope: str = "", card=None,
-                  extra: dict | None = None) -> dict:
+                  extra: dict | None = None, door: str = "") -> dict:
     """FS1b, behind EREGION_ACTION_QUEUE=1: the gesture deposited as a request signed by the
     console's key (eregion_console/action_requests.py). FS1c: never awaited — the route answers at
     once with the request's id (``pending``); the page follows its receipt by ``GET
@@ -1350,7 +1350,7 @@ async def _queued(verb: str, resource_id: str, *, ip: str = "", scope: str = "",
     from eregion_console import action_requests
     by = {"via": "console-token", "session": _SESSION_TAG.get()}
     asked = await _gesture(action_requests.deposit, verb, resource_id, root=_RUNS, by=by, ip=ip,
-                           scope=scope, card=card)
+                           scope=scope, card=card, door=door)
     if "error" in asked:
         return {"via": "queue", "request": "", "error": asked["error"]}
     return {"via": "queue", "request": asked["request"], "state": "deposited", "pending": True,
@@ -1479,7 +1479,7 @@ async def action_release(vm_name: str, door: str = "") -> dict:
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
         return {"error": why, "door_refused": True}
     if _queue_on():
-        return await _queued("release_isolation", resource_id)
+        return await _queued("release_isolation", resource_id, door=lift_view.door_asked(door))
     result = await _gesture(
         subprocess.run,
         [_bin(), "release", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
@@ -1529,7 +1529,7 @@ async def action_revert(vm_name: str, door: str = "") -> dict:
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
         return {"error": why, "door_refused": True}
     if _queue_on():
-        return await _queued("reset", resource_id)
+        return await _queued("reset", resource_id, door=lift_view.door_asked(door))
     result = await _gesture(
         subprocess.run,
         [_bin(), "reset", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],

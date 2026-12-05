@@ -270,23 +270,41 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
             "incident": incident, "disks": disks, "said": said, **read}
 
 
-def door_refused(lift: dict, confirmed: str | None) -> str:
-    """LEV5 (Codex 9): a lift without a look (``--yes``) whose door reads open or unreadable at the gesture, the
-    human not having said that very state (``--door``): refused, why said — nothing lifted. "" otherwise."""
-    from glorfindel.lift_door import unconfirmed
+def door_of(lift: dict, resource_id: str) -> tuple[str, list, bool]:
+    """LEV5 r1: the door that counts for a lift — the one its plan read at the gesture (anything but its three
+    verdicts read unreadable); none read there (WAIT, a hold of cases 1 to 3, a restore unread), the server's
+    (``lift_door.state``: the watch's last reading, or a pending card ``lift_door_open``, else ``not_read``).
+    (door, its reasons, read at the gesture)."""
+    from glorfindel import lift_door
     door = str(lift.get("door") or "")
+    if door:
+        door = door if door in (lift_door.OPEN, lift_door.CLOSED, lift_door.UNREADABLE) else lift_door.UNREADABLE
+        return door, [str(w)[:200] for w in lift.get("door_why") or []], True
+    s = lift_door.state(resource_id)
+    return str(s.get("door") or lift_door.UNREADABLE), [str(w)[:200] for w in s.get("why") or []], False
+
+
+def door_refused(lift: dict, confirmed: str | None, resource_id: str, how: str = "") -> str:
+    """LEV5 (Codex 9): a lift without a look (``--yes``, a request of the queue) whose door reads open or
+    unreadable (``door_of``: at the gesture, else as the server reads it), the human not having said that very
+    state (``--door``, the request's ``door``): refused, why said — nothing lifted. "" otherwise. ``how``: how
+    the lift is confirmed, in the caller's words (the CLI's by default)."""
+    from glorfindel.lift_door import unconfirmed
+    door, why, now = door_of(lift, resource_id)
     if not unconfirmed(door, confirmed):
         return ""
-    why = "; ".join(lift.get("door_why") or [])[:300] or "read by the lift's rule"
-    return (f"the door reads {door} now ({why}): a lift is never one click then — confirm it with "
-            f"--door {door}, or without --yes. Nothing lifted.")
+    why = "; ".join(why)[:300] or ("read by the lift's rule" if now else "no reason noted")
+    when = "now" if now else "as the watch last read it (not read by the lift's rule at this gesture)"
+    how = how or f"confirm it with --door {door}, or without --yes"
+    return f"the door reads {door} {when} ({why}): a lift is never one click then — {how}. Nothing lifted."
 
 
-def door_said(lift: dict) -> str:
-    """What the confirmation of a lift adds when its door reads open or unreadable at the gesture (Codex 9)."""
+def door_said(lift: dict, resource_id: str) -> str:
+    """What the confirmation of a lift adds when its door reads open or unreadable (Codex 9, ``door_of``)."""
     from glorfindel.lift_door import NOT_ONE_CLICK
-    door = str(lift.get("door") or "")
-    return f" — the door reads {door}, read above" if door in NOT_ONE_CLICK else ""
+    door, _, now = door_of(lift, resource_id)
+    said = "" if now else " as the watch last read it"
+    return f" — the door reads {door}{said}, read above" if door in NOT_ONE_CLICK else ""
 
 
 def prepare(resource_id: str, lift: dict, by: str, connector=None) -> None:
