@@ -2356,7 +2356,9 @@ opératoire : `docs/operations.md`.
 - **Ce que la requête ne rend pas reste muet** : une écriture dont `TargetResources` est vide (`mv-apply` ne
   rend aucune ligne) ; une seconde écriture de même `CorrelationId` et même `TargetId`, réduite par `arg_max`
   à la plus récente ; une ligne ingérée plus d'une heure après son `TimeGenerated` (la règle ne relit que
-  l'heure passée ; le reçu, lui, est balayé après 2 h) ; une écriture refusée par Entra (la règle garde les succès).
+  l'heure passée ; le reçu, lui, est balayé après 2 h) ; une écriture refusée par Entra (la règle garde les succès) ;
+  un acteur qui ne dit ni `appId` ni `servicePrincipalId`, ou qui agit comme utilisateur (`InitiatedBy.user`),
+  écarté par la requête (`identity` agit en application seule, par son certificat).
 - **Un client id faux** : bien formé mais pas celui d'`identity`, il écarte les écritures d'`identity` comme
   celles d'une autre. L'écho les rattrape dès qu'un reçu cru en couvre une (une carte, la raison dite) ;
   une écriture d'`identity` sans aucun reçu, elle, reste écartée tant que l'identifiant n'est pas corrigé. La

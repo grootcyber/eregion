@@ -2199,7 +2199,8 @@ d'`identity` fait une carte.
 **Avant de la croire au banc** : la forme réelle de la ligne (`ModifiedProperties`, l'acteur par son
 `appId`, hypothèse H-k) se mesure à IR1e. **Ce qui reste muet** (la requête ne le rend pas) : une écriture sans
 `TargetResources`, une seconde écriture de même `CorrelationId` et même cible (réduite à la plus récente),
-une ligne ingérée plus d'une heure après son `TimeGenerated` ; un client id bien formé mais faux, pour une
+une ligne ingérée plus d'une heure après son `TimeGenerated`, un acteur qui ne dit ni `appId` ni
+`servicePrincipalId` ou qui agit comme utilisateur (`InitiatedBy.user`) ; un client id bien formé mais faux, pour une
 écriture d'`identity` qu'aucun reçu ne couvre ; un `rule_status.json` illisible au démarrage efface les
 liaisons (un reçu pourrait couvrir une seconde écriture dans sa fenêtre de 7 minutes). **Ce qui fait du
 bruit** : un reçu encore `received` quand la ligne est lue, un retry du SDK sous un autre `CorrelationId`, un
