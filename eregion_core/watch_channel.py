@@ -56,6 +56,7 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
+from eregion_core.terminal import literal
 
 from eregion_core.exercise import (GRACE_AFTER_S, MAX_DURATION_S, covering_runs, live,
                                    load_windows)
@@ -264,9 +265,9 @@ class Publisher:
         said = ", ".join(sorted(left_out)[:5]) + (" …" if len(left_out) > 5 else "")
         if said != getattr(self, "_left_out", ""):
             if left_out:
-                print(f"[watch-channel] {len(left_out)} window(s) left out of what the heartbeat covers "
-                      f"(more than {MAX_COVERED} detections, or beyond {MAX_COVERS_BYTES} bytes): {said} — "
-                      "their runs cannot conclude to a miss (SEC21b)")
+                print(literal(f"[watch-channel] {len(left_out)} window(s) left out of what the heartbeat "
+                              f"covers (more than {MAX_COVERED} detections, or beyond {MAX_COVERS_BYTES} bytes): "
+                              f"{said} — their runs cannot conclude to a miss (SEC21b)"))
             self._left_out = said
         return out
 
@@ -279,7 +280,7 @@ class Publisher:
         signer, why = (self._signer, "") if self._signer is not None else watch_key.shared()
         if signer is None:
             if why != self._unsigned:
-                print(f"[watch-channel] heartbeat not signed ({why}): the injectors refuse it (SEC19)")
+                print(literal(f"[watch-channel] heartbeat not signed ({why}): the injectors refuse it (SEC19)"))
             self._unsigned = why
             return body
         self._unsigned = ""
@@ -295,7 +296,8 @@ class Publisher:
         signer, why = (self._signer, "") if self._signer is not None else watch_key.shared()
         if signer is None:
             if why != self._unsigned_detection:
-                print(f"[watch-channel] detection not signed ({why}): the injectors never count it (SEC21)")
+                print(literal(f"[watch-channel] detection not signed ({why}): the injectors never count it "
+                              "(SEC21)"))
             self._unsigned_detection = why
             return body
         self._unsigned_detection = ""
@@ -314,8 +316,8 @@ class Publisher:
     def _report(self, error: str) -> None:
         """Say when the channel breaks and when it heals — not every tick."""
         if error != self.last_error:
-            print(f"[watch-channel] {error or 'delivering again'} "
-                  f"at {datetime.now():%H:%M:%S}")
+            print(literal(f"[watch-channel] {error or 'delivering again'} "
+                          f"at {datetime.now():%H:%M:%S}"))
         self.last_error = error
 
 
@@ -622,7 +624,7 @@ def _say_local(path, why: str) -> None:
     key = str(path)
     if _said_local.get(key) != why:
         _said_local[key] = why
-        print(f"[watch-channel] {path}: {why} — ignored (SEC18)")
+        print(literal(f"[watch-channel] {path}: {why} — ignored (SEC18)"))
 
 
 def local_heartbeat(directory: Path | None = None) -> dict:

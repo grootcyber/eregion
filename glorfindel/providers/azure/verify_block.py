@@ -253,6 +253,8 @@ class VerifyBlockMixin(BlockPairMixin):
                     unread += [f"{n} ({perimeter[1]})" for n in names]
                     # Unread: never « gone » (A0), nor « denied for ALL VMs » (I3W's review) — by name.
                     pair = {"pair_unread": names, "perimeter_nsg": perimeter[1]}
+                else:                            # whole: its precedence too, said apart from the VM's (ISO12)
+                    pair = self._pair_precedence_said(cache, perimeter, ip, entry)
             # NICs unread: no perimeter checked for them — not known, never « plus bloquée » (I3P).
             said = {**({"held_by_perimeter": held_by, "perimeter_rule": self._block_rule_prefix(ip)} if held_by else {}),
                     **({"perimeter_unread": unsure} if unsure else {}),
@@ -317,11 +319,8 @@ class VerifyBlockMixin(BlockPairMixin):
                                                                             entry.get("perimeter_subnet"))):
                 return stop
             if not missing:
-                # A perimeter block has no destination scope: any VM behind the NSG.
-                shadowed, unknown = self._precedence([      # on the listing the pair was read from (ISO5)
-                    (nsg_rg, nsg_name, entry["rule"], {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
-                                                       "outbound_dst": [ip], "port": entry.get("threat_port")})],
-                    pair_cache)
+                # A perimeter block has no destination scope: any VM behind the NSG (the merged entry's reading, ISO12).
+                shadowed, unknown = self._pair_precedence(pair_cache, nsg_rg, nsg_name, entry["rule"], ip, entry)
                 if _bypass_certain(shadowed):
                     return self._block_bypassed(ip, shadowed)
                 # Its precedence unknown (an allow by tag before it, its order unread, ISO4b): the NICs off its subnet
@@ -399,6 +398,16 @@ class VerifyBlockMixin(BlockPairMixin):
         if unknown:
             return self._precedence_unknown(unknown, nics_covered=len(targets))
         return {"verified": True, "method": "nsg_check", "nics_covered": len(targets)}
+
+    def _pair_precedence(self, pair_cache: dict, nsg_rg: str, nsg_name: str, rule: str, ip: str, entry: dict
+                         ) -> tuple[list[dict], list[str]]:
+        """A perimeter pair's precedence over the whole subnet — no destination scope, any VM behind its NSG —, on
+        the listing its content was read from (ISO5): (the allows before it, its NSG when that is unknown). One
+        reading, the perimeter block alone's and the merged entry's (ISO12, R-B18): never a second one."""
+        return self._precedence([      # on the listing the pair was read from (ISO5)
+            (nsg_rg, nsg_name, rule, {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
+                                                       "outbound_dst": [ip], "port": entry.get("threat_port")})],
+                    pair_cache)
 
     def _sort_off_perimeter(self, check: dict, off: list[dict], ip: str, port, resource_id: str
                             ) -> tuple[list[str], list[str], str]:

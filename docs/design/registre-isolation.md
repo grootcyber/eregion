@@ -51,7 +51,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
-| Moyenne | 32 | 14 | 2 (R-D01, ISO5 ; R-B13, HLD1) |
+| Moyenne | 31 | 14 | 3 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12) |
 | Basse | 21 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
@@ -378,7 +378,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-A03 | Première carte nue, quarantaine désactivée : rien n'est posé | `docs/azure.md` | La VM n'est pas isolée | Accepté ; le cas de la carte suivante est fermé (ISO1, #1194, M7681–M7682) | M : dit, l'action échoue |
 | R-A04 | Windows : la coupure des sessions n'est pas faite | `docs/azure.md` ; `glorfindel/response/policy.py:127` | Une session déjà ouverte survit à l'isolement | Ouvert, dit sur la carte | M : dit |
 | R-A05 | Un NSG à règles en ligne sous Terraform : un `apply` défait l'isolement ou le blocage | `module-isolation-iac.md` ; #1484 (NSGB1, le NSG du banc) | La réaffirmation remet une fois, puis alerte | Ouvert : #1484 (NSGB1, le NSG du banc) ; chez un client, la limite de la conception L5 | M : dit, pas tenu |
-| R-A06 | Quarantaine détachée par un tiers d'une carte dont l'état est perdu | `reaffirmation.md` (§3.4, E9) | Personne ne le lit, ni le code ni l'oracle | Accepté (E9) ; la limite reste à écrire dans `docs/azure.md` | M : double faute, mais silence |
+| R-A06 | Quarantaine détachée par un tiers d'une carte dont l'état est perdu | `reaffirmation.md` (§3.4, E9) | Personne ne le lit, ni le code ni l'oracle | Accepté (E9) ; la limite est écrite dans `docs/azure.md` (« Isolation JIT par NSG de quarantaine », DOC20, #1685) | M : double faute, mais silence |
 | R-A07 | Nouveau. `VirtualNetwork` lu comme les plages RFC 1918, dans le code et le faux Azure | `nsg.py:27` ; `tests/unit/fake_azure.py:1130` | Sur un VNet hors RFC 1918, une allow `VirtualNetwork` placée avant le refus du repli n'est pas vue ; l'isolement est dit vérifié | Ouvert ; proposé : **ISO7** | M : repli seul et adressage peu courant |
 | R-A08 | Nouveau. Le repli borne un refus aux adresses de la carte ; un NSG compare des adresses sans leur VNet | `nsg.py:234` (`_scope_to_nic`) ; `isolation.py:157` | Derrière un NSG partagé par deux VNets qui se recouvrent, le refus coupe aussi la VM d'une autre VNet qui porte la même adresse, sans le dire | Ouvert ; proposé : **ISO7** ; Azure (à mesurer) | M : repli, NSG partagé et plages recouvrantes à la fois |
 | R-A09 | Nouveau. Le repli ne couvre que les adresses de la carte : une carte qui fait suivre le trafic (IP forwarding) ou un frontal à IP flottante | `isolation.py:157` | Un trafic dont l'adresse n'est pas celle de la carte n'est pas refusé ; l'isolement est dit vérifié | Ouvert ; proposé : **ISO7** ; Azure (à mesurer) | M : repli seul |
@@ -411,7 +411,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-B15 | Nouveau. Le port de la menace est deviné à 22 dès qu'une règle ou une ligne nomme SSH | `glorfindel/agent.py:2038` | Une allow du client sur un autre port SSH est lue comme exposition, pas comme contournement | Ouvert, sans issue | B : chemin humain seul ; la preuve par les flux est sur le port prouvé |
 | R-B16 | Nouveau. Le réseau du client ne lit ni les passerelles VPN locales ni ExpressRoute | `providers/azure/client_network.py:88` | L'adresse d'un site du client reste bloquable sauf `never_block` | Ouvert, sans issue | B : défense en profondeur |
 | R-B17 | Nouveau (Codex, H4). Une connexion déjà établie survit à un blocage dit tenu | `blocks.py` (aucun drain) ; `isolation.py:294` | §3 | Ouvert, à mesurer ; issue à ouvrir : **ISO6** | **H** (à mesurer, §3) |
-| R-B18 | Nouveau (Codex, H3). Dans une entrée fusionnée (la VM et le périmètre), la paire du périmètre n'est relue que par son contenu, jamais par sa préséance | `verify_block.py:222` (le chemin du périmètre seul, lui, la vérifie : `:290`) | Une allow du client posée avant la paire rouvre les voisines ; le verdict reste vrai, la réaffirmation ne voit pas la dérive | Ouvert ; proposé : **ISO12** | M : le périmètre est un geste humain (`--scope subnet`), la VM visée reste bloquée |
+| R-B18 | Nouveau (Codex, H3). Dans une entrée fusionnée (la VM et le périmètre), la paire du périmètre n'est relue que par son contenu, jamais par sa préséance | `verify_block.py:222` (le chemin du périmètre seul, lui, la vérifie : `:290`) | Une allow du client posée avant la paire rouvre les voisines ; le verdict reste vrai, la réaffirmation ne voit pas la dérive | **Fermé par ISO12** (#1686) : la paire du périmètre lue entière est jugée par sa préséance, par la même lecture que le périmètre seul (`verify_block.py` `_pair_precedence`, sur la liste où son contenu a été lu : aucun appel de plus), et dite à part du verdict de la VM (`perimeter_bypassed`, les allows nommées ; `perimeter_precedence_unknown` ; `perimeter.py` `_pair_precedence_said`) ; le verdict de la VM reste le sien ; la carte de contournement de la réaffirmation le dit, une fois tant que ça dure, et se ferme quand la paire tient (`reassert_cards._bypassing`) ; rien d'écrit ; la carte lit le blocage de la VM et la paire chacun de son côté : sur un seul NSG de sous-réseau, une même allow avant les deux, elle dit la VM atteinte, nommée, et le périmètre contourné (relecture r1) ; `tests/unit/test_perimeter_precedence.py`, M315–M318, M216–M217. **Reste** : aucune carte pour `perimeter_precedence_unknown` (la clé est dans le verdict, rien ne la dit) ; sous `verified: None`, le contournement du périmètre n'est dit sur aucune carte (`_bypassing` rend `None`, la carte « unverified » ne le nomme pas) | M : le périmètre est un geste humain (`--scope subnet`), la VM visée reste bloquée |
 
 ### C. Lever, `reset`, les orphelines
 
@@ -524,22 +524,33 @@ Elles ne bloquent pas le critère 4 ; elles regroupent les constats moyens nouve
 | **ISO8 : `recovery_complete` lié à l'isolation qu'il lève, et à sa neutralisation** | R-E03, R-E10 | le signal porte l'instant de l'isolement et le job ; sous le verrou de la VM, refusé si l'état a changé ou si le job a commencé avant l'isolement en cours ; le fichier marqué consommé ; la neutralisation liée à l'opération du job, et tout appel ultérieur non attesté rejugé |
 | **ISO9 : un blocage n'a qu'une preuve d'adresse, et il est rejugé** (fermée, #1678) | R-B05, R-B06 | une action qui nomme une adresse exige la preuve des flux, même sur une table sûre ; à chaque lecture du réseau du client, les blocages tenus croisés avec ce qui est protégé, et une carte avec la commande de levée |
 | **ISO10 : l'accès forensique et le drain disent ce qu'ils laissent** | R-A10, R-A11 | une source du signal dans les sources forensiques, dite au moment d'agir et jamais épargnée par le drain ; le drain qui parcourt les espaces réseau, ou qui dit ce qu'il n'a pas vu |
-| **ISO12 : la préséance de la paire du périmètre, dans l'entrée fusionnée** | R-B18 | la préséance de la paire du périmètre vérifiée pour toute sa portée, à part de la couverture de la VM ; la dérive du périmètre dite à la réaffirmation |
+| **ISO12 : la préséance de la paire du périmètre, dans l'entrée fusionnée** (fermée, #1686) | R-B18 | la préséance de la paire du périmètre vérifiée pour toute sa portée, à part de la couverture de la VM ; la dérive du périmètre dite à la réaffirmation |
 | **ISO11 : les règles d'administration au-dessus du NSG, lues ou dites** | R-A01 | la lecture des règles d'administration effectives d'Azure Virtual Network Manager sur la VNet de la VM, et une isolation dite `bypass` quand une règle qui laisse passer la couvre ; à mesurer au banc |
 
 ## 7. Les écarts relevés dans la doc
 
-Relevés au passage, laissés à un lot de doc (ils ne changent aucun constat) :
+Relevés au passage, laissés à un lot de doc (ils ne changent aucun constat). Les cinq sont corrigés par
+DOC20 (#1685) :
 
 1. `CLAUDE.md` annonce « 15 propriétés (I1–I12, L1, L2, U1) » ; la docstring de
-   `tests/unit/test_invariants.py` en tient 17 (L1 à L4).
+   `tests/unit/test_invariants.py` en tient 17 (L1 à L4). Corrigé par DOC20 (#1685) : « 17 propriétés
+   (I1–I12, L1–L4, U1) ».
 2. Le modèle de menace (§2) dit encore « planifié : #849 » (SEC-H, livré) et « #275 » (SEC4b, livré le
-   29/10) ; seul un reste de SEC-H y est assumé.
+   29/10) ; seul un reste de SEC-H y est assumé. Corrigé par DOC20 (#1685) : les deux entrées quittent
+   « Ouvert » ; SEC-H entre au §2 (« Ce qui la tient »), SEC4a au §4 (la réponse du modèle, la ligne
+   `attack_started`), SEC4b tenait déjà au §2 ; le reste de SEC-H garde sa place.
 3. `module-isolation-iac.md` garde le statut et les « décisions ouvertes » du 05–07/10 ; la portée du
-   blocage est tranchée depuis RB1.
+   blocage est tranchée depuis RB1. Corrigé par DOC20 (#1685) : le statut dit l'état du 05/12, la
+   portée du blocage est tranchée (la VM par défaut et seule autonome, le subnet un geste de
+   l'opérateur depuis le 16/06 ; RB1 fait relire et reposer carte par carte l'entrée que partagent les
+   deux blocages d'une VM), les autres
+   décisions restent ouvertes.
 4. `reaffirmation.md` (E9) demande d'écrire dans `docs/azure.md` la limite « quarantaine détachée sans
-   état » (R-A06) ; elle n'y est pas.
+   état » (R-A06) ; elle n'y est pas. Corrigé par DOC20 (#1685) : la limite est écrite dans la section
+   de la quarantaine (« Isolation JIT par NSG de quarantaine »), et `reaffirmation.md` y renvoie.
 5. La cadence de `preuves.md` dit encore « rouge sous 14 attrapés » ; CI6e a retiré `--min-caught`.
+   Corrigé par DOC20 (#1685) : la nuit est rouge sur un survivant sans raison (CI6e) ou un recul du
+   jeu de contrôle (CTL1).
 
 ## 8. Ce qui coche le critère 4, et qui tient ce registre
 

@@ -37,7 +37,7 @@ MUTANTS = [
      "    for candidate in dict.fromkeys((full, os.path.realpath(full))):\n",
      "    for candidate in (full,):\n"),
     ("M5157", "the refusal no longer said on stderr: a probe that swallows the OSError hides it (HY2b)",
-     GUARD, "            sys.stderr.write(said + \"\\n\")\n", "            pass\n"),
+     GUARD, "            sys.stderr.write(literal(said) + \"\\n\")\n", "            pass\n"),
     ("M5158", "a folder beside the store taken for it: ~/.glorfindel-old, ~/.glorfindel2 refused (HY2b)",
      GUARD, "            if candidate == root or candidate.startswith(root + os.sep):\n",
      "            if candidate.startswith(root):\n"),
