@@ -320,7 +320,8 @@ def test_the_provider_s_limit_is_the_code_s_path_never_a_failed_cycle(tmp_path):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
     assert state["decision_model"] == "example/model" and dq.calls_made(_grave(), state, 3) == 1
-    assert "limite du fournisseur" in state["uncontained"]
+    assert "limite du fournisseur" in state["reasoning"]        # MBC2c (P8): the card, by its status and kind
+    assert "the model provider's limit (HTTP 429, rate limit)" in state["uncontained"] and "Rate limit reached" not in state["uncontained"]
 
 
 class _SpendCap(Exception):
@@ -367,7 +368,7 @@ def test_both_spend_limits_of_the_provider_are_read_as_its_limit(tmp_path, exc):
     with patch("litellm.completion", side_effect=exc):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
-    assert "limite du fournisseur" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
+    assert "limite du fournisseur" in state["reasoning"] and "the model provider's limit (HTTP" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
 
 
 def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
@@ -936,6 +937,94 @@ def test_what_the_model_reads_back_of_a_call_beyond_its_share_is_unchanged(tmp_p
     said = _beyond_share_line(tmp_path, monkeypatch)
     assert "budget du modèle épuisé, la part de la VM vm-example-01 : 0.96 $ comptés" in said
     assert hashlib.sha256(said.encode()).hexdigest() == BEYOND_SHARE_LINE_SHA256
+
+
+# ── MBC2b (#1644; the two cards MBC2 left in French: the provider's limit, an ordinary held by the code) ──────────
+
+def _slowed_twice(tmp_path) -> tuple[mb.Ledger, _Clock]:
+    """The provider's limit met twice: the watch slows, 60 s from the second, read 5 s later."""
+    clock = _Clock()
+    ledger = _ledger(tmp_path, clock=clock)
+    for _ in range(2):
+        with pytest.raises(_Limit):
+            _call(_LiteLLM(raises=_Limit("rate limit")))
+    clock.t += 5
+    return ledger, clock
+
+
+def test_the_card_of_the_provider_s_limit_says_it_in_english(tmp_path):
+    """M9892: while the watch slows for the provider's limit, an ordinary's card `provider_limit` (an exercise's
+    the same) said the code's path's French (« limite du fournisseur du modèle atteinte (2 fois de suite) : la
+    watch ralentit encore 56 s »); it says it in English, in the console and in its notification. The wait of a
+    grave, which only the watch's console says (« Waiting for model budget »), in English too."""
+    ledger, _ = _slowed_twice(tmp_path)
+    said = "the model provider's limit reached (2 in a row): the watch slows down for 56 s more"
+    state, why, _ = decide_or_card(_det(), lambda d: pytest.fail("decided"), DecisionGate(), budget=ledger)
+    assert state is None and why == said
+    card = _cards("undecided_detection")[-1]
+    assert card["reason"].startswith(f"Detection without a model decision — {said}. No action")
+    assert "fournisseur" not in card["reason"] and "ralentit" not in card["reason"]
+    assert said in escalations.card_payload(card)["text"]
+    assert ledger.judge(_det(exercise="run-a"), 3).why == said
+    clock = _Clock()
+    wait = _ledger(tmp_path / "once", clock=clock)
+    with pytest.raises(_Limit):
+        _call(_LiteLLM(raises=_Limit("rate limit")))
+    clock.t += 5
+    verdict = wait.judge(_grave(), 3)
+    assert verdict.kind == "wait" and verdict.why == ("the model provider's limit reached (1 in a row): the watch "
+                                                      "slows down for 26 s more")
+    assert dq._KIND_WORD["provider_limit"] == "provider limit"         # its label beside the sentence, unchanged
+
+
+# A grave on the code's path while the watch slows (`Ledger._slowed`, the limit met twice): its cycle's line in the
+# memory. Computed on origin/main (9f6ecb34), before MBC2b.
+SLOWED_GRAVE_LINE_SHA256 = "460b383555551b6f6ff93ab0b6c21d11aa9b1685b6a7402317d2ecb1658bb52a"
+
+
+def test_what_the_model_reads_back_of_a_grave_slowed_by_the_provider_is_unchanged(tmp_path):
+    """M9893: the card's English never reaches the code's path of a grave: its reasoning — read back by the model —
+    the French of before to the byte."""
+    import hashlib
+    ledger, _ = _slowed_twice(tmp_path)
+    with patch("litellm.completion") as model:
+        grave, _, _ = decide_or_card(_grave(), _decide, DecisionGate(), budget=ledger)
+    model.assert_not_called()
+    said = line(grave)
+    assert "limite du fournisseur du modèle atteinte (2 fois de suite) : la watch ralentit encore 56 s." in said
+    assert hashlib.sha256(said.encode()).hexdigest() == SLOWED_GRAVE_LINE_SHA256
+
+
+# An ordinary on the code's path, its card filed (`escalate_to_human`): its cycle's line in the memory, the outcome
+# as `store_cycle` writes it — its card's reason in it, which the model reads back. Computed on origin/main
+# (9f6ecb34), before MBC2b.
+ORDINARY_HOLD_LINE_SHA256 = "23debaa931f5f283ea3b5474d5e665ede429f161c95a0cbd3601283a64ebb982"
+
+
+def test_an_ordinary_held_by_the_code_says_it_in_english_its_reason_read_back_unchanged(tmp_path):
+    """M9894: an ordinary on the code's path (`_ordinary_hold`) had for its card's steps the snapshot's — « the code
+    alone only takes the snapshot » — and no word in English of why it was held. Its steps say it in English, and
+    that the code took no action. Its reason stays French to the byte: `escalate_to_human` copies it into the
+    cycle's outcome, and the model reads the outcome back (memory._cycle_to_text)."""
+    import hashlib
+    from glorfindel.agent import escalate_to_human
+    from glorfindel.memory import _cycle_to_text
+    _ledger(tmp_path)
+    with patch("litellm.completion", side_effect=_Limit("Rate limit reached for requests")):
+        ordinary = _decide(_det())
+    out = escalate_to_human({**ordinary, "dry_run": False})
+    card = _cards("undecided_detection")[-1]
+    assert card["suggested_steps"] == list(mb._ORDINARY_STEPS)
+    assert card["suggested_steps"][0].startswith("An ordinary detection the model did not decide")
+    assert "the code took no action" in card["suggested_steps"][1]
+    assert not any("snapshot" in s for s in card["suggested_steps"])
+    assert card["reason"].endswith("Détection ordinaire : aucune action, triage humain.")
+    sig = out["signal"]
+    said = _cycle_to_text({"ttp": sig["ttp"], "severity": sig["severity"], "resource_type": sig["resource_type"],
+                           "event": sig["event"], "action": out["action"], "reasoning": out["reasoning"],
+                           "outcome": str(out["outcome"])})
+    assert "'reason': 'Décision du code, sans appel au modèle (PRT2)" in said
+    assert hashlib.sha256(said.encode()).hexdigest() == ORDINARY_HOLD_LINE_SHA256
 
 # ── LIM1 (#1426; the 0.7.1 on Imladris: « limit unknown » until the watch's first call) ─────────────────────────
 

@@ -19,6 +19,7 @@ from glorfindel.response.state_files import (  # noqa: F401 — re-exported: the
     _file_rid,
     _hash_variants,
     _rid_hash,
+    _release_keys_readable,
     _rid_key,
     _same_file,
     _state_file,
@@ -161,8 +162,8 @@ _WRITTEN_LOCK = threading.Lock()
 
 
 def _note_written(kind: str, payload) -> None:
-    """`kind`: "isolation" (a VM's state) or "blocks" (a VM's block entries). Noted before the file is
-    written: one the disk refused still names what is on Azure. Never in the way of the write."""
+    """`kind`: "isolation" (a VM's state), "blocks" (its block entries), "removal" (an orphan taken off, ISO20).
+    Noted before the file is written, or the call made: one refused still names what is on Azure. Never in its way."""
     try:
         text = json.dumps(payload)
     except (TypeError, ValueError):
@@ -301,10 +302,10 @@ def _readable_shape(data, shape) -> bool:
     """The shape Glorfindel writes: an object per isolation whose placements, when it has
     some, are a list of objects, beside its resource id — a non-empty string, written with
     every state since placements exist (#8, 06/19); only an older single-NSG state may
-    lack it (SEC4b). A list of objects per block file."""
+    lack it (SEC4b); a partial release's keys too (ISO18). A list of objects per block file."""
     if shape is list:
         return isinstance(data, list) and all(isinstance(e, dict) for e in data)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not _release_keys_readable(data):
         return False
     if "placements" not in data:
         return True

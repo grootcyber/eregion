@@ -1,0 +1,17 @@
+# IR1cj (#1502): the network `notoken` (172.30.251.0/24, the identity executor's) cut from the VM's token point
+# (169.254.169.254) by a DOCKER-USER rule, first in the chain; its proof written to /run/eregion-notoken-rules.
+# Installed by `make imladris-cd-install` (install.sh), enabled at once: at the host's start, after Docker; its
+# timer lays it again every minute (Docker restarted, a firewall reloaded). Root, the root-owned copy only.
+# Requisite=, never Requires=: the cut never starts Docker — a daemon the operator stopped stays stopped (and the
+# watch with it, restart: unless-stopped); the pass fails, its proof ages, identity's start is refused.
+[Unit]
+Description=Eregion: notoken cut from the VM's token point (IR1cj)
+After=docker.service
+Requisite=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/eregion-notoken.sh apply
+
+[Install]
+WantedBy=multi-user.target

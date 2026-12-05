@@ -26,7 +26,8 @@ guard changed here is changed for both.
   them one) — a pending card that holds a restore, on this VM, never anchored on a VM the detection
   does not name.
 - **The check after** (``verify_approved``): an approved action verified as the agent verifies
-  its own; a check that is not ``True`` leaves a ``verification_failed`` card.
+  its own; a check that is not ``True`` leaves a ``verification_failed`` card. An isolation's « same
+  address in another VNet » (R-A08, ISO7a's sentence) said in the answer and on that card (ISO28).
 
 The guards of the model (the confidence gate, the draws, the mode) are not here: a human's
 approval is what they wait for (§2.9).
@@ -163,6 +164,15 @@ def _restored_after(esc: dict, vm_name: str, dated: str | None) -> str | None:
         return ("Un restore a eu lieu après cette carte : l'exécuter agirait sur une VM "
                 "restaurée. Acquitter la carte.")
     return None
+
+
+def _door_not_closed(esc: dict) -> str | None:
+    """LEV5 (Codex 9): a release approved in one click whose VM's door reads open or unreadable — refused, the
+    door's state said; the lift is confirmed with that state (« Lift into probation », ``release --door``)."""
+    if esc.get("action") != "release_isolation":
+        return None
+    from glorfindel import lift_door
+    return lift_door.refusal(str(esc.get("resource_id") or ""), None) or None
 
 
 # Cards anchored on a VM the detection may not concern (AL1, C2): the console's and the bot's own
@@ -326,6 +336,11 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
             verification = as_recorded(connector.verify_block_ip(ip, resource_id))   # L1G: the reassertion's
     except Exception as e:
         verification = {"verified": None, "error": f"vérification impossible : {e}"}
+    # ISO28 (R-A08): the VM of another VNet the bounded deny cuts too — ISO7a's sentence, on the outcome —
+    # said in the answer and on the card that follows, as the autonomous path says it.
+    same = str(result.get("same_address_note") or "") if action == "isolate_vm" and isinstance(result, dict) else ""
+    if same:
+        verification = {**verification, "same_address_note": same}
     if record is not None:
         try:
             record(action, resource_id, {**(result or {}), **verification,
@@ -341,7 +356,8 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
             escalation_type="verification_failed",
             reason=(f"Action '{action}' approuvée et exécutée, mais "
                     + ("la vérification a échoué : " if failed else "elle n'a pas pu être vérifiée : ")
-                    + f"{verification.get('error', 'check failed' if failed else 'Azure illisible')}"),
+                    + f"{verification.get('error', 'check failed' if failed else 'Azure illisible')}"
+                    + (f". {same}" if same else "")),
             ttp=esc.get("ttp", ""), severity=esc.get("severity", ""),
         )
     return {**verification, "breaker": breaker_said} if breaker_said else verification

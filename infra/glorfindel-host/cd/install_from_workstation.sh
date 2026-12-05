@@ -58,7 +58,8 @@ OWNED_FILES="infra/glorfindel-host/cd/eregion_cd.py infra/glorfindel-host/cd/ins
 infra/glorfindel-host/cd/eregion-cd.service infra/glorfindel-host/cd/eregion-cd.timer \
 infra/glorfindel-host/deploy.sh scripts/notify_discord.py glorfindel/chat_text.py scripts/published_image.py \
 infra/glorfindel-host/cd/harness_probe.py infra/glorfindel-host/cd/harness-probe.service \
-infra/glorfindel-host/cd/harness-probe.timer"
+infra/glorfindel-host/cd/harness-probe.timer infra/glorfindel-host/cd/notoken.sh \
+infra/glorfindel-host/cd/eregion-notoken.service infra/glorfindel-host/cd/eregion-notoken.timer"
 # shellcheck disable=SC2086
 [ "$(printf '%s ' $CD_FILES)" = "$OWNED_FILES " ] || {
   echo "✗ CD_FILES does not match the CD file list ($0, OWNED_FILES): nothing is sent to Imladris" >&2

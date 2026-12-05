@@ -64,7 +64,8 @@ def door(resource_id: str, days: float, as_json: bool):
         c.console.print(f"  · {c._esc_markup(', '.join(a.get('ids') or []))} {c._esc_markup(a.get('role') or '')} "
                       f"— permissions [bold]{r.get('verdict')}[/bold]")
         for g in a.get("gestures") or []:
-            c.console.print(f"      {g['at']} {c._esc_markup(g['operation'])} ({g['kind']}, {c._esc_markup(g['status'])})")
+            c.console.print(f"      {g['at']} {c._esc_markup(g['operation'])} ({g['kind']}, {c._esc_markup(g['status'])})"
+                            + (f" — {c._esc_markup(g['why'])}" if g.get("why") else ""))   # ISO14: by what it held
         for w in [*(r.get("unreadable") or []), *(r.get("notes") or [])]:     # LEV3: « no PIM license » said
             c.console.print(f"      {c._esc_markup(c._ids_masked(w))}")
     for r in seen.get("reads") or []:

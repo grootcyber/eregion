@@ -183,7 +183,9 @@ def _print_run_failure(outcome) -> None:
 @click.option("--request", required=True, help="The Dagorlad request this wire belongs to (its id).")
 @click.option("--typed-name", default="", help="The target's name, as the operator typed it on their "
               "machine — a destructive technique runs only on the VM of that name.")
-def wire(technique: str, target: str, request: str, typed_name: str):
+@click.option("--as-real", is_flag=True, default=False, help="The wire was ticked 'as a real incident' "
+              "(LEV6): its window says it, and the watch lifts it as a real incident's.")
+def wire(technique: str, target: str, request: str, typed_name: str, as_real: bool):
     """One wire of a Dagorlad request (DG-b), run by Orodruin: TECHNIQUE (an id of the catalogue)
     on TARGET (a VM's resource id), as one run — its scenario made from the catalogue, the
     request's id written in its window, its journal and its report. Every guard of `annatar run`
@@ -226,7 +228,7 @@ def wire(technique: str, target: str, request: str, typed_name: str):
             if not made.ok:
                 console.print(f"[red]✗ wire refused: {outside(made.reason)}[/red]")
                 raise SystemExit(EXIT_RUN_FAILED)
-            engine = Engine(publish_report=True, request=request, typed_name=typed_name)
+            engine = Engine(publish_report=True, request=request, typed_name=typed_name, as_real=as_real)
             outcome = engine.run(str(made.path), skip_confirm=True)
     except Busy as e:
         console.print(f"[red]✗ wire refused — busy: {outside(str(e))}[/red]")

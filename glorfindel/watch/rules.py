@@ -97,21 +97,28 @@ class Rules:
     """The rules file the watch runs on (`rules_file`, None: no rules) and its RulePoller, kept as
     soon as it is made — stopped at Ctrl+C even when what followed it failed."""
 
-    def __init__(self, console, rules_file: str | None, *, dry_run: bool, mode_override) -> None:
+    def __init__(self, console, rules_file: str | None, *, dry_run: bool, mode_override, runs_dir=None) -> None:
         self.console = console
+        self.runs_dir = runs_dir         # IR1d: the watch's runs/, where the poller reads identity's receipts
         self._rules_file = rules_file
         self.dry_run = dry_run
         self.mode_override = mode_override
         self._rule_poller = None
         self.loaded: list = []           # LOGF1: the rules polled, their tables followed (log_tasks.py)
         self.cfg = None                  # CFG5: the configuration the poller reads, reloaded when it changes
+        self._posture = None             # EXC3: the PostureChecker, told by reload as the poller is
+        self._cfg_lock = threading.Lock()  # EXC3b: a change told is never lost between a reading and the listening
 
     def reload(self, cfg) -> None:
         """CFG5: the applied configuration changed (glorfindel/config_applied.py) — the exclusions and
-        expected_sudo the poller reads taken at once, never at the next start."""
-        self.cfg = cfg
-        if self._rule_poller is not None and self._rule_poller._registry is not None:
-            self._rule_poller._cfg = cfg
+        expected_sudo the poller reads taken at once, never at the next start; EXC3: the posture checks' too
+        (their exclusions, their vault)."""
+        with self._cfg_lock:
+            self.cfg = cfg
+            if self._rule_poller is not None and self._rule_poller._registry is not None:
+                self._rule_poller._cfg = cfg
+            if self._posture is not None:
+                self._posture.reload(cfg)
 
     def start(self, rule_dispatch, ip_owners) -> None:
         """Load the rules and start polling them; what fails is said, never stops the watch."""
@@ -123,9 +130,11 @@ class Rules:
             from glorfindel.detection_rules import RulePoller, load_config as _load_det_cfg
             import glorfindel.discovery  # noqa: F401 — imported here, before the poller's threads, as ever
 
-            _glorfindel_cfg = self.cfg = load_glorfindel_config()
             from glorfindel import config_applied
-            config_applied.on_change(self.reload)
+            config_applied.on_change(self.reload)     # EXC3b: before the reading, a change told during it is kept
+            _loaded = load_glorfindel_config()
+            with self._cfg_lock:                       # never the older reading over a change told since
+                _glorfindel_cfg = self.cfg = self.cfg if self.cfg is not None else _loaded
             det_cfg = _load_det_cfg(self._rules_file, glorfindel_cfg=_glorfindel_cfg)
             rules = det_cfg.rules
             self.loaded = list(rules or [])
@@ -136,7 +145,8 @@ class Rules:
                 # VM (T1041 storage calls) to that VM.
                 # What a card of the control plane is filed on (AL1c): read on Azure, cached.
                 self._rule_poller = RulePoller(rules, rule_dispatch, dry_run=dry_run, ip_owners=ip_owners,
-                                               topology=None if dry_run else _shared_topology())
+                                               topology=None if dry_run else _shared_topology(),
+                                               runs_dir=self.runs_dir)
                 self._rule_poller.start()
                 self._start_discovery(_glorfindel_cfg)
                 auto_count = sum(1 for r in rules if r.auto_apply)
@@ -160,9 +170,10 @@ class Rules:
         from glorfindel.actions import AzureConnector
         from glorfindel.posture import PostureChecker
         from glorfindel.readiness import ReadinessTracker
-        _posture = PostureChecker(
-            _glorfindel_cfg, AzureConnector(dry_run=False)
-        )
+        _posture = PostureChecker(_glorfindel_cfg, AzureConnector(dry_run=False))
+        with self._cfg_lock:   # EXC3: told by reload from now on; EXC3b: a change told since the start's reading too
+            self._posture = _posture
+            _posture.reload(self.cfg if self.cfg is not None else _glorfindel_cfg)
         _posture_s = _glorfindel_cfg.monitoring_backends[0].discovery.interval_s
         start_discovery(
             _glorfindel_cfg,

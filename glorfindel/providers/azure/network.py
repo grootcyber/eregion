@@ -3,8 +3,8 @@ and deletes, rule names, NSG sharing (moved from actions.py, A1).
 """
 from __future__ import annotations
 
-import re
-
+from glorfindel.providers.azure.block_names import _PLAIN_BLOCK, block_rule_prefix, v6_base, v6_second
+from glorfindel.providers.azure.fallback_reach import reach_of
 from glorfindel.providers.azure.nsg import _nic_hash, _nic_mark, _rule_name
 from glorfindel.providers.azure.public_ips import public_ip_ids
 from glorfindel.providers.azure.quarantine import _is_quarantine_nsg
@@ -12,9 +12,6 @@ from glorfindel.providers.azure.sdk import _finished, _is_not_found
 from glorfindel.response.ids import _parse_nic_resource_id, _parse_nsg_resource_id, _same_id, _subnet_id_of
 from glorfindel.response.policy import _ERR_MAX, _first_line
 
-# A VM block's name before the VM was in it: the attacker's address alone (an older
-# version's, on an NSG it took for the VM's own; on a subnet's, a perimeter block).
-_PLAIN_BLOCK = re.compile(r"^glorfindel-block-\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?(?:-out)?$")
 
 
 def _fixed_name(name: str, isolation_name: str) -> bool:
@@ -215,7 +212,7 @@ class NetworkMixin:
                 **({"subnet_nsg_too": True} if own_id and subnet_nsg and tuple(
                     x.lower() for x in subnet_nsg) == (nsg_rg.lower(), nsg_name.lower()) else {}),
                 "quarantine": quarantine,
-                "location": getattr(nic, "location", None),
+                "location": getattr(nic, "location", None), **reach_of(nic),  # forwarding, every ip-config's subnet (ISO7a)
             })
         return targets
 
@@ -236,9 +233,10 @@ class NetworkMixin:
         return _parse_nsg_resource_id(subnet.network_security_group.id)
 
     def _set_nic_nsg(self, nic_id: str, nsg_id: str | None, expect: str | None = None) -> bool:
-        """Attach `nsg_id` to the NIC (None: detach). With `expect`, only when the NIC
-        currently carries that NSG (never touch an NSG that isn't ours). Returns True
-        if the NIC was changed."""
+        """Attach `nsg_id` to the NIC (None: detach). With `expect`, only when the NIC carries that NSG (never
+        touch an NSG that isn't ours); "" (`BARE_NIC`), only when it carries none (R-C16). None: no condition.
+        Returns True if the NIC was changed. Left (R-C16): a write between this read and the PUT — the SDK has
+        no If-Match on a NIC's PUT."""
         from azure.mgmt.network.models import NetworkSecurityGroup
         nic_rg, nic_name = _parse_nic_resource_id(nic_id)
         nic = self._network.network_interfaces.get(nic_rg, nic_name)
@@ -356,7 +354,7 @@ class NetworkMixin:
     def _block_rule_name(self, ip: str, vm_name: str, scope: str) -> str:
         """Base name for a block rule. VM-suffixed on a shared subnet NSG so blocks
         scoped to different VMs (same attacker IP) don't collide."""
-        base = f"glorfindel-block-{ip.replace('.', '-').replace('/', '-')}"
+        base = block_rule_prefix(ip)                  # an IPv6's, its token (ISO19, block_names.py)
         return f"{base}-{vm_name}" if scope == "subnet" else base
 
     def _placement_rule_base(self, prefix: str, vm_name: str, nic_short: str, nic_id: str) -> str:
@@ -368,17 +366,18 @@ class NetworkMixin:
         other's verification found it by name (L24). Lowercase: the canonical id and
         Log Analytics' lowercase one give one name. The hash, 128 bits of SHA-256 (SEC-H,
         `_nic_mark`): on the 24 of an earlier version, a NIC made to meet another's shared
-        its names, and whatever is « ours by the hash » with them. A prefix too long for
-        the VM's name in it (an IPv6 block) keeps the mark whole, the prefix cut."""
+        its names, and whatever is « ours by the hash » with them. An IPv6 block: its token
+        and the mark, no VM name (ISO19, block_names.py)."""
         mark = _nic_mark(nic_id)
         base = f"{prefix}-{vm_name}-{nic_short}-{mark}"
+        base = v6_base(prefix, mark) or base         # an IPv6's: its token and the mark (ISO19)
         if len(base) + 4 > 80:
             room = 80 - 4 - len(prefix) - 2 - len(mark)
             if room >= 1:
                 base = f"{prefix}-{vm_name[:room]}-{mark}"
             else:
-                # The address too long to keep whole beside the mark (an IPv6 block): cut, it
-                # gave two neighbours one name — kept as 64 bits of its hash after what fits.
+                # A prefix too long to keep whole beside the mark (an IPv6 block's, before its
+                # token — ISO19): cut, it gave two neighbours one name — kept as 64 bits of its hash.
                 import hashlib
                 held = hashlib.sha256(prefix.lower().encode()).hexdigest()[:16]
                 base = f"{prefix[:80 - 4 - 1 - len(mark) - 1 - len(held)]}-{held}-{mark}"
@@ -394,6 +393,8 @@ class NetworkMixin:
 
     @staticmethod
     def _second_base(base: str) -> tuple[str, str]:
+        if second := v6_second(base):                 # an IPv6 block's: its token shifted, whole (ISO19)
+            return base, second
         head, mark = base.rsplit("-", 1)
         return base, f"{head[:80 - 4 - 3 - len(mark)]}-b-{mark}"
 

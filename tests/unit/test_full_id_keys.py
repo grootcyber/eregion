@@ -95,10 +95,15 @@ def test_a_user_through_the_trusted_application_neutralizes_nothing():
 
 
 def test_the_object_id_of_the_principal_that_restores_still_neutralizes():
-    """Witness: the same command by the application's token, its object id configured."""
-    runs = _connector([_app_event("2026-11-18T10:00:00Z")])._run_commands_on(VM, "2026-11-18T09:00:00Z")
+    """Witness: the same command by the application's token, its object id configured — followed by its
+    deallocation of the VM, as `glorfindel restore` runs it (ISO8, R-E10)."""
+    events = [_app_event("2026-11-18T10:00:00Z"),
+              {**_app_event("2026-11-18T10:00:03Z"), "operationName": {"value": recovery.DEALLOCATE_OP},
+               "status": {"value": "Started"}}]
+    runs = _connector(events)._run_commands_on(VM, "2026-11-18T09:00:00Z")
     assert recovery_watch.neutralized_by_the_control_plane(
-        {"run_commands": runs}, _epoch("2026-11-18T11:00:00Z"), frozenset({TRUSTED_OID})) == (True, "")
+        {"run_commands": runs, "deallocations": recovery._deallocations(events, VM)},
+        _epoch("2026-11-18T11:00:00Z"), frozenset({TRUSTED_OID})) == (True, "")
 
 
 def test_an_appid_configured_is_said_never_matched():

@@ -33,6 +33,27 @@ def _is_backupable_vm(resource_id: str) -> bool:
     )
 
 
+VM_ID_FORM = "/subscriptions/<subscription>/resourceGroups/<group>/providers/Microsoft.Compute/virtualMachines/<name>"
+
+
+class NotAVmId(ValueError):
+    """An action aimed at a VM given an id that is not a standalone VM's (ISO17, R-A14)."""
+
+
+def standalone_vm_id(resource_id) -> str:
+    """The id given, its one trailing slash taken off, when it is a standalone VM's — `VM_ID_FORM`, case ignored,
+    nothing more (no scale set's instance, no extra segment) —; NotAVmId otherwise (ISO17, R-A14). The actions
+    aimed at a VM read its last segment as the VM's name (`_parse_vm_resource_id`): a scale set's instance, a
+    NIC's or a disk's id named a VM of that name, and that VM was isolated."""
+    import re
+    if isinstance(resource_id, str) and re.fullmatch(
+            r"/subscriptions/[^/]+/resourcegroups/[^/]+/providers/microsoft\.compute/virtualmachines/[^/]+/?",
+            resource_id, flags=re.IGNORECASE):
+        return resource_id[:-1] if resource_id.endswith("/") else resource_id
+    raise NotAVmId(f"not a standalone VM's id: {resource_id!r} — expected {VM_ID_FORM} (no scale set's "
+                   "instance, no other resource, nothing after the name): nothing read, nothing written")
+
+
 def _parse_vm_resource_id(resource_id: str) -> tuple[str, str]:
     parts = resource_id.split("/")
     rg_idx = next(i for i, p in enumerate(parts) if p.lower() == "resourcegroups")

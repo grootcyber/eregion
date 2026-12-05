@@ -35,7 +35,7 @@ def _rule_covers_port(rule, port: int) -> bool:
 
 def _shadowing_rules(
     rules, priority: int | dict, *, inbound_src: list[str] | None, inbound_dst: list[str] | None,
-    outbound_src: list[str] | None, outbound_dst: list[str] | None, port: int | None = None,
+    outbound_src: list[str] | None, outbound_dst: list[str] | None, port: int | None = None, own_vnet: bool = False,
 ) -> list[dict]:
     """Customer ALLOW rules evaluated before a Glorfindel deny placed at `priority`.
 
@@ -50,7 +50,8 @@ def _shadowing_rules(
     destination outbound) reads a service tag as possibly holding a public address (ISO4): such a
     finding says `precedence_unknown` — the tag's membership is unknown, never a certain bypass,
     and `VirtualNetwork` toward a public address the known address spaces don't rule out neither
-    (`_attacker_reach`, ISO4b). The card's side, an isolation's, keeps the reading before ISO4.
+    (`_attacker_reach`, ISO4b). The card's side, an isolation's, keeps the reading before ISO4 — and, `own_vnet`
+    (the isolation's check, ISO7a R-A07), reads `VirtualNetwork` as holding the card's own addresses in any range.
 
     `port` (a block whose threat port is known, e.g. 22 for an SSH brute force): every shadowing
     allow is still reported, but `threat_port_open` says whether it lets the THREAT through (an
@@ -82,7 +83,7 @@ def _shadowing_rules(
         else:
             continue
         reach = _attacker_reach(r, attacker, far)
-        if reach and _side_covers(r, card, near):
+        if reach and _side_covers(r, card, near, own_vnet=own_vnet):
             found.append({
                 "rule": name, "priority": prio, "direction": _enum_text(getattr(r, "direction", "")),
                 "ports": getattr(r, "destination_port_range", None)
@@ -395,8 +396,10 @@ def _bypass_unsure(shadowed: list[dict]) -> list[dict]:
 
 
 def _unsure_words(ip: str, unsure: list[dict]) -> str:
+    why = ("a service tag whose membership is not read" if not any(f.get("scope_unknown") for f in unsure) else
+           "its place in the subnet not read: the subnet's ranges unread (ISO12c)")
     return (f"precedence unknown: {_describe_shadowing(unsure)} passes before Glorfindel's deny and may let {ip} "
-            "through (a service tag whose membership is not read)")
+            f"through ({why})")
 
 
 def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:
@@ -413,3 +416,21 @@ def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:
         "error": f"blocage de {ip} contourné : " + _describe_shadowing(bypass)
                  + " passe avant le deny de Glorfindel",
     }
+
+
+def _describe_left(left: list[dict]) -> str:
+    """What a block left as it was (I4A), and how to take it off."""
+    return "Laissée(s) telle(s) quelle(s) : " + " ; ".join(
+        f"{x['rule']} ({x['nsg']}), " + (
+            f"à nous, sur {x['to']}, n'a pas pu être retirée ({x['on']}) — si elle vise l'ancienne adresse, elle "
+            "coupe la VM qui l'a reçue ; " if x.get("kind") == "drop_failed" else
+            f"notre deny sur {x['to']}, avant {x['on']} ; celle qui la remplace passe après — la retirer "
+            "ouvrirait la VM bloquée" + (f" ; il couvre aussi {x['also']}" if x.get("also") else "") + " ; "
+            if x.get("kind") == "before_allow" else
+            f"notre deny sur {x['to']}, plus une adresse de la VM bloquée : {x['on']} — une règle à notre nom "
+            "passée en autorisation par un tiers l'attend derrière, le retirer ouvrirait cette VM ; "
+            if x.get("kind") == "deny" else
+            f"règle du blocage retournée en autorisation par un tiers, vise {x['to']} — plus une adresse de la VM "
+            f"bloquée : {x['on']}. La réécrire changerait les flux de cette VM ; ")
+        + f"à retirer à la main si elle n'est plus voulue (az network nsg rule delete -g {x['nsg'].split('/', 1)[0]} "
+        f"--nsg-name {x['nsg'].split('/', 1)[-1]} -n {x['rule']})" for x in left) + "."

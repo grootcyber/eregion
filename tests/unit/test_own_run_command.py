@@ -463,7 +463,7 @@ def test_isolate_vm_records_when_its_drain_was_asked(monkeypatch):
     from tests.unit.test_glorfindel import _RID
     connector = _isolating(monkeypatch)
     before = datetime.now(timezone.utc).timestamp()
-    assert connector.isolate_vm(_RID)["drain"] == {"status": "drained"}
+    assert connector.isolate_vm(_RID)["drain"] == {"status": "drained", "scope": "host TCP", "not_seen": ["containers", "kernel tunnels", "UDP"]}
     [at] = _load_isolation_state(_RID)["drains_at"]
     assert before - 1 <= orc.epoch(at) <= datetime.now(timezone.utc).timestamp() + 1
     # Isolated again: both drains kept.
@@ -506,7 +506,7 @@ def test_a_drain_called_alone_notes_nothing(monkeypatch):
     from tests.unit.test_glorfindel import _RID
     connector = _isolating(monkeypatch)
     _isolated(vm=_RID, drains=())
-    assert connector.drain_connections(_RID) == {"status": "drained"}
+    assert connector.drain_connections(_RID) == {"status": "drained", "scope": "host TCP", "not_seen": ["containers", "kernel tunnels", "UDP"]}
     assert _load_isolation_state(_RID)["drains_at"] == []
 
 

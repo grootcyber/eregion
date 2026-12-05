@@ -59,6 +59,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from eregion_core.terminal import literal
 
 KEY_ENV = "EREGION_WATCH_KEY"
 DOMAIN_BEAT = "eregion.watch-beat/1"
@@ -111,6 +112,12 @@ _HOLDERS = {
 RESTORE_KEY_FILE = "restore_ed25519"
 _HOLDERS[RESTORE_KEY_FILE] = _Holder("the restore executor's user",
                                      "let the restore executor draw another at its next start")
+# IR1cf (#1603): the identity executor's key — its receipts and its status (eregion_core/identity_receipts.py),
+# in ~/.eregion/identity/, the directory it alone mounts.
+IDENTITY_KEY_FILE = "identity_ed25519"
+_HOLDERS[IDENTITY_KEY_FILE] = _Holder("the identity executor's user",
+                                      "let the identity executor draw another at its next start, then pin it again "
+                                      "where its receipts are read (EREGION_IDENTITY_KEY)")
 
 
 def key_dir() -> Path:
@@ -537,10 +544,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         public = read_public(Path(args[1]) if len(args) > 1 else None)
     except KeyUnavailable as e:
-        print(f"✗ {e}")
+        print(literal(f"✗ {e}"))
         return 1
-    print(f"export {KEY_ENV}={public_text(public)}")
-    print(f"# empreinte : {fingerprint(public)}")
+    print(literal(f"export {KEY_ENV}={public_text(public)}"))
+    print(literal(f"# empreinte : {fingerprint(public)}"))
     return 0
 
 

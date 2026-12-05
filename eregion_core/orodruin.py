@@ -40,6 +40,7 @@ from typing import Callable
 from eregion_core.exercise import MAX_DURATION_S
 from eregion_core.inscription import token_claims
 from eregion_core.next_link import PagesRead, next_link
+from eregion_core.terminal import literal
 
 ARMED, PASSIVE = "armed", "passive"
 
@@ -1044,7 +1045,7 @@ class Session:
         except Exception as e:
             why = f"{type(e).__name__}: {e}"[:300]
             _append(self.path, {**record, "outcome": "offhost_failed", "detail": why})
-            print(f"[orodruin] journal line not pushed off the host: {why}")
+            print(literal(f"[orodruin] journal line not pushed off the host: {why}"))
 
     def before_call(self, action: str, target: str, detail: str = "") -> None:
         record = {
@@ -1165,14 +1166,14 @@ def main() -> int:
     try:
         publish_contract(verdict)
     except Exception as e:
-        print(f"  (verdict not published for the console: {type(e).__name__}: {e})"[:300])
-    print(f"orodruin: {verdict.verdict}")
+        print(literal(f"  (verdict not published for the console: {type(e).__name__}: {e})")[:300])
+    print(literal(f"orodruin: {verdict.verdict}"))
     for m in verdict.missing:
-        print(f"  ✗ {m['code']}: {m['detail']}")
+        print(literal(f"  ✗ {m['code']}: {m['detail']}"))
     for m in verdict.notes:
-        print(f"  ⚠ {m['code']}: {m['detail']}")
+        print(literal(f"  ⚠ {m['code']}: {m['detail']}"))
     if verdict.armed:
-        print(f"  cap: {verdict.cap}")
+        print(literal(f"  cap: {verdict.cap}"))
     return 0 if verdict.armed else 1
 
 

@@ -518,6 +518,7 @@ def test_a_detection_after_the_restore_holds_the_lift_for_a_human():
 
 VM_P = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-p"
 ISO_AT = "2026-12-01T10:00:00+00:00"
+JOB_START = "2026-12-01T10:30:00+00:00"
 JOB_END = "2026-12-01T11:30:00+00:00"
 
 
@@ -533,7 +534,7 @@ def _bound(sig, kind="probation", case=8, **extra):
     _save_isolation_state("vm-p", {"resource_id": VM_P, "isolated_at": ISO_AT,
                                    "disks_at_isolation": {"ids": ["/d/1"]}})
     verdict = {"kind": kind, "case": case, "reason": "r", "resource_id": VM_P, "disks": ["/d/1"],
-               "incident": {"isolated_at": ISO_AT, "job": "j", "job_end": JOB_END}, **extra}
+               "incident": {"isolated_at": ISO_AT, "job": "j", "job_start": JOB_START, "job_end": JOB_END}, **extra}
     recovery_watch._note(VM_P, "j", time.time(), {VM_P.lower()}, signal_id=sig["signal_id"], verdict=verdict)
     return verdict
 
@@ -1468,6 +1469,23 @@ def test_a_human_plan_whose_verdict_now_asks_a_probation_lifts_nothing():
     with pytest.raises(PlanChanged, match="verdict changed"):
         engage(vm, lift, "cli", lambda: acted.append(1), again=lambda: fresh)
     assert acted == [] and probation.load(vm) is None
+    assert engage(vm, lift, "cli", lambda: "lifted", again=lambda: dict(lift)) == "lifted"
+
+
+def test_a_human_plan_whose_door_changed_under_the_same_verdict_lifts_nothing():
+    """LEV5 r2 (minor 3): a verdict hold for another reason, unchanged, its door read anew otherwise — the door
+    confirmed is no longer the one read: a new confirmation."""
+    from glorfindel.human_lift import PlanChanged, engage
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-d"
+    from glorfindel.response.state import _save_isolation_state
+    _save_isolation_state("vm-d", {"resource_id": vm, "isolated_at": ISO_AT})
+    lift = {"restore": "read", "probation": False, "verdict": {"kind": "hold"}, "door": "closed",
+            "incident": {"isolated_at": ISO_AT, "job": "j1"}, "submitted": ""}
+    acted = []
+    for door in ("open", ""):
+        with pytest.raises(PlanChanged, match="door changed"):
+            engage(vm, lift, "cli", lambda: acted.append(1), again=lambda: {**lift, "door": door})
+    assert acted == []
     assert engage(vm, lift, "cli", lambda: "lifted", again=lambda: dict(lift)) == "lifted"
 
 

@@ -69,10 +69,12 @@ def drain_outcome(result) -> dict:
     if m is None:
         return {"status": "failed", "error": "sortie de Run Command illisible"}
     remaining = int(m.group(1))
+    # ISO10a (R-A11): what `ss` saw and what it does not see, said with what it cut or left.
+    from glorfindel.response.policy import drain_scope
     if remaining:
         return {"status": "partial", "remaining": remaining,
-                "error": f"{remaining} connexion(s) encore établie(s) après ss -K"}
-    return {"status": "drained"}
+                "error": f"{remaining} connexion(s) encore établie(s) après ss -K", **drain_scope()}
+    return {"status": "drained", **drain_scope()}
 
 
 # The drains still running on Azure, by VM id (lowercase): their poller, when each was asked.
@@ -97,8 +99,9 @@ def pending(resource_id: str, poller, asked: float, waited_s: float) -> dict:
             _SUPERSEDED.setdefault(key, []).append(before["asked_at"])
         _FOLLOWED[key] = {"poller": poller, "asked": asked, "asked_at": asked_at}
     status = azure_status(poller)
+    from glorfindel.response.policy import drain_scope
     return {"status": "pending", "waited_s": round(waited_s),
-            "asked_at": asked_at,
+            "asked_at": asked_at, **drain_scope(),
             **({"azure_status": status} if status else {}),
             "note": (f"coupure en attente : Run Command toujours en cours sur Azure après "
                      f"{round(waited_s)} s ({status or 'statut non lu'}) — suivie, son statut relu "
@@ -130,7 +133,9 @@ class DrainFollowMixin:
                     "error": f"Run Command en échec sur Azure après {elapsed} s : {_first_line(e)}"[:_ERR_MAX]}
         if not done:
             status = azure_status(poller)
-            return {"status": "pending", "after_s": elapsed, **({"azure_status": status} if status else {})}
+            from glorfindel.response.policy import drain_scope
+            return {"status": "pending", "after_s": elapsed, **drain_scope(),
+                    **({"azure_status": status} if status else {})}
         return {**drain_outcome(result), "after_s": elapsed}
 
     def drop_drain(self, resource_id: str) -> None:

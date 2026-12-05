@@ -168,12 +168,14 @@ def test_the_watch_gets_the_readers_variables_and_the_test_tenants_list():
     never_target list (IR1ca) — the watch's, never the console's nor the bot's."""
     watch = _env("watch")
     for name in ("EREGION_DIR_READER_CLIENT_ID", "EREGION_DIR_READER_CERTIFICATE", "EREGION_IDENTITY_TENANT_ID",
-                 "EREGION_TENANT_ID", "EREGION_DIR_TENANT_NEVER_TARGET"):
+                 "EREGION_TENANT_ID", "EREGION_DIR_TENANT_NEVER_TARGET",
+                 "EREGION_IDENTITY_KEY"):    # IR1d: identity's public key, its receipts read by the watch
         assert watch[name].startswith(f"${{{name}:-"), name
     for other in ("war-room", "bot", "restore", "annatar", "gothmog"):
         env = _env(other)
-        # IR1cd: the console's switch of its deposit, and nothing else of identity's (below)
-        held = {"EREGION_IDENTITY_QUEUE"} if other == "war-room" else set()
+        # IR1cd: the console's switch of its deposit; IR1ce: identity's public key, to read its receipts —
+        # and nothing else of identity's (below)
+        held = {"EREGION_IDENTITY_QUEUE", "EREGION_IDENTITY_KEY"} if other == "war-room" else set()
         assert not [k for k in env if k.startswith(("EREGION_DIR_", "EREGION_IDENTITY_")) and k not in held], other
     assert "EREGION_DIR_READER_CLIENT_ID" not in _env("identity")
 
@@ -271,6 +273,32 @@ def test_check_says_an_operator_key_identity_would_not_read_even_switched_off(tm
     assert _check(tmp_path, {"EREGION_OPERATOR_KEY": OPERATOR}) == (0, "")
 
 
+def test_check_says_an_identity_key_the_console_would_not_read(tmp_path, capsys):
+    """IR1ce: identity's public key, under which its receipts are read (the watch, IR1d; the console) — judged
+    switch on or off, never its value said, the message naming what the key serves, not the executor; empty with
+    the switch on: said, never refused (the watch's cards critical, the console's saying they read no receipt)."""
+    for env in ({"EREGION_IDENTITY_KEY": "fake-not-a-key"}, READY | {"EREGION_IDENTITY_KEY": "ed25519:fake"}):
+        code, message = _check(tmp_path, env)
+        assert code == "refused" and "EREGION_IDENTITY_KEY is no key the watch or the console reads" in message, message
+        assert "identity's receipts would be believed by no reader" in message
+        assert "the identity executor would not read" not in message
+        assert "fake" not in message.split("EREGION_IDENTITY_KEY", 1)[1].split(";")[0]
+    code, message = _check(tmp_path, {"EREGION_IDENTITY_KEY": "   # later"})
+    assert code == "refused" and "EREGION_IDENTITY_KEY holds only a comment" in message
+    import eregion_core.watch_key as watch_key
+    good = watch_key.public_text(watch_key.Signer(bytes(range(160, 192))).public)
+    capsys.readouterr()
+    assert _check(tmp_path, READY | {"EREGION_IDENTITY_KEY": good}) == (0, "")
+    assert "EREGION_IDENTITY_KEY" not in capsys.readouterr().err
+    assert _check(tmp_path, READY) == (0, "")
+    err = capsys.readouterr().err
+    assert "EREGION_IDENTITY_QUEUE=1 with EREGION_IDENTITY_KEY empty" in err and "read no receipt" in err
+    # IR1d: the watch reads them too — and the way to pin the key is a target the Makefile holds.
+    assert "a critical card at the watch" in err and "make imladris-identity-key" in err
+    assert "\nimladris-identity-key:" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert _check(tmp_path, {}) == (0, "") and "EREGION_IDENTITY_KEY" not in capsys.readouterr().err
+
+
 def test_the_example_names_identitys_variables_empty():
     """host.env.example carries each variable of identity and of the reader, empty, with where it is read."""
     values = host_env.read_env(HOST / "host.env.example")
@@ -321,6 +349,7 @@ case "$1" in
   start) [ "$2" = "$FAKE_CID" ] || exit 1
          if [ -n "$FAKE_DIES" ]; then echo exited > "$st"; else echo running > "$st"; fi; exit 0;;
   logs) echo "fake identity: its entry guard refused"; exit 0;;
+  exec) exit "${FAKE_EXEC:-0}";;
   compose) ;;
   *) exit 0;;
 esac
@@ -403,6 +432,13 @@ def _world(tmp_path, runs: str | None = None):
     for name in ("sleep",):            # the settling of identity's start, instant here
         (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
         (bin_dir / name).chmod(0o755)
+    # IR1cj (#1502): the host rule's check (cd/notoken.sh, root's copy on Imladris), a fake that says laid, or
+    # not (FAKE_NOTOKEN), each call logged.
+    notoken = fake / "notoken"
+    notoken.write_text('#!/bin/sh\nprintf \'notoken %s\\n\' "$*" >> "$FAKE_LOG"\nexit "${FAKE_NOTOKEN:-0}"\n')
+    notoken.chmod(0o755)
+    env["EREGION_NOTOKEN_SH"] = str(notoken)
+    env["EREGION_NOTOKEN_TEST"] = "1"            # the flag under which identity_host.sh reads that override
 
     class World:
         def __init__(self):
@@ -672,7 +708,43 @@ def test_start_stops_probes_then_starts_that_very_container(tmp_path):
     ]
     assert w.docker()[3].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
     assert w.state() == "running"
+    # IR1cj: the host rule's proof read after the subnet, before the probe.
+    calls = w.calls()
+    rule = calls.index("notoken check")
+    assert calls[rule - 1].startswith("docker network inspect") and "token_point probe" in calls[rule + 1]
 
+
+@needs_host_tools
+@pytest.mark.parametrize("missing", [False, True], ids=["not-laid", "not-installed"])
+def test_start_refuses_while_the_hosts_rule_is_not_seen_laid(tmp_path, missing):
+    """M9724 (IR1cj, #1502): the host's DOCKER-USER rule not seen laid by its proof (notoken.sh check), or its
+    script not installed: identity, running before, is never started again, its container removed, and the
+    probe never runs."""
+    w = _world(tmp_path)
+    w.certs()
+    extra = {"EREGION_NOTOKEN_SH": str(w.fake / "absent")} if missing else {"FAKE_NOTOKEN": "1"}
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", **extra)
+    said = "is not installed" if missing else "is not seen laid"
+    assert code != 0 and said in out, out
+    assert "make imladris-cd-install" in out or not missing, out
+    assert not [c for c in w.docker() if "token_point probe" in c or c.startswith("docker start")]
+    assert w.docker()[-1] == "docker compose --profile identity rm -f -s identity"
+    assert w.state() == "absent"
+
+
+
+@needs_host_tools
+@pytest.mark.skipif(Path("/usr/local/libexec/eregion-notoken.sh").exists(),
+                    reason="the host's rule is installed on this machine")
+def test_start_never_runs_an_inherited_notoken_script_without_the_tests_flag(tmp_path):
+    """IR1cj (review r1): EREGION_NOTOKEN_SH, a test's override, is read under EREGION_NOTOKEN_TEST=1 only — one
+    inherited from a shell never stands for the root-owned copy: the fake that says « laid » is never run."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", EREGION_NOTOKEN_TEST="")
+    assert code != 0 and "is not installed (/usr/local/libexec/eregion-notoken.sh)" in out, out
+    assert not [c for c in w.log.read_text().splitlines() if c.startswith("notoken ")]
+    assert not [c for c in w.docker() if "token_point probe" in c or c.startswith("docker start")]
 
 @needs_host_tools
 @pytest.mark.parametrize("probe, said", [
@@ -785,5 +857,41 @@ def test_the_two_targets_are_named_in_help_and_phony():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     phony = makefile.split(".PHONY:", 1)[1].split("\n\n", 1)[0]
     help_text = makefile.split("\nhelp:", 1)[1].split("\n\n", 1)[0]
-    for target in ("imladris-identity-certs", "imladris-identity-start", "imladris-identity-watch"):
+    for target in ("imladris-identity-certs", "imladris-identity-start", "imladris-identity-watch",
+                   "imladris-identity-key"):
         assert target in phony and target in help_text, target
+
+
+# ── make imladris-identity-key (IR1d, r1) ──
+
+
+@needs_host_tools
+def test_identity_key_reads_the_public_half_in_identity_s_own_container(tmp_path):
+    """The line EREGION_IDENTITY_KEY=… read in identity's container by the pinned SSH: its public half alone
+    (eregion_core.identity_receipts public — tests/unit/test_entra_receipts.py holds that it never prints the
+    private one); nothing else sent, nothing read on the host."""
+    w = _world(tmp_path)
+    code, out = w.run("imladris-identity-key")
+    assert code == 0, out
+    [ssh] = [c for c in w.calls() if c.startswith("ssh ")]
+    for opt in ("-F none", "-o StrictHostKeyChecking=yes", "-o GlobalKnownHostsFile=/dev/null",
+                "-o UpdateHostKeys=no"):
+        assert opt in ssh, opt
+    assert f"glorfindel@{IP} docker exec eregion-identity python -m eregion_core.identity_receipts public ||" in ssh
+    assert w.docker() == ["docker exec eregion-identity python -m eregion_core.identity_receipts public"]
+    assert "cat " not in ssh and "identity.pem" not in ssh and "identity_ed25519" not in ssh
+
+
+@needs_host_tools
+def test_identity_key_says_identity_is_not_running(tmp_path):
+    w = _world(tmp_path)
+    code, out = w.run("imladris-identity-key", FAKE_EXEC="1")
+    assert code != 0 and "The key of identity not read" in out and "make imladris-identity-start" in out, out
+
+
+@needs_host_tools
+def test_identity_key_sends_nothing_without_the_host_key_s_fingerprint(tmp_path):
+    w = _world(tmp_path)
+    code, out = w.run("imladris-identity-key", skip_known=False, HOST_SSH_FINGERPRINT="")
+    assert code != 0, out
+    assert [c for c in w.calls() if c.startswith("ssh ")] == []

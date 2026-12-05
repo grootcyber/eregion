@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
-from glorfindel import config, internet_blocks, internet_seen, vm_notices
+from glorfindel import config, internet_blocks, internet_lift, internet_seen, vm_notices
 from glorfindel.exposed_zone import EXPIRY_S as EXPOSED_EXPIRY_S
 
 from .fake_azure import FakeAzure, key, vm_id
@@ -95,9 +95,9 @@ def _notices(kind: str) -> list[dict]:
 
 
 def _trace() -> list[dict]:
-    if not internet_blocks.TRACE_FILE.exists():
+    if not internet_lift.TRACE_FILE.exists():
         return []
-    return [json.loads(line) for line in internet_blocks.TRACE_FILE.read_text().splitlines() if line]
+    return [json.loads(line) for line in internet_lift.TRACE_FILE.read_text().splitlines() if line]
 
 
 # ── The expiry: 7 days after the last detection ──────────────────────────────────────────────
@@ -114,7 +114,7 @@ def test_a_block_of_the_internet_expires_7_days_after_its_last_detection(azure):
     [r] = internet_blocks.expiry_pass(c, blocked + WEEK + timedelta(seconds=1))
     assert (r["outcome"], r["kind"]) == ("lifted", "expiry") and "7 days without a detection" in r["why"]
     assert _entry(A) == {} and _rules(f, nsg) == before
-    [notice] = _notices(internet_blocks.LIFTED_KIND)
+    [notice] = _notices(internet_lift.LIFTED_KIND)
     assert notice["resource_id"] == WEB and notice["level"] == "ok"
     assert f"lifted alone 1 block(s) of Internet addresses on web: {A}" in notice["text"]
     assert notice["detail"]["lifted"] == [{"ip": A, "kind": "expiry", "why": r["why"]}]
@@ -173,7 +173,7 @@ def test_a_detection_noted_after_the_judgement_keeps_the_block(azure):
     [entry] = internet_blocks.recorded()
     assert internet_blocks.due(entry, internet_seen.table(), late)
     internet_seen.note(_detection(A, late - timedelta(minutes=1)), now=late)
-    r = internet_blocks._lift(c, entry, "due", "expiry", late)
+    r = internet_lift.lift(c, entry, "due", "expiry", late)
     assert (r["outcome"], r["detail"]) == ("renewed", "a detection of the address since") and _entry(A)
 
 
@@ -187,7 +187,7 @@ def test_a_block_written_anew_since_is_never_lifted_on_the_old_judgement(azure):
     _clear_block_state(WEB, A)
     c.block_suspicious_ip(A, WEB)
     _set_blocked_at(A, _blocked_at(A) + timedelta(seconds=1))
-    r = internet_blocks._lift(c, old, "due", "cap", datetime.now(timezone.utc) + 2 * WEEK)
+    r = internet_lift.lift(c, old, "due", "cap", datetime.now(timezone.utc) + 2 * WEEK)
     assert r["outcome"] == "renewed" and _entry(A)
 
 
@@ -199,7 +199,7 @@ def test_a_block_marked_of_the_exposed_zone_since_the_judgement_is_never_lifted(
     c.block_suspicious_ip(A, WEB)
     [entry] = internet_blocks.recorded()
     _update_block_entry(WEB, A, exposed={"zone": "203.0.113.0/26"})
-    r = internet_blocks._lift(c, entry, "due", "cap", _blocked_at(A) + 2 * WEEK)
+    r = internet_lift.lift(c, entry, "due", "cap", _blocked_at(A) + 2 * WEEK)
     assert (r["outcome"], r["detail"]) == ("renewed", "of the exposed zone since") and "exposed" in _entry(A)
 
 
@@ -276,7 +276,8 @@ def test_a_store_of_the_former_shape_reads_its_floor_as_now(azure):
     internet_seen.SEEN_FILE.write_text(json.dumps({B: _blocked_at(A).isoformat()}))
     late = _blocked_at(A) + 2 * WEEK
     assert internet_blocks.expiry_pass(c, late) == [] and _entry(A)
-    assert internet_seen.table(late) == {"since": late.isoformat(), "seen": {B: _blocked_at(A).isoformat()}}
+    # bounded as every write (BLK1c): B, two weeks old, past the expiry, not carried over
+    assert internet_seen.table(late) == {"since": late.isoformat(), "seen": {}}
 
 
 def test_an_eviction_raises_the_floor_to_what_it_forgets(azure, monkeypatch):
@@ -353,7 +354,7 @@ def test_past_the_cap_the_oldest_block_of_the_nsg_is_lifted(azure, monkeypatch):
     assert (r["ip"], r["kind"], r["outcome"]) == (B, "cap", "lifted")
     assert "cap of 2 blocks on NSG rg-app/nsg-web passed (3 placed)" in r["why"]
     assert _entry(B) == {} and _entry(A) and _entry(C)
-    [notice] = _notices(internet_blocks.LIFTED_KIND)
+    [notice] = _notices(internet_lift.LIFTED_KIND)
     assert B in notice["text"] and "an NSG holds at most 2 blocks" in notice["text"]
     assert internet_blocks.expiry_pass(c, now) == []                                # at the cap: kept
 
@@ -371,7 +372,7 @@ def test_the_cap_counts_a_shared_pair_once_and_the_blocks_already_expired():
         expired = {id(own[0])}
         assert internet_blocks.over_cap(shared + own, shared, expired, None, now) == ([], [])
     with patch.object(internet_blocks, "CAP_PER_NSG", 1):
-        [(victim, why)], _ = internet_blocks.over_cap(shared + own, shared + own, set(), None, now)
+        [(victim, why, _nsg)], _ = internet_blocks.over_cap(shared + own, shared + own, set(), None, now)
         assert victim is own[0] and "(2 placed)" in why
 
 
@@ -414,7 +415,7 @@ def test_a_lift_that_fails_is_kept_said_once_and_tried_again(azure):
         [r] = internet_blocks.expiry_pass(c, late)
         assert r["outcome"] == "failed"
     assert _entry(A)
-    [notice] = _notices(internet_blocks.FAILED_KIND)
+    [notice] = _notices(internet_lift.FAILED_KIND)
     assert notice["level"] == "failed" and f"glorfindel unblock {A}" in notice["text"]
     assert [t["outcome"] for t in _trace()] == ["failed", "failed"]
     f.write_denied = False

@@ -37,6 +37,7 @@ D1: the shared core — the console, the watch and the executor read this module
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ from typing import Mapping
 from eregion_core import action_queue as aq
 from eregion_core import watch_key
 
+_log = logging.getLogger(__name__)
 VERSION = 1
 DOMAIN_REQUEST = "eregion.identity-request/1"
 KIND = "identity_request"
@@ -83,6 +85,9 @@ MAX_LIFETIME_S = 900
 SKEW_S = aq.SKEW_S                  # the console and identity: one host
 RATE_PER_MIN = 6                    # an identity verb is a rare gesture: six a minute, at most
 NAME_MAX = 200
+# IR1cf: the oldest proposal identity acts on, from its signed `issued_at` — a card never folds, the watch never
+# signs it again (§9.14): its evidence ages, the executor bounds it.
+PROPOSAL_MAX_AGE_S = 24 * 3600
 FLAG_ENV = "EREGION_IDENTITY_QUEUE"
 
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
@@ -120,6 +125,19 @@ REFUSALS.update({
     "evidence_mismatch": "the evidence read again in the workspace does not say what the proposal says",
     "nothing_to_do": "the target is already in the state the verb leaves it in: nothing done",
     "beyond_contract": "the executor holds a right beyond its contract: passive",
+    # IR1cf (#1603): the executor's own, beside §3.3's (docs/design/reponse-identite.md §9.14).
+    "not_executed": "a verb identity does not execute in the 1.0 (§9.10, Q9.1): only entra_disable_principal "
+                    "and its way back",
+    "proposal_too_old": (f"the watch signed this proposal more than {PROPOSAL_MAX_AGE_S // 3600} h ago: its "
+                         "evidence is too old to act on — a human's step now"),
+    "name_not_unique": ("the name read in Graph is held by more than one principal of the tenant: the name "
+                        "the operator typed could name another — nothing done"),
+    "unreadable": "Graph or the workspace could not be read now (a right, an error, a delay): nothing done",
+    "card_rate": "one verb per card (§9.4, option C of 04/12): this card's verb ran already — its way back alone remains",
+    "tenant_rate": ("one identity verb per hour for the whole test tenant (§9.4, option C of 04/12): ask again "
+                    "at the end of the hour — a way back after a disabling waits for it too"),
+    "register_unavailable": ("identity's register of executions (~/.eregion/identity/executions.json) cannot "
+                             "be read or written: nothing runs until it can"),
 })
 # The refusals that say someone writes in the identity queue who should not, or aims at what is never a
 # target: a card decided by the code, never by a model (IR1cf writes it).
@@ -423,6 +441,7 @@ def deposit(service: str, *, card_id: str, proposal: Mapping, by: Mapping[str, s
         signer = aq.load_service_key(service)
     except watch_key.KeyUnavailable as e:
         return {"error": f"the {service}'s key of the action queue is unavailable: {e}"}
+    sweep_requests(service, root)
     request = new_request(signer, service=service, verb=verb, tenant=str(proposal.get("tenant") or ""),
                           target=str(target.get("id") or ""), card=(str(card_id), aq.digest(dict(proposal))), by=by)
     directory = request_dir(service, root)
@@ -468,6 +487,37 @@ def waiting(service: str, root=None, limit: int = 64, *, after: str = "", now: f
     return sorted(ids)[:limit]
 
 
+REQUEST_KEEP_S = aq.REQUEST_KEEP_S     # an hour: far past a request's life (15 min) and its approval's (5 min)
+
+
+def sweep_requests(service: str, root=None, keep_s: float = REQUEST_KEEP_S, now: float | None = None) -> int:
+    """IR1cf (#1603; §9.14, « IR1ce ou IR1cf »): the service's identity requests, and the approvals beside them,
+    written more than ``keep_s`` ago, removed — ``waiting`` passes them over, but ``SCAN_MAX`` counts every entry
+    of the directory before any filter: never swept, the old ones would hide the new. The service sweeps its own
+    directory as it deposits (``identity`` mounts it read-only). Regular files alone, never through a link. Never
+    raises; how many removed."""
+    import stat as _stat
+    import time as _time
+    now = _time.time() if now is None else now
+    n = 0
+    try:
+        with os.scandir(request_dir(service, root)) as it:
+            for e in it:
+                stem = e.name[:-len(".operator.json")] if e.name.endswith(".operator.json") else e.name[:-5]
+                if not e.name.endswith(".json") or not aq._ID.fullmatch(stem):
+                    continue
+                try:
+                    st = e.stat(follow_symlinks=False)
+                    if _stat.S_ISREG(st.st_mode) and now - st.st_mtime > keep_s:
+                        os.unlink(e.path)
+                        n += 1
+                except OSError:
+                    continue
+    except OSError:
+        return n
+    return n
+
+
 def withdraw(service: str, request_id: str, root=None) -> bool:
     """The service removes its own request once answered — True for the one call that did."""
     if not aq._ID.fullmatch(str(request_id)):
@@ -489,3 +539,54 @@ def own_request(service: str, request_id: str, root=None) -> dict | None:
     except (OSError, ValueError, RecursionError):
         return None
     return doc if isinstance(doc, dict) else None
+
+
+def requests_of(service: str, root=None) -> list[dict]:
+    """IR1ce (#1652): the service's own identity requests still in its directory, as it wrote them, each with
+    ``at`` (the time of its writing) — regular files named ``<id>.json`` alone, never through a link, at most
+    ``SCAN_MAX`` entries looked at; a file that is not one of its requests is passed over. Never raises."""
+    import stat as _stat
+    out = []
+    try:
+        with os.scandir(request_dir(service, root)) as it:
+            for n, e in enumerate(it):
+                if n >= SCAN_MAX:
+                    break
+                stem = e.name[:-5] if e.name.endswith(".json") else ""
+                if not aq._ID.fullmatch(stem):
+                    continue
+                try:
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                doc = own_request(service, stem, root) if _stat.S_ISREG(st.st_mode) else None
+                if doc is not None and doc.get("id") == stem and isinstance(doc.get("card"), dict):
+                    out.append({**doc, "at": st.st_mtime})
+    except OSError:
+        return out
+    return sorted(out, key=lambda d: (d["at"], d["id"]))
+
+
+def withdraw_cards(service: str, keep, root=None) -> int:
+    """IR1ce (#1652; §9.14): a card resolved — closed, acknowledged, replaced, expired, gone — leaves no
+    request in the queue: each request of the service whose card ``keep(card_id)`` no longer holds is
+    withdrawn, with the operator's approval beside it (``<id>.operator.json``). ``identity`` refuses such a
+    request anyway (``card_not_pending``, the card read again before anything runs); withdrawn, nothing of it
+    can still leave, nor be shown to ``make identity-act``. How many withdrawn; never raises: a request that
+    does not go (a right, a disk) is logged and the next ones still go; a ``keep`` that cannot say (the cards
+    unreadable) withdraws nothing more, logged too."""
+    n = 0
+    for doc in requests_of(service, root):
+        try:
+            if keep(str(doc["card"].get("id") or "")):
+                continue
+        except Exception as e:
+            _log.warning("identity requests of %s: the cards do not read (%s), nothing more withdrawn",
+                         service, type(e).__name__)
+            return n
+        try:
+            (request_dir(service, root) / f"{doc['id']}.operator.json").unlink(missing_ok=True)
+            n += withdraw(service, doc["id"], root)
+        except OSError as e:
+            _log.warning("identity request %s of %s not withdrawn: %s", doc["id"][:8], service, type(e).__name__)
+    return n

@@ -49,11 +49,13 @@ MUTANTS = [
     ("M7013", "the rules' poller kept only once discovery started: a failure after it leaves it running "
      "past Ctrl+C (WCH1)", RULES,
      "                self._rule_poller = RulePoller(rules, rule_dispatch, dry_run=dry_run, ip_owners=ip_owners,\n"
-     "                                               topology=None if dry_run else _shared_topology())\n"
+     "                                               topology=None if dry_run else _shared_topology(),\n"
+     "                                               runs_dir=self.runs_dir)\n"   # IR1d r1: the watch's runs/
      "                self._rule_poller.start()\n"
      "                self._start_discovery(_glorfindel_cfg)\n",
      "                poller = RulePoller(rules, rule_dispatch, dry_run=dry_run, ip_owners=ip_owners,\n"
-     "                                    topology=None if dry_run else _shared_topology())\n"
+     "                                    topology=None if dry_run else _shared_topology(),\n"
+     "                                    runs_dir=self.runs_dir)\n"
      "                poller.start()\n"
      "                self._start_discovery(_glorfindel_cfg)\n"
      "                self._rule_poller = poller\n"),

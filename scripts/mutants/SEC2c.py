@@ -20,7 +20,8 @@ MUTANTS = [
     ("M7183", "an exposed zone on Azure's platform or the loopback accepted (SEC2c, decision 6)", ZONES,
      "    for f in FORBIDDEN:\n", "    for f in ():\n"),
     ("M7184", "one host of the exposed zone never blockable: the zone read as the client's network (SEC2c)", POL,
-     "    if held.entry and held.layer != EXPOSED:\n", "    if held.entry:\n"),
+     "    return held.layer == CLIENT or (bool(held.entry) and held.layer != EXPOSED)\n",   # ISO9: the rule, shared
+     "    return held.layer == CLIENT or bool(held.entry)\n"),
     ("M7185", "a NAT gateway's public IP in the exposed zone blockable: no single host (SEC2c, decision 6)", ZONE,
      "        if _addr(p.get(\"address\")) == addr and p.get(\"kind\") != \"nic\":\n",
      "        if False:\n"),

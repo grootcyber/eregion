@@ -44,6 +44,10 @@ isolation paths, with Azure's semantics where they matter:
   its children (H9; `uri_children` plays the other answer); each operation is logged under the
   resource the table of §4.1 names (H7); an orphan assignment reads `principalType: Unknown`
   (H11); the event of a rule's write carries its request body (`properties.requestbody`).
+- a rule's name (ISO19, R-B14): letters, digits, `_`, `.` and `-`, starting with a letter or a digit,
+  ending with a letter, a digit or `_`, 80 characters at most — any other refused (400,
+  `InvalidResourceName`), so an IPv6 address kept with its `:` in a name is. The rule of Microsoft's
+  documentation on resource naming (Microsoft.Network, securityRules): a HYPOTHESIS, to measure on the bench.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
@@ -78,6 +82,7 @@ SUB = "/subscriptions/s"
 # (activity.py, `token_identities`), never the user's (LEV2, review round 1). A placeholder.
 TOOL_APPID = "0000c11a-0000-0000-0000-000000000000"
 RUN_COMMAND_ACTION = "Microsoft.Compute/virtualMachines/runCommand/action"
+DEALLOCATE_ACTION = "Microsoft.Compute/virtualMachines/deallocate/action"
 
 
 class _Journal(list):
@@ -132,6 +137,10 @@ def subnet_id(rg: str, vnet: str, name: str) -> str:
 
 def public_ip_id(rg: str, name: str) -> str:
     return f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Network/publicIPAddresses/{name}"
+
+
+# A rule's name as Azure takes it (ISO19, R-B14; documented, never measured): see the docstring.
+RULE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?")
 
 
 def key(resource_id: str) -> str:
@@ -297,18 +306,29 @@ class FakeAzure:
         self.public_ips[key(rid)] = {"id": rid, "address": address}
         return rid
 
-    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None) -> str:
+    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None, prefixes=None) -> str:
+        """`prefixes`: its address ranges as Azure gives them (`address_prefixes`), none by default (ISO12c)."""
         rid = subnet_id(rg, vnet, name)
-        self.subnets[key(rid)] = {"id": rid, "nsg": nsg}
+        self.subnets[key(rid)] = {"id": rid, "nsg": nsg, **({"prefixes": list(prefixes)} if prefixes else {})}
+        return rid
+
+    def add_scale_set_ip_config(self, subnet: str, rg: str, vmss: str, instance: int = 0) -> str:
+        """An ip-configuration of a scale set's instance (an AKS node pool's) in `subnet`: Azure lists it on the
+        subnet (`…/virtualMachineScaleSets/<vmss>/virtualMachines/<n>/networkInterfaces/…`), never in the NIC
+        listing of the subscription (`network_interfaces.list_all`, ISO7a's review). Its id."""
+        rid = (f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Compute/virtualMachineScaleSets/"
+               f"{vmss}/virtualMachines/{instance}/networkInterfaces/{vmss}-nic/ipConfigurations/ipconfig1")
+        self.subnets[key(subnet)].setdefault("scale_set_ip_configs", []).append(rid)
         return rid
 
     def add_vm(self, rg: str, name: str, nics: list[dict], os_type="Linux", data_disks: int = 0,
                identities=()) -> str:
-        """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs}] —
+        """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs, ip_subnets}] —
         `policy`: an Azure Policy refusing any NSG on this NIC other than its own `nsg`;
         `forwarding`: IP forwarding on (`enable_ip_forwarding`: an appliance, a hub's firewall —
         SEC-A4); `public_ips`, `asgs`: ids on its IP configuration (LEV2) — `asgs` a list for each
-        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5). `data_disks`: how many
+        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5); `ip_subnets`: {ip: subnet
+        id} for an ip-configuration in another subnet than `subnet` (ISO7a, R-A12). `data_disks`: how many
         managed data disks; `identities`: the user-assigned identities it carries (LEV2)."""
         ids = []
         for n in nics:
@@ -319,7 +339,8 @@ class FakeAzure:
                                    "subnet": n["subnet"], "policy": bool(n.get("policy")),
                                    "forwarding": bool(n.get("forwarding")),
                                    "public_ips": list(n.get("public_ips") or []),
-                                   "asgs": copy.deepcopy(n.get("asgs") or [])}
+                                   "asgs": copy.deepcopy(n.get("asgs") or []),
+                                   **({"ip_subnets": dict(n["ip_subnets"])} if n.get("ip_subnets") else {})}
             ids.append(rid)
         rid = vm_id(rg, name)
         disk = self._new_disk(rg, f"{name}-osdisk", datetime(2026, 1, 1, tzinfo=timezone.utc))
@@ -371,10 +392,20 @@ class FakeAzure:
                                   "failed": failed if s == "Failed" else None})
         return op
 
-    def deallocate(self, vm: str) -> None:
+    def deallocate(self, vm: str, failed: bool = False) -> None:
         """The VM deallocated (`az vm deallocate`, what `glorfindel restore` does before the vault
-        restores): a Run Command on it is refused (REC1b)."""
-        self.vms[key(vm)]["power"] = "deallocated"
+        restores): a Run Command on it is refused (REC1b). Logged under `caller`, now, as the bench's
+        activity log of 09/11 gives it (ISO8: its Started, then its Succeeded, one operationId).
+        `failed` (ISO8, r1): the operation began, then failed — its Started, then its Failed, the VM
+        left as it was."""
+        if not failed:
+            self.vms[key(vm)]["power"] = "deallocated"
+        self.operations += 1
+        at = self.clock()
+        for s in ("Started", "Failed" if failed else "Succeeded"):
+            self.activity.append({"resource_id": self.vms[key(vm)]["id"], "op": DEALLOCATE_ACTION, "status": s,
+                                  "at": at, "caller": self.caller, "op_id": f"op-{self.operations:05d}",
+                                  "failed": None})
 
     def activity_log(self, resource_id: str, since: str) -> list[dict]:
         """The activity log's events on a resource since a moment, as its REST API gives them: the
@@ -696,7 +727,7 @@ class _Nics:
                 virtual_machine=SimpleNamespace(id=vm) if vm else None,
                 network_security_group=SimpleNamespace(id=n["nsg"]) if n["nsg"] else None,
                 ip_configurations=[SimpleNamespace(
-                    private_ip_address=ip, subnet=SimpleNamespace(id=n["subnet"]),
+                    private_ip_address=ip, subnet=SimpleNamespace(id=subnet_of(n, ip)),
                     # `public_ips[i]` None: this configuration has none (IPS1a).
                     public_ip_address=(SimpleNamespace(id=n["public_ips"][i])
                                        if i < len(n.get("public_ips") or []) and n["public_ips"][i]
@@ -787,6 +818,12 @@ class _Rules:
 
     def begin_create_or_update(self, rg, nsg_name, name, rule):
         def write():
+            if not RULE_NAME.fullmatch(name or ""):
+                raise _error(HttpResponseError, 400, f"(InvalidResourceName) Resource name {name} is invalid. "
+                                                     "The name can be up to 80 characters long. It must begin with "
+                                                     "a word character, and it must end with a word character or "
+                                                     "with '_'. The name may contain word characters or '.', '-', "
+                                                     "'_'.")
             rec = _rule_record(rule)
             rec["name"] = name
             nsg = self.az.nsg(rg, nsg_name)
@@ -819,8 +856,14 @@ class _Subnets:
             s = self.az.subnets.get(key(subnet_id(rg, vnet, name)))
             if s is None:
                 raise not_found(f"subnets/{name}")
+            # Its ip-configurations, by id (`<NIC id>/ipConfigurations/<name>`), as Azure lists them on the
+            # subnet: the orphan sweep reads which NICs sit behind a subnet's NSG (ISO7a, R-C02).
             return SimpleNamespace(id=s["id"], network_security_group=(
-                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None))
+                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), address_prefix=None,
+                address_prefixes=list(s.get("prefixes") or []) or None, ip_configurations=[
+                SimpleNamespace(id=f'{n["id"]}/ipConfigurations/ipconfig{i}')
+                for n in self.az.nics.values() for i, ip in enumerate(n["ips"]) if key(subnet_of(n, ip)) == key(s["id"])]
+                + [SimpleNamespace(id=c) for c in s.get("scale_set_ip_configs") or []])
         return self.az.call("subnet.get", False, read)
 
 
@@ -1225,6 +1268,11 @@ def asgs_of(nic: dict, ip: str) -> list:
     return list(asgs.get(ip) or []) if isinstance(asgs, dict) else list(asgs)
 
 
+def subnet_of(nic: dict, ip: str) -> str:
+    """The subnet of the NIC's ip-configuration that holds `ip`: its own (`ip_subnets`, ISO7a), else the NIC's."""
+    return (nic.get("ip_subnets") or {}).get(ip) or nic["subnet"]
+
+
 def vnet_of(subnet: str) -> str:
     """The VNet of a subnet's id (its key): `…/virtualNetworks/<vnet>`."""
     k = key(subnet)
@@ -1326,12 +1374,17 @@ def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     out = set()
     for n_id in v["nics"]:
         nic = world["nics"][key(n_id)]
-        sub = world["subnets"][key(nic["subnet"])]
-        chain = [sub["nsg"], nic["nsg"]]
-        groups = groups_of(world, nic["subnet"])               # the flow's VNet (ISO5's review)
-        sports = source_ports_of([world["nsgs"][key(g)] for g in chain if g])
+        # Each ip-configuration behind its own subnet's NSG (ISO7a, R-A12), then the NIC's: one subnet, one reading.
+        by_subnet: dict = {}
+        for ip in nic["ips"]:
+            sid = key(subnet_of(nic, ip))
+            if sid not in by_subnet:
+                chain = [world["subnets"][sid]["nsg"], nic["nsg"]]
+                by_subnet[sid] = (chain, groups_of(world, sid),                 # the flow's VNet (ISO5's review)
+                                  source_ports_of([world["nsgs"][key(g)] for g in chain if g]))
         for direction, peer, port, *proto in probes:
             for ip in nic["ips"]:
+                chain, groups, sports = by_subnet[key(subnet_of(nic, ip))]
                 src, dst = (peer, ip) if direction == "in" else (ip, peer)
                 order = chain if direction == "in" else list(reversed(chain))
                 # Open from one source port: the attacker, or the VM, picks it (ISO5).

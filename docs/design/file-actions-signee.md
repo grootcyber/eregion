@@ -193,6 +193,15 @@ Un fichier JSON par demande, `<id>.json`. Il est écrit à côté, puis renommé
 - **Les champs sont exacts.** Aucun de plus, aucun de moins, chacun de son type. Hors carte, `card`
   vaut `null`. C'est le principe de `eregion_core/exercise_request.py:94-96` : un champ de plus
   refuse la demande. La taille est bornée à 4 Ko.
+- **Un seul champ facultatif, `door`** (LEV5, 05/12, #1655) : l'état de la porte qu'un humain a
+  confirmé pour une levée (`open`, `closed`, `unreadable`, `not_read`), dit seulement par
+  `release_isolation` et `reset` — ailleurs, ou d'une autre valeur, la demande est `malformed`. Il est
+  signé avec les autres. La watch, après le plan de la levée, la refuse (`guard`, la raison dans le
+  reçu) quand la porte lue au geste, ou à défaut celle du serveur, lit `open` ou `unreadable` sans cet
+  état exact (`docs/design/levee-probation.md`, « Ce que LEV5 a posé »). C'est un ajout au sens des
+  contrats publics (`docs/design/contrats-publics.md` §3.1, Q3 ; FS1 est un format voisin, §2.5) : le
+  domaine reste `eregion.action-request/1` et `v` reste `1` ; une watch plus ancienne refuse fermé une
+  demande qui le porte (un champ de plus), et le dit.
 - **Ce qui est signé** : `eregion.action-request/1`, un saut de ligne, puis le JSON canonique de
   tous les champs sauf `sig`. C'est `watch_key.message(domain, body)` (`eregion_core/watch_key.py:83-87`),
   sous un autre domaine. Une signature de demande ne se lit donc jamais comme un battement, ni comme

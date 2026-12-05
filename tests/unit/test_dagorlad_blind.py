@@ -168,3 +168,57 @@ def test_the_drill_judged_changes_nothing_glorfindel_tells_the_model(tmp_path, m
     assert after == before
     for seen in (b"banc-hebdo", sha.encode(), b"not_run", b"permit"):
         assert seen not in after
+
+
+def test_a_wire_ticked_as_a_real_incident_changes_nothing_glorfindel_tells_the_model(tmp_path, monkeypatch):
+    """LEV6 (#1668, docs/design/levee-probation.md §5.3): the box « as a real incident » in the request
+    the console wrote and in the window its injector opened — the message is the same, to the byte: the
+    box reaches the lift (glorfindel/response/lift.py, case 4), never the model."""
+    from eregion_core import exercise
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    console_dir = tmp_path / "home" / ".eregion" / "console" / "requests"
+    monkeypatch.setenv(xr.REQUESTS_ENV, str(console_dir))
+    (tmp_path / "runs").mkdir()
+    before = _build_user_message(SIGNAL, PAST).encode()
+
+    now = datetime.now(timezone.utc)
+    req = xr.new([("T1486", VM)], now=now, as_real=[True])
+    xr.write(req, console_dir)
+    exercise.open_window("20261030T080100Z-ab12", injector="annatar", kind="technique", experiment="T1486",
+                         targets=[VM], now=now, request=req.id, as_real=True)
+    assert json.loads(next(exercise.exercises_dir(exercise.runs_layout.dir_of("annatar")).glob("*.json"))
+                      .read_text())["as_real"] is True
+
+    after = _build_user_message(SIGNAL, PAST).encode()
+    assert after == before
+    for seen in (b"as_real", b"as a real incident", req.id.encode()):
+        assert seen not in after
+
+
+def test_the_window_s_box_alone_changes_nothing_glorfindel_tells_the_model(tmp_path, monkeypatch):
+    """LEV6b (#1677; the relecture of LEV6, point 5): the same ticked request, the same window — once
+    without the box, once with it — and the message is the same, to the byte: the window's box alone,
+    compared to nothing else, never reaches the model."""
+    from eregion_core import exercise
+    now = datetime.now(timezone.utc)
+    req = xr.new([("T1486", VM)], now=now, as_real=[True])
+
+    def message(home: Path, as_real: bool) -> bytes:
+        home.mkdir()
+        monkeypatch.chdir(home)
+        monkeypatch.setenv("HOME", str(home / "home"))
+        console_dir = home / "home" / ".eregion" / "console" / "requests"
+        monkeypatch.setenv(xr.REQUESTS_ENV, str(console_dir))
+        (home / "runs").mkdir()
+        xr.write(req, console_dir)
+        exercise.open_window("20261030T080100Z-ab12", injector="annatar", kind="technique", experiment="T1486",
+                             targets=[VM], now=now, request=req.id, as_real=as_real)
+        [window] = exercise.exercises_dir(exercise.runs_layout.dir_of("annatar")).glob("*.json")
+        assert json.loads(window.read_text()).get("as_real") is (True if as_real else None)
+        return _build_user_message(SIGNAL, PAST).encode()
+
+    without_box = message(tmp_path / "without", False)
+    with_box = message(tmp_path / "with", True)
+    assert with_box == without_box
+    assert b"as_real" not in with_box and b"as a real incident" not in with_box

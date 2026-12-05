@@ -537,6 +537,15 @@ def _close(kill_script, c, said):
     return close
 
 
+def _opened_then_closed(c, rid, now):
+    """A window published when it opened, then closed: its blob born at its start, as an injector
+    writes it — believed closed, never refused as antedated (SEC-A1c)."""
+    opened = _window(rid, start=now - timedelta(minutes=30))
+    c.put(f"{URL}/{rid}.json", data=json.dumps(opened).encode())
+    closed = {**opened, "end": (now - timedelta(minutes=20)).isoformat()}
+    c.put(f"{URL}/{rid}.json", data=json.dumps(closed).encode())
+
+
 def test_the_kill_closes_a_window_listed_past_a_pulls_bounds(kill_script, monkeypatch):
     """M5798: the close step made one pull — MAX_BLOBS names, MAX_DOWNLOADS blobs, by name — and
     said « no exercise window open » with the open one listed after them. It reads the whole
@@ -546,12 +555,14 @@ def test_the_kill_closes_a_window_listed_past_a_pulls_bounds(kill_script, monkey
     c = FakeContainer(page_size=3)
     now = _now()
     for i in range(8):
-        closed = _window(f"a{i}", start=now - timedelta(minutes=30), end=now - timedelta(minutes=20))
-        c.put(f"{URL}/a{i}.json", data=json.dumps(closed).encode())
+        _opened_then_closed(c, f"a{i}", now)
     c.put(f"{URL}/z9.json", data=json.dumps(_window("z9", start=now - timedelta(minutes=5))).encode())
     said: list[str] = []
     _close(kill_script, c, said)()
     assert json.loads(c.body("z9.json"))["closed_by"] == "orodruin-kill"
+    # The eight before it read and believed, closed: none set aside.
+    assert any(s.startswith("the channel lists 9 blob(s), read whole: 9 window(s) downloaded, "
+                            "9 believed; left: 0 created too long ago") for s in said)
     assert not any("no exercise window open" in s for s in said)
 
 
@@ -562,8 +573,7 @@ def test_the_kill_fails_when_the_channel_cannot_be_listed_whole(kill_script, mon
     c = FakeContainer(page_size=2)
     now = _now()
     for i in range(5):
-        closed = _window(f"a{i}", start=now - timedelta(minutes=30), end=now - timedelta(minutes=20))
-        c.put(f"{URL}/a{i}.json", data=json.dumps(closed).encode())
+        _opened_then_closed(c, f"a{i}", now)
     said: list[str] = []
     with pytest.raises(RuntimeError, match="not all seen"):
         _close(kill_script, c, said)()

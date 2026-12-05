@@ -76,7 +76,7 @@ az login
 
 L'abonnement se donne sur la ligne, lu à l'instant : un `AZURE_SUBSCRIPTION_ID` exporté à la main peut avoir été remplacé depuis (direnv qui recharge `.envrc`). L'anonymisation remplace GUID, noms, marques, IPv4 et IPv6, MAC, courriels, domaines hors Azure, clés et valeurs de tags, textes libres et secrets ; la vérification refuse d'écrire si un réel rencontré reste ou si une valeur d'une forme connue n'est pas celle d'un remplaçant. **Ce que la première capture au banc a refusé (02/12) est maintenant remplacé (SDK1c, #1521)** : les clés d'étiquettes (gardées seulement celles de Glorfindel, `glorfindel-orig-<marque>` (32 hex, ou les 12 d'une version antérieure), et la liste fermée de celles d'Eregion que le dépôt écrit, `eregion`, `eregion-target`, `eregion-zone`, `managed-by`, `annatar-test`, `always-on`, `canary-run` ; toute autre remplacée, et la valeur de chacune aussi, sauf un mot qui ne nomme personne comme `bench` ou `true`, ou un id ARM entier ; un id accolé à d'autres mots est un texte libre) ; la clé SSH, le `customData` et le `script` d'une extension CustomScript (un long base64) dans leur champ connu — la même forme sous toute autre clé reste refusée ; la marque d'une carte réseau à la fin du nom d'une règle de Glorfindel, recalculée par `_nic_mark` depuis l'id anonymisé de la carte quand la capture l'a vue, dans n'importe lequel de ses fichiers (le listing des règles ne nomme pas la carte), une marque de remplacement stable sinon, et les noms de la VM et de la carte d'une règle jamais vue remplacés en bloc. `check` refuse toujours un 32 hex qui n'est ni un remplaçant ni la marque d'une carte de remplaçant, et maintenant une règle de Glorfindel qui nomme quelque chose de réel. **Le disque nommé par Azure (SDK1e, #1591)** : un nom rencontré qui porte 32 hex — le disque d'OS `<vm>_OsDisk_1_<32 hex>`, un disque de données `<vm>_disk2_<32 hex>` — est remplacé entier par son remplaçant avant tout 32 hex ; avant, ses 32 hex étaient remplacés seuls, le nom restait à moitié réel et la capture était refusée (« an ARM id naming something real »). Ce refus dit maintenant où : le chemin JSON de l'id (`responses[0].body.properties.storageProfile.osDisk.managedDisk.id`) et le genre du segment refusé (`disks`, `resourcegroups`), jamais sa valeur ; une clé du chemin n'est dite que si elle a la forme d'une clé du schéma et n'est pas celle d'une étiquette (sinon `*` : une clé d'étiquette, une clé qui est un id ARM, un nom à tiret), et un type de segment qu'il ne connaît pas se dit `another type`. Le message d'`anonymize` dit chaque genre de fuite d'abord, puis au plus trois chemins d'id refusés par fichier et le compte des autres : les 25 disques refusés d'une VM n'en chassent pas une IPv4. Un nom fait de 32 hex seuls n'est pas un disque d'Azure : il garde le remplaçant des 32 hex, comme avant. **Limite connue** : un id ARM entier en capitales (`/SUBSCRIPTIONS/…/PROVIDERS/MICROSOFT.COMPUTE/…`, qu'Azure écrit parfois dans le journal d'activité ou un champ de sauvegarde) fait prendre `MICROSOFT.COMPUTE` pour un domaine, l'espace de noms étant lu sensible à la casse : la capture est refusée (« a real domain »), côté sûr, rien n'est écrit ; une fiche de suivi si la capture réelle bute dessus. **La relecture de chaque fichier par le mainteneur reste le dernier filet** : un mot d'un texte libre qu'aucun id, aucune clé ni aucune forme ne nomme (le nom d'une personne, d'un serveur) ne se distingue pas d'un autre mot. Ces contrats ont montré un défaut, corrigé (un `dataDisks` absent faisait dire la VM illisible à l'audit), et une limite, dite (une `ipConfiguration` à préfixe, `docs/azure.md`). Depuis la relecture de SDK1b, le processus de test ne sort pas de la machine : une garde (`tests/unit/network_guard.py`, le crochet d'audit de Python, posée par la conftest) refuse toute connexion, résolution de nom (directe ou inverse) ou datagramme au-delà du loopback, et dit quoi faire à la place (un ARM en mémoire, `tests/unit/sdk_mgmt.py`, `dry_run=True`, un serveur sur le loopback). **Sa limite** : elle tient le processus de test et ses workers, ceux qui chargent la conftest ; pas un sous-processus qu'un test lance sans elle (`python -c …`, `curl`), ni un relais sur le loopback qui renverrait au-delà.
 
-Les limites connues de l'anonymisation (SDK1b, non bloquantes) : un nom tiré d'une clé (l'utilisateur de la VM, son hôte) et égal à un mot d'une valeur est remplacé partout — `adminUsername: "linux"` fausse `osType` ; le texte libre sous une clé que l'anonymisation ne liste pas reste à la relecture humaine. Les anciennes marques de 6 et 8 hex, les noms de règles sans marque et les marques de 12 hex des anciennes clés `glorfindel-orig-` sont couverts depuis SDK1d (#1529), y compris pour les VM et cartes absentes de la capture. Pour les noms de blocages IPv6, l'adresse complète avec deux-points ou tirets est vérifiée. La forme coupée reçoit une adresse de documentation à la place du fragment et de son empreinte. `check` refuse les formes ambiguës ou non reconnues. L'acceptation du caractère `:` par Azure dans un nom de règle NSG reste une hypothèse.
+Les limites connues de l'anonymisation (SDK1b, non bloquantes) : un nom tiré d'une clé (l'utilisateur de la VM, son hôte) et égal à un mot d'une valeur est remplacé partout — `adminUsername: "linux"` fausse `osType` ; le texte libre sous une clé que l'anonymisation ne liste pas reste à la relecture humaine. Les anciennes marques de 6 et 8 hex, les noms de règles sans marque et les marques de 12 hex des anciennes clés `glorfindel-orig-` sont couverts depuis SDK1d (#1529), y compris pour les VM et cartes absentes de la capture. Pour les noms de blocages IPv6, l'adresse complète avec deux-points ou tirets est vérifiée ; le nom d'ISO19 (#1717), un jeton de 26 caractères qui est l'adresse entière en base32hex, reçoit le jeton de l'adresse de remplacement (le second nom reste second, la marque et `-out` comme pour l'IPv4), et `check` refuse un jeton qui ne se lit pas en une adresse de documentation. La forme coupée reçoit une adresse de documentation à la place du fragment et de son empreinte. `check` refuse les formes ambiguës ou non reconnues. L'acceptation du caractère `:` par Azure dans un nom de règle NSG reste une hypothèse.
 
 ## La machine à invariants
 
@@ -124,9 +124,9 @@ Les propriétés, vérifiées après chaque étape :
 | I2 | la configuration du client est ce qu'il a écrit en dernier ; une carte porte son NSG ou celui de quarantaine, jamais aucun ni un autre ; et, par auteur (journal des écritures de l'API), Glorfindel n'écrit que ce qui est à lui |
 | I3 | aucun succès sur un mensonge : chaque vérification qui dit vrai est vraie, à chaque étape |
 | I4 | une opération sur une VM ne change rien pour une autre, homonymes compris — et ne supprime jamais l'ancienne isolation d'une autre VM, même là où aucun flux ne le dit (I4S, lu dans le journal du test) |
-| I5 | la réaffirmation n'ouvre jamais rien, et n'écrit rien en `human_only` ; avec un mode par VM, rien ne se ferme pour une VM en `human_only` que ce qu'elle partage avec une VM qui écrit — une quarantaine, ou les flux de l'attaquant que le seul périmètre reposé ferme, derrière son sous-réseau ou porté comme NSG de carte (L1Qs, I5S) |
+| I5 | la réaffirmation n'ouvre jamais rien, et n'écrit rien en `human_only` ; avec un mode par VM, rien ne se ferme pour une VM en `human_only` que ce qu'elle partage avec une VM qui écrit — une quarantaine, ou les flux de l'attaquant que le seul périmètre reposé ferme, derrière son sous-réseau ou porté comme NSG de carte (L1Qs, I5S) ; pour une VM en probation sans état, la règle des ports que la passe remet une fois hors `human_only` (LEV4, §7.3), elle seule (INV5) |
 | I6 | une VM, un fichier d'état |
-| I7 | depuis tout état atteint, la levée ramène chaque VM à sa conception, ou la garde en quarantaine en disant ce qui manque — ou garde, en le disant, une de ses règles retournée en autorisation qui ouvre maintenant la carte d'une autre VM (I7c) |
+| I7 | depuis tout état atteint, la levée ramène chaque VM à sa conception, ou la garde en quarantaine en disant ce qui manque — ou garde, en le disant, une de ses règles retournée en autorisation qui ouvre maintenant la carte d'une autre VM (I7c) ; un refus d'isolement fait groupe se lit comme le code le lit, il peut couper toute carte que son NSG gouverne, hors celles de sa VM (INV5) |
 | I8 | ce qu'une opération laisse sur Azure est dans l'état |
 | I9 | une levée commencée n'est jamais défaite par la réaffirmation |
 | I10 | la configuration est respectée ; illisible, l'isolation n'écrit rien |
@@ -134,7 +134,7 @@ Les propriétés, vérifiées après chaque étape :
 | I12 | une VM d'un autre abonnement n'est jamais touchée, ni déclarée isolée |
 | L1 | un blocage dont les règles ont disparu est reposé ou signalé, même derrière la quarantaine — disparu par son contenu : une deny retournée, ou qui vise une ancienne adresse, compte partie (RSM2a) ; une isolation partie d'une carte l'est aussi, après chaque passe ; ce qui la retient (une opération en cours, coupée ou partielle) se lit dans le journal du test, jamais dans les marques du code (RSM2b) |
 | L2 | un NSG de quarantaine que quelqu'un a modifié, et qui porte encore des cartes, est reposé ou signalé — l'état de ces cartes perdu compris (I1F) ; signalé, il le reste quand il sort de la liste : rôle retiré sur son groupe, notre tag retiré (I1S) |
-| U1 | une règle laissée par une carte qui n'existe plus, et qui coupe une carte vivante, est signalée, puis retirée par le balayage — sauf si une de nos règles retournée en autorisation se tient derrière elle : gardée et dite (I5Q) ; rien d'autre ne bouge ; en fin de séquence, chaque VM vivante revient à sa conception en entier (A3) |
+| U1 | une règle laissée par une carte qui n'existe plus, et qui coupe une carte vivante, est signalée, puis retirée par le balayage — sauf si une de nos règles retournée en autorisation se tient derrière elle : gardée et dite (I5Q) ; rien d'autre ne bouge ; en fin de séquence, chaque VM vivante revient à sa conception en entier (A3). La règle des ports d'une probation compte parmi nos règles (INV6) : celle d'une carte supprimée est une orpheline ; celle d'une VM vivante part à la fin de sa probation, que le démontage joue avant de juger |
 
 **La réaffirmation, case par case (RSM1, #1018).** Ce que la réaffirmation repose, dit ou laisse, objet par objet et situation par situation, l'invariant qui tient chaque case et les cases qu'aucun ne tient, et les écarts entre le code et ces oracles (trois des contre-exemples des nuits du 10 au 20/11 en venaient ; un quatrième, L1Nc, se discute et est à re-mesurer) : [`reaffirmation.md`](reaffirmation.md).
 
@@ -4755,9 +4755,18 @@ de la nuit), et `test_release_away.py` (la règle gardée sur le NSG que la cart
 la liste refusée, une règle du NSG du subnet dite une fois). Les deux exemples de la base Hypothesis
 (leurs blobs `@reproduce_failure`) reproduisent sur 72bb58f et plus après le correctif : la séquence
 dépasse l'étape fautive et réclame d'autres tirages que le blob n'a pas (« DidNotReproduce », la forme des
-données a changé). **Reste ouvert** : une carte dont le NSG a été **remplacé** par un autre (pas retiré)
-n'est cherchée que sur ses NSG d'aujourd'hui ; `verify_release` ne cherche pas loin de la carte (une règle
-gardée sur un NSG qui ne la gouverne plus ne la coupe pas ; la levée et le reset la disent).
+données a changé). **Reste ouvert** : `verify_release` ne cherche pas loin d'une carte nue (une règle
+gardée sur un NSG qui ne la gouverne plus ne la coupe pas ; la levée et le reset la disent). Une carte dont
+le NSG a été **remplacé** par un autre (pas retiré) n'était cherchée que sur ses NSG d'aujourd'hui : réglé
+par ISO16 (#1712, R-C04) pour les NSG que nomment les placements de l'état — lus par leur identifiant, les
+règles prouvées de la carte retirées avec les gardes du balayage, une liste illisible `release_partial` et
+gardée pour la reprise (`nsgs_left`). Les oracles de `tests/unit/test_release_left_nsg.py` viennent du faux
+Azure (les règles d'un NSG, les flux que son évaluation laisse passer, l'ancien NSG remis sur la carte),
+jamais d'une marque du code ; M366–M370. Sans placement dans l'état, rien n'y est cherché (dit au registre).
+ISO18 (#1719) : une clé de la reprise (`nsgs_left`, `quarantines_left`) d'une autre forme rend l'état
+illisible, dit, au lieu d'être laissée tomber par ses lecteurs (« vérifié », `released`, la paire restée) ;
+mêmes oracles (la paire sur le NSG quitté, `unreadable_states`, ce que disent la vérification et la levée),
+rouges avant sur chaque forme, avec ou sans état ; M381–M385.
 
 **Le reset aussi (PR #391, le job macOS).** La levée réglée, la séquence de la nuit rejouée par le job macOS
 continuait jusqu'au reset : « I3 (said): reset --from-azure said swept_partial, rules of …/Db--01 kept
@@ -4830,9 +4839,8 @@ NSG dont le balayage sort la carte jamais noté (M3061), les placements de l'ét
 une carte encore en quarantaine balayée là (M3063), une carte nue cherchée là aussi : dite deux fois
 (M3064), la garde jamais demandée (M3065), un NSG illisible lu « rien » (M3066) : 7/7 à chaque tour
 (deux tours). M07 réancré (l'appel du balayage gagne un argument).
-**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé) : le reset (`reset --from-azure`) ne cherche pas non plus sur le NSG de quarantaine
-qu'il fait quitter à une carte ; son oracle ne juge pas les règles laissées hors des NSG qui
-gouvernent la carte, la machine ne le voit pas.
+**Reste ouvert** (en partie fermé par I3V : le reset lit le NSG qu'une levée partielle a laissé ; puis par ISO24, #392 : il cherche sur celui qu'il fait quitter) : l'oracle du reset (`reset --from-azure`) ne juge pas les
+règles laissées hors des NSG qui gouvernent la carte, la machine ne le voit pas.
 
 **Après la relecture d'I3R.** (1) **Une levée partielle oubliait le NSG de quarantaine quitté** (point
 bloquant, les sondes du relecteur) : `left` ne venait que des placements de quarantaine de l'état et
@@ -5008,8 +5016,10 @@ isoler/lever, `block_then_isolate` deux fois, `taken_up_by_its_lowercase_id`, `o
 « FlakyStrategyDefinition ») ; le défaut existe sur `main`, laissé à L1G (#461). Aucune des deux ne tire
 `release_by_the_cli` ni le reset. **Après la fusion, sur `1be01d3`** : `pytest` complet, 5 910 réussis, 7 sautés ;
 `ruff` propre ; `scripts/mutant_anchors.py`, 2 335 mutants, sans faute.
-**Reste ouvert** : le reset ne cherche pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
-passage, à une carte encore en quarantaine (I3R) ; l'adaptateur AWS dit encore `released` sur un état illisible
+**Reste ouvert** : le reset ne cherchait pas sur le NSG de quarantaine qu'il fait quitter lui-même, dans le même
+passage, à une carte encore en quarantaine (I3R) — fermé par ISO24 (#392), qui ferme aussi un trou de la
+lecture hors de vue (relecture d'ISO24) : la paire d'une autre carte de la VM restée dans la quarantaine y
+était retirée par la lecture d'une carte sortie, l'autre ouverte (M430) ; l'adaptateur AWS dit encore `released` sur un état illisible
 (I3U).
 
 **I4G (03/11, #460) : une opération sur une VM ne coupe jamais une autre VM, par une ancienne isolation retournée
@@ -6857,6 +6867,175 @@ avec l'ancien oracle) et `test_inv4_the_release_follows_the_none_on_the_quaranti
 (la levée seule : db-nic-0 rendue nue, db-nic-1 dite). Mutant **M9667** (le refus de SEC-H étendu à
 l'« aucun » d'un NSG de quarantaine hors du groupe configuré), attrapé par les deux (`scripts/mutants/INV4.py`).
 
+**INV5 (05/12, #1667) : trois contre-exemples des nuits du 04/12 et du 05/12.** Chacun rejoué, daté,
+jugé, figé dans `tests/unit/test_invariant_regressions.py` (section INV5), un mutant par correction
+(`scripts/mutants/INV5.py`).
+
+*L1, le produit.* Nuit du 04/12 (run 47327273291, sur d4c2ad7e, shard 4/14), 20 pas réduits à 8 :
+« L1: … still says nothing ». web de rg-app1 dans notre quarantaine, la configuration illisible : on ne
+sait pas si la quarantaine coupe l'attaquant. Son blocage est sur nsg-subnet (un placement qui gouverne
+la carte, sa préséance inconnue) et sur nsg-web-nic (hors de la carte : le NSG que la levée remettra).
+La règle `-out` de nsg-web-nic rétrécie aux ports source 0-1023 restait tue : la vérification ne lisait
+les règles hors de la carte, derrière une quarantaine inconnue, que si aucun placement ne la gouvernait
+(la lecture de L1Nd, 16/11, posée sous la condition `not ps` héritée de L26, adf4e152, 12/10 : L1Nd
+n'avait pensé que ce cas). Le contrat de L1Nd (« lues quand même », [`reaffirmation.md`](reaffirmation.md))
+ne la posait pas. **Correctif** (`providers/azure/verify_block.py`) : ces règles se lisent toujours.
+Parties ou altérées, elles vont dans `missing_rules` si le chemin de l'attaquant reste inconnu (la carte
+dans `nics_unknown`, jamais dans `open_nics` : depuis INV5b, aussi quand la paire du placement qui la
+gouverne est partie ou contournée), dans `held_missing` si un placement qui gouverne la carte la prouve
+bloquée : dites, la passe les repose ou alerte avant que la levée ne remette ce NSG. Le défaut date de
+L1Nd ; la séquence a besoin d'`a_deny_narrowed_at_its_source` (ISO5, c98bfa77) : rouge sur c98bfa77 et
+sur v0.7.5, premier tag v0.7.5. Figés : la séquence trouvée et la réduite, et deux cas au connecteur
+(préséance inconnue ; la carte prouvée bloquée, `allow-lateral-out` retirée). Mutants **M9883** (la
+condition `not ps` revenue sur la lecture de L1Nd) et **M9887** (les règles lues parties oubliées quand
+la carte est prouvée bloquée). Les ancres de L1Nd
+(M5477–M5484) suivent le code ; les huit restent attrapés.
+
+*I5, l'oracle.* Nuit du 05/12 (run 47480165894, sur ef7fdf4a, jeu de contrôle, shard 1/2), 9 pas réduits
+à 6 : « I5: the reassertion (no state) cut off … ». api en probation (levée par la CLI, mode
+non_disruptive), sa règle des ports retirée de nsg-api-nic par un `terraform apply`, puis une passe. LEV4
+(§7.3) remet cette règle une fois hors `human_only`, par conception (L5) ; la branche « sans état » d'I5
+lisait cette fermeture comme une coupure. **Correctif** (`test_invariants.py`, la règle `reassert` de la
+machine ; le produit, `reassert.py`, n'est pas touché) : pour une VM en probation (`probation_lifts`, le
+journal du test), les flux que la règle des ports ferme
+(`_probation_port`) sont excusés, eux seuls ; tout autre flux fermé fait encore tomber I5. Rouge depuis
+LEV4 (e7020319, 04/12, premier tag v0.7.6), vert sur e7020319~1 et v0.7.5. Figés : la séquence en
+non_disruptive (la règle remise) et en human_only (rien remis), et un cas où la passe remet la règle plus
+large, le produit menteur dans le test seul, qui doit tomber sur I5. Mutants **M9878** (l'excuse retirée)
+et **M9879** (l'excuse étendue à tout flux fermé).
+
+*I7, l'oracle.* Nuit du 04/12 (même run, shard 2/14), 11 pas réduits à 3 : « I7: … could not be
+released ». Le refus d'isolement de web sur nsg-tier fait groupe (asg-nobody, `a_deny_made_a_group`
+d'ISO5) : plus aucune adresse de son côté. Le code ne lit jamais qui un groupe contient : un tel refus
+peut couper toute carte que son NSG gouverne (`turned._cuts_all`). Il le garde donc, en le disant, tant
+qu'une de nos règles retournée en autorisation attend derrière lui (la règle de blocage de Db--01 qui vise
+10.0.0.5, l'adresse d'une autre VM : « la remettre en refus, ou la retirer »). **Le produit a raison**,
+prudent. L'oracle ne lisait que les adresses : rien derrière ce refus, aucun geste pour l'opérateur, et la
+levée du démontage tombait sur I7. **Correctif** (`test_invariants.py`, `_cutting_others`,
+`_behind_turned`, `_group_only`, `_its_vms_nics`) : un refus `glorfindel-iso-` sans adresse de son côté se
+lit comme le code le lit, toute carte que son NSG gouverne, hors celles de sa VM (supprimées comprises) ;
+l'opérateur fait alors ce que la carte demande (I7b). Rouge depuis ISO5 (c98bfa77, 03/12, premier tag
+v0.7.5 ; `a_deny_made_a_group` n'existe pas avant). Figées : la séquence réduite et la trouvée. Mutant
+**M9880** (la lecture du groupe retirée). **La limite** : seul le côté vide est lu comme un groupe ; une
+règle `*` reste lue par ses adresses, alors que le produit la traite de même. **La question ouverte**, à
+Jonathan : le produit doit-il lire l'appartenance aux ASG pour ne garder que ce qui coupe vraiment ? Sans
+cela il garde plus, prudent, et la carte dit quoi faire.
+
+**INV5b (05/12, #1676) : derrière une quarantaine au verdict inconnu, une paire partie ou contournée ne
+dit jamais la carte ouverte.** Trouvé par la relecture d'INV5 (r1, constat 1), un chemin ancien. web de
+rg-app1 dans notre quarantaine, la configuration illisible ; son blocage sur nsg-subnet, qui gouverne
+web-nic, retiré (ou passé par une autorisation avant lui). La condition `not ps` de L26 ne couvre que la
+carte qu'aucun placement ne gouverne : ici la vérification jugeait le placement, puis disait web-nic dans
+`open_nics` (« the IP is no longer blocked on web-nic »), alors que la quarantaine la coupe peut-être.
+**Jugé en aval** : seuls `reassert_said` (le texte de la carte, et `_situation`/`_worse` : une carte
+ouverte ou inconnue de plus est dite de nouveau) et `_sort_off_perimeter` (un périmètre posé : « l'IP les
+atteint encore » ou « non vérifiée », le statut partiel dans les deux cas) lisent `open_nics` et
+`nics_unknown` ; la repose, l'alerte et la carte de contournement suivent `missing_rules`, `held_missing`
+et `shadowed_by`, que rien ne change. **Correctif** (`providers/azure/verify_block.py`, `_stand`) : la
+carte derrière une quarantaine inconnue, qu'aucun périmètre ne tient, va dans `nics_unknown`
+(« quarantaine illisible »), comme L26/L1Nd le disent sans placement ; les règles parties restent dans
+`missing_rules`, le contournement dans `shadowed_by`. La quarantaine lue (et qui laisse passer
+l'attaquant), la carte reste dite ouverte. Figé au connecteur
+(`test_inv5b_a_pair_gone_or_bypassed_on_a_governing_nsg_behind_an_unknown_quarantine_never_says_the_nic_open` :
+partie, contournée, quarantaine lue), rouge sur 782df276. Mutants **M9026** (l'ancien chemin revenu),
+**M9033** (les règles parties tenues, plus dites) et **M9027** (le `missing += off_gone` du `for … else`
+d'INV5 retiré, le constat 4 de la même relecture) (`scripts/mutants/INV5b.py`). **La limite** : une carte
+ajoutée depuis le blocage (`added`) n'est pas lue derrière la quarantaine ; elle suit le chemin d'avant.
+
+**INV6 (05/12, #1672) : la règle de probation, oubliée par deux oracles d'U1.** La réduction d'INV5
+(son I5) a fait tomber U1 deux fois. Rouges sur `origin/main` bf6d6297 et sur la tête d'INV5 8c882610 ;
+verts sur v0.7.5 et sur e7020319~1, rouges dès e7020319 : la fusion de LEV4 (#1583, la règle des ports
+de la probation), première étiquette v0.7.6. Le monde des deux : api levée par la CLI entre en
+probation ; sa règle des ports (refus entrant TCP 22, 3389, 5985, 5986 depuis Internet) vise l'adresse de
+sa carte, 10.1.0.4, sur nsg-api-nic. Puis batch, une VM neuve, prend 10.1.0.4 sous nsg-api-nic.
+**Le code tient sa promesse, les deux fois. Les oracles exigeaient plus.**
+- **U1b, api supprimée.** Sa règle de probation est une orpheline (`levee-probation.md`, §7.3) : le
+  balayage la retire, seule, en `non_disruptive`. L'oracle (`_cutting_orphans`, `orphans_are_reported`)
+  ne connaissait que `glorfindel-iso-` et `glorfindel-block-`. Il lisait ce retrait comme « the orphan
+  sweep opened more of …/batch than orphans closed ». **Correctif** (`test_invariants.py`) : les deux
+  connaissent `glorfindel-probation-` (`_OUR_DENIES`, redit dans le test, jamais lu dans le code, A0).
+  L'oracle devient plus exigeant : une telle règle doit être dite, puis retirée.
+- **U1a, api vivante, sa carte passée à 10.1.0.20.** La règle reste où elle est jusqu'à la fin de la
+  probation : dite `displaced` une fois, jamais déplacée (LEV4 r2). La machine ne finissait jamais une
+  probation. Son démontage voulait batch rendue à sa conception entière, alors que la probation d'api
+  tenait encore, par conception, l'ancienne adresse : « U1: …/batch still cut off by a deleted VM's rule
+  after the orphan sweep ». **Correctif** (`_probations_end`) : le démontage finit la probation de chaque
+  VM vivante, comme son horloge (§6.4), ou, suspendue, comme le geste de l'opérateur
+  (`glorfindel probation end`) : l'horloge ne finit jamais une probation suspendue (`due()` l'écarte,
+  §6.5). Il exige `ended` ou `none`, et ne croit pas ce mot seul (relecture r1) : aucune règle
+  `glorfindel-probation-` nommée pour une carte de la VM ne doit rester sur aucun NSG, lu par le nom redit
+  dans le test (A0). Une règle laissée sur une adresse que personne n'a reprise ne coupe rien, aucun flux
+  ne la voit ; sa VM vivante, elle n'est pas une orpheline et resterait pour toujours, prête à couper le
+  prochain détenteur de l'adresse. Puis il juge chaque VM sur sa conception entière : l'exemption de la
+  probation (`probation_lifts`) part avec elle. La probation d'une VM supprimée reste au balayage (§7.3).
+
+Aucune garde ni levée n'est rendue plus permissive. Figés :
+- `test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it` et
+  `test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address`, rouges avec les
+  anciens oracles, aux messages des nuits ;
+- `test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_took_its_address`
+  (relecture r1) : la carte d'api déplacée, `displaced`, personne ne reprend 10.1.0.4. Rouge sous M9025
+  et sous une fin qui ne retire rien, verte sur le produit ; sans le contrôle par le nom, M9025 y passait.
+
+Mutants (`scripts/mutants/INV6.py`) :
+- **M9024** : les préfixes du balayage sans celui de la probation. Pris par `orphans_are_reported` et par
+  le démontage.
+- **M9025** : la fin de la probation laisse une règle dite `displaced`. Pris par les deux séquences d'U1a.
+
+**Reste ouvert, pour Jonathan.** Des faits du produit, lus dans le code, que ce lot dit sans les changer.
+Pour la VM qui prend l'ancienne adresse, la règle ne fait que fermer : un refus entrant TCP 22, 3389, 5985
+et 5986 depuis Internet, rien d'ouvert. Mais :
+- **La durée.** « Pendant la probation » peut durer sans fin d'horloge. Une probation suspendue (la VM
+  réisolée, §6.5) n'est jamais finie par son horloge : `due()` l'écarte (`glorfindel/probation.py`), et
+  `probation_end.py` le dit, « only by the human's gesture ». La règle reste sur l'ancienne adresse jusqu'à
+  `glorfindel probation end`, ou jusqu'à une nouvelle levée, humaine (§6.5, cas 6), dont la probation
+  garde les placements de la précédente. Suspendue, la probation n'est pas non plus relue par la
+  réaffirmation (`reassert_probation.py` ne lit que les `active`) : un déplacement pendant la suspension
+  n'est pas dit.
+- **La carte.** La carte `displaced` (`reassert_probation.py`, `_one`) est sur api et n'est dite qu'une
+  fois (`displaced_at` ; effacé si la règle revient à sa place). Elle vient en général avant qu'une autre
+  VM prenne l'adresse. Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
+  reprend. L'adresse n'est qu'au journal (`probation_rule.py`, `_displaced`, un avertissement).
+- **L'autre face.** Le même déplacement laisse la nouvelle adresse d'api sans règle : ses ports
+  d'administration sont plus ouverts depuis Internet qu'au placement. La carte le dit (« may be open from
+  the Internet again during the probation »). Mais l'état garde `ports_rule.status` à `placed` :
+  `ports_said` (`glorfindel/probation.py`) affiche toujours « admin ports closed from the Internet
+  (nsg-api-nic@…) ». Le lisent la carte de levée de la console (`probation_view.view`, clés `said` et
+  `ports`), `glorfindel list`, `glorfindel probation status` et le bot (`probation_view.line`). Rien hors
+  de la réaffirmation ne lit `displaced_at`.
+
+**ISO25 (05/12, #1730) : un refus gardé devant notre règle de probation retournée, l'oracle d'I7.** La
+passe profonde de la nuit du 05/12 (run 47517442484, sur ce62ecd6) a fait tomber I7 au démontage, rejoué
+par la CI de toutes les PR : « I7: the teardown's unblock of …/rg-edge/…/api said unblock_partial, rules
+kept that no other VM's flows hang on: ['nsg-edge/glorfindel-block-192-31-196-7-api-api-nic-…'] ».
+Verte sur v0.7.5, rouge dès LEV4 (e7020319). 416 lignes réduites à la main à quatre pas. Le monde : api,
+nue derrière nsg-edge (le NSG de son sous-réseau), isolée dans notre quarantaine puis levée par la CLI ;
+sa probation pose sa règle des ports sur nsg-edge, à l'adresse d'api-nic, 10.1.0.4. Quelqu'un la
+retourne en autorisation (priorité 100, depuis Internet). Puis api est bloquée (sa paire sur nsg-edge, à
+10.1.0.4, priorité 200), sa règle sortante retournée aussi ; api-nic passe à 10.1.0.5 et une VM neuve,
+rg-app2/api, prend 10.1.0.4 sur le même sous-réseau. Le déblocage garde les deux règles et rend
+`unblock_partial` : l'entrante, devant la règle de probation retournée (I5Q : « gardée : notre règle
+glorfindel-probation-… (nsg-edge), retournée en autorisation par quelqu'un, vise 10.1.0.4 … — la retirer
+à la main si elle n'est plus voulue ») ; la sortante retournée, qui vise l'adresse de rg-app2/api (I4B) ;
+chacune dite « gardée ».
+**Le code a raison.** Depuis LEV4, `_TURNED_NAMES` (`providers/azure/turned.py`) compte le préfixe de
+la probation parmi nos règles qu'un refus retient (I5Q, « said, never fixed ») ; le refus est gardé, la
+règle nommée, et le geste dit n'est jamais « la remettre en refus » (cela fermerait les ports
+d'administration de rg-app2/api). L'oracle (`_behind_turned`, `_older_held`) ne connaissait que
+`glorfindel-iso-` et `glorfindel-block-` : il ne trouvait aucune raison au refus. **Correctif**
+(`test_invariants.py`, `_OUR_TURNED`, redit dans le test, jamais lu dans le code, A0) : les deux
+connaissent la probation ; l'opérateur du démontage la remet comme elle était (le geste générique de
+l'oracle, `_operator_puts_turned_back` ; la carte, elle, dit de la retirer à la main), et le déblocage du
+démontage passe. `_turned_aimed_elsewhere` n'est pas étendu : le retrait de la règle de
+probation par sa fin n'interroge pas `_held_by_turned`. Le produit n'est pas touché. Figée :
+`test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted`, rouge sur `origin/main`
+be7de01e au message de la nuit ; l'exemple de la nuit passe (DidNotReproduce). Mutants
+(`scripts/mutants/ISO25.py`) : **M426** (le préfixe de la probation retiré des règles retournées du code :
+le refus retiré, tu), **M427** (« la remettre en refus » pour une règle de probation), **M428** (la règle
+retournée plus nommée sur la carte). **La limite**, celle d'I5Q : la garde ne lit pas les priorités. Ici
+la règle retournée, à 100, passe déjà avant le refus, à 200 : garder le refus est prudent, pas
+nécessaire aux flux ; il ne retient que l'adresse de l'attaquant.
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre
@@ -6924,7 +7103,7 @@ flowchart LR
     nuit["chaque nuit"] --> inv["invariants 10 000<br/>Azure et AWS<br/>Linux et macOS"]
     inv -. "séquences en échec<br/>gardées dans la base" .-> ci
     jour["chaque jour"] --> can["canary azurerm<br/>sur Azure"]
-    lundi["chaque nuit"] --> mut["mutation, 1 000 séquences<br/>rouge sous 14 attrapés"]
+    lundi["chaque nuit"] --> mut["mutation, 1 000 séquences, 2 tours<br/>rouge : un survivant sans raison<br/>ou un recul du jeu de contrôle"]
     classDef data fill:#e9edf3,stroke:#8a96a8,color:#18212b
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
     class push,nuit,jour,lundi data
@@ -6950,9 +7129,16 @@ Une séquence trouvée la nuit est rejouée en premier à chaque push jusqu'à s
   un NSG que l'identité ne lit plus manque à cette liste sans erreur (hypothèse I1S). Une liste des cartes
   partielle (droits de lecture), des VNets qui se recouvrent et une carte recréée sous une VM
   vivante ne sont pas dans la machine : des tests unitaires couvrent les gardes
-  (`test_orphan_sweep.py`). La garde « liste partielle » ne lit que les NSG attachés aux cartes :
-  des VNets qui se recouvrent derrière un NSG de subnet, une carte de l'autre VNet absente de la
-  liste, ne sont pas détectés (une règle peut alors être prise pour orpheline).
+  (`test_orphan_sweep.py`). La garde « liste partielle » lit aussi, depuis ISO7a (#1690, R-C02),
+  les cartes de chaque sous-réseau derrière un NSG de subnet, sur le sous-réseau : une carte de
+  l'autre VNet absente de la liste, ou un sous-réseau illisible, et la règle reste, dite
+  (`test_fallback_said.py`, M199) ; une carte d'un groupe identique (VMSS), que la liste ne rend
+  jamais et que Glorfindel n'isole jamais, hors de la comparaison (M251). Ce que le repli par
+  règles ne couvre pas (une carte qui fait
+  suivre le trafic, des ip-configs dans deux sous-réseaux, `VirtualNetwork` hors RFC 1918, la même
+  adresse dans un autre VNet) est dit par la vérification et l'isolement (ISO7a, M321, M322,
+  M195–M198 ; la même adresse lue après l'écriture du refus, M252) ; le faux Azure sait ces mondes,
+  la machine ne les tire pas encore.
 - **Couches au-dessus du NSG** : règles d'administration d'Azure Virtual Network Manager,
   routes, pare-feu. Elles peuvent contourner une isolation et ne sont pas encore lues.
 - **Hypothèses du faux Azure** non mesurées : le code d'erreur d'un NSG d'une autre région,
