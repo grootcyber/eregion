@@ -319,8 +319,17 @@ Quatre contrats passent une frontière, et la 1.0 les fige (`ROADMAP.md`, décis
     changement de contrat ajoute l'échantillon qui le montre.
 - **Chaque contrat a son répertoire** : CTR3, CTR4 et CTR5 tournent en parallèle et n'éditent jamais
   le même fichier, comme les fragments et les mutants (CI5).
-- **À la release** (CTR6) : la ligne « Contract `<nom>` X.Y » du fragment, et la porte de
-  `make release`, qui s'arme au gel.
+- **À la release** (CTR6, #1653) : la ligne « Contract `<nom>` X.Y » du fragment, X.Y le numéro le
+  plus haut de la table, dans la section qui convient (`changes/README.md`). `make release` et
+  `make release-draft` comparent chaque table à celle du tag précédent, lue dans Git
+  (`scripts/release_contracts.py`). Avant le gel, ils disent « contract `<nom>` changed (0.x, not
+  frozen) » sans refuser ; à partir de la release 1.0.0, un contrat changé sans sa ligne est refusé,
+  nommé, comme une table retirée ou illisible. La table des numéros finit le corps de la PR de version
+  et les notes de la release.
+- **La publication** (CTR6) : `docs/contrats/` sur le site, un schéma et une page par contrat. Un lot
+  qui change un schéma de `schemas/` recopie le fichier dans `docs/contrats/` (`<nom>.schema.v1.json`)
+  et, si le numéro monte, ajoute sa ligne à la page du contrat : `tests/unit/test_release_contracts.py`
+  tient les copies égales, octet pour octet, et chaque ligne de la table sur sa page.
 
 ## Le cycle d'une release (CI6, #514)
 

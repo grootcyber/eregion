@@ -581,7 +581,7 @@ l'interface, le cœur appelle onze méthodes, passe un argument non déclaré, l
    promesse de la 1.x tient sur la relecture seule.
 
 **Q10. Où un schéma se lit-il au-dehors ?**
-_Ce qu'on sait_ : l'`$id` des schémas, `https://github.com/grootcyber/eregion/schemas/…`, ne pointe vers
+_Ce qu'on sait_ (avant CTR6, qui a tranché 1) : l'`$id` des schémas, `https://github.com/grootcyber/eregion/schemas/…`, ne pointe vers
 aucun fichier servi tel quel (hypothèse : GitHub sert un fichier sous `/blob/<ref>/`, pas sous
 `/schemas/`) ; le site sert `docs/` par Pages, avec le manuel public.
 1. **`docs/contrats/` sur le site : un JSON Schema par contrat de données (signaux, expérience,
@@ -802,6 +802,34 @@ Ce qui a changé :
   Au run, chaque entrée est refusée, la raison dite, et le manifeste dit de la replanifier
   (`annatar campaign plan`, qui écrit le numéro ; `REPLAN_UNNUMBERED`, `annatar/campaign/runner.py`).
   Le refus reste un refus : seul le texte s'ajoute. Une campagne ne se répare pas à la main.
+
+**CTR6, en place (#1653).** Les contrats sont publiés, et la release les dit. Ce qui a changé :
+- **`docs/contrats/` sur le site** (Q10.1), en anglais, statique, sans script : un index qui dit la
+  règle (§4), une page par contrat (`signaux`, `experience`, `catalogue`, `fournisseur` : où il vit,
+  ce qui est figé, son numéro, la table de ses versions) et une copie, octet pour octet, de chaque
+  schéma de `schemas/` (`signal`, `experiment`, `technique_catalog`, en `.schema.v1.json`). L'accueil
+  du site y mène. `tests/unit/test_release_contracts.py` tient les copies égales, une page par contrat
+  du registre, le numéro de la page égal au plus haut de la table, chaque ligne de la table sur sa
+  page, et les liens résolus.
+- **L'`$id` à l'adresse du site** : `https://grootcyber.github.io/eregion/contrats/<nom>.schema.v1.json`,
+  pour les trois schémas et le schéma que le test tire du code des signaux. L'`$id` compte dans
+  l'empreinte de l'expérience et du catalogue : leurs lignes `1.0` sont réécrites, le numéro reste
+  `1.0` (Q12). L'empreinte des signaux lit les constantes de l'admission, pas l'`$id` : elle ne bouge
+  pas.
+- **La porte de la release** (Q11.1, Q12.1), dans `scripts/release_contracts.py` (des fonctions pures)
+  appelé par `scripts/release.py`. `make release` lit les tags dans Git (`fetch --tags`, puis
+  `git tag --list`), prend le plus haut strictement sous la version, et compare chaque table
+  d'`origin/main` à la sienne (`git show`, jamais GitHub). Avant le gel (une 0.x), un contrat changé
+  est dit, « contract `<nom>` changed (0.x, not frozen) », avec sa ligne trouvée ou non, sans refus.
+  À partir de la release 1.0.0, il est refusé, nommé, sans la ligne « Contract `<nom>` X.Y » (X.Y le
+  numéro le plus haut de sa table) dans la section de la version ; de même un contrat nouveau, une
+  table retirée ou illisible, ou l'absence d'un tag précédent. `make release-draft` repasse la même
+  porte sur la section du CHANGELOG d'`origin/main`.
+- **La table des numéros** (« ### Contracts », chaque contrat, son numéro, ce qui a changé depuis le
+  tag précédent, l'adresse des pages) finit le corps de la PR de version et les notes de la release ;
+  #releases garde les notes seules.
+- **Une limite** : la table des versions de chaque page se tient à la main. Le test exige chaque ligne
+  de la table d'empreintes sur la page, pas ce qu'elle dit du changement.
 
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des

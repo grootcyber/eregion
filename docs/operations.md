@@ -6310,6 +6310,16 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   - la branche ou le tag `vX.Y.Z` qui existe déjà ;
   - un titre vide, sur deux lignes, ou avec un guillemet droit.
 
+  **Les contrats publics** (CTR6, `scripts/release_contracts.py`, `docs/sessions.md`, « Les contrats
+  publics ») : la commande lit les tags dans Git (`git fetch --tags`, jamais l'API de GitHub), prend le
+  plus haut sous la version, et compare chaque table d'empreintes (`tests/contracts/<nom>/empreintes.json`)
+  à la sienne. Avant le gel (une 0.x), elle dit chaque contrat changé, « contract `<nom>` changed (0.x,
+  not frozen) », et si sa ligne « Contract `<nom>` X.Y » est dans la section, sans refuser. À partir de
+  la release 1.0.0, elle refuse, en nommant le contrat, un contrat changé ou nouveau sans sa ligne au
+  numéro le plus haut de sa table, une table retirée ou illisible, ou l'absence d'un tag précédent.
+  La table des numéros (« ### Contracts ») finit le corps de la PR ; `make release-draft` repasse la
+  porte et finit aussi les notes du brouillon par elle (la carte de `#releases` garde les notes seules).
+
   **Un échec en route n'est pas un refus.** Si le commit, le push ou la PR échoue après la création de la
   branche, la commande s'arrête en code 2. Elle dit ce qui reste, comment reprendre
   (`gh pr create --base main --head chore/release-X.Y.Z`…) et comment revenir en arrière :

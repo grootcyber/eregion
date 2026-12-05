@@ -607,6 +607,12 @@ scripts/mutant_anchors.py → avant un push (docs/sessions.md), et dans ci.yml s
                         existe, old et new s'apparient, chaque texte est trouvé une seule fois, dans un fichier
                         suivi par git (sinon STALE). Accepte le chemin d'un autre worktree ; sort en 1 sur une faute.
 
+scripts/release_contracts.py → CTR6 : la porte des contrats publics de make release et make release-draft, en fonctions
+                        pures (aucun appel) — le tag précédent, la comparaison des tables d'empreintes, la ligne
+                        « Contract `<nom>` X.Y » de la section ; dit avant le gel, refuse à partir de 1.0.0 (frozen) ;
+                        la table des numéros en fin de corps et de notes. scripts/release.py lit Git pour elle
+                        (contract_tables, contracts_since). Tests : tests/unit/test_release_contracts.py.
+
 annatar/
   runner/engine.py    → inscription (`eregion_core.inscription.check_target` : périmètre du banc + tags `eregion-target`/`eregion-zone`
                         sur le groupe ET la VM + zone ; `scenario_destructive()` = le catalogue décide — la technique et sa source épinglée, inconnu = destructif, un scénario qui se dit non destructif contre lui refusé (SEC5) ; `annatar clean` gardé aussi, destructif, et derrière le garde V1) → setup → integrity check → attack
@@ -639,6 +645,11 @@ schemas/experiment.schema.json    → E1 : schéma d'EXPÉRIENCE versionné (v1)
 schemas/technique_catalog.schema.json → E1 : schéma du catalogue. Pannes dans une liste `faults:` à part (id propre, pas
                                     de TTP ATT&CK), invisible des chargeurs de techniques d'Annatar et de Glorfindel ;
                                     une technique sur un autre moteur que local-script : `engine_ref`, pas de script ni d'étapes
+docs/contrats/                    → CTR6 : les contrats publics sur le site (en anglais, statique) — index.html (la
+                                    règle), une page par contrat (signaux, experience, catalogue, fournisseur :
+                                    numéro, ce qui est figé, ses versions), contrats.css, et la copie octet pour
+                                    octet de chaque schéma de schemas/ en <nom>.schema.v1.json, dont l'`$id` est
+                                    l'adresse (tests/unit/test_release_contracts.py tient copies, pages, liens)
 eregion_core/experiment.py        → validate_experiment() / validate_catalog() (jsonschema, import paresseux) ;
                                     run_refusals() : le schéma au run (CTR4, fermé s'il manque) ; catalog_refusal() :
                                     le majeur du catalogue (`version: "1"`), lu par chacun de ses lecteurs
