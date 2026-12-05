@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CAPS = {
     "glorfindel/cli.py": 2566,
     "glorfindel/agent.py": 3562,
-    "eregion_console/api.py": 3818,
+    "eregion_console/api.py": 3792,      # CTR4b: the console's catalogue in catalog_view.py (it was 3821)
     "glorfindel/bot.py": 1904,
     "glorfindel/orphans.py": 426,        # ISO33: U1O, I5Q and the pass's end out of _sweep (it was 498)
 }
