@@ -280,16 +280,18 @@ def test_the_out_priority_unread_on_the_perimeter_alone_is_unknown(machine, monk
     assert check["verified"] is None and check.get("precedence_unknown") == ["rg-net/nsg-subnet"], check
 
 
-def test_the_out_priority_unread_and_an_inbound_bypass_proven_says_bypassed(machine, monkeypatch):
+def test_the_out_priority_unread_and_an_inbound_bypass_proven_says_bypassed(machine):
     """The exception: the inbound deny's own priority proves a bypass (an allow on 22 before it) — said bypassed,
-    whatever the `-out` deny's; and the witness, its priority read: the allow out named."""
+    whatever the `-out` deny's; and the witness, its priority read: the allow out named. The unread priority held
+    for the first world alone, by its own context (never `monkeypatch.undo()`: it would undo the conftest's
+    redirection of ~/.glorfindel too, `test_home_sandbox.py`)."""
     m = machine(_world())
     _merged(m)
     _put(m, "allow-ssh-101", 101, **_SSH)
-    _out_priority_unread(m, monkeypatch)
-    check = m.connector.verify_block_ip(ATTACKER, DB)
+    with pytest.MonkeyPatch.context() as mp:
+        _out_priority_unread(m, mp)
+        check = m.connector.verify_block_ip(ATTACKER, DB)
     assert [f["rule"] for f in check.get("perimeter_bypassed") or []] == ["allow-ssh-101"], check
-    monkeypatch.undo()
     m2 = machine(_world())
     _merged(m2)
     _out_after_an_allow(m2)
