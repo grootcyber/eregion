@@ -2127,17 +2127,36 @@ les sorties : « Le tenant de test dédié », « `identity` et le lecteur de la
    puis **relu par son identifiant** (IR1ck) : créé, sur `eregion-notoken` seul (mode réseau et réseaux),
    jamais relancé par Docker, exactement ses trois montages — sinon retiré, rien ne démarre ; le
    sous-réseau du réseau relu ; la sonde (silencieux, ou rien ne démarre, le conteneur retiré) ; puis **ce
-   conteneur-là** démarré par son identifiant (`docker start <id>`), sa garde d'entrée sondant de nouveau ;
-   six secondes après, il doit tourner encore ; sinon (sa garde a refusé, ou il a échoué) ses 50 dernières
-   lignes (`docker logs --tail 50 <id>`) sont imprimées sur la sortie d'erreur, rien d'autre, puis il est
-   retiré, et c'est dit : ses journaux partent avec lui, ces lignes sont les seules qui restent. Tout refus
-   laisse `identity` arrêté. Il lit son contrat, s'arme ou reste passif, et le dit dans
+   conteneur-là** démarré par son identifiant (`docker start <id>`), sa garde d'entrée sondant de nouveau,
+   puis les refus de l'exécuteur lui-même (`startup_refusal`, une seconde sonde) et son contrat. **Le ✓
+   attend que l'exécuteur dise qu'il a démarré** (IDS1, #1661) : sa ligne de départ, au début d'une ligne
+   de sa sortie standard (`identity: runs/console/identity → runs/identity (key …)`, qu'il n'imprime
+   qu'une fois son contrat lu et armé : un contrat passif le fait sortir), le conteneur tournant encore.
+   Le geste regarde tout de suite, puis après chaque seconde d'attente, pendant au plus `START_WAIT` = 86
+   secondes (`identity_host.sh` : 87 regards, 86 pauses d'une seconde, plus le temps des appels à docker).
+   La borne couvre les deux sondes du point de jeton (3 s chacune quand il se tait, `token_point.TIMEOUT_S`),
+   puis le budget que l'exécuteur se donne pour lire son contrat dans Graph (60 s,
+   `identity_contract.READ_BUDGET_S` : aucune lecture ne part après, chaque attente du socket est coupée à
+   ce qui reste ; épuisé, le contrat est passif et l'exécuteur sort, une sortie que le geste voit), plus
+   20 s de marge pour ce que ce budget ne compte pas : le démarrage de Python (environ 0,5 s), ses deux
+   jetons tirés de son certificat (Graph, ARM : `azure.identity` n'en borne aucun), la lecture de ses rôles
+   Azure dans ARM après Graph (15 s au plus par attente du socket). 2 × 3 + 60 + 20 = 86 ; un test lit les
+   deux constantes dans leurs fichiers et rougit si l'une monte. Le prix : un exécuteur muet n'est refusé
+   qu'au bout de 86 s, et un redéploiement attend autant. Le conteneur sorti avant (sa garde a refusé, ou
+   l'exécuteur, ou il a échoué), ou muet jusqu'à la borne (« identity did not say it started within
+   86 s ») : ses 50 dernières lignes
+   (`docker logs --tail 50 <id>`) sont imprimées sur la sortie d'erreur, rien d'autre, puis il est
+   retiré, et c'est dit, le geste en échec : ses journaux partent avec lui, ces lignes sont les seules
+   qui restent. Jamais un ✓ sans la ligne. Chaque regard lit les journaux d'abord, l'état ensuite : un
+   ✓ veut dire « la ligne était écrite, et le conteneur tournait après ». Tout refus laisse `identity`
+   arrêté ; au redéploiement,
+   `deploy.sh` le dit donc par ses lignes « ⚠ » (`identity_again`, plus haut). Ce qu'il fait ensuite, il le dit dans
    `docker compose logs identity`.
 
-   **Ce qui reste à mesurer au premier passage au banc** (IR1e) : le délai de six secondes suppose que la
-   garde d'entrée a parlé dans ce temps, démarrage de Python compris (sa sonde prend 3 s au plus) ; sur
-   une VM lente, le ✓ pourrait précéder la sortie du conteneur — seul le message en dépend, la garde
-   d'entrée refuse quand même. La relecture du conteneur créé suppose deux comportements de Docker : que
+   **Ce qui reste à mesurer au premier passage au banc** (IR1e) : que 86 secondes suffisent à
+   l'exécuteur pour démarrer et lire son contrat sur Imladris (ses jetons et sa lecture dans ARM ne sont
+   bornés que par la marge) ; trop court, le geste refuse et retire un `identity` qui aurait démarré (le
+   côté sûr) : la borne se monte alors dans `identity_host.sh`. La relecture du conteneur créé suppose deux comportements de Docker : que
    `NetworkSettings.Networks` est rempli pour un conteneur seulement créé, et que le `tmpfs` de `/tmp`
    n'apparaît pas dans `Mounts`. Si l'un des deux est faux, le geste refuse toujours ; il ne laisse rien
    passer.
