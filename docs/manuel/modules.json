@@ -3673,6 +3673,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-cle-levee-forme",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A partial release's keys for its retry (quarantines_left, nsgs_left) of another shape than Glorfindel writes make the isolation state unreadable, said, kept as it is: never dropped in silence, verified and released with the pair left on the NSG the NIC left; absent or as written, a state reads and lifts as before; no write to Azure more; mutants M381-M385 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO18"
+   ],
+   "issue": 1719,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-verrou-nsg-id-vm",
    "composant": "glorfindel",
    "poste": "g-agir",
