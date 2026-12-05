@@ -2937,6 +2937,16 @@ briques:
     issue: 1735
     doc: docs/glorfindel.md
 
+  - id: g-levee-gardee-zone-exposee
+    composant: glorfindel
+    poste: g-agir
+    nom: "In the exposed zone too, a rule the unblock's guard keeps on purpose (I4B, I5Q, a deleted VM) has a card of its own: the 24-hour expiry says the lift kept, never failed, once per set of rules kept, and rests as BLK1's (5 min, doubled, an hour at most); a real failure stays failed, tried at each pass"
+    etat: main
+    release: "0.7"
+    lots: [ISO27]
+    issue: 1737
+    doc: docs/glorfindel.md
+
   - id: g-anciens-noms-dits
     composant: glorfindel
     poste: g-verifier

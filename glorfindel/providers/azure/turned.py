@@ -128,6 +128,11 @@ class KeptLine(str):
         self.nsg, self.rule, self.reason = nsg, rule, reason
         return self
 
+    def __reduce__(self):
+        """Copied, deep-copied or pickled whole (ISO27, the review r2 of ISO26): rebuilt from its four parts —
+        a str's own rebuilds it from its text alone, and `__new__` refused it (`TypeError`)."""
+        return (type(self), (str(self), self.nsg, self.rule, self.reason))
+
 
 def _turned_guard(network, nsgs: list):
     """The same guard for the writes that take off a deleted VM's denies by their names
