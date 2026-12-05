@@ -30,7 +30,7 @@ hermetic, posts = _jug1.hermetic, _jug1.posts
 WEB = vm_id("rg-app1", "web")
 FORENSIC = "198.51.100.7"          # within the declared 198.51.100.0/28: a prefix counts, not equality
 OUTSIDE = "203.0.113.9"
-NOT_HELD = f"the signal's source {FORENSIC} is a declared forensic source: the isolation does not hold against it"
+NOT_HELD = f"the signal's address {FORENSIC} is a declared forensic source: the isolation does not hold against it"
 
 
 def _azure(tmp_path, monkeypatch, isolation: str):
@@ -158,7 +158,7 @@ def test_a_forensic_source_unread_counts_as_perhaps(monkeypatch):
     assert out["forensic_sources_unread"].startswith("OSError: glorfindel-config.yaml")
     assert out["forensic_note"] == (
         "the forensic sources could not be read (OSError: glorfindel-config.yaml: permission denied): the "
-        f"signal's source {OUTSIDE} may be one, and the isolation may not hold against it")
+        f"signal's address {OUTSIDE} may be one, and the isolation may not hold against it")
     assert journal == [f"isolate_vm: {out['forensic_note']}"]
 
 
@@ -167,3 +167,71 @@ def test_nothing_isolated_nothing_said():
     from glorfindel.response import forensic_source
     for outcome in ({"status": "dry_run"}, {"status": "failed"}, None):
         assert forensic_source.said(_signal(FORENSIC), outcome) == outcome
+
+
+@pytest.mark.parametrize("value, said", [
+    ("198.51.100.7:22", FORENSIC),                    # an address with its port
+    ("::ffff:198.51.100.7", FORENSIC),                # an IPv4 mapped in IPv6
+    ("[::ffff:198.51.100.7]:22", FORENSIC),           # both
+    ("[2001:db8::1]:22", "2001:db8::1"),              # an IPv6 with its port
+    ("2001:db8::1", "2001:db8::1"),                   # an IPv6 alone: its colons are not a port
+    ("198.51.100.7:ssh", None),                       # not a port: not an address
+    ("[2001:db8::1]x", None),
+])
+def test_an_address_is_compared_without_its_port_and_in_its_ipv4_form(value, said):
+    """A column that carries the port, an IPv4 mapped in IPv6: the same address, compared (review r1)."""
+    from glorfindel.response import forensic_source
+    s = _signal(OUTSIDE)
+    s["raw_signal"]["first_result_row"]["SourceIP"] = value
+    assert forensic_source.signal_addresses(s) == ([said] if said else [])
+
+
+def test_a_mapped_address_or_one_with_its_port_is_said_never_held(tmp_path, monkeypatch, posts, capsys):
+    f, c, _ = _azure(tmp_path, monkeypatch, DECLARED)
+    s = _signal("::ffff:198.51.100.7")
+    s["raw_signal"]["first_result_row"]["DestIP_s"] = "198.51.100.7:22"
+    said = _said(_respond(c, s, "isolate_vm"), posts, capsys)
+    assert said["outcome"]["forensic_signal_sources"] == [FORENSIC]
+    assert said["outcome"]["forensic_note"] == NOT_HELD and NOT_HELD in said["card"]
+
+
+def test_a_comparison_that_fails_keeps_the_isolation_said_done_perhaps(tmp_path, monkeypatch, posts, capsys):
+    """The comparison raising after the NSG is set and the drain done: the isolation stays executed and
+    verified, its outcome says « perhaps » (`forensic_sources_unread`) — never `action_failed` (review r1)."""
+    from glorfindel.response import forensic_source
+
+    def broken(signal):
+        raise RuntimeError("a column of an unexpected shape")
+    f, c, _ = _azure(tmp_path, monkeypatch, DECLARED)
+    monkeypatch.setattr(forensic_source, "signal_addresses", broken)
+    said = _said(_respond(c, _signal(FORENSIC), "isolate_vm"), posts, capsys)
+    out = said["outcome"]
+    assert out["status"] == "isolated" and out["executed"] is True and out["verified"] is True
+    assert out["forensic_sources_unread"] == "RuntimeError: a column of an unexpected shape"
+    assert out["forensic_signal_sources"] == []
+    assert out["forensic_note"] == (
+        "the signal's addresses could not be compared to the forensic sources (RuntimeError: a column of an "
+        "unexpected shape): one may be, and the isolation may not hold against it")
+    assert out["forensic_note"] in said["card"] and out["forensic_note"] in said["journal"]
+
+
+@pytest.mark.parametrize("check, opening", [
+    ({"verified": False, "error": "a rule of the isolation removed"}, "executed but verification failed"),
+    (RuntimeError("Azure unreadable"), "executed but could not be verified"),
+])
+def test_the_card_of_a_check_that_fails_says_the_forensic_source_too(tmp_path, monkeypatch, posts, check,
+                                                                     opening):
+    """The isolation's check failed, or could not be read: its card (the escalation's reason) says the
+    signal's forensic source as well (review r1)."""
+    f, c, _ = _azure(tmp_path, monkeypatch, DECLARED)
+
+    def verify(resource_id):
+        if isinstance(check, Exception):
+            raise check
+        return check
+    monkeypatch.setattr(c, "verify_isolation", verify)
+    final = _respond(c, _signal(FORENSIC), "isolate_vm")
+    assert final["escalate"] is True and final["outcome"]["executed"] is True
+    reasons = [e.get("reason", "") for e in escalations.all_escalations()]
+    [card] = [r for r in reasons if opening in r]
+    assert card.endswith(f" — {NOT_HELD}"), card
