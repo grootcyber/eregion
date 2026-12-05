@@ -51,7 +51,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
-| Moyenne | 32 | 14 | 2 (R-D01, ISO5 ; R-B13, HLD1) |
+| Moyenne | 31 | 14 | 3 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12) |
 | Basse | 21 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
@@ -411,7 +411,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-B15 | Nouveau. Le port de la menace est deviné à 22 dès qu'une règle ou une ligne nomme SSH | `glorfindel/agent.py:2038` | Une allow du client sur un autre port SSH est lue comme exposition, pas comme contournement | Ouvert, sans issue | B : chemin humain seul ; la preuve par les flux est sur le port prouvé |
 | R-B16 | Nouveau. Le réseau du client ne lit ni les passerelles VPN locales ni ExpressRoute | `providers/azure/client_network.py:88` | L'adresse d'un site du client reste bloquable sauf `never_block` | Ouvert, sans issue | B : défense en profondeur |
 | R-B17 | Nouveau (Codex, H4). Une connexion déjà établie survit à un blocage dit tenu | `blocks.py` (aucun drain) ; `isolation.py:294` | §3 | Ouvert, à mesurer ; issue à ouvrir : **ISO6** | **H** (à mesurer, §3) |
-| R-B18 | Nouveau (Codex, H3). Dans une entrée fusionnée (la VM et le périmètre), la paire du périmètre n'est relue que par son contenu, jamais par sa préséance | `verify_block.py:222` (le chemin du périmètre seul, lui, la vérifie : `:290`) | Une allow du client posée avant la paire rouvre les voisines ; le verdict reste vrai, la réaffirmation ne voit pas la dérive | Ouvert ; proposé : **ISO12** | M : le périmètre est un geste humain (`--scope subnet`), la VM visée reste bloquée |
+| R-B18 | Nouveau (Codex, H3). Dans une entrée fusionnée (la VM et le périmètre), la paire du périmètre n'est relue que par son contenu, jamais par sa préséance | `verify_block.py:222` (le chemin du périmètre seul, lui, la vérifie : `:290`) | Une allow du client posée avant la paire rouvre les voisines ; le verdict reste vrai, la réaffirmation ne voit pas la dérive | **Fermé par ISO12** (#1686) : la paire du périmètre lue entière est jugée par sa préséance, par la même lecture que le périmètre seul (`verify_block.py` `_pair_precedence`, sur la liste où son contenu a été lu : aucun appel de plus), et dite à part du verdict de la VM (`perimeter_bypassed`, les allows nommées ; `perimeter_precedence_unknown` ; `perimeter.py` `_pair_precedence_said`) ; le verdict de la VM reste le sien ; la carte de contournement de la réaffirmation le dit, une fois tant que ça dure, et se ferme quand la paire tient (`reassert_cards._bypassing`) ; rien d'écrit ; `tests/unit/test_perimeter_precedence.py`, M315–M318 | M : le périmètre est un geste humain (`--scope subnet`), la VM visée reste bloquée |
 
 ### C. Lever, `reset`, les orphelines
 
@@ -524,7 +524,7 @@ Elles ne bloquent pas le critère 4 ; elles regroupent les constats moyens nouve
 | **ISO8 : `recovery_complete` lié à l'isolation qu'il lève, et à sa neutralisation** | R-E03, R-E10 | le signal porte l'instant de l'isolement et le job ; sous le verrou de la VM, refusé si l'état a changé ou si le job a commencé avant l'isolement en cours ; le fichier marqué consommé ; la neutralisation liée à l'opération du job, et tout appel ultérieur non attesté rejugé |
 | **ISO9 : un blocage n'a qu'une preuve d'adresse, et il est rejugé** | R-B05, R-B06 | une action qui nomme une adresse exige la preuve des flux, même sur une table sûre ; à chaque lecture du réseau du client, les blocages tenus croisés avec ce qui est protégé, et une carte avec la commande de levée |
 | **ISO10 : l'accès forensique et le drain disent ce qu'ils laissent** | R-A10, R-A11 | une source du signal dans les sources forensiques, dite au moment d'agir et jamais épargnée par le drain ; le drain qui parcourt les espaces réseau, ou qui dit ce qu'il n'a pas vu |
-| **ISO12 : la préséance de la paire du périmètre, dans l'entrée fusionnée** | R-B18 | la préséance de la paire du périmètre vérifiée pour toute sa portée, à part de la couverture de la VM ; la dérive du périmètre dite à la réaffirmation |
+| **ISO12 : la préséance de la paire du périmètre, dans l'entrée fusionnée** (fermée, #1686) | R-B18 | la préséance de la paire du périmètre vérifiée pour toute sa portée, à part de la couverture de la VM ; la dérive du périmètre dite à la réaffirmation |
 | **ISO11 : les règles d'administration au-dessus du NSG, lues ou dites** | R-A01 | la lecture des règles d'administration effectives d'Azure Virtual Network Manager sur la VNet de la VM, et une isolation dite `bypass` quand une règle qui laisse passer la couvre ; à mesurer au banc |
 
 ## 7. Les écarts relevés dans la doc
