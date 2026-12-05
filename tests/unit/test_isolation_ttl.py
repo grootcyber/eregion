@@ -85,6 +85,66 @@ def test_a_negative_option_is_refused(option, why):
     assert why in str(refused.value) and "--ttl" in str(refused.value)
 
 
+# ── an infinite TTL (ISO13, R-F11) ────────────────────────────────────────────────────────────
+# Before: `float("inf")` passed the negative and `nan` checks, and no isolation ever reached its card.
+_INF = "infinite TTL refused"
+
+
+@pytest.mark.parametrize("raw", ["inf", "Infinity", " INF ", "+inf", "1e999"])
+def test_an_infinite_variable_is_refused(raw, monkeypatch):
+    monkeypatch.setenv(ENV, raw)
+    with pytest.raises(config.TTLRefused) as refused:
+        config.isolation_ttl_h()
+    assert _INF in str(refused.value) and ENV in str(refused.value)
+
+
+def test_minus_infinity_keeps_the_negative_reason(monkeypatch):
+    monkeypatch.setenv(ENV, "-inf")
+    with pytest.raises(config.TTLRefused, match="negative TTL refused"):
+        config.isolation_ttl_h()
+
+
+def test_an_infinite_option_is_refused():
+    with pytest.raises(config.TTLRefused) as refused:
+        config.isolation_ttl_h(float("inf"))
+    assert _INF in str(refused.value) and "--ttl" in str(refused.value)
+
+
+def test_a_very_large_finite_ttl_is_still_read(monkeypatch):
+    """Only the infinite is refused: a TTL of a century is a number of hours."""
+    monkeypatch.setenv(ENV, "876000")
+    assert config.isolation_ttl_h() == 876000.0
+
+
+@pytest.mark.parametrize("args,env", [(("--ttl", "inf"), None), (("--ttl", "1e999", "--dry-run"), None),
+                                      ((), "inf"), (("--dry-run",), "Infinity")])
+def test_check_ttl_refuses_an_infinite_ttl(args, env, monkeypatch):
+    """Refused with its reason, code 1, nothing escalated — the isolation untouched."""
+    if env is not None:
+        monkeypatch.setenv(ENV, env)
+    _isolated(minutes_ago=60 * 24)
+    r = _check_ttl(*args)
+    assert r.exit_code == 1, r.output
+    out = " ".join(r.output.split())
+    assert "TTL refused" in out and "No escalation recorded" in out and _INF in out
+    assert _ttl_cards() == [] and "ttl_alerted_at" not in _load_isolation_state(_WEB)
+
+
+@pytest.mark.parametrize("raw", ["inf", "1e999"])
+def test_the_watch_says_an_infinite_ttl_and_keeps_four_hours(raw, monkeypatch, capsys):
+    monkeypatch.setenv(ENV, raw)
+    assert _watch_ttl_h(console) == config.ISOLATION_TTL_H == 4.0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "TTL rejected" in out and _INF in out and "the watch keeps 4 h" in out
+
+
+def test_the_help_and_the_docs_say_infinite():
+    assert "an infinite one too" in " ".join(_check_ttl("--help").output.split())
+    assert "infinie (inf)" in (ROOT / ".envrc.example").read_text(encoding="utf-8")
+    [readme] = _lines("docs/guide/cli.md", "GLORFINDEL_ISOLATION_TTL_H=4")
+    assert "infinite (inf)" in readme
+
+
 # ── check-ttl ─────────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("env", [None, "8"])

@@ -1776,7 +1776,7 @@ def memory_stats(memory_path: str | None):
 @cli.command("check-ttl")
 @click.option("--ttl", default=None, type=float, metavar="HOURS",
               help="Max isolation age in hours before its card (ttl_exceeded) — never a release. "
-                   "0 escalates every isolation at once; a negative value is refused. "
+                   "0 escalates every isolation at once; a negative value is refused, an infinite one too. "
                    "Given, it wins over GLORFINDEL_ISOLATION_TTL_H; else that variable, or 4h.")
 @click.option("--dry-run", is_flag=True)
 def check_ttl(ttl: float | None, dry_run: bool):
