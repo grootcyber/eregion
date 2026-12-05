@@ -5,7 +5,7 @@ VM's entry records may have been the gone VM's.
 """
 from __future__ import annotations
 
-from glorfindel.providers.azure.nsg import _bypass_certain, _dropped_first
+from glorfindel.providers.azure.nsg import _bypass_certain, _bypass_unsure, _dropped_first
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _held_by_turned
 from glorfindel.response.ids import _parse_nsg_resource_id
@@ -94,6 +94,22 @@ class PerimeterMixin:
         governs = (perimeter[0].lower(), perimeter[1].lower()) in {
             (v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t0) if v.get("nsg_rg")}
         return governs and self._perimeter_holds(cache, t0, ip, port) == "holds"
+
+    def _pair_precedence_said(self, cache: dict, perimeter, ip: str, entry: dict) -> dict:
+        """A merged entry's perimeter pair, read whole, judged by its precedence as the perimeter block alone is
+        (ISO12, R-B18) and said apart from the VM's own block: read by its content alone, an allow of the customer
+        before it reopened the subnet's other VMs, the check `True` (the VM held by its own rules) and the
+        reassertion silent. Bypassed for sure (`perimeter_bypassed`, the allows named); may be — an allow by tag,
+        its membership unread (ISO4b) — or its order unread: `perimeter_precedence_unknown` (the rules, or its NSG).
+        It holds: {} — the check as it was, byte for byte. Nothing read twice: the pair's own listing."""
+        shadowed, unknown = self._pair_precedence(cache, *perimeter, ip, entry)     # the perimeter alone's (verify_block)
+        where = {"perimeter_nsg": perimeter[1]}
+        if bypass := _bypass_certain(shadowed):
+            return {"perimeter_bypassed": bypass, **where}
+        if unsure := _bypass_unsure(shadowed):
+            return {"perimeter_precedence_unknown": [x["rule"] for x in unsure], "perimeter_maybe_shadowed_by": unsure,
+                    **where}
+        return {"perimeter_precedence_unknown": unknown, **where} if unknown else {}
 
     def _off_perimeter(self, rg: str, vm_name: str, nsg_rg: str, nsg_name: str,
                        seen: list | None = None) -> list[dict]:
