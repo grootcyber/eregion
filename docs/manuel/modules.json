@@ -3672,6 +3672,18 @@
    "issue": 907
   },
   {
+   "id": "s-sec-fb",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-Fb"
+   ],
+   "issue": 855
+  },
+  {
    "id": "s-sec-g",
    "composant": "socle",
    "poste": "s-signer",
