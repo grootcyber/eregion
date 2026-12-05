@@ -2755,6 +2755,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-ecriture-host-env-complete",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The host's environment file written whole or not at all: the line added on a host in place and the console's new token are written beside it to the last byte, a write cut short by a disk nearly full followed by the rest, one that takes none stops on the error, the file in place kept and the temporary one removed, never renamed; one writing shared by both; mutants M9822-M9825 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ATW1"
+   ],
+   "issue": 1608,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-table-des-gardes",
    "composant": "glorfindel",
    "poste": "g-decider",

@@ -1583,7 +1583,10 @@ sont dans ta config : une config locale qui a dérivé de celle d'Imladris la re
    sert plus. Toutes les autres lignes restent à l'octet (commentaires, guillemets, fins de ligne).
    Le fichier est écrit à côté, en 0600, vérifié comme `make imladris-push` le vérifie
    (`host_env.py --check`), puis renommé par-dessus l'ancien : jamais un fichier à moitié écrit ;
-   refusé par la vérification, rien n'est remplacé.
+   refusé par la vérification, rien n'est remplacé. Écrit jusqu'au dernier octet ou pas du tout
+   (ATW1, #1608) : un `write` qui n'en prend qu'une partie, sur un disque presque plein, est suivi du
+   reste ; s'il n'en prend plus aucun (`ENOSPC`), la commande s'arrête sur l'erreur, `host.env` reste tel
+   qu'il était et le temporaire est effacé.
 4. **La pose**, par le chemin existant : `make imladris-push` (`host.env` → `~/eregion/.env`, et la
    config, les modes d'Imladris gardés).
 5. **La console seule relancée** : `docker compose up -d --no-deps --force-recreate war-room`, pour
@@ -2265,6 +2268,8 @@ encore) : séparés par des virgules ; la watch les compare en minuscules.
    d'actions et de la configuration, celles d'identité, la clé du harnais). `make imladris-env-injector`
    n'écrit que la ligne `GLORFINDEL_INJECTOR_PRINCIPALS` : remplacée si elle y est, ajoutée sinon,
    **toutes les autres lignes gardées à l'octet** (fins de ligne CRLF comprises) ; puis `host_env.py --check`.
+   Le fichier est écrit à côté (`infra/glorfindel-host/.host.env.add`), puis renommé, et seulement s'il est
+   écrit en entier (ATW1, #1608) : un disque plein arrête la commande sur l'erreur, `host.env` intact.
    Une ligne `export GLORFINDEL_INJECTOR_PRINCIPALS=…` dans `host.env` n'est ni vue ni remplacée (ni
    par `--check`) : `make imladris-env` n'en écrit jamais ; s'il y en a une, la retirer d'abord.
 4. `make imladris-push`, **sans `HUMAN_ONLY=1`**, pendant qu'une **release publiée** tourne : le push

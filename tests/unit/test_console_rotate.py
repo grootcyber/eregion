@@ -301,6 +301,67 @@ def test_a_write_cut_short_leaves_host_env_as_it_was_and_no_temporary_file(tmp_p
     assert w.calls() == []
 
 
+
+def _short_writes(monkeypatch, starts: bytes, then: str) -> None:
+    """os.write as a disk nearly full gives it (ATW1, #1608), on the file whose bytes start with `starts`
+    alone (any other descriptor written as usual): a write(2) takes fewer bytes than asked, without an error.
+    `then`: "chunks" — five bytes at most each time, every byte written in the end; "zero" — half of the
+    first write taken, the next ones none (0 returned); "enospc" — half, then ENOSPC."""
+    import errno
+    real, held = os.write, set()
+
+    def write(fd, data):
+        data = bytes(data)
+        if fd not in held and not data.startswith(starts):
+            return real(fd, data)
+        if then == "chunks":
+            held.add(fd)
+            return real(fd, data[:5])
+        if fd not in held:
+            held.add(fd)
+            return real(fd, data[:len(data) // 2])
+        if then == "zero":
+            return 0
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(cr.os, "write", write)
+
+
+def _write_atomic_unchecked(tmp_path, monkeypatch, then):
+    """write_atomic on a host.env of 0644, its --check passing whatever it reads: the write alone is held
+    here — a host.env cut where --check still passes it (a comment cut, a last value cut) is what reaches
+    the rename."""
+    path = tmp_path / "imladris" / "host.env"
+    path.parent.mkdir()
+    path.write_bytes(b"# before\nKEPT=1\n")
+    path.chmod(0o644)
+    monkeypatch.setattr(cr, "_checked", lambda *_a: "")
+    _short_writes(monkeypatch, b"# Imladris", then)
+    return path
+
+
+def test_the_console_s_host_env_is_written_whole_through_short_writes(tmp_path, monkeypatch):
+    """ATW1 (#1608): a write(2) may take fewer bytes than asked, without an error — the rest written after
+    it, until the last byte: the new host.env whole, 0600, nothing left beside it."""
+    path = _write_atomic_unchecked(tmp_path, monkeypatch, "chunks")
+    cr.write_atomic(path, HOST_ENV)
+    assert path.read_bytes() == HOST_ENV.encode()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert [p.name for p in path.parent.iterdir()] == ["host.env"]
+
+
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_a_short_write_never_leaves_the_console_s_host_env_cut_short(tmp_path, monkeypatch, then):
+    """ATW1 (#1608): half of the new host.env written, then nothing more (a write that takes 0 bytes, or
+    ENOSPC) — write_atomic raises before the rename; host.env stays as it was, its mode too, and no
+    temporary file is left (it holds the token)."""
+    path = _write_atomic_unchecked(tmp_path, monkeypatch, then)
+    with pytest.raises(OSError):
+        cr.write_atomic(path, HOST_ENV)
+    assert path.read_bytes() == b"# before\nKEPT=1\n"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+    assert [p.name for p in path.parent.iterdir()] == ["host.env"]
+
+
 def test_a_host_env_the_push_would_refuse_is_never_written(tmp_path):
     """The new host.env checked as `make imladris-push` checks it, before it replaces the old one: here
     the model's key is missing — the check refuses, nothing is replaced, nothing pushed."""
