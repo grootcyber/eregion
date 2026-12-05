@@ -2843,7 +2843,8 @@ sur Imladris (`docker compose up -d` : un `restart` ne relit pas `.env`). **Le p
 l'image de la release avec le `host.env` d'Imladris (`docker run --env-file`, qui garde guillemets
 et commentaires : il lit chaque valeur comme compose lit sa ligne — une paire de guillemets retirée,
 un commentaire coupé à ` #` après une valeur sans guillemets, jamais entre guillemets ni après une
-tabulation), dit ce qui manque et sort en 3 ; le CD
+tabulation ; une valeur qui contient un caractère ni ASCII imprimable ni tabulation, un blanc
+invisible comme U+202F, est lue telle quelle, donc refusée), dit ce qui manque et sort en 3 ; le CD
 (`infra/glorfindel-host/cd/eregion_cd.py`, sous CODEOWNERS) ne l'appelle pas encore — tant qu'il
 ne l'appelle pas, l'ordre des gestes ci-dessus est la seule garde. Appelé, il refuserait la bascule,
 dirait le geste, et Imladris garderait sa version en cours.

@@ -1230,13 +1230,24 @@ def env_problems(environ=None) -> list[str]:
     return pin_problems(pins, wrong, services)
 
 
+def odd_character(value: str) -> bool:
+    """FSD1, r2: a character neither printable ASCII nor a tab in a .env's value, before its first « #» (its
+    comment, which may say « posée le … »): a blank Python takes off where compose keeps it — U+202F, U+3000,
+    \\x1f… —, or a control. Such a value is read as it is, never « 0 »: in doubt, the queue on, its keys asked."""
+    return any(not (c == "\t" or " " <= c <= "~") for c in value.split(" #", 1)[0])
+
+
 def _unquoted(value: str) -> str:
     """A value as ``docker run --env-file`` hands it over — the raw text after « = », its quotes and its comment
     kept — read as compose reads that line of a .env (compose-go's dotenv): the blanks before it dropped;
     quoted, what lies between its pair of quotes, a comment after them dropped; unquoted, cut at its first
     « #» (a space, then a hash: the comment) and its trailing blanks dropped. Compose cuts at a space only —
-    a tab before « # » keeps the rest in the value, here too: never « 0 » where compose reads something else.
-    A quote never closed, or text after it that is no comment, stays as it is: refused (``env_problems``)."""
+    a tab before « # » keeps the rest in the value, here too. Python's blanks are wider than compose's (U+202F,
+    U+3000, \\x1c–\\x1f): a value holding any character neither printable ASCII nor a tab (``odd_character``)
+    stays as it is — never « 0 » where compose reads something else. A quote never closed, or text after it
+    that is no comment, stays as it is too: refused (``env_problems``)."""
+    if odd_character(value):
+        return value
     v = value.lstrip()
     if v[:1] in ("'", '"'):
         end = v.find(v[0], 1)

@@ -1170,9 +1170,14 @@ jamais à l'appel direct sans qu'on le voie.
   tournerait, dit ce qui manque et sort en 3 (jamais 2 : une release d'avant FSD1 répond 2, son
   usage). Il lit chaque valeur que `docker run --env-file` lui passe comme compose lit sa ligne
   d'un `.env` : une paire de guillemets retirée, un commentaire coupé à ` #` après une valeur sans
-  guillemets — jamais entre guillemets, jamais après une tabulation, où compose le garde : il ne lit
-  jamais « 0 » là où compose lit autre chose. `--check` lit le drapeau comme compose le passe
-  (`" 0 "` est allumé, et refusé) ; `make glorfindel-start` appelle `preflight --exported`, qui lit
+  guillemets — jamais entre guillemets, jamais après une tabulation, où compose le garde. Les blancs
+  de Python sont plus larges que ceux de compose (U+202F, l'espace fine insécable qu'un Mac tape,
+  U+3000, `\x1c` à `\x1f`) : une valeur qui contient, avant son commentaire, un caractère ni ASCII
+  imprimable ni tabulation est lue telle quelle, refusée (`odd_character`). Il ne lit donc jamais
+  « 0 » là où compose lit autre chose. `--check` lit le drapeau comme compose le passe (`" 0 "` est
+  allumé, et refusé), sur sa ligne brute, coupée à `\n` seul comme compose coupe les siennes, avec la
+  même règle ; une limite reste, connue : `0<TAB># x` y est lu « 0 » quand compose garde la suite
+  (le préflight du CD, lui, le refuse) ; `make glorfindel-start` appelle `preflight --exported`, qui lit
   les valeurs du shell telles quelles, comme compose les prend (« 0 » suivi d'un blanc est allumé). **Le CD d'Imladris ne l'appelle pas encore** (`infra/glorfindel-host/cd/eregion_cd.py`,
   sous CODEOWNERS : le diff est proposé à Jonathan) ; tant qu'il ne l'appelle pas, la garde est
   l'ordre des gestes (`docs/operations.md`, « La bascule du défaut sur Imladris ») : les clés, leur

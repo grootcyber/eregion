@@ -609,16 +609,31 @@ def test_check_refuses_the_flag_without_the_keys_it_needs(tmp_path):
         assert "the queue reads “0” (the direct call) or “1”" in str(exc.value), typo
 
 
-@pytest.mark.parametrize("line", ['EREGION_ACTION_QUEUE=" 0 "', "EREGION_ACTION_QUEUE=' 0'"])
+@pytest.mark.parametrize("line", ['EREGION_ACTION_QUEUE=" 0 "', "EREGION_ACTION_QUEUE=' 0'",
+                                  "EREGION_ACTION_QUEUE=\u202f0", "EREGION_ACTION_QUEUE=\u30000",
+                                  "EREGION_ACTION_QUEUE=0\x1f", "EREGION_ACTION_QUEUE=0\x1f # plus tard",
+                                  "EREGION_ACTION_QUEUE=0\u2028", "EREGION_ACTION_QUEUE=0\rx"])
 def test_check_reads_the_flag_as_compose_hands_it_over(tmp_path, line):
     """FSD1, r1 (M9863): compose hands `" 0 "` over with its blanks — not « 0 », the queue on: --check reads it
     so, refused (a value neither « 0 » nor « 1 »), never off without its keys. Quotes alone, or a comment after
-    the value, compose takes off: « 0 », the direct call."""
+    the value, compose takes off: « 0 », the direct call. FSD1, r2 (M9885): read on its raw line — a blank
+    Python takes off and compose keeps (U+202F, U+3000, \\x1f), or a line boundary compose does not cut at
+    (U+2028, a lone \\r), leaves it as it is: refused, never « 0 »."""
     with pytest.raises(SystemExit) as exc:
         host_env.check(_host_env(tmp_path, line))
     assert "the queue reads “0” (the direct call) or “1”" in str(exc.value)
-    for off in ('EREGION_ACTION_QUEUE="0"', "EREGION_ACTION_QUEUE=0   # plus tard"):
+    for off in ('EREGION_ACTION_QUEUE="0"', "EREGION_ACTION_QUEUE=0   # plus tard",
+                "EREGION_ACTION_QUEUE=0 # posée le 05/12", "EREGION_ACTION_QUEUE=1\nEREGION_ACTION_QUEUE=0"):
         assert host_env.check(_host_env(tmp_path, off)) == 0, off
+
+
+def test_check_reads_the_flag_on_compose_s_lines_never_python_s(tmp_path):
+    """FSD1, r2: a U+2028 inside another line is no line boundary for compose — the flag it hides is not set,
+    the queue on, its keys asked; an invisible blank before the name is no name of the flag either."""
+    for hidden in ("X=y\u2028EREGION_ACTION_QUEUE=0", "\u202fEREGION_ACTION_QUEUE=0"):
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(_host_env(tmp_path, hidden))
+        assert "no key pinned for the console" in str(exc.value), hidden
 
 
 def test_host_env_never_copies_this_workstations_queue(monkeypatch):

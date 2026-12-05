@@ -783,6 +783,20 @@ def test_fsd1_preflight_cuts_a_comment_as_compose_does_never_inside_quotes():
     assert aq.preflight({aq.KEYS_ENV: f'"{pin_c} #x"'}, say=said.append) == aq.PREFLIGHT_REFUSED
 
 
+@pytest.mark.parametrize("odd", ["\u202f0", "\u30000", "0\x1f", "\x1f0", "0\x1f #x", "'0'\u3000#x", "\u00a00",
+                                 "0\x0b"])
+def test_fsd1_preflight_never_reads_0_behind_a_blank_compose_keeps(odd):
+    """FSD1, r2 (M9884): Python's blanks are wider than compose's — U+202F (the French thin space a Mac types),
+    U+3000, \\x1c–\\x1f: « 0 » behind one is « 0 » for Python, something else for compose, which runs the queue
+    on. A value holding a character neither printable ASCII nor a tab is read as it is: refused, said, never
+    off. Its comment may hold one: « posée le … » stays a comment."""
+    said = []
+    assert aq.preflight({aq.FLAG_ENV: odd}, say=said.append) == aq.PREFLIGHT_REFUSED, odd
+    assert "the queue reads “0” (the direct call) or “1”" in said[0], odd
+    assert aq._unquoted(odd) == odd
+    assert aq.preflight({aq.FLAG_ENV: "0 # posée le 05/12 \u202f"}, say=lambda _: None) == 0
+
+
 def test_fsd1_preflight_exported_reads_the_shell_as_compose_does(monkeypatch, capsys):
     """FSD1, r1 (M9864): ``preflight --exported`` (``make glorfindel-start``) reads the values as this shell
     exports them, which compose hands over as they are — « 0 » with a blank, or in quotes, is on, refused
