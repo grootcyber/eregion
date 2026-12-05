@@ -2930,7 +2930,7 @@ briques:
   - id: g-anciens-noms-dits
     composant: glorfindel
     poste: g-verifier
-    nom: "Another NIC's older names (before the 128-bit mark, before L24) on an NSG the release or reset --from-azure reads for one NIC and that no longer governs the other: said once per gesture (the NSG, the rule, the NIC it names, not proven this VM's, the command by hand) in the result (older_left), once in the log and on the CLI, and by a release that finds nothing else to lift (its verification reads them, the CLI and the queue receipt say them), the verdict unchanged; a rule another view of the same release took off never said; never taken off; a name under the 128-bit mark still taken, never said; an NSG still governing the other NIC left to its own pass; no new read or write to Azure; whether to say them failed is put to Jonathan; mutants M465-M469 caught"
+    nom: "Another NIC's older names (before the 128-bit mark, before L24) on an NSG the release or reset --from-azure reads for one NIC and that no longer governs the other: said once per gesture (the NSG, the rule, the NIC it names, not proven this VM's, the command by hand) in the result (older_left), once in the log and on the CLI, and by a release that finds nothing else to lift (its verification reads them, the CLI and the queue receipt say them), the verdict unchanged; a rule another view of the same release took off never said; never taken off; a name under the 128-bit mark still taken, never said; an NSG still governing the other NIC left to its own pass; no new read or write to Azure; whether to say them failed is put to Jonathan; mutants M465-M469 and M480 caught"
     etat: main
     release: "0.7"
     lots: [ISO30]
