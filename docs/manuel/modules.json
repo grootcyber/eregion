@@ -3618,6 +3618,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-remise-carte-nue",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The original NSG goes back on a NIC left bare only while it is still bare, at the release by the state, the stateless sweep and the reset from Azure: an NSG not ours put on it since is kept, the original forgotten (the reset says it left it), ours back writes nothing and is said, the placement kept; no new write to Azure; the window between the read and the NIC's PUT said (no If-Match on a NIC); an infinite isolation TTL refused like a negative one, by check-ttl and said by the watch, which keeps 4 h; mutants M347-M350 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO13"
+   ],
+   "issue": 1706,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",

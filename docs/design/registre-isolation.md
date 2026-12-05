@@ -51,8 +51,8 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
-| Moyenne | 24 | 14 | 10 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9) |
-| Basse | 20 | 14 | 3 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a) |
+| Moyenne | 23 | 14 | 11 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement) |
+| Basse | 19 | 14 | 4 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
 
@@ -435,7 +435,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-C13 | Le NSG d'origine supprimé | `docs/azure.md` (ISU, #264) | La levée échoue et le dit | Voulu ; l'erreur d'Azure à mesurer | B |
 | R-C14 | Nouveau. Un retrait d'orpheline par la watch elle-même s'escalade comme une écriture d'un autre | `sweep.py:451` ; `providers/azure/activity.py:244` | Une carte critique de trop par retrait | Ouvert, sans issue (probable) | B : côté prudent |
 | R-C15 | La carte d'une levée qui garde un refus total d'une ancienne version | #390 (relecture de D79) | Elle ne dit pas que ce refus coupe, sur tous les ports, la VM qui tient l'adresse | Ouvert : #390 | M : une VM coupée, mais une carte existe |
-| R-C16 | Nouveau (Codex, M2). La remise du NSG d'origine sur une carte nue passe `expect=None` | `providers/azure/release.py:250` ; `network.py:238` | Une autre écriture intercalée entre la lecture « carte nue » et la remise est écrasée, et la relecture confirme la valeur de Glorfindel | Ouvert, sans issue | M : une carte déjà détachée de la quarantaine et une écriture concurrente |
+| R-C16 | Nouveau (Codex, M2). La remise du NSG d'origine sur une carte nue passe `expect=None` | `providers/azure/release.py:250` ; `network.py:238` | Une autre écriture intercalée entre la lecture « carte nue » et la remise est écrasée, et la relecture confirme la valeur de Glorfindel | **Fermé par ISO13** (#1706), côté écrasement : la remise ne s'écrit que sur une carte encore nue (`_put_back_bare`, `expect=BARE_NIC`), à la levée par l'état, au balayage sans état et au `reset --from-azure` ; un NSG qui n'est pas le nôtre posé depuis est gardé et l'origine oubliée, comme quand la levée le trouve à sa première lecture (le reset le dit, « kept ») ; notre NSG de quarantaine revenu, ou la carte de nouveau illisible : rien d'écrit, dit dans `failed`, le placement gardé ; aucune écriture de plus. **Reste** : la fenêtre entre la relecture de `_set_nic_nsg` et le PUT de la carte (le SDK n'a pas d'If-Match sur une carte), dite dans sa docstring ; la machine à invariants n'atteint pas l'écriture intercalée (l'autre hôte n'écrit qu'après une écriture de Glorfindel) (`tests/unit/test_release_bare_nic.py`, M347–M349) | M : une carte déjà détachée de la quarantaine et une écriture concurrente |
 
 ### D. La vérification et la réaffirmation
 
@@ -491,7 +491,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-F08 | La console et le bot tiennent encore le rôle d'écriture ; la file signée est éteinte par défaut | #413, #571, #1127 | Isoler, lever, débloquer hors de la watch | Accepté sur le banc (31/10, 02/11) ; prérequis avant toute VM hors du banc | M |
 | R-F09 | La CLI attend le verrou sans borne ; la zone `production` est dite, jamais refusée | modèle de menace | Une attente muette ; un geste humain sur une charge réelle reste possible | Accepté (14/11) | B |
 | R-F10 | Un état d'isolement illisible est montré au modèle comme « Isolée : NON » | `glorfindel/agent.py` (zone protégée) | Le modèle peut proposer d'isoler une VM déjà isolée | Ouvert, sans issue | B : l'action refaite est sans effet |
-| R-F11 | `GLORFINDEL_ISOLATION_TTL_H=inf` est accepté | relecture du 14/11 ; `glorfindel/reassert.py` (`ttl_alerts`) | Une isolation ancienne n'appelle plus la carte qui demande à un humain de la lever ou de la garder | Ouvert, sans issue | B : rien ne se lève, une carte de moins |
+| R-F11 | `GLORFINDEL_ISOLATION_TTL_H=inf` est accepté | relecture du 14/11 ; `glorfindel/reassert.py` (`ttl_alerts`) | Une isolation ancienne n'appelle plus la carte qui demande à un humain de la lever ou de la garder | **Fermé par ISO13** (#1706) : une valeur infinie (`inf`, `Infinity`, `1e999`) est refusée (`TTLRefused`, `config.isolation_ttl_h`), pour la variable comme pour `check-ttl --ttl` (code 1, rien d'escaladé) ; la watch le dit et garde 4 h (`tests/unit/test_isolation_ttl.py`, M350) | B : rien ne se lève, une carte de moins |
 
 ## 5. Ce qui est fermé, avec sa preuve
 
