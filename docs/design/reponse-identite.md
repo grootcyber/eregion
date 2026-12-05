@@ -2069,8 +2069,8 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   tenant (`name_not_unique`), le nom tapé égal à celui que Graph lit (`operator_gesture_missing`), son état
   (`nothing_to_do`) ; la carte relue une dernière fois (`card_not_pending`). Puis son registre, puis Graph,
   puis Graph relu. Le débit passe après les gardes dont le refus est critique (relecture r1 d'IR1cf) : une
-  carte retenue par l'heure ne cache jamais une cible interdite ni une preuve absente. La preuve se lit donc
-  avant le débit : des lectures seules, sur une demande signée et, pour l'aller, approuvée, dont le volume
+  carte retenue par l'heure ne cache jamais une cible interdite ni une preuve absente. L'inscription (des
+  lectures dans Graph) et la preuve se lisent donc avant le débit : des lectures seules, sur une demande signée et, pour l'aller, approuvée, dont le volume
   reste borné par les gestes de l'opérateur et le débit de la file.
 - **Une demande qui attend le geste de l'opérateur** n'attend que si elle peut encore agir : déposée par la
   console, signée par une clé épinglée de la console, son nonce libre (lu sans être pris,
@@ -2100,8 +2100,8 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   suit un aller fait.
 - **Le débit, l'option C de Jonathan (04/12)** : **un verbe par carte** (son retour à part, `card_rate`) et
   **un verbe par heure pour tout le tenant de test**, retour compris (`tenant_rate`). Un retour après une
-  désactivation attend donc la fin de l'heure. Jugé après les gardes critiques et avant toute lecture de
-  Graph, puis de nouveau sous le verrou de la prise. Un refus du débit fait une carte `identity_held` (moyenne, jamais une décision) qui dit
+  désactivation attend donc la fin de l'heure. Jugé après les gardes critiques (l'inscription et la preuve
+  déjà lues) et avant la lecture du principal dans Graph, puis de nouveau sous le verrou de la prise. Un refus du débit fait une carte `identity_held` (moyenne, jamais une décision) qui dit
   quand le verbe suivant peut partir.
 - **Une carte close ne rouvre rien** : à chaque regard sur une demande qui attend le geste de l'opérateur,
   la carte est relue ; une carte qui n'attend plus refuse la demande (`card_not_pending`), son nonce pris.
