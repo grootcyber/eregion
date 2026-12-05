@@ -572,12 +572,23 @@ et la probation.
   reprise tient toujours. Le refus est dit au journal (« lift of … held at the decision » ou « … at the
   gesture ») et sur une carte (« … this recovery_complete was already acted on … ») ; il ne retire
   aucune carte.
+- **Les cartes disent vrai** (ISO8b, #1702, décisions de Jonathan du 05/12). Un registre des verdicts qui
+  ne se lit pas (son verrou pris au-delà de 30 s, son `.lock` ou son fichier illisible) n'est jamais
+  « aucun verdict » : à la décision comme au geste, la carte et le journal disent « the recoveries' record
+  cannot be read (…): lift held », et la watch rejuge le job à sa passe suivante ; rien ne se lève sans la
+  preuve. Un `recovery_complete` que la watch garantit et qu'elle retient (cas 1) porte sur sa carte la
+  raison de son verdict. La levée faite ferme seule les cartes qui retenaient une levée de la même
+  isolation sur un autre `recovery_complete` (« Lifted by <signal> ») ; leur trace reste au journal et dans
+  l'historique de la carte. Une carte d'un isolement précédent, d'une détection, ou de la lecture du job
+  par la watch n'est pas touchée.
 - **La neutralisation est celle de la restauration** (ISO8, R-E10). Le journal d'activité ne donne ni le
   corps d'une Run Command ni un identifiant commun avec le job du coffre : le rattachement est la
   séquence de `glorfindel restore`. La dernière Run Command réussie avant le job, d'une identité qui
   restaure, ne compte que suivie de la désallocation de la VM par la même identité, dans les 300 s et
   avant le job (même lecture du journal, aucun droit de plus) ; toute Run Command après elle, de cette
-  identité aussi, quel que soit son statut, est rejugée (« not attested, judged again »). Limite assumée :
+  identité aussi, quel que soit son statut hors refus de la plateforme (REC1b), est rejugée (« not
+  attested, judged again »). La désallocation qui rattache est une opération de désallocation entière, lue par son `operationId` (sans identifiant, elle ne rattache rien) : un `Succeeded` (un `Accepted` ou un `Started` seul n'est pas une désallocation faite), aucun `Failed` parmi ses événements (lu sans tenir compte de la casse), son premier événement au plus tôt à l'instant de la neutralisation et dans les 300 s qui suivent (`DEALLOCATE_AFTER_S`), chacun avant le job ; un statut écrit autrement que mesuré au banc (`Started`, `Accepted`, `Succeeded`, `Failed`, avec la majuscule) : la levée attend un humain jusqu'à la mesure (ISO8b, décision de Jonathan du 05/12) ; la remesure au
+  prochain banc est un geste de Jonathan. Limite assumée :
   une commande de cette identité suivie de sa propre désallocation, puis d'un restore, ne se distingue pas
   de la neutralisation (`registre-isolation.md`, R-E10).
 
