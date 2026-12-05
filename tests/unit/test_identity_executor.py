@@ -564,8 +564,8 @@ def test_the_way_back_is_refused_unless_identity_disabled_it_and_graph_said_so(t
     w = World(tmp_path, graph=FakeGraph(enabled=False))
     key = f"{aq.digest(PROPOSAL)}|entra_disable_principal"
     r = w.register()
-    r.claim(key, card=CARD, verb="entra_disable_principal", target=SP, request="r" * 32, before=before,
-            now=NOW - timedelta(hours=3))
+    r.claim(key, card=CARD, verb="entra_disable_principal", target=SP, request="r" * 32, service="console",
+            before=before, now=NOW - timedelta(hours=3))
     r.settle(key, state, held=held)
     assert _code(w, w.ask(verb="entra_enable_principal")) == "nothing_to_undo"
     assert w.graph.writes == []
@@ -702,21 +702,21 @@ def test_one_verb_an_hour_for_the_test_tenant_the_way_back_included(tmp_path):
 def test_the_rate_is_judged_again_in_the_claim(tmp_path):
     r = reg.Register(tmp_path / "executions.json")
     r.claim("a|entra_disable_principal", card="c1", verb="entra_disable_principal", target=SP, request="r",
-            before=True, now=NOW)
+            service="console", before=True, now=NOW)
     with pytest.raises(reg.Taken) as t:
         r.claim("b|entra_disable_principal", card="c2", verb="entra_disable_principal", target=SP, request="r",
-                before=True, now=NOW + timedelta(minutes=59))
+                service="console", before=True, now=NOW + timedelta(minutes=59))
     assert t.value.code == "tenant_rate"
     with pytest.raises(reg.Taken) as t:
         r.claim("a|entra_disable_principal", card="c1", verb="entra_disable_principal", target=SP, request="r",
-                before=True, now=NOW + timedelta(hours=2))
+                service="console", before=True, now=NOW + timedelta(hours=2))
     assert t.value.code == "proposal_consumed"
     with pytest.raises(reg.Taken) as t:
         r.claim("c|entra_disable_principal", card="c1", verb="entra_disable_principal", target=SP, request="r",
-                before=True, now=NOW + timedelta(hours=2))
+                service="console", before=True, now=NOW + timedelta(hours=2))
     assert t.value.code == "card_rate"
     r.claim("a|entra_enable_principal", card="c1", verb="entra_enable_principal", target=SP, request="r",
-            before=False, now=NOW + timedelta(hours=2))
+            service="console", before=False, now=NOW + timedelta(hours=2))
     assert r.rate_refusal("c3", "entra_disable_principal", NOW + timedelta(hours=2, minutes=1)).code == "tenant_rate"
 
 
@@ -724,9 +724,10 @@ def test_the_rate_is_judged_again_in_the_claim(tmp_path):
 
 def test_the_register_forgets_what_is_older_than_its_days(tmp_path):
     r = reg.Register(tmp_path / "executions.json")
-    r.claim("old|v", card="c1", verb="entra_disable_principal", target=SP, request="r", before=True,
-            now=NOW - timedelta(days=reg.KEEP_DAYS + 1))
-    r.claim("new|v", card="c2", verb="entra_disable_principal", target=SP, request="r", before=True, now=NOW)
+    r.claim("old|v", card="c1", verb="entra_disable_principal", target=SP, request="r", service="console",
+            before=True, now=NOW - timedelta(days=reg.KEEP_DAYS + 1))
+    r.claim("new|v", card="c2", verb="entra_disable_principal", target=SP, request="r", service="console",
+            before=True, now=NOW)
     assert r.consumed() == frozenset({"new|v"})
 
 
@@ -736,7 +737,8 @@ def test_the_register_says_its_end_and_its_cut(tmp_path):
         r.settle("none", "done")
     with pytest.raises(ValueError):
         r.settle("none", "claimed")
-    r.claim("k", card="c", verb="entra_disable_principal", target=SP, request="r", before=True, now=NOW)
+    r.claim("k", card="c", verb="entra_disable_principal", target=SP, request="r", service="console",
+            before=True, now=NOW)
     assert r.interrupted() == ["k"] and r.interrupted() == []
     assert r.entry("k")["state"] == "interrupted" and r.last() == NOW
     assert oct((tmp_path / "executions.json").stat().st_mode & 0o777) == "0o600"
@@ -809,22 +811,35 @@ def test_a_request_cut_after_its_verification_and_before_its_claim_keeps_its_car
     w.evidence = lambda p: (_ for _ in ()).throw(_Crash())
     with pytest.raises(_Crash):
         w.run(rid)
-    assert w.register().of_request(rid) is None
+    assert w.register().consumed() == frozenset()                     # no register entry
     (iq.request_dir("console", w.root) / f"{rid}.json").unlink()
     assert w.new().recover(NOW + timedelta(minutes=1)) == 1
     assert _said(w.receipt(rid)) == INTERRUPTED
     assert w.graph.writes == []
 
 
+def _as_an_older_identity_left_it(w, rid, at):
+    """The receipt ``received`` and the register entry an identity of before IR1cn wrote: no card in the receipt,
+    no service in the entry — the same ``now`` in both, as its ``judge`` gave them."""
+    w.executor._receipt("console", rid, "received", now=at)
+    r = w.register()
+    with r._locked():
+        entries = r._read()
+        for e in entries.values():
+            e.pop("service", None)
+        r._write(entries)
+
+
 def test_a_receipt_of_an_older_identity_takes_its_card_from_the_register(tmp_path):
     """IR1cn (M9868, M9871): a receipt ``received`` written by an identity of before IR1cn (no card), its verb
-    claimed in the register when it stopped: at the restart, the register says its card and its verb."""
+    claimed in the register when it stopped (no service named): at the restart, the register says its card and
+    its verb — the entry of this judgement, by its time."""
     w = World(tmp_path)
     w.graph.fail = _Crash()
     rid = w.ask()
     with pytest.raises(_Crash):
         w.run(rid)
-    w.executor._receipt("console", rid, "received", now=NOW)           # as an older identity left it
+    _as_an_older_identity_left_it(w, rid, NOW + timedelta(seconds=10))     # ``run``'s now
     assert w.receipt(rid)["card"] == ""
     assert w.new().recover(NOW + timedelta(minutes=1)) == 1
     assert _said(w.receipt(rid)) == INTERRUPTED
@@ -844,27 +859,116 @@ def test_a_request_cut_before_its_verification_says_no_card_never_another_reques
     assert _said(w.receipt(rid)) == ("failed", "interrupted", "", "", "")
 
 
-def test_the_watch_still_opens_its_card_on_a_write_whose_receipt_is_interrupted(tmp_path):
+def _cut_while_verified(monkeypatch, service=None):
+    """identity stopped while it verified a request — of ``service`` alone, or of any."""
+    real = iq.verify
+
+    def verify(data, **kw):
+        if service is None or kw.get("service") == service:
+            raise _Crash()
+        return real(data, **kw)
+    monkeypatch.setattr(iq, "verify", verify)
+    return lambda: monkeypatch.setattr(iq, "verify", real)
+
+
+@pytest.mark.parametrize("later", [timedelta(0), timedelta(minutes=2)])
+def test_a_bot_request_of_the_same_id_cut_while_verified_never_says_the_consoles_card(tmp_path, monkeypatch,
+                                                                                      later):
+    """IR1cn r1, finding 1 (M9669): the console's request took its verb; a file of the same name lies in the
+    bot's queue (the ids are read in the receipts), and identity stops while it verifies it — in the same poll
+    (the same ``now``: the register's time alone cannot tell them apart) or later. At the restart, the bot's
+    receipt ``interrupted`` says no card: never the console's, its verb or its target."""
+    w = World(tmp_path)
+    rid = w.ask()
+    bot = iq.request_dir("bot", w.root)
+    bot.mkdir(parents=True, exist_ok=True)
+    (bot / f"{rid}.json").write_text(json.dumps({"forged": True}))
+    restore = _cut_while_verified(monkeypatch, "bot")
+    at = NOW + timedelta(seconds=10)
+    if later:
+        assert w.run(rid, at=at)["state"] == "done"
+        with pytest.raises(_Crash):
+            w.executor.look("bot", rid, at + later)
+    else:
+        with pytest.raises(_Crash):
+            w.executor.poll(at)                                       # the console's first, then the bot's
+        assert w.receipt(rid)["state"] == "done"
+    restore()
+    assert w.new().recover(at + later + timedelta(minutes=1)) == 1
+    bots, why = ir.said("bot", rid, public=IDENTITY.public, root=w.root)
+    assert not why and _said(bots) == ("failed", "interrupted", "", "", "")
+    assert _said(w.receipt(rid))[:3] == ("done", "", CARD)            # the console's own, untouched
+
+
+def test_the_same_request_come_again_once_swept_never_says_its_old_card(tmp_path, monkeypatch):
+    """IR1cn r1, finding 1 (M9668): the console's request took its verb, its receipt swept; the same file comes
+    again in the same queue and identity stops while it verifies it. At the restart, its receipt ``interrupted``
+    says no card: the register's entry is of another judgement of the same id (another time)."""
+    w = World(tmp_path)
+    rid = w.ask()
+    path = iq.request_dir("console", w.root) / f"{rid}.json"
+    data = path.read_bytes()
+    assert w.run(rid)["state"] == "done"
+    ir.receipt_path("console", rid, w.root).unlink()                  # swept
+    path.write_bytes(data)                                            # the same name, come again
+    restore = _cut_while_verified(monkeypatch)
+    with pytest.raises(_Crash):
+        w.new().look("console", rid, NOW + timedelta(hours=3))
+    restore()
+    assert w.new().recover(NOW + timedelta(hours=3, minutes=1)) == 1
+    assert _said(w.receipt(rid)) == ("failed", "interrupted", "", "", "")
+    assert w.graph.writes == [(SP, False)]                            # no verb more
+
+
+def test_the_register_names_a_requests_entry_by_its_judgement_alone(tmp_path):
+    """IR1cn r1, finding 4: two entries name the same request (two judgements of the same id, two hours apart —
+    the rate keeps two claims of one time apart): each judgement finds its own, by its time and its service;
+    another service, another time, none. An entry of an identity of before IR1cn names no service: its time
+    alone says it."""
+    r = reg.Register(tmp_path / "executions.json")
+    first, second = NOW, NOW + timedelta(hours=2)
+    r.claim("a|entra_disable_principal", card="c1", verb="entra_disable_principal", target=SP, request="r",
+            service="console", before=True, now=first)
+    r.claim("b|entra_disable_principal", card="c2", verb="entra_disable_principal", target=SP, request="r",
+            service="console", before=True, now=second)
+    assert r.of_request("r", "console", ie._iso(first))["card"] == "c1"
+    assert r.of_request("r", "console", ie._iso(second))["card"] == "c2"
+    assert r.of_request("r", "bot", ie._iso(first)) is None
+    assert r.of_request("r", "console", ie._iso(first + timedelta(milliseconds=1))) is None
+    assert r.of_request("q", "console", ie._iso(first)) is None
+    with r._locked():
+        entries = r._read()
+        entries["a|entra_disable_principal"].pop("service")
+        r._write(entries)
+    assert r.of_request("r", "console", ie._iso(first))["card"] == "c1"
+
+
+@pytest.mark.parametrize("restart,why", [
+    (timedelta(minutes=1), "the receipt of identity for this write says failed, not done"),
+    (timedelta(minutes=10), "the receipts of identity for this principal are out of the write's window")])
+def test_the_watch_still_opens_its_card_on_a_write_whose_receipt_is_interrupted(tmp_path, restart, why):
     """IR1cn, IR1d: the receipt ``interrupted`` now says its verb and its principal; the watch (entra_receipts)
-    still makes a critical card of the write it may account for — a receipt that is not ``done`` never does —
-    and says why more exactly: not done, rather than no receipt at all."""
+    still makes a critical card of the write it may account for — a receipt that is not ``done`` never does.
+    Its reason: "not done" when identity restarts within the write's window (the receipt ``interrupted`` signed
+    at the restart, at most ``BEFORE_S`` after the write), else "out of the write's window" (IR1cn r1, finding
+    2) — rather than no receipt at all, before IR1cn."""
     from glorfindel.detection_rules import _row_identity
     from glorfindel.providers.azure import entra_receipts as er
     w = World(tmp_path)
     w.graph.fail = _Crash()
     with pytest.raises(_Crash):
         w.run(w.ask())
-    w.new().recover(NOW + timedelta(minutes=1))
+    w.new().recover(NOW + restart)
     app = "00000000-0000-0000-0000-0000000000e1"
     row = {"TimeGenerated": (NOW + timedelta(seconds=10)).isoformat(), "ActorAppId": app, "TargetId": SP,
            "ModifiedProperties": json.dumps([{"displayName": "AccountEnabled", "oldValue": "[true]",
                                               "newValue": "[false]"}]),
            "CorrelationId": "c-1", "EventId": f"c-1|{SP}"}
-    out, judged = er.judge([row], bound={}, row_identity=_row_identity, now=NOW + timedelta(minutes=5),
+    out, judged = er.judge([row], bound={}, row_identity=_row_identity, now=NOW + restart + timedelta(minutes=4),
                            environ={er.VARIABLE: app, ir.KEY_ENV: watch_key.public_text(IDENTITY.public)},
                            root=w.root)
     assert judged["cards"] == 1 and judged["matched"] == 0
-    assert out[0][er.MARK] == "the receipt of identity for this write says failed, not done"
+    assert out[0][er.MARK] == why
 
 
 def test_the_status_is_signed_and_says_the_rate(tmp_path):

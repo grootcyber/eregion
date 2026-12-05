@@ -2,8 +2,8 @@
 ``~/.eregion/identity/executions.json``, beside its register of nonces, in the directory it alone mounts.
 
 One entry per verb taken, by ``identity_queue.consumed_key`` (``sha256:<the proposal>|<the verb>``): the card,
-the verb, the target, the request, the principal's state just before (``before``: ``accountEnabled`` read in
-Graph), the time, and how it ended (``state``):
+the verb, the target, the request and its service (IR1cn), the principal's state just before (``before``:
+``accountEnabled`` read in Graph), the time, and how it ended (``state``):
 
         claimed       written durably (the file fsync'd, then its directory) before the call to Graph
         done          the call answered; ``held``: Graph read again says the state the verb leaves
@@ -114,12 +114,18 @@ class Register:
             e = self._read().get(key)
         return dict(e) if e else None
 
-    def of_request(self, request: str) -> dict | None:
+    def of_request(self, request: str, service: str, at: str) -> dict | None:
         """IR1cn: the entry of the verb a request took — its card, its verb, its target, written from the request
-        verified, and kept ``KEEP_DAYS`` once the request is gone. None when it took none (or, never seen, more
-        than one entry names it: whose it is cannot be said)."""
+        verified, and kept ``KEEP_DAYS`` once the request is gone. Only the entry of **this** judgement: the same
+        request, claimed at ``at`` — the time of the receipt ``received`` the judgement wrote, ``claim`` written
+        with the same ``now`` — and from the same ``service`` (an entry of an identity of before IR1cn names none:
+        its ``at`` alone says it). Never the entry of another judgement of the same id: another service's request,
+        or the same name come again once its receipt was swept (IR1cn r1, finding 1). None when it took none (or,
+        never seen, more than one entry names it: whose it is cannot be said)."""
         with self._locked():
-            found = [e for e in self._read().values() if e.get("request") == request]
+            found = [e for e in self._read().values() if e.get("request") == request
+                     and e.get("at") == at
+                     and e.get("service", service) == service]
         return dict(found[0]) if len(found) == 1 else None
 
     def last(self) -> datetime | None:
@@ -149,7 +155,7 @@ class Register:
 
     # ── Write ──────────────────────────────────────────────────────────────────────────
 
-    def claim(self, key: str, *, card: str, verb: str, target: str, request: str, before: bool,
+    def claim(self, key: str, *, card: str, verb: str, target: str, request: str, service: str, before: bool,
               now: datetime) -> None:
         """The verb taken, written durably — before the call to Graph. ``Taken`` when it was already
         (``proposal_consumed``) or the rate refuses; ``Unavailable`` when it cannot be written."""
@@ -162,7 +168,7 @@ class Register:
                 raise refused
             cutoff = now - timedelta(days=KEEP_DAYS)
             entries = {k: e for k, e in entries.items() if datetime.fromisoformat(e["at"]) > cutoff}
-            entries[key] = {"card": card, "verb": verb, "target": target, "request": request,
+            entries[key] = {"card": card, "verb": verb, "target": target, "request": request, "service": service,
                             "before": bool(before), "at": _iso(now), "state": "claimed", "held": None}
             self._write(entries)
 

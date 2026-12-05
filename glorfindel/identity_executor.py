@@ -239,19 +239,22 @@ class IdentityExecutor:
             doc, _ = ir.said(service, rest[:-5], public=self.signer.public, root=self.root)
             if doc is None or doc["state"] != "received":
                 continue
-            self._receipt(service, rest[:-5], "failed", req=self._cut(rest[:-5], doc), code="interrupted", now=now,
-                          reason="cut by a stop of identity while judged: never run again — if the register says "
-                                 "the verb claimed, Graph may have acted: check the principal by hand")
+            self._receipt(service, rest[:-5], "failed", req=self._cut(service, rest[:-5], doc), code="interrupted",
+                          now=now, reason="cut by a stop of identity while judged: never run again — if the "
+                                          "register says the verb claimed, Graph may have acted: check the principal "
+                                          "by hand")
             n += 1
         return n
 
-    def _cut(self, request_id: str, doc: dict) -> _Said | None:
+    def _cut(self, service: str, request_id: str, doc: dict) -> _Said | None:
         """IR1cn: the card, the verb and the target a receipt ``interrupted`` says — read where they stay once
-        the request is gone: the register's entry of the verb the request took (written from the request
-        verified), else its receipt ``received`` (signed by identity once the request was verified). Neither: None,
-        the receipt says no card — a request cut before it was verified, or a receipt of an older identity."""
+        the request is gone: the register's entry of the verb this judgement took (written from the request
+        verified; the same request, the same service, claimed at the time of this ``received``: never the entry of
+        another judgement of the same id), else its receipt ``received`` (signed by identity once the request was
+        verified). Neither: None, the receipt says no card — a request cut before it was verified, or a receipt of
+        an older identity."""
         try:
-            entry = self.register.of_request(request_id)
+            entry = self.register.of_request(request_id, service, str(doc.get("at") or ""))
         except reg.Unavailable:
             entry = None
         if entry:
@@ -487,7 +490,7 @@ class IdentityExecutor:
         key = iq.consumed_key(req)
         try:
             self.register.claim(key, card=req.card_id, verb=req.verb, target=req.target, request=req.id,
-                                before=before, now=now)
+                                service=service, before=before, now=now)
         except reg.Taken as t:
             return self._refuse(service, req.id, req, iq.Refused(t.code, t.detail), now)
         except reg.Unavailable as exc:

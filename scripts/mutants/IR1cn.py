@@ -8,7 +8,9 @@ verb; M9872 no longer reads the receipt ``received`` when the register holds not
 cut before its claim says no card.
 
 The register (glorfindel/identity_register.py): M9876 finds a request's entry without reading its request — a
-request that took no verb says the card of another.
+request that took no verb says the card of another; M9668 without reading its time — the same request come again
+once its receipt was swept says the card of its older judgement; M9669 without reading its service — a request of
+the bot of the same id, judged at the same time, says the console's card (IR1cn r1, finding 1).
 
 Measured by tests/unit/test_identity_executor.py."""
 _T = "tests/unit/test_identity_executor.py"
@@ -33,8 +35,16 @@ MUTANTS = [
      "        if False:\n"),
     ("M9876", "a request's register entry found without its request read: another request's card said (IR1cn)",
      REG,
-     '            found = [e for e in self._read().values() if e.get("request") == request]\n',
-     "            found = [e for e in self._read().values()]\n"),
+     '            found = [e for e in self._read().values() if e.get("request") == request\n',
+     "            found = [e for e in self._read().values() if True\n"),
+    ("M9668", "a request's register entry found without its time read: an older judgement's card said (IR1cn r1)",
+     REG,
+     '                     and e.get("at") == at\n',
+     "                     and True\n"),
+    ("M9669", "a request's register entry found without its service read: another service's card said (IR1cn r1)",
+     REG,
+     '                     and e.get("service", service) == service]\n',
+     "                     and True]\n"),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 _BY_FILE = {EX: _T, REG: _T}
