@@ -3806,12 +3806,15 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     décision, selon la mémoire.
 - **Ce que deviennent les enveloppes**, calculé sur ces mesures et les bornes par défaut (le compte du jour,
   plus les parts en vol, plus 0,40 $, sous la borne) :
-  - **les ordinaires d'une VM** (1 $ par jour) : admises tant que la VM a dépensé 0,60 $ au plus, soit environ
-    7 à 9 décisions par jour (0,60 $ divisés par 0,097 $ à 0,067 $, plus la dernière admise), contre environ
-    18 à 54 en `fixed` (0,85 $ divisés par 0,049 $ à 0,016 $). C'est la première borne qu'une règle bruyante
-    atteindra ;
+  - **les ordinaires d'une VM** (3 $ par jour depuis MBC2, #1463 ; 1 $ avant) : admises tant que la VM a dépensé
+    2,60 $ au plus, soit environ 27 à 39 décisions par jour (2,60 $ divisés par 0,097 $ à 0,067 $, plus la dernière
+    admise), contre environ 59 à 179 en `fixed` (2,85 $ divisés par 0,049 $ à 0,016 $). Une décision sur un vrai
+    brute force a coûté environ 0,63 $ sur Imladris le 01/12 : la part en tient environ cinq le même jour, chacune
+    décidée par le modèle (à 1 $, une seule : la suivante devenait une carte, sans action ; décision de Jonathan du
+    02/12). C'est la première borne qu'une règle bruyante atteindra ;
   - **les ordinaires de toutes les VM** (5 $ moins la réserve des graves) : sans objet essentiel, 4 $, soit
-    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32 ;
+    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32. Une seule VM bruyante peut
+    en prendre 3 $, sa part : les autres VM gardent le reste, et les graves leur réserve ;
   - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
     l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
@@ -3823,7 +3826,7 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     `docker exec eregion-watch cat /root/.glorfindel/model_budget.json` depuis `make imladris-ssh` ; et les
     cartes `model_budget_tripped`, une par disjoncteur et par jour ;
   - la part d'une VM qui saute chaque jour : d'abord la cause (une règle bruyante, une exception de PRT3 après
-    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 2 $, environ 17 à 24 décisions) ;
+    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 5 $, environ 48 à 69 décisions) ;
   - la part des ordinaires (`real/rest`) qui saute : `GLORFINDEL_MODEL_REAL_USD_PER_DAY` ;
   - une campagne d'exercice de plus d'une vingtaine de décisions : `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` ;
   - `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` reste à 0,05 $, environ quatre fois le prix d'un appel mesuré le 24/11 ; le
@@ -5082,7 +5085,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Le réel | 5 $ par jour | `GLORFINDEL_MODEL_REAL_USD_PER_DAY` | une détection grave passe par le chemin du code ; une ordinaire devient une carte |
 | Les exercices (Annatar, Gothmog, le drill), ensemble | 5 $ par jour | `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` | l'exercice se met en pause (une carte, aucun appel) ; le réel continue |
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
-| Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
+| Les ordinaires d'une VM, dans le réel | 3 $ par jour (MBC2 ; 1 $ avant) | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
 | Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4 ; 12 en service à la 1.0, en `loop`, ENQ7) |
@@ -5128,8 +5131,9 @@ webhook ne la retient jamais), et la watch dit la part au démarrage.
 
 **En `loop`, en service à la 1.0 (ENQ7, #1528).** Le disjoncteur juge une décision sur toute sa part, les tours de
 son enquête compris : 8 appels à 0,05 $, 0,40 $, contre 0,15 $ en `fixed`. Une décision avec enquête a coûté
-0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (1 $) tient alors
-environ 7 à 9 décisions ordinaires par jour, contre 18 à 54 en `fixed`. Le détail, chaque enveloppe et ce qu'il
+0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (3 $, MBC2) tient
+alors environ 27 à 39 décisions ordinaires par jour, contre 59 à 179 en `fixed` ; environ cinq au prix d'un vrai brute
+force (0,63 $ la décision, Imladris le 01/12). Le détail, chaque enveloppe et ce qu'il
 faut vérifier ou régler : « Allumer pour de bon (1.0) », plus haut.
 
 ```yaml
@@ -5190,8 +5194,11 @@ chacun de ses appels possibles à `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` (0,05 $) �
 pour le réel (ses ordinaires et sa part hors des VM essentielles en sortent), `GLORFINDEL_MODEL_VM_USD_PER_DAY` pour
 la part d'une VM, `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN`
 pour une campagne ; et les cartes que le modèle n'a pas vues, par leur nom dans la console. Chaque détection tenue
-hors du modèle a sa carte `undecided_detection` (« au-delà du budget du réel », « exercice en pause (budget) »,
-« limite du fournisseur ») ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
+hors du modèle a sa carte `undecided_detection` — « Detection without a model decision — over the model budget,
+the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the decisions in flight + $0.40 asked by
+this one (8 calls at $0.05) is past its bound, $3.00. No action… » ; « exercise paused, … » pour un exercice ;
+« limite du fournisseur » —, en anglais depuis MBC2 (#1463) : elle dit, comme la carte du disjoncteur, ce que la
+décision demandait, et le modèle ne la relit jamais ; ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
