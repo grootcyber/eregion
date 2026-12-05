@@ -58,6 +58,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from eregion_core.terminal import literal
 
 STORE = ".glorfindel"
 # The operator's folders guarded (HY2c, #800: ~/.eregion and ~/.annatar too, Jonathan's decision of 13/11).
@@ -237,7 +238,7 @@ def _say(said: str) -> None:
     if said not in _said:
         _said.add(said)
         try:
-            sys.stderr.write(said + "\n")
+            sys.stderr.write(literal(said) + "\n")
             sys.stderr.flush()
         except Exception:   # a closed stderr: the exception still says it
             pass

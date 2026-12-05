@@ -30,6 +30,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from eregion_core.terminal import literal
 
 log = logging.getLogger(__name__)
 
@@ -202,4 +203,4 @@ def record_unguarded(litellm, tool_name: str, model: str, response, exc, *, cloc
         append(day_file(planner_dir(root), day_of(now)), entry(PLANNER, ("exercise",), usd, now))
         prune(planner_dir(root), day_of(now))          # its own directory only (SEC18)
     except Exception as e:
-        log.warning("model spend: the planner's call not journaled (%s)", e)
+        log.warning("model spend: the planner's call not journaled (%s)", literal(e))

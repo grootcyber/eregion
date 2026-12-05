@@ -57,6 +57,7 @@ from eregion_core import channel_reader, drill_arming as da, exercise_runner as 
 from eregion_core import drill as dr
 from eregion_core import exercise_request as xr
 from eregion_core import orodruin, runs_layout, watch_gate
+from eregion_core.terminal import literal
 
 # An occurrence starts within this of its schedule's hour, or it is refused (off_schedule): a start
 # of the service by hand, or an OnCalendar rewritten, plays nothing.
@@ -282,7 +283,8 @@ class Occurrence:
                     break
                 except subprocess.TimeoutExpired:
                     if self.stop_at is not None and self.monotonic() - self.stop_at >= self.stop_wait_s:
-                        self.say(f"[drill] the wire did not end {self.stop_wait_s:.0f} s after SIGTERM: killed")
+                        self.say(literal(f"[drill] the wire did not end {self.stop_wait_s:.0f} s after "
+                                         "SIGTERM: killed"))
                         child.kill()
                         code = child.wait()
                         break
@@ -389,7 +391,7 @@ class Occurrence:
             why = self.watch()
             if not why or self.now() >= deadline:
                 return why
-            self.say(f"[drill] no live watch yet ({why}) — read again")
+            self.say(literal(f"[drill] no live watch yet ({why}) — read again"))
             self.sleep(self.poll_s)
             self._checkpoint()
 
@@ -443,7 +445,7 @@ class Occurrence:
                 return "Orodruin passive at the start: never started"
             session.before_call("start_vm", rid, f"drill {self.drill.name}: its target was {state or 'not running'}")
             self.start_calls += 1
-            self.say(f"[drill] {rid.rsplit('/', 1)[-1]} {state or 'not running'}: started")
+            self.say(literal(f"[drill] {rid.rsplit('/', 1)[-1]} {state or 'not running'}: started"))
             self.start(rid)
         except Stopped:
             raise
@@ -459,7 +461,7 @@ class Occurrence:
             except Stopped:
                 raise
             except Exception as e:
-                self.say(f"[drill] the Heartbeat unreadable now: {e}"[:200])
+                self.say(literal(f"[drill] the Heartbeat unreadable now: {e}")[:200])
                 beat = None
             if beat is not None and beat >= since:
                 return True
@@ -492,7 +494,7 @@ class Occurrence:
     def _occur(self) -> dict:
         armed, why = self._read_armed()
         if armed is None:
-            self.say(f"[drill] disarmed — {why}. Nothing runs, nothing is published.")
+            self.say(literal(f"[drill] disarmed — {why}. Nothing runs, nothing is published."))
             return {"state": "refused", "code": "disarmed", "why": why}
         self.armed = armed
         try:
@@ -587,7 +589,7 @@ class Occurrence:
         if code != "stopped" and self.stop_at is not None:
             state, code, why = "stopped", "stopped", f"the service was stopped (SIGTERM); then {why}"
         at = self.now()
-        self.say(f"[drill] {state}{(' — ' + code) if code else ''}: {xr.shown(why)}")
+        self.say(literal(f"[drill] {state}{(' — ' + code) if code else ''}: {xr.shown(why)}"))
         drill_changed = code == "drill_changed"
         name = self.drill.name if self.drill else (self.armed or {}).get("drill", "")
         sha = self.sha or (self.armed or {}).get("sha256", "")
@@ -603,18 +605,18 @@ class Occurrence:
                            next_at=nxt, last=last, image=(self.armed or {}).get("image", ""),
                            at=at.isoformat())
         except da.ArmingRefused as e:
-            self.say(f"[drill] the pulse not written: {e}")
+            self.say(literal(f"[drill] the pulse not written: {e}"))
             return {"state": state, "code": code, "why": why}
         path = pulse_path(self.runs_dir)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             channel_reader.write_file(path, json.dumps(doc, indent=2))
         except OSError as e:   # the pulse still goes to the channel
-            self.say(f"[drill] the pulse not kept on this disk: {e}"[:300])
+            self.say(literal(f"[drill] the pulse not kept on this disk: {e}")[:300])
         try:
             self.publish_pulse(doc)
         except Exception as e:   # the occurrence is said here; Imladris says the silence
-            self.say(f"[drill] the pulse not published: {e}"[:300])
+            self.say(literal(f"[drill] the pulse not published: {e}")[:300])
         return {"state": state, "code": code, "why": why}
 
 
@@ -717,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             targets = da.parse_targets(args[3]) if len(args) == 4 else []
         except da.ArmingRefused as e:
-            print(f"✗ {e}", file=sys.stderr)
+            print(literal(f"✗ {e}"), file=sys.stderr)
             return 1
         lines, ok = check(args[1], targets)
         print("\n".join(xr.shown(line) for line in lines))

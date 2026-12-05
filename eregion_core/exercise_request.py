@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core.orodruin import CEILING_INJECTIONS
+from eregion_core.terminal import literal
 
 # The fields, and nothing else (« rien d'autre »).
 FIELDS = ("id", "at", "wires")
@@ -322,10 +323,10 @@ def confirm(request: Request, catalog: dict, *, ask=input, say=print, expect: st
     the target the request names, to fail early; Orodruin compares it to the name it reads."""
     if expect is not None and request.id != expect:
         # DG-b review: what was pulled is the request asked for, or nothing is sent.
-        say(f"✗ the request pulled is {shown(request.id)}, not {shown(expect)} — nothing is sent.")
+        say(literal(f"✗ the request pulled is {shown(request.id)}, not {shown(expect)} — nothing is sent."))
         return None
-    say(f"Request {shown(request.id)}, written {shown(request.at)} — {len(request.wires)} wire(s), "
-        "one after the other:")
+    say(literal(f"Request {shown(request.id)}, written {shown(request.at)} — {len(request.wires)} wire(s), "
+                "one after the other:"))
     for w in request.wires:
         e = catalog.get(w.experiment)
         what = shown(f"{e.kind} {e.id} {e.name}" if e else f"{w.experiment} (not in this catalogue)")
@@ -333,8 +334,8 @@ def confirm(request: Request, catalog: dict, *, ask=input, say=print, expect: st
         if e is None or asks_name(e.destructive, e.kind):
             flag = "  ← DESTRUCTIVE" if e is not None and e.destructive else "  ← name to type"
         real = "  · as a real incident" if w.as_real else ""
-        say(f"  {w.rank:>2}. {what}  →  {shown(w.target_name)}  (group "
-            f"{shown(w.target.split('/')[4])}){flag}{real}")
+        say(literal(f"  {w.rank:>2}. {what}  →  {shown(w.target_name)}  (group "
+                    f"{shown(w.target.split('/')[4])}){flag}{real}"))
     typed: dict[str, str] = {}
     for w in request.wires:
         e = catalog.get(w.experiment)
@@ -342,7 +343,7 @@ def confirm(request: Request, catalog: dict, *, ask=input, say=print, expect: st
             continue
         got = ask(f"Wire {w.rank}: type the name of its target VM to run it: ").strip()
         if got != w.target_name:
-            say(f"✗ wire {w.rank}: “{shown(got)}” is not its target — nothing is sent.")
+            say(literal(f"✗ wire {w.rank}: “{shown(got)}” is not its target — nothing is sent."))
             return None
         typed[str(w.rank)] = got
     answer = ask(f"Run these {len(request.wires)} wire(s) from Orodruin? [y/N] ").strip().lower()
@@ -382,7 +383,7 @@ def main(argv: list[str] | None = None, tty: bool | None = None) -> int:
     try:
         request = load(args.request)
     except RequestRefused as e:
-        print(f"✗ request refused: {e} — nothing is sent", file=sys.stderr)
+        print(literal(f"✗ request refused: {e} — nothing is sent"), file=sys.stderr)
         return 1
     typed = confirm(request, load_catalog(args.catalog), expect=args.expect)
     if typed is None:

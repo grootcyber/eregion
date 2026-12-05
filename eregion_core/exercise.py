@@ -74,6 +74,7 @@ from pathlib import Path
 
 from eregion_core import runs_layout
 from eregion_core.channel_reader import Refused, read_json, read_regular
+from eregion_core.terminal import literal
 
 # A run that outlives this was not closed (the injector died): its window lapses. A window
 # declared longer is refused (H-1).
@@ -190,7 +191,7 @@ def _publish(window: dict) -> None:
     try:
         exercise_channel.publish(window)
     except Exception as e:
-        print(f"[exercise-channel] window {window.get('run_id')} not published: {e}")
+        print(literal(f"[exercise-channel] window {window.get('run_id')} not published: {e}"))
 
 
 def wire_window_s(env=None) -> float:
@@ -328,7 +329,7 @@ def _say_refused(path: Path, why: str) -> None:
     """A window not believed, or a file not read, said once — again only when why changes."""
     if _refused.get(str(path)) != why:
         _refused[str(path)] = why
-        print(f"[exercise] window {path.name} refused: {why}")
+        print(literal(f"[exercise] window {path.name} refused: {why}"))
 
 
 def _read_window(path: Path) -> tuple[object, datetime]:
@@ -498,8 +499,8 @@ def note_pulled(registry: Path | None, window: dict) -> None:
 
     def change(seen: dict) -> bool:
         if rid not in seen and _held(seen).get(runs_layout.GLORFINDEL, 0) >= RECORD_PER_WRITER:
-            print(f"[exercise] window {rid}: its pull not written down — "
-                  f"{_full_refusal(runs_layout.GLORFINDEL)}")
+            print(literal(f"[exercise] window {rid}: its pull not written down — "
+                          f"{_full_refusal(runs_layout.GLORFINDEL)}"))
             return False
         seen[rid] = {"seen": _iso(window.get(CHANNEL_CREATED)), "channel": True,
                      "fields": _fields(window), "end": _iso(window.get("end")),
@@ -508,7 +509,7 @@ def note_pulled(registry: Path | None, window: dict) -> None:
     try:
         _update_seen(registry, change)
     except (OSError, ValueError, RecursionError) as e:
-        print(f"[exercise] window {rid}: its pull not written down ({e})")
+        print(literal(f"[exercise] window {rid}: its pull not written down ({e})"))
 
 
 def noted_pulled(registry: Path) -> set[str]:
@@ -628,9 +629,9 @@ def _window_paths(dirs: list[Path], own: Path, max_files: int | None) -> list[Pa
     if max_files is not None and (cut or len(paths) > max_files):
         if key not in _flooded:
             _flooded.add(key)
-            print(f"[exercise] window files past MAX_WINDOW_FILES ({max_files}): "
-                  f"{'more than ' if cut else ''}{len(paths) - max_files} never read — each "
-                  "directory its turn, the newest first; said once while it lasts")
+            print(literal(f"[exercise] window files past MAX_WINDOW_FILES ({max_files}): "
+                          f"{'more than ' if cut else ''}{len(paths) - max_files} never read — each "
+                          "directory its turn, the newest first; said once while it lasts"))
         paths = paths[:max_files]
     else:
         _flooded.discard(key)
@@ -943,7 +944,7 @@ class _Chain:
         why = self._why.get(rid, "")
         if why and _chained.get((rid, self.resource_id.lower())) != why:
             _chained[(rid, self.resource_id.lower())] = why
-            print(f"[exercise] window {rid} marks {self.resource_id} no more: {why}")
+            print(literal(f"[exercise] window {rid} marks {self.resource_id} no more: {why}"))
         return not why
 
 
