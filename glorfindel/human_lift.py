@@ -35,10 +35,13 @@ VAULTS_FILE = Path.home() / ".glorfindel" / "restore_vaults.json"
 # LEV5b: why the door reads unreadable when the configuration can't be read at the gesture (the rule then holds
 # every lift, case 3, and never reaches the door) — its error never copied.
 CONFIG_UNREAD = "the lift's configuration could not be read: the rule holds every lift, the door not read"
-# LEV5b: the way out of a refusal whose door was read again at the gesture and differs from the one confirmed —
-# the confirmation reopened gives the watch's reading again, and loops.
-AGAIN = ("Verify to have the watch read the door again, or confirm the door read now (glorfindel's CLI, "
-         "--door {door})")
+# LEV5b: the way out of a refusal whose door was read again at the gesture and differs from the one the console
+# confirms (the watch's reading) — the confirmation reopened gives that reading again, and loops. The CLI first;
+# then, the configuration unread, its repair (the watch, on the same configuration, holds before the door and never
+# reads it again); else Verify only where it exists, a card lift_door_open pending (r1).
+AGAIN = "confirm the door read now with glorfindel's CLI (--door {door})"
+AGAIN_CONFIG = ", or repair the lift's configuration (glorfindel-config.yaml), for the rule to read the door"
+AGAIN_VERIFY = ", or Verify on its card lift_door_open, if the watch's pass reaches the door to read it again"
 
 
 class NotPrepared(RuntimeError):
@@ -308,16 +311,28 @@ def door_refused(lift: dict, confirmed: str | None, resource_id: str, how: str =
     unreadable (``door_of``: at the gesture, else as the server reads it), the human not having said that very
     state (``--door``, the request's ``door``): refused, why said — nothing lifted. "" otherwise. ``how``: how
     the lift is confirmed, in the caller's words (the CLI's by default). LEV5b: a door read at the gesture that
-    the confirmation did not name (the watch read ``closed``, the gesture reads ``unreadable``) — confirming the
-    watch's reading again would loop: the way out said instead (``AGAIN``)."""
+    the confirmation did not name (the watch read ``closed``, the gesture reads ``unreadable``), or that differs from
+    the server's when nothing is confirmed (the console sends no door on ``closed`` or ``not_read``, r1) —
+    confirming the watch's reading again would loop: the way out said instead (``AGAIN``, and what else is true
+    there)."""
+    from glorfindel import lift_door
     from glorfindel.lift_door import unconfirmed
     door, why, now = door_of(lift, resource_id)
     if not unconfirmed(door, confirmed):
         return ""
+    reasons = [str(w) for w in lift.get("door_why") or []] if now else []
     why = "; ".join(why)[:300] or ("read by the lift's rule" if now else "no reason noted")
     when = "now" if now else "as the watch last read it (not read by the lift's rule at this gesture)"
-    if now and confirmed:
-        how = f"the state confirmed ({confirmed}) is not the one read now: {AGAIN.format(door=door)}"
+    server = lift_door.state(resource_id) if now else {}          # the door the console confirms (r1)
+    watch = str(server.get("door") or lift_door.UNREADABLE)
+    if now and (confirmed or watch != door):    # r1: the console sends no door on closed or not_read — said there too
+        seen = f"the state confirmed ({confirmed})" if confirmed else f"the server's door ({watch})"
+        out = AGAIN.format(door=door)
+        if CONFIG_UNREAD in reasons:
+            out += AGAIN_CONFIG
+        elif server.get("card"):
+            out += AGAIN_VERIFY
+        how = f"{seen} is not the one read now: {out}"
     how = how or f"confirm it with --door {door}, or without --yes"
     return f"the door reads {door} {when} ({why}): a lift is never one click then — {how}. Nothing lifted."
 
