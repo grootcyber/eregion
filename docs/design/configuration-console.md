@@ -86,7 +86,7 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
 |---|---|---|---|---|
 | `monitoring_backends[]` : `name`, `type`, `workspace_id`, `endpoint`, `discovery.enabled`, `discovery.interval_s` | Les sources de détection et de découverte (Heartbeat). | La main ; le fragment de Celebrimbor (`make celebrimbor-output`) pour le banc. | `/api/config` : nom, type, découverte. La carte de l'infra (DETECT). | Au démarrage de la watch. |
 | `action_backends[]` : `name`, `type`, `vault_name`, `resource_group`, `restore_staging_storage` | Le coffre du restore et son compte de transit. | La main. | Nom, type, coffre. | À chaque restore (`resolve_backup_vault`). |
-| `exceptions[]` : `asset_pattern`, `exclude_all`, `exclude_rules` | Retire une VM (motif fnmatch, casse ignorée) de toutes les règles, ou de certaines. `posture` compte comme une règle. **Seules les règles appliquées à toutes les VM découvertes (`auto_apply`) en tiennent compte** : une règle écrite pour une VM la surveille encore (§10). | La main. | `exceptions_count` dans `/api/config`, que la page n'affiche pas. L'audit d'une VM compte ses règles « exclues », en vert, sans raison. | Au démarrage : le `RulePoller` garde la config qu'il a lue (`watch/rules.py:115`, `:189`). Soldé par CFG5 (§4.6) : au passage suivant de la watch ; la posture, au démarrage. |
+| `exceptions[]` : `asset_pattern`, `exclude_all`, `exclude_rules` | Retire une VM (motif fnmatch, casse ignorée) de toutes les règles, ou de certaines. `posture` compte comme une règle. **Seules les règles appliquées à toutes les VM découvertes (`auto_apply`) en tiennent compte** : une règle écrite pour une VM la surveille encore (§10). | La main. | `exceptions_count` dans `/api/config`, que la page n'affiche pas. L'audit d'une VM compte ses règles « exclues », en vert, sans raison. | Au démarrage : le `RulePoller` garde la config qu'il a lue (`watch/rules.py:115`, `:189`). Soldé par CFG5 (§4.6) : au passage suivant de la watch ; la posture aussi depuis EXC3 (#1633). |
 | `assets.default_mode` (PRI2a, #1219 ; l'ancien `autonomy.default`) | Le mode par défaut. | La main ; la console (`PATCH /api/config/autonomy/default` → `set_default_mode`, qui écrit dans le format du fichier). `imladris-push` le force à `human_only`. | Le menu de `/config`. | À chaque cycle (`decide`). |
 | `assets.list[]` : `match`, `mode`, `priority`, `reason` (PRI2a ; l'ancien `autonomy.assets[]` : `match`, `mode`, `critical`) | Le mode d'une VM ou d'un motif, et sa priorité (`essential`, `standard`, `quiet` : le coût et l'ordre, jamais la défense — [`classification.md`](classification.md)), chacun facultatif. Pour chaque champ, l'entrée exacte l'emporte sur tout motif, parmi celles qui le portent (`AutonomyConfig.resolve`, `level_of`). | La main ; la console (`POST /api/autonomy/<vm>`, `/api/activate/<vm>` → `set_asset_mode`, un nom exact, le mode seul) ; la CLI (`glorfindel activate`, `cli.py:1458`). `imladris-push` garde ceux d'Imladris (BL1c). La priorité, à la main seulement, jusqu'à CFG5. | Le badge et le menu de la carte : le mode effectif, avec la préparation (L6) ; la priorité, montrée en lecture seule (CRT1) : la marque à côté du mode, la section « Priorities » de la page Config. | À chaque cycle. |
 | `assets.allow_destructive` (l'ancien `autonomy.allow_destructive`) | Annoncé : les actions destructives permises seules. | La main ; `imladris-push` la vide. | `/api/state.capability` la range parmi les actions autonomes. | **Aucun code de Glorfindel ne la lit** (§10). |
@@ -202,10 +202,10 @@ qui ne compte plus « exclue » une règle écrite pour la VM. La date (« since
 ce qui est écrit mais pas encore appliqué, `applied.json` (CFG5) : d'ici là, l'infobulle de la bande
 (son `title`) dit que la watch lit l'exclusion à son démarrage.
 
-**Soldé avec CFG5 (#1319) et EXC2 (#1626, 05/12).** Les quatre constats ci-dessus sont tenus : la carte dit
+**Soldé avec CFG5 (#1319), EXC2 (#1626, 05/12) et EXC3 (#1633).** Les quatre constats ci-dessus sont tenus : la carte dit
 l'exclusion (CFG2), la raison existe (CFG2), un motif dit ce qu'il prend (CFG2), et l'exclusion est relue sans
-redémarrage, au passage suivant de la watch (CFG5, §4.6) — sauf par les contrôles de posture, qui la prennent au
-prochain démarrage de la watch (le `PostureChecker` garde la configuration du démarrage, §4.6). Le comportement ne
+redémarrage, au passage suivant de la watch (CFG5, §4.6), par les contrôles de posture aussi depuis EXC3 (#1633 : le
+`PostureChecker` reprend la configuration appliquée, §4.6). Le comportement ne
 change pas (A, sur le principe de PRI1 : la classification change le coût et l'ordre, jamais la détection) : une
 exclusion retire la VM des règles appliquées à toutes les VM, jamais d'une règle écrite pour elle, qui la surveille
 encore. EXC2 l'a relu texte par texte et a corrigé ce qui le disait mal : l'infobulle de la carte (qui disait encore
@@ -509,7 +509,7 @@ FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`). Proposé :
    publie ce qu'elle applique (`applied.json` : le condensé du fichier qu'elle tient pour chaque
    partie), que la console compare au fichier : « changed in the file, not applied yet » quand ils
    diffèrent (une édition à la main, par exemple). Soldé par CFG5 (§4.6) : au passage suivant de la
-   watch ; la posture, au démarrage.
+   watch ; la posture aussi depuis EXC3 (#1633).
 
 ### 4.3 L'état de la configuration : un répertoire que seule la watch écrit
 
@@ -640,11 +640,12 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
   `glorfindel config history`, `held`, `confirm <unité> --reason <raison>` : l'unité telle que `held` la nomme, son
   genre et son objet (`entry:vm-a`, `exceptions:vm-a`) — une seule unité, jamais toutes celles d'un même nom.
 - **Relu sans redémarrage** : le RulePoller reprend les exclusions et `expected_sudo` de la configuration
-  appliquée dès qu'elle change (`config_applied.on_change`, `Rules.reload`). **Drapeau éteint aussi** : la
+  appliquée dès qu'elle change (`config_applied.on_change`, `Rules.reload`) ; le `PostureChecker` aussi, depuis
+  EXC3 (#1633 : `PostureChecker.reload`, sous son verrou — les exclusions de la posture, son coffre). **Drapeau éteint aussi** : la
   configuration appliquée y est le fichier, et une exclusion écrite à la main est reprise au passage suivant de
   la watch (une minute), plus seulement à son redémarrage — sans danger, c'est le fichier tel qu'il est lu.
-  **Ce qui garde la configuration du démarrage** : la découverte et le `PostureChecker` (les backends, leurs
-  intervalles), la liaison des règles à leurs backends ; un
+  **Ce qui garde la configuration du démarrage** : la découverte (les backends, leurs intervalles, dont celui
+  de la posture), la liaison des règles à leurs backends ; un
   changement de ces parties prend effet au redémarrage de la watch.
 - **En masse, dans le temps** (Q11, Jonathan 24/11) : cinq VM ou plus passées en `human_only` par la console en dix
   minutes, sur plusieurs demandes, sont dites fortes **dans le reçu seulement** (`result.loud`) : la ligne
