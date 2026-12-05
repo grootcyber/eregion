@@ -323,7 +323,7 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
     elif result.get("status") == "release_partial":
         console.print("[red]✗ Isolation partially released — rules still in place:[/red]")
-        for item in result.get("failed", []):
+        for item in result.get("failed", []) + result.get("older_left", []):      # ISO30: another NIC's older names
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         console.print("[dim]State kept: retry `glorfindel release` after fixing the issue.[/dim]")
         _record_manual_action("release_isolation", resource_id, result)
@@ -1584,8 +1584,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
         console.print(f"[green]No Glorfindel rules for {vm_short} on its NSGs.[/green]")
     for name in preview["deleted"]:
         console.print(f"  • remove {_esc_markup(_ids_masked(name))}")
-    for name in preview["kept_perimeter"]:
-        console.print(f"  [dim]• kept (perimeter block, all VMs): {name}[/dim]")
+    for name in [f"(perimeter block, all VMs): {n}" for n in preview["kept_perimeter"]] + preview.get("older_left", []):
+        console.print(f"  [dim]• kept {_esc_markup(_ids_masked(name))}[/dim]")     # ISO30: another NIC's older names
     if dry_run or not preview["deleted"]:
         if preview["failed"]:
             sys.exit(2)

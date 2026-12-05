@@ -4,7 +4,9 @@ doesn't know (moved from actions.py, A1).
 from __future__ import annotations
 
 from glorfindel.providers.azure.nsg import _deny_applies, _deny_isolates, _ip_scoped, _nic_owns, _rule_name
-from glorfindel.providers.azure.older_names import older_left, older_undo_refusal, recorded_names
+from glorfindel.providers.azure.older_names import (
+    mates_left, mates_said, older_left, older_undo_refusal, recorded_names,
+)
 from glorfindel.providers.azure.quarantine import OriginalUnknown, _is_quarantine_nsg
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
 from glorfindel.providers.azure.sdk import _is_not_found
@@ -74,7 +76,8 @@ class ReleaseMixin:
             left += [r for r in rules if _rule_name(r).lower() in older and r not in own]
         return own
 
-    def _mates_iso_rules(self, vm_name: str, t: dict, t0: dict, targets: list[dict], rules: list) -> list[tuple]:
+    def _mates_iso_rules(self, vm_name: str, t: dict, t0: dict, targets: list[dict], rules: list,
+                         older_covered: set | None = None) -> list[tuple]:
         """INV1 (#1459): on an NSG the sweep lists for one NIC (`t0`, seen from `t`), the isolation rules
         of the VM's OTHER NICs, by their hash — no other NIC's name, whatever addresses it covers (_nic_owns)
         —, when that NSG no longer governs them. The customer took the subnet's NSG off one NIC's subnet,
@@ -82,7 +85,9 @@ class ReleaseMixin:
         pass looked only at its own views, the first NIC's pair stayed on an NSG the release had just
         read, and `released` was said (the CI of #1455, 01/12). An NSG that governs the other NIC
         is left to that NIC's own pass — our quarantine it is in too: its rules there may be all that cuts
-        it off (ISO24, #392). (rule, the NIC it is named for)."""
+        it off (ISO24, #392). (rule, the NIC it is named for). With `older_covered` (ISO30, R-C06): their OLDER
+        names there instead — before SEC-H, before L24 —, never taken, to be said; before SEC-H, not a NIC's of
+        `older_covered` (lowercase ids: bare, judged by its search away from it, D80), nor one of `t`'s own names."""
         here = (t["nsg_rg"].lower(), t["nsg_name"].lower())
         out: list[tuple] = []
         for m in targets:
@@ -94,6 +99,14 @@ class ReleaseMixin:
                 continue
             hashed = {n.lower() for b in self._placement_rule_bases("glorfindel-iso", vm_name, m["nic_short"],
                                                                     m["nic_id"]) for n in (b, f"{b}-out")}
+            if older_covered is not None:
+                older = [] if m["nic_id"].rstrip("/").lower() in older_covered else [*self._older_rule_bases(
+                    "glorfindel-iso", vm_name, m["nic_short"], m["nic_id"])]
+                older = {n.lower() for b in older + [self._legacy_rule_base("glorfindel-iso", vm_name, m["nic_short"],
+                         m["nic_id"])] for n in (b, f"{b}-out")} - hashed - {
+                    n.lower() for n in self._isolation_names_for_target(vm_name, t)}
+                out += [(r, m) for r in rules if _rule_name(r).lower() in older]
+                continue
             out += [(r, m) for r in rules if _rule_name(r).lower() in hashed]
         return out
 
@@ -337,14 +350,17 @@ class ReleaseMixin:
         known = self._known_nics(resource_id, state)
         keep: dict = {}                      # the quarantine NSGs left unswept, for the retry (I3R)
         keep_away: dict = {}                 # and the others the NICs left (ISO16)
-        failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, left=self._quarantines_left(state),
+        found: dict = {}                     # another NIC's older names, on an NSG that no longer governs it (ISO30)
+        failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, found=found,
+                                        left=self._quarantines_left(state),
                                         keep=keep, away=self._nsgs_left(state), keep_away=keep_away)
+        said = {"older_left": s} if (s := mates_said(found, gesture=True)) else {}   # said, the verdict unchanged
 
         if _isolation_unreadable(resource_id):
             # Its state kept as it is, never `released` (I3U, #440): cleared, the quarantine NSG
             # a partial release left rules on (I3R) was known from nowhere; written over, the
             # next release read our tag in its place (SEC4b).
-            return {"status": "release_partial", "resource_id": resource_id,
+            return {"status": "release_partial", "resource_id": resource_id, **said,
                     "failed": failed + self._unread(resource_id, "levée non vérifiée", failed)}
         if failed:
             from datetime import datetime, timezone
@@ -364,15 +380,15 @@ class ReleaseMixin:
                 **({"quarantines_left": keep} if keep else {}),
                 **({"nsgs_left": keep_away} if keep_away else {}),
             })
-            return {"status": "release_partial", "resource_id": resource_id, "failed": failed}
+            return {"status": "release_partial", "resource_id": resource_id, "failed": failed, **said}
 
         _clear_isolation_state(resource_id)
-        return {"status": "released", "resource_id": resource_id}
+        return {"status": "released", "resource_id": resource_id, **said}
 
     def _sweep_isolation(self, rg: str, vm_name: str, remaining: list[dict],
                          known_nics: list[str] = (), resource_id: str = "", guard: dict | None = None,
                          left: dict | None = None, keep: dict | None = None, away: dict | None = None,
-                         keep_away: dict | None = None) -> list[str]:
+                         keep_away: dict | None = None, found: dict | None = None) -> list[str]:
         """Remove every isolation of this VM still on Azure: our quarantine NSG on its
         NICs (original from the state, else from our tag), and on each NSG that governs
         a NIC, the rules of THAT NIC — named for it and applying to its addresses, so a
@@ -380,7 +396,8 @@ class ReleaseMixin:
         failed (not tried twice). `known_nics`: the NICs the local records name, looked
         for everywhere once the VM is gone. Returns the failures; an unreadable NIC or
         rule list is one — nothing found is not nothing there. A rule aimed elsewhere than
-        the VM's addresses asks the guard first (I4B, `guard`: its cache)."""
+        the VM's addresses asks the guard first (I4B, `guard`: its cache). `found`: another NIC's older names on an
+        NSG read that no longer governs it, never taken (ISO30, mates_left)."""
         stuck = {(p["nsg_rg"].lower(), p["nsg_name"].lower(), n.lower())
                  for p in remaining if p.get("kind") != "quarantine"
                  for n in (p.get("rule_in"), p.get("rule_out")) if n}
@@ -446,6 +463,7 @@ class ReleaseMixin:
         guard = {} if guard is None else guard
         own_ips = [a for t0 in targets for a in t0.get("private_ips") or []]
         mates = [t0["nic_id"] for t0 in targets]
+        covered = {m["nic_id"].rstrip("/").lower() for m in targets if not m.get("quarantine") and not m.get("own_nsg_id")}
         from glorfindel.response.state import _load_block_entries
         recorded = recorded_names(_load_isolation_state(resource_id) or {}, _load_block_entries(resource_id),
                                   resource_id) if resource_id else {}
@@ -462,6 +480,8 @@ class ReleaseMixin:
                 failed += [older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"], "levée non vérifiée", recorded)
                            for r in unproven]
                 own += self._mates_iso_rules(vm_name, t, t0, targets, rules)
+                if found is not None:
+                    mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found, stuck)
                 for r, owner in own:
                     if (t["nsg_rg"].lower(), t["nsg_name"].lower(), _rule_name(r).lower()) in stuck:
                         continue

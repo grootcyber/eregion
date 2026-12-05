@@ -16,15 +16,22 @@ release (`release_partial`), the undo of a placement by its name, the reset, the
 verifications (unknown, never verified), the NSG a bare NIC left, a deleted VM. Nothing here reads Azure
 but `older_undo_refusal`, which reads the one rule a placement names. The new names (128 bits) are not
 concerned: only Glorfindel writes them, for one NIC.
+
+A rule under an older name of ANOTHER NIC of the VM, on an NSG the sweep reads for one NIC and that no longer
+governs the other one (INV1 takes there the other NIC's 128-bit names only), is never judged: it stays, said once by
+the gesture — the release, `reset --from-azure` —, in its result and its log, its verdict unchanged (ISO30, R-C06:
+`mate_left`, `mates_left`, `mates_said`).
 """
 from __future__ import annotations
 
 import ipaddress
+import logging
 
 from glorfindel.providers.azure.nsg import _rule_name
 from glorfindel.providers.azure.sdk import _enum_text
 
 
+_log = logging.getLogger(__name__)
 _OTHERS = ("others",)
 _UNREAD = ("unread",)
 
@@ -133,8 +140,40 @@ def older_left(nsg_rg: str, nsg_name: str, rule, nic_short: str, unverified: str
         why = (f"que l'état de la VM n'enregistre pas pour {nic_short} à ces adresses — rien ne prouve qu'elle "
                "est la sienne")
     return (f"{nsg_rg}/{nsg_name}/{name} laissée : nom d'une version antérieure (partagé par les cartes dont le "
-            f"hash s'est rencontré), {why}. Si elle l'est : az network nsg rule delete -g {nsg_rg} "
-            f"--nsg-name {nsg_name} -n {name} ; {unverified}")
+            f"hash s'est rencontré), {why}. Si elle l'est : {_by_hand(nsg_rg, nsg_name, name)} ; {unverified}")
+
+
+def _by_hand(nsg_rg: str, nsg_name: str, name: str) -> str:
+    """The command that takes a rule left in place off by hand — one text for every rule an older name leaves."""
+    return f"az network nsg rule delete -g {nsg_rg} --nsg-name {nsg_name} -n {name}"
+
+
+def mate_left(nsg_rg: str, nsg_name: str, rule, mate_short: str) -> str:
+    """What a rule under an older name of another NIC of the VM says, left on an NSG that no longer governs that
+    NIC (ISO30, R-C06): the NSG, the rule, the NIC it is named for, why it stays, how to take it off by hand."""
+    name = _rule_name(rule)
+    return (f"{nsg_rg}/{nsg_name}/{name} left in place: an older name of the VM's NIC {mate_short}, on an NSG that "
+            f"no longer governs it — not proven to be this VM's. If it is: {_by_hand(nsg_rg, nsg_name, name)}")
+
+
+def mates_left(pairs, t: dict, into: dict, skip=frozenset()) -> None:
+    """Each (rule, other NIC) of `pairs` — read on `t`'s NSG (`_mates_iso_rules`, `older_covered`) — into `into`,
+    keyed (NSG rg, NSG name, rule name) in lowercase: an NSG read for two NICs says its rule once. `skip`: the keys
+    the gesture judges elsewhere (the placements whose undo just failed, said there)."""
+    for r, m in pairs:
+        k = (t["nsg_rg"].lower(), t["nsg_name"].lower(), _rule_name(r).lower())
+        if k not in skip:
+            into.setdefault(k, mate_left(t["nsg_rg"], t["nsg_name"], r, m["nic_short"]))
+
+
+def mates_said(found: dict, gesture: bool, judged=frozenset()) -> list[str]:
+    """What `found` (mates_left) says, but a rule another view of the gesture judged since (`judged`, keys as
+    `found`'s: a NIC's own reading of that NSG out of its sight); in the log once, at a gesture — never a dry run's
+    preview. The verdict is not the caller's to change for it: a rule said here is no failure (ISO30)."""
+    said = [s for k, s in found.items() if k not in judged]
+    for line in said if gesture else ():
+        _log.warning("%s", line)
+    return said
 
 
 def older_undo_refusal(network, nsg_rg: str, nsg_name: str, name: str, nic_id: str, nic_short: str,
