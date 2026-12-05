@@ -5,7 +5,8 @@ as a day of before, from zero; the leeway of 1e-9 $ again, through a bucket of z
 above half what is asked (M9956); the card of a call refused beyond its share without its figures (M9957); the
 provider's body in the alert (M9958) and on the card (M9959); the card of the provider's limit with the budget's
 steps (M9960); an enquiry's turn refused without its figures and its card's words (M9961), or read back without them
-by `decide` (M9962). M9951–M9962, measured by tests/unit/test_model_budget_full_day.py and
+by `decide` (M9962); a refusal of the day counted full whose figures say the limit read now, above the counted, for
+its bound (M9969, the review r1). M9951–M9962 and M9969, measured by tests/unit/test_model_budget_full_day.py and
 tests/unit/test_enquiry_production.py."""
 MB = "glorfindel/model_budget.py"
 AG = "glorfindel/agent.py"
@@ -45,6 +46,8 @@ MUTANTS = [
      "                appels.refus = model_budget.kept(exc)", "                appels.refus = {}"),
     ("M9962", "decide reads an enquiry's refusal back without its figures nor its card's words (MBC2c, P7)", AG,
      'model_budget.Refused.of(refused, (state.get("enquete") or {}).get("refus"))', "model_budget.Refused(refused)"),
+    ("M9969", "a refusal of the day counted full says the limit read now for its bound, above the counted (MBC2c r1)", MB,
+     "        limit = spent if full else self._limit(key)", "        limit = self._limit(key)"),
 ]
 TESTS = {
     "M9951": f"{_F}test_the_day_counted_full_refuses_an_ordinary_whatever_the_reserve_read_later",
@@ -59,4 +62,5 @@ TESTS = {
     "M9960": f"{_F}test_the_card_of_the_provider_s_limit_says_a_cool_down_and_the_provider_s_limits",
     "M9961": f"{_E}test_a_turn_refused_keeps_its_figures_and_its_card_s_words_for_decide",
     "M9962": f"{_E}test_a_turn_refused_keeps_its_figures_and_its_card_s_words_for_decide",
+    "M9969": f"{_F}test_a_call_beyond_its_share_is_refused_once_the_day_is_counted_full",
 }

@@ -46,9 +46,10 @@ beyond its share, a call passes only when one more at `UNKNOWN_USD` fits. A call
 today) is the real's, and checked the same way.
 
 **It survives the watch's restart**: `~/.glorfindel/model_budget.json` (docs/fichiers-cles.md), written after
-each call; a file of another day is a new day, from zero. **Never from zero in silence** (PRT3b, #1316): each call
-is also a line of the journal of the day (glorfindel/model_journal.py, `runs/glorfindel/model_calls/`), and the
-count read at the start is the larger of the two, bucket by bucket. The count deleted or unreadable: rebuilt from
+each call; a file of a day of before (a valid ISO day, earlier than today) is a new day, from zero; a file of a day
+absent, unreadable or to come is a count lost (MBC2c, P1), as an unreadable one below. **Never from zero in
+silence** (PRT3b, #1316): each call is also a line of the journal of the day (glorfindel/model_journal.py,
+`runs/glorfindel/model_calls/`), and the count read at the start is the larger of the two, bucket by bucket. The count deleted or unreadable: rebuilt from
 the journal of the day, said by a card, once (`count`); unreadable and no journal of the day: counted **full until
 midnight UTC but for the graves' reserve** (`_fill`, a card `count/full`) — the ordinaries become cards, the
 exercises pause, the graves keep their reserve: the overrun is bounded by the reserve (2.50 $ at most), never the
@@ -598,10 +599,14 @@ class Ledger:
                      f"${self.unknown_usd:.2f}) — the day's count was lost: counted full until midnight UTC, but for "
                      "the graves' reserve"), _read_back(key, spent, pending, spent)
 
-    def _figures(self, key: str, calls: int) -> dict:
-        """MBC2c (P7): a refusal's figures, apart from its words — for the card of a call refused beyond its share."""
-        limit = self._limit(key)
-        return {"bucket": key, "counted": round(self._state["spent"].get(key, 0.0), 6),
+    def _figures(self, key: str, calls: int, *, full: bool = False) -> dict:
+        """MBC2c (P7): a refusal's figures, apart from its words — for the card of a call refused beyond its share.
+        A refusal of the day counted full (`full`, `_full`): its bound is what is counted — the words of the code's
+        path say it so (« au plus » the counted), never the limit read now, above it, which read as a call that
+        fitted."""
+        spent = self._state["spent"].get(key, 0.0)
+        limit = spent if full else self._limit(key)
+        return {"bucket": key, "counted": round(spent, 6),
                 "held": round(self._pending(key), 6), "asked": round(calls * self.unknown_usd, 6), "calls": calls,
                 "bound": round(max(0.0, limit), 6) if limit is not None else 0.0}
 
@@ -695,7 +700,7 @@ class Ledger:
         share when one more call at `UNKNOWN_USD` does not fit."""
         decision = _CURRENT.get() or self._loose
         alerts: list = []
-        why, said, figures = "", "", {}
+        why, said, figures, full = "", "", {}, False
         with self._lock:
             self._roll()
             self._sync()
@@ -709,10 +714,11 @@ class Ledger:
                     alerts = self._trip(hit[0], hit[1])
                 else:
                     hit = self._full(decision.keys, 1)          # MBC2c (P2): the day counted full
+                    full = hit is not None
                 if hit is not None:
                     why = f"budget du modèle épuisé, {hit[2]}"
                     # MBC2c (P7): the card's English and its figures, beside the text the model reads back.
-                    said, figures = hit[1], self._figures(hit[0], 1)
+                    said, figures = hit[1], self._figures(hit[0], 1, full=full)
             if not why:
                 decision.calls += 1
         self._emit(alerts)

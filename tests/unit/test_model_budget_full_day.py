@@ -118,6 +118,28 @@ def test_a_call_beyond_its_share_is_refused_once_the_day_is_counted_full(tmp_pat
     exc = ledger.bound(verdict, respond)(_det())
     assert str(exc).startswith("budget du modèle épuisé, ")
     assert "counted full until midnight UTC" in exc.said and exc.figures["bucket"] == "real/rest"
+    # MBC2c r1 (M9969): its bound is the counted — the limit read now, above it, read as a call that fitted.
+    assert exc.figures["bound"] == exc.figures["counted"] == pytest.approx(2.51)
+    assert "au plus 2.51 $" in str(exc)
+
+
+def test_the_day_counted_full_with_its_reserve_unchanged_is_the_ordinaries_breaker_tripped(tmp_path):
+    """docs/operations.md, « Le jour compté plein tient jusqu'à minuit », the two cases as the code makes them. The
+    reserve unchanged since the fill (three essential objects): the ordinaries' room is counted to its bound, so the
+    ordinaries' breaker (`_refusal`, `real/rest`) refuses first — « past its bound, $2.50 », its alert
+    `model_budget_tripped`, once. The reserve fallen since (S2, the test above): « the day's count was lost », no
+    breaker more."""
+    clock, autonomy = _Clock(), _Autonomy(*ESSENTIALS)
+    (tmp_path / "model_budget.json").write_text("{not json")
+    ledger = _watch(tmp_path, autonomy, clock)
+    verdict = ledger.judge(_det(), 1)
+    assert verdict.kind == "card" and verdict.card == "budget"
+    assert "is past its bound, $2.50" in verdict.why and "the day's count was lost" not in verdict.why
+    tripped = [c for c in _cards(mb.TYPE) if "Model breaker tripped" in c["reason"]]
+    assert len(tripped) == 1 and "$2.50" in tripped[0]["reason"]
+    assert ledger.judge(_det(), 1).kind == "card"
+    assert len([c for c in _cards(mb.TYPE) if "Model breaker tripped" in c["reason"]]) == 1      # once a day
+    assert ledger.judge(_grave(), 1).kind == "model"                                # the graves' reserve kept
 
 
 # ── P1: only a valid day of before is a new day ──────────────────────────────────────────────────────
