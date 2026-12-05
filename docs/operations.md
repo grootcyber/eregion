@@ -3017,21 +3017,28 @@ demande (`no_key_pinned`). Sur un Imladris en place, avant de publier cette rele
 2. Cette ligne dans `host.env` ; une ligne `EREGION_ACTION_QUEUE=` (vide) peut rester, elle vaudra
    « 1 » à la release de FSD1.
 3. `make imladris-push` — le `--check` tient la ligne et la file ensemble.
-4. **Puis la release** : le CD la tire et la bascule ; la watch ne dit aucune clé manquante.
+4. `make imladris-cd-install` depuis `main` — l'agent du CD s'installe à part : réinstallé, il
+   refuse une release dont la file refuserait tout (ci-dessous).
+5. **Puis la release** : le CD la tire, la préflighte et la bascule ; la watch ne dit aucune clé
+   manquante.
 
 **Si la release arrive avant les clés** : la console grise ses boutons d'écriture et dit pourquoi,
 la watch dit à son démarrage chaque clé qui manque et le geste ; aucune écriture n'est faite en
 silence, mais aucune n'est faite. Faire les étapes 1 à 3 — ou poser `EREGION_ACTION_QUEUE=0` dans
 `host.env` et `make imladris-push`, l'appel direct le temps d'une release —, puis recréer les services
-sur Imladris (`docker compose up -d` : un `restart` ne relit pas `.env`). **Le préflight du CD** : `python -m eregion_core.action_queue preflight`, lancé dans
-l'image de la release avec le `host.env` d'Imladris (`docker run --env-file`, qui garde guillemets
-et commentaires : il lit chaque valeur comme compose lit sa ligne — une paire de guillemets retirée,
-un commentaire coupé à ` #` après une valeur sans guillemets, jamais entre guillemets ni après une
-tabulation ; une valeur qui contient un caractère ni ASCII imprimable ni tabulation, un blanc
-invisible comme U+202F, est lue telle quelle, donc refusée), dit ce qui manque et sort en 3 ; le CD
-(`infra/glorfindel-host/cd/eregion_cd.py`, sous CODEOWNERS) ne l'appelle pas encore — tant qu'il
-ne l'appelle pas, l'ordre des gestes ci-dessus est la seule garde. Appelé, il refuserait la bascule,
-dirait le geste, et Imladris garderait sa version en cours.
+sur Imladris (`docker compose up -d` : un `restart` ne relit pas `.env`). Ce cas ne se présente
+qu'avec un agent du CD pas encore réinstallé (étape 4). **Le préflight du CD** : `python -m
+eregion_core.action_queue preflight`, lancé dans l'image de la release, sans réseau, avec le
+`host.env` d'Imladris (`docker run --env-file`, qui garde guillemets et commentaires : il lit chaque
+valeur comme compose lit sa ligne — une paire de guillemets retirée, un commentaire coupé à ` #`
+après une valeur sans guillemets, jamais entre guillemets ni après une tabulation ; une valeur qui
+contient un caractère ni ASCII imprimable ni tabulation, un blanc invisible comme U+202F, est lue
+telle quelle, donc refusée), dit ce qui manque et sort en 3. Le CD
+(`infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`) refuse alors la release : Imladris
+garde sa version en cours, `#deploy` dit la clé qui manque et le geste (les étapes 1 à 3, ou
+`EREGION_ACTION_QUEUE=0` dans `host.env` le temps d'une release), et le refus est mémorisé comme
+les autres — `make imladris-cd-retry` une fois le geste fait. `host_env.py --check` lit les trois
+variables de la file par la même lecture (`dotenv_value`) : ce que l'un accepte, l'autre l'accepte.
 
 **Un premier Imladris** (`make imladris-env` sur un `host.env` neuf) : ses conteneurs n'existent pas
 encore, donc pas de clé à épingler ; `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit.
@@ -3046,19 +3053,20 @@ une session.
 
 1. **Les clés** : `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…`.
 2. **La file** : cette ligne dans `host.env` (et `EREGION_ACTION_QUEUE=0` retirée s'il y est), puis
-   `make imladris-push` (le `--check` les tient ensemble), et le redémarrage des trois
-   services. Au démarrage, la watch ne dit aucune clé manquante ; la console dit sa clé, et ses
-   boutons d'écriture ne sont plus grisés une fois le statut de la watch publié (10 s).
+   `make imladris-push` (le `--check` les tient ensemble), et les trois services **recréés**
+   (`docker compose up -d` sur Imladris : un `restart` ne relit pas `.env`). Au démarrage, la watch
+   ne dit aucune clé manquante ; la console dit sa clé, et ses boutons d'écriture ne sont plus grisés
+   une fois le statut de la watch publié (10 s).
 3. **Une approbation de bout en bout** : une carte d'isolation de gondolin approuvée dans la console
    — la page dit « deposited », « received », « accepted », puis « executed » ; le reçu signé
    (`runs/glorfindel/queue/console-<id>.json`), la vérification, la carte réglée, le geste au fil.
    Puis sa levée (Release) par la file, et un Revert du bot sur une carte `verification_failed` : le
    bot dit le reçu dans le fil de la VM. Et une demande non signée déposée à la main dans
    `runs/console/queue/` : refusée (`unsigned`), une carte critique `queue_tampered`, rien sur Azure.
-4. **Le retour** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push` — la console et le
-   bot reprennent l'appel direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut rester (retirer
-   la ligne « 0 » suffira à rallumer la file). Ce retour vaut le temps d'une release : FS1e retire
-   l'appel direct.
+4. **Le retour** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push`, puis les trois
+   services recréés (`docker compose up -d` sur Imladris) — la console et le bot reprennent l'appel
+   direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut rester (retirer la ligne « 0 » suffira à
+   rallumer la file). Ce retour vaut le temps d'une release : FS1e retire l'appel direct.
 
 **La bascule du défaut** est faite (FSD1) : `action_queue.enabled` vrai sauf `EREGION_ACTION_QUEUE=0`.
 Viennent ensuite FS1d (les identités lectrices), puis FS1e (l'appel direct retiré).
@@ -3237,7 +3245,8 @@ en CFG5 : la confirmation depuis la console vient avec CFG6, avec son délai et 
 **Les montages s'inversent avec le drapeau** (`docker-compose.yml`) : la watch monte
 `glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT=rw`, `ro` par défaut), la console en
 lecture seule (`EREGION_CONFIG_CONSOLE_MOUNT=ro`, `rw` par défaut). Sur un poste, `make glorfindel-start`
-les pose quand `EREGION_CONFIG_QUEUE=1` est dans l'environnement et `EREGION_ACTION_QUEUE` n'y vaut pas « 0 ». Le bot monte
+les pose quand compose lira `EREGION_CONFIG_QUEUE=1` et pas `EREGION_ACTION_QUEUE=0` : chacun pris dans le shell
+s'il l'y pose (même vide), sinon dans `.env`, lu comme compose le lit (FSD1, relecture croisée). Le bot monte
 `runs/glorfindel/config/` en lecture seule (le Makefile et `deploy.sh` créent le répertoire avant
 compose). Une watch qui ne peut pas écrire le fichier le dit en rouge à son démarrage et refuse chaque
 demande de configuration ; une console qui le monte encore en écriture le dit au sien.

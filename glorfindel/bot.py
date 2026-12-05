@@ -1810,7 +1810,7 @@ def _say_queue_key() -> None:
     try:
         signer = action_queue.load_service_key("bot")
     except watch_key.KeyUnavailable as exc:
-        _console.print(f"[red]Action queue: the bot's key is unavailable ({_esc_markup(str(exc))}) — "
+        _console.print(f"[red]Action queue: the bot's key is unavailable ({_outside(exc)}) — "
                        "its Revert is not requested[/red]")
         return
     _console.print(f"[dim]  → Action queue: the bot's key {signer.fingerprint} (make queue-keys "
