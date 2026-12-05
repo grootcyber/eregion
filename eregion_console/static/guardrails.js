@@ -21,7 +21,7 @@ const _GR_BUDGET = {
   exercise: ['MODEL BUDGET · EXERCISES', c => `The exercises' own day${c != null ? `, and $${Number(c).toFixed(2)} for one campaign` : ''}: spent, the exercises pause until midnight UTC — never the real.`],
 };
 const _GR_EXCEPTIONS = 'Accepted on a card after three false alarms: the same rule, on the same VM, for the same motif, set aside for seven days — broken at once by a grave technique, another motif or a jump in volume.';
-const _GR_EXCLUSIONS = 'Written in the configuration (exceptions[]): these VMs never fire these rules. Their cards say it too, greyed.';
+const _GR_EXCLUSIONS = 'Written in the configuration (exceptions[]): these VMs never fire the rules applied to every VM that their line names; a rule written for a VM still watches it. Their cards say it too, greyed.';
 
 function _grBar(k, n) {
   const on = Math.max(0, Math.min(Number(n) || 0, Number(k) || 0));

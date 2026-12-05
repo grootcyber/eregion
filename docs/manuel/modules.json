@@ -583,6 +583,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-carte-retenue",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A card awaiting its proof gives way to its follow-up: the card it closed names it and leaves To judge and the report's counts, one event one card; a card written past its deadline turns at once, never a wait already over beside its follow-up; a card holding its action titled by its verb, held, only while it waits, never as done, in Discord and the console",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "HLD1"
+   ],
+   "issue": 1486,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-fraicheur-journaux",
    "composant": "glorfindel",
    "poste": "g-detecter",
@@ -1248,6 +1261,19 @@
    ],
    "issue": 1426,
    "doc": "docs/operations.md"
+  },
+  {
+   "id": "g-budget-part-vm",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A VM's share of the model budget at 3 $ a day by default, about five decisions on a real brute force (0.63 $ each, 01/12), each still decided by the model; the card of a detection the budget held says in English what is counted, held, asked by this one and its bound; what the model reads back stays the words of before, to the byte (sha256); mutants M9852-M9856 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MBC2"
+   ],
+   "issue": 1463,
+   "doc": "docs/raisonnement.md"
   },
   {
    "id": "g-disjoncteur-dollars",
@@ -1920,6 +1946,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-geste-cible-discord",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The operator's gesture confirmed by a second channel: the first 8 characters of the principal's object id, read on the Discord card the bot writes from the proposal the watch signed, typed in the workstation command that hides them, signed in the approval and compared by the executor with that same proposal, never the console's request; any run of the 8 characters the console wrote elsewhere in the request masked too; another principal is a critical refusal; mutants M9743-M9748, M9784-M9787 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cm"
+   ],
+   "issue": 1611,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-tenant-test-declare",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -2173,6 +2212,19 @@
    ],
    "issue": 1466,
    "doc": "docs/azure.md"
+  },
+  {
+   "id": "g-historique-journal-ecriture-entiere",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The history of the configuration and the journal of the perimeter pairs write each line whole or say it: a short write taken again, one that takes nothing raises; a history line raised is truncated off (raised means not written), a cut one left never takes the next, and the change is said, the watch's own lines too; a cut note of a pair logged written unnoted and kept in the memory of the process that writes it, only the watch's read as the journal until a restart (the console's or the CLI's never read: the warning its only trace); mutants M9840-M9841, M9848-M9850 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ATW2"
+   ],
+   "issue": 1624,
+   "doc": "docs/fichiers-cles.md"
   },
   {
    "id": "g-blocage-par-nsg",
@@ -2755,6 +2807,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-ecriture-host-env-complete",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The host's environment file written whole or not at all: the line added on a host in place and the console's new token are written beside it to the last byte, a write cut short by a disk nearly full followed by the rest, one that takes none stops on the error, the file in place kept and the temporary one removed, never renamed; one writing shared by both; mutants M9822-M9825 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ATW1"
+   ],
+   "issue": 1608,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-table-des-gardes",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -3090,6 +3155,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-dossier-kql-attente-echec",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The reason of a refused query of the record names the service's fault beneath the first line of its refusal (codes, message, line and position, on one line), and the author stands beside the fact's code, apart from the reason; a passing failure (429, 5xx, timeout) while the window is open waits for the next mark, a 4xx (the 400 BadArgumentError) is unreadable at once; the hypothesis of an end in the future refuted through the pinned SDK; the cause of F1e's refusal on Imladris still to read (#1485 open); mutants M9776-M9779, M9798-M9801 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS9"
+   ],
+   "issue": 1485,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-dossier-fil-vm",
    "composant": "glorfindel",
    "poste": "g-verifier",
@@ -3270,6 +3348,19 @@
    ],
    "issue": 1582,
    "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-doute-cartes-voisines",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO4c"
+   ],
+   "issue": 1607,
+   "doc": "docs/azure.md"
   },
   {
    "id": "g-redaction",
@@ -4610,6 +4701,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "c-paires-rotation-ecriture-entiere",
+   "composant": "celebrimbor",
+   "poste": "c-construire",
+   "nom": "A pair's rotation writes .envrc and its copy whole or stops: a short write taken again, one that takes nothing raises; never a cut .envrc renamed over the whole one nor a cut copy kept, the temporary removed, .envrc and its mode as they were, the new secret removed; a putting back that cannot be written keeps the copy and says it; mutants M9838-M9839 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ATW2"
+   ],
+   "issue": 1624,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "c-console-jeton-rotation",
    "composant": "celebrimbor",
    "poste": "c-acces",
@@ -5602,6 +5706,19 @@
    "doc": "docs/design/configuration-console.md"
   },
   {
+   "id": "k-exclusion-dite",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart, save the posture checks, at its next start; the card's tip and band, the audit line, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847, M9851 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "EXC2"
+   ],
+   "issue": 1626,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
    "id": "g-configuration-aller-retour",
    "composant": "glorfindel",
    "poste": "g-garder",
@@ -6391,6 +6508,18 @@
     "FLK9"
    ],
    "issue": 1552
+  },
+  {
+   "id": "s-tests-home-par-test",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The console tests that read the watch's heartbeat and the files it writes give themselves their own home folder: a file another test left in the suite's shared one no longer turns them red at random; the test that left it writes it in its own",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WCF1"
+   ],
+   "issue": 1625
   },
   {
    "id": "c-flux-sans-utilisateur-local",

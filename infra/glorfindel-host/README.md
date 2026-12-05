@@ -388,7 +388,8 @@ son onglet est grisé. Les anciennes adresses (`/atelier`, `/api/atelier/*`) red
 - **Le faire tourner** (ROT2, #968) : `make imladris-console-rotate`, depuis le poste. Un nouveau
   jeton dans `host.env` — sa seule ligne, sous `EREGION_CONSOLE_TOKEN`, à sa place (une ligne de
   l'ancien nom, `GLORFINDEL_WARROOM_TOKEN`, remplacée si c'est elle qui le portait, retirée sinon) ;
-  écrit à côté en 0600, vérifié par `host_env.py --check`, puis renommé —, poussé par
+  écrit à côté en 0600, en entier ou pas du tout (ATW1 : un disque plein arrête la commande, `host.env`
+  intact), vérifié par `host_env.py --check`, puis renommé —, poussé par
   `make imladris-push` (qui repousse aussi `glorfindel-config.yaml` : vérifier sa config locale
   avant), la console seule relancée sous le verrou des déploiements (`docker compose up -d --no-deps
   --force-recreate war-room` : la watch et le bot ne bougent pas ; un déploiement en cours, refusé et

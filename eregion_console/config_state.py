@@ -89,7 +89,7 @@ def exclusions(cfg, discovered: list[dict] | None, resources: list[dict], escala
         from glorfindel.exclusions import exclusions as of
         cfg = cfg if cfg is not None else load_glorfindel_config()
         if not rules_path:
-            # No rules read: never a band saying « no detection watches it » on what is not known.
+            # No rules read: never a band saying « no rule written for it » on what is not known.
             return {"vms": {}, "count": None, "idle_entries": [], "error": "rules file not found"}
         rules = load_config(rules_path, glorfindel_cfg=cfg).rules
         ids = _ids_by_name(discovered, resources)

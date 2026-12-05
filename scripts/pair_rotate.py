@@ -247,13 +247,13 @@ def pair_id(lines: list[str], env: dict, var: str) -> str:
 
 
 def write_atomic(path: Path, text: str, mode: int) -> None:
-    """`text` beside `path` (created 0600, never over a file left there), then its mode, then renamed over it."""
+    """`text` beside `path` (0600, never over a file left there), written whole (ATW2), its mode, renamed over it."""
     tmp = path.with_name(TMP)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         try:
             os.fchmod(fd, mode)
-            os.write(fd, text.encode("utf-8"))
+            bs.write_all(fd, text.encode("utf-8"))
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -264,12 +264,12 @@ def write_atomic(path: Path, text: str, mode: int) -> None:
 
 
 def keep_copy(path: Path, text: str) -> Path:
-    """The copy of .envrc (0600, never over a file left there); a partial one is removed."""
+    """The copy of .envrc (0600, never over a file left there), written whole; a partial one is removed."""
     copy = path.with_name(BACKUP)
     fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         try:
-            os.write(fd, text.encode("utf-8"))
+            bs.write_all(fd, text.encode("utf-8"))
             os.fsync(fd)
         finally:
             os.close(fd)
