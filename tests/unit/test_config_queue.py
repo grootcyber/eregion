@@ -701,9 +701,11 @@ def test_a_change_applied_reloads_the_pollers_exclusions(world):
 
 # ── EXC3 (#1633): the posture checks, too, take an exclusion changed without a restart ──────────────────────────
 
-def _watch_posture(monkeypatch):
+def _watch_posture(monkeypatch, between=None):
     """The PostureChecker the watch's start builds (``Rules._start_discovery``), Azure and the discovery stubbed —
-    the one its pass then reloads, or not. Returns ``checks(*vms)``: the VMs a posture pass checks."""
+    the one its pass then reloads (through ``Rules.reload``, listened as the start does), or not. ``between``: a
+    change told after the start read the configuration, before the PostureChecker is built (EXC3b). Returns
+    ``checks(*vms)``: the VMs a posture pass checks."""
     from types import SimpleNamespace
     import glorfindel.actions
     import glorfindel.discovery
@@ -716,9 +718,13 @@ def _watch_posture(monkeypatch):
     monkeypatch.setattr(glorfindel.discovery, "get_registry", MagicMock())
     monkeypatch.setattr(glorfindel.discovery, "start_discovery", lambda cfg, **kw: built.update(kw))
     monkeypatch.setattr(Rules, "_expand_loop", lambda self, registry, cfg: None)
-    start = config.load_glorfindel_config()
+    rules = Rules(MagicMock(), "rules.yaml", dry_run=False, mode_override=None)
+    config_applied.on_change(rules.reload)                   # as the watch's start: listened, then read
+    start = rules.cfg = config.load_glorfindel_config()
     start.monitoring_backends = [SimpleNamespace(discovery=SimpleNamespace(interval_s=600))]
-    Rules(MagicMock(), "rules.yaml", dry_run=False, mode_override=None)._start_discovery(start)
+    if between is not None:
+        between()                                             # the queue's thread runs before Rules.start ends
+    rules._start_discovery(start)
     posture, checked = built["posture_checker"], []
     posture._connector = None                     # no vault, no orphan sweep: the exclusions alone are read
     posture._check_asset = lambda asset: checked.append(asset.name) or []
@@ -761,6 +767,33 @@ def test_behind_the_flag_the_posture_reads_the_applied_configuration_never_a_hel
     assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
     config_applied.reconcile(say=world["said"].append, confirmed={"exceptions:vm-b"})    # confirmed: applied
     assert checks("vm-old", "vm-b") == ["vm-old"]
+
+
+# ── EXC3b (#1643): the posture misses no change told while the watch starts ────────────────────────────────────
+
+def test_exc3b_a_change_told_before_the_posture_listened_is_the_posture_s_at_its_first_pass(world, monkeypatch):
+    """The queue's thread runs before ``Rules.start``: a change told after the start read the configuration, before
+    the PostureChecker was built, went to the RulePoller — the posture takes it too, at its first pass."""
+    checks = _watch_posture(monkeypatch, between=lambda: _ask(world, "unexclude", {"vm": "vm-old"}))
+    assert checks("vm-old", "vm-b") == ["vm-old", "vm-b"]
+
+
+def test_exc3b_a_change_told_while_the_start_reads_the_configuration_is_kept(world, monkeypatch):
+    """``Rules.start`` listens before it reads: a change told during its reading is kept, never the older reading
+    over it — the configuration the posture then starts from."""
+    from glorfindel.watch.rules import Rules
+    real, told = config.load_glorfindel_config, []
+
+    def reading():
+        cfg = real()                                           # the start's reading: vm-old excluded
+        if not told:
+            told.append(_ask(world, "unexclude", {"vm": "vm-old"})["state"])    # the queue's thread, meanwhile
+        return cfg
+    monkeypatch.setattr(config, "load_glorfindel_config", reading)
+    rules = Rules(MagicMock(), str(world["tmp"] / "no-rules.yaml"), dry_run=True, mode_override=None)
+    rules.start(MagicMock(), {})
+    assert told == ["done"]
+    assert rules.cfg is not None and not rules.cfg.is_excluded("vm-old", "r")
 
 
 # ── the console: it asks, never writes ───────────────────────────────────────────────────────────

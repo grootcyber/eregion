@@ -497,3 +497,31 @@ def test_the_posture_state_is_written_whole_and_owner_only(tmp_path):
         PostureChecker(_cfg(), _connector(backup_ok=False)).check_and_escalate([_asset()])
     assert f.stat().st_ino != before and stat.S_IMODE(f.stat().st_mode) == 0o600
     assert "backup_linked" in f.read_text()
+
+
+# ── EXC3b (#1643): the vault, from one reading ───────────────────────────────────────────────────────────────
+
+def test_exc3b_the_vault_is_read_once_a_reload_between_never_pairs_two_vaults(tmp_path):
+    """The vault's name and its group from ONE reading of the configuration: a reload told while it is read (the
+    watch's pass, ``action_backends`` changed) never pairs the new vault's name with the old one's group — a
+    « not linked » gap said wrongly for a pass."""
+    from types import SimpleNamespace
+    new = _cfg(vault="rsv-new")
+    new.action_backends[0].resource_group = "rg-new"
+    old = ActionBackendConfig(name="rsv-old", type="azure_backup_vault", vault_name="rsv-old",
+                              resource_group="rg-old")
+    connector = _connector()
+    connector.list_backup_items.return_value = []
+    checker = PostureChecker(None, connector, dry_run=False)
+
+    def reading():
+        checker.reload(new)                                    # told while the vault is read
+        return old
+
+    checker._cfg = SimpleNamespace(backup_vault=reading)
+    checker._check_asset(_asset())
+    assert connector.check_backup_points.call_args.args[1:] == ("rsv-old", "rg-old")
+    checker._cfg = SimpleNamespace(backup_vault=reading)
+    checker._vault_inventory("rg-fallback")
+    assert connector.list_backup_items.call_args.args == ("rsv-old", "rg-old")
+    assert checker._vault() == ("rsv-new", "rg-new")           # the next reading: the new one, whole
