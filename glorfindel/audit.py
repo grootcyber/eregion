@@ -436,6 +436,17 @@ def _check_permissions(resource_id: str, connector) -> AuditCheck | list:
         return AuditCheck(action, name, "warn",
                           f"Cannot verify permissions: {res.get('error', '?')}",
                           fix="Grant at least Reader on the resource group to read permissions.")
+    from glorfindel.readiness import remove_roles_fix, still_writes
+    pair, held = still_writes(res)
+    if held:                # FS1d: a console or a bot that still writes, said — never a role to grant it
+        return AuditCheck(action, name, "warn",
+                          f"The {pair}'s own identity still writes — {', '.join(held)}. Since FS1d it only reads: "
+                          "the watch runs its gestures, from the signed queue, with its own identity.",
+                          fix=remove_roles_fix(pair), data={"held_writes": held})
+    if pair:
+        return AuditCheck(action, name, "skip",
+                          f"Not checked from the {pair}: its identity only reads (FS1d). The watch reads its own "
+                          "rights — its audit at start, its readiness pass.")
     missing = res.get("missing") or []
     if not missing:
         return AuditCheck(action, name, "ok",

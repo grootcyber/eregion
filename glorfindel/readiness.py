@@ -71,6 +71,41 @@ def _reason(code: str, level: str, message: str, fix: str = "") -> dict:
     return {"code": code, "level": level, "message": message, "fix": fix}
 
 
+# FS1d (#1598): the console and the bot only read — they deposit signed requests, the watch writes
+# (docs/design/file-actions-signee.md). Their containers name their pair (GLORFINDEL_AZURE_PAIR, a
+# constant of docker-compose.yml); the roles they held before, to remove (docs/operations.md, « Identités Azure »).
+READER_PAIRS = ("console", "bot")
+WRITE_ROLES = ("Eregion Glorfindel Response", "Eregion Glorfindel Session Drain", "Eregion Glorfindel Restore",
+               "Eregion Glorfindel Restore Neutralize", "Eregion Glorfindel Restore Staging")
+
+
+def reader_pair() -> str:
+    """FS1d: « console » or « bot » when this process runs under that service's pair with the signed queue on
+    (its default) — an identity that should only read; "" otherwise: the watch, a workstation's CLI, or the
+    direct call that EREGION_ACTION_QUEUE=0 keeps for one release."""
+    import os
+    from eregion_core.action_queue import enabled
+    pair = os.environ.get("GLORFINDEL_AZURE_PAIR", "").strip()
+    return pair if pair in READER_PAIRS and enabled() else ""
+
+
+def still_writes(perms) -> tuple[str, list[str]]:
+    """FS1d: (the reader service, the writes its identity still holds), read from check_permissions
+    (``held``); ("", []) for any other process, or when the read failed."""
+    pair = reader_pair()
+    if not pair or not isinstance(perms, dict) or not perms.get("ok"):
+        return "", []
+    return pair, list(perms.get("held") or [])
+
+
+def remove_roles_fix(pair: str) -> str:
+    """FS1d: what to do about a console or a bot that still writes — its write roles removed, never one granted."""
+    var = "EREGION_CONSOLE_AZURE_CLIENT_ID" if pair == "console" else "GLORFINDEL_BOT_AZURE_CLIENT_ID"
+    return (f"Remove the {pair}'s write roles ({', '.join(WRITE_ROLES)}): from a workstation, "
+            f'az role assignment list --assignee "${var}" --all, then az role assignment delete for each; '
+            "only Reader (and Log Analytics Reader for the console) stays. See docs/operations.md, “Identités Azure”.")
+
+
 def provider_gaps(connector) -> list[dict]:
     """What the connector's adapter leaves to the provider interface's defaults (CTR5, Q9.1), each a
     reserve: the checks it does not verify (« not verifiable », never « ready ») and the hooks it does
@@ -285,7 +320,7 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
 
     # SEC7 (V-17): more than the response needs, on the VM's group — said, never held for it.
     beyond = (perms.get("beyond") or []) if isinstance(perms, dict) and perms.get("ok") else []
-    if beyond:
+    if beyond and not reader_pair():     # FS1d: a reader service's writes, said below (service_still_writes)
         reasons.append(_reason(
             "identity_beyond_response", "info",
             "The identity checking permissions also holds " + ", ".join(sorted(beyond)) + " on the VM's "
@@ -294,6 +329,13 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             "the group and “Eregion Glorfindel Session Drain” on each VM it defends (`session_drain_vms`).",
             "Keep only “Eregion Glorfindel Response”, per-VM “Eregion Glorfindel Session Drain” and "
             "read permissions for the watch. See docs/operations.md, “Identités Azure”."))
+    pair, held = still_writes(perms)
+    if held:            # FS1d: said, never held for it — the watch writes, the console no longer does
+        reasons.append(_reason(
+            "service_still_writes", "info",
+            f"The {pair}'s own identity still holds " + ", ".join(held) + ". Since FS1d it only reads: "
+            "its gestures are signed requests, which the watch judges and runs with its own identity.",
+            remove_roles_fix(pair)))
     reasons.append(_reason(
         "unverified_layers", "info",
         "Unchecked: AVNM admin rules (“Always Allow”), Azure Policy that would refuse an NSG swap "

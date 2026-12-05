@@ -130,7 +130,7 @@ TOGETHER = (
     "test_experiment_schema.py", "test_contracts.py", "test_vm3_pairs.py", "test_vm3b_suites.py", "test_fault_rate.py", "test_glorfindel_host.py", "test_restore_key_procedure.py", "test_host_config_assets.py", "test_host_console.py",
     "test_host_cd.py", "test_host_cd_install.py", "test_harness_probe.py", "test_harness_refresh.py", "test_host_ssh_owned.py", "test_host_deploy.py", "test_hosted_report.py", "test_indicators.py",
     "test_makefile_bench.py", "test_operator_cidr.py", "test_image_cves.py", "test_makefile_campaign.py", "test_makefile_orodruin_run.py", "test_makefile_exercise.py", "test_makefile_secrets.py", "test_bench_logs.py", "test_bench_auditd.py", "test_bench_audit_channel.py", "test_bench_identity.py", "test_bench_users.py", "test_bench_reader.py", "test_bench_flow_logs.py", "test_bench_perf_counters.py",
-    "test_identity_executor_host.py", "test_identity_act.py", "test_host_notoken.py",
+    "test_identity_executor_host.py", "test_identity_act.py", "test_host_notoken.py", "test_reader_identities.py",
     "test_notify_discord.py", "test_observation.py", "test_proposed_verdict.py", "test_orodruin_kill.py", "test_orodruin_kill_cancel.py", "test_orodruin_kill_bounds.py", "test_orodruin_kill_steps.py", "test_orodruin_word.py", "test_palantir.py",
     "test_drill_expectations.py", "test_drill_sigterm.py", "test_drill_ops.py", "test_drill_autostart.py", "test_drill_watch.py",
     "test_pip_audit_issues.py",

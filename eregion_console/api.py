@@ -1223,11 +1223,12 @@ async def feed_ws(ws: WebSocket) -> None:
         pass
 
 
+# FS1d (#1598): the console's identity only reads; its direct call (EREGION_ACTION_QUEUE=0) meets a 403.
 _IAM_GAP_MSG = (
-    "Permission denied — the service principal lacks the Azure role to perform this "
-    "action (IAM gap, not the read-only flag). Grant the console's principal the role it "
-    "needs on the resource group — \"Eregion Glorfindel Response\", or \"Eregion Glorfindel "
-    "Restore\" for a restore (docs/operations.md, « Identités Azure ») — or run the action via the CLI."
+    "Permission denied (Azure 403) — the console's identity only reads since FS1d: never grant it a write "
+    "role. The watch runs this action from the signed queue: turn it back on (EREGION_ACTION_QUEUE empty "
+    "or 1, its default). A restore runs under the restore principal, never the console's "
+    "(docs/operations.md, « Identités Azure »)."
 )
 
 

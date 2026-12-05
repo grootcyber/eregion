@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -1029,7 +1030,17 @@ def _run_cli(cli_args: list[str]) -> tuple[int, str]:
         timeout=1800,  # 30 min max (restore ~20 min)
         env={**os.environ, runs_layout.WRITER_ENV: runs_layout.BOT},
     )
-    return result.returncode, (result.stdout + result.stderr).strip()
+    out = (result.stdout + result.stderr).strip()
+    if result.returncode and _AUTH_GAP.search(out):     # FS1d: the bot's direct call meets a 403, said
+        out += "\n" + READER_403
+    return result.returncode, out
+
+
+# FS1d (#1598): the bot's identity only reads — what its direct call (EREGION_ACTION_QUEUE=0) meets, and why.
+_AUTH_GAP = re.compile(r"AuthorizationFailed|does not have authorization", re.IGNORECASE)
+READER_403 = ("Permission denied (Azure 403): the bot's identity only reads since FS1d — never grant it a write "
+              "role. The watch runs a Revert from the signed queue: turn it back on (EREGION_ACTION_QUEUE empty "
+              "or 1, its default). A restore runs under the restore principal, never the bot's.")
 
 
 async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card_message=None,
