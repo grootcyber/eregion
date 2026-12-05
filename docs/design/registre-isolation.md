@@ -542,7 +542,8 @@ DOC20 (#1685) :
 3. `module-isolation-iac.md` garde le statut et les « décisions ouvertes » du 05–07/10 ; la portée du
    blocage est tranchée depuis RB1. Corrigé par DOC20 (#1685) : le statut dit l'état du 05/12, la
    portée du blocage est tranchée (la VM par défaut et seule autonome, le subnet un geste de
-   l'opérateur depuis le 16/06 ; RB1 fusionne les deux blocages d'une VM dans une entrée), les autres
+   l'opérateur depuis le 16/06 ; RB1 fait relire et reposer carte par carte l'entrée que partagent les
+   deux blocages d'une VM), les autres
    décisions restent ouvertes.
 4. `reaffirmation.md` (E9) demande d'écrire dans `docs/azure.md` la limite « quarantaine détachée sans
    état » (R-A06) ; elle n'y est pas. Corrigé par DOC20 (#1685) : la limite est écrite dans la section

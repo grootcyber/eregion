@@ -117,8 +117,8 @@ module n'étant pas construit._
    un blocage vise **la VM** par défaut, et c'est la seule portée que Glorfindel prend seul ; le
    périmètre du subnet (une règle pour toutes les VMs derrière son NSG) est un geste de l'opérateur,
    jamais autonome : `glorfindel block --scope subnet`, ou « Extend to subnet » dans la console sur un
-   blocage existant (depuis le 16/06). Les deux blocages d'une même VM partagent une entrée d'état, dite
-   carte par carte (RB1, #321, 29/10). Une liste de blocage par NSG (L8) devra s'accorder avec cette
+   blocage existant (depuis le 16/06). Les deux blocages d'une même VM partagent une entrée d'état, lue
+   et reposée carte par carte depuis RB1 (#321, 29/10). Une liste de blocage par NSG (L8) devra s'accorder avec cette
    portée.
 2. **NSG à règles en ligne.** `ignore_changes` ne peut pas viser une seule règle en ligne. Options :
    migrer le NSG vers des règles séparées (une fois, avec des blocs `import`), ou un repli où Glorfindel
