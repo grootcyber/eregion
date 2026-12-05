@@ -2819,6 +2819,16 @@ briques:
     issue: 1678
     doc: docs/design/registre-isolation.md
 
+  - id: g-remise-carte-nue
+    composant: glorfindel
+    poste: g-agir
+    nom: "The original NSG goes back on a NIC left bare only while it is still bare, at the release by the state, the stateless sweep and the reset from Azure: an NSG not ours put on it since is kept, the original forgotten (the reset says it left it), ours back writes nothing and is said, the placement kept; no new write to Azure; the window between the read and the NIC's PUT said (no If-Match on a NIC); an infinite isolation TTL refused like a negative one, by check-ttl and said by the watch, which keeps 4 h; mutants M347-M350 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO13]
+    issue: 1706
+    doc: docs/design/registre-isolation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
@@ -5437,6 +5447,16 @@ briques:
     release: "0.7"
     lots: [ISO10a]
     issue: 1691
+    doc: docs/design/registre-isolation.md
+
+  - id: g-forensique-carte-avant-clic
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The card that proposes an isolation to a human says, before the click, that the signal's source is (or may be) a declared forensic source: its own fields and one sentence, said on the console's tile and its window, in the bot, the webhook and `glorfindel pending`, kept when the card folds or turns uncorroborated; a card without one the card of before; the same card, key and approval; the drain's label then its status read 'host TCP cut: <status>'; mutants M258, M259, M323, M324 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO10c]
+    issue: 1698
     doc: docs/design/registre-isolation.md
 
   - id: s-machine-regle-de-probation

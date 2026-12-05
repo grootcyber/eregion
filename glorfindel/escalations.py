@@ -522,9 +522,16 @@ def record(
     lecon: dict | None = None,
     threshold: dict | None = None,
     corroboration: dict | None = None,
+    forensic: dict | None = None,
     audit_hint: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `forensic` (ISO10c, #1698): on a card that proposes `isolate_vm`, the signal's sources within a declared
+    forensic source (`forensic_signal_sources`, `forensic_note`, `forensic_sources_unread`:
+    glorfindel/response/forensic_source.py, `card_field`) — said before the click, the isolation not holding
+    against them. Never part of the dedup; a card folded keeps what it said (`card_merged`). None or {}: the
+    card as it was, byte for byte.
 
     `corroboration` (SEC-A3b, #1391): the verdict of the corroboration (glorfindel/corroboration.py) — its
     status, its source, the address it proves, why. Kept on the card for the console and the bot, the latest
@@ -721,6 +728,9 @@ def record(
                     e["enquete"] = dict(enquete)            # ENQ5b: the latest enquiry's hypotheses
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
+                if forensic:                                    # ISO10c: what it said kept, the new one added
+                    from glorfindel.response.forensic_source import card_merged
+                    e.update(card_merged(e, forensic))
                 if audit_hint:
                     e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 lines[i] = json.dumps(e, default=str)
@@ -781,6 +791,8 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if corroboration:
         esc["corroboration"] = dict(corroboration)      # SEC-A3b
+    if forensic:
+        esc.update(forensic)                            # ISO10c: the signal's forensic source, said before the click
     if audit_hint:
         esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if enquete:
@@ -1263,11 +1275,15 @@ def card_payload(esc: dict) -> dict:
     type_label = escalation_label(esc)        # DJA1b: the breaker's alert says its count
     parts = [shown(esc.get("ttp", "")), shown(esc.get("severity", "")), type_label]
     meta = webhook_text(" · ".join(filter(None, parts)))
+    # ISO10c: the isolation proposed, the signal's forensic source said before the click.
+    note = str(esc.get("forensic_note") or "") if esc.get("escalation_type") != EXECUTED_TYPE else ""
+    forensic = f"> ⚠ {webhook_text(shown(note)[:500])}\n" if note else ""
     return {
         "text": (
             f":rotating_light: *{label}*  |  `{resource_short}`\n"
             f"`{webhook_code(shown(action))}` · {meta}\n"
             f"> {webhook_text(masked(str(esc.get('reason') or ''), rid, subs)[:500])}\n"
+            f"{forensic}"
             f"`{webhook_code(shown(esc.get('run_id')))}`"
         )
     }

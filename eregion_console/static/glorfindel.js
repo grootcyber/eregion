@@ -276,6 +276,12 @@ function _restoreFailure(e) {
   if (!f) return '';
   return `<div class="esc-context" style="color:var(--red)" title="${_attr(f.at)}">✗ Restore refused or failed: ${_attr(f.error)}</div>`;
 }
+// ISO10c (#1698): an isolation proposed whose signal's source is (or may be) a declared forensic source says it
+// before the click — read by the watch from its config, written on the card (forensic_note). Once per text.
+function _forensicNote(cards) {
+  const notes = [...new Set((cards || []).map(c => c && c.forensic_note ? String(c.forensic_note) : '').filter(Boolean))];
+  return notes.map(n => `<div class="esc-context esc-forensic" style="color:var(--red)">⚠ ${_attr(n)}</div>`).join('');
+}
 // AL1c (#597): what a card of the control plane or of an identity is about — its `target`, read
 // by the watch in the row (glorfindel/card_target.py): an NSG and the VMs it covers, a disk's VM,
 // a role's scope, the group, the control plane as a whole, an identity. A card from before AL1c
@@ -1158,6 +1164,7 @@ function _renderEscGroup(group, tile) {
     ${ctxParts ? `<div class="esc-context">${ctxParts}</div>` : ''}
     ${_targetNote(e, vmName)}
     ${_restoreFailure(e)}
+    ${_forensicNote(group)}
     <div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap" ${_on('click', 'stop')}>${actionBtns}${verdictBtns}</div>
   </div>`;
 }
@@ -5194,7 +5201,7 @@ function _executedDetail(e) {
   if (!_isExecuted(e) || !x || typeof x !== 'object') return '';
   const v = (x.verification && typeof x.verification === 'object') ? x.verification : {};
   const check = [v.verified === true ? 'verified' : '', v.method || '',
-    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut ' + v.drain : '',
+    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut: ' + v.drain : '',
     v.verified_at ? String(v.verified_at).slice(0, 19).replace('T', ' ') + ' UTC' : '']
     .filter(Boolean).map(w => _attr(w)).join(' · ');
   const evidence = (Array.isArray(x.evidence) ? x.evidence : []).slice(0, 8)
@@ -5363,7 +5370,7 @@ function _escWindowGroup(group, tile, judgeable) {
   return `<div class="esc-win-group">
       <div class="esc-win-h">${box}<span class="esc-win-t">${_attr(_escGroupLabel(group, _isOor(tile)))}</span>${e.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : ''}${count > 1 ? `<span class="esc-win-n">×${count}</span>` : ''}
         <span class="esc-win-g">${_escGroupGestures(group, key, vmName)}</span></div>
-      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${cards}
+      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${_forensicNote(group)}${cards}
     </div>`;
 }
 function _renderEscWindow() {
