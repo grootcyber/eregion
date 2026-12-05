@@ -3526,11 +3526,12 @@
    "id": "g-perimetre-preseance-fusionnee",
    "composant": "glorfindel",
    "poste": "g-verifier",
-   "nom": "A merged block (the VM's own and a subnet perimeter of the same address) reads its perimeter pair by its precedence too, by the one reading the perimeter block alone uses, on the listing already read (no extra call): a customer's allow before the pair is said apart from the VM's verdict, which stays its own (perimeter_bypassed, the allow named; perimeter_precedence_unknown when its order is unread, never held), and the reassertion's bypass card says the subnet's other VMs reached, once while it lasts, closed when the pair holds again, nothing written; mutants M315-M318 caught",
+   "nom": "A merged block (the VM's own and a subnet perimeter of the same address) reads its perimeter pair by its precedence too, by the one reading the perimeter block alone uses, on the listing already read (no extra call): a customer's allow before the pair is said apart from the VM's verdict, which stays its own (perimeter_bypassed, the allow named; perimeter_precedence_unknown when its order is unread, never held), and the reassertion's bypass card says the subnet's other VMs reached, once while it lasts, closed when the pair holds again, nothing written; mutants M315-M318 caught. Said as the flows go (ISO12c): an allow a customer's deny already drops, or aimed at no address of the subnet protected, never bypasses; its ranges or the outbound deny's priority unread, unknown, never held; the card follows both sides, one card, its text refreshed, nothing written; mutants M253-M257 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO12"
+    "ISO12",
+    "ISO12c"
    ],
    "issue": 1686,
    "doc": "docs/design/registre-isolation.md"
