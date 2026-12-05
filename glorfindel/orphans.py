@@ -9,7 +9,9 @@ it cuts is not one Glorfindel isolates or blocks) AND the VM it cuts runs in
 `non_disruptive` or `full_auto` — taking off a rule of ours that cuts a VM by mistake
 disrupts nothing. In `human_only` the card is all: no write, it says what to run (D-A,
 27/10). A rule said is not said again while it stands (orphan_alerts.json): its card
-stays, or, acknowledged, stays closed; it closes once the rule is no longer an orphan. A
+stays, or, acknowledged, stays closed; it closes once the rule is no longer an orphan. Its
+card gone from the escalation store altogether (emptied or deleted by the operator), the rule
+is said again, once (ISO29) — never on a store that does not read whole. A
 card says what the rule cuts — every VM, its NIC —: once that changes (an address passed
 to another VM or to nobody, a second VM cut later, the NSG no longer governing the VM),
 the card is replaced, the rule said again for what it cuts now (U1O). What comes is said at
@@ -67,6 +69,56 @@ def _save_alerts(alerts: dict) -> None:
 
 # Beside the cards, in orphan_alerts.json: what each rule cut when its card was said (U1O).
 _SAID = "_said"
+
+# ISO29 (R-C09): the rules held back from being said again while the store does not read whole — the log
+# says it once for them.
+_UNREAD_SAID: set[str] = set()
+AGAIN = " Said again: the escalation store no longer holds its card (ISO29)."
+
+
+def _store_cards() -> tuple[set[str], bool]:
+    """The ids of the cards the escalation store holds, pending or resolved, and whether it was read
+    whole: a line that is not a card, a card without an id, a read that fails — absence there proves
+    nothing. No store at all: emptied, read whole."""
+    from glorfindel import escalations
+    try:
+        if not escalations._STORE.exists():
+            return set(), True
+        lines = escalations._read_lines()
+    except OSError:
+        return set(), False
+    ids, whole = set(), True
+    for line in lines:
+        if not line.strip():
+            continue
+        e = escalations._card_of(line)            # a line that is not a card: said once by the store
+        if e is None or not isinstance(e.get("id"), str):
+            whole = False
+        else:
+            ids.add(e["id"])
+    return ids, whole
+
+
+def _gone_from_store(alerts: dict, orphans: list[dict]) -> set[str]:
+    """ISO29 (R-C09): the rules said, orphans still, whose card the escalation store no longer holds at
+    all — neither pending nor resolved: the operator emptied it, or deleted it. Each is said again, once
+    (its new card holds it said). Recognised by the id of the card orphan_alerts.json keeps for the rule,
+    never by its words; an id that does not read (not a string) counts as held. A store that does not
+    read whole is never « emptied »: nothing is said again on it, the log says so once."""
+    keys = {f"orphan-{o['nsg_id']}/{o['rule']}".lower() for o in orphans}
+    asked = {k for k in keys if isinstance(alerts.get(k), str) and alerts[k]}
+    if not asked:
+        return set()
+    ids, whole = _store_cards()
+    gone = {k for k in asked if alerts[k] not in ids}
+    if whole:
+        _UNREAD_SAID.clear()
+        return gone
+    if gone - _UNREAD_SAID:
+        log.warning("orphans: the escalation store does not read whole — %d rule(s) said whose card it may "
+                    "no longer hold are not said again until it does (ISO29)", len(gone))
+        _UNREAD_SAID.update(gone)
+    return set()
 
 
 def _entry(vm: str, h: dict | None = None) -> dict:
@@ -240,6 +292,11 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     cut_said = alerts.pop(_SAID, None)
     cut_said = cut_said if isinstance(cut_said, dict) else {}
     current: set[str] = set()
+    # ISO29: a card gone from the store is no card said — the rule is said again below, what it cut kept
+    # (`cut_said`: a VM that left unproven stays named).
+    again = _gone_from_store(alerts, orphans)
+    for k in again:
+        del alerts[k]
 
     def _pending(card: str) -> bool:
         return any(e.get("id") == card for e in escalations.pending())
@@ -415,6 +472,8 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
             steps.append(f"Or give {victims[0]} the mode non_disruptive (autonomy.assets of "
                          "glorfindel-config.yaml, or the console): the watch "
                          + ("narrows it alone." if narrow else "removes the rule alone."))
+        if k in again:
+            reason += AGAIN
         takes = {c: note for c, (note, spoke) in replaced.items()
                  if k in spoke or about.get(c) == _resource(o).lower()}
         card = escalations.record(

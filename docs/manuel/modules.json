@@ -3803,6 +3803,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-orpheline-redite",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "An orphan rule said whose card the escalation store no longer holds at all (emptied or deleted by the operator) is said again, once: a new card of the same type and level, the same words and why it comes back; recognised by the card's id, never its words, an id that does not read counted held; a card resolved or pending never said again nor doubled; a store that does not read whole never taken for an emptied one, said once in the log; no new read nor write to Azure; mutants M446-M449, M464 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO29"
+   ],
+   "issue": 1740,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",
