@@ -458,18 +458,26 @@ Après I1F, AL1, C2 et A3 (27/10) :
   n'agit sur rien. Pour un verbe lourd, la réponse et la carte donnent la commande du poste,
   `make identity-act REQUEST=<id>`.
 - Chaque demande de la carte dit son état (`asked`, `received`, `done`, `refused`, `failed`,
-  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Le bouton disparaît tant
-  qu'une demande attend, et après l'aller fait ; **↩ Ask entra_enable_principal**, le retour, vient alors.
-  Un refus de la console (une demande qui attend, un verbe déjà fait sur la carte, quelle que soit sa
-  proposition, comme l'exécutant le compte : un par carte, décision du 04/12 ; un retour avant l'aller) est
-  dit en toast, la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le
-  reçu, sur la carte.
+  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). La console compte comme
+  l'exécutant (constat A de la relecture r2) : **tous les boutons de la carte disparaissent tant qu'une
+  demande de la carte attend**, quelles que soient sa proposition et son verbe (`waits`) ; l'aller disparaît
+  sur toutes les propositions dès qu'un aller est **pris** sur la carte — fait, ou échoué une fois pris
+  (`failed` de code `write_failed` ou `interrupted`, `TAKEN_FAILED`) —, la carte dit « … taken on this card
+  — one verb per card ». Après l'aller fait, **↩ Ask entra_enable_principal**, le retour, vient. Un refus
+  d'`identity` d'avant la prise (débit, interrupteur, registre illisible) ou un échec pendant le jugement ne
+  prend rien : le bouton revient. Un refus de la console (une demande de la carte qui attend, un verbe déjà
+  pris sur la carte, quelle que soit sa proposition : un par carte, décision du 04/12 ; un retour avant
+  l'aller) est dit en toast, la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se
+  lit dans le reçu, sur la carte. **Où la console diffère encore** : elle compte d'après les reçus, que
+  l'exécutant efface deux heures après sa demande partie (`RECEIPT_KEEP_S`), quand son registre garde un
+  verbe pris 30 jours ; passé ce délai, la carte (sa proposition vit 24 h) rend le bouton, et le clic part :
+  l'exécutant le refuse (`card_rate` ou `proposal_consumed`) et son reçu le dit sur la carte.
 - Sans `EREGION_IDENTITY_KEY`, la carte dit qu'elle ne lit pas les reçus ; l'interrupteur éteint, qu'aucun
   verbe ne se demande d'ici. Le mode lecture seule ne grise pas ce bouton : il n'écrit rien sur Azure, et
   `identity` a ses propres droits, derrière son propre interrupteur.
 - Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
   `/api/state`, toutes les 10 s).
-- Tests : `tests/unit/test_console_identity_requests.py` ; mutants M9907–M9914, M9947–M9950
+- Tests : `tests/unit/test_console_identity_requests.py` ; mutants M9907–M9914, M9947–M9950, M9983–M9984
   (`scripts/mutants/IR1ce.py`).
 
 **Mutants M570–M575** (`tests/unit/test_console.py`) :

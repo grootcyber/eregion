@@ -5125,11 +5125,15 @@ function _identityQueue(e) {
     const id = String(p.target_id || '');
     const who = `${p.target_name ? _attr(p.target_name) + ' ' : ''}<code title="${_attr(id)}">${_attr(id.slice(0, 8))}</code>`;
     const mine = requests.filter(q => q.proposal === p.digest || !q.proposal);
-    const waits = mine.some(q => q.live);
+    // As identity counts: a request of the card that waits holds every button of the card (qv.waits); a verb
+    // taken on the card (done, or failed once claimed: p.taken) holds its verb, the way back apart.
+    const waits = !!qv.waits;
     const ask = p.done
       ? (p.undo && !p.undone && !waits
         ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, p.undo)}>↩ Ask ${_attr(p.undo)}</button>` : '')
-      : (!waits ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, '')}>Ask ${_attr(p.verb)}</button>` : '');
+      : p.taken
+        ? `<span style="color:var(--dim);font-size:10px">${_attr(p.taken)} taken on this card — one verb per card</span>`
+        : (!waits ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, '')}>Ask ${_attr(p.verb)}</button>` : '');
     return `<div style="padding:3px 0 3px 8px;border-left:1px solid var(--border);margin:4px 0">
         <div style="font-size:11px;display:flex;align-items:center;gap:6px">
           <code style="color:var(--cyan)">${_attr(p.verb)}</code> ${who}

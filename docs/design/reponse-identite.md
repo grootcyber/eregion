@@ -2147,12 +2147,26 @@ l'opérateur et n'attend rien.
   de l'opérateur.
 - **Les refus de la console**, tout de suite, la raison dite par le serveur et montrée telle quelle :
   l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
-  porte pas, un verbe qu'elle ne propose pas, une demande de la carte et du verbe qui attend déjà, un verbe
-  déjà fait sur la carte (`card_rate`), un retour avant son aller (`nothing_to_undo`, quand les reçus se
-  lisent). **Le débit de la carte se compte par carte**, comme l'exécutant le compte (son registre, l'option
-  C de Jonathan du 04/12 : un verbe par carte, un par heure) : un aller fait sur une proposition de la carte
-  refuse l'aller de toute autre proposition de la même carte ; le retour, à part, une fois par proposition.
-  La console le dit plus tôt, d'après les reçus ; sans eux, l'exécutant le refuse. **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
+  porte pas, un verbe qu'elle ne propose pas, **une demande de la carte qui attend déjà, quels que soient sa
+  proposition et son verbe** (son reçu d'abord), un verbe déjà pris sur la carte (`card_rate`), un retour
+  avant son aller (`nothing_to_undo`, quand les reçus se lisent). **Le débit de la carte se compte par
+  carte**, comme l'exécutant le compte (son registre, l'option C de Jonathan du 04/12 : un verbe par carte,
+  un par heure) : un aller pris sur une proposition de la carte refuse l'aller de toute autre proposition de
+  la même carte ; le retour, à part, une fois par proposition. **Pris**, comme le registre le tient
+  (constat A de la relecture r2, `TAKEN_FAILED`, lu dans `glorfindel/identity_executor.py`) : le reçu dit
+  `done` (`_run`, après `register.claim`), ou `failed` de code `write_failed` (l'écriture dans Graph a
+  échoué après la prise : Graph a pu agir, le verbe reste pris) ou `interrupted` (`recover`, au démarrage
+  suivant : un reçu resté `received`). Un `interrupted` peut venir d'une coupure d'avant la prise : la
+  console le compte quand même, plus stricte là où elle ne peut pas trancher, et le reçu demande de vérifier
+  le principal à la main. Ne prennent rien : tout `refused` (les débits `card_rate` et `tenant_rate`,
+  `proposal_consumed`, l'interrupteur, `register_unavailable`… : aucune entrée écrite au registre) et un
+  `failed` sans code (une exception pendant le jugement, « nothing done »). La console le dit plus tôt,
+  d'après les reçus ; sans eux, l'exécutant le refuse. **Où elle diffère encore** : l'exécutant efface un
+  reçu deux heures après sa dernière écriture, sa demande partie (`RECEIPT_KEEP_S` ; la demande, balayée au
+  bout d'une heure), quand son registre garde le verbe pris 30 jours (`KEEP_DAYS`) ; passé ce délai, la
+  carte (sa proposition vit 24 h, `PROPOSAL_MAX_AGE_S`) rend le bouton et le clic part : l'exécutant le
+  refuse (`card_rate` ou `proposal_consumed`), son reçu le dit sur la carte. L'exécutant reste l'autorité.
+  **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
   dans l'heure dépose, et le reçu `refused`/`tenant_rate` dit sur la carte, avec sa raison, quand le verbe
   suivant peut partir. La console ne tient pas son propre compte de l'heure : il divergerait de celui de
   l'exécuteur (l'heure du dépôt n'est pas celle de l'exécution, et une demande refusée pour un geste absent
@@ -2184,8 +2198,8 @@ l'opérateur et n'attend rien.
   lance pas `runs-migrate` ; sur un `runs/` jamais migré, Docker y créerait `runs/identity`, le répertoire
   monté, à root.
 
-Les tests d'IR1ce : `tests/unit/test_console_identity_requests.py` ; les mutants M9907–M9914 et, après la
-relecture r1, M9947–M9950 (`scripts/mutants/IR1ce.py`).
+Les tests d'IR1ce : `tests/unit/test_console_identity_requests.py` ; les mutants M9907–M9914 et, après les
+relectures r1 et r2, M9947–M9950 et M9983–M9984 (`scripts/mutants/IR1ce.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 

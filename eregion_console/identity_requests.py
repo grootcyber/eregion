@@ -11,8 +11,10 @@ to type, ``make identity-act REQUEST=<id>`` (IR1ch, IR1cl) — the signature sta
 
 **What the console refuses at once**, its reason said by the server (the page shows it as it is): the switch
 off, a card that does not wait or is not an identity card, a proposal the card does not carry, a verb it does
-not propose, a request of this card and verb that waits already, a verb ``identity`` did already on this card
-(``card_rate``: its way back alone remains), a way back before its verb was done. The rest is ``identity``'s:
+not propose, any request of this card that waits already (whatever its proposal and its verb), a verb
+``identity`` took already on this card (``card_rate``: its way back alone remains), a way back before its verb
+was done. *Taken* as ``identity``'s register counts it (``TAKEN_FAILED``): done, or failed once claimed. The
+rest is ``identity``'s:
 its receipt says why (``runs/identity/``, read here read-only, signed by its key, pinned in
 ``EREGION_IDENTITY_KEY``) — the rate of the tenant (``tenant_rate``: one verb an hour, the way back included)
 among them, on the card.
@@ -39,6 +41,13 @@ SETTLE_EVERY_S = 10
 COMMAND = "make identity-act REQUEST={id}"
 RECEIPTS_SEEN = 256            # the receipts kept read (their signature checked once), the newest first
 _WAY_BACK = frozenset(iq.UNDO.values())
+# A verb identity took, as its register counts it (glorfindel/identity_register.py, glorfindel/identity_executor.py
+# ``_run`` and ``recover``): its receipt says ``done``, or ``failed`` once the verb was claimed — the write in Graph
+# failed (``write_failed``: Graph may have acted, the verb stays taken), or a stop of identity cut it
+# (``interrupted``, said at its next start; a cut before the claim is said so too: counted all the same, the
+# console the stricter where it cannot tell, a human checks the principal). A refusal (the rates, the switch, the
+# register unreadable…: no entry written) and a failure while judged (no code: nothing done) take nothing.
+TAKEN_FAILED = frozenset({"write_failed", "interrupted"})
 
 
 def command(request_id: str) -> str:
@@ -133,6 +142,7 @@ def view(card: dict, *, root=None, mine=None, read=None, now: float | None = Non
                 if (q.get("card") or {}).get("id") == card_id]
     # Swept or withdrawn since (an hour after its writing): its receipt alone says what came of it.
     requests += [_request_said({"id": rid, "verb": r.get("verb"), "card": {}}, r, now) for rid, r in by_id.items()]
+    held = _taken(requests, forward=True)       # one verb per card, its way back aside (identity's PER_CARD)
     shown = []
     for p in proposals(card):
         d, verb = aq.digest(p), str(p.get("verb") or "")
@@ -145,12 +155,25 @@ def view(card: dict, *, root=None, mine=None, read=None, now: float | None = Non
         shown.append({"digest": d, "item": p.get("item"), "verb": verb, "undo": iq.UNDO.get(verb, ""),
                       "weight": str(p.get("weight") or ""), "target_id": str(target.get("id") or ""),
                       "target_name": str(target.get("name") or ""),
-                      "done": _done(mine_p, verb), "undone": _done(mine_p, iq.UNDO.get(verb, "-"))})
-    return {"on": iq.enabled(), "receipts": read is not None, "proposals": shown, "requests": requests}
+                      "done": _done(mine_p, verb), "taken": held["verb"] if held else "",
+                      "undone": _taken(mine_p, iq.UNDO.get(verb, "-")) is not None})
+    # Any request of the card still able to be taken holds every button of the card: its receipt comes first.
+    return {"on": iq.enabled(), "receipts": read is not None, "proposals": shown, "requests": requests,
+            "waits": any(q["live"] for q in requests)}
 
 
 def _done(requests: list[dict], verb: str) -> bool:
     return any(q["verb"] == verb and q.get("state") == "done" for q in requests)
+
+
+def _taken(requests: list[dict], verb: str = "", *, forward: bool = False) -> dict | None:
+    """The first request whose verb identity took (``TAKEN_FAILED``): of ``verb``, or of any verb but a way
+    back (``forward``) — None when none."""
+    for q in requests:
+        if (q["verb"] not in _WAY_BACK if forward else q["verb"] == verb) and (
+                q.get("state") == "done" or (q.get("state") == "failed" and q.get("code") in TAKEN_FAILED)):
+            return q
+    return None
 
 
 def with_views(cards: list, root=None) -> list:
@@ -186,19 +209,22 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
         return {"error": f"the card proposes no {verb[:40]!r}"}
     now = time.time() if now is None else now
     seen = view(card, root=root, now=now)
-    mine = [q for q in seen["requests"] if q["proposal"] in (digest, "") and q["verb"] == verb]
-    waiting = [q for q in mine if q["live"]]
+    # Any request of the card that waits, whatever its proposal and its verb: its receipt comes first — identity
+    # counts one verb per card, a second would be refused once the first is taken.
+    waiting = [q for q in seen["requests"] if q["live"]]
     if waiting:
-        return {"error": f"a request of this card for {verb} waits already ({waiting[0]['id'][:8]}): "
+        return {"error": f"a request of this card for {waiting[0]['verb']} waits already ({waiting[0]['id'][:8]}): "
                          "its receipt comes first", "request": waiting[0]["id"]}
     # One verb per card, as identity counts it (glorfindel/identity_register.py; §9.4, Jonathan's option C of
-    # 04/12): a verb done on the card, whatever its proposal, holds the card; the way back apart, once per proposal.
+    # 04/12): a verb taken on the card (``TAKEN_FAILED``), whatever its proposal, holds the card; the way back
+    # apart, once per proposal.
     if verb == said:
-        ran = [q["verb"] for q in seen["requests"] if q.get("state") == "done" and q["verb"] not in _WAY_BACK]
+        ran = _taken(seen["requests"], forward=True)
     else:
-        ran = [verb] if _done(mine, verb) else []
-    if ran:
-        return {"error": f"{iq.REFUSALS['card_rate']} — {ran[0]} is done on this card"}
+        ran = _taken([q for q in seen["requests"] if q["proposal"] in (digest, "")], verb)
+    if ran is not None:
+        how = ran["state"] + (f", {ran['code']}" if ran.get("code") else "")
+        return {"error": f"{iq.REFUSALS['card_rate']} — {ran['verb']} is taken on this card ({how})"}
     if verb != said and seen["receipts"] and not _done(seen["requests"], said):
         return {"error": f"{iq.REFUSALS['nothing_to_undo']} ({said} is not done on this card)"}
     asked = iq.deposit(SERVICE, card_id=card_id, proposal=proposal, by=by, verb=verb, root=root)

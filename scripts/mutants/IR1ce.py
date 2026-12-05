@@ -8,6 +8,8 @@ of a card resolved elsewhere at the page's read. The page (glorfindel.js): M9913
 After the review r1 (finding 7, finding 3): M9947 says on a card the receipts of every card; M9948 runs the
 settling loop with the switch off; M9949 never checks again a receipt written again; M9950 withdraws the
 request of a card born after the page's photo of the pending cards.
+After the review r2 (finding A: the console counts as identity counts): M9983 forgets a verb failed once taken
+(``write_failed``, ``interrupted``); M9984 lets a request waiting on another proposal of the card not hold the click.
 
 Measured by tests/unit/test_console_identity_requests.py."""
 _T = "tests/unit/test_console_identity_requests.py"
@@ -52,6 +54,12 @@ MUTANTS = [
     ("M9950", "the request of a card born after the page's photo withdrawn (IR1ce r1)", IDR,
      "        return card_id in now\n",
      "        return False\n"),
+    ("M9983", "a verb failed once taken (write_failed, interrupted) not counted on the card (IR1ce r2)", IDR,
+     'TAKEN_FAILED = frozenset({"write_failed", "interrupted"})\n',
+     "TAKEN_FAILED = frozenset()\n"),
+    ("M9984", "a request waiting on another proposal of the card does not hold the click (IR1ce r2)", IDR,
+     '    waiting = [q for q in seen["requests"] if q["live"]]\n',
+     '    waiting = [q for q in seen["requests"] if q["live"] and q["proposal"] in (digest, "") and q["verb"] == verb]\n'),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 TESTS = {m[0]: _T for m in MUTANTS}

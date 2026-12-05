@@ -5,8 +5,8 @@ of the workstation for a heavy verb (``make identity-act REQUEST=<id>``) and sig
 of the outside escaped on the page.
 
 A throwaway HOME, the stores in tmp (tests/unit/conftest.py); keys from fixed seeds or drawn in tmp, never a real
-one; no Azure, no Graph, no network, no model. Every id is a placeholder. Mutants M9907–M9914
-(scripts/mutants/IR1ce.py).
+one; no Azure, no Graph, no network, no model. Every id is a placeholder. Mutants M9907–M9914, M9947–M9950,
+M9983–M9984 (scripts/mutants/IR1ce.py).
 """
 from __future__ import annotations
 
@@ -143,12 +143,11 @@ def test_a_verb_done_is_refused_by_the_console_with_its_reason(runs):
     rid = _ask(cid, proposal)["request"]
     _receipt(runs, rid, cid, "entra_disable_principal", "done")
     out = _ask(cid, proposal)
-    assert iq.REFUSALS["card_rate"] in out["error"] and "is done on this card" in out["error"]
+    assert iq.REFUSALS["card_rate"] in out["error"] and "is taken on this card (done)" in out["error"]
 
 
-def test_the_rate_of_the_card_counts_every_proposal_as_identity_does(runs):
-    """r1, finding 5 (Jonathan, 04/12: one verb per card): a verb done on one proposal of the card refuses the
-    verb of another proposal of the same card, as identity's register would; the way back stays open."""
+def _two_proposals() -> tuple[str, dict, dict]:
+    """An identity card carrying two proposals of the watch, two principals."""
     from glorfindel import escalations
     cid = escalations.record(signal_id=f"s-{next(_SIGNALS)}", resource_id=VM, action="",
                              escalation_type="identity_change", reason="two credentials added")
@@ -159,12 +158,77 @@ def test_the_rate_of_the_card_counts_every_proposal_as_identity_does(runs):
     p1, p2 = (iq.sign_proposal(iq.proposal_fields(cid, plan, item), WATCH, datetime.now(timezone.utc))
               for item in plan["items"])
     assert escalations.refresh(cid, "two credentials added", **{iq.CARD_FIELD: [p1, p2]})
+    return cid, p1, p2
+
+
+def test_the_rate_of_the_card_counts_every_proposal_as_identity_does(runs):
+    """r1, finding 5 (Jonathan, 04/12: one verb per card): a verb done on one proposal of the card refuses the
+    verb of another proposal of the same card, as identity's register would; the way back stays open."""
+    cid, p1, p2 = _two_proposals()
     rid = _ask(cid, p1)["request"]
     _receipt(runs, rid, cid, "entra_disable_principal", "done")
     out = _ask(cid, p2)
-    assert iq.REFUSALS["card_rate"] in out["error"] and "entra_disable_principal is done" in out["error"]
+    assert iq.REFUSALS["card_rate"] in out["error"]
+    assert "entra_disable_principal is taken on this card (done)" in out["error"]
     assert [q["id"] for q in iq.requests_of("console", runs)] == [rid]      # nothing deposited for p2
     assert _ask(cid, p1, "entra_enable_principal")["verb"] == "entra_enable_principal"
+
+
+@pytest.mark.parametrize("code", ["write_failed", "interrupted"])
+def test_a_verb_failed_once_taken_holds_the_card_as_identity_counts_it(runs, code):
+    """M9983 (r2, finding A): identity's register keeps a verb claimed whatever came of it — its write in Graph
+    failed (``write_failed``: Graph may have acted) or a stop cut it (``interrupted``): the console counts it
+    taken too — no button for the verb on any proposal of the card, a click refused (``card_rate``), nothing
+    deposited; the way back of a verb never done stays refused (``nothing_to_undo``)."""
+    cid, p1, p2 = _two_proposals()
+    rid = _ask(cid, p1)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", "failed", code=code, reason="Graph may have acted")
+    qv = _view(cid)
+    assert [p["taken"] for p in qv["proposals"]] == ["entra_disable_principal"] * 2
+    assert not qv["waits"] and not any(p["done"] for p in qv["proposals"])
+    html = js_engine.run(_HELPERS + f"emit(_identityQueue({json.dumps({'id': cid, 'identity_queue': qv})}));")
+    assert "askIdentity" not in html and "entra_disable_principal taken on this card" in html
+    for proposal in (p1, p2):
+        out = _ask(cid, proposal)
+        assert iq.REFUSALS["card_rate"] in out["error"]
+        assert f"entra_disable_principal is taken on this card (failed, {code})" in out["error"]
+    assert iq.REFUSALS["nothing_to_undo"] in _ask(cid, p1, "entra_enable_principal")["error"]
+    assert [q["id"] for q in iq.requests_of("console", runs)] == [rid]
+
+
+@pytest.mark.parametrize("state,code", [("refused", "tenant_rate"), ("refused", "queue_off"),
+                                        ("refused", "register_unavailable"), ("failed", "")])
+def test_a_refusal_before_the_claim_takes_nothing(runs, state, code):
+    """r2, finding A: a refusal of identity (its rate, its switch, its register unreadable: nothing written in
+    its register) and a failure while judged (no code: nothing done) take no verb — the button comes back and
+    the click deposits again, identity judges it."""
+    cid, proposal = _card()
+    rid = _ask(cid, proposal)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", state, code=code)
+    qv = _view(cid)
+    assert qv["proposals"][0]["taken"] == "" and not qv["waits"]
+    html = js_engine.run(_HELPERS + f"emit(_identityQueue({json.dumps({'id': cid, 'identity_queue': qv})}));")
+    assert "Ask entra_disable_principal" in html
+    again = _ask(cid, proposal)
+    assert again.get("verb") == "entra_disable_principal" and again["request"] != rid
+
+
+def test_a_request_waiting_on_one_proposal_holds_the_whole_card(runs):
+    """M9984 (r2, finding A): a request of the card that waits, whatever its proposal, holds every button of the
+    card — a click on another proposal refused, the waiting request named, nothing deposited; its receipt come
+    (refused before the claim), the card is free again."""
+    cid, p1, p2 = _two_proposals()
+    rid = _ask(cid, p1)["request"]
+    out = _ask(cid, p2)
+    assert "waits already" in out["error"] and out["request"] == rid
+    assert [q["id"] for q in iq.requests_of("console", runs)] == [rid]
+    qv = _view(cid)
+    assert qv["waits"]
+    html = js_engine.run(_HELPERS + f"emit(_identityQueue({json.dumps({'id': cid, 'identity_queue': qv})}));")
+    assert "askIdentity" not in html
+    _receipt(runs, rid, cid, "entra_disable_principal", "refused", code="tenant_rate")
+    assert not _view(cid)["waits"]
+    assert _ask(cid, p2).get("verb") == "entra_disable_principal"
 
 
 # ── The way back ──────────────────────────────────────────────────────────────────────
