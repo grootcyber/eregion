@@ -36,6 +36,10 @@ def test_every_module_of_the_split_is_in_the_facade():
     on_disk.discard("glorfindel.providers.azure.identity_arm")  # its Azure roles read at its start (IR1cb): neither
     on_disk.discard("glorfindel.providers.azure.subscriptions")  # a subscription's readable name (SUBN1): neither
     on_disk.discard("glorfindel.providers.azure.entra_last")  # the last event Entra holds, read by Graph (LOGF2): neither
+    # The identity executor's write in Graph and its evidence read again (IR1cf): the service `identity`'s, never
+    # the watch's — the watch never writes in Entra ID (SEC7), so never in reach of its façade.
+    on_disk.discard("glorfindel.providers.azure.entra_write")
+    on_disk.discard("glorfindel.providers.azure.identity_evidence")
     # The Azure Monitor workspace's PromQL reader (PIO1): neither an action nor the watch's — no module of the
     # watch reaches it before ENQ5b (tests/unit/test_process_io.py), the façade included.
     on_disk.discard("glorfindel.providers.azure.prometheus")

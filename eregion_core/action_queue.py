@@ -612,6 +612,13 @@ class SeenFile:
             channel_reader.write_file(self.path, json.dumps(kept, sort_keys=True), mode=0o600, sync=True)
             return True
 
+    def holds(self, nonce: str, now: datetime) -> bool:
+        """IR1cf: whether ``nonce`` is kept still — read, never taken (the identity executor, before it lets a
+        request wait for its approval). Unreadable: OSError or ValueError, as ``claim``."""
+        with self._lock:
+            until = self._read().get(nonce)
+        return until is not None and datetime.fromisoformat(until) > now
+
 
 # ── The watch's register of the proposals executed (FS1b) ─────────────────────────────
 

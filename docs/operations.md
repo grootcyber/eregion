@@ -686,6 +686,7 @@ EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_ide
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, make -s dir-tenant-output NAME=dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
 EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (toute faite : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B
 EREGION_IDENTITY_QUEUE=1            # IR1cd : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement, éteint par défaut (Q9.5) ; à la console (son dépôt) et à identity (sa relève) ; ni EREGION_ACTION_QUEUE ni EREGION_RESTORE_QUEUE ne l'allument ; jamais au bot, qui ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14)
+EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage, son empreinte dans son journal) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la console, quand IR1ce les lira ; jamais chez identity lui-même
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -1978,8 +1979,8 @@ le contrat de l'exécuteur à son démarrage (IR1cf) ferment ce cas. La sonde se
 
 Et Docker ne le relance jamais seul (`restart: "no"`) : un démon ou un hôte redémarré avant que la règle soit
 reposée le ramènerait sans sonde. Après un redémarrage d'Imladris, `make imladris-identity-start` de nouveau ;
-la politique se revoit quand IR1cj pose la règle au démarrage de l'hôte. IR1cf refusera aussi dans
-l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
+la politique se revoit quand IR1cj pose la règle au démarrage de l'hôte. L'exécuteur refuse aussi lui-même
+(IR1cf, `startup_refusal`), comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
 son nom et son sous-réseau sont fixes (la règle les vise) ; deux instances d'Eregion sur un même hôte
 (`make team-start`) ne peuvent pas démarrer chacune son `identity`.
 
@@ -2117,6 +2118,48 @@ les sorties : « Le tenant de test dédié », « `identity` et le lecteur de la
   d'Imladris ou du démon Docker remonte la watch (`restart: unless-stopped`) sans aucun contrôle : Docker
   relit alors le chemin de `~/.eregion/dir-reader` tel qu'il est à ce moment, lien compris. La séparation
   des clés n'est vérifiée qu'au moment d'un geste.
+
+### L'exécuteur d'identité : ce qu'il fait, son débit (IR1cf, #1603)
+
+`identity` (`python -m glorfindel.identity_executor`, la commande du service derrière la garde de la sonde)
+relève les demandes de la console (`runs/console/identity/`), les juge, et ne fait qu'un verbe et son retour :
+**désactiver le principal d'une application inscrite dans le tenant de test**, puis le réactiver
+([`design/reponse-identite.md`](design/reponse-identite.md), §9.2, §9.14). Tout autre verbe est refusé
+(`not_executed`).
+
+**Il refuse de démarrer**, et le dit sur sa sortie d'erreur (`docker compose logs identity`), sans
+l'interrupteur `EREGION_IDENTITY_QUEUE=1` ; sans les deux tenants nommés à part (`EREGION_IDENTITY_TENANT_ID`,
+`EREGION_TENANT_ID`, `EREGION_IDENTITY_SUBSCRIPTION_ID`, `EREGION_IDENTITY_RG`) ; sans une liste
+`EREGION_DIR_TENANT_NEVER_TARGET` lisible ; sans les clés publiques de la watch (`EREGION_WATCH_KEY`), de la
+console (`EREGION_QUEUE_KEYS`, `console=ed25519:…`) et de l'opérateur (`EREGION_OPERATOR_KEY`) ; avec un réglage
+régional (CERT2) ; quand le point de jeton lui répond ; sans le magasin des cartes (il relit chaque carte avant
+d'agir) ; puis quand son contrat le dit passif. Un seul `identity` par `HOME`.
+
+**Le débit : l'option C** (décision de Jonathan, 04/12) :
+- **un verbe par carte**, son retour à part (`card_rate`) ;
+- **un verbe par heure pour tout le tenant de test, retour compris** (`tenant_rate`). **Un retour après une
+  désactivation attend donc la fin de l'heure** : réactiver le principal tout de suite, c'est un geste à la
+  main dans le tenant de test.
+
+Un refus du débit fait une carte `identity_held` (« identity verb held by the rate », moyenne, jamais une décision) qui dit
+quand le verbe suivant peut partir ; redemander depuis la console après cette heure.
+
+**Ce qu'il écrit**, dans ses seuls répertoires :
+- `~/.eregion/identity/executions.json` : son registre des exécutions. Un verbe y est pris, durablement, avant
+  l'appel à Graph : un arrêt entre les deux le laisse pris (`interrupted`), jamais rejoué. Un verbe pris dont
+  la fin manque (`failed`, `interrupted`), ou que Graph relu ne montre pas, se vérifie à la main dans le
+  tenant de test : Graph a pu agir. Il fait une carte `identity_uncertain` (« identity verb's outcome
+  uncertain », haute, jamais une décision) ; un verbe coupé par un arrêt la fait au redémarrage ;
+- `~/.eregion/identity/seen.json` : ses nonces ; `identity_ed25519` : sa clé (sa partie publique,
+  `EREGION_IDENTITY_KEY`, ci-dessus) ;
+- `runs/identity/<service>-<id>.json` : le reçu de chaque demande (`received`, puis `refused` avec son code,
+  `done` avec ce que Graph relu dit, ou `failed`), et `runs/identity/status.json` toutes les 10 s, signés ;
+- une carte décidée par le code pour un refus critique (une demande forgée, rejouée, d'un autre service, une
+  approbation qui ne tient pas, une cible de `never_target`, une preuve absente) ou un registre illisible.
+
+**Ce qui reste avant son premier démarrage sur Imladris** : le magasin des cartes (`~/.glorfindel/`) n'est pas
+monté dans son conteneur (IR1ci : « ni `~/.glorfindel` ») ; `identity` refuse donc de démarrer tant que ce
+montage n'est pas décidé, dans le compose et `identity_host.sh` (sous le CODEOWNERS).
 
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 

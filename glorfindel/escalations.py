@@ -335,6 +335,10 @@ _ESCALATION_LABELS = {
     "readiness_hold": "VM held in observation (readiness)",
     "queue_tampered": "action queue: a request its service did not write (FS1b)",
     "queue_unavailable": "action queue: the watch's register unreadable (FS1b)",
+    # IR1cf (#1603, option C): identity held a verb — one per card, one an hour for the test tenant.
+    "identity_held": "identity verb held by the rate (one per card, one an hour for the test tenant)",
+    # IR1cf r1: a verb whose outcome is not known (the write failed, not held, cut by a stop) — Graph may have acted.
+    "identity_uncertain": "identity verb's outcome uncertain (Graph may have acted: check the principal by hand)",
     "control_plane_change": "control plane changed (detection only)",
     # LEV4 (#690, §6.3): a signal on a VM in probation, its reisolation by the code, the probation's end.
     "probation_signal": "signal during the probation (reisolation proposed)",
@@ -1296,7 +1300,8 @@ DISRUPTIVE_ACTIONS = ("isolate_vm", "block_suspicious_ip")
 # Cards that are not a decision on a detection: posture, housekeeping, proposals.
 _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_rule", "readiness_hold",
                   "ttl_exceeded", "detection_blocked", "bypassed", "state_unreadable", "rule_left",
-                  "unverified", "queue_tampered", "queue_unavailable", "drain_pending",
+                  "unverified", "queue_tampered", "queue_unavailable", "drain_pending", "identity_held",
+                  "identity_uncertain",
                   # SEC2b, SEC2c: the client's network and the exposed zone's lifts — housekeeping.
                   "client_network_unreadable", "network_changed", "exposed_block_lifted",
                   "exposed_block_lift_failed",
