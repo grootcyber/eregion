@@ -90,7 +90,7 @@ def exclusions(cfg, discovered: list[dict] | None, resources: list[dict], escala
         cfg = cfg if cfg is not None else load_glorfindel_config()
         if not rules_path:
             # No rules read: never a band saying « no rule written for it » on what is not known.
-            return {"vms": {}, "count": None, "idle_entries": [], "error": "rules file not found"}
+            return {"vms": {}, "count": None, "without_effect": [], "idle_entries": [], "error": "rules file not found"}
         rules = load_config(rules_path, glorfindel_cfg=cfg).rules
         ids = _ids_by_name(discovered, resources)
         backends = {a.get("name"): a.get("monitoring_backend") or "" for a in discovered if a.get("name")}
@@ -98,7 +98,7 @@ def exclusions(cfg, discovered: list[dict] | None, resources: list[dict], escala
                   for n in sorted(vm_names(discovered, resources, escalations))]
         return {**of(cfg, rules, assets), "error": ""}
     except Exception as exc:
-        return {"vms": {}, "count": None, "idle_entries": [], "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+        return {"vms": {}, "count": None, "without_effect": [], "idle_entries": [], "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 # ── CRT1 (#1215): the priority shown, read as the watch reads it ─────────────────────────────────────────────

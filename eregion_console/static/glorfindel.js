@@ -2916,10 +2916,17 @@ function _exclusionOf(name) {
   const vms = (_state?.exclusions || {}).vms || {};
   return Object.hasOwn(vms, name) ? vms[name] : null;
 }
+// EXC4 (#1634): an entry that takes nothing from the VM (a name of no rule, a rule written for it) — its card is
+// never greyed as excluded; its chip and band say the entry without effect.
+function _exclusionTakes(name) {
+  const x = _exclusionOf(name);
+  return !!x && x.effect !== false;
+}
 function _exclusionChip(name) {
   const x = _exclusionOf(name);
   if (!x) return '';
-  return `<span class="excl-chip" title="${_attr(_EXCL_TIP)}">⊘ ${x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED'}</span>`;
+  const word = x.effect === false ? 'ENTRY WITHOUT EFFECT' : x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED';
+  return `<span class="excl-chip" title="${_attr(_EXCL_TIP)}">⊘ ${word}</span>`;
 }
 function _exclusionBand(name) {
   const x = _exclusionOf(name);
@@ -3449,7 +3456,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
   const headBadges = `${offlineBadge}${unmonitoredBadge}${staleBadge}${_exclusionChip(vm_name)}`
     + `${isExpanded && !oor ? '' : _priorityMark(priority, modeBadge)}${_bareChip(net)}`
     + `${readiness && !isExpanded ? `<span style="color:var(--dim);font-size:9px;margin-left:auto">${readiness}</span>` : ''}`;
-  return `<div class="node-asset ${stateClass}${oor ? ' oor' : ''} ${isExpanded ? 'expanded' : ''}${_exclusionOf(vm_name) ? ' excluded' : ''}"
+  return `<div class="node-asset ${stateClass}${oor ? ' oor' : ''} ${isExpanded ? 'expanded' : ''}${_exclusionTakes(vm_name) ? ' excluded' : ''}"
     id="asset-${_attr(key)}"${oor ? ' data-oor="1"' : ''}>
     <div class="node-asset-header" ${_on('click', 'toggleAsset', key)}>
       <div style="display:flex;align-items:center;gap:6px">
