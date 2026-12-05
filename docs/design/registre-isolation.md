@@ -140,8 +140,9 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
     jamais (LV6, `lv6_the_original_disk_stays`).
 - **Ce qui reste** (aucun ne rouvre la levée seule sans porte ni probation) : l'exercice au banc (LEV7,
   H8 sur gondolin) ; le vocabulaire (LEV8) ; aucune règle livrée ne porte encore `assets: [probation]` ni
-  `probation_query` (la surveillance renforcée existe, sans règle ; toute détection de la VM en probation
-  la réisole déjà) ; la porte n'est pas relue pendant la probation ; une probation `not_needed` n'est plus
+  `probation_query` (la surveillance renforcée existe, sans règle ; toute détection dans l'invité, datée
+  après le restore, la réisole par le code, aux gardes de `decide` près ; le plan de contrôle donne une
+  carte) ; la porte n'est pas relue pendant la probation ; une probation `not_needed` n'est plus
   relue ; les limites écrites de LEV3 (C1 à C6, B5, B6, T3-2, T3-3, T3-5) et de LEV5 (C3 n'est pas fait),
   toutes dans [`levee-probation.md`](levee-probation.md), en tête. B6 et T3-5 (une carte absente des
   placements, que la porte ne lit pas) demandent une double faute : un état perdu ou une réponse
