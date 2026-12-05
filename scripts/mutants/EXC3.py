@@ -7,8 +7,8 @@ _RULES = "glorfindel/watch/rules.py"
 _POSTURE = "glorfindel/posture.py"
 
 MUTANTS = [
-    ("M9869", "the watch's start no longer hands the PostureChecker to the applied configuration's listeners: an "
-     "exclusion changed waits for the watch's next start (EXC3)", _RULES,
+    ("M9869", "Rules.reload no longer tells the PostureChecker the applied configuration changed: an exclusion "
+     "changed waits for the watch's next start (EXC3; told by Rules.reload since EXC3b)", _RULES,
      "                self._posture.reload(cfg)",
      "                pass"),
     ("M9870", "the PostureChecker told the applied configuration changed keeps the one of the watch's start (EXC3)",
