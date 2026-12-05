@@ -14,13 +14,14 @@ REL = "glorfindel/providers/azure/release.py"
 _R = "tests/unit/test_invariant_regressions.py::"
 
 _SET = ('                        if original:\n'
+        '                            # Only while still bare (R-C16); an NSG not ours put on it since is kept.\n'
         '                            try:\n'
-        '                                self._set_nic_nsg(t0["nic_id"], original)\n')
+        '                                put = self._put_back_bare(t0["nic_id"], original)\n')
 _GONE = ('                            except Exception as exc:\n'
          '                                raise self._original_gone(q_bare, t0["nic_id"], original, exc)\n'
-         '                            if not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):\n'
+         '                            if put and not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):\n'
          '                                raise RuntimeError("NSG d\'origine non remis (carte sans NSG)")\n'
-         '                            restored = True\n')
+         '                            restored = True            # either NSG is now in sight: read again\n')
 _FORGET = '                        self._forget_original(q_bare, t0["nic_id"])\n'
 
 MUTANTS = [

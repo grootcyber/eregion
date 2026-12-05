@@ -271,13 +271,15 @@ class ReleaseMixin:
                             # Detached from our NSG and left with none: the release
                             # moved on, deleted the tag, and the NIC kept no NSG while
                             # verify_release agreed (seventh review, U2). Put the
-                            # original back; the tag goes only once it is on.
+                            # original back; the tag goes only once it is on. Only while it
+                            # is still bare (R-C16): an NSG not ours put on it since is kept,
+                            # as at the branch above; ours back is said (_put_back_bare).
                             if original:
                                 try:
-                                    self._set_nic_nsg(p["nic_id"], original, expect=None)
+                                    put = self._put_back_bare(p["nic_id"], original)
                                 except Exception as exc:
                                     raise self._original_gone(p, p["nic_id"], original, exc)
-                                back = self._nic_nsg_id(p["nic_id"])
+                                back = self._nic_nsg_id(p["nic_id"]) if put else original
                                 if not _same_id(back or "", original):
                                     raise RuntimeError(
                                         f"NSG d'origine non remis sur {p['nic_id'].rsplit('/', 1)[-1]} "
@@ -415,13 +417,14 @@ class ReleaseMixin:
                         _held_in_quarantine(t0["nic_id"])
                     if q_bare is not None:
                         if original:
+                            # Only while still bare (R-C16); an NSG not ours put on it since is kept.
                             try:
-                                self._set_nic_nsg(t0["nic_id"], original)
+                                put = self._put_back_bare(t0["nic_id"], original)
                             except Exception as exc:
                                 raise self._original_gone(q_bare, t0["nic_id"], original, exc)
-                            if not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):
+                            if put and not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):
                                 raise RuntimeError("NSG d'origine non remis (carte sans NSG)")
-                            restored = True
+                            restored = True            # either NSG is now in sight: read again
                         self._forget_original(q_bare, t0["nic_id"])
                 except Exception as exc:
                     failed.append(f'{t0["nic_short"]}: carte sans NSG, NSG d\'origine non remis : '
