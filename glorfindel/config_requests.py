@@ -135,7 +135,12 @@ def window_loud(req: aq.ConfigRequest, now: datetime | None = None) -> str | Non
         return None
     now = now or datetime.now(timezone.utc)
     names = set()
-    for item in config_history.read(limit=400):
+    try:
+        lines = config_history.read(limit=400)
+    except OSError as exc:                       # the change is written: its count said loud, never a failure (HST2)
+        return (f"the history could not be read ({exc.strerror or exc}): the VMs turned human_only within "
+                f"{int(WINDOW.total_seconds() // 60)} minutes not counted")
+    for item in lines:
         if (item.get("by") or {}).get("via") != VIA["console"] or not item.get("request") or item.get("op") != "set_mode":
             continue
         if (item.get("args") or {}).get("mode") != "human_only" or item.get("class") != "tighten":
