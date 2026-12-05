@@ -329,6 +329,7 @@ peut porter deux lignes : celle de sa vérification, puis celle de son adresse d
 | partagée par plusieurs VM | repose pour celle qui a un état, ce qui vaut pour toutes ; dit une carte par NSG, toutes ses cartes nommées | | I5 l'admet pour une VM en `human_only` (`_shut_shared`) | `inv:1906-1933` |
 | VM supprimée | comme §3.3 | comme §3.3 ; le NSG vide se ferme | | `reassert_quarantine.py:123-128` |
 | IP réattribuée | sans objet | | la quarantaine n'est adressée à aucune IP : ses deny vont de `*` à `*` | `quarantine.py:359-371` |
+| refusée à la carte (une Azure Policy), l'isolation repliée sur ses règles | repose par ses règles, telles que placées ; le NSG de quarantaine de la région n'est ni lu ni réécrit pour une VM qu'il ne tient pas (ISO34) | le refus, comme à la pose (`quarantine_refused`) | ses refus réécrits avant l'attache, refusée de nouveau, l'étaient pour personne — à côté d'une VM supprimée qui y était, pour elle (E8, R-D20) ; une politique levée n'est retentée qu'à un nouvel isolement ; une isolation qu'une levée ou une coupure tient, jamais reposée, la retente | `isolation.py:87` ; `quarantine.py:63-70` (`refused_here`) |
 
 ### 3.5 Le blocage d'une IP sur une VM
 

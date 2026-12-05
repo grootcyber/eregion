@@ -2997,6 +2997,16 @@ briques:
     issue: 1746
     doc: docs/glorfindel.md
 
+  - id: g-repose-quarantaine-refusee
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The put-back of an isolation refused its quarantine (an Azure Policy) keeps its rules, as placed, the refusal still said: the region's quarantine NSG is neither read nor rewritten for a VM it never holds, never written for a deleted VM that sat in it (E8, R-D20); a policy lifted is tried again at a new isolation, and by an isolation a release or a cut holds; mutants M484-M488 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO34]
+    issue: 1751
+    doc: docs/design/reaffirmation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
