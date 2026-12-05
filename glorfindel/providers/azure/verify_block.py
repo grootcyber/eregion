@@ -20,6 +20,9 @@ def _ways(names: list[str]) -> str:
     return "" if out == {True, False} else " outbound" if out == {True} else " inbound"
 
 
+_Q_UNREAD = "quarantaine illisible"   # why a NIC behind a quarantine unread is not judged (L1Nd, INV5b)
+
+
 class VerifyBlockMixin(BlockPairMixin):
     """Verifying IP blocks (part of AzureConnector)."""
 
@@ -75,6 +78,7 @@ class VerifyBlockMixin(BlockPairMixin):
             # the card left it out (I3P, review).
             undecided, proven = [], []
             unknown_why: dict = {}          # why each NIC is not judged, said by the perimeter block (I3Q)
+            q_unknown: set[str] = set()     # NICs behind a quarantine whose verdict is unknown (INV5b)
 
             def _stand(t0) -> bool:
                 # Where a NIC stands once its own block no longer holds: cut off by a
@@ -84,6 +88,12 @@ class VerifyBlockMixin(BlockPairMixin):
                 if holds == "holds":
                     held_by.append(short)
                     return True
+                if short in q_unknown and holds == "no":
+                    # Its pair on a governing NSG gone or bypassed, the quarantine unread (INV5b): it may cut the IP
+                    # off — unknown, never « plus bloquée » (as L26/L1Nd say it where no placement governs it).
+                    undecided.append(short)
+                    unknown_why[short] = _Q_UNREAD
+                    return False
                 if short:
                     (unsure if holds == "unknown" else open_nics).append(short)
                 return False
@@ -148,11 +158,12 @@ class VerifyBlockMixin(BlockPairMixin):
                                     own_ips or placement.get("ips") or None)
                                 if st in ("absent", "altered"):
                                     off_gone += names
+                        q_unknown.update([t0["nic_short"]] if q == "unknown" else [])
                         if q == "unknown" and not ps:
                             missing += off_gone
                             unread.append(f'{t0["nic_short"]}: {t0["quarantine"]["nsg_name"]}')
                             undecided.append(t0["nic_short"])
-                            unknown_why[t0["nic_short"]] = "quarantaine illisible"
+                            unknown_why[t0["nic_short"]] = _Q_UNREAD
                             continue
                     # Its subnet's NSG unread (a 429): a placement off its views may lie there —
                     # never « ne gouverne plus », its rules put back on a guess and the NIC said
