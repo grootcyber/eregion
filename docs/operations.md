@@ -3888,7 +3888,9 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     admise), contre environ 59 à 179 en `fixed` (2,85 $ divisés par 0,049 $ à 0,016 $). Une décision sur un vrai
     brute force a coûté environ 0,63 $ sur Imladris le 01/12 : la part en tient environ cinq le même jour, chacune
     décidée par le modèle (à 1 $, une seule : la suivante devenait une carte, sans action ; décision de Jonathan du
-    02/12). C'est la première borne qu'une règle bruyante atteindra ;
+    02/12). « Environ cinq », c'est la part de la VM seule (MBC2c) : la place commune des ordinaires, le réel et les
+    parts des décisions en vol peuvent fermer l'admission plus tôt — quatre avec trois objets essentiels ou plus
+    (une place de 2,50 $). C'est la première borne qu'une règle bruyante atteindra ;
   - **les ordinaires de toutes les VM** (5 $ moins la réserve des graves) : sans objet essentiel, 4 $, soit
     environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32. Cette place vaut le réel
     moins la réserve (`reserve_of`) : 4 $, 3,50 $, 3 $ et 2,50 $ pour 0, 1, 2 et 3 objets essentiels ou plus. Sans
@@ -3896,7 +3898,10 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     avec un objet essentiel, environ 0,50 $. Avec deux objets essentiels ou plus, ou un réel abaissé
     (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` à 4 $ ou moins), une seule VM bruyante peut prendre toute la place des
     ordinaires, et celles des autres VM deviennent des cartes jusqu'à minuit UTC (une limite connue depuis MBC2 : à
-    1 $ par VM, il en restait toujours). Aucune détection n'est perdue, et les graves gardent leur réserve ;
+    1 $ par VM, il en restait toujours, mais seulement au réel par défaut de 5 $, où la place commune dépassait la
+    part d'une VM ; un réel abaissé à la réserve des graves plus 1 $ ou moins l'ouvrait déjà : 2 $ sans objet
+    essentiel, 2,50 $, 3 $ et 3,50 $ avec un, deux, puis trois objets essentiels ou plus, `reserve_of`). Aucune
+    détection n'est perdue, et les graves gardent leur réserve ;
   - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
     l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
@@ -5174,7 +5179,10 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
-illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel). La réserve des
+illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel) : une borne à 0 refuse tout
+appel, si petit que soit son prix (MBC2c, #1657). La marge d'arrondi n'est que l'erreur de l'arithmétique, jamais
+plus que la moitié de ce qui est demandé : elle n'ouvre jamais un seau à 0 ni un seau plein (avant, 1e-9 $ : un
+prix inconnu de 1e-10 $ passait les deux). La réserve des
 graves, que les ordinaires ne prennent jamais, n'a pas de variable (décision de Jonathan du 24/11) : un
 plancher de 1 $ pour toutes les graves, et 0,50 $ de plus par objet essentiel (une entrée
 `priority: essential` d'`assets.list` — `critical: true` dans l'ancien format —, `glorfindel-config.yaml`),
@@ -5215,7 +5223,8 @@ webhook ne la retient jamais), et la watch dit la part au démarrage.
 son enquête compris : 8 appels à 0,05 $, 0,40 $, contre 0,15 $ en `fixed`. Une décision avec enquête a coûté
 0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (3 $, MBC2) tient
 alors environ 27 à 39 décisions ordinaires par jour, contre 59 à 179 en `fixed` ; environ cinq au prix d'un vrai brute
-force (0,63 $ la décision, Imladris le 01/12). Le détail, chaque enveloppe et ce qu'il
+force (0,63 $ la décision, Imladris le 01/12) — la part de la VM seule : la place commune, le réel et les parts en vol
+peuvent fermer l'admission plus tôt. Le détail, chaque enveloppe et ce qu'il
 faut vérifier ou régler : « Allumer pour de bon (1.0) », plus haut.
 
 ```yaml
@@ -5242,6 +5251,32 @@ compte du jour (`model_budget.json`) et par une ligne du journal du jour
   perdu était déjà plein ;
 - ni compte ni répertoire du journal : un premier démarrage — ou les deux effacés ensemble, que rien ne
   distingue ; la ligne de démarrage de la watch le dit.
+
+**Le jour du compte (MBC2c, #1657).** Seul un jour valide (`AAAA-MM-JJ`) antérieur à aujourd'hui est un jour
+d'avant, repris de zéro. Un compte sans jour, d'un jour illisible ou d'un jour à venir (une horloge qui était en
+avance) est un compte perdu, dit en anglais (« the model budget's count without its day », « … of a day
+unreadable », « … of a day to come (AAAA-MM-JJ) ») : reconstruit depuis le journal du jour, sinon compté plein,
+comme un compte illisible ; jamais réécrit au démarrage (LIM1).
+
+**Le jour compté plein tient jusqu'à minuit (MBC2c).** Tant que le jour porte `filled` (le compte perdu sans
+journal, ou le journal qui ne s'écrit pas), une ordinaire et un exercice sont refusés, quelle que soit la réserve
+relue ensuite : un objet essentiel retiré de la configuration abaisse la réserve, et la borne des ordinaires
+remonterait au-dessus de ce qui a été compté plein. Les graves gardent leur réserve. La carte de l'ordinaire
+le dit de deux façons, selon la réserve (le disjoncteur des ordinaires, `_refusal`, est lu avant le jour compté
+plein, `_full`) :
+
+- la réserve n'a pas bougé depuis le remplissage : la place des ordinaires est comptée jusqu'à sa borne, et c'est
+  leur disjoncteur (`real/rest`) qui refuse — la carte dit « … is past its bound, $2.50 » (avec trois objets
+  essentiels), et une alerte `model_budget_tripped` part, une fois le jour, comme pour un seau plein ;
+- la réserve a baissé depuis (un objet essentiel retiré) : la borne des ordinaires est remontée, et c'est le jour
+  compté plein qui refuse — la carte dit « … the day's count was lost: counted full until midnight UTC, but for the
+  graves' reserve » ; aucun disjoncteur de plus ne saute, la carte du compte l'a déjà dit.
+
+Les deux refusent, et la réserve des graves reste (`tests/unit/test_model_budget_full_day.py`). Un appel refusé
+au-delà de sa part un jour compté plein porte pour borne le compté, non la limite relue ensuite. Écrit dans le
+compte, `filled` tient après un redémarrage le même jour ; minuit UTC le retire avec le jour. Une limite connue :
+une horloge qui saute par-dessus minuit puis revient, la watch tournant, perd `filled` : `_roll` repart du seul
+journal du jour revenu, sans le remplissage (hors du lot, relevé par la relecture de MBC2c).
 
 Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel ; une ligne coupée
 par un disque plein ne se colle jamais à la suivante. Une ligne compte au plus 2 $ (`LINE_MAX_USD`) : une
@@ -5288,8 +5323,18 @@ fournisseur sur son appel, un appel refusé au-delà de sa part, un tour d'enqu�
 `undecided_detection` sans action : ses étapes disent en anglais pourquoi elle est tenue et que le code n'a rien
 fait ; sa raison, elle, reste en français à l'octet (« Décision du code, sans appel au modèle (PRT2) — … Détection
 ordinaire : aucune action, triage humain. »), une limite connue : `escalate_to_human` la copie dans l'issue du cycle
-(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256), et donner à la carte un texte à elle
-demanderait de toucher l'écriture de la carte (`agent.py`) ou ce que la mémoire range. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
+(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256). Depuis MBC2c (#1657), la carte
+dit la limite du fournisseur par son statut et sa sorte (« the model provider's limit (HTTP 429, rate limit) »),
+jamais le corps de sa réponse : le texte du fournisseur reste dans le cycle (son raisonnement, son issue), que le
+modèle relit ; la carte prend ses mots à elle (`card_reason`, dans l'état du graphe, que rien ne relit). Sa raison
+garde la tête et la fin françaises héritées (« Décision du code, sans appel au modèle (PRT2) — … Détection
+ordinaire : aucune action, triage humain. ») autour des mots anglais de la limite : une limite connue, ces mots
+étant ceux de l'issue que relit le modèle et figés par les tests de MBC2b ; la traduire est le travail d'un lot à
+lui (les textes de sortie en anglais, sauf ceux que relit le modèle). Un appel refusé
+au-delà de la part de sa décision ajoute aux étapes ce qu'il demandait (« The call refused beyond the decision's
+share — the share of VM …: $2.96 counted today (UTC) + $0.00 held by the decisions in flight + $0.05 asked by this
+one (1 call at $0.05) is past its bound, $3.00. ») ; `Refused` porte ses chiffres (`figures` : seau, compté, réservé,
+demandé, borne), gardés par un tour d'enquête refusé (`enquete.refus`) pour `decide`. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
@@ -5301,7 +5346,12 @@ LiteLLM, la décision passe par le chemin du code, jamais un cycle échoué, et 
 à chaque limite de plus, au plus 300 s) : une grave attend dans sa file — une grave sur un objet critique,
 jamais —, une ordinaire devient une carte. Une seconde limite pendant le ralentissement : toute grave par
 le chemin du code, sans attendre. Un appel servi met fin à l'épisode ; une carte `model_budget_tripped`
-par épisode. Un 429 compte 0 $ (le fournisseur ne l'a pas servi).
+par épisode, qui dit la limite par son statut, sa sorte et le refroidissement (« the model provider's limit (HTTP
+429, rate limit) reached, a cool-down of 30 s »), jamais le corps de la réponse (MBC2c). Un 429 compte 0 $ (le
+fournisseur ne l'a pas servi). La carte `provider_limit` d'une ordinaire a ses propres étapes : le refroidissement
+court, et, s'il revient, les limites à vérifier chez le fournisseur pour l'organisation ou l'espace de travail de
+la clé (son débit, son plafond de dépense, son crédit) ; rien à relever dans Eregion, ni minuit ni les variables
+`GLORFINDEL_MODEL_*`, qui ne relèvent pas la limite du fournisseur (MBC2c, P5/P10).
 
 **Ce que le disjoncteur ne borne pas.** Le disjoncteur est la seule borne de la dépense de la watch, sauf
 si l'opérateur pose une limite chez son fournisseur ; Eregion n'en exige pas (ci-dessous, la limite

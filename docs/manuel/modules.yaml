@@ -1006,6 +1006,16 @@ briques:
     issue: 1644
     doc: docs/operations.md
 
+  - id: g-budget-jour-plein
+    composant: glorfindel
+    poste: g-decider
+    nom: "The model budget holds the day counted full until midnight UTC, whatever reserve is read later, the graves keeping theirs; a count without its day, of a day unreadable or to come is a count lost, said in English, rebuilt or counted full; a bound of 0 refuses any call; the provider's limit said by its status and kind, never its body, with its own steps; a refusal of the day counted full bounded by the counted; mutants M9951-M9962 and M9969 caught"
+    etat: main
+    release: "0.7"
+    lots: [MBC2c]
+    issue: 1657
+    doc: docs/operations.md
+
   - id: g-disjoncteur-dollars
     composant: glorfindel
     poste: g-porte
