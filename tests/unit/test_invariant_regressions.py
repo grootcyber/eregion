@@ -11575,7 +11575,9 @@ def test_a_put_back_refused_its_quarantine_writes_nothing_in_the_quarantine_of_a
     rules — it stays held — and writes nothing in the quarantine NSG: no deny put back for web, deleted (E8).
     Red on `origin/main` 988a6525, in the pass: « E8: the pass wrote [(…/nsg-glorfindel-quarantine-westeurope,
     'glorfindel-quarantine-deny-in'), (…, 'glorfindel-quarantine-deny-out')] for …/rg-app1/…/web, deleted ». Red
-    under M484 (the refusal no longer read at the put-back) and M485 (`refused_here` never finds the refusal)."""
+    under M484 (the refusal no longer read at the put-back). Not under M485: it widens `refused_here`'s reading to
+    every NIC's placement, so the refusal is found more often, never less — the unit test of `refused_here`
+    (tests/unit/test_glorfindel.py) takes it (ISO36)."""
     from glorfindel import actions
     invariant_env(monkeypatch)
     m = IsolationMachine()
