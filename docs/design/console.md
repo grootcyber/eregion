@@ -458,11 +458,14 @@ Après I1F, AL1, C2 et A3 (27/10) :
   n'agit sur rien. Pour un verbe lourd, la réponse et la carte donnent la commande du poste,
   `make identity-act REQUEST=<id>`.
 - Chaque demande de la carte dit son état (`asked`, `received`, `done`, `refused`, `failed`,
-  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Les reçus qu'`identity`
-  écrit avant de lire la demande — `received` (`judge`) et `failed`/`interrupted` (`recover`, à son
-  démarrage suivant) — ne nomment ni la carte ni le verbe : la console les rattache à sa demande par l'id
-  de la demande (signé dans le reçu, aléatoire, unique), et le verbe compté est celui de la demande
-  (constat 1 de la relecture r3). La console compte comme l'exécutant (constat A de la relecture r2) :
+  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Depuis IR1cn, un reçu
+  nomme la carte et le verbe de sa demande une fois celle-ci vérifiée (ci-dessous) : la console le rattache à
+  cette carte seule. Un reçu qui n'en nomme aucun — `received` écrit d'abord par `judge`, avant la
+  vérification ; `failed`/`interrupted` d'une demande coupée avant d'être vérifiée (`recover`, à son démarrage
+  suivant) ; ou un reçu laissé par un `identity` d'avant IR1cn — se rattache à sa demande par l'id de la
+  demande (signé dans le reçu, aléatoire, unique), et le verbe compté est celui de la demande (constat 1 de la
+  relecture r3) ; un reçu qui nomme une autre carte ne s'y rattache jamais. La console compte comme
+  l'exécutant (constat A de la relecture r2) :
   **tous les boutons de la carte disparaissent tant qu'une demande de la carte attend**, quelles que soient
   sa proposition et son verbe (`waits`) ; l'aller disparaît sur toutes les propositions dès qu'un aller est
   **pris** sur la carte — fait, ou échoué une fois pris (`failed` de code `write_failed` ou `interrupted`,
@@ -478,14 +481,22 @@ Après I1F, AL1, C2 et A3 (27/10) :
     garde un verbe pris 30 jours. Passé ce délai, **ni l'aller ni le retour ne sont plus offerts d'ici pour
     ce qui est fait** : la carte (sa proposition vit 24 h) rend l'aller, et ce clic ne mène qu'à un refus
     d'`identity` (`card_rate` ou `proposal_consumed`), son reçu dit sur la carte ; le retour n'est plus
-    offert, et demandé, la console le refuse : « no receipt of identity read for entra_disable_principal on
-    this card: the way back is not asked from here — if identity disabled the principal (its receipts go
-    after two hours, its register keeps the verb), a human checks it and enables it again by hand in the
-    test tenant ». Le retour est alors un geste humain (aucune commande du poste ne le dépose : `make
+    offert, et demandé, la console le refuse : « no receipt of identity read saying entra_disable_principal
+    done on this card: the way back is not asked from here — if identity disabled the principal (a receipt
+    goes two hours once its request is gone, its register keeps the verb), a human checks it and enables it
+    again by hand in the test tenant ». La même raison vaut quand un reçu de l'aller se lit sans dire `done`
+    (`refused`, `failed`) : elle ne dit pas le reçu parti (constat 1 de la relecture r4). Le retour est alors
+    un geste humain (aucune commande du poste ne le dépose : `make
     identity-act` signe l'approbation d'un aller lourd, jamais un retour).
-  - Une demande balayée avant le redémarrage d'`identity` laisse un `interrupted` qui ne se rattache à
-    rien : la carte ne le dit pas, et rend le bouton ; le clic ne mène qu'au refus d'`identity`. Écrire la
-    carte et le verbe dans ces reçus (`recover`, `judge`) est un lot de suite, côté exécutant.
+  - `recover` écrit `interrupted` pour tout reçu resté `received`, même quand la coupure est arrivée avant
+    `claim` (« cut by a stop of identity while judged ») : l'exécutant n'a alors rien pris et jugerait un
+    nouveau clic. La console, qui ne peut pas trancher sur le reçu, le compte pris — la plus stricte : le
+    bouton reste caché jusqu'à ce que le reçu parte (`RECEIPT_KEEP_S`, environ 3 h après le clic), et le
+    reçu demande de vérifier le principal à la main (constat 3 de la relecture r4).
+  - Une demande balayée avant le redémarrage d'`identity` laisse, depuis IR1cn, un `interrupted` qui nomme
+    sa carte : la carte le dit et compte l'aller pris. Ne se rattache à rien un reçu sans carte (coupé avant
+    la vérification, ou d'un `identity` d'avant IR1cn) dont la demande est partie : la carte ne le dit pas, et
+    rend le bouton ; le clic est jugé par `identity` (son registre, `claim` sous verrou).
   - Un `received` resté après la vie de la demande (`identity` coupée pendant le jugement, pas encore
     redémarrée) se montre, mais ne tient plus la carte ; un clic ne mène, là encore, qu'au refus
     d'`identity` (son registre, `claim` sous verrou).
@@ -495,8 +506,21 @@ Après I1F, AL1, C2 et A3 (27/10) :
 - Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
   `/api/state`, toutes les 10 s).
 - Tests : `tests/unit/test_console_identity_requests.py` (les reçus `received` et `interrupted` produits
-  par l'exécutant lui-même, le `World` de `tests/unit/test_identity_executor.py`) ; mutants M9907–M9914,
-  M9947–M9950, M9983–M9984, M9999, M9970, M9865–M9866 (`scripts/mutants/IR1ce.py`).
+  par l'exécutant lui-même, le `World` de `tests/unit/test_identity_executor.py` : avec leur carte, sans
+  carte, ou laissés par un `identity` d'avant IR1cn) ; mutants M9907–M9914, M9947–M9950, M9983–M9984,
+  M9999, M9970, M9865–M9866 (`scripts/mutants/IR1ce.py`).
+
+**Ce que portent les reçus d'`identity` (IR1cn, #1666, 05/12)** : l'exécutant d'identité signe un reçu par
+demande dans `runs/identity/<service>-<id>.json` (`eregion_core/identity_receipts.py`), que la console lit sans
+l'écrire. Chacun dit la carte, le verbe et la cible de sa demande une fois celle-ci vérifiée : `received`
+(réécrit après la vérification), `refused`, `done`, `failed`, et `interrupted` (au redémarrage, lu dans le
+registre d'`identity` ou dans le reçu `received`, même quand la demande est partie ; jamais la carte d'un
+autre jugement du même id : l'entrée du registre n'est prise que du même service et de la même heure). Un reçu
+reste sans carte quand la demande est refusée ou coupée avant d'être vérifiée, ou quand un `identity` d'avant
+IR1cn l'a laissé (encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S`) : la console le rattache alors
+par l'id de sa demande. Un reçu qui nomme sa carte n'est dit que sur elle, sa demande partie ou non ; un
+`interrupted` écrit après le balayage de sa demande y compte l'aller pris (tests :
+`tests/unit/test_console_identity_requests.py`). Détail : `docs/design/reponse-identite.md`, §9.14.
 
 **La levée après un restore et la probation (LEV5, #1655, 05/12)** — `eregion_console/lift_view.py`,
 `eregion_console/static/lift_card.js` (chargé avant `glorfindel.js`) ; la règle : `docs/design/levee-probation.md`.
