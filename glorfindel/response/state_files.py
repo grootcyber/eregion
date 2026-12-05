@@ -173,7 +173,9 @@ def _release_keys_readable(data: dict) -> bool:
     quarantine NSG each NIC left (`quarantines_left`, I3R: NIC id → a pair), the other NSGs it left
     (`nsgs_left`, ISO16: NIC id → a list of pairs). Of another shape, their readers (away.py) dropped
     them in silence — nowhere to look again, « verified », `released`, the pair left on the NSG: the
-    state is unreadable instead, said (state.py, `_readable_shape`). Empty, they name nothing to lose."""
+    state is unreadable instead, said (state.py, `_readable_shape`). Empty, they read as absent: nothing
+    is looked for. Glorfindel never writes one empty; emptied by hand, the key loses the retry as a removed
+    key does, which no check of shape can see."""
     q, n = data.get("quarantines_left", {}), data.get("nsgs_left", {})
     return (isinstance(q, dict) and all(isinstance(k, str) and k and _nsg_pair(v) for k, v in q.items())
             and isinstance(n, dict) and all(isinstance(k, str) and k and isinstance(v, list)
