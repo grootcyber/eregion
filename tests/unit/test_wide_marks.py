@@ -352,12 +352,14 @@ def test_an_older_name_on_that_nsg_aimed_elsewhere_is_left_and_said(own_nsg_worl
 
 
 def test_two_long_ipv6_blocks_never_share_a_name():
-    """A prefix with no room for the VM (an IPv6 block): the address kept as its own hash, one name
-    per address — cut to the room, two neighbours took the same name."""
+    """A prefix with no room for the VM (an IPv6 block's, before its token — ISO19, test_block_ipv6.py; any
+    other now): the prefix kept as its own hash, one name per prefix — cut to the room, two neighbours took
+    the same name."""
     c = AzureConnector()
     names = set()
-    for ip in ("2001:db8:85a3:1111:2222:3333:4444:5555", "2001:db8:85a3:1111:2222:3333:4444:5556"):
-        for base in c._placement_rule_bases(c._block_rule_prefix(ip), "web", "web-nic", A_NIC):
+    for prefix in ("glorfindel-block-2001-db8-85a3-1111-2222-3333-4444-5555",
+                   "glorfindel-block-2001-db8-85a3-1111-2222-3333-4444-5556"):
+        for base in c._placement_rule_bases(prefix, "web", "web-nic", A_NIC):
             assert len(f"{base}-out") <= 80 and base.endswith(_nic_mark(A_NIC)), base
             names.add(base)
     assert len(names) == 4

@@ -240,7 +240,7 @@ def test_a_scenario_listed_is_said_as_it_is(tmp_path, monkeypatch):
     root = tmp_path / "annatar" / "scenarios"
     (root / "azure").mkdir(parents=True)
     (root / "azure" / "s.yaml").write_text(
-        'name: "[/x] [bold]b[/bold] \\e[2J"\ndescription: d\nmitre: T1486\n'
+        'schema_version: "1"\nname: "[/x] [bold]b[/bold] \\e[2J"\ndescription: d\nmitre: T1486\n'
         "target:\n  type: azure_vm\n  resource_group: rg\nsteps: []\n")
     monkeypatch.setattr("annatar.runner.parser.scenarios_root", lambda: root)
     screen = _screen(monkeypatch, "annatar.runner.parser")

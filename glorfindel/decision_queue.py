@@ -120,6 +120,9 @@ log = logging.getLogger(__name__)
 # The detections that may wait in one queue (a VM's, or a plane's): ~ten rules × five cards and a
 # summary each pass is far below; a queue that fills is a burst, and it is said.
 QUEUE_MAX = 50
+# SEC-A2b: the detections a queue remembers as taken, with their number of arrival — the one a
+# detection put back keeps. One worker takes from a queue, so one is in hand; a few, to spare.
+TAKEN_KEPT = 8
 # One decision of the model per VM, rule and gravity in this window; the others, a card that names
 # them. Five minutes: the window of the shipped rules' queries is ten, a pass every thirty seconds.
 DEDUP_WINDOW_S = 300.0
@@ -379,7 +382,9 @@ class DecisionQueue:
     of a grave technique (`protect`, SEC-E) never leaves for another: it enters a full queue in the
     place of the least grave and newest of the others, and is the one that leaves only when every
     detection waiting is one too. `put_back` puts a detection back in its place, held until a moment
-    (a grave one, the ceiling reached): meanwhile, the others are taken."""
+    (a grave one, the ceiling reached): meanwhile, the others are taken. Its place is the one it came
+    in (SEC-A2b): put back, it keeps its number of arrival — first come, first served in its class,
+    never behind one that came after it."""
 
     def __init__(self, maxsize: int | None = None,
                  on_drop: Callable[[tuple, str], None] | None = None,
@@ -393,7 +398,9 @@ class DecisionQueue:
         self._heap: list[tuple[int, int, tuple]] = []
         self._held: dict[int, float] = {}
         self._seq = itertools.count()
-        self._back = itertools.count(-1, -1)
+        # SEC-A2b: the last detections taken, by identity, with their number of arrival — what
+        # `put_back` gives back to the one it puts back. A few: one worker takes from a queue.
+        self._taken: dict[int, tuple[int, int, tuple]] = {}
         self._cond = threading.Condition()
         self.dropped = 0
 
@@ -434,10 +441,18 @@ class DecisionQueue:
         self._said(dropped)
         return dropped is not entry
 
+    def _arrival(self, item: tuple) -> int:
+        """Under the lock: the number `item` came in with, when it was taken from this queue; a new
+        one otherwise (an item never taken here comes in now)."""
+        kept = self._taken.pop(id(item), None)
+        return kept[1] if kept is not None and kept[2] is item else next(self._seq)
+
     def put_back(self, item: tuple, hold_s: float) -> bool:
-        """`item` back in the queue, before the others of its class, not taken before `hold_s`."""
-        entry = (self._classify(item), next(self._back), item)
+        """`item` back in the queue at its place of arrival — before the ones of its class that came
+        after it — not taken before `hold_s`."""
+        cls = self._classify(item)
         with self._cond:
+            entry = (cls, self._arrival(item), item)
             self._held[entry[1]] = time.monotonic() + max(0.0, hold_s)
             dropped = self._enter(entry)
             if dropped is entry:
@@ -458,6 +473,9 @@ class DecisionQueue:
                 if entry is not None:
                     self._heap.remove(entry)
                     self._held.pop(entry[1], None)
+                    self._taken[id(entry[2])] = entry
+                    while len(self._taken) > TAKEN_KEPT:
+                        self._taken.pop(next(iter(self._taken)))
                     return entry[2]
                 waits = [t - now for t in self._held.values()]
                 if deadline is not None:
@@ -733,8 +751,9 @@ class DecisionGate:
         waits for it, due soon, waits too — ("order", why, 0); the floor of B3a and the code's path never."""
         if not calls_model(data):
             return "", "", 0
-        # V-13: the older lines of a pass, named beside its newest — never the model's.
-        if _context(data).get("card_only"):
+        # V-13: the older lines of a pass, named beside its newest — never the model's. SEC-A2b: only
+        # the RulePoller's lines say so; a line of another source with `card_only` goes the usual way.
+        if from_rulepoller(data) and _context(data).get("card_only"):
             return "same_pass", str(_context(data)["card_only"]), 0
         now = self._clock()
         key = self._key(data)

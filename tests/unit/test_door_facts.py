@@ -25,6 +25,7 @@ from glorfindel.actions import _load_isolation_state, _save_isolation_state
 from glorfindel.providers.azure.connector import AzureConnector
 from glorfindel.providers.azure.door import DOOR_TABLE, CutRead, rule_covers
 from glorfindel.providers.azure.door_rights import RightsReading, door_held
+from glorfindel.providers.azure.door_rules import LISTED_AT
 
 from .fake_azure import SUB, TOOL_APPID, FakeAzure, nsg_id, subnet_id
 
@@ -135,9 +136,11 @@ def test_a_failed_gesture_counts_a_refusal_of_the_platform_does_not():
 
 def test_a_rule_of_a_shared_nsg_counts_only_when_it_covers_the_vm():
     """§4.1: on a shared NSG, a rule aimed at another VM is not a gesture on this one. Its target read
-    from the event's request body, else from the NSG now, else it counts."""
+    from the event's request body, else from the NSG now, else it counts. ISO14: what it held before as
+    well — here, the isolation's list read the day before, none of these rules in it."""
     f, c, vm, n = _world()
     rule = n["shared"] + "/securityRules/{}"
+    listed = {n["shared"].lower(): {LISTED_AT: (NOW - timedelta(days=1)).isoformat()}}
     op = "Microsoft.Network/networkSecurityGroups/securityRules/write"
 
     def body(dst, direction="Inbound", **more):
@@ -145,7 +148,7 @@ def test_a_rule_of_a_shared_nsg_counts_only_when_it_covers_the_vm():
                                **more}}
     f.log(rule.format("to-api"), op, caller=THIRD, at=_at(-40), body=body("10.0.1.5"))          # another VM
     f.log(rule.format("to-api-cidr"), op, caller=THIRD, at=_at(-39), body=body("10.0.1.5/32"))
-    assert c.observed_actors(vm, SINCE)["verdict"] == "none"
+    assert c.observed_actors(vm, SINCE, rules_at_isolation=listed)["verdict"] == "none"
     f.log(rule.format("to-subnet"), op, caller=ADMIN, at=_at(-30), body=body("10.0.1.0/24"))   # holds web
     f.log(rule.format("to-vnet"), op, caller=ADMIN, at=_at(-29), body=body("VirtualNetwork"))
     f.log(rule.format("to-asg"), op, caller=ADMIN, at=_at(-28), body={"properties": {
@@ -153,7 +156,7 @@ def test_a_rule_of_a_shared_nsg_counts_only_when_it_covers_the_vm():
     f.log(rule.format("unread"), op, caller=ADMIN, at=_at(-27))                                  # no body
     f.log(rule.format("out-from-web"), op, caller=ADMIN, at=_at(-26), body={"properties": {
         "direction": "Outbound", "sourceAddressPrefix": "10.0.1.4", "destinationAddressPrefix": "10.9.9.9"}})
-    seen = c.observed_actors(vm, SINCE)
+    seen = c.observed_actors(vm, SINCE, rules_at_isolation=listed)
     resources = {g["resource"].rsplit("/", 1)[-1] for a in seen["actors"] for g in a["gestures"]}
     assert resources == {"to-subnet", "to-vnet", "to-asg", "unread", "out-from-web"}
     assert all(g["covers"] for a in seen["actors"] for g in a["gestures"])
@@ -707,7 +710,7 @@ def _noted(f, c, vm, rules_on_shared):
     return _load_isolation_state(vm).get("nsg_rules_at_isolation") or {}, SimpleNamespace
 
 
-def test_the_rules_the_isolation_read_are_noted_with_it_and_no_call_more():
+def test_the_rules_the_isolation_read_are_noted_with_it_and_no_rule_read_more():
     """Q16: the rules of each customer NSG the plan reads anyway, noted beside the disks."""
     f, c, vm, n = _world()
     calls = []
@@ -716,7 +719,9 @@ def test_the_rules_the_isolation_read_are_noted_with_it_and_no_call_more():
     assert list(noted) == [n["shared"].lower()]
     assert {"to-api", "to-web"} <= set(noted[n["shared"].lower()])
     assert noted[n["shared"].lower()]["to-api"]["destination_address_prefix"] == "10.0.1.5"
-    assert calls.count("rule.list") == 1 and "nsg.get" not in calls
+    # The NSG read once, for its associations: whether its bounded deny cuts another VNet's NIC with the same
+    # address (ISO7a, R-A08) — never for the noting, which reads nothing more.
+    assert calls.count("rule.list") == 1 and calls.count("nsg.get") == 1
 
 
 def test_the_quarantine_path_notes_no_rules_and_a_deleted_rule_then_counts():
@@ -731,19 +736,21 @@ def test_the_quarantine_path_notes_no_rules_and_a_deleted_rule_then_counts():
 
 
 @pytest.mark.parametrize("rule,counts", [("to-api", False), ("to-web", True), ("made-after", True)])
-def test_a_rule_deleted_from_a_shared_nsg_counts_unless_the_isolation_saw_it_aim_elsewhere(rule, counts):
+def test_a_rule_deleted_from_a_shared_nsg_counts_unless_the_isolation_saw_it_aim_elsewhere(rule, counts, one_clock):
     """Q16: on a shared NSG, a deleted rule does not count only when the list noted at the isolation
-    shows it did not cover the VM; a rule not in the list (written after), or no list: it counts."""
+    shows it did not cover the VM; a rule not in the list (written after), or no list: it counts. The
+    isolation and the log on one clock: the list read before the deletion (ISO14)."""
     f, c, vm, n = _world()
     noted, _ = _noted(f, c, vm, [("to-api", 3000, "10.0.1.5"), ("to-web", 3001, "10.0.1.4")])
     f.log(n["shared"] + "/securityRules/" + rule, "Microsoft.Network/networkSecurityGroups/securityRules/delete",
           caller=THIRD, at=_at(5))
     f.clock = lambda: NOW + timedelta(minutes=10)
-    seen = c.observed_actors(vm, SINCE, rules_at_isolation=noted)
+    until = _at(30).isoformat()
+    seen = c.observed_actors(vm, SINCE, until=until, rules_at_isolation=noted)
     third = [a for a in seen["actors"] if THIRD in a["ids"]]
     assert bool(third) is counts
     # Without the list (an isolation before LEV2): it counts, whatever it was.
-    assert any(THIRD in a["ids"] for a in c.observed_actors(vm, SINCE)["actors"])
+    assert any(THIRD in a["ids"] for a in c.observed_actors(vm, SINCE, until=until)["actors"])
 
 
 def test_a_rule_deleted_from_the_vms_own_nsg_counts_always():
@@ -836,7 +843,8 @@ def pytest_terminal_summary(terminalreporter):
 # The files whose tests fix a moment beside an isolation the product stamps by the real clock: the
 # readers of door_facts, and the drain's.
 _DATED = ["tests/unit/test_door_facts.py", "tests/unit/test_door_console.py",
-          "tests/unit/test_recovery_watch.py", "tests/unit/test_own_run_command.py"]
+          "tests/unit/test_recovery_watch.py", "tests/unit/test_own_run_command.py",
+          "tests/unit/test_door_rewritten_rule.py"]
 
 
 def test_these_files_pass_thirty_days_later(tmp_path):

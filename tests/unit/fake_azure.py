@@ -44,6 +44,10 @@ isolation paths, with Azure's semantics where they matter:
   its children (H9; `uri_children` plays the other answer); each operation is logged under the
   resource the table of §4.1 names (H7); an orphan assignment reads `principalType: Unknown`
   (H11); the event of a rule's write carries its request body (`properties.requestbody`).
+- a rule's name (ISO19, R-B14): letters, digits, `_`, `.` and `-`, starting with a letter or a digit,
+  ending with a letter, a digit or `_`, 80 characters at most — any other refused (400,
+  `InvalidResourceName`), so an IPv6 address kept with its `:` in a name is. The rule of Microsoft's
+  documentation on resource naming (Microsoft.Network, securityRules): a HYPOTHESIS, to measure on the bench.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
@@ -78,6 +82,7 @@ SUB = "/subscriptions/s"
 # (activity.py, `token_identities`), never the user's (LEV2, review round 1). A placeholder.
 TOOL_APPID = "0000c11a-0000-0000-0000-000000000000"
 RUN_COMMAND_ACTION = "Microsoft.Compute/virtualMachines/runCommand/action"
+DEALLOCATE_ACTION = "Microsoft.Compute/virtualMachines/deallocate/action"
 
 
 class _Journal(list):
@@ -132,6 +137,10 @@ def subnet_id(rg: str, vnet: str, name: str) -> str:
 
 def public_ip_id(rg: str, name: str) -> str:
     return f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Network/publicIPAddresses/{name}"
+
+
+# A rule's name as Azure takes it (ISO19, R-B14; documented, never measured): see the docstring.
+RULE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?")
 
 
 def key(resource_id: str) -> str:
@@ -297,18 +306,29 @@ class FakeAzure:
         self.public_ips[key(rid)] = {"id": rid, "address": address}
         return rid
 
-    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None) -> str:
+    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None, prefixes=None) -> str:
+        """`prefixes`: its address ranges as Azure gives them (`address_prefixes`), none by default (ISO12c)."""
         rid = subnet_id(rg, vnet, name)
-        self.subnets[key(rid)] = {"id": rid, "nsg": nsg}
+        self.subnets[key(rid)] = {"id": rid, "nsg": nsg, **({"prefixes": list(prefixes)} if prefixes else {})}
+        return rid
+
+    def add_scale_set_ip_config(self, subnet: str, rg: str, vmss: str, instance: int = 0) -> str:
+        """An ip-configuration of a scale set's instance (an AKS node pool's) in `subnet`: Azure lists it on the
+        subnet (`…/virtualMachineScaleSets/<vmss>/virtualMachines/<n>/networkInterfaces/…`), never in the NIC
+        listing of the subscription (`network_interfaces.list_all`, ISO7a's review). Its id."""
+        rid = (f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Compute/virtualMachineScaleSets/"
+               f"{vmss}/virtualMachines/{instance}/networkInterfaces/{vmss}-nic/ipConfigurations/ipconfig1")
+        self.subnets[key(subnet)].setdefault("scale_set_ip_configs", []).append(rid)
         return rid
 
     def add_vm(self, rg: str, name: str, nics: list[dict], os_type="Linux", data_disks: int = 0,
                identities=()) -> str:
-        """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs}] —
+        """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs, ip_subnets}] —
         `policy`: an Azure Policy refusing any NSG on this NIC other than its own `nsg`;
         `forwarding`: IP forwarding on (`enable_ip_forwarding`: an appliance, a hub's firewall —
         SEC-A4); `public_ips`, `asgs`: ids on its IP configuration (LEV2) — `asgs` a list for each
-        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5). `data_disks`: how many
+        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5); `ip_subnets`: {ip: subnet
+        id} for an ip-configuration in another subnet than `subnet` (ISO7a, R-A12). `data_disks`: how many
         managed data disks; `identities`: the user-assigned identities it carries (LEV2)."""
         ids = []
         for n in nics:
@@ -319,7 +339,8 @@ class FakeAzure:
                                    "subnet": n["subnet"], "policy": bool(n.get("policy")),
                                    "forwarding": bool(n.get("forwarding")),
                                    "public_ips": list(n.get("public_ips") or []),
-                                   "asgs": copy.deepcopy(n.get("asgs") or [])}
+                                   "asgs": copy.deepcopy(n.get("asgs") or []),
+                                   **({"ip_subnets": dict(n["ip_subnets"])} if n.get("ip_subnets") else {})}
             ids.append(rid)
         rid = vm_id(rg, name)
         disk = self._new_disk(rg, f"{name}-osdisk", datetime(2026, 1, 1, tzinfo=timezone.utc))
@@ -371,10 +392,20 @@ class FakeAzure:
                                   "failed": failed if s == "Failed" else None})
         return op
 
-    def deallocate(self, vm: str) -> None:
+    def deallocate(self, vm: str, failed: bool = False) -> None:
         """The VM deallocated (`az vm deallocate`, what `glorfindel restore` does before the vault
-        restores): a Run Command on it is refused (REC1b)."""
-        self.vms[key(vm)]["power"] = "deallocated"
+        restores): a Run Command on it is refused (REC1b). Logged under `caller`, now, as the bench's
+        activity log of 09/11 gives it (ISO8: its Started, then its Succeeded, one operationId).
+        `failed` (ISO8, r1): the operation began, then failed — its Started, then its Failed, the VM
+        left as it was."""
+        if not failed:
+            self.vms[key(vm)]["power"] = "deallocated"
+        self.operations += 1
+        at = self.clock()
+        for s in ("Started", "Failed" if failed else "Succeeded"):
+            self.activity.append({"resource_id": self.vms[key(vm)]["id"], "op": DEALLOCATE_ACTION, "status": s,
+                                  "at": at, "caller": self.caller, "op_id": f"op-{self.operations:05d}",
+                                  "failed": None})
 
     def activity_log(self, resource_id: str, since: str) -> list[dict]:
         """The activity log's events on a resource since a moment, as its REST API gives them: the
@@ -696,7 +727,7 @@ class _Nics:
                 virtual_machine=SimpleNamespace(id=vm) if vm else None,
                 network_security_group=SimpleNamespace(id=n["nsg"]) if n["nsg"] else None,
                 ip_configurations=[SimpleNamespace(
-                    private_ip_address=ip, subnet=SimpleNamespace(id=n["subnet"]),
+                    private_ip_address=ip, subnet=SimpleNamespace(id=subnet_of(n, ip)),
                     # `public_ips[i]` None: this configuration has none (IPS1a).
                     public_ip_address=(SimpleNamespace(id=n["public_ips"][i])
                                        if i < len(n.get("public_ips") or []) and n["public_ips"][i]
@@ -787,6 +818,12 @@ class _Rules:
 
     def begin_create_or_update(self, rg, nsg_name, name, rule):
         def write():
+            if not RULE_NAME.fullmatch(name or ""):
+                raise _error(HttpResponseError, 400, f"(InvalidResourceName) Resource name {name} is invalid. "
+                                                     "The name can be up to 80 characters long. It must begin with "
+                                                     "a word character, and it must end with a word character or "
+                                                     "with '_'. The name may contain word characters or '.', '-', "
+                                                     "'_'.")
             rec = _rule_record(rule)
             rec["name"] = name
             nsg = self.az.nsg(rg, nsg_name)
@@ -819,8 +856,14 @@ class _Subnets:
             s = self.az.subnets.get(key(subnet_id(rg, vnet, name)))
             if s is None:
                 raise not_found(f"subnets/{name}")
+            # Its ip-configurations, by id (`<NIC id>/ipConfigurations/<name>`), as Azure lists them on the
+            # subnet: the orphan sweep reads which NICs sit behind a subnet's NSG (ISO7a, R-C02).
             return SimpleNamespace(id=s["id"], network_security_group=(
-                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None))
+                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), address_prefix=None,
+                address_prefixes=list(s.get("prefixes") or []) or None, ip_configurations=[
+                SimpleNamespace(id=f'{n["id"]}/ipConfigurations/ipconfig{i}')
+                for n in self.az.nics.values() for i, ip in enumerate(n["ips"]) if key(subnet_of(n, ip)) == key(s["id"])]
+                + [SimpleNamespace(id=c) for c in s.get("scale_set_ip_configs") or []])
         return self.az.call("subnet.get", False, read)
 
 
@@ -1184,7 +1227,7 @@ def _private(ip: str) -> bool:
     return any(ipaddress.ip_address(ip) in n for n in [*_PRIVATE, *VNET_EXTRA])
 
 
-def _covers(prefix: str, ip: str) -> bool:
+def _covers_read(prefix: str, ip: str) -> bool:
     p = (prefix or "").strip()
     low = p.lower()
     if low in ("*", "any"):
@@ -1201,6 +1244,28 @@ def _covers(prefix: str, ip: str) -> bool:
         return ipaddress.ip_address(ip) in ipaddress.ip_network(p, strict=False)
     except ValueError:
         return False
+
+
+# CI16 (#1757): what `_covers_read` answered, by its two texts and what `VirtualNetwork` holds beyond the private
+# ranges (`VNET_EXTRA`, which a test replaces): a pure function, read two million times in 60 sequences of the
+# machine — parsing each address and prefix anew was its first cost (`ipaddress`). A read that raises is not
+# kept (it raises again); an unhashable value is read each time. Bounded: emptied past _COVERS_MAX.
+_COVERS: dict = {}
+_COVERS_MAX = 1 << 16
+
+
+def _covers(prefix: str, ip: str) -> bool:
+    try:
+        k = (prefix, ip, tuple(VNET_EXTRA))
+        return _COVERS[k]
+    except KeyError:
+        pass
+    except TypeError:
+        return _covers_read(prefix, ip)
+    if len(_COVERS) >= _COVERS_MAX:
+        _COVERS.clear()
+    v = _COVERS[k] = _covers_read(prefix, ip)
+    return v
 
 
 def _side(rule: dict, side: str, ip: str, groups=frozenset()) -> bool:
@@ -1223,6 +1288,11 @@ def asgs_of(nic: dict, ip: str) -> list:
     """The groups the ip-configuration of `ip` carries: the NIC's list for each, or its own (`{ip: [ids]}`)."""
     asgs = nic.get("asgs") or []
     return list(asgs.get(ip) or []) if isinstance(asgs, dict) else list(asgs)
+
+
+def subnet_of(nic: dict, ip: str) -> str:
+    """The subnet of the NIC's ip-configuration that holds `ip`: its own (`ip_subnets`, ISO7a), else the NIC's."""
+    return (nic.get("ip_subnets") or {}).get(ip) or nic["subnet"]
 
 
 def vnet_of(subnet: str) -> str:
@@ -1295,47 +1365,113 @@ def _proto(rule: dict, port: int, proto: str | None = None) -> bool:
     return p in ("*", "any") or p == (proto or ("udp" if port == 53 else "tcp"))
 
 
-def _nsg_allows(nsg: dict, direction: str, src: str, dst: str, port: int, proto: str | None = None,
-                sport: int = SOURCE_PORTS[0], groups: dict | None = None) -> bool:
-    """`sport`: the probe's source port; `groups`: address → its application security groups
-    (`groups_of`), none when not given."""
-    groups = groups or {}
+def _ordered(nsg: dict, direction: str, port: int, proto: str | None, sport: int, defaults: bool,
+             prepared: dict | None = None) -> list:
+    """The NSG's rules a probe meets, sorted by priority (`sorted` is stable: Azure's `defaults`, when asked,
+    after its own at a same priority). `prepared`: the readings of one `open_flows`, whose world does not
+    change while it reads — by NSG, direction, the probe's protocol as `_proto` reads it (the port names it
+    only for DNS), source port and defaults: each probe of the same protocol meets the same rules (CI16)."""
+    k = (id(nsg), direction, proto or ("udp" if port == 53 else "tcp"), sport, defaults)
+    if prepared is not None and k in prepared:
+        return prepared[k][0]
     rules = [(r["priority"], r["access"].lower(), r) for r in nsg["rules"].values()
              if r["direction"].lower() == ("inbound" if direction == "in" else "outbound")
              and _proto(r, port, proto) and _sport(r, sport)]
+    if defaults:
+        rules += [(p, a, {"source_address_prefix": s, "destination_address_prefix": d,
+                          "destination_port_range": pr})
+                  for p, a, s, d, pr in _DEFAULTS[direction]]
+    rules = sorted(rules, key=lambda x: x[0])
+    if prepared is not None:
+        prepared[k] = (rules, nsg)          # the NSG held: its id stays its own while the readings last
+    return rules
+
+
+def _nsg_allows(nsg: dict, direction: str, src: str, dst: str, port: int, proto: str | None = None,
+                sport: int = SOURCE_PORTS[0], groups: dict | None = None, prepared: dict | None = None) -> bool:
+    """`sport`: the probe's source port; `groups`: address → its application security groups
+    (`groups_of`), none when not given; `prepared`: see `_ordered`."""
+    groups = groups or {}
     if direction == "out" and dst in _PLATFORM:
         tag = _PLATFORM[dst]
-        for _, access, r in sorted(rules, key=lambda x: x[0]):
+        for _, access, r in _ordered(nsg, direction, port, proto, sport, False, prepared):
             if _names_tag(r, tag) and _side(r, "source", src, groups.get(src, ())) and _port(r, port):
                 return access == "allow"
         return True
-    rules += [(p, a, {"source_address_prefix": s, "destination_address_prefix": d,
-                      "destination_port_range": pr})
-              for p, a, s, d, pr in _DEFAULTS[direction]]
-    for _, access, r in sorted(rules, key=lambda x: x[0]):
+    for _, access, r in _ordered(nsg, direction, port, proto, sport, True, prepared):
         if (_side(r, "source", src, groups.get(src, ())) and _side(r, "destination", dst, groups.get(dst, ()))
                 and _port(r, port)):
             return access == "allow"
     return False
 
 
+# CI16 (#1757): what `open_flows` found, by the text of all it reads (`_read_by`) — the machine asks the same world
+# the same question several times a step (each invariant, the design's flows each time). Bounded: emptied past
+# _FLOWS_MAX.
+_FLOWS: dict = {}
+_FLOWS_MAX = 4096
+
+
+def _read_by(world: dict, vm: str, probes: tuple) -> str | None:
+    """All `_open_flows_read` reads of `world` for `vm`, as text: the VM, its NICs, their subnets and the NSGs of
+    their chains, every NIC of the world (`groups_of`: the application security groups of a flow's VNet), the
+    probes, what `VirtualNetwork` holds beyond the private ranges. None — read again, nothing kept — when a value's
+    text could hide what it holds (an object's default text) or when the world lacks what the reading needs (the
+    reading itself then says so)."""
+    try:
+        v = world["vms"][key(vm)]
+        nics = [world["nics"][key(n)] for n in v["nics"]]
+        subnets: dict = {}
+        nsgs: dict = {}
+        for nic in nics:                        # each NIC's chain: its subnets' NSGs, then its own
+            for ip in nic["ips"]:
+                sid = key(subnet_of(nic, ip))
+                subnets[sid] = world["subnets"][sid]
+                for g in (subnets[sid]["nsg"], nic["nsg"]):
+                    if g:
+                        nsgs[key(g)] = world["nsgs"][key(g)]
+        text = repr((key(vm), v, nics, subnets, nsgs, world["nics"], probes, VNET_EXTRA))
+    except Exception:
+        return None
+    return None if " at 0x" in text else text
+
+
 def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     """The probes that get through, for every IP of every NIC of the VM. A probe that names
-    its protocol (`ATTACKER_WAYS`) gives it as its flow's last field."""
+    its protocol (`ATTACKER_WAYS`) gives it as its flow's last field. The same reading of the same world is
+    answered from `_FLOWS` (CI16)."""
+    k = _read_by(world, vm, probes)
+    if k is None:
+        return _open_flows_read(world, vm, probes)
+    if k not in _FLOWS:
+        if len(_FLOWS) >= _FLOWS_MAX:
+            _FLOWS.clear()
+        _FLOWS[k] = _open_flows_read(world, vm, probes)
+    return _FLOWS[k]
+
+
+def _open_flows_read(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     v = world["vms"][key(vm)]
     out = set()
+    prepared: dict = {}                         # CI16: each NSG's rules sorted once per probe protocol (_ordered)
     for n_id in v["nics"]:
         nic = world["nics"][key(n_id)]
-        sub = world["subnets"][key(nic["subnet"])]
-        chain = [sub["nsg"], nic["nsg"]]
-        groups = groups_of(world, nic["subnet"])               # the flow's VNet (ISO5's review)
-        sports = source_ports_of([world["nsgs"][key(g)] for g in chain if g])
+        # Each ip-configuration behind its own subnet's NSG (ISO7a, R-A12), then the NIC's: one subnet, one reading.
+        by_subnet: dict = {}
+        for ip in nic["ips"]:
+            sid = key(subnet_of(nic, ip))
+            if sid not in by_subnet:
+                chain = [world["subnets"][sid]["nsg"], nic["nsg"]]
+                by_subnet[sid] = (chain, groups_of(world, sid),                 # the flow's VNet (ISO5's review)
+                                  source_ports_of([world["nsgs"][key(g)] for g in chain if g]))
         for direction, peer, port, *proto in probes:
             for ip in nic["ips"]:
+                chain, groups, sports = by_subnet[key(subnet_of(nic, ip))]
                 src, dst = (peer, ip) if direction == "in" else (ip, peer)
                 order = chain if direction == "in" else list(reversed(chain))
                 # Open from one source port: the attacker, or the VM, picks it (ISO5).
                 if any(all(_nsg_allows(world["nsgs"][key(g)], direction, src, dst, port, *proto,
-                                       sport=sp, groups=groups) for g in order if g) for sp in sports):
+                                       sport=sp, groups=groups, prepared=prepared) for g in order if g)
+                       for sp in sports):
                     out.add((nic["id"].rsplit("/", 1)[-1], ip, direction, peer, port, *proto))
     return frozenset(out)

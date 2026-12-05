@@ -1,3 +1,4 @@
+schema_version: "1"
 name: account-creation
 description: T1136.001 — Création d'un compte local persistant (technique non couverte par detection_rules.yaml — purple loop test)
 mitre: T1136.001

@@ -111,11 +111,12 @@ Lu le 30/11 sur `b049e62b`. Les lignes citées sont celles de ce commit.
 
 | | |
 |---|---|
-| **Où il vit** | `schemas/experiment.schema.json` : `$id` en `…/experiment.schema.v1.json` (`:3`), `additionalProperties: false` à la racine (`:8`), `schema_version` facultatif et constant à `"1"` (`:10`), `kind` (`technique` par défaut, `:12`), `status` (`implemented` ou `planned`, `:32` : `proven` refusé ici aussi, §2.3). Le validateur : `eregion_core/experiment.py:61-71`. L'ancien `schemas/scenario.schema.json` reste, sans `$id`, cité pour l'autocomplétion de l'éditeur (`CONTRIBUTING.md:119`, `README.md:768`). |
+| **Où il vit** | `schemas/experiment.schema.json` : `$id` en `…/experiment.schema.v1.json` (`:3`), `additionalProperties: false` à la racine (`:8`), `schema_version` facultatif et constant à `"1"` (`:10`), **requis depuis CTR4**, `kind` (`technique` par défaut, `:12`), `status` (`implemented` ou `planned`, `:32` : `proven` refusé ici aussi, §2.3 ; admis depuis CTR4). Le validateur : `eregion_core/experiment.py:61-71`. L'ancien `schemas/scenario.schema.json` reste, sans `$id`, cité pour l'autocomplétion de l'éditeur (`CONTRIBUTING.md:119`, `README.md:768`) ; depuis CTR4, un simple renvoi vers le schéma d'expérience (§7, « CTR4, en place »). |
 | **Qui le produit** | les scénarios d'Annatar, écrits à la main (`annatar/scenarios/azure/`, douze fichiers) ; le synthétiseur des campagnes (`annatar/campaign/synthesizer.py:287`, `schema_version: "1"`) ; les pannes de Gothmog (`gothmog/experiments/`, quatre fichiers, chacune avec son `status`) ; demain, un opérateur ou un client (`CONTRIBUTING.md`, « How to add a scenario »). |
-| **Qui le lit** | Annatar, par son propre parseur (`annatar/runner/parser.py:81`, `validate`, écrit à la main) ; Gothmog, par son moteur (`gothmog/runner/engine.py`) et ses sondes (`gothmog/probes.py:3`), dans l'image d'Annatar (`annatar/Dockerfile:52`). Les bibliothèques publiques lisent `engine_ref`, leur propre identifiant. **Le JSON Schema ne tourne qu'en CI, et c'est une décision** : la relecture de #165 a refusé qu'il tourne au plan (« the plan must not depend on either […] The E1 schema is checked by the tests above — never at plan time », `tests/unit/test_campaign_synthesizer.py:256-262`, `test_atomic_synthesizes_without_jsonschema`), et le mutant M120 tue un synthétiseur qui validerait par `jsonschema` (`scripts/mutation_check.py:546-552`) ; `eregion_core/experiment.py:11-13` le redit. La raison donnée alors, une image qui n'a « ni `jsonschema` ni `schemas/` », n'est plus vraie qu'à moitié : `jsonschema` est une dépendance déclarée des images depuis HY1 (`pyproject.toml:41-43`, verrouillée dans `requirements/annatar.txt` et `requirements/glorfindel.txt`), mais `schemas/` n'est copié dans aucune (`annatar/Dockerfile:46-66`, `glorfindel/Dockerfile:45-66`) ni monté par compose. |
+| **Qui le lit** | Annatar, par son propre parseur (`annatar/runner/parser.py`, `validate`) ; Gothmog, par son moteur (`gothmog/runner/engine.py`, `load_fault`) et ses sondes (`gothmog/probes.py:3`), dans l'image d'Annatar (`annatar/Dockerfile:52`). Les bibliothèques publiques lisent `engine_ref`, leur propre identifiant. **Depuis CTR4, le schéma s'applique au run** (Annatar, Gothmog), jamais au plan, par choix (M120), et `schemas/` est dans l'image (§7, « CTR4, en place »). |
+| **Qui le lisait, avant CTR4** (relevé du 30/11, CTR1) | **Le JSON Schema ne tournait qu'en CI, et c'était une décision** : la relecture de #165 a refusé qu'il tourne au plan (« the plan must not depend on either […] The E1 schema is checked by the tests above — never at plan time », `tests/unit/test_campaign_synthesizer.py:256-262`, `test_atomic_synthesizes_without_jsonschema`), et le mutant M120 tue un synthétiseur qui validerait par `jsonschema` (`scripts/mutation_check.py:546-552`) ; `eregion_core/experiment.py:11-13` le redisait. Annatar lisait par un parseur écrit à la main (`annatar/runner/parser.py:81`). La raison donnée alors, une image qui n'a « ni `jsonschema` ni `schemas/` », n'était plus vraie qu'à moitié : `jsonschema` est une dépendance déclarée des images depuis HY1 (`pyproject.toml:41-43`, verrouillée dans `requirements/annatar.txt` et `requirements/glorfindel.txt`), mais `schemas/` n'était copié dans aucune (`annatar/Dockerfile:46-66`, `glorfindel/Dockerfile:45-66`) ni monté par compose. |
 | **Ce qui le teste** | `tests/unit/test_experiment_schema.py:31` (chaque scénario d'Annatar valide), `:163` (chaque panne déclarée), `:176` (un champ inconnu refusé), `:41` (`test_schemas_are_versioned` : l'`$id` finit par `.v1.json`, le titre par `v1`, `schema_version` vaut `"1"` — il échoue si le numéro bouge, jamais si la forme bouge sans lui) ; `tests/unit/test_campaign_synthesizer.py:184`. |
-| **Sa version** | « v1 » dans l'`$id` et le titre ; `schema_version: "1"` porté par sept des douze scénarios d'Annatar et par les quatre pannes ; absent des cinq scénarios les plus anciens (`account-creation.yaml`, `data-exfiltration.yaml`, `lateral-movement.yaml`, `privilege-escalation.yaml`, `ransomware-vm.yaml`). |
+| **Sa version** | « v1 » dans l'`$id` et le titre ; `schema_version: "1"` porté par sept des douze scénarios d'Annatar et par les quatre pannes ; absent des cinq scénarios les plus anciens (`account-creation.yaml`, `data-exfiltration.yaml`, `lateral-movement.yaml`, `privilege-escalation.yaml`, `ransomware-vm.yaml`), qui le reçoivent avec CTR4 : depuis, toutes les expériences livrées le portent, et il est requis. |
 | **Son histoire** | onze commits sur les deux schémas du 14/10 au 15/11, « v1 » jamais bougé : E1 (`9d05b1ad`, 14/10), sa relecture (`693bb591`), R1 (`e191adae`, `07c20628` : une sonde faite d'espaces refusée), G1 (`f7398245` : `effect`, `during`), SEC14 (`b8e65c3b` : `script_sha256`), REN1 (`3f037ca3` : l'`$id` suit le compte renommé), VM3 (`5a6abd4a` : `engine_args`, `revert`), VM3b (`003c94cb` : `requires_probe` **devient requis**, un resserrement qui refuse ce que VM3 acceptait), R2a (`3f6ae335` : `graph_probe`), RID2 (`bb1e96cd` : une cible `entra_id` sans groupe). Des ajouts surtout, et un resserrement au moins. |
 
 ### 2.3 Le catalogue
@@ -126,7 +127,7 @@ Lu le 30/11 sur `b049e62b`. Les lignes citées sont celles de ce commit.
 | **Qui le produit** | les sessions, à la main : Annatar pour les techniques, Gothmog pour les pannes (liste `faults:` à part). |
 | **Qui le lit** | le planificateur et la garde du destructif d'Annatar (`annatar/campaign/catalog.py:150`, `catalog_destructive`) ; l'écriture de règles de Glorfindel (`glorfindel/detection_authoring.py:62-69`) ; l'admission du canal (`glorfindel/signal_origin.py:151-163`, une technique inconnue du catalogue et des règles est refusée) ; la matrice de couverture de la console (`eregion_console/coverage.py:8`) ; le plan d'un exercice (`eregion_core/exercise_plan.py:46`) ; l'analyse (`analysis/triage.py:64`) ; le banc (`scripts/bench_run.py:213`). Il est copié dans les images (`glorfindel/Dockerfile:60`, `annatar/Dockerfile:56`) et monté en lecture seule par compose (`docker-compose.yml:272` et quatre autres). Au-dehors : le client le lit dans la console, comme couverture. |
 | **Ce qui le teste** | `tests/unit/test_experiment_schema.py:37` (le catalogue valide), `:205` à `:230` (les pannes à part, invisibles des deux chargeurs de techniques) ; `tests/unit/test_catalog_ready.py` (`proven` compte comme `implemented`, jamais `planned`) ; l'empreinte des scripts (`script_sha256`, `tests/unit/test_injector_guards.py`). |
-| **Sa version** | `version: "1.0"` dans le fichier, inchangé depuis sa création le 30/06 (`79cf4f7b`) ; lu par aucun code (aucune lecture de ce champ dans `annatar/`, `glorfindel/`, `gothmog/`, `eregion_core/`, `eregion_console/`, `analysis/`). « v1 » dans l'`$id` du schéma. |
+| **Sa version** | `version: "1.0"` dans le fichier, inchangé depuis sa création le 30/06 (`79cf4f7b`) ; lu par aucun code (aucune lecture de ce champ dans `annatar/`, `glorfindel/`, `gothmog/`, `eregion_core/`, `eregion_console/`, `analysis/`). « v1 » dans l'`$id` du schéma. Depuis CTR4 : `version: "1"`, le majeur, lu par chaque lecteur, un autre refusé. |
 | **Son histoire** | treize changements du 30/06 au 21/11, dont les pannes (G0, `aebcf621`), R1 (`07c20628`), G1 (`f7398245`), SEC14 (`b8e65c3b`), VM3 et VM3b, R2a, RID2, G1c (`7e22516b` : deux pannes passent `implemented`), G1f (`1d2ee0ab`). Le statut `proven` (STM1g, 0.6.2) est compris par tous les lecteurs, mais les deux schémas le refusent encore : ni une entrée du catalogue ni une expérience ne peut l'écrire (V31, #892). |
 
 **Ce que l'inventaire montre** : le catalogue mêle deux choses qui vieillissent autrement. **Sa forme**
@@ -164,7 +165,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `remove_probation_rule` (LEV4 ; défaut : rien de retiré, dit) | `probation.py:353` (`end`) | `probation_rule.py:161` |
 | appel direct | `probation_rule_state` (LEV4 ; `present`, `absent`, `displaced` — là, mais hors de sa place depuis la pose (sa préséance, l'adresse ou le sous-réseau de sa carte, une carte ajoutée qu'Internet atteint) : une alerte, jamais déplacée — ou `unknown` ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:64` (`_one`) | `probation_rule.py:182` |
 | appel direct | `sweep_vm_rules` | `glorfindel/cli.py:1605`, `:1626` | `azure/sweep.py:36` |
-| appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:188` | `sweep.py:442` |
+| appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:223` | `sweep.py:442` |
 | appel direct | `lift_unreadable` (BLK1c, 05/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; ce qu'une levée par Glorfindel seul ne lit pas avant de retirer, en lecture seule ; défaut : non vérifiable, la levée retenue, ses règles gardées) | `glorfindel/internet_lift.py` (`_judged_again`) | `azure/unblock.py` (`lift_unreadable`) |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
 | appel direct | `enquiry_reads` | `glorfindel/enquiry/lecteur.py:151` | `azure/dossier_reads.py:95` |
@@ -173,12 +174,12 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | argument hors signature | `observed_actors(…, rules_at_isolation=…)` | `glorfindel/door_facts.py:87-88`, `glorfindel/lift_cli.py` (`glorfindel door`), `glorfindel/lift_facts.py` (`read_door`) ; déclaré `observed_actors(self, resource_id, since, until="", disks=())` (`interface.py:222`) | `azure/door.py:250` |
 | crochet `getattr` | `find_dormant_isolations` | `glorfindel/dormant_isolations.py:132` | `azure/dormant.py:74` |
 | crochet `getattr` | `followed_drains`, `superseded_drains`, `forget_superseded`, `drop_drain`, `drain_asked_at`, `follow_drain` (six) | `glorfindel/drain_watch.py:125`, `:147`, `:148`, `:164`, `:189`, `:196`, `:247` | `azure/run_command.py:111-163` |
-| crochet `getattr` | `nic_left_addresses`, `vm_left_addresses` | `orphans.py:113`, `:115` | `readers.py:472`, `:488` |
-| crochet `getattr` | `find_orphan_rules` | `orphans.py:208` | `sweep.py:280` |
+| crochet `getattr` | `nic_left_addresses`, `vm_left_addresses` | `orphans.py:142`, `:144` | `readers.py:472`, `:488` |
+| crochet `getattr` | `find_orphan_rules` | `orphans.py:248` | `sweep.py:280` |
 | crochet `getattr` | `nsg_listing` | `reassert.py:223` | `sweep.py:234` |
 | crochet `getattr` | `find_altered_quarantines` | `glorfindel/reassert_quarantine.py:67` | `azure/quarantine.py:431` |
 | crochet `getattr` | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:100` | `sweep.py:256`, `:243` |
-| attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:209`, `:229`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
+| attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
 | attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
 
@@ -320,7 +321,7 @@ Question de périmètre, Q1.
 | **Une casse** | un champ requis de plus, une valeur retirée, un motif resserré, même pour la sûreté (`engine_args`, VM3b : aucun argument en « - ») : un scénario d'opérateur valide hier serait refusé demain. VM3b (`requires_probe` requis) en aurait été une. La classe de sûreté de Q3.1 ne vaut pas ici (§3.1, 2). |
 | **Un seul validateur, au run, pas au plan** | le JSON Schema valide au run : `annatar run`, `annatar campaign run` et `gothmog run` le lancent avant tout appel. Le plan ne change pas : la décision de #165 tient (le synthétiseur ne valide pas au plan, M120 et `test_atomic_synthesizes_without_jsonschema` restent), et une expérience synthétisée est de toute façon validée quand elle est jouée. Le parseur d'Annatar ne garde que ce qu'un schéma ne sait pas dire (un moteur connu de lui, `KNOWN_ENGINES`). Le prix : `schemas/` copié dans l'image d'Annatar, qui porte aussi Gothmog (`annatar/Dockerfile:52`), et la liste de `scripts/image_check.py` ; le commentaire du test de #165, qui dit l'image sans `jsonschema`, réécrit : le plan reste indépendant du schéma par choix, plus par manque. L'image de Glorfindel ne lit pas d'expérience : rien à y copier. |
 | **Le test** | l'empreinte du schéma, sans ses descriptions ; les scénarios et les pannes du jour du gel gardés comme échantillons ; `test_schemas_are_versioned` lit la table au lieu d'un « v1 » écrit en dur. |
-| **`scenario.schema.json`** | retiré, ou réduit à un renvoi vers le schéma d'expérience : deux schémas pour un même fichier, c'est deux vérités. |
+| **`scenario.schema.json`** | retiré, ou réduit à un renvoi vers le schéma d'expérience : deux schémas pour un même fichier, c'est deux vérités. CTR4 l'a réduit à un renvoi (`$ref`), gardé pour l'éditeur qui le cite. |
 
 ### 3.4 Le catalogue
 
@@ -581,7 +582,7 @@ l'interface, le cœur appelle onze méthodes, passe un argument non déclaré, l
    promesse de la 1.x tient sur la relecture seule.
 
 **Q10. Où un schéma se lit-il au-dehors ?**
-_Ce qu'on sait_ : l'`$id` des schémas, `https://github.com/grootcyber/eregion/schemas/…`, ne pointe vers
+_Ce qu'on sait_ (avant CTR6, qui a tranché 1) : l'`$id` des schémas, `https://github.com/grootcyber/eregion/schemas/…`, ne pointe vers
 aucun fichier servi tel quel (hypothèse : GitHub sert un fichier sous `/blob/<ref>/`, pas sous
 `/schemas/`) ; le site sert `docs/` par Pages, avec le manuel public.
 1. **`docs/contrats/` sur le site : un JSON Schema par contrat de données (signaux, expérience,
@@ -636,9 +637,9 @@ effectif, à ±50 %, comme la ROADMAP. Chaque lot demande sa plage de mutants à
 |---|---|---|---|---|---|---|
 | **CTR2** | **Le registre et l'empreinte.** Une constante de version par contrat, là où il vit (`eregion_core/signals.py`, les deux schémas, `glorfindel/providers/interface.py`) ; `tests/unit/test_contracts.py` (dans `TOGETHER`, `scripts/component_check.py`) : l'empreinte canonique de chaque contrat face à **sa propre table**, un fichier par contrat (`tests/contracts/<contrat>/empreintes.json`), et ses échantillons du jour (`tests/contracts/<contrat>/echantillons/`), lus par le lecteur : CTR3, CTR4 et CTR5, qui tournent en parallèle, n'éditent jamais le même fichier, comme CI5 l'a voulu pour le CHANGELOG et les mutants ; la règle dans `docs/sessions.md` et les fichiers de rôle, avec celle de Q12 pour les lots en vol. Aucun comportement ne change. Ce qu'il empreinte se lit sur Q5, Q8 et Q9, mais jusqu'au gel la table et les échantillons se réécrivent sans changer de numéro : CTR3 à CTR5 les mettent à jour, chacun dans le répertoire de son contrat. | Une forme changée sans que la table suive : rouge, avec le contrat et la règle. Un numéro changé sans sa ligne dans la table : rouge. Chaque échantillon se lit. | Q1, Q2, Q3, Q4, Q12 | ~6 : l'empreinte qui ignore un champ requis ; une description comptée (un faux rouge) ; un échantillon non lu ; la table non relue | General ; relecture Glorfindel, Annatar, Gothmog | 2 j |
 | **CTR3** | **Les signaux.** `signal_format` écrit par Annatar ; la watch lit l'absent comme `1` et refuse un majeur inconnu (dit, compté) ; `respond` passe par l'admission pour les champs, et garde `detection` d'un fichier local et `recovery_complete` du répertoire de restore ; `schemas/signal.schema.json`, tenu égal à `_FIELDS` ; les lignes de Gothmog dites hors contrat (Q6.1). | Une ligne d'aujourd'hui sans le champ est admise comme avant ; une ligne `signal_format: 2` est refusée et comptée ; `respond` ignore un champ inconnu ; un `recovery_complete` du répertoire de restore lève toujours l'isolation, et pas ailleurs ; le schéma publié et l'admission disent la même chose ; la table et les échantillons de CTR2 suivent. | CTR2, Q5, Q6 | ~7 : le majeur inconnu admis ; l'absent refusé ; `respond` qui lève sur un champ inconnu ; `respond` qui refuse `recovery_complete` du répertoire de restore ; `respond` qui l'admet hors de ce répertoire ; le schéma qui diverge | Glorfindel, Annatar | 2 j |
-| **CTR4** | **L'expérience et le catalogue.** `schema_version` requis, les cinq scénarios mis à jour (leurs échantillons d'avant deviennent des cas de refus dit) ; le JSON Schema au run chez Annatar et Gothmog, jamais au plan (M120 et son test gardés, son commentaire réécrit) ; `schemas/` copié dans l'image d'Annatar et dans `scripts/image_check.py` ; le parseur réduit ; `proven` aux deux schémas, si V31 ne l'a pas fait ; `version: "1"` lu par chaque lecteur du catalogue ; `scenario.schema.json` retiré ou réduit à un renvoi. | Un scénario sans numéro est refusé au run avec la raison ; un document refusé l'est en CI comme au run ; le plan d'une campagne ne lit toujours pas le schéma (M120 attrapé) ; l'image d'Annatar contient `schemas/` ; une entrée et une panne `proven` valident ; un catalogue `version: "2"` refusé, dit, par chaque lecteur. | CTR2, Q7, Q8 ; V31 en dépendance molle (fusionné ou non, CTR4 part) | ~9 : le run qui ne valide pas ; le parseur qui accepte ce que le schéma refuse ; un lecteur du catalogue qui ignore la version ; `proven` refusé par l'un des schémas ; `schemas/` absent de l'image | Annatar, Gothmog, Glorfindel | 3–4 j |
+| **CTR4** | **L'expérience et le catalogue** (en place, ci-dessous). `schema_version` requis, les cinq scénarios mis à jour (leurs échantillons d'avant deviennent des cas de refus dit) ; le JSON Schema au run chez Annatar et Gothmog, jamais au plan (M120 et son test gardés, son commentaire réécrit) ; `schemas/` copié dans l'image d'Annatar et dans `scripts/image_check.py` ; le parseur réduit ; `proven` aux deux schémas, si V31 ne l'a pas fait ; `version: "1"` lu par chaque lecteur du catalogue ; `scenario.schema.json` retiré ou réduit à un renvoi. | Un scénario sans numéro est refusé au run avec la raison ; un document refusé l'est en CI comme au run ; le plan d'une campagne ne lit toujours pas le schéma (M120 attrapé) ; l'image d'Annatar contient `schemas/` ; une entrée et une panne `proven` valident ; un catalogue `version: "2"` refusé, dit, par chaque lecteur. | CTR2, Q7, Q8 ; V31 en dépendance molle (fusionné ou non, CTR4 part) | ~9 : le run qui ne valide pas ; le parseur qui accepte ce que le schéma refuse ; un lecteur du catalogue qui ignore la version ; `proven` refusé par l'un des schémas ; `schemas/` absent de l'image | Annatar, Gothmog, Glorfindel | 3–4 j |
 | **CTR5** | **L'interface de fournisseur.** Les onze méthodes déclarées, chacune avec un défaut fermé ; `rules_at_isolation` dans la signature d'`observed_actors` ; `dry_run`, `read_only` déclarés, `_subscription_id` remplacé par un nom public ; les quatorze crochets déclarés avec un défaut qui dit ce qu'il ne fait pas (Q9.1), et la préparation et la console qui le disent ; `INTERFACE_VERSION` ; le majeur déclaré par chaque adaptateur, refusé s'il diffère ; un test qui relit le cœur et échoue sur un nom non déclaré ; les exemples de `CONTRIBUTING.md` et du README réalignés, vérifiés par un test. | Un adaptateur qui n'implémente que l'interface passe la préparation en disant ce qu'il ne vérifie pas et ce qu'il ne suit pas ; un adaptateur d'un autre majeur est refusé ; un `connector.<nom>` ajouté au cœur sans l'interface : rouge ; la machine à invariants reste verte sur AWS ; un exemple de doc qui diverge d'une signature : rouge. | CTR2, Q9 | ~9 : un défaut qui dit « prêt » ; un crochet absent qui se tait ; le majeur non lu ; le test de relecture du cœur qui manque un `getattr` ; un exemple de doc non comparé | Glorfindel, Console | 4–5 j |
-| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. L'`$id` compte dans l'empreinte des deux schémas : en le mettant à l'adresse du site, CTR6 réécrit leur ligne `1.0` (`tests/contracts/experience/`, `tests/contracts/catalogue/`). | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
+| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie, sans refuser, et le corps de la PR de version et les notes de la release portent la table « ### Contracts », où la ligne du contrat dit `changed` ; un lot de décembre ne paie rien de plus que sa table tenue à jour. L'`$id` compte dans l'empreinte des deux schémas : en le mettant à l'adresse du site, CTR6 réécrit leur ligne `1.0` (`tests/contracts/experience/`, `tests/contracts/catalogue/`). | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
 
 **CTR2, en place (#1350)**. Les quatre numéros sont à `1.0` : `SIGNAL_FORMAT` (`eregion_core/signals.py`),
 le `version` de chacun des deux schémas, `INTERFACE_VERSION` (`glorfindel/providers/interface.py`). Aucun
@@ -761,6 +762,76 @@ Ce qui a changé :
 - **Une limite connue** : les valeurs rendues restent des `dict` dits dans les docstrings (§3.5,
   « Les valeurs rendues ») ; le cœur construit toujours `AzureConnector` lui-même (MC2, §5).
 
+
+**CTR4, en place (#1604).** Le numéro de l'expérience et celui du catalogue sont lus. Ce qui a changé :
+- **`schema_version` est requis** (`schemas/experiment.schema.json`, `required`). Une expérience sans
+  lui, ou d'une autre version, est refusée pour cela seul, avant ses champs : « schema_version
+  absent … add schema_version: "1" » (`experiment_version_refusal`, `eregion_core/experiment.py`).
+  Un nombre (`schema_version: 1`) n'est pas le texte `"1"`. Les cinq scénarios le reçoivent, la clé
+  seule.
+- **Le schéma s'applique au run.** Le parseur d'Annatar (`validate`, `load`) et le `load_fault` de
+  Gothmog appellent `run_refusals`. `annatar run` refuse le run avec la raison
+  (`RunOutcome.refused`), avant la garde de la watch et tout appel au cloud ; `gothmog run` aussi.
+  `annatar campaign run` garde son ordre : la garde de la watch de la campagne d'abord, puis la
+  campagne passe `running` (son manifeste écrit), puis chaque entrée est refusée au run de son
+  scénario, avec la raison, avant tout appel au cloud et sans remise à zéro (`REFUSED_NO_RESET`). Un schéma qu'on ne peut appliquer (`jsonschema` absent, `schemas/` absent) refuse le run :
+  jamais joué sans validation. **Jamais au plan** : le synthétiseur valide ce qu'il écrit avec
+  `schema=False` ; M120 et `test_atomic_synthesizes_without_jsonschema` restent, son commentaire dit
+  le plan indépendant du schéma par choix, et un test de plus tient le chemin `local-script`.
+- **Le parseur réduit** à ce que le schéma ne dit pas : le YAML lisible, une table, un moteur de
+  `KNOWN_ENGINES`, une cible présente et en table, et les règles de Stratus (jamais une VM, jamais
+  une panne). Le nom, la description, la technique, les étapes, `engine_ref`, `engine_args` et le
+  type de la cible sont au schéma. `engine_ref` n'est jamais vide ni blanc (`minLength`, `pattern`,
+  dans le schéma d'expérience et les deux définitions du catalogue) : l'ancien parseur refusait un
+  moteur sans référence, la relecture r1 l'a vu perdu, le schéma le tient. Le moteur atomique garde ses sondes (M90) en défense.
+- **L'image** des injecteurs copie `schemas/` (`annatar/Dockerfile`) ; `scripts/image_check.py` y
+  passe chaque expérience livrée au schéma, et exige qu'il refuse par lui-même.
+- **`proven`** entre aux deux schémas : statut d'une expérience, d'une entrée et d'une panne du
+  catalogue ; ses règles d'une entrée prête valent pour `implemented` comme pour `proven`.
+- **Le catalogue** dit son majeur, `version: "1"` (`"1.0"`, la forme de 0.6.14, se lit majeur 1).
+  `catalog_refusal` le lit pour chacun de ses lecteurs : le planificateur d'Annatar, l'écriture de
+  règles de Glorfindel (vides, et dit), le plan d'un exercice (`ValueError`), la console
+  (`/api/catalog`, l'erreur dite) et l'analyse. Un autre majeur : refusé, dit, rien n'en est lu.
+- **`scenario.schema.json`** n'est plus qu'un renvoi (`$ref`) vers le schéma d'expérience.
+- **La table et les échantillons** : les lignes `1.0` de `tests/contracts/experience/empreintes.json`
+  et `tests/contracts/catalogue/empreintes.json` sont réécrites. La technique sans numéro devient
+  un cas de refus (`technique-sans-numero.refus.yaml`) ; s'ajoutent une panne prouvée, un catalogue
+  de majeur 1 où une entrée et une panne sont prouvées, et un catalogue de majeur 2, refusé par
+  chaque lecteur. Le numéro reste `1.0` (Q12). Après la relecture r1, les deux lignes sont réécrites
+  une fois de plus : `engine_ref` jamais vide ni blanc.
+- **Une limite** : une campagne planifiée avant CTR4 a écrit ses scénarios sans `schema_version`.
+  Au run, chaque entrée est refusée, la raison dite, et le manifeste dit de la replanifier
+  (`annatar campaign plan`, qui écrit le numéro ; `REPLAN_UNNUMBERED`, `annatar/campaign/runner.py`).
+  Le refus reste un refus : seul le texte s'ajoute. Une campagne ne se répare pas à la main.
+
+**CTR6, en place (#1653).** Les contrats sont publiés, et la release les dit. Ce qui a changé :
+- **`docs/contrats/` sur le site** (Q10.1), en anglais, statique, sans script : un index qui dit la
+  règle (§4), une page par contrat (`signaux`, `experience`, `catalogue`, `fournisseur` : où il vit,
+  ce qui est figé, son numéro, la table de ses versions) et une copie, octet pour octet, de chaque
+  schéma de `schemas/` (`signal`, `experiment`, `technique_catalog`, en `.schema.v1.json`). L'accueil
+  du site y mène. `tests/unit/test_release_contracts.py` tient les copies égales, une page par contrat
+  du registre, le numéro de la page égal au plus haut de la table, chaque ligne de la table sur sa
+  page, et les liens résolus.
+- **L'`$id` à l'adresse du site** : `https://grootcyber.github.io/eregion/contrats/<nom>.schema.v1.json`,
+  pour les trois schémas et le schéma que le test tire du code des signaux. L'`$id` compte dans
+  l'empreinte de l'expérience et du catalogue : leurs lignes `1.0` sont réécrites, le numéro reste
+  `1.0` (Q12). L'empreinte des signaux lit les constantes de l'admission, pas l'`$id` : elle ne bouge
+  pas.
+- **La porte de la release** (Q11.1, Q12.1), dans `scripts/release_contracts.py` (des fonctions pures)
+  appelé par `scripts/release.py`. `make release` lit les tags dans Git (`fetch --tags`, puis
+  `git tag --list`), prend le plus haut strictement sous la version, et compare chaque table
+  d'`origin/main` à la sienne (`git show`, jamais GitHub). Avant le gel (une 0.x), un contrat changé
+  est dit, « contract `<nom>` changed (0.x, not frozen) », avec sa ligne trouvée ou non, sans refus.
+  À partir de la release 1.0.0, il est refusé, nommé, sans la ligne « Contract `<nom>` X.Y » (X.Y le
+  numéro le plus haut de sa table) dans la section de la version ; de même un contrat nouveau, une
+  table retirée ou illisible, ou l'absence d'un tag précédent. `make release-draft` repasse la même
+  porte sur la section du CHANGELOG d'`origin/main`.
+- **La table des numéros** (« ### Contracts », chaque contrat, son numéro, ce qui a changé depuis le
+  tag précédent, l'adresse des pages) finit le corps de la PR de version et les notes de la release ;
+  #releases garde les notes seules.
+- **Une limite** : la table des versions de chaque page se tient à la main. Le test exige chaque ligne
+  de la table d'empreintes sur la page, pas ce qu'elle dit du changement.
+
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des
 crochets demandent des cartes ou des lignes de console neuves).
@@ -780,16 +851,20 @@ Relevé sans rien corriger : la note ne touche aucun code ni aucune autre doc.
 1. **Les deux schémas refusent `proven`** : celui du catalogue, pour une technique et pour une panne
    (`schemas/technique_catalog.schema.json:59-64`, `:403-408`), et celui d'expérience
    (`schemas/experiment.schema.json:32`), alors que tous les lecteurs le comprennent depuis STM1g
-   (`eregion_core/experiment.py:36`). V31 (#892) le porte.
+   (`eregion_core/experiment.py:36`). V31 (#892) le porte. CTR4 l'a fait.
 2. **`version: "1.0"` du catalogue n'est lu par personne**, et n'a jamais changé en treize modifications.
+   CTR4 : `version: "1"`, lu par chaque lecteur.
 3. **Deux validateurs pour le schéma d'expérience** : le JSON Schema en CI, le parseur d'Annatar au run
-   (`annatar/runner/parser.py:81`). Rien ne les tient égaux.
+   (`annatar/runner/parser.py:81`). Rien ne les tient égaux. CTR4 : le parseur applique le schéma au
+   run et ne garde que ce qu'il ne dit pas.
 4. **Le commentaire de `test_atomic_synthesizes_without_jsonschema`** (`tests/unit/test_campaign_synthesizer.py:257-258`)
    dit l'image d'Orodruin sans `jsonschema` (« extra `dev` only ») ; elle l'a depuis HY1
-   (`pyproject.toml:41-43`). Seul `schemas/` y manque encore.
+   (`pyproject.toml:41-43`). Seul `schemas/` y manque encore. CTR4 : l'image le porte, le commentaire
+   dit le plan indépendant du schéma par choix.
 5. **`schemas/scenario.schema.json` reste cité pour l'éditeur** (`CONTRIBUTING.md:119`, `README.md:768`)
    alors que c'est le schéma d'expérience que la CI applique : un auteur peut suivre le mauvais.
-6. **Cinq scénarios sans `schema_version`** (§2.2).
+   CTR4 : un renvoi, les deux citations pointent le schéma d'expérience.
+6. **Cinq scénarios sans `schema_version`** (§2.2). CTR4 l'y a mis.
 7. **`glorfindel respond` lit plus strictement que le canal** sur les champs (un champ de tête inconnu
    lève) et plus largement sur les événements (`detection` passe) : `glorfindel/signals.py:21` face à
    `glorfindel/watch/runs_channel.py:22-28`.

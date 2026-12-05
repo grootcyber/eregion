@@ -96,12 +96,15 @@ class RunOutcome:
 class Engine:
     def __init__(self, dry_run: bool = False, skip_preflight: bool = False,
                  publish_report: bool = False, without_glorfindel: bool = False,
-                 request: str = "", typed_name: str = ""):
+                 request: str = "", typed_name: str = "", as_real: bool = False):
         self.dry_run = dry_run
         # DG-b: a wire of a Dagorlad request — its id goes to the window, the journal and the
         # report; a destructive technique then runs only on the target whose name was typed.
         self.request = request
         self.typed_name = typed_name
+        # LEV6: the wire ticked « as a real incident » — written in its window, with the request's
+        # id (eregion_core/exercise.py ``open_window``); a run alone never carries it.
+        self.as_real = as_real is True and bool(request)
         self.skip_preflight = skip_preflight
         # V1 (#214): a development run, without a live Glorfindel watch — its report says so
         # and its detection is not measured (eregion_core/watch_gate.py).
@@ -359,8 +362,11 @@ class Engine:
     def _window_bound(self) -> dict:
         """A wire of a request (DG-b) opens its window for the time its runner left it, plus a
         margin, never past MAX_DURATION_S (DRL1, eregion_core/exercise.py ``wire_window_s``): a
-        wire killed outright leaves its VM « exercise » that long only. A run alone: as before."""
-        return {"max_duration_s": wire_window_s()} if self.request else {}
+        wire killed outright leaves its VM « exercise » that long only. A run alone: as before.
+        A wire ticked « as a real incident » (LEV6) says it in every window it opens."""
+        if not self.request:
+            return {}
+        return {"max_duration_s": wire_window_s(), **({"as_real": True} if self.as_real else {})}
 
     def _watch_lost(self) -> str:
         """Why the watch no longer stands behind this run — "" when it does, or when the run
@@ -384,8 +390,9 @@ class Engine:
     def _atomic_probe_error(scenario) -> str | None:
         """An atomic engine must verify the initial state before and after: at least one
         steady-state probe, each with a non-empty ``verify`` and ``expect``; and each revert
-        step waits on one of them (``requires_probe``, VM3b). The check is the runner's (the
-        schema only runs in CI); ``None`` when it holds."""
+        step waits on one of them (``requires_probe``, VM3b). The schema says the probes at the
+        run already (CTR4, the parser); the runner holds them too, and the ``requires_probe`` link
+        is its alone; ``None`` when it holds."""
         probes = (scenario.raw.get("steady_state") or {}).get("probes") or []
         if not probes:
             return ("engine 'atomic' requires at least one steady_state probe "

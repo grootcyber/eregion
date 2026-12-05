@@ -61,11 +61,17 @@ class Experiment:
 
 
 def load_catalog(path: str | Path | None = None) -> dict[str, Experiment]:
-    """The catalogue's techniques and faults, every resource type, planned ones too."""
+    """The catalogue's techniques and faults, every resource type, planned ones too.
+
+    A catalogue of another major than this Eregion reads (``version``, CTR4) raises ValueError
+    with the reason: nothing of it is read, as by every reader of the catalogue."""
     import yaml
-    from eregion_core.experiment import CATALOG
+    from eregion_core.experiment import CATALOG, catalog_refusal
 
     data = yaml.safe_load(Path(path or CATALOG).read_text(encoding="utf-8")) or {}
+    refusal = catalog_refusal(data)
+    if refusal:
+        raise ValueError(refusal)
     out: dict[str, Experiment] = {}
     for rtype, body in (data.get("resource_types") or {}).items():
         for kind, key in (("technique", "techniques"), ("fault", "faults")):

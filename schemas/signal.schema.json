@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/grootcyber/eregion/schemas/signal.schema.v1.json",
+  "$id": "https://grootcyber.github.io/eregion/contrats/signal.schema.v1.json",
   "title": "Eregion signal line v1",
   "version": "1.0",
   "description": "One line of the runs/ channel (runs/annatar/<run_id>_signals.jsonl), as Glorfindel's watch admits it (CTR3; docs/design/contrats-publics.md, §3.2). The code is the source: glorfindel/signal_origin.py (admit) and eregion_core/signals.py (SIGNAL_FORMAT); tests/unit/test_contracts.py holds this schema equal to it. A field this schema does not name is ignored, never refused. What only the watch knows when it reads the line is no schema's: attack_time lies within 2 h back and 5 min ahead of the moment it is read, the technique (ttp) is one of its catalogue or rules, a detection_missed's workspace_id is one of its config. Gothmog's lines (runs/gothmog/) are out of this contract.",

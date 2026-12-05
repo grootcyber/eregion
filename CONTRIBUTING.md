@@ -130,9 +130,10 @@ These are the abstract methods. Everything else the core reads is declared in th
 
 ## How to add a scenario
 
-Create a YAML file in `annatar/scenarios/<provider>/`. The JSON Schema at `schemas/scenario.schema.json` validates it (IDE autocomplete if you use VS Code with the provided settings).
+Create a YAML file in `annatar/scenarios/<provider>/`. The JSON Schema at `schemas/experiment.schema.json` validates it — in CI and **at the run**: Annatar refuses a scenario the schema refuses, with the reason, before anything reaches the cloud (`annatar validate` says it beforehand). Its first line says the schema it is written against, `schema_version: "1"`, required: a scenario without it is refused. `schemas/scenario.schema.json` only points to the experiment schema, for an editor that names it.
 
 ```yaml
+schema_version: "1"
 name: my-scenario
 description: What this scenario tests
 mitre: T1234
@@ -143,14 +144,6 @@ target:
   resource_group: my-rg
   vm_name: my-vm
 
-prerequisites:
-  detection:
-    - name: my_table
-      table: MyTable
-      why: why this table must exist
-      verify: "MyTable | limit 1"
-      setup: "how to enable it"
-
 steps:
   - name: simulate_attack
     action: run_script_on_vm
@@ -158,16 +151,14 @@ steps:
     record: T0        # marks this step's start time as T0 for detection_s measurement
 
 detection:
-  source: azure_monitor
-  workspace_id: "<your_workspace_id>"
-  query: |
-    MyTable
-    | where TimeGenerated > ago(5m)
-    | limit 1
-  timeout: "300s"
-
-recovery: null
-cleanup: []
+  timeout: "300s"     # how long Annatar waits for Glorfindel's detection
+  prerequisites:      # what must hold before the run
+    - name: my_table
+      why: why this table must exist
+      verify: "MyTable | limit 1"
+  hints:              # context for the rule Glorfindel proposes (the query itself is Glorfindel's)
+    log_source: MyTable
+    expected_indicators: [my_indicator]
 ```
 
 **Safety**: an injector only acts on an **enrolled** target: the resource and its resource group tagged `eregion-target=<bench id>` with an `eregion-zone` (`bench`, `twin` or `production`), inside the bench's resource groups — and in `production`, only a technique declared non-destructive, never a fault. The shared guard in `eregion_core/inscription.py` blocks execution otherwise (the old `annatar-test: "true"` tag still enrolls a target on the bench during the migration).

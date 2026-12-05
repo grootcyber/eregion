@@ -136,7 +136,10 @@ glorfindel snapshot <resource_id> --yes --wait             # recovery point prop
 annatar run annatar/scenarios/azure/ransomware-vm.yaml     # lancer l'attaque
 
 # État
-glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts
+glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts ;
+                                             # LEV5 : une VM en probation, même levée, sa ligne « PROBATION ·
+                                             # until <fin> · ce qui la suspend ou la finit » ; la commande de
+                                             # levée offerte sans --yes quand la porte lit open ou unreadable
 glorfindel list --ids                        # les mêmes, avec leur id ARM complet (ce terminal seulement)
 glorfindel status [--json]                   # DJA1 : le disjoncteur des actions, une ligne par compte (le réel,
                                              # les exercices) — armé et son compte, sauté et son réarmement, les
@@ -190,7 +193,16 @@ glorfindel pending --watch                   # alerting temps réel
 glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le restore lu ici, la règle de la levée —
                                              # un restore lu ou illisible : en probation (LEV4 : la règle des ports
                                              # posée et relue avant le retrait de la quarantaine ; la levée retenue
-                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation
+                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation.
+                                             # LEV5 (Codex 9) : avec --yes, une porte lue ouverte ou illisible au
+                                             # geste refuse sans --door <open|unreadable> (l'état lu, dit) ;
+                                             # sans --yes, la question dit la porte. Sans porte lue au geste
+                                             # (retenue, WAIT, pas de restore jugé), celle que la watch a lue
+                                             # compte (not_read : un clic) ; une règle illisible au geste, ou
+                                             # sa configuration (LEV5b), se lit unreadable. Une porte relue au
+                                             # geste autre que --door, ou que celle du serveur sans --door :
+                                             # refusé, l'issue dite (--door <l'état relu> ; la configuration
+                                             # illisible, la réparer ; Verify sur une carte lift_door_open)
 glorfindel probation status [<vm>] [--json]  # LEV4 : les probations — jusqu'à quand, la règle des ports, les
                                              # réisolations, les disques d'origine ; un état illisible dit
 glorfindel probation end <vm> [--yes]        # LEV4 : finir maintenant (le nom de la VM tapé, tracé) — la règle retirée
@@ -258,12 +270,15 @@ glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloque
 # sa console) ; la CLI le dit quand aucune watch ne bat sur l'hôte. Le verrou de la VM est celui de l'hôte : entre
 # le poste et Imladris, aucun verrou n'est commun ; et la CLI attend ce verrou en silence, sans délai maximal,
 # derrière une écriture de la watch qui peut durer (une coupure des sessions, ~300 s).
-glorfindel reset <resource_id> --yes        # reset complet : release + unblock toutes IPs
+glorfindel reset <resource_id> --yes        # reset complet : release + unblock toutes IPs ; une levée : avec
+                                             # --yes, une porte ouverte ou illisible veut --door <état> (LEV5 ;
+                                             # l'alias caché revert aussi)
 glorfindel reset <resource_id> --dry-run    # ce que le reset ferait, rien lu ni écrit sur Azure (jamais « clean », I3V)
 glorfindel reset <resource_id> --from-azure  # source de vérité = Azure (sans état local) : retire les
                                              # glorfindel-* de CETTE VM sur ses NSG (noms déterministes,
                                              # segment IP qui ancre la correspondance) ; garde les blocages
-                                             # de périmètre ; aperçu + confirmation ; --dry-run pour lister
+                                             # de périmètre ; aperçu + confirmation ; --dry-run pour lister ;
+                                             # une levée : avec --yes, la même porte, --door <état> (LEV5)
 glorfindel snapshot <resource_id> --yes      # backup on-demand RSV (setup scénario, ~5-20min)
 glorfindel restore <resource_id> --yes       # Azure Backup fire-and-forget ; point = le plus récent AVANT
                                              # le début de l'attaque sur CETTE VM : --before <ISO8601>
@@ -674,7 +689,7 @@ EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_ide
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, make -s dir-tenant-output NAME=dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
 EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (toute faite : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B
 EREGION_IDENTITY_QUEUE=1            # IR1cd : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement, éteint par défaut (Q9.5) ; à la console (son dépôt) et à identity (sa relève) ; ni EREGION_ACTION_QUEUE ni EREGION_RESTORE_QUEUE ne l'allument ; jamais au bot, qui ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14)
-EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage ; la ligne toute faite : make imladris-identity-key, dite aussi dans son journal au démarrage) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la watch (IR1d, qui accorde chaque écriture d'Entra sous l'identité d'identity à son reçu ; vide → chaque écriture une carte critique, dit), la console quand IR1ce les lira ; jamais chez identity lui-même
+EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage ; la ligne toute faite : make imladris-identity-key, dite aussi dans son journal au démarrage) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la watch (IR1d, qui accorde chaque écriture d'Entra sous l'identité d'identity à son reçu ; vide → chaque écriture une carte critique, dit), la console (IR1ce), qui dit sur la carte ce qu'identity a fait d'une demande ; vide, la carte dit qu'elle ne lit aucun reçu ; host_env.py --check refuse une clé illisible, et avertit sans refuser d'une clé vide sous l'interrupteur allumé (EREGION_IDENTITY_QUEUE=1 : chaque écriture une carte critique à la watch, aucun reçu lu à la console ; la ligne : make imladris-identity-key, puis make imladris-push) ; jamais chez identity lui-même
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -697,7 +712,7 @@ ORO_SSH_FINGERPRINT=SHA256:…        # V-32 (SEC14) : celle d'Orodruin, lue sur
 GLORFINDEL_KEEP_ISOLATED=1          # restore --keep-isolated (LEV3) : une retenue de la levée pour la watch de cet hôte,
                                     # quand elle tient l'isolement ; sinon rien d'écrit ici (la poser sur la console d'Imladris)
 GLORFINDEL_ISOLATION_TTL_H=4        # TTL isolation (défaut 4h) : au-delà, une carte ttl_exceeded — jamais de levée automatique ;
-                                    # 0 : toutes escaladées tout de suite (comme check-ttl --ttl 0, l'option prime) ; négatif ou illisible :
+                                    # 0 : toutes escaladées tout de suite (comme check-ttl --ttl 0, l'option prime) ; négatif ou illisible, ou infini :
                                     # check-ttl refuse (code 1, rien d'escaladé), la watch le dit au démarrage et garde 4 h (TTL1)
 GLORFINDEL_RECOVERY_INTERVAL_S=60   # REC1 : la watch relit sur Azure la reprise des VM qu'elle a isolées (0 : jamais) ;
                                     # GLORFINDEL_RECOVERY_GRACE_S=300 (un job fini depuis moins attend), _START_WAIT_S=600
@@ -3525,9 +3540,15 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   et de leurs sous-réseaux, et les IP publiques du client (cartes réseau, passerelles NAT, frontaux
   d'équilibreur, préfixes publics, IP non associées), sur l'abonnement de la watch — ce que son rôle
   **Reader** y voit : `Microsoft.Network/virtualNetworks/read`, `publicIPAddresses/read`,
-  `publicIPPrefixes/read`, `loadBalancers/read`, qu'il porte déjà ; aucun droit nouveau. Une adresse
+  `publicIPPrefixes/read`, `loadBalancers/read`, et (ISO15, #1709) les sites du client que
+  l'abonnement déclare — `localNetworkGateways/read` (par groupe : ceux que tiennent les autres
+  listes), `vpnSites/read`, `expressRouteCircuits/read` (les préfixes publics d'un peering Microsoft ;
+  jamais les routes apprises par BGP) —, qu'il porte déjà ; aucun droit nouveau (`docs/azure.md`, « Les
+  sites du client, lus avant un blocage »). Une passerelle de réseau local dans un groupe où la
+  découverte ne lit rien d'autre, ou un réseau que seul BGP annonce : le déclarer dans `never_block` ou
+  un réseau nommé. Une adresse
   de ce réseau n'est **jamais bloquée**. Gardé dans `runs/glorfindel/network/client_network.json`, que la watch seule écrit (la console et le bot le lisent en lecture seule ; jamais dans `~/.glorfindel`, qu'ils écrivent). **Une liste
-  non fiable** — jamais lue, illisible, une lecture partielle (une liste refusée : elle garde la valeur
+  non fiable** — jamais lue, illisible (pas du JSON, ou un JSON d'une autre forme : une liste qui n'en est pas une, ISO9b), une lecture partielle (une liste refusée : elle garde la valeur
   de la lecture d'avant, avec son heure) ou en échec, une liste qu'on ne peut pas écrire, une heure de
   lecture à plus d'une minute dans le futur, ou plus
   vieille d'**une heure** (`client_network.MAX_AGE_S`, six lectures manquées) — n'est jamais lue
@@ -4489,7 +4510,7 @@ dérogation** : sans source déclarée, chacune de ces détections devient une c
 (« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
 le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
 compte reste une carte pour la 1.0, comme l'isolement sur root : l'audit n'est jamais une preuve (CR17, décision
-de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
+de Jonathan du 01/12), et SEC-A3e (#1699) ne le montre que comme un indice sur la carte.
 `Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
 
 1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
@@ -4512,15 +4533,19 @@ de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
      sources:
        - kind: flow_blobs
          storage_account_id: <l'id de ressource complet du compte des flux>
-       # pas de source `audit` pour la 1.0 : la table d'audit n'est pas une preuve
-       # (mesure CR17, décision de Jonathan du 01/12)
+       # facultatif : `audit` ne prouve rien (mesure CR17, décision de Jonathan du 01/12) ;
+       # déclaré, il ne montre qu'un indice sur la carte (SEC-A3e), jamais dans le verdict
+       # - kind: audit
+       #   table: EregionAudit_CL            # le défaut, le contrat d'audit_channel.yaml
+       #   sudo_without_user_cmd: false      # true seulement sur une image mesurée sans USER_CMD (CR8)
    ```
 
    Une clé inconnue, un type inconnu, un nom de compte seul, deux sources du même type, un `wait_s`
    au-delà de 3600 s : le fichier est refusé, tout est dit d'un coup. Vérifier : `glorfindel rules check`.
 3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
    dans la version (`flow_blobs` avant SEC-A3f, `audit` avant SEC-A3e) donne `unknown` (« a source declared, but its reader is not
-   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
+   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Depuis SEC-A3e, `audit`
+   ne couvre aucune ligne : déclaré, il ne retient rien, il n'ajoute qu'un indice à la carte. Sans déclaration :
    `unknown` aussi (« no source corroborates this rule »), la même carte, approuvable en un clic (décision de
    Jonathan du 30/11). Une carte `uncorroborated_signal`, jamais en un clic, ne vient que d'une source vivante
    qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
@@ -6044,6 +6069,28 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     la borne.
   - Ce qui ne change pas : le macOS (la machine y tient en 3 à 6 min), la porte (2 400 s pour une
     machine de 13 à 23 min), la nuit (aucun délai de pile).
+- **La machine d'Azure, un tiers plus vite, sans rien tester de moins** (CI16, #1757, 05/12). Elle
+  avait grossi depuis CI12 : sur `main`, son étape prenait de 319 à 514 s à 500 séquences, et elle est
+  morte deux fois au vidage des 480 s. **Ce qui a été mesuré** (cProfile, graine 12345, 60 séquences,
+  sur un poste) : 42 % du temps dans la lecture des flux du faux Azure (`open_flows`), dont chaque
+  adresse et chaque préfixe reparsés par `ipaddress` (deux millions de fois), les règles d'un NSG
+  retriées à chaque sonde, le même monde relu à chaque invariant ; 7 % dans PyYAML, la configuration de
+  la machine reparsée à chacune de ses dix mille lectures. Le reste est surtout Glorfindel lui-même (ses
+  fichiers d'état lus et relus) : il ne change pas.
+  - **Ce qui change, côté test seulement** : le faux Azure garde ce qu'il a lu, chaque mémoire tenue
+    par tout ce qu'elle lit (`_covers` par ses deux textes et `VNET_EXTRA` ; les règles triées d'un
+    NSG le temps d'une lecture ; `open_flows` par le texte de la VM, de ses NIC, de leurs sous-réseaux
+    et NSG, de toutes les NIC du monde, des sondes et de `VNET_EXTRA`, rien de gardé quand ce texte
+    pourrait cacher une valeur) ; la configuration est toujours lue de son fichier, seul un texte déjà
+    parsé ne l'est plus, chaque appelant recevant sa copie (`_ParsedOnce`).
+  - **La machine teste la même chose** : mêmes règles, invariants, stratégies, budgets et bases. À
+    graine et budget égaux, elle tire les mêmes séquences à l'octet près (l'empreinte des choix de
+    chaque cas et des règles tirées, graines 12345 et 777) et les mêmes compteurs ; elle prend les
+    mêmes mutants, avant et après.
+  - **Mesuré sur un poste**, 200 séquences, graine 12345 : de 87 à 90 s avant, de 59 à 63 s après
+    (−30 %) ; 60 séquences : de 31 à 19 s. Projeté sur un runner à 500 : de 220 à 360 s au lieu de 319
+    à 514. Le pire cas reste au-dessus de 5 min, à 2 min de la pile des 480 s : relever le délai de
+    cette étape (`-o faulthandler_timeout`) est un geste de Jonathan sur le workflow.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
@@ -6676,6 +6723,21 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   - la branche ou le tag `vX.Y.Z` qui existe déjà ;
   - un titre vide, sur deux lignes, ou avec un guillemet droit.
 
+  **Les contrats publics** (CTR6, `scripts/release_contracts.py`, `docs/sessions.md`, « Les contrats
+  publics ») : la commande lit les tags dans Git (`git fetch --tags`, jamais l'API de GitHub), prend le
+  plus haut sous la version, et compare chaque table d'empreintes (`tests/contracts/<nom>/empreintes.json`)
+  à la sienne. Avant le gel (une 0.x), elle dit chaque contrat changé, « contract `<nom>` changed (0.x,
+  not frozen) », et si sa ligne « Contract `<nom>` X.Y » est dans la section, sans refuser. À partir de
+  la release 1.0.0, elle refuse, en nommant le contrat, un contrat changé ou nouveau sans sa ligne au
+  numéro le plus haut de sa table, une table retirée ou illisible, ou l'absence d'un tag précédent.
+  La table des numéros (« ### Contracts ») finit le corps de la PR ; `make release-draft` repasse la
+  porte et finit aussi les notes du brouillon par elle (la carte de `#releases` garde les notes seules).
+  Un tag `v*` local qui diverge de celui d'origin fait échouer ce `git fetch --tags` (« would clobber
+  existing tag ») : `make release` et `make release-draft` s'arrêtent avant la PR ou le brouillon, sur
+  « Refusé : git fetch --tags origin failed: the local tag vX.Y.Z diverges from origin's ». Ce n'est
+  pas un refus de contrat ; les tags `v*` étant protégés sur origin (SEC12), c'est le local qui est faux :
+  `git tag -d vX.Y.Z`, puis relancer.
+
   **Un échec en route n'est pas un refus.** Si le commit, le push ou la PR échoue après la création de la
   branche, la commande s'arrête en code 2. Elle dit ce qui reste, comment reprendre
   (`gh pr create --base main --head chore/release-X.Y.Z`…) et comment revenir en arrière :
@@ -7156,6 +7218,8 @@ vus qu'à la porte de la 0.6.14 (dixième passe, P10-2). `scripts/nightly_invari
 d'`invariants.yml` après ses deux machines : les jobs du run, puis le journal de chaque job qui n'est pas
 vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/unit/test_invariants.py`,
 Azure, et celle de `test_invariants_aws.py`, AWS).
+Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessaie sans l'option si
+`gh` ne la reconnaît pas et retire les séquences d'échappement et caractères de contrôle avant le classement.
 - **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
   `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
   produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un
@@ -10209,7 +10273,7 @@ corroborent rien. Le fichier `/var/log/audit/audit.log`, lui, n'est écrit que p
 SEC-A3d fait lire ce fichier par l'agent Azure Monitor comme un **journal texte**, vers une table à lui,
 `EregionAudit_CL`. Seul root écrit le fichier, mais la table reçoit aussi ce qu'un compte sans privilège
 envoie aux points d'entrée locaux de l'agent : mesuré au banc le 01/12 (CR17), le canal ne tient pas contre
-lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e, réduit, la montrera sur la carte comme un
+lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e (#1699) la montre sur la carte comme un
 indice. Le canal a été appliqué au banc pour cette mesure ; chaque geste ci-dessous est de Jonathan. Les noms sont ceux du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
 
 **Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
@@ -10219,7 +10283,7 @@ d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un clie
 
 `infra/terraform/audit_channel.yaml` dit ce que lisent la DCR (`infra/terraform/audit_channel.tf`), le
 script posé sur la VM (`infra/terraform/scripts/audit_channel.sh`, ses variables écrites par Terraform) et
-le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
+le lecteur de l'indice (SEC-A3e, `glorfindel/audit_source.py`). `tests/unit/test_bench_audit_channel.py` et
 `infra/terraform/tests/audit_channel.tftest.hcl` tiennent que les trois disent la même chose.
 
 | | Le contrat |
@@ -10338,7 +10402,7 @@ Quinze minutes après l'apply, dans l'espace de travail du banc (Logs), puis sur
    s'écrit nulle part, et ce geste est celui de Jonathan.
 
 Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici. Depuis CR17, la table
-n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e, réduit, la montre comme un indice.
+n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e (#1699) la montre comme un indice.
 
 ### Revenir en arrière
 

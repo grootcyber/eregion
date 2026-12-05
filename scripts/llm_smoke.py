@@ -303,7 +303,8 @@ def _state(ttp: str, raw_signal: dict, past: list | None = None,
         "dry_run": True,
         # SEC-A3b (#1391): the harness measures the model's choice, never the corroboration (the code's, held by
         # its tests): each case's line is taken as proven by a source the VM does not write, beside the signal —
-        # never in it, so what the model reads is the same to the byte.
+        # never in it, so what the model reads is the same to the byte. ISO9 (R-B05): an address is proven by its
+        # flows alone — the harness's proof names them, or every block would be held by the gate, not judged.
         "corroboration": _proven(signal),
     }
 
@@ -312,7 +313,8 @@ def _proven(signal: dict) -> dict:
     from glorfindel import corroboration
     from glorfindel.action_target import suspicious_ip
     return corroboration.verdict("corroborated", required=True, resource_id=_RID, ip=suspicious_ip(signal),
-                                 source="harness", why="the harness's case, taken as proven")
+                                 source="harness+flow_blobs",
+                                 why="the harness's case, taken as proven (an address: by its flows)")
 
 
 # ── What each case drew (D-1) ──────────────────────────────────────────────────

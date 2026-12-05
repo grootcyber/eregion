@@ -232,8 +232,8 @@ MUTANTS = [
      # Followed into _original_away (U3F), which looks behind a bare NIC too.
      '        if not q and t0.get("own_nsg_id"):\n            return None',
      '        if q or t0.get("own_nsg_id"):\n            return None'),
-    ("M24", "reset --from-azure reads the original from the tag only (L27)", SWP,
-     # The state skipped: the tag decides (the code moved, I8S review — same bug).
+    ("M24", "reset --from-azure reads the original from the tag only (L27)", "glorfindel/providers/azure/away.py",
+     # The state skipped: the tag decides (the code moved, I8S review, then into away.py, ISO24 — same bug).
      "                original = _recorded_original(t0[\"nic_id\"])\n                if original is _UNKNOWN:\n"
      "                    original = self._original_from_tags(t0[\"quarantine\"], t0[\"nic_id\"])\n",
      "                original = _UNKNOWN\n                if original is _UNKNOWN:\n"
@@ -551,9 +551,10 @@ MUTANTS = [
      "    pass\n"),
     ("M119", "the catalog schema accepts an implemented atomic without steady_state (#165)", CATSCHEMA,
      '                  "const": "atomic"\n', '                  "const": "atomic-never"\n'),
-    # #165, review — the plan runs in the Orodruin image (no jsonschema, no schemas/); the
-    # destructive guard is shared by every engine; a failed reset is not "reset"; the Make
-    # target does not echo the subscription.
+    # #165, review — the plan stays independent of the schema, by choice (CTR4: the schema is
+    # applied at the run, by each injector, and schemas/ is in the image — the plan never reads
+    # it); the destructive guard is shared by every engine; a failed reset is not "reset"; the
+    # Make target does not echo the subscription.
     ("M120", "the synthesizer validates the atomic with jsonschema at plan time (#165)", SYN,
      "        errors = _runtime_atomic_errors(path)\n",
      "        from eregion_core.experiment import validate_experiment_file\n"
@@ -931,8 +932,8 @@ MUTANTS = [
      "            carry_run(run_id, self.runs_dir)  # its report, to Imladris with its window (#193)\n",
      "            pass\n"),
     ("M242", "a failed publication of a run's report raises into the run (#193)", XCH,
-     '    except Exception as e:\n        print(f"[exercise-channel] run report {run_id} not published: {e}")\n',
-     '    except ValueError as e:\n        print(f"[exercise-channel] run report {run_id} not published: {e}")\n'),
+     '    except Exception as e:\n        print(literal(f"[exercise-channel] run report {run_id} not published: {e}"))\n',
+     '    except ValueError as e:\n        print(literal(f"[exercise-channel] run report {run_id} not published: {e}"))\n'),
     ("M243", "H0 pulls a run's report of the wrong shape: the console shows it (#193)", XCH,
      "        why = refusal(report, rid)\n", '        why = ""\n'),
     ("M244", "H0 writes a pulled report over the report of a run of its own (#193)", XCH,
@@ -1800,9 +1801,10 @@ MUTANTS += [
     ("M1043", "a tag that can't be read reads as 'none' at the release: the NIC left bare (I8S)", REL,
      "            if _is_not_found(exc):\n                return None\n            raise\n",
      "            return None\n"),
-    ("M1044", "reset follows the state's 'none' over the tag of a NIC in quarantine (I8S)", SWP,
-     "                elif original is None:\n                    # The state's \"none\" yields to our tag",
-     "                elif False:\n                    # The state's \"none\" yields to our tag"),
+    ("M1044", "reset follows the state's 'none' over the tag of a NIC in quarantine (I8S)",
+     "glorfindel/providers/azure/away.py",    # the originals' resolution moved there (ISO24)
+     "                elif original is None:\n                    original = self._tag_over_none(",
+     "                elif False:\n                    original = self._tag_over_none("),
     ("M1045", "reset follows the state's 'none' over the tag of a bare NIC (I8S)", RBARE,
      "            if recorded is None and q_bare is not None:\n", "            if False:\n"),
     ("M1046", "reset reads an unreadable tag of a bare NIC as the state's 'none': swept bare (I8S)", RBARE,
@@ -1812,7 +1814,7 @@ MUTANTS += [
     # Review of I8S (5.5): the reset recorded the state's "none" before reading the tag; a 429
     # there left it recorded — the NIC put back bare, the tag X deleted.
     ("M1048", "reset records the state's 'none' before reading the tag: a 429 there, the NIC put back "
-              "bare and X deleted (I8S, review)", SWP,
+              "bare and X deleted (I8S, review)", "glorfindel/providers/azure/away.py",   # moved there (ISO24)
      "                original = _recorded_original(t0[\"nic_id\"])\n",
      "                originals[t0[\"nic_id\"]] = original = _recorded_original(t0[\"nic_id\"])\n"),
     ("M1049", "a bare NIC's original: the first tag found, a 'none' in one group over X in another — two "
@@ -1971,6 +1973,7 @@ MUTANTS += [
 # M760, M762, M763 by test_orphan_sweep.py too), the others by their unit tests (TESTS below).
 # The sweep left the posture pass for the watch's (orphans.py, D-B).
 ORP = "glorfindel/orphans.py"
+ORPR = "glorfindel/orphan_replaced.py"     # ISO33: the U1O and I5Q loops, out of orphans._sweep
 POS = "glorfindel/posture.py"
 RST = "glorfindel/providers/azure/restore.py"
 MUTANTS += [
@@ -3246,8 +3249,8 @@ MUTANTS += [
     ("M1188", "the restore route takes an anchored card (SEC1)", CON,
      '    if esc.get("escalation_type") in _ANCHORED_TYPES:\n', "    if False:\n"),
     ("M1189", "a VM name raw in a route's path: a ? or # in it changes the route (SEC1)", GJS,
-     "    const r = await _post(`/api/action/release/${_seg(vmName)}`);",
-     "    const r = await _post(`/api/action/release/${vmName}`);"),
+     "    const r = await _post(`/api/action/release/${_seg(vmName)}${door ? ",
+     "    const r = await _post(`/api/action/release/${vmName}${door ? "),
 ]
 TESTS.update({f"M{n}": "tests/unit/test_console.py" for n in range(1170, 1190)})
 
@@ -3748,8 +3751,8 @@ MUTANTS += [
     ("M1258", "a bypassed isolation never said by the reassertion (SEC4b, V-16)", R,
      "    say_bypass(vm, rid, verification, report, ref=ref)\n", ""),
     ("M1259", "a bypass said again at every pass, its acknowledgement undone (SEC4b, V-16)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n        return',
-     "    if False:\n        return"),
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
+     "    if False:\n"),
     ("M1390", "a bypassed block never said by the reassertion (SEC4b, V-16)", R,
      "    say_bypass(vm, rid, verification, report, ip=ip, ref=ref)\n", ""),
     ("M1391", "a bypass card closed on a precedence that could not be read (SEC4b, V-16)", RCA,
@@ -4328,7 +4331,7 @@ MUTANTS += [
     ("M2012", "the console writes a request with a refused wire (DG-b)", CON,
      "    if refused:\n        return JSONResponse({\"error\": f\"{len(refused)} wire(s) refused",
      "    if False:\n        return JSONResponse({\"error\": f\"{len(refused)} wire(s) refused"),
-    ("M2013", "the console takes from the browser a wire's field more (a name typed, a zone) (DG-b)", CON,
+    ("M2013", "the console takes from the browser a wire's field more (a name typed, a zone) (DG-b)", BOARD,
      '        if not (isinstance(w, dict) and set(w) == {"experiment", "target"}\n',
      '        if not (isinstance(w, dict) and {"experiment", "target"} <= set(w)\n'),
     ("M2014", "the watch mounts ~/.eregion whole, the console's requests with it (DG-b)", "docker-compose.yml",
@@ -5684,7 +5687,7 @@ _I5Q_CARD = ("tests/unit/test_orphan_sweep.py::test_a_card_said_before_the_turn_
 _I5Q_RACE = "tests/unit/test_orphan_sweep.py::test_a_rule_turned_after_the_listing_stops_the_removal"
 MUTANTS += [
     ("M1738", "a card said before the turn is kept: it still says to delete the deny that holds the VM shut (I5Q)",
-     "glorfindel/orphans.py",
+     ORPR,
      '            if not all(_names(said.get(card, ""), g) for g in group[res]):\n',
      '            if False:\n'),
     ("M1739", "the card of a kept deny says to delete it, its only step (I5Q)", "glorfindel/orphans.py",
@@ -5724,7 +5727,7 @@ TESTS["M1743"] = "tests/unit/test_invariant_regressions.py -k live_vms_release"
 # address. M1746–M1747.
 MUTANTS += [
     ("M1746", "a new kept deny folded into the VM's stale pending card: named nowhere for a pass (I5Q)",
-     "glorfindel/orphans.py",
+     ORPR,
      '        for card in ({alerts.get(f"orphan-{o[\'nsg_id\']}/{o[\'rule\']}".lower())} | pending_of.get(res, set())) - {None}:\n',
      '        for card in ({alerts.get(f"orphan-{o[\'nsg_id\']}/{o[\'rule\']}".lower())} | set()) - {None}:\n'),
     ("M1747", "a refused listing lets a live VM's deny go though its NIC moved off the address (I5Q)",
@@ -6252,11 +6255,11 @@ _L2C = " ".join(f"tests/unit/test_reassert.py::test_{t}" for t in (
     "a_changed_bypass_is_a_new_card_and_a_holding_isolation_closes_it"))
 MUTANTS += [
     ("M1930", "a bypass that came back read « said » from its mark alone (L2C)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
      "    if same_sid(mark, sid):\n"),
     ("M1931", "a bypass back to its marked change while another's card is pending: that card stays (L2C)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
-     '    if same_sid(mark, sid) and (cards or _last_word(f"{prefix}-", sid)):\n'),
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
+     "    if same_sid(mark, sid) and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n"),
     ("M1932", "an unreadable state that came back read « said » from state_alerts.json alone (L2C)", RCA,
      '    quiet = alerts.get("unreadable_states") == sid and (said or _last_word(_STATE_PREFIX, sid))\n',
      '    quiet = alerts.get("unreadable_states") == sid\n'),
@@ -6285,8 +6288,8 @@ MUTANTS += [
      '    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}\n',
      '    replaced = {e["id"]: "" for e in stale}\n'),
     ("M1941", "the latest bypass card of any resource read for this one's acknowledgement (L2C)", RCA,
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
-     '    if same_sid(mark, sid) and not stale and (cards or _last_word(_BYPASS_PREFIX, sid)):\n'),
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(f\"{prefix}-\", sid)) and was in (shape, None):\n",
+     "    if same_sid(mark, sid) and not stale and (cards or _last_word(_BYPASS_PREFIX, sid)) and was in (shape, None):\n"),
 ]
 TESTS.update({f"M{n}": _L2C for n in range(1930, 1942)})
 _L2C_SEQ = "tests/unit/test_invariant_regressions.py::test_{}_brought_back_after_a_full_disk_is_said"
@@ -6638,13 +6641,13 @@ _U1O = " ".join(f"tests/unit/test_orphan_sweep.py::test_{t}" for t in (
     "an_orphan_whose_address_nobody_holds_any_more_is_said_of_its_nsg",
     "a_card_two_rules_share_when_one_moves_off_its_vm", "an_orphan_cutting_two_vms_says_both_with_their_nics"))
 MUTANTS += [
-    ("M2260", "an orphan's card about a VM it no longer cuts kept: the VM cut now named by none (U1O)", ORP,
+    ("M2260", "an orphan's card about a VM it no longer cuts kept: the VM cut now named by none (U1O)", ORPR,
      "        if {e[\"vm\"] for e in was} == {e[\"vm\"] for e in now}:\n",
      "        if True:\n"),
-    ("M2261", "a card replaced leaves the other rules it spoke for unsaid (U1O)", ORP,
+    ("M2261", "a card replaced leaves the other rules it spoke for unsaid (U1O)", ORPR,
      "            spoke_for = [x for x, c in alerts.items() if c == card]\n",
      "            spoke_for = [k]\n"),
-    ("M2262", "an acknowledged card: the rules still about its VM said again (U1O)", ORP,
+    ("M2262", "an acknowledged card: the rules still about its VM said again (U1O)", ORPR,
      "        spoke_for = [k]\n",
      "        spoke_for = [x for x, c in alerts.items() if c == card]\n"),
     ("M2263", "the card names the VM cut, not its NIC (U1O)", ORP,
@@ -6653,7 +6656,7 @@ MUTANTS += [
     ("M2264", "a rule cutting two VMs says the first only (U1O)", ORP,
      """            reason += "".join(f" It also cuts {h['ip']}, the address of {_who(h)}." for h in cut[1:])\n""",
      "\n"),
-    ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORP,
+    ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORPR,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
      "            dict(card=card, note=_moved(o, about[card], now))\n"),
 ]
@@ -6673,13 +6676,13 @@ _U1OR = _U1O + " " + " ".join(f"tests/unit/test_orphan_sweep.py::test_{t}" for t
     "a_card_said_before_the_review_proves_a_departure_by_the_vms_nics",
     "a_vm_deleted_with_its_nic_kept_is_let_go", "a_card_said_before_the_review_lets_go_of_a_vm_deleted"))
 MUTANTS += [
-    ("M2266", "the card's VM compared alone: a second VM cut later named by none (U1O review)", ORP,
+    ("M2266", "the card's VM compared alone: a second VM cut later named by none (U1O review)", ORPR,
      "        was = _valid(cut_said.get(k))\n        if was is None:\n",
      "        was = None\n        if was is None:\n"),
     ("M2267", "a VM its NSG no longer governs is the VM it cut: the card still says it cut (U1O review)", ORP,
      '    return [_entry("~" + (hit.get("vm_id") or o["nsg_id"]), hit) if hit',
      '    return [_entry((hit.get("vm_id") or o["nsg_id"]), hit) if hit'),
-    ("M2268", "a VM missing from the NIC listing taken for gone: a right card closed (U1O review)", ORP,
+    ("M2268", "a VM missing from the NIC listing taken for gone: a right card closed (U1O review)", ORPR,
      "        if unread:\n            kept[k] =",
      "        if False:\n            kept[k] ="),
     ("M2269", "a NIC read still holding the address counted as left: a right card closed (U1O review)", RDR,
@@ -6693,7 +6696,7 @@ MUTANTS += [
     ("M2271", "nobody holds the address: the note says it passed to the NSG (U1O review)", ORP,
      '    if not vms:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC',
      '    if False:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC'),
-    ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORP,
+    ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORPR,
      "        unread = {v for v in left if not all(",
      "        unread = set() if _vms(_said_of(o), o[\"nsg_id\"]) - _vms(was, o[\"nsg_id\"]) "
      "else {v for v in left if not all("),
@@ -7184,6 +7187,7 @@ MUTANTS += [
     ("M2345", "`reset --from-azure` blind away from a bare NIC: a rule kept on its mate's NSG unsaid (D80, macOS #391)",
      SWP, ('        held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,\n'
            '                                      recorded=recorded,\n'
+           '                                      lifted=[t0 for t0 in lifted if originals[t0["nic_id"]] is None],\n'
            '                                      blocks=True, unverified="reset non vérifié")   # a bare NIC\'s (D80)\n'),
      "        held, gone = [], []\n"),
     ("M2346", "the reset's search away from a bare NIC blind to its blocks: one left on the NSG it carried (D80)", SWP,
@@ -9953,12 +9957,12 @@ MUTANTS += [
     ("M3416", "a quarantine's change closes the former card before writing its own (L1A)", RQ,
      '            changed.setdefault(k, {})[e["id"]] = _CHANGED\n',
      '            escalations.resolve(e["id"], note=_CHANGED)\n'),
-    ("M3417", "an orphan's card whose address passed closed before the card that replaces it (L1A, U1O)", ORP,
+    ("M3417", "an orphan's card whose address passed closed before the card that replaces it (L1A, U1O)", ORPR,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
      "            escalations.resolve(card, note=_moved(o, about[card], now))\n"),
     ("M3418", "an orphan's card replaced not closed in the write of its successor: the new one folds into it, "
               "the former text kept (L1A, I5Q)", ORP, "            replaces=takes,\n", "            replaces={},\n"),
-    ("M3419", "an orphan's card said before the turn closed before the card that replaces it (L1A, I5Q)", ORP,
+    ("M3419", "an orphan's card said before the turn closed before the card that replaces it (L1A, I5Q)", ORPR,
      _L1A_I5Q_AT, '                if _pending(card) and card not in replaced and not escalations.resolve(card, note="R"):\n'),
 ]
 TESTS.update({
@@ -10047,7 +10051,7 @@ MUTANTS += [
      _L1P_KEEP, "        if True:\n"),
     ("M3396", "a VM's block of unknown port verified on port 22 alone (L1P)", VBL,
      '            port = entry.get("threat_port")\n', '            port = entry.get("threat_port") or 22\n'),
-    ("M3397", "a perimeter block of unknown port verified on port 22 alone (L1P)", VBL,
+    ("M3397", "a perimeter block of unknown port verified on port 22 alone (L1P)", PER,
      '"outbound_dst": [ip], "port": entry.get("threat_port")})',
      '"outbound_dst": [ip], "port": entry.get("threat_port") or 22})'),
     ("M3398", "an unknown port read as no port: every inbound allow before a block an exposure (L1P)", NSG,

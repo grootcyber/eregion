@@ -369,7 +369,18 @@ déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêté
 - Le kill lit **tout** le canal, page après page (SEC-A1b) : jamais les 200 premières fenêtres
   d'un tirage de la watch. Une liste qu'il ne lit pas en entier (plus de `KILL_MAX_BLOBS`, 100 000
   noms) ou une fenêtre qu'il ne peut télécharger font échouer l'étape `close` : jamais « no
-  exercise window open » sans les avoir toutes vues. Il dit combien il en a lu. Il ne télécharge
+  exercise window open » sans les avoir toutes vues. Il dit ce qu'il a lu et laissé (SEC-A1c) :
+  combien de blobs le canal liste, combien de fenêtres il a téléchargées et combien les bornes de
+  la watch en croient (pas son registre), et combien il en a laissé, par raison — trop vieux pour
+  porter une fenêtre ouverte, pas nommé comme une fenêtre, au-delà de `WINDOW_BYTES`, illisible,
+  hors de la forme d'une fenêtre. S'il en a laissé un pour une autre raison que son âge, il dit
+  « no exercise window open among the windows read », avec leur nombre et ce qu'il en sait. Un
+  blob pas nommé comme une fenêtre : jamais cru par la watch, aucun fermé. Un blob nommé comme une
+  fenêtre mais trop gros, illisible ou hors forme peut être la réécriture d'une fenêtre que la
+  watch a déjà tirée : son tirage refuse la réécriture et garde sa première copie, ouverte. L'arrêt
+  dit donc qu'il ne l'a pas lu, n'en a fermé aucun, et qu'une copie tirée avant par la watch reste
+  ouverte jusqu'à son expiration, au plus 2 h après son ouverture, plus 15 min ; il le dit aussi à
+  côté des fenêtres qu'il ferme. Il ne télécharge
   pas un blob créé il y a plus de 2 h 20 (`MAX_DURATION_S` + `FUTURE_SKEW_S` + 15 min de marge) :
   la watch ne croit une fenêtre tirée que si elle commence à moins de 5 min de la création de son
   blob, et une fenêtre dure 2 h au plus — un tel blob ne porte aucune fenêtre ouverte. **Un blob

@@ -32,6 +32,7 @@ def test_every_module_of_the_split_is_in_the_facade():
     on_disk.discard("glorfindel.providers.azure.activity")    # the Activity Log's (AL1): neither
     on_disk.discard("glorfindel.providers.azure.entra")       # Entra ID's logs (C2): neither
     on_disk.discard("glorfindel.providers.azure.own_run_command")  # its own Run Command read (SID1): neither
+    on_disk.discard("glorfindel.providers.azure.own_removal")  # its own orphan removals noted (ISO20): neither
     on_disk.discard("glorfindel.providers.azure.identity_contract")  # the identity executor's contract (IR1b): neither
     on_disk.discard("glorfindel.providers.azure.identity_arm")  # its Azure roles read at its start (IR1cb): neither
     on_disk.discard("glorfindel.providers.azure.subscriptions")  # a subscription's readable name (SUBN1): neither
@@ -65,6 +66,12 @@ def test_every_module_of_the_split_is_in_the_facade():
     # The start of an incident, kept in the isolation state (ISO3): merged by the state's writer, read by the
     # restore's moment — no action of the façade.
     on_disk.discard("glorfindel.response.incident")
+    # The signal's source among the declared forensic sources (ISO10a): said by the agent beside its call of
+    # isolate_vm — no action of the façade.
+    on_disk.discard("glorfindel.response.forensic_source")
+    # The same address in another VNet kept in the isolation state and said from it (ISO28): the sentence and its
+    # reading, for the isolation, the approval, the reassertion and the console — no action of the façade.
+    on_disk.discard("glorfindel.response.same_address")
     assert on_disk == set(SPLIT)
 
 

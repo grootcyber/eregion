@@ -444,9 +444,114 @@ Après I1F, AL1, C2 et A3 (27/10) :
   **unreadable (never « held »)** (jaune), chaque étape dite. Le bouton n'écrit rien sur Azure : le mode
   lecture seule le laisse actif.
 - Tout champ du plan est un texte du dehors (un nom d'application choisi par un attaquant) : écrit par
-  `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Aucun bouton d'action, ni dans
-  la console ni dans le bot : le bot montre le plan (les étapes de la carte), il n'agit pas (§3.2, Q5).
+  `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Le bot montre le plan (les
+  étapes de la carte), il n'agit pas (§3.2, Q5) ; la console a, depuis IR1ce, le bouton d'un verbe
+  d'identité (ci-dessous), jamais d'une étape de l'humain.
 - Tests : `tests/unit/test_console_identity_plan.py` ; mutants M3880–M3899 (`scripts/mutants/IR1a.py`).
+
+**Le bouton d'un verbe d'identité (IR1ce, #1652, 05/12 ; `docs/design/reponse-identite.md` §9.14)** :
+- Derrière `EREGION_IDENTITY_QUEUE=1`, sous les verbes du plan, « Identity queue — the console deposits,
+  identity executes » : chaque proposition signée par la watch (`identity_proposals`), son verbe, le
+  principal (son nom, les 8 premiers caractères de son object id, l'id entier au survol), son poids, et
+  **Ask entra_disable_principal** (`askIdentity`, `POST /api/identity/request/<carte>`). Le clic dépose
+  une demande signée par la clé de la console pour `identity` ; la console ne signe aucune approbation et
+  n'agit sur rien. Pour un verbe lourd, la réponse et la carte donnent la commande du poste,
+  `make identity-act REQUEST=<id>`.
+- Chaque demande de la carte dit son état (`asked`, `received`, `done`, `refused`, `failed`,
+  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Depuis IR1cn, un reçu
+  nomme la carte et le verbe de sa demande une fois celle-ci vérifiée (ci-dessous) : la console le rattache à
+  cette carte seule. Un reçu qui n'en nomme aucun — `received` écrit d'abord par `judge`, avant la
+  vérification ; `failed`/`interrupted` d'une demande coupée avant d'être vérifiée (`recover`, à son démarrage
+  suivant) ; ou un reçu laissé par un `identity` d'avant IR1cn — se rattache à sa demande par l'id de la
+  demande (signé dans le reçu, aléatoire, unique), et le verbe compté est celui de la demande (constat 1 de la
+  relecture r3) ; un reçu qui nomme une autre carte ne s'y rattache jamais. La console compte comme
+  l'exécutant (constat A de la relecture r2) :
+  **tous les boutons de la carte disparaissent tant qu'une demande de la carte attend**, quelles que soient
+  sa proposition et son verbe (`waits`) ; l'aller disparaît sur toutes les propositions dès qu'un aller est
+  **pris** sur la carte — fait, ou échoué une fois pris (`failed` de code `write_failed` ou `interrupted`,
+  `TAKEN_FAILED`) —, la carte dit « … taken on this card — one verb per card ». Après l'aller fait,
+  **↩ Ask entra_enable_principal**, le retour, vient. Un refus d'`identity` d'avant la prise (débit,
+  interrupteur, registre illisible) ou un échec pendant le jugement ne prend rien : le bouton revient. Un
+  refus de la console (une demande de la carte qui attend, un verbe déjà pris sur la carte, quelle que soit
+  sa proposition : un par carte, décision du 04/12 ; un retour sans reçu lu de son aller fait) est dit en
+  toast, la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le reçu, sur
+  la carte. **Où la console diffère encore** :
+  - Elle compte d'après les reçus, que l'exécutant efface deux heures après leur dernière écriture, une fois
+    leur demande partie (`RECEIPT_KEEP_S` ; la demande est balayée au bout d'une heure), quand son registre
+    garde un verbe pris 30 jours. Passé ce délai, **ni l'aller ni le retour ne sont plus offerts d'ici pour
+    ce qui est fait** : la carte (sa proposition vit 24 h) rend l'aller, et ce clic ne mène qu'à un refus
+    d'`identity` (`card_rate` ou `proposal_consumed`), son reçu dit sur la carte ; le retour n'est plus
+    offert, et demandé, la console le refuse : « no receipt of identity read saying entra_disable_principal
+    done on this card: the way back is not asked from here — if identity disabled the principal (a receipt
+    goes two hours after its last writing, once its request is gone, its register keeps the verb), a human
+    checks it and enables it again by hand in the test tenant ». La même raison vaut quand un reçu de l'aller se lit sans dire `done`
+    (`refused`, `failed`) : elle ne dit pas le reçu parti (constat 1 de la relecture r4). Le retour est alors
+    un geste humain (aucune commande du poste ne le dépose : `make
+    identity-act` signe l'approbation d'un aller lourd, jamais un retour).
+  - `recover` écrit `interrupted` pour tout reçu resté `received`, même quand la coupure est arrivée avant
+    `claim` (« cut by a stop of identity while judged ») : l'exécutant n'a alors rien pris et jugerait un
+    nouveau clic. La console, qui ne peut pas trancher sur le reçu, le compte pris — la plus stricte : le
+    bouton reste caché jusqu'à ce que le reçu parte (`RECEIPT_KEEP_S` : 2 h après le redémarrage d'`identity`,
+    qui l'écrit, une fois la demande partie ; un reçu sans carte, coupé avant la vérification, ne le cache que
+    tant que sa demande est là, ci-dessous), et le reçu demande de vérifier le principal à la main (constat 3
+    de la relecture r4).
+  - Une demande balayée avant le redémarrage d'`identity` laisse, depuis IR1cn, un `interrupted` qui nomme
+    sa carte : la carte le dit et compte l'aller pris. Ne se rattache à rien un reçu sans carte (coupé avant
+    la vérification, ou d'un `identity` d'avant IR1cn) dont la demande est partie : la carte ne le dit pas, et
+    rend le bouton ; le clic est jugé par `identity` (son registre, `claim` sous verrou).
+  - Un `received` resté après la vie de la demande (`identity` coupée pendant le jugement, pas encore
+    redémarrée) se montre, mais ne tient plus la carte ; un clic ne mène, là encore, qu'au refus
+    d'`identity` (son registre, `claim` sous verrou).
+- Sans `EREGION_IDENTITY_KEY`, la carte dit qu'elle ne lit pas les reçus ; l'interrupteur éteint, qu'aucun
+  verbe ne se demande d'ici. Le mode lecture seule ne grise pas ce bouton : il n'écrit rien sur Azure, et
+  `identity` a ses propres droits, derrière son propre interrupteur.
+- Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
+  `/api/state`, toutes les 10 s).
+- Tests : `tests/unit/test_console_identity_requests.py` (les reçus `received` et `interrupted` produits
+  par l'exécutant lui-même, le `World` de `tests/unit/test_identity_executor.py` : avec leur carte, sans
+  carte, ou laissés par un `identity` d'avant IR1cn) ; mutants M9907–M9914, M9947–M9950, M9983–M9984,
+  M9999, M9970, M9865–M9866 (`scripts/mutants/IR1ce.py`).
+
+**Ce que portent les reçus d'`identity` (IR1cn, #1666, 05/12)** : l'exécutant d'identité signe un reçu par
+demande dans `runs/identity/<service>-<id>.json` (`eregion_core/identity_receipts.py`), que la console lit sans
+l'écrire. Chacun dit la carte, le verbe et la cible de sa demande une fois celle-ci vérifiée : `received`
+(réécrit après la vérification), `refused`, `done`, `failed`, et `interrupted` (au redémarrage, lu dans le
+registre d'`identity` ou dans le reçu `received`, même quand la demande est partie ; jamais la carte d'un
+autre jugement du même id : l'entrée du registre n'est prise que du même service et de la même heure). Un reçu
+reste sans carte quand la demande est refusée ou coupée avant d'être vérifiée, ou quand un `identity` d'avant
+IR1cn l'a laissé (encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S`) : la console le rattache alors
+par l'id de sa demande. Un reçu qui nomme sa carte n'est dit que sur elle, sa demande partie ou non ; un
+`interrupted` écrit après le balayage de sa demande y compte l'aller pris (tests :
+`tests/unit/test_console_identity_requests.py`). Détail : `docs/design/reponse-identite.md`, §9.14.
+
+**La levée après un restore et la probation (LEV5, #1655, 05/12)** — `eregion_console/lift_view.py`,
+`eregion_console/static/lift_card.js` (chargé avant `glorfindel.js`) ; la règle : `docs/design/levee-probation.md`.
+- **La tuile** d'une VM isolée porte la puce de sa porte (⚿ `door open`, `door unreadable`, `door closed`),
+  telle que le serveur l'a lue (`/api/state`, `lift`), et `HELD` quand une retenue la tient ; à côté, « Keep in
+  quarantine » (une garde seulement : la watch ne lève jamais seule la VM ; la levée d'un humain passe avec un
+  avertissement, la retenue reste) ou « Release hold » (le nom de la VM tapé). Une VM en probation, même levée,
+  garde son entrée dans `/api/state` : « PROBATION · until <fin> » et ce qui la suspend ou la finit (un état
+  `probation`). Limite : une VM seulement en probation (levée, plus isolée ni bloquée) n'est pas dessinée sur
+  le ciel.
+- **Les cartes** de la levée (`release_hold`, `lift_signal_after_restore`, `lift_human`, `lift_door_open`,
+  `lift_reinfection`, `lift_ports_open`) et `probation_started` (information) ont leurs libellés ; une carte de
+  la levée dit la porte lue et porte « Lift into probation » ; une carte `lift_door_open` porte aussi
+  **🔎 Verify** (`POST /api/lift/verify/<id>`) : la watch relit la porte par le même calcul (sa passe des
+  restores, aussitôt, une fois par demande) et note sa lecture sur la carte ; la page relit l'état pendant
+  une minute, puis dit que rien n'est venu. Verify ne lève rien : la lecture seule le laisse actif.
+- **La confirmation liée à la porte** (Codex 9) : Release, Reset et « Lift into probation » passent par
+  `liftAsk`, qui lit `GET /api/lift/<vm>` ; une porte `open` ou `unreadable` demande de taper l'état lu, et
+  la levée le rapporte (`?door=`) ; le serveur refuse une levée qui ne le porte pas (`door_refused`, sa raison
+  dite). Par la file (FS1), la demande signée porte cet état (`door`) et la watch relit la porte au geste : un
+  état qui n'est plus le bon revient refusé dans le reçu ; relu au geste autrement que la porte du serveur
+  (confirmée ou non : la page n'envoie aucune porte sur `closed` ni `not_read`), le refus dit l'issue (LEV5b :
+  l'état relu confirmé par la CLI ; la configuration illisible, sa réparation ; Verify seulement sur une carte
+  `lift_door_open`), la confirmation rouverte redonnant la lecture de la watch. Une porte `not_read` se dit par `lift_door.NOT_READ_SAID` (quand la watch la lit). `/api/state` lit les reprises et les cartes en attente
+  une fois par relève, pour toutes les portes. `lift_human` y est dit en lecture seule, avec ce qui manque (aucune opération de la configuration).
+- Les boutons d'écriture (`liftAsk`, `confirmKeepInQuarantine`, `confirmReleaseHold`) sont dans
+  `_WRITE_HANDLERS` ; tout texte du dehors passe par `_attr`, aucun script en ligne (`_on`, `ACTIONS`).
+- Tests : `tests/unit/test_lift_view.py` (les fonctions de la page exécutées), `tests/unit/test_lift_door.py`,
+  `tests/unit/test_lift_door_queue.py` ; mutants M9927–M9940, M9963–M9968, M9971–M9972 (`scripts/mutants/LEV5.py`).
 
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.

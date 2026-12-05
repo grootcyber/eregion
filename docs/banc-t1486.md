@@ -328,11 +328,13 @@ git fetch -q origin && git cat-file -e ${SHA}:glorfindel/recovery_watch.py && pr
   - son point, antérieur à l'incident ;
   - la VM qui tourne ;
   - **la neutralisation, par ce seul journal** (REC1b, #679) : dans le journal d'activité, la
-    dernière Run Command sur gondolin avant le restore vient du principal qui restaure, et aucune
-    d'un autre après elle, quel que soit son statut. **Un refus de la plateforme ne compte pas** :
+    dernière Run Command réussie sur gondolin avant le restore vient du principal qui restaure, ce
+    même principal désalloue gondolin dans les 300 s et avant le job (ISO8, R-E10 : ce que fait
+    `glorfindel restore`), et aucune Run Command de personne ne la suit, la sienne comprise,
+    quel que soit son statut. **Un refus de la plateforme ne compte pas** :
     une Run Command tentée sur gondolin désallouée (`Failed`, `Conflict`, `OperationNotAllowed`,
     comme les trois essais de la console le 09/11) n'a jamais atteint l'invité, qu'elle vienne de
-    la console ou d'un autre. Tout autre échec d'un autre principal retient la levée.
+    la console ou d'un autre. Tout autre échec, d'un autre principal ou du sien, retient la levée.
   - **la parole de l'invité n'est qu'une information** : la vue d'instance ne porte jamais Run
     Command v1 (mesuré le 09/11), et la watch ne l'attend pas. Si elle était là et disait une autre
     commande que l'inoffensive, la levée serait retenue.
@@ -353,10 +355,9 @@ git fetch -q origin && git cat-file -e ${SHA}:glorfindel/recovery_watch.py && pr
   l'invité 15 min, ne la trouve jamais, et écrit une carte « levée retenue ». La levée se fait
   alors à la main. Le dire, depuis le poste, le `SHA` de « La levée » en main :
   `git show ${SHA}:glorfindel/providers/azure/recovery.py | grep -q _refused_operations && print -r -- "avec REC1b" || print -r -- "sans REC1b"`.
-- **La lecture d'intégrité par Run Command se fait après la levée**, ou sous un principal qui
-  restaure. Faite avant la levée sous l'`az login` d'un humain, c'est une Run Command d'un autre
-  principal après la neutralisation : elle retient la levée automatique, qui se fait alors à la
-  main. Run Command est lente sous la quarantaine (le 09/11 : 152 s pour la neutralisation, 302 s
+- **La lecture d'intégrité par Run Command se fait après la levée.** Faite avant, sous l'`az login`
+  d'un humain ou sous le principal qui restaure (ISO8), c'est une Run Command après la
+  neutralisation : elle retient la levée automatique, qui se fait alors à la main. Run Command est lente sous la quarantaine (le 09/11 : 152 s pour la neutralisation, 302 s
   pour la coupure) ; hors quarantaine, après la levée, la lecture d'intégrité a pris 11 s.
 - **`--keep-isolated` reste de rigueur sur le poste** : la levée est celle d'Imladris, pas du poste.
 - Une carte « Reprise à revoir » ou « levée retenue » à la place dit pourquoi. La levée se fait
@@ -695,8 +696,8 @@ Le cas : `make imladris-status`, puis le test de « La levée » (plus haut).
 **Avec REC1**, rien à faire d'abord : la watch d'Imladris lit la reprise sur Azure. Elle attend 5 min
 après la fin du job (`GLORFINDEL_RECOVERY_GRACE_S`), puis décide par le journal d'activité
 (REC1b : la parole de l'invité n'est plus attendue ; sans REC1b, elle l'attendait 15 min, puis
-retenait la levée). Aucune lecture d'intégrité par Run Command avant la levée, sauf sous un
-principal qui restaure : elle la retiendrait. Sur Imladris :
+retenait la levée). Aucune lecture d'intégrité par Run Command avant la levée, sous aucun
+principal, celui qui restaure compris (ISO8) : elle la retiendrait. Sur Imladris :
 
 ```bash
 docker logs --since 30m eregion-watch 2>&1 | grep -E "reprise|recovery_complete|release_isolation"
@@ -868,7 +869,7 @@ make imladris-cd-enable            # seulement s'il a été mis en pause à l'é
 | « Restore trigger failed — 403 … » et « la VM … reste désallouée » | Azure a refusé le déclenchement après la désallocation (un refus explicite que l'API des droits ne rend pas). Il ne laisse **aucune trace** au journal d'activité : seule la sortie le garde | la garder ; `az vm start -g rg-celebrimbor -n vm-celebrimbor-gondolin` ; poser le droit nommé, relancer |
 | « Restore job … Failed : code … » ou « not found after trigger » | le job a échoué tout de suite (son erreur est dite), ou n'est pas apparu en 2 min | lire les jobs du coffre (`az backup job list …`) **avant** de relancer ; la VM est désallouée : la redémarrer une fois sûr qu'aucun restore ne tourne |
 | quelque chose part de travers sur Orodruin | — | `make orodruin-kill` : il révoque l'identité d'Orodruin, annule le chaos, désalloue sa VM et ferme les fenêtres. Il ne lève rien sur gondolin. Ensuite, `make orodruin-lock` (plan relu) lui rend ses droits (`infra/orodruin/README.md`, « Urgence ») |
-| `make celebrimbor-up`, l'apply complet | un apply retire les règles `glorfindel-*` des NSG à règles en ligne. Le plan complet du 12/11 montrait aussi les dérives du banc : 42 des 44 règles du NSG partagé sont des `glorfindel-*`, posées par Glorfindel, et le plan veut rattacher à gondolin, au LUN 10, son disque de données d'origine, que le restore a remplacé | **jamais d'apply complet** tant que ces dérives tiennent, même `glorfindel list` vide : seulement un apply ciblé, son plan relu ([`demarrer/banc.md`](demarrer/banc.md), étape 1) |
+| `make celebrimbor-up`, l'apply complet | un apply retire les règles `glorfindel-*` des NSG à règles en ligne (le NSG du sous-réseau ne les retire plus depuis NSGB1, #1484 ; le disque de gondolin, si). Le plan complet du 12/11 montrait aussi les dérives du banc : 42 des 44 règles du NSG partagé sont des `glorfindel-*`, posées par Glorfindel, et le plan veut rattacher à gondolin, au LUN 10, son disque de données d'origine, que le restore a remplacé | **jamais d'apply complet** tant que ces dérives tiennent, même `glorfindel list` vide : seulement un apply ciblé, son plan relu ([`demarrer/banc.md`](demarrer/banc.md), étape 1) |
 
 `make orodruin-kill DRY_RUN=1` dit ce que le kill arrêterait, sans rien arrêter (*vérifié à blanc*,
 `make -n` : `kill.py … --dry-run`).

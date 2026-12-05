@@ -173,8 +173,9 @@ def test_the_watch_gets_the_readers_variables_and_the_test_tenants_list():
         assert watch[name].startswith(f"${{{name}:-"), name
     for other in ("war-room", "bot", "restore", "annatar", "gothmog"):
         env = _env(other)
-        # IR1cd: the console's switch of its deposit, and nothing else of identity's (below)
-        held = {"EREGION_IDENTITY_QUEUE"} if other == "war-room" else set()
+        # IR1cd: the console's switch of its deposit; IR1ce: identity's public key, to read its receipts —
+        # and nothing else of identity's (below)
+        held = {"EREGION_IDENTITY_QUEUE", "EREGION_IDENTITY_KEY"} if other == "war-room" else set()
         assert not [k for k in env if k.startswith(("EREGION_DIR_", "EREGION_IDENTITY_")) and k not in held], other
     assert "EREGION_DIR_READER_CLIENT_ID" not in _env("identity")
 
@@ -270,6 +271,32 @@ def test_check_says_an_operator_key_identity_would_not_read_even_switched_off(tm
     assert code == "refused" and "EREGION_OPERATOR_KEY is no operator key" in message
     assert "fake-" not in message
     assert _check(tmp_path, {"EREGION_OPERATOR_KEY": OPERATOR}) == (0, "")
+
+
+def test_check_says_an_identity_key_the_console_would_not_read(tmp_path, capsys):
+    """IR1ce: identity's public key, under which its receipts are read (the watch, IR1d; the console) — judged
+    switch on or off, never its value said, the message naming what the key serves, not the executor; empty with
+    the switch on: said, never refused (the watch's cards critical, the console's saying they read no receipt)."""
+    for env in ({"EREGION_IDENTITY_KEY": "fake-not-a-key"}, READY | {"EREGION_IDENTITY_KEY": "ed25519:fake"}):
+        code, message = _check(tmp_path, env)
+        assert code == "refused" and "EREGION_IDENTITY_KEY is no key the watch or the console reads" in message, message
+        assert "identity's receipts would be believed by no reader" in message
+        assert "the identity executor would not read" not in message
+        assert "fake" not in message.split("EREGION_IDENTITY_KEY", 1)[1].split(";")[0]
+    code, message = _check(tmp_path, {"EREGION_IDENTITY_KEY": "   # later"})
+    assert code == "refused" and "EREGION_IDENTITY_KEY holds only a comment" in message
+    import eregion_core.watch_key as watch_key
+    good = watch_key.public_text(watch_key.Signer(bytes(range(160, 192))).public)
+    capsys.readouterr()
+    assert _check(tmp_path, READY | {"EREGION_IDENTITY_KEY": good}) == (0, "")
+    assert "EREGION_IDENTITY_KEY" not in capsys.readouterr().err
+    assert _check(tmp_path, READY) == (0, "")
+    err = capsys.readouterr().err
+    assert "EREGION_IDENTITY_QUEUE=1 with EREGION_IDENTITY_KEY empty" in err and "read no receipt" in err
+    # IR1d: the watch reads them too — and the way to pin the key is a target the Makefile holds.
+    assert "a critical card at the watch" in err and "make imladris-identity-key" in err
+    assert "\nimladris-identity-key:" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert _check(tmp_path, {}) == (0, "") and "EREGION_IDENTITY_KEY" not in capsys.readouterr().err
 
 
 def test_the_example_names_identitys_variables_empty():

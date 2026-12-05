@@ -1,6 +1,7 @@
 """isolate_vm: every NIC by the quarantine NSG, else by deny rules (the fallback);
-partial isolations recorded; sessions cut through Run Command (moved from
-actions.py, A1).
+partial isolations recorded; the host's TCP sessions cut through Run Command
+(`ss -K`; containers, kernel tunnels and UDP not seen: `policy.DRAIN_CUT`, ISO10a)
+(moved from actions.py, A1).
 """
 from __future__ import annotations
 
@@ -8,7 +9,9 @@ import threading
 import time
 
 from glorfindel.providers.azure import run_command
-from glorfindel.providers.azure.noted import disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
+from glorfindel.providers.azure.fallback_reach import kept_same_address, note_same_address, said_same_address
+from glorfindel.providers.azure.nsg_lock import OneNsgAtATime, plan_holding
+from glorfindel.providers.azure.noted import RulesSeen, disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
     _describe_shadowing,
@@ -17,7 +20,8 @@ from glorfindel.providers.azure.nsg import (
     _scope_to_nic,
     _shadowing_rules,
 )
-from glorfindel.providers.azure.quarantine import _remember_quarantine_outcome, PLATFORM_OPEN_NOTE
+from glorfindel.providers.azure.quarantine import PLATFORM_OPEN_NOTE
+from glorfindel.providers.azure.quarantine_refusal import _remember_quarantine_outcome, refused_here, refusal_noted, refusal_said
 from glorfindel.providers.azure.sdk import _enum_text, _is_iam_error
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
 from glorfindel.response.ids import _parse_vm_resource_id
@@ -66,7 +70,7 @@ class IsolationMixin:
         disks = {**disks, "zone": zone_at_isolation(seen[0] if seen else None, prior)}
         # The rules of each customer NSG the plan reads anyway (Q16): a rule deleted later is judged
         # on what it covered. The quarantine NSG's path reads none of them: nothing noted there.
-        rules_seen: dict = {}
+        rules_seen: dict = RulesSeen()          # ISO14: each list, and when it was read
         quarantine_on, _ = self._quarantine_settings()
 
         placements: list[dict] = []
@@ -81,8 +85,8 @@ class IsolationMixin:
             # of the customer's touched, nothing evaluated before its deny, untouched by a
             # `terraform apply` (the NIC resource keeps an NSG it doesn't manage). Falls
             # back to the subnet NSG's rules if attaching is refused (Azure Policy, IAM).
-            quarantine_error = ""
-            if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t):
+            quarantine_error = kept = refused_here(prior, t)     # ISO34: refused once, put back by its rules, as placed
+            if t.get("quarantine") or (quarantine_on and "nic_has_nsg" in t and not quarantine_error):
                 try:
                     placements.append(self._quarantine_placement(t, rg))
                     continue
@@ -95,7 +99,7 @@ class IsolationMixin:
                         if partial is None:
                             raise
                         raise partial from exc
-                    quarantine_error = _first_line(exc)[:_ERR_MAX]
+                    quarantine_error, kept = _first_line(exc)[:_ERR_MAX], ""     # tried, refused anew (ISO36)
             if not t.get("nsg_name"):
                 # A NIC with nothing to carry a deny, after others got theirs: what landed is
                 # recorded (partial), as any later NIC's failure — else the release has no
@@ -123,29 +127,26 @@ class IsolationMixin:
                 "bumped": [],    # customer rules moved off priority 100 (restored on release)
                 "applied": [],   # deny rules confirmed by Azure
             }
-            if quarantine_error:
-                placement["quarantine_error"] = quarantine_error
+            placement.update(refusal_noted(quarantine_error, kept))     # ISO36: read again, never tried: said so
+            held = OneNsgAtATime()     # ISO17 (R-A13): read, priority chosen, pair written under the NSG's lock
             try:
                 # Never move a customer rule (a `terraform apply` puts it back, or fails
                 # on the priority we took): the deny takes the first free priority. An
                 # ALLOW evaluated before it would let its traffic through — then use the
                 # NIC's other NSG if it has one: traffic must pass both, a deny in either
                 # holds. Plan both before writing anything.
-                plan = self._plan_isolation(t, nsg_rg, nsg_name, _scope_to_nic(t), assigned, pairs, guard, mates)
-                rules_seen[(nsg_rg, nsg_name)] = plan["existing"]
-                alt = t.get("alt_nsg")
-                if plan["shadowed"] and alt:
-                    alt_plan = self._plan_isolation(t, alt["nsg_rg"], alt["nsg_name"], True, assigned, pairs,
-                                                    guard, mates)
-                    rules_seen[(alt["nsg_rg"], alt["nsg_name"])] = alt_plan["existing"]
-                    if not alt_plan["shadowed"]:
-                        placement.update({
-                            "nsg_rg": alt["nsg_rg"], "nsg_name": alt["nsg_name"],
-                            "scope": "subnet", "shared_nsg": False,
-                            "moved_from": {"nsg": nsg_key, "because": plan["shadowed"]},
-                        })
-                        nsg_rg, nsg_name, nsg_key = alt["nsg_rg"], alt["nsg_name"], alt_plan["nsg_key"]
-                        plan = alt_plan
+                plan, first = plan_holding(held, lambda g, n, on_alt: self._plan_isolation(
+                    t, g, n, True if on_alt else _scope_to_nic(t), assigned, pairs, guard, mates),
+                    (nsg_rg, nsg_name), t.get("alt_nsg"), lambda p: p["shadowed"], lambda p, a: not a["shadowed"],
+                    rules_seen)
+                if first is not None:
+                    alt = t["alt_nsg"]
+                    placement.update({
+                        "nsg_rg": alt["nsg_rg"], "nsg_name": alt["nsg_name"],
+                        "scope": "subnet", "shared_nsg": False,
+                        "moved_from": {"nsg": nsg_key, "because": first["shadowed"]},
+                    })
+                    nsg_rg, nsg_name, nsg_key = alt["nsg_rg"], alt["nsg_name"], plan["nsg_key"]
                 priority = plan["priority"]
                 placement["priority"] = priority["inbound"]
                 in_name, out_name = plan["own"]
@@ -161,6 +162,7 @@ class IsolationMixin:
                     placement["applied"].append(in_name)
                     self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"], srcs=ips, dst="*")
                     placement["applied"].append(out_name)
+                    note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after
                 else:
                     # NSG governing this VM only: any/any affects nobody else.
                     self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dst="*")
@@ -183,6 +185,8 @@ class IsolationMixin:
                 if partial is None:
                     raise
                 raise partial from exc
+            finally:
+                held.release()
 
             assigned.setdefault(nsg_key, set()).update(priority.values())
             placements.append(placement)
@@ -205,6 +209,7 @@ class IsolationMixin:
             "nsg_rg": first["nsg_rg"], "nsg_name": first["nsg_name"], "nsg_scope": first["scope"],
             "rule_names": [p["rule_in"] for p in placements] + [p["rule_out"] for p in placements],
             **({"original_unknown": unknown} if unknown else {}),
+            **kept_same_address(guard),             # R-A08 kept (ISO28): read back by the approval, the reassertion
             "disks_at_isolation": {k: v for k, v in disks.items() if k != "zone"},
             "zone_at_isolation": disks["zone"],
             "nsg_rules_at_isolation": nsg_rules_at_isolation(rules_seen, prior, resource_id),
@@ -252,9 +257,9 @@ class IsolationMixin:
                 "the customer's own NSG (if any) is left untouched and goes back on release."
             )
         refused = [p["quarantine_error"] for p in placements if p.get("quarantine_error")]
-        if refused:
-            out["quarantine_refused"] = refused
+        out.update(refusal_said(placements))     # S7; ISO36: not tried again while it holds, said
         _remember_quarantine_outcome(resource_id, refused, placements)
+        out.update(said_same_address(vm_name, guard))
         by_rules = [p["nic_id"].rstrip("/").rsplit("/", 1)[-1] for p in placements if p.get("kind") != "quarantine"]
         if by_rules:
             out["platform_open"] = by_rules           # Q15: said, not hidden

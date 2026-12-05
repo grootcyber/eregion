@@ -67,6 +67,14 @@ def guid(value) -> str:
     return v if _GUID.fullmatch(v) else ""
 
 
+def service_principals(env=None) -> frozenset[str]:
+    """FS1d (#1598): the console's and the bot's principals (SERVICE_PRINCIPALS_ENV), lowercase. Readers: never
+    Glorfindel's own callers — a write under them is never set aside (AL1) —, yet its identities for the
+    logs' marks (glorfindel/providers/azure/activity.py, `GlorfindelIdentity`) and never a target."""
+    raw = (os.environ if env is None else env).get(SERVICE_PRINCIPALS_ENV) or ""
+    return frozenset(v.strip().lower() for v in raw.split(",") if v.strip())
+
+
 def ids(raw: str) -> tuple[set[str], list[str]]:
     """The object ids of a list (commas or spaces), and what in it is no object id."""
     items = [x for x in re.split(r"[,\s]+", raw or "") if x]

@@ -73,15 +73,18 @@ class ResetBareMixin:
                 deleted.append(label)
                 continue
             try:
+                put = True
                 if original:
+                    # Only while still bare (R-C16): an NSG not ours put on it since is kept, and said.
                     try:
-                        self._set_nic_nsg(t0["nic_id"], original)
+                        put = self._put_back_bare(t0["nic_id"], original)
                     except Exception as exc:
                         raise self._original_gone(q_bare, t0["nic_id"], original, exc)
-                    if not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):
+                    if put and not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):
                         raise RuntimeError("NSG d'origine non remis")
                 if q_bare is not None:
                     self._forget_original(q_bare, t0["nic_id"])
-                deleted.append(label)
+                deleted.append(label if put else f'{t0["nic_short"]}: bare when read, another NSG put on '
+                               "it since, kept")
             except Exception as exc:
                 failed.append(f"{label} : {_first_line(exc)[:_ERR_MAX]}")

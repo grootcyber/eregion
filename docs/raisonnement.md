@@ -321,6 +321,7 @@ flowchart TB
         ordinary["ordinary · BUDGET<br/>détection ordinaire : une carte, aucune action (PRT2) → model_budget"]
         corroboration_snapshot["corroboration_snapshot · BUDGET<br/>instantané sans preuve, au-delà d'un par VM et par heure (Q2) → corroboration"]
         rule_ceiling["rule_ceiling · MODEL PROBATION<br/>ramène à l'instantané ce que la règle ne permet pas (RDW1)"]
+        address_proof["address_proof · MODEL PROBATION<br/>une adresse que ses flux ne prouvent pas, après le plafond (ISO9, R-B05) → corroboration"]
         telemetry["telemetry · MODEL<br/>disruptive alors qu'une requête de l'enquête a échoué (G2, ENQ5d) → telemetry"]
         enquiry_gaps["enquiry_gaps · MODEL<br/>dit les trous de l'enquête sur la carte (ENQ5b), ne retient rien"]
         never_block["never_block · MODEL<br/>blocage d'une adresse protégée (SEC2) → never_block"]
@@ -331,7 +332,7 @@ flowchart TB
         breaker["breaker · MODEL PROBATION<br/>au-delà du plafond d'actions seules du parc (DJA1) → breaker"]
         executable --> confidence --> signal_guardrail --> corroboration --> release_precondition
         release_precondition --> release_by_hand --> ordinary --> corroboration_snapshot --> rule_ceiling
-        rule_ceiling --> telemetry --> enquiry_gaps --> never_block --> attribution --> mode
+        rule_ceiling --> address_proof --> telemetry --> enquiry_gaps --> never_block --> attribution --> mode
         mode --> probation_card --> agreement --> breaker
     end
     subgraph APP["L'approbation en un clic (APPROVAL) — la console, le rejeu d'une décision approuvée"]
@@ -344,8 +345,9 @@ flowchart TB
         approval_closed["approval_closed<br/>toute carte, GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0"]
         approval_age["approval_age<br/>carte plus vieille que GLORFINDEL_APPROVAL_MAX_AGE_H"]
         approval_restore["approval_restore<br/>un restore de sa VM est venu après, ou ne se lit pas"]
+        approval_door["approval_door<br/>levée d'une VM dont la porte se lit ouverte ou illisible (LEV5)"]
         approval_unattributed --> approval_aim --> approval_uncorroborated --> approval_type
-        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore
+        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore --> approval_door
     end
     subgraph GES["Le geste d'un humain que la watch rejoue (GESTURE, étape 11 de la file signée)"]
         direction TB
@@ -372,7 +374,9 @@ flowchart TB
   confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, **la corroboration**
   (SEC-A3b, `corroboration.guard`, `_apply_corroboration_guard` de la conception : une action disruptive tirée
   d'une ligne que la VM écrit, sans le verdict `corroborated` d'une autre source pour sa cible exacte, est
-  retenue ; un instantané sans preuve part seul une fois par VM et par heure, Q2 — §2.3 bis), la précondition de levée, le plafond de la règle, la garde de
+  retenue ; un instantané sans preuve part seul une fois par VM et par heure, Q2 — §2.3 bis), la précondition de levée, le plafond de la règle, la preuve de
+  l'adresse (ISO9, R-B05, `corroboration.address_guard` : un blocage sans ses flux est retenu, jugé sur l'action
+  que le plafond laisse — ramené à l'instantané, il garde son instantané seul), la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
   d'autonomie. Ensuite l'accord des tirages (`_draw_and_agree`, `agent.py:1677`), puis le **disjoncteur des actions**

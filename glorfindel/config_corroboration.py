@@ -10,13 +10,15 @@ corroboration:
       vm_mean_bytes: 75       # optional (SEC-A3f): the mean size of a packet from the VM, at least (CR13)
       peer_mean_bytes: 75     # optional: the same from the address
       silent_s: 600           # optional: no flow of the VM's cards this long, the source is silent (CR6)
-    - kind: audit             # the audit channel's table (SEC-A3e)
+    - kind: audit             # the audit channel's table (SEC-A3e): a hint on a card, never a proof (CR17)
       table: EregionAudit_CL
+      sudo_without_user_cmd: false   # optional: true on an image whose sudo writes no USER_CMD (CR8, §3.9)
 ```
 
 No source declared: a detection that needs a proof is a card (`uncorroborated`, « aucune source ») — there
 is no opt-out (§3.1, « Aucune dérogation »). A source declared whose reader this version does not hold is
-`unknown`: a card too, approvable in one click.
+`unknown`: a card too, approvable in one click. The `audit` source covers no line (SEC-A3e): it never enters a
+verdict, it only shows a hint on a card.
 """
 from __future__ import annotations
 
@@ -93,4 +95,7 @@ def _params(kind: str, s: dict, where: str, check) -> dict:
     table = check.text(s, "table", where, default=AUDIT_TABLE).strip()
     if not _TABLE.match(table):
         check.bad(f"{where}.table", f"the name of a custom table (…_CL) is expected, not {table!r}")
-    return {"table": table}
+    out = {"table": table}
+    if s.get("sudo_without_user_cmd") is not None:     # SEC-A3e: the image's sudo writes no USER_CMD (CR8)
+        out["sudo_without_user_cmd"] = check.flag(s, "sudo_without_user_cmd", where, default=False)
+    return out

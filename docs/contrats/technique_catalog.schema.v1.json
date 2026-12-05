@@ -1,0 +1,448 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://grootcyber.github.io/eregion/contrats/technique_catalog.schema.v1.json",
+  "title": "Eregion Technique & Fault Catalog v1",
+  "version": "1.0",
+  "description": "The shared Annatar↔Glorfindel contract (technique_catalog.yaml). Per resource type: `techniques` (MITRE ATT&CK, read by Annatar's planner and Glorfindel's rule authoring) and, since E1, `faults` (declared failures for Gothmog, with their own id — a fault has no ATT&CK id). Faults sit in their own list so that neither technique loader picks them up.",
+  "type": "object",
+  "required": [
+    "version",
+    "resource_types"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^1(\\.(0|[1-9][0-9]*))?$",
+      "description": "The catalog's major, \"1\" (\"1.0\", its 0.6.14 form, is major 1 too). Every reader reads it first and reads nothing of another major (CTR4)."
+    },
+    "resource_types": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": false,
+        "properties": {
+          "techniques": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/entry"
+            }
+          },
+          "faults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/fault"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "entry": {
+      "type": "object",
+      "required": [
+        "ttp",
+        "tactic",
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ttp": {
+          "type": "string",
+          "pattern": "^T\\d{4}(\\.\\d{3})?$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tactic": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "implemented",
+            "planned",
+            "proven"
+          ]
+        },
+        "log_source": {
+          "type": "string"
+        },
+        "indicator_key": {
+          "type": "string"
+        },
+        "indicator_columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expected_latency_s": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "destructive": {
+          "type": "boolean"
+        },
+        "requires_testdata": {
+          "type": "boolean"
+        },
+        "safe_target": {
+          "type": "string"
+        },
+        "testdata_marker": {
+          "type": "string"
+        },
+        "reference_script": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "setup_scripts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "script_sha256": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "engine": {
+          "type": "string"
+        },
+        "engine_ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Never empty nor blank (CTR4), as in the experiment schema."
+        },
+        "engine_args": {
+          "description": "VM3 (#548): overrides for an engine's input arguments (atomic: a vendored test's input_arguments over its upstream defaults), so a run stays faithful — no outbound dependency, initial state restored. The vendored file is never edited.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "string", "pattern": "^[A-Za-z0-9._/:-]+$" },
+              { "type": "number" }
+            ]
+          }
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "type"
+            ],
+            "additionalProperties": true,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "default": {},
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "steady_state": {
+          "description": "What 'normal' is on the target, verified before and after an engine-run technique (atomic, R1) — same shape as the experiment schema's steady_state. A probe and the value it must hold.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "probes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "verify"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "verify": {
+                    "type": "string"
+                  },
+                  "expect": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "graph_probe": {
+          "description": "R2 (Stratus, #79): a read-only Microsoft Graph check of the initial state, run before detonate and after cleanup (annatar/engines/stratus.py). Held to a GET of a Graph v1.0 read path — the probe can only read the directory, never change it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "read"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "read": { "type": "string", "pattern": "^/v1\\.0/", "minLength": 6 },
+            "expect_absent": { "type": "boolean" }
+          }
+        },
+        "revert": {
+          "description": "VM3 (#548): the scenario's own return after an atomic's cleanup — the files the upstream test leaves in a temporary directory, removed (annatar/engines/atomic.py, revert_commands), each step only once the probe it names (requires_probe, VM3b) holds again after the cleanup. The vendored file is never edited. A scenario's revert other than its entry's makes the run unknown, so destructive (SEC5, V-19).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "action", "paths", "requires_probe"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "action": { "type": "string", "enum": ["remove_files"] },
+              "requires_probe": { "type": "string", "minLength": 1, "description": "VM3b: the steady_state probe that must hold again after the cleanup before this step runs — the cleanup's call not raising is no proof." },
+              "paths": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "pattern": "^(/tmp/|/var/tmp/|#\\{[A-Za-z0-9_]+\\}$)" }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "description": "A ready technique (implemented or proven, STM1) on the local-script engine references a versioned script.",
+          "if": {
+            "allOf": [
+              {
+                "properties": {
+                  "status": {
+                    "enum": ["implemented", "proven"]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "anyOf": [
+                  {
+                    "not": {
+                      "required": [
+                        "engine"
+                      ]
+                    }
+                  },
+                  {
+                    "properties": {
+                      "engine": {
+                        "const": "local-script"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "reference_script",
+              "destructive"
+            ],
+            "properties": {
+              "reference_script": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "description": "A ready technique (implemented or proven) on another engine (Stratus, Atomic) is run by the engine's reference.",
+          "if": {
+            "allOf": [
+              {
+                "properties": {
+                  "status": {
+                    "enum": ["implemented", "proven"]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "engine"
+                ],
+                "properties": {
+                  "engine": {
+                    "not": {
+                      "const": "local-script"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "engine_ref",
+              "destructive"
+            ]
+          }
+        },
+        {
+          "description": "A destructive technique must declare its containment.",
+          "if": {
+            "properties": {
+              "destructive": {
+                "const": true
+              }
+            },
+            "required": [
+              "destructive"
+            ]
+          },
+          "then": {
+            "required": [
+              "safe_target"
+            ],
+            "properties": {
+              "safe_target": {
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "description": "A ready atomic technique (implemented or proven; engine: atomic, R1) verifies the initial state before and after: at least one steady-state probe, each with a non-empty verify and expect — like the experiment schema for an atomic.",
+          "if": {
+            "allOf": [
+              {
+                "properties": {
+                  "status": {
+                    "enum": ["implemented", "proven"]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "properties": {
+                  "engine": {
+                    "const": "atomic"
+                  }
+                },
+                "required": [
+                  "engine"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "steady_state"
+            ],
+            "properties": {
+              "steady_state": {
+                "required": [
+                  "probes"
+                ],
+                "properties": {
+                  "probes": {
+                    "minItems": 1,
+                    "items": {
+                      "required": [
+                        "name",
+                        "verify",
+                        "expect"
+                      ],
+                      "properties": {
+                        "verify": {
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        },
+                        "expect": {
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "fault": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "status",
+        "engine",
+        "engine_ref",
+        "destructive"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "Stable fault id, e.g. vm-shutdown."
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "implemented",
+            "planned",
+            "proven"
+          ]
+        },
+        "engine": {
+          "type": "string",
+          "not": {
+            "const": "local-script"
+          }
+        },
+        "engine_ref": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Never empty nor blank (CTR4), as in the experiment schema."
+        },
+        "destructive": {
+          "type": "boolean",
+          "description": "A fault is never run in production either way (inscription, O0)."
+        },
+        "log_source": {
+          "type": "string",
+          "description": "Where the fault becomes observable, if it does."
+        },
+        "expected_effect": {
+          "type": "string"
+        },
+        "expected_latency_s": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

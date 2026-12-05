@@ -54,6 +54,7 @@ from rich.prompt import Confirm
 from eregion_core import run_report, runs_layout, watch_gate
 from eregion_core.exercise import close_window, open_window
 from eregion_core.exercise_channel import carry_run
+from eregion_core.experiment import run_refusals
 from eregion_core.inscription import BENCH_ENV, DEFAULT_BENCH, Scope, check_target, rg_from_id
 from eregion_core.orodruin import arm
 from gothmog.engines.chaos_studio import (
@@ -91,8 +92,9 @@ class RunOutcome:
 # ── The declared fault ────────────────────────────────────────────────────────────────
 
 def fault_errors(doc) -> list[str]:
-    """What Gothmog needs of a fault before it reads anything on Azure. The schema (E1)
-    is checked in CI; this is what the run itself relies on."""
+    """What Gothmog needs of a fault before it reads anything on Azure, beyond the schema:
+    the schema (E1) is applied at the run too, by ``load_fault`` (CTR4); this is what the run
+    itself relies on."""
     if not isinstance(doc, dict):
         return ["not a mapping"]
     errors = []
@@ -143,8 +145,12 @@ def declared_targets(directory: Path = EXPERIMENTS_DIR) -> dict[str, list[str]]:
 
 
 def load_fault(name_or_path: str) -> dict:
+    """The declared fault, refused (ValueError, its reasons) before anything on Azure: the
+    experiment schema applied at the run (CTR4 — a fault without ``schema_version``, or of
+    another, is refused with its reason; a schema that cannot be applied refuses too), then
+    what Gothmog itself needs (``fault_errors``)."""
     doc = yaml.safe_load(find_fault(name_or_path).read_text(encoding="utf-8"))
-    errors = fault_errors(doc)
+    errors = run_refusals(doc) + fault_errors(doc)
     if errors:
         raise ValueError("; ".join(errors))
     return doc
@@ -327,9 +333,11 @@ class Engine:
 
     def run(self, name_or_path: str, *, skip_confirm: bool = False,
             without_glorfindel: bool = False, request: str = "", target: str = "",
-            typed_name: str = "") -> RunOutcome:
+            typed_name: str = "", as_real: bool = False) -> RunOutcome:
         """``request`` and ``target``: a wire of a Dagorlad request (DG-b) — the target must be
-        one the fault declares, the request's id goes to the window, the journal and the report."""
+        one the fault declares, the request's id goes to the window, the journal and the report.
+        ``as_real``: the wire was ticked « as a real incident » (LEV6) — written in the window,
+        with the request's id, never without one."""
         fault = load_fault(name_or_path)
         start = self._now()
         run_id = "gothmog-" + start.strftime("%Y%m%dT%H%M%SZ")
@@ -412,7 +420,7 @@ class Engine:
         # On the engine's clock (G1d): the window the next run reads is the one this run kept.
         open_window(run_id, injector="gothmog", kind="fault",
                     experiment=f"{fault.get('id') or fault['name']} {fault['name']}", targets=vms,
-                    request=request, now=self._now())
+                    request=request, as_real=as_real is True and bool(request), now=self._now())
         try:
             return self._inject(fault, run_id, bench, vms, seen, verdict, start)
         finally:

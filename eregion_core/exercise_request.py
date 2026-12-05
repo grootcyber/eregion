@@ -2,7 +2,9 @@
 writes, what the operator carries to Orodruin, what Orodruin judges again and runs.
 
 A request carries an identifier and its time; for each wire, the experiment, the target and its
-rank. Nothing else: no zone, no « destructive », no expected result, no mode of the target, no
+rank, and, when the operator ticked it, ``as_real`` (LEV6, docs/design/levee-probation.md §5.3): the
+exercise follows the path of a real incident — the door, then the probation, never the lift of
+case 4. Nothing else: no zone, no « destructive », no expected result, no mode of the target, no
 name typed. Orodruin recomputes everything from what it reads (``eregion_core/exercise_runner.py``),
 and Annatar and Gothmog stay blind to Glorfindel as Glorfindel is to them.
 
@@ -33,10 +35,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core.orodruin import CEILING_INJECTIONS
+from eregion_core.terminal import literal
 
 # The fields, and nothing else (« rien d'autre »).
 FIELDS = ("id", "at", "wires")
 WIRE_FIELDS = ("experiment", "target", "rank")
+# LEV6: a wire may carry ``as_real``, a strict boolean (``true`` or ``false``, never a string nor a
+# number: refused, never guessed). Written only when true (``to_dict``): an older Orodruin refuses a
+# request that carries it instead of dropping the box unseen.
+WIRE_OPTIONAL = ("as_real",)
 TYPED_FIELDS = ("request", "typed")
 # Each wire is at least one injection: a request never holds more than Orodruin's ceiling.
 MAX_WIRES = CEILING_INJECTIONS
@@ -66,6 +73,7 @@ class Wire:
     experiment: str
     target: str
     rank: int
+    as_real: bool = False
 
     @property
     def target_name(self) -> str:
@@ -80,7 +88,8 @@ class Request:
 
     def to_dict(self) -> dict:
         return {"id": self.id, "at": self.at,
-                "wires": [{"experiment": w.experiment, "target": w.target, "rank": w.rank}
+                "wires": [{"experiment": w.experiment, "target": w.target, "rank": w.rank,
+                           **({"as_real": True} if w.as_real else {})}
                           for w in self.wires]}
 
 
@@ -88,10 +97,10 @@ def valid_id(value) -> bool:
     return isinstance(value, str) and bool(_ID.fullmatch(value))
 
 
-def _exact(doc, fields: tuple[str, ...], what: str) -> None:
+def _exact(doc, fields: tuple[str, ...], what: str, optional: tuple[str, ...] = ()) -> None:
     if not isinstance(doc, dict):
         raise RequestRefused(f"{what} is not a JSON object")
-    extra = sorted(set(doc) - set(fields))
+    extra = sorted(set(doc) - set(fields) - set(optional))
     if extra:
         raise RequestRefused(f"{what} carries a field it never holds: {', '.join(map(str, extra))}")
     missing = [f for f in fields if f not in doc]
@@ -103,7 +112,7 @@ def read(doc) -> Request:
     """The request, or ``RequestRefused``: exactly its fields, each of its kind — an id
     ``r-<UTC time>-<6 hex>``, an ISO time with its zone, 1 to MAX_WIRES wires, each exactly an
     experiment (a catalogue id), a VM's resource id and its rank, the ranks 1, 2, … in order,
-    the same pair once."""
+    the same pair once; and ``as_real``, when present, a JSON boolean (LEV6)."""
     _exact(doc, FIELDS, "the request")
     if not valid_id(doc["id"]):
         raise RequestRefused("its id is not r-<YYYYMMDDTHHMMSSZ>-<6 hex>")
@@ -119,8 +128,11 @@ def read(doc) -> Request:
         raise RequestRefused(f"its wires are not a list of 1 to {MAX_WIRES}")
     out, seen = [], set()
     for i, w in enumerate(wires, 1):
-        _exact(w, WIRE_FIELDS, f"wire {i}")
+        _exact(w, WIRE_FIELDS, f"wire {i}", WIRE_OPTIONAL)
         e, t, rank = w["experiment"], w["target"], w["rank"]
+        as_real = w.get("as_real", False)
+        if type(as_real) is not bool:
+            raise RequestRefused(f"wire {i}: its as_real is not true or false")
         if not isinstance(e, str) or not _EXPERIMENT.fullmatch(e):
             raise RequestRefused(f"wire {i}: its experiment is not a catalogue id")
         if not isinstance(t, str) or not _VM_ID.fullmatch(t) or ".." in t:
@@ -131,18 +143,22 @@ def read(doc) -> Request:
         if key in seen:
             raise RequestRefused(f"wire {i}: the same pair twice")
         seen.add(key)
-        out.append(Wire(e, t, rank))
+        out.append(Wire(e, t, rank, as_real))
     return Request(doc["id"], at, tuple(out))
 
 
-def new(pairs: list[tuple[str, str]], now: datetime | None = None) -> Request:
+def new(pairs: list[tuple[str, str]], now: datetime | None = None, *, as_real=None) -> Request:
     """A request for these (experiment, target) pairs, ranked in their order — passed through
-    ``read`` like any other."""
+    ``read`` like any other. ``as_real``: one value per pair (LEV6), each checked by ``read``."""
     now = now or datetime.now(timezone.utc)
     rid = f"r-{now.strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(3)}"
+    flags = list(as_real) if as_real is not None else [False] * len(pairs)
+    if len(flags) != len(pairs):
+        raise RequestRefused("as_real is not one value per wire")
     return read({"id": rid, "at": now.isoformat(),
-                 "wires": [{"experiment": e, "target": t, "rank": i}
-                           for i, (e, t) in enumerate(pairs, 1)]})
+                 "wires": [{"experiment": e, "target": t, "rank": i,
+                            **({"as_real": real} if real is not False else {})}
+                           for i, ((e, t), real) in enumerate(zip(pairs, flags), 1)]})
 
 
 def requests_dir() -> Path:
@@ -307,18 +323,19 @@ def confirm(request: Request, catalog: dict, *, ask=input, say=print, expect: st
     the target the request names, to fail early; Orodruin compares it to the name it reads."""
     if expect is not None and request.id != expect:
         # DG-b review: what was pulled is the request asked for, or nothing is sent.
-        say(f"✗ the request pulled is {shown(request.id)}, not {shown(expect)} — nothing is sent.")
+        say(literal(f"✗ the request pulled is {shown(request.id)}, not {shown(expect)} — nothing is sent."))
         return None
-    say(f"Request {shown(request.id)}, written {shown(request.at)} — {len(request.wires)} wire(s), "
-        "one after the other:")
+    say(literal(f"Request {shown(request.id)}, written {shown(request.at)} — {len(request.wires)} wire(s), "
+                "one after the other:"))
     for w in request.wires:
         e = catalog.get(w.experiment)
         what = shown(f"{e.kind} {e.id} {e.name}" if e else f"{w.experiment} (not in this catalogue)")
         flag = ""
         if e is None or asks_name(e.destructive, e.kind):
             flag = "  ← DESTRUCTIVE" if e is not None and e.destructive else "  ← name to type"
-        say(f"  {w.rank:>2}. {what}  →  {shown(w.target_name)}  (group "
-            f"{shown(w.target.split('/')[4])}){flag}")
+        real = "  · as a real incident" if w.as_real else ""
+        say(literal(f"  {w.rank:>2}. {what}  →  {shown(w.target_name)}  (group "
+                    f"{shown(w.target.split('/')[4])}){flag}{real}"))
     typed: dict[str, str] = {}
     for w in request.wires:
         e = catalog.get(w.experiment)
@@ -326,7 +343,7 @@ def confirm(request: Request, catalog: dict, *, ask=input, say=print, expect: st
             continue
         got = ask(f"Wire {w.rank}: type the name of its target VM to run it: ").strip()
         if got != w.target_name:
-            say(f"✗ wire {w.rank}: “{shown(got)}” is not its target — nothing is sent.")
+            say(literal(f"✗ wire {w.rank}: “{shown(got)}” is not its target — nothing is sent."))
             return None
         typed[str(w.rank)] = got
     answer = ask(f"Run these {len(request.wires)} wire(s) from Orodruin? [y/N] ").strip().lower()
@@ -366,7 +383,7 @@ def main(argv: list[str] | None = None, tty: bool | None = None) -> int:
     try:
         request = load(args.request)
     except RequestRefused as e:
-        print(f"✗ request refused: {e} — nothing is sent", file=sys.stderr)
+        print(literal(f"✗ request refused: {e} — nothing is sent"), file=sys.stderr)
         return 1
     typed = confirm(request, load_catalog(args.catalog), expect=args.expect)
     if typed is None:

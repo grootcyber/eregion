@@ -7,7 +7,7 @@ glorfindel/identity_executor.py) signs, and where — the shape a reader (the co
 Both signed by its own key (``~/.eregion/identity/identity_ed25519``, ``watch_key.IDENTITY_KEY_FILE``), under
 its own domain, ``DOMAIN_EXECUTOR``: never read as the watch's, the restore executor's, a service's request
 nor the operator's approval, nor the reverse. ``runs/identity/`` is identity's alone (``runs_layout.IDENTITY``,
-IR1ci): the console reads it, never writes it.
+IR1ci): the watch (IR1d) and the console (IR1ce) read it, never write it.
 
 A receipt says the request (``request``, ``service``), its card and its verb, the target's object id, its
 ``state`` (one of ``STATES``), a refusal's ``code`` (``identity_queue.REFUSALS``, or the operator's approval's,
@@ -15,7 +15,13 @@ A receipt says the request (``request``, ``service``), its card and its verb, th
 state before and after). ``done`` means the verb ran and Graph was read again: ``held`` says whether the
 principal is in the state the verb leaves it in.
 
-D1: the shared core — the executor writes it, the console reads it, neither importing the other.
+The card, the verb and the target are said once the request is verified, empty before (IR1cn, #1666):
+``received`` is written again once verified; a ``failed`` of code ``interrupted`` (a stop, seen at the restart)
+takes them from the executor's register — the entry of its own judgement alone: the same request, the same
+service, claimed at the time of its ``received`` —, else from its ``received``. Neither: empty — a reader ties
+the receipt to its request by its id.
+
+D1: the shared core — the executor writes it, the watch and the console read it, none importing another.
 """
 from __future__ import annotations
 
@@ -25,6 +31,7 @@ from pathlib import Path
 
 from eregion_core import action_queue as aq
 from eregion_core import watch_key
+from eregion_core.terminal import literal
 
 VERSION = 1
 DOMAIN_EXECUTOR = "eregion.identity-executor/1"
@@ -122,10 +129,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         line = public_line(args[1] if len(args) > 1 else None)
     except watch_key.KeyUnavailable as exc:
-        print(f"✗ {exc}", file=sys.stderr)
+        print(literal(f"✗ {exc}"), file=sys.stderr)
         return 1
-    print(line)
-    print(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}", file=sys.stderr)
+    print(literal(line))
+    print(literal(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}"),
+          file=sys.stderr)
     return 0
 
 

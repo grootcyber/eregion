@@ -38,6 +38,7 @@ from pathlib import Path
 
 from eregion_core.experiment import is_ready
 from eregion_core.orodruin import CEILING_INJECTIONS
+from eregion_core.terminal import literal
 
 SHIPPED, INSTANCE = "shipped", "instance"
 AUTHORS = ("operator", "annatar", "eregion")
@@ -556,7 +557,7 @@ def _read_vms(path: str | None) -> list[dict]:
             vms = json.load(f)
         if not isinstance(vms, list):
             raise DrillRefused(f"--vms {path}: not a list of VMs")
-        print(f"the bench's VMs read from {path}, not from Azure", file=sys.stderr)
+        print(literal(f"the bench's VMs read from {path}, not from Azure"), file=sys.stderr)
         return vms
     from eregion_core.inscription import TagEnrollment
     return TagEnrollment().vms(os.environ.get("AZURE_SUBSCRIPTION_ID", ""))
@@ -639,7 +640,8 @@ def main(argv: list[str] | None = None) -> int:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(req.to_dict(), f, indent=2)
         f.write("\n")
-    print(f"drill {drill.name} ({drill.layer}, {len(req.wires)} wire(s)) → request {req.id}", file=sys.stderr)
+    print(literal(f"drill {drill.name} ({drill.layer}, {len(req.wires)} wire(s)) → request {req.id}"),
+          file=sys.stderr)
     print(req.id)
     return 0
 

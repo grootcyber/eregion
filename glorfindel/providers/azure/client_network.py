@@ -1,5 +1,5 @@
 """The client's network, read for the guard of the blocks (SEC2b, #1089): read-only, on the watch's
-subscription, what the identity's Reader role sees — four paged listings, nothing written.
+subscription, what the identity's Reader role sees — paged listings, nothing written.
 
 - `virtualNetworks.listAll`: each VNet's address space and its subnets' prefixes;
 - `publicIPAddresses.listAll`: every public IP allocated, and what holds it (a NIC, a NAT gateway, a
@@ -10,12 +10,27 @@ subscription, what the identity's Reader role sees — four paged listings, noth
   forwards packets (`enable_ip_forwarding`: an appliance, as `private_ip_owners` reads it, SEC-A4) — what
   tells one host of the exposed zone from an appliance, and who holds an address (glorfindel/exposed_zone.py).
 
+The client's sites (ISO15, #1709, R-B16): what the subscription declares of the networks beyond Azure.
+- `localNetworkGateways.list`, by resource group (the SDK lists them by group only, and the watch holds
+  no client of the groups): each gateway's VPN device address (`gateway_ip_address`), its address space
+  (`local_network_address_space`), its BGP peer's address unless a shipped private range holds it
+  (`bgp_settings`). The groups read are those of every resource the listings above hold; a group
+  refused is said, and so are the groups a listing above not read leaves unknown. A gateway in a group
+  that holds nothing those listings read is not seen (docs/azure.md);
+- `vpnSites.list` (a Virtual WAN's sites): each site's address, its address space, its BGP peer's
+  address and each link's address (and its BGP peer's), under the same rule;
+- `expressRouteCircuits.listAll`: the public prefixes a Microsoft peering advertises (IPv4 and IPv6).
+  The routes a private peering learns by BGP are not read: Reader does not list them (docs/azure.md).
+A site declared by its FQDN alone has no address read: no name is resolved.
+
 A listing refused or failing never fails the others: it is said (`unread`, its code and its reason,
 as the audit says a public IP it can't read, IPS2a) and the list is partial — a list that can't be
 trusted (glorfindel/client_network.py). What a Reader role scoped below the subscription does not see,
 Azure leaves out of a listing without a word: the read lists what the watch can see, never more.
 """
 from __future__ import annotations
+
+import ipaddress
 
 from glorfindel.providers.azure.public_ips import _read_failure
 
@@ -52,32 +67,32 @@ def _space_prefixes(obj) -> list[str]:
     return list(dict.fromkeys(p for p in out if p))
 
 
-def _read_vnets(network) -> list[dict]:
+def _read_vnets(network, _seen=None) -> list[dict]:
     return [{"id": v.id, "name": v.name, "prefixes": _space_prefixes(v),
              "subnets": [{"name": s.name, "prefixes": _space_prefixes(s)} for s in getattr(v, "subnets", None) or []]}
             for v in network.virtual_networks.list_all()]
 
 
-def _read_public_ips(network) -> list[dict]:
+def _read_public_ips(network, _seen=None) -> list[dict]:
     return [{"id": p.id, "address": p.ip_address, "kind": _pip_kind(p), "attached_to": _pip_holder(p)}
             for p in network.public_ip_addresses.list_all() if getattr(p, "ip_address", None)]
 
 
-def _read_public_prefixes(network) -> list[dict]:
+def _read_public_prefixes(network, _seen=None) -> list[dict]:
     return [{"id": p.id, "prefix": p.ip_prefix, "kind": "nat_gateway" if getattr(
                 getattr(p, "nat_gateway", None), "id", None) else "other",
              "attached_to": str(getattr(getattr(p, "nat_gateway", None), "id", None) or "")}
             for p in network.public_ip_prefixes.list_all() if getattr(p, "ip_prefix", None)]
 
 
-def _read_frontends(network) -> list[dict]:
+def _read_frontends(network, _seen=None) -> list[dict]:
     return [{"id": f.id, "address": f.private_ip_address, "lb": lb.id}
             for lb in network.load_balancers.list_all()
             for f in getattr(lb, "frontend_ip_configurations", None) or []
             if getattr(f, "private_ip_address", None)]
 
 
-def _read_nics(network) -> list[dict]:
+def _read_nics(network, _seen=None) -> list[dict]:
     return [{"id": n.id, "vm": str(getattr(getattr(n, "virtual_machine", None), "id", None) or ""),
              "forwarding": getattr(n, "enable_ip_forwarding", None) is True,
              "private_ips": [a for c in getattr(n, "ip_configurations", None) or []
@@ -85,23 +100,116 @@ def _read_nics(network) -> list[dict]:
             for n in network.network_interfaces.list_all()]
 
 
+def _public(address) -> str:
+    """`address` when no shipped range holds it already (the private ranges, the platform's), "" otherwise:
+    a BGP peer's is often private, held as the client's network without it — nothing doubled."""
+    from glorfindel.response.policy import NEVER_BLOCK_SHIPPED
+    try:
+        addr = ipaddress.ip_address(str(address).strip())
+    except ValueError:
+        return ""
+    held = any(addr in ipaddress.ip_network(c) for c in NEVER_BLOCK_SHIPPED)
+    return "" if held else str(addr)
+
+
+def _bgp_peer(settings) -> str:
+    return _public(getattr(settings, "bgp_peering_address", None) or "")
+
+
+def _site(obj, addresses, prefixes) -> dict:
+    """A site of the client as the store keeps it: its id, its name, its addresses and its prefixes, each
+    once, in their order — an attribute absent reads empty."""
+    return {"id": getattr(obj, "id", None) or "", "name": getattr(obj, "name", None) or "",
+            "addresses": list(dict.fromkeys(a for a in addresses if a)),
+            "prefixes": list(dict.fromkeys(p for p in prefixes or [] if p))}
+
+
+class _Partial(Exception):
+    """A listing read in part: what it read (`items`), and each part it did not (`missed`: (where, why))."""
+
+    def __init__(self, items: list, missed: list):
+        super().__init__(f"{len(missed)} part(s) not read")
+        self.items, self.missed = items, missed
+
+
+def _groups(seen: dict) -> list[str]:
+    """The resource groups of every resource the listings before read, each once (ARM ignores their case)."""
+    found: dict[str, str] = {}
+    for k in ("vnets", "public_ips", "prefixes", "frontends", "nics"):
+        for rid in (str(x.get(f) or "") for x in seen.get(k) or [] for f in ("id", "attached_to", "lb", "vm")):
+            parts = rid.split("/")
+            low = [p.lower() for p in parts]
+            if "resourcegroups" in low and (i := low.index("resourcegroups") + 1) < len(parts) and parts[i]:
+                found.setdefault(parts[i].lower(), parts[i])
+    return sorted(found.values(), key=str.lower)
+
+
+def _read_local_gateways(network, seen: dict) -> list[dict]:
+    """By group: a group refused, or groups a listing before left unknown — the listing partial, said."""
+    items: list[dict] = []
+    missed: list = [("groups unknown", f"{u.get('what')} not read") for u in seen.get("unread") or []]
+    for group in _groups(seen):
+        try:
+            items += [_site(g, [getattr(g, "gateway_ip_address", None), _bgp_peer(getattr(g, "bgp_settings", None))],
+                            getattr(getattr(g, "local_network_address_space", None), "address_prefixes", None))
+                      for g in network.local_network_gateways.list(group)]
+        except Exception as exc:
+            missed.append((f"group {group}", exc))
+    if missed:
+        raise _Partial(items, missed)
+    return items
+
+
+def _read_vpn_sites(network, _seen=None) -> list[dict]:
+    out = []
+    for s in network.vpn_sites.list():
+        links = getattr(s, "vpn_site_links", None) or []
+        addresses = [getattr(s, "ip_address", None), _bgp_peer(getattr(s, "bgp_properties", None))]
+        addresses += [a for k in links for a in (getattr(k, "ip_address", None),
+                                                 _bgp_peer(getattr(k, "bgp_properties", None)))]
+        out.append(_site(s, addresses, getattr(getattr(s, "address_space", None), "address_prefixes", None)))
+    return out
+
+
+def _read_expressroute(network, _seen=None) -> list[dict]:
+    out = []
+    for c in network.express_route_circuits.list_all():
+        configs = [cfg for p in getattr(c, "peerings", None) or [] for cfg in (
+            getattr(p, "microsoft_peering_config", None),
+            getattr(getattr(p, "ipv6_peering_config", None), "microsoft_peering_config", None)) if cfg is not None]
+        out.append(_site(c, [], [x for cfg in configs for x in getattr(cfg, "advertised_public_prefixes", None) or []]))
+    return out
+
+
 CLIENT_NETWORK_READS = (("vnets", "VNet", _read_vnets), ("public_ips", "IP publiques", _read_public_ips),
                         ("prefixes", "préfixes d'IP publiques", _read_public_prefixes),
                         ("frontends", "frontaux d'équilibreur", _read_frontends),
-                        ("nics", "cartes réseau", _read_nics))
+                        ("nics", "cartes réseau", _read_nics),
+                        # ISO15: the client's sites — the local gateways after the listings whose groups they read.
+                        ("local_gateways", "local network gateways", _read_local_gateways),
+                        ("vpn_sites", "VPN sites", _read_vpn_sites),
+                        ("expressroute", "ExpressRoute circuits", _read_expressroute))
+
+
+def _unread(key: str, what: str, why) -> dict:
+    code, reason = _read_failure(why) if isinstance(why, BaseException) else ("incomplete", str(why))
+    return {"what": what, "key": key, "code": code, "error": reason}
 
 
 def read_client_network(network) -> dict:
-    """`{"vnets", "public_ips", "prefixes", "frontends", "nics": [...], "unread": [{what, code, error}]}` —
-    each listing on its own: one refused is said, the others read."""
+    """`{"vnets", "public_ips", "prefixes", "frontends", "nics", "local_gateways", "vpn_sites", "expressroute":
+    [...], "unread": [{what, key, code, error}]}` — each listing on its own: one refused is said, the others
+    read; one read in part (a group of the local gateways refused) keeps what it read, each part missed said."""
     out: dict = {"unread": []}
     for key, what, read in CLIENT_NETWORK_READS:
         try:
-            out[key] = read(network)
+            out[key] = read(network, out)
+        except _Partial as part:
+            out[key] = part.items
+            out["unread"] += [_unread(key, f"{what} ({where})", why) for where, why in part.missed]
         except Exception as exc:
-            code, reason = _read_failure(exc)
             out[key] = []
-            out["unread"].append({"what": what, "key": key, "code": code, "error": reason})
+            out["unread"].append(_unread(key, what, exc))
     return out
 
 

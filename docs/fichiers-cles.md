@@ -210,7 +210,9 @@ glorfindel/
                           SEC2b : le réseau du client lu toutes les 10 min (network_reader → client_network_watch.refresh)
   client_network.py     → SEC2b : le réseau du client gardé (runs/glorfindel/network/client_network.json), Snapshot (état,
                           degraded(), entries(), resolve() par nom exact) ; client_network_watch.py : la lecture,
-                          ses cartes (client_network_unreadable, network_changed), les lignes du démarrage
+                          ses cartes (client_network_unreadable, network_changed), les lignes du démarrage ;
+                          ses listes : vnets, public_ips, prefixes, frontends, nics (SEC2c), local_gateways,
+                          vpn_sites, expressroute (ISO15 : les sites du client, {id, name, addresses, prefixes})
   config_networks.py    → SEC2b : la section `networks` (réseaux nommés), lue strictement
   config_zones.py       → SEC2c : `network_zones.exposed` (la zone exposée), lue strictement : étroite (/16, /48),
                           jamais la plateforme ni le bouclage ; SEC2d : `network_zones.expected_origins`, lue de même
@@ -219,7 +221,8 @@ glorfindel/
                           (lateral_source, proposée, jamais exécutée seule ; lateral_unknown_source sinon)
   exposed_zone.py       → SEC2c : un seul hôte de la zone exposée (`judge` : ni NAT, ni équilibreur, ni appliance,
                           ni IP partagée), la marque d'échéance d'un blocage (`mark`) ; exposed_blocks.py : la levée
-                          à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed)
+                          à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed ;
+                          exposed_block_rule_kept, ISO27 : une règle que la garde du déblocage garde exprès, au repos)
   internet_blocks.py    → BLK1 : l'échéance d'un blocage d'Internet, 7 jours après la dernière détection de l'adresse,
                           le plafond de garde de 200 blocages par NSG (zone exposée comptée, les plus anciens
                           d'Internet levés, une paire partagée retirée entière), jamais un blocage posé à la main
@@ -520,6 +523,12 @@ eregion_console/                → la console d'Eregion (`eregion console`, doc
   watch_fields.py       → SUBN1 (#1190) : les champs que la watch écrit pour /api/watch/status, sortis d'api.py
                           (son plafond, WCH1) — log_freshness (LOGF1) et subscriptions (SUBN1), chacun absent
                           quand son module lève ou que son fichier ne se lit pas
+  azure_errors.py       → FS1d (#1598) : ce que la console dit d'un 403 — son identité ne fait que lire, jamais
+                          un rôle d'écriture à lui accorder ; « rallumer la file » seulement file éteinte ;
+                          sorti d'api.py (son plafond, WCH1)
+  catalog_view.py       → CTR4b (#1760) : le catalogue tel que la console le liste (/api/catalog, couverture,
+                          exercices, plans), sorti d'api.py (son plafond, WCH1) ; un catalogue illisible ou d'un
+                          autre majeur (catalog_refusal, CTR4) se lit vide, son `error` dit pourquoi
   sections.py           → sections actives : Glorfindel toujours, Annatar et Gothmog dès que l'hôte a leurs runs
                           (fenêtre, rapport, campagne), ou ce que --sections / EREGION_CONSOLE_SECTIONS choisit
   cli.py                → `eregion console [--host] [--port] [--sections]`, `eregion coverage [--json] [--check]`
@@ -631,6 +640,12 @@ scripts/mutant_anchors.py → avant un push (docs/sessions.md), et dans ci.yml s
                         existe, old et new s'apparient, chaque texte est trouvé une seule fois, dans un fichier
                         suivi par git (sinon STALE). Accepte le chemin d'un autre worktree ; sort en 1 sur une faute.
 
+scripts/release_contracts.py → CTR6 : la porte des contrats publics de make release et make release-draft, en fonctions
+                        pures (aucun appel) — le tag précédent, la comparaison des tables d'empreintes, la ligne
+                        « Contract `<nom>` X.Y » de la section ; dit avant le gel, refuse à partir de 1.0.0 (frozen) ;
+                        la table des numéros en fin de corps et de notes. scripts/release.py lit Git pour elle
+                        (contract_tables, contracts_since). Tests : tests/unit/test_release_contracts.py.
+
 annatar/
   runner/engine.py    → inscription (`eregion_core.inscription.check_target` : périmètre du banc + tags `eregion-target`/`eregion-zone`
                         sur le groupe ET la VM + zone ; `scenario_destructive()` = le catalogue décide — la technique et sa source épinglée, inconnu = destructif, un scénario qui se dit non destructif contre lui refusé (SEC5) ; `annatar clean` gardé aussi, destructif, et derrière le garde V1) → setup → integrity check → attack
@@ -652,18 +667,25 @@ annatar/scenarios/azure/
   account-creation.yaml       → T1136.001 (purple loop test — pas de règle initiale, règle proposée + approuvée)
   (cleanup/recovery/source/query/workspace_id supprimés — appartiennent à Glorfindel)
 
-schemas/scenario.schema.json      → JSON Schema (technique Annatar, validation IDE)
+schemas/scenario.schema.json      → un renvoi vers experiment.schema.json (CTR4), gardé pour l'éditeur qui le cite
 schemas/experiment.schema.json    → E1 : schéma d'EXPÉRIENCE versionné (v1) — technique OU panne, une
                                     même forme. `kind` absent = technique, `engine` absent = local-script →
                                     les scénarios actuels valident sans changement. Champs : id, kind, engine,
                                     engine_ref, targets (sélecteur sur l'inscription), steady_state, abort_conditions,
-                                    revert, detection.hints, destructive, status. Vit À CÔTÉ de scenario.schema.json
-                                    pendant la migration.
+                                    revert, detection.hints, destructive, status. CTR4 : `schema_version: "1"`
+                                    requis, appliqué AU RUN (parseur d'Annatar, load_fault de Gothmog ; refus dit,
+                                    fermé si le schéma manque), jamais au plan (M120) ; copié dans l'image.
 schemas/technique_catalog.schema.json → E1 : schéma du catalogue. Pannes dans une liste `faults:` à part (id propre, pas
                                     de TTP ATT&CK), invisible des chargeurs de techniques d'Annatar et de Glorfindel ;
                                     une technique sur un autre moteur que local-script : `engine_ref`, pas de script ni d'étapes
-eregion_core/experiment.py        → validate_experiment() / validate_catalog() (jsonschema, import paresseux ;
-                                    dev/CI, pas sur le hot-path) — la CI valide le catalogue via les tests
+docs/contrats/                    → CTR6 : les contrats publics sur le site (en anglais, statique) — index.html (la
+                                    règle), une page par contrat (signaux, experience, catalogue, fournisseur :
+                                    numéro, ce qui est figé, ses versions), contrats.css, et la copie octet pour
+                                    octet de chaque schéma de schemas/ en <nom>.schema.v1.json, dont l'`$id` est
+                                    l'adresse (tests/unit/test_release_contracts.py tient copies, pages, liens)
+eregion_core/experiment.py        → validate_experiment() / validate_catalog() (jsonschema, import paresseux) ;
+                                    run_refusals() : le schéma au run (CTR4, fermé s'il manque) ; catalog_refusal() :
+                                    le majeur du catalogue (`version: "1"`), lu par chacun de ses lecteurs
 eregion_core/exercise_plan.py     → Dagorlad (§7 de docs/design/console.md) : un fil peut-il tourner, et sinon
                                     pourquoi — les règles d'Orodruin (périmètre, inscription, zone, règle de
                                     production) plus le catalogue, la watch vivante, le moteur d'une panne, les
@@ -783,6 +805,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
                                 marque laissée par une levée coupée, la bande libre, est effacée) ;
                                 `locks/internet-seen.lock` : celui du registre, pris par chaque note
+  locks/nsg-<h>.lock          → ISO17 : le verrou (`flock`) d'un NSG où l'isolement ou le blocage par règles choisit
+                                une priorité libre, de la lecture de ses règles à l'écriture de la paire, pris après
+                                celui de la VM, un NSG à la fois (`glorfindel/response/locks.py`, `_nsg_lock`)
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
                                 de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
                                 aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
@@ -861,6 +886,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 l'isolation, un état illisible mis de côté, une valeur présente mais illisible) : `_from`
                                 dit pourquoi, gardé jusqu'à la levée complète, rien n'est daté. Seule l'absence du champ
                                 est un état d'avant ISO3 : il n'en reçoit pas, la règle de l'isolement
+                                `quarantines_left` (I3R : carte → [groupe, nom]) et `nsgs_left` (ISO16 : carte → une liste
+                                de [groupe, nom]) : les NSG qu'une levée partielle n'a pas pu balayer, pour la reprise ;
+                                absentes, un état d'avant elles ; d'une autre forme, l'état est illisible (ISO18)
   blocks/<vm>--<h>.json       → IPs bloquées par VM (même clé). Illisible, il est mis de côté dans `blocks/aside/`
                                 avant un nouveau blocage, comme l'état d'isolation, et lever le blocage d'une adresse
                                 ne le supprime plus avec les entrées des autres (SEC-H)
@@ -888,7 +916,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 ou le retirer à la main après avoir cherché les règles glorfindel-iso de ses cartes sur
                                 `nsg-glorfindel-quarantine-<région>` (que le message nomme).
                                 Isolation : `original_unknown` — les cartes en quarantaine dont l'original est inconnu
-                                (la levée demandera le tag). `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
+                                (la levée demandera le tag). `same_address` / `same_address_unread` (ISO28, R-A08) — la carte
+                                d'un autre VNet à la même adresse que le refus du repli coupe aussi, ou « pas connu » ; lus par
+                                l'approbation, la réaffirmation et la console ; une autre forme se lit « pas connu ». `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
                                 Blocage : `left_said` — les règles laissées déjà dites (I4A, carte `rule_left`). L2C : ces marques
                                 ne font taire un changement que si sa carte attend, ou si la dernière carte est la sienne, fermée par un humain.
                                 `drift_alerted_at` (relecture de L2C) : une disparition dite ne se tait que si la dernière carte de son alerte
@@ -917,7 +947,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 oubliée quand tout se lit de nouveau — un acquittement ne relève pas de carte
                                 L2C : ne fait taire une liste que si sa carte attend, ou si la dernière est la sienne, fermée par un humain
   orphan_alerts.json          → A3 : règle orpheline (NSG/règle) → sa carte `orphan_rule` ; une règle dite ne l'est pas de nouveau
-                                tant qu'elle reste ; oubliée (carte fermée) quand elle n'est plus orpheline ou a été retirée
+                                tant qu'elle reste ; oubliée (carte fermée) quand elle n'est plus orpheline ou a été retirée ;
+                                lu et écrit par `glorfindel/orphan_alerts.py` — ISO31 : un identifiant de carte d'une
+                                autre forme compte présent, réécrit tel quel, dit une fois au journal
   dormant_alerts.json         → ORPH2 : NSG qui porte une ancienne isolation à noms fixes et ne gouverne rien → sa carte
                                 `dormant_isolation`, ses règles, les cartes et sous-réseaux qu'il gouvernait ; dite une fois, oubliée (carte
                                 fermée) quand les règles ne sont plus sur le NSG ou qu'il est supprimé (lu par son id)
@@ -1131,7 +1163,7 @@ Le rouge écrivait donc où le bleu écrit ses décisions, et lisait le raisonne
 |---|---|---|---|
 | `runs/glorfindel/` | la watch, et ce qui tourne dans son conteneur : le tirage du canal, le rapport de campagne, l'analyse ; la CLI de Glorfindel quand elle rejoue des signaux (`respond`) | `*_debug.jsonl`, `campaigns/<id>/` (tirées sur Imladris ; `report.md`, `report.error`, `triage.*`, `replay.json` partout), `<run_id>.json` et `.pulled-runs/` tirés, `exercises/` tirées (SEC-A1b : seulement des fenêtres, chacune sous 64 Kio ; au plus 4 096 fichiers et 32 Mio, au-delà aucune nouvelle n'est tirée ; ce qui n'est pas une fenêtre y est purgé, une pierre tombale retirée une semaine après la purge), `orodruin/` tiré ; `model_calls/<jour>.jsonl` (PRT3b, #1316 : le journal des appels au modèle de la watch, une ligne par appel — `v`, `who` le jeton du processus, `ts`, `keys` ses seaux, `usd` son prix, `null` inconnu, au plus 2 $ compté —, écrite sous verrou, `eregion_core/model_spend.py` ; ce qui reconstruit le compte perdu, et ce que deux watches d'un même hôte qui nomment le même répertoire, `GLORFINDEL_MODEL_JOURNAL_DIR`, se lisent l'une l'autre ; gardé 7 jours ; ici et jamais dans `~/.glorfindel`, que la console, le bot et l'exécuteur de restore écrivent) ; `config/relaxed.json` (CFG3 : la vue « Relaxed », calculée par la watch chaque minute et à son démarrage, lue par la console sur `/config` — `/api/config/relaxed` —, jamais calculée ni écrite par elle) ; `config/history.jsonl` et `config/applied.json` (CFG5 : l'historique de la configuration — chaque changement, son auteur, sa classe, son diff — et ce que la watch applique, ce qu'elle retient jusqu'à confirmation ; écrits par la watch et la CLI dans son conteneur, jamais par la console ni le bot) ; `network/client_network.json` (SEC2b : le réseau du client lu par la découverte — VNet et sous-réseaux, IP publiques, préfixes, frontaux privés d'équilibreur, et (SEC2c) `nics`, la VM de chaque carte, ses adresses privées et si elle transfère les paquets —, `read_at`, `unread`, `error`, `named`, `kept` (une liste non lue garde sa valeur d'avant : l'heure où elle fut lue) ; une écriture en échec est gardée en mémoire par la watch et relue par sa garde (« liste non écrite », SEC2c) ; lu par `policy.blockable_ip` dans chaque processus, jamais lu vide ; la watch seule l'écrit : jamais dans `~/.glorfindel`, que la console et le bot écrivent) | la console ; le bot, `network/` et `config/` seuls |
 | `runs/console/` | la console, la CLI de Glorfindel | `manual_actions.jsonl`, `queue/` (FS1b), `restore/` (FS1g), `identity/` (IR1ci : ses demandes pour l'exécuteur d'identité, IR1cd, et la signature de l'opérateur à côté, IR1ch) | la watch (l'analyse des levées, la file) ; `restore/` par l'exécuteur de restore ; `identity/` par l'exécuteur d'identité |
-| `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus (`<service>-<id>.json`) et son statut (`status.json`), signés de sa clé (`eregion_core/identity_receipts.py`) | — (la console, avec IR1ce) |
+| `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus (`<service>-<id>.json`) et son statut (`status.json`), signés de sa clé (`eregion_core/identity_receipts.py`) | la watch (IR1d : chaque écriture d'`identity` face à son reçu), la console (IR1ce : ce qu'est devenue une demande, sur la carte) |
 | `runs/bot/` | le bot, et la CLI qu'il lance (`EREGION_RUNS_WRITER=bot`, FS1c) | `manual_actions.jsonl`, `queue/` (FS1b) | la watch, la console (le fil, les levées) |
 | `runs/annatar/` | Annatar | `*_signals.jsonl`, `<run_id>.json`, `exercises/`, `campaigns/<id>/`, `model_spend/<jour>.jsonl` (PRT3b : les appels de son planificateur, une ligne chacun, que la watch compte dans l'enveloppe des exercices seule) | la watch, le bot (le moment d'un restore), la console |
 | `runs/gothmog/` | Gothmog | `*_signals.jsonl`, `<run_id>.json`, `exercises/` | la watch, la console |

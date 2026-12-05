@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/grootcyber/eregion/schemas/technique_catalog.schema.v1.json",
+  "$id": "https://grootcyber.github.io/eregion/contrats/technique_catalog.schema.v1.json",
   "title": "Eregion Technique & Fault Catalog v1",
   "version": "1.0",
   "description": "The shared Annatar↔Glorfindel contract (technique_catalog.yaml). Per resource type: `techniques` (MITRE ATT&CK, read by Annatar's planner and Glorfindel's rule authoring) and, since E1, `faults` (declared failures for Gothmog, with their own id — a fault has no ATT&CK id). Faults sit in their own list so that neither technique loader picks them up.",
@@ -12,7 +12,9 @@
   "additionalProperties": false,
   "properties": {
     "version": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^1(\\.(0|[1-9][0-9]*))?$",
+      "description": "The catalog's major, \"1\" (\"1.0\", its 0.6.14 form, is major 1 too). Every reader reads it first and reads nothing of another major (CTR4)."
     },
     "resource_types": {
       "type": "object",
@@ -61,7 +63,8 @@
           "type": "string",
           "enum": [
             "implemented",
-            "planned"
+            "planned",
+            "proven"
           ]
         },
         "log_source": {
@@ -115,7 +118,10 @@
           "type": "string"
         },
         "engine_ref": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Never empty nor blank (CTR4), as in the experiment schema."
         },
         "engine_args": {
           "description": "VM3 (#548): overrides for an engine's input arguments (atomic: a vendored test's input_arguments over its upstream defaults), so a run stays faithful — no outbound dependency, initial state restored. The vendored file is never edited.",
@@ -215,13 +221,13 @@
       },
       "allOf": [
         {
-          "description": "An implemented technique on the local-script engine references a versioned script.",
+          "description": "A ready technique (implemented or proven, STM1) on the local-script engine references a versioned script.",
           "if": {
             "allOf": [
               {
                 "properties": {
                   "status": {
-                    "const": "implemented"
+                    "enum": ["implemented", "proven"]
                   }
                 },
                 "required": [
@@ -261,13 +267,13 @@
           }
         },
         {
-          "description": "An implemented technique on another engine (Stratus, Atomic) is run by the engine's reference.",
+          "description": "A ready technique (implemented or proven) on another engine (Stratus, Atomic) is run by the engine's reference.",
           "if": {
             "allOf": [
               {
                 "properties": {
                   "status": {
-                    "const": "implemented"
+                    "enum": ["implemented", "proven"]
                   }
                 },
                 "required": [
@@ -319,13 +325,13 @@
           }
         },
         {
-          "description": "An implemented atomic technique (engine: atomic, R1) verifies the initial state before and after: at least one steady-state probe, each with a non-empty verify and expect — like the experiment schema for an atomic.",
+          "description": "A ready atomic technique (implemented or proven; engine: atomic, R1) verifies the initial state before and after: at least one steady-state probe, each with a non-empty verify and expect — like the experiment schema for an atomic.",
           "if": {
             "allOf": [
               {
                 "properties": {
                   "status": {
-                    "const": "implemented"
+                    "enum": ["implemented", "proven"]
                   }
                 },
                 "required": [
@@ -405,7 +411,8 @@
           "type": "string",
           "enum": [
             "implemented",
-            "planned"
+            "planned",
+            "proven"
           ]
         },
         "engine": {
@@ -415,7 +422,10 @@
           }
         },
         "engine_ref": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Never empty nor blank (CTR4), as in the experiment schema."
         },
         "destructive": {
           "type": "boolean",

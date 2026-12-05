@@ -39,9 +39,11 @@ FAMILIES = {"flow_blobs": frozenset({"address"}), "audit": frozenset({"address",
 # The keys each kind's declaration may hold, beside `kind` and `wait_s` (read strictly, A3). A reader lot
 # adds its own here, with its tests. The account of the flows by its resource id, never by its name
 # (§5.4: a storage account's name is global, and the bench's is public). SEC-A3f: the thresholds of the proof
-# by connection (CR13, the mean size of a packet each way) and the test of life (CR6), optional.
+# by connection (CR13, the mean size of a packet each way) and the test of life (CR6), optional. SEC-A3e: an
+# image whose sudo writes no USER_CMD, declared (measured per image, CR8; never decided record by record, §3.9).
 KIND_KEYS: dict[str, tuple[str, ...]] = {
-    "flow_blobs": ("storage_account_id", "vm_mean_bytes", "peer_mean_bytes", "silent_s"), "audit": ("table",)}
+    "flow_blobs": ("storage_account_id", "vm_mean_bytes", "peer_mean_bytes", "silent_s"),
+    "audit": ("table", "sudo_without_user_cmd")}
 COMMON_KEYS = ("kind", "wait_s")
 # Where each kind's reader lives (rule 1). Absent in this version: `unknown`, a card.
 READER_MODULES = {"flow_blobs": "glorfindel.providers.azure.flow_blobs", "audit": "glorfindel.audit_source"}

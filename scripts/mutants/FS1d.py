@@ -15,7 +15,7 @@ The audit (glorfindel/audit.py): M9994 checks a reader console's rights as the w
 role » to an identity that only reads; M9995 no longer says a console that still writes.
 
 The 403 of the direct call: M9996 the console's text asks again to grant it the response's role
-(eregion_console/api.py); M9997 the bot prints the 403 without why (glorfindel/bot.py).
+(eregion_console/azure_errors.py, out of api.py); M9997 the bot prints the 403 without why (glorfindel/bot.py).
 
 The correction c1 (relecture r1):
 - C1, out of Glorfindel's own callers but still the defense's: M9008 never_target no longer reads
@@ -39,7 +39,7 @@ COMPOSE = "docker-compose.yml"
 READERS = "glorfindel/providers/azure/readers.py"
 READINESS = "glorfindel/readiness.py"
 AUDIT = "glorfindel/audit.py"
-API = "eregion_console/api.py"
+API = "eregion_console/azure_errors.py"     # out of api.py at the merge of main (its ceiling)
 BOT = "glorfindel/bot.py"
 NEVER = "eregion_core/never_target.py"
 ACTIVITY = "glorfindel/providers/azure/activity.py"
