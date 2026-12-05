@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 
 from glorfindel.providers.azure.nsg_addresses import _side_is_any
+from glorfindel.response.same_address import kept_same_address, same_address_note
 
 FORWARDS = ("the NIC forwards traffic (IP forwarding): the fallback's rules cover only the NIC's own "
             "addresses, what it forwards passes them")
@@ -65,6 +66,13 @@ def _vnet(subnet_id: str) -> str:
     return str(subnet_id or "").lower().split("/subnets/", 1)[0]
 
 
+def _vnet_name(subnet_id) -> str:
+    """The VNet's name in a subnet's id, as Azure spells it: "" when the id names none (ISO28)."""
+    parts = str(subnet_id or "").rstrip("/").split("/")
+    low = [p.lower() for p in parts]
+    return parts[low.index("virtualnetworks") + 1] if "virtualnetworks" in low[:-1] else ""
+
+
 def note_same_address(network, guard: dict, t: dict, nsg_rg: str, nsg_name: str, ips: list[str],
                       mates: list[str]) -> None:
     """After a deny bounded to `ips` on this NSG is written (the reads never delay it): the NICs it governs in
@@ -96,7 +104,8 @@ def note_same_address(network, guard: dict, t: dict, nsg_rg: str, nsg_name: str,
                     vm = str(getattr(getattr(nic, "virtual_machine", None), "id", None) or "")
                     guard.setdefault("same_address", []).append({
                         "ip": ip, "nsg": f"{nsg_rg}/{nsg_name}", "nic": nid.rsplit("/", 1)[-1],
-                        "vm": vm.rstrip("/").rsplit("/", 1)[-1] or "?", "for": t["nic_short"]})
+                        "vm": vm.rstrip("/").rsplit("/", 1)[-1] or "?", "for": t["nic_short"],
+                        **({"vnet": v} if (v := _vnet_name(getattr(getattr(c, "subnet", None), "id", None))) else {})})
     except Exception as exc:
         guard.setdefault("same_address_unread", []).append(
             f"{nsg_rg}/{nsg_name}: {(str(exc).strip().splitlines() or [type(exc).__name__])[0][:200]}")
@@ -104,21 +113,12 @@ def note_same_address(network, guard: dict, t: dict, nsg_rg: str, nsg_name: str,
 
 def said_same_address(vm_name: str, guard: dict) -> dict:
     """What the isolation's outcome says of `note_same_address`'s findings (R-A08): `same_address` and its
-    note, in the journal too — both VMs named. Nothing found, nothing said."""
-    found, unread = guard.get("same_address") or [], guard.get("same_address_unread") or []
-    out: dict = {}
-    if found:
-        out["same_address"] = found
-        out["same_address_note"] = "; ".join(
-            f"the fallback's deny for {vm_name} (NIC {f['for']}) on {f['nsg']} also cuts {f['vm']} (NIC {f['nic']}), "
-            f"which carries the same address {f['ip']} in another VNet" for f in found)
-    if unread:
-        out["same_address_unread"] = unread
-        out["same_address_note"] = "; ".join(x for x in (
-            out.get("same_address_note"), "whether the fallback's deny for " + vm_name + " also cuts a NIC of "
-            "another VNet with the same address is not known (" + "; ".join(unread) + ")") if x)
-    if out:
-        logging.getLogger(__name__).warning("isolate_vm %s: %s", vm_name, out["same_address_note"])
+    note, in the journal too — both VMs named. Nothing found, nothing said. The sentence and what the
+    isolation state keeps of it: one source, response/same_address.py (ISO28)."""
+    out = kept_same_address(guard)
+    if note := same_address_note(vm_name, out):
+        out["same_address_note"] = note
+        logging.getLogger(__name__).warning("isolate_vm %s: %s", vm_name, note)
     return out
 
 

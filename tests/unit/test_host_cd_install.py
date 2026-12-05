@@ -31,7 +31,10 @@ FILES = ("infra/glorfindel-host/cd/eregion_cd.py infra/glorfindel-host/cd/instal
          "scripts/published_image.py "
          # HRN2 (#1079): the model's probe goes with the CD, its units installed beside the CD's.
          "infra/glorfindel-host/cd/harness_probe.py infra/glorfindel-host/cd/harness-probe.service "
-         "infra/glorfindel-host/cd/harness-probe.timer")
+         "infra/glorfindel-host/cd/harness-probe.timer "
+         # IR1cj (#1502): the notoken cut, its script and its units, installed by install.sh as root.
+         "infra/glorfindel-host/cd/notoken.sh infra/glorfindel-host/cd/eregion-notoken.service "
+         "infra/glorfindel-host/cd/eregion-notoken.timer")
 pytestmark = pytest.mark.skipif(not (shutil.which("make") and shutil.which("ssh-keygen")),
                                 reason="make or ssh-keygen not installed")
 
@@ -103,8 +106,10 @@ def _install(tmp_path, *args, fail="", webhook=True, ip=IP, head=HEAD):
 
 def _gestures(known, key_opts="", head=HEAD):
     """The installation, gesture for gesture, as the Makefile's recipe made it before CDI1 (measured against
-    it before the move: the same list)."""
-    opts = f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile={known} -o HostKeyAlgorithms=ssh-ed25519{key_opts}"
+    it before the move: the same list); IR1cj (#1502): its options -F none, no global known_hosts, no key
+    learned from the host."""
+    opts = (f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile={known} -o GlobalKnownHostsFile=/dev/null "
+            f"-o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519{key_opts}")
     to = f"glorfindel@{IP}"
     return [
         f"ssh {opts} {to} mkdir -p .eregion-cd && chmod 700 .eregion-cd",
@@ -178,7 +183,11 @@ def test_without_its_fingerprint_nothing_reaches_imladris(tmp_path):
 
 # The known_hosts of these options, under the HOME of the test (ssh reads « ~ » as it; so does
 # ssh_opts.sh check): CDI2 (#922) refuses one that is not a file, empty, or without Imladris's key.
-PINNED = "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.eregion/h0_known_hosts -o HostKeyAlgorithms=ssh-ed25519"
+# IR1cj (#1502): -F none first (no ~/.ssh/config, no /etc/ssh/ssh_config), no global known_hosts, no key learned.
+KH = "-o UserKnownHostsFile=~/.eregion/h0_known_hosts"
+ALGO = "-o HostKeyAlgorithms=ssh-ed25519"
+GLOBAL = "-o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no"
+PINNED = f"-F none -o StrictHostKeyChecking=yes {KH} {GLOBAL} {ALGO}"
 KNOWN_AT = (".eregion/h0_known_hosts", "op_1/k.h+@")
 
 
@@ -213,18 +222,14 @@ def test_the_script_alone_with_what_the_makefile_passes_goes(tmp_path):
                              f"ssh {PINNED}", f"ssh -t {PINNED}"]
 
 
-KH = "-o UserKnownHostsFile=~/.eregion/h0_known_hosts"
-ALGO = "-o HostKeyAlgorithms=ssh-ed25519"
-
-
 @pytest.mark.parametrize("opts", [
     "-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null",
     "-o UserKnownHostsFile=/dev/null",
     "-o StrictHostKeyChecking=yesno",
     # ssh keeps an option's first value: « no » before « yes » is « no » (`ssh -G`, review of CDI1).
-    f"-o StrictHostKeyChecking=no -o StrictHostKeyChecking=yes {KH} {ALGO}",
+    f"-F none -o StrictHostKeyChecking=no -o StrictHostKeyChecking=yes {KH} {GLOBAL} {ALGO}",
     f"-oStrictHostKeyChecking=no {PINNED}",
-    f"-o StrictHostKeyChecking=no {KH} {ALGO}",
+    f"-F none -o StrictHostKeyChecking=no {KH} {GLOBAL} {ALGO}",
     # The form, then an option that undoes the pinning or goes around it.
     f"{PINNED} -o ProxyCommand=/bin/false",
     f"{PINNED} -F /tmp/ssh_config",
@@ -236,10 +241,18 @@ ALGO = "-o HostKeyAlgorithms=ssh-ed25519"
     # The key's path, read as a path: never an option, never ssh's %-tokens (review of CDI1, round 2).
     f"{PINNED} -i -F -o IdentitiesOnly=yes",
     f"{PINNED} -i /tmp/%h -o IdentitiesOnly=yes",
-    f"-o StrictHostKeyChecking=yes {KH} -o ProxyCommand=/bin/false",
-    f"-o StrictHostKeyChecking=yes -o KnownHostsCommand=/bin/true {ALGO}",
-    f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/kh {ALGO}",
-    f"{KH} -o StrictHostKeyChecking=yes {ALGO}",
+    f"-F none -o StrictHostKeyChecking=yes {KH} {GLOBAL} -o ProxyCommand=/bin/false",
+    f"-F none -o StrictHostKeyChecking=yes -o KnownHostsCommand=/bin/true {GLOBAL} {ALGO}",
+    f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/kh {GLOBAL} {ALGO}",
+    f"-F none {KH} -o StrictHostKeyChecking=yes {GLOBAL} {ALGO}",
+    # IR1cj (#1502): the form before it (~/.ssh/config and the global known_hosts read), a configuration file
+    # or an option in -F none's place, the global known_hosts read, keys learned from the host.
+    f"-o StrictHostKeyChecking=yes {KH} {ALGO}",
+    f"-F /tmp/ssh_config -o StrictHostKeyChecking=yes {KH} {GLOBAL} {ALGO}",
+    f"-o ProxyCommand=/bin/false -o StrictHostKeyChecking=yes {KH} {GLOBAL} {ALGO}",
+    f"-F none -o StrictHostKeyChecking=yes {KH} -o GlobalKnownHostsFile=/etc/ssh/ssh_known_hosts "
+    f"-o UpdateHostKeys=no {ALGO}",
+    f"-F none -o StrictHostKeyChecking=yes {KH} -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=yes {ALGO}",
 ])
 def test_the_script_never_goes_without_the_pinned_key(tmp_path, opts):
     """Only the form the Makefile computes, word for word: anything else refused before any gesture (SEC-C),
@@ -250,9 +263,10 @@ def test_the_script_never_goes_without_the_pinned_key(tmp_path, opts):
 
 
 @pytest.mark.parametrize("opts", [
-    f"-o StrictHostKeyChecking=yes {KH} {ALGO}",
-    f"-o StrictHostKeyChecking=yes {KH} {ALGO} -i ~/.ssh/id_imladris -o IdentitiesOnly=yes",
-    f"-o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/op_1/k.h+@ {ALGO} -i /k/id-1 -o IdentitiesOnly=yes",
+    PINNED,
+    f"{PINNED} -i ~/.ssh/id_imladris -o IdentitiesOnly=yes",
+    f"-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/op_1/k.h+@ {GLOBAL} {ALGO} "
+    "-i /k/id-1 -o IdentitiesOnly=yes",
 ])
 def test_the_forms_the_makefile_computes_go(tmp_path, opts):
     res, calls = _script(tmp_path, SSH_OPTS=opts)
