@@ -52,9 +52,9 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
 | Moyenne | 21 | 14 | 13 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement ; R-E11, ISO14 ; R-C04, ISO16) |
-| Basse | 16 | 14 | 7 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15 ; R-A13 et R-A14, ISO17) |
+| Basse | 16 | 14 | 8 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15 ; R-A13 et R-A14, ISO17 ; R-C17, ISO23) |
 
-91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
+92 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
 
 R-A10 et R-A11 (moyens) sont **dits** par ISO10a (#1691) et restent comptés ouverts : ce que l'isolement fait d'une
 source forensique du signal (une question ouverte au mainteneur, R-A10) et un drain qui voit au-delà du TCP de l'hôte restent à faire.
@@ -70,7 +70,7 @@ préfixe, pris pour la preuve d'un refus) sont fermés par ISO5 (#1534) : nos re
 et de la quarantaine, se lisent strictement ; la vérification par le contenu, filet de R-D11, tient sur ces
 deux dimensions, et R-D11 redevient moyen accepté.
 
-**Ce que les relectures du code ajoutent** (les lignes « Nouveau », la relecture adverse d'ISO2 puis la relecture croisée de Codex) : 5 hauts, 12 moyens, 9 bas, dont plusieurs que la machine à
+**Ce que les relectures du code ajoutent** (les lignes « Nouveau », la relecture adverse d'ISO2 puis la relecture croisée de Codex, puis ISO22) : 5 hauts, 12 moyens, 10 bas, dont plusieurs que la machine à
 invariants ne pouvait pas voir, parce que le faux Azure (`tests/unit/fake_azure.py`) partage
 l'approximation du code (les étiquettes de service, `VirtualNetwork` lu comme RFC 1918, des adresses
 privées uniques entre VNets, les ports source et les groupes de sécurité d'application de nos refus, l'état d'une
@@ -436,6 +436,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-C14 | Nouveau. Un retrait d'orpheline par la watch elle-même s'escalade comme une écriture d'un autre | `sweep.py:451` ; `providers/azure/activity.py:244` | Une carte critique de trop par retrait | Ouvert, sans issue (probable) | B : côté prudent |
 | R-C15 | La carte d'une levée qui garde un refus total d'une ancienne version | #390 (relecture de D79) | Elle ne dit pas que ce refus coupe, sur tous les ports, la VM qui tient l'adresse | Ouvert : #390 | M : une VM coupée, mais une carte existe |
 | R-C16 | Nouveau (Codex, M2). La remise du NSG d'origine sur une carte nue passe `expect=None` | `providers/azure/release.py:250` ; `network.py:238` | Une autre écriture intercalée entre la lecture « carte nue » et la remise est écrasée, et la relecture confirme la valeur de Glorfindel | **Fermé par ISO13** (#1706), côté écrasement : la remise ne s'écrit que sur une carte encore nue (`_put_back_bare`, `expect=BARE_NIC`), à la levée par l'état, au balayage sans état et au `reset --from-azure` ; un NSG qui n'est pas le nôtre posé depuis est gardé et l'origine oubliée, comme quand la levée le trouve à sa première lecture (le reset le dit, « kept ») ; notre NSG de quarantaine revenu, ou la carte de nouveau illisible : rien d'écrit, dit dans `failed`, le placement gardé ; aucune écriture de plus. **Reste** : la fenêtre entre la relecture de `_set_nic_nsg` et le PUT de la carte (le SDK n'a pas d'If-Match sur une carte), dite dans sa docstring ; la machine à invariants n'atteint pas l'écriture intercalée (l'autre hôte n'écrit qu'après une écriture de Glorfindel) (`tests/unit/test_release_bare_nic.py`, M347–M349) | M : une carte déjà détachée de la quarantaine et une écriture concurrente |
+| R-C17 | Nouveau (ISO22). Le geste que donne la carte d'une VM supprimée échoue | `gestures.py:27` (`release_needed`) ; `providers/azure/verify.py:281` | La carte `vm_gone` dit « La lever : `glorfindel release <rg>/<vm> --yes` » ; la question préalable (« y a-t-il quelque chose à lever ? ») lit les cartes de la VM, qui répond 404 : la CLI sort en 1 sur un `ResourceNotFoundError`, la file répond `failed`, avant `release_isolation`, le seul qui sait lever une VM supprimée ; la carte reste, son geste en échec | **Fermé par ISO23** (#1728) : une VM prouvée supprimée (son propre GET, 404 : `vm_gone`) va à la levée, par la CLI et par la file ; un 403, un 429, une VM recréée sous son nom prennent le chemin d'avant ; la porte (LEV5) inchangée, un état illisible gardé (I3U) ; la vérification de la file dit « the VM no longer exists », la carte `verification_failed` reste. `unblock` ne la demandait pas : il levait déjà. `tests/unit/test_gone_vm_release.py`, M417–M421 | B : côté fermé, une carte qui reste et un geste qui échoue |
 
 ### D. La vérification et la réaffirmation
 
