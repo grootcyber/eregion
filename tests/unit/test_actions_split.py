@@ -40,6 +40,9 @@ def test_every_module_of_the_split_is_in_the_facade():
     # the watch's — the watch never writes in Entra ID (SEC7), so never in reach of its façade.
     on_disk.discard("glorfindel.providers.azure.entra_write")
     on_disk.discard("glorfindel.providers.azure.identity_evidence")
+    # Each write of identity matched to its signed receipt (IR1d): judged by the watch's RulePoller before any
+    # routing, a card or nothing — never an action of the façade.
+    on_disk.discard("glorfindel.providers.azure.entra_receipts")
     # The Azure Monitor workspace's PromQL reader (PIO1): neither an action nor the watch's — no module of the
     # watch reaches it before ENQ5b (tests/unit/test_process_io.py), the façade included.
     on_disk.discard("glorfindel.providers.azure.prometheus")
