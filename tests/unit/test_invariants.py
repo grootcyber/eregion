@@ -678,6 +678,12 @@ def _probation_port(flow: tuple) -> bool:
             and flow[3] in (INTERNET, ATTACKER))
 
 
+# INV6 (#1672): the denies of ours a NIC's mark names — its isolation's, its block's, and since LEV4 its
+# probation's ports rule (§7.3: one left by a NIC that no longer exists is an orphan like the others). Restated
+# here, never read from the code's prefixes (A0): a sweep that forgot the probation's is caught by U1.
+_OUR_DENIES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")
+
+
 class IsolationMachine(RuleBasedStateMachine):
     def __init__(self):
         super().__init__()
@@ -4432,6 +4438,7 @@ class IsolationMachine(RuleBasedStateMachine):
             if vm not in self.deleted:
                 left = self._named_leftovers(self.fake.vms[key(vm)]["nics"], "glorfindel-block-", skip=self._loose(vm))
                 assert not left, f"I7: block rules of {vm} left after unblock: {left}"
+        self._probations_end()
         for vm in self.live:
             # Own view: what could still cut a live VM off is the leftover of a deleted
             # VM whose state was lost, on an IP the live one got since — a known limit
@@ -4449,6 +4456,27 @@ class IsolationMachine(RuleBasedStateMachine):
         for vm, recorded in deleted_records.items():
             left = [r for r in self._named_leftovers(self.deleted[vm]) if r.split("/")[-1] in recorded]
             assert not left, f"I7: rules of the deleted {vm} left: {left}"
+
+    def _probations_end(self):
+        """INV6 (#1672): each live VM's probation ended, as its clock ends it (§6.4) or, suspended (the
+        clock never ends one: `due()` leaves it out), as the operator's gesture does (`glorfindel probation
+        end`) — the machine never lets one run out. Its ports rule, aimed at the address its NIC had when it
+        was placed, stays put while the probation lives (an address changed: `displaced`, said once, never
+        moved — LEV4 r2): on a shared NSG it closes the administration ports from the Internet of whichever
+        NIC took that address since. Its end takes it off, by name, wherever it stands; then every live VM is
+        judged against its whole design — the probation's exemption (`probation_lifts`) gone with it. A
+        deleted VM's probation is left to the orphan sweep (§7.3).
+
+        The code's `ended` is not believed alone (INV6 r1): no rule of the probation's prefix named for one of
+        the VM's NICs may stand on any NSG after it, by the naming restated here (A0), whatever the flows say
+        — a rule left on an address nobody took cuts nothing today, and would cut its next holder for good:
+        its VM alive, it is no orphan."""
+        for vm in self.live:
+            out = probation.end(self.connector, vm, by="the teardown")
+            assert out["status"] in ("ended", "none"), f"I7: the probation of {vm} could not be ended: {out}"
+            left = self._named_leftovers(self.fake.vms[key(vm)]["nics"], "glorfindel-probation-")
+            assert not left, f"I7: probation rules of {vm} left after its end: {left}"
+            self.probation_lifts.discard(key(vm))
 
     # ── always ──────────────────────────────────────────────────────────────────
 
@@ -4642,7 +4670,7 @@ class IsolationMachine(RuleBasedStateMachine):
         out = set()
         for k, g in self.fake.nsgs.items():
             for name, r in g["rules"].items():
-                if (not name.startswith(("glorfindel-iso-", "glorfindel-block-")) or r["access"].lower() != "deny"
+                if (not name.startswith(_OUR_DENIES) or r["access"].lower() != "deny"
                         or not any(h in name for h in gone)):
                     continue
                 side = "destination" if r["direction"].lower() == "inbound" else "source"
@@ -5152,7 +5180,7 @@ class IsolationMachine(RuleBasedStateMachine):
         harmful = set()
         for g in self.fake.nsgs.values():
             for name, r in g["rules"].items():
-                if not name.startswith(("glorfindel-iso-", "glorfindel-block-")) or r["access"].lower() != "deny":
+                if not name.startswith(_OUR_DENIES) or r["access"].lower() != "deny":
                     continue
                 if not any(h in name for h in gone):
                     continue
