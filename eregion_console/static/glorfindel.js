@@ -702,7 +702,7 @@ function _doorNote(s) {
   for (const w of d.unreadable || []) lines.push('Unreadable: ' + w);
   for (const a of d.actors || []) {
     lines.push((a.role ? a.role + ' ' : '') + (a.ids || []).join(', ') + ' — rights ' + (a.rights || '?'));
-    for (const g of a.gestures || []) lines.push('  ' + g.at + ' ' + g.operation + ' (' + g.kind + ', ' + g.status + ')');
+    for (const g of a.gestures || []) lines.push('  ' + g.at + ' ' + g.operation + ' (' + g.kind + ', ' + g.status + ')' + (g.why ? ' — ' + g.why : ''));
     for (const h of a.held || []) lines.push('  held: ' + h);
     for (const w of a.why || []) lines.push('  ' + w);
   }
