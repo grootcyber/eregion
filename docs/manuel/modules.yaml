@@ -1747,7 +1747,7 @@ briques:
   - id: g-historique-lecture-entiere
     composant: glorfindel
     poste: g-verifier
-    nom: "The history of the configuration reads whole while a writer turns it: both generations read without a lock, never the journal created, the read taken again when a rotation came between its openings, at most 8 times, then said (the CLI exits non-zero, a request's receipt says it loud, the console's page among its warnings, never a 500), never an empty history in silence; an empty journal never turned over history.1; the rotation's journal closed once; the order forced in the tests, no sleep; mutants M9897-M9899 caught"
+    nom: "The history of the configuration reads whole while a writer turns it: both generations read without a lock, READ_MAX from the end and never a gap (history.1 read only when history.jsonl was read whole), never the journal created, the read taken again when a rotation came between its openings, at most 8 times, then said (the CLI exits non-zero, the count of the VMs turned human_only says it loud in a request's receipt, the console's page among its warnings in a fixed text, never a 500), never an empty history in silence; an empty journal never turned over history.1; the rotation's journal closed once; the order forced in the tests, no sleep; mutants M9897-M9900 caught"
     etat: main
     release: "0.7"
     lots: [HST2]
