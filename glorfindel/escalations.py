@@ -205,6 +205,15 @@ COMPROMISE_MARK = "Account possibly compromised"
 COMPROMISE_MARKS = (COMPROMISE_MARK, "Compte peut-être compromis")
 
 
+def _verdict_changed(before, now) -> bool:
+    """ISO9b (#1701): the corroboration's verdict a card folds in says another thing than the one it carried —
+    its status, its source or its address. No verdict now: nothing changed (the card keeps the one it has)."""
+    if not isinstance(now, dict):
+        return False
+    before = before if isinstance(before, dict) else {}
+    return any(str(before.get(k) or "") != str(now.get(k) or "") for k in ("status", "source", "ip"))
+
+
 def _says_compromise(reason) -> bool:
     """The reason says a possible compromise (COR1), in either language (ENG1b)."""
     text = str(reason or "")
@@ -670,6 +679,10 @@ def record(
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
+                # ISO9b (#1701): a verdict of the corroboration that changes (its status, its source, its
+                # address) — the card says why it waits now, never the reason of a verdict it no longer carries
+                # (R-B05: « no proof » before, « its flows alone » now); the first kept in `first_reason`.
+                material = material or _verdict_changed(e.get("corroboration"), corroboration)
                 # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
                 # gives its incident back under the trip open now; its text says that trip's (a state read
                 # unreadable included).
