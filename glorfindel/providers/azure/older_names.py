@@ -20,7 +20,8 @@ concerned: only Glorfindel writes them, for one NIC.
 A rule under an older name of ANOTHER NIC of the VM, on an NSG the sweep reads for one NIC and that no longer
 governs the other one (INV1 takes there the other NIC's 128-bit names only), is never judged: it stays, said once by
 the gesture — the release, `reset --from-azure` —, in its result and its log, its verdict unchanged (ISO30, R-C06:
-`mate_left`, `mates_left`, `mates_said`).
+`mate_left`, `mates_left`, `mates_said`); a release with nothing else to lift says it too (`verify_release` returns
+it read only, `release_needed` says it). A rule a view of the same gesture takes off or judges is never said.
 """
 from __future__ import annotations
 
@@ -169,8 +170,9 @@ def mates_left(pairs, t: dict, into: dict, skip=frozenset()) -> None:
 def mates_said(found: dict, gesture: bool, judged=frozenset()) -> list[str]:
     """What `found` (mates_left) says, but a rule another view of the gesture judged since (`judged`, keys as
     `found`'s: a NIC's own reading of that NSG out of its sight); in the log once, at a gesture — never a dry run's
-    preview. The verdict is not the caller's to change for it: a rule said here is no failure (ISO30)."""
-    said = [s for k, s in found.items() if k not in judged]
+    preview. The verdict is not the caller's to change for it: a rule said here is no failure (ISO30). A key whose
+    sentence is None was judged by a view of the gesture (taken, kept, said there): never said here (review r1)."""
+    said = [s for k, s in found.items() if s and k not in judged]
     for line in said if gesture else ():
         _log.warning("%s", line)
     return said

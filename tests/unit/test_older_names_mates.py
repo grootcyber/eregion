@@ -240,3 +240,120 @@ def test_the_reset_preview_on_the_cli_shows_what_it_says(monkeypatch):
     for name in names:
         assert f"• kept rg-net/nsg-subnet/{name} left in place" in result.output, result.output
         assert name in f.nsgs[key(s_nsg)]["rules"]
+
+
+def test_the_cli_release_with_nothing_else_to_lift_says_it_once(monkeypatch):
+    """Review r1, 2: only db-nic-b's older pair on nsg-subnet, nothing of the VM's to lift: `glorfindel release`
+    stops at « No active isolation » (`release_needed`) — on e10d886c, without a word of the pair. Said once now."""
+    from click.testing import CliRunner
+
+    from glorfindel import cli
+    f, c, s_nsg = _world(monkeypatch)
+    names = _pair(f, s_nsg, _older_b())
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **_k: c)
+    result = CliRunner().invoke(cli.cli, ["release", DB, "--yes", "--door", "open"])
+    assert result.exit_code == 0, result.output
+    assert "No active isolation found on NSG" in result.output, result.output
+    for name in names:
+        assert result.output.count(f"• kept rg-net/nsg-subnet/{name} left in place") == 1, result.output
+        assert name in f.nsgs[key(s_nsg)]["rules"]
+
+
+# ── review r1 ──────────────────────────────────────────────────────────────────────────────────
+
+def _namesakes(monkeypatch):
+    """db, three NICs: db-nic-a and rg-app1's db-nic on the app subnet (nsg-subnet), rg-x's db-nic on the data
+    subnet (no NSG there, nsg-b of its own): two NICs of one short name in two groups — one name before L24."""
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f = FakeAzure()
+    s_nsg = f.add_nsg("rg-net", "nsg-subnet")
+    app = f.add_subnet("rg-net", "vnet-hub", "app", s_nsg)
+    data = f.add_subnet("rg-net", "vnet-hub", "data", None)
+    f.add_vm("rg-app1", "db", [
+        {"rg": "rg-app1", "name": "db-nic-a", "ips": ["10.0.0.4"], "subnet": app, "nsg": None},
+        {"rg": "rg-x", "name": "db-nic", "ips": ["10.0.1.4"], "subnet": data, "nsg": f.add_nsg("rg-x", "nsg-b")},
+        {"rg": "rg-app1", "name": "db-nic", "ips": ["10.0.0.6"], "subnet": app, "nsg": None}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    base = AzureConnector()._legacy_rule_base("glorfindel-iso", "db", "db-nic", nic_id("rg-app1", "db-nic"))
+    return f, c, s_nsg, _pair(f, s_nsg, base, ip="10.0.0.6")
+
+
+def test_the_release_never_says_left_a_rule_another_view_just_took_off(monkeypatch, caplog):
+    """Review r1, 1: rg-app1's db-nic's pair before L24 on nsg-subnet — its own NSG, its own pass takes it off — is
+    also rg-x's db-nic's older name there, read for db-nic-a. On e10d886c: taken off, yet said « left in place »
+    with the command that would delete it. Now: taken off, never said."""
+    caplog.set_level(logging.WARNING, logger=_LOG)
+    f, c, s_nsg, names = _namesakes(monkeypatch)
+    out = c.release_isolation(DB)
+    assert out["status"] == "released", out
+    for name in names:
+        assert name not in f.nsgs[key(s_nsg)]["rules"], out
+        assert not _said(out, name), out
+        assert not _logged(caplog, name)
+
+
+def test_the_reset_never_says_left_a_rule_another_view_just_took_off(monkeypatch):
+    """The same world, `reset --from-azure` (its views' keys judged already, `seen`): taken off, never said."""
+    f, c, s_nsg, names = _namesakes(monkeypatch)
+    preview = c.sweep_vm_rules(DB, dry_run=True)
+    out = c.sweep_vm_rules(DB)
+    assert out["status"] == "swept", out
+    for name in names:
+        assert name not in f.nsgs[key(s_nsg)]["rules"], out
+        assert not _said(preview, name) and not _said(out, name), (preview, out)
+
+
+def test_the_verification_says_it_and_release_needed_says_it_once(monkeypatch, caplog):
+    """Review r1, 2: the same pair alone. `verify_release` read nsg-subnet already: it says the pair (`older_left`),
+    still verified, never in the log (a verification is no gesture: it also follows each release). `release_needed`
+    — the CLI's and the queue's — says it once, in the log and to its caller; the pair stays."""
+    from glorfindel.gestures import release_needed
+    caplog.set_level(logging.WARNING)
+    f, c, s_nsg = _world(monkeypatch)
+    names = _pair(f, s_nsg, _older_b())
+    verification = c.verify_release(DB)
+    assert verification["verified"] is True, verification
+    assert all(len(_said(verification, n)) == 1 for n in names), verification
+    assert not [r for r in caplog.records if any(n in r.getMessage() for n in names)], "no gesture yet"
+    said: list = []
+    assert release_needed(c, DB, said=said) is False
+    assert all(sum(f"/{n} " in s for s in said) == 1 for n in names), said
+    assert all(sum(f"/{n} " in r.getMessage() for r in caplog.records) == 1 for n in names), caplog.records
+    assert all(n in f.nsgs[key(s_nsg)]["rules"] for n in names)
+
+
+def test_the_queue_release_with_nothing_else_to_lift_says_it_on_its_receipt(monkeypatch):
+    """The queue (FS1b: the console's request) asks `release_needed` too: its receipt carries what it says."""
+    from types import SimpleNamespace
+
+    from glorfindel.queue_watch import QueueWatch
+    f, c, s_nsg = _world(monkeypatch)
+    names = _pair(f, s_nsg, _older_b())
+    fake = SimpleNamespace(connector=c, _settle=lambda *a, **k: None)
+    verdict, receipt, _, _ = QueueWatch._do_release_isolation(
+        fake, SimpleNamespace(resource_id=DB, service="console", door="open"), None, {})
+    assert verdict == "done" and receipt["status"] == "nothing_to_release", receipt
+    assert all(len(_said(receipt, n)) == 1 for n in names), receipt
+
+
+def test_a_nic_out_of_the_quarantine_has_its_older_name_said_once(monkeypatch):
+    """Review r1, 3: app's two NICs in one quarantine; app-nic2's own NSG deleted, it stays there; app-nic1 goes
+    back to its NSG. app-nic1's pair before SEC-H on the quarantine, not proven its own: judged by its way out
+    (`failed`), never said a second time (`older_left`). Green on e10d886c too: a NIC in quarantine has no view
+    (`_nic_nsg_views`: no `nsg_name`), the release's views never read the quarantine — only the way out does. The
+    keys that way judges are now None in `found` (never said) all the same: this test holds it if views change."""
+    from .test_reset_left_quarantine import _app_in_quarantine, _put
+    f, c, app, one, two, q, _, own = _app_in_quarantine(monkeypatch)
+    base = AzureConnector()._older_rule_bases("glorfindel-iso", "app", "app-nic1", one)[0]
+    _put(f, q, base, 120, "Deny", "Inbound", "*", "10.0.0.11")
+    _put(f, q, f"{base}-out", 120, "Deny", "Outbound", "10.0.0.11", "*")
+    f.nsgs.pop(key(own[two]))
+    out = c.release_isolation(app)
+    assert out["status"] == "release_partial", out
+    assert key(f.nics[key(one)]["nsg"]) == key(own[one]) and "quarantine" in f.nics[key(two)]["nsg"]
+    for name in (base, f"{base}-out"):
+        assert name in f.nsgs[key(q)]["rules"]
+        assert sum(f"/{name} " in s for s in out["failed"] + out.get("older_left", [])) == 1, out

@@ -285,7 +285,7 @@ def _cli_lift(monkeypatch, door: str):
     from glorfindel import cli, gestures, human_lift
     ran = []
     monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
-    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid, **_: True)
     monkeypatch.setattr(human_lift, "plan", lambda c, rid: {"probation": True, "warn": False, "said": ["read"],
                                                             "door": door, "door_why": ["x keeps Owner"]})
     monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, **k: ran.append(rid) or {"status": "x"})
@@ -341,7 +341,7 @@ def test_release_yes_held_by_a_rule_reads_the_servers_door(monkeypatch):
     _isolated()
     _read("open")
     monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
-    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid, **_: True)
     monkeypatch.setattr(human_lift, "plan", lambda c, rid: {"probation": True, "warn": True,
                                                             "said": ["the rule would hold this lift (case 3)"]})
     monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, **k: ran.append(rid) or {"status": "x"})

@@ -287,11 +287,11 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
     console.print(f"  Dry-run  : {dry_run}\n")
 
     if not dry_run:
-        # "Nothing to release" means NO NIC still carries an isolation rule (glorfindel/gestures.py,
-        # FS1b: the watch's request of the queue runs the same code).
+        # "Nothing to release": NO NIC still carries an isolation rule (gestures.py; FS1b: the queue runs this code).
         from glorfindel.gestures import release_needed
-        if not release_needed(connector, resource_id):
-            console.print("[yellow]No active isolation found on NSG — state cleared.[/yellow]")
+        if not release_needed(connector, resource_id, said=(said := [])):     # ISO30: said once, never judged
+            console.print("\n  ".join(["[yellow]No active isolation found on NSG — state cleared.[/yellow]"]
+                                      + [f"[dim]• kept {_esc_markup(_ids_masked(s))}[/dim]" for s in said]))
             return
 
     lift = {"probation": False}

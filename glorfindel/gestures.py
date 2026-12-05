@@ -24,14 +24,25 @@ def released(resource_id: str) -> None:
                                             resource_id, exc)
 
 
-def release_needed(connector, resource_id: str) -> bool:
+def release_needed(connector, resource_id: str, said: list | None = None) -> bool:
     """False when no NIC still carries an isolation rule — then the stale state is cleared, so the
     console updates. A partially isolated VM (one NIC still cut off) needs its release: the former
-    test (``not verify_isolation()``) cleared its state, the rule left orphaned."""
+    test (``not verify_isolation()``) cleared its state, the rule left orphaned.
+
+    ISO30 (R-C06, review r1): nothing to release, what the verification read besides — an older name of
+    another NIC of the VM, on an NSG that no longer governs it, never judged (``older_left``) — is said
+    once, by this gesture: in the log, and into ``said`` for the CLI's words or the queue's receipt."""
     verification = connector.verify_release(resource_id)
     if verification.get("verified"):
         from glorfindel.actions import _clear_isolation_state
         _clear_isolation_state(resource_id)      # by id: two VMs may share a name
+        lines = list(verification.get("older_left") or [])
+        if lines:
+            import logging
+            for line in lines:
+                logging.getLogger(__name__).warning("%s", line)
+            if said is not None:
+                said += lines
         return False
     return True
 

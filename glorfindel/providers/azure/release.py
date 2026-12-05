@@ -397,7 +397,9 @@ class ReleaseMixin:
         for everywhere once the VM is gone. Returns the failures; an unreadable NIC or
         rule list is one — nothing found is not nothing there. A rule aimed elsewhere than
         the VM's addresses asks the guard first (I4B, `guard`: its cache). `found`: another NIC's older names on an
-        NSG read that no longer governs it, never taken (ISO30, mates_left)."""
+        NSG read that no longer governs it, never taken (ISO30, mates_left); a rule a view or a NIC's way out of an
+        NSG judges (taken, kept, said) is None there: never said « left » besides (review r1)."""
+        found = {} if found is None else found
         stuck = {(p["nsg_rg"].lower(), p["nsg_name"].lower(), n.lower())
                  for p in remaining if p.get("kind") != "quarantine"
                  for n in (p.get("rule_in"), p.get("rule_out")) if n}
@@ -480,8 +482,9 @@ class ReleaseMixin:
                 failed += [older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"], "levée non vérifiée", recorded)
                            for r in unproven]
                 own += self._mates_iso_rules(vm_name, t, t0, targets, rules)
-                if found is not None:
-                    mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found, stuck)
+                mates_left(self._mates_iso_rules(vm_name, t, t0, targets, rules, covered), t, found, stuck)
+                found.update(dict.fromkeys(((t["nsg_rg"].lower(), t["nsg_name"].lower(), _rule_name(r).lower())
+                                            for r in [r for r, _ in own] + unproven)))
                 for r, owner in own:
                     if (t["nsg_rg"].lower(), t["nsg_name"].lower(), _rule_name(r).lower()) in stuck:
                         continue
@@ -492,5 +495,5 @@ class ReleaseMixin:
                         failed.append(err)
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
-                                              {} if keep is None else keep, recorded, away, keep_away)
+                                              {} if keep is None else keep, recorded, away, keep_away, found)
         return failed + self._away_rules(vm_name, targets, stuck, guard, mates, recorded)   # a bare NIC's (D80)
