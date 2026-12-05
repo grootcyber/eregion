@@ -227,6 +227,10 @@ READER = "EREGION_DIR_READER_CLIENT_ID"
 OPERATOR_KEY = "EREGION_OPERATOR_KEY"
 # IR1ck: the real tenant's subscription, which every Eregion process reads — never the test tenant's.
 REAL_SUBSCRIPTION = "AZURE_SUBSCRIPTION_ID"
+# IR1ce (#1652): identity's PUBLIC key, pinned by the console alone, which reads its receipts — the key identity
+# draws at its first start on Imladris (never the workstation's: never copied), written in host.env by hand.
+# Empty, the console deposits and says it reads no receipt; one the console would not read is refused.
+RECEIPTS_KEY = "EREGION_IDENTITY_KEY"
 
 
 def identity_problems(env: dict) -> list[str]:
@@ -238,10 +242,12 @@ def identity_problems(env: dict) -> list[str]:
     container); a `$` (Compose would replace what follows it); a group identity would not take
     (identity_tenant.group_name: no `.`, no `..`, no path); and, with the switch, the test tenant's
     subscription equal to AZURE_SUBSCRIPTION_ID — which identity never receives, so its contract cannot
-    compare: said here. Empty: nothing to say."""
+    compare: said here. IR1ce: identity's public key, the console's to read its receipts, one it would not read.
+    Empty: nothing to say."""
     from eregion_core.identity_operator import pinned
+    from eregion_core.identity_receipts import pinned_key
     from eregion_core.identity_tenant import group_name
-    names = (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY)
+    names = (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY, RECEIPTS_KEY)
     out = [f"{n} holds only a comment, which Compose takes as its value — leave it empty, the comment on its "
            "own line" for n in names if env.get(n, "").lstrip().startswith("#")]
     out += [f"{n} holds a “$”: Compose would replace what follows it" for n in names if "$" in env.get(n, "")]
@@ -259,6 +265,10 @@ def identity_problems(env: dict) -> list[str]:
     if operator and pinned({OPERATOR_KEY: operator})[0] is None:
         out.append(f"{OPERATOR_KEY} is no operator key (ed25519:<base64 of 32 bytes>, the line make operator-key "
                    "prints)")
+    receipts = env.get(RECEIPTS_KEY, "")
+    if receipts and pinned_key({RECEIPTS_KEY: receipts}) is None:
+        out.append(f"{RECEIPTS_KEY} is no key the console reads (ed25519:<base64 of 32 bytes>, the public half of "
+                   "identity's ~/.eregion/identity/identity_ed25519)")
     if flag == "1":
         out += [f"{IDENTITY_FLAG}=1 with {name} empty: identity stays passive"
                 for name in (*IDENTITY_IDS, IDENTITY_GROUP) if not env.get(name, "")]
@@ -574,7 +584,7 @@ def check(dst: str) -> int:
     # IR1ci: identity's switch and its variables, as identity receives them.
     lacking = identity_problems({k: compose_value(env.get(k, ""))
                                  for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY,
-                                           REAL_SUBSCRIPTION)})
+                                           RECEIPTS_KEY, REAL_SUBSCRIPTION)})
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")

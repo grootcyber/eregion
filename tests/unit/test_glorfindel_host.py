@@ -623,12 +623,14 @@ def test_each_container_receives_only_its_secrets():
     # EREGION_WATCH_KEY: the watch's PUBLIC key, pinned by the injectors and the console (SEC19).
     # EREGION_QUEUE_KEYS: the console's and the bot's PUBLIC keys, pinned by the watch alone (FS1b).
     # EREGION_OPERATOR_KEY: the operator's PUBLIC key, pinned by the identity executor alone (IR1ch).
+    # EREGION_IDENTITY_KEY: the identity executor's PUBLIC key, pinned by the console alone (IR1ce).
     assert unplaced <= {"AZURE_API_BASE", "AZURE_API_VERSION", "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS",
-                        "EREGION_OPERATOR_KEY"}, unplaced
+                        "EREGION_OPERATOR_KEY", "EREGION_IDENTITY_KEY"}, unplaced
     # FS1g: the restore executor pins them too — its own copy, for its own queue; IR1ci: the identity
     # executor, the console's key for its requests.
     assert {s for s, e in env.items() if "EREGION_QUEUE_KEYS" in e} == {"watch", "restore", "identity"}
     assert {s for s, e in env.items() if "EREGION_OPERATOR_KEY" in e} == {"identity"}
+    assert {s for s, e in env.items() if "EREGION_IDENTITY_KEY" in e} == {"war-room"}
     for service, needed in NEEDED.items():
         assert needed - set(env[service]) == set(), service
     # No container takes the whole .env: env_file would hand it every secret.

@@ -417,6 +417,9 @@ services:
       # runs/console/identity, pour identity. Ici et chez identity seulement — jamais dans x-env, que le bot
       # reçoit aussi : le bot ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14).
       EREGION_IDENTITY_QUEUE: "${EREGION_IDENTITY_QUEUE:-}"
+      # IR1ce (#1652) : la clé publique d'identity, épinglée pour lire ses reçus (runs/identity/, domaine
+      # eregion.identity-executor/1) — la carte dit ce qu'est devenue la demande. Une clé publique, aucun secret.
+      EREGION_IDENTITY_KEY: ${EREGION_IDENTITY_KEY:-}
     volumes:
       # SEC18 : runs/console en écriture — la console y note les actions de l'opérateur
       # (manual_actions.jsonl) et la vérification d'une action approuvée, pour le fil (SEC3) ; les
@@ -429,6 +432,8 @@ services:
       - ${EREGION_RUNS:-./runs}/bot:/app/runs/bot:ro
       # FS1g : les reçus de l'exécuteur de restore, en lecture seule — la carte dit ce que devient son restore.
       - ${EREGION_RUNS:-./runs}/restore:/app/runs/restore:ro
+      # IR1ce : les reçus d'identity, en lecture seule — la carte d'identité dit ce que devient sa demande.
+      - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity:ro
       - ./eregion_console/static:/app/eregion_console/static:ro
       - ./glorfindel/rules:/app/glorfindel/rules:ro
       - ${HOME}/.glorfindel:/root/.glorfindel
