@@ -3599,7 +3599,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO9"
+    "ISO9",
+    "ISO9b"
    ],
    "issue": 1678,
    "doc": "docs/design/registre-isolation.md"
