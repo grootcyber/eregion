@@ -10,6 +10,7 @@ import time
 
 from glorfindel.providers.azure import run_command
 from glorfindel.providers.azure.fallback_reach import note_same_address, said_same_address
+from glorfindel.providers.azure.nsg_lock import OneNsgAtATime, plan_holding
 from glorfindel.providers.azure.noted import RulesSeen, disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
@@ -127,27 +128,25 @@ class IsolationMixin:
             }
             if quarantine_error:
                 placement["quarantine_error"] = quarantine_error
+            held = OneNsgAtATime()     # ISO17 (R-A13): read, priority chosen, pair written under the NSG's lock
             try:
                 # Never move a customer rule (a `terraform apply` puts it back, or fails
                 # on the priority we took): the deny takes the first free priority. An
                 # ALLOW evaluated before it would let its traffic through — then use the
                 # NIC's other NSG if it has one: traffic must pass both, a deny in either
                 # holds. Plan both before writing anything.
-                plan = self._plan_isolation(t, nsg_rg, nsg_name, _scope_to_nic(t), assigned, pairs, guard, mates)
-                rules_seen[(nsg_rg, nsg_name)] = plan["existing"]
-                alt = t.get("alt_nsg")
-                if plan["shadowed"] and alt:
-                    alt_plan = self._plan_isolation(t, alt["nsg_rg"], alt["nsg_name"], True, assigned, pairs,
-                                                    guard, mates)
-                    rules_seen[(alt["nsg_rg"], alt["nsg_name"])] = alt_plan["existing"]
-                    if not alt_plan["shadowed"]:
-                        placement.update({
-                            "nsg_rg": alt["nsg_rg"], "nsg_name": alt["nsg_name"],
-                            "scope": "subnet", "shared_nsg": False,
-                            "moved_from": {"nsg": nsg_key, "because": plan["shadowed"]},
-                        })
-                        nsg_rg, nsg_name, nsg_key = alt["nsg_rg"], alt["nsg_name"], alt_plan["nsg_key"]
-                        plan = alt_plan
+                plan, first = plan_holding(held, lambda g, n, on_alt: self._plan_isolation(
+                    t, g, n, True if on_alt else _scope_to_nic(t), assigned, pairs, guard, mates),
+                    (nsg_rg, nsg_name), t.get("alt_nsg"), lambda p: p["shadowed"], lambda p, a: not a["shadowed"],
+                    rules_seen)
+                if first is not None:
+                    alt = t["alt_nsg"]
+                    placement.update({
+                        "nsg_rg": alt["nsg_rg"], "nsg_name": alt["nsg_name"],
+                        "scope": "subnet", "shared_nsg": False,
+                        "moved_from": {"nsg": nsg_key, "because": first["shadowed"]},
+                    })
+                    nsg_rg, nsg_name, nsg_key = alt["nsg_rg"], alt["nsg_name"], plan["nsg_key"]
                 priority = plan["priority"]
                 placement["priority"] = priority["inbound"]
                 in_name, out_name = plan["own"]
@@ -186,6 +185,8 @@ class IsolationMixin:
                 if partial is None:
                     raise
                 raise partial from exc
+            finally:
+                held.release()
 
             assigned.setdefault(nsg_key, set()).update(priority.values())
             placements.append(placement)

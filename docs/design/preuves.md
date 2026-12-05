@@ -4755,9 +4755,14 @@ de la nuit), et `test_release_away.py` (la règle gardée sur le NSG que la cart
 la liste refusée, une règle du NSG du subnet dite une fois). Les deux exemples de la base Hypothesis
 (leurs blobs `@reproduce_failure`) reproduisent sur 72bb58f et plus après le correctif : la séquence
 dépasse l'étape fautive et réclame d'autres tirages que le blob n'a pas (« DidNotReproduce », la forme des
-données a changé). **Reste ouvert** : une carte dont le NSG a été **remplacé** par un autre (pas retiré)
-n'est cherchée que sur ses NSG d'aujourd'hui ; `verify_release` ne cherche pas loin de la carte (une règle
-gardée sur un NSG qui ne la gouverne plus ne la coupe pas ; la levée et le reset la disent).
+données a changé). **Reste ouvert** : `verify_release` ne cherche pas loin d'une carte nue (une règle
+gardée sur un NSG qui ne la gouverne plus ne la coupe pas ; la levée et le reset la disent). Une carte dont
+le NSG a été **remplacé** par un autre (pas retiré) n'était cherchée que sur ses NSG d'aujourd'hui : réglé
+par ISO16 (#1712, R-C04) pour les NSG que nomment les placements de l'état — lus par leur identifiant, les
+règles prouvées de la carte retirées avec les gardes du balayage, une liste illisible `release_partial` et
+gardée pour la reprise (`nsgs_left`). Les oracles de `tests/unit/test_release_left_nsg.py` viennent du faux
+Azure (les règles d'un NSG, les flux que son évaluation laisse passer, l'ancien NSG remis sur la carte),
+jamais d'une marque du code ; M366–M370. Sans placement dans l'état, rien n'y est cherché (dit au registre).
 
 **Le reset aussi (PR #391, le job macOS).** La levée réglée, la séquence de la nuit rejouée par le job macOS
 continuait jusqu'au reset : « I3 (said): reset --from-azure said swept_partial, rules of …/Db--01 kept

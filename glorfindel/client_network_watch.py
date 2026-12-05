@@ -11,7 +11,8 @@ cadence, its cards, and its lines at the start.
   of its own (`client_network.CHANGE_TYPE`, filed on `client-network/<name>`) — a new change replaces
   the card of the one before —, and in the log. A first resolution is no change: said in the log.
 - **At the start** (`start_lines`): each name, what it holds, where it serves; the names that serve
-  nowhere; the overlaps between the layers (decision 8: said, never refused); the list's state.
+  nowhere; the overlaps between the layers (decision 8: said, never refused); the list's state, and what it
+  counts — its VNets, its public addresses or ranges, its sites (ISO15b, `sites`).
 """
 from __future__ import annotations
 
@@ -76,12 +77,18 @@ def degraded(cfg, snap: cn.Snapshot) -> str:
 _SAID: dict[str, str] = {}
 
 
+def sites(snap: cn.Snapshot) -> int:
+    """ISO15b (#1715): the client's sites the read listed — its local network gateways, its VPN sites, its
+    ExpressRoute circuits —, as the inventory line says them."""
+    return len(snap.local_gateways) + len(snap.vpn_sites) + len(snap.expressroute)
+
+
 def _say_state(snap: cn.Snapshot, cfg) -> None:
     from glorfindel import escalations
     why = degraded(cfg, snap)
     if not why:
-        logger.info("Client network inventory read: %d VNets, %d public addresses or ranges",
-                    len(snap.vnets), len(snap.public_ips) + len(snap.prefixes))
+        logger.info("Client network inventory read: %d VNets, %d public addresses or ranges, %d client sites",
+                    len(snap.vnets), len(snap.public_ips) + len(snap.prefixes), sites(snap))
         empty = _empty_read(snap)
         if empty and _SAID.get("empty") != empty:
             logger.warning("Client network: %s", empty)
@@ -187,7 +194,9 @@ def _exposed_lines(cfg, snap: cn.Snapshot) -> list[tuple[str, str]]:
                               "blocking of a single host if the attacked VM's mode permits it (`human_only`: "
                               f"a card). Blocks are lifted after {EXPIRY_S / 3600:.0f} h or as soon as the "
                               "address moves to another VM. NAT gateways, load balancer frontends, appliances, "
-                              "shared public IPs and addresses held by no known NIC remain protected."))
+                              "shared public IPs, the devices and ExpressRoute prefixes of the client's sites the "
+                              "watch reads, and "
+                              "addresses held by no known NIC remain protected."))
         if held := contents(cidr, snap):
             out.append(("note", f"Exposed zone {cidr}: shared or unverifiable addresses stay protected — {'; '.join(held)}"))
         if not lateral.on() and any(p.version == net.version and net.overlaps(p) for p in private):
@@ -228,6 +237,7 @@ def start_lines(cfg, snap: cn.Snapshot | None = None) -> list[tuple[str, str]]:
         lines.append(("loud", f"Client network inventory is unreliable: {why}. {_WHILE}"))
     else:
         lines.append(("info", f"Client network inventory read at {snap.read_at[:16]} — {len(snap.vnets)} VNets, "
-                              f"{len(snap.public_ips) + len(snap.prefixes)} public addresses or ranges. "
+                              f"{len(snap.public_ips) + len(snap.prefixes)} public addresses or ranges, "
+                              f"{sites(snap)} client sites. "
                               "The client network is protected from blocks"))
     return lines

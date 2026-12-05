@@ -333,8 +333,9 @@ class ReleaseMixin:
         # while a NIC stayed cut off (L24).
         known = self._known_nics(resource_id, state)
         keep: dict = {}                      # the quarantine NSGs left unswept, for the retry (I3R)
+        keep_away: dict = {}                 # and the others the NICs left (ISO16)
         failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, left=self._quarantines_left(state),
-                                        keep=keep)
+                                        keep=keep, away=self._nsgs_left(state), keep_away=keep_away)
 
         if _isolation_unreadable(resource_id):
             # Its state kept as it is, never `released` (I3U, #440): cleared, the quarantine NSG
@@ -358,6 +359,7 @@ class ReleaseMixin:
                 # nowhere else once its placements are undone (I7S).
                 **({"known_nics": known} if known else {}),
                 **({"quarantines_left": keep} if keep else {}),
+                **({"nsgs_left": keep_away} if keep_away else {}),
             })
             return {"status": "release_partial", "resource_id": resource_id, "failed": failed}
 
@@ -366,7 +368,8 @@ class ReleaseMixin:
 
     def _sweep_isolation(self, rg: str, vm_name: str, remaining: list[dict],
                          known_nics: list[str] = (), resource_id: str = "", guard: dict | None = None,
-                         left: dict | None = None, keep: dict | None = None) -> list[str]:
+                         left: dict | None = None, keep: dict | None = None, away: dict | None = None,
+                         keep_away: dict | None = None) -> list[str]:
         """Remove every isolation of this VM still on Azure: our quarantine NSG on its
         NICs (original from the state, else from our tag), and on each NSG that governs
         a NIC, the rules of THAT NIC — named for it and applying to its addresses, so a
@@ -466,5 +469,5 @@ class ReleaseMixin:
                         failed.append(err)
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
-                                              {} if keep is None else keep, recorded)
+                                              {} if keep is None else keep, recorded, away, keep_away)
         return failed + self._away_rules(vm_name, targets, stuck, guard, mates, recorded)   # a bare NIC's (D80)
