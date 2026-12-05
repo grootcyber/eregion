@@ -4647,6 +4647,14 @@ verrou, chaque reconstruction de l'image prenait la dernière version de tout.
   d'oauthlib, ses deux empreintes, et l'en-tête, qui porte
   `--exclude-newer-package oauthlib=2026-11-05T00:00:00Z`. `annatar.txt` et `audit.txt` ne la
   portent pas : ils restent identiques à l'octet.
+- DEP5 (#1750, 05/12) : filelock 4.2.4 → 4.3.3, seul, pour les 30 avis publics de la 4.2.4
+  (`make audit` rouge sur les PR depuis le 05/12 ; tous corrigés en 4.3.0, un dès la 4.2.12).
+  Il arrive par huggingface-hub dans `dev.txt`, `glorfindel.txt` et `annatar.txt`, par
+  cachecontrol (pip-audit) dans `audit.txt` ; aucun code d'Eregion ne l'importe.
+  `make lock UPGRADE_PACKAGE=filelock LOCK_DATE=2026-10-26` : les quatre verrous changent, la
+  ligne de filelock, ses deux empreintes et l'en-tête, qui porte
+  `--exclude-newer-package filelock=2026-12-05T00:00:00Z` (à côté de celle d'oauthlib dans
+  `dev.txt` et `glorfindel.txt`) ; aucun autre paquet ne bouge.
 
 **Mettre à jour** (une PR, jamais directement sur Imladris) :
 
