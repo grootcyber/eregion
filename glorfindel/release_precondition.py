@@ -16,8 +16,9 @@ is held and said. A refusal lifts nothing, writes a card (the escalation), takes
 ISO8b (#1702): a read of the watch's record that fails (its lock busy, its `.lock` or its file unreadable) is
 never « no verdict »: the card and the log say the record cannot be read, the lift held, and the watch judges
 the job again at its next pass (Q17). A vouched recovery_complete held because its neutralization is not
-proven carries the verdict's own reason. A lift done closes the cards that held a lift of the same isolation
-on another recovery_complete — « Lifted by <signal> » (Q18).
+proven carries the verdict's own reason. A lift done closes only the holds it answers (Q18, r1 3: ``close_held``,
+``_answered``): of the same isolation, on another recovery_complete Glorfindel emitted, never folded, held for
+a replay, a record that could not be read or the watch's case 1 — « Lifted by <signal> ». Any other card stays.
 """
 from __future__ import annotations
 
