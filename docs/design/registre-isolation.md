@@ -52,10 +52,10 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 |---|---|---|---|
 | **Haute** | **1** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) ; R-E01 (LEV3 et LEV4, le banc reste) |
 | Moyenne | 19 | 14 | 16 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement ; R-E11, ISO14 ; R-C04, ISO16 ; R-C15, ISO22 ; R-C09, ISO29, ISO31 et ISO32 ; R-C18, ISO31) |
-| Basse | 12 | 14 | 12 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15 ; R-A13 et R-A14, ISO17 ; R-B14, ISO19 ; R-C08, ISO26 et ISO27 ; R-C14 et R-D19, ISO20 ; R-C17, ISO23) |
+| Basse | 12 | 14 | 13 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15 ; R-A13 et R-A14, ISO17 ; R-B14, ISO19 ; R-C08, ISO26 et ISO27 ; R-C14 et R-D19, ISO20 ; R-C17, ISO23 ; R-D20, ISO34) |
 
-93 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5. Recompté par script
-sur les lignes du §4 par ISO21 (05/12), de nouveau par ISO32 (inchangé) : la sévérité est **H** quand la colonne le dit, M ou B sinon ;
+94 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5. Recompté par script
+sur les lignes du §4 par ISO21 (05/12), de nouveau par ISO32 (inchangé), puis par ISO34 (R-D20, nouvelle et fermée) : la sévérité est **H** quand la colonne le dit, M ou B sinon ;
 l'état est fermé quand il commence par « Fermé », accepté quand il commence par « Accepté » ou « Voulu »
 (R-C13, ainsi compté depuis la première version), ouvert sinon — « Dit », « Dits » et « Ouvert, en
 partie » restent ouverts.
@@ -499,6 +499,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-D17 | Nouveau (Codex, H1). Les ports source d'un refus de Glorfindel ne sont jamais lus | `nsg.py:396`, `:423`, `:443` | §3 | **Fermé par ISO5** (#1534, PR #1548) : `tests/unit/test_strict_denies.py`, `test_strict_denies_review.py`, l'invariant `a_deny_narrowed_at_its_source`, M9281–M9283, M9360–M9363, M9366–M9368 | **H** (§3) |
 | R-D18 | Nouveau (Codex, H2). Un ASG, ou l'absence de préfixe, pris pour la preuve d'un refus | `nsg.py:37`, `:357` ; `fake_azure.py:1162` | §3 | **Fermé par ISO5** (#1534, PR #1548) : `tests/unit/test_strict_denies.py`, `test_strict_denies_review.py`, l'invariant `a_deny_made_a_group`, M9284–M9290, M9364, M9365, M9369 | **H** (§3) |
 | R-D19 | Nouveau (Codex, B1). OWN2 prend la liste des cibles avant l'attente d'une requête | `providers/azure/activity.py:394` ; `providers/azure/monitor.py:52` | Une pose et une levée du même processus pendant l'attente laissent une ligne légitime dans les résultats | **Fermé par ISO20** (#1720) : `poll_alert` (`providers/azure/activity.py:478`) lit ce que le processus a écrit à chaque ligne de son identité qu'il juge, plus une seule fois avant l'attente ; les trois conditions d'OWN2 restent exigées (un autre appelant, une autre opération, une note hors de la mémoire de 2 h : détectés). `run_query` lisait déjà après sa requête (`tests/unit/test_own_writes_sweep.py`, M399) | B : une carte de trop, côté prudent |
+| R-D20 | Nouveau (la machine, graine 888876539, #1751). La repose d'une isolation dont la quarantaine fut refusée (une Azure Policy) réécrit les refus du NSG de quarantaine de la région avant de retenter l'attache, refusée de nouveau | `providers/azure/isolation.py:87` ; `providers/azure/quarantine.py:63` | Deux règles écrites pour personne : la VM n'est jamais dans ce NSG, son état ne les nomme pas ; à côté d'une VM supprimée qui y était, E8 les lit écrites pour elle | **Fermé par ISO34** (#1751) : la repose garde les règles de l'isolation, telles que placées (`refused_here`), et le refus reste dit ; le NSG de quarantaine n'est ni lu ni réécrit pour une VM qu'il ne tient pas. Une isolation qu'une levée commencée ou laissée, ou une coupure, tient (jamais reposée) retente la quarantaine à un nouvel isolement ; une politique levée entre deux reposes n'est retentée qu'à un nouvel isolement (voulu). `tests/unit/test_invariant_regressions.py` (la séquence figée), `tests/unit/test_glorfindel.py`, M484–M488 | B : rien d'ouvert ni de tu, une écriture inutile |
 
 ### E. La levée après un restore
 
