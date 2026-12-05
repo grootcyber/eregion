@@ -228,10 +228,14 @@ def test_each_line_carries_its_reason_and_an_unknown_author(tmp_path, registry):
 def test_the_posture_checks_are_said_apart_never_as_a_rule_applied_to_all_vms(tmp_path, registry):
     """EXC2 (#1626, r1): `posture` counts as a rule in exclude_rules, but it is no rule applied to every VM."""
     text = ("exceptions:\n  - {asset_pattern: vm-a, exclude_rules: [posture]}\n"
-            "  - {asset_pattern: vm-b, exclude_rules: [ssh-brute-force, posture]}\n")
+            "  - {asset_pattern: vm-b, exclude_rules: [ssh-brute-force, posture]}\n"
+            "  - {asset_pattern: vm-c, exclude_rules: []}\n")
     excl = _by(_view(tmp_path, text), "exclusion")
     assert excl["vm-a"]["what"] == "excluded from the posture checks"
     assert excl["vm-b"]["what"] == "excluded from ssh-brute-force where applied to all VMs, and from the posture checks"
+    # EXC4 (#1634, the review of EXC2, r2): neither exclude_all nor a rule named relaxes nothing — the entry is
+    # classed neutral (CFG4) and never shown, never « excluded from  where applied to all VMs ».
+    assert "vm-c" not in excl
 
 
 def test_a_pattern_says_what_it_designates_today(tmp_path, registry):

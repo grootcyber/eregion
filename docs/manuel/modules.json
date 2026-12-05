@@ -5759,6 +5759,19 @@
    "doc": "docs/design/configuration-console.md"
   },
   {
+   "id": "k-exclusion-sans-effet",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "No VM counted excluded that is not: the Overview counts a VM only when an entry of exceptions[] takes a rule applied to every VM from it, or the posture checks (said apart); an entry that takes nothing (a name no rule bears, a rule written for the VM) is said an entry without effect, on its card, never greyed, and apart in the count; two VMs of one name on two backends said excluded, in doubt; mutants M9873-M9875, M9886 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "EXC4"
+   ],
+   "issue": 1634,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
    "id": "k-exclusion-posture",
    "composant": "console",
    "poste": "k-juger",

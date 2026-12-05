@@ -216,6 +216,19 @@ where applied to all VMs » ; la posture, dite à part), la bande de la carte (�
 absolu : une règle du plan de contrôle peut encore faire une carte sur son groupe ou son NSG), l'exemple de
 configuration, `docs/operations.md`, le guide.
 
+**Une entrée sans effet (EXC4, #1634, 05/12).** L'Overview ne compte exclue qu'une VM dont une entrée retire
+vraiment quelque chose : une règle appliquée à toutes les VM (`all`, `partial`), ou les contrôles de posture seuls
+(`posture`, dits à part : « excluded from the posture checks only »). Une entrée qui nomme la VM sans rien lui
+retirer — un nom qu'aucune règle ne porte, une règle écrite pour elle, désactivée ou d'un autre backend, ou aucune
+règle (`exclude_rules: []` sans `exclude_all`) — est une **entrée sans effet** (`effect: false`) : sa carte n'est
+pas grisée, sa puce dit `ENTRY WITHOUT EFFECT` et sa bande pourquoi ; l'Overview la compte à part (« named by an
+entry without effect »), et GUARDRAILS ne la range pas dans ce que l'opérateur a relâché. La vue « Relaxed » ne
+montre pas `exclude_rules: []` sans `exclude_all` : l'entrée ne relâche rien, CFG4 la classe neutre. Deux VM du
+même nom découvertes sur deux backends (plusieurs workspaces) : la watch exclut par nom sur chaque backend, la
+console compte donc pour elles toutes les règles appliquées à toutes les VM — dans le doute, dite exclue, jamais
+« sans effet » (relecture r1). La puce d'une entrée sans effet prend ⚠ et son infobulle à elle, jamais le ⊘ ni
+l'infobulle d'une exclusion.
+
 ---
 
 ## 2. Le principe : partir de ce qui est découvert

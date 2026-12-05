@@ -116,7 +116,8 @@ function _grExceptions(g) {
 function _grExclusions(x) {
   if (!x || typeof x !== 'object') return { n: 0, html: '' };
   if (x.error) return { n: 0, unread: true, html: _grLine('relw', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS, '') };
-  const vms = Object.entries(x.vms || {});
+  // EXC4 (#1634): an entry without effect relaxes nothing — said on its card and in the Overview, never here.
+  const vms = Object.entries(x.vms || {}).filter(([, v]) => !v || v.effect !== false);
   if (!vms.length) return { n: 0, html: '' };
   const rows = vms.map(([name, v]) => `<div class="gr-i">${_attr(name)} · ${_attr((v && v.said) || '')}</div>`).join('');
   return { n: vms.length, html: _grLine('rel', 'EXCLUSIONS', `${Number(vms.length)} VM${vms.length === 1 ? '' : 'S'}`, rows, '', _GR_EXCLUSIONS, '') };
