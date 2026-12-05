@@ -242,12 +242,10 @@ def identity_problems(env: dict) -> list[str]:
     container); a `$` (Compose would replace what follows it); a group identity would not take
     (identity_tenant.group_name: no `.`, no `..`, no path); and, with the switch, the test tenant's
     subscription equal to AZURE_SUBSCRIPTION_ID — which identity never receives, so its contract cannot
-    compare: said here. IR1ce: identity's public key, the console's to read its receipts, one it would not read.
-    Empty: nothing to say."""
+    compare: said here. Empty: nothing to say."""
     from eregion_core.identity_operator import pinned
-    from eregion_core.identity_receipts import pinned_key
     from eregion_core.identity_tenant import group_name
-    names = (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY, RECEIPTS_KEY)
+    names = (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY)
     out = [f"{n} holds only a comment, which Compose takes as its value — leave it empty, the comment on its "
            "own line" for n in names if env.get(n, "").lstrip().startswith("#")]
     out += [f"{n} holds a “$”: Compose would replace what follows it" for n in names if "$" in env.get(n, "")]
@@ -265,10 +263,6 @@ def identity_problems(env: dict) -> list[str]:
     if operator and pinned({OPERATOR_KEY: operator})[0] is None:
         out.append(f"{OPERATOR_KEY} is no operator key (ed25519:<base64 of 32 bytes>, the line make operator-key "
                    "prints)")
-    receipts = env.get(RECEIPTS_KEY, "")
-    if receipts and pinned_key({RECEIPTS_KEY: receipts}) is None:
-        out.append(f"{RECEIPTS_KEY} is no key the console reads (ed25519:<base64 of 32 bytes>, the public half of "
-                   "identity's ~/.eregion/identity/identity_ed25519)")
     if flag == "1":
         out += [f"{IDENTITY_FLAG}=1 with {name} empty: identity stays passive"
                 for name in (*IDENTITY_IDS, IDENTITY_GROUP) if not env.get(name, "")]
@@ -284,6 +278,35 @@ def identity_problems(env: dict) -> list[str]:
             out.append(f"{IDENTITY_IDS[2]} names the subscription of {REAL_SUBSCRIPTION}: the test tenant's is never "
                        "the real one's")
     return out
+
+
+RECEIPTS_SAID = "identity's receipts would be believed by no reader — "
+
+
+def receipts_key_problems(env: dict) -> list[str]:
+    """IR1ce: identity's public key (EREGION_IDENTITY_KEY), the one under which identity's receipts are read —
+    the console's, to say on the card what identity did of a request: a comment, a `$`, or a key no reader
+    takes. Empty: nothing to say here (``receipts_key_warning``)."""
+    from eregion_core.identity_receipts import pinned_key
+    value = env.get(RECEIPTS_KEY, "")
+    if value.lstrip().startswith("#"):
+        return [f"{RECEIPTS_KEY} holds only a comment, which Compose takes as its value — leave it empty, the "
+                "comment on its own line"]
+    if "$" in value:
+        return [f"{RECEIPTS_KEY} holds a “$”: Compose would replace what follows it"]
+    if value and pinned_key({RECEIPTS_KEY: value}) is None:
+        return [f"{RECEIPTS_KEY} is no key the console reads (ed25519:<base64 of 32 bytes>, the public half of "
+                "identity's ~/.eregion/identity/identity_ed25519)"]
+    return []
+
+
+def receipts_key_warning(env: dict) -> str:
+    """IR1ce: the switch on and identity's public key empty — said, never refused: the console deposits, and
+    its identity cards say they read no receipt of identity."""
+    if env.get(IDENTITY_FLAG, "") == "1" and not env.get(RECEIPTS_KEY, ""):
+        return (f"{RECEIPTS_SAID}{IDENTITY_FLAG}=1 with {RECEIPTS_KEY} empty: the console deposits, and its identity "
+                "cards say they read no receipt — write identity's public key there once it has drawn it")
+    return ""
 
 
 # CFG5 (#1319): the configuration asked through the queue, and the file's mounts that go with it
@@ -584,10 +607,17 @@ def check(dst: str) -> int:
     # IR1ci: identity's switch and its variables, as identity receives them.
     lacking = identity_problems({k: compose_value(env.get(k, ""))
                                  for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY,
-                                           RECEIPTS_KEY, REAL_SUBSCRIPTION)})
+                                           REAL_SUBSCRIPTION)})
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
+    # IR1ce: identity's public key, under which its receipts are read (the console) — refused, or said.
+    receipts = {k: compose_value(env.get(k, "")) for k in (IDENTITY_FLAG, RECEIPTS_KEY)}
+    if lacking := receipts_key_problems(receipts):
+        raise SystemExit(f"{dst}: {RECEIPTS_SAID}" + "; ".join(lacking)
+                         + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
+    if unread := receipts_key_warning(receipts):                       # IR1ce: said, never refused
+        print(f"{dst}: {unread}", file=sys.stderr)
     # NT1: the never_target list, as the watch receives it — said, never refused.
     for warning in never_target_warnings(never_target_read(env)):
         print(f"{dst}: {warning}", file=sys.stderr)
