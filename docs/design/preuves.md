@@ -134,7 +134,7 @@ Les propriétés, vérifiées après chaque étape :
 | I12 | une VM d'un autre abonnement n'est jamais touchée, ni déclarée isolée |
 | L1 | un blocage dont les règles ont disparu est reposé ou signalé, même derrière la quarantaine — disparu par son contenu : une deny retournée, ou qui vise une ancienne adresse, compte partie (RSM2a) ; une isolation partie d'une carte l'est aussi, après chaque passe ; ce qui la retient (une opération en cours, coupée ou partielle) se lit dans le journal du test, jamais dans les marques du code (RSM2b) |
 | L2 | un NSG de quarantaine que quelqu'un a modifié, et qui porte encore des cartes, est reposé ou signalé — l'état de ces cartes perdu compris (I1F) ; signalé, il le reste quand il sort de la liste : rôle retiré sur son groupe, notre tag retiré (I1S) |
-| U1 | une règle laissée par une carte qui n'existe plus, et qui coupe une carte vivante, est signalée, puis retirée par le balayage — sauf si une de nos règles retournée en autorisation se tient derrière elle : gardée et dite (I5Q) ; rien d'autre ne bouge ; en fin de séquence, chaque VM vivante revient à sa conception en entier (A3) |
+| U1 | une règle laissée par une carte qui n'existe plus, et qui coupe une carte vivante, est signalée, puis retirée par le balayage — sauf si une de nos règles retournée en autorisation se tient derrière elle : gardée et dite (I5Q) ; rien d'autre ne bouge ; en fin de séquence, chaque VM vivante revient à sa conception en entier (A3). La règle des ports d'une probation compte parmi nos règles (INV6) : celle d'une carte supprimée est une orpheline ; celle d'une VM vivante part à la fin de sa probation, que le démontage joue avant de juger |
 
 **La réaffirmation, case par case (RSM1, #1018).** Ce que la réaffirmation repose, dit ou laisse, objet par objet et situation par situation, l'invariant qui tient chaque case et les cases qu'aucun ne tient, et les écarts entre le code et ces oracles (trois des contre-exemples des nuits du 10 au 20/11 en venaient ; un quatrième, L1Nc, se discute et est à re-mesurer) : [`reaffirmation.md`](reaffirmation.md).
 
@@ -6856,6 +6856,38 @@ que des issues qui échouaient toujours : aucune couverture perdue. Figés, en q
 avec l'ancien oracle) et `test_inv4_the_release_follows_the_none_on_the_quarantine_a_nic_carries_outside_the_configured_group`
 (la levée seule : db-nic-0 rendue nue, db-nic-1 dite). Mutant **M9667** (le refus de SEC-H étendu à
 l'« aucun » d'un NSG de quarantaine hors du groupe configuré), attrapé par les deux (`scripts/mutants/INV4.py`).
+
+**INV6 (05/12, #1672) : la règle de probation, oubliée par deux oracles d'U1.** La réduction d'INV5
+(son I5) a fait tomber U1 deux fois. Rouges sur `origin/main` bf6d6297 et sur la tête d'INV5 8c882610 ;
+verts sur v0.7.5 et sur e7020319~1, rouges dès e7020319 : la fusion de LEV4 (#1583, la règle des ports
+de la probation), première étiquette v0.7.6. Le monde des deux : api levée par la CLI entre en
+probation ; sa règle des ports (refus entrant TCP 22, 3389, 5985, 5986 depuis Internet) vise l'adresse de
+sa carte, 10.1.0.4, sur nsg-api-nic. Puis batch, une VM neuve, prend 10.1.0.4 sous nsg-api-nic.
+**Le code tient sa promesse, les deux fois. Les oracles exigeaient plus.**
+- **U1b, api supprimée.** Sa règle de probation est une orpheline (`levee-probation.md`, §7.3) : le
+  balayage la retire, seule, en `non_disruptive`. L'oracle (`_cutting_orphans`, `orphans_are_reported`)
+  ne connaissait que `glorfindel-iso-` et `glorfindel-block-`. Il lisait ce retrait comme « the orphan
+  sweep opened more of …/batch than orphans closed ». **Correctif** (`test_invariants.py`) : les deux
+  connaissent `glorfindel-probation-` (`_OUR_DENIES`, redit dans le test, jamais lu dans le code, A0).
+  L'oracle devient plus exigeant : une telle règle doit être dite, puis retirée.
+- **U1a, api vivante, sa carte passée à 10.1.0.20.** La règle reste où elle est jusqu'à la fin de la
+  probation : dite `displaced` une fois, jamais déplacée (LEV4 r2). La machine ne finissait jamais une
+  probation. Son démontage voulait batch rendue à sa conception entière, alors que la probation d'api
+  tenait encore, par conception, l'ancienne adresse : « U1: …/batch still cut off by a deleted VM's rule
+  after the orphan sweep ». **Correctif** (`_probations_end`) : le démontage finit la probation de chaque
+  VM vivante, comme son horloge (§6.4). Il exige `ended` ou `none`, puis juge chaque VM sur sa conception
+  entière : l'exemption de la probation (`probation_lifts`) part avec elle. La probation d'une VM
+  supprimée reste au balayage (§7.3).
+
+Aucune garde ni levée n'est rendue plus permissive. Figés : `test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it`
+et `test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address`, rouges avec les
+anciens oracles, aux messages des nuits. Mutants (`scripts/mutants/INV6.py`) :
+- **M9024** : les préfixes du balayage sans celui de la probation. Pris par `orphans_are_reported` et par
+  le démontage.
+- **M9025** : la fin de la probation laisse une règle dite `displaced`.
+
+**Reste ouvert, pour Jonathan.** Pendant la probation, la carte `displaced` nomme api, pas la VM qui a
+pris l'ancienne adresse et dont les ports d'administration restent fermés depuis Internet.
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
