@@ -32,6 +32,15 @@ from pathlib import Path
 VAULTS_FILE = Path.home() / ".glorfindel" / "restore_vaults.json"
 
 
+# LEV5b: why the door reads unreadable when the configuration can't be read at the gesture (the rule then holds
+# every lift, case 3, and never reaches the door) — its error never copied.
+CONFIG_UNREAD = "the lift's configuration could not be read: the rule holds every lift, the door not read"
+# LEV5b: the way out of a refusal whose door was read again at the gesture and differs from the one confirmed —
+# the confirmation reopened gives the watch's reading again, and loops.
+AGAIN = ("Verify to have the watch read the door again, or confirm the door read now (glorfindel's CLI, "
+         "--door {door})")
+
+
 class NotPrepared(RuntimeError):
     """The probation could not be written before the lift: the VM stays in quarantine."""
 
@@ -249,10 +258,11 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
     """A restore read, ended well: the rule. Before the log's margin, the door is read for what it is worth
     (said), and never an exercise (relecture 1, Codex 8)."""
     from glorfindel import lift_facts
-    early = now < end + lift_facts.log_settle_s(lift_facts.config()[0])
+    cfg = lift_facts.config()                  # read once: the rule judges with this very read (LEV5b)
+    early = now < end + lift_facts.log_settle_s(cfg[0])
     try:
         verdict, seen = lift_facts.judge(connector, iso, now=now, job_start=_epoch(job.get("start")), job_end=end,
-                                         point_time=incident["point"], margin=0.0 if early else None)
+                                         point_time=incident["point"], margin=0.0 if early else None, cfg=cfg)
     except Exception as exc:                    # the rule unreadable: the prudent way, said
         out = _unread(f"the lift's rule could not be read ({str(exc)[:160]})", incident, disks)
         # LEV5 r2: a rule that can't be read at the gesture is a door unreadable — never the server's older reading
@@ -262,6 +272,9 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
     v = {**verdict.as_dict(), "disks": list(verdict.disks) or disks}
     door = seen.get("door") if isinstance(seen.get("door"), dict) else {}      # LEV5: the door read at the gesture
     read = {"door": str(door.get("verdict") or ""), "door_why": [str(w)[:200] for w in door.get("why") or []][:3]}
+    if cfg[2]:          # LEV5b (Codex 9): a configuration unread at the gesture is a door unreadable, never the server's
+        from glorfindel.lift_door import UNREADABLE
+        read = {"door": UNREADABLE, "door_why": [CONFIG_UNREAD]}
     if verdict.kind == "exercise" and not early:
         return {"restore": "read", "probation": False, "verdict": v, "warn": False, "incident": incident,
                 "disks": disks, "said": [f"proven exercise: lifted without probation — {verdict.reason}"], **read}
@@ -277,7 +290,8 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
 
 def door_of(lift: dict, resource_id: str) -> tuple[str, list, bool]:
     """LEV5 r1: the door that counts for a lift — the one its plan read at the gesture (anything but its three
-    verdicts read unreadable); none read there (WAIT, a hold of cases 1 to 3, a restore unread), the server's
+    verdicts read unreadable; the rule or its configuration unread there: unreadable, LEV5 r2 and LEV5b); none
+    read there (WAIT, a hold of cases 1 to 3 read whole, a restore unread), the server's
     (``lift_door.state``: the watch's last reading, or a pending card ``lift_door_open``, else ``not_read``).
     (door, its reasons, read at the gesture)."""
     from glorfindel import lift_door
@@ -293,13 +307,17 @@ def door_refused(lift: dict, confirmed: str | None, resource_id: str, how: str =
     """LEV5 (Codex 9): a lift without a look (``--yes``, a request of the queue) whose door reads open or
     unreadable (``door_of``: at the gesture, else as the server reads it), the human not having said that very
     state (``--door``, the request's ``door``): refused, why said — nothing lifted. "" otherwise. ``how``: how
-    the lift is confirmed, in the caller's words (the CLI's by default)."""
+    the lift is confirmed, in the caller's words (the CLI's by default). LEV5b: a door read at the gesture that
+    the confirmation did not name (the watch read ``closed``, the gesture reads ``unreadable``) — confirming the
+    watch's reading again would loop: the way out said instead (``AGAIN``)."""
     from glorfindel.lift_door import unconfirmed
     door, why, now = door_of(lift, resource_id)
     if not unconfirmed(door, confirmed):
         return ""
     why = "; ".join(why)[:300] or ("read by the lift's rule" if now else "no reason noted")
     when = "now" if now else "as the watch last read it (not read by the lift's rule at this gesture)"
+    if now and confirmed:
+        how = f"the state confirmed ({confirmed}) is not the one read now: {AGAIN.format(door=door)}"
     how = how or f"confirm it with --door {door}, or without --yes"
     return f"the door reads {door} {when} ({why}): a lift is never one click then — {how}. Nothing lifted."
 
