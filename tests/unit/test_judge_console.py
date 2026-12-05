@@ -188,7 +188,7 @@ def test_an_action_taken_alone_is_never_acknowledged_with_a_card_of_another_type
     one group, and its Ack acknowledged the card to judge unread. Never grouped together."""
     group = _function(_js(), "function _groupEscs(escs)")
     assert "const kind = _isExecuted(e) ? `executed|${origin}` : origin;" in group
-    assert "map.get(kind).push(e);" in group
+    assert "const group = held ? `held:${held}|${kind}` : kind;" in group and "map.get(group).push(e);" in group
 
 
 # ── VP1c (#920): a card's time without a time zone ─────────────────────────────────────────────

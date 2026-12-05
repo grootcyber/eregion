@@ -422,7 +422,7 @@ def test_a_card_of_the_reassertion_is_never_grouped_nor_acked_with_one_of_anothe
     assert "const origin = _fromDrain(e) ? `drain|${key}` : key;" in group
     # JUG1 review: an action taken alone, a group of its own — never acknowledged with a held card.
     assert "const kind = _isExecuted(e) ? `executed|${origin}` : origin;" in group
-    assert "map.get(kind).push(e);" in group and "map.set(kind, [])" in group
+    assert "map.get(group).push(e);" in group and "map.set(group, [])" in group
     assert re.search(r"const _DRAIN_FOLLOW = '([^']+)';", js).group(1) == escalations._DRAIN_FOLLOW
     assert "startsWith(_DRAIN_FOLLOW)" in _js_function(js, "function _fromDrain(e)")
     acks = re.findall(r"_on\('click', '(?:doAckAll|ackAllAndClose)', ([^)]*)\)", js)

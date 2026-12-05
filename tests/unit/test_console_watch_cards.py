@@ -160,7 +160,7 @@ def test_the_watch_modal_displays_the_served_title_escaped():
     helpers = js_engine.take(
         JS, "ACTION_LABELS", "ACTION_LABELS_VERB", "ESC_LABELS", "_ESC_TITLES", "escLabel",
         "_DETECTION_ONLY", "_RAN_TYPES", "_unattributed", "_looseTitle", "_NOT_DECISIONS", "_DID_RUN", "_TRIED",
-        "_NOT_DECISION_SIDS", "_decisionCard", "_heldTitle", "escTitle",
+        "_NOT_DECISION_SIDS", "_decisionCard", "_closed", "_ranOnApproval", "_heldTitle", "escTitle",
         "_isWatchCard", "_watchCards", "_renderWatchCards", "_BREAKER_ACK", "_attr", "_on",
     )
     html = js_engine.run("{\n" + helpers + r"""

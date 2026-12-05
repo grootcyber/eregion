@@ -595,8 +595,14 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   (flow_blobs) ». Une source illisible à sa dernière lecture (`unknown`) : la carte reste
   `corroboration_pending` (Q8) et le dit.
 - **Une carte pour un événement** (HLD1, #1486) : la carte qui attendait, fermée par sa suite, la nomme
-  (`replaced_by`) et quitte TO JUDGE, les comptes du rapport (`to_judge`, `rule_counts`, `observation_report`) et
-  les cartes à juger d'un run dans Dagorlad (`escalations.replaced_unjudged`, mutant M9807) : c'est sa suite qu'on juge. Une carte écrite après l'échéance de sa source (une décision en vol, terminée quand
+  (`replaced_by`, et quand : `replaced_at`) et quitte TO JUDGE, les comptes du rapport (`to_judge`, `rule_counts`,
+  `observation_report`) et les cartes à juger d'un run dans Dagorlad (`escalations.covered`, mutant M9807) :
+  c'est sa suite qu'on juge. Elle ne les quitte que si cette suite existe, est une carte de décision, et n'est pas
+  encore jugée — ou l'a été après l'avoir remplacée (`replaced_unjudged`). Une attente repliée dans une suite déjà
+  jugée (une nouvelle attente, même VM, même règle, ajoutée à un « Not corroborated » jugé), une suite effacée ou
+  une carte de service : la carte reste à juger, jamais un événement sans verdict (mutant M9817). Le suivi d'une
+  remise en service (`recovery_watch`, `recovery-…`) relu remplace aussi la carte d'avant : une remise en service,
+  une carte à juger. Une carte écrite après l'échéance de sa source (une décision en vol, terminée quand
   l'entrée avait déjà tourné) n'ouvre plus une attente échue : elle tourne aussitôt en sa suite, jamais
   « Waiting for its proof until 08:49 » à côté de « Not corroborated » (mutants M9732, M9734).
 - **Une carte retenue dit son verbe** (HLD1) : le titre d'une carte de décision qui n'a pas agi (en attente de
@@ -604,6 +610,12 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   écriture refusée ou une action en échec), jamais « Suspicious IP blocked », réservé à ce qui a tourné
   (`escalations.action_label` : le webhook de la carte, `/pending` du bot ; dans la console, le titre de la carte
   et d'un groupe, `_heldTitle` dans `escTitle`, ses ensembles confrontés à ceux du Python ; mutants M9733, M9806).
+  « — held » tant que la carte attend seulement (`status` `pending`) : fermée sur une action exécutée à
+  l'approbation (sa résolution commence par « executed » : la console, `EXECUTED_ON_APPROVAL`, et la file
+  d'actions, FS1b), elle dit le participe, « Suspicious IP blocked » ; fermée sans que rien ne tourne, son verbe
+  seul, « Isolate VM ». Une carte écrite après son action (`probation_reisolated`, comme `autonomous_action` et
+  `verification_failed`) dit le participe. Un groupe de la console ne mêle jamais une carte qui retient son action
+  et une qui a tourné (même action, même origine) : deux groupes, chacun son titre (mutants M9814–M9816).
 - **Un redémarrage** : l'état (`~/.glorfindel/corroboration_pending.json`) est réécrit d'un bloc (fichier
   temporaire, renommage), sous un verrou de fil et un flock (les fils de la watch, tout autre processus). Le
   second signal est marqué envoyé avant de partir, pris quand sa décision commence (`claim`), l'entrée fermée

@@ -210,6 +210,9 @@ def test_the_turned_card_takes_the_place_of_the_waiting_one_in_to_judge(source, 
     assert old["status"] == "resolved" and old[escalations.REPLACED_FIELD] == turned["id"]
     assert turned.get(escalations.REPLACED_FIELD) is None
     assert _judged_ids() == [turned["id"]]
+    # Its rule's record on the line (JUG6, rule_counts): one event, one unjudged — never two.
+    [line] = escalations.to_judge()
+    assert line["rule_record"] == {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 1}
     report = escalations.observation_report(None)
     assert report["cards"] == 1 and report["by_action"]["block_suspicious_ip"]["unjudged"] == 1
     assert report["blocks"]["cards"] == 1
@@ -275,6 +278,82 @@ def test_a_held_card_says_its_verb_held_never_blocked():
         asyncio.run(bot._pending_reply(interaction))
     [said] = sent
     assert "**Block suspicious IP — held**" in said and "blocked" not in said.lower()
+
+
+# ── HLD1, after the review r1: a card leaves TO JUDGE only while its successor is the one to judge ──────────
+
+_SID = "rule-ssh-brute-force-0123abcd"
+
+
+def _wait_and_turn(sid: str = _SID) -> tuple[str, str]:
+    """A card awaiting its proof, then its « Not corroborated » in its place (`replaces`, as `_turn` writes it)."""
+    waiting = escalations.record(signal_id=sid, resource_id=VM, action="block_suspicious_ip",
+                                 escalation_type=corroboration.PENDING_TYPE, reason="waiting",
+                                 rule_name="ssh-brute-force", action_params={"ip": PEER})
+    turned = escalations.record(signal_id=sid, resource_id=VM, action="block_suspicious_ip",
+                                escalation_type=corroboration.REFUSED_TYPE, reason="no proof before 10:45 UTC",
+                                rule_name="ssh-brute-force", action_params={"ip": PEER},
+                                replaces={waiting: "Not corroborated"})
+    return waiting, turned
+
+
+def test_a_wait_folded_into_a_follow_up_judged_already_stays_to_judge():
+    """HLD1 r1 (M9817): a « Not corroborated » still pending but judged « wrong »; a new wait on the same VM,
+    address and rule turns and folds into it. That new event was never judged — it stays in TO JUDGE and the
+    counts. The first wait, replaced before its successor was judged, stays out: the verdict covers it, it never
+    comes back once its successor is judged."""
+    first, turned = _wait_and_turn()
+    assert _judged_ids() == [turned]
+    escalations.set_verdict(turned, "wrong", note="a scanner of ours")
+    assert _judged_ids() == []                       # the first wait carried by the verdict of its successor
+    second, folded = _wait_and_turn()
+    assert folded == turned and escalations.card_of(turned)["occurrences"] == 2      # folded into the judged one
+    assert escalations.card_of(second)[escalations.REPLACED_FIELD] == turned
+    assert _judged_ids() == [second]
+    report = escalations.observation_report(None)
+    assert report["cards"] == 2 and report["by_action"]["block_suspicious_ip"] == \
+        {"right": 0, "wrong": 1, "unsure": 0, "unjudged": 1}
+    assert escalations.covered(escalations.all_escalations()) == {first}
+
+
+def test_a_replaced_card_whose_successor_is_gone_or_decides_nothing_stays_to_judge():
+    """HLD1 r1: the card that took its place absent from the store (a line lost, a store rewritten by hand) or a
+    card that holds no decision: nothing carries its verdict — the replaced card stays to judge (the safe side)."""
+    waiting, turned = _wait_and_turn()
+    assert _judged_ids() == [turned]
+    escalations._write_lines([ln for ln in escalations._read_lines() if json.loads(ln)["id"] != turned])
+    assert _judged_ids() == [waiting]
+    by_id = {e["id"]: e for e in escalations.all_escalations()}
+    housekeeping = {"id": turned, "escalation_type": "posture_gap", "signal_id": "posture-x", "status": "pending"}
+    assert escalations.replaced_unjudged(by_id[waiting], {**by_id, turned: housekeeping}) is False
+    assert escalations.replaced_unjudged(by_id[waiting], {**by_id, turned: {**housekeeping,
+                                                                            "escalation_type": "mode_hold",
+                                                                            "signal_id": _SID}}) is True
+    # Judged, its successor carries it only from a verdict given after it took its place; a time it cannot read,
+    # never.
+    late = {**housekeeping, "escalation_type": "mode_hold", "signal_id": _SID, "verdict": "right"}
+    replaced_at = by_id[waiting][escalations.REPLACED_AT]
+    for verdict_at, carried in (("2099-01-01T00:00:00+00:00", True), ("2000-01-01T00:00:00+00:00", False),
+                                ("not a time", False), (None, False)):
+        assert escalations.replaced_unjudged(by_id[waiting], {turned: {**late, "verdict_at": verdict_at}}) is carried
+    assert replaced_at == by_id[waiting]["resolved_at"]
+
+
+def test_a_recovery_card_read_again_takes_the_place_of_the_one_before():
+    """HLD1 r1: the other decision's card that replaces its own — the recovery watch (`recovery_watch._card`,
+    `release_hold`, signal `recovery-…`), each pass that reads the recovery again: the card before names the new
+    one and leaves TO JUDGE while the new one waits for its verdict — one recovery, one card to judge."""
+    from glorfindel import recovery_watch
+    recovery_watch._card(VM, "vm-a3", "job1", "running", "the restore runs", ["wait"])
+    [before] = [e["id"] for e in escalations.all_escalations()]
+    assert _judged_ids() == [before]
+    recovery_watch._card(VM, "vm-a3", "job1", "unproven", "neutralization not proven", ["judge"])
+    [after] = [e["id"] for e in escalations.all_escalations() if e["id"] != before]
+    old = escalations.card_of(before)
+    assert old["status"] == "resolved" and old[escalations.REPLACED_FIELD] == after
+    assert str(escalations.card_of(after)["signal_id"]).startswith("recovery-")
+    assert escalations.is_decision(escalations.card_of(after))
+    assert _judged_ids() == [after]
 
 
 def test_the_wait_is_bounded_by_the_declared_wait_and_by_what_the_source_says(source, clock, monkeypatch):
