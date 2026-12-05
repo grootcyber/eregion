@@ -2,8 +2,9 @@
 address a rule aims at passed to another VM, or the VMs it cuts changed — and I5Q — a deny kept behind one of
 our rules turned into an allow, said with that rule. Each a function a test calls alone: the pass hands it
 what they share (`alerts`, `cut_said`, the cards' VMs `about`, `kept`, `replaced`) and takes back what it
-returns; no global. They write nothing: they say which cards the pass replaces and which rules it says
-again — the pass writes, closing a card replaced in the write of the card that replaces it (L1A).
+returns; no global. They write no card and nothing to Azure. They update `alerts`, `cut_said`, `replaced` and
+`report`, and write to the log. They identify which cards to replace and which rules to say again.
+The pass closes a replaced card in the same write as its replacement (L1A).
 """
 from __future__ import annotations
 
