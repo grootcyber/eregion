@@ -1444,7 +1444,7 @@ def _settle_waiting() -> int:
 
 
 def _queue_state() -> dict:
-    """FS1c: the queue as the page shows it — off (the flag unset: the direct call), or on and
+    """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0: the direct call), or on and
     whether the watch takes the console's gestures now, read from the status it signs (never from
     the console's environment); the requests whose receipt came since settled."""
     from eregion_console import action_requests, restore_requests

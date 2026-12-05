@@ -104,17 +104,18 @@ MUTANTS = [
      "            with _vm_lock(_vm(req.resource_id), timeout=writer_wait_s()):   # bounded (SEC-H)\n",
      "            if True:\n"),
     # ── The flag ───────────────────────────────────────────────────────────────────
-    ("M4004", "the watch picks the queue up without EREGION_ACTION_QUEUE (FS1b)", QW,
+    ("M4004", "the watch picks the queue up even with EREGION_ACTION_QUEUE=0 (FS1b, FSD1)", QW,
      "    if not aq.enabled():\n        return None\n", ""),
     # Re-anchored by FSD1 (#1597): the queue the default, « 0 » alone its way off — read loosely, a typo turns
     # it off unseen.
     ("M4005", "the flag read loosely: « off », « no » keep the direct call (FS1b, FSD1)", AQ,
      "    return flag_value(environ) != FLAG_OFF\n",
      '    return flag_value(environ).strip().lower() not in ("0", "off", "no", "false")\n'),
-    ("M4006", "the console deposits without the flag: the default changed (FS1b)", "eregion_console/api.py",
+    ("M4006", "the console deposits even with EREGION_ACTION_QUEUE=0: « 0 » no longer its way off (FS1b, FSD1)",
+     "eregion_console/api.py",
      "    from eregion_core.action_queue import enabled\n    return enabled()\n",
      "    from eregion_core.action_queue import enabled  # noqa: F401\n    return True\n"),
-    ("M4007", "the bot deposits its Revert without the flag (FS1b)", "glorfindel/bot.py",
+    ("M4007", "the bot deposits its Revert even with EREGION_ACTION_QUEUE=0 (FS1b, FSD1)", "glorfindel/bot.py",
      '        if action_queue.enabled() and self.cli_args[:1] == ["revert"]:\n',
      '        if self.cli_args[:1] == ["revert"]:\n'),
     # ── The proposal kept while young (§7) ─────────────────────────────────────────
