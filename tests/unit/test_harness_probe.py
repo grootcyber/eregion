@@ -443,7 +443,8 @@ def test_install_sh_installs_the_probe_s_units_its_timer_left_as_it_was():
     assert "for unit in eregion-cd harness-probe; do" in src
     assert "systemctl disable --now harness-probe.timer" in src.split('if [ "${1:-}" = "--remove" ]', 1)[1]
     # The CD and the probe installed disabled: enabling them is Jonathan's gesture. Only the notoken cut (IR1cj)
-    # is enabled here, by its own units named whole — never a unit through a variable.
+    # is enabled here, each of its units alone on its line, whole — never a unit through a variable, never another
+    # unit beside it or chained after it.
     enables = [line for line in src.splitlines() if "systemctl enable" in line]
-    assert enables and all(re.search(r"systemctl enable (--now )?eregion-notoken\.(service|timer) ", line)
-                           for line in enables), enables
+    assert enables and all(re.fullmatch(r'systemctl enable (--now )?eregion-notoken\.(service|timer) '
+                                        r'>/dev/null 2>&1 \|\| die "[^"]*"', line) for line in enables), enables
