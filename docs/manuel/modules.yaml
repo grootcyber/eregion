@@ -5240,6 +5240,16 @@ briques:
     issue: 1310
     doc: docs/operations.md
 
+  - id: s-nuit-journaux
+    composant: socle
+    poste: s-prouver
+    nom: "The nightly invariants job reads colored logs again and strips terminal controls before classifying failures"
+    etat: main
+    release: "0.7"
+    lots: [CI15]
+    issue: 1732
+    doc: docs/operations.md
+
   - id: s-macos-modele
     composant: socle
     poste: s-prouver
