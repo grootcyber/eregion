@@ -327,3 +327,46 @@ rules:
                 ActorId = coalesce(tostring(InitiatedBy.user.id), tostring(InitiatedBy.app.servicePrincipalId)),
                 ActorAppId = tostring(InitiatedBy.app.appId), ActorIp = tostring(InitiatedBy.user.ipAddress),
                 TargetName, TargetId, TargetType, CredentialAdded = tostring(Added), CorrelationId
+
+  # IR1d (#1651, docs/design/reponse-identite.md §9.17) : une règle du client NOUVELLE (pas de
+  # `base_sha256`), sur le même backend dédié que la précédente. Elle lit les écritures réussies d'une
+  # application dans le tenant de test, chaque cible, et les propriétés qu'elle a posées ; le code y lit
+  # la nouvelle valeur d'AccountEnabled. Le code (glorfindel/providers/azure/entra_receipts.py) écarte les écritures
+  # d'une autre application que celle d'identity (EREGION_IDENTITY_EXECUTOR_CLIENT_ID, compté), et
+  # rapproche chacune des siennes d'un reçu signé de l'exécuteur : sans reçu juste, une carte critique,
+  # décidée par le code. L'appId d'identity n'est jamais dans ce fichier (repo public). La forme de la
+  # ligne (« Update service principal », AccountEnabled) est l'hypothèse H-k, à mesurer au banc (IR1e).
+  - name: entra-identity-write-dir-tenant
+    title: "Identity executor write without its receipt (dedicated tenant)"
+    description: >
+      A write of Entra ID made under the identity executor's application (identity) in the DEDICATED
+      TENANT with no signed receipt of its own (IR1d): identity disables and enables a principal only
+      when Eregion asked it, each verb with its receipt. Without one — none, unreadable, badly signed,
+      of another verb, of another principal, out of its window —, a critical card decided by the code;
+      with its right receipt, nothing. Writes of other applications are set aside, counted. Never a VM card.
+    enabled: true
+    source: azure_entra
+    ttp: T1098
+    assets: [auto]
+    interval_s: 120
+    expected_latency_s: 1800
+    monitoring_backend: dir_tenant
+    query: |
+      AuditLogs
+      | where TimeGenerated > ago(1h)
+      | where Result =~ "success"
+      | extend ActorAppId = tostring(InitiatedBy.app.appId)
+      | where isnotempty(ActorAppId)
+      | mv-apply Target = TargetResources on (
+          extend TargetName = tostring(Target.displayName), TargetId = tostring(Target.id),
+                 TargetType = tostring(Target.type),
+                 // The properties the write set, as Entra logs them ({displayName, oldValue, newValue}):
+                 // the code reads AccountEnabled's new value there; a write without it stays a card.
+                 ModifiedProperties = tostring(Target.modifiedProperties))
+      // One row per operation and target.
+      | summarize arg_max(TimeGenerated, *) by CorrelationId, TargetId
+      | project TimeGenerated, EntraKind = "executor_write", EntraOperation = OperationName,
+                EventId = strcat(CorrelationId, "|", TargetId), Result,
+                ActorName = tostring(InitiatedBy.app.displayName),
+                ActorId = tostring(InitiatedBy.app.servicePrincipalId), ActorAppId,
+                TargetName, TargetId, TargetType, ModifiedProperties, CorrelationId

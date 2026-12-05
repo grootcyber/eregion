@@ -45,6 +45,12 @@ creates — « Add service principal » on a ServicePrincipal, by the tenant's �
 principal known by its object id (EREGION_ENTRA_MSI_ACTOR_ID, never by its name), every credential an
 AsymmetricX509Cert of usage Verify. The marks come first: a row marked as Glorfindel's stays a card.
 
+One judgment, by the code (IR1d, #1651; entra_receipts.py, `judge_writes`, called by the RulePoller on the
+bench's `entra-identity-write-dir-tenant` only): a write made under identity's application (the identity
+executor, EREGION_IDENTITY_EXECUTOR_CLIENT_ID) with no signed receipt of its own stays, marked
+`GlorfindelUnreceipted` (its reason): a critical card, `EntraKind` `executor_write`, no verb in its plan.
+With its right receipt, nothing; another application's write, set aside, counted.
+
 Entra's logs reach the workspace only through a diagnostic setting of the TENANT (not of the
 subscription): AuditLogs, ServicePrincipalSignInLogs — infra/terraform/entra_logs.tf proposes
 it, disabled. Hypotheses to measure on the bench: the tables and columns, the latency (minutes,
@@ -201,6 +207,14 @@ def describe(row: dict, plan: dict | None = None) -> tuple[str, list[str]]:
                 + (f" ({days} days of history)" if days not in (None, "") else "")
                 + (f", {count} sign-in(s)" if count not in (None, "") else "")
                 + (f", to {row['TargetName']}" if row.get("TargetName") else "") + ".")
+    elif kind == "executor_write":
+        # IR1d (#1651, entra_receipts.py): a write under identity's application, no receipt of its own.
+        enabled = str(row.get("AccountEnabled") or "").strip()
+        what = (f"Entra ID: a write of the identity executor (identity) with no receipt of its own — {op} by "
+                f"{actor} on {target}{_ref(row)}" + (f", AccountEnabled {enabled}" if enabled else "") + ". "
+                f"Why: {str(row.get('GlorfindelUnreceipted') or 'not said')[:400]}. identity writes only the "
+                "verbs Eregion asked of it, each with its signed receipt: its credentials may be in other "
+                "hands, or its receipts tampered with.")
     else:
         what = f"Entra ID: {op} by {actor} on {target}{_ref(row)}."
     if row.get("GlorfindelIdentity") is True:
@@ -250,6 +264,17 @@ class AzureEntraDetector(AzureActivityDetector):
         `run_query`, marked: a row marked as Glorfindel's stays a card."""
         from glorfindel.providers.azure import entra_msi
         return entra_msi.set_aside(rule_name, rows)
+
+    @classmethod
+    def judge_writes(cls, rule_name: str, rows: list[dict], *, bound: dict, row_identity, now,
+                     seen: dict | None = None) -> tuple[list[dict], dict | None]:
+        """IR1d (#1651): the writes of Entra ID made under identity's (the identity executor) on
+        `entra-identity-write-dir-tenant`, each matched to its signed receipt — entra_receipts.py. Without
+        one, the row stays, marked: a critical card, decided by the code. Any other rule: as it came."""
+        from glorfindel.providers.azure import entra_receipts
+        if not entra_receipts.reads(rule_name):
+            return rows, None
+        return entra_receipts.judge(rows, bound=bound, seen=seen, row_identity=row_identity, now=now)
 
     def run_query(self, query: str, timespan=None) -> list[dict]:
         rows = AzureMonitorDetector.run_query(self, query, timespan=timespan)

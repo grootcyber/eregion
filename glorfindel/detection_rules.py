@@ -107,6 +107,27 @@ def msi_certificate_counts(status: dict) -> dict:
             "msi_certificate_last": str(mc.get("last") or ""),
             "msi_certificate_config": config if config in ("unset", "malformed") else ""}
 
+
+# IR1d (#1651): a write of Entra ID under identity's application (the identity executor) with no receipt of its
+# own, marked by its reason (glorfindel/providers/azure/entra_receipts.py, MARK): a critical card (`_grave`).
+UNRECEIPTED = "GlorfindelUnreceipted"
+RECEIPTS_STATUS = "executor_receipts"
+
+
+def executor_receipts_counts(status: dict) -> dict:
+    """IR1d: the rule's status as the console and `status_snapshot` read it — the writes of identity's matched
+    to their receipt, the cards, the rows of another actor set aside, the last pass that judged one; the
+    configuration's problem at the last pass (identity's application, else its key), "" when none."""
+    st = status.get(RECEIPTS_STATUS) if isinstance(status, dict) else None
+    st = st if isinstance(st, dict) else {}
+
+    def n(k: str) -> int:
+        v = st.get(k)
+        return v if type(v) is int and v >= 0 else 0
+    return {"executor_receipts_matched": n("matched"), "executor_receipts_cards": n("cards"),
+            "executor_receipts_aside": n("aside"), "executor_receipts_last": str(st.get("last") or ""),
+            "executor_receipts_config": str(st.get("config") or st.get("key") or "")}
+
 # P1: the client's layer — the rules of THIS deployment (approved, overriding a base rule,
 # disabling one), outside the repository, loaded over the shipped base
 # (glorfindel/rules/azure/detection_rules.yaml). Nothing writes the base any more: an update
@@ -1406,8 +1427,10 @@ _CONTROL_PLANE_CARDS_PER_POLL = 5
 
 def _grave(row: dict) -> bool:
     """A write on Glorfindel's own rules, or its identity outside what it does (AL1); a Run
-    Command not attached to one of its drains (SID1, `GlorfindelRunCommand`: its reason)."""
+    Command not attached to one of its drains (SID1, `GlorfindelRunCommand`: its reason); a write of
+    identity's with no receipt of its own (IR1d, `UNRECEIPTED`: its reason)."""
     return (row.get("GlorfindelManaged") is True or row.get("GlorfindelIdentity") is True
+            or bool(row.get(UNRECEIPTED))
             or bool(row.get("GlorfindelRunCommand")))
 
 
@@ -2000,6 +2023,7 @@ class RulePoller:
                     **own_channel_counts(s),
                     **exercise_channel_counts(s),
                     **msi_certificate_counts(s),
+                    **executor_receipts_counts(s),    # IR1d: identity's writes judged against its receipts
                     **lateral.origin_counts(s),          # SEC2d: the detections from an expected origin set aside
                     **unreadable_counts(s),
                     **({"auditd": s["auditd"]} if isinstance(s.get("auditd"), dict) else {}),
@@ -2194,6 +2218,30 @@ class RulePoller:
             log = logger.warning if msi["config"] == "malformed" else logger.info
             log("detection rule '%s': EREGION_ENTRA_MSI_ACTOR_ID %s — nothing set aside, every row a card "
                 "(MID1)", rule.name, "is no object id" if msi["config"] == "malformed" else "unset")
+        # IR1d (#1651): a write of Entra ID under identity's, matched to its signed receipt — else it stays,
+        # marked: a critical card, decided by the code (glorfindel/providers/azure/entra_receipts.py). In doubt,
+        # the card: a fault here marks every row.
+        writes = None
+        try:
+            judge = getattr(detector_class(rule.source), "judge_writes", None)
+            if judge is not None:
+                with self._lock:
+                    was = (self._status.get(rule.name) or {}).get(RECEIPTS_STATUS) or {}
+                    was = was if isinstance(was, dict) else {}
+                    bound, seen = dict(was.get("bound") or {}), dict(was.get("seen") or {})
+                rows, writes = judge(rule.name, rows, bound=bound, seen=seen, row_identity=_row_identity,
+                                     now=datetime.now(timezone.utc))
+        except Exception as exc:
+            rows = [{**r, UNRECEIPTED: f"the receipts could not be judged ({type(exc).__name__})"} for r in rows]
+            faults.append(f"judge_writes: {type(exc).__name__}: {exc}")
+        if writes and writes["cards"]:     # counted once, said once: a row is read again at each pass
+            logger.warning("detection rule '%s': %d write(s) of identity with no receipt of its own — critical "
+                           "card(s) (IR1d)", rule.name, writes["cards"])
+        if writes and (writes["config"] or writes["key"]) and not self.__dict__.get("_receipts_config_said"):
+            self._receipts_config_said = True   # said once by this watch; the status says it at each pass
+            logger.warning("detection rule '%s': %s — every write of identity a critical card (IR1d)", rule.name,
+                           f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID {writes['config']}" if writes["config"]
+                           else f"EREGION_IDENTITY_KEY {writes['key']}")
         # AUD1 (#408): auditd's execs of a human login as root, read before any signal and
         # outside the lock — a command of ADM1's sensitive list stays, the rest is no card.
         policy = getattr(self._cfg, "expected_sudo", None)
@@ -2414,6 +2462,19 @@ class RulePoller:
                     "last": now_iso if msi["rows"] else was["msi_certificate_last"],
                     "reason": msi["reason"],
                     **({"config": msi["config"]} if msi["config"] else {}),
+                }
+            if writes is not None:
+                # IR1d: identity's writes judged, counted across passes; the receipts bound, each to one write.
+                was = executor_receipts_counts(st)
+                seen = writes["matched"] + writes["cards"] + writes["aside"]
+                st[RECEIPTS_STATUS] = {
+                    "matched": was["executor_receipts_matched"] + writes["matched"],
+                    "cards": was["executor_receipts_cards"] + writes["cards"],
+                    "aside": was["executor_receipts_aside"] + writes["aside"],
+                    "last": now_iso if seen else was["executor_receipts_last"],
+                    "bound": writes["bound"], "seen": writes["seen"],
+                    **({"config": writes["config"]} if writes["config"] else {}),
+                    **({"key": writes["key"]} if writes["key"] else {}),
                 }
             if unreadable:
                 # CPT1c: the reply out of the rule's schema, said where the console reads the rules.

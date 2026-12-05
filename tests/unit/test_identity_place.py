@@ -168,7 +168,8 @@ def test_the_watch_gets_the_readers_variables_and_the_test_tenants_list():
     never_target list (IR1ca) — the watch's, never the console's nor the bot's."""
     watch = _env("watch")
     for name in ("EREGION_DIR_READER_CLIENT_ID", "EREGION_DIR_READER_CERTIFICATE", "EREGION_IDENTITY_TENANT_ID",
-                 "EREGION_TENANT_ID", "EREGION_DIR_TENANT_NEVER_TARGET"):
+                 "EREGION_TENANT_ID", "EREGION_DIR_TENANT_NEVER_TARGET",
+                 "EREGION_IDENTITY_KEY"):    # IR1d: identity's public key, its receipts read by the watch
         assert watch[name].startswith(f"${{{name}:-"), name
     for other in ("war-room", "bot", "restore", "annatar", "gothmog"):
         env = _env(other)

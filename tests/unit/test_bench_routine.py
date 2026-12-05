@@ -138,9 +138,10 @@ def test_the_bench_layer_replaces_the_shipped_rule_said_and_without_drift(tmp_pa
     assert cfg.notes == [
         f"Shipped rule “{n}” replaced by the client rule"
         for n in (NAME, *canary, "auditd-sensitive-root-command")
-    ] + ["rule 'entra-credential-added-dir-tenant': dedicated backend 'dir_tenant' absent from "
+    ] + [f"rule '{n}': dedicated backend 'dir_tenant' absent from "
          "glorfindel-config.yaml (dedicated_backends) — rule disabled; a dedicated backend is "
-         "never replaced by another workspace (TEN3)"]
+         "never replaced by another workspace (TEN3)"
+         for n in ("entra-credential-added-dir-tenant", "entra-identity-write-dir-tenant")]
     # The base itself is untouched: an update of Glorfindel replaces it, never this layer.
     assert "celebrimbor" not in shipped_rules_path().read_text()
 
@@ -149,7 +150,8 @@ def test_the_bench_layer_holds_this_rule_the_canary_s_and_the_auditd_copy_alone(
     data = yaml.safe_load(BENCH.read_text())
     assert set(data) == {"rules"} and list(CLIENT) == [
         NAME, "nsg-change-outside-glorfindel", "entra-sp-unusual-signin",
-        "auditd-sensitive-root-command", "entra-credential-added-dir-tenant"]
+        "auditd-sensitive-root-command", "entra-credential-added-dir-tenant",
+        "entra-identity-write-dir-tenant"]   # IR1d: identity's writes against its receipts
 
 
 # ── The cron passes; the shipped rule still sees it ─────────────────────────────────
