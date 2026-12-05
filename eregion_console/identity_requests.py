@@ -38,6 +38,7 @@ SERVICE = "console"
 SETTLE_EVERY_S = 10
 COMMAND = "make identity-act REQUEST={id}"
 RECEIPTS_SEEN = 256            # the receipts kept read (their signature checked once), the newest first
+_WAY_BACK = frozenset(iq.UNDO.values())
 
 
 def command(request_id: str) -> str:
@@ -190,8 +191,14 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
     if waiting:
         return {"error": f"a request of this card for {verb} waits already ({waiting[0]['id'][:8]}): "
                          "its receipt comes first", "request": waiting[0]["id"]}
-    if _done(mine, verb):
-        return {"error": f"{iq.REFUSALS['card_rate']} — {verb} is done on this card"}
+    # One verb per card, as identity counts it (glorfindel/identity_register.py; §9.4, Jonathan's option C of
+    # 04/12): a verb done on the card, whatever its proposal, holds the card; the way back apart, once per proposal.
+    if verb == said:
+        ran = [q["verb"] for q in seen["requests"] if q.get("state") == "done" and q["verb"] not in _WAY_BACK]
+    else:
+        ran = [verb] if _done(mine, verb) else []
+    if ran:
+        return {"error": f"{iq.REFUSALS['card_rate']} — {ran[0]} is done on this card"}
     if verb != said and seen["receipts"] and not _done(seen["requests"], said):
         return {"error": f"{iq.REFUSALS['nothing_to_undo']} ({said} is not done on this card)"}
     asked = iq.deposit(SERVICE, card_id=card_id, proposal=proposal, by=by, verb=verb, root=root)
@@ -213,15 +220,27 @@ def state(cards: list, root=None) -> list:
     return with_views(cards, root)
 
 
+def _ids(cards) -> set[str]:
+    return {str(c.get("id") or "") for c in cards if isinstance(c, dict)}
+
+
 def settle(cards=None, root=None) -> int:
     """The requests of every card that no longer waits, withdrawn (``withdraw_cards``): how many. ``cards``,
-    the pending cards read once already; else read here. Never raises."""
+    the pending cards read once already (a photo): a card among them keeps its requests. A card not among them
+    loses them only if the store, read again once the requests are listed, says it no longer waits — a card
+    born after the photo, a request deposited on it since, stays. Never raises."""
+    from glorfindel import escalations
+    photo, now = (_ids(cards) if cards is not None else set()), None
+
+    def keep(card_id: str) -> bool:
+        nonlocal now
+        if card_id in photo:
+            return True
+        if now is None:                  # read after the listing: every request listed was on a card then
+            now = _ids(escalations.pending())
+        return card_id in now
     try:
-        if cards is None:
-            from glorfindel import escalations
-            cards = escalations.pending()
-        pending = {str(c.get("id") or "") for c in cards if isinstance(c, dict)}
-        return iq.withdraw_cards(SERVICE, lambda card_id: card_id in pending, root)
+        return iq.withdraw_cards(SERVICE, keep, root)
     except Exception:
         return 0
 

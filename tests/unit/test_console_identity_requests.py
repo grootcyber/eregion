@@ -146,6 +146,27 @@ def test_a_verb_done_is_refused_by_the_console_with_its_reason(runs):
     assert iq.REFUSALS["card_rate"] in out["error"] and "is done on this card" in out["error"]
 
 
+def test_the_rate_of_the_card_counts_every_proposal_as_identity_does(runs):
+    """r1, finding 5 (Jonathan, 04/12: one verb per card): a verb done on one proposal of the card refuses the
+    verb of another proposal of the same card, as identity's register would; the way back stays open."""
+    from glorfindel import escalations
+    cid = escalations.record(signal_id=f"s-{next(_SIGNALS)}", resource_id=VM, action="",
+                             escalation_type="identity_change", reason="two credentials added")
+    plan = _plan()
+    second = {**plan["items"][0], "n": 2, "target": {**plan["items"][0]["target"],
+                                                       "id": "00000000-0000-0000-0000-0000000000c3"}}
+    plan["items"].append(second)
+    p1, p2 = (iq.sign_proposal(iq.proposal_fields(cid, plan, item), WATCH, datetime.now(timezone.utc))
+              for item in plan["items"])
+    assert escalations.refresh(cid, "two credentials added", **{iq.CARD_FIELD: [p1, p2]})
+    rid = _ask(cid, p1)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", "done")
+    out = _ask(cid, p2)
+    assert iq.REFUSALS["card_rate"] in out["error"] and "entra_disable_principal is done" in out["error"]
+    assert [q["id"] for q in iq.requests_of("console", runs)] == [rid]      # nothing deposited for p2
+    assert _ask(cid, p1, "entra_enable_principal")["verb"] == "entra_enable_principal"
+
+
 # ── The way back ──────────────────────────────────────────────────────────────────────
 
 def test_the_way_back_deposits_enable_principal_once_the_verb_is_done(runs):
@@ -205,12 +226,53 @@ def test_a_card_resolved_elsewhere_is_settled_with_the_pages_state(runs):
 
 def test_settle_keeps_the_pending_cards_requests_and_never_raises(runs, monkeypatch):
     import eregion_console.identity_requests as idr
+    from glorfindel import escalations
     cid, proposal = _card()
     rid = _ask(cid, proposal)["request"]
     assert idr.settle(None, runs) == 0 and iq.waiting("console", runs) == [rid]
+    escalations.resolve(cid)
     assert idr.settle([], runs) == 1 and iq.waiting("console", runs) == []
     monkeypatch.setattr(iq, "withdraw_cards", lambda *a, **k: 1 / 0)
     assert idr.settle([], runs) == 0
+
+
+def test_a_card_born_after_the_photo_keeps_its_request(runs):
+    """M9950 (r1, finding 3): the page's photo of the pending cards, then a card born and a request deposited
+    on it before ``settle`` runs — the request stays: the store, read again once the requests are listed, says
+    its card waits. A card resolved since the photo still loses its request at the next read."""
+    import eregion_console.identity_requests as idr
+    from glorfindel import escalations
+    photo = escalations.pending()
+    cid, proposal = _card()
+    rid = _ask(cid, proposal)["request"]
+    assert idr.settle(photo, runs) == 0 and iq.waiting("console", runs) == [rid]
+    photo = escalations.pending()
+    escalations.resolve(cid)
+    assert idr.settle(photo, runs) == 0                         # in the photo: kept until the next read
+    assert idr.settle(escalations.pending(), runs) == 1 and iq.waiting("console", runs) == []
+
+
+def test_withdraw_cards_goes_on_past_a_request_that_does_not_go(runs, monkeypatch, caplog):
+    """r1, finding 4: ``withdraw_cards`` never raises — a request that does not go is logged and the next ones
+    still go; a ``keep`` that cannot read the cards withdraws nothing more, logged."""
+    (a, pa), (b, pb) = _card(), _card()
+    ra, rb = _ask(a, pa)["request"], _ask(b, pb)["request"]
+    assert sorted(iq.waiting("console", runs)) == sorted([ra, rb])
+    real = iq.withdraw
+
+    def withdraw(service, request_id, root=None):
+        if request_id == ra:
+            raise PermissionError("fake-denied")
+        return real(service, request_id, root)
+    monkeypatch.setattr(iq, "withdraw", withdraw)
+    with caplog.at_level("WARNING", logger="eregion_core.identity_queue"):
+        assert iq.withdraw_cards("console", lambda card_id: False, runs) == 1
+    assert iq.waiting("console", runs) == [ra] and f"identity request {ra[:8]}" in caplog.text
+    monkeypatch.setattr(iq, "withdraw", real)
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="eregion_core.identity_queue"):
+        assert iq.withdraw_cards("console", lambda card_id: 1 / 0, runs) == 0
+    assert iq.waiting("console", runs) == [ra] and "nothing more withdrawn" in caplog.text
 
 
 def test_requests_of_reads_the_requests_alone_bounded(runs):
@@ -231,6 +293,60 @@ def test_a_receipt_not_signed_by_identity_is_never_believed(runs):
     _receipt(runs, rid, cid, "entra_disable_principal", "done", signer=WATCH)
     (q,) = _view(cid)["requests"]
     assert q["state"] == "asked" and not _view(cid)["proposals"][0]["done"]
+
+
+def test_a_receipt_of_another_card_is_never_said_on_this_one(runs):
+    """M9947 (r1, finding 7): the receipts are read once for every card; each card says its own alone — a
+    receipt of another card, its request withdrawn or not, never reaches this one, nor makes its verb done."""
+    (a, _), (b, pb) = _card(), _card()
+    rid = _ask(b, pb)["request"]
+    _receipt(runs, rid, b, "entra_disable_principal", "done")
+    iq.withdraw("console", rid, runs)                         # swept since: its receipt alone says it
+    mine = _view(a)
+    assert mine["requests"] == [] and not mine["proposals"][0]["done"]
+    (q,) = _view(b)["requests"]
+    assert (q["id"], q["state"]) == (rid, "done")
+
+
+def test_a_receipt_written_again_is_checked_again(runs):
+    """M9949 (r1, finding 7): a receipt's signature is checked once per version of its file — written again
+    (``received`` then ``done``), read again; written again by another key, believed no more."""
+    import os
+    cid, proposal = _card()
+    rid = _ask(cid, proposal)["request"]
+    path = ir.receipt_path("console", rid, runs)
+
+    def again(state, signer=EXECUTOR):
+        before = path.stat().st_mtime_ns if path.exists() else 0
+        _receipt(runs, rid, cid, "entra_disable_principal", state, signer=signer)
+        os.utime(path, ns=(before + 10**9, before + 10**9))
+    again("received")
+    assert _view(cid)["requests"][0]["state"] == "received"
+    assert _view(cid)["requests"][0]["state"] == "received"      # served from what was checked
+    again("done")
+    assert _view(cid)["requests"][0]["state"] == "done"
+    again("done", signer=WATCH)
+    assert _view(cid)["requests"][0]["state"] == "asked"
+
+
+def test_the_settling_loop_runs_behind_the_switch_alone(runs, monkeypatch):
+    """M9948 (r1, finding 7): at the console's start, the loop that withdraws the requests of resolved cards
+    runs with the switch on, and only then."""
+    import asyncio
+    import eregion_console.identity_requests as idr
+    calls = []
+    monkeypatch.setattr(idr, "settle", lambda *a: calls.append(a) or 0)
+    monkeypatch.setattr(idr, "SETTLE_EVERY_S", 0.01)
+
+    async def start():
+        await idr._settle_while_running()
+        await asyncio.sleep(0.2)
+    monkeypatch.delenv(iq.FLAG_ENV)
+    asyncio.run(start())
+    assert calls == []
+    monkeypatch.setenv(iq.FLAG_ENV, "1")
+    asyncio.run(start())
+    assert calls and calls[0] == (None, runs)
 
 
 def test_without_identitys_key_the_card_says_it_reads_no_receipt(runs, monkeypatch):

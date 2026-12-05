@@ -5,6 +5,9 @@ command of the workstation for a heavy verb; M9909 deposits a second request whi
 the proposal's verb when its way back is clicked; M9914 asks the way back before its verb was done.
 The card resolved: M9911 leaves the requests of a card acknowledged in the console (api.py); M9912 leaves those
 of a card resolved elsewhere at the page's read. The page (glorfindel.js): M9913 writes the principal's name raw.
+After the review r1 (finding 7, finding 3): M9947 says on a card the receipts of every card; M9948 runs the
+settling loop with the switch off; M9949 never checks again a receipt written again; M9950 withdraws the
+request of a card born after the page's photo of the pending cards.
 
 Measured by tests/unit/test_console_identity_requests.py."""
 _T = "tests/unit/test_console_identity_requests.py"
@@ -37,6 +40,18 @@ MUTANTS = [
     ("M9914", "the way back asked before its verb was done (IR1ce)", IDR,
      '    if verb != said and seen["receipts"] and not _done(seen["requests"], said):\n',
      "    if False:\n"),
+    ("M9947", "an identity card says the receipts of every card (IR1ce r1)", IDR,
+     '    by_id = {str(r.get("request") or ""): r for r in (read or []) if r.get("card") == card_id}\n',
+     '    by_id = {str(r.get("request") or ""): r for r in (read or [])}\n'),
+    ("M9948", "the settling loop runs with the identity queue off (IR1ce r1)", IDR,
+     "    if not iq.enabled():\n        return\n",
+     "    if False:\n        return\n"),
+    ("M9949", "a receipt written again never checked again (IR1ce r1)", IDR,
+     "        if held is None or held[0] != version:\n",
+     "        if held is None:\n"),
+    ("M9950", "the request of a card born after the page's photo withdrawn (IR1ce r1)", IDR,
+     "        return card_id in now\n",
+     "        return False\n"),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 TESTS = {m[0]: _T for m in MUTANTS}
