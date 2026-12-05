@@ -8,9 +8,9 @@ client's network as the discovery last wrote it (glorfindel/client_network.py) �
 nor write at Azure for it.
 
 - **Protected now**: one card `protected_block` (`CARD_TYPE`) on the block's VM, which says the address, why it is
-  protected (its range, its layer) and the lift as the CLI takes it — `glorfindel unblock <ip>
-  <group>/<vm> --yes`. No button: no decision on a detection, nothing approved — the block holds until a human
-  lifts it, Glorfindel never lifts it alone.
+  protected (its range, its layer) and the lift as the CLI takes it —
+  `glorfindel unblock <ip> <group>/<vm> --yes`. No button: no decision on a detection, nothing approved — the
+  block holds until a human lifts it, Glorfindel never lifts it alone.
 - **Once while the fact lasts**: the fact said (its layer and its range) is written on the block's entry (`MARK`),
   after its card: a pass that reads the same fact says nothing; a fact that changes (another range, another layer)
   says its card again, which replaces the one before; an address no longer protected has its mark taken off —
