@@ -357,6 +357,8 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
         # ISO28 (R-A08): the VM of another VNet the deny put back cuts too — read in the state the put-back
         # just wrote (ISO7a's read, made by that write), said again on its card, once per put-back.
         left += f" {s}." if (s := same_address_said(vm, state)) else ""
+        # ISO36: a quarantine refused during this isolation, read again and not tried: said so, never refused anew.
+        left += f" {put['quarantine_note']}." if isinstance(put, dict) and put.get("quarantine_note") else ""
         # Said from the cloud read again, never from the write alone (RW3, #575), as a block (A0): Azure
         # confirms each deny as it writes it, never what holds once written — a rule taken off between
         # two writes, an allow placed after the plan. A read that raises is never « holds ».

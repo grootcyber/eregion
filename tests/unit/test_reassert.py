@@ -66,6 +66,26 @@ def test_vanished_isolation_is_put_back_once_and_alerted():
     assert [e["escalation_type"] for e in escalations.pending()] == ["verification_failed"]
 
 
+def test_a_put_back_that_did_not_try_its_refused_quarantine_again_says_so_on_its_card():
+    """ISO36: the put-back of an isolation refused its quarantine reads the refusal again and tries nothing: its
+    card says the quarantine is not tried again while the isolation holds — never a quarantine refused anew."""
+    from glorfindel.providers.azure.quarantine_refusal import refusal_said
+    _isolated()
+    c = _connector({"verified": False, "uncovered_nics": ["nic-a"]})
+    said = refusal_said([{"nic_id": "/x/networkInterfaces/nic-a", "quarantine_error": "(Policy) no",
+                          "quarantine_not_retried": True}])
+
+    def isolated(rid):
+        _isolated()
+        c.verify_isolation.return_value = {"verified": True}
+        return {"status": "isolated", **said}
+    c.isolate_vm.side_effect = isolated
+    report = reassert_active(c, _ACT)
+    assert report[0]["outcome"] == "reapplied"
+    reason = escalations.pending()[0]["reason"]
+    assert "put back once" in reason and "not tried again while this isolation holds" in reason and "nic-a" in reason
+
+
 def test_vanished_again_is_not_fought():
     """Removed twice: deliberate (a person, or a pipeline that will keep deleting it)."""
     _isolated(reasserted_at="2026-10-06T08:05:00+00:00")

@@ -267,6 +267,31 @@ def test_a_quarantine_refused_at_execution_is_a_reserve_until_one_succeeds():
     assert assess(_RID, _conn())["verdict"] == "ready"
 
 
+def test_a_refusal_not_tried_again_keeps_the_date_of_its_last_try_and_says_so(monkeypatch):
+    """ISO36: a refusal only read again (a put-back, an isolation asked again while one stands) was said as of now:
+    the operator who lifted the policy could not tell « refused again » from « not tried ». Its date stays the last
+    try's, the reserve stays and says the quarantine is not tried again while the isolation holds; a try refused
+    anew is dated anew and said as before."""
+    from glorfindel import readiness
+    now = ["2026-12-01T08:00:00+00:00"]
+    monkeypatch.setattr("glorfindel.readiness._now", lambda: now[0])
+
+    def said():
+        return next(r for r in assess(_RID, _conn())["reasons"] if r["code"] == "quarantine_refused")["message"]
+    readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) no"])
+    now[0] = "2026-12-02T08:00:00+00:00"
+    readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) no"], tried=False)
+    assert readiness.quarantine_refusal(_RID)["at"] == "2026-12-01T08:00:00+00:00"
+    assert "2026-12-01T08:00" in said() and "not tried again while this isolation holds" in said()
+    assert "2026-12-02" not in said()
+    now[0] = "2026-12-03T08:00:00+00:00"
+    readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) again"])          # a try, refused anew
+    assert "2026-12-03T08:00" in said() and "not tried again" not in said() and "Policy) again" in said()
+    readiness.clear_quarantine_refusal(_RID)
+    readiness.record_quarantine_refusal(_RID, ["(Policy) no"], tried=False)        # its last try no longer kept
+    assert "date not kept" in said() and "None" not in said()
+
+
 def test_the_readiness_state_is_owner_only():
     """SEC13 (V-27): readiness.json was put in place whole, but readable by all (0644). 0600
     now, as every state — an earlier 0644 file included."""

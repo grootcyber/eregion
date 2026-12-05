@@ -45,32 +45,6 @@ PLATFORM_OPEN_NOTE = ("DNS et IMDS d'Azure encore joignables : le repli par règ
                       "pas les refuser à une seule VM (Azure exige la source « * »)")
 
 
-def _remember_quarantine_outcome(resource_id: str, refused: list, placements: list) -> None:
-    """Tell the readiness gate what the isolation met (sixth review, S7): a quarantine
-    swap refused at execution — an Azure Policy, a right the permissions read can't see —
-    becomes a reserve of the VM; an isolation that put the quarantine on every NIC clears
-    it. Best effort: never in the way of an isolation."""
-    try:
-        from glorfindel import readiness
-        if refused:
-            readiness.record_quarantine_refusal(resource_id, refused)
-        elif placements and all(p.get("kind") == "quarantine" for p in placements):
-            readiness.clear_quarantine_refusal(resource_id)
-    except Exception:
-        pass
-
-
-def refused_here(prior: dict | None, t: dict) -> str:
-    """ISO34: why this standing isolation's quarantine was refused to this NIC, its rules on an NSG it still has —
-    put back, it keeps them, as placed: the quarantine NSG is not rewritten for a VM it does not hold (E8). A release
-    begun or left (never put back, `_held_by_an_operation`): an isolation again, the quarantine tried again."""
-    nic, prior = (t.get("nic_id") or "").rstrip("/").lower(), prior or {}
-    mine = [p for p in prior.get("placements") or [] if (p.get("nic_id") or "").rstrip("/").lower() == nic]
-    held = any(prior.get(k) for k in ("partial", "release_failed", "releasing_at"))    # an operation's, not standing
-    return "" if held or not t.get("nsg_name") or any(p.get("kind") == "quarantine" for p in mine) else next(
-        (str(p["quarantine_error"]) for p in mine if p.get("quarantine_error")), "")
-
-
 def _is_quarantine_nsg(nsg_id_or_name: str) -> bool:
     name = (nsg_id_or_name or "").rstrip("/").split("/")[-1].lower()
     return name.startswith(QUARANTINE_NSG_PREFIX)

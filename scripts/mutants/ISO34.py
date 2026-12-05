@@ -6,7 +6,7 @@ NIC (M487); an isolation a release or a cut holds — never put back — kept of
 a policy lifted meanwhile (M488). M484–M488, measured by the sequences frozen in
 tests/unit/test_invariant_regressions.py and by tests/unit/test_glorfindel.py."""
 ISOLATION = "glorfindel/providers/azure/isolation.py"
-QUARANTINE = "glorfindel/providers/azure/quarantine.py"
+QUARANTINE = "glorfindel/providers/azure/quarantine_refusal.py"     # refused_here, moved there by ISO36
 _R = "tests/unit/test_invariant_regressions.py::"
 _G = "tests/unit/test_glorfindel.py::"
 _FROZEN = _R + "test_a_put_back_refused_its_quarantine_writes_nothing_in_the_quarantine_of_a_deleted_vm"

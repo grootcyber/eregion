@@ -172,12 +172,16 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
     if refusal:
         reasons.append(_reason(
             "quarantine_refused", "reserve",
-            "The last isolation could not attach the quarantine NSG (refused at runtime, "
-            f"{str(refusal.get('at', ''))[:16]}: {'; '.join(refusal.get('errors') or [])[:200]}). "
-            "An Azure Policy or a permission outside the scope of the check may have blocked the swap. "
+            ("The quarantine NSG, refused at its last try (" if refusal.get("not_retried") else
+             "The last isolation could not attach the quarantine NSG (refused at runtime, ")
+            + f"{str(refusal.get('at') or 'date not kept')[:16]}: {'; '.join(refusal.get('errors') or [])[:200]}). "
+            # ISO36: put back, or asked again while it stands, the isolation keeps its rules — never dated anew.
+            + ("It is not tried again while this isolation holds: put back, the isolation keeps its rules. "
+               if refusal.get("not_retried") else "")
+            + "An Azure Policy or a permission outside the scope of the check may have blocked the swap. "
             "Isolation uses rules instead: Azure DNS and IMDS remain reachable, and client allow rules can bypass it.",
-            "Exempt Glorfindel's quarantine NSG from the policy, then isolate again. "
-            "Attaching it to every NIC clears this finding."))
+            "Exempt Glorfindel's quarantine NSG from the policy, then release and isolate again: an isolation "
+            "after the release tries it again. Attaching it to every NIC clears this finding."))
     rules_ok = caps.available(NETWORK_RULES, missing)
     if not jit_ok and not rules_ok:
         reasons.append(_reason(
@@ -438,10 +442,14 @@ def record_assessment(assessment: dict, resource_id: str = "") -> dict:
         reasons=assessment["reasons"], checked_at=_now(), recheck=None)
 
 
-def record_quarantine_refusal(resource_id: str, errors: list) -> dict:
-    """The last isolation could not put the quarantine NSG on the VM (S7): its reasons."""
+def record_quarantine_refusal(resource_id: str, errors: list, tried: bool = True) -> dict:
+    """The last isolation could not put the quarantine NSG on the VM (S7): its reasons. ISO36: a refusal only read
+    again (`tried=False`: the isolation standing, put back or asked again, its quarantine not tried) keeps the
+    date of the last try — none kept, none said — and is marked `not_retried`; a try refused anew is dated now."""
+    last = {} if tried else (quarantine_refusal(resource_id) or {})
     return _update(resource_id, quarantine_refused={
-        "at": _now(), "errors": [str(e)[:200] for e in (errors or [])][:3]})
+        "at": _now() if tried else last.get("at"), "errors": [str(e)[:200] for e in (errors or [])][:3],
+        **({} if tried else {"not_retried": True})})
 
 
 def clear_quarantine_refusal(resource_id: str) -> None:
