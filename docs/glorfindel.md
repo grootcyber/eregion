@@ -1056,13 +1056,18 @@ La règle de la levée (LEV3) décide ; LEV5 la montre, et ne lève rien de plus
   isolée (la puce ⚿, `/api/state`, `lift`), le bot dans le champ « Lift » de ses cartes.
 - **Jamais en un clic sur une porte ouverte ou illisible** (Codex 9) : la confirmation de la console vient
   de `GET /api/lift/<vm>` ; l'humain tape l'état lu, la levée le rapporte (`?door=`) ; les routes `release`
-  et `revert` refusent avant tout geste et avant la file (`door_refused`). La CLI relit la porte au geste :
-  `release --yes` et `reset --yes` refusent sans `--door <état>`. Une approbation en un clic passe la garde
-  `approval_door` ; le bot n'offre pas « Revert » sur une telle porte, et ses commandes n'ont pas `--yes`.
+  et `revert` refusent avant tout geste et avant la file (`door_refused`). **Par aucun chemin** : la levée
+  relit la porte à son geste, ou prend celle du serveur si son plan n'en a pas lu (`human_lift.door_refused`,
+  une fonction pour la CLI et la file). La demande signée de la file porte l'état confirmé (`door`, champ
+  optionnel) ; la watch refuse sans lui (`guard`, la raison dans le reçu). La CLI : `release --yes`,
+  `reset --yes` (et `revert`) et `reset --from-azure --yes` refusent sans `--door <état>` ; `glorfindel list`
+  n'offre `--yes` que là où la levée passerait. Avec une carte, la garde `approval_door` lit aussi la porte ;
+  le bot n'offre pas « Revert » sur une telle porte, et ses commandes n'ont pas `--yes`.
 - **Verify** sur une carte `lift_door_open` (`POST /api/lift/verify/<id>`) : la watch lance sa passe des
   restores aussitôt, une fois par demande (`_door_checks`), relit la porte par le même calcul et note sa
   lecture sur la carte. Rien n'est levé ; le bouton reste en lecture seule.
-- **« Keep in quarantine »** (une garde : `hold_lift`) et **« Release hold »** (le nom de la VM tapé) ; la
+- **« Keep in quarantine »** (une garde : `hold_lift` ; la watch ne lève jamais seule la VM, la levée d'un
+  humain passe avec un avertissement et la retenue reste) et **« Release hold »** (le nom de la VM tapé) ; la
   route de la retenue attend le verrou aussi longtemps qu'un geste.
 - **La probation dite** (`glorfindel/probation_view.py`) : « PROBATION · until <fin> » et ce qui la suspend
   ou la finit, dans `glorfindel list`, `/api/state` et le bot ; la carte `probation_started` (information,

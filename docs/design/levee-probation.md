@@ -18,18 +18,29 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   jamais en un clic. La console ouvre la confirmation depuis `GET /api/lift/<vm>` (l'état que le serveur a
 >   lu, jamais un de la page) ; l'humain tape cet état, la levée le rapporte (`?door=`), et les routes
 >   `release` et `revert` refusent avant tout geste et avant la file une levée qui ne le porte pas, ou plus
->   (`door_refused`, la raison du serveur dite). `glorfindel release --yes` et `glorfindel reset --yes`
->   relisent la porte au geste et refusent sans `--door <état>` ; sans `--yes`, la question dit la porte.
->   Une approbation en un clic (la file, le bot) passe la garde `approval_door` ; le bot n'a pas de bouton
->   « Revert » sur une telle porte, ses commandes sont `glorfindel door` puis `glorfindel release` sans
->   `--yes` ;
+>   (`door_refused`, la raison du serveur dite). **Par aucun chemin** (relecture r1) : la porte qui compte
+>   est celle que la levée lit à son geste (`human_lift.door_of`, la règle de LEV3) ; si le plan n'en a pas
+>   lu (WAIT, retenue des cas 1 à 3, restore illisible), celle du serveur (`lift_door.state`). Une seule
+>   fonction, `human_lift.door_refused`, juge la CLI et la file :
+>   - **la file signée (FS1)** : la demande porte l'état confirmé dans un champ optionnel et signé, `door`,
+>     dit seulement par une levée (`release_isolation`, `reset`) ; la watch, après `plan`, refuse
+>     (`guard`, la raison dans le reçu, rien de levé) une levée dont la porte lit `open` ou `unreadable`
+>     sans cet état exact. Avec une carte, la garde `approval_door` lit en plus la porte du serveur à
+>     l'approbation ; le Revert du bot ne porte jamais d'état : sur une telle porte, il ne lève rien
+>     (et le bot n'en montre pas le bouton) ;
+>   - **la CLI** : `glorfindel release --yes`, `glorfindel reset --yes` (son alias caché `revert` aussi)
+>     et `glorfindel reset --from-azure --yes` refusent sans `--door <état>` ; sans `--yes`, la question
+>     dit la porte. `glorfindel list` n'offre `--yes` que là où la levée passerait : sur une porte `open`
+>     ou `unreadable`, il dit `glorfindel door`, puis la commande sans `--yes`. Les commandes du bot sont
+>     `glorfindel door` puis `glorfindel release` sans `--yes` ;
 > - **Verify comme bouton** (§4.6) : sur une carte `lift_door_open`, `POST /api/lift/verify/<id>` écrit la
 >   demande sur la carte ; la watch (`_door_checks`, toutes les 5 boucles) lance tout de suite sa passe des
 >   restores, une fois par demande, qui relit la porte par **le même calcul** (`lift_facts.judge`) et note
 >   sa lecture sur la carte (`door_read`, la demande effacée). Rien n'est levé ; le mode lecture seule
 >   laisse le bouton (comme le Verify d'IR1a) ;
 > - **les boutons** : « Lift into probation » (la confirmation ci-dessus), « Keep in quarantine » (une garde
->   seulement, `hold_lift`), « Release hold » (le nom de la VM tapé) ; les boutons d'écriture grisés en
+>   seulement, `hold_lift` : la watch ne lève jamais seule la VM tant qu'elle tient ; la levée d'un humain
+>   passe, avec un avertissement, et la retenue reste), « Release hold » (le nom de la VM tapé) ; les boutons d'écriture grisés en
 >   lecture seule (`_WRITE_HANDLERS`) ; `/api/action/hold_lift` attend le verrou aussi longtemps qu'un
 >   geste (`writer_wait_s() + 60`) ;
 > - **la probation dite** (`glorfindel/probation_view.py`) : `PROBATION · until <fin> · ce qui la suspend ou
@@ -38,16 +49,22 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   à la confirmation de la probation, par la watch ou par un humain ;
 > - **`lift_human` en lecture seule** : la console dit si la VM est marquée, et ce qui manque (aucune
 >   opération de la configuration dans la console ne le porte encore, §11) ;
-> - **les preuves** : `tests/unit/test_lift_door.py`, `tests/unit/test_lift_view.py` (les fonctions de la
->   page exécutées telles quelles) ; M9927–M9940.
+> - **`/api/state`** lit les reprises (`recoveries.json`) et les cartes en attente une fois par relève, pour
+>   toutes les portes (`lift_door.read_once`) ;
+> - **les preuves** : `tests/unit/test_lift_door.py`, `tests/unit/test_lift_door_queue.py` (la file),
+>   `tests/unit/test_lift_view.py` (les fonctions de la page exécutées telles quelles) ; M9927–M9940,
+>   M9963–M9968.
 >
-> **Limites, écrites** : une demande déposée dans la file (FS1) ne porte pas l'état de la porte : la console
-> la filtre avant le dépôt, la garde `approval_door` à l'approbation, et la levée relit la porte au geste
-> (LEV3). La console confirme avec la dernière lecture de la watch, la CLI relit la porte en direct : si
-> elles divergent, la CLI refuse avec `--door` et l'humain la suit. Verify reste sans réponse tant que la
-> passe ne juge pas la porte (verdict `WAIT` avant la marge du journal) : la page le dit après une minute.
-> C3 (reporter une levée humaine jusqu'à la marge) n'est pas fait ; `reset --from-azure --yes` ne demande pas
-> `--door` (il passe par la règle de LEV3, qui relit la porte au geste).
+> **Limites, écrites** : la console confirme avec la dernière lecture de la watch, la levée relit la porte
+> à son geste (la CLI comme la file) : si elles divergent, la levée refuse, la raison dite, et l'humain
+> confirme l'état relu (`--door`, ou la confirmation rouverte). Une porte `not_read` (aucun restore jugé)
+> se lève encore en un clic : la levée la lit à son geste, et un faux positif sans restore doit rester
+> levable. Verify reste sans réponse tant que la passe ne juge pas la porte (verdict `WAIT` avant la marge
+> du journal) : la page le dit après une minute. Un Verify répété relance la passe des restores, avec ses
+> lectures d'Azure, une fois par demande (comme le Verify d'IR1a). Une VM seulement en probation (levée,
+> plus isolée ni bloquée) est dite dans `glorfindel list`, `/api/state` et le bot, mais n'est pas dessinée
+> sur le ciel de la console. C3 (reporter une levée humaine jusqu'à la marge) n'est pas fait. Une demande
+> refusée par la porte laisse sa carte en attente, sans note sur la carte : le reçu dit la raison.
 
 > **Ce que LEV4 a posé (04/12, #690)** — la probation, de la règle des ports à sa fin :
 > - **la règle des ports** (§7) : `glorfindel/providers/azure/probation_ports.py` la place par le contenu des
