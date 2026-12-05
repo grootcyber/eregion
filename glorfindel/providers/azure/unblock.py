@@ -17,6 +17,7 @@ from glorfindel.providers.azure.older_names import older_judge, older_left, olde
 from glorfindel.providers.azure.quarantine import OriginalUnknown
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
+from glorfindel.providers.azure.turned import KeptLine
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _as_address, _first_line
 from glorfindel.response.state import (
@@ -44,6 +45,47 @@ def _entry_ip(entries: list[dict], ip: str) -> str:
 def _placement_key(p: dict) -> tuple[str, str, str]:
     """A block placement's (resource group, NSG, rule), case-insensitive as ARM names are."""
     return (str(p.get("nsg_rg", "")).lower(), str(p.get("nsg_name", "")).lower(), str(p.get("rule", "")).lower())
+
+
+class _KeptGuard(dict):
+    """I4B's cache for one unblock (`_held_by_turned`: the subscription's NSGs listed once), noting each rule its
+    guard keeps on purpose (ISO26, R-C08): its reason is given only once the NSGs and the NICs read — a list
+    that can't be read keeps a rule too, but that is a failure, never noted here. Nothing else changes: the
+    guard asks the same, answers the same."""
+
+    def __init__(self):
+        super().__init__()
+        self.noted: list[tuple[str, str, str]] = []      # (rg/NSG, rule, the guard's reason)
+
+    def __getitem__(self, k):
+        found = super().__getitem__(k)
+        if k != "why":
+            return found
+
+        def why(nsg, rule, *a, **kw):
+            said = found(nsg, rule, *a, **kw)
+            if said:
+                rg, name = _parse_nsg_resource_id(nsg.id)
+                self.noted.append((f"{rg}/{name}", getattr(rule, "name", "") or "", said))
+            return said
+        return why
+
+    def kept(self, failed: list[str]) -> list[dict]:
+        """Each line of `failed` that says a rule kept on purpose, once: its NSG, its name, why (the guard's
+        reason before its advice: the advice is the caller's to give) and that line (`said`). The live VM's,
+        noted here; a gone VM's, carried by its line (`KeptLine`, gone.py)."""
+        out: dict[str, dict] = {}
+        for nsg, rule, reason in self.noted:
+            said = next((f for f in failed
+                         if f.lower().startswith(f"{nsg}/{rule} ".lower()) and f.endswith(reason)), None)
+            if said is not None:
+                out.setdefault(str(said), {"nsg": nsg, "rule": rule, "why": reason.rsplit(" — ", 1)[0],
+                                           "said": str(said)})
+        for f in failed:
+            if isinstance(f, KeptLine):
+                out.setdefault(str(f), {"nsg": f.nsg, "rule": f.rule, "why": f.reason.rsplit(" — ", 1)[0],
+                                        "said": str(f)})
+        return list(out.values())
 
 
 class UnblockMixin:
@@ -75,8 +117,9 @@ class UnblockMixin:
         failed: list[str] = []
         # I4B: a rule of ours that, taken off, would change another VM's flows stays, said
         # (_held_by_turned) — one turned into an allow that opens the VM given an old
-        # address, a deny that holds back such a rule. The NSGs listed once.
-        guard: dict = {}
+        # address, a deny that holds back such a rule. The NSGs listed once; each rule it keeps
+        # noted (ISO26: `kept` in the result, the lift by expiry tells it from a failure).
+        guard = _KeptGuard()
         mates = [x.get("nic_id", "") for x in (entry or {}).get("placements", [])]
         gone: set = set()          # the placements whose two rules are off Azure now (U7D)
 
@@ -135,6 +178,9 @@ class UnblockMixin:
             return {
                 "status": "unblock_partial", "ip": ip,
                 "deleted_rules": deleted, "failed": failed,
+                # ISO26: the lines of `failed` the guard keeps on purpose (I4B, I5Q), each with its rule, its
+                # NSG and why — the others are failures. Read by the lift by expiry, the queue.
+                "kept": guard.kept(failed),
             }
         _clear_block_state(resource_id, ip)
         return {
