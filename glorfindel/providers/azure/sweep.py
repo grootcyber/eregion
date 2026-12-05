@@ -168,11 +168,11 @@ class SweepMixin:
                 elif prefix is None and name.startswith("glorfindel-block-"):
                     seen.add((nsg_key, name.lower()))
                     kept.append(f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}')   # perimeter block
-            if t.get("leaving"):   # ISO24: only once its NIC is out of it, never a mate's (one may stay in it)
+            if t.get("leaving"):   # ISO24: its NIC's own, only once it is out of it
                 leaving[t["nic_id"]] = to_delete[start:]
                 del to_delete[start:]
-                continue
-            # INV2 (#1466): the pairs of the VM's other NICs on this NSG, which no longer governs them, as the release.
+            # INV2 (#1466): the pairs of the VM's other NICs on this NSG, which no longer governs them, as the release —
+            # never one's still in it, our quarantine included (_mates_iso_rules, ISO24).
             take, held_mates = self._mates_swept(vm_name, t, targets, rules, seen, guard, own_ips, mates)
             to_delete += take
             unreadable += held_mates

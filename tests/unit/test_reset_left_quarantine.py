@@ -217,11 +217,10 @@ def test_a_nic_whose_way_out_fails_keeps_its_rules_in_the_quarantine(monkeypatch
     assert _ours(f, q) == sorted([_iso(), f"{_iso()}-out"])
 
 
-def test_a_mate_that_stays_in_the_quarantine_keeps_its_rules_there(monkeypatch):
-    """app, two NICs in the same quarantine, our denies stripped, each NIC's pair there. The state lost and
-    our tag of the second NIC taken off: the first goes back to its NSG, the second stays in quarantine —
-    its pair, all that cuts it off, stays (never another NIC's from the first's reading of that NSG); the
-    first's goes."""
+def _app_in_quarantine(monkeypatch):
+    """app, two NICs (nsg-app1, nsg-app2 their own) in the same quarantine, our denies there stripped, each
+    NIC's pair written there. Returns the world, the connector, app, its two NICs, the quarantine NSG, each
+    NIC's pair there, each NIC's own NSG."""
     monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
     f = FakeAzure()
     subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
@@ -241,6 +240,18 @@ def test_a_mate_that_stays_in_the_quarantine_keeps_its_rules_there(monkeypatch):
         _put(f, q, name, 100 + i, "Deny", "Inbound", "*", ip)
         _put(f, q, f"{name}-out", 100 + i, "Deny", "Outbound", ip, "*")
         pairs[nid] = sorted([name, f"{name}-out"])
+    return f, c, app, one, two, q, pairs, {one: nics[0]["nsg"], two: nics[1]["nsg"]}
+
+
+def _flows_of(world, vm, ip: str) -> set:
+    return {p for p in open_flows(world, vm) if ip in str(p)}
+
+
+def test_a_mate_that_stays_in_the_quarantine_keeps_its_rules_there(monkeypatch):
+    """The state lost and our tag of the second NIC taken off: the first goes back to its NSG, the second
+    stays in quarantine — its pair, all that cuts it off, stays (never another NIC's from the first's reading
+    of that NSG); the first's goes."""
+    f, c, app, one, two, q, pairs, _ = _app_in_quarantine(monkeypatch)
     _clear_isolation_state(app)
     f.nsgs[key(q)]["tags"] = {k: v for k, v in f.nsgs[key(q)]["tags"].items()
                               if k not in AzureConnector()._orig_tags(two)}
@@ -251,5 +262,35 @@ def test_a_mate_that_stays_in_the_quarantine_keeps_its_rules_there(monkeypatch):
     assert _ours(f, q) == pairs[two], _ours(f, q)
     world = f.snapshot()
     world["nics"][key(one)]["nsg"] = q                           # the second NIC's flows, as they were
-    assert {p for p in open_flows(world, app) if "10.0.0.12" in str(p)} == \
-        {p for p in held if "10.0.0.12" in str(p)}
+    assert _flows_of(world, app, "10.0.0.12") == {p for p in held if "10.0.0.12" in str(p)}
+
+
+def test_a_mate_in_the_quarantine_keeps_its_pair_when_another_nic_reads_it_from_out_of_sight(monkeypatch):
+    """The first NIC put back on its NSG by someone, the state kept (its placement names the quarantine NSG:
+    read for it out of sight, I3V); the second's original deleted meanwhile, its way out fails. Before ISO24
+    the first NIC's reading of the quarantine took the second's pair off there — the second, still in it, our
+    denies stripped, open (`swept_partial` said all the same). Now its pair stays, its flows as they were;
+    the first's goes."""
+    f, c, app, one, two, q, pairs, own = _app_in_quarantine(monkeypatch)
+    f.nics[key(one)]["nsg"] = own[one]
+    assert f.delete_nsg(own[two])
+    held = _flows_of(f.snapshot(), app, "10.0.0.12")
+    out = c.sweep_vm_rules(app)
+    assert out["status"] == "swept_partial", out
+    assert key(f.nics[key(two)]["nsg"]) == key(q)
+    assert _ours(f, q) == pairs[two], _ours(f, q)
+    assert _flows_of(f.snapshot(), app, "10.0.0.12") == held
+
+
+def test_a_mates_pair_on_the_quarantine_another_nic_leaves_goes_when_the_mate_is_out_of_it(monkeypatch):
+    """The first NIC put back on its NSG by someone, the state lost: nothing names the quarantine for it any
+    more. The second leaves the quarantine with the reset, its reading of it finds the first's pair there, on
+    an NSG that no longer governs the first (INV2): taken off — `swept`, nothing left there to cut the first
+    off once that NSG is put back on it; never `swept` with its pair left."""
+    f, c, app, one, two, q, pairs, own = _app_in_quarantine(monkeypatch)
+    f.nics[key(one)]["nsg"] = own[one]
+    _clear_isolation_state(app)
+    out = c.sweep_vm_rules(app)
+    assert out["status"] == "swept", out
+    assert key(f.nics[key(two)]["nsg"]) == key(own[two])
+    assert _ours(f, q) == []
