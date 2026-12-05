@@ -195,7 +195,8 @@ def test_a_card_id_of_another_shape_is_held_once_the_store_is_emptied(monkeypatc
 @pytest.mark.parametrize("status", ["pending", "resolved"])
 def test_a_card_without_an_id_in_the_store_never_takes_the_pass_down(monkeypatch, caplog, status):
     """The escalation store holds a card with no id (a hand edit): never the card of a rule — batch, cut,
-    is said, the pass never fails; the passes after add nothing."""
+    is said, the pass never fails; the passes after add nothing. Resolved, it took the pass down; pending,
+    the sweep closed it by mistake: it stays as it is."""
     f, c, batch = _cut_new_vm(monkeypatch)
     escalations._STORE.write_text(json.dumps({"status": status, "escalation_type": "orphan_rule",
                                               "resource_id": APP, "reason": "by hand"}) + "\n")
@@ -208,4 +209,6 @@ def test_a_card_without_an_id_in_the_store_never_takes_the_pass_down(monkeypatch
     assert not [r.getMessage() for r in caplog.records if "pass failed" in r.getMessage()]
     assert [(e["id"], e["occurrences"]) for e in _orphan_cards() if e.get("id")] == [
         (card["id"], card["occurrences"])]
+    by_hand = [e for e in escalations.all_escalations() if not e.get("id")]
+    assert [e["status"] for e in by_hand] == [status], by_hand          # never closed by the sweep
 

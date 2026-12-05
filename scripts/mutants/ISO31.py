@@ -2,7 +2,7 @@
 rule whose card left the store, skipped by a busy pass, forgotten — said as new, the VM unproven gone no
 longer named (M470); « Said again » on a card the watch closes at once, the rule taken off (M471); a card id
 of another shape counted absent, a new card on a doubt (M472); compared as it is, the whole pass down at each
-minute (M473); a card without an id in the store taking the pass down (M474). M470–M474, measured by
+minute (M473); a card without an id in the store taking the pass down, or closed by the sweep (M474). M470–M474, measured by
 tests/unit/test_orphan_busy_pass.py."""
 ORPHANS = "glorfindel/orphans.py"
 ALERTS = "glorfindel/orphan_alerts.py"
@@ -24,10 +24,11 @@ MUTANTS = [
              "R-C18)", ALERTS,
      "    alerts.update(dict.fromkeys(odd))\n",
      "    pass\n"),
-    ("M474", "a card without an id in the escalation store takes the pass down (ISO31, R-C18)", ORPHANS,
+    ("M474", "a card without an id in the escalation store: resolved, it takes the pass down; pending, the "
+             "sweep closes it by mistake (ISO31, R-C18)", ORPHANS,
      "    about = {e[\"id\"]: (e.get(\"resource_id\") or \"\").lower() for e in escalations.all_escalations()\n"
      "             if isinstance(e.get(\"id\"), str)}\n",
-     "    about = {e[\"id\"]: (e.get(\"resource_id\") or \"\").lower() for e in escalations.all_escalations()}\n"),
+     "    about = {e.get(\"id\"): (e.get(\"resource_id\") or \"\").lower() for e in escalations.all_escalations()}\n"),
 ]
 TESTS = {
     "M470": _T + "test_a_rule_skipped_busy_is_still_said_again_at_the_next_pass "
