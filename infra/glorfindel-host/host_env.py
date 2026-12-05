@@ -228,9 +228,11 @@ READER = "EREGION_DIR_READER_CLIENT_ID"
 OPERATOR_KEY = "EREGION_OPERATOR_KEY"
 # IR1ck: the real tenant's subscription, which every Eregion process reads — never the test tenant's.
 REAL_SUBSCRIPTION = "AZURE_SUBSCRIPTION_ID"
-# IR1ce (#1652): identity's PUBLIC key, pinned by the console alone, which reads its receipts — the key identity
-# draws at its first start on Imladris (never the workstation's: never copied), written in host.env by hand.
-# Empty, the console deposits and says it reads no receipt; one the console would not read is refused.
+# IR1ce (#1652): identity's PUBLIC key, under which its receipts are read — pinned by the watch (IR1d, which holds
+# each write of Entra under identity's identity to its receipt) and by the console (IR1ce, which says on the card
+# what came of a request): the key identity draws at its first start on Imladris (never the workstation's), its
+# line printed by make imladris-identity-key. Empty: every write of identity's a critical card at the watch, and
+# the console deposits and says it reads no receipt; one no reader would take is refused.
 RECEIPTS_KEY = "EREGION_IDENTITY_KEY"
 
 
@@ -286,8 +288,9 @@ RECEIPTS_SAID = "identity's receipts would be believed by no reader — "
 
 def receipts_key_problems(env: dict) -> list[str]:
     """IR1ce: identity's public key (EREGION_IDENTITY_KEY), the one under which identity's receipts are read —
-    the console's, to say on the card what identity did of a request: a comment, a `$`, or a key no reader
-    takes. Empty: nothing to say here (``receipts_key_warning``)."""
+    by the watch, to hold each write of identity's to its receipt (IR1d), and by the console, to say on the card
+    what identity did of a request: a comment, a `$`, or a key no reader takes (both read it through
+    ``identity_receipts.pinned_key``). Empty: nothing to say here (``receipts_key_warning``)."""
     from eregion_core.identity_receipts import pinned_key
     value = env.get(RECEIPTS_KEY, "")
     if value.lstrip().startswith("#"):
@@ -296,17 +299,19 @@ def receipts_key_problems(env: dict) -> list[str]:
     if "$" in value:
         return [f"{RECEIPTS_KEY} holds a “$”: Compose would replace what follows it"]
     if value and pinned_key({RECEIPTS_KEY: value}) is None:
-        return [f"{RECEIPTS_KEY} is no key the console reads (ed25519:<base64 of 32 bytes>, the public half of "
-                "identity's ~/.eregion/identity/identity_ed25519)"]
+        return [f"{RECEIPTS_KEY} is no key the watch or the console reads (ed25519:<base64 of 32 bytes>, the line "
+                "make imladris-identity-key prints)"]
     return []
 
 
 def receipts_key_warning(env: dict) -> str:
-    """IR1ce: the switch on and identity's public key empty — said, never refused: the console deposits, and
-    its identity cards say they read no receipt of identity."""
+    """IR1ce: the switch on and identity's public key empty — said, never refused: every write of identity's in
+    Entra is a critical card at the watch (IR1d), and the console deposits, its identity cards saying they read
+    no receipt. The way to pin it: make imladris-identity-key (IR1d), then make imladris-push."""
     if env.get(IDENTITY_FLAG, "") == "1" and not env.get(RECEIPTS_KEY, ""):
-        return (f"{RECEIPTS_SAID}{IDENTITY_FLAG}=1 with {RECEIPTS_KEY} empty: the console deposits, and its identity "
-                "cards say they read no receipt — write identity's public key there once it has drawn it")
+        return (f"{RECEIPTS_SAID}{IDENTITY_FLAG}=1 with {RECEIPTS_KEY} empty: every write of identity's in Entra a "
+                "critical card at the watch, and the console's identity cards say they read no receipt — once "
+                "identity has drawn its key, make imladris-identity-key prints its line, then make imladris-push")
     return ""
 
 
@@ -612,7 +617,7 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
-    # IR1ce: identity's public key, under which its receipts are read (the console) — refused, or said.
+    # IR1ce: identity's public key, under which its receipts are read (the watch, the console) — refused, or said.
     receipts = {k: compose_value(env.get(k, "")) for k in (IDENTITY_FLAG, RECEIPTS_KEY)}
     if lacking := receipts_key_problems(receipts):
         raise SystemExit(f"{dst}: {RECEIPTS_SAID}" + "; ".join(lacking)

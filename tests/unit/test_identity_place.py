@@ -274,12 +274,12 @@ def test_check_says_an_operator_key_identity_would_not_read_even_switched_off(tm
 
 
 def test_check_says_an_identity_key_the_console_would_not_read(tmp_path, capsys):
-    """IR1ce: identity's public key, under which its receipts are read (the console) — judged switch on or off,
-    never its value said, the message naming what the key serves, not the executor; empty with the switch on:
-    said, never refused (the cards say they read no receipt)."""
+    """IR1ce: identity's public key, under which its receipts are read (the watch, IR1d; the console) — judged
+    switch on or off, never its value said, the message naming what the key serves, not the executor; empty with
+    the switch on: said, never refused (the watch's cards critical, the console's saying they read no receipt)."""
     for env in ({"EREGION_IDENTITY_KEY": "fake-not-a-key"}, READY | {"EREGION_IDENTITY_KEY": "ed25519:fake"}):
         code, message = _check(tmp_path, env)
-        assert code == "refused" and "EREGION_IDENTITY_KEY is no key the console reads" in message, message
+        assert code == "refused" and "EREGION_IDENTITY_KEY is no key the watch or the console reads" in message, message
         assert "identity's receipts would be believed by no reader" in message
         assert "the identity executor would not read" not in message
         assert "fake" not in message.split("EREGION_IDENTITY_KEY", 1)[1].split(";")[0]
@@ -293,6 +293,9 @@ def test_check_says_an_identity_key_the_console_would_not_read(tmp_path, capsys)
     assert _check(tmp_path, READY) == (0, "")
     err = capsys.readouterr().err
     assert "EREGION_IDENTITY_QUEUE=1 with EREGION_IDENTITY_KEY empty" in err and "read no receipt" in err
+    # IR1d: the watch reads them too — and the way to pin the key is a target the Makefile holds.
+    assert "a critical card at the watch" in err and "make imladris-identity-key" in err
+    assert "\nimladris-identity-key:" in (ROOT / "Makefile").read_text(encoding="utf-8")
     assert _check(tmp_path, {}) == (0, "") and "EREGION_IDENTITY_KEY" not in capsys.readouterr().err
 
 

@@ -2160,9 +2160,11 @@ l'opérateur et n'attend rien.
 - **Les reçus**, lus en lecture seule (`runs/identity/`, monté dans la console par `docker-compose.yml`) et
   crus seulement sous la clé publique d'`identity` épinglée, `EREGION_IDENTITY_KEY` (les 256 plus récents,
   chaque version vérifiée une fois). Vide : la carte dit qu'elle ne lit aucun reçu. Une demande passée sa vie
-  sans reçu est dite « not_taken ». `host_env.py --check` refuse une clé que la console ne lirait pas
-  (« identity's receipts would be believed by no reader ») et, l'interrupteur allumé, dit une clé vide sans
-  refuser.
+  sans reçu est dite « not_taken ». La même clé, la même lecture (`identity_receipts.pinned_key`) : la watch
+  l'épingle aussi depuis IR1d (§9.17), pour tenir chaque écriture d'`identity` face à son reçu. `host_env.py
+  --check` refuse une clé que ni la watch ni la console ne liraient (« identity's receipts would be believed
+  by no reader ») et, l'interrupteur allumé, dit une clé vide sans refuser : chaque écriture d'`identity` une
+  carte critique à la watch, aucun reçu lu à la console ; sa ligne, `make imladris-identity-key`.
 - **Une carte résolue** (acquittée, fermée, remplacée, expirée, disparue) ne laisse aucune demande :
   `identity_queue.withdraw_cards` retire ses demandes, et l'approbation de l'opérateur posée à côté, à
   l'acquittement par la console, à chaque lecture de l'état de la page, et toutes les 10 s tant que la
