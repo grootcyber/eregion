@@ -995,8 +995,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 | Service | Ce qu'il appelle sur Azure | Rôles, portée : les groupes inscrits |
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
-| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`, rien d'autre** — ses rôles d'écriture se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle tient encore **Response**, **Eregion Glorfindel Restore**, **Session Drain**, **Eregion Glorfindel Restore Neutralize** et **Eregion Glorfindel Restore Staging** (leurs lignes ci-dessous) |
-| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lance encore la CLI | **depuis FS1d : `Reader`, rien d'autre** — même geste ; tant qu'il n'est pas fait, il tient encore **Response**, **Restore**, **Restore Neutralize** et **Restore Staging** |
+| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
+| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lance encore la CLI | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
   de la réponse, rien d'autre — les droits que l'adaptateur déclare
@@ -1103,9 +1103,14 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     celle d'un autre : une carte, jamais écartée. Deux effets à connaître : (1) tant que le geste
     de retrait n'est pas fait, une écriture que la console ou le bot font encore par l'appel direct
     (`EREGION_ACTION_QUEUE=0`), ou un restore lancé du poste sous la paire de la console, ouvre une
-    carte du plan de contrôle ; (2) ces deux identités ne sont plus dans la liste que la réponse
-    d'identité refuse de viser (`eregion_core/never_target.py`), comme toute identité qui n'est pas
-    celle de Glorfindel. Une watch lancée depuis le venv ne les y met pas non plus.
+    carte du plan de contrôle ; (2) ces deux identités restent celles de la défense : le compose les
+    met dans **`GLORFINDEL_SERVICE_PRINCIPALS`** (la watch seule, depuis leurs `…_CLIENT_ID`), que
+    lisent la liste que la réponse d'identité refuse de viser (`eregion_core/never_target.py`) et les
+    marques des journaux — dans Entra ID, une connexion ou une écriture sous l'une d'elles est
+    marquée `GlorfindelIdentity` (critique), son plan est celui de la défense (renouveler ses
+    secrets, jamais la couper par défaut) ; dans l'Activity Log, la carte est marquée. Jamais la mise
+    à l'écart d'AL1 : cette variable ne la nourrit pas. Une watch lancée depuis le venv la reçoit de
+    `.envrc` (`export GLORFINDEL_SERVICE_PRINCIPALS=$EREGION_CONSOLE_AZURE_CLIENT_ID,$GLORFINDEL_BOT_AZURE_CLIENT_ID`).
   - **Ce que la watch tient de trop est dit** : la préparation lit les droits sur le groupe de
     la VM, et un principal qui tient `deallocate` ou le restore du coffre y reçoit une ligne
     `identity_beyond_response` (information, jamais une retenue) ; la watch le journalise une
@@ -1119,15 +1124,34 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   signée (la file d'actions, leur défaut depuis FSD1) ; la watch la juge et l'exécute sous sa
   propre identité. Leurs identités n'ont donc plus besoin que de lire. Ce que le code en dit :
   - **ce qui écrit encore est dit** : `check_permissions` nomme les écritures qu'une identité
-    tient (`held`) ; une console ou un bot qui en tient une, la file allumée, reçoit à sa
-    préparation une ligne `service_still_writes` (information, jamais une retenue : la watch
-    écrit, pas elle) et, à l'audit, un avertissement « … still writes » avec les rôles à retirer —
-    jamais un rôle à accorder. Une console déjà lectrice n'est plus jugée sur les droits de la
-    réponse à l'audit (« Not checked from the console ») : c'est la watch qui les lit, les siens ;
+    tient (`held`) ; une console ou un bot qui en tient une, la file allumée, sous **un principal à
+    lui**, reçoit à sa préparation une ligne `service_still_writes` (information, jamais une retenue :
+    la watch écrit, pas elle) et, à l'audit, un avertissement « … still writes » avec les rôles à
+    retirer — **Response** et **Session Drain** seulement, jamais un rôle à accorder, jamais un rôle
+    du restore avant TOT1. Une console déjà lectrice n'est plus jugée sur les droits de la réponse à
+    l'audit (« Not checked from the console ») : c'est la watch qui les lit, les siens ;
+  - **les droits du restore se disent à part** : `deallocate`, le restore du coffre et Run Command
+    (celui de Restore Neutralize sur une VM que le restore défend) restent tant que le restore n'a
+    pas d'autre chemin (TOT1) — une ligne `service_keeps_restore` à la préparation, une phrase « keeps
+    the restore's rights … kept until … TOT1 » à l'audit, information, rien à retirer. L'API des
+    droits ne dit pas quel rôle donne Run Command : une **Session Drain** restante s'y confond ; la
+    relecture de l'étape 5 la montre ;
+  - **un principal à lui, ou rien à retirer** : la console ou le bot n'a un principal à lui que si
+    son conteneur porte une paire complète (`AZURE_CLIENT_ID`, un secret ou un certificat,
+    `AZURE_TENANT_ID` — ce que `DefaultAzureCredential` prend en premier). Sans elle, il descend la
+    chaîne : sur **Imladris**, l'identité managée de la VM, **celle de la watch** (`host.env` ne
+    pose aucun `AZURE_CLIENT_*`). Ce qu'il tient est alors à la watch : la préparation le dit
+    (`service_identity_shared`, information), l'audit le juge comme celui de la watch et ajoute une
+    ligne « Identity of the console … remove nothing from it » — jamais un conseil de retrait, qui
+    désarmerait la watch (`design/file-actions-signee.md` §13). Sur un poste, une paire donnée à la
+    fois à la watch et à la console (contraire à SEC11) ne se voit pas du conteneur de la console : le
+    conseil le dit (« If the watch runs under this same principal, remove nothing ») ;
   - **le 403 de l'appel direct est dit** : avec `EREGION_ACTION_QUEUE=0` (l'appel direct, le temps
     d'une release), une identité lectrice reçoit un 403 ; la console le dit (« the console's
-    identity only reads since FS1d: never grant it a write role… »), le bot aussi, sous la sortie
-    de la CLI ;
+    identity only reads since FS1d: never grant it a write role… turn it back on »), le bot aussi,
+    sous la sortie de la CLI. La file allumée, la console dit seulement qu'elle ne fait que lire,
+    le bot n'ajoute rien : « turn it back on » y serait faux. Un restore (hors file, Q2) a sa phrase :
+    jusqu'à TOT1 il part du bot, sous sa paire et les rôles du restore qu'elle garde ;
   - **ce qui ne change pas encore** : la préparation que la console affiche et son activation lisent
     les droits de **son** identité (`/api/readiness`, `/api/activate`) ; lectrice, elle y verrait
     `cannot_isolate`. Une question ouverte à Jonathan (FS1d, « Ce qui reste ») : le geste de retrait
@@ -1151,7 +1175,10 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
      d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
   5. la relecture : `az role assignment list --assignee <principal> --all -o table` ne montre plus que
      `Reader` (et `Log Analytics Reader` pour la console) — Restore et ses deux rôles en plus tant que
-     l'étape 4 attend ; l'audit de la console ne dit plus « still writes ».
+     l'étape 4 attend ; l'audit de la console ne dit plus « still writes », seulement, tant que
+     l'étape 4 attend, une information « keeps the restore's rights … kept until … TOT1 » (le
+     `deallocate`, le restore du coffre, Run Command). Une ligne **Session Drain** encore là dans la
+     liste se retire comme à l'étape 3 : l'audit ne la distingue pas de Restore Neutralize.
 - **Imladris** : ses conteneurs partagent l'identité managée de la VM : une identité par conteneur ne
   s'y sépare pas (le point de jeton de la VM répond à chacun d'eux), et les variables de chaque
   service y restent vides. Depuis le 31/10 (décision de Jonathan, BL1), elle tient `Reader` et

@@ -118,7 +118,8 @@ GLORFINDEL_INCIDENT_TTL_S=300       # incident grouping window in seconds (defau
 GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # min LLM confidence for autonomous action (default: 0.7 — below this, escalate; unreadable or outside [0, 1]: every autonomous action is held). The base: each action's threshold is then learned from the verdicts and the bench (raised alone, lowered only on a card a human accepts, never under 0.6 — CAL1, docs/raisonnement.md §2.7)
 GLORFINDEL_LLM_TIMEOUT_S=120        # bound on one model call, per attempt (default: 120 s; a hung provider ends as a cycle_failed card)
 GLORFINDEL_DECISION_DRAWS=3         # draws that must agree before a disruptive autonomous action (default: 3, 2 to 10; unreadable, 1 or above 10: every disruptive autonomous action, and every release, is held)
-GLORFINDEL_OWN_CALLERS=<id>,<id>    # Glorfindel's identities on Azure (the console's and the bot's appIds, V-17), besides its token and AZURE_CLIENT_ID: its own writes in the Activity Log are not escalated (AL1); in Entra ID's logs nothing is left out under them, they are marked critical (C2)
+GLORFINDEL_OWN_CALLERS=<id>,<id>    # Glorfindel's identities on Azure, besides its token and AZURE_CLIENT_ID: its own writes in the Activity Log are not escalated (AL1); in Entra ID's logs nothing is left out under them, they are marked critical (C2). Since FS1d, never the console's nor the bot's: they only read
+GLORFINDEL_SERVICE_PRINCIPALS=<id>,<id>  # the console's and the bot's client ids (set by docker-compose.yml for the watch, FS1d): never a target of the identity response, marked critical in Entra ID's logs and on the Activity Log's cards — never set aside (AL1)
 ```
 
 See [.envrc.example](../../.envrc.example) for a ready-to-fill template with provider examples.
