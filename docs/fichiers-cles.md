@@ -187,7 +187,9 @@ glorfindel/
                           dire non écrite : ce qu'elle a laissé est tronqué sous le même verrou (sinon le saut de ligne
                           de la suivante rendait lisible un `config confirm` dit en échec) ; une ligne restée coupée (la
                           troncature refusée aussi, dite au journal) ne prend jamais la suivante : chaque ligne commence
-                          par un saut de ligne quand le fichier ne finit pas par un
+                          par un saut de ligne quand le fichier ne finit pas par un ; `read` lit history.1.jsonl puis
+                          history.jsonl, sans verrou, refait si un écrivain les a tournés entre-temps (au plus 8 fois,
+                          puis OSError : jamais [] en silence) ; un journal vide ne tourne jamais (HST2)
   config_applied.py     → CFG5 : ce que la watch applique (applied.json) — reconcile (au démarrage, chaque minute,
                           après une demande), merge objet par objet (ce qui relâche retenu), le défaut prudent si
                           applied.json est perdu ; applied_text, que load_glorfindel_config lit derrière le drapeau
