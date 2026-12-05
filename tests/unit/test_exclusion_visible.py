@@ -419,3 +419,44 @@ def test_the_card_of_an_entry_without_effect_is_never_greyed_and_guardrails_neve
     assert "return !!x && x.effect !== false;" in takes
     gr = _body((STATIC / "guardrails.js").read_text(encoding="utf-8"), "function _grExclusions(x) {")
     assert "Object.entries(x.vms || {}).filter(([, v]) => !v || v.effect !== false)" in gr
+
+
+def test_the_chip_of_an_entry_without_effect_never_takes_the_glyph_nor_the_tip_of_an_exclusion():
+    """The review of EXC4 (r1): ⊘ and the tip « An exclusion takes the VM out of … » said an exclusion on a card
+    not greyed. A fixed text, in English: nothing from outside written raw."""
+    chip = _body(JS, "function _exclusionChip(name) {")
+    assert "const [glyph, tip] = x.effect === false ? ['⚠', _EXCL_NONE_TIP] : ['⊘', _EXCL_TIP];" in chip
+    assert 'title="${_attr(tip)}">${glyph} ${word}</span>' in chip and "⊘ ${word}" not in chip
+    none = _const(JS, "_EXCL_NONE_TIP")
+    assert "names the VM but takes nothing from it: every rule applied to every VM still watches it" in none
+    assert "An exclusion takes" not in none and "${" not in none
+
+
+def test_two_vms_of_one_name_on_two_backends_are_said_excluded_never_without_effect(tmp_path, monkeypatch):
+    """The review of EXC4 (r1): `web` in g1 on `prom`, in g2 on `law`; the watch excludes by name on every
+    backend, so `web`@g1 leaves `rule-on-b`. One backend kept per name said the entry « without effect » — the
+    dangerous way. In doubt, said excluded: every rule applied to every VM counted."""
+    from eregion_console import config_state
+    from glorfindel.config import MonitoringBackendConfig
+    monkeypatch.setenv("HOME", str(tmp_path))
+    rules = tmp_path / "detection_rules.yaml"
+    rules.write_text("rules:\n"
+                     "  - name: rule-on-b\n    ttp: T1110\n    monitoring_backend: prom\n    query: \"up\"\n"
+                     "  - name: ssh-brute-force\n    ttp: T1110\n    monitoring_backend: law\n"
+                     "    query: \"Syslog | project _ResourceId\"\n")
+    cfg = _cfg({"asset_pattern": "web", "exclude_rules": ["rule-on-b"]})
+    cfg.monitoring_backends = [MonitoringBackendConfig(name="law", type="azure_monitor", workspace_id="ws"),
+                               MonitoringBackendConfig(name="prom", type="azure_monitor", workspace_id="ws2")]
+    rid = _RID.replace("vm-dev-01", "web")
+    for order in (("prom", "law"), ("law", "prom")):           # whichever is discovered last
+        discovered = [{"name": "web", "resource_id": rid.replace("/rg/", f"/g{i}/"), "monitoring_backend": b}
+                      for i, b in enumerate(order, 1)]
+        x = config_state.exclusions(cfg, discovered, [], [], rules)
+        assert x["error"] == "", x["error"]
+        view = x["vms"]["web"]
+        assert view["effect"] is True and view["rules"] == ["rule-on-b"], view
+        assert x["count"]["vms"] == 1 and x["without_effect"] == []
+        assert "ENTRY WITHOUT EFFECT" not in view["said"]
+    one = config_state.exclusions(cfg, [{"name": "web", "resource_id": rid, "monitoring_backend": "law"}],
+                                  [], [], rules)                # one backend: its own rules only, as the watch
+    assert one["vms"]["web"]["effect"] is False and one["vms"]["web"]["not_taken"] == ["rule-on-b"]

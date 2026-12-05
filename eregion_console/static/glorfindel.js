@@ -2922,11 +2922,14 @@ function _exclusionTakes(name) {
   const x = _exclusionOf(name);
   return !!x && x.effect !== false;
 }
+// EXC4 (r1): the chip of an entry without effect never takes the glyph nor the tip of an exclusion.
+const _EXCL_NONE_TIP = 'Read from exceptions[] in glorfindel-config.yaml. This entry names the VM but takes nothing from it: every rule applied to every VM still watches it. Its band says why (a name no rule bears, a rule written for a VM, disabled, or of another backend).';
 function _exclusionChip(name) {
   const x = _exclusionOf(name);
   if (!x) return '';
   const word = x.effect === false ? 'ENTRY WITHOUT EFFECT' : x.all ? 'EXCLUDED' : 'PARTLY EXCLUDED';
-  return `<span class="excl-chip" title="${_attr(_EXCL_TIP)}">⊘ ${word}</span>`;
+  const [glyph, tip] = x.effect === false ? ['⚠', _EXCL_NONE_TIP] : ['⊘', _EXCL_TIP];
+  return `<span class="excl-chip" title="${_attr(tip)}">${glyph} ${word}</span>`;
 }
 function _exclusionBand(name) {
   const x = _exclusionOf(name);

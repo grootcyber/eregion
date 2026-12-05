@@ -74,6 +74,15 @@ def autonomy(discovered: list[dict], resources: list[dict], escalations: list[di
     return modes, holds, default, acfg
 
 
+def _backend_of(name: str, discovered: list[dict]) -> str:
+    """The monitoring backend of the VMs discovered under ``name``. Two VMs of the same name on two backends
+    (MSUB1: several workspaces), ``""``: the watch excludes by name on every backend, so every rule applied to
+    every VM is counted — in doubt, said excluded (EXC4, r1), never one backend kept and the other's rule said
+    « without effect »."""
+    seen = {a.get("monitoring_backend") or "" for a in discovered if a.get("name") == name}
+    return seen.pop() if len(seen) == 1 else ""
+
+
 def exclusions(cfg, discovered: list[dict] | None, resources: list[dict], escalations: list[dict],
                rules_path) -> dict:
     """CFG2 (#1128): each VM `exceptions[]` takes, and the Overview's counts
@@ -93,8 +102,7 @@ def exclusions(cfg, discovered: list[dict] | None, resources: list[dict], escala
             return {"vms": {}, "count": None, "without_effect": [], "idle_entries": [], "error": "rules file not found"}
         rules = load_config(rules_path, glorfindel_cfg=cfg).rules
         ids = _ids_by_name(discovered, resources)
-        backends = {a.get("name"): a.get("monitoring_backend") or "" for a in discovered if a.get("name")}
-        assets = [(n, sorted(ids.get(n, {""}))[0], backends.get(n, ""))
+        assets = [(n, sorted(ids.get(n, {""}))[0], _backend_of(n, discovered))
                   for n in sorted(vm_names(discovered, resources, escalations))]
         return {**of(cfg, rules, assets), "error": ""}
     except Exception as exc:

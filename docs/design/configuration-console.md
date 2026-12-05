@@ -223,7 +223,11 @@ retirer — un nom qu'aucune règle ne porte, une règle écrite pour elle, dés
 règle (`exclude_rules: []` sans `exclude_all`) — est une **entrée sans effet** (`effect: false`) : sa carte n'est
 pas grisée, sa puce dit `ENTRY WITHOUT EFFECT` et sa bande pourquoi ; l'Overview la compte à part (« named by an
 entry without effect »), et GUARDRAILS ne la range pas dans ce que l'opérateur a relâché. La vue « Relaxed » ne
-montre pas `exclude_rules: []` sans `exclude_all` : l'entrée ne relâche rien, CFG4 la classe neutre.
+montre pas `exclude_rules: []` sans `exclude_all` : l'entrée ne relâche rien, CFG4 la classe neutre. Deux VM du
+même nom découvertes sur deux backends (plusieurs workspaces) : la watch exclut par nom sur chaque backend, la
+console compte donc pour elles toutes les règles appliquées à toutes les VM — dans le doute, dite exclue, jamais
+« sans effet » (relecture r1). La puce d'une entrée sans effet prend ⚠ et son infobulle à elle, jamais le ⊘ ni
+l'infobulle d'une exclusion.
 
 ---
 
