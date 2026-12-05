@@ -707,7 +707,7 @@ def _noted(f, c, vm, rules_on_shared):
     return _load_isolation_state(vm).get("nsg_rules_at_isolation") or {}, SimpleNamespace
 
 
-def test_the_rules_the_isolation_read_are_noted_with_it_and_no_call_more():
+def test_the_rules_the_isolation_read_are_noted_with_it_and_no_rule_read_more():
     """Q16: the rules of each customer NSG the plan reads anyway, noted beside the disks."""
     f, c, vm, n = _world()
     calls = []

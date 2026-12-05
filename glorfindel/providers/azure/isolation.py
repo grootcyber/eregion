@@ -158,11 +158,11 @@ class IsolationMixin:
                             f"NIC {t['nic_short']} has no private IP — cannot scope isolation "
                             "on its shared NSG"
                         )
-                    note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, not moved
                     self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dsts=ips)
                     placement["applied"].append(in_name)
                     self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"], srcs=ips, dst="*")
                     placement["applied"].append(out_name)
+                    note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after
                 else:
                     # NSG governing this VM only: any/any affects nobody else.
                     self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dst="*")

@@ -9,7 +9,7 @@ moved, none taken off):
   ip-configurations of its subnet — the others pass by it;
 - another VNet's NIC that carries the same address behind the same NSG (R-A08): an NSG compares
   addresses without their VNet, the bounded deny cuts that NIC too — said, naming both VMs (the
-  placement unchanged: the question is the maintainer's, Q13);
+  placement unchanged: a question open to the maintainer, written in the registry's R-A08);
 - the orphan sweep's « partial listing » guard (R-C02): behind a subnet's NSG, a NIC the listing
   misses — its rule taken for an orphan — keeps the rule, said.
 `VirtualNetwork` before the deny (R-A07) is read in nsg_addresses.py (`own_vnet`).
@@ -67,10 +67,12 @@ def _vnet(subnet_id: str) -> str:
 
 def note_same_address(network, guard: dict, t: dict, nsg_rg: str, nsg_name: str, ips: list[str],
                       mates: list[str]) -> None:
-    """Before a deny bounded to `ips` on this NSG: the NICs it governs in another VNet that carry one of the
-    same addresses (R-A08) — noted in `guard["same_address"]`, never a reason to place it elsewhere (Q13). The
-    NSG read once; the NICs listed only when it governs something outside the card's VNet (one VNet never
-    hands an address twice). A read that fails is said (`guard["same_address_unread"]`), never « nobody »."""
+    """After a deny bounded to `ips` on this NSG is written (the reads never delay it): the NICs it governs in
+    another VNet that carry one of the same addresses (R-A08) — noted in `guard["same_address"]`, never a reason
+    to place it elsewhere (a question open to the maintainer, the registry's R-A08). The NSG read once; the
+    subscription's NICs listed (once per isolation) as soon as it governs another NIC than the VM's, the same VNet
+    included, or a subnet of another VNet. A read that fails is said (`guard["same_address_unread"]`), never
+    « nobody »."""
     try:
         nsg = network.network_security_groups.get(nsg_rg, nsg_name)
         subnets = {str(s.id).rstrip("/").lower() for s in (getattr(nsg, "subnets", None) or []) if getattr(s, "id", None)}
@@ -136,7 +138,11 @@ def unlisted_behind(network, listed: set[str]):
                                               parts[parts.index("virtualnetworks") + 1], parts[-1])
                     nics = {str(c.id).lower().split("/ipconfigurations/", 1)[0]
                             for c in (getattr(sub, "ip_configurations", None) or []) if getattr(c, "id", None)}
-                    missing = sorted(n for n in nics if "/networkinterfaces/" in n and n not in listed)
+                    # A scale set's NIC (`…/virtualmachinescalesets/<vmss>/virtualmachines/<n>/networkinterfaces/…`,
+                    # an AKS node pool's) is never in the NIC listing, and never ours: Glorfindel isolates
+                    # standalone VMs only (response/ids.py, `_is_backupable_vm`). Out of the comparison.
+                    missing = sorted(n for n in nics if "/networkinterfaces/" in n and n not in listed
+                                     and "/virtualmachinescalesets/" not in n)
                     seen[sid] = (f"a NIC of the subnet {parts[-1]} behind this NSG is missing from the NIC listing "
                                  f"({missing[0].rsplit('/', 1)[-1]}; read rights?): the listing is partial"
                                  if missing else "")

@@ -9,9 +9,10 @@ isolation's registry (docs/design/registre-isolation.md), each red on main:
 - R-A12: a NIC whose ip-configurations sit in two subnets — the deny on the first subnet's NSG leaves the other
   subnet's ip-configuration open: said partial;
 - R-A08: another VNet's NIC with the same address behind the same NSG — the bounded deny cuts it too: said on the
-  outcome and in the journal, both VMs named; the placement unchanged (Q13);
+  outcome, its card and in the journal, both VMs named, read after the deny is written; the placement unchanged (a
+  question open to the maintainer: the registry's R-A08);
 - R-C02: the orphan sweep's « partial listing » guard, extended to a subnet's NSG — a NIC the listing misses keeps
-  its rule, said.
+  its rule, said; a scale set's NIC, never listed and never ours, out of the comparison.
 Nothing here writes more to Azure than main: no rule more, none moved, none taken off.
 
 On the in-memory Azure (tests/unit/fake_azure.py): no cloud call, no model call. Flows read on the fake's NSGs (A0).
@@ -226,7 +227,8 @@ def _twin_world(monkeypatch, twin: bool = True):
 
 def test_the_same_address_in_another_vnet_is_said_both_vms_named(monkeypatch, caplog):
     """The bounded deny for web cuts twin too (an NSG compares addresses, not VNets): said on the outcome, on the
-    notification's note and in the journal, both VMs named. The placement as on main: twin still cut (Q13)."""
+    notification's note and in the journal, both VMs named. The placement as on main: twin still cut (the question
+    open to the maintainer, the registry's R-A08)."""
     from glorfindel.agent import _platform_note
     f, c = _twin_world(monkeypatch)
     twin = vm_id("rg-app2", "twin")
@@ -242,6 +244,37 @@ def test_the_same_address_in_another_vnet_is_said_both_vms_named(monkeypatch, ca
     assert open_flows(_view(f), twin) != designed                    # the placement unchanged: twin cut
     ours = {(k.rsplit("/", 1)[-1], n) for k, g in f.nsgs.items() for n in g["rules"] if n.startswith("glorfindel-")}
     assert len(ours) == 2 and {k for k, _ in ours} == {"nsg-subnet"}  # one pair, where main puts it
+
+
+def test_the_same_address_is_read_after_the_deny_is_written(monkeypatch):
+    """The NSG's associations and the subscription's NICs are read once the deny pair is on Azure: a read that
+    changes nothing of the placement (and that a 429 slows down) never delays the containment."""
+    f, c = _twin_world(monkeypatch)
+    calls = []
+    f.chaos = lambda op, phase, write: calls.append(op) if phase == "before" else None
+    out = c.isolate_vm(WEB)
+    assert [s["vm"] for s in out["same_address"]] == ["twin"]
+    writes = [i for i, op in enumerate(calls) if op == "rule.write"]
+    assert len(writes) == 2 and max(writes) < calls.index("nsg.get") < calls.index("nic.list")
+
+
+def test_the_same_address_is_said_on_the_card_of_a_failed_check(monkeypatch):
+    """The check fails (an allow of VirtualNetwork before the deny): the card « verification_failed » names twin
+    too — not only the announcement of a verified isolation."""
+    from glorfindel.agent import escalate_to_human, verify_action
+    from .test_agent_nodes import _state
+    f, c = _twin_world(monkeypatch)
+    nsg = f.nsgs[key(f.subnets[key(f.nics[key(nic_id("rg-app1", "web-nic"))]["subnet"])]["nsg"])]
+    for r in (_vnet_allow("Inbound"), _vnet_allow("Outbound")):
+        FakeAzure._put_rule(nsg, _rule_record(r))
+    out = c.isolate_vm(WEB)
+    state = {**_state(action="isolate_vm"), "outcome": out}
+    state["signal"] = {**state["signal"], "resource_id": WEB}
+    result = verify_action(state, connector=c)
+    assert result["outcome"]["verified"] is False and result["escalate"] is True
+    escalate_to_human(result)
+    [card] = [e for e in escalations.pending() if e.get("escalation_type") == "verification_failed"]
+    assert "twin" in card["reason"] and "10.0.0.4" in card["reason"] and "web" in card["reason"]
 
 
 def test_no_other_vnet_says_nothing(monkeypatch):
@@ -299,3 +332,34 @@ def test_a_subnet_nsg_with_every_nic_listed_still_sweeps(monkeypatch):
     actions._clear_isolation_state(WEB)
     _watch_pass(c)
     assert not any(n.startswith("glorfindel-") for g in f.nsgs.values() for n in g["rules"])
+
+
+@pytest.mark.parametrize("scale_set", [True, False])
+def test_a_scale_set_nic_behind_the_subnet_never_holds_the_sweep(monkeypatch, scale_set):
+    """A scale set's ip-configuration in web's subnet (an AKS node pool's): Azure lists it on the subnet, never in
+    the NIC listing — and Glorfindel never isolates a scale set. web deleted, twin cut by its rule: the orphan taken
+    off, as on main (the legitimate lift goes). The witness: an ordinary NIC missing from the listing keeps the
+    rule, said, as before."""
+    f, c = _twin_world(monkeypatch)
+    hub = f.nics[key(nic_id("rg-app1", "web-nic"))]["subnet"]
+    if scale_set:
+        f.add_scale_set_ip_config(hub, "rg-aks", "aks-pool")
+    else:
+        f.add_vm("rg-app3", "batch", [{"rg": "rg-app3", "name": "batch-nic", "ips": ["10.0.0.9"], "subnet": hub}])
+        real = f.network.network_interfaces.list_all
+        hidden = key(nic_id("rg-app3", "batch-nic"))
+        monkeypatch.setattr(f.network.network_interfaces, "list_all",
+                            lambda: [n for n in real() if key(n.id) != hidden])
+    c.isolate_vm(WEB)
+    for n in f.vms.pop(key(WEB))["nics"]:
+        f.nics.pop(key(n))
+    actions._clear_isolation_state(WEB)
+    _watch_pass(c)
+    ours = [n for g in f.nsgs.values() for n in g["rules"] if n.startswith("glorfindel-")]
+    if scale_set:
+        assert not ours                                              # taken off: twin freed
+    else:
+        assert ours                                                  # kept, said
+        cards = [e for e in escalations.all_escalations() if e.get("escalation_type") == "orphan_rule"]
+        assert cards and all("missing from the NIC listing" in e["reason"] and "batch-nic" in e["reason"]
+                             for e in cards)

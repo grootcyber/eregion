@@ -302,6 +302,15 @@ class FakeAzure:
         self.subnets[key(rid)] = {"id": rid, "nsg": nsg}
         return rid
 
+    def add_scale_set_ip_config(self, subnet: str, rg: str, vmss: str, instance: int = 0) -> str:
+        """An ip-configuration of a scale set's instance (an AKS node pool's) in `subnet`: Azure lists it on the
+        subnet (`…/virtualMachineScaleSets/<vmss>/virtualMachines/<n>/networkInterfaces/…`), never in the NIC
+        listing of the subscription (`network_interfaces.list_all`, ISO7a's review). Its id."""
+        rid = (f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Compute/virtualMachineScaleSets/"
+               f"{vmss}/virtualMachines/{instance}/networkInterfaces/{vmss}-nic/ipConfigurations/ipconfig1")
+        self.subnets[key(subnet)].setdefault("scale_set_ip_configs", []).append(rid)
+        return rid
+
     def add_vm(self, rg: str, name: str, nics: list[dict], os_type="Linux", data_disks: int = 0,
                identities=()) -> str:
         """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs, ip_subnets}] —
@@ -826,7 +835,8 @@ class _Subnets:
             return SimpleNamespace(id=s["id"], network_security_group=(
                 SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), ip_configurations=[
                 SimpleNamespace(id=f'{n["id"]}/ipConfigurations/ipconfig{i}')
-                for n in self.az.nics.values() for i, ip in enumerate(n["ips"]) if key(subnet_of(n, ip)) == key(s["id"])])
+                for n in self.az.nics.values() for i, ip in enumerate(n["ips"]) if key(subnet_of(n, ip)) == key(s["id"])]
+                + [SimpleNamespace(id=c) for c in s.get("scale_set_ip_configs") or []])
         return self.az.call("subnet.get", False, read)
 
 

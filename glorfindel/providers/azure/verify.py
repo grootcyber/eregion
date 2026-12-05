@@ -207,7 +207,7 @@ class VerifyMixin:
             prio = {d: s for d, s in slots.items() if s is not None}
             if prio:
                 found += [{**f, "nsg": f'{t["nsg_rg"]}/{t["nsg_name"]}'} for f in _shadowing_rules(
-                    rules, prio, inbound_src=None, inbound_dst=ips, outbound_src=ips, outbound_dst=None)]
+                    rules, prio, inbound_src=None, inbound_dst=ips, outbound_src=ips, outbound_dst=None, own_vnet=True)]
         return [f for i, f in enumerate(found) if f not in found[:i]]     # once each (two names' halves)
 
     def _shadowed_deny(
