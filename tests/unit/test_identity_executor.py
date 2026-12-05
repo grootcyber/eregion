@@ -5,7 +5,7 @@ one an hour for the test tenant), its receipts signed, its start refused.
 
 On a fake Graph (``FakeGraph``), a fake card store and ports: no Azure, no Graph, no network, no model, a
 throwaway HOME. The keys come from fixed seeds; every id is a placeholder. Mutants M9752–M9763
-(scripts/mutants/IR1cf.py) are measured here.
+(scripts/mutants/IR1cf.py) and M9867–M9876 (scripts/mutants/IR1cn.py) are measured here.
 """
 from __future__ import annotations
 
@@ -758,6 +758,113 @@ def test_a_receipt_still_received_is_said_failed_at_the_start(tmp_path):
     w.executor._receipt("console", rid, "received")
     assert w.new().recover() == 1
     assert w.receipt(rid)["state"] == "failed"
+
+
+# ── IR1cn: the receipts interrupted and received say their card and their verb ─────────
+
+class _CutInVerify:
+    """A rate whose take is cut by a stop: identity stopped while it verified the request."""
+
+    def take(self, service, now):
+        raise _Crash()
+
+
+def _said(doc) -> tuple:
+    return doc["state"], doc["code"], doc["card"], doc["verb"], doc["target"]
+
+
+INTERRUPTED = ("failed", "interrupted", CARD, "entra_disable_principal", SP)
+
+
+def test_a_verb_cut_between_its_register_and_graph_says_its_card_and_its_verb_once_interrupted(tmp_path):
+    """IR1cn (M9868, M9871): the real executor cut between its claim and Graph's answer; at the restart, the
+    receipt ``interrupted`` says the card, the verb and the target of the request — gone or not."""
+    w = World(tmp_path)
+    w.graph.fail = _Crash()
+    rid = w.ask()
+    with pytest.raises(_Crash):
+        w.run(rid)
+    (iq.request_dir("console", w.root) / f"{rid}.json").unlink()      # the request gone before the restart
+    assert w.new().recover(NOW + timedelta(minutes=1)) == 1
+    assert _said(w.receipt(rid)) == INTERRUPTED
+
+
+def test_the_received_receipt_says_its_card_once_the_request_is_verified(tmp_path):
+    """IR1cn (M9867): while the guards are read, the receipt ``received`` already says the card and the verb
+    of the request verified — signed by identity's key."""
+    w = World(tmp_path)
+    rid = w.ask()
+    seen = []
+    w.evidence = lambda p: seen.append(w.receipt(rid)) or True
+    assert w.run(rid)["state"] == "done"
+    (during,) = seen
+    assert _said(during) == ("received", "", CARD, "entra_disable_principal", SP)
+
+
+def test_a_request_cut_after_its_verification_and_before_its_claim_keeps_its_card(tmp_path):
+    """IR1cn (M9867, M9872): cut while its guards were read, before any register entry: the receipt
+    ``received`` (signed once the request was verified) is what says its card, even once the request is gone."""
+    w = World(tmp_path)
+    rid = w.ask()
+    w.evidence = lambda p: (_ for _ in ()).throw(_Crash())
+    with pytest.raises(_Crash):
+        w.run(rid)
+    assert w.register().of_request(rid) is None
+    (iq.request_dir("console", w.root) / f"{rid}.json").unlink()
+    assert w.new().recover(NOW + timedelta(minutes=1)) == 1
+    assert _said(w.receipt(rid)) == INTERRUPTED
+    assert w.graph.writes == []
+
+
+def test_a_receipt_of_an_older_identity_takes_its_card_from_the_register(tmp_path):
+    """IR1cn (M9868, M9871): a receipt ``received`` written by an identity of before IR1cn (no card), its verb
+    claimed in the register when it stopped: at the restart, the register says its card and its verb."""
+    w = World(tmp_path)
+    w.graph.fail = _Crash()
+    rid = w.ask()
+    with pytest.raises(_Crash):
+        w.run(rid)
+    w.executor._receipt("console", rid, "received", now=NOW)           # as an older identity left it
+    assert w.receipt(rid)["card"] == ""
+    assert w.new().recover(NOW + timedelta(minutes=1)) == 1
+    assert _said(w.receipt(rid)) == INTERRUPTED
+
+
+def test_a_request_cut_before_its_verification_says_no_card_never_another_requests(tmp_path):
+    """IR1cn (M9876): a request cut while identity verified it says no card — neither the outside's text nor
+    the card of another request the register holds."""
+    w = World(tmp_path)
+    assert w.run(w.ask())["state"] == "done"                          # a verb of another request, in the register
+    rid = w.ask(at=NOW + timedelta(minutes=1))
+    w.executor.rate = _CutInVerify()
+    with pytest.raises(_Crash):
+        w.run(rid, at=NOW + timedelta(minutes=1, seconds=5))
+    assert _said(w.receipt(rid)) == ("received", "", "", "", "")
+    assert w.new().recover(NOW + timedelta(minutes=2)) == 1
+    assert _said(w.receipt(rid)) == ("failed", "interrupted", "", "", "")
+
+
+def test_the_watch_still_opens_its_card_on_a_write_whose_receipt_is_interrupted(tmp_path):
+    """IR1cn, IR1d: the receipt ``interrupted`` now says its verb and its principal; the watch (entra_receipts)
+    still makes a critical card of the write it may account for — a receipt that is not ``done`` never does —
+    and says why more exactly: not done, rather than no receipt at all."""
+    from glorfindel.detection_rules import _row_identity
+    from glorfindel.providers.azure import entra_receipts as er
+    w = World(tmp_path)
+    w.graph.fail = _Crash()
+    with pytest.raises(_Crash):
+        w.run(w.ask())
+    w.new().recover(NOW + timedelta(minutes=1))
+    app = "00000000-0000-0000-0000-0000000000e1"
+    row = {"TimeGenerated": (NOW + timedelta(seconds=10)).isoformat(), "ActorAppId": app, "TargetId": SP,
+           "ModifiedProperties": json.dumps([{"displayName": "AccountEnabled", "oldValue": "[true]",
+                                              "newValue": "[false]"}]),
+           "CorrelationId": "c-1", "EventId": f"c-1|{SP}"}
+    out, judged = er.judge([row], bound={}, row_identity=_row_identity, now=NOW + timedelta(minutes=5),
+                           environ={er.VARIABLE: app, ir.KEY_ENV: watch_key.public_text(IDENTITY.public)},
+                           root=w.root)
+    assert judged["cards"] == 1 and judged["matched"] == 0
+    assert out[0][er.MARK] == "the receipt of identity for this write says failed, not done"
 
 
 def test_the_status_is_signed_and_says_the_rate(tmp_path):

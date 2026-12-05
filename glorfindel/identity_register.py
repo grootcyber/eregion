@@ -114,6 +114,14 @@ class Register:
             e = self._read().get(key)
         return dict(e) if e else None
 
+    def of_request(self, request: str) -> dict | None:
+        """IR1cn: the entry of the verb a request took — its card, its verb, its target, written from the request
+        verified, and kept ``KEEP_DAYS`` once the request is gone. None when it took none (or, never seen, more
+        than one entry names it: whose it is cannot be said)."""
+        with self._locked():
+            found = [e for e in self._read().values() if e.get("request") == request]
+        return dict(found[0]) if len(found) == 1 else None
+
     def last(self) -> datetime | None:
         """When the last verb was taken — the hour's rate starts from it."""
         with self._locked():
