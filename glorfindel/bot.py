@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_verdict, masking, verdict_cause
+from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_verdict, masking, verdict_cause
 from glorfindel import escalations as esc_module
 from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
     _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
@@ -216,6 +216,8 @@ def _cli_command(esc: dict) -> str:
     # MSK3: the VM by the name a command takes back to it, never its full id — the message is
     # pasted from the channel; an ambiguous name gives « <id: glorfindel list --ids> ».
     rid = _vm_for_a_command(esc["resource_id"])
+    if (lift := bot_lift.commands(esc, rid, esc_id)) is not None:   # LEV5: the door read, the lift asked
+        return lift
     if esc.get("escalation_type") == esc_module.EXECUTED_TYPE:
         # JUG1: an action Glorfindel took alone — judged, and undone (if judged wrong) by the
         # usual path, never by a button of its card.
@@ -1244,6 +1246,8 @@ def _make_action_button(esc: dict) -> discord.ui.Button | None:
     if action == "restore_from_backup":
         return _RestoreButton(esc)
     if esc_type == "verification_failed":
+        if bot_lift.withheld(esc):          # LEV5, Codex 9: a revert lifts — never one click on a door open
+            return None
         return _ExecuteButton(
             esc, "↩️ Revert",
             discord.ButtonStyle.danger,
@@ -1387,6 +1391,8 @@ def _build_embed(esc: dict) -> discord.Embed:
     embed = discord.Embed(title=_embed_title(esc), description=description, color=color)
     for name, value, inline in fields + ([(*hf, False)] if (hf := bot_hypotheses.field(esc)) else []):
         embed.add_field(name=name, value=value, inline=inline)          # ENQ6a: the hypotheses' field
+    if lf := bot_lift.field(esc):                                       # LEV5: the door, the probation
+        embed.add_field(name=lf[0], value=_masked(lf[1], esc)[:1024], inline=False)
     embed.add_field(name="State", value=_card_state_line(esc), inline=False)
     embed.set_footer(text=f"Run: {_masked(esc.get('run_id', ''), esc)} · ID: {esc['id'][:8]}")
     return embed

@@ -136,7 +136,10 @@ glorfindel snapshot <resource_id> --yes --wait             # recovery point prop
 annatar run annatar/scenarios/azure/ransomware-vm.yaml     # lancer l'attaque
 
 # État
-glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts
+glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts ;
+                                             # LEV5 : une VM en probation, même levée, sa ligne « PROBATION ·
+                                             # until <fin> · ce qui la suspend ou la finit » ; la commande de
+                                             # levée offerte sans --yes quand la porte lit open ou unreadable
 glorfindel list --ids                        # les mêmes, avec leur id ARM complet (ce terminal seulement)
 glorfindel status [--json]                   # DJA1 : le disjoncteur des actions, une ligne par compte (le réel,
                                              # les exercices) — armé et son compte, sauté et son réarmement, les
@@ -190,7 +193,13 @@ glorfindel pending --watch                   # alerting temps réel
 glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le restore lu ici, la règle de la levée —
                                              # un restore lu ou illisible : en probation (LEV4 : la règle des ports
                                              # posée et relue avant le retrait de la quarantaine ; la levée retenue
-                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation
+                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation.
+                                             # LEV5 (Codex 9) : avec --yes, une porte lue ouverte ou illisible au
+                                             # geste refuse sans --door <open|unreadable> (l'état lu, dit) ;
+                                             # sans --yes, la question dit la porte. Sans porte lue au geste
+                                             # (retenue, WAIT, pas de restore jugé), celle que la watch a lue
+                                             # compte (not_read : un clic) ; une règle illisible au geste se
+                                             # lit unreadable
 glorfindel probation status [<vm>] [--json]  # LEV4 : les probations — jusqu'à quand, la règle des ports, les
                                              # réisolations, les disques d'origine ; un état illisible dit
 glorfindel probation end <vm> [--yes]        # LEV4 : finir maintenant (le nom de la VM tapé, tracé) — la règle retirée
@@ -258,12 +267,15 @@ glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloque
 # sa console) ; la CLI le dit quand aucune watch ne bat sur l'hôte. Le verrou de la VM est celui de l'hôte : entre
 # le poste et Imladris, aucun verrou n'est commun ; et la CLI attend ce verrou en silence, sans délai maximal,
 # derrière une écriture de la watch qui peut durer (une coupure des sessions, ~300 s).
-glorfindel reset <resource_id> --yes        # reset complet : release + unblock toutes IPs
+glorfindel reset <resource_id> --yes        # reset complet : release + unblock toutes IPs ; une levée : avec
+                                             # --yes, une porte ouverte ou illisible veut --door <état> (LEV5 ;
+                                             # l'alias caché revert aussi)
 glorfindel reset <resource_id> --dry-run    # ce que le reset ferait, rien lu ni écrit sur Azure (jamais « clean », I3V)
 glorfindel reset <resource_id> --from-azure  # source de vérité = Azure (sans état local) : retire les
                                              # glorfindel-* de CETTE VM sur ses NSG (noms déterministes,
                                              # segment IP qui ancre la correspondance) ; garde les blocages
-                                             # de périmètre ; aperçu + confirmation ; --dry-run pour lister
+                                             # de périmètre ; aperçu + confirmation ; --dry-run pour lister ;
+                                             # une levée : avec --yes, la même porte, --door <état> (LEV5)
 glorfindel snapshot <resource_id> --yes      # backup on-demand RSV (setup scénario, ~5-20min)
 glorfindel restore <resource_id> --yes       # Azure Backup fire-and-forget ; point = le plus récent AVANT
                                              # le début de l'attaque sur CETTE VM : --before <ISO8601>

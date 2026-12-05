@@ -41,7 +41,8 @@ ORDER = {
     guards.BUDGET: ["release_precondition", "release_by_hand", "ordinary", "corroboration_snapshot", "attribution",
                     "mode"],
     guards.APPROVAL: ["approval_unattributed", "approval_aim", "approval_uncorroborated", "approval_type",
-                      "approval_date", "approval_closed", "approval_age", "approval_restore"],
+                      "approval_date", "approval_closed", "approval_age", "approval_restore",
+                      "approval_door"],
     guards.GESTURE: ["gesture_perimeter", "gesture_approval", "gesture_bot", "gesture_address", "gesture_scope",
                      "gesture_vault", "gesture_promotion"],
 }

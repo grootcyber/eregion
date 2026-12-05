@@ -165,6 +165,15 @@ def _restored_after(esc: dict, vm_name: str, dated: str | None) -> str | None:
     return None
 
 
+def _door_not_closed(esc: dict) -> str | None:
+    """LEV5 (Codex 9): a release approved in one click whose VM's door reads open or unreadable — refused, the
+    door's state said; the lift is confirmed with that state (« Lift into probation », ``release --door``)."""
+    if esc.get("action") != "release_isolation":
+        return None
+    from glorfindel import lift_door
+    return lift_door.refusal(str(esc.get("resource_id") or ""), None) or None
+
+
 # Cards anchored on a VM the detection may not concern (AL1, C2): the console's and the bot's own
 # list (eregion_console/api.py and glorfindel/bot.py, _ANCHORED_TYPES).
 ANCHORED_TYPES = frozenset({"control_plane_change", "identity_change", "unattributed_signal"})
