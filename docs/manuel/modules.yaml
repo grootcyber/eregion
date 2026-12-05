@@ -5407,6 +5407,16 @@ briques:
     issue: 1757
     doc: docs/operations.md
 
+  - id: s-machine-cle-flux
+    composant: socle
+    poste: s-prouver
+    nom: "The fake Azure remembers its flows only when the text of its inputs captures their values"
+    etat: main
+    release: "0.7"
+    lots: [CI17]
+    issue: 1764
+    doc: docs/operations.md
+
   - id: s-nuit-parlante
     composant: socle
     poste: s-prouver
