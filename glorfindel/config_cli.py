@@ -35,7 +35,10 @@ def _said(item: dict) -> str:
 def history(limit: int, show_diff: bool) -> None:
     """The last changes of glorfindel-config.yaml: who, when, what, their class (runs/glorfindel/config/)."""
     from glorfindel import config_history
-    lines = config_history.read(limit=limit)
+    try:
+        lines = config_history.read(limit=limit)
+    except OSError as exc:                       # turned at each read (HST2): said, never « no history »
+        raise click.ClickException(f"the history could not be read ({exc.strerror or exc})") from None
     if not lines:
         click.echo(f"no history in {config_history.history_path()}")
         return

@@ -3039,7 +3039,13 @@ demande de configuration ; une console qui le monte encore en écriture le dit a
 
 **L'historique** : `runs/glorfindel/config/history.jsonl` (borné à 2 Mo, une génération gardée,
 `history.1.jsonl`), écrit par la watch et par la CLI dans son conteneur ; `glorfindel config history
-[--diff]`, et la section « Changes » de la page Config. Chaque ligne : l'auteur (la session de la console,
+[--diff]`, et la section « Changes » de la page Config. Ses lecteurs lisent les deux générations ensemble
+(1 Mo au plus depuis la fin, sans trou : `history.1.jsonl` lu seulement si `history.jsonl` l'a été en
+entier), sans verrou et sans jamais créer le fichier : une lecture pendant une rotation est refaite, au plus
+8 fois, puis dite (`config history` sort en erreur ; le compte des VM que la console a passées en
+`human_only` dans la fenêtre le dit dans le `loud` du reçu, sans jamais faire échouer la demande ; la page
+Config parmi ses avertissements, en texte fixe, jamais le chemin du journal), jamais un historique vide en
+silence (HST2). Chaque ligne : l'auteur (la session de la console,
 `cli`, `outside`, `watch`), l'opération et ses arguments (ce qui fait foi), l'entrée visée avant, la
 classe, les condensés, le diff (montré, jamais appliqué), les backends retirés (classés « relax »).
 L'auteur d'une demande de la file est le service que la watch a vérifié, jamais ce que la demande dit

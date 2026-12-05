@@ -16,7 +16,9 @@ Mutants M8468–M8479 (scripts/mutants/CFG5.py) are measured here.
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -455,13 +457,13 @@ def test_hst1_a_rotation_between_the_opening_and_the_lock_loses_no_generation(tm
     config_history.append({"after": "b", "n": 10}, path)
     assert _ns(old) == [1, 2, 3]                                      # the generation X, kept whole
     assert _ns(path) == ([20, 10] if other == "turned and begun again" else [10])
-    assert [x["n"] for x in config_history.read(path=path)] == _ns(path)
+    assert [x["n"] for x in config_history.read(path=path)] == _ns(old) + _ns(path)   # both generations (HST2)
 
 
 def test_hst1_the_journal_begun_again_is_checked_too(tmp_path, monkeypatch):
     """HST1: B turns X and opens the new journal Z; before B's lock, others fill Z and turn it (one generation
-    kept: X goes, by design). Unchecked, B wrote its line into Z — now history.1, which `read` never reads: a
-    `confirm` the watch never sees. Checked, it goes into the journal that is."""
+    kept: X goes, by design). Unchecked, B wrote its line into Z — now history.1, turned out at the next
+    rotation: a `confirm` the watch soon never sees. Checked, it goes into the journal that is."""
     path, old = _three_lines(tmp_path, monkeypatch)
 
     def others():
@@ -470,18 +472,158 @@ def test_hst1_the_journal_begun_again_is_checked_too(tmp_path, monkeypatch):
     _between_open_and_lock(monkeypatch, {2: others})
     config_history.append({"after": "b", "n": 10}, path)
     assert _ns(old) == [20, 21, 22]
-    assert [x["n"] for x in config_history.read(path=path)] == [23, 10]
+    assert [x["n"] for x in config_history.read(path=path)] == [20, 21, 22, 23, 10]
 
 
 def test_hst1_a_journal_turned_at_each_opening_raises_and_never_loops(tmp_path, monkeypatch):
     """HST1: the reopening is bounded — a journal turned before every lock raises OSError (raised: not written),
-    each generation it held kept."""
+    its line never written."""
     path, old = _three_lines(tmp_path, monkeypatch)
     asked = _between_open_and_lock(monkeypatch, dict.fromkeys(range(1, 50), lambda: path.rename(old)))
     with pytest.raises(OSError, match="turned by another writer"):
         config_history.append({"after": "b", "n": 10}, path)
     assert len(asked) == config_history.REOPEN_MAX
     assert 10 not in _ns(path) + _ns(old)
+
+
+# ── HST2 (#1646): the history read whole while a writer turns it; an empty journal never turned ──────────
+
+def _six_lines(tmp_path, monkeypatch):
+    """history.1 with 1, 2, 3 and history.jsonl full with 4, 5, 6: the next line turns it again."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+    for n in (4, 5, 6):
+        config_history.append({"after": "a", "n": n}, path)
+    assert (_ns(old), _ns(path)) == ([1, 2, 3], [4, 5, 6])
+    return path, old
+
+
+def test_hst2_a_read_in_the_instant_of_a_rotation_reads_the_history_whole(tmp_path, monkeypatch):
+    """HST2 (#1646): between the writer's `os.replace(history.jsonl → history.1)` and its `O_CREAT`, no
+    history.jsonl. Before HST2, `read` read that file alone: [] — a `confirm` just turned never seen. Now it
+    reads both generations, and never creates the journal (the console and the bot mount it read-only)."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+    real, seen = config_history.os.replace, []
+
+    def replace(src, dst):
+        real(src, dst)
+        if Path(dst) == old:                                            # the window: turned, not yet begun
+            seen.append(([x["n"] for x in config_history.read(path=path)], path.exists()))
+    monkeypatch.setattr(config_history.os, "replace", replace)
+    config_history.append({"after": "a", "n": 4}, path)
+    assert seen == [([1, 2, 3], False)]                                  # whole, and history.jsonl not created
+    assert [x["n"] for x in config_history.read(path=path)] == [1, 2, 3, 4]
+
+
+def test_hst2_a_line_cut_by_the_bound_reads_nothing_older_never_a_gap(tmp_path, monkeypatch):
+    """HST2 (r1): READ_MAX bytes in all from the end, never a gap. A long line of history.jsonl cut by the bound
+    is skipped; history.1 is older than it, so none of history.1 is read — before, its short lines were read
+    from the budget left, the cut line missing between them and 11, 12 (a « 3 then 11 » with no 10 between)."""
+    path, old = tmp_path / "history.jsonl", tmp_path / "history.1.jsonl"
+
+    def lines(*items):
+        return "".join(json.dumps(i) + "\n" for i in items).encode()
+    old.write_bytes(lines(*({"after": "a", "n": n} for n in (1, 2, 3))))
+    tail = lines({"after": "a", "n": 11}, {"after": "a", "n": 12})
+    path.write_bytes(lines({"after": "a", "n": 10, "pad": "x" * 500}) + tail)
+    monkeypatch.setattr(config_history, "READ_MAX", len(tail) + 200)      # cuts line 10; history.1 would fit
+    assert [x["n"] for x in config_history.read(path=path)] == [11, 12]
+    monkeypatch.setattr(config_history, "READ_MAX", 10 ** 6)              # the bound beyond both: read whole
+    assert [x["n"] for x in config_history.read(path=path)] == [1, 2, 3, 10, 11, 12]
+
+
+def _turned_at_open(monkeypatch, path, turn, times):
+    """`open_regular` that runs ``turn`` — a writer turning the journal — just after history.jsonl is opened
+    for a read, the first ``times`` times: the order forced, no sleep. Returns the openings of history.jsonl."""
+    from eregion_core import channel_reader
+    real, opened = channel_reader.open_regular, []
+
+    def open_regular(p):
+        fd = real(p)
+        if Path(p) == path:
+            opened.append(fd)
+            if len(opened) <= times:
+                turn()
+        return fd
+    monkeypatch.setattr(channel_reader, "open_regular", open_regular)
+    return opened
+
+
+def test_hst2_a_rotation_during_a_read_is_read_again(tmp_path, monkeypatch):
+    """HST2: the reader opened history.jsonl (X: 4, 5, 6); a writer turns X into history.1 and begins Y with 20
+    before the reader opens history.1 — X again. Before HST2, X's lines alone ([4, 5, 6], 20 unread); read
+    unchecked, X twice. Both names looked at again after the openings: the read is taken again, whole."""
+    path, old = _six_lines(tmp_path, monkeypatch)
+    opened = _turned_at_open(monkeypatch, path, lambda: config_history.append({"after": "a", "n": 20}, path), 1)
+    assert [x["n"] for x in config_history.read(path=path)] == [4, 5, 6, 20]
+    assert len(opened) == 2                                              # read once more, no more
+    assert (_ns(old), _ns(path)) == ([4, 5, 6], [20])
+
+
+def test_hst2_a_read_turned_each_time_raises_never_an_empty_history(tmp_path, monkeypatch):
+    """HST2: the reread is bounded — a journal turned during each of REREAD_MAX reads raises OSError, never []
+    nor a generation half read; the reader holds no lock: the writers were never held back."""
+    path, old = _six_lines(tmp_path, monkeypatch)
+
+    def turn():
+        config_history.os.replace(path, old)
+        path.write_text(json.dumps({"after": "a", "n": 30}) + "\n")
+    opened = _turned_at_open(monkeypatch, path, turn, 99)
+    with pytest.raises(OSError, match="turned by a writer each of 8 times it was read"):
+        config_history.read(path=path)
+    assert len(opened) == config_history.REREAD_MAX
+
+
+def test_hst2_the_readers_say_a_history_they_could_not_read(world, monkeypatch):
+    """HST2: `glorfindel config history` says it and exits non-zero, never « no history »; `window_loud` — the
+    count of the VMs the console turned human_only within WINDOW — says it loud in the receipt (a fixed text,
+    no path), it never raises: that count never fails a request after its change was written. The watch's
+    pass raises it to its callers (the loop, the start), which say it."""
+    from types import SimpleNamespace
+
+    from click.testing import CliRunner
+
+    from glorfindel.cli import cli
+
+    def unsettled(*a, **k):
+        raise OSError(11, "turned by a writer each of 8 times it was read")
+    monkeypatch.setattr(config_history, "read", unsettled)
+    res = CliRunner().invoke(cli, ["config", "history"])
+    assert res.exit_code != 0 and "the history could not be read (turned by a writer" in res.output, res.output
+    req = SimpleNamespace(op="set_mode", args={"vm": "vm-a", "mode": "human_only"})
+    assert config_requests.window_loud(req).startswith("the history could not be read (turned by a writer at each read)")
+    with pytest.raises(OSError):
+        config_applied.reconcile(say=world["said"].append)
+
+
+@pytest.mark.parametrize("journal", ["empty", "absent"])
+def test_hst2_an_empty_journal_never_turns_over_the_generation_kept(tmp_path, monkeypatch, journal):
+    """HST2: a line longer than MAX_BYTES on an empty journal — before HST2, the empty file renamed over
+    history.1, its lines lost. It is written into the journal, history.1 kept whole."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+    path.rename(old)
+    if journal == "empty":
+        path.write_bytes(b"")
+    config_history.append({"after": "a", "n": 10, "pad": "x" * 100}, path)
+    assert (_ns(old), _ns(path)) == ([1, 2, 3], [10])
+
+
+def test_hst2_the_rotation_closes_its_journal_once(tmp_path, monkeypatch):
+    """HST2: `os.close` that raises in the rotation (EIO: the number freed all the same) — before HST2, the
+    `finally` closed that number again, perhaps another file's since. Closed once now; raised: not written."""
+    path, old = _three_lines(tmp_path, monkeypatch)
+    real, closed = config_history.os.close, []
+
+    def close(fd):
+        closed.append(fd)
+        real(fd)
+        if len(closed) == 1:
+            raise OSError(5, "Input/output error")
+    monkeypatch.setattr(config_history.os, "close", close)
+    with pytest.raises(OSError, match="Input/output error"):
+        config_history.append({"after": "b", "n": 10}, path)
+    monkeypatch.setattr(config_history.os, "close", real)
+    assert len(closed) == 1
+    assert (_ns(old), _ns(path)) == ([1, 2, 3], [])
 
 
 # ── what relaxes is held until confirmed, whoever writes ─────────────────────────────────────────
@@ -824,6 +966,47 @@ def test_the_console_with_the_flag_deposits_and_never_writes_the_file(world, con
     assert got["ok"] and got["result"]["applied"], got
     h = console.get("/api/config/history").json()
     assert h["queue"]["on"] and h["lines"][0]["op"] == "set_mode" and h["lines"][0]["via"] == "console-token"
+
+
+def _unsettled_history(monkeypatch):
+    def unsettled(*a, **k):
+        raise OSError(11, "turned by a writer each of 8 times it was read")
+    monkeypatch.setattr(config_history, "read", unsettled)
+
+
+def test_hst2_the_consoles_history_said_unreadable_never_a_500(world, console, monkeypatch):
+    """HST2: `read` raises where it returned [] — a history turned at each read. The console's view says it in
+    `said` (shown escaped, like its other warnings), its lines empty: never a 500, the rest of the view kept."""
+    _unsettled_history(monkeypatch)
+    r = console.get("/api/config/history")
+    assert r.status_code == 200, r.text
+    h = r.json()
+    assert h["said"] == "the history could not be read (turned by a writer at each read): reload in a moment"
+    assert h["lines"] == [] and h["queue"]["on"] and h["applied"] is not None
+
+
+@pytest.mark.parametrize("err", [11, 13, 0])
+def test_hst2_the_consoles_history_never_shows_the_journals_path(world, console, monkeypatch, err):
+    """HST2 (r1): the error `read` raises carries the journal's absolute path — the console says a fixed text,
+    never that path (EAGAIN: turned at each read; another errno: its name; none: the error's type)."""
+    def unsettled(*a, **k):
+        raise OSError(err, "/srv/secret-tenant/runs/glorfindel/config/history.jsonl: turned by a writer each of 8 times it was read")
+    monkeypatch.setattr(config_history, "read", unsettled)
+    h = console.get("/api/config/history").json()
+    assert "/srv" not in h["said"] and "secret-tenant" not in h["said"], h["said"]
+    why = {11: "turned by a writer at each read", 13: os.strerror(13), 0: "OSError"}[err]
+    assert h["said"] == f"the history could not be read ({why}): reload in a moment"
+
+
+def test_hst2_the_consoles_start_never_fails_on_an_unreadable_history(world, monkeypatch, capsys):
+    """HST2: the console's start reads the view (`_say_the_config_mount`, the flag on) — a history unreadable
+    never fails it: it says the mount as before (the file in tmp is writable)."""
+    import asyncio
+
+    from eregion_console import config_routes
+    _unsettled_history(monkeypatch)
+    asyncio.run(config_routes._say_the_config_mount())                  # raised before the catch: the start failed
+    assert "✗ the console still mounts glorfindel-config.yaml writable" in capsys.readouterr().out
 
 
 def test_the_console_without_the_flag_writes_the_mode_as_before(world, console, monkeypatch):

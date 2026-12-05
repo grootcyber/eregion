@@ -2,7 +2,8 @@
 may turn history.jsonl between a writer's opening and its lock; the writer then held history.1.jsonl, saw it full
 and renamed the new journal over it. M9895 takes the comparison of the file held to the one `path` names away
 (the generation lost again); M9896 takes it away after the reopening that follows a rotation (a line written
-into history.1, which `read` never reads). Measured by tests/unit/test_config_queue.py -k hst1."""
+into history.1, turned out at the next rotation; since HST2, `read` reads both generations). Measured by
+tests/unit/test_config_queue.py -k hst1."""
 HISTORY = "glorfindel/config_history.py"
 
 MUTANTS = [
@@ -11,7 +12,7 @@ MUTANTS = [
      "            if _same_file(fd, path):\n                return fd\n",
      "            if True:\n                return fd\n"),
     ("M9896", "the journal begun again after a rotation is locked unchecked: turned meanwhile by others, the line "
-     "goes into history.1, never read (HST1)", HISTORY,
+     "goes into history.1, out of the journal that is (HST1)", HISTORY,
      "            fd = _open_locked(path)                        # checked again",
      "            fd = os.open(path, _APPEND, 0o644); __import__(\"fcntl\").flock(fd, 2)  # checked again"),
 ]
