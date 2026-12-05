@@ -7021,6 +7021,8 @@ vus qu'à la porte de la 0.6.14 (dixième passe, P10-2). `scripts/nightly_invari
 d'`invariants.yml` après ses deux machines : les jobs du run, puis le journal de chaque job qui n'est pas
 vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/unit/test_invariants.py`,
 Azure, et celle de `test_invariants_aws.py`, AWS).
+Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessaie sans l'option si
+`gh` ne la reconnaît pas et retire les séquences d'échappement et caractères de contrôle avant le classement.
 - **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
   `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
   produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un
