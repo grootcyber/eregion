@@ -367,6 +367,27 @@ def test_ipv6_block_address_is_replaced_and_checked(sc, separator, monkeypatch):
     assert sc.structural(cap) == ["rules.json: a real IPv6 address in a Glorfindel block"]
 
 
+def test_an_ipv6_block_s_token_is_replaced_by_its_stand_in_s_and_checked(sc, monkeypatch):
+    """ISO19: an IPv6 block is named by a token that is its address whole (block_names.py). Every form —
+    a perimeter's, a NIC's with its mark, `-out`, the second name (n + 2^128) — comes out with the token
+    of the address's stand-in, never the token nor the address it encodes; a real token is refused."""
+    from glorfindel.providers.azure.block_names import block_rule_prefix, v6_second
+    monkeypatch.setattr(sc.an, "DOC_V6", ipaddress.IPv6Network("2001:db8:ffff::/48"))
+    real, fake = "2001:db8:1234::5", "2001:db8:ffff::1"
+    first, second = block_rule_prefix(real), v6_second(f"{block_rule_prefix(real)}-{UNSEEN_MARK}")
+    first_fake = block_rule_prefix(fake)
+    names = [first, f"{first}-out", f"{first}-{UNSEEN_MARK}", f"{first}-{UNSEEN_MARK}-out", second, f"{second}-out"]
+    expected = [first_fake, f"{first_fake}-out", f"{first_fake}-{1:032x}", f"{first_fake}-{1:032x}-out",
+                v6_second(f"{first_fake}-{1:032x}"), v6_second(f"{first_fake}-{1:032x}") + "-out"]
+    out, _a = sc.anonymize({"rules.json": _rules(*names, real=False)})
+    assert [r["name"] for r in m.items(out["rules.json"])[-len(names):]] == expected
+    _absent(out, real, first.removeprefix("glorfindel-block-"), second.split("-")[2], UNSEEN_MARK)
+    assert sc.structural(out) == []
+    for name in names:
+        assert "a real IPv6 address in a Glorfindel block" in " ".join(
+            sc.structural({"rules.json": _rules(name, real=False)}))
+
+
 @pytest.mark.parametrize("cap", [
     {"name": "glorfindel-iso-res-example-01-res-example-02-00ab12"},
     {"name": "glorfindel-iso-res-example-01-res-example-02-0000ab12"},
