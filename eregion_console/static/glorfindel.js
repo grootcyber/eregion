@@ -509,10 +509,31 @@ function _looseTitle(e) {
   if (!_unattributed(e) || !ACTION_LABELS_VERB[e.action] || _RAN_TYPES.has(e.escalation_type)) return '';
   return `${ACTION_LABELS_VERB[e.action]} — held: not attributed`;
 }
+// HLD1 (#1486): ACTION_LABELS are past participles, for what ran. A decision's card whose action did not run
+// (awaiting its proof, held by a mode or a guard) says its verb, held — « — not done » for a write refused or
+// failed: never « Suspicious IP blocked ×3 » over blocks that never left (escalations.action_label). « held »
+// only while the card waits: closed by its action run on approval, the past label; closed otherwise, the verb.
+const _DID_RUN = new Set(['autonomous_action', 'verification_failed', 'probation_reisolated']);
+const _TRIED = new Set(['write_blocked', 'action_failed']);
+const _NOT_DECISION_SIDS = ['reassert-', 'ttl-', 'posture-'];
+function _decisionCard(e) {
+  const sid = String(e.signal_id || '');
+  return !_NOT_DECISIONS.has(e.escalation_type) && !_NOT_DECISION_SIDS.some(p => sid.startsWith(p));
+}
+function _closed(e) { return String(e.status || 'pending') !== 'pending'; }
+function _ranOnApproval(e) { return _closed(e) && String(e.resolution || '').startsWith('executed '); }
+function _heldTitle(e) {
+  const verb = ACTION_LABELS_VERB[e.action];
+  if (!verb || _DID_RUN.has(e.escalation_type) || !_decisionCard(e) || _ranOnApproval(e)) return '';
+  if (_TRIED.has(e.escalation_type)) return `${verb} — not done`;
+  return _closed(e) ? verb : `${verb} — held`;
+}
 function escTitle(e) {
   const loose = _looseTitle(e);
   if (loose) return loose;
   if (_DETECTION_ONLY.has(e.escalation_type)) return _ruleTitle(e) || _ESC_TITLES[e.escalation_type];   // RTT1
+  const held = _heldTitle(e);
+  if (held) return held;
   // Real remediation action → its label; otherwise a readable type title.
   if (e.action && ACTION_LABELS[e.action]) return ACTION_LABELS[e.action];
   return e.title || _ESC_TITLES[e.escalation_type] || escLabel(e.escalation_type) || e.action || '?';
@@ -1025,8 +1046,11 @@ function _groupEscs(escs) {
     // JUG1: an action taken alone is never grouped with a card of another type on the same action
     // (a held isolation): the group's Ack would acknowledge it unread.
     const kind = _isExecuted(e) ? `executed|${origin}` : origin;
-    if (!map.has(kind)) map.set(kind, []);
-    map.get(kind).push(e);
+    // HLD1: nor what holds its action with what ran — the group is titled by its first card (_sharedTitle).
+    const held = _heldTitle(e);
+    const group = held ? `held:${held}|${kind}` : kind;
+    if (!map.has(group)) map.set(group, []);
+    map.get(group).push(e);
   });
   return [...map.values()];
 }
