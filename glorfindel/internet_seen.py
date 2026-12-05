@@ -26,8 +26,9 @@ another hand, a detection replayed after its eviction — reads as the floor, ne
 of a stable file (`flock`, as `_vm_lock`: ~/.glorfindel/locks/internet-seen.lock). A lift holds its
 address's lock (`address_lock`: its stripe, one of 256, the address it lifts written next to it) from
 reading the last detection again to the deletion of its rules (glorfindel/internet_lift.py); a note reads,
-under the file's lock, whether a lift of one of **its own** addresses holds a stripe, and waits only for
-that one (`_NOTE_WAIT_S` at most, then noted all the same, said) — never for the lift of another address of
+under the file's lock, whether a lift of one of **its own** addresses holds a stripe, writes at once the
+addresses that no lift holds (review r2), and waits only for the others (`_NOTE_WAIT_S` at most, then noted
+all the same, said) — never for the lift of another address of
 the stripe: the RulePoller's thread, which notes each detection, is never held by a lift that is not of its
 addresses (BLK1c, review r1). A note written before the lift's reading renews the block; one published
 meanwhile waits for the deletion, never slips between the reading and it.
@@ -200,8 +201,9 @@ def _load() -> dict:
 
 def note(signal: dict, now: datetime | None = None) -> list[str]:
     """The addresses this detection names, noted at their moment (a later one kept): the addresses noted.
-    Under the file's lock, after the lift of any of its own addresses — never another's (BLK1c, r1): the
-    RulePoller's thread notes here. Never raises: a note lost is said in the log
+    Under the file's lock, each address after the lift of that address — never another's (BLK1c, r1): the
+    addresses not being lifted written at once, the others waited for, then written (r2). The RulePoller's
+    thread notes here. Never raises: a note lost is said in the log
     (the block then expires on its previous detection, and the next one blocks it again)."""
     try:
         if not isinstance(signal, dict) or signal.get("event") in ("recovery_complete", "detection_timeout"):
@@ -210,15 +212,20 @@ def note(signal: dict, now: datetime | None = None) -> list[str]:
         found = _moments(signal, now)
         if not found:
             return []
-        deadline = time.monotonic() + _NOTE_WAIT_S
+        deadline, noted = time.monotonic() + _NOTE_WAIT_S, set()
         while True:
             with _store_lock():                # a lift reads the store under it too: before it, or after it
                 lifting = [ip for ip in found if _lifting(_stripe(ip)) in (ip, "?")]
-                if not lifting or time.monotonic() >= deadline:
-                    if lifting:
-                        logger.warning("detection of %s noted without waiting longer for the lift of its "
-                                       "block", ", ".join(sorted(lifting)))
-                    return _noted(found, now)
+                if lifting and time.monotonic() >= deadline:
+                    logger.warning("detection of %s noted without waiting longer for the lift of its block",
+                                   ", ".join(sorted(lifting)))
+                    lifting = []
+                ready = {ip: at for ip, at in found.items() if ip not in lifting}
+                if ready:                      # each address not being lifted written at once (review r2, 2)
+                    noted.update(_noted(ready, now))
+                found = {ip: found[ip] for ip in lifting}
+                if not found:
+                    return sorted(noted)
             for ip in lifting:                 # a lift of one of its own addresses: waited for, outside
                 _lift_over(ip, deadline)
     except Exception as exc:                 # never a detection lost for a note

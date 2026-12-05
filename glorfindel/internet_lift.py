@@ -13,8 +13,9 @@ last detection of the address, or their NSG's cap of guard — and hands them he
   `never_block` while the lift waited is kept), for an expiry still due (a detection noted since renews it),
   for the cap its NSG still past it (counted again: another lift may have brought it back); **every other
   entry naming one of its pairs** (a perimeter's, shared by a subnet's VMs) read again — placed by hand, of
-  the exposed zone or not of the Internet, or not yet due: the lift `kept`, the pair left to its other holder
-  (review r1, 1; that holder's VM lock is not held);
+  the exposed zone or not of the Internet, or (for the expiry) not yet due: the lift `kept`, the pair left to
+  its other holder (review r1, 1; that holder's VM lock is not held); a block file that can't be read, one set
+  aside included: the lift `held`, the holders of its pairs unknown (review r2, 1);
 - **nothing deleted on what can't be read** (`connector.lift_unreadable`): the VM, a NIC's subnet NSG, the
   original NSG of a NIC in quarantine, the rules of any NSG the block lies on — one of them unreadable, the
   lift is held, every rule kept (the unblock deletes the entry's rules by name before it reads the rest);
@@ -113,6 +114,8 @@ def _judged_again(connector, entry: dict, kind: str, now: datetime, nsg: str) ->
                   for p in internet_blocks._pairs(b) if p[0] == nsg}
         if len(placed) <= internet_blocks.CAP_PER_NSG:
             return "kept", f"its NSG back within its cap ({len(placed)} placed)"
+    if _blocks_unread():                       # SEC3 N-06: a holder unread is no holder absent (review r2, 1)
+        return "held", "a block file can't be read: the holders of its pairs unknown"
     shared = _shared_with(cur, cfg, snap, seen, now)
     if shared:
         return "kept", shared
@@ -121,6 +124,13 @@ def _judged_again(connector, entry: dict, kind: str, now: datetime, nsg: str) ->
     except Exception as exc:                   # an adapter that raises: held as one that can't read
         why = f"{type(exc).__name__}: {exc}"
     return ("held", f"nothing deleted on what can't be read: {why}") if why else None
+
+
+def _blocks_unread() -> list[str]:
+    """The block files that can't be read, those set aside included (`unreadable_states`): while one is
+    listed, who else holds a pair is unknown — a block placed by hand may be it (BLK1c, review r2)."""
+    from glorfindel.response.state import _BLOCK_STATE_DIR, unreadable_states
+    return [f for f in unreadable_states() if f.startswith(f"{_BLOCK_STATE_DIR.name}/")]
 
 
 def _shared_with(cur: dict, cfg, snap, seen: dict | None, now: datetime) -> str:

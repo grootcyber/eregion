@@ -14,6 +14,7 @@ import subprocess
 import sys
 import textwrap
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -610,3 +611,63 @@ def test_an_adapter_without_the_read_holds_every_lift_by_expiry(azure):
 
     r = internet_lift.lift(Bare(), entry, "due", "expiry", _blocked_at(A) + 2 * WEEK)
     assert r["outcome"] == "held" and "Bare: lift_unreadable not provided" in r["detail"] and calls == []
+
+
+# ── 12. After the review r2: a holder that can't be read, a note naming two addresses ────────────
+
+@pytest.mark.parametrize("how", ["unreadable", "set aside"])
+def test_a_holder_whose_file_can_t_be_read_holds_the_lift(cfg_file, monkeypatch, how):
+    """M9881 (review r2, 1): v1's perimeter placed by hand, v2's by the watch, one pair on the subnet's NSG;
+    v1's file unreadable, or set aside (SEC4b) — v1 absent from the blocks read, who holds the pair unknown:
+    v2's expiry held, the pair whole, said once in v2's thread (SEC3 N-06: never decided on an absence)."""
+    from glorfindel import gestures
+    from glorfindel.response import state
+    f, c, snsg, v1, v2 = _subnet(monkeypatch)
+    gestures.contain(c, "block_suspicious_ip", v1, ip=A, scope="subnet", record=None, drain_followed=False)
+    c.block_suspicious_ip(A, v2, scope="subnet")
+    before = _rules(f, snsg)
+    late = datetime.fromisoformat(_of(v2)["blocked_at"]) + 2 * WEEK
+    v1file = state._state_file(state._BLOCK_STATE_DIR, v1)
+    if how == "unreadable":
+        v1file.write_text("[{not json")
+    else:
+        (state._BLOCK_STATE_DIR / state.ASIDE_DIR).mkdir(parents=True, exist_ok=True)
+        v1file.rename(state._BLOCK_STATE_DIR / state.ASIDE_DIR / v1file.name)
+    assert not _of(v1) and any(u.startswith("blocks/") for u in state.unreadable_states())
+    for _ in range(2):
+        [r] = internet_blocks.expiry_pass(c, late)
+        assert (r["vm"], r["outcome"]) == ("v2", "held")
+        assert r["detail"] == "a block file can't be read: the holders of its pairs unknown"
+    assert _rules(f, snsg) == before and _of(v2)
+    [notice] = _notices(internet_lift.HELD_KIND)
+    assert notice["resource_id"] == v2 and "the holders of its pairs unknown" in notice["text"]
+    assert [t["outcome"] for t in _trace()] == ["held"]                       # once until it changes
+
+
+def test_a_note_naming_two_addresses_writes_at_once_the_one_not_being_lifted(azure):
+    """M9882 (review r2, 2): A's lift holds its stripe, a detection naming A and B waits for it — B written at
+    once all the same: B's lift, due before, judged again meanwhile, renewed; A noted once its lift is over."""
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    c.block_suspicious_ip(B, WEB)
+    assert internet_seen._stripe(A) != internet_seen._stripe(B)
+    late = max(_blocked_at(A), _blocked_at(B)) + WEEK + timedelta(hours=1)
+    internet_seen.table(late - 2 * WEEK)                                     # the floor, before both
+    entry_b = next(e for e in internet_blocks.recorded() if e["ip"] == B)
+    before = {n for n in _rules(f, nsg) if B.replace(".", "-") in n}
+    sig = {"signal_id": "s", "event": "detection", "resource_id": WEB,
+           "raw_signal": {"first_result_row": {"SourceIP": B, "TimeGenerated": late.isoformat()}},
+           "context": {"suspicious_ip": A}}
+    out: dict = {}
+    with internet_seen.address_lock(A, timeout=5):
+        t = threading.Thread(target=lambda: out.setdefault("noted", internet_seen.note(sig, now=late)))
+        t.start()
+        stop = time.monotonic() + 3
+        while B not in internet_seen.table(late)["seen"] and time.monotonic() < stop:
+            time.sleep(0.02)
+        r = internet_lift.lift(c, entry_b, "due", "expiry", late)
+        assert t.is_alive() and A not in internet_seen.table(late)["seen"]     # A still waits for its lift
+    t.join(5)
+    assert (r["outcome"], r["detail"]) == ("renewed", "a detection of the address since")
+    assert before and before <= _rules(f, nsg) and _entry(B)
+    assert out["noted"] == sorted([A, B]) and internet_seen.table(late)["seen"].get(A) == late.isoformat()

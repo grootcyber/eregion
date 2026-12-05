@@ -4,7 +4,8 @@ file), the floor bounding every moment, a block placed by hand never lifted by G
 deleted on what can't be read, the policy read again under the VM's lock, the cap counting a shared pair
 once and taking it off whole, a lift said whatever raises after it, the first pass lifting nothing; after the review r1, a pair shared with a block placed by hand or not yet due
 kept, a note never waiting for another address's lift, the cap's unit stopped at its first member not lifted,
-an adapter without the read holding every lift. M9828–M9837, M9858–M9861, measured by tests/unit/test_internet_lift_held.py."""
+an adapter without the read holding every lift; after the review r2, a block file that can't be read holding
+the lift, a note writing at once the addresses no lift holds. M9828–M9837, M9858–M9861, M9881–M9882, measured by tests/unit/test_internet_lift_held.py."""
 BLOCKS = "glorfindel/internet_blocks.py"
 SEEN = "glorfindel/internet_seen.py"
 LIFT = "glorfindel/internet_lift.py"
@@ -59,6 +60,19 @@ MUTANTS = [
     ("M9861", "an adapter without the read of what a lift deletes read as readable: an expiry lifted blind "
      "(BLK1c, review r1)", "glorfindel/providers/declared.py",
      '        return not_done(self, "lift_unreadable")\n', '        return ""\n'),
+    ("M9881", "a block file that can't be read read as no holder: a pair shared with a block placed by hand, "
+     "its file unreadable or set aside, taken off by the other holder's expiry (BLK1c, review r2)", LIFT,
+     "    if _blocks_unread():", "    if False:"),
+    ("M9882", "a note waits whole while one of its addresses is being lifted: another address it names, due, "
+     "lifted meanwhile (BLK1c, review r2)", SEEN,
+     "                ready = {ip: at for ip, at in found.items() if ip not in lifting}\n"
+     "                if ready:                      # each address not being lifted written at once (review r2, 2)\n"
+     "                    noted.update(_noted(ready, now))\n"
+     "                found = {ip: found[ip] for ip in lifting}\n",
+     "                ready = {} if lifting else found\n"
+     "                if ready:\n"
+     "                    noted.update(_noted(ready, now))\n"
+     "                found = found if lifting else {}\n"),
 ]
 TESTS = {
     "M9828": f"{_T}::test_a_searched_row_dates_its_own_address",
@@ -78,4 +92,6 @@ TESTS = {
     "M9859": f"{_T}::test_a_note_of_another_address_never_waits_for_a_lift",
     "M9860": f"{_T}::test_the_cap_s_unit_stops_at_its_first_member_not_lifted",
     "M9861": f"{_T}::test_an_adapter_without_the_read_holds_every_lift_by_expiry",
+    "M9881": f"{_T}::test_a_holder_whose_file_can_t_be_read_holds_the_lift",
+    "M9882": f"{_T}::test_a_note_naming_two_addresses_writes_at_once_the_one_not_being_lifted",
 }
