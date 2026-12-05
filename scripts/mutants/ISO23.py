@@ -12,10 +12,13 @@ MUTANTS = [
              "(ResourceNotFound), the queue answers failed, the card stays, its gesture failing (ISO23)", GESTURES,
      _GONE + "            return True\n",
      "        if False:\n            return True\n"),
-    ("M418", "any failed check read as a VM gone: a 403 or a 429 on the VM's GET lifts a VM that may well be "
-             "there, on a guess (ISO23, A0)", GESTURES,
-     _GONE,
-     "        if True:\n"),
+    ("M418", "the check's 404, whatever its source, read as a VM gone: a NIC of a VM still there deleted since, "
+             "the release goes on — a lift of a VM there, on a guess (ISO23, A0)", GESTURES,
+     "    except Exception:\n"
+     "        from glorfindel.reassert_gone import _is_gone\n" + _GONE,
+     "    except Exception as exc:\n"
+     "        from glorfindel.providers.azure.sdk import _is_not_found\n"
+     "        if _is_not_found(exc):\n"),
     ("M419", "a VM's GET that could not conclude (a 429, a 403: None) read as gone: the release goes on, the "
              "VM perhaps still there (ISO23, A0)", GESTURES,
      _GONE,

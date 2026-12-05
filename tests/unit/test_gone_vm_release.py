@@ -150,6 +150,39 @@ def test_a_vm_get_throttled_429_is_not_gone_the_queue_fails_state_kept(tmp_path,
     assert [e["action"] for e in _cards(reassert_gone.GONE_TYPE)] == ["review_gone_vm"]
 
 
+def _isolated_nic_gone(tmp_path, monkeypatch) -> dict:
+    """The VM there, isolated; one of its NICs deleted since (a 404 on the NIC, never on the VM)."""
+    w = make_world(tmp_path, monkeypatch)
+    assert w["conn"].isolate_vm(WEB)["status"] == "isolated"
+    f = w["fake"]
+    f.nics.pop(key(f.vms[key(WEB)]["nics"][0]))
+    assert w["conn"].vm_gone(WEB) is False
+    w["writes"], w["mp"] = [], monkeypatch
+    f.chaos = lambda op, phase, write: w["writes"].append(op) if write and phase == "before" else None
+    return w
+
+
+def test_a_404_on_a_nic_of_a_vm_there_is_not_a_vm_gone_the_cli(tmp_path, monkeypatch):
+    """The check answers 404 — on a NIC of the VM, not on the VM: the VM is there. Never read gone: the main
+    path, which fails and says it, nothing written, the state kept (a release of a VM there, on a guess, never)."""
+    w = _isolated_nic_gone(tmp_path, monkeypatch)
+    res = _release(w)
+    assert res.exit_code != 0 and "Isolation released" not in res.output, (res.output, res.exception)
+    assert _load_isolation_state(WEB) is not None, "the state kept"
+    assert w["writes"] == [], w["writes"]
+    assert _ours(w), "the isolation's rules untouched"
+
+
+def test_a_404_on_a_nic_of_a_vm_there_is_not_a_vm_gone_the_queue(tmp_path, monkeypatch):
+    w = _isolated_nic_gone(tmp_path, monkeypatch)
+    doc = _ask(w, "release_isolation")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    assert r["state"] == "failed", r
+    assert _load_isolation_state(WEB) is not None and w["writes"] == [], w["writes"]
+    assert _ours(w)
+
+
 def test_a_vm_created_again_under_its_name_takes_the_main_path(tmp_path, monkeypatch):
     """Deleted, then created again under the same name (a new NIC, its own NSG): its GET reads it — not
     gone. The main path, as on main: the release reads the VM that is there, finds no rule of Glorfindel
