@@ -1410,6 +1410,51 @@ def test_rules_unread_under_a_precedence_unknown_never_end_an_episode(kind):
     assert len(_drift_cards()) == 1                           # the same episode, said once
 
 
+@pytest.mark.parametrize("unjudged", [
+    {"nics_unread": "(429) throttled: networkInterfaces.get"},
+    {"nics_unknown": ["nic-a"], "nics_unknown_why": {"nic-a": "préséance illisible"}},
+], ids=["nics_unread", "nics_unknown"])
+def test_the_nics_beside_a_precedence_unknown_are_named_and_never_widen_its_closure(unjudged):
+    """ISO4c (#1607): the VM's check now keeps, beside its precedence unknown, the NICs it didn't judge — their
+    listing unread (`nics_unread`, named first in its error) or each NIC's why (`nics_unknown`). Its rules read in
+    place still close the episode, as without them (ISO4b): kept open, the next disappearance would go unsaid.
+    The « unverified » card names the unread NICs; gone again, said a second time."""
+    c = _gone("block")
+    reassert_active(c, _HUMAN)
+    escalations.resolve(_drift_cards("pending")[0]["id"])     # the operator
+    gone = c.verify_block_ip.return_value
+    unread = f"the VM's NICs unreadable ({unjudged['nics_unread']}); " if "nics_unread" in unjudged else ""
+    c.verify_block_ip.return_value = {**_TAG_FIRST, **unjudged, "error": unread + _TAG_FIRST["error"]}
+    reassert_active(c, _HUMAN)
+    assert not _drift_mark("block")                           # over: its rules read in place
+    (card,) = _unverified("pending")
+    assert ("networkInterfaces.get" in card["reason"]) is bool(unread), card["reason"]
+    assert "allow-azurecloud" in card["reason"]
+    c.verify_block_ip.return_value = gone
+    reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2   # said, the second time
+
+
+def test_an_uncovered_card_says_the_precedence_unknown_beside_its_nics():
+    """ISO4c (#1607): a perimeter block whose check says a NIC off its subnet uncovered and, beside it, its
+    precedence unknown (an allow by tag before it): `verified: False` closes the « unverified » card — the doubt
+    goes on the uncovered card, said again when it comes, once while it lasts."""
+    _save_block_state("vm", _IP, _RID, nsg="rg/nsg-subnet", nsg_scope="subnet", rule="pair", scoped=False,
+                      threat_port=22)
+    uncovered = {"verified": False, "method": "nsg_check", "uncovered_nics": ["nic-b"], "open_nics": ["nic-b"]}
+    c = _connector(verify_blk=uncovered)
+    reassert_active(c, _HUMAN)
+    (card,) = _block_cards()
+    assert "nic-b" in card["reason"] and "precedence" not in card["reason"]
+    escalations.resolve(card["id"])                           # the operator
+    c.verify_block_ip.return_value = {**_TAG_FIRST, **uncovered}
+    for _ in range(2):
+        reassert_active(c, _HUMAN)
+    (card,) = _block_cards()
+    assert "nic-b" in card["reason"] and "precedence is unknown (allow-azurecloud" in card["reason"]
+    assert not _unverified("pending") and not c.block_suspicious_ip.called
+
+
 def test_an_episode_is_known_over_before_any_write_of_its_pass(monkeypatch):
     """Graine 777 at 2 000 (L2C, review): the block held again, but the first write of its
     pass — its bypass mark taken off, before the drift mark — refused; the episode was not
