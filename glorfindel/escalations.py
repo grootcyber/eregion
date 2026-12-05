@@ -205,6 +205,15 @@ COMPROMISE_MARK = "Account possibly compromised"
 COMPROMISE_MARKS = (COMPROMISE_MARK, "Compte peut-être compromis")
 
 
+def _verdict_changed(before, now) -> bool:
+    """ISO9b (#1701): the corroboration's verdict a card folds in says another thing than the one it carried —
+    its status, its source or its address. No verdict now: nothing changed (the card keeps the one it has)."""
+    if not isinstance(now, dict):
+        return False
+    before = before if isinstance(before, dict) else {}
+    return any(str(before.get(k) or "") != str(now.get(k) or "") for k in ("status", "source", "ip"))
+
+
 def _says_compromise(reason) -> bool:
     """The reason says a possible compromise (COR1), in either language (ENG1b)."""
     text = str(reason or "")
@@ -353,8 +362,9 @@ _ESCALATION_LABELS = {
     "probation_started": "lifted into probation (information)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
-    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py).
-    "protected_block": "block held on an address now protected (never lifted alone: unblock by hand)",
+    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py). The
+    # protection never lifts it; the expiry of the exposed zone (SEC2c) still does, its card saying when (ISO9b).
+    "protected_block": "block held on an address now protected (the protection never lifts it: unblock by hand)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
     "lateral_source": "isolation of the source VM proposed (brute force from the client's network), never executed alone",
     "lateral_unknown_source": "brute force from the client's network, no watched VM to isolate (to examine)",
@@ -512,6 +522,7 @@ def record(
     lecon: dict | None = None,
     threshold: dict | None = None,
     corroboration: dict | None = None,
+    audit_hint: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
 
@@ -519,6 +530,10 @@ def record(
     status, its source, the address it proves, why. Kept on the card for the console and the bot, the latest
     each time the card folds; never part of the dedup (the type is: `corroboration_pending` and
     `uncorroborated_signal` never fold into one another).
+
+    `audit_hint` (SEC-A3e, #1699, glorfindel/audit_source.py): what the audit channel's table found for this
+    card, said as a hint — never a proof (CR17). Beside the card, the latest each time it folds; never part of
+    the dedup nor of what is material: it changes neither the type, nor the key, nor the debit of the card.
 
     `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
@@ -670,6 +685,10 @@ def record(
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
+                # ISO9b (#1701): a verdict of the corroboration that changes (its status, its source, its
+                # address) — the card says why it waits now, never the reason of a verdict it no longer carries
+                # (R-B05: « no proof » before, « its flows alone » now); the first kept in `first_reason`.
+                material = material or _verdict_changed(e.get("corroboration"), corroboration)
                 # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
                 # gives its incident back under the trip open now; its text says that trip's (a state read
                 # unreadable included).
@@ -702,6 +721,8 @@ def record(
                     e["enquete"] = dict(enquete)            # ENQ5b: the latest enquiry's hypotheses
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
+                if audit_hint:
+                    e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 lines[i] = json.dumps(e, default=str)
                 _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
@@ -760,6 +781,8 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if corroboration:
         esc["corroboration"] = dict(corroboration)      # SEC-A3b
+    if audit_hint:
+        esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:

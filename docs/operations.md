@@ -3382,7 +3382,7 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   **Reader** y voit : `Microsoft.Network/virtualNetworks/read`, `publicIPAddresses/read`,
   `publicIPPrefixes/read`, `loadBalancers/read`, qu'il porte déjà ; aucun droit nouveau. Une adresse
   de ce réseau n'est **jamais bloquée**. Gardé dans `runs/glorfindel/network/client_network.json`, que la watch seule écrit (la console et le bot le lisent en lecture seule ; jamais dans `~/.glorfindel`, qu'ils écrivent). **Une liste
-  non fiable** — jamais lue, illisible, une lecture partielle (une liste refusée : elle garde la valeur
+  non fiable** — jamais lue, illisible (pas du JSON, ou un JSON d'une autre forme : une liste qui n'en est pas une, ISO9b), une lecture partielle (une liste refusée : elle garde la valeur
   de la lecture d'avant, avec son heure) ou en échec, une liste qu'on ne peut pas écrire, une heure de
   lecture à plus d'une minute dans le futur, ou plus
   vieille d'**une heure** (`client_network.MAX_AGE_S`, six lectures manquées) — n'est jamais lue
@@ -4344,7 +4344,7 @@ dérogation** : sans source déclarée, chacune de ces détections devient une c
 (« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
 le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
 compte reste une carte pour la 1.0, comme l'isolement sur root : l'audit n'est jamais une preuve (CR17, décision
-de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
+de Jonathan du 01/12), et SEC-A3e (#1699) ne le montre que comme un indice sur la carte.
 `Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
 
 1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
@@ -4367,15 +4367,19 @@ de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
      sources:
        - kind: flow_blobs
          storage_account_id: <l'id de ressource complet du compte des flux>
-       # pas de source `audit` pour la 1.0 : la table d'audit n'est pas une preuve
-       # (mesure CR17, décision de Jonathan du 01/12)
+       # facultatif : `audit` ne prouve rien (mesure CR17, décision de Jonathan du 01/12) ;
+       # déclaré, il ne montre qu'un indice sur la carte (SEC-A3e), jamais dans le verdict
+       # - kind: audit
+       #   table: EregionAudit_CL            # le défaut, le contrat d'audit_channel.yaml
+       #   sudo_without_user_cmd: false      # true seulement sur une image mesurée sans USER_CMD (CR8)
    ```
 
    Une clé inconnue, un type inconnu, un nom de compte seul, deux sources du même type, un `wait_s`
    au-delà de 3600 s : le fichier est refusé, tout est dit d'un coup. Vérifier : `glorfindel rules check`.
 3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
    dans la version (`flow_blobs` avant SEC-A3f, `audit` avant SEC-A3e) donne `unknown` (« a source declared, but its reader is not
-   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
+   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Depuis SEC-A3e, `audit`
+   ne couvre aucune ligne : déclaré, il ne retient rien, il n'ajoute qu'un indice à la carte. Sans déclaration :
    `unknown` aussi (« no source corroborates this rule »), la même carte, approuvable en un clic (décision de
    Jonathan du 30/11). Une carte `uncorroborated_signal`, jamais en un clic, ne vient que d'une source vivante
    qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
@@ -10064,7 +10068,7 @@ corroborent rien. Le fichier `/var/log/audit/audit.log`, lui, n'est écrit que p
 SEC-A3d fait lire ce fichier par l'agent Azure Monitor comme un **journal texte**, vers une table à lui,
 `EregionAudit_CL`. Seul root écrit le fichier, mais la table reçoit aussi ce qu'un compte sans privilège
 envoie aux points d'entrée locaux de l'agent : mesuré au banc le 01/12 (CR17), le canal ne tient pas contre
-lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e, réduit, la montrera sur la carte comme un
+lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e (#1699) la montre sur la carte comme un
 indice. Le canal a été appliqué au banc pour cette mesure ; chaque geste ci-dessous est de Jonathan. Les noms sont ceux du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
 
 **Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
@@ -10074,7 +10078,7 @@ d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un clie
 
 `infra/terraform/audit_channel.yaml` dit ce que lisent la DCR (`infra/terraform/audit_channel.tf`), le
 script posé sur la VM (`infra/terraform/scripts/audit_channel.sh`, ses variables écrites par Terraform) et
-le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
+le lecteur de l'indice (SEC-A3e, `glorfindel/audit_source.py`). `tests/unit/test_bench_audit_channel.py` et
 `infra/terraform/tests/audit_channel.tftest.hcl` tiennent que les trois disent la même chose.
 
 | | Le contrat |
@@ -10193,7 +10197,7 @@ Quinze minutes après l'apply, dans l'espace de travail du banc (Logs), puis sur
    s'écrit nulle part, et ce geste est celui de Jonathan.
 
 Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici. Depuis CR17, la table
-n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e, réduit, la montre comme un indice.
+n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e (#1699) la montre comme un indice.
 
 ### Revenir en arrière
 

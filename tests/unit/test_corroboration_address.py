@@ -112,3 +112,26 @@ def test_passes_asks_a_block_for_its_flows_about_its_address(status, src, ip, ok
     assert corroboration.passes("block_suspicious_ip", v, ip) is ok
     assert corroboration.passes("isolate_vm", v) is (status in corroboration.PASSES)
     assert corroboration.passes("block_suspicious_ip", None, PEER) is False
+
+
+def test_a_card_folded_says_the_address_held_for_its_flows(request):
+    """M331 (ISO9b, #1701, point 2): a detection on `Syslog`, no source — its block held, « no proof »; the same
+    rule on `Perf` (its query changed), the same address, the same confidence and severity — held now because an
+    address is proven by its flows alone. The card, folded (one card per address), says that reason, the first kept
+    in `first_reason`; nothing written either time."""
+    from .test_corroboration import _shipped
+    syslog = _rule("client-detect", "T1110", _shipped("ssh-brute-force").query)
+    [first] = _poll(syslog, [_bf_row()])
+    assert corroboration.carried(first)["status"] == "unknown"
+    _final, writes = _respond(first)
+    [card] = _cards(corroboration.PENDING_TYPE)
+    assert writes == [] and "Syslog line" in card["reason"]
+    [again] = _poll(_rule("client-detect", "T1110", SAFE_QUERIES["Perf"]), [_bf_row()])
+    assert corroboration.carried(again)["status"] == "not_required"
+    final, writes = _respond(again)
+    assert writes == [] and "flows alone" in final["escalation_reason"]
+    [folded] = _cards(corroboration.PENDING_TYPE)
+    assert folded["id"] == card["id"] and folded["occurrences"] == 2
+    assert folded["corroboration"]["status"] == "not_required"
+    assert "An address is proven by its flows alone: 'block_suspicious_ip' held for a human." in folded["reason"]
+    assert folded["first_reason"] == card["reason"]
