@@ -131,3 +131,48 @@ def test_the_log_of_each_read_counts_the_client_s_sites(cfg_file, caplog):
         cnw.refresh(lambda: tcs._read(tcs._arm(gateways=())) | {"vpn_sites": [], "expressroute": []},
                     config.load_glorfindel_config())
     assert any(r.getMessage().endswith(", 0 client sites") for r in caplog.records)
+
+
+# ── Case 3: the cost of the read by group, held as docs/azure.md says it ─────────────────────
+
+def _gateways(group: str) -> str:
+    return f"/subscriptions/{tcs.SUB}/resourceGroups/{group}/providers/Microsoft.Network/localNetworkGateways"
+
+
+def test_each_read_adds_one_call_per_group_and_one_per_site_listing():
+    """docs/azure.md: one GET of the local gateways per group the other listings name (here rg-net, rg-app), one
+    for the VPN sites, one for the circuits — a page each; nothing written."""
+    arm = tcs._arm()
+    tcs._read(arm)
+    assert sorted(r["path"] for r in arm.sent("/localNetworkGateways")) == [_gateways("rg-app"), _gateways("rg-net")]
+    assert len(arm.sent("/vpnSites")) == 1 and len(arm.sent("/expressRouteCircuits")) == 1 and arm.writes == []
+
+
+def test_a_429_the_sdk_retries_leaves_the_read_whole():
+    """A throttled group the SDK's retry absorbs costs one call more, and no partial read."""
+    arm = tcs._arm(gateways=(tcs.LNG, tcs.LNG_APP))
+    arm.once(_gateways("rg-net"), {"error": {"code": "TooManyRequests", "message": "throttled"}}, 429)
+    read = tcs._read(arm)
+    assert read["unread"] == [] and {g["name"] for g in read["local_gateways"]} == {"lng-paris", "lng-app"}
+    assert len(arm.sent(_gateways("rg-net"))) == 2
+
+
+def test_a_group_gone_makes_the_read_partial_the_zone_inactive_until_the_next_whole_read(cfg_file):
+    """docs/azure.md: a group deleted between two listings (ARM's 404) is a group not read — the list partial,
+    said, the exposed zone inactive, the card open; the next whole read closes it. On the prudent side."""
+    from glorfindel import escalations
+    cfg_file.write_text(f"network_zones:\n  exposed: [{PARTNER}]\n")
+    cfg = config.load_glorfindel_config()
+    arm = tcs._arm(gateways=(tcs.LNG, tcs.LNG_APP))
+    arm.serve(_gateways("rg-app"), {"error": {"code": "ResourceGroupNotFound",
+                                              "message": "Resource group 'rg-app' could not be found."}}, 404)
+    snap = cnw.refresh(lambda: tcs._read(arm), cfg)
+    assert snap.state == "partial" and "local network gateways (group rg-app)" in snap.degraded()
+    [unread] = snap.unread
+    assert unread["code"] == "not_found"
+    assert any(lvl == "loud" and t.startswith("Exposed zone inactive") for lvl, t in cnw.start_lines(cfg, snap))
+    assert protection(tcs.OUT).layer == CLIENT                                 # the zone's host held meanwhile
+    assert [e for e in escalations.pending() if e["escalation_type"] == cn.CARD_TYPE]
+    snap = cnw.refresh(lambda: tcs._read(tcs._arm(gateways=(tcs.LNG, tcs.LNG_APP))), cfg)
+    assert snap.state == "fresh" and protection(tcs.OUT).layer == EXPOSED
+    assert not [e for e in escalations.pending() if e["escalation_type"] == cn.CARD_TYPE]

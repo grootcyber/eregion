@@ -11,7 +11,8 @@ cadence, its cards, and its lines at the start.
   of its own (`client_network.CHANGE_TYPE`, filed on `client-network/<name>`) — a new change replaces
   the card of the one before —, and in the log. A first resolution is no change: said in the log.
 - **At the start** (`start_lines`): each name, what it holds, where it serves; the names that serve
-  nowhere; the overlaps between the layers (decision 8: said, never refused); the list's state.
+  nowhere; the overlaps between the layers (decision 8: said, never refused); the list's state, and what it
+  counts — its VNets, its public addresses or ranges, its sites (ISO15b, `sites`).
 """
 from __future__ import annotations
 
