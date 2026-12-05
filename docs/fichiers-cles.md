@@ -180,7 +180,10 @@ glorfindel/
                           compute/publish (la watch, chaque minute,
                           runs/glorfindel/config/relaxed.json), load (la console, en lecture seule)
   config_history.py     → CFG5 : l'historique (runs/glorfindel/config/history.jsonl) — une ligne par changement,
-                          son auteur, son opération, sa classe, ses condensés, son diff montré, les backends retirés
+                          son auteur, son opération, sa classe, ses condensés, son diff montré, les backends retirés ;
+                          chaque ligne écrite en entier ou levée (ATW2 : une écriture courte reprise, une qui n'écrit
+                          rien lève, dite à l'auteur), et commencée par un saut de ligne quand le fichier ne finit pas
+                          par un : une ligne coupée ne prend jamais la suivante
   config_applied.py     → CFG5 : ce que la watch applique (applied.json) — reconcile (au démarrage, chaque minute,
                           après une demande), merge objet par objet (ce qui relâche retenu), le défaut prudent si
                           applied.json est perdu ; applied_text, que load_glorfindel_config lit derrière le drapeau
@@ -858,7 +861,10 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   perimeter_writes.jsonl      → L1W (#492) : les écritures de paire de périmètre de Glorfindel (une par IP et sous-réseau),
                                 notées avant chaque écriture, une ligne chacune (`{"pair": "rg/nsg/règle", "at": …}`,
                                 ajoutée sans verrou, 0600, jamais à travers un lien ni ailleurs que dans un fichier
-                                ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Une paire notée après
+                                ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Chaque note
+                                commence par un saut de ligne et s'écrit en entier (ATW2 : une écriture courte reprise ;
+                                une qui n'écrit rien est dite au journal de la watch, « written unnoted », comme un journal
+                                qui ne s'ouvre pas — cette note perdue, seul ce warning la garde). Une paire notée après
                                 l'acquittement d'une carte qui la disait partie finit cet épisode, même repartie avant la
                                 passe. Jamais réécrit ni purgé (quelques lignes par blocage de périmètre) ; perdu ou
                                 illisible, le code revient à ce qu'il lisait avant L1W (la carte acquittée se tait)
