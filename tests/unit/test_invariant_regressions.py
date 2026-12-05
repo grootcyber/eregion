@@ -11461,8 +11461,9 @@ def test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_t
 # design, as for an isolation's or a block's turned rule (I5Q: whether a probe gets through is not evaluated). The
 # oracle knew the isolation's and the block's prefixes alone (`_behind_turned`, `_older_held`): it found no reason
 # for the deny, and the teardown's I7 read it « kept that no other VM's flows hang on ». It knows the probation's
-# now (`_OUR_TURNED`, restated, A0): the operator puts the probation rule back as it was, as the card asks, and
-# the unblock goes.
+# now (`_OUR_TURNED`, restated, A0): the teardown's operator puts the turned rules back as they were (the
+# oracle's generic gesture, `_operator_puts_turned_back`; the card itself says to take the probation rule off by
+# hand), and the unblock goes.
 _ISO25_EDGE = "/subscriptions/s/resourcegroups/rg-edge/providers/microsoft.network/networksecuritygroups/nsg-edge"
 _ISO25_MARK = "api-api-nic-52b92bd666d22061a692e8a8d952ab5e"
 _ISO25_PROBATION = f"glorfindel-probation-{_ISO25_MARK}"
@@ -11483,8 +11484,9 @@ def test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted(mon
     aimed at 10.1.0.4, which rg-app2/api holds behind nsg-edge; our inbound deny of the attacker there, aimed at
     10.1.0.4 too. The unblock keeps it — `unblock_partial`, never `unblocked` —, said « gardée » with the probation
     rule named and told to be taken off by hand, never put back as a deny (that would close rg-app2/api's
-    administration ports). Then the teardown: the operator puts the probation rule back as it was, the unblock
-    goes, api's probation ends — I7 whole. Red on `origin/main` be7de01e, in the teardown: « I7: the teardown's
+    administration ports); its outbound one, turned and aimed at rg-app2/api's address, kept and said too
+    (I4B). Then the teardown: the operator puts the turned rules back as they were (the oracle's generic
+    gesture, never the card's), the unblock goes, api's probation ends — I7 whole. Red on `origin/main` be7de01e, in the teardown: « I7: the teardown's
     unblock of …/rg-edge/…/api said unblock_partial, rules kept that no other VM's flows hang on:
     ['nsg-edge/glorfindel-block-192-31-196-7-api-api-nic-52b92bd666d22061a692e8a8d952ab5e'] ». Red under M426 (the
     probation's prefix out of the code's turned rules: the deny taken off, unsaid), M427 (the card says to put
@@ -11520,5 +11522,7 @@ def test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted(mon
         said = [f for f in out["failed"] if _ISO25_BLOCK in f and "gardée" in f]
         assert said and _ISO25_PROBATION in said[0], f"kept, never said with the probation rule named: {out}"
         assert "la retirer à la main" in said[0] and "remettre en refus" not in said[0], said[0]
+        # its outbound one, turned into an allow at 10.1.0.4 (rg-app2/api's address now), kept and said too (I4B)
+        assert f"{_ISO25_BLOCK}-out" in rules and any(f"{_ISO25_BLOCK}-out gardée" in f for f in out["failed"]), out
     finally:
         m.teardown()        # I7: the probation rule put back by the operator, the unblock done, the probation ended

@@ -7012,17 +7012,20 @@ nue derrière nsg-edge (le NSG de son sous-réseau), isolée dans notre quaranta
 sa probation pose sa règle des ports sur nsg-edge, à l'adresse d'api-nic, 10.1.0.4. Quelqu'un la
 retourne en autorisation (priorité 100, depuis Internet). Puis api est bloquée (sa paire sur nsg-edge, à
 10.1.0.4, priorité 200), sa règle sortante retournée aussi ; api-nic passe à 10.1.0.5 et une VM neuve,
-rg-app2/api, prend 10.1.0.4 sur le même sous-réseau. Le déblocage retire la règle sortante et garde la
-règle entrante : « gardée : notre règle glorfindel-probation-… (nsg-edge), retournée en autorisation par
-quelqu'un, vise 10.1.0.4 … — la retirer à la main si elle n'est plus voulue ».
+rg-app2/api, prend 10.1.0.4 sur le même sous-réseau. Le déblocage garde les deux règles et rend
+`unblock_partial` : l'entrante, devant la règle de probation retournée (I5Q : « gardée : notre règle
+glorfindel-probation-… (nsg-edge), retournée en autorisation par quelqu'un, vise 10.1.0.4 … — la retirer
+à la main si elle n'est plus voulue ») ; la sortante retournée, qui vise l'adresse de rg-app2/api (I4B) ;
+chacune dite « gardée ».
 **Le code a raison.** Depuis LEV4, `_TURNED_NAMES` (`providers/azure/turned.py`) compte le préfixe de
 la probation parmi nos règles qu'un refus retient (I5Q, « said, never fixed ») ; le refus est gardé, la
 règle nommée, et le geste dit n'est jamais « la remettre en refus » (cela fermerait les ports
 d'administration de rg-app2/api). L'oracle (`_behind_turned`, `_older_held`) ne connaissait que
 `glorfindel-iso-` et `glorfindel-block-` : il ne trouvait aucune raison au refus. **Correctif**
 (`test_invariants.py`, `_OUR_TURNED`, redit dans le test, jamais lu dans le code, A0) : les deux
-connaissent la probation ; l'opérateur remet la règle comme elle était, ce que la carte demande, et le
-déblocage du démontage passe. `_turned_aimed_elsewhere` n'est pas étendu : le retrait de la règle de
+connaissent la probation ; l'opérateur du démontage la remet comme elle était (le geste générique de
+l'oracle, `_operator_puts_turned_back` ; la carte, elle, dit de la retirer à la main), et le déblocage du
+démontage passe. `_turned_aimed_elsewhere` n'est pas étendu : le retrait de la règle de
 probation par sa fin n'interroge pas `_held_by_turned`. Le produit n'est pas touché. Figée :
 `test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted`, rouge sur `origin/main`
 be7de01e au message de la nuit ; l'exemple de la nuit passe (DidNotReproduce). Mutants
