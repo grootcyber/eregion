@@ -4167,8 +4167,8 @@ async function doAck(escId) {
   }
 }
 
-// Why the console's write buttons are greyed, or '' — read-only credentials, or (FS1c, behind
-// EREGION_ACTION_QUEUE=1) the watch not taking the console's gestures now: its signed status
+// Why the console's write buttons are greyed, or '' — read-only credentials, or (FS1c, the queue
+// on, its default) the watch not taking the console's gestures now: its signed status
 // missing, stale, read-only, or pinning another key than the console's. Said as the server says it.
 function _writesBlocked() {
   if (_state?.read_only) return 'Read-only credentials (observe-only) — write actions disabled';

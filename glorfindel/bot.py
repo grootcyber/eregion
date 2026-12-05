@@ -903,15 +903,15 @@ class _ExecuteButton(discord.ui.Button):
 
         channel = interaction.channel
         user = interaction.user
-        # FS1c: behind EREGION_ACTION_QUEUE=1, the Revert is deposited, then its receipt followed
+        # FS1c: the queue on (its default), the Revert is deposited, then its receipt followed
         # without holding a thread — each state said in the VM's thread as it comes.
         arun = (lambda: _queue_revert(self.esc, user, channel)) if self._queued() else None
         asyncio.create_task(_execute_and_report(self.esc, self.cli_args, channel, lambda: self._run(user),
                                                 interaction.message, self.view, arun=arun))
 
     def _queued(self) -> bool:
-        # FS1b: behind EREGION_ACTION_QUEUE=1, the Revert is a request of the queue, signed by the
-        # bot's key — the watch judges it and runs it; without the flag, the CLI as before.
+        # FS1b: the queue on (its default, FSD1), the Revert is a request of the queue, signed by the
+        # bot's key — the watch judges it and runs it; EREGION_ACTION_QUEUE=0, the CLI as before.
         from eregion_core import action_queue
         if action_queue.enabled() and self.cli_args[:1] == ["revert"]:
             return True
@@ -1789,7 +1789,7 @@ class GlorfindelBot(discord.Client):
 
 
 def _say_queue_key() -> None:
-    """FS1b: behind EREGION_ACTION_QUEUE=1 only, the bot's key of the action queue drawn at its start
+    """FS1b: the queue on (its default, FSD1), the bot's key of the action queue drawn at its start
     (~/.eregion/bot/queue_ed25519), its fingerprint said — `make queue-keys` pins it at the watch."""
     from eregion_core import action_queue, watch_key
     if not action_queue.enabled():

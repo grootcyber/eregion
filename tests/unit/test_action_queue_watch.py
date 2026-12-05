@@ -636,14 +636,37 @@ def test_the_status_is_signed_and_says_the_posture_and_the_pins(world):
 
 # ── The flag ─────────────────────────────────────────────────────────────────────────
 
-def test_without_the_flag_the_watch_reads_no_queue(world, monkeypatch):
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+def test_with_zero_the_watch_reads_no_queue(world, monkeypatch):
+    """FSD1: « 0 » alone keeps the direct call — no queue read; any other value, the queue."""
+    monkeypatch.setenv(aq.FLAG_ENV, "0")
     _ask(world, "isolate_vm", card=_card())
     assert queue_watch.start(world["conn"], lambda: WATCH, root=world["root"]) is None
-    for value in ("0", "true", "yes", " 1"):
+    for value in ("", "true", "yes", " 1"):
         monkeypatch.setenv(aq.FLAG_ENV, value)
-        assert not aq.enabled()
+        assert aq.enabled()
     assert not aq.receipts_dir(world["root"]).exists()
+
+
+def test_fsd1_the_watch_on_by_default_says_what_its_queue_lacks_and_the_gesture(world, monkeypatch):
+    """The queue on without a word of the operator: its start says each key missing, then the gesture — never a
+    console refused in silence; a typo of the flag said, read as on."""
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.delenv(aq.KEYS_ENV, raising=False)
+    monkeypatch.setattr(queue_watch.QueueWatch, "start", lambda self: None)
+    for flag, first in (("", "no key pinned for the console"), ("yes", "EREGION_ACTION_QUEUE='yes'")):
+        monkeypatch.setenv(aq.FLAG_ENV, flag)
+        said: list[str] = []
+        q = queue_watch.start(world["conn"], lambda: WATCH, root=world["root"], say=said.append)
+        os.close(q._hold)
+        assert first in said[0], said
+        assert any("no key pinned for the console" in s for s in said), said
+        assert any("make queue-keys" in s and "EREGION_ACTION_QUEUE=0 keeps the direct call" in s for s in said)
+    monkeypatch.setenv(aq.KEYS_ENV, f"console={watch_key.public_text(CONSOLE.public)},"
+                                    f"bot={watch_key.public_text(BOT.public)}")
+    monkeypatch.setenv(aq.FLAG_ENV, "")
+    said = []
+    os.close(queue_watch.start(world["conn"], lambda: WATCH, root=world["root"], say=said.append)._hold)
+    assert not any("make queue-keys" in s for s in said), said          # nothing lacks: nothing to say
 
 
 def test_the_watch_command_starts_its_queue_only_behind_the_flag(tmp_path, monkeypatch):
@@ -658,6 +681,11 @@ def test_the_watch_command_starts_its_queue_only_behind_the_flag(tmp_path, monke
     monkeypatch.setenv(aq.FLAG_ENV, "1")
     _run_watch(tmp_path / "on", monkeypatch, [], 0)
     assert len(started) == 1 and started[0].signer.fingerprint == watch_key.load_or_create().fingerprint
+    os.close(started[0]._hold)                           # the first watch gone (SEC-B: one per HOME)
+    monkeypatch.delenv(aq.FLAG_ENV)                       # FSD1: the default, the queue
+    (tmp_path / "default").mkdir()
+    _run_watch(tmp_path / "default", monkeypatch, [], 0)
+    assert len(started) == 2
 
 
 def _console(world, monkeypatch):
@@ -785,9 +813,20 @@ def test_the_bot_deposits_its_revert_behind_the_flag(world, monkeypatch):
     assert "deposited" in thread.said[0], thread.said
 
 
+def test_fsd1_without_any_setting_the_bots_revert_goes_by_the_queue(monkeypatch):
+    """FSD1: no flag at all — the bot's revert is the queue's; « 0 » alone runs the CLI (below)."""
+    pytest.importorskip("discord")
+    from glorfindel import bot
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    button = bot._ExecuteButton.__new__(bot._ExecuteButton)
+    button.cli_args, button.esc = ["revert", WEB, "--yes"], {"id": "c1"}
+    assert button._queued() is True
+
+
 def test_without_the_flag_the_bots_revert_runs_the_cli(world, monkeypatch):
     pytest.importorskip("discord")
     from glorfindel import bot
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)           # FSD1: the direct call, said
     ran = []
     monkeypatch.setattr(bot, "_run_cli", lambda args: ran.append(args) or (0, "ok"))
     monkeypatch.setattr(bot, "_deposit_reset", lambda *a: pytest.fail("deposited without the flag"))

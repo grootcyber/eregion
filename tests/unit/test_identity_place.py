@@ -217,7 +217,7 @@ READY = {"EREGION_IDENTITY_QUEUE": "1", "EREGION_IDENTITY_TENANT_ID": T_TEST, "E
 def _check(tmp_path, env: dict) -> tuple[int | str, str]:
     path = tmp_path / "host.env"
     lines = "".join(f"{k}={v}\n" for k, v in env.items())
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n" + lines, encoding="utf-8")
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n" + lines, encoding="utf-8")
     try:
         return host_env.check(str(path)), ""
     except SystemExit as e:

@@ -364,8 +364,9 @@ def test_the_config_file_is_written_by_the_console_without_the_flag_by_the_watch
 def test_the_makefile_inverts_the_mounts_with_the_flag_only():
     """CFG5: `make glorfindel-start` with EREGION_CONFIG_QUEUE=1 passes the inverted mounts to compose; without
     it, neither variable is set (compose's defaults, the console writes)."""
-    # both flags: the configuration's alone would leave the console read-only with no queue to take its mode
-    head = "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)"
+    # both queues: the configuration's alone would leave the console read-only with no queue to take its mode —
+    # the action queue on by default since FSD1, « 0 » alone turning it off (eregion_core/action_queue.py)
+    head = "ifeq ($(EREGION_CONFIG_QUEUE),1)\nifneq ($(EREGION_ACTION_QUEUE),0)\n"
     assert MAKEFILE.count(head) == 1
     block = MAKEFILE.split(head, 1)[1].split("endif", 1)[0]
     assert "export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)" in block
@@ -376,13 +377,15 @@ def test_the_makefile_inverts_the_mounts_with_the_flag_only():
 @needs_make
 @pytest.mark.parametrize("flags, want", [
     ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}, "rw/ro"),
-    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": ""}, "/"),        # the configuration's flag alone
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": ""}, "rw/ro"),     # FSD1: the action queue's default
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "0"}, "/"),        # the action queue off: never inverted
     ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": "1"}, "/"),
     ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""}, "/"),
     ({"EREGION_CONFIG_QUEUE": "11", "EREGION_ACTION_QUEUE": ""}, "/"),     # one flag written « 11 »: never both
 ])
 def test_make_inverts_the_mounts_only_with_both_flags(flags, want):
-    """CFG5: what make hands compose — the mounts inverted with both flags only, compose's defaults otherwise."""
+    """CFG5: what make hands compose — the mounts inverted with both queues only (the action queue's flag empty
+    is its default, FSD1), compose's defaults otherwise."""
     env = {**flags, "EREGION_CONFIG_WATCH_MOUNT": "", "EREGION_CONFIG_CONSOLE_MOUNT": ""}
     res = _make("--eval", "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
                 "cfg5-mounts", extra_env=env)

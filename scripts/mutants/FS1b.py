@@ -106,9 +106,11 @@ MUTANTS = [
     # ── The flag ───────────────────────────────────────────────────────────────────
     ("M4004", "the watch picks the queue up without EREGION_ACTION_QUEUE (FS1b)", QW,
      "    if not aq.enabled():\n        return None\n", ""),
-    ("M4005", "the flag read loosely: « true », « yes » turn the queue on (FS1b)", AQ,
-     '    return (os.environ if environ is None else environ).get(FLAG_ENV, "") == "1"\n',
-     '    return (os.environ if environ is None else environ).get(FLAG_ENV, "").strip().lower() in ("1", "true", "yes")\n'),
+    # Re-anchored by FSD1 (#1597): the queue the default, « 0 » alone its way off — read loosely, a typo turns
+    # it off unseen.
+    ("M4005", "the flag read loosely: « off », « no » keep the direct call (FS1b, FSD1)", AQ,
+     "    return flag_value(environ) != FLAG_OFF\n",
+     '    return flag_value(environ).strip().lower() not in ("0", "off", "no", "false")\n'),
     ("M4006", "the console deposits without the flag: the default changed (FS1b)", "eregion_console/api.py",
      "    from eregion_core.action_queue import enabled\n    return enabled()\n",
      "    from eregion_core.action_queue import enabled  # noqa: F401\n    return True\n"),

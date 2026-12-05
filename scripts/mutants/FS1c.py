@@ -95,7 +95,9 @@ MUTANTS = [
      "      - ${EREGION_RUNS:-./runs}/annatar:/app/runs/annatar:ro\n      # FS1b : son propre répertoire"),
     # ── The keys before the flag ───────────────────────────────────────────────────
     ("M4068", "the flag pushed to H0 without the keys it needs: every gesture refused there (FS1c)", HOST,
-     "    return pin_problems(pins, wrong, services)\n", "    return []\n"),
+     # re-anchored by FSD1: host_env.py reads the queue's own env_problems
+     '    return env_problems({k: env.get(k, "") for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")})\n',
+     "    return []\n"),
     ("M4069", "pin --draw draws nothing: the keys pinned only after the flag (FS1c)", AQ,
      "                public = load_service_key(args[1]).public\n",
      "                public = watch_key.read_public(service_key_dir(args[1]), name=watch_key.SERVICE_KEY_FILE)\n"),

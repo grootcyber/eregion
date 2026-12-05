@@ -1,6 +1,6 @@
 """FS1b (#563, docs/design/file-actions-signee.md §2.3, §2.10): the console's side of the signed
-action queue — behind ``EREGION_ACTION_QUEUE=1`` only. Without it, nothing changes: the routes keep
-their direct call (eregion_console/api.py, ``_queue_on``).
+action queue — on by default since FSD1 (#1597); ``EREGION_ACTION_QUEUE=0`` alone keeps the routes' direct
+call, for one release (eregion_console/api.py, ``_queue_on``).
 
 With it, a write route no longer calls Azure: it deposits a request signed by the console's key
 (``~/.eregion/console/queue_ed25519``, drawn at its first use by the watch's own code) in its

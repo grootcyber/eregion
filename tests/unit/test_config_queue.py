@@ -119,8 +119,10 @@ def test_the_operations_are_a_closed_list_and_the_bot_asks_none():
 
 
 def test_the_flag_is_both_queues_and_off_by_default():
+    """CFG5: its own flag, off by default; the action queue's, on by default since FSD1 — « 0 » turns both off."""
     assert not aq.config_queue_enabled({})
-    assert not aq.config_queue_enabled({aq.CONFIG_FLAG_ENV: "1"})
+    assert aq.config_queue_enabled({aq.CONFIG_FLAG_ENV: "1"})
+    assert not aq.config_queue_enabled({aq.FLAG_ENV: "0", aq.CONFIG_FLAG_ENV: "1"})
     assert not aq.config_queue_enabled({aq.FLAG_ENV: "1", aq.CONFIG_FLAG_ENV: "true"})
     assert aq.config_queue_enabled(FLAGS)
 

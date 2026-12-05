@@ -709,10 +709,56 @@ def test_fs1b_a_receipt_awaited_until_its_state_or_its_time(tmp_path):
     assert last["state"] == "accepted", "the last one read, once the time is out"
 
 
-def test_fs1b_the_flag_is_one_and_nothing_else():
-    for value, on in (("1", True), ("", False), ("0", False), ("true", False), ("yes", False), ("1 ", False)):
+def test_fsd1_the_queue_is_the_default_and_zero_alone_keeps_the_direct_call(monkeypatch):
+    """FSD1 (#1597): unset or empty, the queue (FLAG_DEFAULT « 1 »); « 0 », and nothing else, the direct call —
+    a typo reads as on, never the direct call unseen (host_env.py --check refuses it before a push)."""
+    assert aq.FLAG_DEFAULT == aq.FLAG_ON == "1" and aq.FLAG_OFF == "0"
+    for value, on in (("1", True), ("", True), ("0", False), ("true", True), ("off", True), ("1 ", True),
+                      ("00", True), (" 0", True)):
         assert aq.enabled({aq.FLAG_ENV: value}) is on, value
-    assert aq.enabled({}) is False
+    assert aq.enabled({}) is True and aq.flag_value({}) == "1" and aq.flag_value({aq.FLAG_ENV: ""}) == "1"
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)        # the process's own environment, as the services read it
+    assert aq.enabled() is True
+    monkeypatch.setenv(aq.FLAG_ENV, "0")
+    assert aq.enabled() is False
+
+
+def test_fsd1_env_problems_holds_the_queue_on_by_default_to_its_keys():
+    """The one reading host_env.py --check and the CD's preflight share: the queue on without its keys refused,
+    « 0 » nothing to say, a typo said; the bot's key asked only while the bot runs."""
+    console = aq.load_service_key("console").public
+    bot = aq.load_service_key("bot").public
+    pin_c = f"console={watch_key.public_text(console)}"
+    pin_b = f"bot={watch_key.public_text(bot)}"
+    for env in ({}, {aq.FLAG_ENV: ""}, {aq.FLAG_ENV: "1"}):
+        assert aq.env_problems(env) and "no key pinned for the console" in aq.env_problems(env)[0], env
+    assert aq.env_problems({aq.FLAG_ENV: "0"}) == []
+    assert aq.env_problems({aq.KEYS_ENV: pin_c}) == []
+    assert aq.env_problems({aq.KEYS_ENV: pin_c, aq.BOT_RUNS_ENV: "fake-bot"}) != []
+    assert aq.env_problems({aq.KEYS_ENV: f"{pin_c},{pin_b}", aq.BOT_RUNS_ENV: "fake-bot"}) == []
+    said = aq.env_problems({aq.FLAG_ENV: "true", aq.KEYS_ENV: pin_c})
+    assert len(said) == 1 and "the queue reads “0” (the direct call) or “1”" in said[0]
+
+
+def test_fsd1_preflight_refuses_with_its_own_code_and_says_the_gesture(monkeypatch, capsys):
+    """``python -m eregion_core.action_queue preflight``: the CD's reading of a release in the env it would run
+    with — 3 (never 2, a release before FSD1's usage) and the gesture; 0 and its state otherwise; the quotes a
+    ``docker run --env-file`` keeps taken off as compose takes them."""
+    pin_c = f"console={watch_key.public_text(aq.load_service_key('console').public)}"
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.delenv(aq.KEYS_ENV, raising=False)
+    monkeypatch.delenv(aq.BOT_RUNS_ENV, raising=False)
+    assert aq.PREFLIGHT_REFUSED == 3
+    assert aq.main(["preflight"]) == 3
+    out = capsys.readouterr().out
+    assert "✗ action queue: no key pinned for the console" in out and "make imladris-queue-keys" in out
+    assert "EREGION_ACTION_QUEUE=0 keeps the direct call" in out
+    monkeypatch.setenv(aq.KEYS_ENV, f'"{pin_c}"')
+    assert aq.main(["preflight"]) == 0 and "action queue: on — nothing to say" in capsys.readouterr().out
+    monkeypatch.delenv(aq.KEYS_ENV)
+    monkeypatch.setenv(aq.FLAG_ENV, "'0'")
+    assert aq.main(["preflight"]) == 0 and "action queue: off (EREGION_ACTION_QUEUE=0)" in capsys.readouterr().out
+    assert aq.main(["preflght"]) == 2 and "| preflight" in capsys.readouterr().out
 
 
 def test_fs1b_queue_keys_prints_the_line_to_pin_never_a_private_key(capsys):

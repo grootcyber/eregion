@@ -1,6 +1,6 @@
 """FS1b (#563, docs/design/file-actions-signee.md §2.5–§2.13): the watch picks the signed action
-queue up — behind ``EREGION_ACTION_QUEUE=1`` only, like the console and the bot that deposit in it
-(eregion_core/action_queue.py, ``enabled``): without the flag, no queue is read.
+queue up — on by default since FSD1 (#1597), like the console and the bot that deposit in it
+(eregion_core/action_queue.py, ``enabled``): ``EREGION_ACTION_QUEUE=0`` alone, no queue is read.
 
 **Its own thread** (``start``): every second, ``runs/console/queue/`` and ``runs/bot/queue/`` are
 read (each a writer's directory, read-only to the watch, SEC18), a bounded number of files per poll.
@@ -809,8 +809,8 @@ def hold_the_queue(directory=None) -> int:
 
 
 def start(connector, signer_of, *, say=print, root=None) -> QueueWatch | None:
-    """The watch's queue (glorfindel/cli.py, ``watch``): started only behind EREGION_ACTION_QUEUE=1,
-    and with the watch's key — without it, no proposal can be checked: nothing is picked up, said.
+    """The watch's queue (glorfindel/cli.py, ``watch``): started by default (FSD1; EREGION_ACTION_QUEUE=0
+    keeps it off), and with the watch's key — without it, no proposal can be checked: nothing is picked up, said.
     SEC-B: one watch per HOME — a second one raises SecondWatch (``hold_the_queue``), which the
     watch command says, then refuses to run."""
     if not aq.enabled():
@@ -821,9 +821,14 @@ def start(connector, signer_of, *, say=print, root=None) -> QueueWatch | None:
         return None
     hold = hold_the_queue()
     pins, wrong = aq.pinned_keys()
-    # FS1c: the start says each key that is missing or wrong — the same words as host_env.py --check.
-    for line in aq.pin_problems(pins, wrong):
+    # FS1c: the start says each key that is missing or wrong — the same words as host_env.py --check;
+    # FSD1: and the gesture, the queue now on without a word of the operator.
+    lacking = aq.env_problems()[:1] if aq.flag_value() not in (aq.FLAG_ON, aq.FLAG_OFF) else []
+    lacking += aq.pin_problems(pins, wrong)
+    for line in lacking:
         say(f"Action queue: {line}")
+    if lacking:
+        say(f"Action queue: {aq.LOCAL_GESTURE}")
     q = QueueWatch(signer, connector, root=root, pins=pins, pin_errors=wrong, say=say)
     q._hold = hold
     q.start()

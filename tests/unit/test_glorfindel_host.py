@@ -456,14 +456,14 @@ def test_check_holds_a_host_env_to_the_models_provider(tmp_path, capsys):
     """make imladris-push runs `--check`: a host.env whose model lacks its provider's
     variable is refused before the push, named, never a value; a local model needs no key."""
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nGLORFINDEL_LLM_MODEL=ollama/llama3.1\n",
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nGLORFINDEL_LLM_MODEL=ollama/llama3.1\n",
                     encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
         host_env.check(str(path))
     assert _BASE in str(exc.value) and "fake-token" not in str(exc.value)
     path.write_text(path.read_text(encoding="utf-8") + f"{_BASE}=http://ollama:11434\n", encoding="utf-8")
     assert host_env.check(str(path)) == 0                  # no ANTHROPIC_API_KEY in it
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=\n", encoding="utf-8")
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=\n", encoding="utf-8")
     with pytest.raises(SystemExit) as exc:
         host_env.check(str(path))                          # the default model: Anthropic's key
     assert "ANTHROPIC_API_KEY" in str(exc.value)
@@ -532,7 +532,7 @@ def test_host_env_carries_no_other_providers_key(model, extra, carried):
 ])
 def test_check_reads_the_models_variables_as_compose_gives_them_to_the_watch(tmp_path, lines, refused):
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\n" + lines, encoding="utf-8")
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\n" + lines, encoding="utf-8")
     if refused is None:
         assert host_env.check(str(path)) == 0
         return
@@ -779,7 +779,7 @@ def test_check_says_a_missing_never_target_variable_without_refusing(tmp_path, c
     the watch would receive empty, with its Terraform output — and never refuses: an unreadable
     list leaves every verb a human's step, closed, not a breakdown."""
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n" + lines, encoding="utf-8")
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n" + lines, encoding="utf-8")
     assert host_env.check(str(path)) == 0
     err = capsys.readouterr().err
     assert {name for name in NEVER_TARGET_ENV if f"{name} is empty" in err} == said
@@ -797,7 +797,7 @@ def test_check_says_an_entry_that_is_no_object_id_never_its_value(tmp_path, caps
     """M4207, M4208: a typo in the list — read strictly by the watch, it refuses every identity —
     is said as such, the variable named, never the value (a secret pasted in the wrong line)."""
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n"
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n"
                     f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\n"
                     f"EREGION_PROTECTED_IDENTITIES={H0_OID},fake-pasted-secret\n"
                     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n", encoding="utf-8")
@@ -846,7 +846,7 @@ def test_the_restoring_principals_reach_the_watch_alone():
 ])
 def test_check_says_a_canary_appid_that_is_no_guid_never_its_value(tmp_path, capsys, value, said):
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n"
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n"
                     f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\nEREGION_PROTECTED_IDENTITIES={H0_OID}\n"
                     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n"
                     f"EREGION_RULE_CANARY_APPID={value}\n", encoding="utf-8")
@@ -880,7 +880,7 @@ def test_check_refuses_an_msi_principal_that_is_no_object_id_never_its_value(tmp
     """MID1: `--check` (make imladris-push) accepts the variable — a GUID, quoted or not, or empty — and
     refuses a value that is no object id, the variable named, never the value."""
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n"
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n"
                     f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\nEREGION_PROTECTED_IDENTITIES={H0_OID}\n"
                     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n"
                     f"EREGION_ENTRA_MSI_ACTOR_ID={value}\n", encoding="utf-8")
@@ -934,7 +934,7 @@ def test_check_refuses_an_orodruin_identity_that_is_no_object_id_never_its_value
     """SLF2: `--check` (make imladris-push) accepts the variable — a GUID, quoted or not, or empty — and
     refuses a value that is no object id, the variable named, never the value."""
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n"
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n"
                     f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\nEREGION_PROTECTED_IDENTITIES={H0_OID}\n"
                     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n"
                     f"EREGION_ORODRUIN_PRINCIPAL_ID={value}\n", encoding="utf-8")
@@ -1056,7 +1056,7 @@ def test_check_refuses_a_quote_its_line_never_closes(tmp_path, capsys, line, ref
     quoted value », measured), and reads a backslash inside quotes as an escape: `--check` refuses
     both before the push — the variable named, never the value; a closed one, or none, passes."""
     path = tmp_path / "host.env"
-    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n" + line, encoding="utf-8")
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n" + line, encoding="utf-8")
     if refused is None:
         assert host_env.check(str(path)) == 0
         return
@@ -1235,7 +1235,8 @@ def test_check_holds_the_configurations_flag_and_the_files_mounts_together():
     assert host_env.config_queue_problems({}) == []
     assert host_env.config_queue_problems(on) == []
     assert host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "ro", "EREGION_CONFIG_CONSOLE_MOUNT": "rw"}) == []
-    assert len(host_env.config_queue_problems({**on, "EREGION_ACTION_QUEUE": ""})) == 1
+    assert host_env.config_queue_problems({**on, "EREGION_ACTION_QUEUE": ""}) == []     # FSD1: the queue's default
+    assert len(host_env.config_queue_problems({**on, "EREGION_ACTION_QUEUE": "0"})) == 1
     assert len(host_env.config_queue_problems({**on, "EREGION_CONFIG_CONSOLE_MOUNT": ""})) == 1
     assert len(host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "rw"})) == 1
     assert host_env.config_queue_problems({"EREGION_CONFIG_QUEUE": "yes"})[0].startswith("EREGION_CONFIG_QUEUE=")
@@ -1360,9 +1361,10 @@ def test_written_whole_again_a_host_env_would_lose_its_lines_written_by_hand(tmp
     old.write_text(_IN_PLACE, encoding="utf-8")
     was, now = host_env.read_env(old), host_env.read_env(fresh)
     assert now["EREGION_CONSOLE_TOKEN"] != was["EREGION_CONSOLE_TOKEN"]
-    lost = {"EREGION_ACTION_QUEUE", "EREGION_QUEUE_KEYS", "EREGION_WATCH_KEY", "EREGION_HARNESS_KEY",
-            "EREGION_IDENTITY_TENANT_ID"}
+    lost = {"EREGION_QUEUE_KEYS", "EREGION_WATCH_KEY", "EREGION_HARNESS_KEY", "EREGION_IDENTITY_TENANT_ID"}
     assert not lost & set(now) and lost <= set(was)
+    # FSD1: and the queue turned back to the direct call — a first Imladris's host.env, never one in place.
+    assert was["EREGION_ACTION_QUEUE"] == "1" and now["EREGION_ACTION_QUEUE"] == "0"
 
 
 def _add(tmp_path, monkeypatch, capsys, value, text=_IN_PLACE, mode=0o640):

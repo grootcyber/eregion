@@ -183,10 +183,11 @@ export ORT_LOGGING_LEVEL_DEFAULT=3
 # infra/orodruin/orodruin.env (make imladris-watch-key), jamais ici.
 # export EREGION_WATCH_KEY=ed25519:...
 
-# ── La file d'actions signée (FS1b) ────────────────────────────────────────────
-# « 1 » : la console et le bot déposent leurs gestes, signés par leur clé ; la watch les juge et les
-# exécute. Vide (le défaut) : rien ne change, l'appel direct reste. Les clés publiques des deux
+# ── La file d'actions signée (FS1b, le défaut depuis FSD1) ─────────────────────
+# La console et le bot déposent leurs gestes, signés par leur clé ; la watch les juge et les
+# exécute. Allumée par défaut ; « 0 » garde l'appel direct, une release. Les clés publiques des deux
 # services, épinglées chez la watch : la ligne que `make queue-keys` imprime, une fois la console
-# et le bot démarrés avec la file (docs/operations.md, « La file d'actions signée »).
-# export EREGION_ACTION_QUEUE=1
+# et le bot démarrés (docs/operations.md, « La file d'actions signée »). Sans elle, la console grise
+# ses boutons d'écriture et dit pourquoi.
+# export EREGION_ACTION_QUEUE=0
 # export EREGION_QUEUE_KEYS=console=ed25519:...,bot=ed25519:...
