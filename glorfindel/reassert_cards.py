@@ -211,7 +211,19 @@ def _bypassing(verification: dict, ip: str) -> list[dict] | None:
     (unknown; rules missing with nothing read bypassed: the drift card's alone). Rules
     missing beside a bypass read (L1C) give the list: both cards. A perimeter pair on an NSG off its
     subnet, nothing else gone nor passed (RSM3, #1057): [] — « contourné » supposes the hold intact; a
-    card of it said before the NSG was taken off closes."""
+    card of it said before the NSG was taken off closes.
+    A merged entry's perimeter pair bypassed (`perimeter_bypassed`, ISO12, R-B18): its allows join the card,
+    whatever the VM's own block reads — `True` too, the VM held by its own rules, the subnet's other VMs reached.
+    Under a check that concluded nothing (`None`), left as before."""
+    found = _own_bypassing(verification, ip)
+    perim = [f for f in verification.get("perimeter_bypassed") or [] if isinstance(f, dict)] if ip else []
+    if not perim or verification.get("verified") is None:
+        return found
+    return (found or []) + [f for f in perim if f not in (found or [])]
+
+
+def _own_bypassing(verification: dict, ip: str) -> list[dict] | None:
+    """The block's (or the isolation's) own deny: the allows before it, [] when it holds, None unknown."""
     if verification.get("verified") is True or (verification.get("perimeter_off") and not (
             verification.get("missing_rules") or verification.get("shadowed_by"))):
         return []
@@ -271,9 +283,15 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
     # Closed in the write of the new card, never before it (L1A): refused, the former still waits.
     replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}
     what = f"The block of {ip} on {vm}" if ip else f"The isolation of {vm}"
-    reason = (f"{what} is bypassed: {_describe(found)} passes before "
-              "Glorfindel's deny (the NSG of the NIC or of the subnet). Putting the rules back changes nothing; "
-              "Glorfindel never removes a third party's rule.")
+    perim = [f for f in found if f in (verification.get("perimeter_bypassed") or [])] if ip else []
+    own = [f for f in found if f not in perim]
+    reason = ((f"{what} is bypassed: {_describe(own)} passes before "
+               "Glorfindel's deny (the NSG of the NIC or of the subnet). " if own else "")
+              + (f"The perimeter block of {ip} on {verification.get('perimeter_nsg') or 'the subnet NSG'} is "
+                 f"bypassed: {_describe(perim)} passes before Glorfindel's subnet deny — the other VMs of the subnet "
+                 "are reached" + (f"; {vm} itself stays blocked by its own rules"
+                                  if verification.get("verified") is True else "") + ". " if perim else "")
+              + "Putting the rules back changes nothing; Glorfindel never removes a third party's rule.")
     steps = [f"Read {', '.join(sorted({str(f.get('nsg') or '?') for f in found}))}: who placed "
              f"{', '.join(sorted({str(f.get('rule')) for f in found}))} (activity log), and why.",
              "If it has no reason to be: remove it, or give it a priority above 999 "

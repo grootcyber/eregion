@@ -2727,6 +2727,16 @@ briques:
     issue: 1534
     doc: docs/design/registre-isolation.md
 
+  - id: g-perimetre-preseance-fusionnee
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A merged block (the VM's own and a subnet perimeter of the same address) reads its perimeter pair by its precedence too, by the one reading the perimeter block alone uses, on the listing already read (no extra call): a customer's allow before the pair is said apart from the VM's verdict, which stays its own (perimeter_bypassed, the allow named; perimeter_precedence_unknown when its order is unread, never held), and the reassertion's bypass card says the subnet's other VMs reached, once while it lasts, closed when the pair holds again, nothing written; mutants M315-M318 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO12]
+    issue: 1686
+    doc: docs/design/registre-isolation.md
+
   - id: g-etiquettes-service
     composant: glorfindel
     poste: g-verifier
