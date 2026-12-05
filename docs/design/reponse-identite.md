@@ -2207,8 +2207,8 @@ l'opérateur et n'attend rien.
   `proposal_consumed`, son reçu dit sur la carte) ; le retour n'est plus offert, et demandé, la console le
   refuse avec une raison vraie : « no receipt of identity read saying entra_disable_principal done on this
   card: the way back is not asked from here — if identity disabled the principal (a receipt goes two hours
-  once its request is gone, its register keeps the verb), a human checks it and enables it again by hand in
-  the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
+  after its last writing, once its request is gone, its register keeps the verb), a human checks it and
+  enables it again by hand in the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
   relecture r4 d'IR1ce). Le retour
   est alors un **geste humain** : aucune commande du poste ne le dépose (`make identity-act` signe
   l'approbation d'un aller lourd). L'exécutant, lui, l'accepterait (son registre, `PROPOSAL_MAX_AGE_S` ne

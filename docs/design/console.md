@@ -483,16 +483,18 @@ Après I1F, AL1, C2 et A3 (27/10) :
     d'`identity` (`card_rate` ou `proposal_consumed`), son reçu dit sur la carte ; le retour n'est plus
     offert, et demandé, la console le refuse : « no receipt of identity read saying entra_disable_principal
     done on this card: the way back is not asked from here — if identity disabled the principal (a receipt
-    goes two hours once its request is gone, its register keeps the verb), a human checks it and enables it
-    again by hand in the test tenant ». La même raison vaut quand un reçu de l'aller se lit sans dire `done`
+    goes two hours after its last writing, once its request is gone, its register keeps the verb), a human
+    checks it and enables it again by hand in the test tenant ». La même raison vaut quand un reçu de l'aller se lit sans dire `done`
     (`refused`, `failed`) : elle ne dit pas le reçu parti (constat 1 de la relecture r4). Le retour est alors
     un geste humain (aucune commande du poste ne le dépose : `make
     identity-act` signe l'approbation d'un aller lourd, jamais un retour).
   - `recover` écrit `interrupted` pour tout reçu resté `received`, même quand la coupure est arrivée avant
     `claim` (« cut by a stop of identity while judged ») : l'exécutant n'a alors rien pris et jugerait un
     nouveau clic. La console, qui ne peut pas trancher sur le reçu, le compte pris — la plus stricte : le
-    bouton reste caché jusqu'à ce que le reçu parte (`RECEIPT_KEEP_S`, environ 3 h après le clic), et le
-    reçu demande de vérifier le principal à la main (constat 3 de la relecture r4).
+    bouton reste caché jusqu'à ce que le reçu parte (`RECEIPT_KEEP_S` : 2 h après le redémarrage d'`identity`,
+    qui l'écrit, une fois la demande partie ; un reçu sans carte, coupé avant la vérification, ne le cache que
+    tant que sa demande est là, ci-dessous), et le reçu demande de vérifier le principal à la main (constat 3
+    de la relecture r4).
   - Une demande balayée avant le redémarrage d'`identity` laisse, depuis IR1cn, un `interrupted` qui nomme
     sa carte : la carte le dit et compte l'aller pris. Ne se rattache à rien un reçu sans carte (coupé avant
     la vérification, ou d'un `identity` d'avant IR1cn) dont la demande est partie : la carte ne le dit pas, et
