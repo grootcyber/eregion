@@ -518,6 +518,7 @@ def test_a_detection_after_the_restore_holds_the_lift_for_a_human():
 
 VM_P = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-p"
 ISO_AT = "2026-12-01T10:00:00+00:00"
+JOB_START = "2026-12-01T10:30:00+00:00"
 JOB_END = "2026-12-01T11:30:00+00:00"
 
 
@@ -533,7 +534,7 @@ def _bound(sig, kind="probation", case=8, **extra):
     _save_isolation_state("vm-p", {"resource_id": VM_P, "isolated_at": ISO_AT,
                                    "disks_at_isolation": {"ids": ["/d/1"]}})
     verdict = {"kind": kind, "case": case, "reason": "r", "resource_id": VM_P, "disks": ["/d/1"],
-               "incident": {"isolated_at": ISO_AT, "job": "j", "job_end": JOB_END}, **extra}
+               "incident": {"isolated_at": ISO_AT, "job": "j", "job_start": JOB_START, "job_end": JOB_END}, **extra}
     recovery_watch._note(VM_P, "j", time.time(), {VM_P.lower()}, signal_id=sig["signal_id"], verdict=verdict)
     return verdict
 
