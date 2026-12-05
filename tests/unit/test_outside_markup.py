@@ -690,6 +690,51 @@ def test_the_control_the_tui_s_panels_at_normal_values(monkeypatch):
     assert "glorfindel ack ab000001" in plain and "\\x" not in plain
 
 
+# ── ISO3b: the restore's moment, quoted and shown as it is in depth ─────────────────────────────
+# Since ISO3 the commands' --before is the common plan's moment (`restore_plan.command_before`),
+# rendered by `parse_moment` or `datetime.isoformat`: no card's text reaches it, a forged one dates
+# nothing (above). The quote, the literal and the fence stay the guard in depth, measured here by a
+# raw moment posed where the plan's would be.
+
+def _raw_moment(monkeypatch, moment: str) -> None:
+    monkeypatch.setattr("glorfindel.restore_plan.command_before", lambda esc: (moment, ""))
+
+
+def test_a_raw_moment_is_still_quoted_and_shown_literal_by_the_tui(monkeypatch):
+    from glorfindel import tui
+    monkeypatch.setattr(escalations, "pending", lambda: [_card("ab000001", "restore_from_backup")])
+    monkeypatch.setattr(tui, "_last_restore", {})
+
+    def restore_line(moment: str) -> str:
+        _raw_moment(monkeypatch, moment)
+        plain = tui._escalations_renderable(datetime.now(timezone.utc), None, False).renderable.plain
+        return next(line for line in plain.splitlines() if "glorfindel restore" in line)
+    restore = restore_line(FORGED)
+    assert _args_after(restore.split("→", 1)[1].split("#", 1)[0].strip(), "--before") == FORGED   # M6288
+    restore = restore_line(f"2026{ESC}")
+    assert not re.search(r"[\x1b\x9b\x07]", restore) and "2026\\x1b" in restore                 # M6281
+
+
+def test_a_raw_moment_is_still_quoted_and_fenced_by_the_bot(monkeypatch):
+    pytest.importorskip("discord")
+    from glorfindel import bot
+
+    from .test_bot import _Click, _User
+    _raw_moment(monkeypatch, FORGED)
+    restore = bot._cli_command(_card("c2", "restore_from_backup"))
+    assert _args_after(restore.splitlines()[1], "--before") == FORGED                             # M6289
+    _raw_moment(monkeypatch, "2026-11-13T10:00:00+00:00\n```\n@everyone [x](https://e)")
+
+    async def go():
+        view = bot.EscalationView(_card("c1", "restore_from_backup"))
+        item = next(i for i in view.children if getattr(i, "custom_id", "") == "glorfindel_cmd")
+        click = _Click(_User(1), None, "glorfindel_cmd")
+        await item.callback(click)
+        return click
+    text = asyncio.run(go()).ephemeral[0][0]
+    assert text.count("```") == 2 and text.rstrip().endswith("```") and "@everyone" not in text  # M5720
+
+
 # ── 7. SEC-Fd: the whole TUI — resources, feed, the restore's confirmation ──────────────────────
 
 # An escape sequence a file name can hold (no « / »): a CSI, then a one-byte C1 CSI.

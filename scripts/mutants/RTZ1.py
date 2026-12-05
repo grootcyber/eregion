@@ -49,13 +49,16 @@ MUTANTS = [
     ("M6565", "a card's first detection without its zone read as UTC: the incident dated on a guess (RTZ1)", PLAN,
      '        return float("-inf")\n',
      '        return datetime.fromisoformat(str(esc.get("first_seen") or esc.get("timestamp")) + "+00:00").timestamp()\n'),
-    ("M6566", "the restore's field filled with a card's time without its zone, taken for UTC (RTZ1)", PLAN,
+    ("M6566", "the restore's field filled with a card's time without its zone, taken for UTC (RTZ1); since ISO3 "
+     "`incident_bound` refuses that card too, as a start « unknown »: what it carries no longer said (ISO3b)", PLAN,
      "    except NoTimeZone:   # RTZ1: what the card carries, said; no moment proposed\n"
      '        return {"before": "", "source": "", "no_zone": first[:60],\n'
      '                "why": _unzoned_card_why(esc, first)}\n',
      "    except NoTimeZone:   # RTZ1: what the card carries, said; no moment proposed\n"
      '        before = parse_moment(first + "+00:00")\n'),
-    ("M6567", "an isolation without its zone passed over: the card's moment proposed, unbounded by it (RTZ1)", PLAN,
+    ("M6567", "an isolation without its zone passed over: the card's moment proposed, unbounded by it (RTZ1); "
+     "since ISO3 `incident_bound` refuses it too, as a start « unknown »: what it carries no longer said (ISO3b)",
+     PLAN,
      "    if loose:            # RTZ1: the earliest safe moment can't be told — asked, never guessed\n",
      "    if False:\n"),
     ("M6568", "the isolation's time without its zone read as the host's local time (RTZ1)", PLAN,

@@ -94,6 +94,9 @@ MUTANTS = [
      "            f\"If false positive: glorfindel ack {e['id']}\",\n"),
 ]
 _TUI_ESC = f"{_T}::test_the_tui_s_panels_never_hand_a_control_character_to_the_terminal"
+# ISO3b: since ISO3 the moment is the plan's, normalized — the quote and the literal measured in depth.
+_ISO3B_TUI = f"{_T}::test_a_raw_moment_is_still_quoted_and_shown_literal_by_the_tui"
+_ISO3B_BOT = f"{_T}::test_a_raw_moment_is_still_quoted_and_fenced_by_the_bot"
 TESTS = {
     "M6271": f"{_T}::test_a_poll_error_from_azure_is_said_as_it_is_and_the_search_goes_on",
     "M6272": f"{_T}::test_a_decision_whose_display_fails_is_said_taken_never_error_processing "
@@ -106,14 +109,14 @@ TESTS = {
     "M6278": _TUI_ESC,
     "M6279": _TUI_ESC,
     "M6280": _TUI_ESC,
-    "M6281": _TUI_ESC,
+    "M6281": f"{_TUI_ESC} {_ISO3B_TUI}",          # ISO3b: a raw moment posed where the plan's would be
     "M6282": _TUI_ESC,
     "M6283": _TUI_ESC,
     "M6284": _TUI_ESC,
     "M6285": _TUI_ESC,
     "M6286": _TUI_ESC,
     "M6287": f"{_T}::test_the_tui_quotes_each_argument_of_a_command",
-    "M6288": f"{_T}::test_the_tui_quotes_each_argument_of_a_command",
-    "M6289": f"{_T}::test_each_argument_of_the_bot_s_command_is_quoted_for_the_shell",
+    "M6288": f"{_T}::test_the_tui_quotes_each_argument_of_a_command {_ISO3B_TUI}",
+    "M6289": f"{_T}::test_each_argument_of_the_bot_s_command_is_quoted_for_the_shell {_ISO3B_BOT}",
     "M6290": f"{_T}::test_pending_s_fallback_steps_quote_the_card_s_name_and_id",
 }

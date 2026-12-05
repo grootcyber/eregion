@@ -5039,6 +5039,16 @@ briques:
     issue: 1594
     doc: docs/design/preuves.md
 
+  - id: s-mutants-restore-iso3
+    composant: socle
+    poste: s-prouver
+    nom: "The quote, the literal and the fence of the restore's command to copy (TUI, bot), and the restore plan's answer to a time without its zone, measured again since ISO3 made the moment the plan's; six mutants caught again (M5720, M6281, M6288, M6289, M6566, M6567); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [ISO3b]
+    issue: 1638
+    doc: docs/design/preuves.md
+
   - id: s-contrats-sdk-annatar
     composant: socle
     poste: s-prouver

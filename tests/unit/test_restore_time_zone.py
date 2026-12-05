@@ -186,6 +186,9 @@ def test_a_card_given_without_zone_gives_no_moment_even_out_of_the_store(monkeyp
                         lambda rid: {"isolated_at": "2026-10-29T09:00:00+00:00"})
     plan = restore_plan.proposed_moment(VM, {"id": "abcdef0123", "first_seen": "2026-10-29T06:00:00"})
     assert plan["before"] == "" and "card abcdef01 has '2026-10-29T06:00:00'" in plan["why"]
+    # ISO3b: said by the card's own refusal (RTZ1), what it carries — `incident_bound` refuses it too,
+    # but as a start « unknown », without it.
+    assert plan["no_zone"] == "2026-10-29T06:00:00" and "unknown" not in plan
 
 
 # ── RTZ1 review: the card clicked has its zone, an earlier pending one of the VM has none ─────────
@@ -261,6 +264,7 @@ def test_an_isolation_without_zone_is_never_read_as_a_moment(monkeypatch):
     esc = _pending(_card())
     plan = restore_plan.proposed_moment(VM, esc)
     assert plan["before"] == "" and "the VM's isolation state has '2026-10-29T05:00:00'" in plan["why"]
+    assert plan["no_zone"] == "2026-10-29T05:00:00" and "unknown" not in plan     # ISO3b: said first, as RTZ1
     first, why = restore_plan.incident_start(VM)
     assert first is None and "without a time zone" in why
     assert "without a time zone" in restore_plan.moment_warning(VM, "2026-10-29T04:00:00+00:00")
