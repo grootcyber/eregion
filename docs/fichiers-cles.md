@@ -220,7 +220,8 @@ glorfindel/
                           (lateral_source, proposée, jamais exécutée seule ; lateral_unknown_source sinon)
   exposed_zone.py       → SEC2c : un seul hôte de la zone exposée (`judge` : ni NAT, ni équilibreur, ni appliance,
                           ni IP partagée), la marque d'échéance d'un blocage (`mark`) ; exposed_blocks.py : la levée
-                          à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed)
+                          à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed ;
+                          exposed_block_rule_kept, ISO27 : une règle que la garde du déblocage garde exprès, au repos)
   internet_blocks.py    → BLK1 : l'échéance d'un blocage d'Internet, 7 jours après la dernière détection de l'adresse,
                           le plafond de garde de 200 blocages par NSG (zone exposée comptée, les plus anciens
                           d'Internet levés, une paire partagée retirée entière), jamais un blocage posé à la main
