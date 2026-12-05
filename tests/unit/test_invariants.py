@@ -4458,16 +4458,24 @@ class IsolationMachine(RuleBasedStateMachine):
             assert not left, f"I7: rules of the deleted {vm} left: {left}"
 
     def _probations_end(self):
-        """INV6 (#1672): each live VM's probation ended, as its clock ends it (§6.4) — the machine never
-        lets one run out. Its ports rule, aimed at the address its NIC had when it was placed, stays put
-        while the probation lives (an address changed: `displaced`, said once, never moved — LEV4 r2): on a
-        shared NSG it closes the administration ports from the Internet of whichever NIC took that address
-        since. Its end takes it off, by name, wherever it stands; then every live VM is judged against its
-        whole design — the probation's exemption (`probation_lifts`) gone with it. A deleted VM's probation
-        is left to the orphan sweep (§7.3)."""
+        """INV6 (#1672): each live VM's probation ended, as its clock ends it (§6.4) or, suspended (the
+        clock never ends one: `due()` leaves it out), as the operator's gesture does (`glorfindel probation
+        end`) — the machine never lets one run out. Its ports rule, aimed at the address its NIC had when it
+        was placed, stays put while the probation lives (an address changed: `displaced`, said once, never
+        moved — LEV4 r2): on a shared NSG it closes the administration ports from the Internet of whichever
+        NIC took that address since. Its end takes it off, by name, wherever it stands; then every live VM is
+        judged against its whole design — the probation's exemption (`probation_lifts`) gone with it. A
+        deleted VM's probation is left to the orphan sweep (§7.3).
+
+        The code's `ended` is not believed alone (INV6 r1): no rule of the probation's prefix named for one of
+        the VM's NICs may stand on any NSG after it, by the naming restated here (A0), whatever the flows say
+        — a rule left on an address nobody took cuts nothing today, and would cut its next holder for good:
+        its VM alive, it is no orphan."""
         for vm in self.live:
             out = probation.end(self.connector, vm, by="the teardown")
             assert out["status"] in ("ended", "none"), f"I7: the probation of {vm} could not be ended: {out}"
+            left = self._named_leftovers(self.fake.vms[key(vm)]["nics"], "glorfindel-probation-")
+            assert not left, f"I7: probation rules of {vm} left after its end: {left}"
             self.probation_lifts.discard(key(vm))
 
     # ── always ──────────────────────────────────────────────────────────────────

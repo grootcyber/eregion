@@ -5,7 +5,8 @@ address back to its whole design — it ends each live VM's probation now (§6.4
 is an orphan (§7.3), taken off by the sweep; the oracle didn't know the probation's prefix. What the code owes in
 both stays measured: its end takes off a rule said displaced (glorfindel/probation.py), its sweep reads the
 probation's prefix (glorfindel/providers/azure/probation_rule.py). M9024, M9025.
-Measured by the sequences frozen in tests/unit/test_invariant_regressions.py (INV6).
+Measured by the sequences frozen in tests/unit/test_invariant_regressions.py (INV6); M9025 also where nobody took
+the old address (INV6 r1): the teardown reads the rule by its name, not the code's `ended`.
 """
 PROB = "glorfindel/probation.py"
 RULE = "glorfindel/providers/azure/probation_rule.py"
@@ -25,5 +26,6 @@ MUTANTS = [
 
 TESTS = {
     "M9024": f"{_R}::test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it",
-    "M9025": f"{_R}::test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address",
+    "M9025": f"{_R}::test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address "
+             f"{_R}::test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_took_its_address",
 }
