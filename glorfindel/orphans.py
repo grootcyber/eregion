@@ -228,6 +228,11 @@ def _remove(connector, orphan: dict, victims: list[str]) -> dict:
     return out if isinstance(out, dict) else {"removed": False, "why": str(out)}
 
 
+def _pending(card: str) -> bool:                    # an id held that does not read: never a card (ISO31)
+    from glorfindel import escalations
+    return isinstance(card, str) and any(e.get("id") == card for e in escalations.pending())
+
+
 def sweep_orphan_rules(connector, autonomy=None, report: list | None = None, nsgs=None) -> list[dict]:
     """One pass over the orphan rules. `nsgs`: the NSGs the watch's pass already listed.
     Never raises; returns `report`, with one record per rule taken off or said. Then, on the
@@ -260,6 +265,7 @@ def _orphan_pass(connector, autonomy, report: list, nsgs) -> list[dict]:
 def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     from glorfindel import escalations
     from glorfindel.actions import _parse_nsg_resource_id
+    from glorfindel.orphan_replaced import replace_moved, replace_unnamed, unproven_left
 
     can_write = getattr(connector, "read_only", False) is False
     alerts = _load_alerts()
@@ -273,98 +279,12 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     again = {k: alerts.pop(k) for k in _gone_from_store(alerts, orphans)}
     start, skipped, closed = {**alerts, **again}, set(), set()     # ISO32: a rule skipped (busy) as it stood
 
-    def _pending(card: str) -> bool:                # an id held that does not read: never a card (ISO31)
-        return isinstance(card, str) and any(e.get("id") == card for e in escalations.pending())
-
-    # U1O: a card is about the VM the rule cut when it was said (the store merges by VM).
-    # The address it aims at may pass to another VM since — its holder's IP changed, or
-    # the holder deleted, and Azure hands the address to the next NIC: the card then says
-    # a VM is cut that no longer is, and the one cut now is named by none. Replaced: a
-    # pending card closed and every rule it spoke for said again; an acknowledged one stays
-    # closed — it was about the other VM —, the rule said again for the one it cuts now.
-    # Compared: every VM the card said the rule cuts (`cut_said`) — a second VM given another
-    # of its addresses later is said too (the review). A VM leaving it with no other in its
-    # place needs a proof: the listing may have left its NIC out, the card is then right.
-    # Second review: a VM that left unproven stays named (`kept`), whatever came in its place
-    # — what comes is said at once, what leaves only on a proof by its NIC.
+    # U1O and I5Q (orphan_replaced.py): the cards to replace, before any rule is said — each card's VM first.
     about = {e["id"]: (e.get("resource_id") or "").lower() for e in escalations.all_escalations()
              if isinstance(e.get("id"), str)}
-    kept: dict[str, list[dict]] = {}
-    # L1A (#480): a card replaced is closed in the write of the card that replaces it — one of
-    # the rules it spoke for said again, or a card of its VM, which the store would fold into
-    # it —, never before: closed first, that write refused (a full disk), no card said the
-    # rule. Card → (its note, the rules it spoke for); those no card replaced close at the end.
-    replaced: dict[str, tuple[str, set[str]]] = {}
-    for o in orphans:
-        k = f"orphan-{o['nsg_id']}/{o['rule']}".lower()
-        card = alerts.get(k)
-        was = _valid(cut_said.get(k))
-        if was is None and card in about and about[card] != _resource(o).lower():
-            was = [_entry(about[card])]        # said before the review: by the card's VM alone
-        if was is None:
-            continue
-        left = _vms(was, o["nsg_id"]) - _vms(_said_of(o), o["nsg_id"])
-        unread = {v for v in left if not all(_proven_left(connector, e, o) for e in was
-                                             if e["vm"].lstrip("~") == v)}
-        if unread:
-            kept[k] = [e for e in was if e["vm"].lstrip("~") in unread]
-            gone = ", ".join(sorted(_short(v) for v in unread))
-            log.warning("orphans: %s — %s missing from the NIC listing, unproven gone: still named",
-                        o["rule"], gone)
-            report.append({"kind": "orphan", "vm": gone, "outcome": "unread", "detail": (
-                f"Rule {o['rule']}: {gone} stays named — the NIC listing no longer shows it at "
-                "this address, and its NIC does not prove it left it (read rights?).")})
-    for o in orphans:
-        k = f"orphan-{o['nsg_id']}/{o['rule']}".lower()
-        card = alerts.get(k)
-        if card not in about:
-            continue
-        now = _with_kept(o, kept.get(k, []))
-        was = _valid(cut_said.get(k))
-        if was is None:
-            if about[card] == _resource(o).lower():
-                cut_said[k] = now
-                continue
-            was = [_entry(about[card])]
-        if {e["vm"] for e in was} == {e["vm"] for e in now}:
-            cut_said[k] = now
-            continue
-        spoke_for = [k]
-        if _pending(card):
-            spoke_for = [x for x, c in alerts.items() if c == card]
-            replaced[card] = (_moved(o, about[card], now), set(spoke_for))
-        for x in spoke_for:
-            del alerts[x]
-
-    # I5Q: a deny kept behind one of our rules turned into an allow is said with that rule,
-    # never with its delete alone. The store merges the cards of a VM (its first reason
-    # stays): the card of the VM's kept denies names every turned rule they wait behind.
-    # A card said before — in human_only, before the turn, or for another rule of the VM —
-    # that doesn't name them all is replaced: closed, and every rule it spoke for said
-    # again below, the kept ones first.
-    group: dict[str, list[dict]] = {}
-    for o in orphans:
-        if o.get("turned"):
-            group.setdefault(_resource(o).lower(), []).append(o)
-    # A kept deny not said yet merges into the VM's pending card too (the store keeps its
-    # first reason): that card is read as well (the second review of I5Q).
-    said = {e.get("id"): (e.get("reason") or "").lower() for e in escalations.all_escalations()}
-    pending_of: dict[str, set] = {}
-    for e in escalations.pending():
-        if e.get("action") == "remove_orphan_rule":
-            pending_of.setdefault((e.get("resource_id") or "").lower(), set()).add(e.get("id"))
-    for o in orphans:
-        if not o.get("turned"):
-            continue
-        res = _resource(o).lower()
-        for card in ({alerts.get(f"orphan-{o['nsg_id']}/{o['rule']}".lower())} | pending_of.get(res, set())) - {None}:
-            if not all(_names(said.get(card, ""), g) for g in group[res]):
-                spoke = {k for k, c in alerts.items() if c == card}
-                if _pending(card) and card not in replaced:
-                    replaced[card] = (f"Replaced: {o['rule']} is kept behind "
-                                      f"{o['turned']['rule']}, turned into an allow (I5Q).", spoke)
-                for k in spoke:
-                    del alerts[k]
+    kept = unproven_left(connector, orphans, alerts, cut_said, about, report)
+    replaced = replace_moved(orphans, alerts, cut_said, about, kept)
+    group = replace_unnamed(orphans, alerts, replaced)
     orphans = sorted(orphans, key=lambda o: not o.get("turned"))
 
     for o in orphans:
@@ -480,6 +400,14 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
         cut_said[k] = _with_kept(o, kept.get(k, []))
         report.append({"kind": "orphan", "vm": victims[0] if victims else nsg_name,
                        "outcome": "failed" if out else "escalated", "detail": reason})
+    _end_pass(alerts, cut_said, odd, before, replaced, skipped, closed, current)
+
+
+def _end_pass(alerts: dict, cut_said: dict, odd: dict, before: str, replaced: dict[str, tuple[str, set[str]]],
+              skipped: set[str], closed: set[str], current: set[str]) -> None:
+    """The pass's end: the cards replaced by none closed, the rules no longer orphans let go, and
+    orphan_alerts.json written back when it changed (`before`: as read)."""
+    from glorfindel import escalations
     for c, (note, spoke) in replaced.items():       # replaced by no card of this pass, held by no rule skipped
         if not spoke & skipped and _pending(c):
             escalations.resolve(c, note=note)

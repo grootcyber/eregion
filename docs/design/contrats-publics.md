@@ -164,7 +164,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `remove_probation_rule` (LEV4 ; défaut : rien de retiré, dit) | `probation.py:353` (`end`) | `probation_rule.py:161` |
 | appel direct | `probation_rule_state` (LEV4 ; `present`, `absent`, `displaced` — là, mais hors de sa place depuis la pose (sa préséance, l'adresse ou le sous-réseau de sa carte, une carte ajoutée qu'Internet atteint) : une alerte, jamais déplacée — ou `unknown` ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:64` (`_one`) | `probation_rule.py:182` |
 | appel direct | `sweep_vm_rules` | `glorfindel/cli.py:1605`, `:1626` | `azure/sweep.py:36` |
-| appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:188` | `sweep.py:442` |
+| appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:223` | `sweep.py:442` |
 | appel direct | `lift_unreadable` (BLK1c, 05/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; ce qu'une levée par Glorfindel seul ne lit pas avant de retirer, en lecture seule ; défaut : non vérifiable, la levée retenue, ses règles gardées) | `glorfindel/internet_lift.py` (`_judged_again`) | `azure/unblock.py` (`lift_unreadable`) |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
 | appel direct | `enquiry_reads` | `glorfindel/enquiry/lecteur.py:151` | `azure/dossier_reads.py:95` |
@@ -173,12 +173,12 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | argument hors signature | `observed_actors(…, rules_at_isolation=…)` | `glorfindel/door_facts.py:87-88`, `glorfindel/lift_cli.py` (`glorfindel door`), `glorfindel/lift_facts.py` (`read_door`) ; déclaré `observed_actors(self, resource_id, since, until="", disks=())` (`interface.py:222`) | `azure/door.py:250` |
 | crochet `getattr` | `find_dormant_isolations` | `glorfindel/dormant_isolations.py:132` | `azure/dormant.py:74` |
 | crochet `getattr` | `followed_drains`, `superseded_drains`, `forget_superseded`, `drop_drain`, `drain_asked_at`, `follow_drain` (six) | `glorfindel/drain_watch.py:125`, `:147`, `:148`, `:164`, `:189`, `:196`, `:247` | `azure/run_command.py:111-163` |
-| crochet `getattr` | `nic_left_addresses`, `vm_left_addresses` | `orphans.py:113`, `:115` | `readers.py:472`, `:488` |
-| crochet `getattr` | `find_orphan_rules` | `orphans.py:208` | `sweep.py:280` |
+| crochet `getattr` | `nic_left_addresses`, `vm_left_addresses` | `orphans.py:142`, `:144` | `readers.py:472`, `:488` |
+| crochet `getattr` | `find_orphan_rules` | `orphans.py:248` | `sweep.py:280` |
 | crochet `getattr` | `nsg_listing` | `reassert.py:223` | `sweep.py:234` |
 | crochet `getattr` | `find_altered_quarantines` | `glorfindel/reassert_quarantine.py:67` | `azure/quarantine.py:431` |
 | crochet `getattr` | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:100` | `sweep.py:256`, `:243` |
-| attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:209`, `:229`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
+| attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
 | attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
 

@@ -3007,6 +3007,16 @@ briques:
     issue: 1751
     doc: docs/design/reaffirmation.md
 
+  - id: g-orpheline-decoupage
+    composant: glorfindel
+    poste: g-agir
+    nom: "The orphan sweep split, nothing of its behaviour changed: the cards a pass replaces (U1O, I5Q) decided in glorfindel/orphan_replaced.py, each a function a test calls alone, the pass's end in a function of its own; orphans.py from 498 lines to 426, its _sweep from 239 to 139; orphans.py under a ceiling that only comes down, the new module under 300 lines and its functions under 50 (test_file_sizes.py); the mutants on the moved lines re-anchored, three on the seams (M481-M483), all caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO33]
+    issue: 1749
+    doc: docs/glorfindel.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
