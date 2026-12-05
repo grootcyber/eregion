@@ -52,7 +52,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
 | Moyenne | 21 | 14 | 13 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement ; R-E11, ISO14 ; R-C04, ISO16) |
-| Basse | 15 | 14 | 8 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15 ; R-A13 et R-A14, ISO17 ; R-B14, ISO19) |
+| Basse | 14 | 14 | 9 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15 ; R-A13 et R-A14, ISO17 ; R-B14, ISO19 ; R-C08, ISO26) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
 
@@ -427,7 +427,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-C05 | `reset --from-azure` : ne cherche pas sur la quarantaine qu'il fait quitter ; laisse la paire d'une autre carte ; ne voit pas les anciens noms | `docs/azure.md` ; `preuves.md` ; #392 ; #1466 (INV2) | Il dit `swept` avec une règle laissée et l'état effacé | Ouvert : #392, #1466 | M : geste manuel, côté fermé |
 | R-C06 | INV1 : sur un NSG qui ne gouverne plus la carte, seuls les noms à empreinte de 128 bits sont pris | `docs/azure.md` ; #1466 | Les noms d'avant SEC-H et d'avant L24 restent, sans être dits | Ouvert : #1466 (le reste fermé par INV1, #1459, M9040–M9044) | B |
 | R-C07 | La levée d'une VM supprimée, sans état | `docs/azure.md` ; `preuves.md` | Une règle nommée pour une de ses cartes reste sans être dite | Ouvert, sans issue | B : U1 la retrouve si elle coupe une VM vivante |
-| R-C08 | Ce que le déblocage garde n'a pas de carte à lui | `docs/azure.md` (I4B) | Dit dans le résultat et la CLI seulement | Ouvert, sans issue | B |
+| R-C08 | Ce que le déblocage garde n'a pas de carte à lui | `docs/azure.md` (I4B) | Dit dans le résultat et la CLI seulement ; la levée par expiration (BLK1) le disait « failed » et le retentait chaque minute, la liste des NSG de l'abonnement relue | **Fermé par ISO26** (#1735) : le déblocage nomme chaque règle que sa garde garde (`kept`) ; la levée par expiration la dit `kept` sur une carte à elle (`internet_block_rule_kept`, une fois par ensemble de règles gardées, la règle, pourquoi, le geste), le blocage se repose (5 min, doublé, une heure au plus), l'échéance et le plafond passent sur lui ; la file dit la règle gardée et le geste ; un vrai échec reste « failed ». Reste : la CLI (dit dans son résultat), la zone exposée (son chemin à elle, `exposed_blocks`) ; le repos en mémoire (`tests/unit/test_internet_lift_kept.py`, M431–M435) | B |
 | R-C09 | Les orphelines après un magasin d'escalades vidé | `preuves.md` | `orphan_alerts.json` les tient pour dites : jamais redites | Ouvert, « à trancher » | M : en `human_only`, une VM coupée qui reste muette |
 | R-C10 | La transition SEC-H : une isolation d'avant, état perdu, se retire à la main ; deux homonymes dont l'empreinte se rencontre retiennent la levée l'un de l'autre | modèle de menace | Une levée retenue, dite | Accepté (Jonathan, 19/11) | B : jamais une règle d'homonyme retirée |
 | R-C11 | Le tag de notre groupe de quarantaine l'emporte sur « aucun » (I8S) | modèle de menace ; #245 | À la levée, une carte peut recevoir un NSG de plus, jamais un de moins | Accepté (#245, SEC-H) | B |

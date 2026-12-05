@@ -2877,6 +2877,16 @@ briques:
     issue: 1713
     doc: docs/design/registre-isolation.md
 
+  - id: g-levee-gardee-carte
+    composant: glorfindel
+    poste: g-agir
+    nom: "A rule the unblock's guard keeps on purpose (I4B, I5Q, LEV4) has a card of its own: BLK1's expiry says the lift kept, never failed, once per set of rules kept, with the rule, why and the gesture (never put it back to a refusal); the block rests, tried after 5 minutes then less often, every hour at most, the subscription's NSGs no longer listed at each pass; the rule taken off by hand, lifted within the hour; the expiry and the cap pass over a block that rests; nothing more taken off, a real failure still failed; the action queue's receipt names the rule kept and the gesture; mutants M431-M435 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO26]
+    issue: 1735
+    doc: docs/glorfindel.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
