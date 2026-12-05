@@ -3,6 +3,7 @@ verify_block_ip in verify_block.py since I4B).
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.block_names import v6_base, vm_block_prefix
 from glorfindel.providers.azure.nsg import (
     _deny_applies,
     _ip_scoped,
@@ -356,6 +357,7 @@ class UnblockMixin:
         # A name too long for the NIC's carries the VM's name cut to its room (SEC-H: the mark takes 32).
         room = 80 - 4 - len(prefix) - 2 - MARK_SIZE
         heads = tuple({f"{mine}-", *([f"{prefix}-{vm_name[:room]}-".lower()] if room >= 1 else [])})
+        v6 = v6_base(prefix, "") is not None     # an IPv6's on a NIC names no VM: the address and the mark (ISO19)
         try:
             nsgs = list(self._network.network_security_groups.list_all())
             nics = list(self._network.network_interfaces.list_all())
@@ -378,6 +380,11 @@ class UnblockMixin:
                     said.append(f"{n_name}:{_rule_name(r)} (nommée pour une VM {vm_name} supprimée, carte que "
                                 "rien ne nomme plus)" + how.format(" si aucune VM vivante de ce nom ne bloque "
                                                                    f"{ip} (glorfindel list)"))
+                elif v6 and vm_block_prefix(name) == prefix and name.removesuffix("-out").rsplit("-", 1)[-1] not in marks:
+                    said.append(f"{n_name}:{_rule_name(r)} (a block of {ip} on a NIC nothing names any more, maybe the "
+                                f"deleted {vm_name}'s): left — take it off by hand if no live VM blocks {ip} (glorfindel "
+                                f"list): az network nsg rule delete -g {n_rg} --nsg-name {n_name} -n {_rule_name(r)}; "
+                                "the unblock says it again while it stays")
                 elif lost and name.removesuffix("-out") == prefix and (n_rg.lower(), n_name.lower()) not in tied:
                     said.append(f"{n_name}:{_rule_name(r)} (règle de périmètre, ou d'une ancienne version : bloque "
                                 f"{ip} pour tout un subnet ou une carte ; "

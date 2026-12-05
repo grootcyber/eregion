@@ -44,6 +44,10 @@ isolation paths, with Azure's semantics where they matter:
   its children (H9; `uri_children` plays the other answer); each operation is logged under the
   resource the table of §4.1 names (H7); an orphan assignment reads `principalType: Unknown`
   (H11); the event of a rule's write carries its request body (`properties.requestbody`).
+- a rule's name (ISO19, R-B14): letters, digits, `_`, `.` and `-`, starting with a letter or a digit,
+  ending with a letter, a digit or `_`, 80 characters at most — any other refused (400,
+  `InvalidResourceName`), so an IPv6 address kept with its `:` in a name is. The rule of Microsoft's
+  documentation on resource naming (Microsoft.Network, securityRules): a HYPOTHESIS, to measure on the bench.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
@@ -133,6 +137,10 @@ def subnet_id(rg: str, vnet: str, name: str) -> str:
 
 def public_ip_id(rg: str, name: str) -> str:
     return f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Network/publicIPAddresses/{name}"
+
+
+# A rule's name as Azure takes it (ISO19, R-B14; documented, never measured): see the docstring.
+RULE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?")
 
 
 def key(resource_id: str) -> str:
@@ -810,6 +818,12 @@ class _Rules:
 
     def begin_create_or_update(self, rg, nsg_name, name, rule):
         def write():
+            if not RULE_NAME.fullmatch(name or ""):
+                raise _error(HttpResponseError, 400, f"(InvalidResourceName) Resource name {name} is invalid. "
+                                                     "The name can be up to 80 characters long. It must begin with "
+                                                     "a word character, and it must end with a word character or "
+                                                     "with '_'. The name may contain word characters or '.', '-', "
+                                                     "'_'.")
             rec = _rule_record(rule)
             rec["name"] = name
             nsg = self.az.nsg(rg, nsg_name)

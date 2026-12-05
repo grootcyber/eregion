@@ -4,8 +4,7 @@ or out of our quarantine NSG with the release (I3R, #431).
 """
 from __future__ import annotations
 
-import re
-
+from glorfindel.providers.azure.block_names import vm_block_prefix
 from glorfindel.providers.azure.nsg import _rule_name
 from glorfindel.providers.azure.older_names import older_left, older_taken, recorded_names
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned, _turned_guard
@@ -13,9 +12,6 @@ from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.unread import _own_unread
-
-# A block's name: its IP segment, then the VM, the NIC and its hash (sweep.py reads it alike).
-_BLOCK_RE = re.compile(r"^glorfindel-block-\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?-(?P<rest>.+?)(?:-out)?$")
 
 
 class AwayRulesMixin:
@@ -208,15 +204,16 @@ class AwayRulesMixin:
             for r in (getattr(nsg, "security_rules", None) or []):
                 name = _rule_name(r)
                 t0 = names.get(name.lower())
-                if t0 is None and blocks and (m := _BLOCK_RE.match(name)):
+                # A block's name: its address's part, then its NIC's (block_names.py, sweep.py reads it alike).
+                if t0 is None and blocks and (prefix := vm_block_prefix(name)):
                     t0 = next((t for t in bare if name.lower() in {
-                        n for b in self._placement_rule_bases(name[: m.start("rest") - 1], vm_name, t["nic_short"],
+                        n for b in self._placement_rule_bases(prefix, vm_name, t["nic_short"],
                                                               t["nic_id"]) for n in (b, f"{b}-out")}), None)
                 if t0 is None:
                     t0 = older.get(name.lower())
-                    if t0 is None and blocks and (m := _BLOCK_RE.match(name)):
+                    if t0 is None and blocks and (prefix := vm_block_prefix(name)):
                         t0 = next((t for t in bare if name.lower() in {
-                            n for b in self._older_rule_bases(name[: m.start("rest") - 1], vm_name, t["nic_short"],
+                            n for b in self._older_rule_bases(prefix, vm_name, t["nic_short"],
                                                               t["nic_id"]) for n in (b, f"{b}-out")}), None)
                     if t0 is None or k in views[t0["nic_id"]] or skip(k, name):
                         continue
