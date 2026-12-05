@@ -822,6 +822,53 @@ def test_the_control_plane_reads_who_ran_each_command():
     assert recovery_watch.neutralized_by_the_control_plane(failed, start, trusted)[0] is False
 
 
+def test_a_deallocation_that_failed_ties_nothing_its_operation_whole():
+    """ISO8, r1 (3): the deallocation's operation began (its Started), then failed — grouped by its
+    `operationId`, its Started ties nothing: no neutralization. The same operation that succeeded: the
+    neutralization; a failed one, then another that succeeded in the window: tied by the second."""
+    trusted, start = frozenset({"oid-1"}), _t(20).timestamp()
+
+    def decide(*events):
+        return recovery_watch.neutralized_by_the_control_plane({
+            "run_commands": [{"at": _t(5).isoformat(), "callers": ["oid-1"]}],
+            "deallocations": [{"at": _t(at).isoformat(), "callers": ["oid-1"], "status": status, "op_id": op}
+                              for at, status, op in events]}, start, trusted)
+    got, why = decide((5.05, "Started", "op-1"), (5.2, "Failed", "op-1"))
+    assert got is False and "not followed by the same principal's deallocation" in why, why
+    assert decide((5.05, "Started", "op-1"), (5.2, "Succeeded", "op-1")) == (True, "")
+    assert decide((5.05, "Started", "op-1"), (5.1, "Failed", "op-1"),
+                  (5.3, "Started", "op-2"), (5.4, "Succeeded", "op-2")) == (True, "")
+
+
+def test_a_failed_deallocation_read_on_azure_ties_nothing():
+    """ISO8, r1 (3), through the adapter: the console's harmless command, then its deallocation of the VM
+    began and failed (Started, then Failed, one operationId), then the vault restored — the command is
+    not tied to the restore: no neutralization, said. The same with the deallocation done: neutralized."""
+    for failed in (True, False):
+        recovery_watch.RECOVERIES_FILE.unlink(missing_ok=True)
+        f, c, vm = _world()
+        _isolated(f, c, vm)
+        _points(f, vm)
+        f.caller = CONSOLE
+        try:
+            assert c._neutralize_run_command("rg-app", "web", f.compute.virtual_machines.get("rg-app", "web")) == {
+                "run_command_neutralized": True}
+            f.deallocate(vm, failed=failed)
+        finally:
+            f.caller = H0
+        f.restore(vm, "p-clean", _t(20), _t(40))
+        obs = c.observed_restore(vm, _load_isolation_state(vm)["isolated_at"], vault=VAULT)
+        assert [d["status"] for d in obs["deallocations"]] == ["Started", "Failed" if failed else "Succeeded"]
+        assert len({d["op_id"] for d in obs["deallocations"]}) == 1 and obs["deallocations"][0]["op_id"]
+        signals, report = _pass(c)
+        if not failed:
+            assert signals and signals[0]["raw_signal"]["run_command_neutralized"] is True, (signals, report)
+            continue
+        assert signals == [] or signals[0]["raw_signal"]["run_command_neutralized"] is not True, signals
+        said = " ".join(str(r) for r in report) + " ".join(str(e) for e in escalations.pending())
+        assert "not followed by the same principal's deallocation" in said, said
+
+
 # ── REC1b (#679): the control plane decides, the platform's refusals are none ──────────────────
 
 def _after(at: float, seconds: float) -> datetime:
@@ -1143,6 +1190,7 @@ class RecoveryMachine(RuleBasedStateMachine):
         self.iso_at: dict[str, float] = {}            # VM → when the test isolated it
         self.jobs: list[dict] = []                    # the test's own record of each restore
         self.cmds: dict[str, list[dict]] = {}         # VM → each Run Command: when, by whom
+        self.deallocs: dict[str, list[dict]] = {}     # VM → each deallocation: when, by whom (ISO8)
 
     @initialize(view=st.booleans())
     def build(self, view):
@@ -1176,6 +1224,16 @@ class RecoveryMachine(RuleBasedStateMachine):
 
     def _runs(self, vm: str) -> bool:
         return self.f.vms[key(vm)]["power"] == "running"
+
+    def _deallocate(self, i: int, by: str) -> None:
+        """The VM deallocated under `by` (ISO8: the activity log says who), in the test's journal."""
+        vm = self.vms[i]
+        self.f.caller, before = by, self.f.caller
+        try:
+            self.f.deallocate(vm)
+        finally:
+            self.f.caller = before
+        self.deallocs.setdefault(vm, []).append({"at": self._now(), "by": by})
 
     def _command(self, vm: str, by: str, ran: bool) -> None:
         """The test's journal of one Run Command: done (it ran), or refused (the VM did not run)."""
@@ -1217,12 +1275,14 @@ class RecoveryMachine(RuleBasedStateMachine):
             assert not ran, "a Run Command refused on a VM that runs"
         self._command(vm, by, ran)
 
-    @rule(i=st.integers(0, 1), by=st.sampled_from([CONSOLE, H0, ATTACKER]), marker=st.booleans())
-    def refused_command(self, i, by, marker):
-        """The VM deallocated (what `glorfindel restore` does before the vault restores), then a Run
+    @rule(i=st.integers(0, 1), by=st.sampled_from([CONSOLE, H0, ATTACKER]), marker=st.booleans(),
+          deallocated_by=st.sampled_from([CONSOLE, H0, ATTACKER]))
+    def refused_command(self, i, by, marker, deallocated_by):
+        """The VM deallocated (what `glorfindel restore` does before the vault restores — by the console,
+        or by another principal, H0 or an attacker, whose deallocation ties nothing: ISO8), then a Run
         Command on it: refused by the platform, logged Started then Failed (Conflict,
         OperationNotAllowed) under its real caller, the model as it was (REC1b)."""
-        self.f.deallocate(self.vms[i])
+        self._deallocate(i, deallocated_by)
         self.run_command(i, by, marker)
 
     @rule(i=st.integers(0, 1), status=st.sampled_from(["Accepted", "Started", "Failed"]), marker=st.booleans())
@@ -1269,17 +1329,19 @@ class RecoveryMachine(RuleBasedStateMachine):
                           "container": container, "by_id": bag == "id"})
 
     @rule(i=st.integers(0, 1), start=st.sampled_from([2, 10]),
-          neutralize=st.sampled_from(["console", "console", "none", "attacker"]),
-          status=st.sampled_from(["Completed", "Completed", "Completed", "Failed"]),
-          kind=st.sampled_from(["replace", "replace", "replace", "disks"]),
-          container=st.sampled_from([True, True, True, False]),
-          power=st.sampled_from(["running", "running", "running", "deallocated"]),
+          neutralize=st.sampled_from(["console"] * 4 + ["none", "attacker"]),
+          status=st.sampled_from(["Completed"] * 5 + ["Failed"]),
+          kind=st.sampled_from(["replace"] * 5 + ["disks"]),
+          container=st.sampled_from([True] * 5 + [False]),
+          power=st.sampled_from(["running"] * 5 + ["deallocated"]),
           hostile=st.sampled_from([None, None, "marker", "other"]),
-          during=st.sampled_from([False, False, False, True]),
-          between=st.sampled_from(["none", "none", "refused", "cut"]),
-          refused_by=st.sampled_from([CONSOLE, ATTACKER, H0]))
+          during=st.sampled_from([False] * 5 + [True]),
+          between=st.sampled_from(["none"] * 4 + ["refused", "cut"]),
+          refused_by=st.sampled_from([CONSOLE, ATTACKER, H0]),
+          deallocated_by=st.sampled_from(["same"] * 4 + [H0, ATTACKER]),
+          passes=st.lists(st.sampled_from([6, 16, 30]), max_size=3))
     def workstation(self, i, start, neutralize, status, kind, container, power, hostile, during, between,
-                    refused_by):
+                    refused_by, deallocated_by="same", passes=()):
         """What `glorfindel restore` does from the workstation — the console's harmless Run Command,
         then an in-place restore of the clean point taken before the isolation: the case to prove —
         each part of it drawn otherwise once in a while: no neutralization, an attacker's command
@@ -1287,7 +1349,11 @@ class RecoveryMachine(RuleBasedStateMachine):
         a point of the incident, root writing a word after the boot (the harmless one, or another);
         and, between the neutralization and the deallocation that precedes the restore, an
         attacker's command that failed or was cut, or, after it, a Run Command the platform refuses
-        (REC1b: the restore tried again, by the console or by another)."""
+        (REC1b: the restore tried again, by the console or by another). The deallocation is the
+        principal's that ran the command, as `glorfindel restore` runs both (ISO8: what ties the
+        command to the restore) — or, once in a while, another's (H0, an attacker): it ties nothing. Then,
+        drawn, the watch's passes at once (ISO8, r1: the case to prove reached in a few dozen sequences,
+        not left to a pass drawn later by chance)."""
         vm = self.vms[i]
         if vm not in self.iso_at:
             return
@@ -1295,7 +1361,8 @@ class RecoveryMachine(RuleBasedStateMachine):
             self.run_command(i, CONSOLE if neutralize == "console" else ATTACKER, True)
         if between == "cut":
             self.cut_command(i, "Failed", False)
-        self.f.deallocate(vm)                         # as `glorfindel restore` does before the vault
+        same = ATTACKER if neutralize == "attacker" else CONSOLE
+        self._deallocate(i, same if deallocated_by == "same" else deallocated_by)   # as `glorfindel restore` does
         if between == "refused":
             self.run_command(i, refused_by, True)
         pts = sorted(self.f.points[key(vm)], key=lambda p: p["time"])
@@ -1311,6 +1378,8 @@ class RecoveryMachine(RuleBasedStateMachine):
             word = NEUTRALIZED_MARKER if hostile == "marker" else "rooted"
             self.f.vms[key(vm)]["said"] = {"message": f"Enable succeeded:\n[stdout]\n{word}\n[stderr]\n",
                                            "time": datetime.fromtimestamp(begin + 960, tz=timezone.utc)}
+        for minutes in passes:
+            self.recovery_pass(minutes)
 
     @rule(i=st.integers(0, 1))
     def start_vm(self, i):
@@ -1344,8 +1413,14 @@ class RecoveryMachine(RuleBasedStateMachine):
                 before = [c for c in cmds if c["done"] and c["at"] < last["start"]]
                 assert before and before[-1]["by"] == CONSOLE, (
                     f"R1: neutralized, yet the last Run Command before the restore was {before[-1:]}")
-                assert all(c["by"] == CONSOLE or c["refused"] for c in cmds if c["at"] > before[-1]["at"]), (
-                    f"R1: neutralized, yet another ran a Run Command after it, finished or not: {cmds}")
+                # ISO8 (R-E10): none after it of anyone, the console's own included, but the platform's refusals.
+                assert all(c["refused"] for c in cmds if c["at"] > before[-1]["at"]), (
+                    f"R1: neutralized, yet a Run Command after it, finished or not, its own included: {cmds}")
+                done = before[-1]["at"]
+                assert any(d["by"] == CONSOLE and done <= d["at"] <= done + recovery_watch.DEALLOCATE_AFTER_S
+                           and d["at"] < last["start"] for d in self.deallocs.get(vm, [])), (
+                    f"R1: neutralized, yet the console did not deallocate the VM after its command, before the "
+                    f"job: {self.deallocs.get(vm)}")
                 said = self.f.vms[key(vm)].get("said")
                 if self.f.view_run_command and said and said["time"].timestamp() > last["end"]:
                     assert NEUTRALIZED_MARKER in said["message"], (
@@ -1374,6 +1449,35 @@ def test_never_a_release_without_a_recovery_proven_on_azure(monkeypatch):
         max_examples=int(os.environ.get("GLORFINDEL_INVARIANT_EXAMPLES", "60")),
         stateful_step_count=int(os.environ.get("GLORFINDEL_INVARIANT_STEPS", "30")),
         deadline=None, suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much]))
+
+
+def test_the_machine_reaches_the_neutralized_case(monkeypatch):
+    """ISO8, r1 (1): the machine's own `workstation`, then its passes, emits a NEUTRALIZED recovery_complete —
+    the branch where its R1 oracles on a neutralization hold is reached (a deallocation logged under another
+    principal than the command's had made it unreachable, the suite green); the same restore deallocated by
+    H0 or by an attacker ties nothing: emitted not neutralized, the release held."""
+    import sys
+    import glorfindel.actions as actions
+    monkeypatch.setattr(actions, "_ISOLATION_STATE_DIR", actions._ISOLATION_STATE_DIR)
+    monkeypatch.setattr(escalations, "_STORE", escalations._STORE)
+    monkeypatch.setattr(recovery_watch, "RECOVERIES_FILE", recovery_watch.RECOVERIES_FILE)
+    monkeypatch.setattr(sys.modules[__name__], "event", lambda *a, **k: None)     # outside a Hypothesis run
+    real = recovery_watch.recovery_pass
+    emitted: list[dict] = []
+    monkeypatch.setattr(recovery_watch, "recovery_pass",
+                        lambda c, emit, now=None: real(c, lambda s: (emitted.append(s), emit(s)), now=now))
+    for by, neutralized in (("same", [True]), (H0, [False]), (ATTACKER, [False])):
+        emitted.clear()
+        m = RecoveryMachine()
+        try:
+            m.build(False)
+            m.workstation(0, 2, "console", "Completed", "replace", True, "running", None, False, "none", CONSOLE, by)
+            for _ in range(3):
+                m.recovery_pass(16)
+            assert [s["raw_signal"]["run_command_neutralized"] for s in emitted] == neutralized, (by, emitted)
+            assert (m.vms[0] in m.iso_at) is (neutralized != [True]), "released only when neutralized"
+        finally:
+            m.teardown()
 
 
 def test_the_watch_runs_the_pass_in_its_housekeeping(monkeypatch):

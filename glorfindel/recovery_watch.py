@@ -51,7 +51,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,7 +60,6 @@ from glorfindel.vm_command import group_and_name
 log = logging.getLogger(__name__)
 
 RECOVERIES_FILE = Path.home() / ".glorfindel" / "recoveries.json"
-_LOCK = threading.Lock()
 _LOCK_WAIT_S = 30
 # A job still running: nothing to say yet (the statuses Azure Backup gives a job).
 RUNNING = frozenset({"inprogress", "cancelling", "notstarted"})
@@ -117,6 +115,16 @@ def _key(resource_id: str, job: str) -> str:
     return f"{resource_id.rstrip('/').lower()}|{job}"
 
 
+def _locked():
+    """ISO8 (r1, 4): one read-modify-write of RECOVERIES_FILE at a time, across processes — the watch notes
+    its jobs (``_note``, ``rejudge``), the gesture marks a signal acted on (``consume``), and the gesture runs
+    where the graph runs: a thread lock plus an flock beside the file (response/locks._file_lock, L27).
+    Waits at most _LOCK_WAIT_S, then TimeoutError (an OSError): the write not made, said — a mark never
+    lost under another's write, a lock that can't be taken never lifting anything."""
+    from glorfindel.response.locks import _file_lock
+    return _file_lock(RECOVERIES_FILE.with_name(RECOVERIES_FILE.name + ".lock"), timeout=_LOCK_WAIT_S)
+
+
 def _load() -> dict:
     try:
         data = json.loads(RECOVERIES_FILE.read_text())
@@ -130,7 +138,7 @@ def _note(resource_id: str, job: str, now: float, isolated: set[str], **fields) 
     no longer isolated are dropped: isolated again, its old jobs are before the new isolation, never
     read. Raises OSError."""
     from glorfindel.response.state import _atomic_write_text
-    with _LOCK:
+    with _locked():
         data = {k: v for k, v in _load().items() if isinstance(v, dict) and k.split("|", 1)[0] in isolated}
         rec = dict(data.get(_key(resource_id, job)) or {})
         rec.update(fields, at_epoch=now)
@@ -140,7 +148,7 @@ def _note(resource_id: str, job: str, now: float, isolated: set[str], **fields) 
 
 def seen(resource_id: str, job: str) -> dict:
     """What was done of this job of this VM: {"emitted"?, "said"?}."""
-    with _LOCK:
+    with _locked():
         rec = _load().get(_key(resource_id, job))
     return rec if isinstance(rec, dict) else {}
 
@@ -181,7 +189,7 @@ def rejudge(signal_id: str, door_reopened: bool = False) -> None:
     if not signal_id:
         return
     try:
-        with _LOCK:
+        with _locked():
             data = _load()
             changed = False
             for rec in data.values():
@@ -202,7 +210,7 @@ def noted_verdict(signal_id: str) -> dict | None:
     "reason", …} — None when none is noted (another's signal, a file that can't be read)."""
     if not signal_id:
         return None
-    with _LOCK:
+    with _locked():
         data = _load()
     for rec in data.values():
         if isinstance(rec, dict) and rec.get("signal_id") == signal_id and isinstance(rec.get("verdict"), dict):
@@ -215,7 +223,7 @@ def consumed(signal_id: str) -> str:
     A replay of it (the queue, a file of recovery_signals/ carrying its id) is held by ``recheck``."""
     if not signal_id:
         return ""
-    with _LOCK:
+    with _locked():
         data = _load()
     for rec in data.values():
         acted = rec.get("consumed") if isinstance(rec, dict) else None
@@ -233,7 +241,7 @@ def consume(signal_id: str, now: float | None = None) -> str:
     from glorfindel.response.state import _atomic_write_text
     at = datetime.fromtimestamp(time.time() if now is None else now, tz=timezone.utc).isoformat()
     try:
-        with _LOCK:
+        with _locked():
             data = _load()
             mine = [r for r in data.values() if isinstance(r, dict) and signal_id and r.get("signal_id") == signal_id]
             if not mine:
@@ -298,8 +306,13 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
                        f"({again.get('status') or '?'}) after the neutralization, by a principal that "
                        "restores: not attested, judged again")
     who = set(before[-1].get("callers") or []) & trusted
-    tied = [d for d in obs.get("deallocations") or [] if set(d.get("callers") or []) & who
-            and str(d.get("status") or "") != "Failed" and (at := _epoch(d.get("at"))) is not None
+    deallocations = [d for d in obs.get("deallocations") or [] if isinstance(d, dict)]
+    # r1 (3): a deallocation that failed ties nothing — its operation (its `operationId`) as a whole: the
+    # Started of an operation that then failed is no deallocation either.
+    failed = {str(d.get("op_id") or "") for d in deallocations if str(d.get("status") or "") == "Failed"} - {""}
+    tied = [d for d in deallocations if set(d.get("callers") or []) & who
+            and str(d.get("status") or "") != "Failed" and str(d.get("op_id") or "") not in failed
+            and (at := _epoch(d.get("at"))) is not None
             and neutralized_at <= at <= neutralized_at + DEALLOCATE_AFTER_S and at < job_start]
     if not tied:
         return False, (f"the last Run Command before the restore ({str(before[-1].get('at') or '?')[:25]}) is "

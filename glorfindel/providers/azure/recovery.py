@@ -152,8 +152,10 @@ def _fold(value) -> str:
 
 def _deallocations(events: list[dict], resource_id: str) -> list[dict]:
     """ISO8 (R-E10): each deallocation event of this VM in the activity log already read — who, when, its
-    status: [{"at", "callers", "status"}], oldest first. The watch ties the neutralization to the
-    restore by it (recovery_watch.neutralized_by_the_control_plane); no new read, no new right."""
+    status, its operation (`operationId`, folded; "" when absent): [{"at", "callers", "status", "op_id"}],
+    oldest first. The watch ties the neutralization to the restore by it
+    (recovery_watch.neutralized_by_the_control_plane): an operation one of whose events failed ties
+    nothing (r1, 3); no new read, no new right."""
     want = resource_id.rstrip("/").lower()
     out = []
     for e in events:
@@ -162,7 +164,8 @@ def _deallocations(events: list[dict], resource_id: str) -> list[dict]:
         at = _utc(e.get("eventTimestamp"))
         if op == DEALLOCATE_OP and rid == want and at is not None:
             out.append({"at": at.isoformat(), "callers": _callers(e),
-                        "status": str((e.get("status") or {}).get("value") or "")})
+                        "status": str((e.get("status") or {}).get("value") or ""),
+                        "op_id": _fold(e.get("operationId"))})
     return sorted(out, key=lambda d: d["at"])
 
 
