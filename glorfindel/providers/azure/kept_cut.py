@@ -4,10 +4,11 @@ The guard every removal by name asks (`turned._turned_guard`, I4C, D79) keeps an
 every address of its side — an older version's `glorfindel-isolation-deny-all`, or ours on an NSG that
 governed one VM alone — when one of our rules, turned into an allow by someone, waits behind it for a
 NIC its NSG governs: taken off, that NIC was open to whatever the allow lets in. The card named the
-turned rule and the address, never that the deny itself still cuts the VM holding that address, on
+turned rule and the address, never that the deny itself still denies the VM holding that address, on
 every port of its side. Said here, from what the guard read (the rule, the NIC listing): the ports and
-protocol it denies, the peers, the VM that holds the address now (or that it could not be read), and
-the gesture that takes it off. Read-only: nothing here writes, nothing is kept or freed by it.
+protocol it denies, the peers, as long as no rule before it allows (the priorities are not read here),
+the VM that holds the address now (or that it could not be read), that it holds for every NIC its NSG
+governs, and the gesture that takes it off. Read-only: nothing here writes, nothing is kept or freed by it.
 """
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ def _holder(nic_id: str, vm_id: str) -> str:
 
 def cut_said(rule, ip: str, nic_id: str, vms: dict) -> str:
     """The sentence the guard's reason gets for a deny on every address kept (`_cuts_all`): it stays,
-    what it cuts on which ports, the VM that holds `ip` now (`vms`: NIC id, lowercase → its VM's id, from
+    what it denies on which ports (no rule before it allowing), the VM that holds `ip` now (`vms`: NIC id, lowercase → its VM's id, from
     the NIC listing), and the gesture that takes it off."""
     inbound = _enum_text(getattr(rule, "direction", "")) == "inbound"
     side = "source" if inbound else "destination"
@@ -53,6 +54,7 @@ def cut_said(rule, ip: str, nic_id: str, vms: dict) -> str:
     flows = f"inbound from {peer}" if inbound else f"outbound to {peer}"
     holder = _holder(nic_id, vms.get((nic_id or "").rstrip("/").lower(), ""))
     name = getattr(rule, "name", "") or "this deny"
-    return (f". This deny ({name}) stays, and it cuts {ip} off {_ports(rule)}, {flows} — {holder}. To take it "
+    return (f". This deny ({name}) stays: it denies {ip} {_ports(rule)}, {flows}, as long as no rule before it "
+            f"allows — {holder} — and it holds for every NIC its NSG governs, not that one alone. To take it "
             "off: deal with the turned rule as said above, then run the release (or the reset) again; it "
             "takes this deny off then")

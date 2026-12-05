@@ -23,8 +23,8 @@ MUTANTS = [
      "\"networkinterfaces\", \"virtualmachines\"))\n"),
     ("M415", "the release of a deleted VM with no state no longer names the rules left for its NICs: "
              "`released`, silent (R-C07, ISO22)", REL,
-     "                    told += gone_left(self._network, resource_id, vm_name, list(known_nics))\n",
-     "                    told += []\n"),
+     "                        told += gone_left(self._network, resource_id, vm_name, list(known_nics))\n",
+     "                        told += []\n"),
     ("M416", "a rule said the deleted VM's on its name alone, its mark unproven: a homonym's (another group, "
              "`web-2`) said left for it (R-C07, ISO22)", LFT,
      "        if short and _nic_mark(cid) == mark:\n",

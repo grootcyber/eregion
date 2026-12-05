@@ -2,9 +2,10 @@
 
 R-C15 (#390, D79's review): an older version's deny-all (`glorfindel-isolation-deny-all`, on `*`)
 holds back a rule of ours someone turned into an allow for another VM given that NSG: the release
-keeps the deny (I4C) and named the turned rule, never that the deny itself cuts that VM, on every
-port of its side. The card now says the deny stays, what it cuts on which ports, the VM holding that
-address today (or that it could not be read), and the gesture that takes it off.
+keeps the deny (I4C) and named the turned rule, never that the deny itself denies that VM, on every
+port of its side. The card now says the deny stays, what it denies on which ports (as long as no rule
+before it allows), the VM holding that address today (or that it could not be read), that it holds for
+every NIC its NSG governs, and the gesture that takes it off.
 
 On the in-memory Azure (fake_azure.py): no Azure call. The oracles are what the release says and the
 fake's rules and flows, unchanged — never a code marker (A0).
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from types import SimpleNamespace
 
 from glorfindel import actions
 from glorfindel.actions import AzureConnector
@@ -76,8 +78,9 @@ def _kept_as_today(g: dict, before: dict) -> None:
 
 
 def test_the_kept_deny_all_is_said_to_cut_the_vm_holding_the_address_on_every_port(monkeypatch):
-    """The deny-all stays (I4C, as before) and the card says so: it cuts 10.0.0.5 on every port,
-    inbound from any address, the VM holding that address now (rg-app1/api), and how to take it off."""
+    """The deny-all stays (I4C, as before) and the card says so: it denies 10.0.0.5 on every port,
+    inbound from any address, as long as no rule before it allows, the VM holding that address now
+    (rg-app1/api), that it holds for every NIC its NSG governs, and how to take it off."""
     f, c, g = _world(monkeypatch)
     before, flows = dict(g["rules"]), _flows(f, API)
     out = c.release_isolation(WEB)
@@ -89,15 +92,17 @@ def test_the_kept_deny_all_is_said_to_cut_the_vm_holding_the_address_on_every_po
     said = _said(out)
     assert f"{FIXED} gardée" in said and TURNED in said, said
     assert f"This deny ({FIXED}) stays" in said, said
-    assert "cuts 10.0.0.5 off on every port, inbound from any address" in said, said
+    assert "it denies 10.0.0.5 on every port, inbound from any address, as long as no rule before it allows" \
+        in said, said
+    assert "it holds for every NIC its NSG governs, not that one alone" in said, said
     assert "held now by VM rg-app1/api (NIC api-nic)" in said, said
     assert "To take it off: deal with the turned rule as said above, then run the release" in said, said
     state = _load_isolation_state(WEB) or {}
-    assert any("cuts 10.0.0.5 off on every port" in x for x in state.get("release_failed") or []), state
+    assert any("denies 10.0.0.5 on every port" in x for x in state.get("release_failed") or []), state
 
 
 def test_a_kept_deny_narrowed_to_one_port_is_never_said_to_cut_every_port(monkeypatch):
-    """Someone narrowed the older deny to port 22: it still cuts every address on that port (kept,
+    """Someone narrowed the older deny to port 22: it still denies every address on that port (kept,
     as before), and the card says « port 22 », never « every port »."""
     f, c, g = _world(monkeypatch, port="22")
     before = dict(g["rules"])
@@ -105,7 +110,7 @@ def test_a_kept_deny_narrowed_to_one_port_is_never_said_to_cut_every_port(monkey
     assert out["status"] == "release_partial", out
     _kept_as_today(g, before)
     said = _said(out)
-    assert "cuts 10.0.0.5 off on port 22, inbound" in said, said
+    assert "it denies 10.0.0.5 on port 22, inbound" in said, said
     assert "every port" not in said, said
 
 
@@ -236,6 +241,33 @@ def test_an_unreadable_nsg_listing_is_said(monkeypatch):
     def refused():
         raise RuntimeError("(AuthorizationFailed) no read on the NSGs")
     monkeypatch.setattr(f.network.network_security_groups, "list_all", refused)
+    before = _ours(g)
     out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _ours(g) == before, "the release took a rule off, or changed one"
     said = " ".join(out.get("left") or [])
     assert "were not looked for (NSG listing unreadable" in said, out
+
+
+def test_a_reading_that_breaks_never_breaks_the_release(monkeypatch):
+    """web's NIC kept, read back with a VM reference that is no full ARM id: the reading of the rules
+    left breaks. The release answers `released` as before ISO22, takes nothing off, and says the rules
+    were not looked for — never an exception in place of the release."""
+    f, c, g = _shared(monkeypatch)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    f.vms.pop(key(WEB))
+    actions._clear_isolation_state(WEB)
+    nics, get = f.network.network_interfaces, f.network.network_interfaces.get
+
+    def odd(rg, name):
+        n = get(rg, name)
+        if name.lower() == "web-nic":
+            n.virtual_machine = SimpleNamespace(id="web")
+        return n
+    monkeypatch.setattr(nics, "get", odd)
+    before = _ours(g)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _ours(g) == before, "the release took a rule off, or changed one"
+    said = " ".join(out.get("left") or [])
+    assert "web deleted: the rules named for NICs no local record names were not looked for" in said, out

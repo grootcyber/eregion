@@ -391,7 +391,11 @@ class ReleaseMixin:
             if _is_not_found(exc):
                 # The VM is gone, and its NICs with it: their NSGs can't be asked for.
                 if told is not None:         # ISO22 (R-C07): the rules of NICs no record names, said
-                    told += gone_left(self._network, resource_id, vm_name, list(known_nics))
+                    try:                     # a reading that breaks never breaks the release: said
+                        told += gone_left(self._network, resource_id, vm_name, list(known_nics))
+                    except Exception as exc:
+                        told.append(f"{vm_name} deleted: the rules named for NICs no local record names were "
+                                    f"not looked for ({_first_line(exc)[:_ERR_MAX]})")
                 return (self._gone_vm_unknown(resource_id or vm_name, vm_name)
                         + self._gone_vm_rules(resource_id, vm_name, list(known_nics), stuck))
             return [f"cartes de {vm_name} illisibles, levée non vérifiée : {_first_line(exc)[:_ERR_MAX]}"]
