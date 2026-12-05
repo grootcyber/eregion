@@ -451,7 +451,7 @@ def _executed_fields(executed: dict, said: str) -> list[tuple[str, str, bool]]:
     check = " · ".join(filter(None, [
         "verified" if v.get("verified") is True else "", str(v.get("method") or ""),
         f"{v['nics_covered']} NIC(s)" if v.get("nics_covered") else "",
-        str(v.get("nsg") or ""), f"session cut {v['drain']}" if v.get("drain") else "",
+        str(v.get("nsg") or ""), f"host TCP session cut {v['drain']}" if v.get("drain") else "",
         str(v.get("verified_at") or "")[:19].replace("T", " ") + " UTC" if v.get("verified_at") else ""]))
     out = [("Executed", discord_text(said)[:_FIELD_MAX], False),
            ("Mode", discord_code(str(executed.get("mode") or "?")), True)]

@@ -660,7 +660,7 @@ function _healthNote(s) {
 // word from the watch goes through _attr.
 const _DRAIN_CHIP = {
   pending: ['var(--orange)', 'cut pending'],
-  drained: ['var(--dim)', 'sessions cut'],
+  drained: ['var(--dim)', 'host TCP cut'],
   refused: ['var(--red)', '⚠ cut refused'],
   open: ['var(--red)', '⚠ sessions open'],
   never: ['var(--orange)', '⚠ cut never ended'],
@@ -5193,7 +5193,7 @@ function _executedDetail(e) {
   if (!_isExecuted(e) || !x || typeof x !== 'object') return '';
   const v = (x.verification && typeof x.verification === 'object') ? x.verification : {};
   const check = [v.verified === true ? 'verified' : '', v.method || '',
-    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'cut ' + v.drain : '',
+    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut ' + v.drain : '',
     v.verified_at ? String(v.verified_at).slice(0, 19).replace('T', ' ') + ' UTC' : '']
     .filter(Boolean).map(w => _attr(w)).join(' · ');
   const evidence = (Array.isArray(x.evidence) ? x.evidence : []).slice(0, 8)
