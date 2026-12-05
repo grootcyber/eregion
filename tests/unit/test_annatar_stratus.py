@@ -1242,7 +1242,7 @@ def test_run_stratus_directory_runs_the_cycle_without_a_resource_group(tmp_path,
 
 def _entra_yaml(tmp_path, **over):
     import yaml
-    data = {"name": "s", "description": "d", "mitre": "T1098.001", "engine": "stratus",
+    data = {"schema_version": "1", "name": "s", "description": "d", "mitre": "T1098.001", "engine": "stratus",
             "engine_ref": ENTRA_SP, "target": {"type": "entra_id"},
             "detection": {"timeout": "600s", "hints": {"log_source": "AuditLogs"}}}
     data.update(over)
@@ -1536,7 +1536,7 @@ def test_parser_accepts_a_stratus_scenario(tmp_path):
     import yaml
     path = tmp_path / "s.yaml"
     path.write_text(yaml.safe_dump({
-        "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
         "engine_ref": TID,
         "target": {"type": "azure_subscription", "resource_group": "rg-celebrimbor"},
     }), encoding="utf-8")
@@ -1547,7 +1547,7 @@ def test_parser_refuses_a_stratus_scenario_without_engine_ref(tmp_path):
     import yaml
     path = tmp_path / "s.yaml"
     path.write_text(yaml.safe_dump({
-        "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
         "target": {"type": "azure_subscription", "resource_group": "rg-celebrimbor"},
     }), encoding="utf-8")
     result = ScenarioParser().validate(str(path))
@@ -1559,7 +1559,7 @@ def test_dry_run_display_shows_the_cycle(tmp_path, monkeypatch, capsys):
     import yaml
     path = tmp_path / "s.yaml"
     path.write_text(yaml.safe_dump({
-        "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1651", "engine": "stratus",
         "engine_ref": TID,
         "target": {"type": "azure_subscription", "resource_group": "rg-celebrimbor"},
         "detection": {"timeout": "300s"},
@@ -1631,7 +1631,7 @@ def test_parser_accepts_an_entra_id_target_without_a_resource_group(tmp_path):
     import yaml
     path = tmp_path / "s.yaml"
     path.write_text(yaml.safe_dump({
-        "name": "s", "description": "d", "mitre": "T1098.001", "engine": "stratus",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098.001", "engine": "stratus",
         "engine_ref": ENTRA_SP,
         "target": {"type": "entra_id"},
     }), encoding="utf-8")
@@ -1639,7 +1639,7 @@ def test_parser_accepts_an_entra_id_target_without_a_resource_group(tmp_path):
     # a control-plane target with no resource_group is still refused
     path2 = tmp_path / "s2.yaml"
     path2.write_text(yaml.safe_dump({
-        "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
         "engine_ref": FIC, "target": {"type": "azure_control_plane"},
     }), encoding="utf-8")
     assert any("resource_group" in e for e in ScenarioParser().validate(str(path2)).errors)
@@ -1648,7 +1648,7 @@ def test_parser_accepts_an_entra_id_target_without_a_resource_group(tmp_path):
 def _stratus_yaml(tmp_path, **over):
     import yaml
     data = {
-        "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1098", "engine": "stratus",
         "engine_ref": FIC,
         "target": {"type": "azure_control_plane", "resource_group": "rg-celebrimbor"},
         "detection": {"hints": {"log_source": "azure_activity"}},
@@ -1733,7 +1733,7 @@ def test_stratus_authoring_checks_do_not_touch_other_engines(tmp_path):
     import yaml
     path = tmp_path / "s.yaml"
     path.write_text(yaml.safe_dump({
-        "name": "s", "description": "d", "mitre": "T1136.001",
+        "schema_version": "1", "name": "s", "description": "d", "mitre": "T1136.001",
         "target": {"type": "azure_vm", "resource_group": "rg-celebrimbor",
                    "vm_name": "vm-celebrimbor-gondolin"},
         "steps": [{"name": "x", "action": "run_script_on_vm", "script": "scripts/vm/x.sh"}],

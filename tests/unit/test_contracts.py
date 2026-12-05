@@ -10,8 +10,10 @@ canonical form and the readers: tests/unit/contracts.py. Held here:
 - the fingerprint ignores descriptions, titles, comments and orders, and sees every other change:
   a required field, an enum value, a method turned abstract, a default, a bound.
 The signals' number is read since CTR3 (#1360): Annatar writes its major, the watch refuses another; the
-other numbers are read by no code yet (CTR4, CTR5). The published signal schema is held equal to the
-admission (CTR3).
+experiment's since CTR4 (#1604): ``schema_version`` required, the schema applied at the run by each
+injector; the catalogue's major too, read by each of its readers, another refused; a sample
+``*.refus.yaml`` is a form its readers refuse, saying why. The published signal schema is held equal to
+the admission (CTR3).
 """
 from __future__ import annotations
 
@@ -478,24 +480,41 @@ def test_the_published_signal_schema_and_the_admission_say_the_same():
     assert sides == {True, False}
 
 
+def _refusal(path) -> bool:
+    """A refusal sample (CTR4): ``<name>.refus.yaml``, a form its readers refuse and say why."""
+    return path.name.endswith(".refus.yaml")
+
+
 def test_the_experiment_samples_are_read_by_the_schema_and_the_injectors():
     """Each sample valid under the schema, and read by the injector that plays it: Annatar's parser
-    for a technique, Gothmog for a fault."""
+    for a technique, Gothmog for a fault. A refusal sample (CTR4: the 0.6.14 technique without its
+    ``schema_version``) refused by the schema and by its injector at the run, the reason said."""
     import yaml
 
     from annatar.runner.parser import ScenarioParser
     from eregion_core.experiment import validate_experiment_file
     from gothmog.runner.engine import load_fault
-    kinds = set()
+    kinds, statuses, refused = set(), set(), 0
     for path in ct.samples(ct.by_name("experience")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        kind = doc.get("kind", "technique")
+        if _refusal(path):
+            errors = validate_experiment_file(path)
+            assert errors and errors[0].startswith("schema_version absent"), (path.name, errors)
+            reader = load_fault if kind == "fault" else ScenarioParser().load
+            with pytest.raises(ValueError, match="schema_version absent"):
+                reader(str(path))
+            refused += 1
+            continue
         assert validate_experiment_file(path) == [], path.name
-        kind = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("kind", "technique")
         if kind == "fault":
             assert load_fault(str(path))["kind"] == "fault"
         else:
             assert ScenarioParser().load(str(path)).name
         kinds.add(kind)
+        statuses.add(doc.get("status"))
     assert kinds == {"technique", "fault"}
+    assert "proven" in statuses and refused
 
 
 def test_the_catalogue_samples_are_read_by_their_readers():
@@ -506,16 +525,31 @@ def test_the_catalogue_samples_are_read_by_their_readers():
     from annatar.campaign.catalog import load_catalog as annatar_catalog
     from eregion_core.experiment import validate_catalog
     from glorfindel.detection_authoring import load_catalog as glorfindel_catalog
+    from eregion_core.exercise_plan import load_catalog as plan_catalog
     found = ct.samples(ct.by_name("catalogue"))
     assert found
+    statuses, refused = set(), 0
     for path in found:
-        assert validate_catalog(path) == [], path.name
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if _refusal(path):
+            # CTR4: a catalogue of another major — every reader refuses it, reads nothing of it.
+            (error,) = validate_catalog(path)
+            assert error.startswith("technique catalog version"), (path.name, error)
+            assert annatar_catalog(path) == {} and glorfindel_catalog(path) == {}, path.name
+            with pytest.raises(ValueError, match="technique catalog version"):
+                plan_catalog(path)
+            refused += 1
+            continue
+        assert validate_catalog(path) == [], path.name
         written = {e["ttp"] for body in doc["resource_types"].values() for e in body.get("techniques") or []}
         assert any(body.get("faults") for body in doc["resource_types"].values()), f"{path.name}: no fault"
         techniques = annatar_catalog(path)
         assert written and set(techniques) == written, path.name
         assert set(glorfindel_catalog(path)) == written, path.name
+        statuses |= {(kind, e.get("status")) for body in doc["resource_types"].values()
+                     for kind in ("techniques", "faults") for e in body.get(kind) or []}
+    # CTR4: a proven entry and a proven fault, each read; a catalogue of another major, refused.
+    assert {("techniques", "proven"), ("faults", "proven")} <= statuses and refused
 
 
 def test_the_adapter_samples_hold_the_interface():

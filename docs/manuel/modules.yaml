@@ -5127,6 +5127,16 @@ briques:
     lots: [H1, H1b, H1c, H1d]
     issue: 244
 
+  - id: s-deploiement-verrou-rendu
+    composant: socle
+    poste: s-heberger
+    nom: "A deployment by hand of Imladris no longer refused as in progress when none runs: the automatic maintenance a fetch leaves running never keeps the deployment lock, which the script still holds from its start to its end; every refusal unchanged; the deployment tests say the script's exit code and stderr when they fail; mutants M9925-M9926 caught"
+    etat: main
+    release: "0.7"
+    lots: [HDT1]
+    issue: 1654
+    doc: infra/glorfindel-host/README.md
+
   - id: s-profils
     composant: socle
     poste: s-heberger
@@ -5408,6 +5418,16 @@ briques:
     version: "0.7.4"
     lots: [NGT1b]
     issue: 1310
+    doc: docs/operations.md
+
+  - id: s-nuit-journaux
+    composant: socle
+    poste: s-prouver
+    nom: "The nightly invariants job reads colored logs again and strips terminal controls before classifying failures"
+    etat: main
+    release: "0.7"
+    lots: [CI15]
+    issue: 1732
     doc: docs/operations.md
 
   - id: s-macos-modele
@@ -6388,6 +6408,16 @@ briques:
     lots: [CTR5]
     issue: 1375
     pr: 1376
+    doc: docs/design/contrats-publics.md
+
+  - id: s-contrats-experience
+    composant: socle
+    poste: s-prouver
+    nom: "The experiment and catalogue contracts read: every experiment says its schema_version, and Annatar and Gothmog apply the schema at the run, refusing with the reason, never played unvalidated; never at the plan, by choice; the injectors' image carries schemas/ and its build proves it; proven in both schemas; the catalogue says its major, and each of its readers refuses another, saying it; mutants M9788–M9797 caught"
+    etat: main
+    release: "0.7"
+    lots: [CTR4]
+    issue: 1604
     doc: docs/design/contrats-publics.md
 
   - id: s-contrats-publics-code
