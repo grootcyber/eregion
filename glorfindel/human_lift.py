@@ -45,7 +45,7 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None, c
     the isolation the plan read still the VM's (its generation, ``isolated_at``); tour 4 (Codex T3-3): no
     restore submitted from this host meanwhile, and ``again()`` — the plan read anew — still saying the same
     restore (none, or the same job) and the same verdict, its probation and its kind (Opus r4: a plan that
-    now asks a probation never lifts without it); ``check()`` (raises PlanChanged) when given; the probation prepared,
+    now asks a probation never lifts without it), and the same door read (LEV5 r2); ``check()`` (raises PlanChanged) when given; the probation prepared,
     then ``act()`` — its result. A plan changed: PlanChanged, nothing lifted, a new confirmation."""
     import contextlib
     from glorfindel.actions import _load_isolation_state
@@ -73,6 +73,8 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None, c
                     (bool(lift.get("probation")), (lift.get("verdict") or {}).get("kind")):
                 raise PlanChanged("the rule's verdict changed since the plan was read (its probation, or its "
                                   "kind): nothing lifted, confirm the new plan")
+            if str(fresh.get("door") or "") != str(lift.get("door") or ""):      # LEV5 r2: the door confirmed
+                raise PlanChanged("the door changed since the plan was read: nothing lifted, confirm the new plan")
         if check is not None:
             check()
         prepare(resource_id, lift, by, connector)
@@ -253,7 +255,10 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
                                          point_time=incident["point"], margin=0.0 if early else None)
     except Exception as exc:                    # the rule unreadable: the prudent way, said
         out = _unread(f"the lift's rule could not be read ({str(exc)[:160]})", incident, disks)
-        return {**out, "restore": "read"}
+        # LEV5 r2: a rule that can't be read at the gesture is a door unreadable — never the server's older reading
+        from glorfindel.lift_door import UNREADABLE
+        return {**out, "restore": "read", "door": UNREADABLE,
+                "door_why": [f"the lift's rule could not be read ({type(exc).__name__})"]}
     v = {**verdict.as_dict(), "disks": list(verdict.disks) or disks}
     door = seen.get("door") if isinstance(seen.get("door"), dict) else {}      # LEV5: the door read at the gesture
     read = {"door": str(door.get("verdict") or ""), "door_why": [str(w)[:200] for w in door.get("why") or []][:3]}

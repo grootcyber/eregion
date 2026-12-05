@@ -5,7 +5,7 @@ open or unreadable and the request not carrying that very state (its signed ``do
 the receipt, nothing lifted. The request's ``door``: optional, signed, said only by a lift.
 
 The watch's world of tests/unit/test_action_queue_watch.py (an in-memory Azure, the queue in tmp); a throwaway
-HOME (the conftest); no Azure, no network, no model. Mutants M9963–M9968 (scripts/mutants/LEV5.py).
+HOME (the conftest); no Azure, no network, no model. Mutants M9963–M9968, M9971–M9972 (scripts/mutants/LEV5.py).
 """
 from __future__ import annotations
 
@@ -140,3 +140,93 @@ def test_the_consoles_deposit_carries_the_door(tmp_path, monkeypatch):
     monkeypatch.setattr(aq, "deposit_request", lambda *a, **k: seen.update(k) or {"request": "x"})
     action_requests.deposit("reset", WEB, root=tmp_path, by={"via": "console-token"}, door="unreadable")
     assert seen["door"] == "unreadable"
+
+
+# ── LEV5 r2: a rule that can't be read at the gesture is a door unreadable, never the server's older reading ──
+
+ISO = "2026-12-01T10:00:00+00:00"
+
+
+def _boom(*a, **k):
+    raise RuntimeError("a tenant's own words, never copied")
+
+
+def _judged_unread(c=None, base=None) -> dict:
+    """The plan of a lift whose restore is read, ended well, and whose rule raises at the gesture."""
+    base = base or {"incident": {"isolated_at": ISO}, "disks": []}
+    return {**base, **human_lift._judged(c, {}, {"name": "j", "start": ISO}, 0.0,
+                                         {**(base.get("incident") or {}), "point": ""}, base.get("disks") or [],
+                                         now=10 ** 10)}
+
+
+def _rule_raises(monkeypatch) -> None:
+    from glorfindel import lift_facts
+    monkeypatch.setattr(lift_facts, "judge", _boom)
+    real = human_lift.plan
+    monkeypatch.setattr(human_lift, "plan", lambda c, rid: _judged_unread(c, real(c, rid)))
+
+
+def test_a_rule_that_raises_at_the_gesture_reads_the_door_unreadable(monkeypatch):
+    """The r2's probe: the server's door not_read, then closed — the gesture's unreadable counts, refused."""
+    from glorfindel import lift_facts
+    from .test_lift_door import VM as VM_L, _isolated, _read
+    monkeypatch.setattr(lift_facts, "judge", _boom)
+    _isolated()
+    out = _judged_unread()
+    assert (out["restore"], out["door"], out["probation"]) == ("read", "unreadable", True)
+    assert out["door_why"] == ["the lift's rule could not be read (RuntimeError)"]
+    for server in ("not_read", "closed"):
+        if server == "closed":
+            _read("closed", why=())
+        assert lift_door.state(VM_L)["door"] == server
+        why = human_lift.door_refused(out, None, VM_L)
+        assert "the door reads unreadable now (the lift's rule could not be read (RuntimeError))" in why, server
+        assert "own words" not in why and "Nothing lifted" in why
+        assert human_lift.door_refused(out, "unreadable", VM_L) == ""
+
+
+@pytest.mark.parametrize("server", ["not_read", "closed"])
+def test_release_yes_with_a_rule_raising_lifts_nothing_without_unreadable(monkeypatch, server):
+    """The r2's second probe: `release --yes` (and reset) refused, the reason said; passes with --door unreadable."""
+    from click.testing import CliRunner
+    from glorfindel import cli, gestures, lift_facts
+    from .test_lift_door import VM as VM_L, _Conn, _isolated, _read
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+    monkeypatch.setattr(escalations, "_notify", lambda esc: None)
+    monkeypatch.setattr(lift_facts, "judge", _boom)
+    _isolated()
+    if server == "closed":
+        _read("closed", why=())
+    assert lift_door.state(VM_L)["door"] == server
+    ran = []
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
+    monkeypatch.setattr(gestures, "release_needed", lambda c, rid: True)
+    monkeypatch.setattr(gestures, "reset_targets", lambda rid: ([{"resource_id": rid}], []), raising=False)
+    monkeypatch.setattr(gestures, "reset_apply", lambda *a, **k: ran.append(a[1]) or [])
+    monkeypatch.setattr(human_lift, "plan", lambda c, rid: {**_judged_unread(c), "submitted": False})
+    monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, **k: ran.append(rid) or {"status": "x"})
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    for verb in ("release", "reset"):
+        r = CliRunner().invoke(cli.cli, [verb, VM_L, "--yes"])
+        said = " ".join(r.output.split())
+        assert r.exit_code != 0 and ran == [], (verb, r.output)
+        assert "the door reads unreadable now" in said and "--door unreadable" in said, verb
+        CliRunner().invoke(cli.cli, [verb, VM_L, "--yes", "--door", "unreadable"])
+        assert ran == [VM_L], verb
+        ran.clear()
+
+
+@pytest.mark.parametrize("verb", VERBS)
+@pytest.mark.parametrize("server", ["not_read", "closed"])
+def test_a_lift_of_the_queue_with_a_rule_raising_carries_unreadable(world, monkeypatch, verb, server):
+    _rule_raises(monkeypatch)
+    if server == "closed":
+        _server_reads("closed")
+    assert lift_door.state(WEB)["door"] == server
+    r = _run(world, verb)
+    assert (r["state"], r["code"]) == ("refused", "guard"), r
+    assert "the door reads unreadable now" in r["reason"] and "own words" not in r["reason"]
+    assert not _flows(world), "nothing lifted"
+    r = _run(world, verb, door="unreadable")
+    assert r["state"] == "done", r
+    assert _flows(world), "the state said: lifted"

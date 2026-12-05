@@ -5,7 +5,8 @@ console's routes, the CLI's --yes, the queue's approval, the bot's button, the p
 runs the watch's same pass once per request and notes its reading on the card, the probation listed once lifted
 and its card filed when it begins. M9927–M9940, measured by tests/unit/test_lift_door.py and
 tests/unit/test_lift_view.py; M9963–M9968 (relecture 1: by no path — the queue, the
-CLI's fallback on the server's door, reset --from-azure, `glorfindel list`), also by tests/unit/test_lift_door_queue.py."""
+CLI's fallback on the server's door, reset --from-azure, `glorfindel list`), also by tests/unit/test_lift_door_queue.py;
+M9971–M9972 (relecture 2: a rule unreadable at the gesture, the door confirmed under the VM's lock)."""
 DOOR = "glorfindel/lift_door.py"
 API = "eregion_console/api.py"
 LIFT_JS = "eregion_console/static/lift_card.js"
@@ -94,6 +95,17 @@ MUTANTS = [
      "FS1)", "eregion_core/action_queue.py",
      "    if \"door\" in doc and (doc[\"door\"] not in DOOR_STATES or doc[\"verb\"] not in DOOR_VERBS):\n",
      "    if False:\n"),
+    # LEV5 r2 (relecture 2): a rule that can't be read at the gesture is a door unreadable; the door confirmed.
+    ("M9971", "a rule that raises at the gesture leaves the lift without its door: the server's older reading "
+     "(not_read, closed) counts, a lift in one click (LEV5 r2, Codex 9)", "glorfindel/human_lift.py",
+     '        return {**out, "restore": "read", "door": UNREADABLE,\n'
+     '                "door_why": [f"the lift\'s rule could not be read ({type(exc).__name__})"]}\n',
+     '        return {**out, "restore": "read",\n'
+     '                "door_why": [f"the lift\'s rule could not be read ({type(exc).__name__})"]}\n'),
+    ("M9972", "a door that changes under an unchanged verdict between the plan and the gesture lifts on the door "
+     "confirmed before (LEV5 r2)", "glorfindel/human_lift.py",
+     '            if str(fresh.get("door") or "") != str(lift.get("door") or ""):',
+     "            if False:"),
 ]
 
 TESTS = {
@@ -126,4 +138,8 @@ TESTS = {
     "M9966": f"{_D}::test_reset_from_azure_yes_on_a_door_open_lifts_nothing_without_its_state",
     "M9967": f"{_D}::test_list_never_offers_a_lift_in_one_click_on_a_door_open",
     "M9968": f"{_Q}::test_the_door_is_signed_with_the_request_and_said_only_by_a_lift",
+    "M9971": f"{_Q}::test_a_rule_that_raises_at_the_gesture_reads_the_door_unreadable "
+             f"{_Q}::test_release_yes_with_a_rule_raising_lifts_nothing_without_unreadable "
+             f"{_Q}::test_a_lift_of_the_queue_with_a_rule_raising_carries_unreadable",
+    "M9972": "tests/unit/test_lift.py::test_a_human_plan_whose_door_changed_under_the_same_verdict_lifts_nothing",
 }
