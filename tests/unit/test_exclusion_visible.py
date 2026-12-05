@@ -267,6 +267,45 @@ def test_the_overview_counts_the_excluded_vms():
     assert "  lines.push(exclusionLine());\n" in _body(OV, "function glorfindelRow(s) {")
     line = _body(OV, "function exclusionLine() {")
     assert "⚠ exceptions[] not read: ${esc(x.error || 'no count')}" in line
-    assert "excluded from detection rules ▸" in line and "${Number(x.count.all)} from every rule" in line
+    assert "excluded from the rules applied to every VM ▸" in line and "${Number(x.count.all)} from every one" in line
     assert "${idle.map(esc).join(', ')}" in line
     assert "get('/api/exclusions')," in _body(OV, "async function refresh() {")
+
+
+# ── EXC2 (#1626): every text that says an exclusion says what it does ─────────────────────────────────
+# An exclusion takes a VM out of the rules applied to every VM, never out of a rule written for it; the watch
+# reads it again without a restart (CFG5). Nothing says « detection rules » whole, nothing says « restart ».
+
+def _const(src: str, name: str) -> str:
+    head = f"const {name} = '"
+    assert head in src, name
+    return src.split(head, 1)[1].split("';\n", 1)[0]
+
+
+def test_the_card_tip_says_what_an_exclusion_takes_and_that_no_restart_is_needed():
+    tip = _const(JS, "_EXCL_TIP")
+    assert "out of the rules applied to every VM, never out of a rule written for it" in tip
+    assert "that rule still watches it" in tip
+    assert "at its next pass (every minute), without a restart" in tip
+    assert "held until confirmed" in tip
+    assert "restart." not in tip and "from its start" not in tip
+
+
+def test_the_overview_and_guardrails_never_say_an_excluded_vm_leaves_detection():
+    line = _body(OV, "function exclusionLine() {")
+    assert "excluded from detection rules" not in line
+    assert "a rule written for a VM still watches it" in line
+    gr = _const((STATIC / "guardrails.js").read_text(encoding="utf-8"), "_GR_EXCLUSIONS")
+    assert "the rules applied to every VM that their line names" in gr
+    assert "a rule written for a VM still watches it" in gr
+
+
+def test_the_example_and_the_docs_say_no_restart_and_what_still_watches():
+    example = (ROOT / "glorfindel-config.yaml.example").read_text(encoding="utf-8")
+    assert "restart it after" not in example and "No restart: the watch reads a change at its" in example
+    assert "a rule\n# written for the VM (assets: [<resource_id>]) still watches it" in example
+    ops = (ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
+    assert "une exclusion écrite depuis attend son redémarrage" not in ops
+    assert "Elle prend effet sans redémarrage, au passage suivant de\n  la watch" in ops
+    guide = (ROOT / "docs" / "guide" / "architecture.md").read_text(encoding="utf-8")
+    assert "to exclude VMs from auto-discovery" not in guide

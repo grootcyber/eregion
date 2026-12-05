@@ -213,7 +213,7 @@ def _what(kind: str, item, cfg, switch: dict) -> tuple[str, str]:
     if kind == "exclusion":
         rules = item.get("exclude_rules") or []
         return str(item.get("asset_pattern")), ("excluded from every rule applied to all VMs" if item.get("exclude_all")
-                                                else "excluded from " + ", ".join(map(str, rules)))
+                                                else "excluded from " + ", ".join(map(str, rules)) + " where applied to all VMs")
     if kind == "expected_admins":
         origins = item.get("origins") or []
         return str(item.get("match")), ("sudo to root expected of " + ", ".join(map(str, item.get("accounts") or []))

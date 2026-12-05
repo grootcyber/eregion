@@ -37,8 +37,8 @@ function exclusionLine() {
     return `<div class="line warn"><span>⚠ exceptions[] not read: ${esc(x.error || 'no count')} — an excluded VM can't be counted</span></div>`;
   const n = Number(x.count.vms), idle = Array.isArray(x.idle_entries) ? x.idle_entries : [];
   if (!n && !idle.length) return '';
-  const vms = n ? `<a href="/glorfindel" class="warn">⊘ ${n} VM${n > 1 ? 's' : ''} excluded from detection rules ▸</a>
-    <span class="dim">${Number(x.count.all)} from every rule applied to all VMs · ${Number(x.count.partial)} from some · each card says why, and what still watches it</span>` : '';
+  const vms = n ? `<a href="/glorfindel" class="warn">⊘ ${n} VM${n > 1 ? 's' : ''} excluded from the rules applied to every VM ▸</a>
+    <span class="dim">${Number(x.count.all)} from every one · ${Number(x.count.partial)} from some · a rule written for a VM still watches it · each card says why, and which</span>` : '';
   const none = idle.length ? `<span class="dim" title="An entry of exceptions[] that takes no VM the discovery knows today: it takes one the day it appears">${Number(idle.length)} entr${idle.length > 1 ? 'ies' : 'y'} of exceptions[] take${idle.length > 1 ? '' : 's'} no VM today: ${idle.map(esc).join(', ')}</span>` : '';
   return `<div class="line">${vms}${none}</div>`;
 }

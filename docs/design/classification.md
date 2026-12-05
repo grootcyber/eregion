@@ -279,7 +279,8 @@ plafond de règle levé (Q3).
 - **`quiet` ne retire rien de la surveillance.** Toutes ses règles tournent, ses cartes et ses
   notifications sont celles de toute VM ; seul l'affichage change : son budget et son rang sont ceux de
   `standard`. Une grave sur une VM `quiet` (un rançongiciel, une exfiltration) est traitée comme
-  partout. Ce n'est pas une exclusion (`exceptions`), qui retire la VM des règles (CFG2).
+  partout. Ce n'est pas une exclusion (`exceptions`), qui retire la VM des règles appliquées à toutes
+  les VM (CFG2) — une règle écrite pour elle la surveille encore (EXC2).
 - **Les mots** (Q2, tranchée) : `essential` et `quiet` disent un objet, pas un événement ; aucun n'est un mot de
   gravité (`critical`, `high`, `medium`, `low`), ni de la file (`grave`), ni de CFG4 (`relax`, `tighten`),
   ni de la vue « Relaxed ». Écartés : `critical` (§1.4, constat 2) ; `high`/`normal`/`low` (la gravité des

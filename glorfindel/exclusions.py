@@ -16,8 +16,11 @@ on the card, and its audit counted such a rule « exclue ». Here, from the file
   is a pattern rather than the VM's name;
 - ``said``: the band of its card, one line, the text the console writes through ``_attr``.
 
-The view is read from the file the watch read at its start: an exclusion written since takes effect at
-the watch's next start (the RulePoller keeps the config it read) — said in the console's band title.
+The view is read from the configuration the watch applies (behind ``EREGION_CONFIG_QUEUE=1``,
+``applied.json``; else the file): since CFG5 the RulePoller reloads its exclusions when that configuration
+changes, at the watch's next pass (every minute), never only at its next start — an exclusion added is a
+relaxation, held until confirmed behind the flag. EXC2 (#1626): the console's tip and every text that says an
+exclusion say what it takes (the rules applied to every VM) and what it leaves (a rule written for the VM).
 """
 from __future__ import annotations
 

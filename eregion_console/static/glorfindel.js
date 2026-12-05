@@ -2883,9 +2883,10 @@ function _handledLines(resource_id, name) {
 
 // CFG2 (#1128): a VM exceptions[] takes never vanishes in silence. Its card stays, greyed, with a chip
 // and a band: what is taken from it, why, by which pattern, and the rules written for it that still
-// watch it — the sentence of glorfindel/exclusions.py (`said`), from the file the watch reads at its
-// start. A reason is the operator's text: written through _attr, like everything from outside (#254).
-const _EXCL_TIP = 'Read from exceptions[] in glorfindel-config.yaml. The watch applies it from its start: an exclusion written since waits for its restart.';
+// watch it — the sentence of glorfindel/exclusions.py (`said`), from the configuration the watch applies.
+// A reason is the operator's text: written through _attr, like everything from outside (#254). EXC2 (#1626):
+// the tip says what an exclusion does, and when — read again by the watch without a restart (CFG5).
+const _EXCL_TIP = 'Read from exceptions[] in glorfindel-config.yaml. An exclusion takes the VM out of the rules applied to every VM, never out of a rule written for it: that rule still watches it. The watch reads a change at its next pass (every minute), without a restart; behind the configuration queue, an exclusion added is held until confirmed.';
 function _exclusionOf(name) {
   const vms = (_state?.exclusions || {}).vms || {};
   return Object.hasOwn(vms, name) ? vms[name] : null;

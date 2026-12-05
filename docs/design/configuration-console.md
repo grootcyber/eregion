@@ -202,6 +202,17 @@ qui ne compte plus « exclue » une règle écrite pour la VM. La date (« since
 ce qui est écrit mais pas encore appliqué, `applied.json` (CFG5) : d'ici là, l'infobulle de la bande
 (son `title`) dit que la watch lit l'exclusion à son démarrage.
 
+**Soldé avec CFG5 (#1319) et EXC2 (#1626, 05/12).** Les quatre constats ci-dessus sont tenus : la carte dit
+l'exclusion (CFG2), la raison existe (CFG2), un motif dit ce qu'il prend (CFG2), et l'exclusion est relue sans
+redémarrage, au passage suivant de la watch (CFG5, §4.6). Le comportement ne change pas (A, sur le principe de
+PRI1 : la classification change le coût et l'ordre, jamais la détection) : une exclusion retire la VM des règles
+appliquées à toutes les VM, jamais d'une règle écrite pour elle, qui la surveille encore. EXC2 l'a relu texte par
+texte et a corrigé ce qui le disait mal : l'infobulle de la carte (qui disait encore « attend son redémarrage »),
+la ligne de l'Overview (« excluded from detection rules », devenue « excluded from the rules applied to every
+VM »), la ligne de GUARDRAILS, la vue « Relaxed » pour une exclusion partielle (« excluded from ssh-brute-force
+where applied to all VMs »), l'exemple de configuration, `docs/operations.md`, le guide. La bande de la carte
+(`exclusions.said`) et la ligne d'audit (CFG2) le disaient déjà juste.
+
 ---
 
 ## 2. Le principe : partir de ce qui est découvert
@@ -1165,10 +1176,10 @@ Relevé sans rien corriger (la note ne touche aucun code ni aucune autre doc) :
    refusé.
 7. **Les exclusions ne valent que pour les règles `auto_apply`** (`detection_rules.py:1883-1897`) : une
    règle écrite pour une VM (`assets: [<resource_id>]`) la surveille encore. Or l'audit la compte
-   « exclue » (`audit.py:333-341`), et l'exemple de config dit « exclude all dev VMs from all rules ». CFG2 le corrige dans ce que la console montre.
+   « exclue » (`audit.py:333-341`), et l'exemple de config dit « exclude all dev VMs from all rules ». CFG2 le corrige dans ce que la console montre ; EXC2 (#1626) dans chaque texte qui restait.
 8. **Une exclusion et `expected_sudo` ne prennent effet qu'au redémarrage de la watch** : le
    `RulePoller` garde la config lue au démarrage (`watch/rules.py:115`, `:189` ;
    `detection_rules.py:1955`). Aucune doc ne le dit ; l'exemple invite à éditer par `sudoedit`, sans
-   relancer.
+   relancer. Soldé par CFG5 (`Rules.reload`, relu au passage suivant de la watch) ; les textes, par EXC2.
 9. **`validate_never_block` ne refuse que `/0`** : `0.0.0.0/1` et `128.0.0.0/1` passent, et couvrent à
    eux deux toute l'IPv4. Q10, tranchée le 23/11 : un tel ajout compte comme un relâchement.

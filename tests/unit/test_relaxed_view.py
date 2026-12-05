@@ -218,7 +218,9 @@ def test_each_line_carries_its_reason_and_an_unknown_author(tmp_path, registry):
     excl = _by(view, "exclusion")
     assert excl["vm-dev-*"]["reason"] == "VM de dev, recréée chaque nuit" and excl["vm-lab-07"]["reason"] == ""
     assert excl["vm-dev-*"]["what"] == "excluded from every rule applied to all VMs"
-    assert excl["vm-lab-07"]["what"] == "excluded from ssh-brute-force"
+    # EXC2 (#1626): a partial exclusion takes the rules it names where they apply to every VM — never a rule
+    # written for the VM, which still watches it.
+    assert excl["vm-lab-07"]["what"] == "excluded from ssh-brute-force where applied to all VMs"
     assert {(e["by"], e["since"]) for e in view["entries"]} == {(relaxed.AUTHOR_UNKNOWN, "")}
     assert relaxed.AUTHOR_UNKNOWN == "unknown"
 
