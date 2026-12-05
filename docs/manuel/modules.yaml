@@ -1584,6 +1584,16 @@ briques:
     issue: 1666
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-recus-texte
+    composant: glorfindel
+    poste: g-agir
+    nom: "What the console says of identity's receipts says what the code does: the refusal of a way back says a receipt goes two hours after its last writing, once its request is gone; the button kept hidden by an interrupted receipt naming its card comes back two hours after identity's restart, once its request is gone; no behaviour changes; mutant M9970 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1co]
+    issue: 1673
+    doc: docs/design/console.md
+
   - id: g-identite-bouton-console
     composant: glorfindel
     poste: g-agir
@@ -2306,13 +2316,23 @@ briques:
     issue: 1415
     doc: docs/raisonnement.md
 
+  - id: g-exercice-comme-reel
+    composant: glorfindel
+    poste: g-agir
+    nom: "An exercise lifted as a real incident: a box per wire in Dagorlad's plan, carried by the request as a strict boolean (a string or a number refused, nothing written), shown by make orodruin-exercise, handed by Orodruin to that wire's injector alone, written in its window beside the request's id and never without it, frozen at the window's first read; the lift then goes through the door and the probation; the injector stays excused in its window, any other caller is a third party; the cycle stays an exercise and the model's message unchanged to the byte; the follow says the request's box and its window's; mutants M9716-M9720, M9857, M9891 caught"
+    etat: main
+    release: "0.7"
+    lots: [LEV6]
+    issue: 1668
+    doc: docs/design/levee-probation.md
+
   - id: g-levee-probation-code
     composant: glorfindel
     poste: g-agir
-    nom: "The lift into probation, beyond the code: the exercise as a real incident, measured on the bench"
+    nom: "The lift into probation, beyond the code: measured on the bench"
     etat: prevue
     release: "0.7"
-    lots: [LEV6, LEV7, LEV8]
+    lots: [LEV7, LEV8]
     issue: 690
     doc: docs/design/levee-probation.md
 

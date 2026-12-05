@@ -404,6 +404,10 @@ def test_past_the_receipts_keep_the_way_back_is_a_humans_gesture_said_true(runs)
     back = _ask(cid, proposal, "entra_enable_principal")["error"]
     assert back.startswith(_NO_RECEIPT) and "never ran" not in back
     assert "a human checks it and enables it again by hand in the test tenant" in back
+    # IR1co: when a receipt goes, as ``_sweep`` does it — two hours after its last writing (its mtime), and only
+    # once its request is gone; never « two hours once its request is gone », read two hours after the sweep.
+    assert ("(a receipt goes two hours after its last writing, once its request is gone, its register keeps "
+            "the verb)") in back
     assert not iq.request_dir("console", runs).exists()
 
 
