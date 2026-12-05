@@ -3077,6 +3077,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-dossier-kql-attente-echec",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The reason of a refused query of the record names the service's fault beneath the first line of its refusal (codes, message, line and position, on one line), and the author stands beside the fact's code, apart from the reason; a passing failure (429, 5xx, timeout) while the window is open waits for the next mark, a 4xx (the 400 BadArgumentError) is unreadable at once; the hypothesis of an end in the future refuted through the pinned SDK; the cause of F1e's refusal on Imladris still to read (#1485 open); mutants M9776-M9779, M9798-M9801 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS9"
+   ],
+   "issue": 1485,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-dossier-fil-vm",
    "composant": "glorfindel",
    "poste": "g-verifier",
