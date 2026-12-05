@@ -5954,7 +5954,7 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     la borne.
   - Ce qui ne change pas : le macOS (la machine y tient en 3 à 6 min), la porte (2 400 s pour une
     machine de 13 à 23 min), la nuit (aucun délai de pile).
-- **La machine d'Azure, un tiers plus vite, sans rien tester de moins** (CI16, #1757, 05/12). Elle
+- **La machine d'Azure, 30 à 34 % plus vite, sans rien tester de moins** (CI16, #1757, 05/12). Elle
   avait grossi depuis CI12 : sur `main`, son étape prenait de 319 à 514 s à 500 séquences, et elle est
   morte deux fois au vidage des 480 s. **Ce qui a été mesuré** (cProfile, graine 12345, 60 séquences,
   sur un poste) : 42 % du temps dans la lecture des flux du faux Azure (`open_flows`), dont chaque
@@ -5968,6 +5968,10 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     et NSG, de toutes les NIC du monde, des sondes et de `VNET_EXTRA`, rien de gardé quand ce texte
     pourrait cacher une valeur) ; la configuration est toujours lue de son fichier, seul un texte déjà
     parsé ne l'est plus, chaque appelant recevant sa copie (`_ParsedOnce`).
+  - Depuis CI17 (#1764), la clé d'`open_flows` n'admet que les types exacts `str`, `int`, `float`,
+    `bool`, `NoneType`, les adresses et réseaux IPv4/IPv6 d'`ipaddress` et les conteneurs
+    `dict`, `list`, `tuple`, `set`, `frozenset` dont toutes les clés et valeurs suivent cette
+    même règle. Toute autre valeur fait relire les flux sans les mémoriser.
   - **La machine teste la même chose** : mêmes règles, invariants, stratégies, budgets et bases. À
     graine et budget égaux, elle tire les mêmes séquences à l'octet près (l'empreinte des choix de
     chaque cas et des règles tirées, graines 12345 et 777) et les mêmes compteurs ; elle prend les
