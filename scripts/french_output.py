@@ -269,7 +269,8 @@ SURFACES = (
     ("S1", "ENG1b", "the Discord bot and the cards' labels",
      ("glorfindel/bot*.py", "glorfindel/escalations.py", "glorfindel/vm_notices.py", "glorfindel/chat_text.py")),
     ("S2", "ENG1c", "the reassertion, release and cleanup cards",
-     ("glorfindel/reassert*.py", "glorfindel/orphans.py", "glorfindel/dormant_isolations.py",
+     ("glorfindel/reassert*.py", "glorfindel/orphans.py", "glorfindel/orphan_replaced.py",   # ISO33: its cards' notes
+      "glorfindel/dormant_isolations.py",
       "glorfindel/exposed_blocks.py", "glorfindel/drain_watch.py", "glorfindel/recovery_watch.py",
       "glorfindel/drill_watch.py", "glorfindel/response/**")),
     ("S3", "ENG1d", "the decision, budget, queue and client network cards",
