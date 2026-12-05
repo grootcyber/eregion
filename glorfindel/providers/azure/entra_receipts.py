@@ -263,4 +263,3 @@ def _why(row: dict, docs: list[dict], bound: dict, rid: str, now: datetime, refu
     if refused:
         why += f"; {len(refused)} receipt(s) there not believed: {refused[0][:120]}"
     return why
-
