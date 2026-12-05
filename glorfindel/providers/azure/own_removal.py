@@ -9,7 +9,10 @@ its row only when all hold: Glorfindel's identity (checked there), the delete of
 rule noted (its NSG's id and its name), at a time within the removal's window (from SKEW_S before the note, the
 host's clock against Azure's, to LATE_S after it: an ARM write past its wait may still land). Anything else —
 another rule of that NSG, a write of that rule, a row out of the window or without a time, a note that can't
-be read — is judged as before: a card more, never one less. The notes live in this process only and are read
+be read — is judged as before: a card more, never one less. Within the window, a delete of the noted rule under
+Glorfindel's identity is dropped whoever made it — a `reset`, the console, anyone holding the identity — even
+after a call that failed (the note comes first): a row doesn't say which process wrote it, and its effect is the
+removal the watch wanted, as OWN2's `written_targets`. The notes live in this process only and are read
 RECORDED_TTL_S at most (the exclusion's memory): a restart forgets, as OWN2 does.
 """
 from __future__ import annotations
