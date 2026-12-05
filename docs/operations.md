@@ -3380,7 +3380,13 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   et de leurs sous-réseaux, et les IP publiques du client (cartes réseau, passerelles NAT, frontaux
   d'équilibreur, préfixes publics, IP non associées), sur l'abonnement de la watch — ce que son rôle
   **Reader** y voit : `Microsoft.Network/virtualNetworks/read`, `publicIPAddresses/read`,
-  `publicIPPrefixes/read`, `loadBalancers/read`, qu'il porte déjà ; aucun droit nouveau. Une adresse
+  `publicIPPrefixes/read`, `loadBalancers/read`, et (ISO15, #1709) les sites du client que
+  l'abonnement déclare — `localNetworkGateways/read` (par groupe : ceux que tiennent les autres
+  listes), `vpnSites/read`, `expressRouteCircuits/read` (les préfixes publics d'un peering Microsoft ;
+  jamais les routes apprises par BGP) —, qu'il porte déjà ; aucun droit nouveau (`docs/azure.md`, « Les
+  sites du client, lus avant un blocage »). Une passerelle de réseau local dans un groupe où la
+  découverte ne lit rien d'autre, ou un réseau que seul BGP annonce : le déclarer dans `never_block` ou
+  un réseau nommé. Une adresse
   de ce réseau n'est **jamais bloquée**. Gardé dans `runs/glorfindel/network/client_network.json`, que la watch seule écrit (la console et le bot le lisent en lecture seule ; jamais dans `~/.glorfindel`, qu'ils écrivent). **Une liste
   non fiable** — jamais lue, illisible (pas du JSON, ou un JSON d'une autre forme : une liste qui n'en est pas une, ISO9b), une lecture partielle (une liste refusée : elle garde la valeur
   de la lecture d'avant, avec son heure) ou en échec, une liste qu'on ne peut pas écrire, une heure de

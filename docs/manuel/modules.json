@@ -1590,6 +1590,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-sites-client",
+   "composant": "glorfindel",
+   "poste": "g-garder",
+   "nom": "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; mutants M358-M362 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO15"
+   ],
+   "issue": 1709,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-zone-exposee",
    "composant": "glorfindel",
    "poste": "g-garder",

@@ -209,7 +209,9 @@ glorfindel/
                           SEC2b : le réseau du client lu toutes les 10 min (network_reader → client_network_watch.refresh)
   client_network.py     → SEC2b : le réseau du client gardé (runs/glorfindel/network/client_network.json), Snapshot (état,
                           degraded(), entries(), resolve() par nom exact) ; client_network_watch.py : la lecture,
-                          ses cartes (client_network_unreadable, network_changed), les lignes du démarrage
+                          ses cartes (client_network_unreadable, network_changed), les lignes du démarrage ;
+                          ses listes : vnets, public_ips, prefixes, frontends, nics (SEC2c), local_gateways,
+                          vpn_sites, expressroute (ISO15 : les sites du client, {id, name, addresses, prefixes})
   config_networks.py    → SEC2b : la section `networks` (réseaux nommés), lue strictement
   config_zones.py       → SEC2c : `network_zones.exposed` (la zone exposée), lue strictement : étroite (/16, /48),
                           jamais la plateforme ni le bouclage ; SEC2d : `network_zones.expected_origins`, lue de même
