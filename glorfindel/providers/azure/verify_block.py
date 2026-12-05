@@ -7,6 +7,7 @@ from glorfindel.providers.azure.block_pair import BlockPairMixin
 from glorfindel.providers.azure.nsg import (_block_bypassed, _bypass_certain, _bypass_unsure, _describe_shadowing,
                                             _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
+from glorfindel.providers.azure.unblock import _entry_ip
 from glorfindel.response.ids import _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.state import _load_block_entries
@@ -37,6 +38,8 @@ class VerifyBlockMixin(BlockPairMixin):
 
         self._ensure_clients()
         rg, vm_name = _parse_vm_resource_id(resource_id)
+        # The address as the block wrote it (ISO19, as the unblock reads it): `::ffff:a.b.c.d` its IPv4's.
+        ip = _entry_ip(_load_block_entries(resource_id), ip)
         entry = next((e for e in _load_block_entries(resource_id) if e.get("ip") == ip), None)
 
         # Multi-NIC VM block: every NIC must be blocked — by ONE of its placements, both

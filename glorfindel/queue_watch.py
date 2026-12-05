@@ -706,6 +706,12 @@ class QueueWatch:
     def _do_unblock_ip(self, req, card, ctx):
         result = self.connector.unblock_ip(ctx["ip"], ctx["block_rid"])
         if result.get("status") == "unblock_partial":
+            # ISO26: a rule kept on purpose (I4B, I5Q) is said — which, why, the gesture —, never a bare
+            # « failed »; the block stays, so does the card: the receipt stays `failed` (FS1, SEC4c).
+            from glorfindel.internet_lift import GESTURE, kept_on_purpose, kept_text
+            if kept := kept_on_purpose(result):
+                return "failed", result, None, (f"unblocked in part, rules kept on purpose: {kept_text(kept)}. "
+                                                f"{GESTURE}, then unblock again")
             return "failed", result, None, "unblocked in part: rules still in place"
         return "done", result, None, ("no block rule found (already removed?)"
                                       if result.get("status") == "not_found" else "")

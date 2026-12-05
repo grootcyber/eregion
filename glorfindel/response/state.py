@@ -162,8 +162,8 @@ _WRITTEN_LOCK = threading.Lock()
 
 
 def _note_written(kind: str, payload) -> None:
-    """`kind`: "isolation" (a VM's state) or "blocks" (a VM's block entries). Noted before the file is
-    written: one the disk refused still names what is on Azure. Never in the way of the write."""
+    """`kind`: "isolation" (a VM's state), "blocks" (its block entries), "removal" (an orphan taken off, ISO20).
+    Noted before the file is written, or the call made: one refused still names what is on Azure. Never in its way."""
     try:
         text = json.dumps(payload)
     except (TypeError, ValueError):

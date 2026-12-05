@@ -683,6 +683,13 @@ def _probation_port(flow: tuple) -> bool:
 # here, never read from the code's prefixes (A0): a sweep that forgot the probation's is caught by U1.
 _OUR_DENIES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")
 
+# ISO25 (#1730, the night of 05/12): the rules of ours that, turned into an allow by someone, a deny of ours
+# holds back (I5Q, _behind_turned; D79, _older_held) — since LEV4 the probation's ports rule as well: turned, it
+# opens the administration ports of whichever NIC took its address, and the unblock keeps the deny that stands
+# in front of it, said (« gardée », the rule named). Restated here, never read from the code's names (A0): the
+# oracle knew the isolation's and the block's alone, and judged that deny kept without a reason (I7).
+_OUR_TURNED = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")
+
 
 class IsolationMachine(RuleBasedStateMachine):
     def __init__(self):
@@ -4861,7 +4868,7 @@ class IsolationMachine(RuleBasedStateMachine):
             return False
 
         turned = [(k, n, after) for (k, n), (before, after) in self.tampered.items()
-                  if before is not None and n.startswith(("glorfindel-iso-", "glorfindel-block-"))
+                  if before is not None and n.startswith(_OUR_TURNED)
                   and after["access"].lower() == "allow" and self.fake.nsgs.get(k, {}).get("rules", {}).get(n) == after]
         mine = {key(c) for c in self.fake.vms.get(key(vm), {}).get("nics", [])}
         out: dict = {}
@@ -5083,7 +5090,7 @@ class IsolationMachine(RuleBasedStateMachine):
             return False
 
         turned = [(k, n, after) for (k, n), (before, after) in self.tampered.items()
-                  if before is not None and n.startswith(("glorfindel-iso-", "glorfindel-block-"))
+                  if before is not None and n.startswith(_OUR_TURNED)
                   and after["access"].lower() == "allow" and self.fake.nsgs.get(k, {}).get("rules", {}).get(n) == after]
         out: dict = {}
         self.turned_behind, self.turned_for = set(), {}

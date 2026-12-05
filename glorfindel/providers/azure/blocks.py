@@ -16,6 +16,7 @@ from glorfindel.providers.azure.nsg import (
     _shadowing_rules,
     _takes_in,
 )
+from glorfindel.providers.azure.block_names import block_rule_prefix
 from glorfindel.providers.azure.nsg_lock import holding_one_nsg, OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.exposed_zone import mark as exposed_mark
@@ -492,5 +493,4 @@ class BlockMixin:
             return rules is None or bool(mine & {_rule_name(r).lower() for r in rules})
         return alive
 
-    def _block_rule_prefix(self, ip: str) -> str:
-        return f"glorfindel-block-{ip.replace('.', '-').replace('/', '-')}"
+    _block_rule_prefix = staticmethod(block_rule_prefix)        # an IPv6's, its token (ISO19)

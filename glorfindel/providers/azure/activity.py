@@ -17,8 +17,9 @@ Two things only this adapter knows, so it does them before the rows leave it:
     whose priority it moved (`bumped`, that its release puts back), a NIC it put in
     quarantine. A state is read on disk at each pass, and in what this process wrote (OWN2,
     #1482): a block placed and lifted between two passes — by the queue, by hand — was never on
-    disk when a pass read it, and its four rows escalated, critical. Else each isolation escalates itself. Its
-    identity is read, never written in code: the claims of its credential's token,
+    disk when a pass read it, and its four rows escalated, critical. And an orphan rule the watch took off
+    (ISO20, own_removal.py): that delete only, of that rule, within the removal's window. Else each isolation
+    escalates itself. Its identity is read, never written in code: the claims of its credential's token,
     `AZURE_CLIENT_ID`, and `GLORFINDEL_OWN_CALLERS` (comma separated). From an
     application's token (a service principal, a managed identity) its `appid`/`azp` and
     `oid`; from a user's (`az login`), its `oid` only — there `appid` names the client
@@ -56,7 +57,7 @@ import time
 
 from glorfindel.providers.azure.capabilities import CAPABILITIES
 from glorfindel.providers.azure.monitor import AzureMonitorDetector
-from glorfindel.providers.azure import own_run_command
+from glorfindel.providers.azure import own_removal, own_run_command
 from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
 
 logger = logging.getLogger("glorfindel.providers.azure.activity")
@@ -259,7 +260,14 @@ def is_own_call(row: dict, own: set[str], recorded: frozenset[str] | set[str] = 
             and owned_target(row, recorded))
 
 
-def _keep(row: dict, own: set[str], recorded, book) -> dict | None:
+def is_own_removal(row: dict, own: set[str], removed) -> bool:
+    """ISO20 (R-C14): Glorfindel's identity, deleting an orphan rule this process took off (`removed`,
+    own_removal.noted), within that removal's window — that delete only, of that rule."""
+    return (bool(own) and bool(caller_ids(row) & own)
+            and own_removal.taken_off(operation(row), target_resource(row), own_run_command.started(row), removed))
+
+
+def _keep(row: dict, own: set[str], recorded, book, removed=None) -> dict | None:
     """The row as kept, marked — or None when it is Glorfindel's own: a write it does on what
     is its own, or the session drain of an isolation it recorded (own_run_command)."""
     ids = caller_ids(row)
@@ -269,6 +277,8 @@ def _keep(row: dict, own: set[str], recorded, book) -> dict | None:
                                has_caller=bool(ids), info=info)
     if why is None or (why == "" and is_own_call(row, own, recorded)):
         return None
+    if why == "" and is_own_removal(row, own, removed):
+        return None
     return {**row,
             "GlorfindelManaged": glorfindel_managed(row),
             "GlorfindelIdentity": mine,
@@ -276,14 +286,16 @@ def _keep(row: dict, own: set[str], recorded, book) -> dict | None:
 
 
 def prepare_rows(rows: list[dict], own: set[str],
-                 recorded: frozenset[str] | set[str] = frozenset(), book=None) -> list[dict]:
+                 recorded: frozenset[str] | set[str] = frozenset(), book=None, removed=None) -> list[dict]:
     """Drop Glorfindel's own writes; mark what is left. Each kept row gains
     `GlorfindelManaged` (its target is Glorfindel's) and `GlorfindelIdentity` (Glorfindel's
     identity, outside what it does or on what is not its own); a Run Command not attached to
     one of its drains, `GlorfindelRunCommand` (its reason). `book`: the drains (a DrainBook,
     or a function that returns one); read from the isolation states when needed, if not
+    given. `removed`: the orphan rules this process took off (ISO20, own_removal.noted), read now if not
     given. The oldest operations first: one drain goes to the first Run Command after it."""
     source, read = book or own_run_command.read_book, []
+    removed = own_removal.noted(time.time(), RECORDED_TTL_S) if removed is None else removed
 
     def once():                      # read once per call, and only for a Run Command
         if not read:
@@ -292,7 +304,7 @@ def prepare_rows(rows: list[dict], own: set[str],
 
     out = []
     for row in sorted(rows, key=lambda r: own_run_command.started(r) or 0.0):
-        if (kept := _keep(row, own, recorded, once)) is not None:
+        if (kept := _keep(row, own, recorded, once, removed)) is not None:
             out.append(kept)
     return out
 
@@ -427,7 +439,8 @@ class AzureActivityDetector(AzureMonitorDetector):
     def recorded(self) -> frozenset[str]:
         """`recorded_targets()` now, plus what was recorded within the last RECORDED_TTL_S: seen on disk by a
         pass (kept from that pass), or written by this process (kept from its write, OWN2 — a state written
-        and taken off between two passes, or while a pass's query was under way: its sample is taken after)."""
+        and taken off between two passes, or while a pass's query was under way: its sample is taken after; in a
+        wait, `poll_alert`, as each row of its identity is judged — ISO20)."""
         now = time.time()
         current = recorded_targets()
         noted = written_targets()
@@ -463,12 +476,17 @@ class AzureActivityDetector(AzureMonitorDetector):
         return prepare_rows(rows, self.own_identities(), self.recorded(), self.drains())
 
     def poll_alert(self, query, since, timeout_s, interval_s=10.0, verbose=True, match_row=None):
-        own, recorded = self.own_identities(), self.recorded()
+        own = self.own_identities()
+        self.recorded()
         self.drains()
         kept: list[dict] = []
 
         def keep(row):
-            row_kept = _keep(row, own, recorded, self.drains)
+            # What it wrote, read as each row of its identity is judged — not once before the wait (ISO20,
+            # R-D19): a block placed and lifted while the wait is under way is its own when its rows come.
+            mine = bool(own & caller_ids(row))
+            row_kept = _keep(row, own, self.recorded() if mine else frozenset(), self.drains,
+                             own_removal.noted(time.time(), RECORDED_TTL_S) if mine else {})
             if row_kept is None or not (match_row is None or match_row(row)):
                 return False
             kept[:] = [row_kept]

@@ -8,6 +8,7 @@ closes. The orphan sweep (sweep.py) keeps it and says it; the release of a delet
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.kept_cut import cut_said   # ISO22: what a deny on every address kept cuts
 from glorfindel.providers.azure.nsg import _takes_in      # I4A's, one rule for both
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.response.ids import _parse_nic_resource_id, _parse_nsg_resource_id
@@ -116,6 +117,18 @@ def _turned_still(network, orphan: dict) -> str:
     return _turned_text(t) if t else ""
 
 
+class KeptLine(str):
+    """A line of an operation's `failed` that says a rule the guard keeps on purpose (ISO26, R-C08): the very
+    line as before — every reader sees the same text —, its NSG (`rg/name`), its rule and the guard's reason
+    carried along, for the unblock's `kept`. Written where the guard is asked by its own listing (a gone
+    VM's rules, gone.py); the live VM's are noted by the unblock's cache (`_KeptGuard`)."""
+
+    def __new__(cls, line: str, nsg: str, rule: str, reason: str):
+        self = super().__new__(cls, line)
+        self.nsg, self.rule, self.reason = nsg, rule, reason
+        return self
+
+
 def _turned_guard(network, nsgs: list):
     """The same guard for the writes that take off a deleted VM's denies by their names
     — its release, its unblock (I7S, I5R): a deny that holds back one of our rules turned
@@ -132,7 +145,8 @@ def _turned_guard(network, nsgs: list):
     # the NICs are listed for it, and only `_opens_another` reads it — never `turned` (I5Q).
     if not turned and not _turned_allows(nsgs, _OLDER_NAMES):
         return lambda nsg, rule, own="", mates=(): ""
-    holders, nic_nsg, nic_subnets = _nic_maps(network)
+    vms: dict = {}
+    holders, nic_nsg, nic_subnets = _nic_maps(network, vms)
 
     def why(nsg, rule, own: str = "", mates=()) -> str:
         # `own`: the NIC the rule was written for; holding the address, nothing waits.
@@ -154,6 +168,9 @@ def _turned_guard(network, nsgs: list):
             mine = {o.rstrip("/").lower() for o in (own, *mates) if o}
             cut += [{"ip": ip, "nic_id": nid} for ip, nid in holders.items()
                     if nid not in mine and (nic_nsg.get(nid) == k or nic_subnets.get(nid, set()) & subnets)]
+            # ISO22 (R-C15): kept, it is said what it cuts — on which ports, the VM holding that address now.
+            t = _turned_behind(cut, side, turned, _chain(nic_nsg, nic_subnets))
+            return _turned_text(t) + cut_said(rule, t[2], holders.get(t[2], ""), vms) if t else ""
         return _behind_turned(cut, side, turned, nic_nsg, nic_subnets)
     return why
 
@@ -281,15 +298,18 @@ def _opens_text(name: str, to: str, on: str) -> str:
             "voulue ; si une autre VM a besoin de ce flux, le recréer sous un nom à elle, puis relancer")
 
 
-def _nic_maps(network) -> tuple[dict, dict, dict]:
+def _nic_maps(network, vms: dict | None = None) -> tuple[dict, dict, dict]:
     """The subscription's NICs, listed: (address → NIC, NIC → its own NSG, NIC → its
-    subnets), ids in lowercase. Raises if they can't be listed."""
+    subnets), ids in lowercase; `vms`, given, gets NIC → its VM's id ("" if none read, ISO22).
+    Raises if they can't be listed."""
     nic_nsg: dict[str, str] = {}
     nic_subnets: dict[str, set] = {}
     holders: dict[str, str] = {}
     for nic in network.network_interfaces.list_all():
         nid = nic.id.rstrip("/").lower()
         nic_nsg[nid] = (getattr(getattr(nic, "network_security_group", None), "id", None) or "").rstrip("/").lower()
+        if vms is not None:
+            vms[nid] = getattr(getattr(nic, "virtual_machine", None), "id", None) or ""
         for cfg in (nic.ip_configurations or []):
             if ip := getattr(cfg, "private_ip_address", None):
                 holders[ip] = nid

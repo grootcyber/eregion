@@ -232,8 +232,8 @@ MUTANTS = [
      # Followed into _original_away (U3F), which looks behind a bare NIC too.
      '        if not q and t0.get("own_nsg_id"):\n            return None',
      '        if q or t0.get("own_nsg_id"):\n            return None'),
-    ("M24", "reset --from-azure reads the original from the tag only (L27)", SWP,
-     # The state skipped: the tag decides (the code moved, I8S review — same bug).
+    ("M24", "reset --from-azure reads the original from the tag only (L27)", "glorfindel/providers/azure/away.py",
+     # The state skipped: the tag decides (the code moved, I8S review, then into away.py, ISO24 — same bug).
      "                original = _recorded_original(t0[\"nic_id\"])\n                if original is _UNKNOWN:\n"
      "                    original = self._original_from_tags(t0[\"quarantine\"], t0[\"nic_id\"])\n",
      "                original = _UNKNOWN\n                if original is _UNKNOWN:\n"
@@ -1800,9 +1800,10 @@ MUTANTS += [
     ("M1043", "a tag that can't be read reads as 'none' at the release: the NIC left bare (I8S)", REL,
      "            if _is_not_found(exc):\n                return None\n            raise\n",
      "            return None\n"),
-    ("M1044", "reset follows the state's 'none' over the tag of a NIC in quarantine (I8S)", SWP,
-     "                elif original is None:\n                    # The state's \"none\" yields to our tag",
-     "                elif False:\n                    # The state's \"none\" yields to our tag"),
+    ("M1044", "reset follows the state's 'none' over the tag of a NIC in quarantine (I8S)",
+     "glorfindel/providers/azure/away.py",    # the originals' resolution moved there (ISO24)
+     "                elif original is None:\n                    original = self._tag_over_none(",
+     "                elif False:\n                    original = self._tag_over_none("),
     ("M1045", "reset follows the state's 'none' over the tag of a bare NIC (I8S)", RBARE,
      "            if recorded is None and q_bare is not None:\n", "            if False:\n"),
     ("M1046", "reset reads an unreadable tag of a bare NIC as the state's 'none': swept bare (I8S)", RBARE,
@@ -1812,7 +1813,7 @@ MUTANTS += [
     # Review of I8S (5.5): the reset recorded the state's "none" before reading the tag; a 429
     # there left it recorded — the NIC put back bare, the tag X deleted.
     ("M1048", "reset records the state's 'none' before reading the tag: a 429 there, the NIC put back "
-              "bare and X deleted (I8S, review)", SWP,
+              "bare and X deleted (I8S, review)", "glorfindel/providers/azure/away.py",   # moved there (ISO24)
      "                original = _recorded_original(t0[\"nic_id\"])\n",
      "                originals[t0[\"nic_id\"]] = original = _recorded_original(t0[\"nic_id\"])\n"),
     ("M1049", "a bare NIC's original: the first tag found, a 'none' in one group over X in another — two "
@@ -7187,6 +7188,7 @@ MUTANTS += [
     ("M2345", "`reset --from-azure` blind away from a bare NIC: a rule kept on its mate's NSG unsaid (D80, macOS #391)",
      SWP, ('        held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,\n'
            '                                      recorded=recorded,\n'
+           '                                      lifted=[t0 for t0 in lifted if originals[t0["nic_id"]] is None],\n'
            '                                      blocks=True, unverified="reset non vérifié")   # a bare NIC\'s (D80)\n'),
      "        held, gone = [], []\n"),
     ("M2346", "the reset's search away from a bare NIC blind to its blocks: one left on the NSG it carried (D80)", SWP,

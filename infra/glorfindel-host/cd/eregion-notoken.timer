@@ -1,0 +1,12 @@
+# IR1cj (#1502): the notoken cut laid again, and its proof rewritten, every minute — as Orodruin's sandbox
+# rule (infra/orodruin/main.tf). A proof older than three minutes is refused (notoken.sh check).
+[Unit]
+Description=Eregion: lay the notoken cut again, every minute (IR1cj)
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

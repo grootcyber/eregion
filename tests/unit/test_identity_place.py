@@ -432,6 +432,13 @@ def _world(tmp_path, runs: str | None = None):
     for name in ("sleep",):            # the settling of identity's start, instant here
         (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
         (bin_dir / name).chmod(0o755)
+    # IR1cj (#1502): the host rule's check (cd/notoken.sh, root's copy on Imladris), a fake that says laid, or
+    # not (FAKE_NOTOKEN), each call logged.
+    notoken = fake / "notoken"
+    notoken.write_text('#!/bin/sh\nprintf \'notoken %s\\n\' "$*" >> "$FAKE_LOG"\nexit "${FAKE_NOTOKEN:-0}"\n')
+    notoken.chmod(0o755)
+    env["EREGION_NOTOKEN_SH"] = str(notoken)
+    env["EREGION_NOTOKEN_TEST"] = "1"            # the flag under which identity_host.sh reads that override
 
     class World:
         def __init__(self):
@@ -701,7 +708,43 @@ def test_start_stops_probes_then_starts_that_very_container(tmp_path):
     ]
     assert w.docker()[3].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
     assert w.state() == "running"
+    # IR1cj: the host rule's proof read after the subnet, before the probe.
+    calls = w.calls()
+    rule = calls.index("notoken check")
+    assert calls[rule - 1].startswith("docker network inspect") and "token_point probe" in calls[rule + 1]
 
+
+@needs_host_tools
+@pytest.mark.parametrize("missing", [False, True], ids=["not-laid", "not-installed"])
+def test_start_refuses_while_the_hosts_rule_is_not_seen_laid(tmp_path, missing):
+    """M9724 (IR1cj, #1502): the host's DOCKER-USER rule not seen laid by its proof (notoken.sh check), or its
+    script not installed: identity, running before, is never started again, its container removed, and the
+    probe never runs."""
+    w = _world(tmp_path)
+    w.certs()
+    extra = {"EREGION_NOTOKEN_SH": str(w.fake / "absent")} if missing else {"FAKE_NOTOKEN": "1"}
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", **extra)
+    said = "is not installed" if missing else "is not seen laid"
+    assert code != 0 and said in out, out
+    assert "make imladris-cd-install" in out or not missing, out
+    assert not [c for c in w.docker() if "token_point probe" in c or c.startswith("docker start")]
+    assert w.docker()[-1] == "docker compose --profile identity rm -f -s identity"
+    assert w.state() == "absent"
+
+
+
+@needs_host_tools
+@pytest.mark.skipif(Path("/usr/local/libexec/eregion-notoken.sh").exists(),
+                    reason="the host's rule is installed on this machine")
+def test_start_never_runs_an_inherited_notoken_script_without_the_tests_flag(tmp_path):
+    """IR1cj (review r1): EREGION_NOTOKEN_SH, a test's override, is read under EREGION_NOTOKEN_TEST=1 only — one
+    inherited from a shell never stands for the root-owned copy: the fake that says « laid » is never run."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", EREGION_NOTOKEN_TEST="")
+    assert code != 0 and "is not installed (/usr/local/libexec/eregion-notoken.sh)" in out, out
+    assert not [c for c in w.log.read_text().splitlines() if c.startswith("notoken ")]
+    assert not [c for c in w.docker() if "token_point probe" in c or c.startswith("docker start")]
 
 @needs_host_tools
 @pytest.mark.parametrize("probe, said", [

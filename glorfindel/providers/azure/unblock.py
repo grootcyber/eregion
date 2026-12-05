@@ -3,6 +3,7 @@ verify_block_ip in verify_block.py since I4B).
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.block_names import v6_base, vm_block_prefix
 from glorfindel.providers.azure.nsg import (
     _deny_applies,
     _ip_scoped,
@@ -16,6 +17,7 @@ from glorfindel.providers.azure.older_names import older_judge, older_left, olde
 from glorfindel.providers.azure.quarantine import OriginalUnknown
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _aims_elsewhere, _held_by_turned
+from glorfindel.providers.azure.turned import KeptLine
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _as_address, _first_line
 from glorfindel.response.state import (
@@ -43,6 +45,47 @@ def _entry_ip(entries: list[dict], ip: str) -> str:
 def _placement_key(p: dict) -> tuple[str, str, str]:
     """A block placement's (resource group, NSG, rule), case-insensitive as ARM names are."""
     return (str(p.get("nsg_rg", "")).lower(), str(p.get("nsg_name", "")).lower(), str(p.get("rule", "")).lower())
+
+
+class _KeptGuard(dict):
+    """I4B's cache for one unblock (`_held_by_turned`: the subscription's NSGs listed once), noting each rule its
+    guard keeps on purpose (ISO26, R-C08): its reason is given only once the NSGs and the NICs read — a list
+    that can't be read keeps a rule too, but that is a failure, never noted here. Nothing else changes: the
+    guard asks the same, answers the same."""
+
+    def __init__(self):
+        super().__init__()
+        self.noted: list[tuple[str, str, str]] = []      # (rg/NSG, rule, the guard's reason)
+
+    def __getitem__(self, k):
+        found = super().__getitem__(k)
+        if k != "why":
+            return found
+
+        def why(nsg, rule, *a, **kw):
+            said = found(nsg, rule, *a, **kw)
+            if said:
+                rg, name = _parse_nsg_resource_id(nsg.id)
+                self.noted.append((f"{rg}/{name}", getattr(rule, "name", "") or "", said))
+            return said
+        return why
+
+    def kept(self, failed: list[str]) -> list[dict]:
+        """Each line of `failed` that says a rule kept on purpose, once: its NSG, its name, why (the guard's
+        reason before its advice: the advice is the caller's to give) and that line (`said`). The live VM's,
+        noted here; a gone VM's, carried by its line (`KeptLine`, gone.py)."""
+        out: dict[str, dict] = {}
+        for nsg, rule, reason in self.noted:
+            said = next((f for f in failed
+                         if f.lower().startswith(f"{nsg}/{rule} ".lower()) and f.endswith(reason)), None)
+            if said is not None:
+                out.setdefault(str(said), {"nsg": nsg, "rule": rule, "why": reason.rsplit(" — ", 1)[0],
+                                           "said": str(said)})
+        for f in failed:
+            if isinstance(f, KeptLine):
+                out.setdefault(str(f), {"nsg": f.nsg, "rule": f.rule, "why": f.reason.rsplit(" — ", 1)[0],
+                                        "said": str(f)})
+        return list(out.values())
 
 
 class UnblockMixin:
@@ -74,8 +117,9 @@ class UnblockMixin:
         failed: list[str] = []
         # I4B: a rule of ours that, taken off, would change another VM's flows stays, said
         # (_held_by_turned) — one turned into an allow that opens the VM given an old
-        # address, a deny that holds back such a rule. The NSGs listed once.
-        guard: dict = {}
+        # address, a deny that holds back such a rule. The NSGs listed once; each rule it keeps
+        # noted (ISO26: `kept` in the result, the lift by expiry tells it from a failure).
+        guard = _KeptGuard()
         mates = [x.get("nic_id", "") for x in (entry or {}).get("placements", [])]
         gone: set = set()          # the placements whose two rules are off Azure now (U7D)
 
@@ -134,6 +178,9 @@ class UnblockMixin:
             return {
                 "status": "unblock_partial", "ip": ip,
                 "deleted_rules": deleted, "failed": failed,
+                # ISO26: the lines of `failed` the guard keeps on purpose (I4B, I5Q), each with its rule, its
+                # NSG and why — the others are failures. Read by the lift by expiry, the queue.
+                "kept": guard.kept(failed),
             }
         _clear_block_state(resource_id, ip)
         return {
@@ -356,6 +403,7 @@ class UnblockMixin:
         # A name too long for the NIC's carries the VM's name cut to its room (SEC-H: the mark takes 32).
         room = 80 - 4 - len(prefix) - 2 - MARK_SIZE
         heads = tuple({f"{mine}-", *([f"{prefix}-{vm_name[:room]}-".lower()] if room >= 1 else [])})
+        v6 = v6_base(prefix, "") is not None     # an IPv6's on a NIC names no VM: the address and the mark (ISO19)
         try:
             nsgs = list(self._network.network_security_groups.list_all())
             nics = list(self._network.network_interfaces.list_all())
@@ -378,6 +426,11 @@ class UnblockMixin:
                     said.append(f"{n_name}:{_rule_name(r)} (nommée pour une VM {vm_name} supprimée, carte que "
                                 "rien ne nomme plus)" + how.format(" si aucune VM vivante de ce nom ne bloque "
                                                                    f"{ip} (glorfindel list)"))
+                elif v6 and vm_block_prefix(name) == prefix and name.removesuffix("-out").rsplit("-", 1)[-1] not in marks:
+                    said.append(f"{n_name}:{_rule_name(r)} (a block of {ip} on a NIC nothing names any more, maybe the "
+                                f"deleted {vm_name}'s): left — take it off by hand if no live VM blocks {ip} (glorfindel "
+                                f"list): az network nsg rule delete -g {n_rg} --nsg-name {n_name} -n {_rule_name(r)}; "
+                                "the unblock says it again while it stays")
                 elif lost and name.removesuffix("-out") == prefix and (n_rg.lower(), n_name.lower()) not in tied:
                     said.append(f"{n_name}:{_rule_name(r)} (règle de périmètre, ou d'une ancienne version : bloque "
                                 f"{ip} pour tout un subnet ou une carte ; "
