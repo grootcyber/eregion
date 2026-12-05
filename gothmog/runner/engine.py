@@ -333,9 +333,11 @@ class Engine:
 
     def run(self, name_or_path: str, *, skip_confirm: bool = False,
             without_glorfindel: bool = False, request: str = "", target: str = "",
-            typed_name: str = "") -> RunOutcome:
+            typed_name: str = "", as_real: bool = False) -> RunOutcome:
         """``request`` and ``target``: a wire of a Dagorlad request (DG-b) — the target must be
-        one the fault declares, the request's id goes to the window, the journal and the report."""
+        one the fault declares, the request's id goes to the window, the journal and the report.
+        ``as_real``: the wire was ticked « as a real incident » (LEV6) — written in the window,
+        with the request's id, never without one."""
         fault = load_fault(name_or_path)
         start = self._now()
         run_id = "gothmog-" + start.strftime("%Y%m%dT%H%M%SZ")
@@ -418,7 +420,7 @@ class Engine:
         # On the engine's clock (G1d): the window the next run reads is the one this run kept.
         open_window(run_id, injector="gothmog", kind="fault",
                     experiment=f"{fault.get('id') or fault['name']} {fault['name']}", targets=vms,
-                    request=request, now=self._now())
+                    request=request, as_real=as_real is True and bool(request), now=self._now())
         try:
             return self._inject(fault, run_id, bench, vms, seen, verdict, start)
         finally:

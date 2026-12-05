@@ -23,8 +23,8 @@ _REG = "tests/unit/test_invariant_regressions.py"
 MUTANTS = [
     ("M8923", "a service tag read as possibly holding the card's address again: an isolation of a VM in a public "
               "range said bypassed by an allow to Storage (ISO4b)", NSG,
-     "        if reach and _side_covers(r, card, near):\n",
-     "        if reach and _side_covers(r, card, near, tags=True):\n"),
+     "        if reach and _side_covers(r, card, near, own_vnet=own_vnet):\n",
+     "        if reach and _side_covers(r, card, near, tags=True, own_vnet=own_vnet):\n"),
     ("M8924", "VirtualNetwork on the attacker's side read as leaving a public address out while the address spaces "
               "were never read: the block verified behind it (ISO4b)", ADDR,
      "    return \"maybe\" if held.degraded else \"\"\n",
@@ -39,8 +39,8 @@ MUTANTS = [
      "    return addr.is_private\n"),
     ("M8938", "an allow by tag whose membership is unknown dropped from the findings: the block said blocked, "
               "its check verified (ISO4b)", NSG,
-     "        if reach and _side_covers(r, card, near):\n",
-     "        if reach == \"yes\" and _side_covers(r, card, near):\n"),
+     "        if reach and _side_covers(r, card, near, own_vnet=own_vnet):\n",
+     "        if reach == \"yes\" and _side_covers(r, card, near, own_vnet=own_vnet):\n"),
     ("M8939", "an allow by tag on the threat's port said a certain bypass: the block said bypassed, its check "
               "false, the precedence unknown unsaid (ISO4b)", NSG,
      "    return [x for x in shadowed if x.get(\"threat_port_open\", True) and not x.get(\"precedence_unknown\")]\n",

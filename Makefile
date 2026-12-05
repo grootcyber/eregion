@@ -179,7 +179,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint orodruin-principal watch-key imladris-watch-key queue-keys imladris-queue-keys \
-	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify harness-anchor \
+	imladris-identity-certs imladris-identity-start imladris-identity-watch imladris-identity-key harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -347,6 +347,7 @@ help:
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make imladris-identity-watch                 The watch recreated on Imladris (gesture 5), its reader's key apart from identity's (IR1ck)"
+	@echo "  make imladris-identity-key                   identity's PUBLIC key, read in its container on Imladris: the line EREGION_IDENTITY_KEY=… to pin at the watch (IR1d)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
 	@echo "  make harness-anchor REF=<tag>               The refresh's fixed anchor: the 1.0's signed attestation, designated once (HRN4)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
@@ -372,7 +373,7 @@ help:
 	@echo ""
 	@echo "The operator's gesture for a heavy verb of identity (IR1ch) — docs/design/reponse-identite.md, §9.13:"
 	@echo "  make operator-key                            Draw the operator's key once on the workstation, print its pin (EREGION_OPERATOR_KEY)"
-	@echo "  make identity-act REQUEST=<id> [DRY_RUN=1]   Read the request on Imladris, show it, type the target's name, sign, deposit"
+	@echo "  make identity-act REQUEST=<id> [DRY_RUN=1]   Read the request on Imladris, show it, type the name and the 8 characters of the Discord card, sign, deposit"
 	@echo ""
 	@echo "Gothmog (G0, G1) — une panne déclarée, depuis Orodruin (gothmog/README.md) :"
 	@echo "  make gothmog-preflight [FAULT=vm-shutdown]   Contrat, cibles, état normal, droits, agent, séries — rien d'écrit"
@@ -1267,8 +1268,10 @@ SSH_OPTS       = -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$(ORO_KNOWN_
 HOST_SSH_FINGERPRINT ?=
 HOST_KNOWN_HOSTS ?= $(HOME)/.eregion/h0_known_hosts
 # CDI2 (#922) : ces options viennent d'infra/glorfindel-host/ssh_opts.sh, que le CODEOWNERS possède (le
-# Makefile ne l'est pas : décision du 18/11) — les mêmes octets qu'avant ; l'épinglage n'y change que par
-# une PR qu'approuve Jonathan. Rien d'imprimé (un chemin qui n'en est pas un, le script absent) : make
+# Makefile ne l'est pas : décision du 18/11) ; l'épinglage n'y change que par une PR qu'approuve Jonathan.
+# IR1cj (#1502) : elles portent -F none (aucun ~/.ssh/config ni /etc/ssh/ssh_config lu), aucun fichier
+# d'hôtes global, UpdateHostKeys=no — toute cible vers Imladris, le tunnel et les gestes d'identity compris,
+# n'ajoute plus rien de ce côté. Rien d'imprimé (un chemin qui n'en est pas un, le script absent) : make
 # s'arrête, jamais un ssh sans elles. Les scripts possédés qui agissent sur Imladris
 # (cd/install_from_workstation.sh, cd/sudo_from_workstation.sh) les revérifient eux-mêmes
 # (ssh_opts.sh check). Un Makefile hostile peut ne plus les appeler : c'est assumé, ses recettes tournent
@@ -1566,8 +1569,9 @@ imladris-console-token-note-go:
 # MOB2 : the guard alone first, before imladris-known (an ssh-keyscan) and $(HOST_IP) (terraform
 # output) — the -go target carries them, and runs the guard again.
 # SEC-G (audit du 13/11, V-35) : comme le tunnel systemd du poste — -F none (aucun ~/.ssh/config lu :
-# ni LocalForward, ni ProxyCommand, ni GatewayPorts glissés), l'écoute fixée sur 127.0.0.1, la clé d'hôte
-# épinglée (HOST_SSH_OPTS : StrictHostKeyChecking=yes, HOST_KNOWN_HOSTS seul) ; 7007 déjà tenu, ssh sort.
+# ni LocalForward, ni ProxyCommand, ni GatewayPorts glissés ; dans HOST_SSH_OPTS depuis IR1cj), l'écoute
+# fixée sur 127.0.0.1, la clé d'hôte épinglée (HOST_SSH_OPTS : StrictHostKeyChecking=yes, HOST_KNOWN_HOSTS
+# seul) ; 7007 déjà tenu, ssh sort.
 # Sans ~/.ssh/config, la clé vient de l'agent SSH ou de HOST_SSH_KEY.
 imladris-tunnel:
 	@$(CONSOLE_GUARD) $@
@@ -1579,7 +1583,7 @@ imladris-tunnel-go: imladris-known
 	@if [ -f $(HOST_ENV) ]; then t="$(CONSOLE_TOKEN)"; \
 	 if [ -n "$$t" ]; then echo "  Console → http://localhost:7007/?token=$$t"; else echo "  ⚠ $(NO_CONSOLE_TOKEN)"; fi; \
 	 echo "  (Ctrl+C ferme le tunnel)"; fi
-	@ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o ExitOnForwardFailure=yes -N -L 127.0.0.1:7007:127.0.0.1:7007 $(HOST_USER)@$(HOST_IP)
+	@ssh $(HOST_SSH_OPTS) -o ExitOnForwardFailure=yes -N -L 127.0.0.1:7007:127.0.0.1:7007 $(HOST_USER)@$(HOST_IP)
 
 imladris-ssh: imladris-known
 	@$(HOST_SSH)
@@ -1594,7 +1598,8 @@ HOST_CD_FILES = infra/glorfindel-host/cd/eregion_cd.py infra/glorfindel-host/cd/
                 infra/glorfindel-host/deploy.sh scripts/notify_discord.py glorfindel/chat_text.py \
                 scripts/published_image.py \
                 infra/glorfindel-host/cd/harness_probe.py infra/glorfindel-host/cd/harness-probe.service \
-                infra/glorfindel-host/cd/harness-probe.timer
+                infra/glorfindel-host/cd/harness-probe.timer infra/glorfindel-host/cd/notoken.sh \
+                infra/glorfindel-host/cd/eregion-notoken.service infra/glorfindel-host/cd/eregion-notoken.timer
 
 # Ce qui agit en root sur Imladris, ou décide quelle clé d'hôte ssh croit, vit dans des scripts que le
 # CODEOWNERS possède ; le Makefile, qui ne l'est pas (décision du 18/11), ne fait que les appeler, avec
@@ -1805,7 +1810,7 @@ imladris-queue-keys: imladris-known
 # IR1ci (#1495 ; docs/design/reponse-identite.md, §9.3, §9.6, gestes 2 et 5) : l'exécuteur d'identité et le
 # lecteur de l'annuaire du tenant de test, sur Imladris. Depuis le poste, fenêtre A, par le SSH épinglé
 # (imladris-known, vérifié avant tout envoi ; puis ssh_opts.sh check, et ssh isolé comme le tunnel :
-# -F none, aucun fichier d'hôtes global, UpdateHostKeys=no — le known_hosts dédié seul) ; sur Imladris,
+# -F none, aucun fichier d'hôtes global, UpdateHostKeys=no, dans HOST_SSH_OPTS — le known_hosts dédié seul) ; sur Imladris,
 # infra/glorfindel-host/identity_host.sh, envoyé sur l'entrée standard de ssh (bash -s), sous l'utilisateur de
 # la VM, jamais root.
 #   make imladris-identity-certs [ROTATE=1]  les deux clés tirées sur Imladris par openssl, chacune dans son
@@ -1817,9 +1822,10 @@ imladris-queue-keys: imladris-known
 #       fenêtre B (IR1cc). N'attend pas la release : le code d'Imladris n'y sert pas.
 #   make imladris-identity-start              identity sous son profil, sur le réseau sans point de jeton
 #       (docker-compose.yml, notoken) ; un geste à la fois, l'instance arrêtée d'abord ; refusé sans sa clé,
-#       si l'image d'Imladris ne porte pas l'exécuteur (IR1cf), ou si le point de jeton ne se tait pas depuis
-#       notoken (une sonde : la règle DOCKER-USER d'IR1cj, #1502, pas encore posée). Après la release,
-#       host.env poussé et la watch recréée (geste 5).
+#       si l'image d'Imladris ne porte pas l'exécuteur (IR1cf), si la règle DOCKER-USER d'IR1cj (#1502) n'est
+#       pas vue posée (sa preuve, /run/eregion-notoken-rules, que l'unité eregion-notoken rafraîchit), ou si
+#       le point de jeton ne se tait pas depuis notoken (une sonde). Après la release, host.env poussé et la
+#       watch recréée (geste 5) ; ensuite, chaque redéploiement relance identity par ce même geste (deploy.sh).
 # ROTATE, IDENTITY_CERT_OUT et READER_CERT_OUT passent au shell par l'environnement, en données ($(value …),
 # jamais développés par make ni recopiés dans la commande) : « $(…) », des espaces ou des guillemets y sont
 # inertes. Testées à sec : tests/unit/test_identity_place.py.
@@ -1829,7 +1835,7 @@ ROTATE            ?=
 unexport IDENTITY_CERT_OUT READER_CERT_OUT ROTATE
 # IR1ck : la réponse de certs lue en octets par identity_certs.py draw (jamais par une variable du shell), ses
 # destinations vérifiées avant le SSH ; imladris-identity-watch recrée la watch (geste 5) après ses contrôles.
-IDENTITY_SSH_ARGV = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no $(HOST_USER)@$(HOST_IP)
+IDENTITY_SSH_ARGV = ssh $(HOST_SSH_OPTS) $(HOST_USER)@$(HOST_IP)
 IDENTITY_SSH_CHECK = bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)"
 IDENTITY_SSH = $(IDENTITY_SSH_CHECK) && $(IDENTITY_SSH_ARGV)
 
@@ -1851,6 +1857,16 @@ imladris-identity-start: imladris-known
 imladris-identity-watch: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
 	@$(IDENTITY_SSH) "bash -s -- watch" < infra/glorfindel-host/identity_host.sh
+
+# IR1d (#1651, relecture r1) : la clé PUBLIQUE d'identity (celle de ses reçus, ~/.eregion/identity/identity_ed25519,
+# tirée à son premier démarrage), lue dans son propre conteneur par le SSH épinglé (IDENTITY_SSH) : une ligne,
+# EREGION_IDENTITY_KEY=ed25519:<base64>, à poser dans host.env (la watch l'épingle ; vide, chaque écriture d'identity
+# est une carte critique), puis make imladris-push. Jamais la moitié privée : eregion_core/identity_receipts.py
+# (public_line) ne lit que la moitié publique ; identity arrêté, rien n'est lu (make imladris-identity-start d'abord).
+# Son journal de démarrage dit la même ligne. Testée à sec : tests/unit/test_identity_place.py.
+imladris-identity-key: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@$(IDENTITY_SSH) 'docker exec eregion-identity python -m eregion_core.identity_receipts public || { echo "✗ The key of identity not read: is identity running on Imladris (make imladris-identity-start)? It draws its key at its first start." >&2; exit 1; }'
 
 # L'empreinte de la clé d'hôte d'Orodruin, lue sur la VM par le plan de contrôle d'Azure (ton az
 # login, Run Command) — jamais par SSH, qu'elle sert à vérifier. Une fois par VM (reconstruite :
@@ -2127,12 +2143,15 @@ bench-restore-go:
 # d'identité (scripts/identity_act.py). operator-key : sa clé Ed25519, tirée une fois sur le poste — jamais sur
 # Imladris, jamais dans une session d'agent —, jamais retirée ; sa partie publique imprimée, à épingler chez
 # identity (EREGION_OPERATOR_KEY dans host.env). identity-act REQUEST=<id> : la demande lue sur Imladris par
-# le SSH épinglé, montrée, le nom de la cible tapé dans un terminal (le poste, ou le téléphone par le poste :
-# MOB1), puis l'empreinte de la demande et le nom tapé signés, et l'approbation déposée à côté de la demande.
+# le SSH épinglé, montrée, le nom de la cible et les 8 premiers caractères de son object id — lus sur la carte
+# Discord que la watch envoie, jamais sur la demande (IR1cm) — tapés dans un terminal (le poste, ou le
+# téléphone par le poste : MOB1), puis l'empreinte de la demande, le nom et les 8 caractères signés, et
+# l'approbation déposée à côté de la demande.
 # Comme bench-run : le garde d'abord, seul (rien d'autre développé avant lui) ; puis une sous-make développe
 # HOST_SSH et vérifie la clé d'hôte d'Imladris (HOST_KNOWN_CHECK : sans HOST_SSH_FINGERPRINT, rien ne part).
 # Relecture r2 : le SSH du geste est celui d'IR1ci (IDENTITY_SSH) — ses options relues par ssh_opts.sh check
-# (CODEOWNERS), puis -F none, aucun fichier d'hôtes global, UpdateHostKeys=no, aucune connexion partagée :
+# (CODEOWNERS), -F none, aucun fichier d'hôtes global, UpdateHostKeys=no (HOST_SSH_OPTS, IR1cj), puis aucune
+# connexion partagée :
 # le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal). IR1cl (#1511) : il n'en
 # garde que la clé d'HOST_SSH_FINGERPRINT, dans une copie privée, et refait la commande ssh lui-même.
 # REQUEST et DRY_RUN : sur la ligne de commande, jamais de l'environnement, jamais développés par make,
@@ -2147,8 +2166,7 @@ identity-act:
 	@$(PYTHON) scripts/identity_act.py --guard-only
 	@$(ORO_SUBMAKE) identity-act-go
 
-IDENTITY_ACT_SSH = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no \
-	-o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)
+IDENTITY_ACT_SSH = ssh $(HOST_SSH_OPTS) -o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)
 identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)
 identity-act-go: export IDENTITY_H0_FINGERPRINT = $(HOST_SSH_FINGERPRINT)
 identity-act-go: export IDENTITY_REQUEST = $(value REQUEST)

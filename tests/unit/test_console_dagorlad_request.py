@@ -160,16 +160,19 @@ def test_the_only_posts_among_the_injectors_routes_are_the_request_and_the_drill
 
 def test_the_page_sends_two_identifiers_per_wire_and_takes_no_name():
     """The page shows what will be typed; it never collects it (§7: a name the console kept would
-    prove nothing). Its request is the wires' two identifiers, nothing else. Its only fields are
-    a drill's name and description (DG-d, « Save as drill ») and a drill's YAML to import (DG-e)
-    — never a VM's name."""
+    prove nothing). Its request is the wires' two identifiers, and the box « as a real incident »
+    when ticked (LEV6), nothing else. Its only fields are a drill's name and description (DG-d,
+    « Save as drill »), a drill's YAML to import (DG-e) and that box — never a VM's name."""
     static = Path(api.__file__).parent / "static"
     js = (static / "dagorlad.js").read_text(encoding="utf-8")
     html = (static / "dagorlad.html").read_text(encoding="utf-8")
-    assert (js + html).count("<input") == 2 and (js + html).count("<textarea") == 1
+    assert (js + html).count("<input") == 3 and (js + html).count("<textarea") == 1
     assert sorted(re.findall(r'<input id="([^"]+)"', js + html)) == ["drill-desc", "drill-name"]
+    assert re.findall(r'<input type="checkbox" ([^>]+)>', js + html) == [
+        "${_on('click', 'toggleReal', k)}${S.wires[k][2] === true ? ' checked' : ''}"]
     assert re.findall(r'<textarea id="([^"]+)"', js + html) == ["drill-yaml"]
-    assert "wires: S.wires.map(w => ({ experiment: w[0], target: w[1] }))" in js
+    assert ("wires: S.wires.map(w => ({ experiment: w[0], target: w[1], ...(w[2] === true ? { as_real: true } : {}) }))"
+            in js)
     assert "fetch('/api/dagorlad/requests', { method: 'POST'" in js
 
 
@@ -261,6 +264,118 @@ def test_stop_all_is_a_read_the_console_revokes_nothing():
     assert route.methods == {"GET"}
     js = (Path(api.__file__).parent / "static" / "dagorlad.js").read_text(encoding="utf-8")
     assert "stopAll()" in js and "getJSON('/api/dagorlad/stop')" in js
+
+
+# ── LEV6 (#1668): the box « as a real incident », one per wire ─────────────────────────────────
+
+def test_a_wire_ticked_as_a_real_incident_is_written_and_said_back(client):
+    body = {"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": True},
+                      {"experiment": "vm-shutdown", "target": GONDOLIN, "as_real": False},
+                      {"experiment": "T1486", "target": GONDOLIN}]}
+    r = client.post("/api/dagorlad/requests", json=body)
+    assert r.status_code == 200, r.text
+    [path] = _requests()
+    doc = json.loads(path.read_text())
+    assert [w.get("as_real") for w in doc["wires"]] == [True, None, None]
+    assert [w["as_real"] for w in r.json()["wires"]] == [True, False, False]
+    assert [w.as_real for w in xr.load(path).wires] == [True, False, False]
+
+
+@pytest.mark.parametrize("value", ["true", 1, 0, None, [], {"x": 1}])
+def test_a_box_not_a_json_boolean_is_refused_nothing_written(client, value):
+    r = client.post("/api/dagorlad/requests",
+                    json={"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": value}]})
+    assert r.status_code == 400 and "as_real" in r.json()["error"]
+    assert _requests() == []
+
+
+def test_the_follow_says_the_box_of_the_request_and_of_its_window(client):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    body = {"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": True},
+                      {"experiment": "T1486", "target": GONDOLIN}]}
+    rid = client.post("/api/dagorlad/requests", json=body).json()["request"]
+    _window("run-a", start=(now - timedelta(minutes=2)).isoformat(),
+            expires=(now + timedelta(hours=1)).isoformat(), request=rid, as_real=True)
+    out = client.get(f"/api/dagorlad/requests/{rid}").json()
+    by_rank = {w["rank"]: w for w in out["wires"]}
+    assert (by_rank[1]["as_real"], by_rank[2]["as_real"]) == (True, False)
+    assert by_rank[1]["run"] == "run-a" and by_rank[1]["window"]["as_real"] is True
+
+
+# ── LEV6b (#1677): the same pair twice at case aside, refused before the plan; the follow's two
+# disagreements, as the page draws them ────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("second", [GONDOLIN.upper(), GONDOLIN.replace("vm-celebrimbor-gondolin", "VM-Celebrimbor-Gondolin"),
+                                    GONDOLIN])
+def test_the_same_pair_twice_at_case_aside_is_refused_before_judged_nothing_written(client, monkeypatch, second):
+    """Two wires of one pair whose targets differ by their case only, their boxes different: a 400 that
+    says why, before the plan is judged — never two boxes folded into one, never a 503 « not written »."""
+    async def judged(pairs):
+        raise AssertionError("judged: the same pair twice reached the plan")
+    monkeypatch.setattr(api, "_judged", judged)
+    body = {"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": True},
+                      {"experiment": "vm-shutdown", "target": GONDOLIN},
+                      {"experiment": "T1110.001", "target": second, "as_real": False}]}
+    r = client.post("/api/dagorlad/requests", json=body)
+    assert r.status_code == 400, r.text
+    assert r.json() == {"error": "wire 3: the same pair twice (its experiment and its target, the target's "
+                                 "case aside) — nothing is written"}
+    assert _requests() == []
+
+
+def test_one_experiment_on_two_vms_or_two_on_one_is_never_the_same_pair(client):
+    body = {"wires": [{"experiment": "T1110.001", "target": GONDOLIN, "as_real": True},
+                      {"experiment": "T1110.001", "target": BREE},
+                      {"experiment": "vm-shutdown", "target": GONDOLIN}]}
+    r = client.post("/api/dagorlad/requests", json=body)
+    assert "the same pair twice" not in r.text and r.status_code != 503
+
+
+_ROW_FNS: list[str] = []
+
+
+def _rows(*lines: dict) -> list[str]:
+    """``chronoRow`` of dagorlad.js run as it is (tests/unit/js_engine.py: Node, else a headless
+    Chromium), on the follow's lines; its neighbours that draw other cells are stubbed."""
+    from . import js_engine
+    if not _ROW_FNS:
+        js = (Path(api.__file__).parent / "static" / "dagorlad.js").read_text(encoding="utf-8")
+        _ROW_FNS.append(js_engine.take(js, "STATE_CHIP", "RESULT_CLS", "decisionCell", "chronoRow"))
+    harness = ("const esc = s => String(s ?? '').replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', "
+               "'>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);\n"
+               "const hms = s => String(s), pct = c => '', runLink = () => '';\n"
+               "const lineResult = l => ({ text: '', style: '' });\n" + _ROW_FNS[0] +
+               f"emit(JSON.stringify({json.dumps(list(lines))}.map(chronoRow)));\n")
+    return json.loads(js_engine.run(harness))
+
+
+def _line(as_real=None, window=None) -> dict:
+    line = {"rank": 1, "experiment": "T1110.001", "target_name": "vm-celebrimbor-gondolin", "state": "running",
+            "run": "run-a" if window is not None else None, "window": window}
+    return {**line, **({} if as_real is None else {"as_real": as_real})}
+
+
+def _said(row: str) -> tuple[bool, list[str]]:
+    """Whether the row says « as a real incident », and its warnings."""
+    return "as a real incident" in row, re.findall(r'class="r-warn">([^<]*)<', row)
+
+
+def test_the_follow_draws_each_disagreement_of_the_box_and_says_the_path_never_the_outcome():
+    """LEV6b (the relecture of LEV6, points 1 and 2): the request ticked and its window without the box —
+    the lift follows the exercise's rule, without probation only if the exercise's proof holds
+    (glorfindel/response/lift.py: ``exercise_proof``, case 4), so the page says that path and never
+    « lifted as an exercise »; the window ticked and the request not — said too. Agreeing, or no window
+    yet, nothing is warned."""
+    ticked_unsaid, unticked_said, both, neither, no_window_yet = _rows(
+        _line(True, {"state": "open"}), _line(False, {"state": "open", "as_real": True}),
+        _line(True, {"state": "open", "as_real": True}), _line(None, {"state": "open"}), _line(True))
+    assert _said(ticked_unsaid) == (True, ["its window does not say it: the lift follows the exercise's rule, "
+                                           "without probation only if the exercise's proof holds"])
+    assert "lifted as an exercise" not in ticked_unsaid
+    assert _said(unticked_said) == (True, ['its window says "as a real incident", the request did not'])
+    assert _said(both) == (True, []) and _said(no_window_yet) == (True, [])
+    assert _said(neither) == (False, [])
 
 
 # SEC11 (R-19): the bench's scope names its subscription (Scope.for_bench reads it) — the one of

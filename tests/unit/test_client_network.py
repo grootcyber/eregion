@@ -9,6 +9,7 @@ no model.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -45,8 +46,13 @@ def _vnet(name: str, prefixes: list[str], subnets: dict[str, str], rg: str = "rg
 
 def _arm(vnets: list[dict] | None = None, refused: str = "") -> m.Arm:
     """The client's network as ARM lists it: two VNets, a NAT gateway's IP, a NIC's, one not
-    allocated, a public prefix, a load balancer's private frontend. `refused`: a listing ARM refuses."""
+    allocated, a public prefix, a load balancer's private frontend — and (ISO15) no site of the client:
+    no VPN site, no ExpressRoute circuit, no local network gateway in the groups those hold (rg-net,
+    rg-app; tests/unit/test_client_sites.py serves them). `refused`: a listing ARM refuses."""
     arm = m.Arm()
+    for group in ("rg-net", "rg-app"):
+        arm.serve(f"/subscriptions/{SUB}/resourceGroups/{group}/providers/Microsoft.Network/localNetworkGateways",
+                  {"value": []})
     base = f"/subscriptions/{SUB}/providers/Microsoft.Network"
     lists = {
         "virtualNetworks": vnets if vnets is not None else [
@@ -71,6 +77,8 @@ def _arm(vnets: list[dict] | None = None, refused: str = "") -> m.Arm:
             "enableIPForwarding": False,
             "ipConfigurations": [{"id": f"{NET}/networkInterfaces/nic-web/ipConfigurations/ipconfig1",
                                   "name": "ipconfig1", "properties": {"privateIPAddress": "10.1.1.4"}}]}}],
+        "vpnSites": [],
+        "expressRouteCircuits": [],
     }
     for kind, items in lists.items():
         if kind == refused:
@@ -122,15 +130,21 @@ def test_the_read_lists_the_vnets_and_every_public_ip_of_the_client():
 def test_a_listing_refused_is_said_and_the_others_read():
     read = _read(_arm(refused="publicIPAddresses"))
     assert read["public_ips"] == [] and read["vnets"]
-    [unread] = read["unread"]
+    unread, groups = read["unread"]
     assert unread["what"] == "IP publiques" and unread["code"] == "forbidden"
     assert "droits" in unread["error"]
+    # ISO15: the local gateways are listed by group — the groups the public IPs hold, unknown, said.
+    assert (groups["key"], groups["what"], groups["code"], groups["error"]) == (
+        "local_gateways", "local network gateways (groups unknown)", "incomplete", "IP publiques not read")
 
 
 def test_the_read_writes_nothing():
     arm = _arm()
     _read(arm)
-    assert arm.writes == [] and len(arm.requests) == 5           # SEC2c: the NICs too
+    # SEC2c: the NICs too; ISO15: the VPN sites, the ExpressRoute circuits, the local gateways of each group
+    # the listings hold (rg-net, rg-app).
+    assert arm.writes == [] and len(arm.requests) == 9
+    assert sorted(r["path"].split("/")[4] for r in arm.sent("/localNetworkGateways")) == ["rg-app", "rg-net"]
 
 
 # ── The guard ────────────────────────────────────────────────────────────────────────────────
@@ -205,6 +219,36 @@ def test_an_unreadable_list_is_said_never_read_as_an_empty_one(cfg_file):
     with pytest.raises(ProtectedAddressError, match="illisible"):
         blockable_ip("10.1.1.5")
     assert "illisible" in held_words("10.1.1.5") and "Attention" in held_words("10.1.1.5")
+
+
+@pytest.mark.parametrize("shape,said", [
+    ({"public_ips": 42}, "public_ips"),
+    ({"vnets": "10.0.0.0/8"}, "vnets"),
+    ({"vnets": [{"name": "v", "prefixes": 7}]}, "prefixes"),
+    ({"vnets": [{"name": "v", "subnets": [{"name": "s", "prefixes": "10.0.0.0/24"}]}]}, "prefixes"),
+    ({"vnets": [{"name": "v", "subnets": ["s"]}]}, "subnets"),
+    ({"nics": [{"id": "n", "private_ips": 3}]}, "private_ips"),
+    # M333 (the review r1, finding 2): the lists of the right shape, their values not — read `fresh`, then a
+    # TypeError in `entries()`; read `partial`, then a TypeError in `degraded()`.
+    ({"public_ips": [{"address": "198.51.100.9", "kind": ["nic"]}]}, "values unexpected"),
+    ({"unread": [{"key": "vnets", "what": "VNets", "error": "429"}], "kept": {"vnets": 5}}, "values unexpected"),
+])
+def test_a_list_of_a_wrong_shape_is_an_unreadable_one(cfg_file, shape, said):
+    """M332, M333 (ISO9b, #1701, point 3): JSON, but not the shape the discovery writes, or values its readers
+    can't read — `load` never raises (its contract): unreadable, what is at fault said, as a list that is not JSON
+    (decision 4): the private ranges and `never_block` refused at the write, never « nothing protected », never
+    « glorfindel-config.yaml unreadable »; the next read of the discovery writes the list whole again."""
+    cfg_file.write_text("never_block: [192.0.2.77/32]\n")
+    cn._STORE.parent.mkdir(parents=True, exist_ok=True)
+    cn._STORE.write_text(json.dumps({"read_at": datetime.now(timezone.utc).isoformat(), **shape}))
+    snap = cn.load()
+    assert snap.state == "unreadable" and said in snap.error and "illisible" in snap.degraded()
+    with pytest.raises(ProtectedAddressError, match="liste du réseau du client illisible"):
+        blockable_ip("10.1.1.5")
+    with pytest.raises(ProtectedAddressError, match="never_block") as refused:
+        blockable_ip("192.0.2.77")
+    assert "glorfindel-config.yaml" not in str(refused.value)
+    assert cnw.refresh(lambda: _read(), config.load_glorfindel_config()).state == "fresh"
 
 
 @pytest.mark.parametrize("make,state", [

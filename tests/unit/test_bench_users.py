@@ -602,4 +602,9 @@ def test_the_script_uses_az_rest_with_an_argument_list_only():
     assert imports_of(SCRIPT) <= stdlib | {"eregion_core.next_link"}, imports_of(SCRIPT)
     assert imports_of(ROOT / "eregion_core" / "next_link.py") <= stdlib
     assert imports_of(ROOT / "eregion_core" / "__init__.py") <= {"eregion_core"}
-    assert imports_of(ROOT / "eregion_core" / "store_guard.py") <= stdlib
+    assert imports_of(ROOT / "eregion_core" / "store_guard.py") <= stdlib | {"eregion_core.terminal"}
+    # SEC-Fb: the core's helper, standard library when imported — Rich only inside outside(), which
+    # store_guard never calls.
+    top = ast.parse((ROOT / "eregion_core" / "terminal.py").read_text(encoding="utf-8")).body
+    assert {n.module or "" for n in top if isinstance(n, ast.ImportFrom)} | {
+        a.name for n in top if isinstance(n, ast.Import) for a in n.names} <= stdlib

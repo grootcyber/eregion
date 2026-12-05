@@ -52,10 +52,42 @@ def _allow_key(f: dict) -> str:
 
 
 def _describe(found: list[dict]) -> str:
-    """As _describe_shadowing, whatever the verification left out of an entry."""
-    return ", ".join(f"'{f.get('rule')}' (priority {f.get('priority', '?')}, {f.get('direction', '?')}, "
-                     f"ports {f.get('ports', '*')}" + (f", {f['nsg']}" if f.get("nsg") else "") + ")"
+    """As _describe_shadowing, whatever the verification left out of an entry. What a listing gave — a rule's
+    name, its NSG, its ports — said as one line of text (`one_line`, ISO12c): never a second line forged in the
+    card, never a sequence a terminal obeys."""
+    from glorfindel.terminal import one_line
+    return ", ".join(f"'{one_line(f.get('rule'))}' (priority {one_line(f.get('priority', '?'))}, "
+                     f"{one_line(f.get('direction', '?'))}, ports {one_line(f.get('ports', '*'))}"
+                     + (f", {one_line(f['nsg'])}" if f.get("nsg") else "") + ")"
                      for f in found)
+
+
+def _shape(own: list, perim: list, vm_held: bool) -> str:
+    """What a bypass card says, whatever its allows' text (ISO12c): the VM's own deny passed (`own`), the perimeter
+    pair passed (`perimeter`), the VM said held by its own rules beside it (`vm-held`). Its id says which allows;
+    this, which side they reach — the same allows, the VM's deny moved before or after them, the card said wrong."""
+    return "+".join(w for w, on in (("own", own), ("perimeter", perim), ("vm-held", perim and vm_held)) if on)
+
+
+def _said_shape(cards: list[dict], prefix: str, sid: str) -> str | None:
+    """The shape the change's card said: its pending card's, or — acknowledged last (`_last_word`) — its latest
+    card's (`said_shape`). None: no such card, or one from before ISO12c, which never wrote it."""
+    current = next((e for e in cards if same_sid(e.get("signal_id"), sid)), None)
+    if current is not None:
+        return current.get("said_shape")
+    if not _last_word(prefix, sid):
+        return None
+    last = next(e for e in reversed(_history()) if (e.get("signal_id") or "").lower().startswith(prefix.lower()))
+    return last.get("said_shape")
+
+
+def _refresh(card_id: str, reason: str, steps: list[str], shape: str) -> None:
+    """A pending card's text brought to the state now, its shape beside it: one card, nothing written to Azure."""
+    from glorfindel import escalations
+    try:
+        escalations.refresh(card_id, reason, suggested_steps=steps, said_shape=shape)
+    finally:
+        new_pass()
 
 
 _HISTORY: dict[str, list[dict]] = {}    # the reassertion's cards, read once per pass (L2C)
@@ -84,12 +116,12 @@ def _resolve(card_id: str, note: str) -> None:
     new_pass()
 
 
-def _record(**card) -> None:
+def _record(**card) -> str:
     """A card written — with, in the same write, the closure of those it `replaces` (L1A):
-    closed first, a write refused (a full disk) left the change with no card at all."""
+    closed first, a write refused (a full disk) left the change with no card at all. Its id."""
     from glorfindel import escalations
     try:
-        escalations.record(**card)
+        return escalations.record(**card)
     finally:
         new_pass()
 
@@ -211,7 +243,43 @@ def _bypassing(verification: dict, ip: str) -> list[dict] | None:
     (unknown; rules missing with nothing read bypassed: the drift card's alone). Rules
     missing beside a bypass read (L1C) give the list: both cards. A perimeter pair on an NSG off its
     subnet, nothing else gone nor passed (RSM3, #1057): [] — « contourné » supposes the hold intact; a
-    card of it said before the NSG was taken off closes."""
+    card of it said before the NSG was taken off closes.
+    A merged entry's perimeter pair bypassed (`perimeter_bypassed`, ISO12, R-B18): its allows join the card,
+    whatever the VM's own block reads — `True` too, the VM held by its own rules, the subnet's other VMs reached.
+    Under a check that concluded nothing (`None`), left as before."""
+    found = _own_bypassing(verification, ip)
+    perim = _perimeter_bypassing(verification, ip)
+    if not perim:
+        return found
+    return (found or []) + [f for f in perim if f not in (found or [])]
+
+
+def _perimeter_bypassing(verification: dict, ip: str) -> list[dict]:
+    """A merged entry's perimeter pair: the allows before it (`perimeter_bypassed`, ISO12), [] else — and under
+    a check that concluded nothing (`None`), as before ISO12."""
+    if not ip or verification.get("verified") is None:
+        return []
+    return [f for f in verification.get("perimeter_bypassed") or [] if isinstance(f, dict)]
+
+
+def _perimeter_unknown(verification: dict, ip: str) -> bool:
+    """A merged entry's perimeter pair neither bypassed for sure nor held: its order, the subnet's ranges or its
+    `-out` priority unread (`perimeter_precedence_unknown`, ISO12c). That side is unknown, as under `verified:
+    None`: a card that waits is neither closed (« holds again »: a 429 on the subnet's ranges said held) nor
+    stripped of the perimeter it said — and no card is made of an unknown (r1)."""
+    return bool(ip and verification.get("perimeter_precedence_unknown")
+                and not _perimeter_bypassing(verification, ip))
+
+
+def _says_both(card: dict) -> bool:
+    """A bypass card that said the VM reached and the perimeter bypassed (its `said_shape`): kept as it is while
+    the perimeter is unknown and the VM still reached — its VM's side said, its perimeter never dropped on a 429.
+    A card that said the VM held is brought to the VM's state as before (never « stays blocked », the VM reached)."""
+    return {"own", "perimeter"} <= set((card.get("said_shape") or "").split("+"))
+
+
+def _own_bypassing(verification: dict, ip: str) -> list[dict] | None:
+    """The block's (or the isolation's) own deny: the allows before it, [] when it holds, None unknown."""
     if verification.get("verified") is True or (verification.get("perimeter_off") and not (
             verification.get("missing_rules") or verification.get("shadowed_by"))):
         return []
@@ -258,6 +326,8 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
                 _save_isolation_state(key, {**fresh, **({"bypass_said": sid} if sid else {})})
     prefix = (f"{_BYPASS_PREFIX}{'block' if ip else 'iso'}-{vm}-{_rid_hash(rid)}" + (f"-{ip}" if ip else "")).lower()
     cards = [e for e in escalations.pending() if (e.get("signal_id") or "").lower().rsplit("-", 1)[0] == prefix]
+    if _perimeter_unknown(verification, ip) and (not found or any(_says_both(e) for e in cards)):
+        return      # the perimeter's side unknown: the card that waits, as it was (ISO12c, r1)
     if not found:
         for e in cards:
             _resolve(e["id"], note="No longer bypassed: Glorfindel's deny holds again.")
@@ -266,25 +336,46 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
         return
     sid = f"{prefix}-{_digest(_allow_key(f) for f in found)}"
     stale = [e for e in cards if not same_sid(e.get("signal_id"), sid)]
-    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):
-        return                                  # said: pending, or acknowledged (L2C)
-    # Closed in the write of the new card, never before it (L1A): refused, the former still waits.
-    replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}
-    what = f"The block of {ip} on {vm}" if ip else f"The isolation of {vm}"
-    reason = (f"{what} is bypassed: {_describe(found)} passes before "
-              "Glorfindel's deny (the NSG of the NIC or of the subnet). Putting the rules back changes nothing; "
-              "Glorfindel never removes a third party's rule.")
-    steps = [f"Read {', '.join(sorted({str(f.get('nsg') or '?') for f in found}))}: who placed "
-             f"{', '.join(sorted({str(f.get('rule')) for f in found}))} (activity log), and why.",
+    from glorfindel.terminal import one_line
+    what = f"The block of {one_line(ip)} on {one_line(vm)}" if ip else f"The isolation of {one_line(vm)}"
+    # Each read on its own side, never `found` cut in two (ISO12, c1): one allow before the VM's deny and the pair,
+    # both on the subnet's NSG, is in both — the VM said reached, the perimeter said bypassed.
+    perim = _perimeter_bypassing(verification, ip)
+    own = _own_bypassing(verification, ip) or []
+    reason = ((f"{what} is bypassed: {_describe(own)} passes before "
+               "Glorfindel's deny (the NSG of the NIC or of the subnet). " if own else "")
+              + (f"The perimeter block of {one_line(ip)} on "
+                 f"{one_line(verification.get('perimeter_nsg') or 'the subnet NSG')} is "
+                 f"bypassed: {_describe(perim)} passes before Glorfindel's subnet deny — the other VMs of the subnet "
+                 "are reached" + (f"; {one_line(vm)} itself stays blocked by its own rules"
+                                  if verification.get("verified") is True else "") + ". " if perim else "")
+              + "Putting the rules back changes nothing; Glorfindel never removes a third party's rule.")
+    steps = [f"Read {', '.join(sorted({one_line(f.get('nsg') or '?') for f in found}))}: who placed "
+             f"{', '.join(sorted({one_line(f.get('rule')) for f in found}))} (activity log), and why.",
              "If it has no reason to be: remove it, or give it a priority above 999 "
              "(Glorfindel takes 100–999); the card closes at the next pass.",
              "Else: lift the isolation or the block, or isolate otherwise."]
-    if not any(same_sid(e.get("signal_id"), sid) for e in cards):
-        _record(signal_id=sid, resource_id=rid, action=_BYPASS_ACTION, escalation_type=BYPASS_TYPE,
-                reason=reason, severity="high", suggested_steps=steps,
-                action_params={"ip": ip} if ip else None, replaces=replaced)
+    shape = _shape(own, perim, verification.get("verified") is True)
+    current = next((e for e in cards if same_sid(e.get("signal_id"), sid)), None)
+    # Said already — pending, or acknowledged (L2C) — and still what it says (ISO12c): the same allows, the VM's
+    # deny moved before or after them, its card said the state before. A card from before ISO12c (no shape): its
+    # text brought to the state, pending; acknowledged, left as the operator left it — never said at every pass.
+    was = _said_shape(cards, f"{prefix}-", sid)
+    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)) and was in (shape, None):
+        if was is None and current is not None:
+            _refresh(current["id"], reason, steps, shape)
+        return
+    # Closed in the write of the new card, never before it (L1A): refused, the former still waits.
+    replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}
+    if current is None:
+        card = _record(signal_id=sid, resource_id=rid, action=_BYPASS_ACTION, escalation_type=BYPASS_TYPE,
+                       reason=reason, severity="high", suggested_steps=steps,
+                       action_params={"ip": ip} if ip else None, replaces=replaced)
+        _refresh(card, reason, steps, shape)    # its shape beside it; refused, said once more (`was` None)
     else:
         _close(replaced)                        # its card waits already: the others close
+        if current.get("said_shape") != shape or current.get("reason") != reason:
+            _refresh(current["id"], reason, steps, shape)   # one card, its text the state now
     remember(sid)
     report.append({"kind": "block" if ip else "isolation", "vm": vm, **({"ip": ip} if ip else {}),
                    "outcome": "bypassed", "detail": reason})

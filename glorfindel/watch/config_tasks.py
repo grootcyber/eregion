@@ -1,7 +1,8 @@
 """CFG5 (#1319): the watch's pass on its configuration (glorfindel/config_applied.py) — at its start, before
 anything reads the configuration, then every minute: a change no writer noted seen, said and written in the
 history (``outside``); behind EREGION_CONFIG_QUEUE=1, what relaxes held until confirmed, what tightens applied;
-the RulePoller told when the applied configuration changes. Local reads only, never Azure.
+the RulePoller and the PostureChecker (its posture exclusions, its vault; EXC3) told when the applied configuration
+changes. Local reads only, never Azure.
 """
 from __future__ import annotations
 

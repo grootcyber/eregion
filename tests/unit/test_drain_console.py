@@ -31,7 +31,8 @@ def test_a_cut_pending_is_said_pending():
 
 def test_a_cut_closed_after_its_first_wait_says_its_outcome_from_the_state():
     view = _view({"status": "drained", "after_s": 327, "asked_at": ASKED}, drain_ended_at="2026-11-12T09:24:12+00:00")
-    said = "Coupure des sessions aboutie, relue 327 s après la demande : sessions coupées, isolement vérifié."
+    said = ("Session cut done, read 327 s after the request: host TCP sessions cut; containers, kernel tunnels "
+            "and UDP not seen; isolation checked.")
     assert view == {"case": "drained", "ended_at": "2026-11-12T09:24:12+00:00", "after_s": 327, "said": said}
 
 

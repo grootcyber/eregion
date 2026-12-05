@@ -94,7 +94,7 @@ class Appels:
     and the refusal of the breaker or of the provider's limit, kept."""
 
     def __init__(self):
-        self.n, self.refusee = 0, ""
+        self.n, self.refusee, self.refus = 0, "", {}
 
 
 def tour_du_modele(model: str, appels: Appels):
@@ -119,6 +119,7 @@ def tour_du_modele(model: str, appels: Appels):
         except Exception as exc:
             if model_budget.refused(exc):
                 appels.refusee = str(exc).splitlines()[0][:300] if str(exc) else type(exc).__name__
+                appels.refus = model_budget.kept(exc)  # MBC2c (P7, P8): its figures, the card's words — decide's
             raise
         try:
             calls = getattr(resp.choices[0].message, "tool_calls", None) or []
@@ -153,7 +154,7 @@ def serialiser(e: loop.Enquete, *, regle: str, technique: str, systeme: str, fic
     return {
         "regle": regle, "technique": technique, "systeme": systeme, "fiche": fiche.technique if fiche else "",
         "fin": e.fin, "tours": e.tours, "choisies": e.choisies, "duree_s": e.duree_s, "appels": appels.n,
-        "refusee": appels.refusee, "lectures": lectures, "demandes": [list(x) for x in e.demandes],
+        "refusee": appels.refusee, "refus": appels.refus, "lectures": lectures, "demandes": [list(x) for x in e.demandes],
         "verdicts_code": dict(e.verdicts_code),
         "hypotheses_enquete": [{"id": h.id, "verdict": h.verdict, "modele": h.verdict_modele, "par": h.par,
                                 "desaccord": h.desaccord} for h in e.hypotheses],
@@ -211,6 +212,7 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
         appris=appris, **({"horloge": horloge} if horloge is not None else {}))
     if modele is not None and hasattr(modele, "appels"):
         appels.n, appels.refusee = modele.appels, getattr(modele, "refusee", "")
+        appels.refus = getattr(modele, "refus", None) or {}
     enquete = serialiser(e, regle=regle, technique=technique, systeme=systeme, fiche=fiche, appels=appels)
     if appris is not None:                     # ENQ6b: the one snapshot decide reads too, never the store again
         enquete["appris"] = appris

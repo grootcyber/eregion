@@ -6,23 +6,27 @@ verb of identity — its format and its verification.
 own key in ``runs/console/identity/`` (IR1cd). The request alone runs nothing: the operator, on his
 workstation — at its keyboard, or from his phone through the workstation's terminal (MOB1) —, runs
 ``make identity-act REQUEST=<id>`` (``scripts/identity_act.py``). The command reads the request on Imladris by
-the pinned SSH, shows it, has him type the target's name, signs **the request's digest and the name typed**
-with his key, and deposits the approval beside the request (``<id>.operator.json``). ``identity`` (IR1cf)
-verifies it with the key it pins, then compares the name typed with the name it reads in Graph.
+the pinned SSH, shows it, has him type the target's name, then the first 8 characters of the principal's
+object id **as the Discord card shows them** (IR1cm), signs **the request's digest, the name typed and those 8
+characters** with his key, and deposits the approval beside the request (``<id>.operator.json``). ``identity``
+(IR1cf) verifies it with the key it pins, compares the 8 characters with the object id of **the proposal the
+watch signed** (never the console's request), then the name typed with the name it reads in Graph.
 
 **The key** is an Ed25519 pair drawn on the workstation, encrypted by the operator's passphrase
 (eregion_core/operator_key.py, Q9.9). Its public half is pinned at ``identity`` only:
 ``EREGION_OPERATOR_KEY=ed25519:…`` (``KEY_ENV``, ``pinned``) — never read from ``runs/``.
 
 **An approval** is exactly ``FIELDS``: its nonce (``id``, 128 bits), the request it approves (``request``:
-its id and the sha256 of its bytes, as read), the name typed (``typed``), its time (``issued_at``,
+its id and the sha256 of its bytes, as read), the name typed (``typed``), the 8 characters of the object id
+typed from the Discord card (``target_prefix``, lower case: IR1cm, required — no approval without them), its time (``issued_at``,
 ``expires_at``, at most ``MAX_LIFETIME_S`` apart), the key's fingerprint and the signature — the domain
 ``DOMAIN``, a newline, then the canonical JSON of every other field (``watch_key.message``): never one of
 the queue's, the restore's, nor the watch's.
 
 **The verification** (``verify``), from the cheapest to the dearest, no network, no call to the cloud: the
 form → a signature → the key pinned → the signature holds → the request named, by its id and by the digest
-of the very bytes the executor read → the time → the nonce, claimed in the executor's register before
+of the very bytes the executor read → the 8 characters typed, against the watch's proposal → the time → the
+nonce, claimed in the executor's register before
 anything runs. Each refusal is one code of ``REFUSALS``, its reason said.
 
 D1: the shared core — the workstation's command and ``identity`` read this module, neither importing the other.
@@ -47,9 +51,12 @@ DOMAIN = "eregion.identity-operator/1"
 KIND = "operator_approval"
 KEY_ENV = "EREGION_OPERATOR_KEY"
 SUFFIX = ".operator.json"           # beside the request: runs/console/identity/<id>.operator.json
-FIELDS = ("v", "kind", "id", "request", "typed", "issued_at", "expires_at", "key", "sig")
+FIELDS = ("v", "kind", "id", "request", "typed", "target_prefix", "issued_at", "expires_at", "key", "sig")
 REQUEST_FIELDS = ("id", "digest")
 TYPED_MAX = 256                     # an Entra display name holds at most 256 characters
+# IR1cm (#1611): the first 8 characters of the principal's object id, read on the Discord card the watch sends
+# (never the console's), typed by the operator: a console that changed the target is seen by a second channel.
+PREFIX_LEN = 8
 # IR1cl (#1511, point 4): every approval ``sign`` can write fits, its widest name included — 256 characters
 # out of the basic plane, each ``\uXXXX\uXXXX`` (12 bytes) in ASCII JSON, 3.5 KiB in all; ``sign`` checks
 # it, and Imladris's deposit (scripts/identity_remote.py, APPROVAL_MAX) takes the same bound.
@@ -68,6 +75,9 @@ CLOCK = ("the workstation's clock is off (compare `date -u` on both hosts; in WS
 
 _ID = re.compile(r"[0-9a-f]{32}")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+_PREFIX = re.compile(r"[0-9a-f]{8}")
+_PREFIX_TYPED = re.compile(r"[0-9a-fA-F]{8}")
+_GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 REFUSALS = {
@@ -86,14 +96,18 @@ REFUSALS = {
     "expired": f"expired: the gesture is made again (make identity-act), or the executor was stopped or slow — or "
                f"{CLOCK}",
     "replayed": "its nonce was already seen: an approval replayed",
+    "target_mismatch": "the 8 characters the operator typed from the Discord card are not those of the principal "
+                       "the watch proposed: the console showed or asked another target — nothing is run",
     "seen_store_unavailable": "the executor's register of nonces cannot be read or written: no approval is "
                               "taken until it can",
 }
 # The refusals that say someone writes an approval who should not: a card decided by the code (IR1cf).
 # `too_long` (review r2): judged after the signature, it is signed by the operator's key, and the command never
-# writes one — a signer changed, or a use outside the command. The clock's refusals (`expired`,
-# `not_yet_valid`) stay ordinary: a workstation's clock drifts.
-CRITICAL = frozenset({"unsigned", "unknown_key", "bad_signature", "other_request", "replayed", "too_long"})
+# writes one — a signer changed, or a use outside the command. `target_mismatch` (IR1cm): the operator signed
+# another principal than the watch proposed — the console lied to him, or he misread. The clock's refusals
+# (`expired`, `not_yet_valid`) stay ordinary: a workstation's clock drifts.
+CRITICAL = frozenset({"unsigned", "unknown_key", "bad_signature", "other_request", "replayed", "too_long",
+                      "target_mismatch"})
 
 
 class Refused(Exception):
@@ -122,6 +136,7 @@ class Approval:
     request_id: str
     request_digest: str
     typed: str
+    target_prefix: str
     issued_at: datetime
     expires_at: datetime
     key: str
@@ -171,21 +186,37 @@ def typed_refusal(typed) -> str:
     return ""
 
 
-def sign(signer: watch_key.Signer, *, request_id: str, request_bytes: bytes, typed: str,
+def prefix_refusal(text) -> str:
+    """Why 8 characters typed are none, or "": exactly ``PREFIX_LEN`` hexadecimal characters, either case (the
+    card may show them in capitals; they are compared in lower case)."""
+    if not isinstance(text, str) or not _PREFIX_TYPED.fullmatch(text):
+        return f"not the first {PREFIX_LEN} characters of an object id (exactly {PREFIX_LEN} of 0-9, a-f)"
+    return ""
+
+
+def prefix_of(object_id) -> str:
+    """The first ``PREFIX_LEN`` characters of an object id, lower case — "" when it is not one."""
+    if not isinstance(object_id, str) or not _GUID.fullmatch(object_id):
+        return ""
+    return object_id[:PREFIX_LEN].lower()
+
+
+def sign(signer: watch_key.Signer, *, request_id: str, request_bytes: bytes, typed: str, target_prefix: str,
          now: datetime | None = None, lifetime_s: float = MAX_LIFETIME_S, nonce: str | None = None) -> dict:
     """The operator's approval of the request ``request_id`` whose bytes are ``request_bytes`` — those he
-    was shown —, the name he typed, signed under ``DOMAIN``. Raises ValueError on a request id or a name
-    that is none."""
+    was shown —, the name he typed and the 8 characters of the object id he read on the Discord card
+    (``target_prefix``, stored in lower case), signed under ``DOMAIN``. Raises ValueError on a request id, a
+    name or 8 characters that are none."""
     if not _ID.fullmatch(str(request_id)):
         raise ValueError(f"not a request id (32 hex): {str(request_id)[:40]!r}")
-    why = typed_refusal(typed)
+    why = typed_refusal(typed) or prefix_refusal(target_prefix)
     if why:
         raise ValueError(why)
     now = now or datetime.now(timezone.utc)
     body = {
         "v": VERSION, "kind": KIND, "id": nonce or secrets.token_hex(16),
         "request": {"id": request_id, "digest": digest(request_bytes)},
-        "typed": typed,
+        "typed": typed, "target_prefix": target_prefix.lower(),
         "issued_at": _iso(now), "expires_at": _iso(now + timedelta(seconds=lifetime_s)),
         "key": signer.fingerprint,
     }
@@ -298,6 +329,8 @@ def _form(doc: dict) -> tuple[datetime, datetime]:
     why = typed_refusal(doc["typed"])
     if why:
         raise Refused("malformed", why)
+    if not isinstance(doc["target_prefix"], str) or not _PREFIX.fullmatch(doc["target_prefix"]):
+        raise Refused("malformed", f"target_prefix is not {PREFIX_LEN} characters of 0-9, a-f in lower case")
     issued = _time(doc["issued_at"], "issued_at")
     expires = _time(doc["expires_at"], "expires_at")
     if expires <= issued:
@@ -309,12 +342,26 @@ def _form(doc: dict) -> tuple[datetime, datetime]:
     return issued, expires
 
 
-def verify(data, *, request_id: str, request_bytes: bytes, pin: bytes | None, now: datetime, seen) -> Approval:
+def proposed_prefix(proposal) -> str:
+    """The 8 characters the Discord card shows: those of the object id of the watch's identity proposal
+    (``identity_queue.proposal_fields``: ``plane`` identity, ``target.id``) — "" when it names none."""
+    if not isinstance(proposal, Mapping) or proposal.get("plane") != "identity":
+        return ""
+    target = proposal.get("target")
+    return prefix_of(target.get("id")) if isinstance(target, Mapping) else ""
+
+
+def verify(data, *, request_id: str, request_bytes: bytes, proposal: Mapping, pin: bytes | None, now: datetime,
+           seen) -> Approval:
     """``identity``'s check of the approval beside the request ``request_id`` — ``data`` the approval's
     bytes, ``request_bytes`` the request's, as the executor read them (one read, the one it verifies and
-    acts on). ``pin``: the key ``identity`` pins (``pinned``), never one read in ``runs/``. ``seen``: the
-    executor's register of nonces (``action_queue.Seen``), claimed last, before anything runs. The approval
-    verified — or ``Refused``."""
+    acts on). ``proposal``: the watch's signed proposal the request answers — exactly what
+    ``identity_queue.proposal_refusal`` returns, verified first; never one read from the request, nor another
+    proposal of the same card: ``verify`` does not check its signature again, it trusts the caller (IR1cf
+    passes that return and tests it). Its object id, never the request's, is the one the 8 characters typed
+    are compared with (IR1cm). ``pin``: the key ``identity`` pins (``pinned``),
+    never one read in ``runs/``. ``seen``: the executor's register of nonces (``action_queue.Seen``), claimed
+    last, before anything runs. The approval verified — or ``Refused``."""
     doc = _parse(data)
     issued, expires = _form(doc)
     if doc.get("sig") is None:
@@ -333,6 +380,12 @@ def verify(data, *, request_id: str, request_bytes: bytes, pin: bytes | None, no
     if doc["request"]["digest"] != digest(request_bytes):
         raise Refused("other_request", "the request's bytes are not those the operator read and signed: "
                                        "changed after his gesture — nothing he saw is run")
+    # IR1cm (#1611): the 8 characters he read on Discord, against the watch's proposal — a proposal that names no
+    # object id is no match either (fail closed).
+    proposed = proposed_prefix(proposal)
+    if not proposed or doc["target_prefix"] != proposed:
+        raise Refused("target_mismatch", f"{REFUSALS['target_mismatch']} (typed {doc['target_prefix']}, "
+                                         f"proposed {proposed or 'none'})")
     # IR1cl (#1511, point 6): the length signed before the clock — no skew explains ten minutes of life, so an
     # approval both too long and ahead of the clock stays critical.
     if expires - issued > timedelta(seconds=MAX_LIFETIME_S):
@@ -352,4 +405,4 @@ def verify(data, *, request_id: str, request_bytes: bytes, pin: bytes | None, no
     if not fresh:
         raise Refused("replayed")
     return Approval(id=doc["id"], request_id=request_id, request_digest=doc["request"]["digest"],
-                    typed=doc["typed"], issued_at=issued, expires_at=expires, key=doc["key"])
+                    typed=doc["typed"], target_prefix=doc["target_prefix"], issued_at=issued, expires_at=expires, key=doc["key"])

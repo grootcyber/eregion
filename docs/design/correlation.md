@@ -236,13 +236,18 @@ que soit le tirage du modèle, la preuve de bout en bout du plancher dans le CD.
     toujours `confirmed` et ne fait que proposer ; pour la 1.0, il reste une carte : l'audit n'est jamais
     une preuve (CR17, décision du 01/12, [`corroboration.md`](corroboration.md), §6.1 ter). Un blocage que le modèle choisit et que les flux corroborent part seul, la carte du
     plancher à côté : le plancher ne fait jamais moins que sans lui ([`corroboration.md`](corroboration.md), §3.8).
+  - **Depuis SEC-A3e (#1699)** : aucun `Finding` de l'audit ne nomme un fait (la source `audit` ne couvre
+    aucune ligne). La carte de la connexion compromise et celle du plancher disent seulement ce que la table
+    d'audit trouve — un `USER_LOGIN res=success` du même compte, de la même adresse, à ±2 s ; un
+    `USER_CMD` du sudo — comme un indice qui ne prouve rien ([`corroboration.md`](corroboration.md), §3.9,
+    « Livré ») : B3a reste une carte, ses deux faits montrés, et rien ne change de ce qu'elle propose.
 
 **La corroboration et la corrélation** (SEC-A3b). La corrélation (COR1, COR2, AUD1) dit ce que la ligne
 veut dire — une connexion après les échecs, une origine attendue ; la corroboration dit si la ligne est
 vraie, par une source que la VM n'écrit pas. Elles tournent toutes deux hors du verrou du RulePoller ; la
 corrélation d'abord, sur les lignes lues, puis la corroboration, sur les lignes qui partent. Une ligne
 marquée compromise par COR1 n'est pas corroborée pour autant : son blocage attend la preuve de la
-connexion, son isolation (le plancher) les deux faits par l'audit.
+connexion ; son isolation (le plancher) reste une carte pour la 1.0, l'audit n'y étant qu'un indice (SEC-A3e).
 
 ## Ses limites, assumées
 

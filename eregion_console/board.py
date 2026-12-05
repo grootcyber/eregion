@@ -291,6 +291,43 @@ def stop_view(windows: list[dict], states: dict[str, str]) -> dict:
                      "by the command"}
 
 
+WIRE_SHAPE = ("a wire is {\"experiment\": <id>, \"target\": <resource id>, \"as_real\": true|false "
+              "(optional)}, nothing else")
+
+
+def read_wires(wires: list) -> list[tuple[str, str, bool]] | str:
+    """The wires the browser sent, each read as ``(experiment, target, as_real)`` — or, refused, what
+    the route answers in its 400: a wire not of that shape (``WIRE_SHAPE``), or the same pair twice,
+    the target's case aside (LEV6b), whatever their boxes — refused here, before the plan is judged,
+    so that ``as_real_of`` never folds two boxes into one. The box « as a real incident » is read
+    apart: a JSON boolean, never a string nor a number, absent = false (LEV6)."""
+    read, seen = [], set()
+    for i, raw in enumerate(wires, 1):
+        w = {k: v for k, v in raw.items() if k != "as_real"} if isinstance(raw, dict) else raw
+        if not (isinstance(w, dict) and set(w) == {"experiment", "target"}
+                and all(isinstance(w[k], str) and w[k].strip() for k in w)
+                and type(raw.get("as_real", False)) is bool):
+            return WIRE_SHAPE
+        e, t = w["experiment"].strip(), w["target"].strip()
+        if (e, t.lower()) in seen:
+            return (f"wire {i}: the same pair twice (its experiment and its target, the target's case "
+                    "aside) — nothing is written")
+        seen.add((e, t.lower()))
+        read.append((e, t, raw.get("as_real", False)))
+    return read
+
+
+def as_real_of(ordered: list[dict], read: list[tuple[str, str, bool]]) -> list[bool]:
+    """Each judged wire's box, in the order of the request: found by its pair (the target's case
+    aside) — a wire the browser did not send is refused, never given a box (LEV6)."""
+    from eregion_core.exercise_request import RequestRefused
+    boxes = {(e, t.lower()): real for e, t, real in read}
+    try:
+        return [boxes[(v["experiment"], str(v["target"]).lower())] for v in ordered]
+    except KeyError:
+        raise RequestRefused("a judged wire is not one the page sent") from None
+
+
 def request_view(req, judged: list[dict], plan: dict) -> dict:
     """What the page shows once a request is written: its id, the command that carries it to
     Orodruin, each wire and whether its target's name will be typed there — never here."""
@@ -298,7 +335,7 @@ def request_view(req, judged: list[dict], plan: dict) -> dict:
     return {
         "request": req.id, "at": req.at,
         "command": f"make orodruin-exercise REQUEST={req.id}",
-        "wires": [{"rank": w.rank, "experiment": w.experiment, "target": w.target,
+        "wires": [{"rank": w.rank, "experiment": w.experiment, "target": w.target, "as_real": w.as_real,
                    "target_name": by_rank[w.rank].get("target_name") or w.target_name,
                    "typed_name": any(x.get("code") == "typed_name"
                                      for x in by_rank[w.rank].get("warnings") or [])}

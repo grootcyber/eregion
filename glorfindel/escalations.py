@@ -205,6 +205,15 @@ COMPROMISE_MARK = "Account possibly compromised"
 COMPROMISE_MARKS = (COMPROMISE_MARK, "Compte peut-être compromis")
 
 
+def _verdict_changed(before, now) -> bool:
+    """ISO9b (#1701): the corroboration's verdict a card folds in says another thing than the one it carried —
+    its status, its source or its address. No verdict now: nothing changed (the card keeps the one it has)."""
+    if not isinstance(now, dict):
+        return False
+    before = before if isinstance(before, dict) else {}
+    return any(str(before.get(k) or "") != str(now.get(k) or "") for k in ("status", "source", "ip"))
+
+
 def _says_compromise(reason) -> bool:
     """The reason says a possible compromise (COR1), in either language (ENG1b)."""
     text = str(reason or "")
@@ -250,6 +259,7 @@ _ACTION_LABELS = {
     "activate_autonomy": "Autonomous response awaiting confirmation",
     "review_isolation": "Isolation to review (TTL exceeded)",
     "review_recovery": "Recovery to review (restore read on Azure, release held)",
+    "review_door": "Door to review (a third party may keep its rights; never lifted in one click)",   # LEV5
     "review_bypass": "Bypass to review (a third party's rule)",
     "repair_local_state": "Local state to repair",
     "review_left_rule": "Rule left to review (it concerns another VM)",
@@ -258,6 +268,49 @@ _ACTION_LABELS = {
     "review_drain": "Session cut pending (Run Command running on Azure)",
     "review_dormant_isolation": "Possible old isolation to check (nothing is removed)",
 }
+
+# HLD1 (#1486): the labels above are past participles, for what ran. A decision's card whose action did not run
+# — held for a human by a mode, a gate, the corroboration — says its verb, held: « Suspicious IP blocked » over
+# cards the corroboration held read blocks that never left (Imladris, 02/12). `action_label`.
+_HELD_VERBS = {
+    "isolate_vm": "Isolate VM",
+    "release_isolation": "Release isolation",
+    "snapshot": "Create forensic snapshot",
+    "block_suspicious_ip": "Block suspicious IP",
+}
+# The cards written once their action ran: alone (JUG1), its check failed, a probation's reisolation by the code
+# (LEV4). The console's `_DID_RUN` — its own `_RAN_TYPES` is ATT1's, wider (a write tried counts there).
+_DID_RUN_TYPES = frozenset({"autonomous_action", "verification_failed", "probation_reisolated"})
+_TRIED_TYPES = frozenset({"write_blocked", "action_failed"})            # tried, did not go through
+# A card closed by its action run on approval says so in its resolution: the console's direct path
+# (`EXECUTED_ON_APPROVAL`), the action queue's (« executed by the action queue (FS1b) », queue_watch._settle).
+EXECUTED_ON_APPROVAL = "executed on approval in the console"
+_EXECUTED_PREFIX = "executed "
+
+
+def ran_on_approval(e: dict) -> bool:
+    """HLD1: a closed card whose action ran once approved — its resolution says it (`_EXECUTED_PREFIX`)."""
+    return (str(e.get("status") or "pending") != "pending"
+            and str(e.get("resolution") or "").startswith(_EXECUTED_PREFIX))
+
+
+def action_label(e: dict) -> str:
+    """What a card's action is called, as the card stands (HLD1): its past label when it ran (alone, or once
+    approved), or on a card that holds no decision (the reassertion's, housekeeping: about an action that was
+    taken); else its verb — « Block suspicious IP — held » while it waits, « … — not done » when it was tried and
+    refused, the verb bare on a card closed without it running (acknowledged). "" for an action without a label."""
+    e = e or {}
+    action = str(e.get("action") or "")
+    verb = _HELD_VERBS.get(action)
+    etype = e.get("escalation_type")
+    if verb is None or etype in _DID_RUN_TYPES or not is_decision(e) or ran_on_approval(e):
+        return _ACTION_LABELS.get(action, "")
+    if etype in _TRIED_TYPES:
+        return f"{verb} — not done"
+    if str(e.get("status") or "pending") != "pending":
+        return verb                       # closed, nothing ran: never « held » on a card no longer holding
+    return f"{verb} — held"
+
 
 _ESCALATION_LABELS = {
     "low_confidence": "confidence too low",
@@ -291,13 +344,27 @@ _ESCALATION_LABELS = {
     "readiness_hold": "VM held in observation (readiness)",
     "queue_tampered": "action queue: a request its service did not write (FS1b)",
     "queue_unavailable": "action queue: the watch's register unreadable (FS1b)",
+    # IR1cf (#1603, option C): identity held a verb — one per card, one an hour for the test tenant.
+    "identity_held": "identity verb held by the rate (one per card, one an hour for the test tenant)",
+    # IR1cf r1: a verb whose outcome is not known (the write failed, not held, cut by a stop) — Graph may have acted.
+    "identity_uncertain": "identity verb's outcome uncertain (Graph may have acted: check the principal by hand)",
     "control_plane_change": "control plane changed (detection only)",
     # LEV4 (#690, §6.3): a signal on a VM in probation, its reisolation by the code, the probation's end.
     "probation_signal": "signal during the probation (reisolation proposed)",
     "probation_reisolated": "reisolated during the probation (reinfection?)",
     "probation_ended": "probation ended (ports rule taken off)",
+    # LEV5 (#1655): the lift after a restore held by its rule (glorfindel/response/lift.py), the probation begun.
+    "lift_signal_after_restore": "lift held: a detection on the VM after the restore",
+    "lift_human": "lift held: the VM is marked 'human lift after a restore'",
+    "lift_door_open": "lift held: the door is not proven closed (a third party may keep its rights)",
+    "lift_reinfection": "lift held: the VM was reisolated during an earlier probation",
+    "lift_ports_open": "lift held: an administration port open from the Internet",
+    "probation_started": "lifted into probation (information)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
+    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py). The
+    # protection never lifts it; the expiry of the exposed zone (SEC2c) still does, its card saying when (ISO9b).
+    "protected_block": "block held on an address now protected (the protection never lifts it: unblock by hand)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
     "lateral_source": "isolation of the source VM proposed (brute force from the client's network), never executed alone",
     "lateral_unknown_source": "brute force from the client's network, no watched VM to isolate (to examine)",
@@ -455,13 +522,25 @@ def record(
     lecon: dict | None = None,
     threshold: dict | None = None,
     corroboration: dict | None = None,
+    forensic: dict | None = None,
+    audit_hint: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `forensic` (ISO10c, #1698): on a card that proposes `isolate_vm`, the signal's sources within a declared
+    forensic source (`forensic_signal_sources`, `forensic_note`, `forensic_sources_unread`:
+    glorfindel/response/forensic_source.py, `card_field`) — said before the click, the isolation not holding
+    against them. Never part of the dedup; a card folded keeps what it said (`card_merged`). None or {}: the
+    card as it was, byte for byte.
 
     `corroboration` (SEC-A3b, #1391): the verdict of the corroboration (glorfindel/corroboration.py) — its
     status, its source, the address it proves, why. Kept on the card for the console and the bot, the latest
     each time the card folds; never part of the dedup (the type is: `corroboration_pending` and
     `uncorroborated_signal` never fold into one another).
+
+    `audit_hint` (SEC-A3e, #1699, glorfindel/audit_source.py): what the audit channel's table found for this
+    card, said as a hint — never a proof (CR17). Beside the card, the latest each time it folds; never part of
+    the dedup nor of what is material: it changes neither the type, nor the key, nor the debit of the card.
 
     `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
@@ -613,6 +692,10 @@ def record(
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
+                # ISO9b (#1701): a verdict of the corroboration that changes (its status, its source, its
+                # address) — the card says why it waits now, never the reason of a verdict it no longer carries
+                # (R-B05: « no proof » before, « its flows alone » now); the first kept in `first_reason`.
+                material = material or _verdict_changed(e.get("corroboration"), corroboration)
                 # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
                 # gives its incident back under the trip open now; its text says that trip's (a state read
                 # unreadable included).
@@ -645,8 +728,13 @@ def record(
                     e["enquete"] = dict(enquete)            # ENQ5b: the latest enquiry's hypotheses
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
+                if forensic:                                    # ISO10c: what it said kept, the new one added
+                    from glorfindel.response.forensic_source import card_merged
+                    e.update(card_merged(e, forensic))
+                if audit_hint:
+                    e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 lines[i] = json.dumps(e, default=str)
-                _write_lines(lines)
+                _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
 
     esc = {
@@ -703,6 +791,10 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if corroboration:
         esc["corroboration"] = dict(corroboration)      # SEC-A3b
+    if forensic:
+        esc.update(forensic)                            # ISO10c: the signal's forensic source, said before the click
+    if audit_hint:
+        esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:
@@ -723,9 +815,32 @@ def record(
     _propose(esc, _decision(action, resource_id, escalation_type, action_params))
     # Rewritten whole, as every write of the store: an append seen half-done by a reader
     # made its last line unreadable (SEC3, V-10). The cards it replaces closed in it (L1A).
+    lines = _followed(lines, replaces, now, esc["id"])     # HLD1: the cards it closed name it
     _write_lines([ln for ln in lines if ln.strip()] + [json.dumps(esc, default=str)])
     _after_unlock(_notify, esc)
     return esc["id"]
+
+
+# HLD1 (#1486): a card closed by the card that takes its place (`replaces`) names it, and when (`REPLACED_AT`). One
+# event, one card to judge: it leaves TO JUDGE and the report's counts while its successor carries its verdict
+# (`covered`). A card awaiting its proof (corroboration_wait) stood in TO JUDGE beside its « Not corroborated ».
+REPLACED_FIELD = "replaced_by"
+REPLACED_AT = "replaced_at"
+
+
+def _followed(lines: list[str], replaces: dict[str, str] | None, now: str, by: str) -> list[str]:
+    """The store's lines, each card of `replaces` this write closed (`_replaced`: closed at `now`) naming `by`, its
+    successor — never one a human closed before."""
+    if not replaces:
+        return lines
+    out = []
+    for line in lines:
+        e = _card_of(line)
+        if isinstance(e, dict) and e.get("id") in replaces and e.get("resolved_at") == now and e.get("id") != by:
+            e[REPLACED_FIELD], e[REPLACED_AT] = by, now
+            line = json.dumps(e, default=str)
+        out.append(line)
+    return out
 
 
 def _replaced(lines: list[str], replaces: dict[str, str], now: str) -> list[str]:
@@ -854,6 +969,66 @@ def identity_checks_requested() -> list[dict]:
     """The pending identity cards whose « Verify » waits for the watch."""
     return [e for e in pending() if e.get("escalation_type") == "identity_change"
             and isinstance(e.get("identity_plan"), dict) and e.get("identity_check_requested")]
+
+
+@_locked
+def request_door_check(escalation_id: str) -> str:
+    """The console's « Verify » on a card ``lift_door_open`` (LEV5, §4.6): a request the watch reads, and
+    answers by reading the door now (its pass of the recoveries, run at once) — nothing lifted. The time of
+    the request; KeyError when no pending card has this id, ValueError when it is not such a card."""
+    now = datetime.now(timezone.utc).isoformat()
+
+    def change(e):
+        if e.get("escalation_type") == "lift_door_open":
+            e["door_check_requested"] = now
+
+    card = _rewrite_one(escalation_id, change)
+    if card is None:
+        raise KeyError(f"no pending card {escalation_id}")
+    if card.get("door_check_requested") != now:
+        raise ValueError("this card has no door to verify")
+    return now
+
+
+@_locked
+def note_door_read(resource_id: str, read: dict) -> int:
+    """The watch's reading of the door (LEV5), noted on the VM's pending cards ``lift_door_open`` when a
+    « Verify » asked before it (the request cleared) or the verdict changed — never a rewrite at each pass
+    for nothing new. The number of cards noted."""
+    if not _STORE.exists():
+        return 0
+    rid = str(resource_id or "").rstrip("/").lower()
+    lines, n = _read_lines(), 0
+    for i, line in enumerate(lines):
+        e = _card_of(line)
+        if e is None or e.get("status") != "pending" or e.get("escalation_type") != "lift_door_open" \
+                or str(e.get("resource_id") or "").rstrip("/").lower() != rid:
+            continue
+        answered = _not_after(e.get("door_check_requested"), read.get("read_at"))
+        if not answered and (e.get("door_read") or {}).get("verdict") == read.get("verdict"):
+            continue
+        e["door_read"] = dict(read)
+        if answered:
+            e.pop("door_check_requested", None)
+        e["updated_at"] = datetime.now(timezone.utc).isoformat()
+        lines[i], n = json.dumps(e, default=str), n + 1
+    if n:
+        _write_lines(lines)
+    return n
+
+
+def _not_after(asked, read_at) -> bool:
+    """A request answered by a reading: asked no later than read (to the second the reading notes)."""
+    try:
+        a, r = (datetime.fromisoformat(str(x).replace("Z", "+00:00")) for x in (asked, read_at))
+        return bool(asked) and a.replace(microsecond=0) <= r
+    except (TypeError, ValueError):
+        return False
+
+
+def door_checks_requested() -> list[dict]:
+    """The pending cards ``lift_door_open`` whose « Verify » waits for the watch."""
+    return [e for e in pending() if e.get("escalation_type") == "lift_door_open" and e.get("door_check_requested")]
 
 
 @_locked
@@ -1095,15 +1270,20 @@ def card_payload(esc: dict) -> dict:
     action = str(esc.get("action") or "")
     resource_short = webhook_code(name_said(rid))
     # RTT1a: a cloud card, which holds no action, is headed by its rule's title.
-    label = _ACTION_LABELS.get(action) or webhook_text(shown(card_title(esc) or action))
+    # HLD1: a card held says its verb, held — never « blocked » for a block that never left.
+    label = action_label(esc) or webhook_text(shown(card_title(esc) or action))
     type_label = escalation_label(esc)        # DJA1b: the breaker's alert says its count
     parts = [shown(esc.get("ttp", "")), shown(esc.get("severity", "")), type_label]
     meta = webhook_text(" · ".join(filter(None, parts)))
+    # ISO10c: the isolation proposed, the signal's forensic source said before the click.
+    note = str(esc.get("forensic_note") or "") if esc.get("escalation_type") != EXECUTED_TYPE else ""
+    forensic = f"> ⚠ {webhook_text(shown(note)[:500])}\n" if note else ""
     return {
         "text": (
             f":rotating_light: *{label}*  |  `{resource_short}`\n"
             f"`{webhook_code(shown(action))}` · {meta}\n"
             f"> {webhook_text(masked(str(esc.get('reason') or ''), rid, subs)[:500])}\n"
+            f"{forensic}"
             f"`{webhook_code(shown(esc.get('run_id')))}`"
         )
     }
@@ -1161,10 +1341,13 @@ DISRUPTIVE_ACTIONS = ("isolate_vm", "block_suspicious_ip")
 # Cards that are not a decision on a detection: posture, housekeeping, proposals.
 _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_rule", "readiness_hold",
                   "ttl_exceeded", "detection_blocked", "bypassed", "state_unreadable", "rule_left",
-                  "unverified", "queue_tampered", "queue_unavailable", "drain_pending",
+                  "unverified", "queue_tampered", "queue_unavailable", "drain_pending", "identity_held",
+                  "identity_uncertain",
                   # SEC2b, SEC2c: the client's network and the exposed zone's lifts — housekeeping.
                   "client_network_unreadable", "network_changed", "exposed_block_lifted",
                   "exposed_block_lift_failed",
+                  # ISO9: a block held on an address now protected — said, its lift a human's.
+                  "protected_block",
                   # ORPH2: an older isolation said on an NSG that governs nothing — nothing to judge.
                   "dormant_isolation",
                   # PRT2: the model's breaker tripped — said, nothing decided on a detection.
@@ -1456,6 +1639,37 @@ def recurrence(e: dict, escs: list[dict] | None = None, days: int = 7) -> dict |
             "last_verdict": last.get("verdict")}
 
 
+def _instant(value) -> datetime | None:
+    try:
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
+def replaced_unjudged(e: dict, by_id: dict[str, dict]) -> bool:
+    """HLD1: a card another took the place of (`REPLACED_FIELD`), never judged, whose successor carries its
+    verdict: that successor in `by_id` (the store's cards by id), a decision's card, and not judged yet — or
+    judged after it took this one's place. Else (the successor gone, a card of housekeeping, or judged before: a
+    new wait folded into a card judged already) the card stays to judge — never an event left unjudged."""
+    if not e.get(REPLACED_FIELD) or e.get("verdict") in VERDICTS:
+        return False
+    s = by_id.get(str(e.get(REPLACED_FIELD)))
+    if not isinstance(s, dict) or not is_decision(s):
+        return False
+    if s.get("verdict") not in VERDICTS:
+        return True
+    judged, replaced = _instant(s.get("verdict_at")), _instant(e.get(REPLACED_AT) or e.get("resolved_at"))
+    return judged is not None and replaced is not None and judged >= replaced
+
+
+def covered(cards: list[dict]) -> set[str]:
+    """HLD1: the ids of `cards` that their successor, among `cards`, carries (`replaced_unjudged`) — out of TO
+    JUDGE and the report's counts: one event, one card to judge."""
+    by_id = {str(c.get("id")): c for c in cards if isinstance(c, dict) and c.get("id")}
+    return {i for i, e in by_id.items() if replaced_unjudged(e, by_id)}
+
+
 def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     """The decision cards still waiting for the operator's verdict, newest first — pending
     or acknowledged (a verdict is independent of the ack): what the War Room's "To judge"
@@ -1473,8 +1687,11 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     # JUG6: each card's rule, as the report counts it over all time (observation_report(None)["by_rule"]):
     # what helps the operator judge — said on the card, never judged for them.
     records = rule_counts([x for x in escs if is_decision(x) and x.get("source") != "exercise"])
+    left = covered(escs)
     for e in escs:
         if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD):
+            continue
+        if str(e.get("id")) in left:       # HLD1: its successor is the one to judge
             continue
         at = _zoned(e)
         if since is not None and at is not None and at < since:
@@ -1488,6 +1705,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
             # JUG1: what the console opens a line on — the card's steps, and what an action taken
             # alone did and how it was checked.
             "suggested_steps", "executed", "run_id", "signal_id")}
+        # HLD1: acknowledged, or closed by its action run on approval — the console's title says which.
+        card["resolution"] = e.get("resolution")
         # VRD1: an action can have been too strong only after a gesture — what the console offers.
         card["gesture"] = verdict_cause.gesture(e.get("action"))
         card["exercise"] = e.get("source") == "exercise"
@@ -1515,7 +1734,10 @@ def rule_counts(cards: list[dict]) -> dict[str, dict]:
     """The verdicts by detection rule over ``cards``: the report's ``by_rule`` (``observation_report``) and, over
     all time, each card's record in TO JUDGE (JUG6: « this rule so far ») — counted one way, never two."""
     out: dict[str, dict] = {}
+    left = covered(cards)
     for e in cards:
+        if str(e.get("id")) in left:       # HLD1: one event, counted on its successor
+            continue
         v = e.get("verdict") if e.get("verdict") in VERDICTS else "unjudged"
         out.setdefault(rule_of(e) or "(no rule)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
     return out
@@ -1551,8 +1773,10 @@ def observation_report(since: datetime | None = None) -> dict:
     skipped = 0
     block_ips: list[str] = []
     counted: list[dict] = []
-    for e in all_escalations():
-        if not is_decision(e):
+    escs = all_escalations()
+    left = covered(escs)
+    for e in escs:
+        if not is_decision(e) or str(e.get("id")) in left:     # HLD1: one event, counted on its successor
             continue
         if since is not None:
             at = _zoned(e)

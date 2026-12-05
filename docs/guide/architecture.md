@@ -49,7 +49,8 @@ Signals from different resources run in parallel threads; signals from the same 
 glorfindel-config.yaml    → infrastructure config (workspace IDs, RSV, exceptions) — not versioned
                              monitoring_backends: LAW workspace GUID, discovery interval
                              action_backends: RSV vault name + resource group
-                             exceptions: fnmatch patterns to exclude VMs from auto-discovery
+                             exceptions: fnmatch patterns that take VMs out of the rules applied to every VM
+                             (never out of a rule written for the VM, nor out of the discovery)
 
 glorfindel/
   agent.py             → LangGraph graph (10 nodes): load_context → [poll_detection|propose_detection_rule]

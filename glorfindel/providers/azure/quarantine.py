@@ -31,6 +31,8 @@ QUARANTINE_PLATFORM_RULES = (
     ("glorfindel-quarantine-deny-imds", 111, "AzurePlatformIMDS"),
 )
 QUARANTINE_FORENSIC_RULE = "glorfindel-quarantine-forensic-in"
+# `_set_nic_nsg(..., expect=BARE_NIC)`: only on a NIC that carries no NSG — never `expect=None`, no condition (R-C16).
+BARE_NIC = ""
 # The rules fallback can't deny them for one VM: Azure refuses a rule to these service
 # tags unless its source is "*" (InvalidDNSExfilSourceTag, measured on the bench
 # 2026-10-08, DNS and IMDS alike) — on a shared NSG that would cut every VM behind it.
@@ -56,6 +58,17 @@ def _remember_quarantine_outcome(resource_id: str, refused: list, placements: li
             readiness.clear_quarantine_refusal(resource_id)
     except Exception:
         pass
+
+
+def refused_here(prior: dict | None, t: dict) -> str:
+    """ISO34: why this standing isolation's quarantine was refused to this NIC, its rules on an NSG it still has —
+    put back, it keeps them, as placed: the quarantine NSG is not rewritten for a VM it does not hold (E8). A release
+    begun or left (never put back, `_held_by_an_operation`): an isolation again, the quarantine tried again."""
+    nic, prior = (t.get("nic_id") or "").rstrip("/").lower(), prior or {}
+    mine = [p for p in prior.get("placements") or [] if (p.get("nic_id") or "").rstrip("/").lower() == nic]
+    held = any(prior.get(k) for k in ("partial", "release_failed", "releasing_at"))    # an operation's, not standing
+    return "" if held or not t.get("nsg_name") or any(p.get("kind") == "quarantine" for p in mine) else next(
+        (str(p["quarantine_error"]) for p in mine if p.get("quarantine_error")), "")
 
 
 def _is_quarantine_nsg(nsg_id_or_name: str) -> bool:
@@ -289,6 +302,20 @@ class QuarantineMixin(OriginMixin):
                     f"{(now or 'aucun NSG').rsplit('/', 1)[-1]} au lieu de "
                     f"{(original or 'aucun NSG').rsplit('/', 1)[-1]}")
         self._forget_original(q, nic_id)
+
+    def _put_back_bare(self, nic_id: str, original: str) -> bool:
+        """Put `original` back on a NIC read bare (U2) — only while it is still bare (R-C16): written with no
+        condition, an NSG another hand put on it since (the customer's IaC) was written over, and the read back
+        confirmed ours. True: written. False: an NSG not ours came on it — kept, as when the release finds it
+        there (nothing to put back). Ours back, or bare again: nothing written, raised for the caller to say
+        (each caller says an original gone, `_original_gone`, as before R-C16)."""
+        if self._set_nic_nsg(nic_id, original, expect=BARE_NIC):
+            return True
+        now = self._nic_nsg_id(nic_id)                 # unreadable: raised, said by the caller
+        if now and not _is_quarantine_nsg(now):
+            return False
+        raise RuntimeError(f"{nic_id.rstrip('/').rsplit('/', 1)[-1]} changed since it was read (bare then, now "
+                           f"{(now or 'no NSG').rsplit('/', 1)[-1]}): nothing written, run it again")
 
     # ── L4: Glorfindel's quarantine NSG ─────────────────────────────────────────
 

@@ -210,11 +210,11 @@ def _spend(ledger: mb.Ledger, data: dict, usd: float) -> None:
 
 
 def test_the_breaker_judges_a_decision_of_loop_on_its_whole_share_never_the_gate_s_reserve(tmp_path, monkeypatch):
-    """M9249, M9246: a VM's ordinaries at 0.65 $ of their 1 $ — a decision of `loop` asks its 8 calls at 0.05 $
+    """M9249, M9246: a VM's ordinaries at 2.65 $ of their 3 $ (MBC2) — a decision of `loop` asks its 8 calls at 0.05 $
     (0.40 $): beyond the VM's bound, a card and no call; never judged on the 6 the gate's room cut its reserve to
     (0.30 $, which would fit). In `fixed`, its 3 draws (0.15 $) fit: decided."""
     ledger = _ledger(tmp_path)
-    _spend(ledger, _det(vm="vm-example-02"), 0.65)
+    _spend(ledger, _det(vm="vm-example-02"), 2.65)
     called: list[str] = []
 
     def respond(data):
@@ -224,7 +224,7 @@ def test_the_breaker_judges_a_decision_of_loop_on_its_whole_share_never_the_gate
     state, why, wait_s = decide_or_card(_det(vm="vm-example-02"), respond, DecisionGate(clock=_Clock(1000.0)),
                                         budget=ledger)
     assert (state, wait_s, called) == (None, 0.0, [])
-    assert why.startswith("budget du modèle épuisé, la part de la VM vm-example-02") and "au plus 1.00 $" in why
+    assert why.startswith("over the model budget, the share of VM vm-example-02") and "past its bound, $3.00" in why
     monkeypatch.setenv("GLORFINDEL_ENQUIRY", "fixed")
     state, why, _w = decide_or_card(_det(vm="vm-example-02"), respond, DecisionGate(clock=_Clock(1000.0)),
                                     budget=ledger)

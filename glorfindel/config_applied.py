@@ -34,8 +34,9 @@ and compared with what the watch applies.
 cannot be written leaves the last one written (the pass raises, its caller says it) — every reader of the
 configuration that goes through it (``decide``'s mode, the exclusions, ``never_block``, the readiness, the
 budget). Off, nothing is held: the file applies at its reading, as before CFG5, and the history still says
-each change (L5). **Its listeners** (``on_change``): the RulePoller's exclusions and ``expected_sudo``, read
-again once the applied configuration changes — without a restart.
+each change (L5). **Its listeners** (``on_change``): the RulePoller's exclusions and ``expected_sudo``, and the
+PostureChecker's configuration (its posture exclusions, its vault; EXC3), both told by ``Rules.reload``, read again
+once the applied configuration changes — without a restart.
 """
 from __future__ import annotations
 
@@ -154,7 +155,8 @@ def applied_text(environ=None) -> str | None:
 
 
 def on_change(listener) -> None:
-    """``listener(cfg)`` called with the applied GlorfindelConfig each time it changes (the RulePoller)."""
+    """``listener(cfg)`` called with the applied GlorfindelConfig each time it changes (``Rules.reload``: the
+    RulePoller, and the PostureChecker's posture exclusions and vault, EXC3)."""
     _LISTENERS.append(listener)
 
 
@@ -474,7 +476,7 @@ def _baseline(text: str, fstate: str, hold: bool, now: datetime, say) -> tuple[s
     if installed() and hold:
         say("configuration: the applied configuration is lost (runs/glorfindel/config/applied.json absent or "
             "unreadable) — the prudent default applies, every relaxation of the file held until confirmed")
-        _line("lost", seen_text, now)
+        _line("lost", seen_text, now, say)
         return "", {"digest": digest(seen_text), "text": seen_text}, True
     for marker, mode in ((marker_path(), 0o700), (config_history.store_dir() / RUNS_MARKER, 0o755)):
         try:
@@ -483,15 +485,18 @@ def _baseline(text: str, fstate: str, hold: bool, now: datetime, say) -> tuple[s
         except OSError as exc:
             say(f"configuration: the marker of the installation could not be written ({exc.strerror or exc})")
     say("configuration: first reading — glorfindel-config.yaml applied as it is")
-    _line("first", seen_text, now)
+    _line("first", seen_text, now, say)
     return seen_text, {"digest": digest(seen_text), "text": seen_text}, False
 
 
-def _line(kind: str, text: str, now: datetime) -> None:
+def _line(kind: str, text: str, now: datetime, say) -> None:
+    """The watch's own line (``first``, ``lost``): one the history can't take whole is said, never lost in
+    silence (ATW2's review)."""
     try:
         config_history.append(config_history.line(by="watch", before_text="", after_text=text, kind=kind, now=now))
-    except OSError:
-        pass
+    except OSError as exc:
+        say(f"configuration: the history could not be written, its line '{kind}' lost "
+            f"({config_history.history_path()}: {exc.strerror or exc})")
 
 
 def _note_outside(before: str, after: str, lines: list[dict], say) -> None:

@@ -120,8 +120,9 @@ flowchart TB
   « unreadable », jamais « held ». Elle n'écrit jamais sur Entra ID.
 - **La watch lit la reprise d'une VM isolée sur Azure** (REC1, REC1b ; toutes les 60 s dès qu'un
   coffre est configuré) : le job de restore, sur place, d'un point antérieur à l'incident, la VM
-  démarrée, et la dernière Run Command faite par un principal qui restaure
-  (`GLORFINDEL_RESTORE_PRINCIPALS`). Sur ces faits seuls, elle émet son propre `recovery_complete`,
+  démarrée, la dernière Run Command réussie faite par un principal qui restaure
+  (`GLORFINDEL_RESTORE_PRINCIPALS`), suivie de sa désallocation de la VM dans les 300 s et avant le
+  job, et d'aucune Run Command de personne (ISO8). Sur ces faits seuls, elle émet son propre `recovery_complete`,
   qui suit le chemin de la levée ([plus bas](#la-vie-dune-isolation)) ; un fait qui manque fait une
   carte, jamais une levée (`glorfindel/recovery_watch.py`).
 - **La watch lit qui a agi sur une VM isolée** (LEV2 ; toutes les 900 s) : le journal d'activité et
@@ -731,8 +732,11 @@ humain, jamais seul ; la watch n'écrit jamais sur Entra ID. Son application est
 `infra/glorfindel-host/identity_executor.tf`, désactivée par défaut. Son contrat est lu à son
 démarrage (`glorfindel/providers/azure/identity_contract.py`) : son jeton, puis ses droits relus
 dans Graph contre une liste fermée ; tout droit de plus le rend passif, et passif, il refuse de
-démarrer. Il n'a encore aucun verbe : c'est IR1c. Conception :
-[`design/reponse-identite.md`](design/reponse-identite.md).
+démarrer. Son premier verbe (IR1cf, `glorfindel/identity_executor.py`) : désactiver, dans le tenant de
+test seul, le principal d'une application inscrite, puis le réactiver — sur une demande signée de la
+console, la proposition signée de la watch et, pour l'aller, l'approbation de l'opérateur ; son registre
+prend le verbe avant Graph, un verbe par carte et un par heure pour le tenant. Conception :
+[`design/reponse-identite.md`](design/reponse-identite.md), §9.14.
 
 ## Vers la 0.3 : composants, vocabulaire et zones
 

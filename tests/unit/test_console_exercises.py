@@ -39,9 +39,11 @@ def _iso(dt: datetime) -> str:
 
 @pytest.fixture()
 def runs(tmp_path, monkeypatch):
-    """A runs directory in tmp, the War Room's working directory."""
+    """A runs directory in tmp, the War Room's working directory. HOME this test's own (WCF1, #1625): the
+    channel reads the watch's heartbeat there, never another test's."""
     monkeypatch.delenv("GLORFINDEL_WARROOM_TOKEN", raising=False)
     monkeypatch.delenv("EREGION_EXERCISES_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.chdir(tmp_path)
     api._cycle_cache.clear()
     api._heartbeat_cache.update(at=0.0, value=None)

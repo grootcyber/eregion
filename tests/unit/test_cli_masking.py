@@ -138,6 +138,8 @@ _MASKERS = {"glorfindel/cli.py": None, "glorfindel/bot.py": None, "glorfindel/tu
             "glorfindel/vm_notices.py": {"_short", "_shown"},
             "glorfindel/escalations.py": {"_action_words", "card_payload"},   # JUG2c: `_notify`'s message
             "glorfindel/restore_executor.py": {"_masked"},   # FS1g: its receipts, never what the model sees
+            # IR1cf: the identity executor's receipts and its output — the service `identity` reads no model.
+            "glorfindel/identity_executor.py": {"_masked"},
             # WTH1: the bot's threads, out of bot.py — a thread's name, a thread of before renamed.
             "glorfindel/bot_threads.py": {"_thread_name", "_renamed_if_it_names_a_subscription"}}
 
@@ -214,7 +216,7 @@ def test_azure_s_error_at_the_boundary_is_said_without_the_subscription(monkeypa
     def refused(*a, **k):
         raise RuntimeError(FORBIDDEN)
     _connector(monkeypatch, release_isolation=refused)
-    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid: True)
+    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid, **_: True)
     out = _run(["release", VM, "--yes"])
     assert out.exit_code == 1, out.output
     assert "✗ RuntimeError" in out.output and f"nsg-a (groupe {RG})" in " ".join(out.output.split())
@@ -360,7 +362,7 @@ def test_restore_wait_no_longer_lifts_and_names_no_subscription(tmp_path, monkey
 
 def test_release_says_the_vm_by_its_name_and_group(monkeypatch, recorded):
     _connector(monkeypatch, release_isolation=lambda rid: {"status": "released", "nsg": NSG, "vm": rid})
-    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid: True)
+    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid, **_: True)
     dry = _run(["release", VM, "--dry-run"])
     assert dry.exit_code == 0 and f"Resource : vm-example-01 (group {RG})" in dry.output, dry.output
     _clean(dry.output)
@@ -372,7 +374,7 @@ def test_release_says_the_vm_by_its_name_and_group(monkeypatch, recorded):
 
 def test_a_partial_release_says_what_stays_without_the_subscription(monkeypatch, recorded):
     _connector(monkeypatch, release_isolation=lambda rid: {"status": "release_partial", "failed": [FORBIDDEN]})
-    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid: True)
+    monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid, **_: True)
     out = _run(["release", VM, "--yes"])
     assert out.exit_code == 2 and "partially released" in out.output, out.output
     _clean(out.output)

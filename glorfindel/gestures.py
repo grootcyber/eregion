@@ -24,14 +24,35 @@ def released(resource_id: str) -> None:
                                             resource_id, exc)
 
 
-def release_needed(connector, resource_id: str) -> bool:
+def release_needed(connector, resource_id: str, said: list | None = None) -> bool:
     """False when no NIC still carries an isolation rule — then the stale state is cleared, so the
     console updates. A partially isolated VM (one NIC still cut off) needs its release: the former
-    test (``not verify_isolation()``) cleared its state, the rule left orphaned."""
-    verification = connector.verify_release(resource_id)
+    test (``not verify_isolation()``) cleared its state, the rule left orphaned. ISO23 (#1728): a VM
+    proven gone (its own GET answers 404, `reassert_gone._is_gone`) needs it too — its check could not
+    read its NICs and raised, so the gesture its card gives (`glorfindel release … --yes`, the queue's)
+    failed before `release_isolation`, the one that knows a VM gone. A 403, a 429, a network error:
+    not gone — it raises, as before, the state kept.
+
+    ISO30 (R-C06, review r1): nothing to release, what the verification read besides — an older name of
+    another NIC of the VM, on an NSG that no longer governs it, never judged (``older_left``) — is said
+    once, by this gesture: in the log, and into ``said`` for the CLI's words or the queue's receipt."""
+    try:
+        verification = connector.verify_release(resource_id)
+    except Exception:
+        from glorfindel.reassert_gone import _is_gone
+        if _is_gone(connector, resource_id):      # its own GET, 404: proven gone, nothing else
+            return True
+        raise
     if verification.get("verified"):
         from glorfindel.actions import _clear_isolation_state
         _clear_isolation_state(resource_id)      # by id: two VMs may share a name
+        lines = list(verification.get("older_left") or [])
+        if lines:
+            import logging
+            for line in lines:
+                logging.getLogger(__name__).warning("%s", line)
+            if said is not None:
+                said += lines
         return False
     return True
 
@@ -170,11 +191,32 @@ def contain(connector, action: str, resource_id: str, *, ip: str = "", scope: st
         try:
             result = _act()
         except PartialActionError as exc:
+            _by_hand(action, resource_id, ip)
             return _partial(action, resource_id, exc, record)
+        _by_hand(action, resource_id, ip)
         verification = approval.verify_approved(connector, {"id": ""}, action, resource_id, result, ip,
                                                 record=record, signal_id=f"cli-{action}",
                                                 drain_followed=drain_followed)
     return {"result": result, "verification": verification}
+
+
+def _by_hand(action: str, resource_id: str, ip: str) -> None:
+    """BLK1c (#1623): a block placed by a human's gesture, written so on its entry at the placement
+    (`placed_by: manual`, kept when the watch blocks the address again): never lifted by Glorfindel alone —
+    neither by its expiry nor by its NSG's cap (glorfindel/internet_blocks.py). Under the VM's lock, as the
+    placement. An entry that can't be written is left as it is: the block then expires as the watch's."""
+    if action != "block_suspicious_ip":
+        return
+    from glorfindel.internet_blocks import BY_HAND
+    from glorfindel.response.policy import _as_address
+    from glorfindel.response.state import _load_block_entries, _update_block_entry
+    addr = _as_address(str(ip or ""))
+    try:
+        for e in _load_block_entries(resource_id):        # the entry's own text (an IPv4 written as IPv6)
+            if addr is not None and _as_address(str(e.get("ip") or "")) == addr:
+                _update_block_entry(resource_id, e["ip"], placed_by=BY_HAND)
+    except OSError:
+        pass
 
 
 def _partial(action: str, resource_id: str, exc, record) -> dict:

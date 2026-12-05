@@ -30,8 +30,10 @@ from glorfindel.reassert_cards import (
     say_left, say_unreadable_states, say_unverified, unrecorded, unverified_over, unverified_released,
 )
 from glorfindel.reassert_perimeters import put_back_perimeters
+from glorfindel import reassert_protected   # ISO9 (R-B06): a block held, its address protected since
 from glorfindel.reassert_quarantine import _report_altered_quarantines
 from glorfindel.reassert_said import _block_drift, _situation, _worse, still_said
+from glorfindel.response.same_address import same_address_said   # R-A08 said again on the put-back (ISO28)
 from glorfindel.vm_command import group_and_name   # a command to copy names its VM so (MSK3b)
 
 log = logging.getLogger(__name__)
@@ -51,7 +53,10 @@ def _unknown_in_place(verification: dict) -> bool:
     """Its rules read back in place under a precedence unknown (an allow by tag before them, an NSG's order
     unread: `verified: None`, the rules read present, ISO4b). The `None` is about their order, never their
     presence: read « not back », the episode stayed open, and the rules gone again were never said (L1, the
-    machine). Nothing gone nor unread beside it, ever: a rule missing is never read in place."""
+    machine). Nothing gone nor unread beside it, ever: a rule missing is never read in place. The VM's NICs not
+    judged beside it (`nics_unread`, `nics_unknown`, kept by the check since ISO4c) are seen and named by its
+    error on the « unverified » card, never a reason to keep the episode open: open, a later disappearance would
+    go unsaid — the closure no wider, no narrower than before (said again, never silenced)."""
     if verification.get("verified") is not None:
         return False
     return bool(verification.get("precedence_unknown")) and not any(verification.get(k) for k in (
@@ -180,6 +185,7 @@ def reassert_active(connector, autonomy=None) -> list[dict]:
     blocks = _perimeters_first(active_blocks())
     # Two times (L1Qs): every perimeter pair to put back, first; then each entry read and finished.
     put_back = put_back_perimeters(connector, autonomy, blocks, report)
+    protected = reassert_protected.Reading()     # ISO9 (R-B06): the protected addresses, read once a pass, on disk
     for snapshot in blocks:
         if not snapshot.get("resource_id"):
             continue
@@ -188,6 +194,8 @@ def reassert_active(connector, autonomy=None) -> list[dict]:
                 skips.read(snapshot["vm_name"], snapshot["resource_id"], snapshot.get("ip", ""))
                 _reassert_block(connector, autonomy, snapshot["vm_name"], snapshot.get("ip", ""), report,
                                 ref=snapshot["resource_id"], put_back=put_back)
+                # A block held whose address became protected since: said once, never lifted (ISO9, R-B06).
+                protected.judge(snapshot["vm_name"], snapshot["resource_id"], snapshot.get("ip", ""), report)
         except TimeoutError:
             skips.skipped(report, snapshot["vm_name"], snapshot["resource_id"], snapshot.get("ip", ""))
             continue
@@ -346,6 +354,9 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
                                    "reasserted_at": now})
         # I4B: what the rewrite left as it was, aimed at another VM — on the card.
         left = f" {put['left_note']}" if isinstance(put, dict) and put.get("left_note") else ""
+        # ISO28 (R-A08): the VM of another VNet the deny put back cuts too — read in the state the put-back
+        # just wrote (ISO7a's read, made by that write), said again on its card, once per put-back.
+        left += f" {s}." if (s := same_address_said(vm, state)) else ""
         # Said from the cloud read again, never from the write alone (RW3, #575), as a block (A0): Azure
         # confirms each deny as it writes it, never what holds once written — a rule taken off between
         # two writes, an allow placed after the plan. A read that raises is never « holds ».
@@ -455,10 +466,17 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         # acknowledged, the card silenced the pair's later disappearance for ever (RB1,
         # third review). The pair whole again, a drift episode before is over.
         nics = sorted(verification["uncovered_nics"])
+        # Its precedence unknown beside them (ISO4c, #1607): said on the card with them, a doubt that comes or goes
+        # said again — its « unverified » card closes, the check concluding on the NICs it doesn't cover. The doubt
+        # sorted, as the NICs are: the same rules read in another order are the same doubt, never said again (ISO4d).
+        uncovered, doubt = list(nics), sorted(str(n) for n in verification.get("precedence_unknown") or [])
+        nics += [f"precedence unknown: {', '.join(doubt)}"] if doubt else []
         if b.get("uncovered_said") != nics:
-            reason = (f"The perimeter block of {ip} does not cover {', '.join(nics)} of {vm}: uncovered "
+            reason = (f"The perimeter block of {ip} does not cover {', '.join(uncovered)} of {vm}: uncovered "
                       f"since the block (another subnet), the IP reaches them. Block the VM too (scope vm): "
-                      f"`glorfindel block {ip} {group_and_name(rid)} --scope vm --yes`.")
+                      f"`glorfindel block {ip} {group_and_name(rid)} --scope vm --yes`." + (
+                          f" Behind it, its precedence is unknown ({', '.join(doubt)}: an allow by tag, or its "
+                          "order unread): whether it holds on its own subnet is unverified." if doubt else ""))
             _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
                    reason=reason, action_params={"ip": ip})
             report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "escalated", "detail": reason})

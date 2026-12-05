@@ -96,6 +96,23 @@ def _plain(value, limit: int = RESULT_BYTES):
     return json.loads(text)
 
 
+# LEV5 r1 (Codex 9): how a request of the queue confirms a lift whose door reads open or unreadable.
+DOOR_HOW = ("the request must carry that very state, the door read (the console's 'Lift into probation'); "
+            "a request without it, or with another, never lifts")
+
+
+def _door_gate(req, lift: dict) -> dict:
+    """LEV5 r1 (Codex 9, by no path): a lift asked through the queue (release, reset) — after its plan, the door
+    read at the gesture, else as the server reads it (``human_lift.door_refused``, the CLI's own function); open
+    or unreadable and the signed request not carrying that very state: refused (``guard``), the reason in the
+    receipt, nothing lifted. The lift otherwise, unchanged."""
+    from glorfindel.human_lift import door_refused
+    why = door_refused(lift, getattr(req, "door", "") or None, req.resource_id, how=DOOR_HOW)
+    if why:
+        raise aq.Refused("guard", why)
+    return lift
+
+
 def _vm(resource_id: str) -> str:
     return (resource_id or "").rstrip("/").rsplit("/", 1)[-1]
 
@@ -576,6 +593,8 @@ class QueueWatch:
         try:
             with _vm_lock(_vm(req.resource_id), timeout=writer_wait_s()):   # bounded (SEC-H)
                 state, result, verification, reason = getattr(self, f"_do_{req.verb}")(req, card, ctx)
+        except aq.Refused as r:              # LEV5 r1: a gate read at the gesture (the door) — refused, said
+            return self._refuse(service, req.id, req, r, self.clock())
         except Exception as exc:
             state, result, verification = "failed", None, None
             reason = f"{type(exc).__name__}: {str(exc)[:300]}"
@@ -632,10 +651,11 @@ class QueueWatch:
     def _do_release_isolation(self, req, card, ctx):
         from glorfindel.gestures import release_needed
         from glorfindel.human_lift import after, plan
-        if not release_needed(self.connector, req.resource_id):
-            self._settle(card)
-            return "done", {"status": "nothing_to_release"}, None, "no isolation rule on Azure: state cleared"
-        lift = plan(self.connector, req.resource_id)          # LEV3: the restore read here, the one rule
+        if not release_needed(self.connector, req.resource_id, said=(said := [])):
+            self._settle(card)       # ISO30 (R-C06): another NIC's older names left, never judged, said on the receipt
+            return "done", {"status": "nothing_to_release", **({"older_left": said} if said else {})}, None, \
+                "no isolation rule on Azure: state cleared"
+        lift = _door_gate(req, plan(self.connector, req.resource_id))   # LEV3: the restore read here, the one rule
         from glorfindel.human_lift import NotPrepared, prepare
         try:
             prepare(req.resource_id, lift, f"queue:{req.service}", self.connector)   # before the gesture (relecture 1)
@@ -660,7 +680,11 @@ class QueueWatch:
         if not isolations and not blocks:
             self._settle(card)
             return "done", {"status": "clean", "note": "nothing to reset"}, None, ""
-        leftovers = reset_apply(self.connector, req.resource_id, isolations, blocks)
+        lift = None
+        if isolations:                       # a reset lifts too (LEV3): the same plan, the same door's gate (LEV5)
+            from glorfindel.human_lift import plan
+            lift = _door_gate(req, plan(self.connector, req.resource_id))
+        leftovers = reset_apply(self.connector, req.resource_id, isolations, blocks, lift=lift)
         if leftovers:
             return "failed", {"status": "partial", "failed": leftovers}, None, "reset incomplete — " + "; ".join(
                 str(x) for x in leftovers)[:600]
@@ -683,6 +707,12 @@ class QueueWatch:
     def _do_unblock_ip(self, req, card, ctx):
         result = self.connector.unblock_ip(ctx["ip"], ctx["block_rid"])
         if result.get("status") == "unblock_partial":
+            # ISO26: a rule kept on purpose (I4B, I5Q) is said — which, why, the gesture —, never a bare
+            # « failed »; the block stays, so does the card: the receipt stays `failed` (FS1, SEC4c).
+            from glorfindel.internet_lift import GESTURE, kept_on_purpose, kept_text
+            if kept := kept_on_purpose(result):
+                return "failed", result, None, (f"unblocked in part, rules kept on purpose: {kept_text(kept)}. "
+                                                f"{GESTURE}, then unblock again")
             return "failed", result, None, "unblocked in part: rules still in place"
         return "done", result, None, ("no block rule found (already removed?)"
                                       if result.get("status") == "not_found" else "")

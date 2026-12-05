@@ -642,8 +642,11 @@ def _replay_one(connector, card: dict, say, now: float) -> dict:
     if not why and action == "block_suspicious_ip":
         ip, why = approval.address_refusal(str(params.get("ip") or ""))
     corr = card.get("corroboration") if isinstance(card.get("corroboration"), dict) else {}
-    if not why and corr.get("status") not in corroboration.PASSES:     # constat 5: its proof stands, or a human
-        why = f"its proof does not stand (corroboration: {str(corr.get('status') or 'none')[:20]})"
+    # Constat 5: its proof stands, or a human — for an address, its flows, about that address (ISO9, R-B05).
+    if not why and not corroboration.passes(action, corr, ip):
+        why = (f"its proof does not stand (corroboration: {str(corr.get('status') or 'none')[:20]}"
+               + (f", {str(corr.get('source') or 'none')[:40]}" if action in corroboration.ADDRESS_ACTIONS else "")
+               + ")")
     if not why:
         v = (_INSTALLED or Breaker(say=say)).admit(rid, action, {**held_of(card), "key": held_of(card)["motif"]})
         why = "" if v.ok else "held again (the breaker re-armed, or its state is unreadable)"
@@ -683,16 +686,18 @@ def _settled(connector, card: dict, action: str, rid: str, ip: str, result, say)
 def _executed_card(card: dict, action: str, rid: str, ip: str, verification: dict, say) -> None:
     """JUG1's card of an action taken alone, once its check held — the trace of the replay, to judge."""
     from glorfindel import escalations
+    note = str(verification.get("same_address_note") or "")     # ISO28 (R-A08): as the autonomous card says it
     try:
         escalations.record(
             signal_id=str(card.get("signal_id") or f"breaker-{card.get('id')}"), resource_id=rid, action=action,
             escalation_type=escalations.EXECUTED_TYPE,
             reason=(f"{escalations._ACTION_LABELS.get(action, action)}{f' ({ip})' if ip else ''} by Glorfindel "
-                    "alone, its incident given back by a human from the action breaker's card, verified on Azure. "
-                    "To judge: Right if the action was justified and proportionate, Wrong otherwise."),
+                    "alone, its incident given back by a human from the action breaker's card, verified on Azure."
+                    + (f" {note}." if note else "")
+                    + " To judge: Right if the action was justified and proportionate, Wrong otherwise."),
             action_key=escalations.executed_key(str(card.get("signal_id") or ""), rid, action, ip),
             executed={"action": action, "mode": "action_breaker", "verification": verification,
-                      "at": verification.get("verified_at") or ""},
+                      "at": verification.get("verified_at") or "", **({"note": note} if note else {})},
             rule_name=str(card.get("rule_name") or ""), source=str(card.get("source") or ""),
             ttp=str(card.get("ttp") or ""), severity=str(card.get("severity") or ""))
     except Exception as exc:

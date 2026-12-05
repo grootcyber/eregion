@@ -255,6 +255,33 @@ def _stream(text: str):
         yield value
 
 
+# Match control strings before single escapes, then remove the remaining C0, DEL and C1 controls.
+TERMINAL_CONTROL = re.compile(
+    r"(?:\x1b\]|\x9d)[^\x07\x1b\x9c\r\n]*(?:\x07|\x1b\\|\x9c|(?=[\r\n]|$))"
+    r"|(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^\x1b\x9c\r\n]*(?:\x1b\\|\x9c|(?=[\r\n]|$))"
+    r"|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]"
+    r"|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]"
+)
+
+
+def _strip_terminal(text: str) -> str:
+    """Remove terminal sequences and controls, keeping tabs and newlines."""
+    return TERMINAL_CONTROL.sub("", text)
+
+
+def _job_log(gh, slug: str, job_id: int) -> str:
+    """Read a job log, retrying once if an older gh lacks the flag."""
+    path = f"repos/{slug}/actions/jobs/{job_id}/logs"
+    flag = "--allow-escape-sequences"
+    try:
+        log = gh(["api", path, flag])
+    except GitHubError as e:
+        if f"unknown flag: {flag}" not in _strip_terminal(str(e)):
+            raise
+        log = gh(["api", path])
+    return _strip_terminal(log)
+
+
 def read_night(gh, slug: str, run_id: int, server: str = "https://github.com") -> Night:
     """One run of invariants.yml: its jobs' reds, read from the logs of the jobs that did not succeed.
     Unexpected when the run is not an invariants run or its answers not of their shape; GitHubError when
@@ -279,9 +306,9 @@ def read_night(gh, slug: str, run_id: int, server: str = "https://github.com") -
             night.unread.append(f"{name}: no id of its shape ({job_id!r})")
             continue
         try:
-            log = gh(["api", f"repos/{slug}/actions/jobs/{job_id}/logs"])
+            log = _job_log(gh, slug, job_id)
         except GitHubError as e:
-            night.unread.append(f"{name}: its log not read ({e})")
+            night.unread.append(f"{name}: its log not read ({_strip_terminal(str(e))})")
             night.gh_failed = True
             continue
         night.reds += judge_job(name, conclusion, log)

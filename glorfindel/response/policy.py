@@ -103,6 +103,15 @@ DRAIN_CASES = {
 }
 _CUT_BY_HAND = ("Couper à la main : az vm run-command invoke --command-id RunShellScript "
                 "--scripts 'ss -K state established'")
+# ISO10a (R-A11): what the drain sees — the host's network namespace, TCP only (`ss -K`) — and what it
+# does not: a session in a container, in a kernel tunnel or over UDP is neither cut nor counted. Said by
+# its outcome (`drain_scope()`) and by every text that says the cut done (DRAIN_CUT).
+DRAIN_CUT = "host TCP sessions cut; containers, kernel tunnels and UDP not seen"
+
+
+def drain_scope() -> dict:
+    """What a drain that ran `ss` says of its reach: `scope` (what it saw), `not_seen` (what it can't)."""
+    return {"scope": "host TCP", "not_seen": ["containers", "kernel tunnels", "UDP"]}
 
 
 def drain_case(drain: dict | None) -> str:
@@ -400,6 +409,13 @@ def _source_card_words() -> str:
             "tient l'adresse, quand il y en a une." if lateral.on() else "")
 
 
+def refuses_block(held: Protection) -> bool:
+    """The rule of the guard at the write (`blockable_ip`): a protected address — the platform, `never_block`, an
+    expected origin, the client's network — is never blocked; one host of the exposed zone, the Internet are.
+    Read by the reassertion too (ISO9, R-B06: a block held whose address became protected since, said)."""
+    return held.layer == CLIENT or (bool(held.entry) and held.layer != EXPOSED)
+
+
 def blockable_ip(ip: str, exposed: bool = True) -> str:
     """`single_host_ip`, and never a protected address (SEC2, SEC2b): the platform, `never_block`,
     the client's network. Every block goes through here — the agent's, an approval's, the CLI's, a
@@ -417,7 +433,7 @@ def blockable_ip(ip: str, exposed: bool = True) -> str:
             f"blocage de {addr} refusé : réseau du client ({held.entry}, {held.source}) — Glorfindel ne "
             "bloque jamais une adresse du réseau du client ; à examiner par un humain"
             + degraded_words(held.degraded))
-    if held.entry and held.layer != EXPOSED:
+    if refuses_block(held):
         raise ProtectedAddressError(
             f"blocage de {addr} refusé : adresse protégée ({held.entry}, {held.source}) — "
             "Glorfindel ne la bloque jamais ; à examiner par un humain")

@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,13 @@ def repo(tmp_path):
     return Repo(tmp_path)
 
 
+def _said(res):
+    """What deploy.sh (or make) answered, for an assertion's message (HDT1, #1654): its exit code, its
+    stderr — which of its refusals spoke — and the end of its stdout. A refusal expected but another one
+    met (the lock, the fetch) is then named in the failure, never only the reference tried."""
+    return f"exit {res.returncode}; stderr: {res.stderr!r}; stdout: {res.stdout[-400:]!r}"
+
+
 def test_without_a_reference_nothing_moves_never_the_latest_tag(repo, tmp_path):
     """SEC14 (V-22): the path that builds on H0 builds only what the operator names — a tag pushed
     by anyone who can write to the repository is never picked up as « the latest »."""
@@ -102,7 +110,7 @@ def test_without_a_reference_nothing_moves_never_the_latest_tag(repo, tmp_path):
     env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     for args in (("--checkout-only",), ()):
         res = repo.deploy(*args, env=env)
-        assert res.returncode != 0 and "REF required" in res.stderr
+        assert res.returncode != 0 and "REF required" in res.stderr, (args, _said(res))
         assert repo.head() == c3 and not repo.detached()
     assert log.read_text() == ""                               # nothing built, nothing started
 
@@ -112,8 +120,8 @@ def test_a_tag_pushed_after_the_clone_is_fetched(repo):
     _git(repo.work, repo.env, "tag", "v0.11.0", c3)
     _git(repo.work, repo.env, "push", "-q", "origin", "v0.11.0")
     res = repo.deploy("--checkout-only", "v0.11.0")
-    assert res.returncode == 0, res.stderr
-    assert repo.head() == c3 and res.stdout.split()[-2:] == ["v0.11.0", c3]
+    assert res.returncode == 0, _said(res)
+    assert repo.head() == c3 and res.stdout.split()[-2:] == ["v0.11.0", c3], _said(res)
 
 
 @pytest.mark.parametrize("which", ["tag", "full"])
@@ -121,9 +129,9 @@ def test_a_named_tag_or_commit_is_deployed(repo, which):
     c1, _, c3 = repo.commits
     ref, want = {"tag": ("v0.2.0", c1), "full": (c3, c3)}[which]
     res = repo.deploy("--checkout-only", ref)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, _said(res)
     assert repo.head() == want and repo.detached()
-    assert res.stdout.split()[-2:] == [ref, want]
+    assert res.stdout.split()[-2:] == [ref, want], _said(res)
 
 
 @pytest.mark.parametrize("ref, said", [
@@ -139,8 +147,7 @@ def test_a_named_tag_or_commit_is_deployed(repo, which):
 def test_anything_but_a_tag_or_a_commit_is_refused_and_nothing_moves(repo, ref, said):
     before = repo.head()
     res = repo.deploy("--checkout-only", ref)
-    assert res.returncode != 0
-    assert said in res.stderr
+    assert res.returncode != 0 and said in res.stderr, _said(res)
     assert repo.head() == before and not repo.detached()
     assert not (repo.vm / "pwned").exists()
 
@@ -160,8 +167,9 @@ def test_a_commit_prefix_is_refused_even_of_a_commit_off_every_branch(repo, leng
     before = repo.head()
     for ref in (off[:length], repo.commits[2][:length]):
         res = repo.deploy("--checkout-only", ref)
-        assert res.returncode != 0 and "commit prefix" in res.stderr and "40 characters" in res.stderr, ref
-        assert repo.head() == before and not repo.detached()
+        assert res.returncode != 0 and "commit prefix" in res.stderr and "40 characters" in res.stderr, \
+            f"{ref}: {_said(res)}"
+        assert repo.head() == before and not repo.detached(), f"{ref}: {_said(res)}"
 
 
 def test_a_branch_named_like_a_commit_is_still_a_branch(repo):
@@ -170,14 +178,14 @@ def test_a_branch_named_like_a_commit_is_still_a_branch(repo):
     c1 = repo.commits[0]
     _git(repo.work, repo.env, "push", "-q", "origin", f"{c1}:refs/heads/deadbee")
     res = repo.deploy("--checkout-only", "deadbee")
-    assert res.returncode != 0 and "branch" in res.stderr
+    assert res.returncode != 0 and "branch" in res.stderr, _said(res)
 
 
 def test_a_tracked_file_changed_on_the_vm_stops_the_deployment(repo):
     before = repo.head()
     (repo.vm / "app.py").write_text("VERSION = 'patched on the VM'\n")
     res = repo.deploy("--checkout-only", "v0.2.0")
-    assert res.returncode != 0 and "app.py" in res.stderr
+    assert res.returncode != 0 and "app.py" in res.stderr, _said(res)
     assert repo.head() == before
 
 
@@ -197,12 +205,12 @@ def test_rules_approved_on_the_vm_before_p1_stop_it_with_what_to_do(repo, tmp_pa
     bin_dir, log, fake = _fake_bin(tmp_path)
     env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     res = repo.deploy(ref, repo.commit_of(ref), env=env)
-    assert res.returncode != 0
-    assert "glorfindel/rules/azure/detection_rules.yaml" in res.stderr
-    assert "before P1" in res.stderr and "nothing deployed" in res.stderr
-    assert "Migrer les règles approuvées vers la couche du client" in res.stderr
-    assert "Never run git checkout -- glorfindel/rules" in res.stderr
-    assert "gardé" not in res.stderr and "error:" not in res.stderr       # not git's words
+    assert res.returncode != 0, _said(res)
+    assert "glorfindel/rules/azure/detection_rules.yaml" in res.stderr, _said(res)
+    assert "before P1" in res.stderr and "nothing deployed" in res.stderr, _said(res)
+    assert "Migrer les règles approuvées vers la couche du client" in res.stderr, _said(res)
+    assert "Never run git checkout -- glorfindel/rules" in res.stderr, _said(res)
+    assert "gardé" not in res.stderr and "error:" not in res.stderr, _said(res)   # not git's words
     assert repo.head() == before and not repo.detached() and log.read_text() == ""
     assert rules.read_text() == "rules: 3\napproved: 1\n"               # nothing lost
     readme = (ROOT / "infra" / "glorfindel-host" / "README.md").read_text(encoding="utf-8")
@@ -230,7 +238,7 @@ def test_the_image_carries_the_reference_it_was_built_from(repo, tmp_path):
     bin_dir, log, fake = _fake_bin(tmp_path)
     env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     res = repo.deploy("v0.10.0", c2, env=env)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, _said(res)
     calls = log.read_text().splitlines()
     build = next(c for c in calls if c.startswith("build "))
     assert "--label org.opencontainers.image.version=v0.10.0" in build
@@ -242,7 +250,7 @@ def test_the_image_carries_the_reference_it_was_built_from(repo, tmp_path):
     assert "-f glorfindel/Dockerfile -t eregion-glorfindel:v0.10.0 -t eregion-glorfindel ." in build
     assert any(c.startswith("compose --profile bot up -d watch war-room bot") for c in calls)
     assert calls.index(build) < next(i for i, c in enumerate(calls) if c.startswith("compose"))
-    assert f"deployed: v0.10.0 ({c2[:12]})" in res.stdout
+    assert f"deployed: v0.10.0 ({c2[:12]})" in res.stdout, _said(res)
 
 
 def _migration_steps():
@@ -278,14 +286,15 @@ def test_the_migration_procedure_of_the_readme_runs_as_written(repo, tmp_path, m
         _git(repo.work, repo.env, "commit", "-qam", tag)
         _git(repo.work, repo.env, "tag", tag)
     _git(repo.work, repo.env, "push", "-q", "origin", "main", "--tags")
-    assert repo.deploy("--checkout-only", "v0.12.0").returncode == 0   # H0 before P1
+    before_p1 = repo.deploy("--checkout-only", "v0.12.0")              # H0 before P1
+    assert before_p1.returncode == 0, _said(before_p1)
     with open(repo.vm / rel, "a") as f:                                 # what the old approve did
         f.write("\n  - name: log-clearing\n    description: >\n      Auto-proposed by Glorfindel.\n"
                 "    enabled: true\n    source: azure_monitor\n    workspace_id: \"ws-example\"\n"
                 "    ttp: T1070.002\n    resource_id: \"/subscriptions/s/rg/vm-example\"\n"
                 "    interval_s: 30\n    query: |\n      Syslog | where SyslogMessage has \"rm -f\"\n")
     refused = repo.deploy("--checkout-only", "v0.13.0")
-    assert refused.returncode != 0 and "Migrer les règles approuvées" in refused.stderr
+    assert refused.returncode != 0 and "Migrer les règles approuvées" in refused.stderr, _said(refused)
 
     home = Path(repo.env["HOME"])
     monkeypatch.setattr(dr, "_CLIENT_RULES_FILE", home / ".glorfindel" / "client_rules.yaml")
@@ -301,7 +310,7 @@ def test_the_migration_procedure_of_the_readme_runs_as_written(repo, tmp_path, m
         if shell:
             res = subprocess.run(["bash", "-euc", "\n".join(shell)], cwd=repo.vm, env=repo.env,
                                  capture_output=True, text=True, timeout=60)
-            assert res.returncode == 0, res.stderr
+            assert res.returncode == 0, _said(res)
             shell.clear()
 
     for line in steps:
@@ -318,7 +327,7 @@ def test_the_migration_procedure_of_the_readme_runs_as_written(repo, tmp_path, m
             if line.startswith("git stash push"):
                 flush()
                 deployed = repo.deploy("--checkout-only", "v0.13.0")   # step 2, from the poste
-                assert deployed.returncode == 0, deployed.stderr
+                assert deployed.returncode == 0, _said(deployed)
     flush()
 
     assert any("log-clearing: added" in o for o in outputs)              # dry run, then for good
@@ -339,13 +348,15 @@ def test_a_refused_reference_builds_nothing(repo, tmp_path):
     bin_dir, log, fake = _fake_bin(tmp_path)
     env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     res = repo.deploy("main", repo.commits[2], env=env)
-    assert res.returncode != 0 and log.read_text() == ""
+    assert res.returncode != 0 and "branch" in res.stderr, _said(res)
+    assert log.read_text() == ""
 
 
 @pytest.mark.parametrize("case", ["same", "moved", "unlabelled", "branch"])
 def test_show_says_what_runs(repo, tmp_path, case):
     c1, c2, c3 = repo.commits
-    repo.deploy("--checkout-only", "v0.10.0")
+    checked_out = repo.deploy("--checkout-only", "v0.10.0")
+    assert checked_out.returncode == 0, _said(checked_out)
     ref, rev = ("", "<no value>") if case == "unlabelled" else ("v0.10.0", c2)
     if case == "moved":
         _git(repo.vm, repo.env, "checkout", "-q", "--detach", c1)
@@ -354,7 +365,9 @@ def test_show_says_what_runs(repo, tmp_path, case):
         rev = c3
     bin_dir, _, fake = _fake_bin(tmp_path, ref=ref or "<no value>", rev=rev)
     env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
-    out = repo.deploy("--show", env=env).stdout.strip()
+    shown = repo.deploy("--show", env=env)
+    assert shown.returncode == 0, _said(shown)
+    out = shown.stdout.strip()
     expected = {
         "same": f"✓ deployed reference: v0.10.0 ({c2[:12]})",
         "moved": "⚠ deployed reference: v0.10.0",
@@ -423,7 +436,7 @@ def _make_start(repo, tmp_path, *args, environ=None):
 def test_make_glorfindel_host_start_deploys_the_reference_it_is_given(repo, tmp_path):
     c1 = repo.commits[0]
     res, docker_calls, ssh_calls = _make_start(repo, tmp_path, "REF=v0.2.0")
-    assert res.returncode == 0, res.stdout + res.stderr
+    assert res.returncode == 0, _said(res)
     assert repo.head() == c1 and repo.detached()
     assert "git pull" not in ssh_calls
     assert any(f"revision={c1}" in c for c in docker_calls)
@@ -435,7 +448,7 @@ def test_make_glorfindel_host_start_refuses_a_branch_or_a_shell_word(repo, tmp_p
     pwned = tmp_path / "pwned"
     for ref in ("main", "'v1;id'", f"$$(touch {pwned})", f"$(shell touch {pwned})", "v1$(id)"):
         res, docker_calls, _ = _make_start(repo, tmp_path, f"REF={ref}")
-        assert res.returncode != 0 and docker_calls == [], ref
+        assert res.returncode != 0 and docker_calls == [], f"{ref}: {_said(res)}"
     assert repo.head() == before
     assert not pwned.exists()           # the refused word was never run, by make nor the shell
 
@@ -447,10 +460,10 @@ def test_make_glorfindel_host_start_refuses_a_reference_that_reads_as_an_option(
     messages as if the deployment had happened; `REF=--show` only showed (review of M-3)."""
     before = repo.head()
     res, docker_calls, ssh_calls = _make_start(repo, tmp_path, f"REF={ref}")
-    assert res.returncode != 0 and "REF invalide" in res.stderr
+    assert res.returncode != 0 and "REF invalide" in res.stderr, _said(res)
     assert ssh_calls == "" and docker_calls == []
     assert repo.head() == before and not repo.detached()
-    assert "Arrête le Glorfindel local" not in res.stdout
+    assert "Arrête le Glorfindel local" not in res.stdout, _said(res)
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
@@ -459,17 +472,17 @@ def test_make_glorfindel_host_start_never_deploys_a_ref_from_the_environment(rep
     silence. Given on the command line, it wins over the environment's."""
     c1, c2 = repo.commits[:2]
     res, docker_calls, ssh_calls = _make_start(repo, tmp_path, environ={"REF": "v0.2.0"})
-    assert res.returncode != 0 and "environnement" in res.stderr and "v0.2.0" in res.stderr
+    assert res.returncode != 0 and "environnement" in res.stderr and "v0.2.0" in res.stderr, _said(res)
     assert ssh_calls == "" and docker_calls == [] and not repo.detached()
     # `make imladris-start REF=` (or no REF): refused, whatever the environment says —
     # never « the latest tag » (SEC14, V-22).
     for args in (("REF=",), ()):
         res, docker_calls, ssh_calls = _make_start(repo, tmp_path, *args,
                                                    environ={"REF": "v0.2.0"} if args else None)
-        assert res.returncode != 0 and "REF exigée" in res.stderr, res.stdout + res.stderr
+        assert res.returncode != 0 and "REF exigée" in res.stderr, _said(res)
         assert ssh_calls == "" and docker_calls == [] and not repo.detached()
     res, docker_calls, _ = _make_start(repo, tmp_path, "REF=v0.2.0", environ={"REF": "main"})
-    assert res.returncode == 0, res.stdout + res.stderr
+    assert res.returncode == 0, _said(res)
     assert repo.head() == c1
 
 
@@ -489,34 +502,38 @@ def _with_docker(repo, tmp_path, **fake_env):
 
 def test_build_only_tags_the_reference_and_never_the_running_image(repo, tmp_path):
     c1 = repo.commits[0]
-    assert repo.deploy("--checkout-only", "v0.2.0").returncode == 0
+    checked_out = repo.deploy("--checkout-only", "v0.2.0")
+    assert checked_out.returncode == 0, _said(checked_out)
     env, log = _with_docker(repo, tmp_path)
     res = repo.deploy("--build-only", "v0.2.0", env=env)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, _said(res)
     (build,) = log.read_text().splitlines()
     assert build.startswith("build ") and f"revision={c1}" in build
     assert build.endswith("-t eregion-glorfindel:v0.2.0 .") and "-t eregion-glorfindel " not in build
-    assert "nothing activated" in res.stdout
+    assert "nothing activated" in res.stdout, _said(res)
 
 
 def test_build_only_refuses_a_directory_at_another_commit(repo, tmp_path):
     env, log = _with_docker(repo, tmp_path)
     res = repo.deploy("--build-only", "v0.2.0", env=env)       # the clone sits on main (c3)
-    assert res.returncode != 0 and "not at the commit" in res.stderr and log.read_text() == ""
+    assert res.returncode != 0 and "not at the commit" in res.stderr, _said(res)
+    assert log.read_text() == ""
 
 
 def test_activate_checks_out_retags_and_starts_without_building(repo, tmp_path):
     c1 = repo.commits[0]
     env, log = _with_docker(repo, tmp_path)
     res = repo.deploy("--activate", "v0.2.0", env=env)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, _said(res)
     calls = log.read_text().splitlines()
     assert not any(c.startswith("build") for c in calls)
-    assert calls[:3] == ["image inspect eregion-glorfindel:v0.2.0",       # there, and built from which commit
+    assert calls[:4] == ["image inspect eregion-glorfindel:v0.2.0",       # there, and built from which commit
                          'image inspect -f {{index .Config.Labels "org.opencontainers.image.revision"}} '
                          "eregion-glorfindel:v0.2.0",
-                         "tag eregion-glorfindel:v0.2.0 eregion-glorfindel"]
-    assert calls[3].startswith("compose --profile bot up -d watch war-room bot")
+                         "tag eregion-glorfindel:v0.2.0 eregion-glorfindel",
+                         # IR1cj: whether identity ran, before anything moves (by its compose label).
+                         "ps -q --filter label=com.docker.compose.service=identity --filter status=running"]
+    assert calls[4].startswith("compose --profile bot up -d watch war-room bot")
     assert repo.head() == c1 and repo.detached()
 
 
@@ -527,15 +544,15 @@ def test_activate_checks_out_its_image_s_own_commit_when_the_tag_was_rewritten(r
     c1, c2 = repo.commits[:2]
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGE_REV="f" * 40)
     res = repo.deploy("--activate", "v0.2.0", env=env)
-    assert res.returncode != 0 and "missing on the VM" in res.stderr
+    assert res.returncode != 0 and "missing on the VM" in res.stderr, _said(res)
     assert not repo.detached() and not any(c.startswith(("tag", "compose")) for c in log.read_text().splitlines())
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGE_REV=c2)
     res = repo.deploy("--activate", "v0.2.0", env=env)
-    assert res.returncode == 0, res.stderr
-    assert "tag rewritten" in res.stderr and repo.head() == c2 and repo.detached()
+    assert res.returncode == 0, _said(res)
+    assert "tag rewritten" in res.stderr and repo.head() == c2 and repo.detached(), _said(res)
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGE_REV=c1)                  # the same commit: silent
     res = repo.deploy("--activate", "v0.2.0", env=env)
-    assert res.returncode == 0 and "rewritten" not in res.stderr and repo.head() == c1
+    assert res.returncode == 0 and "rewritten" not in res.stderr and repo.head() == c1, _said(res)
 
 
 def test_activate_takes_a_prefix_only_when_its_image_names_the_whole_commit(repo, tmp_path):
@@ -546,22 +563,22 @@ def test_activate_takes_a_prefix_only_when_its_image_names_the_whole_commit(repo
     prefix = c2[:9]
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGE_REV=c2)
     res = repo.deploy("--activate", prefix, env=env)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, _said(res)
     assert repo.head() == c2 and repo.detached() and f"tag eregion-glorfindel:{prefix} eregion-glorfindel" in log.read_text()
     for rev in (repo.commits[0], "", c2[:39], prefix + "f" * 31):
         env, log = _with_docker(repo, tmp_path, FAKE_IMAGE_REV=rev)
         res = repo.deploy("--activate", prefix, env=env)
-        assert res.returncode != 0 and "commit prefix" in res.stderr, rev
+        assert res.returncode != 0 and "commit prefix" in res.stderr, f"{rev}: {_said(res)}"
         assert not any(c.startswith(("tag", "compose")) for c in log.read_text().splitlines())
     res = repo.deploy("--checkout-only", prefix)                                # by hand, never
-    assert res.returncode != 0 and "commit prefix" in res.stderr
+    assert res.returncode != 0 and "commit prefix" in res.stderr, _said(res)
 
 
 def test_activate_without_its_image_moves_nothing(repo, tmp_path):
     before = repo.head()
     env, log = _with_docker(repo, tmp_path, FAKE_MISSING="eregion-glorfindel:v0.2.0")
     res = repo.deploy("--activate", "v0.2.0", env=env)
-    assert res.returncode != 0 and "is missing on the VM" in res.stderr
+    assert res.returncode != 0 and "is missing on the VM" in res.stderr, _said(res)
     assert repo.head() == before and not repo.detached()
     assert not any(c.startswith(("tag", "compose")) for c in log.read_text().splitlines())
 
@@ -569,7 +586,8 @@ def test_activate_without_its_image_moves_nothing(repo, tmp_path):
 def test_activate_never_prunes(repo, tmp_path):
     """The image to go back to must outlive the switch: the CD prunes once the health is green."""
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGES=_IMAGES)
-    assert repo.deploy("--activate", "v0.2.0", env=env).returncode == 0
+    res = repo.deploy("--activate", "v0.2.0", env=env)
+    assert res.returncode == 0, _said(res)
     assert not any(c.startswith(("image rm", "image ls")) for c in log.read_text().splitlines())
 
 
@@ -580,7 +598,8 @@ _IMAGES = "".join(f"2026-10-{d:02d} 10:00:00 +0000 UTC\\t{t}\\n" for d, t in
 
 def test_prune_keeps_the_three_newest_and_every_one_named(repo, tmp_path):
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGES=_IMAGES)
-    assert repo.deploy("--prune", "v0.2.0", env=env).returncode == 0
+    res = repo.deploy("--prune", "v0.2.0", env=env)
+    assert res.returncode == 0, _said(res)
     removed = [c.split()[-1] for c in log.read_text().splitlines() if c.startswith("image rm")]
     assert removed == ["eregion-glorfindel:v0.3.0", "eregion-glorfindel:v0.1.0"]
 
@@ -589,7 +608,8 @@ def test_a_deployment_by_hand_keeps_the_image_it_replaces(repo, tmp_path):
     """By hand there is no health watch: the image running before stays, however old."""
     env, log = _with_docker(repo, tmp_path, FAKE_IMAGES=_IMAGES)
     env["FAKE_REF"] = "v0.1.0"                                   # what the watch was built from
-    assert repo.deploy("v0.2.0", repo.commits[0], env=env).returncode == 0
+    res = repo.deploy("v0.2.0", repo.commits[0], env=env)
+    assert res.returncode == 0, _said(res)
     removed = [c.split()[-1] for c in log.read_text().splitlines() if c.startswith("image rm")]
     assert removed == ["eregion-glorfindel:v0.3.0"]
 
@@ -600,10 +620,10 @@ def test_the_rollback_does_not_need_the_network(repo, tmp_path):
     repo.origin.rename(repo.origin.with_name("gone.git"))
     env, log = _with_docker(repo, tmp_path)
     res = repo.deploy("--activate", "v0.2.0", env=env)
-    assert res.returncode == 0, res.stderr
-    assert "git fetch failed" in res.stderr and repo.head() == repo.commits[0]
+    assert res.returncode == 0, _said(res)
+    assert "git fetch failed" in res.stderr and repo.head() == repo.commits[0], _said(res)
     res = repo.deploy("v0.10.0", repo.commits[1], env=env)
-    assert res.returncode != 0 and "nothing deployed" in res.stderr
+    assert res.returncode != 0 and "git fetch failed: nothing deployed" in res.stderr, _said(res)
 
 
 def test_a_deployment_by_hand_waits_for_the_cd(repo, tmp_path):
@@ -616,11 +636,61 @@ def test_a_deployment_by_hand_waits_for_the_cd(repo, tmp_path):
         fcntl.flock(held, fcntl.LOCK_EX)
         env, log = _with_docker(repo, tmp_path)
         res = repo.deploy("v0.2.0", repo.commits[0], env=env)
-        assert res.returncode != 0 and "a deployment is in progress" in res.stderr
-        assert "(Imladris CD, H1)" in res.stderr and "H0" not in res.stderr      # IML1c
+        assert res.returncode != 0 and "a deployment is in progress" in res.stderr, _said(res)
+        assert "(Imladris CD, H1)" in res.stderr and "H0" not in res.stderr, _said(res)   # IML1c
         assert repo.head() == before and log.read_text() == ""
         res = repo.deploy("--activate", "v0.2.0", env={**env, "EREGION_DEPLOY_LOCKED": "1"})
-        assert res.returncode == 0, res.stderr
+        assert res.returncode == 0, _said(res)
+
+
+# git as deploy.sh finds it on the PATH, but its fetch leaves a child running as git's automatic maintenance
+# does (gc --auto, maintenance --auto: detached, its standard descriptors on /dev/null, every other one
+# inherited), until FAKE_STOP exists; its pid in FAKE_LINGER. During the fetch, whether the deployment lock
+# is held — by this script or anyone — is noted in FAKE_LOCK_SEEN (flock on a descriptor of its own).
+FAKE_GIT = r'''#!/bin/bash
+if [ "$1" = fetch ]; then
+  if flock -n "$HOME/.eregion-deploy.lock" true 9>&-; then echo free; else echo held; fi >> "$FAKE_LOCK_SEEN"
+  "$REAL_GIT" "$@" || exit
+  ( while [ ! -e "$FAKE_STOP" ]; do sleep 0.05; done ) </dev/null >/dev/null 2>&1 &
+  echo $! >> "$FAKE_LINGER"
+  exit 0
+fi
+exec "$REAL_GIT" "$@"
+'''
+
+
+@pytest.mark.skipif(shutil.which("flock") is None, reason="flock (util-linux) needed")
+def test_what_the_fetch_leaves_running_never_holds_the_lock(repo, tmp_path):
+    """HDT1 (#1654): git fetch leaves its automatic maintenance running detached; it inherited the lock's
+    descriptor and held the lock after deploy.sh had exited — the next deployment refused, « a deployment
+    is in progress », with none running (the prefix test, red once in CI, its second reference). The fetch
+    gets no copy of the descriptor; the script itself still holds the lock throughout, the fetch included."""
+    bin_dir = tmp_path / "gitbin"
+    bin_dir.mkdir()
+    (bin_dir / "git").write_text(FAKE_GIT)
+    (bin_dir / "git").chmod(0o755)
+    stop, linger, seen = tmp_path / "stop", tmp_path / "linger", tmp_path / "lock-seen"
+    env = {**repo.env, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "REAL_GIT": shutil.which("git"),
+           "FAKE_STOP": str(stop), "FAKE_LINGER": str(linger), "FAKE_LOCK_SEEN": str(seen)}
+    c1, c2, _ = repo.commits
+    try:
+        first = repo.deploy("--checkout-only", "v0.2.0", env=env)
+        assert first.returncode == 0 and repo.head() == c1, _said(first)
+        (pid,) = map(int, linger.read_text().split())
+        os.kill(pid, 0)                                   # what the fetch left still runs
+        second = repo.deploy("--checkout-only", "v0.10.0", env=env)
+        assert second.returncode == 0, _said(second)
+        assert repo.head() == c2 and repo.detached()
+        assert seen.read_text().split() == ["held", "held"]   # the lock never let go during a fetch
+    finally:
+        stop.touch()
+        for pid in map(int, linger.read_text().split() if linger.exists() else ()):
+            for _ in range(200):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.05)
 
 
 # ── SEC-C (audit of 06/11, V-29): origin at the repository's current name; the commit the
@@ -648,12 +718,12 @@ def test_origin_is_pointed_at_the_current_name_before_the_fetch_and_said(repo, t
     args = {"--checkout-only": ("--checkout-only", "v0.11.0"), "deploy": ("v0.11.0", c3),
             "--activate": ("--activate", "v0.11.0")}[mode]
     res = repo.deploy(*args, env=env)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, _said(res)
     assert _git(repo.vm, repo.env, "remote", "get-url", "origin") == str(repo.origin)
-    assert f"Imladris repository origin: {old} → {repo.origin} (SEC-C)" in res.stderr
+    assert f"Imladris repository origin: {old} → {repo.origin} (SEC-C)" in res.stderr, _said(res)
     assert repo.head() == c3
     again = repo.deploy("--checkout-only", "v0.11.0", env=env)            # said when it changes, once
-    assert again.returncode == 0 and "repository origin" not in again.stderr
+    assert again.returncode == 0 and "repository origin" not in again.stderr, _said(again)
 
 
 def test_the_current_name_is_the_default(repo):
@@ -670,7 +740,7 @@ def test_a_deployment_by_hand_without_the_verified_commit_builds_nothing(repo, t
     before = repo.head()
     for args in (("v0.2.0",), ("v0.2.0", "c1"), ("v0.2.0", repo.commits[0][:12])):
         res = repo.deploy(*args, env=env)
-        assert res.returncode != 0 and "verified commit missing" in res.stderr, args
+        assert res.returncode != 0 and "verified commit missing" in res.stderr, f"{args}: {_said(res)}"
     assert log.read_text() == "" and repo.head() == before and not repo.detached()
 
 
@@ -681,11 +751,12 @@ def test_a_reference_the_vm_resolves_to_another_commit_is_refused(repo, tmp_path
     env, log = _with_docker(repo, tmp_path)
     before = repo.head()
     res = repo.deploy("v0.10.0", c1, env=env)
-    assert res.returncode != 0
-    assert f"“v0.10.0” points to {c2} on the VM, but the workstation verified {c1}" in res.stderr
+    assert res.returncode != 0, _said(res)
+    assert f"“v0.10.0” points to {c2} on the VM, but the workstation verified {c1}" in res.stderr, _said(res)
     assert log.read_text() == "" and repo.head() == before and not repo.detached()
     res = repo.deploy("--checkout-only", "v0.10.0", c1)
-    assert res.returncode != 0 and "the workstation verified" in res.stderr and repo.head() == before
+    assert res.returncode != 0 and "the workstation verified" in res.stderr, _said(res)
+    assert repo.head() == before
 
 
 @pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
@@ -694,7 +765,8 @@ def test_make_start_verifies_the_published_image_before_anything_reaches_imladri
     origin/main, its published image's signature and provenance — before any ssh. Unproven:
     nothing sent, nothing built."""
     res, docker_calls, ssh_calls = _make_start(repo, tmp_path, "REF=v0.2.0", environ={"FAKE_UNPROVEN": "1"})
-    assert res.returncode != 0 and "n'est pas vérifiée" in res.stderr and "rien n'est envoyé à Imladris" in res.stderr
+    assert res.returncode != 0 and "n'est pas vérifiée" in res.stderr, _said(res)
+    assert "rien n'est envoyé à Imladris" in res.stderr, _said(res)
     assert ssh_calls == "" and docker_calls == [] and not repo.detached()
     calls = _make_start.pim.splitlines()
     assert calls[0] == "scripts/published_image.py install-cosign"
@@ -706,7 +778,8 @@ def test_make_start_verifies_the_published_image_before_anything_reaches_imladri
 def test_make_start_refuses_a_commit_prefix_before_anything(repo, tmp_path, length):
     """SEC-G (V-38): REF a commit prefix — refused on the workstation, before cosign, before any ssh."""
     res, docker_calls, ssh_calls = _make_start(repo, tmp_path, f"REF={repo.commits[2][:length]}")
-    assert res.returncode != 0 and "un préfixe de commit" in res.stderr and "40 caractères" in res.stderr
+    assert res.returncode != 0 and "un préfixe de commit" in res.stderr and "40 caractères" in res.stderr, \
+        _said(res)
     assert ssh_calls == "" and docker_calls == [] and _make_start.pim == ""
 
 
@@ -714,10 +787,10 @@ def test_make_start_refuses_a_commit_prefix_before_anything(repo, tmp_path, leng
 def test_make_start_hands_the_vm_the_verified_commit_never_a_name_alone(repo, tmp_path):
     c1, c2, _ = repo.commits
     res, docker_calls, ssh_calls = _make_start(repo, tmp_path, "REF=v0.2.0")
-    assert res.returncode == 0, res.stdout + res.stderr
+    assert res.returncode == 0, _said(res)
     assert f"bash -s -- v0.2.0 {c1}" in ssh_calls
     assert repo.head() == c1 and any(f"revision={c1}" in c for c in docker_calls)
     # The workstation proved another commit than the VM resolves: the VM refuses, nothing built.
     res, docker_calls, _ = _make_start(repo, tmp_path, "REF=v0.10.0", environ={"FAKE_PROVEN": c1})
-    assert res.returncode != 0 and "the workstation verified" in res.stderr
+    assert res.returncode != 0 and "the workstation verified" in res.stderr, _said(res)
     assert not any(c.startswith("build") for c in docker_calls) and repo.head() == c1

@@ -645,6 +645,113 @@ def test_a_partial_copy_of_envrc_is_removed_and_said(tmp_path, monkeypatch):
     assert "stopped (OSError) during the writing of .envrc" in w.said[-1]
 
 
+def _short(monkeypatch, names=None, marker: str = "", then: str = "zero") -> list[int]:
+    """ATW2 (#1624): `os.write` that takes half of what it is given, then nothing (`then`: a 0 returned, or
+    ENOSPC raised) — only on the files named (`names`, by the basename of the fd's path; all: None) whose
+    bytes hold `marker`. Every other write goes through: a fake az or docker's pipes are never cut."""
+    real, cut = os.write, []
+
+    def write(fd, data):
+        try:
+            name = os.path.basename(os.readlink(f"/proc/self/fd/{fd}"))
+        except OSError:
+            name = ""
+        if (names is None or name in names) and marker in bytes(data).decode("utf-8", "replace"):
+            cut.append(fd)
+            if len(cut) == 1:
+                return real(fd, bytes(data)[: max(1, len(data) // 2)])
+            if then == "enospc":
+                raise OSError(28, "No space left on device")
+            return 0
+        return real(fd, data)
+    monkeypatch.setattr(pr.os, "write", write)
+    return cut
+
+
+needs_proc = pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="/proc needed to name an fd's file")
+
+
+def test_atw2_write_all_takes_a_short_write_again_and_raises_when_none_is_taken(tmp_path, monkeypatch):
+    real, f = os.write, tmp_path / "f"
+    monkeypatch.setattr(pr.os, "write", lambda fd, data: real(fd, bytes(data)[:3]))     # three bytes at a time
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        pr.bs.write_all(fd, b"export A=1\n")
+    finally:
+        os.close(fd)
+    assert f.read_bytes() == b"export A=1\n"
+    monkeypatch.setattr(pr.os, "write", real)
+    _short(monkeypatch)
+    fd = os.open(f, os.O_WRONLY | os.O_TRUNC)
+    try:
+        with pytest.raises(OSError) as e:
+            pr.bs.write_all(fd, b"export A=1\n")
+    finally:
+        os.close(fd)
+    assert e.value.errno == 28 and "5 of 11 bytes" in str(e.value)
+
+
+@needs_proc
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_atw2_a_short_write_never_renames_a_cut_envrc(tmp_path, monkeypatch, then):
+    """write_atomic: a short write raises, the temporary removed, .envrc as it was — bytes and mode."""
+    envrc = tmp_path / ".envrc"
+    envrc.write_text("export A=1\nexport B=2\n")
+    envrc.chmod(0o640)
+    cut = _short(monkeypatch, {pr.TMP}, then=then)
+    with pytest.raises(OSError):
+        pr.write_atomic(envrc, "export A=9\nexport B=9\n", 0o640)
+    assert cut and envrc.read_text() == "export A=1\nexport B=2\n" and stat.S_IMODE(envrc.stat().st_mode) == 0o640
+    assert not (tmp_path / pr.TMP).exists()
+
+
+@needs_proc
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_atw2_a_short_copy_of_envrc_raises_and_is_removed(tmp_path, monkeypatch, then):
+    envrc = tmp_path / ".envrc"
+    envrc.write_text("export A=1\nexport B=2\n")
+    cut = _short(monkeypatch, {pr.BACKUP}, then=then)
+    with pytest.raises(OSError):
+        pr.keep_copy(envrc, envrc.read_text())
+    assert cut and not (tmp_path / pr.BACKUP).exists() and envrc.read_text() == "export A=1\nexport B=2\n"
+
+
+@needs_proc
+@pytest.mark.parametrize("where", [pr.BACKUP, pr.TMP])
+def test_atw2_a_short_write_during_the_rotation_leaves_everything_as_it_was(tmp_path, monkeypatch, where):
+    """The copy, or the new .envrc, cut by a full disk: never a cut .envrc installed (before ATW2 the new one
+    was renamed over it, half written); the new secret removed, nothing left beside .envrc."""
+    w = World(tmp_path, mode=0o640)
+    before = w.envrc.read_bytes()
+    cut = _short(monkeypatch, {where})
+    assert w.rotate() == 1
+    assert cut and w.envrc.read_bytes() == before and stat.S_IMODE(w.envrc.stat().st_mode) == 0o640
+    assert [s["value"] for s in w.secrets()] == [OLD]
+    assert not (w.repo / pr.BACKUP).exists() and not (w.repo / pr.TMP).exists()
+    assert "stopped (OSError) during the writing of .envrc" in w.said[-1]
+    assert ".envrc and the services did not move" in w.said[-1] and "the new secret removed" in w.said[-1]
+    _never_shown(w, OLD, "NEW~secret.1-never-shown")
+
+
+@needs_proc
+def test_atw2_a_short_put_back_keeps_the_copy_and_never_a_cut_envrc(tmp_path, monkeypatch):
+    """put_back passes through write_atomic: its short write is said (cp -p from the copy), .envrc stays
+    whole — the new one, every line — and the copy of the old one is kept."""
+    w = World(tmp_path)
+    st = json.loads(w.docker_state.read_text())
+    st["refuse"] = ["NEW~secret.1-never-shown"]
+    w.docker_state.write_text(json.dumps(st))
+    before = w.envrc.read_text()
+    cut = _short(monkeypatch, {pr.TMP}, marker=OLD)     # only the putting back holds the old secret
+    assert w.rotate() == 1
+    assert cut and not (w.repo / pr.TMP).exists()
+    now = w.envrc.read_text().splitlines()
+    assert len(now) == len(before.splitlines()) and pr.literal(now[4]) == "NEW~secret.1-never-shown"
+    copy = w.repo / pr.BACKUP
+    assert copy.read_text() == before and stat.S_IMODE(copy.stat().st_mode) == 0o600
+    assert f"cp -p {pr.BACKUP} .envrc" in w.said[-1] and "is not put back" in w.said[-1]
+
+
 def test_graph_late_to_show_the_new_key_is_read_once_more(tmp_path, monkeypatch):
     """Right after the reset, Graph may not show the new key yet: read once more before saying none."""
     w = World(tmp_path)
