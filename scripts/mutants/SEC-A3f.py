@@ -61,7 +61,7 @@ MUTANTS = [
      "                elif e.get(\"state\") == SENT and e.get(\"by\") != _INSTANCE and self._stale(e):\n",
      "                elif e.get(\"state\") == SENT and e.get(\"by\") != _INSTANCE and False:\n"),
     ("M8948", "the breaker replays a held card whose proof does not stand (constat 5)", BREAKER,
-     "    if not why and corr.get(\"status\") not in corroboration.PASSES:     # constat 5: its proof stands, or a human\n",
+     "    if not why and not corroboration.passes(action, corr, ip):\n",     # ISO9: for an address, its flows
      "    if False:\n"),
 ]
 TESTS = {

@@ -643,9 +643,12 @@ def test_the_watch_forgets_the_facts_when_it_releases(tmp_path, monkeypatch):
     # LEV3: the release after a restore runs on the watch's verdict, tied to the VM and its isolation.
     at = "2026-11-06T09:00:00+00:00"
     _save_isolation_state(RID.rsplit("/", 1)[-1], {"resource_id": RID, "isolated_at": at})
-    recovery_watch._note(RID.lower(), "j", time.time(), {RID.lower()}, signal_id=signal["signal_id"],
-                         verdict={"kind": "exercise", "case": 4, "reason": "r", "resource_id": RID,
-                                  "incident": {"isolated_at": at, "job": "j", "job_end": "2026-11-06T09:30:00+00:00"}})
+    def noted(sig):
+        recovery_watch._note(RID.lower(), "j", time.time(), {RID.lower()}, signal_id=sig["signal_id"],
+                             verdict={"kind": "exercise", "case": 4, "reason": "r", "resource_id": RID,
+                                      "incident": {"isolated_at": at, "job": "j", "job_start": "2026-11-06T09:10:00+00:00",
+                                                   "job_end": "2026-11-06T09:30:00+00:00"}})
+    noted(signal)
     from glorfindel import release_precondition
     monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")    # the door read again: LEV3's tests
     state = {"signal": signal, "action": "release_isolation", "incident": None}
@@ -653,7 +656,14 @@ def test_the_watch_forgets_the_facts_when_it_releases(tmp_path, monkeypatch):
     partial.release_isolation.return_value = {"status": "release_partial", "failed": ["x"]}
     agent.execute_action(state, connector=partial, incidents=reg)
     assert reg.get_active(RID).confirmed != []
-    agent.execute_action(state, connector=Recorder(), incidents=reg)
+    # ISO8 (R-E03): the same recovery_complete again lifts nothing — it was acted on; the watch's next one does.
+    again = Recorder()
+    out = agent.execute_action(state, connector=again, incidents=reg)
+    assert "release_isolation" not in again.calls and reg.get_active(RID).confirmed != []
+    assert "already acted on" in str(out), out
+    fresh = {**signal, "signal_id": f"{signal['signal_id']}-2"}
+    noted(fresh)
+    agent.execute_action({**state, "signal": fresh}, connector=Recorder(), incidents=reg)
     assert reg.get_active(RID).confirmed == []
 
 

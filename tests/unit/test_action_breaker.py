@@ -775,6 +775,30 @@ def test_a_card_whose_proof_does_not_stand_is_never_replayed(breaker, clock, sai
     assert [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
 
 
+@pytest.mark.parametrize("status,source,ip,ran", [
+    ("not_required", "none", ATTACKER, False),               # a table a VM cannot write: no proof of the address
+    ("corroborated", "audit", ATTACKER, False),              # a proof, not by the flows
+    ("corroborated", "flow_blobs", "198.51.100.99", False),  # the flows of another address
+    ("corroborated", "flow_blobs", ATTACKER, True),
+])
+def test_a_block_given_back_runs_on_its_flows_alone(breaker, clock, said, status, source, ip, ran):
+    """ISO9 (R-B05, M291): a held block given back runs alone only when its flows prove its very address — the same
+    question as the guard of `decide` (`corroboration.passes`); else left to the human, said."""
+    _given_back(breaker)
+    escalations.record(signal_id="s-7", resource_id=_vm(7), action="block_suspicious_ip", escalation_type=ab.HELD_TYPE,
+                       reason="held", rule_name=RULE, action_params={"ip": ATTACKER},
+                       breaker={**_m(), "motif": _m()["key"]},
+                       corroboration={"status": status, "required": status != "not_required", "source": source,
+                                      "ip": ip, "resource_id": _vm(7)})
+    conn = Drained()
+    [out] = ab.replay_pass(conn, say=said.append)
+    if ran:
+        assert out["outcome"] == "done" and conn.calls[0] == "block_suspicious_ip"
+    else:
+        assert out["outcome"] == "refused" and conn.calls == []
+        assert "its proof does not stand" in out["why"] and source in out["why"]
+
+
 def test_a_floor_card_carrying_the_field_gives_nothing_back(breaker, clock):
     """B3a's card may carry the breaker's field (the floor turned a held block into its proposal): approving
     it gives nothing back."""
