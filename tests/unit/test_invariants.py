@@ -5254,6 +5254,31 @@ def _busy(lock):
     return busy
 
 
+class _ParsedOnce:
+    """CI16 (#1757): `yaml` as glorfindel.config reads it, `safe_load` of a text remembered — the machine's
+    configuration, read from its file at each of some ten thousand calls a run, was a tenth of its time in
+    PyYAML's scanner. The file is still read each time (a write the test makes, or breaks, is seen at once);
+    only a text already parsed is not parsed again. Each call gets its own copy (a reader that changes what
+    it got changes nothing for the next); a text that does not parse is not kept: it raises again. Bounded:
+    emptied past MAX texts."""
+    MAX = 4096
+
+    def __init__(self, real):
+        self._real, self._seen = real, {}
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def safe_load(self, stream):
+        if not isinstance(stream, str):
+            return self._real.safe_load(stream)
+        if stream not in self._seen:
+            if len(self._seen) >= self.MAX:
+                self._seen.clear()
+            self._seen[stream] = self._real.safe_load(stream)
+        return copy.deepcopy(self._seen[stream])
+
+
 def invariant_env(monkeypatch) -> None:
     """What the machine needs around it: faults on the state writes, the reassertion's
     mode from the sequence, the configuration file of the machine's own home."""
@@ -5282,6 +5307,9 @@ def invariant_env(monkeypatch) -> None:
     # What reaches the operator (the webhook, the bot): the test's own journal of it (L3).
     monkeypatch.setattr(escalations, "_notify", lambda esc: getattr(_CURRENT, "notified", []).append(esc["id"]))
     monkeypatch.setattr(config, "_DEFAULT_PATHS", list(config._DEFAULT_PATHS))
+    # CI16 (#1757): the configuration still read from its file on every call, its text parsed once (_ParsedOnce).
+    if config.yaml is not None:
+        monkeypatch.setattr(config, "yaml", _ParsedOnce(config.yaml))
     monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
     from datetime import datetime as _dt, timedelta as _td
 
