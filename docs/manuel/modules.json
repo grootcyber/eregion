@@ -3884,7 +3884,7 @@
    "id": "g-refus-quarantaine-non-retente",
    "composant": "glorfindel",
    "poste": "g-verifier",
-   "nom": "A quarantine refusal only read again, at a put-back or an isolation asked again while one stands, is said not tried again while the isolation holds, never as refused anew: the readiness reserve keeps the date of the last try, the isolation's answer and the put-back's card say it; a try after the release, refused again, is dated again; the refusal's code in a module of its own (quarantine_refusal.py), no ceiling raised; mutants M489-M493 caught",
+   "nom": "A quarantine refusal only read again, at a put-back or an isolation asked again while one stands, is said not tried again while the isolation holds, never as refused anew: the readiness reserve keeps the date of the last try, the isolation's answer and the put-back's card say it; a try after the release, refused again, is dated again; so is a real try after a refusal read again; the reserve's fix no push to release a VM perhaps compromised; the refusal's code in a module of its own (quarantine_refusal.py), no ceiling raised; mutants M489-M493 and M496 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
