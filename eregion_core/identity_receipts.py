@@ -7,7 +7,7 @@ glorfindel/identity_executor.py) signs, and where — the shape a reader (the co
 Both signed by its own key (``~/.eregion/identity/identity_ed25519``, ``watch_key.IDENTITY_KEY_FILE``), under
 its own domain, ``DOMAIN_EXECUTOR``: never read as the watch's, the restore executor's, a service's request
 nor the operator's approval, nor the reverse. ``runs/identity/`` is identity's alone (``runs_layout.IDENTITY``,
-IR1ci): the console reads it, never writes it.
+IR1ci): the watch (IR1d) and the console (IR1ce) read it, never write it.
 
 A receipt says the request (``request``, ``service``), its card and its verb, the target's object id, its
 ``state`` (one of ``STATES``), a refusal's ``code`` (``identity_queue.REFUSALS``, or the operator's approval's,
@@ -15,7 +15,7 @@ A receipt says the request (``request``, ``service``), its card and its verb, th
 state before and after). ``done`` means the verb ran and Graph was read again: ``held`` says whether the
 principal is in the state the verb leaves it in.
 
-D1: the shared core — the executor writes it, the console reads it, neither importing the other.
+D1: the shared core — the executor writes it, the watch and the console read it, none importing another.
 """
 from __future__ import annotations
 

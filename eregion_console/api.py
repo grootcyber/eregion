@@ -830,7 +830,8 @@ async def state() -> dict:
 
     return {
         "resources": resources,
-        "escalations": _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)),
+        "escalations": await asyncio.to_thread(identity_requests.state,   # IR1ce: and the identity queue
+            _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)), _RUNS),
         "handled": handled,
         "restores": _active_restores(),
         "restore_failures": _restore_failures(),
@@ -2009,6 +2010,7 @@ async def action_restore(vm_name: str, body: dict) -> dict:
 async def action_ack(esc_id: str) -> dict:
     from glorfindel import escalations as esc_module
     esc_module.resolve(esc_id)
+    await asyncio.to_thread(identity_requests.settle, None, _RUNS)   # IR1ce: its identity requests withdrawn
     return {"ok": True}
 
 
@@ -2032,6 +2034,9 @@ async def identity_verify(esc_id: str) -> dict:
 # The judging gestures — a verdict, a proposed one confirmed or refused, the Skip (JUG6) — in a module of their own.
 from eregion_console import judging  # noqa: E402
 app.include_router(judging.router)
+# IR1ce (#1652): the click on an identity card's proposal, deposited for identity — a module of its own.
+from eregion_console import identity_requests  # noqa: E402
+app.include_router(identity_requests.router)
 
 
 def _since_start(since: str):

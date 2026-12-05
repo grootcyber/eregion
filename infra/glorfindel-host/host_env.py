@@ -228,6 +228,12 @@ READER = "EREGION_DIR_READER_CLIENT_ID"
 OPERATOR_KEY = "EREGION_OPERATOR_KEY"
 # IR1ck: the real tenant's subscription, which every Eregion process reads — never the test tenant's.
 REAL_SUBSCRIPTION = "AZURE_SUBSCRIPTION_ID"
+# IR1ce (#1652): identity's PUBLIC key, under which its receipts are read — pinned by the watch (IR1d, which holds
+# each write of Entra under identity's identity to its receipt) and by the console (IR1ce, which says on the card
+# what came of a request): the key identity draws at its first start on Imladris (never the workstation's), its
+# line printed by make imladris-identity-key. Empty: every write of identity's a critical card at the watch, and
+# the console deposits and says it reads no receipt; one no reader would take is refused.
+RECEIPTS_KEY = "EREGION_IDENTITY_KEY"
 
 
 def identity_problems(env: dict) -> list[str]:
@@ -275,6 +281,38 @@ def identity_problems(env: dict) -> list[str]:
             out.append(f"{IDENTITY_IDS[2]} names the subscription of {REAL_SUBSCRIPTION}: the test tenant's is never "
                        "the real one's")
     return out
+
+
+RECEIPTS_SAID = "identity's receipts would be believed by no reader — "
+
+
+def receipts_key_problems(env: dict) -> list[str]:
+    """IR1ce: identity's public key (EREGION_IDENTITY_KEY), the one under which identity's receipts are read —
+    by the watch, to hold each write of identity's to its receipt (IR1d), and by the console, to say on the card
+    what identity did of a request: a comment, a `$`, or a key no reader takes (both read it through
+    ``identity_receipts.pinned_key``). Empty: nothing to say here (``receipts_key_warning``)."""
+    from eregion_core.identity_receipts import pinned_key
+    value = env.get(RECEIPTS_KEY, "")
+    if value.lstrip().startswith("#"):
+        return [f"{RECEIPTS_KEY} holds only a comment, which Compose takes as its value — leave it empty, the "
+                "comment on its own line"]
+    if "$" in value:
+        return [f"{RECEIPTS_KEY} holds a “$”: Compose would replace what follows it"]
+    if value and pinned_key({RECEIPTS_KEY: value}) is None:
+        return [f"{RECEIPTS_KEY} is no key the watch or the console reads (ed25519:<base64 of 32 bytes>, the line "
+                "make imladris-identity-key prints)"]
+    return []
+
+
+def receipts_key_warning(env: dict) -> str:
+    """IR1ce: the switch on and identity's public key empty — said, never refused: every write of identity's in
+    Entra is a critical card at the watch (IR1d), and the console deposits, its identity cards saying they read
+    no receipt. The way to pin it: make imladris-identity-key (IR1d), then make imladris-push."""
+    if env.get(IDENTITY_FLAG, "") == "1" and not env.get(RECEIPTS_KEY, ""):
+        return (f"{RECEIPTS_SAID}{IDENTITY_FLAG}=1 with {RECEIPTS_KEY} empty: every write of identity's in Entra a "
+                "critical card at the watch, and the console's identity cards say they read no receipt — once "
+                "identity has drawn its key, make imladris-identity-key prints its line, then make imladris-push")
+    return ""
 
 
 # CFG5 (#1319): the configuration asked through the queue, and the file's mounts that go with it
@@ -579,6 +617,13 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
+    # IR1ce: identity's public key, under which its receipts are read (the watch, the console) — refused, or said.
+    receipts = {k: compose_value(env.get(k, "")) for k in (IDENTITY_FLAG, RECEIPTS_KEY)}
+    if lacking := receipts_key_problems(receipts):
+        raise SystemExit(f"{dst}: {RECEIPTS_SAID}" + "; ".join(lacking)
+                         + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
+    if unread := receipts_key_warning(receipts):                       # IR1ce: said, never refused
+        print(f"{dst}: {unread}", file=sys.stderr)
     # NT1: the never_target list, as the watch receives it — said, never refused.
     for warning in never_target_warnings(never_target_read(env)):
         print(f"{dst}: {warning}", file=sys.stderr)
