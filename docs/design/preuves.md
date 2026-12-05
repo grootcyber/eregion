@@ -6415,9 +6415,19 @@ de batch, et vérifie que le passage a tourné. `pytest` complet : 4 674 réussi
 `ruff` propre ; `mutant_anchors.py` sans faute ; invariants à 500 sur les graines 9001 et 42, puis à
 2 000 sur 9001, verts. `orphans.py` 401 lignes, `readers.py` 383, `sweep.py` 494 (une de moins).
 
-**Ouvert, hors lot** : un magasin d'escalades vidé par l'opérateur laisse dans `orphan_alerts.json` des
-cartes absentes du magasin ; la règle n'est jamais redite (le balayage la tient pour dite, et la comparaison
-d'U1O passe les cartes qu'il ne connaît pas). C'était déjà le cas avant U1O ; à trancher (issue ou non).
+**Ouvert, hors lot — fermé par ISO29 (#1740)** : un magasin d'escalades vidé par l'opérateur laisse dans
+`orphan_alerts.json` des cartes absentes du magasin ; la règle n'était jamais redite (le balayage la tenait
+pour dite, et la comparaison d'U1O passe les cartes qu'il ne connaît pas). C'était déjà le cas avant U1O.
+ISO29 la redit une fois (registre, R-C09) : une orpheline dite, toujours là, dont la carte n'est plus du tout
+dans le magasin, ni en attente ni résolue, a une carte neuve, du même type, du même niveau, des mêmes mots,
+qui dit pourquoi elle revient ; la carte se reconnaît par l'identifiant qu'`orphan_alerts.json` garde,
+jamais par son texte, et un identifiant illisible compte présent. Un magasin qui ne se lit pas en entier (une
+ligne qui n'est pas une carte, une lecture refusée) ne vaut jamais « vidé » : rien n'est redit, le journal le
+dit une fois. Rouge sur `d9bd91ac` : `test_orphan_said_again.py::…_is_said_again_once` (le magasin vidé ou
+supprimé, la règle toujours là, la VM toujours coupée, aucune carte). Mutants M446–M449, M464 : la carte
+partie jamais redite ; une carte résolue redite ; un magasin illisible lu comme vidé ; la carte cherchée
+par la clé de la règle, redite à chaque passe ; un identifiant illisible compté absent — 5/5 pris par
+leurs tests, qui lisent les cartes du magasin, `orphan_alerts.json` et le journal.
 
 **U7D (30/10, #368) : la graine 1006, l'opérateur du démontage ; un déblocage partiel élague son
 état.** Le défaut figé en `xfail` strict par la relecture de L1B, atteint à 60 séquences.
