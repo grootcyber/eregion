@@ -561,13 +561,17 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: {', '.join(lacking)} empty — the model's provider, {provider} "
                          f"({MODEL}), needs it: pushed, the watch could not decide.")
-    # FS1c: the queue's flag and its keys together, as the watch reads them.
-    lacking = queue_problems({k: model_value(env.get(k, "")) for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")})
+    # FS1c: the queue's flag and its keys together, as the watch reads them — the flag as compose hands it over
+    # (FSD1: `KEY=" 0 "` is on, refused; only « 0 » exact turns it off), as IR1ci reads identity's.
+    queue = {k: model_value(env.get(k, "")) for k in (QUEUE_KEYS, "DISCORD_BOT_TOKEN")}
+    queue[QUEUE_FLAG] = compose_value(env.get(QUEUE_FLAG, ""))
+    lacking = queue_problems(queue)
     if lacking:
         raise SystemExit(f"{dst}: the signed action queue would refuse every gesture — " + "; ".join(lacking)
                          + f". The gesture: {QUEUE_GESTURE}.")
     # CFG5: the configuration's flag and the file's mounts together, as compose mounts them.
-    lacking = config_queue_problems({k: model_value(env.get(k, "")) for k in (CONFIG_FLAG, QUEUE_FLAG, *CONFIG_MOUNTS)})
+    lacking = config_queue_problems({k: model_value(env.get(k, "")) for k in (CONFIG_FLAG, *CONFIG_MOUNTS)}
+                                    | {QUEUE_FLAG: queue[QUEUE_FLAG]})
     if lacking:
         raise SystemExit(f"{dst}: the configuration's queue would not hold — " + "; ".join(lacking)
                          + " (docs/operations.md, CFG5).")

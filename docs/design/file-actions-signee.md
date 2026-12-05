@@ -1168,7 +1168,12 @@ jamais à l'appel direct sans qu'on le voie.
   `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 » ; il dit le geste.
   `python -m eregion_core.action_queue preflight` lit la release dans l'environnement où elle
   tournerait, dit ce qui manque et sort en 3 (jamais 2 : une release d'avant FSD1 répond 2, son
-  usage). **Le CD d'Imladris ne l'appelle pas encore** (`infra/glorfindel-host/cd/eregion_cd.py`,
+  usage). Il lit chaque valeur que `docker run --env-file` lui passe comme compose lit sa ligne
+  d'un `.env` : une paire de guillemets retirée, un commentaire coupé à ` #` après une valeur sans
+  guillemets — jamais entre guillemets, jamais après une tabulation, où compose le garde : il ne lit
+  jamais « 0 » là où compose lit autre chose. `--check` lit le drapeau comme compose le passe
+  (`" 0 "` est allumé, et refusé) ; `make glorfindel-start` appelle `preflight --exported`, qui lit
+  les valeurs du shell telles quelles, comme compose les prend (« 0 » suivi d'un blanc est allumé). **Le CD d'Imladris ne l'appelle pas encore** (`infra/glorfindel-host/cd/eregion_cd.py`,
   sous CODEOWNERS : le diff est proposé à Jonathan) ; tant qu'il ne l'appelle pas, la garde est
   l'ordre des gestes (`docs/operations.md`, « La bascule du défaut sur Imladris ») : les clés, leur
   ligne, le push, puis la release. Une release arrivée avant les clés ne bascule pas en silence : la
@@ -1184,5 +1189,5 @@ jamais à l'appel direct sans qu'on le voie.
 - **Les tests de FS1c « sans drapeau »** posent « 0 » explicitement (`tests/unit/conftest.py` le pose
   pour toute la suite ; un test allume la file par monkeypatch). Tests :
   `tests/unit/test_action_queue.py`, `test_action_queue_async.py`, `test_action_queue_watch.py`,
-  `test_glorfindel_host.py`, `test_profiles.py`. Mutants M9842–M9845 ; M4005, M4068, M8546 et M8583
+  `test_glorfindel_host.py`, `test_profiles.py`. Mutants M9842–M9845, M9862–M9864 (la relecture r1) ; M4005, M4068, M8546 et M8583
   réancrés.

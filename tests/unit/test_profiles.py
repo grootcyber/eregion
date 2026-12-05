@@ -374,11 +374,21 @@ def test_the_makefile_inverts_the_mounts_with_the_flag_only():
     assert MAKEFILE.count("EREGION_CONFIG_WATCH_MOUNT") == 2
 
 
+def test_glorfindel_start_reads_the_queue_as_the_shell_exports_it():
+    """FSD1, r1: `make glorfindel-start` asks the preflight with ``--exported`` — compose hands the shell's values
+    over as they are, a « 0 » with a blank on: the gesture said, never « nothing to say » (M9864 for its reading)."""
+    _, recipe = _recipe("glorfindel-start")
+    [line] = [ln for ln in recipe if "eregion_core.action_queue preflight" in ln]
+    assert "-m eregion_core.action_queue preflight --exported >/dev/null 2>&1 || echo " in line
+    assert "make queue-keys" in line and "EREGION_ACTION_QUEUE=0" in line
+
+
 @needs_make
 @pytest.mark.parametrize("flags, want", [
     ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}, "rw/ro"),
     ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": ""}, "rw/ro"),     # FSD1: the action queue's default
     ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "0"}, "/"),        # the action queue off: never inverted
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": " 0"}, "rw/ro"),   # compose reads « 0 » exact alone
     ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": "1"}, "/"),
     ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""}, "/"),
     ({"EREGION_CONFIG_QUEUE": "11", "EREGION_ACTION_QUEUE": ""}, "/"),     # one flag written « 11 »: never both

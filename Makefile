@@ -731,7 +731,7 @@ glorfindel-start: check-azure-env build-glorfindel runs-migrate
 	docker compose up -d
 	@echo ""
 	@$(MAKE) --no-print-directory console-url || true
-	@$(PYTHON) -m eregion_core.action_queue preflight >/dev/null 2>&1 || echo "  Queue     →  make queue-keys, its line in .envrc (EREGION_QUEUE_KEYS), then restart — the console's gestures wait for it (EREGION_ACTION_QUEUE=0: the direct call, one release)"
+	@$(PYTHON) -m eregion_core.action_queue preflight --exported >/dev/null 2>&1 || echo "  Queue     →  make queue-keys, its line in .envrc (EREGION_QUEUE_KEYS), then restart — the console's gestures wait for it (EREGION_ACTION_QUEUE=0: the direct call, one release)"
 	@echo "  Logs      →  make glorfindel-logs"
 	@echo "  Dev mode  →  make glorfindel-dev  (auto-reload on file change)"
 	@echo "  Stop      →  make glorfindel-stop"

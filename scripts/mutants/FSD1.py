@@ -26,3 +26,19 @@ MUTANTS = [
 ]
 TESTS = {"M9842": f"{_QUEUE} {_ASYNC} {_WATCH}", "M9843": f"{_QUEUE} {_ASYNC}", "M9844": _QUEUE,
          "M9845": _HOST}
+
+# After the Opus 5.5 review r1 (PR #1636): the preflight reads a .env's line as compose does, its comment cut, and
+# the shell's values as they are; --check reads the flag as compose hands it over. M9862–M9864.
+MUTANTS += [
+    ("M9862", "the preflight keeps a comment after a value without quotes: a host.env with « # posée le … » refused, "
+              "its console's key said missing (FSD1, r1)", AQ,
+     '    return v.split(" #", 1)[0].rstrip()\n', "    return v.rstrip()\n"),
+    ("M9863", "--check reads the flag with its blanks taken off: « \" 0 \" » read off, pushed without keys while "
+              "compose runs the queue on (FSD1, r1)", HOST,
+     '    queue[QUEUE_FLAG] = compose_value(env.get(QUEUE_FLAG, ""))\n',
+     '    queue[QUEUE_FLAG] = model_value(env.get(QUEUE_FLAG, ""))\n'),
+    ("M9864", "make glorfindel-start's preflight reads the shell as a .env: « 0 » with a blank said off, "
+              "compose runs it on (FSD1, r1)", AQ,
+     "    read = (lambda v: v) if exported else _unquoted\n", "    read = _unquoted\n"),
+]
+TESTS |= {"M9862": _QUEUE, "M9863": _ASYNC, "M9864": _QUEUE}

@@ -2840,7 +2840,10 @@ la watch dit à son démarrage chaque clé qui manque et le geste ; aucune écri
 silence, mais aucune n'est faite. Faire les étapes 1 à 3 — ou poser `EREGION_ACTION_QUEUE=0` dans
 `host.env` et `make imladris-push`, l'appel direct le temps d'une release —, puis recréer les services
 sur Imladris (`docker compose up -d` : un `restart` ne relit pas `.env`). **Le préflight du CD** : `python -m eregion_core.action_queue preflight`, lancé dans
-l'image de la release avec le `host.env` d'Imladris, dit ce qui manque et sort en 3 ; le CD
+l'image de la release avec le `host.env` d'Imladris (`docker run --env-file`, qui garde guillemets
+et commentaires : il lit chaque valeur comme compose lit sa ligne — une paire de guillemets retirée,
+un commentaire coupé à ` #` après une valeur sans guillemets, jamais entre guillemets ni après une
+tabulation), dit ce qui manque et sort en 3 ; le CD
 (`infra/glorfindel-host/cd/eregion_cd.py`, sous CODEOWNERS) ne l'appelle pas encore — tant qu'il
 ne l'appelle pas, l'ordre des gestes ci-dessus est la seule garde. Appelé, il refuserait la bascule,
 dirait le geste, et Imladris garderait sa version en cours.

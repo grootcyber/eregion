@@ -1231,27 +1231,39 @@ def env_problems(environ=None) -> list[str]:
 
 
 def _unquoted(value: str) -> str:
-    """One pair of quotes around a value taken off, as compose reads a .env (``docker run --env-file`` keeps
-    them)."""
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        return value[1:-1]
-    return value
+    """A value as ``docker run --env-file`` hands it over — the raw text after « = », its quotes and its comment
+    kept — read as compose reads that line of a .env (compose-go's dotenv): the blanks before it dropped;
+    quoted, what lies between its pair of quotes, a comment after them dropped; unquoted, cut at its first
+    « #» (a space, then a hash: the comment) and its trailing blanks dropped. Compose cuts at a space only —
+    a tab before « # » keeps the rest in the value, here too: never « 0 » where compose reads something else.
+    A quote never closed, or text after it that is no comment, stays as it is: refused (``env_problems``)."""
+    v = value.lstrip()
+    if v[:1] in ("'", '"'):
+        end = v.find(v[0], 1)
+        rest = v[end + 1:].lstrip() if end != -1 else ""
+        if end == -1 or (rest and not rest.startswith("#")):
+            return v
+        return v[1:end]
+    return v.split(" #", 1)[0].rstrip()
 
 
-def preflight(environ=None, say=print) -> int:
+def preflight(environ=None, say=print, exported=False) -> int:
     """FSD1: ``python -m eregion_core.action_queue preflight`` — this release's own reading of the queue in the
-    environment it would run with (the CD of Imladris: ``docker run --env-file ~/eregion/.env``). Each problem
+    environment it would run with (the CD of Imladris: ``docker run --env-file ~/eregion/.env``, each value read
+    as compose reads its line, ``_unquoted``). ``--exported`` (``make glorfindel-start``): the values as this
+    shell exports them, which compose hands over as they are — « 0 » with a blank is not « 0 ». Each problem
     said, then PREFLIGHT_REFUSED: this release's console would refuse every gesture — the switch refused, what
     runs kept. 0: nothing to say."""
     env = os.environ if environ is None else environ
-    lacking = env_problems({k: _unquoted(env.get(k, "")) for k in (FLAG_ENV, KEYS_ENV, BOT_RUNS_ENV)})
+    read = (lambda v: v) if exported else _unquoted
+    values = {k: read(env.get(k, "")) for k in (FLAG_ENV, KEYS_ENV, BOT_RUNS_ENV)}
+    lacking = env_problems(values)
     for line in lacking:
         say(f"✗ action queue: {line}")
     if lacking:
         say(f"The gesture: {PREFLIGHT_GESTURE}.")
         return PREFLIGHT_REFUSED
-    state = "on" if enabled({FLAG_ENV: _unquoted(env.get(FLAG_ENV, ""))}) else f"off ({FLAG_ENV}={FLAG_OFF})"
+    state = "on" if enabled(values) else f"off ({FLAG_ENV}={FLAG_OFF})"
     say(f"action queue: {state} — nothing to say")
     return 0
 
@@ -1456,10 +1468,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"{args[1]}={watch_key.public_text(public)}")
         return 0
-    if args == ["preflight"]:
-        return preflight()
+    if args in (["preflight"], ["preflight", "--exported"]):
+        return preflight(exported=args[1:] == ["--exported"])
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
-        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight")
+        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported]")
         return 2
     pins, missing = [], []
     for service in args[1:] or SERVICES:

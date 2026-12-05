@@ -609,6 +609,18 @@ def test_check_refuses_the_flag_without_the_keys_it_needs(tmp_path):
         assert "the queue reads “0” (the direct call) or “1”" in str(exc.value), typo
 
 
+@pytest.mark.parametrize("line", ['EREGION_ACTION_QUEUE=" 0 "', "EREGION_ACTION_QUEUE=' 0'"])
+def test_check_reads_the_flag_as_compose_hands_it_over(tmp_path, line):
+    """FSD1, r1 (M9863): compose hands `" 0 "` over with its blanks — not « 0 », the queue on: --check reads it
+    so, refused (a value neither « 0 » nor « 1 »), never off without its keys. Quotes alone, or a comment after
+    the value, compose takes off: « 0 », the direct call."""
+    with pytest.raises(SystemExit) as exc:
+        host_env.check(_host_env(tmp_path, line))
+    assert "the queue reads “0” (the direct call) or “1”" in str(exc.value)
+    for off in ('EREGION_ACTION_QUEUE="0"', "EREGION_ACTION_QUEUE=0   # plus tard"):
+        assert host_env.check(_host_env(tmp_path, off)) == 0, off
+
+
 def test_host_env_never_copies_this_workstations_queue(monkeypatch):
     env = {"AZURE_SUBSCRIPTION_ID": "s", "GLORFINDEL_LLM_MODEL": "ollama/llama3.1",
            "GLORFINDEL_LLM_BASE_URL": "http://ollama:11434", "EREGION_ACTION_QUEUE": "1",

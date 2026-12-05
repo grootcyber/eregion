@@ -761,6 +761,46 @@ def test_fsd1_preflight_refuses_with_its_own_code_and_says_the_gesture(monkeypat
     assert aq.main(["preflght"]) == 2 and "| preflight" in capsys.readouterr().out
 
 
+def test_fsd1_preflight_cuts_a_comment_as_compose_does_never_inside_quotes():
+    """FSD1, r1 (M9862): ``docker run --env-file`` keeps a comment after a value without quotes; compose cuts it
+    at « #» — the preflight too: the key followed by its comment accepted, « 0   # … » read off. Never inside
+    quotes (compose keeps « #» there, the value whole), never at a tab (compose keeps the rest): neither reads
+    « 0 » where compose reads anything else."""
+    pin_c = f"console={watch_key.public_text(aq.load_service_key('console').public)}"
+    said = []
+    assert aq.preflight({aq.KEYS_ENV: f"{pin_c} # posée le 05/12"}, say=said.append) == 0
+    assert said == ["action queue: on — nothing to say"]
+    for off in ("0   # plus tard", "  0 #", '"0" # plus tard', "'0'#x", "0 \t # x"):
+        said.clear()
+        assert aq.preflight({aq.FLAG_ENV: off}, say=said.append) == 0, off
+        assert said == [f"action queue: off ({aq.FLAG_ENV}=0) — nothing to say"], off
+    assert aq._unquoted(f'"{pin_c} #x"') == f"{pin_c} #x"            # the quotes hold the whole value
+    for kept in ('"0 # plus tard"', "0\t# plus tard", "0#x", '"0', '"0"x', "   # note"):
+        said.clear()
+        assert aq.preflight({aq.FLAG_ENV: kept}, say=said.append) == aq.PREFLIGHT_REFUSED, kept
+        assert "the queue reads “0” (the direct call) or “1”" in said[0], kept
+    said.clear()
+    assert aq.preflight({aq.KEYS_ENV: f'"{pin_c} #x"'}, say=said.append) == aq.PREFLIGHT_REFUSED
+
+
+def test_fsd1_preflight_exported_reads_the_shell_as_compose_does(monkeypatch, capsys):
+    """FSD1, r1 (M9864): ``preflight --exported`` (``make glorfindel-start``) reads the values as this shell
+    exports them, which compose hands over as they are — « 0 » with a blank, or in quotes, is on, refused
+    without its keys; « 0 » exact alone keeps the direct call. Without ``--exported``, a .env's line."""
+    said = []
+    for on in (" 0", "0 ", '"0"', "0 # plus tard"):
+        said.clear()
+        assert aq.preflight({aq.FLAG_ENV: on}, say=said.append, exported=True) == aq.PREFLIGHT_REFUSED, on
+        assert aq.preflight({aq.FLAG_ENV: on}, say=lambda _: None) == 0, on          # a .env's line: « 0 »
+    assert aq.preflight({aq.FLAG_ENV: "0"}, say=said.append, exported=True) == 0
+    assert aq.preflight({}, say=said.append, exported=True) == aq.PREFLIGHT_REFUSED
+    monkeypatch.setenv(aq.FLAG_ENV, " 0")
+    monkeypatch.delenv(aq.KEYS_ENV, raising=False)
+    assert aq.main(["preflight", "--exported"]) == aq.PREFLIGHT_REFUSED
+    assert aq.main(["preflight"]) == 0 and "off (EREGION_ACTION_QUEUE=0)" in capsys.readouterr().out
+    assert aq.main(["preflight", "--exported", "x"]) == 2
+
+
 def test_fs1b_queue_keys_prints_the_line_to_pin_never_a_private_key(capsys):
     assert aq.main(["public"]) == 1                                  # none drawn yet
     console = aq.load_service_key("console")
