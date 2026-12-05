@@ -8,7 +8,8 @@ _Extrait tel quel de `CLAUDE.md` le 2026-10-15 (lot DX1) : le rôle de chaque fi
 glorfindel-config.yaml          → source unique pour la config infra (NE PAS confondre avec detection_rules.yaml)
                                    monitoring_backends: workspace_id LAW, endpoint Prometheus...
                                    action_backends: RSV vault_name + resource_group
-                                   exceptions: fnmatch patterns opt-out par VM et/ou par règle
+                                   exceptions: fnmatch patterns opt-out par VM et/ou par règle, des seules
+                                   règles appliquées à toutes les VM (une règle écrite pour la VM la surveille encore)
                                    (fichier non versionné — monté en Docker volume ou présent localement)
 
 technique_catalog.yaml          → CONTRAT PARTAGÉ Annatar↔Glorfindel (boucle purple générative).
@@ -189,7 +190,16 @@ glorfindel/
                           compute/publish (la watch, chaque minute,
                           runs/glorfindel/config/relaxed.json), load (la console, en lecture seule)
   config_history.py     → CFG5 : l'historique (runs/glorfindel/config/history.jsonl) — une ligne par changement,
-                          son auteur, son opération, sa classe, ses condensés, son diff montré, les backends retirés
+                          son auteur, son opération, sa classe, ses condensés, son diff montré, les backends retirés ;
+                          chaque ligne écrite en entier ou levée (ATW2 : une écriture courte reprise, une qui n'écrit
+                          rien lève, dite à l'auteur — la watch dit aussi ses lignes « first » et « lost ») ; levée veut
+                          dire non écrite : ce qu'elle a laissé est tronqué sous le même verrou (sinon le saut de ligne
+                          de la suivante rendait lisible un `config confirm` dit en échec) ; une ligne restée coupée (la
+                          troncature refusée aussi, dite au journal) ne prend jamais la suivante : chaque ligne commence
+                          par un saut de ligne quand le fichier ne finit pas par un ; `read` lit history.1.jsonl puis
+                          history.jsonl (READ_MAX depuis la fin, sans trou : history.1 seulement si history.jsonl est
+                          lu entier), sans verrou, refait si un écrivain les a tournés entre-temps (au plus 8 fois,
+                          puis OSError : jamais [] en silence) ; un journal vide ne tourne jamais (HST2)
   config_applied.py     → CFG5 : ce que la watch applique (applied.json) — reconcile (au démarrage, chaque minute,
                           après une demande), merge objet par objet (ce qui relâche retenu), le défaut prudent si
                           applied.json est perdu ; applied_text, que load_glorfindel_config lit derrière le drapeau
@@ -211,9 +221,13 @@ glorfindel/
                           à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed)
   internet_blocks.py    → BLK1 : l'échéance d'un blocage d'Internet, 7 jours après la dernière détection de l'adresse,
                           le plafond de garde de 200 blocages par NSG (zone exposée comptée, les plus anciens
-                          d'Internet levés) ; la levée sous le verrou de la VM, dite dans son fil (vm_notices),
-                          tracée ; internet_seen.py : la dernière détection de chaque adresse, notée par la watch, et
-                          le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais vue ») ;
+                          d'Internet levés, une paire partagée retirée entière), jamais un blocage posé à la main
+                          (`placed_by: manual`, BLK1c) ; internet_lift.py (BLK1c) : la levée sous le verrou de la VM
+                          et de l'adresse, rejugée là (politique rechargée, plafond recompté), retenue sur ce que le
+                          connecteur ne lit pas (`lift_unreadable`), dite dans son fil (vm_notices), tracée ;
+                          internet_seen.py : la dernière détection de chaque adresse, notée par la watch au moment de
+                          sa ligne, le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais
+                          vue » ; tout moment borné par lui) et les verrous des notes ;
                           watch/internet_expiry_tasks.py : la passe du ménage, environ chaque minute
   discovery.py (suite)  → DiscoveryService — thread daemon. Cadences DÉCOUPLÉES :
                             discovery (LAW Heartbeat, cheap) toutes les 60s → VM allumée apparaît vite ;
@@ -758,10 +772,22 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch (`{"since": plancher, "seen": {adresse: moment}}`, les 20 000 plus récentes,
                                 oubliée passé 7 jours) — elle renouvelle le blocage d'Internet de l'adresse ; une adresse
                                 absente : pas vue depuis le plancher (écrit à la naissance du fichier, remonté par une
-                                éviction) ; illisible, plancher compris : jamais réécrit, aucune levée par expiration
-                                (`glorfindel/internet_seen.py`)
+                                éviction ; un moment plus ancien que lui se lit comme lui) ; illisible, plancher compris
+                                (un octet qui n'est pas de l'UTF-8 aussi) : jamais réécrit, aucune levée par expiration.
+                                Borné à toute écriture, la migration de l'ancien format comprise (BLK1c) : 20 000
+                                adresses, de l'ordre du Mo au plus (`glorfindel/internet_seen.py`)
+  locks/internet-XX.lock      → BLK1c : les verrous (`flock`) des levées d'une adresse, une bande sur 256 (les deux
+                                premiers chiffres hexadécimaux du sha1 de l'adresse), pris par sa levée de la relecture
+                                à la suppression ; `locks/internet-XX.lifting` : l'adresse que cette levée tient, lue
+                                par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
+                                marque laissée par une levée coupée, la bande libre, est effacée) ;
+                                `locks/internet-seen.lock` : celui du registre, pris par chaque note
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
-                                de leurs échecs, une ligne chacune, les 5 000 dernières (`glorfindel/internet_blocks.py`)
+                                de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
+                                aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
+                                à la main ou pas encore dû, une unité du plafond arrêtée), une fois tant qu'elle ne
+                                change pas
+                                (`glorfindel/internet_lift.py`)
   probation/<vm>-<h8>.json    → LEV3, LEV4 : la probation (0600, écrit entier, avant la levée) : `status` (pending
                                 pendant la levée, active, suspended après une réisolation, ending pendant le
                                 retrait), started_at, ends_at (24 h), le verdict, l'incident (`incident_origin` :
@@ -844,7 +870,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (`unblock_failed`). Écrite ici, elle survit au redémarrage de la watch
                                 BLK1 : une entrée sans `exposed` (un blocage d'Internet) est levée par la watch 7 jours
                                 après la dernière détection de l'adresse (`blocked_at`, `internet_seen.json`), ou au-delà
-                                de 200 blocages sur son NSG (`internet_blocks.py`)
+                                de 200 blocages sur son NSG (`internet_blocks.py`) ; BLK1c : `placed_by: manual`,
+                                écrit par le geste de la CLI à la pose (`gestures.contain`), garde le blocage de toute
+                                levée par Glorfindel seul
                                 **Illisible = inconnu (SEC3, SEC4b)** : un fichier d'isolation ou de blocage qui ne se lit
                                 pas (JSON cassé, autre forme — dont des `placements` sans `resource_id` —, `unreadable_states`)
                                 n'est jamais lu « rien ». Un fichier de blocage arrête le balayage des orphelines ; un
@@ -867,9 +895,19 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   perimeter_writes.jsonl      → L1W (#492) : les écritures de paire de périmètre de Glorfindel (une par IP et sous-réseau),
                                 notées avant chaque écriture, une ligne chacune (`{"pair": "rg/nsg/règle", "at": …}`,
                                 ajoutée sans verrou, 0600, jamais à travers un lien ni ailleurs que dans un fichier
-                                ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Une paire notée après
-                                l'acquittement d'une carte qui la disait partie finit cet épisode, même repartie avant la
-                                passe. Jamais réécrit ni purgé (quelques lignes par blocage de périmètre) ; perdu ou
+                                ordinaire ; lue ligne à ligne ; `glorfindel/response/pair_journal.py`). Chaque note
+                                commence par un saut de ligne et s'écrit en entier (ATW2 : une écriture courte reprise ;
+                                une qui n'écrit rien est dite au journal de la watch, « written unnoted », comme un journal
+                                qui ne s'ouvre pas). Une paire écrite sans sa note est gardée dans la mémoire du processus
+                                qui l'écrit (les 1024 dernières, lues avec la même heure que le journal) ; seule celle de la
+                                watch est lue (`pair_written_since`). Écrite par la watch : sa carte acquittée, la paire
+                                repartie, est redite tant que la watch vit ; un redémarrage perd cette mémoire, le warning
+                                reste la seule trace de l'écriture (une carte de moins, comme un journal perdu). Écrite par
+                                la console (file d'actions éteinte) ou par `glorfindel block` : elle reste dans leur mémoire,
+                                que la watch ne lit pas — une carte de moins, comme un journal perdu, et le warning dans
+                                leur journal pour seule trace. Une paire
+                                notée après l'acquittement d'une carte qui la disait partie finit cet épisode, même repartie
+                                avant la passe. Jamais réécrit ni purgé (quelques lignes par blocage de périmètre) ; perdu ou
                                 illisible, le code revient à ce qu'il lisait avant L1W (la carte acquittée se tait)
   quarantine_alerts.json      → I1F : NSG de quarantaine → le changement déjà signalé (carte `quarantine_altered`) ;
                                 oublié quand le NSG est de nouveau entier, ne porte plus rien ou a disparu (relu par son ID : 404, I1S) — un acquittement ne relève pas de carte

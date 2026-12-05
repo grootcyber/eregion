@@ -269,7 +269,11 @@ class VerifyBlockMixin(BlockPairMixin):
                     return {**said_unknown, "verified": False, "held_missing": held_missing, **said,
                             **self._rules_seen(cache, entry),
                             "error": f"rules missing: {', '.join(held_missing)}; {said_unknown['error']}"}
-                return {**said_unknown, **pair}
+                # The NICs not judged beside it kept (ISO4c, #1607): their listing unread (`nics_unread`, named in its
+                # error too), each NIC's why (`nics_unknown`) — dropped, the card named none. Its rules read in place
+                # close their episode all the same (`_unknown_in_place`: said again, never silenced).
+                return {**said_unknown, **said, **({"error": f"the VM's NICs unreadable ({nics_unread}); "
+                                                             f"{said_unknown['error']}"} if nics_unread else {})}
             if nics_unread:
                 return {"verified": None, "method": "nsg_check", **pair,
                         "error": f"blocage non vérifiable : cartes illisibles ({nics_unread})"}
@@ -299,10 +303,12 @@ class VerifyBlockMixin(BlockPairMixin):
                     (nsg_rg, nsg_name, entry["rule"], {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
                                                        "outbound_dst": [ip], "port": entry.get("threat_port")})],
                     pair_cache)
-                if self._threat_open(shadowed):
+                if _bypass_certain(shadowed):
                     return self._block_bypassed(ip, shadowed)
-                if unknown:
-                    return self._precedence_unknown(unknown, rule=entry["rule"])
+                # Its precedence unknown (an allow by tag before it, its order unread, ISO4b): the NICs off its subnet
+                # read all the same — one it doesn't cover said with the doubt, never left unsaid (ISO4c, #1607).
+                doubt = (self._block_bypassed(ip, shadowed) if self._threat_open(shadowed) else
+                         self._precedence_unknown(unknown, rule=entry["rule"]) if unknown else {})
                 held: list[str] = []
                 if entry.get("scoped") is False:     # the VM's NICs it doesn't cover (RB1, review)
                     targets = reach["off"]          # read once, before its precedence (RSM3)
@@ -315,12 +321,16 @@ class VerifyBlockMixin(BlockPairMixin):
                     unsure = [n for n, s in stand.items() if s == "unknown"]
                     said = {**({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {}),
                             **({"perimeter_unread": unsure} if unsure else {})}
+                    also = f"; {doubt['error']}" if doubt else ""
                     if off:
-                        return {"verified": False, "method": "nsg_check", "uncovered_nics": off, "open_nics": off,
-                                **said, "error": f"le périmètre ne couvre pas {', '.join(off)} (autre subnet)"}
+                        return {**doubt, "verified": False, "method": "nsg_check", "uncovered_nics": off,
+                                "open_nics": off, **said,
+                                "error": f"le périmètre ne couvre pas {', '.join(off)} (autre subnet)" + also}
                     if unsure:
-                        return {"verified": None, "method": "nsg_check", **said,
-                                "error": f"blocage non vérifiable : périmètre de {', '.join(unsure)} illisible"}
+                        return {**doubt, "verified": None, "method": "nsg_check", **said,
+                                "error": f"blocage non vérifiable : périmètre de {', '.join(unsure)} illisible" + also}
+                if doubt:
+                    return {**doubt, **({"held_by_perimeter": held, "perimeter_rule": entry["rule"]} if held else {})}
                 return {"verified": True, "method": "nsg_check", "rule": entry["rule"],
                         **({"held_by_perimeter": held} if held else {}),
                         **({"exposure": shadowed} if shadowed else {})}

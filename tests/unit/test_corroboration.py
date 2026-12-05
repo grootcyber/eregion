@@ -430,8 +430,9 @@ def test_no_verdict_is_a_card():
 @pytest.mark.parametrize("finding,said", [
     (proof_source.Finding("unknown", why="the blob cut at its bound"), "cut at its bound"),
     (proof_source.Finding("unknown", why="source silent: no flow of the VM for 10 minutes"), "silent"),
-    (proof_source.Finding("pending", why="the blob of 10:00 not complete", until="2026-11-30T10:45:00+00:00"),
-     "not complete"),
+    # A deadline still to come (HLD1: a card written past its deadline turns at once, never waits).
+    (proof_source.Finding("pending", why="the blob of 10:00 not complete",
+                          until=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()), "not complete"),
     (proof_source.Finding("uncorroborated", why="no established connection"), "no established connection"),
     ("not a finding", "a finding the core does not read"),
     (proof_source.Finding("corroborated?", why="x"), "a finding the core does not read"),

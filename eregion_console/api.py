@@ -1692,7 +1692,7 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
 
         if action == "isolate_vm":
             result = await _gesture(connector.isolate_vm, resource_id)
-            _esc.resolve(esc_id)
+            _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)   # HLD1: its title says it ran
             verification = await _gesture(
                 _verify_approved, connector, esc, action, resource_id, result)
             return {"ok": True, "action": action, "result": result, "verification": verification}
@@ -1700,13 +1700,13 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
         elif action == "snapshot":
             resp = await action_snapshot(vm_name)
             if "error" not in resp:
-                _esc.resolve(esc_id)
+                _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)
             return resp
 
         elif action == "release_isolation":
             resp = await action_release(vm_name)
             if resp.get("ok"):
-                _esc.resolve(esc_id)
+                _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)
                 # The CLI release checks only BEFORE removing the rules; confirm after,
                 # as for an approved isolation (validation run, 2026-10-05).
                 resp["verification"] = await _gesture(
@@ -1732,7 +1732,7 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
             result = await _gesture(
                 connector.block_suspicious_ip, block_ip, resource_id, block_scope,
                 False, threat_port)
-            _esc.resolve(esc_id)
+            _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)   # HLD1: its title says it ran
             verification = await _gesture(
                 _verify_approved, connector, esc, action, resource_id, result, block_ip)
             return {"ok": True, "action": action, "ip": block_ip,
@@ -3518,6 +3518,7 @@ def _follow(request_id: str, req, status: dict | None, unreadable: str = "") -> 
     cards = esc_module.all_escalations()
     to_judge = {e.get("id") for e in cards
                 if esc_module.is_decision(e) and e.get("verdict") not in esc_module.VERDICTS and not e.get(esc_module.SKIPPED_FIELD)}
+    to_judge -= esc_module.covered(cards)   # HLD1: carried by its successor, the one to judge
     try:
         catalog_ = load_catalog()
     except Exception:

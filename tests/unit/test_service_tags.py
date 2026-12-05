@@ -293,6 +293,70 @@ def test_the_readiness_check_reads_virtual_network_by_the_known_spaces(monkeypat
     assert found() == {"allow-azurecloud-in": True}
 
 
+# ── what the doubt never silences: the NICs beside it (ISO4c, #1607) ────────────────────────────────────────────
+
+def _two_subnets(monkeypatch, tag):
+    """web, `web-nic` on subnet `app` (its NSG `nsg-app` holding an allow by `tag` on 22, or nothing) and
+    `web-nic2` on subnet `data` (its own NSG, nothing in it): a perimeter block on `app` never covers `web-nic2`."""
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f = FakeAzure()
+    app = f.add_subnet("rg-net", "vnet-hub", "app",
+                       f.add_nsg("rg-net", "nsg-app", [_allow("Inbound", tag, 150, "22")] if tag else []))
+    data = f.add_subnet("rg-net", "vnet-hub", "data", f.add_nsg("rg-net", "nsg-data", []))
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": app, "nsg": None},
+                                {"rg": "rg-app1", "name": "web-nic2", "ips": ["10.0.1.4"], "subnet": data,
+                                 "nsg": None}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    c.drain_connections = lambda rid: {"status": "unsupported"}
+    readiness.record_assessment(readiness._verdict("web", []), WEB)
+    return f, c
+
+
+@pytest.mark.parametrize("tag", [None, "AzureCloud", "VirtualNetwork"])
+def test_a_perimeter_behind_an_allow_by_tag_still_says_the_nic_it_does_not_cover(monkeypatch, tag):
+    """A VM on two subnets, blocked on one (scope subnet) behind an allow by tag: its precedence unknown (ISO4b)
+    returned before the NICs off the subnet were read — `web-nic2`, which the IP reaches (read on the fake's
+    flows), went unsaid: the block said its NICs unreadable, its check `None` without `uncovered_nics`. Now the
+    NIC is said uncovered, the doubt with it; without the tag, as before."""
+    f, c = _two_subnets(monkeypatch, tag)
+    out = c.block_suspicious_ip(ATTACKER, WEB, scope="subnet", threat_port=22)
+    world = {"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets, "vms": f.vms}
+    assert {fl for fl in open_flows(world, WEB) if fl[3] == ATTACKER and "web-nic2" in str(fl)}, (
+        "the fake: the IP reaches web-nic2")
+    assert out["status"] == "blocked_partial" and out["uncovered_nics"] == ["web-nic2"], out
+    assert not out.get("nics_unread"), out
+    check = c.verify_block_ip(ATTACKER, WEB)
+    assert check["verified"] is False and check["uncovered_nics"] == check["open_nics"] == ["web-nic2"], check
+    assert "web-nic2" in check["error"]
+    assert bool(check.get("precedence_unknown")) is bool(tag) and not check.get("shadowed_by"), check
+    if tag:
+        rule = f"allow-{tag.lower()}-in"
+        assert [x["rule"] for x in check["maybe_shadowed_by"]] == [rule] and rule in check["error"], check
+        assert out.get("precedence_unknown"), out
+
+
+def test_the_nics_beside_a_precedence_unknown_are_kept_in_the_vm_s_check(monkeypatch):
+    """The VM's own block behind an allow by tag (the placements' path): the check dropped what it read of its
+    NICs — each NIC's why (`nics_unknown`), and their listing unread (`nics_unread`): a card named none. Now both
+    kept, the listing's failure first in its error (a card cuts it at 300 characters)."""
+    f, c = _world(monkeypatch, _allow("Inbound", "AzureCloud", 150, "22"))
+    c.block_suspicious_ip(ATTACKER, WEB, scope="vm", threat_port=22)
+    check = c.verify_block_ip(ATTACKER, WEB)
+    assert check["verified"] is None and check["precedence_unknown"], check
+    assert check["nics_unknown"] == ["web-nic"] and check["nics_unknown_why"]["web-nic"], check
+
+    def unread(*a, **k):
+        raise fake_azure.throttled("networkInterfaces.get")
+    monkeypatch.setattr(c, "_get_vm_nic_targets", unread)
+    check = c.verify_block_ip(ATTACKER, WEB)
+    assert check["verified"] is None and check["precedence_unknown"] and check["nics_unread"], check
+    assert check["error"].startswith(f"the VM's NICs unreadable ({check['nics_unread']}); precedence unknown"), check
+    assert "allow-azurecloud-in" in check["error"]
+
+
 # ── the card's side: the reading before ISO4 (ISO4b) ────────────────────────────────────────────────────────────
 
 CARD = "11.0.0.4"          # a VNet in a numerically public range (Azure admits it)

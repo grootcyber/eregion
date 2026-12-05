@@ -19,23 +19,40 @@ A line (``line``):
   change, not a state — the view « Relaxed » has no line of it; this history has, classed « relax »).
 
 The journal is bounded: past MAX_BYTES, it is renamed ``history.1.jsonl`` (one generation kept) and begun
-again. Appended under an exclusive lock, one line in one write.
+again — by the writer that holds the lock on the file ``history.jsonl`` names, never on one another writer
+turned between its opening and its lock (HST1, #1631: that one renamed the new journal over the generation
+it held, lost). Appended under an exclusive lock, each line written whole or raised (ATW2, #1624: a write that took
+fewer bytes is taken again from where it stopped, one that takes none raises, what it left truncated off:
+raised means not written); a line begins with a line break when the file does not end with one, so a line
+cut and left (the truncation refused too, a crash) never takes the next with it.
+
+Read without a lock, the two generations together (HST2, #1646): a reader never holds a writer back, never
+creates the journal, and never reads it alone in the instant a rotation leaves no ``history.jsonl`` (``[]``
+before, the lines just turned into ``history.1.jsonl`` unread). Both files opened, the names are looked at
+again: a rotation meanwhile, the read is taken again — at most REREAD_MAX times, then OSError, never ``[]``
+in silence.
 """
 from __future__ import annotations
 
 import difflib
+import errno
 import json
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core import runs_layout
 
+log = logging.getLogger(__name__)
 STORE_PARTS = ("config",)
 NAME = "history.jsonl"
+OLD_NAME = "history.1.jsonl"   # the one generation kept
 MAX_BYTES = 2 * 1024 * 1024
 DIFF_MAX = 8 * 1024
 READ_MAX = 1024 * 1024        # the tail read back (the console, the watch's confirmations)
+REOPEN_MAX = 8                # the journal turned by another between our opening and our lock: opened again (HST1)
+REREAD_MAX = 8                # the journal turned by a writer while it was read: read again (HST2)
 KINDS = ("change", "confirm", "first", "lost")
 CLI = {"via": "cli", "user": "", "name": "", "session": ""}
 
@@ -139,41 +156,144 @@ def line(*, by, before_text: str, after_text: str, op: dict | None = None, reque
     }
 
 
-def append(entry: dict, path: Path | None = None) -> None:
-    """One line appended, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises OSError
-    when it cannot be written (the writer says it)."""
+_APPEND = os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC   # read: its last byte
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    """Every byte of ``data``, or OSError (ATW2): a short write taken again, one that takes none raised."""
+    view, total = memoryview(data), len(data)
+    while view:
+        n = os.write(fd, view)
+        if n <= 0:
+            raise OSError(errno.ENOSPC, f"short write: {total - len(view)} of {total} bytes written")
+        view = view[n:]
+
+
+def _same_file(fd: int, path: Path) -> bool:
+    """The file ``fd`` holds is the one ``path`` names now — False when ``path`` is gone or names another."""
+    try:
+        now = os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    held = os.fstat(fd)
+    return (held.st_ino, held.st_dev) == (now.st_ino, now.st_dev)
+
+
+def _open_locked(path: Path) -> int:
+    """``path`` opened and locked exclusively — the file it names once the lock is held (HST1, #1631). Another
+    writer may turn the journal between our opening and our lock: the file we then hold is
+    ``history.1.jsonl``, and a rotation of ours would rename the new journal over it, a generation lost.
+    So, the lock held, the file held is compared to the one ``path`` names (inode, device); another, or
+    none, it is closed and opened again — at most REOPEN_MAX times, then OSError (raised: not written)."""
     import fcntl
+    for _ in range(REOPEN_MAX):
+        fd = os.open(path, _APPEND, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            if _same_file(fd, path):
+                return fd
+        except BaseException:
+            os.close(fd)
+            raise
+        os.close(fd)
+    raise OSError(errno.EAGAIN, f"{path}: turned by another writer each of {REOPEN_MAX} times it was opened")
+
+
+def append(entry: dict, path: Path | None = None) -> None:
+    """One line appended whole, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises
+    OSError when it cannot be written, whole or at all (the writer says it: ``history_error`` for a change,
+    the watch's words for its own lines and an edit from outside). Raised means not written: the bytes a cut
+    write left are truncated off under the same lock (ATW2's review — else the next line's break would make
+    a line said unwritten readable, a ``confirm`` applied); should that fail too, it is logged and the error
+    raised: a line cut short is skipped by ``read`` (never the next), one cut at its break alone may read."""
     path = path or history_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (json.dumps(entry, ensure_ascii=False, sort_keys=True, default=str) + "\n").encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    fd = _open_locked(path)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        if os.fstat(fd).st_size + len(data) > MAX_BYTES:
-            os.replace(path, path.with_name("history.1.jsonl"))
-            os.close(fd)
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
-            fcntl.flock(fd, fcntl.LOCK_EX)
-        os.write(fd, data)
+        size = os.fstat(fd).st_size
+        if size and size + len(data) > MAX_BYTES:          # never an empty journal over history.1 (HST2)
+            os.replace(path, path.with_name(OLD_NAME))
+            old, fd = fd, -1                               # closed once, raise or not: never a number reused
+            os.close(old)
+            fd = _open_locked(path)                        # checked again: another may have turned it since
+        size = os.fstat(fd).st_size
+        if size and os.pread(fd, 1, size - 1) != b"\n":     # a line cut before: this one begins on its own
+            data = b"\n" + data
+        try:
+            _write_all(fd, data)
+        except BaseException:
+            try:                                           # raised means nothing written: the cut part off
+                os.ftruncate(fd, size)
+            except OSError as exc:
+                log.warning("history %s: a cut line could not be taken off (%s)", path, exc.strerror or exc)
+            raise
     finally:
-        os.close(fd)
+        if fd >= 0:
+            os.close(fd)
 
 
-def read(limit: int | None = None, path: Path | None = None) -> list[dict]:
-    """The last lines (``limit`` at most), oldest first — at most READ_MAX bytes from the end; a line that is
-    not one skipped. Absent: []."""
+def _open_or_none(path: Path) -> int | None:
+    """A descriptor on ``path`` read only, never created, never through a link — None when it is gone."""
     from eregion_core import channel_reader
-    path = path or history_path()
     try:
-        size = path.stat().st_size
-        if size <= READ_MAX:
-            raw = channel_reader.read_file(path, READ_MAX)
-        else:
-            with open(path, "rb") as f:
-                f.seek(size - READ_MAX)
-                raw = f.read(READ_MAX).split(b"\n", 1)[-1]
-    except OSError:
-        return []
+        return channel_reader.open_regular(path)
+    except FileNotFoundError:
+        return None
+
+
+def _names(path: Path, fd: int | None) -> bool:
+    """``path`` names now the file ``fd`` holds — or, ``fd`` None, names nothing."""
+    if fd is not None:
+        return _same_file(fd, path)
+    try:
+        os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def _tail(fd: int | None, budget: int) -> tuple[bytes, bool]:
+    """(the last ``budget`` bytes the file holds, from the start of a line — a line cut by the bound skipped;
+    cut: the file was not read from its start)."""
+    if fd is None or budget <= 0:
+        return b"", False
+    size = os.fstat(fd).st_size
+    start = max(0, size - budget)
+    raw, at = [], start
+    while at < size:
+        chunk = os.pread(fd, size - at, at)
+        if not chunk:
+            break
+        raw.append(chunk)
+        at += len(chunk)
+    data = b"".join(raw)
+    if start:
+        data = data.split(b"\n", 1)[1] if b"\n" in data else b""
+    return data, start > 0
+
+
+def _generations(path: Path) -> tuple[bytes, bytes] | None:
+    """(history.1's tail, history.jsonl's tail), READ_MAX bytes in all from the end, never a gap — history.1 read
+    only when history.jsonl was read whole (a line cut by the bound there: none of history.1, older than it).
+    As they stood together at one instant: both opened, then both names looked at again; a rotation meanwhile,
+    None (read again). The descriptors held keep each inode from being given again, and nobody renames
+    history.1 back: no ABA."""
+    cur = prev = None
+    try:
+        cur = _open_or_none(path)
+        prev = _open_or_none(path.with_name(OLD_NAME))
+        if not (_names(path, cur) and _names(path.with_name(OLD_NAME), prev)):
+            return None
+        now, cut = _tail(cur, READ_MAX)
+        return _tail(prev, 0 if cut else READ_MAX - len(now))[0], now
+    finally:
+        for fd in (cur, prev):
+            if fd is not None:
+                os.close(fd)
+
+
+def _lines(raw: bytes) -> list[dict]:
     out = []
     for text in raw.decode("utf-8", "replace").splitlines():
         try:
@@ -182,7 +302,32 @@ def read(limit: int | None = None, path: Path | None = None) -> list[dict]:
             continue
         if isinstance(item, dict) and isinstance(item.get("after"), str):
             out.append(item)
-    return out[-limit:] if limit else out
+    return out
+
+
+def read(limit: int | None = None, path: Path | None = None) -> list[dict]:
+    """The last lines (``limit`` at most), oldest first — history.1's then history.jsonl's, at most READ_MAX
+    bytes in all from the end, never a gap; a line that is not one skipped. Absent or unreadable: []. A rotation by a writer during
+    each of REREAD_MAX reads: OSError (HST2) — never a generation half read, never [] in silence."""
+    path = path or history_path()
+    for _ in range(REREAD_MAX):
+        try:
+            got = _generations(path)
+        except OSError as exc:
+            log.warning("history %s: unreadable (%s)", path, exc.strerror or exc)
+            return []
+        if got is not None:
+            out = _lines(got[0]) + _lines(got[1])
+            return out[-limit:] if limit else out
+    raise OSError(errno.EAGAIN, f"{path}: turned by a writer each of {REREAD_MAX} times it was read")
+
+
+def unreadable_why(exc: OSError) -> str:
+    """Why `read` raised, as a fixed text — never the journal's path the error carries: what the console and a
+    request's receipt show (HST2)."""
+    if exc.errno == errno.EAGAIN:
+        return "turned by a writer at each read"
+    return os.strerror(exc.errno) if exc.errno else type(exc).__name__
 
 
 def accounted(before: str, after: str, lines: list[dict]) -> dict | None:
