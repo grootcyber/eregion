@@ -42,8 +42,10 @@ _WITHOUT_HELP = ("Development run: no live Glorfindel watch required. The report
 @click.option("--target", default="", help="With --request: the VM of the wire, one the fault declares.")
 @click.option("--typed-name", default="", help="With --request: the VM's name as the operator typed it "
               "(a destructive fault).")
+@click.option("--as-real", is_flag=True, default=False, help="With --request: the wire was ticked 'as a "
+              "real incident' (LEV6) — its window says it.")
 def run(fault: str, yes: bool, dry_run: bool, without_glorfindel: bool, request: str, target: str,
-        typed_name: str):
+        typed_name: str, as_real: bool):
     """Run a fault (a path, or a name in gothmog/experiments/).
 
         gothmog run vm-shutdown --yes
@@ -52,6 +54,8 @@ def run(fault: str, yes: bool, dry_run: bool, without_glorfindel: bool, request:
         from eregion_core.exercise_request import valid_id
         if not valid_id(request) or without_glorfindel:
             raise click.UsageError("--request takes a request id (r-…), never with --without-glorfindel")
+    elif as_real:
+        raise click.UsageError("--as-real is a wire's: only with --request")
     from gothmog.runner.engine import Engine, load_fault
 
     if dry_run:
@@ -65,7 +69,8 @@ def run(fault: str, yes: bool, dry_run: bool, without_glorfindel: bool, request:
         for r in doc.get("revert") or []:
             console.print(f"  Revert  : {r['name']}")
         return
-    wire = {"request": request, "target": target, "typed_name": typed_name} if request else {}
+    wire = {"request": request, "target": target, "typed_name": typed_name,
+            **({"as_real": True} if as_real else {})} if request else {}
     # One run at a time on Orodruin (#358, R-10): a fault launched by hand never runs during a
     # Dagorlad request — Orodruin's one lock. A wire of a request (--request) holds its request's
     # lock, handed down by Orodruin's runner; launched any other way, it is refused while anything

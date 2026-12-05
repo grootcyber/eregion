@@ -784,6 +784,7 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     import glorfindel.internet_lift as internet_lift      # BLK1c: its locks next to SEEN_FILE (home/locks)
     monkeypatch.setattr(internet_lift, "TRACE_FILE", home / "internet_lifts.jsonl")
     monkeypatch.setattr(internet_lift, "_held_said", {})
+    monkeypatch.setattr(internet_lift, "_rest", {})       # ISO26: a lift kept on purpose rests, in memory
     import glorfindel.probation as probation
     monkeypatch.setattr(probation, "PROBATION_DIR", home / "probation")
     import glorfindel.human_lift as human_lift

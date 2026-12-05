@@ -30,6 +30,8 @@ const ACTION_LABELS = {
   review_gone_vm:       'VM deleted: isolation or block to lift (nothing written)',
   review_drain:         'Session cut pending (Run Command still running on Azure)',
   review_dormant_isolation: 'Possible older isolation to check (nothing taken off)',
+  review_recovery:      'Recovery to review (restore read on Azure, release held)',
+  review_door:          'Door to review (a third party may keep its rights; never lifted in one click)',   // LEV5
 };
 
 // Verb forms — used for actions not yet executed (mode_hold: recommended, pending approval)
@@ -76,6 +78,7 @@ const ESC_LABELS = {
   control_plane_change: 'control plane, detection only',
   identity_change:     'Entra ID, detection only',
   protected_address:   'protected address (never blocked)',
+  protected_block:     'block held on an address now protected (the protection never lifts it: unblock by hand)',   // ISO9
   lateral_source:      'isolation of the source VM proposed (a brute force from the client\'s network), never run alone',
   lateral_unknown_source: 'brute force from the client\'s network, no monitored VM to isolate (to examine)',
   client_network_unreadable: 'client network unreliable (blocks outside the Internet refused)',
@@ -103,6 +106,13 @@ const ESC_LABELS = {
   probation_signal:    'signal during the probation (reisolation proposed)',
   probation_reisolated: 'reisolated during the probation (reinfection?)',
   probation_ended:     'probation ended (ports rule taken off)',
+  // LEV5 (#1655): the lift after a restore held by its rule (glorfindel/response/lift.py), the probation begun.
+  lift_signal_after_restore: 'lift held: a detection on the VM after the restore',
+  lift_human:          'lift held: the VM is marked "human lift after a restore"',
+  lift_door_open:      'lift held: a third party may keep its rights on the VM (the door open or unreadable)',
+  lift_reinfection:    'lift held: the VM was reisolated during an earlier probation',
+  lift_ports_open:     'lift held: an administration port open from the Internet',
+  probation_started:   'lifted into probation (information)',
   drain_pending:       'session cut pending (the isolation holds, the cut is followed)',
   autonomous_action:   'taken alone and verified (to judge)',
   gate_exception_proposed: 'exception proposed after three false alarms (accept or refuse)',
@@ -125,7 +135,7 @@ function _ruleTitle(e) { return Console.ruleTitle(e); }
 const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altered', 'proposed_rule',
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending', 'identity_held', 'identity_uncertain',
-  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
+  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed', 'protected_block',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
@@ -265,6 +275,12 @@ function _restoreFailure(e) {
   const f = (_state?.restore_failures || {})[e.id];
   if (!f) return '';
   return `<div class="esc-context" style="color:var(--red)" title="${_attr(f.at)}">✗ Restore refused or failed: ${_attr(f.error)}</div>`;
+}
+// ISO10c (#1698): an isolation proposed whose signal's source is (or may be) a declared forensic source says it
+// before the click — read by the watch from its config, written on the card (forensic_note). Once per text.
+function _forensicNote(cards) {
+  const notes = [...new Set((cards || []).map(c => c && c.forensic_note ? String(c.forensic_note) : '').filter(Boolean))];
+  return notes.map(n => `<div class="esc-context esc-forensic" style="color:var(--red)">⚠ ${_attr(n)}</div>`).join('');
 }
 // AL1c (#597): what a card of the control plane or of an identity is about — its `target`, read
 // by the watch in the row (glorfindel/card_target.py): an NSG and the VMs it covers, a disk's VM,
@@ -643,6 +659,13 @@ function _healthNote(s) {
       + ' (=<NSG id>, or =none).';
     out += ` <span style="${warn}" title="${_attr(why)}">⚠ original unknown</span>`;
   }
+  // ISO28 (R-A08): the fallback's deny bounded to this VM's addresses cuts a VM of another VNet that carries
+  // the same address behind the same NSG (or whether it does is not known) — kept in the isolation's state,
+  // said in ISO7a's words. Every word from the watch through _attr.
+  if (s.same_address_note) {
+    const warn = 'font-size:8px;font-weight:700;padding:0 4px;border-radius:3px;flex-shrink:0;color:var(--orange);border:1px solid color-mix(in srgb,var(--orange) 45%,transparent);background:color-mix(in srgb,var(--orange) 10%,transparent)';
+    out += ` <span style="${warn}" title="${_attr(String(s.same_address_note))}">⚠ same address</span>`;
+  }
   return out + _drainNote(s);
 }
 
@@ -651,7 +674,7 @@ function _healthNote(s) {
 // word from the watch goes through _attr.
 const _DRAIN_CHIP = {
   pending: ['var(--orange)', 'cut pending'],
-  drained: ['var(--dim)', 'sessions cut'],
+  drained: ['var(--dim)', 'host TCP cut'],
   refused: ['var(--red)', '⚠ cut refused'],
   open: ['var(--red)', '⚠ sessions open'],
   never: ['var(--orange)', '⚠ cut never ended'],
@@ -681,12 +704,12 @@ function _doorNote(s) {
   if (!d) return '';
   const chip = _DOOR_CHIP[d.verdict] || _DOOR_CHIP.unreadable;
   const n = Array.isArray(d.actors) ? Number(d.actors.length) : 0;
-  const lines = ['For information: the lift does not read these facts yet.',
+  const lines = ['For information: who acted, and their rights (the lift reads its own door: the ⚿ chip).',
     'Read ' + (d.read_at || '?') + ', since ' + (d.since || '?') + '.'];
   for (const w of d.unreadable || []) lines.push('Unreadable: ' + w);
   for (const a of d.actors || []) {
     lines.push((a.role ? a.role + ' ' : '') + (a.ids || []).join(', ') + ' — rights ' + (a.rights || '?'));
-    for (const g of a.gestures || []) lines.push('  ' + g.at + ' ' + g.operation + ' (' + g.kind + ', ' + g.status + ')');
+    for (const g of a.gestures || []) lines.push('  ' + g.at + ' ' + g.operation + ' (' + g.kind + ', ' + g.status + ')' + (g.why ? ' — ' + g.why : ''));
     for (const h of a.held || []) lines.push('  held: ' + h);
     for (const w of a.why || []) lines.push('  ' + w);
   }
@@ -1148,6 +1171,7 @@ function _renderEscGroup(group, tile) {
     ${ctxParts ? `<div class="esc-context">${ctxParts}</div>` : ''}
     ${_targetNote(e, vmName)}
     ${_restoreFailure(e)}
+    ${_forensicNote(group)}
     <div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap" ${_on('click', 'stop')}>${actionBtns}${verdictBtns}</div>
   </div>`;
 }
@@ -3236,7 +3260,8 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     restoreInfo ? `<span class="badge restoring" style="font-size:9px">🔄 RESTORING · ${_attr(restoreInfo.elapsed_label)}</span>` : '',
     ...states.filter(s => s.type === 'isolated').map(s =>
       `<span class="badge isolated" style="font-size:9px${!isExpanded ? ';cursor:pointer' : ''}"
-           ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}`),
+           ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}${_liftChip(s, vm_name)}`),
+    ...states.filter(s => s.type === 'probation').map(_probationBadge),   // LEV5 (lift_card.js)
     ...(blocks.length > 1 ? [_blocksSummary(blocks, resource_id)] : blocks.map(s =>
       `<span class="badge blocked" style="font-size:9px${!isExpanded ? ';cursor:pointer' : ''}"
            ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>BLOCKED ${_attr(s.ip)} · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}`)),
@@ -3290,7 +3315,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     let corrBtn = '';
     if (a.action === 'isolate_vm' && isIsolated) {
       const s = states.find(s => s.type === 'isolated');
-      badge   = s ? `<span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}` : '';
+      badge   = s ? `<span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}${_liftChip(s, vm_name, true)}` : '';
       corrBtn = `<button class="action danger" ${_on('click', 'confirmRelease', vm_name)} style="font-size:9px;padding:2px 7px;margin-left:auto">↩️ Release</button>`;
     } else if (a.action === 'block_suspicious_ip' && isBlocked) {
       // The latest decision keeps its row; the blocks are all said, never the first one alone
@@ -3326,7 +3351,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
   if (isIsolated && !coveredByDec.has('isolate_vm')) {
     const s = states.find(s => s.type === 'isolated');
     fallbackRows.push(`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-      <span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s?.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}
+      <span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s?.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}${_liftChip(s, vm_name, true)}
       <button class="action danger" ${_on('click', 'confirmRelease', vm_name)} style="font-size:9px;padding:2px 7px">↩️ Release</button>
     </div>`);
   }
@@ -3336,6 +3361,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
                             : _blockBadge(blocks[0], vm_name) + _blockBtns(blocks[0], vm_name)}
       </div>`);
   }
+  states.filter(s => s.type === 'probation').forEach(s => fallbackRows.push(_probationRow(s)));   // LEV5
   if (isIsolated && isBlocked) fallbackRows.push(
     `<button class="action danger" ${_on('click', 'confirmReset', vm_name)} style="font-size:9px;padding:2px 7px">⟳ Reset</button>`);
 
@@ -3533,23 +3559,15 @@ async function doRejectRule(proposalId, escId) {
 
 // ── Actions ────────────────────────────────────────────────────────────────────
 
-function confirmRelease(vmName) {
-  openModal(
-    'Release isolation — ' + vmName,
-    'Remove the NSG isolation rule. IP blocks (if any) remain active.',
-    `glorfindel release ${vmName} --yes`,
-    '↩️ Release',
-    'danger',
-    () => doRelease(vmName),
-  );
-}
+// LEV5: the confirmation tied to the door the server read (lift_card.js, Codex 9).
+function confirmRelease(vmName) { liftAsk(vmName, 'release'); }
 
-async function doRelease(vmName) {
+async function doRelease(vmName, door = '') {
   if (_guardReadOnly()) return;
   toast('↩️ Releasing isolation on ' + vmName + '…');
   _pendingActions.add(vmName); renderInfra();
   try {
-    const r = await _post(`/api/action/release/${_seg(vmName)}`);
+    const r = await _post(`/api/action/release/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
     if (d.ok) toast('✓ Isolation released — ' + vmName + ' is back online');
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
@@ -3693,16 +3711,7 @@ function filterBlocks() {
   if (none) none.style.display = shown ? 'none' : 'block';
 }
 
-function confirmReset(vmName) {
-  openModal(
-    'Reset ' + vmName,
-    'Remove isolation AND all IP blocks in one operation.',
-    `glorfindel revert ${vmName} --yes`,
-    '⟳ Reset',
-    'danger',
-    () => doRevert(vmName),
-  );
-}
+function confirmReset(vmName) { liftAsk(vmName, 'revert'); }   // LEV5: a reset lifts too
 
 function confirmRevert(vmName) {
   // kept for backward compat (called from escalation cards, bot, etc.)
@@ -3796,12 +3805,12 @@ function confirmAck(escId) {
   );
 }
 
-async function doRevert(vmName) {
+async function doRevert(vmName, door = '') {
   if (_guardReadOnly()) return;
   toast('↩️ Reverting ' + vmName + '…');
   _pendingActions.add(vmName); renderInfra();
   try {
-    const r = await _post(`/api/action/revert/${_seg(vmName)}`);
+    const r = await _post(`/api/action/revert/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
     if (d.ok) toast('✓ Revert complete — ' + vmName + ' is clean');
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
@@ -4253,6 +4262,7 @@ async function _settled(d, every = 1000, span = 750 * 1000) {
 const _WRITE_HANDLERS = [
   'doApproveAction', 'confirmRestore', 'doSnapshot',
   'confirmRelease', 'confirmUnblockIp', 'confirmReset', 'confirmExtendSubnet',
+  'liftAsk', 'confirmKeepInQuarantine', 'confirmReleaseHold',   // LEV5: a lift, a hold, its release
   // The modals' own buttons that run the same writes.
   'approveActionAndClose', 'approveScoped', 'snapshotAndClose',
 ];
@@ -4298,9 +4308,11 @@ async function doApproveAction(escId, vmName, opts) {
     if (d.capability_gap) { toast('✗ ' + d.error, 8000); return; }
     if (d.error) { toast('✗ ' + d.error, 6000); return; }
     const scopeNote = d.scope === 'subnet' ? ' — whole subnet' : '';
-    if (d.cli_instruction) { toast('✓ Approved — run: ' + d.cli_instruction, 5000); }
     // DJA1b: what the action breaker said of the approval (its incident given back, or not: an earlier trip's card).
-    else if (d.verification && d.verification.breaker) toast('✓ Action approved and executed' + scopeNote + ' — ' + String(d.verification.breaker), 12000);
+    // ISO28 (R-A08): the VM of another VNet the bounded deny cuts too, in ISO7a's words (a toast: text, never HTML).
+    const said = d.verification ? [d.verification.breaker, d.verification.same_address_note].filter(Boolean).map(String) : [];
+    if (d.cli_instruction) { toast('✓ Approved — run: ' + d.cli_instruction, 5000); }
+    else if (said.length) toast('✓ Action approved and executed' + scopeNote + ' — ' + said.join(' — '), 12000);
     else toast('✓ Action approved and executed' + scopeNote);
     refreshState();
   } catch (e) { toast('✗ ' + e.message); }
@@ -5084,7 +5096,9 @@ function _identityPlan(e) {
   return `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
       <div style="display:flex;align-items:center;gap:6px">
         <span style="font-weight:700;font-size:11px">Plan</span>
-        <span style="color:var(--dim);font-size:10px">written by the code, never the model · no executor before IR1c: every item by hand, with your account</span>
+        <span style="color:var(--dim);font-size:10px">written by the code, never the model · ${(e.identity_queue || {}).on
+          ? 'a verb asked below, identity executes it; every step by hand, with your account'
+          : 'identity queue off: every item by hand, with your account'}</span>
         ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
       </div>
       ${plan.window ? `<div style="color:var(--red);font-size:10px;font-weight:700;margin:4px 0">⚠ ${_attr(plan.window)}</div>` : ''}
@@ -5092,10 +5106,70 @@ function _identityPlan(e) {
       <div style="color:var(--text);font-size:10px;margin:4px 0">${_attr(plan.confirm || '')}</div>
       ${said}
       ${verbs ? `<div style="color:var(--dim);font-size:10px;margin-top:4px">Verbs (the identity executor's, IR1c)</div>${verbs}` : ''}
+      ${_identityQueue(e)}
       ${steps ? `<div style="color:var(--dim);font-size:10px;margin-top:4px">Steps for a human</div>${steps}` : ''}
       ${plan.note ? `<div style="color:var(--dim);font-size:10px">${_attr(plan.note)}</div>` : ''}
       ${asked}${checks}
     </div>`;
+}
+// IR1ce (#1652): the identity queue on the card — each proposal of the watch with its button, which deposits
+// a request for identity (the console signs no approval and acts on nothing); each request with what identity
+// said of it (its receipt: state, code, reason — the server's words, as they are); for a heavy verb, the
+// command the operator types on the workstation, where the signature stays. Every field from the outside
+// (a principal's name chosen by an attacker, a reason): _attr, always.
+const _IDQ_COLORS = { asked: 'var(--dim)', received: 'var(--cyan)', done: 'var(--green)', refused: 'var(--yellow)',
+                      failed: 'var(--red)', not_taken: 'var(--yellow)' };
+function _identityRequest(q) {
+  const reason = q.reason ? ` — ${_attr(q.reason)}` : '';
+  const code = q.code ? ` <code>${_attr(q.code)}</code>` : '';
+  const cmd = q.command
+    ? `<div style="padding-left:10px">on the workstation: <code style="color:var(--blue)">${_attr(q.command)}</code></div>` : '';
+  return `<div style="font-size:10px;padding-left:10px">
+      <span style="color:${_IDQ_COLORS[q.state] || 'var(--dim)'}">${_attr(q.state || '?')}</span>
+      <code>${_attr(q.verb || '?')}</code> · ${_attr(String(q.id || '').slice(0, 8))}${code}${reason}${cmd}</div>`;
+}
+function _identityQueue(e) {
+  const qv = e.identity_queue;
+  if (!qv || typeof qv !== 'object' || !Array.isArray(qv.proposals) || !qv.proposals.length) return '';
+  if (!qv.on) return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue off (EREGION_IDENTITY_QUEUE): no verb asked from here</div>`;
+  const requests = Array.isArray(qv.requests) ? qv.requests : [];
+  const rows = qv.proposals.map(p => {
+    const id = String(p.target_id || '');
+    const who = `${p.target_name ? _attr(p.target_name) + ' ' : ''}<code title="${_attr(id)}">${_attr(id.slice(0, 8))}</code>`;
+    const mine = requests.filter(q => q.proposal === p.digest || !q.proposal);
+    // As identity counts: a request of the card that waits holds every button of the card (qv.waits); a verb
+    // taken on the card (done, or failed once claimed: p.taken) holds its verb, the way back apart.
+    const waits = !!qv.waits;
+    const ask = p.done
+      ? (p.undo && !p.undone && !waits
+        ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, p.undo)}>↩ Ask ${_attr(p.undo)}</button>` : '')
+      : p.taken
+        ? `<span style="color:var(--dim);font-size:10px">${_attr(p.taken)} taken on this card — one verb per card</span>`
+        : (!waits ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, '')}>Ask ${_attr(p.verb)}</button>` : '');
+    return `<div style="padding:3px 0 3px 8px;border-left:1px solid var(--border);margin:4px 0">
+        <div style="font-size:11px;display:flex;align-items:center;gap:6px">
+          <code style="color:var(--cyan)">${_attr(p.verb)}</code> ${who}
+          <span style="color:var(--dim);font-size:10px">${_attr(p.weight || '')}</span>
+          <span style="margin-left:auto">${ask}</span></div>
+        ${mine.map(_identityRequest).join('')}</div>`;
+  }).join('');
+  const blind = qv.receipts ? ''
+    : `<div style="color:var(--yellow);font-size:10px">identity's receipts not read here (EREGION_IDENTITY_KEY empty): what came of a request is not said</div>`;
+  return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue — the console deposits, identity executes</div>${blind}${rows}`;
+}
+// The click: the request deposited, never awaited; refused, the server's reason as it is. A heavy verb: the
+// command to type on the workstation, said and left on the card.
+async function askIdentity(escId, digest, verb) {
+  let d;
+  try {
+    d = await (await _post(`/api/identity/request/${_seg(escId)}`, { proposal: digest, verb })).json();
+  } catch (err) { toast('✗ ' + err.message); return; }
+  if (d.error) { toast('✗ ' + d.error, 8000); return; }
+  toast(d.command ? `Deposited — on the workstation: ${d.command}` : `Deposited — ${d.said || 'identity takes it'}`, 10000);
+  await refreshState();
+  const e = _escById[escId];
+  const t = e && _cardTile(e);
+  if (e && t && document.getElementById('modal').classList.contains('open')) showEscModal(t.key);
 }
 // « Verify »: the request written on the card; the watch reads Graph and notes the result. The
 // page waits a minute for it, then says it did not come (a watch stopped answers nothing).
@@ -5136,7 +5210,7 @@ function _executedDetail(e) {
   if (!_isExecuted(e) || !x || typeof x !== 'object') return '';
   const v = (x.verification && typeof x.verification === 'object') ? x.verification : {};
   const check = [v.verified === true ? 'verified' : '', v.method || '',
-    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'cut ' + v.drain : '',
+    v.nics_covered ? `${Number(v.nics_covered)} NIC(s)` : '', v.nsg || '', v.drain ? 'host TCP cut: ' + v.drain : '',
     v.verified_at ? String(v.verified_at).slice(0, 19).replace('T', ' ') + ' UTC' : '']
     .filter(Boolean).map(w => _attr(w)).join(' · ');
   const evidence = (Array.isArray(x.evidence) ? x.evidence : []).slice(0, 8)
@@ -5172,9 +5246,10 @@ function _cardBody(e, vmName) {
   // DOS6: the dossier of its isolation (dossier_card.js), its line at a glance, its facts folded under it.
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(e, true) : '';
   const corro = typeof _corroborationNote === 'function' ? _corroborationNote(e) : '';   // SEC-A3b
+  const lift = typeof _liftNote === 'function' ? _liftNote(e, vmName) : '';   // LEV5 (lift_card.js)
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${corro}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
+    ${corro}${_auditHintNote(e)}${lift}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
 }
 // SEC-A3b (#1391): the corroboration's verdict on the card — its status, the source it read, the address it
 // proves, why. A card « uncorroborated_signal » is never approved in one click (a source the VM does not
@@ -5189,6 +5264,13 @@ function _corroborationNote(e) {
   // SEC-A3c (#1399): a proof awaited says until when — past it, the card turns « uncorroborated_signal ».
   const until = status === 'pending' && c.until ? ` · until ${_attr(String(c.until).slice(11, 16))} UTC` : '';
   return `<div class="esc-context" style="color:${color}" title="A line a local user of the VM can write never makes Glorfindel act alone: a source it does not write must prove it">corroboration · ${_attr(_CORRO_SAID[status] || status)}${until}${c.source && c.source !== 'none' ? ` · ${_attr(c.source)}` : ''}${c.ip ? ` · ${_attr(c.ip)}` : ''}${c.why ? ` — ${_attr(c.why)}` : ''}</div>`;
+}
+// SEC-A3e (#1699): what the audit channel's table found for this card — a hint, never a proof (CR17: a local
+// account can write that table). Nothing without a hint (the card as it was); every byte through _attr.
+function _auditHintNote(e) {
+  const h = e && e.audit_hint;
+  if (!h || typeof h !== 'object' || !h.said) return '';
+  return `<div class="esc-context" style="color:var(--dim)" title="The audit channel's table is written on the VM: what it shows is a hint, never a proof — nothing runs on it">${_attr(String(h.said))}</div>`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays
@@ -5297,7 +5379,7 @@ function _escWindowGroup(group, tile, judgeable) {
   return `<div class="esc-win-group">
       <div class="esc-win-h">${box}<span class="esc-win-t">${_attr(_escGroupLabel(group, _isOor(tile)))}</span>${e.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : ''}${count > 1 ? `<span class="esc-win-n">×${count}</span>` : ''}
         <span class="esc-win-g">${_escGroupGestures(group, key, vmName)}</span></div>
-      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${cards}
+      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${_forensicNote(group)}${cards}
     </div>`;
 }
 function _renderEscWindow() {
@@ -5720,6 +5802,8 @@ const ACTIONS = {
   showIsolationModal, showReasoning, showRuleByIdx, toggleAsset, toggleBackend, closeModal,
   filterBlocks, showBlocks,                       // a VM's blocks, in their window (CON-K)
   verifyIdentity,                                 // an identity card's plan, read again on Graph by the watch (IR1a)
+  askIdentity,                                    // an identity card's verb, deposited for identity (IR1ce)
+  liftAsk, confirmKeepInQuarantine, confirmReleaseHold, verifyDoor,   // LEV5: the lift and its door (lift_card.js)
   openJudgeLine,                                  // a line of TO JUDGE: its VM's window, on its card (JUG5, JUG6)
   // JUG6: a card's answers, where it is drawn ('list': To judge; 'w': its VM's window) — its note that place's.
   judgeIn(where, id, verdict, cause) { if (where !== 'list' && where !== 'w') return; if (where === 'w') _escWin.given[id] = 'judged ' + _verdictSaid({ verdict, verdict_cause: cause }); judgeCard(id, verdict, cause, _jcNote(where, id)); },

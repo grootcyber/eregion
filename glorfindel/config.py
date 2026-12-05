@@ -139,8 +139,8 @@ def isolation_ttl_h(option: float | None = None) -> float:
 
     `option` (`check-ttl --ttl`) wins when it is given, 0 included; otherwise
     GLORFINDEL_ISOLATION_TTL_H, 4 h when unset or empty. 0 means « escalate every isolation at
-    once » (Jonathan, 14/11), by the option as by the variable. A negative value, or one that is not a
-    number (unreadable, `nan`), raises TTLRefused with its reason — never a fallback here: what to do
+    once » (Jonathan, 14/11), by the option as by the variable. A negative value, one that is not a
+    number (unreadable, `nan`), or an infinite one (`inf`, `1e999`: no card ever, R-F11) raises TTLRefused with its reason — never a fallback here: what to do
     with a refused TTL is the caller's (refused by `check-ttl`, said by the watch, which keeps 4 h).
 
     Before, `check-ttl --ttl 0` was silently the variable or 4 h (`ttl or …`), a negative TTL
@@ -163,6 +163,10 @@ def isolation_ttl_h(option: float | None = None) -> float:
         raise TTLRefused(f"{said}: unreadable, expected a number of hours")
     if value < 0:
         raise TTLRefused(f"{said}: negative TTL refused (0 escalates all isolations immediately)")
+    if math.isinf(value):
+        # `inf`, `Infinity`, `1e999` (R-F11): no isolation would ever reach it — never its card.
+        raise TTLRefused(f"{said}: infinite TTL refused (no isolation would ever be escalated), "
+                         "expected a number of hours")
     return value
 
 

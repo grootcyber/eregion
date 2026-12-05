@@ -205,6 +205,15 @@ COMPROMISE_MARK = "Account possibly compromised"
 COMPROMISE_MARKS = (COMPROMISE_MARK, "Compte peut-être compromis")
 
 
+def _verdict_changed(before, now) -> bool:
+    """ISO9b (#1701): the corroboration's verdict a card folds in says another thing than the one it carried —
+    its status, its source or its address. No verdict now: nothing changed (the card keeps the one it has)."""
+    if not isinstance(now, dict):
+        return False
+    before = before if isinstance(before, dict) else {}
+    return any(str(before.get(k) or "") != str(now.get(k) or "") for k in ("status", "source", "ip"))
+
+
 def _says_compromise(reason) -> bool:
     """The reason says a possible compromise (COR1), in either language (ENG1b)."""
     text = str(reason or "")
@@ -250,6 +259,7 @@ _ACTION_LABELS = {
     "activate_autonomy": "Autonomous response awaiting confirmation",
     "review_isolation": "Isolation to review (TTL exceeded)",
     "review_recovery": "Recovery to review (restore read on Azure, release held)",
+    "review_door": "Door to review (a third party may keep its rights; never lifted in one click)",   # LEV5
     "review_bypass": "Bypass to review (a third party's rule)",
     "repair_local_state": "Local state to repair",
     "review_left_rule": "Rule left to review (it concerns another VM)",
@@ -343,8 +353,18 @@ _ESCALATION_LABELS = {
     "probation_signal": "signal during the probation (reisolation proposed)",
     "probation_reisolated": "reisolated during the probation (reinfection?)",
     "probation_ended": "probation ended (ports rule taken off)",
+    # LEV5 (#1655): the lift after a restore held by its rule (glorfindel/response/lift.py), the probation begun.
+    "lift_signal_after_restore": "lift held: a detection on the VM after the restore",
+    "lift_human": "lift held: the VM is marked 'human lift after a restore'",
+    "lift_door_open": "lift held: the door is not proven closed (a third party may keep its rights)",
+    "lift_reinfection": "lift held: the VM was reisolated during an earlier probation",
+    "lift_ports_open": "lift held: an administration port open from the Internet",
+    "probation_started": "lifted into probation (information)",
     "identity_change": "identity changed in Entra ID (detection only)",
     "protected_address": "protected address (never blocked)",
+    # ISO9 (#1678, R-B06): a block held whose address became protected since (glorfindel/reassert_protected.py). The
+    # protection never lifts it; the expiry of the exposed zone (SEC2c) still does, its card saying when (ISO9b).
+    "protected_block": "block held on an address now protected (the protection never lifts it: unblock by hand)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
     "lateral_source": "isolation of the source VM proposed (brute force from the client's network), never executed alone",
     "lateral_unknown_source": "brute force from the client's network, no watched VM to isolate (to examine)",
@@ -502,13 +522,25 @@ def record(
     lecon: dict | None = None,
     threshold: dict | None = None,
     corroboration: dict | None = None,
+    forensic: dict | None = None,
+    audit_hint: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `forensic` (ISO10c, #1698): on a card that proposes `isolate_vm`, the signal's sources within a declared
+    forensic source (`forensic_signal_sources`, `forensic_note`, `forensic_sources_unread`:
+    glorfindel/response/forensic_source.py, `card_field`) — said before the click, the isolation not holding
+    against them. Never part of the dedup; a card folded keeps what it said (`card_merged`). None or {}: the
+    card as it was, byte for byte.
 
     `corroboration` (SEC-A3b, #1391): the verdict of the corroboration (glorfindel/corroboration.py) — its
     status, its source, the address it proves, why. Kept on the card for the console and the bot, the latest
     each time the card folds; never part of the dedup (the type is: `corroboration_pending` and
     `uncorroborated_signal` never fold into one another).
+
+    `audit_hint` (SEC-A3e, #1699, glorfindel/audit_source.py): what the audit channel's table found for this
+    card, said as a hint — never a proof (CR17). Beside the card, the latest each time it folds; never part of
+    the dedup nor of what is material: it changes neither the type, nor the key, nor the debit of the card.
 
     `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
@@ -660,6 +692,10 @@ def record(
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
+                # ISO9b (#1701): a verdict of the corroboration that changes (its status, its source, its
+                # address) — the card says why it waits now, never the reason of a verdict it no longer carries
+                # (R-B05: « no proof » before, « its flows alone » now); the first kept in `first_reason`.
+                material = material or _verdict_changed(e.get("corroboration"), corroboration)
                 # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
                 # gives its incident back under the trip open now; its text says that trip's (a state read
                 # unreadable included).
@@ -692,6 +728,11 @@ def record(
                     e["enquete"] = dict(enquete)            # ENQ5b: the latest enquiry's hypotheses
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
+                if forensic:                                    # ISO10c: what it said kept, the new one added
+                    from glorfindel.response.forensic_source import card_merged
+                    e.update(card_merged(e, forensic))
+                if audit_hint:
+                    e["audit_hint"] = dict(audit_hint)          # SEC-A3e: the latest hint, never a proof
                 lines[i] = json.dumps(e, default=str)
                 _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
@@ -750,6 +791,10 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if corroboration:
         esc["corroboration"] = dict(corroboration)      # SEC-A3b
+    if forensic:
+        esc.update(forensic)                            # ISO10c: the signal's forensic source, said before the click
+    if audit_hint:
+        esc["audit_hint"] = dict(audit_hint)            # SEC-A3e: a hint, never a proof
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:
@@ -924,6 +969,66 @@ def identity_checks_requested() -> list[dict]:
     """The pending identity cards whose « Verify » waits for the watch."""
     return [e for e in pending() if e.get("escalation_type") == "identity_change"
             and isinstance(e.get("identity_plan"), dict) and e.get("identity_check_requested")]
+
+
+@_locked
+def request_door_check(escalation_id: str) -> str:
+    """The console's « Verify » on a card ``lift_door_open`` (LEV5, §4.6): a request the watch reads, and
+    answers by reading the door now (its pass of the recoveries, run at once) — nothing lifted. The time of
+    the request; KeyError when no pending card has this id, ValueError when it is not such a card."""
+    now = datetime.now(timezone.utc).isoformat()
+
+    def change(e):
+        if e.get("escalation_type") == "lift_door_open":
+            e["door_check_requested"] = now
+
+    card = _rewrite_one(escalation_id, change)
+    if card is None:
+        raise KeyError(f"no pending card {escalation_id}")
+    if card.get("door_check_requested") != now:
+        raise ValueError("this card has no door to verify")
+    return now
+
+
+@_locked
+def note_door_read(resource_id: str, read: dict) -> int:
+    """The watch's reading of the door (LEV5), noted on the VM's pending cards ``lift_door_open`` when a
+    « Verify » asked before it (the request cleared) or the verdict changed — never a rewrite at each pass
+    for nothing new. The number of cards noted."""
+    if not _STORE.exists():
+        return 0
+    rid = str(resource_id or "").rstrip("/").lower()
+    lines, n = _read_lines(), 0
+    for i, line in enumerate(lines):
+        e = _card_of(line)
+        if e is None or e.get("status") != "pending" or e.get("escalation_type") != "lift_door_open" \
+                or str(e.get("resource_id") or "").rstrip("/").lower() != rid:
+            continue
+        answered = _not_after(e.get("door_check_requested"), read.get("read_at"))
+        if not answered and (e.get("door_read") or {}).get("verdict") == read.get("verdict"):
+            continue
+        e["door_read"] = dict(read)
+        if answered:
+            e.pop("door_check_requested", None)
+        e["updated_at"] = datetime.now(timezone.utc).isoformat()
+        lines[i], n = json.dumps(e, default=str), n + 1
+    if n:
+        _write_lines(lines)
+    return n
+
+
+def _not_after(asked, read_at) -> bool:
+    """A request answered by a reading: asked no later than read (to the second the reading notes)."""
+    try:
+        a, r = (datetime.fromisoformat(str(x).replace("Z", "+00:00")) for x in (asked, read_at))
+        return bool(asked) and a.replace(microsecond=0) <= r
+    except (TypeError, ValueError):
+        return False
+
+
+def door_checks_requested() -> list[dict]:
+    """The pending cards ``lift_door_open`` whose « Verify » waits for the watch."""
+    return [e for e in pending() if e.get("escalation_type") == "lift_door_open" and e.get("door_check_requested")]
 
 
 @_locked
@@ -1170,11 +1275,15 @@ def card_payload(esc: dict) -> dict:
     type_label = escalation_label(esc)        # DJA1b: the breaker's alert says its count
     parts = [shown(esc.get("ttp", "")), shown(esc.get("severity", "")), type_label]
     meta = webhook_text(" · ".join(filter(None, parts)))
+    # ISO10c: the isolation proposed, the signal's forensic source said before the click.
+    note = str(esc.get("forensic_note") or "") if esc.get("escalation_type") != EXECUTED_TYPE else ""
+    forensic = f"> ⚠ {webhook_text(shown(note)[:500])}\n" if note else ""
     return {
         "text": (
             f":rotating_light: *{label}*  |  `{resource_short}`\n"
             f"`{webhook_code(shown(action))}` · {meta}\n"
             f"> {webhook_text(masked(str(esc.get('reason') or ''), rid, subs)[:500])}\n"
+            f"{forensic}"
             f"`{webhook_code(shown(esc.get('run_id')))}`"
         )
     }
@@ -1237,6 +1346,8 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   # SEC2b, SEC2c: the client's network and the exposed zone's lifts — housekeeping.
                   "client_network_unreadable", "network_changed", "exposed_block_lifted",
                   "exposed_block_lift_failed",
+                  # ISO9: a block held on an address now protected — said, its lift a human's.
+                  "protected_block",
                   # ORPH2: an older isolation said on an NSG that governs nothing — nothing to judge.
                   "dormant_isolation",
                   # PRT2: the model's breaker tripped — said, nothing decided on a detection.

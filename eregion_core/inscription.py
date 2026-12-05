@@ -78,6 +78,7 @@ from eregion_core.never_target import NeverTarget
 from eregion_core.never_target import guid as _guid
 from eregion_core.never_target import ids as _ids
 from eregion_core.next_link import GRAPH_KEY, PagesRead, next_link
+from eregion_core.terminal import literal
 
 TARGET_TAG = "eregion-target"
 ZONE_TAG = "eregion-zone"
@@ -347,8 +348,8 @@ class TagEnrollment:
         key = "perimeter " + resource_id.lower()
         if self._said.get(key) != verdict.reason:
             self._said[key] = verdict.reason
-            print(f"[exercise] {resource_id.rsplit('/', 1)[-1]} outside the bench's perimeter, no "
-                  f"window marks it: {verdict.reason}")
+            print(literal(f"[exercise] {resource_id.rsplit('/', 1)[-1]} outside the bench's perimeter, no "
+                          f"window marks it: {verdict.reason}"))
         return verdict.reason
 
     def _headers(self) -> dict:
@@ -456,8 +457,8 @@ class TagEnrollment:
             ok, ttl, why = False, self.FAIL_TTL_S, f"enrollment unreadable: {e}"
         if not ok and self._said.get(key) != why:
             self._said[key] = why
-            print(f"[exercise] {resource_id.rsplit('/', 1)[-1]} not enrolled, no window marks "
-                  f"it: {why}")
+            print(literal(f"[exercise] {resource_id.rsplit('/', 1)[-1]} not enrolled, no window marks "
+                          f"it: {why}"))
         with self._lock:
             self._cache[key] = (now + ttl, ok, zone)
         return ok, zone
@@ -1065,7 +1066,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as e:
         why = f"{what} unreadable: {type(e).__name__}: {e}"[:300]
     if read is None:
-        print(f"  refused — {why}")
+        print(literal(f"  refused — {why}"))
         return 1
     identity, rg_tags, claims = read
     allowed, notes = False, ()
@@ -1073,10 +1074,11 @@ def main(argv: list[str] | None = None) -> int:
         v = judge(identity, rg_tags, scope=reader.scope, token=claims,
                   kind="technique", destructive=destructive)
         what = "destructive" if destructive else "non-destructive"
-        print(f"  {what} technique: " + (f"allowed (zone {v.zone})" if v.allowed else f"refused — {v.reason}"))
+        print(literal(f"  {what} technique: " + (f"allowed (zone {v.zone})" if v.allowed
+                                                  else f"refused — {v.reason}")))
         allowed, notes = allowed or (v.allowed and not destructive), v.notes
     for note in notes:
-        print(f"  note — {note}")
+        print(literal(f"  note — {note}"))
     return 0 if allowed else 1
 
 

@@ -136,7 +136,10 @@ glorfindel snapshot <resource_id> --yes --wait             # recovery point prop
 annatar run annatar/scenarios/azure/ransomware-vm.yaml     # lancer l'attaque
 
 # État
-glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts
+glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts ;
+                                             # LEV5 : une VM en probation, même levée, sa ligne « PROBATION ·
+                                             # until <fin> · ce qui la suspend ou la finit » ; la commande de
+                                             # levée offerte sans --yes quand la porte lit open ou unreadable
 glorfindel list --ids                        # les mêmes, avec leur id ARM complet (ce terminal seulement)
 glorfindel status [--json]                   # DJA1 : le disjoncteur des actions, une ligne par compte (le réel,
                                              # les exercices) — armé et son compte, sauté et son réarmement, les
@@ -190,7 +193,16 @@ glorfindel pending --watch                   # alerting temps réel
 glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le restore lu ici, la règle de la levée —
                                              # un restore lu ou illisible : en probation (LEV4 : la règle des ports
                                              # posée et relue avant le retrait de la quarantaine ; la levée retenue
-                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation
+                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation.
+                                             # LEV5 (Codex 9) : avec --yes, une porte lue ouverte ou illisible au
+                                             # geste refuse sans --door <open|unreadable> (l'état lu, dit) ;
+                                             # sans --yes, la question dit la porte. Sans porte lue au geste
+                                             # (retenue, WAIT, pas de restore jugé), celle que la watch a lue
+                                             # compte (not_read : un clic) ; une règle illisible au geste, ou
+                                             # sa configuration (LEV5b), se lit unreadable. Une porte relue au
+                                             # geste autre que --door, ou que celle du serveur sans --door :
+                                             # refusé, l'issue dite (--door <l'état relu> ; la configuration
+                                             # illisible, la réparer ; Verify sur une carte lift_door_open)
 glorfindel probation status [<vm>] [--json]  # LEV4 : les probations — jusqu'à quand, la règle des ports, les
                                              # réisolations, les disques d'origine ; un état illisible dit
 glorfindel probation end <vm> [--yes]        # LEV4 : finir maintenant (le nom de la VM tapé, tracé) — la règle retirée
@@ -258,12 +270,15 @@ glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloque
 # sa console) ; la CLI le dit quand aucune watch ne bat sur l'hôte. Le verrou de la VM est celui de l'hôte : entre
 # le poste et Imladris, aucun verrou n'est commun ; et la CLI attend ce verrou en silence, sans délai maximal,
 # derrière une écriture de la watch qui peut durer (une coupure des sessions, ~300 s).
-glorfindel reset <resource_id> --yes        # reset complet : release + unblock toutes IPs
+glorfindel reset <resource_id> --yes        # reset complet : release + unblock toutes IPs ; une levée : avec
+                                             # --yes, une porte ouverte ou illisible veut --door <état> (LEV5 ;
+                                             # l'alias caché revert aussi)
 glorfindel reset <resource_id> --dry-run    # ce que le reset ferait, rien lu ni écrit sur Azure (jamais « clean », I3V)
 glorfindel reset <resource_id> --from-azure  # source de vérité = Azure (sans état local) : retire les
                                              # glorfindel-* de CETTE VM sur ses NSG (noms déterministes,
                                              # segment IP qui ancre la correspondance) ; garde les blocages
-                                             # de périmètre ; aperçu + confirmation ; --dry-run pour lister
+                                             # de périmètre ; aperçu + confirmation ; --dry-run pour lister ;
+                                             # une levée : avec --yes, la même porte, --door <état> (LEV5)
 glorfindel snapshot <resource_id> --yes      # backup on-demand RSV (setup scénario, ~5-20min)
 glorfindel restore <resource_id> --yes       # Azure Backup fire-and-forget ; point = le plus récent AVANT
                                              # le début de l'attaque sur CETTE VM : --before <ISO8601>
@@ -674,7 +689,7 @@ EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_ide
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, make -s dir-tenant-output NAME=dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
 EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (toute faite : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : make -s dir-tenant-output NAME=dir_tenant_never_target, en fenêtre B
 EREGION_IDENTITY_QUEUE=1            # IR1cd : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement, éteint par défaut (Q9.5) ; à la console (son dépôt) et à identity (sa relève) ; ni EREGION_ACTION_QUEUE ni EREGION_RESTORE_QUEUE ne l'allument ; jamais au bot, qui ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14)
-EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage, son empreinte dans son journal) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la console, quand IR1ce les lira ; jamais chez identity lui-même
+EREGION_IDENTITY_KEY=ed25519:...    # IR1cf : la clé publique d'identity (~/.eregion/identity/identity_ed25519, tirée à son premier démarrage ; la ligne toute faite : make imladris-identity-key, dite aussi dans son journal au démarrage) ; épinglée par qui lit ses reçus et son statut (runs/identity/, domaine eregion.identity-executor/1) : la watch (IR1d, qui accorde chaque écriture d'Entra sous l'identité d'identity à son reçu ; vide → chaque écriture une carte critique, dit), la console (IR1ce), qui dit sur la carte ce qu'identity a fait d'une demande ; vide, la carte dit qu'elle ne lit aucun reçu ; host_env.py --check refuse une clé illisible, et avertit sans refuser d'une clé vide sous l'interrupteur allumé (EREGION_IDENTITY_QUEUE=1 : chaque écriture une carte critique à la watch, aucun reçu lu à la console ; la ligne : make imladris-identity-key, puis make imladris-push) ; jamais chez identity lui-même
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -697,7 +712,7 @@ ORO_SSH_FINGERPRINT=SHA256:…        # V-32 (SEC14) : celle d'Orodruin, lue sur
 GLORFINDEL_KEEP_ISOLATED=1          # restore --keep-isolated (LEV3) : une retenue de la levée pour la watch de cet hôte,
                                     # quand elle tient l'isolement ; sinon rien d'écrit ici (la poser sur la console d'Imladris)
 GLORFINDEL_ISOLATION_TTL_H=4        # TTL isolation (défaut 4h) : au-delà, une carte ttl_exceeded — jamais de levée automatique ;
-                                    # 0 : toutes escaladées tout de suite (comme check-ttl --ttl 0, l'option prime) ; négatif ou illisible :
+                                    # 0 : toutes escaladées tout de suite (comme check-ttl --ttl 0, l'option prime) ; négatif ou illisible, ou infini :
                                     # check-ttl refuse (code 1, rien d'escaladé), la watch le dit au démarrage et garde 4 h (TTL1)
 GLORFINDEL_RECOVERY_INTERVAL_S=60   # REC1 : la watch relit sur Azure la reprise des VM qu'elle a isolées (0 : jamais) ;
                                     # GLORFINDEL_RECOVERY_GRACE_S=300 (un job fini depuis moins attend), _START_WAIT_S=600
@@ -2213,6 +2228,64 @@ quand le verbe suivant peut partir ; redemander depuis la console après cette h
 monté dans son conteneur (IR1ci : « ni `~/.glorfindel` ») ; `identity` refuse donc de démarrer tant que ce
 montage n'est pas décidé, dans le compose et `identity_host.sh` (sous le CODEOWNERS).
 
+### La watch accorde chaque écriture d'identity à son reçu (IR1d, #1651)
+
+La règle du banc `entra-identity-write-dir-tenant` (backend dédié `dir_tenant`, sa couche du banc) lit,
+toutes les 2 minutes sur l'heure passée, **chaque écriture réussie d'une application** dans le journal
+d'audit du tenant de test, sans filtre d'opération ; l'acteur y est dit par son `appId` ou par son principal
+(`servicePrincipalId`). Le filtre de l'acteur est dans le code :
+
+- une ligne sans `appId` (son principal seul) : **une carte**, de qui est l'écriture ne peut se dire (du
+  bruit accepté : le tenant de test est dédié, ses écritures d'application rares) ;
+- une ligne d'une autre application que celle d'`identity` (`EREGION_IDENTITY_EXECUTOR_CLIENT_ID`) :
+  écartée, comptée — sauf si un reçu d'`identity` la couvrirait (même principal, même verbe, `done`, dans sa
+  fenêtre) : alors une carte, l'identifiant configuré n'est sans doute pas l'`appId` d'`identity` ;
+- chaque ligne d'`identity` est tenue face à ses reçus (`runs/identity/` sous le répertoire des runs de la
+  watch, monté en lecture seule chez elle, lus par leur seule vérification,
+  `eregion_core/identity_receipts.py`, avec la clé que la watch épingle, `EREGION_IDENTITY_KEY`) :
+  - **avec son reçu juste**, rien : signé par la clé d'`identity`, `done`, le même principal, le même verbe
+    (la valeur d'`AccountEnabled` : `false` la désactivation, `true` la réactivation), signé au plus
+    5 minutes après l'écriture et au plus 2 minutes avant, et lié à aucune autre écriture (un reçu vaut une
+    écriture, ses liaisons gardées 6 h dans le statut de la règle) ;
+  - **sinon, une carte critique** (« GlorfindelUnreceipted », la raison en mots), décidée par le code : ni
+    modèle, ni action, un plan sans verbe. Dans le doute, la carte s'ouvre : aucun reçu, une autre clé, un
+    reçu retouché, un autre verbe, un autre principal, hors de sa fenêtre, pas `done`, déjà lié ; une
+    écriture d'`identity` qui n'est pas `AccountEnabled` (« Update application » sous son identité compris),
+    son heure illisible ; la clé ou l'application d'`identity` absente ou mal formée (chaque ligne une
+    carte, et la watch le dit une fois) ; les reçus illisibles ou plus de 2000.
+
+Chaque ligne n'est comptée qu'une fois (la règle relit l'heure à chaque passe ; sa carte part une fois) :
+`executor_receipts_matched`, `_cards`, `_aside` dans le statut de la règle (`rule_status.json`, `status_snapshot`), avec
+le problème de configuration s'il y en a un.
+
+**La clé d'`identity`, épinglée à la watch.** `identity` tire sa clé à son premier démarrage
+(`~/.eregion/identity/identity_ed25519` sur Imladris) ; `runs/identity/` est créé par `deploy.sh` (la
+migration des runs) et par `identity_host.sh`, sans geste à part. Le mode opératoire, une fois `identity`
+démarré (`make imladris-identity-start`) :
+
+1. `make imladris-identity-key` : lit, dans le conteneur d'`identity` sur Imladris, la moitié **publique**
+   seule et imprime la ligne `EREGION_IDENTITY_KEY=ed25519:…` (son empreinte suit, à part). `identity` dit
+   la même ligne dans son journal à chaque démarrage. Si `identity` ne tourne pas, la cible le dit et ne
+   rend rien.
+2. Copier la ligne dans le `host.env` du poste (elle remplace `EREGION_IDENTITY_KEY=`), puis
+   `make imladris-push`, qui porte `host.env` sur Imladris et la passe à la watch.
+3. Vérifier : le statut de la règle ne dit plus `unset` ni `malformed`
+   (`executor_receipts_config`), et une désactivation faite par `identity` passe sans carte.
+
+Une nouvelle clé (la clé effacée, `identity` en tire une autre) : refaire 1 à 3 ; d'ici là, chaque écriture
+d'`identity` fait une carte.
+
+**Avant de la croire au banc** : la forme réelle de la ligne (`ModifiedProperties`, l'acteur par son
+`appId`, hypothèse H-k) se mesure à IR1e. **Ce qui reste muet** (la requête ne le rend pas) : une écriture sans
+`TargetResources`, une seconde écriture de même `CorrelationId` et même cible (réduite à la plus récente),
+une ligne ingérée plus d'une heure après son `TimeGenerated`, un acteur qui ne dit ni `appId` ni
+`servicePrincipalId` ou qui agit comme utilisateur (`InitiatedBy.user`) ; un client id bien formé mais faux, pour une
+écriture d'`identity` qu'aucun reçu ne couvre ; un `rule_status.json` illisible au démarrage efface les
+liaisons (un reçu pourrait couvrir une seconde écriture dans sa fenêtre de 7 minutes). **Ce qui fait du
+bruit** : un reçu encore `received` quand la ligne est lue, un retry du SDK sous un autre `CorrelationId`, un
+acteur journalisé sans `appId`, une autre application qui écrit le même verbe sur le même principal dans la
+fenêtre d'un reçu — chacun une carte ([`design/reponse-identite.md`](design/reponse-identite.md), §9.17).
+
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 
 Un verbe lourd d'identité (désactiver le principal d'une application, §9.2 de la conception) ne part
@@ -3371,9 +3444,15 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   et de leurs sous-réseaux, et les IP publiques du client (cartes réseau, passerelles NAT, frontaux
   d'équilibreur, préfixes publics, IP non associées), sur l'abonnement de la watch — ce que son rôle
   **Reader** y voit : `Microsoft.Network/virtualNetworks/read`, `publicIPAddresses/read`,
-  `publicIPPrefixes/read`, `loadBalancers/read`, qu'il porte déjà ; aucun droit nouveau. Une adresse
+  `publicIPPrefixes/read`, `loadBalancers/read`, et (ISO15, #1709) les sites du client que
+  l'abonnement déclare — `localNetworkGateways/read` (par groupe : ceux que tiennent les autres
+  listes), `vpnSites/read`, `expressRouteCircuits/read` (les préfixes publics d'un peering Microsoft ;
+  jamais les routes apprises par BGP) —, qu'il porte déjà ; aucun droit nouveau (`docs/azure.md`, « Les
+  sites du client, lus avant un blocage »). Une passerelle de réseau local dans un groupe où la
+  découverte ne lit rien d'autre, ou un réseau que seul BGP annonce : le déclarer dans `never_block` ou
+  un réseau nommé. Une adresse
   de ce réseau n'est **jamais bloquée**. Gardé dans `runs/glorfindel/network/client_network.json`, que la watch seule écrit (la console et le bot le lisent en lecture seule ; jamais dans `~/.glorfindel`, qu'ils écrivent). **Une liste
-  non fiable** — jamais lue, illisible, une lecture partielle (une liste refusée : elle garde la valeur
+  non fiable** — jamais lue, illisible (pas du JSON, ou un JSON d'une autre forme : une liste qui n'en est pas une, ISO9b), une lecture partielle (une liste refusée : elle garde la valeur
   de la lecture d'avant, avec son heure) ou en échec, une liste qu'on ne peut pas écrire, une heure de
   lecture à plus d'une minute dans le futur, ou plus
   vieille d'**une heure** (`client_network.MAX_AGE_S`, six lectures manquées) — n'est jamais lue
@@ -3952,7 +4031,9 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     admise), contre environ 59 à 179 en `fixed` (2,85 $ divisés par 0,049 $ à 0,016 $). Une décision sur un vrai
     brute force a coûté environ 0,63 $ sur Imladris le 01/12 : la part en tient environ cinq le même jour, chacune
     décidée par le modèle (à 1 $, une seule : la suivante devenait une carte, sans action ; décision de Jonathan du
-    02/12). C'est la première borne qu'une règle bruyante atteindra ;
+    02/12). « Environ cinq », c'est la part de la VM seule (MBC2c) : la place commune des ordinaires, le réel et les
+    parts des décisions en vol peuvent fermer l'admission plus tôt — quatre avec trois objets essentiels ou plus
+    (une place de 2,50 $). C'est la première borne qu'une règle bruyante atteindra ;
   - **les ordinaires de toutes les VM** (5 $ moins la réserve des graves) : sans objet essentiel, 4 $, soit
     environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32. Cette place vaut le réel
     moins la réserve (`reserve_of`) : 4 $, 3,50 $, 3 $ et 2,50 $ pour 0, 1, 2 et 3 objets essentiels ou plus. Sans
@@ -3960,7 +4041,10 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
     avec un objet essentiel, environ 0,50 $. Avec deux objets essentiels ou plus, ou un réel abaissé
     (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` à 4 $ ou moins), une seule VM bruyante peut prendre toute la place des
     ordinaires, et celles des autres VM deviennent des cartes jusqu'à minuit UTC (une limite connue depuis MBC2 : à
-    1 $ par VM, il en restait toujours). Aucune détection n'est perdue, et les graves gardent leur réserve ;
+    1 $ par VM, il en restait toujours, mais seulement au réel par défaut de 5 $, où la place commune dépassait la
+    part d'une VM ; un réel abaissé à la réserve des graves plus 1 $ ou moins l'ouvrait déjà : 2 $ sans objet
+    essentiel, 2,50 $, 3 $ et 3,50 $ avec un, deux, puis trois objets essentiels ou plus, `reserve_of`). Aucune
+    détection n'est perdue, et les graves gardent leur réserve ;
   - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
     l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
     soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
@@ -4330,7 +4414,7 @@ dérogation** : sans source déclarée, chacune de ces détections devient une c
 (« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
 le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
 compte reste une carte pour la 1.0, comme l'isolement sur root : l'audit n'est jamais une preuve (CR17, décision
-de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
+de Jonathan du 01/12), et SEC-A3e (#1699) ne le montre que comme un indice sur la carte.
 `Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
 
 1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
@@ -4353,15 +4437,19 @@ de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
      sources:
        - kind: flow_blobs
          storage_account_id: <l'id de ressource complet du compte des flux>
-       # pas de source `audit` pour la 1.0 : la table d'audit n'est pas une preuve
-       # (mesure CR17, décision de Jonathan du 01/12)
+       # facultatif : `audit` ne prouve rien (mesure CR17, décision de Jonathan du 01/12) ;
+       # déclaré, il ne montre qu'un indice sur la carte (SEC-A3e), jamais dans le verdict
+       # - kind: audit
+       #   table: EregionAudit_CL            # le défaut, le contrat d'audit_channel.yaml
+       #   sudo_without_user_cmd: false      # true seulement sur une image mesurée sans USER_CMD (CR8)
    ```
 
    Une clé inconnue, un type inconnu, un nom de compte seul, deux sources du même type, un `wait_s`
    au-delà de 3600 s : le fichier est refusé, tout est dit d'un coup. Vérifier : `glorfindel rules check`.
 3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
    dans la version (`flow_blobs` avant SEC-A3f, `audit` avant SEC-A3e) donne `unknown` (« a source declared, but its reader is not
-   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
+   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Depuis SEC-A3e, `audit`
+   ne couvre aucune ligne : déclaré, il ne retient rien, il n'ajoute qu'un indice à la carte. Sans déclaration :
    `unknown` aussi (« no source corroborates this rule »), la même carte, approuvable en un clic (décision de
    Jonathan du 30/11). Une carte `uncorroborated_signal`, jamais en un clic, ne vient que d'une source vivante
    qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
@@ -5238,7 +5326,10 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
-illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel). La réserve des
+illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel) : une borne à 0 refuse tout
+appel, si petit que soit son prix (MBC2c, #1657). La marge d'arrondi n'est que l'erreur de l'arithmétique, jamais
+plus que la moitié de ce qui est demandé : elle n'ouvre jamais un seau à 0 ni un seau plein (avant, 1e-9 $ : un
+prix inconnu de 1e-10 $ passait les deux). La réserve des
 graves, que les ordinaires ne prennent jamais, n'a pas de variable (décision de Jonathan du 24/11) : un
 plancher de 1 $ pour toutes les graves, et 0,50 $ de plus par objet essentiel (une entrée
 `priority: essential` d'`assets.list` — `critical: true` dans l'ancien format —, `glorfindel-config.yaml`),
@@ -5279,7 +5370,8 @@ webhook ne la retient jamais), et la watch dit la part au démarrage.
 son enquête compris : 8 appels à 0,05 $, 0,40 $, contre 0,15 $ en `fixed`. Une décision avec enquête a coûté
 0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (3 $, MBC2) tient
 alors environ 27 à 39 décisions ordinaires par jour, contre 59 à 179 en `fixed` ; environ cinq au prix d'un vrai brute
-force (0,63 $ la décision, Imladris le 01/12). Le détail, chaque enveloppe et ce qu'il
+force (0,63 $ la décision, Imladris le 01/12) — la part de la VM seule : la place commune, le réel et les parts en vol
+peuvent fermer l'admission plus tôt. Le détail, chaque enveloppe et ce qu'il
 faut vérifier ou régler : « Allumer pour de bon (1.0) », plus haut.
 
 ```yaml
@@ -5306,6 +5398,32 @@ compte du jour (`model_budget.json`) et par une ligne du journal du jour
   perdu était déjà plein ;
 - ni compte ni répertoire du journal : un premier démarrage — ou les deux effacés ensemble, que rien ne
   distingue ; la ligne de démarrage de la watch le dit.
+
+**Le jour du compte (MBC2c, #1657).** Seul un jour valide (`AAAA-MM-JJ`) antérieur à aujourd'hui est un jour
+d'avant, repris de zéro. Un compte sans jour, d'un jour illisible ou d'un jour à venir (une horloge qui était en
+avance) est un compte perdu, dit en anglais (« the model budget's count without its day », « … of a day
+unreadable », « … of a day to come (AAAA-MM-JJ) ») : reconstruit depuis le journal du jour, sinon compté plein,
+comme un compte illisible ; jamais réécrit au démarrage (LIM1).
+
+**Le jour compté plein tient jusqu'à minuit (MBC2c).** Tant que le jour porte `filled` (le compte perdu sans
+journal, ou le journal qui ne s'écrit pas), une ordinaire et un exercice sont refusés, quelle que soit la réserve
+relue ensuite : un objet essentiel retiré de la configuration abaisse la réserve, et la borne des ordinaires
+remonterait au-dessus de ce qui a été compté plein. Les graves gardent leur réserve. La carte de l'ordinaire
+le dit de deux façons, selon la réserve (le disjoncteur des ordinaires, `_refusal`, est lu avant le jour compté
+plein, `_full`) :
+
+- la réserve n'a pas bougé depuis le remplissage : la place des ordinaires est comptée jusqu'à sa borne, et c'est
+  leur disjoncteur (`real/rest`) qui refuse — la carte dit « … is past its bound, $2.50 » (avec trois objets
+  essentiels), et une alerte `model_budget_tripped` part, une fois le jour, comme pour un seau plein ;
+- la réserve a baissé depuis (un objet essentiel retiré) : la borne des ordinaires est remontée, et c'est le jour
+  compté plein qui refuse — la carte dit « … the day's count was lost: counted full until midnight UTC, but for the
+  graves' reserve » ; aucun disjoncteur de plus ne saute, la carte du compte l'a déjà dit.
+
+Les deux refusent, et la réserve des graves reste (`tests/unit/test_model_budget_full_day.py`). Un appel refusé
+au-delà de sa part un jour compté plein porte pour borne le compté, non la limite relue ensuite. Écrit dans le
+compte, `filled` tient après un redémarrage le même jour ; minuit UTC le retire avec le jour. Une limite connue :
+une horloge qui saute par-dessus minuit puis revient, la watch tournant, perd `filled` : `_roll` repart du seul
+journal du jour revenu, sans le remplissage (hors du lot, relevé par la relecture de MBC2c).
 
 Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel ; une ligne coupée
 par un disque plein ne se colle jamais à la suivante. Une ligne compte au plus 2 $ (`LINE_MAX_USD`) : une
@@ -5352,8 +5470,18 @@ fournisseur sur son appel, un appel refusé au-delà de sa part, un tour d'enqu�
 `undecided_detection` sans action : ses étapes disent en anglais pourquoi elle est tenue et que le code n'a rien
 fait ; sa raison, elle, reste en français à l'octet (« Décision du code, sans appel au modèle (PRT2) — … Détection
 ordinaire : aucune action, triage humain. »), une limite connue : `escalate_to_human` la copie dans l'issue du cycle
-(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256), et donner à la carte un texte à elle
-demanderait de toucher l'écriture de la carte (`agent.py`) ou ce que la mémoire range. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
+(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256). Depuis MBC2c (#1657), la carte
+dit la limite du fournisseur par son statut et sa sorte (« the model provider's limit (HTTP 429, rate limit) »),
+jamais le corps de sa réponse : le texte du fournisseur reste dans le cycle (son raisonnement, son issue), que le
+modèle relit ; la carte prend ses mots à elle (`card_reason`, dans l'état du graphe, que rien ne relit). Sa raison
+garde la tête et la fin françaises héritées (« Décision du code, sans appel au modèle (PRT2) — … Détection
+ordinaire : aucune action, triage humain. ») autour des mots anglais de la limite : une limite connue, ces mots
+étant ceux de l'issue que relit le modèle et figés par les tests de MBC2b ; la traduire est le travail d'un lot à
+lui (les textes de sortie en anglais, sauf ceux que relit le modèle). Un appel refusé
+au-delà de la part de sa décision ajoute aux étapes ce qu'il demandait (« The call refused beyond the decision's
+share — the share of VM …: $2.96 counted today (UTC) + $0.00 held by the decisions in flight + $0.05 asked by this
+one (1 call at $0.05) is past its bound, $3.00. ») ; `Refused` porte ses chiffres (`figures` : seau, compté, réservé,
+demandé, borne), gardés par un tour d'enquête refusé (`enquete.refus`) pour `decide`. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
@@ -5365,7 +5493,12 @@ LiteLLM, la décision passe par le chemin du code, jamais un cycle échoué, et 
 à chaque limite de plus, au plus 300 s) : une grave attend dans sa file — une grave sur un objet critique,
 jamais —, une ordinaire devient une carte. Une seconde limite pendant le ralentissement : toute grave par
 le chemin du code, sans attendre. Un appel servi met fin à l'épisode ; une carte `model_budget_tripped`
-par épisode. Un 429 compte 0 $ (le fournisseur ne l'a pas servi).
+par épisode, qui dit la limite par son statut, sa sorte et le refroidissement (« the model provider's limit (HTTP
+429, rate limit) reached, a cool-down of 30 s »), jamais le corps de la réponse (MBC2c). Un 429 compte 0 $ (le
+fournisseur ne l'a pas servi). La carte `provider_limit` d'une ordinaire a ses propres étapes : le refroidissement
+court, et, s'il revient, les limites à vérifier chez le fournisseur pour l'organisation ou l'espace de travail de
+la clé (son débit, son plafond de dépense, son crédit) ; rien à relever dans Eregion, ni minuit ni les variables
+`GLORFINDEL_MODEL_*`, qui ne relèvent pas la limite du fournisseur (MBC2c, P5/P10).
 
 **Ce que le disjoncteur ne borne pas.** Le disjoncteur est la seule borne de la dépense de la watch, sauf
 si l'opérateur pose une limite chez son fournisseur ; Eregion n'en exige pas (ci-dessous, la limite
@@ -10005,7 +10138,7 @@ corroborent rien. Le fichier `/var/log/audit/audit.log`, lui, n'est écrit que p
 SEC-A3d fait lire ce fichier par l'agent Azure Monitor comme un **journal texte**, vers une table à lui,
 `EregionAudit_CL`. Seul root écrit le fichier, mais la table reçoit aussi ce qu'un compte sans privilège
 envoie aux points d'entrée locaux de l'agent : mesuré au banc le 01/12 (CR17), le canal ne tient pas contre
-lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e, réduit, la montrera sur la carte comme un
+lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e (#1699) la montre sur la carte comme un
 indice. Le canal a été appliqué au banc pour cette mesure ; chaque geste ci-dessous est de Jonathan. Les noms sont ceux du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
 
 **Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
@@ -10015,7 +10148,7 @@ d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un clie
 
 `infra/terraform/audit_channel.yaml` dit ce que lisent la DCR (`infra/terraform/audit_channel.tf`), le
 script posé sur la VM (`infra/terraform/scripts/audit_channel.sh`, ses variables écrites par Terraform) et
-le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
+le lecteur de l'indice (SEC-A3e, `glorfindel/audit_source.py`). `tests/unit/test_bench_audit_channel.py` et
 `infra/terraform/tests/audit_channel.tftest.hcl` tiennent que les trois disent la même chose.
 
 | | Le contrat |
@@ -10134,7 +10267,7 @@ Quinze minutes après l'apply, dans l'espace de travail du banc (Logs), puis sur
    s'écrit nulle part, et ce geste est celui de Jonathan.
 
 Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici. Depuis CR17, la table
-n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e, réduit, la montre comme un indice.
+n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e (#1699) la montre comme un indice.
 
 ### Revenir en arrière
 

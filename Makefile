@@ -179,7 +179,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint orodruin-principal watch-key imladris-watch-key queue-keys imladris-queue-keys \
-	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify harness-anchor \
+	imladris-identity-certs imladris-identity-start imladris-identity-watch imladris-identity-key harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -347,6 +347,7 @@ help:
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make imladris-identity-watch                 The watch recreated on Imladris (gesture 5), its reader's key apart from identity's (IR1ck)"
+	@echo "  make imladris-identity-key                   identity's PUBLIC key, read in its container on Imladris: the line EREGION_IDENTITY_KEY=… to pin at the watch (IR1d)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
 	@echo "  make harness-anchor REF=<tag>               The refresh's fixed anchor: the 1.0's signed attestation, designated once (HRN4)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
@@ -1856,6 +1857,16 @@ imladris-identity-start: imladris-known
 imladris-identity-watch: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
 	@$(IDENTITY_SSH) "bash -s -- watch" < infra/glorfindel-host/identity_host.sh
+
+# IR1d (#1651, relecture r1) : la clé PUBLIQUE d'identity (celle de ses reçus, ~/.eregion/identity/identity_ed25519,
+# tirée à son premier démarrage), lue dans son propre conteneur par le SSH épinglé (IDENTITY_SSH) : une ligne,
+# EREGION_IDENTITY_KEY=ed25519:<base64>, à poser dans host.env (la watch l'épingle ; vide, chaque écriture d'identity
+# est une carte critique), puis make imladris-push. Jamais la moitié privée : eregion_core/identity_receipts.py
+# (public_line) ne lit que la moitié publique ; identity arrêté, rien n'est lu (make imladris-identity-start d'abord).
+# Son journal de démarrage dit la même ligne. Testée à sec : tests/unit/test_identity_place.py.
+imladris-identity-key: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@$(IDENTITY_SSH) 'docker exec eregion-identity python -m eregion_core.identity_receipts public || { echo "✗ The key of identity not read: is identity running on Imladris (make imladris-identity-start)? It draws its key at its first start." >&2; exit 1; }'
 
 # L'empreinte de la clé d'hôte d'Orodruin, lue sur la VM par le plan de contrôle d'Azure (ton az
 # login, Run Command) — jamais par SSH, qu'elle sert à vérifier. Une fois par VM (reconstruite :

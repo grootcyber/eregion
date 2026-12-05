@@ -209,7 +209,9 @@ glorfindel/
                           SEC2b : le réseau du client lu toutes les 10 min (network_reader → client_network_watch.refresh)
   client_network.py     → SEC2b : le réseau du client gardé (runs/glorfindel/network/client_network.json), Snapshot (état,
                           degraded(), entries(), resolve() par nom exact) ; client_network_watch.py : la lecture,
-                          ses cartes (client_network_unreadable, network_changed), les lignes du démarrage
+                          ses cartes (client_network_unreadable, network_changed), les lignes du démarrage ;
+                          ses listes : vnets, public_ips, prefixes, frontends, nics (SEC2c), local_gateways,
+                          vpn_sites, expressroute (ISO15 : les sites du client, {id, name, addresses, prefixes})
   config_networks.py    → SEC2b : la section `networks` (réseaux nommés), lue strictement
   config_zones.py       → SEC2c : `network_zones.exposed` (la zone exposée), lue strictement : étroite (/16, /48),
                           jamais la plateforme ni le bouclage ; SEC2d : `network_zones.expected_origins`, lue de même
@@ -782,6 +784,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 par une note (elle n'attend que la levée d'une de ses adresses, relecture r1 ; une
                                 marque laissée par une levée coupée, la bande libre, est effacée) ;
                                 `locks/internet-seen.lock` : celui du registre, pris par chaque note
+  locks/nsg-<h>.lock          → ISO17 : le verrou (`flock`) d'un NSG où l'isolement ou le blocage par règles choisit
+                                une priorité libre, de la lecture de ses règles à l'écriture de la paire, pris après
+                                celui de la VM, un NSG à la fois (`glorfindel/response/locks.py`, `_nsg_lock`)
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
                                 de leurs échecs, une ligne chacune, les 5 000 dernières ; BLK1c : les levées retenues
                                 aussi (`held`, leur raison) et gardées (`kept` : une paire partagée avec un blocage posé
@@ -860,6 +865,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 l'isolation, un état illisible mis de côté, une valeur présente mais illisible) : `_from`
                                 dit pourquoi, gardé jusqu'à la levée complète, rien n'est daté. Seule l'absence du champ
                                 est un état d'avant ISO3 : il n'en reçoit pas, la règle de l'isolement
+                                `quarantines_left` (I3R : carte → [groupe, nom]) et `nsgs_left` (ISO16 : carte → une liste
+                                de [groupe, nom]) : les NSG qu'une levée partielle n'a pas pu balayer, pour la reprise ;
+                                absentes, un état d'avant elles ; d'une autre forme, l'état est illisible (ISO18)
   blocks/<vm>--<h>.json       → IPs bloquées par VM (même clé). Illisible, il est mis de côté dans `blocks/aside/`
                                 avant un nouveau blocage, comme l'état d'isolation, et lever le blocage d'une adresse
                                 ne le supprime plus avec les entrées des autres (SEC-H)
@@ -887,7 +895,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 ou le retirer à la main après avoir cherché les règles glorfindel-iso de ses cartes sur
                                 `nsg-glorfindel-quarantine-<région>` (que le message nomme).
                                 Isolation : `original_unknown` — les cartes en quarantaine dont l'original est inconnu
-                                (la levée demandera le tag). `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
+                                (la levée demandera le tag). `same_address` / `same_address_unread` (ISO28, R-A08) — la carte
+                                d'un autre VNet à la même adresse que le refus du repli coupe aussi, ou « pas connu » ; lus par
+                                l'approbation, la réaffirmation et la console ; une autre forme se lit « pas connu ». `bypass_said` — le contournement déjà dit (V-16, carte `bypassed`) ; blocage aussi.
                                 Blocage : `left_said` — les règles laissées déjà dites (I4A, carte `rule_left`). L2C : ces marques
                                 ne font taire un changement que si sa carte attend, ou si la dernière carte est la sienne, fermée par un humain.
                                 `drift_alerted_at` (relecture de L2C) : une disparition dite ne se tait que si la dernière carte de son alerte
@@ -1130,7 +1140,7 @@ Le rouge écrivait donc où le bleu écrit ses décisions, et lisait le raisonne
 |---|---|---|---|
 | `runs/glorfindel/` | la watch, et ce qui tourne dans son conteneur : le tirage du canal, le rapport de campagne, l'analyse ; la CLI de Glorfindel quand elle rejoue des signaux (`respond`) | `*_debug.jsonl`, `campaigns/<id>/` (tirées sur Imladris ; `report.md`, `report.error`, `triage.*`, `replay.json` partout), `<run_id>.json` et `.pulled-runs/` tirés, `exercises/` tirées (SEC-A1b : seulement des fenêtres, chacune sous 64 Kio ; au plus 4 096 fichiers et 32 Mio, au-delà aucune nouvelle n'est tirée ; ce qui n'est pas une fenêtre y est purgé, une pierre tombale retirée une semaine après la purge), `orodruin/` tiré ; `model_calls/<jour>.jsonl` (PRT3b, #1316 : le journal des appels au modèle de la watch, une ligne par appel — `v`, `who` le jeton du processus, `ts`, `keys` ses seaux, `usd` son prix, `null` inconnu, au plus 2 $ compté —, écrite sous verrou, `eregion_core/model_spend.py` ; ce qui reconstruit le compte perdu, et ce que deux watches d'un même hôte qui nomment le même répertoire, `GLORFINDEL_MODEL_JOURNAL_DIR`, se lisent l'une l'autre ; gardé 7 jours ; ici et jamais dans `~/.glorfindel`, que la console, le bot et l'exécuteur de restore écrivent) ; `config/relaxed.json` (CFG3 : la vue « Relaxed », calculée par la watch chaque minute et à son démarrage, lue par la console sur `/config` — `/api/config/relaxed` —, jamais calculée ni écrite par elle) ; `config/history.jsonl` et `config/applied.json` (CFG5 : l'historique de la configuration — chaque changement, son auteur, sa classe, son diff — et ce que la watch applique, ce qu'elle retient jusqu'à confirmation ; écrits par la watch et la CLI dans son conteneur, jamais par la console ni le bot) ; `network/client_network.json` (SEC2b : le réseau du client lu par la découverte — VNet et sous-réseaux, IP publiques, préfixes, frontaux privés d'équilibreur, et (SEC2c) `nics`, la VM de chaque carte, ses adresses privées et si elle transfère les paquets —, `read_at`, `unread`, `error`, `named`, `kept` (une liste non lue garde sa valeur d'avant : l'heure où elle fut lue) ; une écriture en échec est gardée en mémoire par la watch et relue par sa garde (« liste non écrite », SEC2c) ; lu par `policy.blockable_ip` dans chaque processus, jamais lu vide ; la watch seule l'écrit : jamais dans `~/.glorfindel`, que la console et le bot écrivent) | la console ; le bot, `network/` et `config/` seuls |
 | `runs/console/` | la console, la CLI de Glorfindel | `manual_actions.jsonl`, `queue/` (FS1b), `restore/` (FS1g), `identity/` (IR1ci : ses demandes pour l'exécuteur d'identité, IR1cd, et la signature de l'opérateur à côté, IR1ch) | la watch (l'analyse des levées, la file) ; `restore/` par l'exécuteur de restore ; `identity/` par l'exécuteur d'identité |
-| `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus (`<service>-<id>.json`) et son statut (`status.json`), signés de sa clé (`eregion_core/identity_receipts.py`) | — (la console, avec IR1ce) |
+| `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus (`<service>-<id>.json`) et son statut (`status.json`), signés de sa clé (`eregion_core/identity_receipts.py`) | la watch (IR1d : chaque écriture d'`identity` face à son reçu), la console (IR1ce : ce qu'est devenue une demande, sur la carte) |
 | `runs/bot/` | le bot, et la CLI qu'il lance (`EREGION_RUNS_WRITER=bot`, FS1c) | `manual_actions.jsonl`, `queue/` (FS1b) | la watch, la console (le fil, les levées) |
 | `runs/annatar/` | Annatar | `*_signals.jsonl`, `<run_id>.json`, `exercises/`, `campaigns/<id>/`, `model_spend/<jour>.jsonl` (PRT3b : les appels de son planificateur, une ligne chacun, que la watch compte dans l'enveloppe des exercices seule) | la watch, le bot (le moment d'un restore), la console |
 | `runs/gothmog/` | Gothmog | `*_signals.jsonl`, `<run_id>.json`, `exercises/` | la watch, la console |

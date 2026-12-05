@@ -54,6 +54,24 @@ def test_the_incident_reaches_the_models_message(smoke):
     assert "Incident en cours sur cette ressource" in msg and "T1548.003" in msg
 
 
+def test_the_harness_proof_stands_for_every_disruptive_action_of_every_case(smoke):
+    """SEC-A3b: the harness measures the model, never the corroboration — its proof stands for every
+    disruptive action of every case. ISO9 (R-B05): for an address, the proof is its flows; a proof by
+    another source would hold every block by the gate, and the caution and floor cases would judge the
+    gate instead of the model."""
+    from glorfindel import corroboration
+    from glorfindel.action_target import suspicious_ip
+    named = 0
+    for sc in smoke.SCENARIOS:
+        state = smoke._state(sc["ttp"], {"first_result_row": sc["row"]}, sc.get("past"), sc.get("incident"))
+        actions = corroboration.DISRUPTIVE if suspicious_ip(state["signal"]) else {"isolate_vm"}
+        named += "block_suspicious_ip" in actions
+        for action in actions:
+            status, why = corroboration.standing(action, state["signal"], state["corroboration"])
+            assert status in corroboration.PASSES, (sc["label"], action, why)
+    assert named >= 3          # the brute-force cases, the floor among them, name an address
+
+
 def test_the_distribution_shows_actions_confidences_and_holds(smoke):
     slots = [_slot("isolate_vm", 0.78), _slot("isolate_vm", 0.85), _slot("isolate_vm", 0.80),
              _slot("block_suspicious_ip", 0.80, held_by="agreement")]

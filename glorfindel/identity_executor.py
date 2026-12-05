@@ -17,7 +17,8 @@ it exits. One executor per HOME (a ``flock``).
 **Each request, the cheapest first, no write in Graph before its register**:
 - a heavy verb waits for the operator's approval beside it — while its card waits and its life lasts (the card
   read again at each look); the way back is one click, no approval;
-- its receipt ``received`` (never judged twice; ``recover`` says ``failed`` one cut by a stop);
+- its receipt ``received`` (never judged twice; ``recover`` says ``failed`` one cut by a stop) — written again
+  once the request is verified, its card and its verb said (IR1cn: ``interrupted`` keeps them);
 - ``identity_queue.verify`` (its nonce taken), then the card read again and ``proposal_refusal`` (the register's
   verbs as ``consumed``: a card no longer pending refuses, the nonce taken), then ``identity_operator.verify`` on
   the same bytes, with the proposal ``proposal_refusal`` returned (IR1cm: the 8 characters typed);
@@ -71,6 +72,8 @@ UNAVAILABLE = frozenset({"register_unavailable", "seen_store_unavailable"})
 RATE = frozenset({"card_rate", "tenant_rate"})
 HELD_TYPE = "identity_held"    # the card of a rate refusal: when the next verb may run
 UNCERTAIN_TYPE = "identity_uncertain"   # a verb whose outcome is not known: Graph may have acted
+# IR1cn: what a receipt says of a request no longer read — its card, its verb, its target (``_receipt``'s ``req``).
+_Said = collections.namedtuple("_Said", "card_id verb target")
 
 
 def _iso(at: datetime) -> str:
@@ -236,11 +239,29 @@ class IdentityExecutor:
             doc, _ = ir.said(service, rest[:-5], public=self.signer.public, root=self.root)
             if doc is None or doc["state"] != "received":
                 continue
-            self._receipt(service, rest[:-5], "failed", code="interrupted", now=now,
-                          reason="cut by a stop of identity while judged: never run again — if the register says "
-                                 "the verb claimed, Graph may have acted: check the principal by hand")
+            self._receipt(service, rest[:-5], "failed", req=self._cut(service, rest[:-5], doc), code="interrupted",
+                          now=now, reason="cut by a stop of identity while judged: never run again — if the "
+                                          "register says the verb claimed, Graph may have acted: check the principal "
+                                          "by hand")
             n += 1
         return n
+
+    def _cut(self, service: str, request_id: str, doc: dict) -> _Said | None:
+        """IR1cn: the card, the verb and the target a receipt ``interrupted`` says — read where they stay once
+        the request is gone: the register's entry of the verb this judgement took (written from the request
+        verified; the same request, the same service, claimed at the time of this ``received``: never the entry of
+        another judgement of the same id), else its receipt ``received`` (signed by identity once the request was
+        verified). Neither: None, the receipt says no card — a request cut before it was verified, or a receipt of
+        an older identity."""
+        try:
+            entry = self.register.of_request(request_id, service, str(doc.get("at") or ""))
+        except reg.Unavailable:
+            entry = None
+        if entry:
+            return _Said(str(entry.get("card") or ""), str(entry.get("verb") or ""), str(entry.get("target") or ""))
+        if doc.get("card"):
+            return _Said(str(doc["card"]), str(doc.get("verb") or ""), str(doc.get("target") or ""))
+        return None
 
     # ── One poll ─────────────────────────────────────────────────────────────────────
 
@@ -324,6 +345,9 @@ class IdentityExecutor:
                 raise iq.Refused("malformed", r.reason) from None
             req = iq.verify(data, name=request_id, service=service, pins=self.pins, now=now, seen=self.seen,
                             rate=self.rate, environ=self.environ)
+            # IR1cn: the request verified, its receipt ``received`` says its card and its verb — never before:
+            # a text of the outside enters a receipt only once verified. ``recover`` carries them into ``interrupted``.
+            self._receipt(service, request_id, "received", req=req, now=now)
             if req.verb not in EXECUTED or req.tenant not in iq.EXECUTOR_TENANTS:
                 raise iq.Refused("not_executed")
             proposal = self._proposal(req)
@@ -466,7 +490,7 @@ class IdentityExecutor:
         key = iq.consumed_key(req)
         try:
             self.register.claim(key, card=req.card_id, verb=req.verb, target=req.target, request=req.id,
-                                before=before, now=now)
+                                service=service, before=before, now=now)
         except reg.Taken as t:
             return self._refuse(service, req.id, req, iq.Refused(t.code, t.detail), now)
         except reg.Unavailable as exc:
@@ -669,6 +693,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(f"identity: runs/console/identity → runs/identity (key {signer.fingerprint}); one verb per card, one "
           "an hour for the test tenant", flush=True)
+    # IR1d r1: the public half alone, the line the watch pins (make imladris-identity-key prints the same).
+    print(f"identity: to pin at the watch — {ir.KEY_ENV}={watch_key.public_text(signer.public)}", flush=True)
     executor.run_forever()
     return 0
 

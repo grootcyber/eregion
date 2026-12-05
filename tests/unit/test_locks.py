@@ -612,3 +612,79 @@ def test_a_second_watch_on_one_home_is_refused_while_the_first_runs(tmp_path):
         assert holder.wait(timeout=60) == 0
     fd = queue_watch.hold_the_queue(directory)
     os.close(fd)
+
+
+# ISO8, r1 (4): the recoveries' record (~/.glorfindel/recoveries.json), read, changed and written back by the
+# watch (its notes of each job) and by the gesture (the mark « acted on » of a recovery_complete), which may
+# run in another process: a mark is never lost under the watch's write. The read is slowed, so that without
+# the lock between processes the watch would read the record before a mark and write it back without it.
+_RECOVERY_WRITER = textwrap.dedent("""
+    import sys, time
+    from pathlib import Path
+    from glorfindel import recovery_watch as rw
+    path, kind, n = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+    rw.RECOVERIES_FILE = path
+    real = rw._load
+
+    def slow():
+        got = real()
+        time.sleep(0.02)
+        return got
+    rw._load = slow
+    vm = "/subscriptions/s/resourcegroups/rg/providers/microsoft.compute/virtualmachines/web"
+    for k in range(n):
+        if kind == "watch":
+            rw._note(vm, f"job-w{k}", time.time(), {vm}, said="wait")
+        else:
+            assert rw.consume(f"sig-{k}") == "", k
+""")
+
+
+def test_a_mark_acted_on_is_never_lost_under_the_watch_s_note(tmp_path, monkeypatch):
+    """ISO8, r1 (4): the watch notes its jobs (``_note``) while the gesture, in another process, marks
+    recovery_completes acted on (``consume``) in the same record at once — every mark is kept (a replay
+    of one is held), and every note of the watch too."""
+    from glorfindel import recovery_watch as rw
+    path = tmp_path / "recoveries.json"
+    monkeypatch.setattr(rw, "RECOVERIES_FILE", path)
+    vm = "/subscriptions/s/resourcegroups/rg/providers/microsoft.compute/virtualmachines/web"
+    for k in range(12):
+        rw._note(vm, f"job-{k}", time.time(), {vm}, signal_id=f"sig-{k}", verdict={"kind": "exercise"})
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+    procs = [subprocess.Popen([sys.executable, "-c", _RECOVERY_WRITER, str(path), kind, str(n)], env=env)
+             for kind, n in (("watch", 24), ("gesture", 12))]
+    for p in procs:
+        assert p.wait(timeout=120) == 0
+    assert [k for k in range(12) if not rw.consumed(f"sig-{k}")] == [], "a mark acted on was lost"
+    data = json.loads(path.read_text())
+    assert all(f"{vm}|job-w{k}" in data for k in range(24)), "a note of the watch was lost"
+
+
+def test_a_recoveries_lock_that_cannot_be_taken_holds_the_lift(tmp_path, monkeypatch):
+    """ISO8, r1 (4): the record's lock held by another process past its wait, or one that can't be
+    opened — the mark is not written, ``consume`` says why: the gesture holds the lift (never more open)."""
+    from glorfindel import recovery_watch as rw
+    path = tmp_path / "recoveries.json"
+    monkeypatch.setattr(rw, "RECOVERIES_FILE", path)
+    monkeypatch.setattr(rw, "_LOCK_WAIT_S", 0.3)
+    vm = "/subscriptions/s/resourcegroups/rg/providers/microsoft.compute/virtualmachines/web"
+    rw._note(vm, "job-1", time.time(), {vm}, signal_id="sig-1", verdict={"kind": "exercise"})
+    lock = path.with_name(path.name + ".lock")
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+    holder = subprocess.Popen([sys.executable, "-c", _FILE_HOLDER, str(lock), str(tmp_path / "ready"), "3"], env=env)
+    try:
+        deadline = time.monotonic() + 30
+        while not (tmp_path / "ready").exists():
+            assert time.monotonic() < deadline, "the holder never took the lock"
+            time.sleep(0.05)
+        why = rw.consume("sig-1")
+    finally:
+        holder.wait(timeout=60)
+    assert "cannot be marked acted on" in why, why
+    assert "consumed" not in json.loads(path.read_text())[f"{vm}|job-1"], "marked under another's lock"
+    lock.unlink()
+    lock.mkdir()                                    # a lock that can't be opened
+    why = rw.consume("sig-1")
+    assert "cannot be marked acted on" in why, why
+    lock.rmdir()
+    assert rw.consume("sig-1") == "" and rw.consumed("sig-1"), "the lock free again: marked"

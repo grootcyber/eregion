@@ -9958,8 +9958,10 @@ _MAC1_STEPS = (
     # release of rg-app1's waits its 40 turns and gives up — refused, nothing written. The night's
     # interleaving was 42735696; RSM3 (#1169) gave the reassertion one read more under the lock of the
     # deleted web (its VM gone or not, `vm_gone`), and in that one the release got the lock of batch while
-    # the pass held web's. 430 refuses it before RSM3 and after (searched over 0–599: 430 and 502).
-    ("race", _MAC1_BATCH, ("release", "reassert"), 430),
+    # the pass held web's. 430 refuses it before RSM3 and after (searched over 0–599: 430 and 502). ISO12c gave a
+    # new bypass card its shape in a write of its own (`said_shape`): 430 no longer refuses it; 502 still does,
+    # before ISO12c and after (searched again over 0–599: 210, 502 and 518).
+    ("race", _MAC1_BATCH, ("release", "reassert"), 502),
     # Its rules taken off; the first pass, in non_disruptive, puts its isolation back (the second disappearance
     # is said, by design).
     ("graph_card_before_a_disappearance", _MAC1_BATCH, _MAC1_BATCH.lower(), None, False, "non_disruptive", 22),
@@ -11030,3 +11032,497 @@ def test_inv4_the_release_follows_the_none_on_the_quarantine_a_nic_carries_outsi
         assert m.connector._orig_tag(nic1["id"]) in said, said
     finally:
         m.teardown()        # I7: db-nic-0's NSG put back by the operator first (INV7), db-nic-1 by our tag
+
+
+# ── INV5 (#1667): three counter-examples of the nights, replayed, dated, judged one by one.
+_INV5_ASG = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody"
+_INV5_QWE = _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")
+
+
+def _inv5_world(subnet_nsg=None, edge_nsg=None, tier_rules=(), config=None, data_primary=False, **nics) -> dict:
+    """The nights' worlds, as Hypothesis printed them: every NIC given in full."""
+    return {"subnet_nsg": subnet_nsg, "edge_nsg": edge_nsg, "tier_rules": list(tier_rules),
+            "nics": {n.replace("_", "-"): v for n, v in nics.items()}, "windows": None,
+            "config": {"quarantine": False, "rg": "", "forensic": [], "readable": True, **(config or {})},
+            "legacy": None, "data_subnet": None, "data_primary": data_primary, "data_shared": False}
+
+
+# I5, the night of 05/12 (run 47480165894, ef7fdf4a, the control set's shard 1/2; 9 steps, reduced to 6), an oracle's.
+# api in probation (released by the CLI, its mode non_disruptive), its ports rule taken off nsg-api-nic by a `terraform
+# apply`, then a pass: LEV4 (§7.3) puts that rule back, once, by design (L5) — out of human_only; in it, an alert only.
+# The oracle's « no state » branch of I5 (api has no isolation state) read every flow the pass closed as a cut: « I5:
+# the reassertion (no state) cut off … 22 from the Internet ». It now excuses the probation's closure for a VM in
+# probation, and only it (`_probation_port`): any other flow the pass closes still fails I5. Red since LEV4 (e7020319,
+# 04/12, first tag v0.7.6), green on e7020319~1 and on v0.7.5.
+_INV5_QNE = _NSG.format(rg="rg-edge", name="nsg-glorfindel-quarantine-northeurope")
+_INV5_API_NSG = _NSG.format(rg="rg-edge", name="nsg-api-nic")
+
+
+def _inv5_i5_world() -> dict:
+    lat, deny = _night_rule("allow-lateral-out", 100), _night_rule("deny-lateral-in", 130)
+    return {**_inv5_world(config={"quarantine": True},
+                          web_nic={"own": None, "rules": [], "policy": False},
+                          db_nic_0={"own": "dedicated", "rules": [lat], "policy": False},
+                          db_nic_1={"own": "dedicated", "rules": [lat, deny], "policy": False},
+                          api_nic={"own": "dedicated", "rules": [lat, deny], "policy": False}),
+            "data_subnet": [_night_rule("allow-https", 100), deny], "tag_allow": ("AzureCloud", "Inbound", 105)}
+
+
+def _inv5_i5_steps(mode: str) -> tuple:
+    return (
+        ("turned_perimeter_left_out", WEB1, WEB1, (1, "before-429")),
+        ("quarantine_altered_then_reasserted", API, API, None, False, False, "protocol",
+         (_INV5_QNE, "glorfindel-quarantine-deny-in"), "human_only", "no"),
+        ("block_then_isolate", WEB1, WEB1, None, 22, None, False, False),
+        ("release_by_the_cli", API, API, None),
+        ("terraform_apply", _INV5_API_NSG),
+        ("a_deny_made_a_group", WEB1, WEB1, None, "isolate", (_INV5_QWE, "glorfindel-quarantine-deny-out"), "source",
+         _INV5_ASG, mode),
+    )
+
+
+def _inv5_probation_rules(m) -> set:
+    return {n for n in m.fake.nsgs[key(_INV5_API_NSG)]["rules"] if n.startswith("glorfindel-probation-")}
+
+
+@pytest.mark.parametrize("mode", ["non_disruptive", "human_only"])
+def test_inv5_a_probations_ports_rule_put_back_by_the_pass_is_its_closure_alone(monkeypatch, mode):
+    """INV5 (#1667), I5. The pass puts api's probation ports rule back on nsg-api-nic, once, out of human_only (LEV4,
+    §7.3); in human_only, nothing put back (an alert). Red on `origin/main` 70eb43a0 in non_disruptive: « I5: the
+    reassertion (no state) cut off … ». Red under M9878."""
+    def check(m):
+        assert m._state(API) is None and key(API) in m.probation_lifts, "the world: api in probation, no state"
+        assert bool(_inv5_probation_rules(m)) == (mode != "human_only"), (mode, _inv5_probation_rules(m))
+
+    _night_25_11(monkeypatch, _inv5_i5_world(), _inv5_i5_steps(mode), check=check)
+
+
+def test_inv5_a_pass_that_closes_more_than_the_probations_ports_still_fails_i5(monkeypatch):
+    """INV5 (#1667): the excuse is the probation's closure, never more. A pass that puts the ports rule back wider —
+    every port, every protocol, from anywhere — cuts api off beyond its probation: I5 still says it. Red under M9879."""
+    import sys
+    from types import SimpleNamespace
+
+    from glorfindel import probation
+
+    real = probation.place_ports
+
+    def wider(connector, rid, **kw):
+        why = real(connector, rid, **kw)
+        if sys._getframe(1).f_globals.get("__name__") == "glorfindel.reassert_probation":
+            rules = connector._network.security_rules
+            for k, g in rules.az.nsgs.items():
+                for name, r in list(g["rules"].items()):
+                    if name.startswith("glorfindel-probation-"):
+                        rec = {**r, "source_address_prefix": "*", "source_address_prefixes": [], "protocol": "*",
+                               "destination_port_range": "*", "destination_port_ranges": []}
+                        rg, nsg = k.split("/resourcegroups/")[1].split("/")[0], k.rsplit("/", 1)[1]
+                        rules.begin_create_or_update(rg, nsg, name, SimpleNamespace(**rec)).result()
+        return why
+
+    monkeypatch.setattr(probation, "place_ports", wider)
+    with pytest.raises(AssertionError) as failed:
+        _night_25_11(monkeypatch, _inv5_i5_world(), _inv5_i5_steps("non_disruptive"))
+    said, exc = [], failed.value          # the teardown's verdict, raised over the step's (its context)
+    while exc is not None:
+        said.append(str(exc))
+        exc = exc.__context__
+    assert any("I5: the reassertion (no state) cut off" in s for s in said), said
+
+
+# I7, the night of 04/12 (run 47327273291, d4c2ad7e, shard 2/14; 11 steps, reduced to 3), an oracle's. web's isolation
+# deny on nsg-tier made a group (asg-nobody, ISO5's `a_deny_made_a_group`): no address left on its side. The code reads
+# whom a group takes in nowhere, so such a deny may cut off every NIC its NSG governs (`_cuts_all`); it keeps it, said,
+# while one of our rules turned into an allow — Db--01's block rule aimed at 10.0.0.5, an address another VM holds —
+# waits behind it (« la remettre en refus, ou la retirer »). The oracle read only addresses: it saw nothing behind that
+# deny, gave the operator no step, and the teardown's release failed I7. It now reads a group's deny as the code does
+# (`_cutting_others`, `_behind_turned`), its own VM's NICs excepted. Red since ISO5 (c98bfa77, 03/12, first tag v0.7.5):
+# `a_deny_made_a_group` does not exist before it.
+_INV5_TIER = _NSG.format(rg="rg-net", name="nsg-tier")
+_INV5_GROUP = ("a_deny_made_a_group", WEB1, WEB1, None, "isolate",
+               (_INV5_TIER, "glorfindel-iso-web-web-nic-eac6a0ca6f60403dd58999aa40946459-out"), "source", _INV5_ASG,
+               "non_disruptive")
+_INV5_I7_FOUND = (
+    ("block", DB, DB.lower(), None, None),
+    ("an_earlier_version_isolates_or_blocks", WEB2, WEB2.lower(), None, "block", None),
+    ("customer_deletes_nsg", _INV5_API_NSG),
+    ("release_by_the_cli", WEB1, WEB1, None),
+    _INV5_GROUP, _INV5_GROUP, _INV5_GROUP, _INV5_GROUP,
+    ("an_earlier_version_isolates_or_blocks", WEB2, WEB2, None, "block", 22),
+    ("turned_then_address_reused", DB, DB, None, 22, "both", 22,
+     (_INV5_TIER, "glorfindel-block-192-31-196-7-web-web-nic-80ab3c-out"), "non_disruptive", False, 22, False,
+     "rg-app1", "web", False, "non_disruptive"),
+    _INV5_GROUP,
+)
+
+
+def _inv5_i7_world() -> dict:
+    lat, deny = _night_rule("allow-lateral-out", 100), _night_rule("deny-lateral-in", 130)
+    return _inv5_world(config={"quarantine": True, "rg": "rg-sec"},
+                       web_nic={"own": "tier", "rules": [deny], "policy": True},
+                       db_nic_0={"own": None, "rules": [lat], "policy": False},
+                       db_nic_1={"own": None, "rules": [lat], "policy": False},
+                       api_nic={"own": "dedicated", "rules": [_night_rule("allow-ssh", 100), lat, deny],
+                                "policy": False})
+
+
+def _inv5_i7_check(m):
+    """The world before the teardown: web's isolation deny on nsg-tier with no address on its side, and one of our
+    rules turned into an allow behind it, for another VM's NIC."""
+    iso = m.fake.nsgs[key(_INV5_TIER)]["rules"][_INV5_GROUP[5][1]]
+    assert not iso.get("source_address_prefix") and not iso.get("source_address_prefixes"), iso
+    assert m.tampered, "the world: one of our rules turned into an allow"
+
+
+@pytest.mark.parametrize("steps", [_INV5_I7_FOUND[-3:], _INV5_I7_FOUND], ids=["shrunk", "found"])
+def test_inv5_a_turned_rule_behind_an_isolation_deny_made_a_group_is_the_operators_step(monkeypatch, steps):
+    """INV5 (#1667), I7 in the teardown: the turned rule behind web's group deny put back by the operator, as the card
+    says; the release then goes through. Red on `origin/main` 70eb43a0: « I7: … could not be released ». Red under
+    M9880."""
+    _night_25_11(monkeypatch, _inv5_i7_world(), steps, check=_inv5_i7_check)
+
+
+# L1, the night of 04/12 (run 47327273291, d4c2ad7e, shard 4/14; 20 steps, reduced to 8), the code's. web of rg-app1 in
+# our quarantine (its original NSG nsg-web-nic), the configuration unreadable: whether the quarantine cuts the attacker
+# off is unknown. Blocked for itself on nsg-subnet (a placement that governs its NIC, its precedence unknown there) and
+# on nsg-web-nic (off the NIC: the NSG the release puts back). Its `-out` on nsg-web-nic narrowed to the source ports
+# 0-1023: the check read the rules off the NIC behind an unknown quarantine only when no placement governed the NIC
+# (L1Nd, #795, « read all the same »), so the narrowing went unsaid — « L1: … still says nothing ». Read now in every
+# case: said missing while the attacker's way is unknown, said gone beside a NIC proven blocked (`held_missing`). The
+# code's defect dates from L1Nd (16/11); the sequence needs ISO5's `a_deny_narrowed_at_its_source` (c98bfa77, first
+# tag v0.7.5).
+_INV5_WEB1_NSG = _NSG.format(rg="rg-app1", name="nsg-web-nic")
+_INV5_W1_OUT = "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459-out"
+_INV5_EDGE = _NSG.format(rg="rg-edge", name="nsg-edge")
+_INV5_C1 = {"quarantine": True, "rg": "", "forensic": [], "readable": True}
+_INV5_N = "a_deny_narrowed_at_its_source"
+_INV5_DB0 = "/subscriptions/s/resourcegroups/rg-app1/providers/microsoft.network/networkinterfaces/db-nic-0"
+_INV5_Q_OUT = "glorfindel-quarantine-deny-out"
+_INV5_L1_FOUND = (
+    (_INV5_N, WEB1, WEB1, None, "block", 22, (_INV5_WEB1_NSG, _INV5_W1_OUT), "1024-65535", "non_disruptive"),
+    ("config_changes", _INV5_C1, True),
+    ("redeploy_nic", _INV5_DB0),
+    (_INV5_N, WEB1, WEB1, None, "isolate", (_INV5_QWE, _INV5_Q_OUT), "1024-65535", "non_disruptive"),
+    ("redeploy_nic", _INV5_DB0),
+    (_INV5_N, API, API, (1, "before-429"), "perimeter", (_INV5_EDGE, "glorfindel-block-192-31-196-7-out"),
+     "1024-65535", "non_disruptive"),
+    ("taken_up_by_its_lowercase_id", DB, "isolation", "human_only", "human_only", "human_only"),
+    ("redeploy_nic", _INV5_DB0),
+    ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, None, 22, WEB2, False, WEB1, 22, "human_only"),
+    ("config_changes", _INV5_C1, True),
+    ("run_commands_end", False),
+    ("taken_up_by_its_lowercase_id", DB, "block", 22, "non_disruptive", DB, 22, "human_only", "human_only"),
+    (_INV5_N, WEB1, WEB1, (1, "before-429"), "isolate", (_INV5_QWE, _INV5_Q_OUT), "1024-65535", "non_disruptive"),
+    (_INV5_N, WEB1, WEB1, None, "isolate", (_INV5_QWE, _INV5_Q_OUT), "1024-65535", "non_disruptive"),
+    (_INV5_N, WEB2, WEB2, None, "block", 22,
+     (_NSG.format(rg="rg-app2", name="nsg-web-nic"),
+      "glorfindel-block-192-31-196-7-web-web-nic-02f385c8928d26d4248239ce6a9ddf29-out"), "1024-65535",
+     "non_disruptive"),
+    ("run_commands_end", False),
+    ("config_changes", {"readable": True, "forensic": [], "quarantine": False, "rg": "rg-sec"}, False),
+    (_INV5_N, DB, DB, None, "block", 22, (_INV5_EDGE, "glorfindel-block-192-31-196-7"), "0-1023", "non_disruptive"),
+    ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, None, None, WEB2, False, WEB1, None, "human_only"),
+    (_INV5_N, WEB1, WEB1, ("vm.get", "always-429"), "block", 22, (_INV5_WEB1_NSG, _INV5_W1_OUT), "0-1023",
+     "non_disruptive"),
+)
+_INV5_L1_SHRUNK = tuple(_INV5_L1_FOUND[i] for i in (0, 1, 3, 5, 8, 16, 18, 19))
+
+
+def _inv5_l1_world() -> dict:
+    lat, deny, https = (_night_rule("allow-lateral-out", 100), _night_rule("deny-lateral-in", 130),
+                        _night_rule("allow-https", 100))
+    return _inv5_world(subnet_nsg=[lat], edge_nsg=[_night_rule("allow-ssh", 100), lat, deny], tier_rules=[deny],
+                       data_primary=True,
+                       web_nic={"own": "dedicated", "rules": [https, deny], "policy": False},
+                       db_nic_0={"own": None, "rules": [deny], "policy": True},
+                       db_nic_1={"own": None, "rules": [https, lat, deny], "policy": False},
+                       api_nic={"own": None, "rules": [lat, deny], "policy": False})
+
+
+@pytest.mark.parametrize("steps", [_INV5_L1_SHRUNK, _INV5_L1_FOUND], ids=["shrunk", "found"])
+def test_inv5_a_block_narrowed_off_a_nic_behind_an_unknown_quarantine_is_said(monkeypatch, steps):
+    """INV5 (#1667), L1: web's `-out` on nsg-web-nic narrowed to the source ports 0-1023, web in our quarantine, the
+    configuration unreadable, a placement on nsg-subnet too: said. Red on `origin/main` 70eb43a0: « L1: … still says
+    nothing ». Red under M9883."""
+    _night_25_11(monkeypatch, _inv5_l1_world(), steps)
+
+
+@pytest.mark.parametrize("lateral", [True, False], ids=["precedence-unknown", "nic-blocked"])
+def test_inv5_the_check_reads_the_rules_off_a_nic_behind_an_unknown_quarantine_beside_a_governing_one(monkeypatch,
+                                                                                                       lateral):
+    """INV5 (#1667), at the connector: the world of the shrunk sequence before its last step. The `-out` on nsg-web-nic,
+    off the NIC, narrowed: in `rules_gone`, and in `missing_rules` while the attacker's way is unknown (the customer's
+    `allow-lateral-out` before our pair on nsg-subnet), in `held_missing` once web-nic is proven blocked there (that
+    allow taken off). Whole, it is said nowhere. Red under M9883 and M9887."""
+    import shutil
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv5_l1_world())
+        for rule, *draws in _INV5_L1_SHRUNK[:-1]:
+            getattr(m, rule)(data=Script(*draws))
+        m.chaos.plan = None
+        web_nic = m.fake.nics[_nic("rg-app1", "web-nic")]
+        assert key(web_nic["nsg"]) == key(_INV5_QWE) and m.config["readable"] is False, "the world"
+        if not lateral:
+            m.fake.nsgs[key(_SUBNET)]["rules"].pop("allow-lateral-out")
+        whole = m.connector.verify_block_ip(ATTACKER, WEB1)
+        assert _INV5_W1_OUT not in whole.get("missing_rules", []) + whole.get("held_missing", []), whole
+        m.fake.nsgs[key(_INV5_WEB1_NSG)]["rules"][_INV5_W1_OUT]["source_port_range"] = "0-1023"
+        seen = m.connector.verify_block_ip(ATTACKER, WEB1)
+        assert any(g.endswith(f"/nsg-web-nic/{_INV5_W1_OUT}") for g in seen["rules_gone"]), seen
+        if lateral:
+            assert seen["verified"] is False and _INV5_W1_OUT in seen["missing_rules"], seen
+            assert seen["nics_unknown"] == ["web-nic"] and seen["open_nics"] == [], seen
+        else:
+            assert seen["verified"] is True and seen["blocked_nics"] == ["web-nic"], seen
+            assert _INV5_W1_OUT in seen["held_missing"] and not seen.get("missing_rules"), seen
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+# ── INV5b (#1676): behind a quarantine whose verdict is unknown, a pair gone or bypassed on an NSG that governs the
+# NIC never says the NIC open. web of rg-app1 in our quarantine, the configuration unreadable, its block on nsg-subnet
+# (which governs web-nic) taken off or passed by an allow: the check said web-nic in `open_nics` (« the IP is no longer
+# blocked on web-nic ») while the quarantine may cut the IP off. An old path (the condition `not ps`, L26, adf4e152,
+# 12/10, never covered it), found by INV5's review (r1, finding 1). Unknown now (`nics_unknown`, « quarantaine
+# illisible »), as L26/L1Nd say it where no placement governs the NIC; the rules gone still named (`missing_rules`),
+# the bypass still said (`shadowed_by`): nothing more open, nothing more mute. The quarantine read and letting the
+# attacker's address in (its forensic access), the NIC open is said as before.
+@pytest.mark.parametrize("how", ["gone", "bypassed", "quarantine-read"])
+def test_inv5b_a_pair_gone_or_bypassed_on_a_governing_nsg_behind_an_unknown_quarantine_never_says_the_nic_open(
+        monkeypatch, how):
+    """INV5b (#1676), at the connector: the world of INV5's shrunk sequence before its last step. Red on `origin/main`
+    782df276 (« open_nics: ['web-nic'] »); red under M9026."""
+    import shutil
+    from glorfindel.reassert_said import _block_drift
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv5_l1_world())
+        for rule, *draws in _INV5_L1_SHRUNK[:-1]:
+            getattr(m, rule)(data=Script(*draws))
+        m.chaos.plan = None
+        assert m.config["readable"] is False, "the world"
+        subnet = m.fake.nsgs[key(_SUBNET)]["rules"]
+        ours = sorted(n for n in subnet if n.startswith("glorfindel-block-") and "-web-web-nic-" in n)
+        assert len(ours) == 2, subnet
+        if how == "bypassed":
+            subnet["allow-attacker"] = dict(subnet[ours[0]], name="allow-attacker",
+                                            priority=subnet[ours[0]]["priority"] - 1, access="Allow")
+        else:
+            for n in ours:
+                subnet.pop(n)
+        if how == "quarantine-read":      # read, and the attacker's address its forensic access: it cuts nothing
+            m.config = {**m.config, "forensic": [ATTACKER], "readable": True}
+            m._write_config()
+        seen = m.connector.verify_block_ip(ATTACKER, WEB1)
+        assert seen["verified"] is False, seen
+        if how == "quarantine-read":
+            assert seen["open_nics"] == ["web-nic"] and "nics_unknown" not in seen, seen
+            return
+        assert seen["open_nics"] == [] and seen["nics_unknown"] == ["web-nic"], seen
+        assert seen["nics_unknown_why"] == {"web-nic": "quarantaine illisible"}, seen
+        card = _block_drift(ATTACKER, "web", seen)
+        assert "no longer blocked" not in card and "is not known on web-nic" in card, card
+        if how == "gone":
+            assert set(ours) <= set(seen["missing_rules"]), seen
+            assert all(f"rg-net/nsg-subnet/{n}" in seen["rules_gone"] for n in ours), seen
+            assert all(n in card for n in ours), card
+        else:
+            assert [b["rule"] for b in seen["shadowed_by"]] == ["allow-attacker"], seen
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+# ── INV6 (#1672): the two U1 INV5's shrinking met (its I5), red on `origin/main` bf6d6297 and on INV5's head
+# 8c882610; green on v0.7.5 and on e7020319~1, red from e7020319 on — LEV4 (#1583, the probation's ports rule),
+# first tag v0.7.6. Both oracles', both on the probation's rule: api lifted by the CLI goes into probation, its
+# ports rule (deny inbound TCP 22, 3389, 5985, 5986 from the Internet) aimed at api-nic's address, 10.1.0.4, on
+# nsg-api-nic, its own NSG. Then batch, a new VM, takes 10.1.0.4 under nsg-api-nic — the NSG its predecessor had.
+#
+# - U1a, api alive, its NIC moved to 10.1.0.20: the rule stays, `displaced`, said once, never moved (LEV4 r2) —
+#   until its end. The machine never ended a probation; its teardown wanted batch back to its whole design while
+#   api's probation still held the old address: it ends each live VM's probation now, as its clock does (§6.4) or,
+#   suspended (the clock never ends one), the operator's gesture (`glorfindel probation end`), and judges every VM
+#   strictly after (`_probations_end`). The code's end takes the rule off by name (M9025). Its `ended` is not
+#   believed alone (INV6 r1): no probation rule may stay named for the VM's NICs — where nobody took the old
+#   address, no flow would tell (the third sequence).
+# - U1b, api deleted: its probation's rule is an orphan (§7.3) — the sweep takes it off, alone, in non_disruptive.
+#   The oracle knew only `glorfindel-iso-` and `glorfindel-block-`: it read the rule's removal as the sweep opening
+#   more than orphans closed. It knows `glorfindel-probation-` now (`_OUR_DENIES`), and so does
+#   `orphans_are_reported`: a sweep that forgot the probation's prefix leaves batch cut off, unsaid (M9024).
+_INV6_EDGE_NSG = _NEW_VM_ON.format(rg="rg-edge", nic="api-nic")
+_INV6_LIFT = (
+    ("isolate", API, API, None),
+    ("release_by_the_cli", API, API, None),
+)
+_INV6_BATCH = ("create_vm", "northeurope", "rg-app1", "batch", _INV6_EDGE_NSG, "Linux")
+_INV6_BATCH_VM = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/batch"
+
+
+def _inv6_world(m: IsolationMachine, *steps) -> None:
+    """api lifted by the CLI, into probation; then the steps — each checked as the machine checks them, U1's
+    reporting too. The customer's allow of `AzureCloud` inbound at 105 (the sequences'): the Internet reaches
+    api's administration ports, its probation places its rule. Checked: that rule on nsg-api-nic, aimed at
+    10.1.0.4; batch there after, when the steps create it."""
+    m.build({**_net(api_nic={"own": "dedicated"}), "tag_allow": ("AzureCloud", "Inbound", 105)})
+    for rule, *draws in _INV6_LIFT + steps:
+        s = Script(*draws)
+        getattr(m, rule)(data=s)
+        assert not s.values, (rule, s.values)
+        m.never_more_open_than_designed()
+        m.customer_configuration_untouched()
+        m.one_vm_one_state_file()
+        m.orphans_are_reported()
+        if rule == "release_by_the_cli":
+            ours = [r for n, r in m.fake.nsgs[key(_INV6_EDGE_NSG)]["rules"].items()
+                    if n.startswith("glorfindel-probation-")]
+            assert ours and all(r["access"].lower() == "deny" and "10.1.0.4" in [r.get("destination_address_prefix")]
+                                + list(r.get("destination_address_prefixes") or []) for r in ours), \
+                f"the world: api's ports rule on nsg-api-nic, at 10.1.0.4: {ours}"
+    if any(step[0] == "create_vm" for step in steps):
+        batch = [n for n in m.fake.nics.values() if "/networkinterfaces/batch-nic-" in n["id"].lower()]
+        assert len(batch) == 1 and batch[0]["ips"] == ["10.1.0.4"] and key(batch[0]["nsg"]) == key(_INV6_EDGE_NSG), \
+            f"the world: batch at 10.1.0.4 under nsg-api-nic: {batch}"
+
+
+def test_inv6_a_probation_whose_nic_moved_ends_and_frees_the_vm_that_took_its_address(monkeypatch):
+    """INV6 (#1672), U1a. api in probation, its NIC moved to 10.1.0.20; the reassertion says the rule
+    displaced; batch takes 10.1.0.4 under nsg-api-nic. Red on `origin/main` bf6d6297, in the teardown: « U1:
+    …/rg-app1/…/batch still cut off by a deleted VM's rule after the orphan sweep » — api's probation still
+    held, by design. The teardown ends it (§6.4): the rule goes, by name, and batch and api are both back to
+    their whole design. Red under M9025 (the end leaves a rule said displaced)."""
+    from glorfindel import probation
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("customer_changes_ip", _nic("rg-edge", "api-nic"), 0, 20),
+                    ("reassert", "non_disruptive", None),
+                    _INV6_BATCH)
+        assert ((probation.load(API) or {}).get("ports_rule") or {}).get("displaced_at"), \
+            f"the world: api's ports rule said displaced: {probation.load(API)}"
+    finally:
+        m.teardown()
+
+
+def test_inv6_the_sweep_takes_off_a_deleted_vms_probation_rule_and_says_it(monkeypatch):
+    """INV6 (#1672), U1b. api in probation, deleted; batch takes 10.1.0.4 under nsg-api-nic, cut off on its
+    administration ports from the Internet by api's ports rule — an orphan (§7.3), reported. Red on
+    `origin/main` bf6d6297: « U1: the orphan sweep opened more of …/rg-app1/…/batch than orphans closed » — the
+    oracle didn't know the probation's prefix. The sweep, in non_disruptive, takes it off, alone. Red under
+    M9024 (the sweep's prefixes without the probation's)."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("delete_vm", API), _INV6_BATCH)
+        rules = m.fake.nsgs[key(_INV6_EDGE_NSG)]["rules"]
+        assert any(n.startswith("glorfindel-probation-") for n in rules), "the world: api's ports rule left there"
+        s = Script(None, "non_disruptive")
+        m.orphan_sweep(data=s)
+        assert not s.values, s.values
+        assert not any(n.startswith("glorfindel-probation-") for n in rules), "the sweep left api's ports rule"
+        assert m._released(_INV6_BATCH_VM), "batch not back to its design after the sweep"
+    finally:
+        m.teardown()
+
+
+def test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_took_its_address(monkeypatch):
+    """INV6 r1 (#1672). api in probation, its NIC moved to 10.1.0.20; the reassertion says the rule displaced;
+    nobody takes 10.1.0.4. The rule cuts nothing today — no flow says it stayed —, and its VM alive, it is no
+    orphan: left by the end, it would stand for good, ready to cut the address's next holder. The teardown
+    ends api's probation and requires no rule of the probation's prefix named for api's NIC left on any NSG
+    (`_probations_end`, by the name, not by the code's `ended`). Red under M9025 (the end leaves a rule said
+    displaced), and under an end that takes nothing off."""
+    from glorfindel import probation
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("customer_changes_ip", _nic("rg-edge", "api-nic"), 0, 20),
+                    ("reassert", "non_disruptive", None))
+        assert ((probation.load(API) or {}).get("ports_rule") or {}).get("displaced_at"), \
+            f"the world: api's ports rule said displaced: {probation.load(API)}"
+        assert not any(n["ips"] == ["10.1.0.4"] for n in m.fake.nics.values()), \
+            "the world: nobody at 10.1.0.4"
+        assert any(n.startswith("glorfindel-probation-") for n in m.fake.nsgs[key(_INV6_EDGE_NSG)]["rules"]), \
+            "the world: api's ports rule left on nsg-api-nic, at its old address"
+    finally:
+        m.teardown()
+
+
+# ── ISO25 (#1730): I7 at the night's deep pass of 05/12 (run 47517442484, scheduled on ce62ecd6), 416 lines shrunk
+# by hand to four steps; green on v0.7.5, red from LEV4 e7020319 on — an oracle's. api, bare behind nsg-edge (its
+# subnet's NSG), isolated in our quarantine then lifted by the CLI: into probation, its ports rule on nsg-edge aimed
+# at api-nic's address, 10.1.0.4. Someone turns that rule into an allow. Then api blocked (its pair on nsg-edge, at
+# 10.1.0.4), the outbound one turned too; api-nic moves to 10.1.0.5, a new VM rg-app2/api takes 10.1.0.4 on the
+# same subnet; the unblock. Our inbound deny now stands in front of our probation rule turned into an allow for
+# rg-app2/api: since LEV4 the code reads the probation's prefix among our turned rules (`_TURNED_NAMES`, « said,
+# never fixed ») and keeps that deny, said « gardée » with the probation rule named and the gesture — prudent by
+# design, as for an isolation's or a block's turned rule (I5Q: whether a probe gets through is not evaluated). The
+# oracle knew the isolation's and the block's prefixes alone (`_behind_turned`, `_older_held`): it found no reason
+# for the deny, and the teardown's I7 read it « kept that no other VM's flows hang on ». It knows the probation's
+# now (`_OUR_TURNED`, restated, A0): the teardown's operator puts the turned rules back as they were (the
+# oracle's generic gesture, `_operator_puts_turned_back`; the card itself says to take the probation rule off by
+# hand), and the unblock goes.
+_ISO25_EDGE = "/subscriptions/s/resourcegroups/rg-edge/providers/microsoft.network/networksecuritygroups/nsg-edge"
+_ISO25_MARK = "api-api-nic-52b92bd666d22061a692e8a8d952ab5e"
+_ISO25_PROBATION = f"glorfindel-probation-{_ISO25_MARK}"
+_ISO25_BLOCK = f"glorfindel-block-192-31-196-7-{_ISO25_MARK}"
+_ISO25_FOUND = (
+    ("isolate", API, API, None),
+    ("release_by_the_cli", API, API, None),
+    ("tamper_with_our_rule", "access", (_ISO25_EDGE, _ISO25_PROBATION)),
+    # blocked on 22, its outbound deny turned, api-nic from 10.1.0.4 to 10.1.0.5, rg-app2/api at 10.1.0.4 on the
+    # edge subnet (no NSG of its own), the state kept, then the unblock
+    ("kept_at_the_lift", API, API, None, "unblock", 22, (_ISO25_EDGE, f"{_ISO25_BLOCK}-out"),
+     _nic("rg-edge", "api-nic"), 0, 4, "rg-app2", "api", None, "Linux", False),
+)
+
+
+def test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted(monkeypatch):
+    """ISO25 (#1730). Before the teardown, the world (the test's own): our probation rule on nsg-edge an allow,
+    aimed at 10.1.0.4, which rg-app2/api holds behind nsg-edge; our inbound deny of the attacker there, aimed at
+    10.1.0.4 too. The unblock keeps it — `unblock_partial`, never `unblocked` —, said « gardée » with the probation
+    rule named and told to be taken off by hand, never put back as a deny (that would close rg-app2/api's
+    administration ports); its outbound one, turned and aimed at rg-app2/api's address, kept and said too
+    (I4B). Then the teardown: the operator puts the turned rules back as they were (the oracle's generic
+    gesture, never the card's), the unblock goes, api's probation ends — I7 whole. Red on `origin/main` be7de01e, in the teardown: « I7: the teardown's
+    unblock of …/rg-edge/…/api said unblock_partial, rules kept that no other VM's flows hang on:
+    ['nsg-edge/glorfindel-block-192-31-196-7-api-api-nic-52b92bd666d22061a692e8a8d952ab5e'] ». Red under M426 (the
+    probation's prefix out of the code's turned rules: the deny taken off, unsaid), M427 (the card says to put
+    the probation rule back as a deny) and M428 (the card no longer names the turned rule)."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build({**_net(quarantine=True), "edge_nsg": [_rule("allow-ssh", 101, _TEMPLATES["allow-ssh"])],
+                 "data_primary": True})
+        for rule, *draws in _ISO25_FOUND:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+            m.orphans_are_reported()
+        rules = m.fake.nsgs[key(_ISO25_EDGE)]["rules"]
+
+        def aims(r) -> list:
+            return [r.get("destination_address_prefix")] + list(r.get("destination_address_prefixes") or [])
+        assert rules[_ISO25_PROBATION]["access"] == "Allow" and "10.1.0.4" in aims(rules[_ISO25_PROBATION]), \
+            f"the world: api's ports rule turned into an allow, at 10.1.0.4: {rules.get(_ISO25_PROBATION)}"
+        taker = m.fake.nics[_nic("rg-app2", "api-nic-4")]
+        assert taker["ips"] == ["10.1.0.4"] and taker["nsg"] is None and key(taker["subnet"]).endswith("/subnets/edge"), \
+            f"the world: rg-app2/api at 10.1.0.4 behind nsg-edge alone: {taker}"
+        assert m.fake.nics[_nic("rg-edge", "api-nic")]["ips"] == ["10.1.0.5"], "the world: api-nic at 10.1.0.5"
+        assert rules[_ISO25_BLOCK]["access"] == "Deny" and "10.1.0.4" in aims(rules[_ISO25_BLOCK]), \
+            f"the world: our inbound deny of the attacker at 10.1.0.4: {rules.get(_ISO25_BLOCK)}"
+        out = m.connector.unblock_ip(ATTACKER, API)
+        assert out["status"] == "unblock_partial", out
+        assert _ISO25_BLOCK in rules, "the unblock took off the deny our turned probation rule waits behind"
+        said = [f for f in out["failed"] if _ISO25_BLOCK in f and "gardée" in f]
+        assert said and _ISO25_PROBATION in said[0], f"kept, never said with the probation rule named: {out}"
+        assert "la retirer à la main" in said[0] and "remettre en refus" not in said[0], said[0]
+        # its outbound one, turned into an allow at 10.1.0.4 (rg-app2/api's address now), kept and said too (I4B)
+        assert f"{_ISO25_BLOCK}-out" in rules and any(f"{_ISO25_BLOCK}-out gardée" in f for f in out["failed"]), out
+    finally:
+        m.teardown()        # I7: the probation rule put back by the operator, the unblock done, the probation ended

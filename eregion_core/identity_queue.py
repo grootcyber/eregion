@@ -37,6 +37,7 @@ D1: the shared core — the console, the watch and the executor read this module
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -47,6 +48,7 @@ from typing import Mapping
 from eregion_core import action_queue as aq
 from eregion_core import watch_key
 
+_log = logging.getLogger(__name__)
 VERSION = 1
 DOMAIN_REQUEST = "eregion.identity-request/1"
 KIND = "identity_request"
@@ -537,3 +539,54 @@ def own_request(service: str, request_id: str, root=None) -> dict | None:
     except (OSError, ValueError, RecursionError):
         return None
     return doc if isinstance(doc, dict) else None
+
+
+def requests_of(service: str, root=None) -> list[dict]:
+    """IR1ce (#1652): the service's own identity requests still in its directory, as it wrote them, each with
+    ``at`` (the time of its writing) — regular files named ``<id>.json`` alone, never through a link, at most
+    ``SCAN_MAX`` entries looked at; a file that is not one of its requests is passed over. Never raises."""
+    import stat as _stat
+    out = []
+    try:
+        with os.scandir(request_dir(service, root)) as it:
+            for n, e in enumerate(it):
+                if n >= SCAN_MAX:
+                    break
+                stem = e.name[:-5] if e.name.endswith(".json") else ""
+                if not aq._ID.fullmatch(stem):
+                    continue
+                try:
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                doc = own_request(service, stem, root) if _stat.S_ISREG(st.st_mode) else None
+                if doc is not None and doc.get("id") == stem and isinstance(doc.get("card"), dict):
+                    out.append({**doc, "at": st.st_mtime})
+    except OSError:
+        return out
+    return sorted(out, key=lambda d: (d["at"], d["id"]))
+
+
+def withdraw_cards(service: str, keep, root=None) -> int:
+    """IR1ce (#1652; §9.14): a card resolved — closed, acknowledged, replaced, expired, gone — leaves no
+    request in the queue: each request of the service whose card ``keep(card_id)`` no longer holds is
+    withdrawn, with the operator's approval beside it (``<id>.operator.json``). ``identity`` refuses such a
+    request anyway (``card_not_pending``, the card read again before anything runs); withdrawn, nothing of it
+    can still leave, nor be shown to ``make identity-act``. How many withdrawn; never raises: a request that
+    does not go (a right, a disk) is logged and the next ones still go; a ``keep`` that cannot say (the cards
+    unreadable) withdraws nothing more, logged too."""
+    n = 0
+    for doc in requests_of(service, root):
+        try:
+            if keep(str(doc["card"].get("id") or "")):
+                continue
+        except Exception as e:
+            _log.warning("identity requests of %s: the cards do not read (%s), nothing more withdrawn",
+                         service, type(e).__name__)
+            return n
+        try:
+            (request_dir(service, root) / f"{doc['id']}.operator.json").unlink(missing_ok=True)
+            n += withdraw(service, doc["id"], root)
+        except OSError as e:
+            _log.warning("identity request %s of %s not withdrawn: %s", doc["id"][:8], service, type(e).__name__)
+    return n

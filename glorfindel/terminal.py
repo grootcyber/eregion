@@ -11,13 +11,16 @@ panel titles read their text as markup. A closing tag with no opening one (`[/x]
 - a Discord member's display name, a channel's or a thread's name;
 - an exception — it quotes what Azure, a file, a library or a value said.
 
-This module holds four things:
+This module holds five things:
 
 - `outside(value)`: the text said as it is — its markup escaped, its control characters shown
   (`\\x1b`), never obeyed. Every such value goes through it where it is printed.
 - `literal(value)`: the same for a Rich `Text` built by `append`, which never reads markup but
   hands an escape sequence to the terminal as it is — its control characters shown, its brackets
   kept (SEC-Fc: escaped, a `Text` would show their backslashes).
+- `one_line(value)`: `literal`'s text with its line breaks and tabs shown too (`\\n`): one line
+  whatever it holds — a log line, a card's reason (ISO12c: a rule's name from a listing), where a
+  line break would forge a second line.
 - `GlorfindelConsole`: a Rich console whose prints never raise on markup — a string Rich cannot
   read as markup is said without it, that string only. The last guard, never the first: a value
   from outside is escaped where it is printed, or a tag it holds that opens would be obeyed.
@@ -54,6 +57,12 @@ def literal(value: object) -> str:
     """`value` as text for a `Text` literal (`Text.append`, `Text(…)`): its control characters
     shown, never obeyed — its markup left as it is, a `Text` never reads it (SEC-Fc)."""
     return _controls_shown(value)
+
+
+def one_line(value: object) -> str:
+    """`value` as one line of text: `literal`'s, its line breaks and tabs shown (`\\n`, `\\r`, `\\t`) — never a
+    second line, never a sequence a terminal obeys (ISO12c)."""
+    return literal(value).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
 
 class GlorfindelConsole(Console):

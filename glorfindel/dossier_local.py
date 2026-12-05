@@ -107,7 +107,7 @@ def _model_saw_auth(state: dict, now: str) -> dict:
 
 def _drain(state: dict, kind: str, now: str) -> dict:
     """F5b: the drain — asked when, ended or not, in how long; `pending` followed by DRN1."""
-    from glorfindel.response.policy import drain_case, drain_said
+    from glorfindel.response.policy import DRAIN_CUT, drain_case, drain_said
     common = dict(source="the isolation state (drains_at, drain, drain_ended_at); the cycle's outcome", lu_a=now,
                   lecture="the VM's ~/.glorfindel/isolation/; outcome.drain")
     if kind != ISOLATION:
@@ -133,7 +133,17 @@ def _drain(state: dict, kind: str, now: str) -> dict:
     if case == "never":                # DOS4: never confirmed — perhaps cut, perhaps not: unknown
         return fact("F5b", "drain", etat=ILLISIBLE, valeurs=valeurs, **common, dit="drain never confirmed",
                     pourquoi=drain_said(drain))
-    said = drain_said(drain) if case else "drain done: sessions cut"
+    status = valeurs["statut"]
+    if not case and status != "drained":   # ISO10a c1: only a drain that ran `ss` says the cut, never more
+        if status == "dry_run":
+            return fact("F5b", "drain", etat=SANS_OBJET, valeurs=valeurs, **common, dit="no session cut: dry_run")
+        if status == "unavailable":        # AWS (MC1): no drain on this provider, the sessions kept
+            reason = str(drain.get("reason") or "").strip()
+            return fact("F5b", "drain", etat=LU, valeurs=valeurs, **common,
+                        dit="no session cut: unavailable" + (f" ({reason})" if reason else ""))
+        return fact("F5b", "drain", etat=ILLISIBLE, valeurs=valeurs, **common, dit="drain unknown",
+                    pourquoi=f"no session cut said: {status or 'no status'}")
+    said = drain_said(drain) if case else f"drain done: {DRAIN_CUT}"
     if "duree_s" in valeurs:
         said += f", in {valeurs['duree_s']} s"
     return fact("F5b", "drain", etat=LU, dit=said, valeurs=valeurs, **common)

@@ -18,9 +18,10 @@ neutralization by its own gesture and restores in place:
   - the VM running;
   - the neutralization, by the control plane alone (REC1b): in the activity log, the last
     succeeded Run Command on the VM before the job started was made by a principal that restores
-    (GLORFINDEL_RESTORE_PRINCIPALS, their ids), after the isolation, and none by anyone else
-    since — a command the platform refused (`Conflict`, `OperationNotAllowed`: on a deallocated
-    VM, it never reached the guest) is none. The guest's word after the restore is information:
+    (GLORFINDEL_RESTORE_PRINCIPALS, their ids), after the isolation, followed by that principal's
+    deallocation of the VM as `glorfindel restore` runs it (ISO8, R-E10), and none by anyone since,
+    that principal included — a command the platform refused (`Conflict`, `OperationNotAllowed`: on a
+    deallocated VM, it never reached the guest) is none. The guest's word after the restore is information:
     absent, it holds nothing (the instance view never carries Run Command v1, measured 09/11);
     present and contrary, it holds the release.
 
@@ -40,7 +41,8 @@ approve), no release. A VM that does not run once the job is done: one card, and
 reading — started, the release follows.
 
 Once per job (RECOVERIES_FILE, written before the signal leaves): two passes never emit twice
-nor write two cards. A job started here (`glorfindel restore` on this host, its claim held)
+nor write two cards; and once per signal (ISO8, R-E03): marked consumed at its lift (``consume``), a
+replay of it lifts nothing. A job started here (`glorfindel restore` on this host, its claim held)
 is left to it. A release running (`releasing_at`) is left alone. `glorfindel restore --wait` no
 longer lifts (Q5): the lift is the watch's.
 """
@@ -49,7 +51,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,7 +60,6 @@ from glorfindel.vm_command import group_and_name
 log = logging.getLogger(__name__)
 
 RECOVERIES_FILE = Path.home() / ".glorfindel" / "recoveries.json"
-_LOCK = threading.Lock()
 _LOCK_WAIT_S = 30
 # A job still running: nothing to say yet (the statuses Azure Backup gives a job).
 RUNNING = frozenset({"inprogress", "cancelling", "notstarted"})
@@ -70,6 +70,11 @@ _TERMINAL = frozenset({"failed", "point_after", "point_unknown", "not_in_place",
 IN_PLACE_TYPES = frozenset({"replace disks"})
 # The OS disk of a restore in place is created during its job: at most this long after its end.
 DISK_AFTER_END_S = 600
+# ISO8 (R-E10): `glorfindel restore` deallocates the VM once its harmless command has finished (the bench,
+# 09/11: 3 s after); the deallocation ties the command to the restore when one of its events comes at or
+# after the command's success, within this window — never before it: a command that succeeds after the
+# deallocation began is not the one the restore waited on.
+DEALLOCATE_AFTER_S = 300
 
 
 def _env_s(name: str, default: float) -> float:
@@ -110,6 +115,16 @@ def _key(resource_id: str, job: str) -> str:
     return f"{resource_id.rstrip('/').lower()}|{job}"
 
 
+def _locked():
+    """ISO8 (r1, 4): one read-modify-write of RECOVERIES_FILE at a time, across processes — the watch notes
+    its jobs (``_note``, ``rejudge``), the gesture marks a signal acted on (``consume``), and the gesture runs
+    where the graph runs: a thread lock plus an flock beside the file (response/locks._file_lock, L27).
+    Waits at most _LOCK_WAIT_S, then TimeoutError (an OSError): the write not made, said — a mark never
+    lost under another's write, a lock that can't be taken never lifting anything."""
+    from glorfindel.response.locks import _file_lock
+    return _file_lock(RECOVERIES_FILE.with_name(RECOVERIES_FILE.name + ".lock"), timeout=_LOCK_WAIT_S)
+
+
 def _load() -> dict:
     try:
         data = json.loads(RECOVERIES_FILE.read_text())
@@ -123,7 +138,7 @@ def _note(resource_id: str, job: str, now: float, isolated: set[str], **fields) 
     no longer isolated are dropped: isolated again, its old jobs are before the new isolation, never
     read. Raises OSError."""
     from glorfindel.response.state import _atomic_write_text
-    with _LOCK:
+    with _locked():
         data = {k: v for k, v in _load().items() if isinstance(v, dict) and k.split("|", 1)[0] in isolated}
         rec = dict(data.get(_key(resource_id, job)) or {})
         rec.update(fields, at_epoch=now)
@@ -133,7 +148,7 @@ def _note(resource_id: str, job: str, now: float, isolated: set[str], **fields) 
 
 def seen(resource_id: str, job: str) -> dict:
     """What was done of this job of this VM: {"emitted"?, "said"?}."""
-    with _LOCK:
+    with _locked():
         rec = _load().get(_key(resource_id, job))
     return rec if isinstance(rec, dict) else {}
 
@@ -174,7 +189,7 @@ def rejudge(signal_id: str, door_reopened: bool = False) -> None:
     if not signal_id:
         return
     try:
-        with _LOCK:
+        with _locked():
             data = _load()
             changed = False
             for rec in data.values():
@@ -195,12 +210,52 @@ def noted_verdict(signal_id: str) -> dict | None:
     "reason", …} — None when none is noted (another's signal, a file that can't be read)."""
     if not signal_id:
         return None
-    with _LOCK:
+    with _locked():
         data = _load()
     for rec in data.values():
         if isinstance(rec, dict) and rec.get("signal_id") == signal_id and isinstance(rec.get("verdict"), dict):
             return rec["verdict"]
     return None
+
+
+def consumed(signal_id: str) -> str:
+    """ISO8 (R-E03): when this recovery_complete was acted on — its lift ran (``consume``) —, "" when never.
+    A replay of it (the queue, a file of recovery_signals/ carrying its id) is held by ``recheck``."""
+    if not signal_id:
+        return ""
+    with _locked():
+        data = _load()
+    for rec in data.values():
+        acted = rec.get("consumed") if isinstance(rec, dict) else None
+        if isinstance(acted, dict) and signal_id in acted:
+            return str(acted[signal_id] or "?")
+    return ""
+
+
+def consume(signal_id: str, now: float | None = None) -> str:
+    """ISO8 (R-E03): the recovery_complete marked acted on, at its lift, under the VM's lock — beside the job
+    whose verdict it carries, by its id (a new emission of the job, after ``rejudge``, has its own). "" when
+    marked now; else why not: none noted for it, already acted on, the record unwritable — the lift held.
+    Never raises."""
+    import time
+    from glorfindel.response.state import _atomic_write_text
+    at = datetime.fromtimestamp(time.time() if now is None else now, tz=timezone.utc).isoformat()
+    try:
+        with _locked():
+            data = _load()
+            mine = [r for r in data.values() if isinstance(r, dict) and signal_id and r.get("signal_id") == signal_id]
+            if not mine:
+                return "no recovery noted for this recovery_complete: nothing to mark acted on"
+            for rec in data.values():
+                acted = rec.get("consumed") if isinstance(rec, dict) else None
+                if isinstance(acted, dict) and signal_id in acted:
+                    return f"this recovery_complete was already acted on ({str(acted[signal_id])[:40]}): a replay lifts nothing"
+            acted = mine[0].get("consumed")
+            mine[0]["consumed"] = {**(acted if isinstance(acted, dict) else {}), signal_id: at}
+            _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
+    except (OSError, ValueError) as exc:
+        return f"the recovery_complete cannot be marked acted on ({str(exc)[:120]}): unmarked, it could lift twice"
+    return ""
 
 
 def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: frozenset[str]):
@@ -211,7 +266,16 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     VM model, which a restored disk may replay. One the platform refused (`refused`: `Conflict`,
     `OperationNotAllowed`, the adapter reads it) never reached the guest nor the model: it is none
     (REC1b). False when another's is the last, or came after; None when it can't be told (the log
-    unreadable, no principal configured)."""
+    unreadable, no principal configured).
+
+    ISO8 (R-E10): tied to the restore's own operation, as the log can tie it — `glorfindel restore`
+    runs the harmless command, then deallocates the VM, then the vault restores (restore.py; the bench
+    of 09/11: the deallocation 3 s after). The command counts only when the SAME principal's
+    deallocation of the VM (`deallocations`, the same read of the log) follows it within
+    DEALLOCATE_AFTER_S, before the job: a diagnostic of that identity, hours before a restore run
+    elsewhere, is none. And any Run Command after it — of that identity too — is a call not attested:
+    judged again, never a neutralization. The command's body is not in the log, nor any id shared with
+    the vault's job: the tie is the sequence, not an operation id (registre-isolation.md, R-E10)."""
     if obs.get("run_commands_error"):
         return None, str(obs["run_commands_error"])
     if not trusted:
@@ -236,6 +300,24 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     if other is not None:
         return False, (f"a Run Command by {', '.join(other.get('callers') or ['?'])[:80]} "
                        f"({other.get('status') or '?'}) after the neutralization")
+    again = next((r for r in runs if _epoch(r["at"]) > neutralized_at), None)
+    if again is not None:            # ISO8 (R-E10): a later call of the identity that restores, not attested
+        return False, (f"a Run Command by {', '.join(again.get('callers') or ['?'])[:80]} "
+                       f"({again.get('status') or '?'}) after the neutralization, by a principal that "
+                       "restores: not attested, judged again")
+    who = set(before[-1].get("callers") or []) & trusted
+    deallocations = [d for d in obs.get("deallocations") or [] if isinstance(d, dict)]
+    # r1 (3): a deallocation that failed ties nothing — its operation (its `operationId`) as a whole: the
+    # Started of an operation that then failed is no deallocation either.
+    failed = {str(d.get("op_id") or "") for d in deallocations if str(d.get("status") or "") == "Failed"} - {""}
+    tied = [d for d in deallocations if set(d.get("callers") or []) & who
+            and str(d.get("status") or "") != "Failed" and str(d.get("op_id") or "") not in failed
+            and (at := _epoch(d.get("at"))) is not None
+            and neutralized_at <= at <= neutralized_at + DEALLOCATE_AFTER_S and at < job_start]
+    if not tied:
+        return False, (f"the last Run Command before the restore ({str(before[-1].get('at') or '?')[:25]}) is "
+                       "not followed by the same principal's deallocation of the VM, as a restore runs it: "
+                       "not the restore's neutralization (a diagnostic, another command)")
     return True, ""
 
 
@@ -430,6 +512,8 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
                           disks=tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ()))
         return _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
     verdict, _read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point["time"])
+    if isinstance(_read.get("door"), dict):        # LEV5: the door as a human is shown it, and Verify answered
+        _note_door(rid, name, now, isolated, _read["door"])
     if verdict.kind == WAIT:
         report.append({"vm": vm, "job": name, "outcome": "wait", "detail": verdict.reason})
         return
@@ -462,6 +546,19 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "the door read closed: lift.settle_s"})
             return
     _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
+
+
+def _note_door(rid: str, job: str, now: float, isolated: set[str], door: dict) -> None:
+    """LEV5: the door read at this pass, noted beside its job (``door_read``: what the console and the bot say
+    of it, and confirm a lift with — glorfindel/lift_door.py), and on the VM's cards ``lift_door_open`` when a
+    « Verify » waited for it or its verdict changed. Raises OSError (the record), as ``_note``."""
+    from glorfindel import escalations, lift_door
+    read = lift_door.reading(door, now)
+    _note(rid, job, now, isolated, door_read=read)
+    try:
+        escalations.note_door_read(rid, read)
+    except Exception as exc:                   # the reading stays noted beside the job: said in the log
+        log.warning("door reading not noted on the cards of %s (%s)", rid, exc)
 
 
 def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized, why: str, now: float,

@@ -74,6 +74,7 @@ from pathlib import Path
 
 from eregion_core import runs_layout
 from eregion_core.channel_reader import Refused, read_json, read_regular
+from eregion_core.terminal import literal
 
 # A run that outlives this was not closed (the injector died): its window lapses. A window
 # declared longer is refused (H-1).
@@ -190,7 +191,7 @@ def _publish(window: dict) -> None:
     try:
         exercise_channel.publish(window)
     except Exception as e:
-        print(f"[exercise-channel] window {window.get('run_id')} not published: {e}")
+        print(literal(f"[exercise-channel] window {window.get('run_id')} not published: {e}"))
 
 
 def wire_window_s(env=None) -> float:
@@ -207,12 +208,14 @@ def wire_window_s(env=None) -> float:
 def open_window(run_id: str, *, injector: str, kind: str, experiment: str,
                 targets: list[str], max_duration_s: float = MAX_DURATION_S,
                 now: datetime | None = None, directory: Path | None = None,
-                destructive: bool | None = None, request: str = "") -> dict:
+                destructive: bool | None = None, request: str = "", as_real: bool = False) -> dict:
     """Declare that ``run_id`` exercises ``targets`` from now, for at most ``max_duration_s``.
     ``destructive``: what the catalog says of the experiment (SEC5, V-20) — unknown is
     destructive, and marks nothing in production. ``request``: the id of the Dagorlad request
     this run is a wire of (DG-b) — what links the wire to its run; nothing of what the request
-    expects."""
+    expects. ``as_real``: the wire was ticked « as a real incident » (LEV6, levee-probation.md
+    §5.3) — written ``true`` beside the request's id, and only with one: the watch then never lifts
+    by case 4. Like every other field, frozen at the window's first read (SEC14)."""
     start = now or _now()
     window = {
         "run_id": run_id,
@@ -227,6 +230,8 @@ def open_window(run_id: str, *, injector: str, kind: str, experiment: str,
     }
     if request:
         window["request"] = request
+        if as_real is True:
+            window["as_real"] = True
     _write((directory or exercises_dir(runs_layout.dir_of(injector))) / f"{run_id}.json", window)
     _publish(window)
     return window
@@ -324,7 +329,7 @@ def _say_refused(path: Path, why: str) -> None:
     """A window not believed, or a file not read, said once — again only when why changes."""
     if _refused.get(str(path)) != why:
         _refused[str(path)] = why
-        print(f"[exercise] window {path.name} refused: {why}")
+        print(literal(f"[exercise] window {path.name} refused: {why}"))
 
 
 def _read_window(path: Path) -> tuple[object, datetime]:
@@ -494,8 +499,8 @@ def note_pulled(registry: Path | None, window: dict) -> None:
 
     def change(seen: dict) -> bool:
         if rid not in seen and _held(seen).get(runs_layout.GLORFINDEL, 0) >= RECORD_PER_WRITER:
-            print(f"[exercise] window {rid}: its pull not written down — "
-                  f"{_full_refusal(runs_layout.GLORFINDEL)}")
+            print(literal(f"[exercise] window {rid}: its pull not written down — "
+                          f"{_full_refusal(runs_layout.GLORFINDEL)}"))
             return False
         seen[rid] = {"seen": _iso(window.get(CHANNEL_CREATED)), "channel": True,
                      "fields": _fields(window), "end": _iso(window.get("end")),
@@ -504,7 +509,7 @@ def note_pulled(registry: Path | None, window: dict) -> None:
     try:
         _update_seen(registry, change)
     except (OSError, ValueError, RecursionError) as e:
-        print(f"[exercise] window {rid}: its pull not written down ({e})")
+        print(literal(f"[exercise] window {rid}: its pull not written down ({e})"))
 
 
 def noted_pulled(registry: Path) -> set[str]:
@@ -624,9 +629,9 @@ def _window_paths(dirs: list[Path], own: Path, max_files: int | None) -> list[Pa
     if max_files is not None and (cut or len(paths) > max_files):
         if key not in _flooded:
             _flooded.add(key)
-            print(f"[exercise] window files past MAX_WINDOW_FILES ({max_files}): "
-                  f"{'more than ' if cut else ''}{len(paths) - max_files} never read — each "
-                  "directory its turn, the newest first; said once while it lasts")
+            print(literal(f"[exercise] window files past MAX_WINDOW_FILES ({max_files}): "
+                          f"{'more than ' if cut else ''}{len(paths) - max_files} never read — each "
+                          "directory its turn, the newest first; said once while it lasts"))
         paths = paths[:max_files]
     else:
         _flooded.discard(key)
@@ -939,7 +944,7 @@ class _Chain:
         why = self._why.get(rid, "")
         if why and _chained.get((rid, self.resource_id.lower())) != why:
             _chained[(rid, self.resource_id.lower())] = why
-            print(f"[exercise] window {rid} marks {self.resource_id} no more: {why}")
+            print(literal(f"[exercise] window {rid} marks {self.resource_id} no more: {why}"))
         return not why
 
 

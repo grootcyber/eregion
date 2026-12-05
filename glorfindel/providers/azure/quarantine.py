@@ -31,6 +31,8 @@ QUARANTINE_PLATFORM_RULES = (
     ("glorfindel-quarantine-deny-imds", 111, "AzurePlatformIMDS"),
 )
 QUARANTINE_FORENSIC_RULE = "glorfindel-quarantine-forensic-in"
+# `_set_nic_nsg(..., expect=BARE_NIC)`: only on a NIC that carries no NSG — never `expect=None`, no condition (R-C16).
+BARE_NIC = ""
 # The rules fallback can't deny them for one VM: Azure refuses a rule to these service
 # tags unless its source is "*" (InvalidDNSExfilSourceTag, measured on the bench
 # 2026-10-08, DNS and IMDS alike) — on a shared NSG that would cut every VM behind it.
@@ -289,6 +291,20 @@ class QuarantineMixin(OriginMixin):
                     f"{(now or 'aucun NSG').rsplit('/', 1)[-1]} au lieu de "
                     f"{(original or 'aucun NSG').rsplit('/', 1)[-1]}")
         self._forget_original(q, nic_id)
+
+    def _put_back_bare(self, nic_id: str, original: str) -> bool:
+        """Put `original` back on a NIC read bare (U2) — only while it is still bare (R-C16): written with no
+        condition, an NSG another hand put on it since (the customer's IaC) was written over, and the read back
+        confirmed ours. True: written. False: an NSG not ours came on it — kept, as when the release finds it
+        there (nothing to put back). Ours back, or bare again: nothing written, raised for the caller to say
+        (each caller says an original gone, `_original_gone`, as before R-C16)."""
+        if self._set_nic_nsg(nic_id, original, expect=BARE_NIC):
+            return True
+        now = self._nic_nsg_id(nic_id)                 # unreadable: raised, said by the caller
+        if now and not _is_quarantine_nsg(now):
+            return False
+        raise RuntimeError(f"{nic_id.rstrip('/').rsplit('/', 1)[-1]} changed since it was read (bare then, now "
+                           f"{(now or 'no NSG').rsplit('/', 1)[-1]}): nothing written, run it again")
 
     # ── L4: Glorfindel's quarantine NSG ─────────────────────────────────────────
 

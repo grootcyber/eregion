@@ -81,13 +81,16 @@ class ReleaseMixin:
         it still governs another NIC of the VM (a second subnet sharing it), the state lost: each NIC's
         pass looked only at its own views, the first NIC's pair stayed on an NSG the release had just
         read, and `released` was said (the CI of #1455, 01/12). An NSG that governs the other NIC
-        is left to that NIC's own pass. (rule, the NIC it is named for)."""
+        is left to that NIC's own pass — our quarantine it is in too: its rules there may be all that cuts
+        it off (ISO24, #392). (rule, the NIC it is named for)."""
         here = (t["nsg_rg"].lower(), t["nsg_name"].lower())
         out: list[tuple] = []
         for m in targets:
             if m["nic_id"].rstrip("/").lower() == t0["nic_id"].rstrip("/").lower():
                 continue
             if here in {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(m)}:
+                continue
+            if (q := m.get("quarantine")) and here == (q["nsg_rg"].lower(), q["nsg_name"].lower()):
                 continue
             hashed = {n.lower() for b in self._placement_rule_bases("glorfindel-iso", vm_name, m["nic_short"],
                                                                     m["nic_id"]) for n in (b, f"{b}-out")}
@@ -271,13 +274,15 @@ class ReleaseMixin:
                             # Detached from our NSG and left with none: the release
                             # moved on, deleted the tag, and the NIC kept no NSG while
                             # verify_release agreed (seventh review, U2). Put the
-                            # original back; the tag goes only once it is on.
+                            # original back; the tag goes only once it is on. Only while it
+                            # is still bare (R-C16): an NSG not ours put on it since is kept,
+                            # as at the branch above; ours back is said (_put_back_bare).
                             if original:
                                 try:
-                                    self._set_nic_nsg(p["nic_id"], original, expect=None)
+                                    put = self._put_back_bare(p["nic_id"], original)
                                 except Exception as exc:
                                     raise self._original_gone(p, p["nic_id"], original, exc)
-                                back = self._nic_nsg_id(p["nic_id"])
+                                back = self._nic_nsg_id(p["nic_id"]) if put else original
                                 if not _same_id(back or "", original):
                                     raise RuntimeError(
                                         f"NSG d'origine non remis sur {p['nic_id'].rsplit('/', 1)[-1]} "
@@ -331,8 +336,9 @@ class ReleaseMixin:
         # while a NIC stayed cut off (L24).
         known = self._known_nics(resource_id, state)
         keep: dict = {}                      # the quarantine NSGs left unswept, for the retry (I3R)
+        keep_away: dict = {}                 # and the others the NICs left (ISO16)
         failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, left=self._quarantines_left(state),
-                                        keep=keep)
+                                        keep=keep, away=self._nsgs_left(state), keep_away=keep_away)
 
         if _isolation_unreadable(resource_id):
             # Its state kept as it is, never `released` (I3U, #440): cleared, the quarantine NSG
@@ -356,6 +362,7 @@ class ReleaseMixin:
                 # nowhere else once its placements are undone (I7S).
                 **({"known_nics": known} if known else {}),
                 **({"quarantines_left": keep} if keep else {}),
+                **({"nsgs_left": keep_away} if keep_away else {}),
             })
             return {"status": "release_partial", "resource_id": resource_id, "failed": failed}
 
@@ -364,7 +371,8 @@ class ReleaseMixin:
 
     def _sweep_isolation(self, rg: str, vm_name: str, remaining: list[dict],
                          known_nics: list[str] = (), resource_id: str = "", guard: dict | None = None,
-                         left: dict | None = None, keep: dict | None = None) -> list[str]:
+                         left: dict | None = None, keep: dict | None = None, away: dict | None = None,
+                         keep_away: dict | None = None) -> list[str]:
         """Remove every isolation of this VM still on Azure: our quarantine NSG on its
         NICs (original from the state, else from our tag), and on each NSG that governs
         a NIC, the rules of THAT NIC — named for it and applying to its addresses, so a
@@ -415,13 +423,14 @@ class ReleaseMixin:
                         _held_in_quarantine(t0["nic_id"])
                     if q_bare is not None:
                         if original:
+                            # Only while still bare (R-C16); an NSG not ours put on it since is kept.
                             try:
-                                self._set_nic_nsg(t0["nic_id"], original)
+                                put = self._put_back_bare(t0["nic_id"], original)
                             except Exception as exc:
                                 raise self._original_gone(q_bare, t0["nic_id"], original, exc)
-                            if not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):
+                            if put and not _same_id(self._nic_nsg_id(t0["nic_id"]) or "", original):
                                 raise RuntimeError("NSG d'origine non remis (carte sans NSG)")
-                            restored = True
+                            restored = True            # either NSG is now in sight: read again
                         self._forget_original(q_bare, t0["nic_id"])
                 except Exception as exc:
                     failed.append(f'{t0["nic_short"]}: carte sans NSG, NSG d\'origine non remis : '
@@ -463,5 +472,5 @@ class ReleaseMixin:
                         failed.append(err)
                 failed += [f"{u} : laissée" for u in self._unattributable_fixed(t, rules)]
         failed += self._left_quarantine_rules(vm_name, targets, left, guard, mates, own_ips, cache, stuck,
-                                              {} if keep is None else keep, recorded)
+                                              {} if keep is None else keep, recorded, away, keep_away)
         return failed + self._away_rules(vm_name, targets, stuck, guard, mates, recorded)   # a bare NIC's (D80)

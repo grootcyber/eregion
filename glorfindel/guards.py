@@ -81,6 +81,9 @@ TABLE: tuple[Guard, ...] = (
           "the code's snapshot on a line without its proof, past one a VM and an hour (SEC-A3b, Q2)", _p(BUDGET), "corroboration"),
     Guard("rule_ceiling", f"{A}:_apply_rule_ceiling", ("decision", "signal", "telemetry_gaps", "enquete", "by"),
           "brings an action the rule does not allow back to the snapshot, never lifts a hold (RDW1)", _p(MODEL, PROBATION), out="ceiling"),
+    Guard("address_proof", "glorfindel.corroboration:address_guard", ("decision", "signal", "corroboration"),
+          "an action that names an address its flows do not prove, after the ceiling (ISO9, R-B05)", _p(MODEL, PROBATION),
+          held_by="corroboration"),
     Guard("telemetry", f"{A}:_apply_telemetry_guard", ("decision", "telemetry_gaps"),
           "a disruptive action decided while a query of the enquiry failed (G2, ENQ5d)", _p(MODEL), "telemetry"),
     Guard("enquiry_gaps", "glorfindel.enquiry.interrupteur:dire_trous", ("decision", "enquete"),
@@ -114,6 +117,8 @@ TABLE: tuple[Guard, ...] = (
           "a card older than GLORFINDEL_APPROVAL_MAX_AGE_H", _p(APPROVAL)),
     Guard("approval_restore", f"{D}:_restored_after", ("card", "vm", "dated"),
           "a card a restore of its VM came after, or whose restore cannot be read", _p(APPROVAL)),
+    Guard("approval_door", f"{D}:_door_not_closed", ("card",),
+          "a release whose VM's door reads open or unreadable, never lifted in one click (LEV5, Codex 9)", _p(APPROVAL)),
     # ── a human's gesture the watch replays (GESTURE, step 11) ───────────────────────────────────
     Guard("gesture_perimeter", "glorfindel.queue_watch:_perimeter", ("rid", "vm"),
           "a VM out of the watch's perimeter", _p(GESTURE)),
