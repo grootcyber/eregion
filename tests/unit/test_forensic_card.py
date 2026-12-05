@@ -78,6 +78,55 @@ def test_without_a_forensic_source_the_card_is_the_card_of_before(tmp_path, monk
     assert "forensic" not in json.dumps(posts, ensure_ascii=False)
 
 
+def _differ(a: dict, b: dict) -> set:
+    return {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+
+
+# What two runs of the same cycle vary anyway; `corroboration` names the signal's address (SEC-A3b, as on main).
+_RUN = {"id", "timestamp", "first_seen", "last_seen", "run_id", "corroboration"}
+
+
+def test_another_action_held_for_a_human_says_nothing_of_it(tmp_path, monkeypatch, posts):
+    """M355 (review r1, P1): the card of a block held for a human, its signal from a forensic source, says nothing of
+    it — « isolating will not hold » is said of an isolation, never of another action: the card of before, key for
+    key with the same block from a source outside."""
+    seen = []
+    for n, ip in enumerate((FORENSIC, OUTSIDE)):
+        root = tmp_path / str(n)
+        root.mkdir()
+        f, c, scripts = _azure(root, monkeypatch, DECLARED)
+        s = _signal(ip)
+        s["context"]["suspicious_ip"] = ip
+        _respond(c, s, "block_suspicious_ip", mode="human_only")
+        [card] = [e for e in _cards("mode_hold") if e["status"] == "pending"]
+        assert card["action"] == "block_suspicious_ip", card
+        seen.append((card, json.dumps(posts, ensure_ascii=False)))
+        posts.clear()
+        for e in escalations.all_escalations():
+            escalations.resolve(e["id"], note="next run")
+    (said, said_posts), (before, _) = seen
+    assert not [k for k in said if k.startswith("forensic")], said
+    assert "forensic" not in said_posts and "will not hold" not in said_posts, said_posts
+    assert _differ(said, before) - {"action_params"} <= _RUN, _differ(said, before)
+
+
+def test_an_isolation_done_whose_check_failed_says_it_once(tmp_path, monkeypatch, posts):
+    """M356 (review r1, P2): the isolation done, its check failed — its card says the forensic source in its reason
+    already (ISO10a, « does not hold »), never a second time apart, in the future (« isolating will not hold »), of an
+    isolation already made."""
+    from .test_forensic_signal_source import NOT_HELD
+    f, c, _ = _azure(tmp_path, monkeypatch, DECLARED)
+    monkeypatch.setattr(c, "verify_isolation", lambda rid: {"verified": False, "error": "a rule of the isolation "
+                                                                                         "removed"})
+    final = _respond(c, _signal(FORENSIC), "isolate_vm")
+    assert final["escalate"] is True and final["outcome"]["executed"] is True
+    [card] = _cards("verification_failed")
+    assert card["reason"].count(NOT_HELD) == 1, card["reason"]
+    assert not [k for k in card if k.startswith("forensic")], card
+    said = json.dumps([card, posts], ensure_ascii=False)
+    assert "isolating will not hold" not in said, said
+
+
 def test_said_or_not_it_is_the_same_card(tmp_path, monkeypatch, posts):
     """Same type, same key, same action, same reason, the same rate: only the forensic fields differ."""
     seen = []
@@ -136,6 +185,11 @@ def test_a_fold_adds_a_new_source_and_never_grows_without_end():
     long = {"forensic_signal_sources": [], "forensic_note": "x" * 1500}
     assert card_merged(long, {"forensic_note": "y"})["forensic_note"] == "x" * 1500
     assert card_merged(first, {})["forensic_note"] == "a" and card_field is not None
+    # The sources bounded too (review r1, P11): 32 kept, the first ones — a card that names 40 addresses stays short.
+    many = [f"198.51.100.{n}" for n in range(40)]
+    got = card_merged({"forensic_signal_sources": many[:20], "forensic_note": "a"},
+                      {"forensic_signal_sources": many[20:], "forensic_note": "b"})
+    assert got["forensic_signal_sources"] == many[:32], got
 
 
 def test_the_card_that_turns_uncorroborated_keeps_what_it_said(monkeypatch):
@@ -168,6 +222,13 @@ def test_the_bot_says_it_before_the_click_never_after():
     assert said.get("Forensic source") == "⚠ " + SAID.replace("_", "\\_"), said
     _, fields = bot._embed_body(_card())
     assert "Forensic source" not in [n for n, _, _ in fields]
+    # After the click: the card of the action executed says what ran, never « isolating will not hold » of an
+    # isolation already made (review r1, P3b) — even were the field on it.
+    done = _card(escalation_type=escalations.EXECUTED_TYPE, forensic_note=SAID, forensic_signal_sources=[FORENSIC],
+                 executed={"mode": "non_disruptive", "verification": {"verified": True, "method": "nsg"}})
+    _, fields = bot._embed_body(done)
+    said = dict((n, v) for n, v, _ in fields)
+    assert "Executed" in said and "Forensic source" not in said, said
 
 
 def test_the_bot_escapes_what_it_says(monkeypatch):
@@ -179,7 +240,8 @@ def test_the_bot_escapes_what_it_says(monkeypatch):
 
 
 def test_glorfindel_pending_says_it():
-    """M323 (CLI): the row « Forensic source » gone — the operator approving from the terminal never told."""
+    """M357: the row « Forensic source » of `glorfindel pending` gone — the operator approving from the terminal
+    never told (M323 mutes the console's tile, not this row)."""
     from click.testing import CliRunner
     from glorfindel import cli
     escalations.record("s1", "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/web",
