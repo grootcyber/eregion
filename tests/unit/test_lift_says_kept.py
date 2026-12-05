@@ -11,13 +11,14 @@ fake's rules and flows, unchanged — never a code marker (A0).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 from glorfindel import actions
 from glorfindel.actions import AzureConnector
 from glorfindel.response.state import _load_isolation_state
 
-from .fake_azure import FakeAzure, key, open_flows, vm_id
+from .fake_azure import FakeAzure, key, nic_id, open_flows, vm_id
 from .test_invariants import _rule
 
 WEB = vm_id("rg-app1", "web")
@@ -130,3 +131,111 @@ def test_nothing_turned_nothing_kept_nothing_said(monkeypatch):
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
     assert "This deny" not in json.dumps(out), out
+
+
+# ── R-C07: the release of a deleted VM with no state ────────────────────────────────────────────────
+#
+# web isolated on its subnet's NSG (shared with app), then deleted with its NIC, its state lost (a
+# crash, a home wiped). Its release knew no NIC to look for (`_known_nics`: the state's), said
+# `released` and nothing of the pair named for web-nic left on the subnet's NSG. It now names them,
+# with their NSG, and says it does not take them off — nothing more is removed (ISO22).
+
+APP = vm_id("rg-app2", "app")
+
+
+def _shared(monkeypatch):
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f = FakeAzure()
+    subnet_nsg = f.add_nsg("rg-net", "nsg-subnet")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", subnet_nsg)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": None}])
+    f.add_vm("rg-app2", "app", [{"rg": "rg-app2", "name": "app-nic", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": None}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    return f, c, f.nsgs[key(subnet_nsg)]
+
+
+def _gone_without_state(f, vm):
+    for n in f.vms.pop(key(vm))["nics"]:
+        f.nics.pop(key(n))
+    actions._clear_isolation_state(vm)
+
+
+def _ours(g: dict) -> dict:
+    return {n: dict(r) for n, r in g["rules"].items() if n.startswith("glorfindel-")}
+
+
+def test_a_deleted_vm_without_state_names_the_rules_left_for_its_nic(monkeypatch):
+    """The fact (R-C07): web gone, its state lost, the pair named for web-nic stays on the subnet's
+    NSG. The release still says `released` — no NIC of its is known to look for, nothing is removed
+    beyond what it removed before — and names each rule left, with its NSG, saying it does not take
+    them off."""
+    f, c, g = _shared(monkeypatch)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    left = _ours(g)
+    assert len(left) == 2 and all("web-nic" in n for n in left), sorted(left)
+    _gone_without_state(f, WEB)
+    flows = _flows(f, APP)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _ours(g) == left, "the release took a rule off, or changed one"
+    assert _flows(f, APP) == flows, "app's flows changed"
+    said = " ".join(out.get("left") or [])
+    for name in left:
+        assert f"rg-net/nsg-subnet/{name} left" in said, said
+    assert "not taken off" in said and "web-nic" in said, said
+
+
+def test_a_homonyms_rules_are_never_said_the_deleted_vms(monkeypatch):
+    """web in another group, web-2 in web's: both isolated on the same NSG, alive. Their names start
+    like the deleted web's; their mark is their own NIC's — never said as web's, never touched."""
+    f, c, g = _shared(monkeypatch)
+    subnet = next(iter(f.subnets.values()))["id"]
+    other = f.add_vm("rg-b", "web", [{"rg": "rg-b", "name": "web-nic", "ips": ["10.0.0.6"], "subnet": subnet,
+                                      "nsg": None}])
+    web2 = f.add_vm("rg-app1", "web-2", [{"rg": "rg-app1", "name": "2-web-nic", "ips": ["10.0.0.7"],
+                                          "subnet": subnet, "nsg": None}])
+    for vm in (WEB, other, web2):
+        assert c.isolate_vm(vm)["status"] == "isolated"
+    # web's own, by the hash of its NIC's id (SEC-H's 128 bits), computed here — not the code's.
+    mark = hashlib.sha256(nic_id("rg-app1", "web-nic").lower().encode()).hexdigest()[:32]
+    mine = {n for n in _ours(g) if n.removesuffix("-out").endswith(mark)}
+    _gone_without_state(f, WEB)
+    before = _ours(g)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released", out
+    assert _ours(g) == before, "the release took a rule off, or changed one"
+    said = out.get("left") or []
+    assert len(mine) == 2 and len(before) == 6, sorted(before)
+    assert sorted(x.split(" left")[0].rsplit("/", 1)[-1] for x in said) == sorted(mine), said
+
+
+def test_a_nic_kept_on_no_vm_is_said_so(monkeypatch):
+    """`az vm delete` keeps the NIC by default: the rules named for it are said, its NIC kept on no VM."""
+    f, c, g = _shared(monkeypatch)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    f.vms.pop(key(WEB))
+    actions._clear_isolation_state(WEB)
+    before = _ours(g)
+    out = c.release_isolation(WEB)
+    assert out["status"] == "released" and _ours(g) == before, out
+    said = " ".join(out.get("left") or [])
+    assert said.count("its NIC is kept, on no VM") == 2, said
+
+
+def test_an_unreadable_nsg_listing_is_said(monkeypatch):
+    """The NSGs can't be listed: nothing found is not nothing there — said."""
+    f, c, g = _shared(monkeypatch)
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    _gone_without_state(f, WEB)
+
+    def refused():
+        raise RuntimeError("(AuthorizationFailed) no read on the NSGs")
+    monkeypatch.setattr(f.network.network_security_groups, "list_all", refused)
+    out = c.release_isolation(WEB)
+    said = " ".join(out.get("left") or [])
+    assert "were not looked for (NSG listing unreadable" in said, out
