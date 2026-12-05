@@ -297,9 +297,10 @@ class FakeAzure:
         self.public_ips[key(rid)] = {"id": rid, "address": address}
         return rid
 
-    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None) -> str:
+    def add_subnet(self, rg: str, vnet: str, name: str, nsg: str | None, prefixes=None) -> str:
+        """`prefixes`: its address ranges as Azure gives them (`address_prefixes`), none by default (ISO12c)."""
         rid = subnet_id(rg, vnet, name)
-        self.subnets[key(rid)] = {"id": rid, "nsg": nsg}
+        self.subnets[key(rid)] = {"id": rid, "nsg": nsg, **({"prefixes": list(prefixes)} if prefixes else {})}
         return rid
 
     def add_vm(self, rg: str, name: str, nics: list[dict], os_type="Linux", data_disks: int = 0,
@@ -820,7 +821,8 @@ class _Subnets:
             if s is None:
                 raise not_found(f"subnets/{name}")
             return SimpleNamespace(id=s["id"], network_security_group=(
-                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None))
+                SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), address_prefix=None,
+                address_prefixes=list(s.get("prefixes") or []) or None)
         return self.az.call("subnet.get", False, read)
 
 
