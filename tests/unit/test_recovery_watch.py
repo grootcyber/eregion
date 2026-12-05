@@ -101,12 +101,14 @@ def _isolated(f, c, vm) -> float:
 def _from_the_workstation(f, c, vm, point="p-clean", status="Completed", power="running",
                           neutralize=True, start=20, end=40, bag="time", kind="replace", container=True):
     """What `glorfindel restore` does from the workstation, under the console's principal:
-    neutralize Run Command (the real code, on the fake), then the vault restores the point."""
+    neutralize Run Command (the real code, on the fake), deallocate the VM (ISO8: what ties the command
+    to the restore), then the vault restores the point."""
     if neutralize:
         f.caller = CONSOLE
         try:
             assert c._neutralize_run_command("rg-app", "web", f.compute.virtual_machines.get("rg-app", "web")) == {
                 "run_command_neutralized": True}
+            f.deallocate(vm)
         finally:
             f.caller = H0
     return f.restore(vm, point, _t(start), _t(end) if end is not None else None, status=status, bag=bag,
@@ -764,29 +766,60 @@ def test_without_restore_principals_or_the_activity_log_the_neutralization_is_un
 def test_the_control_plane_reads_who_ran_each_command():
     """The callers the activity log gives — object ids only since SEC-H: never an appId (a user's
     delegated token carries its client application's), never a UPN — and the decision on them: the
-    last before the job, one of the principals that restore; none of another after."""
+    last before the job, one of the principals that restore, followed by its deallocation of the VM
+    (ISO8); none after, of another nor of its own."""
     from glorfindel.providers.azure.recovery import _callers
     assert _callers({"caller": "Ops@Example.org", "claims": {
         "appid": "APP-1", "http://schemas.microsoft.com/identity/claims/objectidentifier": "oid-1"}}) == ["oid-1"]
     trusted = frozenset({"oid-1"})
     ran = lambda at, who: {"at": _t(at).isoformat(), "callers": [who]}  # noqa: E731
     start = _t(20).timestamp()
-    decide = recovery_watch.neutralized_by_the_control_plane
-    assert decide({"run_commands": [ran(1, "h0"), ran(5, "oid-1")]}, start, trusted) == (True, "")
-    assert decide({"run_commands": [ran(5, "oid-1"), ran(6, "h0")]}, start, trusted)[0] is False
-    assert decide({"run_commands": [ran(5, "oid-1"), ran(25, "x")]}, start, trusted)[0] is False
-    assert decide({"run_commands": [ran(25, "oid-1")]}, start, trusted)[0] is False
-    assert decide({"run_commands": []}, start, trusted)[0] is False
+
+    def decide(obs, start, trusted, at: float | None = None):
+        """The restore's deallocation by oid-1 at `at` minutes (ISO8); None: none."""
+        dealloc = [{"at": _t(at).isoformat(), "callers": ["oid-1"], "status": "Started"}] if at is not None else []
+        return recovery_watch.neutralized_by_the_control_plane({**obs, "deallocations": dealloc}, start, trusted)
+    tied = 5.05                                     # 3 s after the command at 5, as on the bench of 09/11
+    assert decide({"run_commands": [ran(1, "h0"), ran(5, "oid-1")]}, start, trusted, tied) == (True, "")
+    assert decide({"run_commands": [ran(5, "oid-1"), ran(6, "h0")]}, start, trusted, tied) == (
+        False, "the last Run Command before the restore comes from h0, not from a principal that restores")
+    assert decide({"run_commands": [ran(5, "oid-1"), ran(25, "x")]}, start, trusted, tied)[0] is False
+    assert decide({"run_commands": [ran(25, "oid-1")]}, start, trusted, 25.05)[0] is False
+    assert decide({"run_commands": []}, start, trusted, tied)[0] is False
     assert decide({"run_commands_error": "illisible"}, start, trusted) == (None, "illisible")
-    assert decide({"run_commands": [ran(5, "oid-1")]}, start, frozenset())[0] is None
+    assert decide({"run_commands": [ran(5, "oid-1")]}, start, frozenset(), tied)[0] is None
     # Round 2, m1: another's command after the neutralization counts whatever its status; one before
-    # it, or one of ours that did not finish, does not; only a Succeeded one neutralizes.
+    # it does not; only a Succeeded one neutralizes.
     cut = lambda at, who, st: {**ran(at, who), "status": st}  # noqa: E731
-    assert decide({"run_commands": [ran(5, "oid-1"), cut(6, "x", "Failed")]}, start, trusted)[0] is False
-    assert decide({"run_commands": [ran(5, "oid-1"), cut(25, "x", "Accepted")]}, start, trusted)[0] is False
-    assert decide({"run_commands": [cut(2, "x", "Failed"), ran(5, "oid-1")]}, start, trusted) == (True, "")
-    assert decide({"run_commands": [ran(5, "oid-1"), cut(6, "oid-1", "Failed")]}, start, trusted) == (True, "")
-    assert decide({"run_commands": [ran(3, "h0"), cut(5, "oid-1", "Failed")]}, start, trusted)[0] is False
+    assert decide({"run_commands": [ran(5, "oid-1"), cut(6, "x", "Failed")]}, start, trusted, tied) == (
+        False, "a Run Command by x (Failed) after the neutralization"), "another's, never said a restoring principal's"
+    assert decide({"run_commands": [ran(5, "oid-1"), cut(25, "x", "Accepted")]}, start, trusted, tied)[0] is False
+    assert decide({"run_commands": [cut(2, "x", "Failed"), ran(5, "oid-1")]}, start, trusted, tied) == (True, "")
+    assert decide({"run_commands": [ran(3, "h0"), cut(5, "oid-1", "Failed")]}, start, trusted, 3.05)[0] is False
+    # ISO8 (R-E10): one of its own after the neutralization, whatever its status — a call not attested,
+    # judged again; and a command its deallocation does not follow, before the job, is no neutralization.
+    for later in (cut(6, "oid-1", "Failed"), cut(5.02, "oid-1", "Started"), cut(30, "oid-1", "Accepted")):
+        got, why = decide({"run_commands": [ran(5, "oid-1"), later]}, start, trusted, tied)
+        assert got is False and "by a principal that restores: not attested, judged again" in why, later
+    # Its own that succeeds after the deallocation began is not the command the restore waited on.
+    for later in (5.1, 6):
+        got, why = decide({"run_commands": [ran(5, "oid-1"), ran(later, "oid-1")]}, start, trusted, tied)
+        assert got is False and "not followed by the same principal's deallocation" in why, later
+    for at in (None, 10.1, 4.99, 21):               # none; past DEALLOCATE_AFTER_S; before the command; after the job
+        got, why = decide({"run_commands": [ran(5, "oid-1")]}, start, trusted, at)
+        assert got is False and "not followed by the same principal's deallocation" in why, at
+    assert decide({"run_commands": [ran(5, "oid-1")]}, start, trusted, 9.9) == (True, "")
+    assert decide({"run_commands": [ran(5, "oid-1")]}, start, trusted, 5) == (True, "")
+    # A diagnostic of the identity that restores, hours before a restore that deallocated nothing of it.
+    got, why = decide({"run_commands": [ran(-120, "oid-1")]}, _t(20).timestamp(), trusted, None)
+    assert got is False and "a diagnostic" in why
+    other = {"run_commands": [ran(5, "oid-1")], "deallocations": [
+        {"at": _t(5.05).isoformat(), "callers": ["another-restorer"], "status": "Started"}]}
+    assert recovery_watch.neutralized_by_the_control_plane(other, start, frozenset({"oid-1", "another-restorer"}))[0] \
+        is False, "another principal's deallocation ties nothing"
+    failed = {"run_commands": [ran(5, "oid-1")], "deallocations": [
+        {"at": _t(5.05).isoformat(), "callers": ["oid-1"], "status": "Failed"}]}
+    assert recovery_watch.neutralized_by_the_control_plane(failed, start, trusted)[0] is False
 
 
 # ── REC1b (#679): the control plane decides, the platform's refusals are none ──────────────────
@@ -797,10 +830,13 @@ def _after(at: float, seconds: float) -> datetime:
 
 
 def _refusals(f, c, vm, by: str, times: int = 1) -> None:
-    """`glorfindel restore` tried again on the VM it deallocated: each Run Command `by` refused by
-    the platform (Conflict, OperationNotAllowed), logged under its real caller."""
+    """`glorfindel restore` tried again on the VM it deallocated (the console's deallocation, as on the
+    bench of 09/11): each Run Command `by` refused by the platform (Conflict, OperationNotAllowed),
+    logged under its real caller."""
     from azure.core.exceptions import HttpResponseError
+    f.caller, before = CONSOLE, f.caller
     f.deallocate(vm)
+    f.caller = before
     for _ in range(times):
         with pytest.raises(HttpResponseError, match="OperationNotAllowed"):
             _run(f, c, vm, "glorfindel: run command neutralized", by)

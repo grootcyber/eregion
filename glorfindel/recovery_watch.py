@@ -18,9 +18,10 @@ neutralization by its own gesture and restores in place:
   - the VM running;
   - the neutralization, by the control plane alone (REC1b): in the activity log, the last
     succeeded Run Command on the VM before the job started was made by a principal that restores
-    (GLORFINDEL_RESTORE_PRINCIPALS, their ids), after the isolation, and none by anyone else
-    since — a command the platform refused (`Conflict`, `OperationNotAllowed`: on a deallocated
-    VM, it never reached the guest) is none. The guest's word after the restore is information:
+    (GLORFINDEL_RESTORE_PRINCIPALS, their ids), after the isolation, followed by that principal's
+    deallocation of the VM as `glorfindel restore` runs it (ISO8, R-E10), and none by anyone since,
+    that principal included — a command the platform refused (`Conflict`, `OperationNotAllowed`: on a
+    deallocated VM, it never reached the guest) is none. The guest's word after the restore is information:
     absent, it holds nothing (the instance view never carries Run Command v1, measured 09/11);
     present and contrary, it holds the release.
 
@@ -40,7 +41,8 @@ approve), no release. A VM that does not run once the job is done: one card, and
 reading — started, the release follows.
 
 Once per job (RECOVERIES_FILE, written before the signal leaves): two passes never emit twice
-nor write two cards. A job started here (`glorfindel restore` on this host, its claim held)
+nor write two cards; and once per signal (ISO8, R-E03): marked consumed at its lift (``consume``), a
+replay of it lifts nothing. A job started here (`glorfindel restore` on this host, its claim held)
 is left to it. A release running (`releasing_at`) is left alone. `glorfindel restore --wait` no
 longer lifts (Q5): the lift is the watch's.
 """
@@ -70,6 +72,11 @@ _TERMINAL = frozenset({"failed", "point_after", "point_unknown", "not_in_place",
 IN_PLACE_TYPES = frozenset({"replace disks"})
 # The OS disk of a restore in place is created during its job: at most this long after its end.
 DISK_AFTER_END_S = 600
+# ISO8 (R-E10): `glorfindel restore` deallocates the VM once its harmless command has finished (the bench,
+# 09/11: 3 s after); the deallocation ties the command to the restore when one of its events comes at or
+# after the command's success, within this window — never before it: a command that succeeds after the
+# deallocation began is not the one the restore waited on.
+DEALLOCATE_AFTER_S = 300
 
 
 def _env_s(name: str, default: float) -> float:
@@ -203,6 +210,46 @@ def noted_verdict(signal_id: str) -> dict | None:
     return None
 
 
+def consumed(signal_id: str) -> str:
+    """ISO8 (R-E03): when this recovery_complete was acted on — its lift ran (``consume``) —, "" when never.
+    A replay of it (the queue, a file of recovery_signals/ carrying its id) is held by ``recheck``."""
+    if not signal_id:
+        return ""
+    with _LOCK:
+        data = _load()
+    for rec in data.values():
+        acted = rec.get("consumed") if isinstance(rec, dict) else None
+        if isinstance(acted, dict) and signal_id in acted:
+            return str(acted[signal_id] or "?")
+    return ""
+
+
+def consume(signal_id: str, now: float | None = None) -> str:
+    """ISO8 (R-E03): the recovery_complete marked acted on, at its lift, under the VM's lock — beside the job
+    whose verdict it carries, by its id (a new emission of the job, after ``rejudge``, has its own). "" when
+    marked now; else why not: none noted for it, already acted on, the record unwritable — the lift held.
+    Never raises."""
+    import time
+    from glorfindel.response.state import _atomic_write_text
+    at = datetime.fromtimestamp(time.time() if now is None else now, tz=timezone.utc).isoformat()
+    try:
+        with _LOCK:
+            data = _load()
+            mine = [r for r in data.values() if isinstance(r, dict) and signal_id and r.get("signal_id") == signal_id]
+            if not mine:
+                return "no recovery noted for this recovery_complete: nothing to mark acted on"
+            for rec in data.values():
+                acted = rec.get("consumed") if isinstance(rec, dict) else None
+                if isinstance(acted, dict) and signal_id in acted:
+                    return f"this recovery_complete was already acted on ({str(acted[signal_id])[:40]}): a replay lifts nothing"
+            acted = mine[0].get("consumed")
+            mine[0]["consumed"] = {**(acted if isinstance(acted, dict) else {}), signal_id: at}
+            _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
+    except (OSError, ValueError) as exc:
+        return f"the recovery_complete cannot be marked acted on ({str(exc)[:120]}): unmarked, it could lift twice"
+    return ""
+
+
 def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: frozenset[str]):
     """(True | False | None, why) — the neutralization as the activity log says it: the last
     SUCCEEDED Run Command on the VM before the job started made by a principal that restores (the
@@ -211,7 +258,16 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     VM model, which a restored disk may replay. One the platform refused (`refused`: `Conflict`,
     `OperationNotAllowed`, the adapter reads it) never reached the guest nor the model: it is none
     (REC1b). False when another's is the last, or came after; None when it can't be told (the log
-    unreadable, no principal configured)."""
+    unreadable, no principal configured).
+
+    ISO8 (R-E10): tied to the restore's own operation, as the log can tie it — `glorfindel restore`
+    runs the harmless command, then deallocates the VM, then the vault restores (restore.py; the bench
+    of 09/11: the deallocation 3 s after). The command counts only when the SAME principal's
+    deallocation of the VM (`deallocations`, the same read of the log) follows it within
+    DEALLOCATE_AFTER_S, before the job: a diagnostic of that identity, hours before a restore run
+    elsewhere, is none. And any Run Command after it — of that identity too — is a call not attested:
+    judged again, never a neutralization. The command's body is not in the log, nor any id shared with
+    the vault's job: the tie is the sequence, not an operation id (registre-isolation.md, R-E10)."""
     if obs.get("run_commands_error"):
         return None, str(obs["run_commands_error"])
     if not trusted:
@@ -236,6 +292,19 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     if other is not None:
         return False, (f"a Run Command by {', '.join(other.get('callers') or ['?'])[:80]} "
                        f"({other.get('status') or '?'}) after the neutralization")
+    again = next((r for r in runs if _epoch(r["at"]) > neutralized_at), None)
+    if again is not None:            # ISO8 (R-E10): a later call of the identity that restores, not attested
+        return False, (f"a Run Command by {', '.join(again.get('callers') or ['?'])[:80]} "
+                       f"({again.get('status') or '?'}) after the neutralization, by a principal that "
+                       "restores: not attested, judged again")
+    who = set(before[-1].get("callers") or []) & trusted
+    tied = [d for d in obs.get("deallocations") or [] if set(d.get("callers") or []) & who
+            and str(d.get("status") or "") != "Failed" and (at := _epoch(d.get("at"))) is not None
+            and neutralized_at <= at <= neutralized_at + DEALLOCATE_AFTER_S and at < job_start]
+    if not tied:
+        return False, (f"the last Run Command before the restore ({str(before[-1].get('at') or '?')[:25]}) is "
+                       "not followed by the same principal's deallocation of the VM, as a restore runs it: "
+                       "not the restore's neutralization (a diagnostic, another command)")
     return True, ""
 
 

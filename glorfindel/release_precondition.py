@@ -7,8 +7,17 @@ passes only when the watch NOTED a verdict beside that signal (glorfindel/recove
 `glorfindel restore --wait` before LEV3, by `glorfindel respond` from recovery_signals/, by anything
 else), unreadable, or a hold: no release, a human decides. The verdict never travels in the signal: the
 model's message is the same, byte for byte, with or without it.
+
+ISO8 (#1681, R-E03): the verdict ties the signal to ONE isolation — its `isolated_at` the isolation in
+place, its job started after it — and the signal lifts once: marked consumed under the VM's lock at its
+lift (``recovery_watch.consume``), a replay of it (the queue, a file of recovery_signals/ carrying its id)
+is held and said. A refusal lifts nothing, writes a card (the escalation), takes none away.
 """
 from __future__ import annotations
+
+import logging
+
+log = logging.getLogger(__name__)
 
 
 def _apply_release_precondition(d: dict, signal: dict) -> None:
@@ -97,6 +106,7 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
         stale = recheck(signal, verdict)
         if not stale:
             return
+        log.warning("lift of %s held at the decision: %s", signal.get("resource_id") or "?", stale)
         d["escalate"] = True
         d["held_by"] = "release_precondition"
         d["escalation_reason"] = f"Restore completed, lift held: {stale}"
@@ -125,13 +135,14 @@ class LiftHeld(RuntimeError):
 def recheck(signal: dict, verdict: dict | None = None) -> str:
     """Relecture 1 (Opus 2, Codex 1): what may have changed since the watch noted its verdict, read again —
     "" when the verdict still holds, else why not. The verdict is tied to the VM, to the isolation it judged
-    (its `isolated_at`, a generation) and to the job; then the local guards the watch read before it: a
-    lift hold, the VM marked `lift_human` (or the config unreadable), a detection on the VM after the end
-    of the job. Local reads only; anything unreadable holds."""
+    (its `isolated_at`, a generation) and to the job — started after that isolation (ISO8, R-E03) —, and the
+    signal never acted on before (a replay); then the local guards the watch read before it: a lift hold,
+    the VM marked `lift_human` (or the config unreadable), a detection on the VM after the end of the job.
+    Local reads only; anything unreadable holds."""
     from glorfindel import lift_facts, lift_holds, lift_signals
     from glorfindel.actions import _load_isolation_state
     from glorfindel.config_lift import lift_human
-    from glorfindel.recovery_watch import noted_verdict
+    from glorfindel.recovery_watch import consumed, noted_verdict
     rid = str(signal.get("resource_id") or "")
     try:
         verdict = verdict if verdict is not None else noted_verdict(str(signal.get("signal_id") or ""))
@@ -143,6 +154,16 @@ def recheck(signal: dict, verdict: dict | None = None) -> str:
         state = _load_isolation_state(rid)
         if not state or not incident.get("isolated_at") or state.get("isolated_at") != incident.get("isolated_at"):
             return "the VM's isolation changed since the verdict (released, or isolated again): the watch judges anew"
+        # ISO8 (R-E03): the job of the isolation in place — one started before it restores another incident.
+        started, isolated = lift_facts._epoch(incident.get("job_start")), lift_facts._epoch(incident.get("isolated_at"))
+        if started is None or isolated is None:
+            return "the verdict's job start or isolation cannot be read: the restore is tied to no isolation"
+        if started <= isolated:
+            return ("the verdict's restore job started before the isolation in place: it restores another "
+                    "incident, never this one")
+        acted = consumed(str(signal.get("signal_id") or ""))
+        if acted:
+            return f"this recovery_complete was already acted on ({acted[:40]}): a replay lifts nothing"
         hold = lift_holds.held(rid)
         if hold:
             return f"a lift hold was set since the verdict ({hold.get('by') or '?'}, {hold.get('at') or '?'})"
@@ -193,6 +214,15 @@ def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False)
 
 
 def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:
+    """``_before_release``, its hold said in the log (ISO8): the card says it too (agent.execute_action)."""
+    try:
+        return _before_release(signal, resource_id, connector=connector, dry_run=dry_run)
+    except LiftHeld as held:
+        log.warning("lift of %s held at the gesture: %s", resource_id, held)
+        raise
+
+
+def _before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:
     """At the gesture, on a recovery_complete: the verdict read ONCE and validated (tour 3, Codex B1), its
     guards read again (``recheck``), the door read again by the same rule (``door_again``, Codex B3), then
     the probation PREPARED from that same verdict before the first network gesture — any of them failing
@@ -216,6 +246,13 @@ def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: b
         # probation and the network — a hold written while the door was read is seen (its writes take this
         # VM's lock too: lift_holds.set_hold), a detection dispatched meanwhile too.
         why = recheck(signal, verdict)
+        if why:
+            raise LiftHeld(f"Lift held at the gesture: {why}")
+    if not dry_run:
+        # ISO8 (R-E03): marked acted on before anything is written, under the VM's lock — a replay of this
+        # signal is held (``recheck``); unmarked, nothing lifts.
+        from glorfindel.recovery_watch import consume
+        why = consume(str(signal.get("signal_id") or ""))
         if why:
             raise LiftHeld(f"Lift held at the gesture: {why}")
     if verdict.get("kind") != "probation" or dry_run:

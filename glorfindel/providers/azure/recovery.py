@@ -48,6 +48,8 @@ _BAG_FORMATS = ("%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M:%S", "%d/%m/%Y %I:%M:%S 
 # their own, listed by _replayable_scripts.
 _RUN_COMMAND_V1 = ("runcommandlinux", "runcommandwindows")
 RUN_COMMAND_OP = "microsoft.compute/virtualmachines/runcommand/action"
+# ISO8 (R-E10): the deallocation `glorfindel restore` runs right after its harmless command (the bench, 09/11).
+DEALLOCATE_OP = "microsoft.compute/virtualmachines/deallocate/action"
 # The activity log read at most this many pages; one left past it is an error, never « all read ».
 ACTIVITY_PAGES = 20
 _OID_CLAIM = "http://schemas.microsoft.com/identity/claims/objectidentifier"
@@ -148,6 +150,22 @@ def _fold(value) -> str:
     return " ".join(str(value or "").split()).lower()
 
 
+def _deallocations(events: list[dict], resource_id: str) -> list[dict]:
+    """ISO8 (R-E10): each deallocation event of this VM in the activity log already read — who, when, its
+    status: [{"at", "callers", "status"}], oldest first. The watch ties the neutralization to the
+    restore by it (recovery_watch.neutralized_by_the_control_plane); no new read, no new right."""
+    want = resource_id.rstrip("/").lower()
+    out = []
+    for e in events:
+        op = str((e.get("operationName") or {}).get("value") or "").lower()
+        rid = str(e.get("resourceId") or e.get("resourceUri") or want).rstrip("/").lower()
+        at = _utc(e.get("eventTimestamp"))
+        if op == DEALLOCATE_OP and rid == want and at is not None:
+            out.append({"at": at.isoformat(), "callers": _callers(e),
+                        "status": str((e.get("status") or {}).get("value") or "")})
+    return sorted(out, key=lambda d: d["at"])
+
+
 def _status(event: dict) -> str:
     return _fold((event.get("status") or {}).get("value"))
 
@@ -235,7 +253,8 @@ class RecoveryMixin:
         "point" ({"name", "time", "by": "id" | "time"} or {"time": "", "why"}); "job_type" (the
         property bag's « Job Type », "" when absent); "os_disk_created" (ISO, "" when unreadable,
         with "os_disk_why"); "power"; "run_commands" (each Run Command event on the VM since
-        `since`: [{"at", "callers", "status", "refused"}], oldest first) or "run_commands_error";
+        `since`: [{"at", "callers", "status", "refused"}], oldest first) and "deallocations" (each
+        deallocation event, from the same read: [{"at", "callers", "status"}], ISO8) or "run_commands_error";
         and, the VM running, "run_command" (the guest's word since the job's end: {"neutralized":
         True | False | None, "why"}) and "replay_vectors". Facts only: nothing here says the
         recovery is proven. Raises when the vault or the VM can't be read."""
@@ -261,7 +280,9 @@ class RecoveryMixin:
         out["point"] = self._restored_point(client, bag, vault, v_rg, rg, vm_name)
         out.update(self._os_disk_created(rg, vm_name))
         try:
-            out["run_commands"] = self._run_commands_on(resource_id, since)
+            events = self._activity_events(resource_id, since)     # one read: the commands, the deallocations
+            out["run_commands"] = self._run_commands_on(resource_id, since, events)
+            out["deallocations"] = _deallocations(events, resource_id)
         except Exception as exc:               # unreadable: the neutralization unknown, said
             out["run_commands_error"] = f"activity log unreadable: {str(exc)[:160]}"
         view = self._compute.virtual_machines.instance_view(rg, vm_name)
@@ -351,15 +372,15 @@ class RecoveryMixin:
         except Exception as exc:
             return {"os_disk_created": "", "os_disk_why": f"OS disk unreadable: {str(exc)[:160]}"}
 
-    def _run_commands_on(self, resource_id: str, since: str) -> list[dict]:
+    def _run_commands_on(self, resource_id: str, since: str, events: list[dict] | None = None) -> list[dict]:
         """Every Run Command (v1, `runCommand/action`) event on this VM since `since`, from the
         activity log — the control plane's word, never the guest's: [{"at", "callers", "status",
         "refused"}], oldest first, whatever the status. A command that failed, or stayed Accepted
         or Started (cut by the deallocation), left its settings in the VM model all the same: a
         restored disk may replay it. `refused`: the platform refused it (`_refused`, and the one
         `Started` that goes with it, `_refused_operations`): it never reached the guest (REC1b). Raises when the log can't
-        be read."""
-        events = self._activity_events(resource_id, since)
+        be read. `events`: the log already read."""
+        events = self._activity_events(resource_id, since) if events is None else events
         mine = []
         want = resource_id.rstrip("/").lower()
         for e in events:
