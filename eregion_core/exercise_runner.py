@@ -50,6 +50,7 @@ from eregion_core import channel_reader, held, orodruin, runs_layout, watch_gate
 from eregion_core.exercise import exercises_dir
 from eregion_core.exercise_plan import Target, judge, load_catalog, plan
 from eregion_core.inscription import Scope, TagEnrollment, rg_from_id, subscription_from_id
+from eregion_core.terminal import literal
 
 # How long a wire waits for its VM's release when Glorfindel isolated it, before it is skipped.
 WAIT_ISOLATION_S = 20 * 60
@@ -313,7 +314,7 @@ class Runner:
         try:
             self.publish(status)
         except Exception as e:  # the run goes on: the operator sees it in the terminal
-            self.say(f"[request] status not published: {e}")
+            self.say(literal(f"[request] status not published: {e}"))
 
     def _read(self, wires) -> tuple[dict[str, Target], dict[str, str]]:
         """Each distinct target, read now: its tags and its name — or absent (not enrolled)."""
@@ -322,7 +323,7 @@ class Runner:
             try:
                 t, name = self.read_target(rid)
             except Exception as e:
-                self.say(f"[request] {rid.rsplit('/', 1)[-1]}: unreadable ({e}) — not enrolled")
+                self.say(literal(f"[request] {rid.rsplit('/', 1)[-1]}: unreadable ({e}) — not enrolled"))
                 continue
             targets[rid.lower()], names[rid.lower()] = t, name
         return targets, names
@@ -385,7 +386,7 @@ class Runner:
         try:
             self.publish_contract(verdict)
         except Exception as e:  # the console says « unknown here »; the judgment goes on
-            self.say(f"[request] Orodruin's verdict not published: {e}")
+            self.say(literal(f"[request] Orodruin's verdict not published: {e}"))
         if not verdict.armed:
             status.state = "refused"
             status.codes = ["passive"] + [m["code"] for m in verdict.missing]
@@ -419,13 +420,13 @@ class Runner:
                 if spent:
                     # Nothing judged, nothing published: the status of its first play (here, or on
                     # an Orodruin before this one) stays its own.
-                    self.say(f"Request {req.id} refused — {spent[0]}: {spent[1]}. Nothing runs.")
+                    self.say(literal(f"Request {req.id} refused — {spent[0]}: {spent[1]}. Nothing runs."))
                     return self._refused(req, spent[0])
                 self._played(req)
                 return self._run(req, typed, fd)
         except Busy as e:
             # Nothing judged, nothing published: the status of the request that runs stays its own.
-            self.say(f"Request {req.id} refused — busy: {e}")
+            self.say(literal(f"Request {req.id} refused — busy: {e}"))
             return self._refused(req, "busy")
 
     @staticmethod
@@ -475,9 +476,9 @@ class Runner:
         status, verdicts, cap, names, faults = self.judge(req, typed)
         for w, v in zip(req.wires, verdicts):
             if v.code:
-                self.say(f"  ✗ wire {w.rank} refused — {v.code}: {v.reason}")
+                self.say(literal(f"  ✗ wire {w.rank} refused — {v.code}: {v.reason}"))
         if status.state == "refused":
-            self.say(f"Request {req.id} refused: {', '.join(status.codes)} — nothing runs.")
+            self.say(literal(f"Request {req.id} refused: {', '.join(status.codes)} — nothing runs."))
             self._emit(status)
             return status
         self._emit(status)
@@ -495,7 +496,7 @@ class Runner:
             def stop_rest(code: str, why: str) -> None:
                 for rest in req.wires[i:]:
                     status.wire(rest.rank).state, status.wire(rest.rank).code = "skipped", code
-                self.say(f"  ✗ {why} — wires {w.rank}– skipped")
+                self.say(literal(f"  ✗ {why} — wires {w.rank}– skipped"))
 
             over = (f"Orodruin's cap reached ({cap['max_injections']} calls, "
                     f"{cap['max_run_s'] // 60} min for the request)")
@@ -519,7 +520,7 @@ class Runner:
                 why = self._recheck(w, typed, faults)
             if why:
                 ws.state, ws.code = ("refused" if why[0] in ("refused_now", "typed_name") else "skipped"), why[0]
-                self.say(f"  ✗ wire {w.rank} {ws.state} — {why[0]}: {why[1]}")
+                self.say(literal(f"  ✗ wire {w.rank} {ws.state} — {why[0]}: {why[1]}"))
                 self._emit(status)
                 continue
             ws.state = "running"
@@ -527,7 +528,7 @@ class Runner:
             before = set(self._windows(req.id))
             env = {orodruin.MAX_INJECTIONS_ENV: str(left_calls), orodruin.MAX_RUN_S_ENV: str(max(left_s, 1)),
                    LOCK_FD_ENV: str(lock_fd)}
-            self.say(f"→ wire {w.rank}: {e.kind} {e.id} on {w.target_name}")
+            self.say(literal(f"→ wire {w.rank}: {e.kind} {e.id} on {w.target_name}"))
             try:
                 code = self.launch(argv_for(e, w, req.id, typed.get(w.rank, "")), env)
             except Exception as ex:
@@ -537,8 +538,8 @@ class Runner:
                 ws.runs = sorted(k for k in self._windows(req.id) if k not in before)
                 for rest in req.wires[i + 1:]:
                     status.wire(rest.rank).state, status.wire(rest.rank).code = "skipped", "launch_failed"
-                self.say(f"  ✗ wire {w.rank} failed to launch ({type(ex).__name__}: {ex}) — "
-                         f"wires {w.rank + 1}– not run")
+                self.say(literal(f"  ✗ wire {w.rank} failed to launch ({type(ex).__name__}: {ex}) — "
+                                 f"wires {w.rank + 1}– not run"))
                 break
             windows = {k: v for k, v in self._windows(req.id).items() if k not in before}
             ws.runs = sorted(windows)
@@ -555,7 +556,7 @@ class Runner:
         status.state = "finished"
         self._emit(status)
         done = sum(1 for x in status.wires if x.state == "done")
-        self.say(f"Request {req.id} finished: {done}/{len(status.wires)} wire(s) run.")
+        self.say(literal(f"Request {req.id} finished: {done}/{len(status.wires)} wire(s) run."))
         return status
 
     def _recheck(self, w, typed, faults) -> tuple[str, str] | None:
@@ -585,7 +586,7 @@ class Runner:
         waited, held = 0.0, self.isolated(w.target)
         limit = min(self.wait_isolation_s, max(left_s, 0))
         while held and waited < limit:
-            self.say(f"  … wire {w.rank}: {w.target_name} held ({held}) — waiting for its release")
+            self.say(literal(f"  … wire {w.rank}: {w.target_name} held ({held}) — waiting for its release"))
             self.sleep(self.poll_s)
             waited += self.poll_s
             held = self.isolated(w.target)
@@ -609,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
         req = xr.load(path)
         typed = xr.load_typed(typed_path, req)
     except xr.RequestRefused as e:
-        print(f"✗ request refused — unreadable: {e}. Nothing runs.", file=sys.stderr)
+        print(literal(f"✗ request refused — unreadable: {e}. Nothing runs."), file=sys.stderr)
         return 1
     finally:
         # R-11: the names typed are read once, then gone — where this process may remove them
@@ -618,7 +619,8 @@ def main(argv: list[str] | None = None) -> int:
             typed_path.unlink()
     if req.id != path.stem:
         # DG-b review: the file names the request carried; its content is that one, or nothing runs.
-        print(f"✗ request refused — {path.name} holds {xr.shown(req.id)}. Nothing runs.", file=sys.stderr)
+        print(literal(f"✗ request refused — {path.name} holds {xr.shown(req.id)}. Nothing runs."),
+              file=sys.stderr)
         return 1
     status = Runner().run(req, typed)
     return 0 if status.state == "finished" and all(w.state == "done" for w in status.wires) else 1

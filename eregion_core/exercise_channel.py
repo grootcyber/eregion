@@ -59,6 +59,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
+from eregion_core.terminal import literal
 
 CHANNEL_ENV = "EREGION_EXERCISE_CHANNEL"
 # SEC17 (N-15): where the operator declares the channel's account — the two channels' URLs
@@ -482,7 +483,7 @@ def pull(directory: Path, *, channel: str | None = None, credential=None, get=No
     try:
         _pull_windows(directory, url, headers, get, say, Budget(), written, seen)
     except Spent as e:   # the pull's cumulated bound (V-21): what was written stays
-        say(f"[exercise-channel] {e}: the rest waits for the next pull")
+        say(literal(f"[exercise-channel] {e}: the rest waits for the next pull"))
     return len(written)
 
 
@@ -513,8 +514,8 @@ def _pull_windows(directory: Path, url: str, headers: dict, get, say, budget: Bu
         if modified and _refused_rewrites.get(key) == modified:
             continue  # refused already, said already: not downloaded again
         if downloads >= MAX_DOWNLOADS:
-            say(f"[exercise-channel] {MAX_DOWNLOADS} windows downloaded: the rest waits for "
-                "the next pull")
+            say(literal(f"[exercise-channel] {MAX_DOWNLOADS} windows downloaded: the rest waits for "
+                        "the next pull"))
             break
         if not local.exists():
             # SEC-A1b: the watch's directory bounded — past it, no new window pulled.
@@ -523,10 +524,10 @@ def _pull_windows(directory: Path, url: str, headers: dict, get, say, budget: Bu
             if room[0] >= MAX_PULLED_FILES or room[1] >= MAX_PULLED_BYTES:
                 if str(directory) not in _full_dirs:     # said once while it lasts
                     _full_dirs.add(str(directory))
-                    say(f"[exercise-channel] the watch's directory of windows holds {room[0]} files, "
-                        f"{room[1]} bytes (MAX_PULLED_FILES {MAX_PULLED_FILES}, MAX_PULLED_BYTES "
-                        f"{MAX_PULLED_BYTES}): no new window pulled until its windows are purged — "
-                        "said once while it lasts")
+                    say(literal(f"[exercise-channel] the watch's directory of windows holds {room[0]} files, "
+                                f"{room[1]} bytes (MAX_PULLED_FILES {MAX_PULLED_FILES}, MAX_PULLED_BYTES "
+                                f"{MAX_PULLED_BYTES}): no new window pulled until its windows are purged — "
+                                "said once while it lasts"))
                 continue
             _full_dirs.discard(str(directory))     # room again: a new flood will be said
         downloads += 1
@@ -539,7 +540,7 @@ def _pull_windows(directory: Path, url: str, headers: dict, get, say, budget: Bu
         except TooLarge as e:
             if modified:
                 _remember_refused(key, modified)
-            say(f"[exercise-channel] {e} — not pulled")
+            say(literal(f"[exercise-channel] {e} — not pulled"))
             continue
         if not r.ok:
             continue
@@ -552,7 +553,7 @@ def _pull_windows(directory: Path, url: str, headers: dict, get, say, budget: Bu
         if why := window_shape_refusal(name, shaped):
             if modified:
                 _remember_refused(key, modified)    # said once, not downloaded again
-            say(f"[exercise-channel] blob {name} refused, not pulled: {why}")
+            say(literal(f"[exercise-channel] blob {name} refused, not pulled: {why}"))
             continue
         if local.exists():
             try:
@@ -570,7 +571,7 @@ def _pull_windows(directory: Path, url: str, headers: dict, get, say, budget: Bu
                    else rewrite_refusal(old, new))
             if why:
                 _remember_refused(key, modified or "")
-                say(f"[exercise-channel] window {name} refused, the copy pulled before kept: {why}")
+                say(literal(f"[exercise-channel] window {name} refused, the copy pulled before kept: {why}"))
                 continue
         _refused_rewrites.pop(key, None)
         tmp = local.with_suffix(".json.tmp")
@@ -643,7 +644,7 @@ def pull_whole(directory: Path, *, channel: str | None = None, credential=None, 
         try:
             r, body = fetch(get, f"{url}/{name}", headers, limit=WINDOW_BYTES, what=f"window {label}")
         except TooLarge as e:
-            say(f"[exercise-channel] {e} — no window the watch pulls, left")
+            say(literal(f"[exercise-channel] {e} — no window the watch pulls, left"))
             continue
         if not r.ok:
             text = (f"HTTP {int(r.status_code)} downloading the window {label}: not every "
@@ -655,7 +656,7 @@ def pull_whole(directory: Path, *, channel: str | None = None, credential=None, 
         except (ValueError, RecursionError):
             why = "not JSON"
         if why:
-            say(f"[exercise-channel] blob {label}: {why} — no window the watch pulls, left")
+            say(literal(f"[exercise-channel] blob {label}: {why} — no window the watch pulls, left"))
             continue
         (Path(directory) / name).write_bytes(stamped)
         written += 1
@@ -676,7 +677,7 @@ def pull_if_due(directory: Path, *, now: float | None = None) -> None:
         from eregion_core.exercise import seen_path
         pull(directory, seen=seen_path())
     except Exception as e:  # the local windows still count; the rest falls toward real
-        print(f"[exercise-channel] pull failed at {datetime.now():%H:%M:%S}: {e}")
+        print(literal(f"[exercise-channel] pull failed at {datetime.now():%H:%M:%S}: {e}"))
     finally:
         _pull_lock.release()
 
@@ -815,10 +816,10 @@ def carry_run(run_id: str, runs_dir: Path | str) -> bool:
     try:
         name = publish_run(run_id, runs_dir)
     except Exception as e:
-        print(f"[exercise-channel] run report {run_id} not published: {e}")
+        print(literal(f"[exercise-channel] run report {run_id} not published: {e}"))
         return False
     if name:
-        print(f"[exercise-channel] run report published to Imladris: {name}")
+        print(literal(f"[exercise-channel] run report published to Imladris: {name}"))
     return bool(name)
 
 
@@ -844,8 +845,8 @@ def _blobs(get, url: str, headers: dict, prefix: str = "", *, delimiter: str = "
         root = ET.fromstring(body)
         for blob in root.iter("Blob"):
             if seen >= MAX_BLOBS:
-                say(f"[exercise-channel] listing stopped at {MAX_BLOBS} blobs"
-                    f"{' under ' + prefix if prefix else ''}: the rest is not pulled")
+                say(literal(f"[exercise-channel] listing stopped at {MAX_BLOBS} blobs"
+                            f"{' under ' + prefix if prefix else ''}: the rest is not pulled"))
                 return
             seen += 1
             yield blob
@@ -919,7 +920,7 @@ def pull_campaigns(directory: Path, *, channel: str | None = None, credential=No
                 continue
             (manifests if m["rid"] is None else runs).append((blob, name, m))
     except Spent as e:   # a listing cut: no campaign is known whole, none is written
-        print(f"[exercise-channel] {e}: the campaigns wait for the next pull")
+        print(literal(f"[exercise-channel] {e}: the campaigns wait for the next pull"))
         return 0, {m["cid"] for _, _, m in runs + manifests}
     written, failed, downloads = 0, set(), 0
     for blob, name, m in runs + manifests:
@@ -940,7 +941,7 @@ def pull_campaigns(directory: Path, *, channel: str | None = None, credential=No
         try:
             r, body = fetch(get, f"{url}/{name}", headers, what=name, budget=budget)
         except TooLarge as e:
-            print(f"[exercise-channel] {e} — not pulled")
+            print(literal(f"[exercise-channel] {e} — not pulled"))
             failed.add(m["cid"])
             continue
         if not r.ok:

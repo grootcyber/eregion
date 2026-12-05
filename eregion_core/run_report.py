@@ -38,6 +38,7 @@ import os
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from eregion_core.terminal import literal
 
 RUN_FORMAT = 1
 KINDS = ("technique", "fault")
@@ -198,7 +199,7 @@ def _misplaced(path: Path, report) -> str:
     from eregion_core import channel_reader, runs_layout
     why = runs_layout.report_refusal(path, report)
     if why and channel_reader.say_once(path, why):
-        print(f"[runs] {path}: {why}", flush=True)
+        print(literal(f"[runs] {path}: {why}"), flush=True)
     return why
 
 

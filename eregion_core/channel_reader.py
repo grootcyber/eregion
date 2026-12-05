@@ -39,6 +39,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from eregion_core.terminal import literal
 
 # What one poll reads of one file. An injector's run writes a few lines of a few hundred bytes.
 READ_BYTES = 256 * 1024
@@ -456,8 +457,8 @@ class ChannelReader:
                 self._forget(path)
             self._untracked.add(path)
         if older and not self._flooded:
-            self.say(f"{len(older)} file(s) in {self.runs_dir.name} outside the newest {TRACKED_MAX}: "
-                     "no longer tracked (SEC-A1b)", "refused")
+            self.say(literal(f"{len(older)} file(s) in {self.runs_dir.name} outside the newest "
+                             f"{TRACKED_MAX}: no longer tracked (SEC-A1b)"), "refused")
         self._flooded = bool(older)
         for path in listed[-TRACKED_MAX:]:
             if path in self.offsets:
@@ -467,7 +468,7 @@ class ChannelReader:
                 self.offsets[path], self._ino[path] = _start(path)
                 continue
             self.offsets[path] = 0              # new file — read from beginning
-            self.say(f"New run: {path.name}", "new")
+            self.say(literal(f"New run: {path.name}"), "new")
 
     def _forget(self, path: Path) -> None:
         for kept in (self.offsets, self._skipping, self._refused, self._ino):
@@ -490,7 +491,7 @@ class ChannelReader:
     def _refuse(self, path: Path, why: str) -> None:
         if self._refused.get(path) != why:         # said once, not at every poll
             self._refused[path] = why
-            self.say(f"{path.name} refused: {why} — never read (SEC8)", "refused")
+            self.say(literal(f"{path.name} refused: {why} — never read (SEC8)"), "refused")
 
     def poll(self) -> list[tuple[Path, str]]:
         self._follow(self._listing())
@@ -537,10 +538,10 @@ class ChannelReader:
             self._refused.pop(path, None)
             self.offsets[path], self._skipping[path], self._ino[path] = got.offset, got.skipping, got.ino
             if got.restarted:
-                self.say(f"{path.name}: replaced or truncated — reread from the start (SEC8)", "new")
+                self.say(literal(f"{path.name}: replaced or truncated — reread from the start (SEC8)"), "new")
             if got.too_long:
-                self.say(f"{path.name}: {got.too_long} line(s) longer than {LINE_BYTES // 1024} KiB "
-                         "refused — no decision made (SEC8)", "refused")
+                self.say(literal(f"{path.name}: {got.too_long} line(s) longer than {LINE_BYTES // 1024} "
+                                 "KiB refused — no decision made (SEC8)"), "refused")
             out += [(path, line) for line in got.lines
                     if line.strip() and self.budget.take(path.name)]
             if self.budget.room(path.name)[0] <= 0 and regular and got.offset < st.st_size:
