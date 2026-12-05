@@ -175,13 +175,14 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             ("The quarantine NSG, refused at its last try (" if refusal.get("not_retried") else
              "The last isolation could not attach the quarantine NSG (refused at runtime, ")
             + f"{str(refusal.get('at') or 'date not kept')[:16]}: {'; '.join(refusal.get('errors') or [])[:200]}). "
-            # ISO36: put back, or asked again while it stands, the isolation keeps its rules — never dated anew.
-            + ("It is not tried again while this isolation holds: put back, the isolation keeps its rules. "
-               if refusal.get("not_retried") else "")
+            # ISO36: put back, or asked again while it stood, the isolation kept its rules — never dated anew. The
+            # mark stays after a release, till the next isolation: said of the last isolation, never of « now ».
+            + ("It was not tried again by the last isolation (put back, or asked again while it stood, it kept "
+               "its rules). " if refusal.get("not_retried") else "")
             + "An Azure Policy or a permission outside the scope of the check may have blocked the swap. "
             "Isolation uses rules instead: Azure DNS and IMDS remain reachable, and client allow rules can bypass it.",
-            "Exempt Glorfindel's quarantine NSG from the policy, then release and isolate again: an isolation "
-            "after the release tries it again. Attaching it to every NIC clears this finding."))
+            "Exempt Glorfindel's quarantine NSG from the policy; once the incident allows it, release: the next "
+            "isolation tries it again. Attaching it to every NIC clears this finding."))
     rules_ok = caps.available(NETWORK_RULES, missing)
     if not jit_ok and not rules_ok:
         reasons.append(_reason(
@@ -446,10 +447,11 @@ def record_quarantine_refusal(resource_id: str, errors: list, tried: bool = True
     """The last isolation could not put the quarantine NSG on the VM (S7): its reasons. ISO36: a refusal only read
     again (`tried=False`: the isolation standing, put back or asked again, its quarantine not tried) keeps the
     date of the last try — none kept, none said — and is marked `not_retried`; a try refused anew is dated now."""
-    last = {} if tried else (quarantine_refusal(resource_id) or {})
-    return _update(resource_id, quarantine_refused={
-        "at": _now() if tried else last.get("at"), "errors": [str(e)[:200] for e in (errors or [])][:3],
-        **({} if tried else {"not_retried": True})})
+    with _locked():             # the last try's date read under the lock that writes it (r1; re-entrant)
+        last = {} if tried else (quarantine_refusal(resource_id) or {})
+        return _update(resource_id, quarantine_refused={
+            "at": _now() if tried else last.get("at"), "errors": [str(e)[:200] for e in (errors or [])][:3],
+            **({} if tried else {"not_retried": True})})
 
 
 def clear_quarantine_refusal(resource_id: str) -> None:

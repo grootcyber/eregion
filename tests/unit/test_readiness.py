@@ -282,8 +282,12 @@ def test_a_refusal_not_tried_again_keeps_the_date_of_its_last_try_and_says_so(mo
     now[0] = "2026-12-02T08:00:00+00:00"
     readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) no"], tried=False)
     assert readiness.quarantine_refusal(_RID)["at"] == "2026-12-01T08:00:00+00:00"
-    assert "2026-12-01T08:00" in said() and "not tried again while this isolation holds" in said()
+    assert "2026-12-01T08:00" in said() and "not tried again by the last isolation" in said()
     assert "2026-12-02" not in said()
+    fix = next(r for r in assess(_RID, _conn())["reasons"] if r["code"] == "quarantine_refused")["fix"]
+    # r1: never a push to release a VM perhaps compromised — the incident first, then the next isolation tries it.
+    assert "once the incident allows it, release" in fix and "the next isolation tries it again" in fix
+    assert "release and isolate again" not in fix
     now[0] = "2026-12-03T08:00:00+00:00"
     readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) again"])          # a try, refused anew
     assert "2026-12-03T08:00" in said() and "not tried again" not in said() and "Policy) again" in said()

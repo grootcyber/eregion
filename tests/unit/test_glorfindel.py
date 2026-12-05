@@ -3187,6 +3187,41 @@ def test_a_refusal_read_again_keeps_its_date_and_is_said_not_tried_again(monkeyp
     assert refusal["at"] == "2026-12-03T08:00:00+00:00" and "not_retried" not in refusal
 
 
+def test_a_refusal_read_again_then_tried_and_refused_anew_is_a_try_of_now(monkeypatch):
+    """ISO36, its review (r1): the refusal `refused_here` read again, but the NIC carries a quarantine NSG of ours
+    since — the quarantine is really tried, and refused anew with the same first line. That try is dated now and
+    never said « not tried »: the `kept` reset in the `except` (M496)."""
+    from types import SimpleNamespace
+    from glorfindel import readiness
+    from glorfindel.actions import _load_isolation_state
+    now = ["2026-12-01T08:00:00+00:00"]
+    monkeypatch.setattr("glorfindel.readiness._now", lambda: now[0])
+    connector, net, nic = _l4_env(monkeypatch, quarantine_exists=True)
+    policy = "(RequestDisallowedByPolicy) NSG on NIC not allowed"
+    net.network_interfaces.begin_create_or_update.side_effect = RuntimeError(policy)
+    connector.isolate_vm(_RID)
+    assert any(p.get("quarantine_error") for p in _load_isolation_state(_RID)["placements"])
+    nic.network_security_group = SimpleNamespace(id=_Q_ID)          # ours, attached since: t["quarantine"]
+    net.network_security_groups.get.return_value.security_rules = []  # its rules to put back: the write refused
+    tried = []
+
+    def _rule_write(rg, name, rule_name, rule):
+        if name.startswith("nsg-glorfindel-quarantine"):
+            tried.append(rule_name)
+            raise RuntimeError(policy)
+        return MagicMock()
+    net.security_rules.begin_create_or_update.side_effect = _rule_write
+    now[0] = "2026-12-02T08:00:00+00:00"
+    again = connector.isolate_vm(_RID)
+    assert tried, "the quarantine not tried"                            # really tried, and refused
+    assert "quarantine_not_retried" not in again and "quarantine_note" not in again, again
+    assert policy in again["quarantine_refused"][0]
+    refusal = readiness.quarantine_refusal(_RID)
+    assert refusal["at"] == "2026-12-02T08:00:00+00:00", "a real try, dated as the last one's"
+    assert "not_retried" not in refusal
+    assert not any(p.get("quarantine_not_retried") for p in _load_isolation_state(_RID)["placements"])
+
+
 def test_a_refusal_not_retried_is_noted_on_its_placement_and_said_by_nic():
     """ISO36: the placement marks a refusal read again (`refused_here`), never one met now; the answer names the
     NICs not tried again."""
