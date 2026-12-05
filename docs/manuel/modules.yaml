@@ -1734,6 +1734,16 @@ briques:
     issue: 1624
     doc: docs/fichiers-cles.md
 
+  - id: g-historique-rotation-deux-ecrivains
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The history of the configuration turned between two writers loses no generation: a writer whose journal another turned between its opening and its lock, or after its own rotation, sees the file it holds is no longer history.jsonl and opens it again, at most 8 times, then says it unwritten; the order forced in the tests, no sleep; mutants M9895-M9896 caught"
+    etat: main
+    release: "0.7"
+    lots: [HST1]
+    issue: 1631
+    doc: docs/fichiers-cles.md
+
   - id: g-blocage-par-nsg
     composant: glorfindel
     poste: g-verifier
