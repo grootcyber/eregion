@@ -20,7 +20,9 @@ The code judges, never the model (§3.1):
   of `decide` (`guard`, `_apply_corroboration_guard`) compares them with what the action would aim at — the
   address `block_suspicious_ip` would block, the VM `isolate_vm` would isolate — and holds every disruptive
   action whose verdict is neither `corroborated` nor `not_required` for that target. An absent verdict is
-  `uncorroborated` (fail closed).
+  `uncorroborated` (fail closed). **An action that names an address** (`ADDRESS_ACTIONS`, ISO9 R-B05) has one
+  proof of it, its flows (`flow_blobs`): a verdict `not_required` (a table the VM cannot write), or corroborated
+  by no flow source, is `unknown` for it — a card, approvable in one click (`address_unproven`).
 - **Two cards** (Q8): `corroboration_pending` (`pending`, `unknown`: the proof not there yet, or not read —
   approvable in one click) and `uncorroborated_signal` (a live source said no — never in one click).
 - **The snapshot** (Q2) stays autonomous without a proof, capped: one not corroborated per VM and per hour.
@@ -50,6 +52,12 @@ PASSES = ("corroborated", "not_required")
 HELD_PENDING, HELD_REFUSED = "corroboration", "uncorroborated"
 PENDING_TYPE, REFUSED_TYPE = "corroboration_pending", "uncorroborated_signal"
 DISRUPTIVE = frozenset({"isolate_vm", "block_suspicious_ip"})
+# ISO9 (#1678, R-B05): an action that names an address has one proof of it, its flows — per connection, outside
+# the VM (§3.10: the aggregated table proves no origin). A table the VM cannot write dispenses with the proof of
+# what the VM did, never with that of an address: its verdict `not_required`, or `corroborated` by no flow source,
+# does not stand for a block — a card, approvable in one click (`unknown`).
+ADDRESS_ACTIONS = frozenset({"block_suspicious_ip"})
+FLOW_SOURCES = frozenset({"flow_blobs"})
 # One read per VM and per source, at most this many per rule and per pass (apart from the correlation's).
 READS_PER_PASS = 8
 # Q2: one snapshot run alone without a proof, per VM and per hour — 24 a day and a VM.
@@ -379,7 +387,8 @@ def _same_vm(a: str, b: str) -> bool:
 
 def standing(action: str, signal: dict, v) -> tuple[str, str]:
     """(status, why) of the verdict for THIS action's target (§3.2, point 4): absent, malformed, or bound
-    to another VM or another address, it does not stand for it."""
+    to another VM or another address, it does not stand for it; for an action that names an address, one that
+    its flows do not prove is `unknown` (ISO9, R-B05)."""
     if not isinstance(v, dict) or v.get("status") not in STATUSES:
         return "uncorroborated", "no verdict of corroboration for this detection: failed closed"
     status, why = v["status"], v.get("why") or ""
@@ -387,19 +396,47 @@ def standing(action: str, signal: dict, v) -> tuple[str, str]:
     if not _same_vm(v.get("resource_id"), rid):
         return "uncorroborated", (f"the verdict is about another VM ({str(v.get('resource_id') or '?')[-60:]}) "
                                   "than the one the action would aim at")
-    if status == "corroborated" and action == "block_suspicious_ip":
+    if status == "corroborated" and action in ADDRESS_ACTIONS:
         from glorfindel.action_target import suspicious_ip     # the address the block would take
         aim = _canon_ip(suspicious_ip(signal))
         if not aim or aim != v.get("ip"):
             return "uncorroborated", (f"the proof is about {v.get('ip') or 'no address'}, the block "
                                       f"would take {aim or 'an unreadable address'}")
+    unproven = address_unproven(action, v)
+    if unproven:
+        return "unknown", unproven                             # R-B05: an address, its flows alone
     return status, why
 
 
-def _phrase(action: str, status: str, why: str) -> str:
+def address_unproven(action: str, v) -> str:
+    """ISO9 (R-B05): why a verdict that passes does not prove the address `action` names ("" when it does, or when
+    the action names none): `not_required` — a table the VM cannot write, yet no flow read —, or `corroborated` by
+    no flow source."""
+    if action not in ADDRESS_ACTIONS or not isinstance(v, dict) or v.get("status") not in PASSES:
+        return ""
+    if FLOW_SOURCES & set(str(v.get("source") or "").split("+")):
+        return ""
+    ip = v.get("ip") or "the address"
+    if v.get("status") == "not_required":
+        return (f"{v.get('why') or 'the query reads only tables the VM cannot write'} — that proves what the VM did, "
+                f"never an address: {ip} is proven by its flows alone (flow_blobs), none read for it")
+    return (f"corroborated by {str(v.get('source') or 'no source')[:40]}, not by its flows: {ip} is proven by its "
+            "flows alone (flow_blobs)")
+
+
+def passes(action: str, v, ip: str = "") -> bool:
+    """A verdict kept on a card lets `action` run without a human (the breaker's replay, constat 5): `corroborated`
+    or `not_required` — for an address, its flows (R-B05), about that address (`ip`, when the card names one)."""
+    if not isinstance(v, dict) or v.get("status") not in PASSES or address_unproven(action, v):
+        return False
+    return action not in ADDRESS_ACTIONS or not ip or _canon_ip(ip) == v.get("ip")
+
+
+def _phrase(action: str, status: str, why: str, address: bool = False) -> str:
     head = {"uncorroborated": "Not corroborated", "pending": "Awaiting corroboration",
             "unknown": "Corroboration impossible"}.get(status, "Not corroborated")
-    tail = (" A Syslog line can be written by any user of the VM: "
+    tail = (f" An address is proven by its flows alone: '{action}' held for a human." if address else
+            " A Syslog line can be written by any user of the VM: "
             f"'{action}' held for a human.")
     if status == "unknown":
         tail += " Failed closed."
@@ -409,7 +446,7 @@ def _phrase(action: str, status: str, why: str) -> str:
 def guard(d: dict, signal: dict, v) -> None:
     """`_apply_corroboration_guard` (§3.2, point 4): after the signal guardrail, before the attribution, the
     mode and the draws. A disruptive action whose verdict is neither `corroborated` nor `not_required` for
-    its target is held — `held_by` « corroboration » (pending, unknown: one click) or « uncorroborated »
+    its target (for an address, its flows: R-B05, `address_unproven`) is held — `held_by` « corroboration » (pending, unknown: one click) or « uncorroborated »
     (a live source said no: never in one click). Held already by an earlier gate: its reason gains the
     corroboration's phrase, and that gate keeps its card — unless the source said no: the card is then
     `uncorroborated_signal`, never in one click (Jonathan, 01/12; the attribution, after, prevails). A snapshot: its ceiling (Q2, `cap_snapshot`) — the model's own
@@ -422,7 +459,7 @@ def guard(d: dict, signal: dict, v) -> None:
     status, why = standing(d["action"], signal, v)
     if status in PASSES:
         return
-    phrase = _phrase(d["action"], status, why)
+    phrase = _phrase(d["action"], status, why, address=bool(why) and why == address_unproven(d["action"], v))
     if d["escalate"]:
         d["escalation_reason"] = f"{d.get('escalation_reason') or ''} — {phrase}".lstrip(" —")
         if status == "uncorroborated":
