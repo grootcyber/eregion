@@ -496,6 +496,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-plan-controle-retrait-orpheline",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "The watch's own removal of an orphan rule is its own when its row lands: noted before the call to Azure, dropped only under Glorfindel's identity, for the delete of that exact rule and nothing else, within the removal's window and the two hours of the exclusion's memory; another rule, another operation, another caller, a row out of the window or a note that can't be read keep their card; an alert's wait reads the watch's writes as it judges each row, not once before; no write to Azure more; mutants M395-M399 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO20"
+   ],
+   "issue": 1720,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-entra",
    "composant": "glorfindel",
    "poste": "g-detecter",
