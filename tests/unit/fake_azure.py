@@ -1227,7 +1227,7 @@ def _private(ip: str) -> bool:
     return any(ipaddress.ip_address(ip) in n for n in [*_PRIVATE, *VNET_EXTRA])
 
 
-def _covers(prefix: str, ip: str) -> bool:
+def _covers_read(prefix: str, ip: str) -> bool:
     p = (prefix or "").strip()
     low = p.lower()
     if low in ("*", "any"):
@@ -1244,6 +1244,28 @@ def _covers(prefix: str, ip: str) -> bool:
         return ipaddress.ip_address(ip) in ipaddress.ip_network(p, strict=False)
     except ValueError:
         return False
+
+
+# CI16 (#1757): what `_covers_read` answered, by its two texts and what `VirtualNetwork` holds beyond the private
+# ranges (`VNET_EXTRA`, which a test replaces): a pure function, read two million times in 60 sequences of the
+# machine — parsing each address and prefix anew was its first cost (`ipaddress`). A read that raises is not
+# kept (it raises again); an unhashable value is read each time. Bounded: emptied past _COVERS_MAX.
+_COVERS: dict = {}
+_COVERS_MAX = 1 << 16
+
+
+def _covers(prefix: str, ip: str) -> bool:
+    try:
+        k = (prefix, ip, tuple(VNET_EXTRA))
+        return _COVERS[k]
+    except KeyError:
+        pass
+    except TypeError:
+        return _covers_read(prefix, ip)
+    if len(_COVERS) >= _COVERS_MAX:
+        _COVERS.clear()
+    v = _COVERS[k] = _covers_read(prefix, ip)
+    return v
 
 
 def _side(rule: dict, side: str, ip: str, groups=frozenset()) -> bool:
@@ -1343,35 +1365,95 @@ def _proto(rule: dict, port: int, proto: str | None = None) -> bool:
     return p in ("*", "any") or p == (proto or ("udp" if port == 53 else "tcp"))
 
 
-def _nsg_allows(nsg: dict, direction: str, src: str, dst: str, port: int, proto: str | None = None,
-                sport: int = SOURCE_PORTS[0], groups: dict | None = None) -> bool:
-    """`sport`: the probe's source port; `groups`: address → its application security groups
-    (`groups_of`), none when not given."""
-    groups = groups or {}
+def _ordered(nsg: dict, direction: str, port: int, proto: str | None, sport: int, defaults: bool,
+             prepared: dict | None = None) -> list:
+    """The NSG's rules a probe meets, sorted by priority (`sorted` is stable: Azure's `defaults`, when asked,
+    after its own at a same priority). `prepared`: the readings of one `open_flows`, whose world does not
+    change while it reads — by NSG, direction, the probe's protocol as `_proto` reads it (the port names it
+    only for DNS), source port and defaults: each probe of the same protocol meets the same rules (CI16)."""
+    k = (id(nsg), direction, proto or ("udp" if port == 53 else "tcp"), sport, defaults)
+    if prepared is not None and k in prepared:
+        return prepared[k][0]
     rules = [(r["priority"], r["access"].lower(), r) for r in nsg["rules"].values()
              if r["direction"].lower() == ("inbound" if direction == "in" else "outbound")
              and _proto(r, port, proto) and _sport(r, sport)]
+    if defaults:
+        rules += [(p, a, {"source_address_prefix": s, "destination_address_prefix": d,
+                          "destination_port_range": pr})
+                  for p, a, s, d, pr in _DEFAULTS[direction]]
+    rules = sorted(rules, key=lambda x: x[0])
+    if prepared is not None:
+        prepared[k] = (rules, nsg)          # the NSG held: its id stays its own while the readings last
+    return rules
+
+
+def _nsg_allows(nsg: dict, direction: str, src: str, dst: str, port: int, proto: str | None = None,
+                sport: int = SOURCE_PORTS[0], groups: dict | None = None, prepared: dict | None = None) -> bool:
+    """`sport`: the probe's source port; `groups`: address → its application security groups
+    (`groups_of`), none when not given; `prepared`: see `_ordered`."""
+    groups = groups or {}
     if direction == "out" and dst in _PLATFORM:
         tag = _PLATFORM[dst]
-        for _, access, r in sorted(rules, key=lambda x: x[0]):
+        for _, access, r in _ordered(nsg, direction, port, proto, sport, False, prepared):
             if _names_tag(r, tag) and _side(r, "source", src, groups.get(src, ())) and _port(r, port):
                 return access == "allow"
         return True
-    rules += [(p, a, {"source_address_prefix": s, "destination_address_prefix": d,
-                      "destination_port_range": pr})
-              for p, a, s, d, pr in _DEFAULTS[direction]]
-    for _, access, r in sorted(rules, key=lambda x: x[0]):
+    for _, access, r in _ordered(nsg, direction, port, proto, sport, True, prepared):
         if (_side(r, "source", src, groups.get(src, ())) and _side(r, "destination", dst, groups.get(dst, ()))
                 and _port(r, port)):
             return access == "allow"
     return False
 
 
+# CI16 (#1757): what `open_flows` found, by the text of all it reads (`_read_by`) — the machine asks the same world
+# the same question several times a step (each invariant, the design's flows each time). Bounded: emptied past
+# _FLOWS_MAX.
+_FLOWS: dict = {}
+_FLOWS_MAX = 4096
+
+
+def _read_by(world: dict, vm: str, probes: tuple) -> str | None:
+    """All `_open_flows_read` reads of `world` for `vm`, as text: the VM, its NICs, their subnets and the NSGs of
+    their chains, every NIC of the world (`groups_of`: the application security groups of a flow's VNet), the
+    probes, what `VirtualNetwork` holds beyond the private ranges. None — read again, nothing kept — when a value's
+    text could hide what it holds (an object's default text) or when the world lacks what the reading needs (the
+    reading itself then says so)."""
+    try:
+        v = world["vms"][key(vm)]
+        nics = [world["nics"][key(n)] for n in v["nics"]]
+        subnets: dict = {}
+        nsgs: dict = {}
+        for nic in nics:                        # each NIC's chain: its subnets' NSGs, then its own
+            for ip in nic["ips"]:
+                sid = key(subnet_of(nic, ip))
+                subnets[sid] = world["subnets"][sid]
+                for g in (subnets[sid]["nsg"], nic["nsg"]):
+                    if g:
+                        nsgs[key(g)] = world["nsgs"][key(g)]
+        text = repr((key(vm), v, nics, subnets, nsgs, world["nics"], probes, VNET_EXTRA))
+    except Exception:
+        return None
+    return None if " at 0x" in text else text
+
+
 def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     """The probes that get through, for every IP of every NIC of the VM. A probe that names
-    its protocol (`ATTACKER_WAYS`) gives it as its flow's last field."""
+    its protocol (`ATTACKER_WAYS`) gives it as its flow's last field. The same reading of the same world is
+    answered from `_FLOWS` (CI16)."""
+    k = _read_by(world, vm, probes)
+    if k is None:
+        return _open_flows_read(world, vm, probes)
+    if k not in _FLOWS:
+        if len(_FLOWS) >= _FLOWS_MAX:
+            _FLOWS.clear()
+        _FLOWS[k] = _open_flows_read(world, vm, probes)
+    return _FLOWS[k]
+
+
+def _open_flows_read(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     v = world["vms"][key(vm)]
     out = set()
+    prepared: dict = {}                         # CI16: each NSG's rules sorted once per probe protocol (_ordered)
     for n_id in v["nics"]:
         nic = world["nics"][key(n_id)]
         # Each ip-configuration behind its own subnet's NSG (ISO7a, R-A12), then the NIC's: one subnet, one reading.
@@ -1389,6 +1471,7 @@ def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
                 order = chain if direction == "in" else list(reversed(chain))
                 # Open from one source port: the attacker, or the VM, picks it (ISO5).
                 if any(all(_nsg_allows(world["nsgs"][key(g)], direction, src, dst, port, *proto,
-                                       sport=sp, groups=groups) for g in order if g) for sp in sports):
+                                       sport=sp, groups=groups, prepared=prepared) for g in order if g)
+                       for sp in sports):
                     out.add((nic["id"].rsplit("/", 1)[-1], ip, direction, peer, port, *proto))
     return frozenset(out)

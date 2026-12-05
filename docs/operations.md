@@ -5954,6 +5954,28 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     la borne.
   - Ce qui ne change pas : le macOS (la machine y tient en 3 à 6 min), la porte (2 400 s pour une
     machine de 13 à 23 min), la nuit (aucun délai de pile).
+- **La machine d'Azure, un tiers plus vite, sans rien tester de moins** (CI16, #1757, 05/12). Elle
+  avait grossi depuis CI12 : sur `main`, son étape prenait de 319 à 514 s à 500 séquences, et elle est
+  morte deux fois au vidage des 480 s. **Ce qui a été mesuré** (cProfile, graine 12345, 60 séquences,
+  sur un poste) : 42 % du temps dans la lecture des flux du faux Azure (`open_flows`), dont chaque
+  adresse et chaque préfixe reparsés par `ipaddress` (deux millions de fois), les règles d'un NSG
+  retriées à chaque sonde, le même monde relu à chaque invariant ; 7 % dans PyYAML, la configuration de
+  la machine reparsée à chacune de ses dix mille lectures. Le reste est surtout Glorfindel lui-même (ses
+  fichiers d'état lus et relus) : il ne change pas.
+  - **Ce qui change, côté test seulement** : le faux Azure garde ce qu'il a lu, chaque mémoire tenue
+    par tout ce qu'elle lit (`_covers` par ses deux textes et `VNET_EXTRA` ; les règles triées d'un
+    NSG le temps d'une lecture ; `open_flows` par le texte de la VM, de ses NIC, de leurs sous-réseaux
+    et NSG, de toutes les NIC du monde, des sondes et de `VNET_EXTRA`, rien de gardé quand ce texte
+    pourrait cacher une valeur) ; la configuration est toujours lue de son fichier, seul un texte déjà
+    parsé ne l'est plus, chaque appelant recevant sa copie (`_ParsedOnce`).
+  - **La machine teste la même chose** : mêmes règles, invariants, stratégies, budgets et bases. À
+    graine et budget égaux, elle tire les mêmes séquences à l'octet près (l'empreinte des choix de
+    chaque cas et des règles tirées, graines 12345 et 777) et les mêmes compteurs ; elle prend les
+    mêmes mutants, avant et après.
+  - **Mesuré sur un poste**, 200 séquences, graine 12345 : de 87 à 90 s avant, de 59 à 63 s après
+    (−30 %) ; 60 séquences : de 31 à 19 s. Projeté sur un runner à 500 : de 220 à 360 s au lieu de 319
+    à 514. Le pire cas reste au-dessus de 5 min, à 2 min de la pile des 480 s : relever le délai de
+    cette étape (`-o faulthandler_timeout`) est un geste de Jonathan sur le workflow.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il

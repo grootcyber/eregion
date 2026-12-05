@@ -5387,6 +5387,16 @@ briques:
     issue: 899
     doc: docs/operations.md
 
+  - id: s-machine-plus-rapide
+    composant: socle
+    poste: s-prouver
+    nom: "Azure's invariant machine a third faster, testing exactly what it tested: the in-memory Azure remembers what it read (addresses, an NSG's sorted rules, a world's flows), each memory keyed by all it reads, and the machine's configuration is parsed once per text; at the same seed and budget the same sequences byte for byte and the same mutants caught; nothing of Glorfindel changed"
+    etat: main
+    release: "0.7"
+    lots: [CI16]
+    issue: 1757
+    doc: docs/operations.md
+
   - id: s-nuit-parlante
     composant: socle
     poste: s-prouver
