@@ -7,17 +7,20 @@ ISO12 judged the pair by its precedence; a cross review found what it said off t
 - an allow toward no address of the subnet said to bypass it;
 - the bypass card kept its first text while the state of the two sides changed under the same allows;
 - the `-out` deny's priority unread, the inbound one's taken for it: the pair said held;
-- the names of a third party's rule written raw in the card.
+- the names of a third party's rule written raw in the card;
+- and (its review, r1) the perimeter's side unknown — a 429 on the subnet's ranges, the `-out` priority unread —
+  closed the card that waited, « holds again ».
 The rule: never more open, never more silent, never more disruptive — what is said changes, nothing is written,
 the VM's own verdict stays its own.
 """
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
 import pytest
 
-from .fake_azure import ATTACKER, FakeAzure, _rule_record, key, subnet_id
+from .fake_azure import ATTACKER, FakeAzure, _rule_record, key, subnet_id, throttled
 from .test_invariant_regressions import DB, WEB1, Script, _net
 from .test_invariants import _rule
 # Its fixture, by its own name (`machine`: the machine's world, built for one test, torn down after it).
@@ -309,3 +312,131 @@ def test_a_third_partys_rule_name_reaches_the_card_as_one_line_of_text(machine):
     assert not any(c in s for s in said for c in ("\n", "\r", "\x1b")), said
     assert "allow-ssh\\nForged line\\x1b[31m" in card["reason"], card["reason"]
     assert any("allow-ssh\\nForged line\\x1b[31m" in s for s in card["suggested_steps"]), card["suggested_steps"]
+
+
+# ── 6. the perimeter's side unknown under a card that waits (r1) ─────────────────────────────────────────────
+
+_WEB1_ONLY = {**_SSH, "destination_address_prefix": "10.0.0.4/32"}     # web of rg-app1, on the subnet: not Db--01
+
+
+def _ranges_throttled(m, on: bool) -> None:
+    """A 429 on the subnet's ranges when read for the pair's scope (`subnets.get`, from `_subnet_space`) — and only
+    there: the NICs' subnets read as before (the reviewer's case, r1)."""
+    real = getattr(m.fake, "_chaos_before_r1", m.fake.chaos)
+    m.fake._chaos_before_r1 = real
+
+    def chaos(op, phase, write):
+        f = sys._getframe(1)
+        while on and op == "subnet.get" and f is not None:
+            if f.f_code.co_name == "_subnet_space":
+                raise throttled(op)
+            f = f.f_back
+        return real(op, phase, write)
+    m.fake.chaos = chaos
+
+
+def _card_kept(card: dict) -> None:
+    (now,) = _bypass_cards(DB)
+    assert (now["id"], now["reason"], now["suggested_steps"]) == (card["id"], card["reason"],
+                                                                 card["suggested_steps"]), (card, now)
+
+
+def test_the_subnet_ranges_unread_never_close_the_card_as_held(machine):
+    """r1: the merged entry, Db--01 held by its own rules, an allow on 22 toward web's address alone (another VM of
+    the subnet) at 101 — the card says the perimeter bypassed. A 429 on the subnet's ranges at the next pass: the
+    pair said unknown (`perimeter_precedence_unknown`), web still reached. Before: the card closed, « No longer
+    bypassed: Glorfindel's deny holds again » — a 429 said held. Now: the card waits, its text the same, nothing
+    written; the ranges read again, it says the same, once."""
+    m = machine(_world())
+    _subnet_space(m, "10.0.0.0/16")
+    _merged(m)
+    _put(m, "allow-ssh-101", 101, **_WEB1_ONLY)
+    assert _reached(m, WEB1) and not _reached(m, DB), "the world: the subnet reached, the VM held by its own rules"
+    _pass(m)
+    (card,) = _bypass_cards(DB)
+    assert "on nsg-subnet is bypassed" in card["reason"] and _VM_HELD in card["reason"], card["reason"]
+    _ranges_throttled(m, True)
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check["verified"] is True and "perimeter_bypassed" not in check, check
+    assert check.get("perimeter_precedence_unknown") == ["allow-ssh-101"], check
+    assert _reached(m, WEB1), "the world: still reached"
+    report, writes = _pass(m)
+    assert not report and not writes, (report, writes)
+    _card_kept(card)
+    _ranges_throttled(m, False)
+    report, writes = _pass(m)
+    assert not report and not writes, (report, writes)
+    _card_kept(card)
+
+
+def test_the_out_priority_unread_never_closes_the_card_as_held(machine, monkeypatch):
+    """The same through the other unknown ISO12c made: the `-out` deny's priority unread. The card said the
+    perimeter bypassed (an allow out before it); its priority unread at the next pass, the card waits as it was."""
+    m = machine(_world())
+    _merged(m)
+    _out_after_an_allow(m)
+    assert _reached(m, WEB1) and not _reached(m, DB), "the world"
+    _pass(m)
+    (card,) = _bypass_cards(DB)
+    assert "on nsg-subnet is bypassed" in card["reason"], card["reason"]
+    rules = m.connector._network.security_rules
+    real = rules.list
+    _out_priority_unread(m, monkeypatch)
+    assert m.connector.verify_block_ip(ATTACKER, DB).get("perimeter_precedence_unknown") == ["rg-net/nsg-subnet"]
+    report, writes = _pass(m)
+    assert not report and not writes, (report, writes)
+    _card_kept(card)
+    monkeypatch.setattr(rules, "list", real)
+    report, writes = _pass(m)
+    assert not report and not writes, (report, writes)
+    _card_kept(card)
+
+
+@pytest.mark.parametrize("unread", ["ranges", "out"])
+def test_the_perimeter_alone_unknown_keeps_its_card(machine, monkeypatch, unread):
+    """The witness, the perimeter block alone: its pair is its own verdict — unknown, `verified: None`, the card
+    waits as before (no new path)."""
+    m = machine(_world())
+    _subnet_space(m, "10.0.0.0/16")
+    _perimeter_alone(m)
+    if unread == "ranges":
+        _put(m, "allow-ssh-101", 101, **_WEB1_ONLY)
+    else:
+        _out_after_an_allow(m)
+    _pass(m)
+    (card,) = _bypass_cards(DB)
+    if unread == "ranges":
+        _ranges_throttled(m, True)
+    else:
+        _out_priority_unread(m, monkeypatch)
+    assert m.connector.verify_block_ip(ATTACKER, DB)["verified"] is None
+    _, writes = _pass(m)
+    assert not writes
+    _card_kept(card)
+
+
+def _vm_out_after(m, prio: int) -> None:
+    """The VM's own outbound denies on the subnet's NSG moved to `prio` and after."""
+    outs = sorted(n for n, r in m.fake.nsgs[_SUBNET_NSG]["rules"].items()
+                  if "-db--01-" in n and r["direction"] == "Outbound")
+    for i, n in enumerate(outs):
+        m.fake.nsgs[_SUBNET_NSG]["rules"][n]["priority"] = prio + i
+
+
+def test_the_out_priority_unread_keeps_the_perimeter_on_a_card_that_says_both(machine, monkeypatch):
+    """One subnet NSG, an allow out at 3000 before the VM's own `-out` and the pair's: the card says both bypassed.
+    The pair's `-out` priority unread at the next pass, the VM's side the same: the card keeps saying both, never
+    the perimeter dropped from it on an unknown."""
+    m = machine(_net(subnet_nsg=[]))
+    _merged(m)
+    _vm_out_after(m, 4001)
+    _out_after_an_allow(m)
+    _pass(m)
+    (card,) = _bypass_cards(DB)
+    assert _VM_BYPASSED in card["reason"] and "on nsg-subnet is bypassed" in card["reason"], card["reason"]
+    _out_priority_unread(m, monkeypatch)
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check["verified"] is False and check.get("perimeter_precedence_unknown"), check
+    _, writes = _pass(m)
+    assert not writes, writes
+    _card_kept(card)

@@ -262,6 +262,22 @@ def _perimeter_bypassing(verification: dict, ip: str) -> list[dict]:
     return [f for f in verification.get("perimeter_bypassed") or [] if isinstance(f, dict)]
 
 
+def _perimeter_unknown(verification: dict, ip: str) -> bool:
+    """A merged entry's perimeter pair neither bypassed for sure nor held: its order, the subnet's ranges or its
+    `-out` priority unread (`perimeter_precedence_unknown`, ISO12c). That side is unknown, as under `verified:
+    None`: a card that waits is neither closed (« holds again »: a 429 on the subnet's ranges said held) nor
+    stripped of the perimeter it said — and no card is made of an unknown (r1)."""
+    return bool(ip and verification.get("perimeter_precedence_unknown")
+                and not _perimeter_bypassing(verification, ip))
+
+
+def _says_both(card: dict) -> bool:
+    """A bypass card that said the VM reached and the perimeter bypassed (its `said_shape`): kept as it is while
+    the perimeter is unknown and the VM still reached — its VM's side said, its perimeter never dropped on a 429.
+    A card that said the VM held is brought to the VM's state as before (never « stays blocked », the VM reached)."""
+    return {"own", "perimeter"} <= set((card.get("said_shape") or "").split("+"))
+
+
 def _own_bypassing(verification: dict, ip: str) -> list[dict] | None:
     """The block's (or the isolation's) own deny: the allows before it, [] when it holds, None unknown."""
     if verification.get("verified") is True or (verification.get("perimeter_off") and not (
@@ -310,6 +326,8 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
                 _save_isolation_state(key, {**fresh, **({"bypass_said": sid} if sid else {})})
     prefix = (f"{_BYPASS_PREFIX}{'block' if ip else 'iso'}-{vm}-{_rid_hash(rid)}" + (f"-{ip}" if ip else "")).lower()
     cards = [e for e in escalations.pending() if (e.get("signal_id") or "").lower().rsplit("-", 1)[0] == prefix]
+    if _perimeter_unknown(verification, ip) and (not found or any(_says_both(e) for e in cards)):
+        return      # the perimeter's side unknown: the card that waits, as it was (ISO12c, r1)
     if not found:
         for e in cards:
             _resolve(e["id"], note="No longer bypassed: Glorfindel's deny holds again.")

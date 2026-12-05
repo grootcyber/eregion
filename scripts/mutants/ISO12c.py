@@ -4,7 +4,9 @@ before an allow (the allow said to bypass a pair it never reaches); M254 never r
 toward another subnet said to bypass); M255 reads an allow whose place in the subnet is unknown as outside it (the
 pair taken for holding: a false « held »); M256 keeps the bypass card's text when the VM's side moved (it says the
 VM held, the VM reached); M257 takes the `-out` deny's priority, unread, from the inbound one (an allow out before
-it read after, the pair said holding). Measured by tests/unit/test_perimeter_said_true.py (ISO12c)."""
+it read after, the pair said holding); M342 closes a bypass card when the perimeter's side is unknown (a 429 on
+the subnet's ranges said « holds again »); M343 strips the perimeter from a card that said both while it is unknown
+(relecture r1). Measured by tests/unit/test_perimeter_said_true.py (ISO12c)."""
 _PER = "glorfindel/providers/azure/perimeter.py"
 _CARDS = "glorfindel/reassert_cards.py"
 _T = "tests/unit/test_perimeter_said_true.py::"
@@ -28,6 +30,14 @@ MUTANTS = [
              "after, the pair said holding (ISO12c, A0)",
      _PER, '        if isinstance(getattr(by_name.get(f"{rule}-out".lower()), "priority", None), int):\n',
      "        if True:\n"),
+    ("M342", "a bypass card closed when the perimeter's side is unknown: a 429 on the subnet's ranges said « holds "
+             "again » (ISO12c, r1)",
+     _CARDS, "    if _perimeter_unknown(verification, ip) and (not found or any(_says_both(e) for e in cards)):\n",
+     "    if False:\n"),
+    ("M343", "a card that said the VM reached and the perimeter bypassed stripped of the perimeter while it is "
+             "unknown (ISO12c, r1)",
+     _CARDS, "    if _perimeter_unknown(verification, ip) and (not found or any(_says_both(e) for e in cards)):\n",
+     "    if _perimeter_unknown(verification, ip) and not found:\n"),
 ]
 TESTS = {
     "M253": f"{_T}test_an_allow_an_earlier_deny_drops_never_bypasses_the_merged_pair "
@@ -39,4 +49,7 @@ TESTS = {
             f"{_T}test_the_card_says_the_vm_held_again_once_its_own_deny_passes_first",
     "M257": f"{_T}test_the_out_priority_unread_never_reads_the_pair_held "
             f"{_T}test_the_out_priority_unread_on_the_perimeter_alone_is_unknown",
+    "M342": f"{_T}test_the_subnet_ranges_unread_never_close_the_card_as_held "
+            f"{_T}test_the_out_priority_unread_never_closes_the_card_as_held",
+    "M343": f"{_T}test_the_out_priority_unread_keeps_the_perimeter_on_a_card_that_says_both",
 }
