@@ -1291,12 +1291,12 @@ def preflight(environ=None, say=print, exported=False) -> int:
     values = {k: read(env.get(k, "")) for k in (FLAG_ENV, KEYS_ENV, BOT_RUNS_ENV)}
     lacking = env_problems(values)
     for line in lacking:
-        say(f"✗ action queue: {line}")
+        say(literal(f"✗ action queue: {line}"))
     if lacking:
-        say(f"The gesture: {PREFLIGHT_GESTURE}.")
+        say(literal(f"The gesture: {PREFLIGHT_GESTURE}."))
         return PREFLIGHT_REFUSED
     state = "on" if enabled(values) else f"off ({FLAG_ENV}={FLAG_OFF})"
-    say(f"action queue: {state} — nothing to say")
+    say(literal(f"action queue: {state} — nothing to say"))
     return 0
 
 
