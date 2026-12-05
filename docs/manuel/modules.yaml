@@ -3000,11 +3000,21 @@ briques:
   - id: g-repose-quarantaine-refusee
     composant: glorfindel
     poste: g-verifier
-    nom: "The put-back of an isolation refused its quarantine (an Azure Policy) keeps its rules, as placed, the refusal still said: the region's quarantine NSG is neither read nor rewritten for a VM it never holds, never written for a deleted VM that sat in it (E8, R-D20); a policy lifted is tried again at a new isolation, and by an isolation a release or a cut holds; mutants M484-M488 caught"
+    nom: "The put-back of an isolation refused its quarantine (an Azure Policy) keeps its rules, as placed, the refusal still said: the region's quarantine NSG is neither read nor rewritten for a VM it never holds, never written for a deleted VM that sat in it (E8, R-D20); a policy lifted is tried again at an isolation after the release, its state gone, and by an isolation a release or a cut holds, isolated again, never by a put-back nor by an isolation asked again while it stands; mutants M484-M488 caught"
     etat: main
     release: "0.7"
     lots: [ISO34]
     issue: 1751
+    doc: docs/design/reaffirmation.md
+
+  - id: g-refus-quarantaine-non-retente
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A quarantine refusal only read again, at a put-back or an isolation asked again while one stands, is said not tried again while the isolation holds, never as refused anew: the readiness reserve keeps the date of the last try, the isolation's answer and the put-back's card say it; a try after the release, refused again, is dated again; so is a real try after a refusal read again; the reserve's fix no push to release a VM perhaps compromised; the refusal's code in a module of its own (quarantine_refusal.py), no ceiling raised; mutants M489-M493 and M496 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO36]
+    issue: 1758
     doc: docs/design/reaffirmation.md
 
   - id: g-orpheline-decoupage
