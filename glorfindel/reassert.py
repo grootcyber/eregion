@@ -459,8 +459,9 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         # third review). The pair whole again, a drift episode before is over.
         nics = sorted(verification["uncovered_nics"])
         # Its precedence unknown beside them (ISO4c, #1607): said on the card with them, a doubt that comes or goes
-        # said again — its « unverified » card closes, the check concluding on the NICs it doesn't cover.
-        uncovered, doubt = list(nics), [str(n) for n in verification.get("precedence_unknown") or []]
+        # said again — its « unverified » card closes, the check concluding on the NICs it doesn't cover. The doubt
+        # sorted, as the NICs are: the same rules read in another order are the same doubt, never said again (ISO4d).
+        uncovered, doubt = list(nics), sorted(str(n) for n in verification.get("precedence_unknown") or [])
         nics += [f"precedence unknown: {', '.join(doubt)}"] if doubt else []
         if b.get("uncovered_said") != nics:
             reason = (f"The perimeter block of {ip} does not cover {', '.join(uncovered)} of {vm}: uncovered "

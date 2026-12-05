@@ -23,8 +23,8 @@ on the card, and its audit counted such a rule « exclue ». Here, from the file
 
 The view is read from the configuration the watch applies (behind ``EREGION_CONFIG_QUEUE=1``,
 ``applied.json``; else the file): since CFG5 the RulePoller reloads its exclusions when that configuration
-changes, at the watch's next pass (every minute), never only at its next start (the PostureChecker keeps the
-configuration of the watch's start: the posture checks take it at the next start) — an exclusion added is a
+changes, at the watch's next pass (every minute), never only at its next start, and since EXC3 (#1633) the
+PostureChecker too, for the posture checks — an exclusion added is a
 relaxation, held until confirmed behind the flag. EXC2 (#1626): the console's tip and every text that says an
 exclusion say what it takes (the rules applied to every VM) and what it leaves (a rule written for the VM).
 """

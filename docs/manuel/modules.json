@@ -1575,6 +1575,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-levee-internet-retenue",
+   "composant": "glorfindel",
+   "poste": "g-garder",
+   "nom": "The lift of a block of an Internet address held in doubt, and said: the address dated by its own row, the store's floor bounding every moment, notes and lifts under one family of file locks (a detection noted during a lift waits for the deletion), a block placed by hand never lifted alone, nothing deleted on what the connector can't read, the policy reloaded and the cap recounted under the VM's lock, a shared pair counted once and taken off whole, only with all its holders (one placed by hand or, for the expiry, not yet due keeps it; a block file that can't be read holds it), the first pass lifting nothing (cap included), a lift done always said and traced, a note never waiting for another address's lift, writing at once the addresses no lift holds; mutants M9828-M9837, M9858-M9861, M9881-M9882 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "BLK1c"
+   ],
+   "issue": 1623,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-mouvement-lateral",
    "composant": "glorfindel",
    "poste": "g-garder",
@@ -3340,11 +3353,12 @@
    "id": "g-doute-cartes-voisines",
    "composant": "glorfindel",
    "poste": "g-verifier",
-   "nom": "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 caught",
+   "nom": "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card, kept sorted: the same rules read in another order never say the card again; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 and M9877 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO4c"
+    "ISO4c",
+    "ISO4d"
    ],
    "issue": 1607,
    "doc": "docs/azure.md"
@@ -5696,7 +5710,7 @@
    "id": "k-exclusion-dite",
    "composant": "console",
    "poste": "k-juger",
-   "nom": "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart, save the posture checks, at its next start; the card's tip and band, the audit line, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847, M9851 caught",
+   "nom": "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart (the posture checks too since EXC3); the card's tip and band, the audit line, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847, M9851 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
@@ -5716,6 +5730,19 @@
     "EXC4"
    ],
    "issue": 1634,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
+   "id": "k-exclusion-posture",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker listens to the applied configuration, as the RulePoller does, and no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "EXC3"
+   ],
+   "issue": 1633,
    "doc": "docs/design/configuration-console.md"
   },
   {

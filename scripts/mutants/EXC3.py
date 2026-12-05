@@ -1,0 +1,20 @@
+"""EXC3 (#1633): the posture checks take an exclusion changed without a restart — the PostureChecker the watch's start
+builds listens to the applied configuration (``config_applied.on_change``), as the RulePoller does, and replaces its
+configuration under its lock. M9869: the watch's start no longer registers the listener (the posture keeps the
+configuration of the watch's start, as before EXC3). M9870: the listener called, the configuration never replaced.
+Measured by tests/unit/test_config_queue.py."""
+_RULES = "glorfindel/watch/rules.py"
+_POSTURE = "glorfindel/posture.py"
+
+MUTANTS = [
+    ("M9869", "the watch's start no longer hands the PostureChecker to the applied configuration's listeners: an "
+     "exclusion changed waits for the watch's next start (EXC3)", _RULES,
+     "        config_applied.on_change(_posture.reload)",
+     "        pass"),
+    ("M9870", "the PostureChecker told the applied configuration changed keeps the one of the watch's start (EXC3)",
+     _POSTURE,
+     "        with self._lock:\n            self._cfg = cfg\n",
+     "        with self._lock:\n            pass\n"),
+]
+
+TESTS = {"M9869": "tests/unit/test_config_queue.py", "M9870": "tests/unit/test_config_queue.py"}

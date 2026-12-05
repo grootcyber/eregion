@@ -163,6 +163,8 @@ class Rules:
         _posture = PostureChecker(
             _glorfindel_cfg, AzureConnector(dry_run=False)
         )
+        from glorfindel import config_applied
+        config_applied.on_change(_posture.reload)      # EXC3: its exclusions at the next pass, never the next start
         _posture_s = _glorfindel_cfg.monitoring_backends[0].discovery.interval_s
         start_discovery(
             _glorfindel_cfg,
