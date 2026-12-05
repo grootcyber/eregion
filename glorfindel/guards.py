@@ -114,6 +114,8 @@ TABLE: tuple[Guard, ...] = (
           "a card older than GLORFINDEL_APPROVAL_MAX_AGE_H", _p(APPROVAL)),
     Guard("approval_restore", f"{D}:_restored_after", ("card", "vm", "dated"),
           "a card a restore of its VM came after, or whose restore cannot be read", _p(APPROVAL)),
+    Guard("approval_door", f"{D}:_door_not_closed", ("card",),
+          "a release whose VM's door reads open or unreadable, never lifted in one click (LEV5, Codex 9)", _p(APPROVAL)),
     # ── a human's gesture the watch replays (GESTURE, step 11) ───────────────────────────────────
     Guard("gesture_perimeter", "glorfindel.queue_watch:_perimeter", ("rid", "vm"),
           "a VM out of the watch's perimeter", _p(GESTURE)),

@@ -6,8 +6,9 @@ of the outside escaped on the page.
 
 A throwaway HOME, the stores in tmp (tests/unit/conftest.py); keys from fixed seeds or drawn in tmp, never a real
 one; no Azure, no Graph, no network, no model. Every id is a placeholder. Mutants M9907–M9914, M9947–M9950,
-M9983–M9984, M9999, M9970, M9865–M9866 (scripts/mutants/IR1ce.py). identity's receipts written before it reads
-the request (``received``, ``interrupted``) come from identity itself (tests/unit/test_identity_executor.py's World).
+M9983–M9984, M9999, M9970, M9865–M9866 (scripts/mutants/IR1ce.py). identity's receipts ``received`` and
+``interrupted`` come from identity itself (tests/unit/test_identity_executor.py's World): naming the card and the
+verb once the request verified (IR1cn), none before, or as an identity of before IR1cn left them.
 """
 from __future__ import annotations
 
@@ -36,7 +37,8 @@ VM = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/prov
 HOSTILE = '<img src=x onerror="fetch(`/api/action/revert/vm1`)">'
 JS = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
 # The console's refusal of a way back with no receipt of identity read for its verb done on the card (r3, finding 2).
-_NO_RECEIPT = "no receipt of identity read for entra_disable_principal on this card: the way back is not asked from here"
+_NO_RECEIPT = ("no receipt of identity read saying entra_disable_principal done on this card: the way back is not asked "
+               "from here")
 
 
 def _plan(name="app-target") -> dict:
@@ -181,8 +183,9 @@ def test_a_verb_failed_once_taken_holds_the_card_as_identity_counts_it(runs):
     """M9983 (r2, finding A): identity's register keeps a verb claimed whatever came of it — its write in Graph
     failed (``write_failed``, its receipt naming the card and the verb: ``_run`` writes it with the request read):
     the console counts it taken too — no button for the verb on any proposal of the card, a click refused
-    (``card_rate``), nothing deposited; the way back of a verb never done stays refused. ``interrupted``, as
-    ``recover`` writes it: test_a_verb_cut_by_a_stop_of_identity_holds_the_card_from_its_real_receipt."""
+    (``card_rate``), nothing deposited; the way back of a verb never done stays refused, its reason true with a
+    receipt shown (« saying … done », IR1ce r4). ``interrupted``, as ``recover`` writes it:
+    test_a_verb_cut_by_a_stop_of_identity_holds_the_card_from_its_real_receipt."""
     code = "write_failed"
     cid, p1, p2 = _two_proposals()
     rid = _ask(cid, p1)["request"]
@@ -200,7 +203,7 @@ def test_a_verb_failed_once_taken_holds_the_card_as_identity_counts_it(runs):
     assert [q["id"] for q in iq.requests_of("console", runs)] == [rid]
 
 
-# ── The receipts identity writes before it reads the request: no card, no verb ───────
+# ── identity's receipts as it writes them: its card once the request verified, none before ─
 
 def _executor_world(tmp_path, monkeypatch):
     """identity itself (tests/unit/test_identity_executor.py's World: its key, its register, its receipts), the
@@ -220,58 +223,113 @@ def _page(card_id, qv) -> str:
     return js_engine.run(_HELPERS + f"emit(_identityQueue({json.dumps({'id': card_id, 'identity_queue': qv})}));")
 
 
-def test_a_verb_cut_by_a_stop_of_identity_holds_the_card_from_its_real_receipt(tmp_path, monkeypatch):
-    """M9999, M9866, M9983 (r3, finding 1): identity claims the verb, a stop cuts it before Graph answers — its
-    receipt says ``received``, then ``recover`` writes ``failed``/``interrupted`` at its next start, both with no
-    card and no verb (it never read the request). The console binds each to its request by the id, the verb the
-    request's: ``received`` shown and holding the card, then ``interrupted`` counted taken — no button, never
-    « never taken » even past the request's life, the click refused (``card_rate``), nothing deposited."""
-    import eregion_console.identity_requests as idr
-    tie, w = _executor_world(tmp_path, monkeypatch)
+def _cut_once_claimed(tie, w) -> str:
+    """identity claims the verb, a stop cuts it before Graph answers: its receipt stays ``received``."""
     w.graph.fail = tie._Crash()
     rid = w.ask()
     with pytest.raises(tie._Crash):
         w.run(rid)
     assert w.register().entry(f"{aq.digest(tie.PROPOSAL)}|entra_disable_principal")["state"] == "claimed"
-    (card,) = w.cards
-    assert (w.receipt(rid)["state"], w.receipt(rid)["card"], w.receipt(rid)["verb"]) == ("received", "", "")
-    qv = idr.view(card, root=w.root)
-    (q,) = qv["requests"]
-    assert (q["id"], q["state"], q["verb"], q["live"]) == (rid, "received", "entra_disable_principal", True)
-    assert qv["waits"] and "askIdentity" not in _page(card["id"], qv) and "received" in _page(card["id"], qv)
     w.graph.fail = None
-    assert w.new().recover(tie.NOW + timedelta(minutes=1)) == 1
-    said = w.receipt(rid)
-    assert (said["state"], said["code"], said["card"], said["verb"]) == ("failed", "interrupted", "", "")
-    for now in (time.time(), time.time() + iq.MAX_LIFETIME_S + iq.SKEW_S + 60):
-        qv = idr.view(card, root=w.root, now=now)
+    return rid
+
+
+def _held_by(card, root, rid, now, tie):
+    """The card holds the verb from ``interrupted``: counted taken, no button, never « never taken » even past
+    the request's life, the click refused (``card_rate``), nothing deposited."""
+    import eregion_console.identity_requests as idr
+    for at in (now, now + iq.MAX_LIFETIME_S + iq.SKEW_S + 60):
+        qv = idr.view(card, root=root, now=at)
         (q,) = qv["requests"]
-        assert (q["state"], q["code"], q["verb"], q["live"]) == ("failed", "interrupted", "entra_disable_principal",
-                                                                 False)
+        assert (q["id"], q["state"], q["code"], q["verb"], q["live"]) == (
+            rid, "failed", "interrupted", "entra_disable_principal", False)
         assert [p["taken"] for p in qv["proposals"]] == ["entra_disable_principal"] and not qv["waits"]
         html = _page(card["id"], qv)
         assert "askIdentity" not in html and "never taken" not in html
-        out = idr.ask(card["id"], aq.digest(tie.PROPOSAL), root=w.root, by={"via": "test"}, now=now)
+        out = idr.ask(card["id"], aq.digest(tie.PROPOSAL), root=root, by={"via": "test"}, now=at)
         assert iq.REFUSALS["card_rate"] in out["error"]
         assert "entra_disable_principal is taken on this card (failed, interrupted)" in out["error"]
-    assert [q["id"] for q in iq.requests_of("console", w.root)] == [rid]
+    assert [q["id"] for q in iq.requests_of("console", root)] == [rid]
 
 
-def test_a_receipt_naming_no_card_its_request_gone_is_said_on_no_card(tmp_path, monkeypatch):
-    """M9865 (r3, finding 1, its limit): ``interrupted`` written once the console's request is gone (swept, an
-    hour on, before identity's restart) names no card: bound to nothing, said on no card — never on another."""
+def test_a_verb_cut_by_a_stop_of_identity_holds_the_card_from_its_real_receipt(tmp_path, monkeypatch):
+    """M9983 (IR1ce r3, finding 1), IR1cn: identity claims the verb, a stop cuts it before Graph answers — its
+    receipt ``received`` says the card and the verb of the request (written again once verified), then
+    ``recover`` writes ``failed``/``interrupted`` at its next start with them (its register's entry of this
+    judgement). The console binds each to its card: ``received`` shown and holding the card, then
+    ``interrupted`` counted taken."""
     import eregion_console.identity_requests as idr
     tie, w = _executor_world(tmp_path, monkeypatch)
-    w.graph.fail = tie._Crash()
-    rid = w.ask()
-    with pytest.raises(tie._Crash):
-        w.run(rid)
-    w.graph.fail = None
-    w.new().recover(tie.NOW + timedelta(minutes=1))
-    iq.withdraw("console", rid, w.root)
-    assert w.receipt(rid)["card"] == ""
+    rid = _cut_once_claimed(tie, w)
     (card,) = w.cards
-    for c in (card, {**card, "id": "card-2"}):
+    now = time.time()                          # the request's ``at``: its file's writing (requests_of)
+    assert (w.receipt(rid)["state"], w.receipt(rid)["card"], w.receipt(rid)["verb"]) == (
+        "received", card["id"], "entra_disable_principal")
+    qv = idr.view(card, root=w.root, now=now)
+    (q,) = qv["requests"]
+    assert (q["id"], q["state"], q["verb"], q["live"]) == (rid, "received", "entra_disable_principal", True)
+    assert qv["waits"] and "askIdentity" not in _page(card["id"], qv) and "received" in _page(card["id"], qv)
+    assert w.new().recover(tie.NOW + timedelta(minutes=1)) == 1
+    said = w.receipt(rid)
+    assert (said["state"], said["code"], said["card"], said["verb"]) == (
+        "failed", "interrupted", card["id"], "entra_disable_principal")
+    _held_by(card, w.root, rid, now, tie)
+
+
+@pytest.mark.parametrize("how", ["cut_while_verified", "older_identity"])
+def test_a_receipt_naming_no_card_is_bound_to_its_request_by_its_id(tmp_path, monkeypatch, how):
+    """M9999, M9866 (IR1ce r3, finding 1; IR1cn): a receipt naming no card and no verb — ``received`` and
+    ``interrupted`` of a request cut while identity verified it (``cut_while_verified``: nothing claimed, the
+    console the stricter where it cannot tell), or ``interrupted`` an identity of before IR1cn wrote at its
+    restart, its verb claimed (``older_identity``, its receipts there two hours after a deployment): bound to the
+    console's request by its id, the verb counted the request's — ``received`` holds the card, ``interrupted``
+    counts it taken."""
+    import eregion_console.identity_requests as idr
+    tie, w = _executor_world(tmp_path, monkeypatch)
+    (card,) = w.cards
+    now = time.time()                          # the request's ``at``: its file's writing (requests_of)
+    if how == "cut_while_verified":
+        rid = w.ask()
+        w.executor.rate = tie._CutInVerify()
+        with pytest.raises(tie._Crash):
+            w.run(rid)
+        assert (w.receipt(rid)["state"], w.receipt(rid)["card"], w.receipt(rid)["verb"]) == ("received", "", "")
+        qv = idr.view(card, root=w.root, now=now)
+        (q,) = qv["requests"]
+        assert (q["id"], q["state"], q["verb"], q["live"]) == (rid, "received", "entra_disable_principal", True)
+        assert qv["waits"] and "askIdentity" not in _page(card["id"], qv)
+        assert w.new().recover(tie.NOW + timedelta(minutes=1)) == 1
+    else:
+        rid = _cut_once_claimed(tie, w)
+        w.executor._receipt("console", rid, "failed", code="interrupted", now=tie.NOW + timedelta(minutes=1),
+                            reason="cut by a stop of identity while judged: never run again")
+    said = w.receipt(rid)
+    assert (said["state"], said["code"], said["card"], said["verb"]) == ("failed", "interrupted", "", "")
+    _held_by(card, w.root, rid, now, tie)
+
+
+def test_a_receipt_its_request_gone_is_said_on_its_own_card_alone(tmp_path, monkeypatch):
+    """M9865 (IR1ce r3, finding 1), IR1cn: the console's request swept (an hour on) before identity's restart —
+    ``interrupted`` names its card (IR1cn): said on that card alone, counted taken there, never on another card.
+    A receipt naming no card (an identity of before IR1cn), its request gone, is bound to nothing: said on no
+    card."""
+    import eregion_console.identity_requests as idr
+    tie, w = _executor_world(tmp_path, monkeypatch)
+    rid = _cut_once_claimed(tie, w)
+    iq.withdraw("console", rid, w.root)
+    assert w.new().recover(tie.NOW + timedelta(minutes=1)) == 1
+    (card,) = w.cards
+    other = {**card, "id": "card-2"}
+    assert w.receipt(rid)["card"] == card["id"]
+    qv = idr.view(card, root=w.root)
+    (q,) = qv["requests"]
+    assert (q["id"], q["state"], q["code"], q["verb"]) == (rid, "failed", "interrupted", "entra_disable_principal")
+    assert [p["taken"] for p in qv["proposals"]] == ["entra_disable_principal"]
+    qv = idr.view(other, root=w.root)
+    assert qv["requests"] == [] and [p["taken"] for p in qv["proposals"]] == [""]
+    w.executor._receipt("console", rid, "failed", code="interrupted", now=tie.NOW + timedelta(minutes=2))
+    assert w.receipt(rid)["card"] == ""
+    for c in (card, other):
         qv = idr.view(c, root=w.root)
         assert qv["requests"] == [] and [p["taken"] for p in qv["proposals"]] == [""]
 
@@ -461,9 +519,10 @@ def test_a_receipt_not_signed_by_identity_is_never_believed(runs):
 
 
 def test_a_receipt_of_another_card_is_never_said_on_this_one(runs):
-    """M9947 (r1, finding 7): the receipts are read once for every card; each card says its own alone — a
-    receipt of another card, its request withdrawn or not, never reaches this one, nor makes its verb done."""
-    (a, _), (b, pb) = _card(), _card()
+    """M9947 (r1, finding 7; re-anchored by IR1cn): the receipts are read once for every card; each card says its
+    own alone — a receipt naming another card, its request withdrawn or not, never reaches this one, nor makes
+    its verb done; nor one naming another card for a request of this card (bound by the id alone, it would)."""
+    (a, pa), (b, pb) = _card(), _card()
     rid = _ask(b, pb)["request"]
     _receipt(runs, rid, b, "entra_disable_principal", "done")
     iq.withdraw("console", rid, runs)                         # swept since: its receipt alone says it
@@ -471,6 +530,10 @@ def test_a_receipt_of_another_card_is_never_said_on_this_one(runs):
     assert mine["requests"] == [] and not mine["proposals"][0]["done"]
     (q,) = _view(b)["requests"]
     assert (q["id"], q["state"]) == (rid, "done")
+    mine_rid = _ask(a, pa)["request"]
+    _receipt(runs, mine_rid, b, "entra_disable_principal", "done")
+    (q,) = _view(a)["requests"]
+    assert (q["id"], q["state"]) == (mine_rid, "asked") and not _view(a)["proposals"][0]["done"]
 
 
 def test_a_receipt_written_again_is_checked_again(runs):

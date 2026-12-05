@@ -3,7 +3,8 @@ changed in what each task does, says, or when.
 
 Every minute (30 polls at 2 s): the recoveries, the door's facts, the dossiers' retention (DOS3, once an
 hour), the notices the bot did not post, the TTL, the jobs, the reassertion, the exercise windows, the
-proposed verdicts, the drill of the week; every 5 polls, the identity checks the console asked for. A
+proposed verdicts, the drill of the week; every 5 polls, the identity checks the console asked for, and the
+door's (LEV5: its « Verify » runs the recoveries' pass at once). A
 task that reaches Azure, Graph or a webhook runs in a thread of its own, one at a time (`Solo`): none
 ever holds the loop.
 
@@ -152,6 +153,18 @@ class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, 
             return
         self._last_recovery = time.time()
         self._recovery_thread.start(self._recovery_pass)
+
+    def _door_checks(self) -> None:
+        """LEV5 (§4.6): « Verify » on a card lift_door_open — the recoveries' pass run now, which reads the
+        door again and notes it on the card; once per request (a cheap local read first, no Azure call)."""
+        if self.dry_run or self._recovery_every_s <= 0 or self._recovery_thread.busy():
+            return
+        from glorfindel import escalations as _escs
+        asked = max((str(e.get("door_check_requested")) for e in _escs.door_checks_requested()), default="")
+        if asked <= getattr(self, "_door_forced", ""):
+            return
+        self._door_forced, self._last_recovery = asked, 0.0
+        self._recoveries()
 
     def _recovery_pass(self) -> None:
         passes._watch_recovery_pass(self.console, self.ttl_connector, self._emit_recovery, self._output_lock,

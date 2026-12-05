@@ -2019,10 +2019,23 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-recus-carte-verbe",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The identity executor's receipts received and interrupted say the card and the verb of their request: received written again once the request is verified, interrupted read at the restart in the register's entry of the verb its own judgement took (the same request, service and time: never another judgement's card of the same id), else in the receipt received identity signed; neither, no card, the reader ties it by the request's id; the console says a receipt naming its card on that card alone, and its refusal of a way back says no receipt read saying the verb done; no verb more, the claim, the rate and the ages unchanged; the watch's check of identity's writes still opens its card on an interrupted receipt; mutants M9867, M9868, M9871, M9872, M9876, M9668, M9669 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cn"
+   ],
+   "issue": 1666,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-bouton-console",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The identity card's button deposits the request: the console signs a request for identity bound to the card and to the watch's proposal, never an approval, and shows the workstation's command for a heavy verb (make identity-act REQUEST=<id>); the way back deposits entra_enable_principal once the verb is done; a click while any request of the card waits, a verb taken on the card (done, or failed once claimed: counted per card, as identity does; the receipts naming no card, received and interrupted, bound to their request by its id), a way back with no receipt of its verb done read refused at once with a true reason (past identity's two hours of receipts, a human's gesture), identity's own refusals (its rate among them) said on the card from its signed receipts; a card acknowledged, closed or replaced leaves no request; every word of the outside escaped; mutants M9907-M9914, M9947-M9950, M9983-M9984, M9999, M9970 and M9865-M9866 caught",
+   "nom": "The identity card's button deposits the request: the console signs a request for identity bound to the card and to the watch's proposal, never an approval, and shows the workstation's command for a heavy verb (make identity-act REQUEST=<id>); the way back deposits entra_enable_principal once the verb is done; a click while any request of the card waits, a verb taken on the card (done, or failed once claimed: counted per card, as identity does; a receipt naming its card said on it alone, one naming none bound to its request by its id), a way back with no receipt of its verb done read refused at once with a true reason (past identity's two hours of receipts, a human's gesture), identity's own refusals (its rate among them) said on the card from its signed receipts; a card acknowledged, closed or replaced leaves no request; every word of the outside escaped; mutants M9907-M9914, M9947-M9950, M9983-M9984, M9999, M9970 and M9865-M9866 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
@@ -2945,16 +2958,28 @@
    "id": "g-levee-probation-code",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The lift into probation, beyond the code: the cards, the exercise as a real incident, measured on the bench",
+   "nom": "The lift into probation, beyond the code: the exercise as a real incident, measured on the bench",
    "etat": "prevue",
    "release": "0.7",
    "lots": [
-    "LEV5",
     "LEV6",
     "LEV7",
     "LEV8"
    ],
    "issue": 690,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
+   "id": "g-levee-probation-humain",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "What a human sees of the lift and the probation: the door as the server reads it, never one click on a door open or unreadable (its state typed, in the console, the CLI and the bot), Verify reads it again and lifts nothing, Keep in quarantine and Release hold, the probation's tile and line, probation_started; mutants M9927-M9940 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "LEV5"
+   ],
+   "issue": 1655,
    "doc": "docs/design/levee-probation.md"
   },
   {

@@ -5,8 +5,9 @@ command of the workstation for a heavy verb; M9909 deposits a second request whi
 the proposal's verb when its way back is clicked; M9914 asks the way back before its verb was done.
 The card resolved: M9911 leaves the requests of a card acknowledged in the console (api.py); M9912 leaves those
 of a card resolved elsewhere at the page's read. The page (glorfindel.js): M9913 writes the principal's name raw.
-After the review r1 (finding 7, finding 3): M9947 says on a card the receipts of every card; M9948 runs the
-settling loop with the switch off; M9949 never checks again a receipt written again; M9950 withdraws the
+After the review r1 (finding 7, finding 3): M9947 says on a card the receipts of every card (re-anchored by
+IR1cn on the card's filter of the receipts bound by id: anchored on the swept receipts' filter, it repeated
+M9865, review r4 of IR1ce); M9948 runs the settling loop with the switch off; M9949 never checks again a receipt written again; M9950 withdraws the
 request of a card born after the page's photo of the pending cards.
 After the review r2 (finding A: the console counts as identity counts): M9983 forgets a verb failed once taken
 (``write_failed``, ``interrupted``); M9984 lets a request waiting on another proposal of the card not hold the click.
@@ -46,10 +47,9 @@ MUTANTS = [
     ("M9914", "the way back asked before its verb was done (IR1ce)", IDR,
      '    if verb != said and seen["receipts"] and not _done(seen["requests"], said):\n',
      "    if False:\n"),
-    ("M9947", "an identity card says the receipts of every card (IR1ce r1)", IDR,
-     '    requests += [_request_said({"id": rid, "verb": r.get("verb"), "card": {}}, r, now) for rid, r in by_id.items()\n'
-     '                 if card_id and r.get("card") == card_id]\n',
-     '    requests += [_request_said({"id": rid, "verb": r.get("verb"), "card": {}}, r, now) for rid, r in by_id.items()]\n'),
+    ("M9947", "an identity card says the receipts of every card, bound by the request's id (IR1ce r1, IR1cn)", IDR,
+     '    by_id = {str(r.get("request") or ""): r for r in (read or []) if r.get("card") in (card_id, "")}\n',
+     '    by_id = {str(r.get("request") or ""): r for r in (read or [])}\n'),
     ("M9948", "the settling loop runs with the identity queue off (IR1ce r1)", IDR,
      "    if not iq.enabled():\n        return\n",
      "    if False:\n        return\n"),
@@ -75,8 +75,8 @@ MUTANTS = [
      '                 if card_id and r.get("card") == card_id]\n',
      '                 if r.get("card") in (card_id, "")]\n'),
     ("M9970", "the way back refused with its old reason, false past the receipts' keep (IR1ce r3)", IDR,
-     '        return {"error": f"no receipt of identity read for {said} on this card: the way back is not asked from "\n',
-     '        return {"error": f"{iq.REFUSALS[\'nothing_to_undo\']} ({said} is not done on this card)", "_": f"from "\n'),
+     '        return {"error": f"no receipt of identity read saying {said} done on this card: the way back is not asked "\n',
+     '        return {"error": f"{iq.REFUSALS[\'nothing_to_undo\']} ({said} is not done on this card)", "_": ""\n'),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 TESTS = {m[0]: _T for m in MUTANTS}

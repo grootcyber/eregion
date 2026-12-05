@@ -344,8 +344,9 @@ flowchart TB
         approval_closed["approval_closed<br/>toute carte, GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0"]
         approval_age["approval_age<br/>carte plus vieille que GLORFINDEL_APPROVAL_MAX_AGE_H"]
         approval_restore["approval_restore<br/>un restore de sa VM est venu après, ou ne se lit pas"]
+        approval_door["approval_door<br/>levée d'une VM dont la porte se lit ouverte ou illisible (LEV5)"]
         approval_unattributed --> approval_aim --> approval_uncorroborated --> approval_type
-        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore
+        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore --> approval_door
     end
     subgraph GES["Le geste d'un humain que la watch rejoue (GESTURE, étape 11 de la file signée)"]
         direction TB
