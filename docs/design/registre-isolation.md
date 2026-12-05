@@ -50,18 +50,24 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
-| **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
+| **Haute** | **1** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) ; R-E01 (LEV3 et LEV4, le banc reste) |
 | Moyenne | 21 | 14 | 13 (R-D01, ISO5 ; R-B13, HLD1 ; R-B18, ISO12 ; R-A07, R-A09, R-C02, ISO7a ; R-E03 et R-E10, ISO8 ; R-B05 et R-B06, ISO9 ; R-C16, ISO13, côté écrasement ; R-E11, ISO14 ; R-C04, ISO16) |
 | Basse | 18 | 14 | 5 (R-C12, côté « dire » ; R-E08, PGN1 ; R-A12, ISO7a ; R-F11, ISO13 ; R-B16, ISO15) |
 
-91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
+91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5. Recompté par script
+sur les lignes du §4 par ISO21 (05/12) : la sévérité est **H** quand la colonne le dit, M ou B sinon ;
+l'état est fermé quand il commence par « Fermé », accepté quand il commence par « Accepté » ou « Voulu »
+(R-C13, ainsi compté depuis la première version), ouvert sinon — « Dit », « Dits » et « Ouvert, en
+partie » restent ouverts.
 
 R-A10 et R-A11 (moyens) sont **dits** par ISO10a (#1691) et restent comptés ouverts : ce que l'isolement fait d'une
 source forensique du signal (une question ouverte au mainteneur, R-A10) et un drain qui voit au-delà du TCP de l'hôte restent à faire.
 
-**Les deux hauts ouverts** (§3) : la levée après le restore d'un incident réel, seule, sans probation ni
-porte (R-E01, #690 : LEV3 puis LEV4, avant la 1.0) ; une connexion déjà établie qui survit à un blocage dit
-tenu (R-B17, à mesurer). Une étiquette de service d'une règle du client jamais comptée devant un blocage
+**Le haut ouvert** (§3) : une connexion déjà établie qui survit à un blocage dit tenu (R-B17, à mesurer).
+La levée après le restore d'un incident réel, seule, sans probation ni porte (R-E01) est fermée par LEV3
+(PR #1547) et LEV4 (PR #1583), relue dans le code par ISO21 : une porte qui n'est pas lue fermée retient la
+levée avec une carte, sinon la levée part en probation, sa règle des ports posée avant ; l'exercice au
+banc (LEV7) et le vocabulaire (LEV8) gardent #690 ouverte. Une étiquette de service d'une règle du client jamais comptée devant un blocage
 (R-B01) est fermée côté prudent par ISO4 (#1533) : pour une adresse publique, toute étiquette autre que
 `VirtualNetwork` peut la couvrir ; la mesure au banc d'une allow `AzureCloud` devant un blocage reste. Le début de l'incident qui reculait à chaque isolement (R-E02) est fermé par ISO3 (#1532) : il
 s'écrit une fois dans l'état d'isolement, jamais avancé. R-D17 (un refus de Glorfindel
@@ -86,7 +92,7 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
 
 ### R-E01 — La levée après le restore d'un incident réel part seule, sans probation ni porte
 
-- **Ce qui casse.** En `non_disruptive`, dès que le restore en place et la neutralisation sont prouvés
+- **Ce qui casse** (avant LEV3, tel que relevé le 02/12). En `non_disruptive`, dès que le restore en place et la neutralisation sont prouvés
   sur Azure, la watch lève seule la quarantaine (REC1, REC1b ; `glorfindel/recovery_watch.py`), et
   `restore --wait` aussi : sans probation, et sans juger la porte d'entrée. Les faits de la porte (LEV2,
   `glorfindel/providers/azure/door.py`) ne sont qu'une information ; la précondition de levée
@@ -100,17 +106,46 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   décision retiendrait quand la porte est ouverte, et que rien ne surveille ensuite ; rien ne le dit au
   moment de la levée. Borné : le restore reste un geste humain, et la neutralisation est prouvée par le
   plan de contrôle.
-- **État.** Ouvert : #690. **LEV3 (la règle de la levée) en PR (02/12)** : la porte prouvée ouverte, ou non
-  prouvée fermée, retient la levée avec une carte ; l'incident réel lève en probation (un état). **Reste LEV4
-  (la probation), avant la 1.0**
-  (décision de Jonathan du 02/12, sur #690). Écartées le même jour : une carte humaine provisoire pour la
-  1.0, et l'acceptation de la levée d'aujourd'hui au banc. La conception est fusionnée ; LEV2 n'a posé
-  que les faits.
-- **Ce qui le ferme.** LEV3 : la règle de levée sur les faits de la porte (une porte prouvée ouverte
-  retient la levée, avec une carte ; une lecture illisible la retient aussi ; le 400
-  `AadPremiumLicenseRequired` de PIM vaut « aucune éligibilité possible », sur ce code exact seulement,
-  décision du 02/12). LEV4 : la probation après la levée. Chacun avec ses tests sur le faux Azure, son
-  invariant et ses mutants (`levee-probation.md`, §12).
+- **État.** **Fermé par LEV3 (PR #1547) et LEV4 (PR #1583)**, relu dans le code de `main` à `30408818`
+  (ISO21, 05/12) ; LEV5 (#1655), LEV5b (#1662), LEV6 (#1668) et LEV6b (#1677) l'entourent (ce que voit
+  l'humain, la porte illisible au geste, l'exercice levé comme un incident réel). #690 reste ouverte pour
+  LEV7 (l'exercice au banc, avec Jonathan) et LEV8 (le vocabulaire). Écartées le 02/12 : une carte
+  humaine provisoire pour la 1.0, et l'acceptation de la levée d'avant LEV3 au banc.
+- **Ce qui le ferme, ligne par ligne.**
+  - *La règle de levée sur les faits de la porte* (LEV3) : tenu. `glorfindel/response/lift.py:173-175`
+    (`lift_verdict`, cas 5) : une porte qui n'est pas lue « closed » — prouvée ouverte, illisible ou non
+    lue — retient la levée, avec la carte `lift_door_open` ; seule une porte fermée mène à la probation
+    (cas 8, `lift.py:183`). La watch juge par cette règle (`glorfindel/recovery_watch.py:514`,
+    `lift_facts.judge`), une retenue de cette règle devient une carte (`:534`) ; la précondition de levée
+    (`glorfindel/release_precondition.py:97`, `_apply_noted_verdict`) ne laisse passer qu'un verdict noté
+    qui lève, et le geste relit la porte par la même règle sous le verrou de la VM (`door_again`, `:249`,
+    `:282`). `restore --wait` ne lève plus (`glorfindel/cli.py:862`). Le 400 `AadPremiumLicenseRequired`
+    de PIM vaut « aucune éligibilité possible » sur ce code exact, à la première page seulement
+    (`glorfindel/providers/azure/door_rights.py:51-57`) : `test_lift.py::test_the_400_of_a_tenant_without_pim_is_none_on_that_exact_code`,
+    `::test_the_400_of_pim_on_a_page_after_the_first_is_unreadable`. Preuves :
+    `test_lift.py::test_the_door_closed_open_or_unreadable`, `test_lift_door.py` ; LV1 et LV3
+    (`test_invariants_lift.py::test_lv1_and_lv3_hold_on_the_machine`) ; mutants M5946–M5960,
+    M9291–M9305, M9316–M9335 (`scripts/mutants/LEV3.py`).
+  - *La probation après la levée* (LEV4) : tenu. La précondition prépare la probation et pose la règle
+    des ports **avant** la levée ; une pose qui échoue abandonne et laisse la VM isolée (`LiftHeld`,
+    `release_precondition.py:268`, `:274`). La réisolation au premier signal dans l'invité est décidée par
+    le code, sans modèle (`glorfindel/probation_decision.py`, en tête de `decide`) ; la fin, la
+    réaffirmation de la règle et la réinfection sont codées (`levee-probation.md`, « Ce que LEV4 a
+    posé »). Preuves : LV2, LV4 à LV9 (`test_invariants_probation.py::test_lv2_lv4_to_lv8_hold_on_the_machine`),
+    `test_probation_ports.py`, `test_probation_decision.py`, `test_probation_end.py`,
+    `test_rule_probation.py` ; mutants M5961–M5980, M9396–M9397, M9588–M9601 (`scripts/mutants/LEV4.py`).
+  - *Les disques d'origine gardés pour l'enquête* (le titre de #690) : tenu côté code, hors du risque
+    de R-E01. Ils sont notés à l'isolement (`disks_at_isolation`, LEV2) et nommés dans chaque verdict de
+    levée, avec la commande qui les verrouille (`lift.py`, `_disks_said`) ; Glorfindel ne les écrit
+    jamais (LV6, `lv6_the_original_disk_stays`).
+- **Ce qui reste** (aucun ne rouvre la levée seule sans porte ni probation) : l'exercice au banc (LEV7,
+  H8 sur gondolin) ; le vocabulaire (LEV8) ; aucune règle livrée ne porte encore `assets: [probation]` ni
+  `probation_query` (la surveillance renforcée existe, sans règle ; toute détection de la VM en probation
+  la réisole déjà) ; la porte n'est pas relue pendant la probation ; une probation `not_needed` n'est plus
+  relue ; les limites écrites de LEV3 (C1 à C6, B5, B6, T3-2, T3-3, T3-5) et de LEV5 (C3 n'est pas fait),
+  toutes dans [`levee-probation.md`](levee-probation.md), en tête. B6 et T3-5 (une carte absente des
+  placements, que la porte ne lit pas) demandent une double faute : un état perdu ou une réponse
+  d'écriture perdue.
 
 ### R-E02 — Le début de l'incident recule à chaque isolement
 
@@ -403,7 +438,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-B04 | Les écrivains du compte des flux, par un groupe | modèle de menace | Un écrivain légitime du groupe pourrait écrire la preuve | Ouvert, planifié : #632 | M : un droit d'écriture sur le compte |
 | R-B05 | Nouveau. Une table jugée sûre dispense de la preuve par les flux, y compris pour une action qui nomme une adresse | `glorfindel/corroboration_query.py:36` (`SAFE_TABLES`) | Pour une table des flux agrégés, l'adresse source n'est pas une preuve d'origine (`corroboration.md`, §3.10) ; un blocage pourrait partir seul sur une adresse qui n'a pas parlé | **Fermé par ISO9** (#1678) : une action qui nomme une adresse (`corroboration.ADDRESS_ACTIONS`) ne passe que sur un verdict dont la source tient `flow_blobs` ; `not_required`, ou corroboré sans les flux, c'est `unknown`, une carte approuvable en un clic (`corroboration.address_unproven`), jugé après le plafond de la règle (`corroboration.address_guard` : un blocage ramené à l'instantané garde son instantané seul) ; la relecture du disjoncteur demande la même chose, sur cette adresse (`corroboration.passes`) ; l'isolation sur une table sûre part seule comme avant (M290–M292 ; `test_corroboration_address.py`). ISO9b (#1701) : une carte repliée dont le verdict change (son statut, sa source, son adresse) dit la raison du verdict qu'elle porte, la première gardée dans `first_reason` (`escalations._verdict_changed`, M331) | M : aucune règle livrée ne lit cette table ; disjoncteur |
 | R-B06 | Nouveau. Rien ne rejuge un blocage tenu dont l'adresse est devenue protégée | `blocks.py:54` (la garde à l'écriture seule) ; `reassert.py:510` | Une adresse réattribuée au client, ou déclarée ensuite dans `never_block`, reste bloquée sans carte | **Fermé par ISO9** (#1678) : à chaque passe de la réaffirmation, sous le verrou de la VM, chaque blocage tenu est rejugé par la règle de la garde à l'écriture (`policy.refuses_block`), sur la config et le réseau du client lus sur le disque ; protégée, une carte `protected_block` sans bouton qui dit la plage, la couche et la levée à la main, une fois tant que le fait dure ; jamais levé par la protection (`glorfindel/reassert_protected.py`, M293–M295 ; `test_reassert_protected.py`). ISO9b (#1701) : un blocage de la zone exposée garde son expiration (SEC2c, inchangée) ; sa carte dit l'échéance, et la levée par l'expiration ferme la carte encore en attente avec sa raison, la cause dite par la levée elle-même, jamais cherchée dans un texte qui nomme des VM (M329, M330, M334) ; une liste du réseau du client d'une autre forme, ou dont ses lecteurs ne lisent pas les valeurs, est illisible (décision 4) : les couches de la config restent jugées, la découverte suivante la réécrit (M332, M333) | M : rare, mais aucune escalade |
-| R-B07 | Les blocages d'Internet n'expirent pas ; leurs priorités franchissent la plage promise ; le NSG a une borne de règles | `nsg.py:311` ; `docs/glorfindel.md` ; `docs/azure.md` ; #1479 | Après de nombreux blocages, le suivant est écrit derrière une allow du client (dit contourné), puis l'écriture échoue | Ouvert : #1479 (BLK1, décidé le 02/12 : 7 jours, 200 par NSG) | M : chaque échec est dit |
+| R-B07 | Les blocages d'Internet n'expirent pas ; leurs priorités franchissent la plage promise ; le NSG a une borne de règles | `nsg.py:221` (`_pair_priorities`) ; `blocks.py:97`, `:381` ; `internet_blocks.py` ; `docs/glorfindel.md` ; `docs/azure.md` ; #1479 | Après de nombreux blocages, le suivant est écrit derrière une allow du client (dit contourné), puis l'écriture échoue | Ouvert, en partie (relu par ISO21). **L'expiration, fermée** par BLK1 (#1479, PR #1614) et BLK1c (#1623, PR #1632) : un blocage d'Internet levé 7 jours après la dernière détection de son adresse (`internet_seen.py:62`, `EXPIRY_S`), retenu dans le doute ; `test_internet_blocks.py::test_a_block_of_the_internet_expires_7_days_after_its_last_detection`, `test_internet_lift_held.py` ; M9735–M9740, M9764–M9771, M9828–M9837, M9858–M9861, M9881–M9882. **La borne de règles, fermée** par les mêmes : au-delà de 200 blocages sur un NSG (400 règles ; Azure en tient 1000), les plus anciens d'Internet levés à la passe suivante (`internet_blocks.py:79`, `CAP_PER_NSG`) ; `test_past_the_cap_the_oldest_block_of_the_nsg_is_lifted` ; M9740, M9766. Reste ouvert : ceux que la borne ne lève jamais (posés à la main, de la zone exposée) sont seulement dits au journal. **La plage, ouverte, sans issue** : un blocage prend la première priorité libre de 200 à 3990 par pas de 10 (`blocks.py:97`) ; au 81e blocage d'un NSG au plus tard, il est écrit à 1000 ou au-delà, hors de la plage 100–999 que `docs/azure.md` promet à Glorfindel, là où vont les allow du client : dit contourné s'il passe derrière l'une d'elles, jamais tu. La borne de 200 ne l'empêche pas | M : chaque échec est dit |
 | R-B08 | La liste du réseau du client : une lecture fausse ou en panne tait une adresse publique du client | modèle de menace (SEC2b) | Cette adresse redevient bloquable | Accepté (décision 4 du 23/11), dit | M : borné (plages privées, `never_block`, la lecture d'avant gardée) |
 | R-B09 | La configuration (`never_block`, `networks`) est écrite par la console | modèle de menace | Une console prise retire une protection | Ouvert ; planifié : #413 (FS1), #851 | M : une console compromise d'abord |
 | R-B10 | Sous un rôle Reader borné, des VNets hors de portée sont tus dans la liste du réseau du client | modèle de menace | Leurs adresses publiques deviennent bloquables | Accepté, limite dite | M : dit |
@@ -424,8 +459,8 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-C02 | La garde « liste partielle » des orphelines ne lit que les NSG attachés aux cartes | `preuves.md` (VNets qui se recouvrent) ; `glorfindel/providers/azure/sweep.py` | Derrière un NSG de sous-réseau, une règle encore voulue peut être prise pour orpheline et retirée | **Fermé par ISO7a** (#1690) : derrière un NSG de sous-réseau, les cartes du sous-réseau lues sur le sous-réseau (une fois chacun) ; une qui manque à la liste des cartes, ou un sous-réseau illisible, et la règle reste, dite (`kept`) ; les cartes d'un groupe identique (`…/virtualMachineScaleSets/…`, un pool de nœuds AKS) hors de la comparaison : la liste des cartes de l'abonnement ne les rend jamais, et Glorfindel n'isole qu'une VM autonome (`response/ids.py`, `_is_backupable_vm`), elles ne portent donc jamais une de nos règles ; sans cela, l'orpheline restait pour toujours et la levée légitime ne partait plus ; tests unitaires seuls (`tests/unit/test_fallback_said.py`, M199, M251) | M : liste partielle, état perdu et VNets recouvrants à la fois |
 | R-C03 | La liste des NSG, sous un rôle borné à des groupes, peut omettre un NSG sans erreur (I1S) | `docs/azure.md` ; `preuves.md` ; #231 | `released` ou `unblocked` dits alors qu'une règle reste hors de vue | Ouvert, à mesurer : #231 | M : côté fermé, mais le statut ment |
 | R-C04 | Une carte dont le NSG a été remplacé, pas retiré | `docs/azure.md` ; `preuves.md` | La règle laissée sur l'ancien NSG n'est ni cherchée ni dite ; ce NSG remis plus tard coupe la VM | **Fermé par ISO16** (#1712). Le cas tel qu'écrit ne se produisait pas : la levée défait chaque placement par ses noms sur le NSG qu'il nomme, où que soit la carte. Ce qui se produisait : le balayage de la levée, le filet de ce que l'état ne nomme pas (une coupure entre l'écriture d'Azure et celle de l'état, l'autre paire qu'I4B n'a pas pu retirer), ne lisait que les NSG qui gouvernent la carte aujourd'hui ; une paire de la carte restée sur l'ancien NSG sous un nom qu'aucun placement ne tient, `released`, l'état effacé. Maintenant les NSG que nomment les placements par règles de l'état, qui ne gouvernent plus aucune carte de la VM, sont lus par leur identifiant (`away.py`, `_left_quarantine_rules`, `_nsgs_left`) : les règles prouvées de la carte retirées avec les gardes du balayage (`_held_by_turned`, `stuck`), celle d'un autre jamais touchée, une retournée gardée et dite, une liste illisible `release_partial` qui nomme le NSG (en anglais), un 404 rien là ; ce NSG gardé pour la reprise (`nsgs_left`), lu aussi par `verify_release` et le reset ; une carte encore dans notre quarantaine ne le lit pas (il revient avec elle). `reset --from-azure` suivait déjà (I3V). **Reste** : un état sans placement (perdu, ou d'avant les placements) ne nomme aucun ancien NSG, rien n'y est cherché ; la mesure au banc (un vrai remplacement de NSG par un tiers) (`tests/unit/test_release_left_nsg.py`, M366–M370) | M : une VM vivante coupée en silence, après un geste d'un tiers |
-| R-C05 | `reset --from-azure` : ne cherche pas sur la quarantaine qu'il fait quitter ; laisse la paire d'une autre carte ; ne voit pas les anciens noms | `docs/azure.md` ; `preuves.md` ; #392 ; #1466 (INV2) | Il dit `swept` avec une règle laissée et l'état effacé | Ouvert : #392, #1466 | M : geste manuel, côté fermé |
-| R-C06 | INV1 : sur un NSG qui ne gouverne plus la carte, seuls les noms à empreinte de 128 bits sont pris | `docs/azure.md` ; #1466 | Les noms d'avant SEC-H et d'avant L24 restent, sans être dits | Ouvert : #1466 (le reste fermé par INV1, #1459, M9040–M9044) | B |
+| R-C05 | `reset --from-azure` : ne cherche pas sur la quarantaine qu'il fait quitter ; laisse la paire d'une autre carte ; ne voit pas les anciens noms | `docs/azure.md` ; `preuves.md` ; #392 ; #1466 (INV2) | Il dit `swept` avec une règle laissée et l'état effacé | Ouvert, en partie (relu par ISO21). **La paire d'une autre carte, fermée** par INV2 (#1466, PR #1606) : sur un NSG qu'il lit pour une carte, le reset retire aussi les paires des autres cartes de la VM que ce NSG ne gouverne plus (`sweep.py:193`, `_mates_swept` de `release.py:97`), la garde des règles retournées demandée ; `test_invariant_regressions.py::test_inv2_reset_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic`, M9711, la machine qui juge le `swept` comme le `released`. Restent : la quarantaine qu'il fait quitter, pas cherchée (#392, ouverte) ; les anciens noms d'une autre carte sur un tel NSG (d'avant SEC-H et d'avant L24), que seule l'empreinte de 128 bits fait prendre (`release.py:77`, `_mates_iso_rules`, la limite d'INV1, R-C06) | M : geste manuel, côté fermé |
+| R-C06 | INV1 : sur un NSG qui ne gouverne plus la carte, seuls les noms à empreinte de 128 bits sont pris | `docs/azure.md` ; `release.py:77` ; #1466 (INV2, fermée) | Les noms d'avant SEC-H et d'avant L24 restent, sans être dits | Ouvert, sans issue (relu par ISO21) : #1466, fermée par INV2 (PR #1606), ne portait que la paire d'une autre carte au `reset --from-azure` (R-C05) et prend, elle aussi, l'empreinte seule ; les anciens noms restent pour la levée comme pour le reset, dits dans `docs/azure.md` (« Limites connues » d'INV1), jamais au moment du geste (le reste fermé par INV1, #1459, M9040–M9044) | B |
 | R-C07 | La levée d'une VM supprimée, sans état | `docs/azure.md` ; `preuves.md` | Une règle nommée pour une de ses cartes reste sans être dite | Ouvert, sans issue | B : U1 la retrouve si elle coupe une VM vivante |
 | R-C08 | Ce que le déblocage garde n'a pas de carte à lui | `docs/azure.md` (I4B) | Dit dans le résultat et la CLI seulement | Ouvert, sans issue | B |
 | R-C09 | Les orphelines après un magasin d'escalades vidé | `preuves.md` | `orphan_alerts.json` les tient pour dites : jamais redites | Ouvert, « à trancher » | M : en `human_only`, une VM coupée qui reste muette |
@@ -465,11 +500,11 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
-| R-E01 | La levée après le restore d'un incident réel part seule, sans probation ni porte | `recovery_watch.py` ; `agent.py:1502` ; `levee-probation.md` ; #690 | §3 | Ouvert : #690, LEV3 (la règle de levée) puis LEV4 (la probation), avant la 1.0 (décision du 02/12) | **H** (§3) |
+| R-E01 | La levée après le restore d'un incident réel part seule, sans probation ni porte | `recovery_watch.py:514` ; `release_precondition.py` ; `response/lift.py` ; `levee-probation.md` ; #690 | §3 | **Fermé par LEV3 (PR #1547) et LEV4 (PR #1583)**, relu par ISO21 : une porte qui n'est pas lue fermée retient la levée avec une carte (`lift.py:173-175`), sinon la levée part en probation, sa règle des ports posée avant (`release_precondition.py:268-279`) ; LV1, LV3 (`test_invariants_lift.py`), LV2, LV4–LV9 (`test_invariants_probation.py`) ; M5946–M5960, M9291–M9305, M9316–M9335, M5961–M5980, M9396–M9397, M9588–M9601. Reste (§3) : le banc (LEV7) et LEV8, #690 ouverte ; aucune règle de probation livrée ; la porte non relue pendant la probation | **H** (§3) |
 | R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532, PR #1569) : `tests/unit/test_incident_start.py`, `test_incident_bound.py`, M9520–M9556 ; limites connues au §3 | **H** (§3) |
 | R-E03 | Nouveau. `recovery_complete` n'est lié à aucune isolation précise | `recovery_watch.py:194` ; `glorfindel/cli.py:257` | Un signal ancien rejoué, ou une isolation neuve entre l'émission et le traitement, fait lever l'isolation d'un autre incident | **Fermé par ISO8** (#1681). Déjà tenu avant lui (LEV3) : un signal sans verdict noté par la watch, le verdict d'une autre VM, une isolation changée depuis le verdict (`isolated_at` comparé à la décision et au geste). ISO8 ajoute, à la décision et au geste sous `_vm_lock` (`release_precondition.recheck`) : un job commencé avant l'isolation en cours refusé ; le `recovery_complete` marqué consommé sous le verrou avant toute écriture (`recovery_watch.consume`), un rejeu refusé (« this recovery_complete was already acted on ») — y compris après une levée partielle (une règle non retirée) : retenu au geste, la watch rejuge le job et en émet un neuf ; retenu à la décision, la VM reste isolée et attend un humain, sur la carte. Le refus ne lève rien, est dit au journal et sur une carte, n'en retire aucune : `tests/unit/test_recovery_lift_tie.py`, M302–M304 | M : un rejeu humain ou une course étroite (`_emit` relit l'état sous verrou) ; Codex le classe haut (H8), la relecture Opus le garde moyen |
 | R-E04 | L'origine de l'`operationId` d'un refus de la plateforme n'est pas mesurée | modèle de menace (REC1b) | Si trois conditions se rencontrent, la neutralisation est lue vraie à tort | Ouvert, à mesurer | M (haute si l'hypothèse tombe) |
-| R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation, non codée, le couvre | M |
+| R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation le couvre, codée depuis LEV4 (PR #1583 : la réisolation par le code au premier signal dans l'invité, `probation_decision.py`), sans règle de probation livrée encore (§3, R-E01) | M |
 | R-E06 | La frontière de REC1 tient autant que les identités qui restaurent | modèle de menace | Une identité qui restaure, volée, fait lever | Accepté | B |
 | R-E07 | Les faits de la porte (`door/`) sont écrits par tout écrivain de `~/.glorfindel` | modèle de menace (LEV2) | Ils ne trompent que la lecture humaine de la carte | Accepté (information seule) | B |
 | R-E08 | Une fin de liste mal formée prise pour la fin d'une lecture paginée du journal d'activité | `providers/azure/recovery.py:396` ; #1501 (PGN1) | REC1 pourrait manquer une Run Command | Fermé par PGN1 (#1508, 02/12) : toute autre fin qu'absente, nulle ou vide lève (`eregion_core/next_link.py`) | B : ARM est de confiance |
@@ -513,13 +548,14 @@ séquence figée.
 | SEC-A4, SEC-A4b | une isolation routée par le nom d'hôte ; une appliance qui fait la traduction d'adresses isolée | #666, #887 |
 | La ligne forgée qui faisait agir seul | une action disruptive tirée d'un journal de l'invité | SEC-A3b, SEC-A3c, SEC-A3f (#1391, #1399, #1405), publiés dans la 0.7.2 ; le reste : R-B02, #632 |
 | RDW1 | une écriture de sauvegarde qui isolait seule | #1000 : la règle ne propose plus qu'un instantané et une carte |
-| REC1, REC1b | une levée après restore sans preuve sur Azure | #675, #683 ; le reste : R-E01 à R-E05 |
+| REC1, REC1b | une levée après restore sans preuve sur Azure | #675, #683 ; la suite : R-E01 (fermé par LEV3 et LEV4, #1547, #1583), R-E02 (ISO3), R-E03 (ISO8) ; restent R-E04 (à mesurer) et R-E05 (accepté) |
 | Multi-NIC, préséance, DNS et IMDS dans la quarantaine | une seconde carte ouverte ; une allow du client avant le refus ; les voies de la plateforme | Phase A (mesurée au banc le 25/06), L3, L17 |
 
 ## 6. Les autres issues proposées (moyennes)
 
 Elles ne bloquent pas le critère 4 ; elles regroupent les constats moyens nouveaux. Les issues des hauts
-(ISO6, et #690 ; ISO5 et ISO3 fermées, ISO4 côté prudent) sont au §3.
+(ISO6 ; ISO5 et ISO3 fermées, ISO4 côté prudent, R-E01 fermé par LEV3 et LEV4, #690 ouverte pour le
+banc) sont au §3.
 
 | Issue proposée | Constats | La correction |
 |---|---|---|
@@ -559,9 +595,9 @@ DOC20 (#1685) :
 
 **Le critère se coche** quand aucune ligne haute n'est « ouverte » : chacune est **fermée** par une PR
 fusionnée, avec son test et son mutant (ou sa propriété), ou **acceptée** par une décision écrite de
-Jonathan, citée dans sa ligne. Au 04/12, deux hauts sont ouverts (§3) : R-E01 (#690 : LEV3 puis LEV4,
-avant la 1.0, décision du 02/12), R-B17 (ISO6, à mesurer) ; R-D17 et R-D18 sont fermés par
-ISO5 (#1534), R-E02 par ISO3 (#1532), R-B01 côté prudent par ISO4 (#1533, la mesure au banc reste). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
+Jonathan, citée dans sa ligne. Au 05/12 (ISO21), un haut est ouvert (§3) : R-B17 (ISO6, à mesurer).
+R-E01 est fermé par LEV3 (#1547) et LEV4 (#1583), le banc reste (LEV7, #690) ; R-D17 et R-D18 sont fermés
+par ISO5 (#1534), R-E02 par ISO3 (#1532), R-B01 côté prudent par ISO4 (#1533, la mesure au banc reste). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
 ses constats sont entrés ici (les lignes « Codex »), avec la sévérité de la relecture Opus quand elle
 diffère.
 
