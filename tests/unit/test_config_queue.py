@@ -306,6 +306,102 @@ def test_the_history_is_written_in_the_watchs_directory_only(world):
     assert config_history.default_dir() == Path("runs") / "glorfindel" / "config"
 
 
+_REAL_WRITE = config_history.os.write
+
+
+def _short_write(monkeypatch, then: str) -> list[int]:
+    """`os.write` that takes half of a line without raising (a full disk), then nothing: a 0 returned, or
+    ENOSPC raised; « taken again »: half at each call."""
+    real, calls = _REAL_WRITE, []
+
+    def write(fd, data):
+        calls.append(fd)
+        if len(calls) == 1 or then == "taken again":
+            return real(fd, bytes(data)[: max(1, len(data) // 2)])
+        if then == "enospc":
+            raise OSError(28, "No space left on device")
+        return 0
+    monkeypatch.setattr(config_history.os, "write", write)
+    return calls
+
+
+@pytest.mark.parametrize("then", ["zero", "enospc"])
+def test_atw2_a_history_line_cut_short_raises_and_never_takes_the_next(tmp_path, monkeypatch, then):
+    """ATW2 (#1624): a line cut by a full disk raises (the writer says it), what it left taken off, and the next
+    line reads — before ATW2 the next one was glued to the cut one and the reader skipped both."""
+    path = tmp_path / "history.jsonl"
+    config_history.append({"after": "a", "n": 1}, path)
+    _short_write(monkeypatch, then)
+    with pytest.raises(OSError):
+        config_history.append({"after": "b", "n": 2}, path)
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    config_history.append({"after": "c", "n": 3}, path)
+    assert [x["n"] for x in config_history.read(path=path)] == [1, 3]
+    assert len(path.read_text().splitlines()) == 2                   # the first, the next one: the cut one off
+
+
+def test_atw2_a_history_line_taken_again_is_whole_and_a_cut_change_is_said(tmp_path, monkeypatch):
+    path = tmp_path / "history.jsonl"
+    calls = _short_write(monkeypatch, "taken again")
+    config_history.append({"after": "a", "n": 1}, path)
+    assert len(calls) > 1 and [x["n"] for x in config_history.read(path=path)] == [1]
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    _short_write(monkeypatch, "zero")
+    monkeypatch.setattr(config_history, "_DIR", tmp_path)
+    said = config._history_line("a: 1\n", "a: 2\n", by="cli")        # what edit_config gives back
+    assert list(said) == ["history_error"]
+    assert said["history_error"].startswith("the history could not be written (short write: ")
+    assert said["history_error"].endswith(" bytes written)")
+
+
+def test_atw2_a_line_raised_is_taken_off_and_never_read_after(tmp_path, monkeypatch, caplog):
+    """ATW2's review (finding 3): a line written whole but its break, then a write that takes nothing — raised,
+    the author told « not written » (`glorfindel config confirm`). The next line's break made it readable: a
+    confirmation applied that the CLI said failed. Raised now means nothing written: truncated under the lock."""
+    path = tmp_path / "history.jsonl"
+    config_history.append({"after": "a", "n": 1}, path)
+    size, calls = path.stat().st_size, []
+
+    def write(fd, data):
+        calls.append(fd)
+        return _REAL_WRITE(fd, bytes(data)[:-1]) if len(calls) == 1 else 0      # all but its break, then none
+    monkeypatch.setattr(config_history.os, "write", write)
+    with pytest.raises(OSError, match="short write"):
+        config_history.append({"after": "b", "n": 2}, path)
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    assert path.stat().st_size == size
+    config_history.append({"after": "c", "n": 3}, path)
+    assert [x["n"] for x in config_history.read(path=path)] == [1, 3]
+    _short_write(monkeypatch, "zero")                                # the truncation refused too: said, raised,
+    monkeypatch.setattr(config_history.os, "ftruncate", lambda fd, n: (_ for _ in ()).throw(OSError(5, "EIO")))
+    with caplog.at_level("WARNING"), pytest.raises(OSError, match="short write"):
+        config_history.append({"after": "d", "n": 4}, path)
+    assert f"history {path}: a cut line could not be taken off (EIO)" in caplog.text
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    config_history.append({"after": "e", "n": 5}, path)              # and the half line left never takes the next
+    assert [x["n"] for x in config_history.read(path=path)] == [1, 3, 5]
+
+
+@pytest.mark.parametrize("kind", ["first", "lost"])
+def test_atw2_the_watchs_own_history_line_cut_short_is_said_and_the_watch_goes_on(world, monkeypatch, kind):
+    """ATW2's review (finding 1): the watch's own lines (« first », « lost ») a full disk cuts — swallowed by
+    `_line` in silence. Said now, the line and the file named; the pass goes on, nothing of the line left."""
+    config_applied.applied_path().unlink()
+    if kind == "first":                                              # never installed: a first reading
+        for marker in (config_applied.marker_path(), config_history.store_dir() / config_applied.RUNS_MARKER):
+            marker.unlink(missing_ok=True)
+    before = config_history.history_path().read_bytes()
+    _short_write(monkeypatch, "zero")
+    state = config_applied.reconcile(say=world["said"].append)
+    monkeypatch.setattr(config_history.os, "write", _REAL_WRITE)
+    assert state["lost"] is (kind == "lost")
+    (said,) = [s for s in world["said"] if "its line" in s]
+    assert said.startswith(f"configuration: the history could not be written, its line '{kind}' lost "
+                           f"({config_history.history_path()}: short write: "), said
+    assert config_history.history_path().read_bytes() == before                    # nothing of it left
+    config_applied.reconcile(say=world["said"].append)                             # the watch goes on
+
+
 # ── what relaxes is held until confirmed, whoever writes ─────────────────────────────────────────
 
 def test_a_relaxation_by_hand_is_held_and_what_tightens_applies_at_once(world):

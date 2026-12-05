@@ -19,6 +19,10 @@ from glorfindel.exclusions import exclusion_of, exclusions
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / "eregion_console" / "static"
 _RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-dev-01"
+# EXC2 (#1626, r1): no rule written for the VM — the rules applied to every VM no longer watch it, but a
+# control-plane rule may still card what touches it (its disk, an NSG) on its group or NSG (RulePoller._route).
+_NOTHING_WRITTEN = ("no rule written for it: no rule applied to every VM watches it; "
+                    "a control-plane rule may still card its group or NSG")
 
 
 class _Rule:
@@ -82,7 +86,7 @@ def test_a_partial_exclusion_is_never_read_as_a_total_one():
                               "reason": "bruit du bastion"}), "vm-dev-01", _RID, _AUTO)
     assert not view["all"] and view["rules"] == ["ssh-brute-force"] and not view["posture"]
     assert view["said"].startswith("EXCLUDED from ssh-brute-force (1 of the 2 rules applied to every VM)")
-    assert "“bruit du bastion”" in view["said"] and "no detection watches it" not in view["said"]
+    assert "“bruit du bastion”" in view["said"] and "no rule written for it" not in view["said"]
     out = exclusions(_cfg({"asset_pattern": "vm-dev-01", "exclude_rules": ["ssh-brute-force"]}), _AUTO,
                      [("vm-dev-01", _RID)])
     assert out["count"] == {"vms": 1, "all": 0, "partial": 1}
@@ -94,9 +98,9 @@ def test_the_band_names_the_rules_written_for_the_vm_that_still_watch_it():
                         "vm-dev-01", _RID, rules)
     assert view["still_watching"] == ["pinned-here"]
     assert "1 rule written for it still watches it: pinned-here" in view["said"]
-    assert "no detection watches it" not in view["said"]
+    assert "no rule written for it" not in view["said"]
     alone = exclusion_of(_cfg({"asset_pattern": "vm-dev-01", "exclude_all": True}), "vm-dev-01", _RID, _AUTO)
-    assert alone["still_watching"] == [] and "no rule written for it: no detection watches it" in alone["said"]
+    assert alone["still_watching"] == [] and _NOTHING_WRITTEN in alone["said"]
     # The VM known by its name only (no resource id): a rule written for it, by the end of its id.
     by_name = _Rule("by-name", auto_apply=False, resource_id=_RID.upper(), asset_name="VM-DEV-01")
     assert exclusion_of(_cfg({"asset_pattern": "vm-dev-01", "exclude_all": True}), "vm-dev-01", "",
@@ -110,7 +114,7 @@ def test_a_rule_without_a_resource_id_never_watches_the_vm():
     for rid in (_RID, ""):
         view = exclusion_of(_cfg({"asset_pattern": "vm-dev-01", "exclude_all": True}), "vm-dev-01", rid,
                             [*_AUTO, orphan])
-        assert view["still_watching"] == [] and "no rule written for it: no detection watches it" in view["said"]
+        assert view["still_watching"] == [] and _NOTHING_WRITTEN in view["said"]
 
 
 def test_the_rules_applied_to_every_vm_are_those_of_its_backend():
@@ -162,6 +166,9 @@ def test_the_audit_line_of_an_excluded_vm_is_yellow_with_its_reason(monkeypatch)
     assert line.status == "warn"
     assert "excluded by `exceptions[]` (“bruit du bastion”): ssh-brute-force" in line.message
     assert "exceptions[]" in line.fix
+    # EXC2 (#1626, r1): read again at the watch's next pass since CFG5 — the posture checks, at its next start.
+    assert "at startup" not in line.fix
+    assert "at its next pass (every minute), without a restart; the posture checks, at its next start" in line.fix
     monkeypatch.setattr(audit, "_load_rules", lambda: ([*_AUTO, _OWN], _cfg()))
     assert audit._check_rule_coverage(_RID, seen).status == "ok"
     no_reason = _cfg({"asset_pattern": "vm-dev-01", "exclude_all": True})
@@ -267,6 +274,50 @@ def test_the_overview_counts_the_excluded_vms():
     assert "  lines.push(exclusionLine());\n" in _body(OV, "function glorfindelRow(s) {")
     line = _body(OV, "function exclusionLine() {")
     assert "⚠ exceptions[] not read: ${esc(x.error || 'no count')}" in line
-    assert "excluded from detection rules ▸" in line and "${Number(x.count.all)} from every rule" in line
+    assert "excluded from the rules applied to every VM ▸" in line and "${Number(x.count.all)} from every one" in line
     assert "${idle.map(esc).join(', ')}" in line
     assert "get('/api/exclusions')," in _body(OV, "async function refresh() {")
+
+
+# ── EXC2 (#1626): every text that says an exclusion says what it does ─────────────────────────────────
+# An exclusion takes a VM out of the rules applied to every VM, never out of a rule written for it; the watch
+# reads it again without a restart (CFG5). Nothing says « detection rules » whole, nothing says « restart ».
+
+def _const(src: str, name: str) -> str:
+    head = f"const {name} = '"
+    assert head in src, name
+    return src.split(head, 1)[1].split("';\n", 1)[0]
+
+
+def test_the_card_tip_says_what_an_exclusion_takes_and_that_no_restart_is_needed():
+    tip = _const(JS, "_EXCL_TIP")
+    assert "out of the rules applied to every VM, never out of a rule written for it" in tip
+    assert "that rule still watches it" in tip
+    assert "at its next pass (every minute), without a restart" in tip
+    # r1: the PostureChecker keeps the configuration of the watch's start — the tip says so.
+    assert "the posture checks take it at the next start of the watch" in tip
+    assert "held until confirmed" in tip
+    assert "restart." not in tip and "from its start" not in tip
+
+
+def test_the_overview_and_guardrails_never_say_an_excluded_vm_leaves_detection():
+    line = _body(OV, "function exclusionLine() {")
+    assert "excluded from detection rules" not in line
+    assert "a rule written for a VM still watches it" in line
+    gr = _const((STATIC / "guardrails.js").read_text(encoding="utf-8"), "_GR_EXCLUSIONS")
+    assert "the rules applied to every VM that their line names" in gr
+    assert "a rule written for a VM still watches it" in gr
+
+
+def test_the_example_and_the_docs_say_no_restart_and_what_still_watches():
+    example = (ROOT / "glorfindel-config.yaml.example").read_text(encoding="utf-8")
+    assert "restart it after" not in example and "No restart: the watch reads a change at its" in example
+    assert "a rule\n# written for the VM (assets: [<resource_id>]) still watches it" in example
+    ops = (ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
+    assert "une exclusion écrite depuis attend son redémarrage" not in ops
+    assert "Elle prend effet sans redémarrage, au passage suivant de\n  la watch" in ops
+    # r1: the PostureChecker keeps the configuration of the watch's start — every « no restart » says so.
+    assert "save the posture checks, which take it at its next start" in example
+    assert "sauf les\n  contrôles de posture, qui la prennent au prochain démarrage de la watch" in ops
+    guide = (ROOT / "docs" / "guide" / "architecture.md").read_text(encoding="utf-8")
+    assert "to exclude VMs from auto-discovery" not in guide

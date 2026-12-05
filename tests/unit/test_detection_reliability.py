@@ -396,8 +396,11 @@ def test_a_live_read_that_does_not_answer_is_an_error():
 # ── the command, on the watch's files ─────────────────────────────────────────────────────────
 
 @pytest.fixture
-def watch_files(monkeypatch):
-    """The watch's files, written where the conftest redirects them; the config with one backend."""
+def watch_files(tmp_path, monkeypatch):
+    """The watch's files, written where the conftest redirects them; the config with one backend. The
+    conftest does not redirect `log_freshness.json`, which lies under HOME: HOME this test's own (WCF1,
+    #1625) — written in the suite's HOME, shared by every worker, it was read by the console's tests."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     import glorfindel.config as config
     from glorfindel import detection_rules, escalations, log_freshness
     from glorfindel.discovery import AssetRegistry

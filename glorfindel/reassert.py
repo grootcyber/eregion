@@ -51,7 +51,10 @@ def _unknown_in_place(verification: dict) -> bool:
     """Its rules read back in place under a precedence unknown (an allow by tag before them, an NSG's order
     unread: `verified: None`, the rules read present, ISO4b). The `None` is about their order, never their
     presence: read « not back », the episode stayed open, and the rules gone again were never said (L1, the
-    machine). Nothing gone nor unread beside it, ever: a rule missing is never read in place."""
+    machine). Nothing gone nor unread beside it, ever: a rule missing is never read in place. The VM's NICs not
+    judged beside it (`nics_unread`, `nics_unknown`, kept by the check since ISO4c) are seen and named by its
+    error on the « unverified » card, never a reason to keep the episode open: open, a later disappearance would
+    go unsaid — the closure no wider, no narrower than before (said again, never silenced)."""
     if verification.get("verified") is not None:
         return False
     return bool(verification.get("precedence_unknown")) and not any(verification.get(k) for k in (
@@ -455,10 +458,16 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         # acknowledged, the card silenced the pair's later disappearance for ever (RB1,
         # third review). The pair whole again, a drift episode before is over.
         nics = sorted(verification["uncovered_nics"])
+        # Its precedence unknown beside them (ISO4c, #1607): said on the card with them, a doubt that comes or goes
+        # said again — its « unverified » card closes, the check concluding on the NICs it doesn't cover.
+        uncovered, doubt = list(nics), [str(n) for n in verification.get("precedence_unknown") or []]
+        nics += [f"precedence unknown: {', '.join(doubt)}"] if doubt else []
         if b.get("uncovered_said") != nics:
-            reason = (f"The perimeter block of {ip} does not cover {', '.join(nics)} of {vm}: uncovered "
+            reason = (f"The perimeter block of {ip} does not cover {', '.join(uncovered)} of {vm}: uncovered "
                       f"since the block (another subnet), the IP reaches them. Block the VM too (scope vm): "
-                      f"`glorfindel block {ip} {group_and_name(rid)} --scope vm --yes`.")
+                      f"`glorfindel block {ip} {group_and_name(rid)} --scope vm --yes`." + (
+                          f" Behind it, its precedence is unknown ({', '.join(doubt)}: an allow by tag, or its "
+                          "order unread): whether it holds on its own subnet is unverified." if doubt else ""))
             _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
                    reason=reason, action_params={"ip": ip})
             report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "escalated", "detail": reason})
