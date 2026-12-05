@@ -2812,10 +2812,10 @@ briques:
   - id: g-adresse-preuve-flux
     composant: glorfindel
     poste: g-verifier
-    nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted alone; mutants M290-M295 caught"
+    nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted by the protection (a block of the exposed zone keeps its expiry, its card saying its deadline and closed by the lift); mutants M290-M295, M329-M334 caught"
     etat: main
     release: "0.7"
-    lots: [ISO9]
+    lots: [ISO9, ISO9b]
     issue: 1678
     doc: docs/design/registre-isolation.md
 
@@ -3042,6 +3042,16 @@ briques:
     version: "0.7.2"
     lots: [SEC-A3f]
     issue: 1405
+    doc: SECURITY.md
+
+  - id: s-sec-a3e
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "0.7"
+    lots: [SEC-A3e]
+    issue: 1699
     doc: SECURITY.md
 
   - id: s-sec-a4c

@@ -226,7 +226,8 @@ def _turn(e: dict) -> None:
             rule_name=str(card.get("rule_name") or ""), source=str(card.get("source") or ""),
             exercise_run=str(card.get("exercise_run") or ""), explanation=str(card.get("explanation") or ""),
             target=card.get("target") or None, attribution=card.get("attribution") or None,
-            corroboration=field, replaces={cid: f"No proof before {_hm(e.get('until'))} UTC: not corroborated."})
+            corroboration=field, audit_hint=card.get("audit_hint") or None,     # SEC-A3e: kept, a hint
+            replaces={cid: f"No proof before {_hm(e.get('until'))} UTC: not corroborated."})
 
 
 # ── Opened by a card ─────────────────────────────────────────────────────────────────────────────

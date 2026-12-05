@@ -189,6 +189,29 @@ def unwritten(why: str, path: Path | None = None) -> None:
         _UNWRITTEN.pop(key, None)
 
 
+def _wrong_shape(data: dict) -> str:
+    """ISO9b (#1701): what of the store is not the shape the discovery writes — "" when all is. JSON of another
+    shape (`{"public_ips": 42}`, a VNet's `prefixes` a string) made `load`, then every reader of the list, raise a
+    TypeError — the guard at the write saying « glorfindel-config.yaml illisible », the reassertion judging no
+    block, the discovery's next read never written — or read a string as no range: a list unreadable, as one that
+    is not JSON (decision 4). A listing is a list (or absent); what each element holds that is iterated, a list."""
+    for k in _LISTS + ("unread",):
+        if data.get(k) is not None and not isinstance(data[k], list):
+            return f"{k!r} is not a list"
+    lists = ("prefixes", "subnets")
+    for v in (x for x in data.get("vnets") or [] if isinstance(x, dict)):
+        if wrong := next((f"'vnets[].{f}'" for f in lists if v.get(f) is not None and not isinstance(v[f], list)),
+                         ""):
+            return f"{wrong} is not a list"
+        for s in v.get("subnets") or []:
+            if not isinstance(s, dict) or (s.get("prefixes") is not None and not isinstance(s["prefixes"], list)):
+                return "'vnets[].subnets[].prefixes' is not a list"
+    for n in (x for x in data.get("nics") or [] if isinstance(x, dict)):
+        if n.get("private_ips") is not None and not isinstance(n["private_ips"], list):
+            return "'nics[].private_ips' is not a list"
+    return ""
+
+
 def load(now: datetime | None = None, path: Path | None = None) -> Snapshot:
     """The store, read and judged. Never raises: what can't be read is a state (decision 4)."""
     path = path or _STORE
@@ -199,6 +222,8 @@ def load(now: datetime | None = None, path: Path | None = None) -> Snapshot:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("pas une table JSON")
+        if wrong := _wrong_shape(data):
+            raise ValueError(f"shape unexpected: {wrong}")
         lists = {k: tuple(x for x in data.get(k) or [] if isinstance(x, dict))
                  for k in _LISTS + ("unread",)}
     except (OSError, ValueError) as exc:
@@ -220,8 +245,29 @@ def load(now: datetime | None = None, path: Path | None = None) -> Snapshot:
     else:
         state = "partial" if lists["unread"] else "fresh"
     named = data.get("named") if isinstance(data.get("named"), dict) else {}
-    return Snapshot(state=state, read_at=read_at if when else "", age_s=age, error=error, named=named,
+    snap = Snapshot(state=state, read_at=read_at if when else "", age_s=age, error=error, named=named,
                     kept=kept, listed=tuple(k for k in _LISTS if k in data), **lists)
+    if wrong := _unread_by_readers(snap):
+        return Snapshot(state="unreadable", error=wrong)
+    return snap
+
+
+def _unread_by_readers(snap: Snapshot) -> str:
+    """ISO9b (#1701, review r1): what the readers of the list can't read in it — "" when they read it all. The
+    lists of the right shape, their values may not be (a `kind` that is a list, a `kept` time that is a number):
+    each reader then raised a TypeError, the symptoms `_wrong_shape` ends. Read here as they read it — the
+    reasons it can't be trusted, its ranges, the exposed zone's holders, the named networks' ranges — so a list
+    its readers can't read is unreadable (decision 4), by construction, never a crash further on."""
+    from glorfindel.exposed_zone import holders
+    try:
+        snap.degraded()
+        snap.entries()
+        holders(snap)
+        for ranges in snap.named.values():
+            ", ".join(ranges or [])
+    except (TypeError, AttributeError, KeyError, ValueError) as exc:
+        return f"values unexpected ({type(exc).__name__}: {str(exc)[:140]})"
+    return ""
 
 
 def _stored(path: Path) -> dict:
