@@ -122,4 +122,5 @@ def test_the_bot_s_card_says_the_cut_was_host_tcp():
     fields = dict((n, v) for n, v, _ in bot._executed_fields(
         {"mode": "non_disruptive", "verification": {"verified": True, "method": "nsg", "drain": "drained"}},
         "isolate_vm"))
-    assert "host TCP session cut drained" in fields["Check"]
+    # ISO10c: the label, then its status — « host TCP cut: <status> », the console's chip the same.
+    assert "host TCP cut: drained" in fields["Check"] and "session cut" not in fields["Check"]

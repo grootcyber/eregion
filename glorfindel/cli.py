@@ -898,7 +898,6 @@ def _render_proposal(p: dict) -> None:
 def _render_escalation(e: dict) -> None:
     from datetime import datetime, timezone
     from rich.table import Table
-
     ts = datetime.fromisoformat(e["timestamp"])
     # VP1c (#920): a time without a zone is said as written — its age not known, never guessed.
     when = (f"{ts.strftime('%H:%M')} ({int((datetime.now(timezone.utc) - ts).total_seconds() // 60)}m ago)"
@@ -929,11 +928,12 @@ def _render_escalation(e: dict) -> None:
     table.add_row("Type", _outside(e["escalation_type"]))
     reason = _ids_masked(e["reason"])                   # the model's words: masked, then cut (MSK2)
     table.add_row("Reason", _esc_markup(reason[:120]) + ("…" if len(reason) > 120 else ""))
+    if note := str(e.get("forensic_note") or ""):    # ISO10c: the isolation proposed, said before the click
+        table.add_row("Forensic source", f"[bold red]⚠ {_esc_markup(_ids_masked(note))}[/bold red]")
     table.add_row("Run", _outside(e["run_id"]))
     if isinstance(hint := e.get("audit_hint"), dict) and hint.get("said"):     # SEC-A3e: a hint, never a proof
         table.add_row("Audit hint", _outside(str(hint["said"])))
     console.print(table)
-
     _render_next_steps(e)
     console.print(f"  [dim]glorfindel ack {_outside(shlex.quote(str(e['id'])))}[/dim]\n")
 

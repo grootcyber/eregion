@@ -7010,6 +7010,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-forensique-carte-avant-clic",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The card that proposes an isolation to a human says, before the click, that the signal's source is (or may be) a declared forensic source: its own fields and one sentence, said on the console's tile and its window, in the bot, the webhook and `glorfindel pending`, kept when the card folds or turns uncorroborated; a card without one the card of before; the same card, key and approval; the drain's label then its status read 'host TCP cut: <status>'; mutants M258, M259, M323, M324 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO10c"
+   ],
+   "issue": 1698,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "s-machine-regle-de-probation",
    "composant": "socle",
    "poste": "s-prouver",
