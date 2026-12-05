@@ -5575,6 +5575,16 @@ briques:
     lots: [FLW1]
     issue: 1477
 
+  - id: c-nsg-garde-glorfindel
+    composant: celebrimbor
+    poste: c-construire
+    nom: "An apply of the bench no longer removes Glorfindel's blocks and isolations from the subnet's NSG: the bench's rules laid at its creation, the list of rules then left to Glorfindel; proven by a Terraform test over an NSG Glorfindel wrote in, mutants M9728-M9731 caught"
+    etat: main
+    release: "0.7"
+    lots: [NSGB1]
+    issue: 1484
+    doc: docs/azure.md
+
   - id: k-approuver-depuis-la-fenetre
     composant: console
     poste: k-juger
