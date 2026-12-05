@@ -408,8 +408,8 @@
    "version": "0.7",
    "nom": "the loop that learns",
    "etat": "publiee",
-   "derniere": "0.7.5",
-   "date": "2026-12-03",
+   "derniere": "0.7.6",
+   "date": "2026-12-05",
    "resume": "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   },
   {
@@ -583,6 +583,20 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-carte-retenue",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A card awaiting its proof gives way to its follow-up: the card it closed names it and leaves To judge and the report's counts, one event one card; a card written past its deadline turns at once, never a wait already over beside its follow-up; a card holding its action titled by its verb, held, only while it waits, never as done, in Discord and the console",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "HLD1"
+   ],
+   "issue": 1486,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-fraicheur-journaux",
    "composant": "glorfindel",
    "poste": "g-detecter",
@@ -670,8 +684,9 @@
    "composant": "glorfindel",
    "poste": "g-detecter",
    "nom": "A query of several tabular results read by the measure as the rule poller reads it, every table: its routing keys and its source unknown, never its last expression's (the load's own rule, one result read whole); the cell counts as covering. Whether the rule watches the VM is unknown. The VM's verdict is unknown, never off or reliable; mutants M9581-M9584 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "DET1e",
     "DET1f"
@@ -1250,6 +1265,34 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-budget-part-vm",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A VM's share of the model budget at 3 $ a day by default, about five decisions on a real brute force (0.63 $ each, 01/12), each still decided by the model; the card of a detection the budget held says in English what is counted, held, asked by this one and its bound; what the model reads back stays the words of before, to the byte (sha256); mutants M9852-M9856 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "MBC2"
+   ],
+   "issue": 1463,
+   "doc": "docs/raisonnement.md"
+  },
+  {
+   "id": "g-budget-cartes-anglais",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The card of a detection held by the provider's limit, and a grave's wait for it, say it in English; an ordinary held by the code says in English on its steps why, and that the code took no action; its reason, which the model reads back in the cycle's outcome, and a slowed grave's reasoning stay the words of before, to the byte (sha256); mutants M9892-M9894 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "MBC2b"
+   ],
+   "issue": 1644,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-disjoncteur-dollars",
    "composant": "glorfindel",
    "poste": "g-porte",
@@ -1540,12 +1583,27 @@
    "composant": "glorfindel",
    "poste": "g-garder",
    "nom": "A block of an Internet address expires 7 days after the last detection of the address, each new detection renewing it — an address absent from the store not seen since its floor, never as never seen: a first deployment lifts nothing at its first pass —, and an NSG holds at most 200 blocks (the exposed zone's counted), the oldest of the Internet lifted past it: the watch lifts them itself, under the VM's lock, only Glorfindel's own rules, never an internal address nor on what it cannot read, said in the VM's thread and traced; the exposed zone keeps its 24 h; mutants M9735-M9740, M9764-M9771 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "BLK1"
    ],
    "issue": 1479,
+   "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-levee-internet-retenue",
+   "composant": "glorfindel",
+   "poste": "g-garder",
+   "nom": "The lift of a block of an Internet address held in doubt, and said: the address dated by its own row, the store's floor bounding every moment, notes and lifts under one family of file locks (a detection noted during a lift waits for the deletion), a block placed by hand never lifted alone, nothing deleted on what the connector can't read, the policy reloaded and the cap recounted under the VM's lock, a shared pair counted once and taken off whole, only with all its holders (one placed by hand or, for the expiry, not yet due keeps it; a block file that can't be read holds it), the first pass lifting nothing (cap included), a lift done always said and traced, a note never waiting for another address's lift, writing at once the addresses no lift holds; mutants M9828-M9837, M9858-M9861, M9881-M9882 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "BLK1c"
+   ],
+   "issue": 1623,
    "doc": "docs/glorfindel.md"
   },
   {
@@ -1898,8 +1956,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The operator's gesture bounded: the target framed (verb, tenant, the principal's object id) as identity judges them, and a look-alike read on the decoded request; SSH given only a private copy of the pinned Imladris key at a plain path, its command rebuilt from the checked form; the directory of requests resolved by Compose as identity reads it; an approval in 4 KiB on both sides, numbers read only as a double holds them, too_long before the clock; an unknown deposit said uncertain; mutants M9619-M9628, M9675-M9676 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "IR1cl"
    ],
@@ -1911,8 +1970,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The operator's gesture confirmed by a second channel: the first 8 characters of the principal's object id, read on the Discord card the bot writes from the proposal the watch signed, typed in the workstation command that hides them, signed in the approval and compared by the executor with that same proposal, never the console's request; any run of the 8 characters the console wrote elsewhere in the request masked too; another principal is a critical refusal; mutants M9743-M9748, M9784-M9787 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "IR1cm"
    ],
@@ -1950,8 +2010,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The identity executor, its target and the watch's reader declared in the test tenant's module, each behind its own flag, off by default: identity holds the owner-bound Graph write, Directory Readers and Log Analytics Reader at the audit group alone; the target is owned by identity and holds no right; the reader holds the one Graph read; public certificates only, checked by make before any plan; the tenant's never-target list names every principal of the tenant; the injector's resources unchanged with the flags on or off; its outputs read by make dir-tenant-output, never by a raw terraform; mutants M9702-M9707, M9741-M9742 caught — Jonathan applies",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "IR1cc"
    ],
@@ -2192,13 +2253,56 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "reset --from-azure takes off a rule of the VM on an NSG it reads, even once that NSG no longer governs the NIC the rule names, as the release does; never swept said with another NIC's pair left; the guard of turned rules asked; the invariant machine judges the reset's swept as the release's released; the sequence frozen; mutant M9711 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "INV2"
    ],
    "issue": 1466,
    "doc": "docs/azure.md"
+  },
+  {
+   "id": "g-historique-journal-ecriture-entiere",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The history of the configuration and the journal of the perimeter pairs write each line whole or say it: a short write taken again, one that takes nothing raises; a history line raised is truncated off (raised means not written), a cut one left never takes the next, and the change is said, the watch's own lines too; a cut note of a pair logged written unnoted and kept in the memory of the process that writes it, only the watch's read as the journal until a restart (the console's or the CLI's never read: the warning its only trace); mutants M9840-M9841, M9848-M9850 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "ATW2"
+   ],
+   "issue": 1624,
+   "doc": "docs/fichiers-cles.md"
+  },
+  {
+   "id": "g-historique-rotation-deux-ecrivains",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The history of the configuration turned between two writers loses no generation: a writer whose journal another turned between its opening and its lock, or after its own rotation, sees the file it holds is no longer history.jsonl and opens it again, at most 8 times, then says it unwritten; the order forced in the tests, no sleep; mutants M9895-M9896 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "HST1"
+   ],
+   "issue": 1631,
+   "doc": "docs/fichiers-cles.md"
+  },
+  {
+   "id": "g-historique-lecture-entiere",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The history of the configuration reads whole while a writer turns it: both generations read without a lock, READ_MAX from the end and never a gap (history.1 read only when history.jsonl was read whole), never the journal created, the read taken again when a rotation came between its openings, at most 8 times, then said (the CLI exits non-zero, the count of the VMs turned human_only says it loud in a request's receipt, the console's page among its warnings in a fixed text, never a 500), never an empty history in silence; an empty journal never turned over history.1; the rotation's journal closed once; the order forced in the tests, no sleep; mutants M9897-M9900 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "HST2"
+   ],
+   "issue": 1646,
+   "doc": "docs/fichiers-cles.md"
   },
   {
    "id": "g-blocage-par-nsg",
@@ -2360,8 +2464,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The start of an incident written once in the VM's isolation state: the earliest of its first isolation and its pending cards' first detection, never moved forward by a re-isolation, unknown when it can't be dated; one bound for every reader (the restore's moment, its warning, the points taken during the incident, an exercise's moment, the recovery's guard, the lift's window, the commands to copy); mutants M9520-M9556 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "ISO3"
    ],
@@ -2759,8 +2864,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The probation in code: the administration ports closed from the Internet by a rule placed after the customer's narrow allows and before the first wide one, read back before the quarantine goes, recognized everywhere as Glorfindel's own and put back once; a signal in the guest reisolates by the code, never the model nor a memory, under the VM's mode; a reisolation suspends the probation, the next lift is a human's and its restore goes back before the incident; its end takes the rule off and reads it gone; glorfindel probation status, end, extend; LV2 and LV4 to LV8 held by a machine; mutants M5961-M5980 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "LEV4"
    ],
@@ -2772,8 +2878,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "Orodruin's identity for the lift, set in one gesture: make orodruin-principal prints its line from Orodruin's state, the host's environment file copies it and refuses a list that is not object ids, make imladris-env-injector writes that one line on a host in place and keeps every other line to the byte; the watch receives it alone and says once at its start when it is empty; mutants M9663-M9666 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "INJ1"
    ],
@@ -2781,12 +2888,27 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-ecriture-host-env-complete",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The host's environment file written whole or not at all: the line added on a host in place and the console's new token are written beside it to the last byte, a write cut short by a disk nearly full followed by the rest, one that takes none stops on the error, the file in place kept and the temporary one removed, never renamed; one writing shared by both; mutants M9822-M9825 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "ATW1"
+   ],
+   "issue": 1608,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-table-des-gardes",
    "composant": "glorfindel",
    "poste": "g-decider",
    "nom": "Glorfindel's policy of authorization read in one place: one table of the guards, what each reads, what it holds, its place; the decision, each draw, the probation, the code's path, the approval in one click and the gesture the watch replays all run it in its order; a datum missing holds on a card cycle_failed, never one click; the model's message unchanged to the byte; mutants M9639-M9654, M9691-M9693 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "POL1"
    ],
@@ -3093,8 +3215,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "The record knows Glorfindel's gestures by its token too, as the lift's door does, one read of the token for both in the Azure adapter: on a managed identity with neither AZURE_CLIENT_ID nor GLORFINDEL_OWN_CALLERS, its gestures recognised; a token unreadable keeps the configured ids and says it, by its type alone; mutants M9698-M9701 and M9727 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "DOS10"
    ],
@@ -3113,6 +3236,20 @@
     "DOS5"
    ],
    "issue": 1309,
+   "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-dossier-kql-attente-echec",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The reason of a refused query of the record names the service's fault beneath the first line of its refusal (codes, message, line and position, on one line), and the author stands beside the fact's code, apart from the reason; a passing failure (429, 5xx, timeout) while the window is open waits for the next mark, a 4xx (the 400 BadArgumentError) is unreadable at once; the hypothesis of an end in the future refuted through the pinned SDK; the cause of F1e's refusal on Imladris still to read (#1485 open); mutants M9776-M9779, M9798-M9801 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "DOS9"
+   ],
+   "issue": 1485,
    "doc": "docs/glorfindel.md"
   },
   {
@@ -3276,8 +3413,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A service tag in a customer's allow before a block counts as possibly covering the attacker's public address (any tag but VirtualNetwork and the platform's, AzureLoadBalancer and AzurePlatform*, never a VM's private address): the block says the bypass, its check never says verified, the readiness check flags it; a customer's deny by tag still proves nothing; the in-memory Azure resolves AzureCloud and Storage, and the invariant machine draws an allow by tag on every NSG; mutants M9573-M9580 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "ISO4"
    ],
@@ -3289,13 +3427,29 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A service tag is read as possibly holding an address on the attacker's side of a block only, the VM's side and the isolation as before; on the threat's port, an allow by tag makes the precedence unknown, said with the rule named by the readiness check, the block and its check (never a certain bypass, never verified); VirtualNetwork on the attacker's side read through the known address spaces; a customer's deny cuts the VM off only on explicit proof, one reading shared with the probation; the shared address space of RFC 6598 internal; the I3 exemption held to the operation's port and drawn from the in-memory Azure's rules, never from the code's word; the promotion, the console's tile and glorfindel list say the precedence unknown, never bypassed nor the whole subnet; rules read back in place under a precedence unknown end their episode, a second disappearance said; mutants M8923-M8925, M8937-M8940, M9602-M9608 and M9697 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "ISO4b"
    ],
    "issue": 1582,
    "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-doute-cartes-voisines",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A precedence unknown never silences the NICs beside it: a perimeter block behind an allow by tag still reads the VM's NICs off its subnet and says one it doesn't cover uncovered, the doubt beside it on its card, kept sorted: the same rules read in another order never say the card again; the VM's block keeps, under the doubt, the NICs it couldn't read (named first in its error) and each NIC's why; the episode closes as before; the invariant machine says uncovered a NIC off the perimeter with nothing of ours on its way, read on the in-memory Azure's rules; mutants M9818-M9821 and M9877 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "ISO4c",
+    "ISO4d"
+   ],
+   "issue": 1607,
+   "doc": "docs/azure.md"
   },
   {
    "id": "g-redaction",
@@ -3589,8 +3743,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "Security hardening",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "SEC-A4c"
    ],
@@ -4283,8 +4438,9 @@
    "composant": "orodruin",
    "poste": "o-armer",
    "nom": "Each step of the kill within a budget of 600 s (its own bounded error, the kill goes on), a ^C that stops everything and says what is in flight, what failed before it, the steps not done and how to relaunch it, a full pipe that holds no az nor stderr (a thread per stream, the lines dropped counted and said); a role assignment id by its ARM scope and its GUID in both revocations, the ranks refused per subscription; a blob of the channel by its label, the close step, the drill's az and kill() itself by bounded causes; an az error read by its form (an ERROR: line, a body decoded whole or no code); mutants M9609-M9618, M9677-M9680, M9696 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "KIL3"
    ],
@@ -4633,6 +4789,20 @@
     "ROT1"
    ],
    "issue": 737,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "c-paires-rotation-ecriture-entiere",
+   "composant": "celebrimbor",
+   "poste": "c-construire",
+   "nom": "A pair's rotation writes .envrc and its copy whole or stops: a short write taken again, one that takes nothing raises; never a cut .envrc renamed over the whole one nor a cut copy kept, the temporary removed, .envrc and its mode as they were, the new secret removed; a putting back that cannot be written keeps the copy and says it; mutants M9838-M9839 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "ATW2"
+   ],
+   "issue": 1624,
    "doc": "docs/operations.md"
   },
   {
@@ -5628,6 +5798,49 @@
    "doc": "docs/design/configuration-console.md"
   },
   {
+   "id": "k-exclusion-dite",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart (the posture checks too since EXC3); the card's tip and band, the audit line, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847, M9851 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "EXC2"
+   ],
+   "issue": 1626,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
+   "id": "k-exclusion-sans-effet",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "No VM counted excluded that is not: the Overview counts a VM only when an entry of exceptions[] takes a rule applied to every VM from it, or the posture checks (said apart); an entry that takes nothing (a name no rule bears, a rule written for the VM) is said an entry without effect, on its card, never greyed, and apart in the count; two VMs of one name on two backends said excluded, in doubt; mutants M9873-M9875, M9886 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "EXC4"
+   ],
+   "issue": 1634,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
+   "id": "k-exclusion-posture",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker follows the applied configuration, as the RulePoller does, a change told while the watch starts included, and reads its vault in one reading; no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870, M9888-M9890 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "EXC3",
+    "EXC3b"
+   ],
+   "issue": 1633,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
    "id": "g-configuration-aller-retour",
    "composant": "glorfindel",
    "poste": "g-garder",
@@ -5874,8 +6087,9 @@
    "composant": "socle",
    "poste": "s-heberger",
    "nom": "The identity executor's gestures on Imladris checked to the end: a failed listing never read as identity stopped; the old container removed, the new one Compose created read by its id (its network alone, no restart, its three mounts) before it starts, and removed if it no longer runs after, its last 50 lines shown first; the watch recreated by its own target, refused a mount that shows identity's key or is neither bind nor tmpfs; no key under two names; the public parts' destinations judged before the SSH, the exact bytes judged, a place put back when the other cannot be; --check aligned on the stricter of the container and itself; mutants M9629-M9638 and M9681-M9688 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "IR1ck"
    ],
@@ -6095,8 +6309,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "M631 out of the control floor, by hand (Jonathan's decision of 04/12): caught in no round at a release gate of 0.7.4 as on the tree of v0.7.3 at the same seed, a draw, it becomes a DRAW survivor with its measures; the floor goes from 16 to 15 of 32, its test lowered in the same change; M630 and M638 say the gates of 0.7.4 and 0.7.5",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "CTL2"
    ],
@@ -6419,6 +6634,19 @@
    "issue": 1552
   },
   {
+   "id": "s-tests-home-par-test",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The console tests that read the watch's heartbeat and the files it writes give themselves their own home folder: a file another test left in the suite's shared one no longer turns them red at random; the test that left it writes it in its own",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "WCF1"
+   ],
+   "issue": 1625
+  },
+  {
    "id": "c-flux-sans-utilisateur-local",
    "composant": "celebrimbor",
    "poste": "c-acces",
@@ -6541,12 +6769,27 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The invariant machine's operator puts back by hand the NSG of a NIC the release just gave back bare, whose original nothing records any more, when our quarantine group changed and holds no NSG of ours, as before the releases; the sequence ISO4b's review found, frozen, and the release following the no-NSG record of the quarantine a NIC carries outside the configured group measured by a mutant (M9667); the product unchanged",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "INV4"
    ],
    "issue": 1594,
+   "doc": "docs/design/preuves.md"
+  },
+  {
+   "id": "s-mutants-restore-iso3",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The quote, the literal and the fence of the restore's command to copy (TUI, bot), and the restore plan's answer to a time without its zone, measured again since ISO3 made the moment the plan's; six mutants caught again (M5720, M6281, M6288, M6289, M6566, M6567); the product unchanged",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.6",
+   "lots": [
+    "ISO3b"
+   ],
+   "issue": 1638,
    "doc": "docs/design/preuves.md"
   },
   {
@@ -7111,8 +7354,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The guide's How we prove it page counts the tests pytest collects, about 20,000, no longer the 12,000 test functions the suite went past; every CI green again",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "CNT1"
    ],
@@ -7503,8 +7747,9 @@
    "composant": "glorfindel",
    "poste": "g-decider",
    "nom": "The refreshed attestation judged against the previous signed one and a fixed anchor, the 1.0's (requirements/harness-anchor.json: its release tag and its sha256, believed signed as the previous one, designated once by make harness-anchor); a drift from either writes nothing; a case new to the harness enters the reference only right on every draw; no anchor designated: said, judged against the previous one alone; mutants M9655-M9662, M9671-M9674 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "HRN4"
    ],
@@ -7530,8 +7775,9 @@
    "composant": "glorfindel",
    "poste": "g-garder",
    "nom": "A list read in part is never a fact: each page of a listing admitted once and at most 20 (a cycle or a page past the ceiling, the read unreadable) in Orodruin's contract and Glorfindel's and a restore's rights; the bench's VMs cut by their budget with a page left are unreadable, never the whole bench; the bench's experiments are none only on a listing read whole, the chaos rights never spared on a first page; a page that is no object is a list not read whole; mutants M9557-M9566 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "PGN2"
    ],
@@ -7543,8 +7789,9 @@
    "composant": "glorfindel",
    "poste": "g-garder",
    "nom": "Secondary Azure reads report incomplete pages in Chaos Studio, Entra freshness, LEV2 and NIC activity alerts; the drill CLI reports unreadable listings",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "PGN2c"
    ],
@@ -7556,8 +7803,9 @@
    "composant": "celebrimbor",
    "poste": "c-construire",
    "nom": "The bench's Entra script creates nothing before its search for a unit of the same name is read whole: every page validated, its next pages followed on Graph's host only, once each and at most 20; a search that cannot finish stops the script, nothing created; mutants M9567-M9568, M9587 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "PGN2b"
    ],
@@ -7597,8 +7845,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The bench's capture replaces a disk Azure names with 32 hex (`<vm>_OsDisk_1_<32 hex>`) whole, before any 32 hex, in its name and its id; a refused ARM id is said by its JSON path and the type of its refused segment, never its value, nor a key that is an id or a name, nor a type it does not know; every kind of leak said before the paths; mutants M9689-M9690, M9694-M9695 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.6",
    "lots": [
     "SDK1e"
    ],

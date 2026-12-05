@@ -345,9 +345,10 @@ def vm_name_matches(asset_name: str, pattern: str) -> bool:
 
 @dataclass
 class ExceptionConfig:
-    """Opt-out rule: prevent a rule (or all rules) from being applied to an asset."""
+    """Opt-out rule: keep a rule applied to every discovered VM (`auto_apply`), or all of them, off an asset.
+    A rule written for the VM (`assets: [<resource_id>]`) still watches it (EXC2, glorfindel/exclusions.py)."""
     asset_pattern: str           # fnmatch pattern matched against VM name, case ignored (AUC)
-    exclude_all: bool = False    # exclude from all rules
+    exclude_all: bool = False    # exclude from all rules applied to every VM, posture included
     exclude_rules: list[str] = field(default_factory=list)  # specific rule names
     # CFG2 (#1128): why the VM is set aside — optional, said on its card, in its audit line and the
     # Overview (glorfindel/exclusions.py); "" when the file gives none (written before CFG2).

@@ -212,7 +212,7 @@ def write_atomic(path: Path, text: str) -> None:
     try:
         try:
             os.fchmod(fd, 0o600)
-            os.write(fd, text.encode("utf-8"))
+            he.write_all(fd, text.encode("utf-8"))     # every byte, or it raises (ATW1)
             os.fsync(fd)
         finally:
             os.close(fd)

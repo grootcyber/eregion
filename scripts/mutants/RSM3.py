@@ -34,8 +34,8 @@ _AT_HOME = ('            reach: dict = {"off": []}        # its NSG off the VM\'
             'reach,\n'
             '                                                                            entry.get("perimeter_subnet"))):\n'
             '                return stop\n')                # re-anchored (RSM3b)
-_BYPASSED = ("                if self._threat_open(shadowed):\n"
-             "                    return self._block_bypassed(ip, shadowed)\n")
+_BYPASSED = ("                if _bypass_certain(shadowed):\n"
+             "                    return self._block_bypassed(ip, shadowed)\n")         # re-anchored (ISO4c)
 
 MUTANTS = [
     ("M7057", "a merged entry's perimeter pair on an NSG taken off its subnet read held: the VM held by its own "
