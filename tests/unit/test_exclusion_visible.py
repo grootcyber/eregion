@@ -166,9 +166,9 @@ def test_the_audit_line_of_an_excluded_vm_is_yellow_with_its_reason(monkeypatch)
     assert line.status == "warn"
     assert "excluded by `exceptions[]` (“bruit du bastion”): ssh-brute-force" in line.message
     assert "exceptions[]" in line.fix
-    # EXC2 (#1626, r1): read again at the watch's next pass since CFG5 — the posture checks, at its next start.
-    assert "at startup" not in line.fix
-    assert "at its next pass (every minute), without a restart; the posture checks, at its next start" in line.fix
+    # EXC2 (#1626, r1): read again at the watch's next pass since CFG5 — and the posture checks with it (EXC3, #1633).
+    assert "at startup" not in line.fix and "next start" not in line.fix
+    assert "at its next pass (every minute), without a restart, the posture checks with it" in line.fix
     monkeypatch.setattr(audit, "_load_rules", lambda: ([*_AUTO, _OWN], _cfg()))
     assert audit._check_rule_coverage(_RID, seen).status == "ok"
     no_reason = _cfg({"asset_pattern": "vm-dev-01", "exclude_all": True})
@@ -294,8 +294,8 @@ def test_the_card_tip_says_what_an_exclusion_takes_and_that_no_restart_is_needed
     assert "out of the rules applied to every VM, never out of a rule written for it" in tip
     assert "that rule still watches it" in tip
     assert "at its next pass (every minute), without a restart" in tip
-    # r1: the PostureChecker keeps the configuration of the watch's start — the tip says so.
-    assert "the posture checks take it at the next start of the watch" in tip
+    # EXC3 (#1633): the PostureChecker reloads the applied configuration too — no « next start » left.
+    assert "without a restart; the posture checks with it" in tip and "next start" not in tip
     assert "held until confirmed" in tip
     assert "restart." not in tip and "from its start" not in tip
 
@@ -316,8 +316,9 @@ def test_the_example_and_the_docs_say_no_restart_and_what_still_watches():
     ops = (ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
     assert "une exclusion écrite depuis attend son redémarrage" not in ops
     assert "Elle prend effet sans redémarrage, au passage suivant de\n  la watch" in ops
-    # r1: the PostureChecker keeps the configuration of the watch's start — every « no restart » says so.
-    assert "save the posture checks, which take it at its next start" in example
-    assert "sauf les\n  contrôles de posture, qui la prennent au prochain démarrage de la watch" in ops
+    # EXC3 (#1633): the PostureChecker reloads the applied configuration too — no « next start » for the posture.
+    assert "the posture checks with it (EXC3)" in example and "next start" not in example
+    assert "les contrôles\n  de posture avec elle (EXC3" in ops
+    assert "qui la prennent au prochain démarrage" not in ops and "le `PostureChecker` garde" not in ops
     guide = (ROOT / "docs" / "guide" / "architecture.md").read_text(encoding="utf-8")
     assert "to exclude VMs from auto-discovery" not in guide

@@ -3019,8 +3019,9 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
   `runs/glorfindel/config/installed`, pour les lecteurs de la console et du bot ;
 - une exclusion et `expected_sudo` sont relus par le RulePoller dès que la configuration appliquée
   change, sans redémarrage — **drapeau éteint aussi** : l'exclusion écrite à la main est reprise au passage
-  suivant (une minute), plus seulement au redémarrage. La découverte, le `PostureChecker` et la liaison des
-  règles à leurs backends gardent la configuration du démarrage ;
+  suivant (une minute), plus seulement au redémarrage ; le `PostureChecker` aussi (EXC3, #1633 : les
+  exclusions de la posture, son coffre de sauvegarde). La découverte (les backends, leurs intervalles) et la
+  liaison des règles à leurs backends gardent la configuration du démarrage ;
 - `glorfindel activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason <why> ».
 
 **Le geste d'urgence, drapeau allumé** : vers `human_only`, seule la demande par la console est immédiate
@@ -3111,9 +3112,8 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   fois la version qui la lit déployée. Une exclusion ne retire la VM que des règles appliquées à
   toutes les VM découvertes (`auto_apply`) : une règle écrite pour elle (`assets: [<resource_id>]`)
   la surveille encore, et la carte le dit. Elle prend effet sans redémarrage, au passage suivant de
-  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée) — sauf les
-  contrôles de posture, qui la prennent au prochain démarrage de la watch (le `PostureChecker` garde
-  la configuration du démarrage) ; drapeau `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée
+  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée), les contrôles
+  de posture avec elle (EXC3, #1633 : le `PostureChecker` la reprend aussi) ; drapeau `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée
   relâche et reste retenue jusqu'à sa confirmation (`glorfindel config held`). Ce que l'exclusion
   retire, et ce qui surveille encore la VM, se dit pareil partout (EXC2, #1626) : la bande et
   l'infobulle de sa carte, l'Overview, GUARDRAILS, la vue « Relaxed », sa ligne d'audit.
