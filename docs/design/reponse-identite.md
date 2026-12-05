@@ -2178,8 +2178,8 @@ l'opérateur et n'attend rien.
   l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
   porte pas, un verbe qu'elle ne propose pas, **une demande de la carte qui attend déjà, quels que soient sa
   proposition et son verbe** (son reçu d'abord), un verbe déjà pris sur la carte (`card_rate`), un retour
-  sans reçu lu de son aller fait sur la carte (quand les reçus se lisent : « no receipt of identity read for
-  entra_disable_principal on this card », ci-dessous). **Le débit de la carte se compte par
+  sans reçu lu de son aller fait sur la carte (quand les reçus se lisent : « no receipt of identity read saying
+  entra_disable_principal done on this card », ci-dessous). **Le débit de la carte se compte par
   carte**, comme l'exécutant le compte (son registre, l'option C de Jonathan du 04/12 : un verbe par carte,
   un par heure) : un aller pris sur une proposition de la carte refuse l'aller de toute autre proposition de
   la même carte ; le retour, à part, une fois par proposition. **Pris**, comme le registre le tient
@@ -2188,14 +2188,15 @@ l'opérateur et n'attend rien.
   échoué après la prise : Graph a pu agir, le verbe reste pris) ou `interrupted` (`recover`, au démarrage
   suivant : un reçu resté `received`). Un `interrupted` peut venir d'une coupure d'avant la prise : la
   console le compte quand même, plus stricte là où elle ne peut pas trancher, et le reçu demande de vérifier
-  le principal à la main. **`received` et `interrupted` ne nomment ni la carte ni le verbe** : `judge` et
-  `recover` les écrivent sans avoir lu la demande (constat 1 de la relecture r3). La console les rattache à
-  sa demande par l'id de la demande — signé dans le reçu, lié au nom de son fichier, aléatoire et unique —,
-  et compte le verbe de la demande ; un reçu sans carte ne se dit jamais seul. **Limite** : une demande
-  balayée (au bout d'une heure) avant le redémarrage d'`identity` laisse un `interrupted` rattaché à rien ;
-  la carte rend alors le bouton, et le clic ne mène qu'au refus d'`identity`. Le lot de suite, côté
-  exécutant : `recover` et `judge` écrivent la carte et le verbe, lus dans l'entrée du registre ou dans la
-  demande. Ne prennent rien : tout `refused` (les débits `card_rate` et `tenant_rate`,
+  le principal à la main. **Un reçu nomme la carte et le verbe de sa demande une fois celle-ci vérifiée**
+  (IR1cn, ci-dessus : `received` réécrit, `interrupted` lu dans l'entrée du registre de son jugement) : la
+  console le rattache à cette carte seule, sa demande partie ou non. **Un reçu sans carte** — `received`
+  écrit d'abord, avant la vérification ; `interrupted` d'une demande coupée avant d'être vérifiée ; un reçu
+  d'un `identity` d'avant IR1cn — se rattache à sa demande par l'id de la demande (constat 1 de la relecture
+  r3) — signé dans le reçu, lié au nom de son fichier, aléatoire et unique —, et la console compte le verbe
+  de la demande ; un reçu sans carte ne se dit jamais seul. **Limite** : un reçu sans carte dont la demande
+  est balayée (au bout d'une heure) avant le redémarrage d'`identity` ne se rattache à rien ; la carte rend
+  alors le bouton, et le clic est jugé par `identity` (son registre, `claim` sous verrou). Ne prennent rien : tout `refused` (les débits `card_rate` et `tenant_rate`,
   `proposal_consumed`, l'interrupteur, `register_unavailable`… : aucune entrée écrite au registre) et un
   `failed` sans code (une exception pendant le jugement, « nothing done »). La console le dit plus tôt,
   d'après les reçus ; sans eux, l'exécutant le refuse. **Où elle diffère encore** : l'exécutant efface un
@@ -2204,9 +2205,11 @@ l'opérateur et n'attend rien.
   l'aller ni le retour ne sont plus offerts d'ici pour ce qui est fait** : la carte (sa proposition vit 24 h,
   `PROPOSAL_MAX_AGE_S`) rend l'aller, et ce clic ne mène qu'à un refus d'`identity` (`card_rate` ou
   `proposal_consumed`, son reçu dit sur la carte) ; le retour n'est plus offert, et demandé, la console le
-  refuse avec une raison vraie : « no receipt of identity read for entra_disable_principal on this card: the
-  way back is not asked from here — if identity disabled the principal (its receipts go after two hours, its
-  register keeps the verb), a human checks it and enables it again by hand in the test tenant ». Le retour
+  refuse avec une raison vraie : « no receipt of identity read saying entra_disable_principal done on this
+  card: the way back is not asked from here — if identity disabled the principal (a receipt goes two hours
+  once its request is gone, its register keeps the verb), a human checks it and enables it again by hand in
+  the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
+  relecture r4 d'IR1ce). Le retour
   est alors un **geste humain** : aucune commande du poste ne le dépose (`make identity-act` signe
   l'approbation d'un aller lourd). L'exécutant, lui, l'accepterait (son registre, `PROPOSAL_MAX_AGE_S` ne
   bornant que l'aller) : garder les reçus `done` aussi longtemps que l'entrée du registre est une suite
