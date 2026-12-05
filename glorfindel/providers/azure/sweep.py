@@ -4,6 +4,7 @@ The NSG listing the watch's pass shares, and one quarantine NSG read by its id (
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.block_names import vm_block_prefix
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
 from glorfindel.providers.azure import own_removal
@@ -61,9 +62,7 @@ class SweepMixin:
                     _update_block_entry(resource_id, e["ip"], unblocking_at=now)
         self._ensure_clients()
         import hashlib
-        import re
         rg, vm_name = _parse_vm_resource_id(resource_id)
-        block_re = re.compile(r"^glorfindel-block-\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?-(?P<rest>.+?)(?:-out)?$")
         to_delete: list[tuple[str, str, str]] = []
         kept: list[str] = []
         unreadable: list[str] = []
@@ -152,9 +151,8 @@ class SweepMixin:
                     else:
                         to_delete.append((t["nsg_rg"], t["nsg_name"], name))
                     continue
-                m = block_re.match(name)
-                if m:
-                    prefix = name[: m.start("rest") - 1]
+                prefix = vm_block_prefix(name)          # a block's on a NIC: its address's part (block_names.py)
+                if prefix:
                     hashed = {n for b in self._placement_rule_bases(prefix, vm_name, t["nic_short"], t["nic_id"])
                               for n in (b, f"{b}-out")}
                     owned = {f"{prefix}-{x}".lower() for x in (
@@ -169,7 +167,7 @@ class SweepMixin:
                 # other NIC waits for that NIC's pass (it used to be marked seen here,
                 # and skipped there).
                 older = {n.lower() for b in self._older_rule_bases(
-                    prefix if m else "glorfindel-iso", vm_name, t["nic_short"], t["nic_id"])
+                    prefix or "glorfindel-iso", vm_name, t["nic_short"], t["nic_id"])
                     for n in (b, f"{b}-out")} - hashed
                 # An earlier version's names (SEC-H): taken only when proven — its state records it
                 # there, at addresses it recorded or the NIC holds now (L26); else left, said.
@@ -187,7 +185,7 @@ class SweepMixin:
                         unreadable.append(why)
                         continue
                     to_delete.append((t["nsg_rg"], t["nsg_name"], name))
-                elif m is None and name.startswith("glorfindel-block-"):
+                elif prefix is None and name.startswith("glorfindel-block-"):
                     seen.add((nsg_key, name.lower()))
                     kept.append(f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}')   # perimeter block
             # INV2 (#1466): the pairs of the VM's other NICs on this NSG, which no longer governs them, as the release.
@@ -244,7 +242,7 @@ class SweepMixin:
             # by its name's form; every other rule, a quarantine taken off, a NIC put back: a lift.
             "lifts": [d for d in deleted
                       if d not in {f"{a}/{b}/{c}" for a, b, c in to_delete
-                                   if block_re.match(c) or c.lower().startswith(PROBATION_PREFIX)}],
+                                   if vm_block_prefix(c) or c.lower().startswith(PROBATION_PREFIX)}],
             "note": "Règles client décalées par une isolation : non restaurées sans état local.",
         }
 

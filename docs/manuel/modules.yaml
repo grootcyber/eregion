@@ -1252,10 +1252,10 @@ briques:
   - id: g-sites-client
     composant: glorfindel
     poste: g-garder
-    nom: "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; mutants M358-M362 caught"
+    nom: "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; the watch's start names each site's device and ExpressRoute prefix in the exposed zone and counts the sites, the read's cost and limits said; mutants M358-M362, M376-M378 caught"
     etat: main
     release: "0.7"
-    lots: [ISO15]
+    lots: [ISO15, ISO15b]
     issue: 1709
     doc: docs/azure.md
 
@@ -2848,6 +2848,65 @@ briques:
     lots: [ISO13]
     issue: 1706
     doc: docs/design/registre-isolation.md
+
+  - id: g-blocage-ipv6-nom
+    composant: glorfindel
+    poste: g-agir
+    nom: "An IPv6 address blocked under a rule name Azure takes: a token of the whole address (base32hex, no colon), the NIC's mark beside it and no VM name, its second name shifted past 2^128; never one name for two addresses, an IPv4 name the same to the byte, ::ffff:a.b.c.d verified as its IPv4; every path that reads a block reads that form, BLK1 counts it as an IPv4; Azure's naming rule still to measure at the bench; mutants M386-M389, M394 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO19]
+    issue: 1717
+    doc: docs/azure.md
+  - id: g-nsg-quitte
+    composant: glorfindel
+    poste: g-agir
+    nom: "The release looks for a NIC's isolation rules on an NSG its placements name that it left (another NSG put in its place), read by its id: its proven rules taken off with the sweep's guards, a turned one kept and said, another's never touched, an unreadable listing release_partial naming the NSG and kept for the retry (nsgs_left), a 404 nothing there; verify_release and the reset read it too; a NIC still in our quarantine does not; a state without placements names none; mutants M366-M370 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO16]
+    issue: 1712
+    doc: docs/design/registre-isolation.md
+
+  - id: g-registre-recale
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The isolation register read again against the merged code: the lift after a restore of a real incident closed by LEV3 and LEV4 (a door not read closed holds it with a card, otherwise a probation whose ports rule is placed first), the bench and the vocabulary keeping #690 open; the expiry and the cap of 200 blocks per NSG closed by BLK1 and BLK1c, the priority range still crossed from the 81st block of an NSG; another NIC's pair at the reset closed by INV2, the quarantine it leaves (#392) and the older names still open; the tally counted again by script, one high finding open; no code changes"
+    etat: main
+    release: "0.7"
+    lots: [ISO21]
+    issue: 1724
+    doc: docs/design/registre-isolation.md
+
+  - id: g-cle-levee-forme
+    composant: glorfindel
+    poste: g-agir
+    nom: "A partial release's keys for its retry (quarantines_left, nsgs_left) of another shape than Glorfindel writes make the isolation state unreadable, said, kept as it is: never dropped in silence, verified and released with the pair left on the NSG the NIC left; absent or as written, a state reads and lifts as before; no write to Azure more; mutants M381-M385 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO18]
+    issue: 1719
+    doc: docs/azure.md
+
+  - id: g-verrou-nsg-id-vm
+    composant: glorfindel
+    poste: g-agir
+    nom: "Two isolations or two blocks by rules on one shared NSG at once both hold: its rules read, the priority chosen and the pair written under that NSG's lock (a thread lock and a flock), taken after the VM's, one NSG at a time, the wait bounded and the NSG named past it, nothing written; an id that is no standalone VM's (a scale set's instance, a NIC, a disk, an extension) refused by the isolation, the release, the block, the unblock, the drain and the sweep before any read, write or lock, a VM's id passing in any case and with its trailing slash; a record kept under such an id named with the gesture that lifts it; no new write to Azure; mutants M371-M375 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO17]
+    issue: 1713
+    doc: docs/design/registre-isolation.md
+
+  - id: g-levee-gardee-carte
+    composant: glorfindel
+    poste: g-agir
+    nom: "A rule the unblock's guard keeps on purpose (I4B, I5Q, LEV4) has a card of its own: BLK1's expiry says the lift kept, never failed, once per set of rules kept, with the rule, why and the gesture (never put it back to a refusal); the block rests, tried after 5 minutes then less often, every hour at most, the subscription's NSGs no longer listed at each pass; the rule taken off by hand, lifted within the hour; the expiry and the cap pass over a block that rests; nothing more taken off, a real failure still failed; the action queue's receipt names the rule kept and the gesture; mutants M431-M435 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO26]
+    issue: 1735
+    doc: docs/glorfindel.md
 
   - id: g-redaction
     composant: glorfindel
@@ -5487,6 +5546,16 @@ briques:
     release: "0.7"
     lots: [INV6]
     issue: 1672
+    doc: docs/design/preuves.md
+
+  - id: s-machine-probation-retournee
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine knows the probation's ports rule among our rules turned into an allow: a deny of ours kept in front of it for the VM given its address since, said with the rule named and taken off by hand, never put back as a deny, is no longer read by I7 as kept without a reason; the night's counter-example of 05/12 (I7 at the teardown, red from LEV4 on) shrunk to four steps and frozen, the night's example passing; mutants M426-M428 caught; the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [ISO25]
+    issue: 1730
     doc: docs/design/preuves.md
 
   - id: s-mutants-restore-iso3

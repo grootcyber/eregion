@@ -7,6 +7,7 @@ from __future__ import annotations
 from glorfindel.providers.azure.nsg import _rule_name
 from glorfindel.providers.azure.older_names import older_left, older_taken, recorded_names
 from glorfindel.providers.azure.turned import _turned_guard
+from glorfindel.providers.azure.turned import KeptLine
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.response.ids import _parse_nsg_resource_id, _same_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
@@ -161,7 +162,8 @@ class GoneVmMixin:
                     taken = True
                 if (name.lower() in names or taken) and (n_rg.lower(), n_name.lower(), name.lower()) not in stuck:
                     if why := held_back(nsg, r):
-                        failed.append(f"{name} ({n_name}) gardée : {why}")
+                        # ISO26: the line as before, what it keeps carried along for the unblock's `kept`
+                        failed.append(KeptLine(f"{name} ({n_name}) gardée : {why}", f"{n_rg}/{n_name}", name, why))
                         continue
                     err = self._delete_rule(n_rg, n_name, name)
                     if err:

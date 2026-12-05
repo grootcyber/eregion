@@ -11448,3 +11448,81 @@ def test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_t
             "the world: api's ports rule left on nsg-api-nic, at its old address"
     finally:
         m.teardown()
+
+
+# ── ISO25 (#1730): I7 at the night's deep pass of 05/12 (run 47517442484, scheduled on ce62ecd6), 416 lines shrunk
+# by hand to four steps; green on v0.7.5, red from LEV4 e7020319 on — an oracle's. api, bare behind nsg-edge (its
+# subnet's NSG), isolated in our quarantine then lifted by the CLI: into probation, its ports rule on nsg-edge aimed
+# at api-nic's address, 10.1.0.4. Someone turns that rule into an allow. Then api blocked (its pair on nsg-edge, at
+# 10.1.0.4), the outbound one turned too; api-nic moves to 10.1.0.5, a new VM rg-app2/api takes 10.1.0.4 on the
+# same subnet; the unblock. Our inbound deny now stands in front of our probation rule turned into an allow for
+# rg-app2/api: since LEV4 the code reads the probation's prefix among our turned rules (`_TURNED_NAMES`, « said,
+# never fixed ») and keeps that deny, said « gardée » with the probation rule named and the gesture — prudent by
+# design, as for an isolation's or a block's turned rule (I5Q: whether a probe gets through is not evaluated). The
+# oracle knew the isolation's and the block's prefixes alone (`_behind_turned`, `_older_held`): it found no reason
+# for the deny, and the teardown's I7 read it « kept that no other VM's flows hang on ». It knows the probation's
+# now (`_OUR_TURNED`, restated, A0): the teardown's operator puts the turned rules back as they were (the
+# oracle's generic gesture, `_operator_puts_turned_back`; the card itself says to take the probation rule off by
+# hand), and the unblock goes.
+_ISO25_EDGE = "/subscriptions/s/resourcegroups/rg-edge/providers/microsoft.network/networksecuritygroups/nsg-edge"
+_ISO25_MARK = "api-api-nic-52b92bd666d22061a692e8a8d952ab5e"
+_ISO25_PROBATION = f"glorfindel-probation-{_ISO25_MARK}"
+_ISO25_BLOCK = f"glorfindel-block-192-31-196-7-{_ISO25_MARK}"
+_ISO25_FOUND = (
+    ("isolate", API, API, None),
+    ("release_by_the_cli", API, API, None),
+    ("tamper_with_our_rule", "access", (_ISO25_EDGE, _ISO25_PROBATION)),
+    # blocked on 22, its outbound deny turned, api-nic from 10.1.0.4 to 10.1.0.5, rg-app2/api at 10.1.0.4 on the
+    # edge subnet (no NSG of its own), the state kept, then the unblock
+    ("kept_at_the_lift", API, API, None, "unblock", 22, (_ISO25_EDGE, f"{_ISO25_BLOCK}-out"),
+     _nic("rg-edge", "api-nic"), 0, 4, "rg-app2", "api", None, "Linux", False),
+)
+
+
+def test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted(monkeypatch):
+    """ISO25 (#1730). Before the teardown, the world (the test's own): our probation rule on nsg-edge an allow,
+    aimed at 10.1.0.4, which rg-app2/api holds behind nsg-edge; our inbound deny of the attacker there, aimed at
+    10.1.0.4 too. The unblock keeps it — `unblock_partial`, never `unblocked` —, said « gardée » with the probation
+    rule named and told to be taken off by hand, never put back as a deny (that would close rg-app2/api's
+    administration ports); its outbound one, turned and aimed at rg-app2/api's address, kept and said too
+    (I4B). Then the teardown: the operator puts the turned rules back as they were (the oracle's generic
+    gesture, never the card's), the unblock goes, api's probation ends — I7 whole. Red on `origin/main` be7de01e, in the teardown: « I7: the teardown's
+    unblock of …/rg-edge/…/api said unblock_partial, rules kept that no other VM's flows hang on:
+    ['nsg-edge/glorfindel-block-192-31-196-7-api-api-nic-52b92bd666d22061a692e8a8d952ab5e'] ». Red under M426 (the
+    probation's prefix out of the code's turned rules: the deny taken off, unsaid), M427 (the card says to put
+    the probation rule back as a deny) and M428 (the card no longer names the turned rule)."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build({**_net(quarantine=True), "edge_nsg": [_rule("allow-ssh", 101, _TEMPLATES["allow-ssh"])],
+                 "data_primary": True})
+        for rule, *draws in _ISO25_FOUND:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+            m.orphans_are_reported()
+        rules = m.fake.nsgs[key(_ISO25_EDGE)]["rules"]
+
+        def aims(r) -> list:
+            return [r.get("destination_address_prefix")] + list(r.get("destination_address_prefixes") or [])
+        assert rules[_ISO25_PROBATION]["access"] == "Allow" and "10.1.0.4" in aims(rules[_ISO25_PROBATION]), \
+            f"the world: api's ports rule turned into an allow, at 10.1.0.4: {rules.get(_ISO25_PROBATION)}"
+        taker = m.fake.nics[_nic("rg-app2", "api-nic-4")]
+        assert taker["ips"] == ["10.1.0.4"] and taker["nsg"] is None and key(taker["subnet"]).endswith("/subnets/edge"), \
+            f"the world: rg-app2/api at 10.1.0.4 behind nsg-edge alone: {taker}"
+        assert m.fake.nics[_nic("rg-edge", "api-nic")]["ips"] == ["10.1.0.5"], "the world: api-nic at 10.1.0.5"
+        assert rules[_ISO25_BLOCK]["access"] == "Deny" and "10.1.0.4" in aims(rules[_ISO25_BLOCK]), \
+            f"the world: our inbound deny of the attacker at 10.1.0.4: {rules.get(_ISO25_BLOCK)}"
+        out = m.connector.unblock_ip(ATTACKER, API)
+        assert out["status"] == "unblock_partial", out
+        assert _ISO25_BLOCK in rules, "the unblock took off the deny our turned probation rule waits behind"
+        said = [f for f in out["failed"] if _ISO25_BLOCK in f and "gardée" in f]
+        assert said and _ISO25_PROBATION in said[0], f"kept, never said with the probation rule named: {out}"
+        assert "la retirer à la main" in said[0] and "remettre en refus" not in said[0], said[0]
+        # its outbound one, turned into an allow at 10.1.0.4 (rg-app2/api's address now), kept and said too (I4B)
+        assert f"{_ISO25_BLOCK}-out" in rules and any(f"{_ISO25_BLOCK}-out gardée" in f for f in out["failed"]), out
+    finally:
+        m.teardown()        # I7: the probation rule put back by the operator, the unblock done, the probation ended

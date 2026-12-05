@@ -19,6 +19,7 @@ from glorfindel.response.state_files import (  # noqa: F401 — re-exported: the
     _file_rid,
     _hash_variants,
     _rid_hash,
+    _release_keys_readable,
     _rid_key,
     _same_file,
     _state_file,
@@ -301,10 +302,10 @@ def _readable_shape(data, shape) -> bool:
     """The shape Glorfindel writes: an object per isolation whose placements, when it has
     some, are a list of objects, beside its resource id — a non-empty string, written with
     every state since placements exist (#8, 06/19); only an older single-NSG state may
-    lack it (SEC4b). A list of objects per block file."""
+    lack it (SEC4b); a partial release's keys too (ISO18). A list of objects per block file."""
     if shape is list:
         return isinstance(data, list) and all(isinstance(e, dict) for e in data)
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not _release_keys_readable(data):
         return False
     if "placements" not in data:
         return True
