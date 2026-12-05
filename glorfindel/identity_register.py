@@ -17,7 +17,8 @@ of the verb it undoes, seen active before (§9.2: identity enables only what it 
 
 **The rate** (§9.4, option C, Jonathan 04/12): one verb per card — its way back aside — and **one verb per hour
 for the whole test tenant**, the way back included: a way back after a disabling waits for the end of the hour.
-Judged in the same lock as the claim (``claim``), and before any read of Graph (``rate_refusal``).
+Judged after the critical guards (the enrolment, read in Graph, and the evidence read already), before the
+principal is read in Graph (``rate_refusal``), and again in the claim's lock (``claim``).
 
 Entries older than ``KEEP_DAYS`` are forgotten: a proposal is acted on within ``PROPOSAL_MAX_AGE_S`` of its
 signature, and a way back past them is a human's step. Unreadable, of another form, too large: ``Unavailable``
@@ -134,7 +135,7 @@ class Register:
         return None
 
     def rate_refusal(self, card: str, verb: str, now: datetime) -> Taken | None:
-        """The rate, read before any call to Graph — the claim judges it again, in its lock."""
+        """The rate, read before the principal is read in Graph — the claim judges it again, in its lock."""
         with self._locked():
             return self._rate(self._read(), card, verb, now)
 
