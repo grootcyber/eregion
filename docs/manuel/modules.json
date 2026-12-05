@@ -1276,6 +1276,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-budget-cartes-anglais",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The card of a detection held by the provider's limit, and a grave's wait for it, say it in English; an ordinary held by the code says in English on its steps why, and that the code took no action; its reason, which the model reads back in the cycle's outcome, and a slowed grave's reasoning stay the words of before, to the byte (sha256); mutants M9892-M9894 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MBC2b"
+   ],
+   "issue": 1644,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-disjoncteur-dollars",
    "composant": "glorfindel",
    "poste": "g-porte",

@@ -5231,11 +5231,16 @@ hors du modèle a sa carte `undecided_detection` — « Detection without a mode
 the share of VM vm-example-01: $2.90 counted today (UTC) + $0.00 held by the decisions in flight + $0.40 asked by
 this one (8 calls at $0.05) is past its bound, $3.00. No action… » ; « exercise paused, … » pour un exercice —,
 en anglais depuis MBC2 (#1463) : elle dit, comme la carte du disjoncteur, ce que la décision demandait, et le
-modèle ne la relit jamais. Deux cartes restent en français, une limite connue de MBC2 (le passage à l'anglais
-attend un lot de suite) : celle d'une détection tenue par la limite du fournisseur pendant que la watch ralentit
-(`Ledger._slowed`, carte `provider_limit` : « limite du fournisseur du modèle atteinte (N fois de suite) : la watch
-ralentit encore X s »), et celle d'une ordinaire dont l'appel a reçu cette limite (`_ordinary_hold`, « Détection
-ordinaire : aucune action, triage humain »). Ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
+modèle ne la relit jamais. Celle d'une détection tenue par la limite du fournisseur pendant que la watch ralentit
+(`Ledger._slowed`, carte `provider_limit`) aussi, depuis MBC2b (#1644) : « the model provider's limit reached
+(N in a row): the watch slows down for X s more » ; la même phrase dit, dans la console de la watch seule, l'attente
+d'une grave (« Waiting for model budget »). Une ordinaire passée au chemin du code (`_ordinary_hold` : la limite du
+fournisseur sur son appel, un appel refusé au-delà de sa part, un tour d'enquête refusé) a sa carte
+`undecided_detection` sans action : ses étapes disent en anglais pourquoi elle est tenue et que le code n'a rien
+fait ; sa raison, elle, reste en français à l'octet (« Décision du code, sans appel au modèle (PRT2) — … Détection
+ordinaire : aucune action, triage humain. »), une limite connue : `escalate_to_human` la copie dans l'issue du cycle
+(`outcome`), que le modèle relit (`memory._cycle_to_text`, figé par un sha256), et donner à la carte un texte à elle
+demanderait de toucher l'écriture de la carte (`agent.py`) ou ce que la mémoire range. Pour une grave, c'est la carte du chemin du code (`uncontained_detection` quand
 l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
 modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
 relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
