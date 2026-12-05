@@ -712,6 +712,7 @@ async def state() -> dict:
     now = datetime.now(timezone.utc)
     isolations = {i["resource_id"]: i for i in active_isolations()}
     dossiers = dossier_view.scan() if isolations else []        # DOS6: the dossiers read once, for every VM
+    doors = lift_view.read_once() if isolations else None       # LEV5 r1: the doors' files read once too
     blocks: dict[str, list] = {}
     for b in active_blocks():
         blocks.setdefault(b["resource_id"], []).append(b)
@@ -753,7 +754,7 @@ async def state() -> dict:
                 "dossier": dossier_view.isolation_view(resource_id, _iso, dossiers),   # DOS6: for the human only
                 # LEV2: its disks as noted at the isolation (evidence after a restore in place).
                 "disks_at_isolation": [str(d) for d in ((_iso.get("disks_at_isolation") or {}).get("ids") or [])],
-                "lift": lift_view.lift_of(resource_id),     # LEV5: the door as a lift is confirmed with it, its hold
+                "lift": lift_view.lift_of(resource_id, doors),     # LEV5: the door as a lift is confirmed with it, its hold
             })
         for b in blocks.get(resource_id, []):
             states.append({

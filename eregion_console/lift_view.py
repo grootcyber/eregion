@@ -43,10 +43,20 @@ def _hold(resource_id: str) -> dict | None:
     return {"at": str(h.get("at") or ""), "by": str(h.get("by") or ""), "why": str(h.get("why") or "")} if h else None
 
 
-def lift_of(resource_id: str) -> dict:
+def read_once() -> dict | None:
+    """LEV5 r1: the files of the doors read once per poll of /api/state (``lift_door.read_once``); None when
+    unread — each VM then reads its own (its door unreadable on its error)."""
+    from glorfindel import lift_door
+    try:
+        return lift_door.read_once()
+    except Exception:                                        # noqa: BLE001
+        return None
+
+
+def lift_of(resource_id: str, once: dict | None = None) -> dict:
     """The lift of an isolated VM, for its tile: the door as the server reads it, its line, its hold."""
     from glorfindel import lift_door
-    door = lift_door.state(resource_id)
+    door = lift_door.state(resource_id, once)
     return {**door, "said": lift_door.said(door), "one_click": door["door"] not in lift_door.NOT_ONE_CLICK,
             "hold": _hold(resource_id)}
 

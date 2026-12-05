@@ -46,14 +46,22 @@ def reading(door: dict | None, now: float) -> dict:
             "read_at": datetime.fromtimestamp(now, tz=timezone.utc).isoformat(timespec="seconds")}
 
 
-def last(resource_id: str, isolated_at: str = "") -> dict | None:
+def read_once() -> dict:
+    """LEV5 r1: the recoveries and the pending cards read once — a poll of the console's state reads every
+    isolated VM's door from them (``state(rid, read)``), never the two files again per VM. Raises when unread:
+    the caller then reads per VM (each door unreadable on its own error)."""
+    from glorfindel import escalations, recovery_watch
+    return {"recoveries": recovery_watch._load(), "pending": escalations.pending()}
+
+
+def last(resource_id: str, isolated_at: str = "", recoveries: dict | None = None) -> dict | None:
     """The watch's last reading of this VM's door — for its isolation now (a reading older than ``isolated_at``
-    is another quarantine's); None when there is none."""
+    is another quarantine's); None when there is none. ``recoveries``: as ``read_once`` read them."""
     from glorfindel import recovery_watch
     key = str(resource_id or "").rstrip("/").lower() + "|"
     since = _parse(isolated_at)
     found = []
-    for k, rec in recovery_watch._load().items():
+    for k, rec in (recovery_watch._load() if recoveries is None else recoveries).items():
         read = rec.get("door_read") if isinstance(rec, dict) and str(k).startswith(key) else None
         at = _parse((read or {}).get("read_at"))
         if isinstance(read, dict) and at is not None and (since is None or at >= since):
@@ -65,16 +73,17 @@ def _same_vm(card: dict, resource_id: str) -> bool:
     return str(card.get("resource_id") or "").rstrip("/").lower() == str(resource_id or "").rstrip("/").lower()
 
 
-def state(resource_id: str) -> dict:
+def state(resource_id: str, once: dict | None = None) -> dict:
     """The door as the server confirms a lift with it: {"door": open | closed | unreadable | not_read, "why",
     "read_at", "card" (the id of a pending card ``lift_door_open``, or "")}. A pending card ``lift_door_open``
-    with no reading noted since its isolation: unreadable (never « closed »); anything unread: unreadable."""
+    with no reading noted since its isolation: unreadable (never « closed »); anything unread: unreadable.
+    ``once``: the files as ``read_once`` read them for every VM of a poll."""
     try:
         from glorfindel import escalations
         from glorfindel.response.state import _load_isolation_state
         iso = _load_isolation_state(resource_id) or {}
-        read = last(resource_id, str(iso.get("isolated_at") or ""))
-        cards = [e for e in escalations.pending()
+        read = last(resource_id, str(iso.get("isolated_at") or ""), (once or {}).get("recoveries"))
+        cards = [e for e in (escalations.pending() if once is None else once["pending"])
                  if e.get("escalation_type") == CARD_TYPE and _same_vm(e, resource_id)]
     except Exception as exc:                                 # noqa: BLE001 — unread: never one click
         return {"door": UNREADABLE, "why": [f"the door's state can't be read ({str(exc)[:160]})"], "read_at": "",

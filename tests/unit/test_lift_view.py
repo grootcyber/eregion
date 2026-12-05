@@ -160,6 +160,27 @@ def test_state_carries_the_lift_of_an_isolated_vm():
     assert iso["lift"]["door"] == "unreadable" and iso["lift"]["one_click"] is False
 
 
+def test_state_reads_the_doors_files_once_per_poll(monkeypatch):
+    """LEV5 r1 (minor 5): the recoveries and the pending cards read once for every isolated VM of a poll; unread,
+    each VM reads its own (never the state lost)."""
+    from glorfindel import recovery_watch
+    other = VM.replace("vm-l", "vm-m")
+    _isolated()
+    _isolated(other)
+    _read("open")
+    _door_card(other)
+    loads = []
+    real = recovery_watch._load
+    monkeypatch.setattr(recovery_watch, "_load", lambda *a, **k: loads.append(1) or real(*a, **k))
+    res = {r["vm_name"]: r for r in console().get("/api/state").json()["resources"]}
+    doors = {n: next(s for s in res[n]["states"] if s["type"] == "isolated")["lift"]["door"] for n in ("vm-l", "vm-m")}
+    assert doors == {"vm-l": "open", "vm-m": "unreadable"} and len(loads) == 1, loads
+    from glorfindel import lift_door
+    monkeypatch.setattr(lift_door, "read_once", lambda: (_ for _ in ()).throw(OSError("gone")))
+    res = {r["vm_name"]: r for r in console().get("/api/state").json()["resources"]}
+    assert next(s for s in res["vm-l"]["states"] if s["type"] == "isolated")["lift"]["door"] == "open"
+
+
 def test_state_keeps_a_lifted_vm_in_probation_on_its_tile():
     t0 = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
     probation.start(VM, verdict={"kind": "probation"}, incident={"job_end": t0.isoformat()}, disks=[], now=t0)
