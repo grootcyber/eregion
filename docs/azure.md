@@ -138,6 +138,7 @@ sans changement de texte, un module par préoccupation, aucun au-delà de 430 li
 |---|---|
 | `connector.py` | `AzureConnector` (un mixin par préoccupation), la garde d'abonnement, le verrou de VM sur les écritures |
 | `nsg.py` | lire une règle par son contenu : ce qu'elle couvre, ce qui l'ombre, si un deny isole ou bloque |
+| `nsg_lock.py` | le verrou d'un NSG, un à la fois, autour d'une priorité libre choisie dessus : lue, choisie, écrite sans autre écrivain entre deux (ISO17) ; ci-dessous, « Les verrous du repli » |
 | `network.py` | cartes et NSG : cibles d'une VM, écriture et suppression de règles, noms, partage d'un NSG |
 | `quarantine.py` | le NSG de quarantaine : pose, NSG d'origine (état et tag), contenu attendu |
 | `isolation.py`, `release.py`, `verify.py` | isoler (quarantaine, sinon règles), lever, vérifier |
@@ -400,6 +401,42 @@ quarantaine), `<nic>`, `<ip>` (une adresse de documentation, 203.0.113.x).
    Contrôles : plus aucune règle `glorfindel-` sur ces NSG (la commande de l'étape 1) ; plus aucun tag
    `glorfindel-orig-` pour ces cartes ; chaque carte sur son NSG d'origine (`az network nic show -g <rg> -n <nic>
    --query networkSecurityGroup.id`).
+
+### Les verrous du repli, l'identifiant d'une VM (ISO17, #1713)
+
+**Le verrou d'un NSG** (`glorfindel/response/locks.py`, `_nsg_lock` ; `providers/azure/nsg_lock.py`). L'isolement par
+règles (le repli, quand le NSG de quarantaine est éteint ou refusé) et le blocage par règles posent leur paire à la
+première priorité libre du NSG. Deux VM derrière le même NSG de sous-réseau, isolées au même moment, lisaient toutes
+deux le NSG et prenaient la même priorité : Azure refuse deux règles d'un même sens à une même priorité
+(`SecurityRuleConflict`), et la seconde isolation échouait (R-A13). Maintenant :
+
+- la lecture des règles, le choix de la priorité et l'écriture de la paire se font sous le verrou de ce NSG, un
+  verrou de fil et un `flock` (`~/.glorfindel/locks/nsg-<empreinte>.lock`), comme celui de la VM : la
+  watch, la console et la CLI s'attendent aussi ;
+- l'ordre est toujours le même : le verrou de la VM d'abord (celui du connecteur, autour de toute l'écriture), puis
+  celui d'**un** NSG, lâché avant d'en prendre un autre. Le NSG de rechange d'une carte (celui de son sous-réseau,
+  quand une allow passe avant le refus sur le premier) se prend après avoir lâché le premier ; revenu au premier, le
+  plan est relu sous son verrou. Rien sous le verrou d'un NSG ne prend celui d'une VM ni celui de la quarantaine :
+  pas d'interblocage ;
+- l'attente est bornée par `GLORFINDEL_VM_LOCK_WAIT_S` (900 s) : au-delà, l'écriture est refusée en nommant le NSG
+  (« NSG <groupe>/<nom> busy »), rien d'écrit dessus ;
+- le blocage d'une VM (`_block_ip_vm`) et le blocage de périmètre (`_block_ip_subnet`) prennent le même verrou.
+
+Ne le prennent pas : la règle des ports de la probation (`probation_ports.free_priority`, son propre calcul, qui
+revient à « tenue » sur un échec), la remise d'une règle déplacée par une ancienne version (`_restore_bumped`, à sa
+priorité notée) et le NSG de quarantaine (sous `_quarantine_lock`). Une écriture d'un tiers (Terraform, le portail)
+entre la lecture et l'écriture reste possible : Azure la refuse, l'escalade le dit. Le refus d'Azure à priorité égale
+est prouvé sur le faux Azure (`tests/unit/fake_azure.py`), jamais mesuré au banc.
+
+**L'identifiant d'une VM** (`glorfindel/response/ids.py`, `standalone_vm_id`). Les actions qui visent une VM lisent
+le dernier segment de leur identifiant comme son nom : l'identifiant d'une instance de groupe identique, d'une carte,
+d'un disque ou d'une extension finissant par `web` visait la VM `web` (R-A14). L'isolement, la levée, le blocage, sa
+levée, le drain et le balayage (`sweep_vm_rules`) refusent maintenant, avant toute lecture, toute écriture et tout
+verrou, un identifiant qui n'a pas la forme
+`/subscriptions/<s>/resourceGroups/<g>/providers/Microsoft.Compute/virtualMachines/<nom>` (casse ignorée, une barre
+finale tolérée et retirée) : `NotAVmId`, un message en anglais. Un état noté sous un tel identifiant par une version
+antérieure est nommé par le refus, avec le geste : la levée par l'identifiant de la VM, qui lit ses règles sur Azure
+et retire celles de Glorfindel. Le dry-run et les lectures ne sont pas gardés.
 
 ### L'IP publique de chaque carte, dans l'audit (IPS1a, #931 ; IPS2a, #950)
 
