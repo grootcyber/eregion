@@ -97,6 +97,18 @@ def test_a_zone_holding_only_a_site_says_it(cfg_file):
     assert f"{tcs.LNG_IP} (local network gateway lng-paris" in _note_of(zone, cnw.start_lines(config.load_glorfindel_config()))
 
 
+def test_a_site_whose_name_reads_like_a_reserved_address_is_still_named(cfg_file):
+    """The review r1 of ISO15b: the reserved addresses were told by a word in the text (« diffusion »,
+    « réservée »), and a site's name from Azure is in it — a gateway « lng-diffusion », held as every site,
+    was never named, and a zone holding only it had no note. Told by the head of the text now."""
+    zone = "198.51.100.96/28"                     # 198.51.100.110, the gateway's device, and nothing else read
+    cfg_file.write_text(f"network_zones:\n  exposed: [{zone}]\n")
+    _saved(tcs._arm(gateways=(tcs._lng("lng-diffusion", "rg-net", tcs.LNG_IP),)))
+    assert protection(tcs.LNG_IP).layer == CLIENT                              # held, as every site (ISO15)
+    note = _note_of(zone, cnw.start_lines(config.load_glorfindel_config()))
+    assert f"{tcs.LNG_IP} (local network gateway lng-diffusion, a site of the client)" in note
+
+
 def test_a_site_s_name_is_escaped_on_the_watch_s_console(cfg_file):
     """The name comes from Azure: printed as text, its markup escaped like the other lines' (rich)."""
     from rich.console import Console

@@ -194,7 +194,8 @@ def _exposed_lines(cfg, snap: cn.Snapshot) -> list[tuple[str, str]]:
                               "blocking of a single host if the attacked VM's mode permits it (`human_only`: "
                               f"a card). Blocks are lifted after {EXPIRY_S / 3600:.0f} h or as soon as the "
                               "address moves to another VM. NAT gateways, load balancer frontends, appliances, "
-                              "shared public IPs, the client's sites' devices and ExpressRoute prefixes, and "
+                              "shared public IPs, the devices and ExpressRoute prefixes of the client's sites the "
+                              "watch reads, and "
                               "addresses held by no known NIC remain protected."))
         if held := contents(cidr, snap):
             out.append(("note", f"Exposed zone {cidr}: shared or unverifiable addresses stay protected — {'; '.join(held)}"))

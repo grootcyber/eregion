@@ -234,7 +234,9 @@ def contents(zone: str, snap) -> list[str]:
     out = []
     for addr in sorted(found):
         why = not_one_host(addr, zone, snap)
-        if (why and "réservée" not in why and "diffusion" not in why
+        # The reserved address is told by the head of its text, never a word in it: since ISO15b a site's name,
+        # from Azure, is in `why` (a gateway « lng-diffusion » was held without a word, the review r1 of ISO15b).
+        if (why and not why.startswith(("adresse réservée par Azure", "adresse de réseau ou de diffusion"))
                 and not why.startswith(("Azure-reserved address", "network or broadcast address"))):
             detail = why.removesuffix(" : pas un seul hôte").removesuffix(": not a single host")
             out.append(f"{addr} ({detail})")
