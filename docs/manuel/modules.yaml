@@ -5261,6 +5261,16 @@ briques:
     issue: 1594
     doc: docs/design/preuves.md
 
+  - id: s-machine-nuits-0412-0512
+    composant: socle
+    poste: s-prouver
+    nom: "Three counter-examples of the nights of 04/12 and 05/12, replayed, dated and frozen: a block rule narrowed on the NSG a release puts back, behind a quarantine whose verdict is unknown, now said even when another rule of the block governs the NIC; the machine's oracles read the probation's ports rule put back once by the pass, and an isolation deny made a group, as the product reads them; mutants M9878, M9879, M9880, M9883, M9887 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV5]
+    issue: 1667
+    doc: docs/design/preuves.md
+
   - id: s-mutants-restore-iso3
     composant: socle
     poste: s-prouver
