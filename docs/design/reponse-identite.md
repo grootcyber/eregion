@@ -2149,7 +2149,10 @@ l'opérateur et n'attend rien.
   l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
   porte pas, un verbe qu'elle ne propose pas, une demande de la carte et du verbe qui attend déjà, un verbe
   déjà fait sur la carte (`card_rate`), un retour avant son aller (`nothing_to_undo`, quand les reçus se
-  lisent). **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
+  lisent). **Le débit de la carte se compte par carte**, comme l'exécutant le compte (son registre, l'option
+  C de Jonathan du 04/12 : un verbe par carte, un par heure) : un aller fait sur une proposition de la carte
+  refuse l'aller de toute autre proposition de la même carte ; le retour, à part, une fois par proposition.
+  La console le dit plus tôt, d'après les reçus ; sans eux, l'exécutant le refuse. **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
   dans l'heure dépose, et le reçu `refused`/`tenant_rate` dit sur la carte, avec sa raison, quand le verbe
   suivant peut partir. La console ne tient pas son propre compte de l'heure : il divergerait de celui de
   l'exécuteur (l'heure du dépôt n'est pas celle de l'exécution, et une demande refusée pour un geste absent
@@ -2157,22 +2160,30 @@ l'opérateur et n'attend rien.
 - **Les reçus**, lus en lecture seule (`runs/identity/`, monté dans la console par `docker-compose.yml`) et
   crus seulement sous la clé publique d'`identity` épinglée, `EREGION_IDENTITY_KEY` (les 256 plus récents,
   chaque version vérifiée une fois). Vide : la carte dit qu'elle ne lit aucun reçu. Une demande passée sa vie
-  sans reçu est dite « not_taken ». `host_env.py --check` refuse une clé que la console ne lirait pas.
+  sans reçu est dite « not_taken ». `host_env.py --check` refuse une clé que la console ne lirait pas
+  (« identity's receipts would be believed by no reader ») et, l'interrupteur allumé, dit une clé vide sans
+  refuser.
 - **Une carte résolue** (acquittée, fermée, remplacée, expirée, disparue) ne laisse aucune demande :
   `identity_queue.withdraw_cards` retire ses demandes, et l'approbation de l'opérateur posée à côté, à
   l'acquittement par la console, à chaque lecture de l'état de la page, et toutes les 10 s tant que la
-  console tourne avec l'interrupteur. `identity` refuse aussi une carte qui n'attend plus (IR1cf).
+  console tourne avec l'interrupteur. `identity` refuse aussi une carte qui n'attend plus (IR1cf). Une carte
+  absente de la photo des cartes en attente ne perd ses demandes que si le magasin, relu une fois les
+  demandes listées, dit qu'elle n'attend plus : une carte née après la photo garde la demande déposée
+  depuis. Une demande qui ne se retire pas (un droit, un disque) est journalisée, les suivantes se retirent ;
+  des cartes illisibles ne retirent plus rien.
 - **Le balayage des demandes expirées** est déjà fait par IR1cf : `deposit` appelle `sweep_requests` (au plus
   `SCAN_MAX` entrées, 4096) avant d'écrire.
 - **Rien du dehors écrit brut** (#254, #257) : le nom du principal, le code et la raison d'un reçu passent par
   `_attr` ; le bouton nomme son action (`askIdentity`), aucun gestionnaire en ligne.
-- **Sur Imladris** : `deploy.sh` (sous le CODEOWNERS) ne crée pas `runs/identity` ni `runs/console/identity` ;
-  le montage de la console ferait créer `runs/identity` par Docker, à root, et `identity_host.sh` refuserait
-  alors de démarrer `identity` (`[ -O "$d" ]`). Ajouter ces deux répertoires à la liste de `deploy.sh` est un
-  geste de Jonathan, avant le premier démarrage. Sur un poste, le `RUNS_DIRS` du Makefile les crée déjà.
+- **Ses répertoires** : `runs/identity` est créé à l'opérateur par `runs_layout migrate` (`identity` est un
+  écrivain de `runs/`, SEC18), que `deploy.sh` lance avant `docker compose up` sur Imladris et
+  `make glorfindel-start` sur un poste ; `runs/console/identity`, par `identity_host.sh` ou par le premier
+  dépôt de la console. **Une limite déjà connue**, la même que pour `runs/restore` : `make glorfindel-ui` ne
+  lance pas `runs-migrate` ; sur un `runs/` jamais migré, Docker y créerait `runs/identity`, le répertoire
+  monté, à root.
 
-Les tests d'IR1ce : `tests/unit/test_console_identity_requests.py` ; les mutants M9907–M9914
-(`scripts/mutants/IR1ce.py`).
+Les tests d'IR1ce : `tests/unit/test_console_identity_requests.py` ; les mutants M9907–M9914 et, après la
+relecture r1, M9947–M9950 (`scripts/mutants/IR1ce.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 

@@ -460,14 +460,17 @@ Après I1F, AL1, C2 et A3 (27/10) :
 - Chaque demande de la carte dit son état (`asked`, `received`, `done`, `refused`, `failed`,
   `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Le bouton disparaît tant
   qu'une demande attend, et après l'aller fait ; **↩ Ask entra_enable_principal**, le retour, vient alors.
-  Un refus de la console (une demande qui attend, un verbe fait, un retour avant l'aller) est dit en toast,
-  la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le reçu, sur la carte.
+  Un refus de la console (une demande qui attend, un verbe déjà fait sur la carte, quelle que soit sa
+  proposition, comme l'exécutant le compte : un par carte, décision du 04/12 ; un retour avant l'aller) est
+  dit en toast, la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le
+  reçu, sur la carte.
 - Sans `EREGION_IDENTITY_KEY`, la carte dit qu'elle ne lit pas les reçus ; l'interrupteur éteint, qu'aucun
   verbe ne se demande d'ici. Le mode lecture seule ne grise pas ce bouton : il n'écrit rien sur Azure, et
   `identity` a ses propres droits, derrière son propre interrupteur.
 - Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
   `/api/state`, toutes les 10 s).
-- Tests : `tests/unit/test_console_identity_requests.py` ; mutants M9907–M9914 (`scripts/mutants/IR1ce.py`).
+- Tests : `tests/unit/test_console_identity_requests.py` ; mutants M9907–M9914, M9947–M9950
+  (`scripts/mutants/IR1ce.py`).
 
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.
