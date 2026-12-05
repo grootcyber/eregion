@@ -4,6 +4,7 @@ The NSG listing the watch's pass shares, and one quarantine NSG read by its id (
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
 from glorfindel.providers.azure.older_names import older_judge, older_left, recorded_names as _recorded_names
 from glorfindel.providers.azure.nsg import _is_mark, _nic_hash, _nic_mark, _nic_owns, _rule_name
@@ -13,9 +14,7 @@ from glorfindel.providers.azure.turned import (
     _turned_text,
 )
 from glorfindel.providers.azure.sdk import _enum_text, _is_not_found
-from glorfindel.response.ids import (
-    _parse_nsg_resource_id, _parse_vm_resource_id, _same_id, _subscription_of,
-)
+from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id, _same_id, _subscription_of
 from glorfindel.response.legacy_state import _older_record
 from glorfindel.response.policy import _ERR_MAX, WrongSubscriptionError, _first_line
 from glorfindel.response.state import (
@@ -347,6 +346,7 @@ class SweepMixin:
         orphans: list[dict] = []
         listing = list(self._network.network_security_groups.list_all() if nsgs is None else nsgs)
         turned = _turned_allows(listing)      # our rules someone turned into an allow (I5Q)
+        unlisted = unlisted_behind(self._network, listed)   # R-C02: a subnet's NICs, read once each
         for nsg in listing:
             nsg_key = nsg.id.rstrip("/").lower()
             subnets = {s.id.rstrip("/").lower() for s in (getattr(nsg, "subnets", None) or []) if getattr(s, "id", None)}
@@ -395,6 +395,8 @@ class SweepMixin:
                     kept = "une carte attachée à ce NSG manque à la liste des cartes (droits de lecture ?)"
                 elif mark in state_nics and gone.get(mark):
                     kept = gone[mark]
+                elif subnets and (why := unlisted(subnets)):
+                    kept = why             # behind a subnet's NSG too, the listing partial (ISO7a, R-C02)
                 elif _subscription_of(nsg.id).lower() != (self._subscription_id or "").lower():
                     kept = "NSG d'un autre abonnement"
                 orphans.append({"nsg_id": nsg.id, "rule": _rule_name(r), "ips": ips, "now_on": now_on,

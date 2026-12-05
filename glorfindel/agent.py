@@ -2479,6 +2479,8 @@ def verify_action(state: GlorfindelState, *, connector: CloudConnector) -> Glorf
                              f"{verification.get('error', 'Azure unreadable')} — check it by hand")
     else:
         escalation_reason = state.get("escalation_reason", "")
+    if escalate and action == "isolate_vm" and outcome.get("same_address_note"):   # ISO7a, R-A08: the card says it too
+        escalation_reason = f"{escalation_reason}. {outcome['same_address_note']}"
     if escalate and outcome.get("forensic_note"):    # ISO10a (R-A10): the card of the check says it too
         escalation_reason += f" — {outcome['forensic_note']}"
     # BL1: when Azure was read back — the end of the time to contain (analysis/containment.py),
@@ -2516,6 +2518,8 @@ def _platform_note(outcome: dict) -> str:
         # Only a drain the reassertion follows reaches a notification (not followed, the cycle is
         # unverified: a card, policy.isolation_verdict).
         notes.append(str(drain.get("note") or "the sessions' cut pending on Azure, followed"))
+    # The fallback's deny cuts a NIC of another VNet with the same address, or that is not known (ISO7a, R-A08).
+    notes += [str(outcome["same_address_note"])] if outcome.get("same_address_note") else []
     return " ; ".join(notes)
 
 
