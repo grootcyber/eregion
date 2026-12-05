@@ -5835,6 +5835,16 @@ briques:
     issue: 1538
     doc: docs/design/drill-banc.md
 
+  - id: s-doc-ecarts-registre
+    composant: socle
+    poste: s-documenter
+    nom: "The five doc gaps the isolation register found, closed: the invariant machine's 17 properties counted right; the threat model's delivered #275 and #849 moved out of its open lists to what holds; the IaC module's status and its block-scope decision as they stand; a quarantine detached from a NIC with no state written as the limit nothing says; the night's mutation red on a survivor with no reason or a control set fall back, no longer under 14 caught; no behaviour changes"
+    etat: main
+    release: "0.7"
+    lots: [DOC20]
+    issue: 1685
+    doc: docs/design/registre-isolation.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
