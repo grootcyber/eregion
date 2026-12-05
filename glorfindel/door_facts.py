@@ -149,7 +149,7 @@ def facts_pass(connector, now: float | None = None) -> list[dict]:
 
 def card_view(resource_id: str) -> dict | None:
     """What the isolation card shows of the facts: the verdict, when, and each actor — its ids, its
-    role, its gestures (operation, kind, time, status), its rights' verdict and why. None: never
+    role, its gestures (operation, kind, time, status, and why a rule's counts: ISO14), its rights' verdict and why. None: never
     read. Text from Azure stays text: the console escapes it."""
     f = load(resource_id)
     if not f:
@@ -160,7 +160,7 @@ def card_view(resource_id: str) -> dict | None:
         actors.append({
             "ids": [str(i) for i in a.get("ids") or []][:4],
             "role": str(a.get("role") or ""),
-            "gestures": [{k: str(g.get(k) or "") for k in ("at", "operation", "kind", "status")}
+            "gestures": [{k: str(g.get(k) or "") for k in ("at", "operation", "kind", "status", "why")}
                          for g in (a.get("gestures") or [])][:12],
             "rights": str(r.get("verdict") or "unreadable"),
             "held": [f"{h.get('role', '')} ({h.get('scope', '')})" for h in r.get("held") or []][:6],

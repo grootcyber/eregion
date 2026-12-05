@@ -2395,6 +2395,16 @@ briques:
     issue: 1681
     doc: docs/design/registre-isolation.md
 
+  - id: g-porte-regle-remaniee
+    composant: glorfindel
+    poste: g-agir
+    nom: "On a shared NSG, a rule of the door's facts is judged on what it covered before a gesture: a deny re-aimed away from the VM counts, a deletion is judged on the rule's content last known before it (the latest content known before it wins: its latest earlier operation in the window, or the isolation's list read inside the window and before it, newer; a list that says it did not cover takes no gesture off), never a stale snapshot; unknown counts, the card says why; no read nor write to Azure more; mutants M351-M354, M363-M365 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO14]
+    issue: 1707
+    doc: docs/design/levee-probation.md
+
   - id: g-cli-sans-abonnement
     composant: glorfindel
     poste: g-agir
@@ -2827,6 +2837,16 @@ briques:
     release: "0.7"
     lots: [ISO13]
     issue: 1706
+    doc: docs/design/registre-isolation.md
+
+  - id: g-nsg-quitte
+    composant: glorfindel
+    poste: g-agir
+    nom: "The release looks for a NIC's isolation rules on an NSG its placements name that it left (another NSG put in its place), read by its id: its proven rules taken off with the sweep's guards, a turned one kept and said, another's never touched, an unreadable listing release_partial naming the NSG and kept for the retry (nsgs_left), a 404 nothing there; verify_release and the reset read it too; a NIC still in our quarantine does not; a state without placements names none; mutants M366-M370 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO16]
+    issue: 1712
     doc: docs/design/registre-isolation.md
 
   - id: g-verrou-nsg-id-vm

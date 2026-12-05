@@ -694,8 +694,8 @@ reste écarté. Écartée : traiter ce refus comme un refus de la plateforme.
 | `Microsoft.SerialConsole/serialPorts/connect/action` | **enfant** : `<vm>/providers/Microsoft.SerialConsole/serialPorts/<n>` (hypothèse, H6) | une console interactive sur la VM |
 | `Microsoft.Network/networkInterfaces/write` | chaque carte de la VM | une carte changée : une adresse, une IP publique, un autre NSG |
 | `Microsoft.Network/publicIPAddresses/join/action` | l'IP publique, ou la carte (hypothèse, H7) | une IP publique posée sur la carte |
-| `Microsoft.Network/networkSecurityGroups/securityRules/write`, `…/networkSecurityGroups/write` | **enfant** : la règle `<nsg>/securityRules/<nom>`, ou le NSG | un port ouvert devant la VM. **Sur un NSG partagé**, seule une règle qui couvre la VM compte : sa destination (entrante) ou sa source (sortante) contient une adresse de la VM, ou `*`, `VirtualNetwork`, un préfixe qui la contient, une ASG d'une de ses cartes. Une règle visant une autre VM d'un NSG partagé n'est pas un geste sur celle-ci |
-| `Microsoft.Network/networkSecurityGroups/securityRules/delete` (Q16) | **enfant** : la règle `<nsg>/securityRules/<nom>` | une règle retirée : un refus retiré rouvre un port. Sur un NSG qui gouverne la VM seule, il compte toujours. **Sur un NSG partagé**, il ne compte pas seulement si la liste des règles relevée à l'isolement (`nsg_rules_at_isolation`) montre que la règle supprimée ne couvrait pas la VM ; sans cette liste (une isolation d'avant LEV2, ou par le NSG de quarantaine), ou la règle absente de la liste, il compte |
+| `Microsoft.Network/networkSecurityGroups/securityRules/write`, `…/networkSecurityGroups/write` | **enfant** : la règle `<nsg>/securityRules/<nom>`, ou le NSG | un port ouvert devant la VM. **Sur un NSG partagé**, seule une règle qui couvre la VM compte : sa destination (entrante) ou sa source (sortante) contient une adresse de la VM, ou `*`, `VirtualNetwork`, un préfixe qui la contient, une ASG d'une de ses cartes. Une règle visant une autre VM d'un NSG partagé n'est pas un geste sur celle-ci, **si elle ne la couvrait pas avant** (ISO14, R-E11) : une écriture se juge sur l'ancien contenu de la règle autant que sur le nouveau ; un refus qui couvrait la VM, redirigé ailleurs, compte (« covered the VM before it was rewritten ») ; l'ancien contenu inconnu compte (§4.3, « Ce que la règle couvrait avant le geste ») |
+| `Microsoft.Network/networkSecurityGroups/securityRules/delete` (Q16) | **enfant** : la règle `<nsg>/securityRules/<nom>` | une règle retirée : un refus retiré rouvre un port. Sur un NSG qui gouverne la VM seule, il compte toujours. **Sur un NSG partagé**, il ne compte pas seulement si la liste des règles relevée à l'isolement (`nsg_rules_at_isolation`) montre que la règle supprimée ne couvrait pas la VM ; sans cette liste (une isolation d'avant LEV2, ou par le NSG de quarantaine), ou la règle absente de la liste, il compte. **ISO14 (R-E11)** : la suppression se juge sur le dernier contenu de la règle avant elle, jamais sur un instantané vieilli : une écriture antérieure de la fenêtre l'emporte sur la liste, et la liste ne vaut que lue dans la fenêtre et avant la suppression (§4.3) ; rien de sûr, elle compte (« what it covered when deleted is not known: it counts ») |
 | `Microsoft.Network/virtualNetworks/subnets/write` (Q16) | le sous-réseau d'une carte de la VM | un NSG ou une table de routes détachés ou changés : il compte toujours |
 | `Microsoft.ManagedIdentity/userAssignedIdentities/assign/action` | l'identité | une identité donnée à la VM. Non lue le 12/11 sous ce nom (H7) : elle reste dans la table, `virtualMachines/write` prend l'identité attachée |
 | `Microsoft.Resources/tags/write`, `Microsoft.Resources/subscriptions/resourceGroups/write` (et les tags par `virtualMachines/write`) | la VM, ou son groupe. **Mesuré (H7, 12/11)** : les tags posés par l'API des tags s'écrivent comme enfant de la VM (`<vm>/providers/Microsoft.Resources/tags/default`) | les tags d'inscription et de zone changés (`eregion-target`, `eregion-zone`) : la zone d'une VM décide si un exercice peut lever sans probation (§5.1) |
@@ -769,6 +769,38 @@ plus 90 : la rétention du journal d'activité). Q4.
   geste d'un tiers d'avant la levée, arrivé en retard au journal, est découvert. C'est un fait du plan
   de contrôle : une carte `probation_signal` qui dit « une porte découverte après la levée », jamais
   une réisolation seule (Q13).
+
+**Ce que la règle couvrait avant le geste** (ISO14, R-E11). Sur un NSG partagé, une règle se juge sur
+son contenu d'avant le geste autant que sur celui d'après, sans aucune lecture de plus :
+- **le dernier contenu connu avant le geste l'emporte** ;
+- les opérations antérieures de la même règle dans la fenêtre déjà lue, la plus récente
+  d'abord : une opération aboutie (`Succeeded`) dit le contenu ; une suppression aboutie dit « absente » ;
+  une opération dont l'aboutissement n'est pas connu (seulement commencée, en échec, ou au même instant)
+  ne tranche que si elle a pu couvrir la VM, sinon on remonte ;
+- la liste notée à l'isolement (`nsg_rules_at_isolation`), sûre seulement si elle a été lue
+  dans la fenêtre et avant le geste (`@listed_at`, à 120 s près pour l'écart des horloges), est plus
+  récente que toute opération plus ancienne qu'elle : quand on remonte jusqu'à une telle opération (ou
+  jusqu'à une opération dans la marge de 120 s autour de la liste, l'ordre des deux n'étant pas sûr), une
+  liste qui dit « couvrait » ou « illisible » l'emporte (ISO14, correction de la relecture 1 : un
+  `networkSecurityGroups/write` qui porte les règles en ligne change la règle sans opération sur elle) ;
+  une liste qui dit « ne couvrait pas » laisse la remontée continuer, comme avant elle : une opération
+  plus ancienne qui couvrait, ou inconnue, compte encore (jamais un geste de moins) ; une règle absente
+  d'une liste sûre n'existait pas, une entrée d'une autre forme est illisible et compte ;
+- rien de sûr : l'avant est **inconnu, et il compte** : un geste de plus, jamais un de moins. La carte
+  le dit, en anglais et échappée : « covered the VM before it was rewritten », « covered the VM before
+  it was deleted », ou que ce qu'elle couvrait n'est pas connu.
+
+Le coût, mesuré (`test_door_rewritten_rule.py`) : un pipeline du client qui réécrit chaque jour une
+règle d'un NSG partagé, visant une autre VM, a sa première écriture de la fenêtre d'avant l'isolement
+comptée inconnue ; son auteur garde ses droits, la levée est retenue (`lift_door_open`) sauf s'il est
+dans `lift.expected_callers`. **Ce « une fois » suppose que le journal d'activité porte le corps de
+requête de chaque écriture** (`properties.requestbody`) : ce n'est pas mesuré ([`banc-lev2.md`](../banc-lev2.md),
+geste 11). Sans corps, ce que chaque écriture a laissé est inconnu : **chaque écriture du pipeline
+compte**, aussi après l'isolement (la liste qui dit « ne couvrait pas » ne retire pas une opération
+inconnue plus ancienne), sauf `lift.expected_callers`. Question posée à Jonathan, pas tranchée : (A, codé) l'inconnu compte ;
+(B) l'inconnu d'avant l'isolement ne compte pas, au prix d'un refus redirigé ailleurs dont le contenu
+couvrant précède la fenêtre ; (C) relire plus loin pour cette règle, une lecture de plus qui peut
+rester inconnue. Un état d'isolement d'avant ISO14 (sans `@listed_at`) rend l'avant inconnu.
 
 **L'écart dit sur la carte** (la persistance possible) : le point restauré, la première activité
 suspecte connue (la première détection, le premier geste d'un tiers) et l'écart entre les deux. Un geste
