@@ -522,6 +522,9 @@ eregion_console/                → la console d'Eregion (`eregion console`, doc
   watch_fields.py       → SUBN1 (#1190) : les champs que la watch écrit pour /api/watch/status, sortis d'api.py
                           (son plafond, WCH1) — log_freshness (LOGF1) et subscriptions (SUBN1), chacun absent
                           quand son module lève ou que son fichier ne se lit pas
+  catalog_view.py       → CTR4b (#1760) : le catalogue tel que la console le liste (/api/catalog, couverture,
+                          exercices, plans), sorti d'api.py (son plafond, WCH1) ; un catalogue illisible ou d'un
+                          autre majeur (catalog_refusal, CTR4) se lit vide, son `error` dit pourquoi
   sections.py           → sections actives : Glorfindel toujours, Annatar et Gothmog dès que l'hôte a leurs runs
                           (fenêtre, rapport, campagne), ou ce que --sections / EREGION_CONSOLE_SECTIONS choisit
   cli.py                → `eregion console [--host] [--port] [--sections]`, `eregion coverage [--json] [--check]`
