@@ -1906,8 +1906,12 @@ class RulePoller:
         topology=None,
         channel: Callable[[], "own_channel.Channel | None"] | None = None,
         exercise: Callable[[], "tuple[own_channel.Channel | None, str]"] | None = None,
+        runs_dir=None,
     ) -> None:
         RulePoller._live.add(self)
+        # IR1d r1: the watch's runs/ (`glorfindel watch <runs>`), where identity's receipts are read — never the
+        # working directory's (None: runs/ under it, as before).
+        self._runs_dir = runs_dir
         # SLF1 (#929): the watch's own return channel, set aside from the exfiltration rule —
         # read at each pass (glorfindel/own_channel.py); the one `glorfindel watch` registers.
         self._channel = channel or own_channel.current
@@ -2230,7 +2234,7 @@ class RulePoller:
                     was = was if isinstance(was, dict) else {}
                     bound, seen = dict(was.get("bound") or {}), dict(was.get("seen") or {})
                 rows, writes = judge(rule.name, rows, bound=bound, seen=seen, row_identity=_row_identity,
-                                     now=datetime.now(timezone.utc))
+                                     now=datetime.now(timezone.utc), root=self.__dict__.get("_runs_dir"))
         except Exception as exc:
             rows = [{**r, UNRECEIPTED: f"the receipts could not be judged ({type(exc).__name__})"} for r in rows]
             faults.append(f"judge_writes: {type(exc).__name__}: {exc}")

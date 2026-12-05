@@ -21,6 +21,7 @@ Every id is a placeholder; the keys come from fixed seeds. Mutants M9901–M9906
 """
 from __future__ import annotations
 
+import io
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -276,10 +277,52 @@ def test_the_times_are_read_as_entra_and_the_executor_write_them(text):
 # ── another actor; the configuration ──────────────────────────────────────────────────────────────────
 
 def test_another_application_s_write_is_set_aside_and_counted(tmp_path):
-    """The test tenant's other writers (window B, Stratus' application): not identity's — set aside, counted;
-    the other rules of the test tenant read them."""
-    out, judged = _judge([_write(actor=OTHER_APP), _write("c-2", actor="")], tmp_path)
+    """The test tenant's other writers (Stratus' application): not identity's — set aside, counted; the other
+    rules of the test tenant read them. A receipt of identity's for another principal covers none of them."""
+    _receipt(tmp_path, target=OTHER_SP)
+    out, judged = _judge([_write(actor=OTHER_APP), _write("c-2", actor=OTHER_APP, props=_props(new="[true]"))],
+                         tmp_path)
     assert out == [] and judged["aside"] == 2 and judged["cards"] == 0
+
+
+@pytest.mark.parametrize("actor", ["", "   ", None])
+def test_a_write_that_names_no_application_id_is_a_card(tmp_path, actor):
+    """M9944, r1: Entra may say the actor by its principal's object id alone (``servicePrincipalId``, ``appId``
+    empty): whose write it is cannot be said — a critical card, never set aside in silence."""
+    out, judged = _judge([_write(actor=actor)], tmp_path)
+    assert len(out) == 1 and judged["cards"] == 1 and judged["aside"] == 0
+    assert out[0][er.MARK] == ("the write names no application id, only its principal "
+                               "(00000000-0000-0000-0000-0000000000e4): whose write this is cannot be said")
+    assert _grave(out[0])
+
+
+def test_a_write_of_identity_with_no_app_id_is_a_card_even_with_its_receipt(tmp_path):
+    """r1: identity's own write, its ``appId`` empty: its receipt does not make it identity's — a card."""
+    _receipt(tmp_path)
+    out, judged = _judge([_write(actor="")], tmp_path)
+    assert len(out) == 1 and judged["matched"] == 0 and "whose write this is cannot be said" in out[0][er.MARK]
+    assert judged["bound"] == {}
+
+
+def test_a_write_a_receipt_accounts_for_is_never_set_aside_as_another_s(tmp_path):
+    """M9945, r1: a client id configured wrong but well formed (the principal's object id put for the app id):
+    identity's writes read as another application's. One a receipt of identity's would account for (its
+    principal, its verb, done, in its window) stays a card — the client id is likely not identity's."""
+    _receipt(tmp_path)
+    wrong = "00000000-0000-0000-0000-0000000000e4"           # identity's principal object id, not its app id
+    out, judged = _judge([_write()], tmp_path, environ={**ENV, er.VARIABLE: wrong})
+    assert len(out) == 1 and judged["cards"] == 1 and judged["aside"] == 0 and judged["config"] == ""
+    assert out[0][er.MARK] == (f"a write of another application ({APP}) that a receipt of identity accounts for: "
+                               "EREGION_IDENTITY_EXECUTOR_CLIENT_ID is likely not identity's application id")
+    assert _grave(out[0]) and judged["bound"] == {}
+
+
+@pytest.mark.parametrize("receipt", [{"verb": ENABLE}, {"target": OTHER_SP}, {"state": "received"},
+                                     {"at": SIGNED + timedelta(minutes=10)}])
+def test_another_application_s_write_no_receipt_covers_is_set_aside(tmp_path, receipt):
+    _receipt(tmp_path, **receipt)
+    out, judged = _judge([_write(actor=OTHER_APP)], tmp_path)
+    assert out == [] and judged["aside"] == 1
 
 
 def test_identity_s_application_is_compared_without_case(tmp_path):
@@ -418,6 +461,50 @@ def test_through_the_poller_a_write_with_its_receipt_makes_no_card(watch):
     assert (st["matched"], st["cards"], st["aside"]) == (1, 0, 0) and st["last"] and len(st["bound"]) == 1
 
 
+def test_the_receipts_are_read_under_the_watch_s_runs_not_the_working_directory(watch, tmp_path, monkeypatch):
+    """r1: the poller reads identity's receipts under the watch's runs/ (`glorfindel watch <runs>`), not under
+    the working directory's — a watch started elsewhere still finds them."""
+    runs = tmp_path / "elsewhere" / "runs"
+    _receipt(runs)
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    p = watch["poller"]
+    p._runs_dir = str(runs)
+    watch["law"]["rows"] = [_write()]
+    p.poll_once(watch["rule"])
+    assert watch["sent"] == [] and p._status[er.RULE][RECEIPTS_STATUS]["matched"] == 1
+
+
+def test_the_watch_hands_its_runs_to_the_poller(monkeypatch):
+    """r1: `glorfindel watch <runs>` → Rules → RulePoller(runs_dir=…)."""
+    import inspect
+    from glorfindel.watch import loop, rules
+    assert "runs_dir=self.runs_dir)" in inspect.getsource(loop.Watch)
+    kept = {}
+
+    class _Poller:
+        _live: set = set()      # the conftest stops the live pollers
+
+        def __init__(self, *a, **kw):
+            kept.update(kw)
+
+        def start(self):
+            pass
+    monkeypatch.setattr("glorfindel.detection_rules.RulePoller", _Poller)
+    monkeypatch.setattr("glorfindel.config.load_glorfindel_config", lambda: _parse_config({}))
+    rule = type("R", (), {"auto_apply": False, "layer": "base", "resource_id": ""})()
+    cfg = type("C", (), {"rules": [rule], "notes": [], "overrides": [], "disabled_base": [], "drifted": [],
+                         "client_file": None})()
+    monkeypatch.setattr("glorfindel.detection_rules.load_config", lambda path, glorfindel_cfg: cfg)
+    monkeypatch.setattr(rules.Rules, "_start_discovery", lambda self, cfg: None)
+    from rich.console import Console
+    r = rules.Rules(Console(file=io.StringIO()), "rules.yaml", dry_run=True, mode_override=None,
+                    runs_dir="/srv/runs")
+    r.start(lambda data: None, None)
+    assert kept["runs_dir"] == "/srv/runs"
+
+
 def test_through_the_poller_a_write_without_its_receipt_is_a_critical_card(watch, caplog):
     """Fini quand: the critical card opens, decided by the code — the decision is `_identity_decision`'s, no
     model, no action, no verb in its plan; read again at the next pass, it is not sent nor counted again."""
@@ -537,8 +624,14 @@ def test_the_bench_s_rule_reads_the_columns_the_code_reads():
     assert rule["enabled"] is True and "base_sha256" not in rule
     q = rule["query"]
     assert "AuditLogs" in q and f'EntraKind = "{er.KIND}"' in q and 'Result =~ "success"' in q
-    for column in ("ActorAppId", "TargetId", "ModifiedProperties", "EventId", "TimeGenerated", "CorrelationId"):
+    for column in ("ActorAppId", "ActorId", "TargetId", "ModifiedProperties", "EventId", "TimeGenerated",
+                   "CorrelationId"):
         assert column in q, column
+    # M9946, r1: the row of an application whose appId is empty but whose principal is said stays (the code
+    # makes it a card) — never dropped by the query in silence; no filter of operation.
+    assert "ActorId = tostring(InitiatedBy.app.servicePrincipalId)" in q
+    assert "| where isnotempty(ActorAppId) or isnotempty(ActorId)\n" in q
+    assert "OperationName ==" not in q and "OperationName in" not in q
     # identity's application id is never in the repository: the watch reads it from its environment
     assert "appId ==" not in q and "00000000-" not in BENCH.read_text(encoding="utf-8")
 
@@ -550,3 +643,49 @@ def test_the_bench_s_rule_is_disabled_without_its_dedicated_backend(tmp_path):
     path.write_text(yaml.safe_dump({"rules": [rule]}, sort_keys=False), encoding="utf-8")
     cfg = load_config(path, glorfindel_cfg=_parse_config({"monitoring_backends": [WATCH]}), client_layer=False)
     assert [r.enabled for r in cfg.rules if r.name == er.RULE] in ([], [False])
+
+
+# ── identity's public key, for the watch to pin (make imladris-identity-key) ───────────────────────────
+
+def _drawn(tmp_path) -> tuple[Path, bytes]:
+    d = tmp_path / "identity"
+    d.mkdir(mode=0o700)
+    signer = watch_key.load_or_create(d, name=watch_key.IDENTITY_KEY_FILE)
+    return d, signer.public
+
+
+def test_the_key_s_line_is_its_public_half_and_never_its_private_one(tmp_path, capsys):
+    """r1: `python -m eregion_core.identity_receipts public` (make imladris-identity-key) prints the line the
+    watch pins, on stdout alone — and nothing of the private half, in any encoding."""
+    import base64
+    d, public = _drawn(tmp_path)
+    private = (d / watch_key.IDENTITY_KEY_FILE).read_bytes()
+    assert ir.main(["public", str(d)]) == 0
+    out, err = capsys.readouterr()
+    assert out == f"{ir.KEY_ENV}={watch_key.public_text(public)}\n"
+    assert ir.pinned_key({ir.KEY_ENV: out.strip().split("=", 1)[1]}) == public
+    assert err == f"# fingerprint: {watch_key.fingerprint(public)}\n"
+    for form in (private.hex(), base64.b64encode(private).decode(), base64.urlsafe_b64encode(private).decode(),
+                 base64.b64encode(private).decode().rstrip("=")):
+        assert form not in out + err
+    assert private not in (out + err).encode("latin-1", "replace")
+
+
+def test_the_key_s_line_draws_no_key(tmp_path, capsys):
+    """Never drawn here: no key, nothing printed on stdout, the reason said, and no file written."""
+    d = tmp_path / "identity"
+    d.mkdir(mode=0o700)
+    assert ir.main(["public", str(d)]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and "no key of identity" in err and "make imladris-identity-start" in err
+    assert list(d.iterdir()) == []
+    assert ir.main([]) == 2 and ir.main(["private"]) == 2
+
+
+def test_identity_says_the_same_line_at_its_start():
+    """r1: identity's start log says the line, its public half alone (the private never leaves the Signer)."""
+    import inspect
+    from glorfindel import identity_executor
+    src = inspect.getsource(identity_executor.main)
+    assert "{ir.KEY_ENV}={watch_key.public_text(signer.public)}" in src
+    assert "private" not in src.split("to pin at the watch", 1)[1].split("\n", 1)[0]

@@ -97,8 +97,9 @@ class Rules:
     """The rules file the watch runs on (`rules_file`, None: no rules) and its RulePoller, kept as
     soon as it is made — stopped at Ctrl+C even when what followed it failed."""
 
-    def __init__(self, console, rules_file: str | None, *, dry_run: bool, mode_override) -> None:
+    def __init__(self, console, rules_file: str | None, *, dry_run: bool, mode_override, runs_dir=None) -> None:
         self.console = console
+        self.runs_dir = runs_dir         # IR1d: the watch's runs/, where the poller reads identity's receipts
         self._rules_file = rules_file
         self.dry_run = dry_run
         self.mode_override = mode_override
@@ -136,7 +137,8 @@ class Rules:
                 # VM (T1041 storage calls) to that VM.
                 # What a card of the control plane is filed on (AL1c): read on Azure, cached.
                 self._rule_poller = RulePoller(rules, rule_dispatch, dry_run=dry_run, ip_owners=ip_owners,
-                                               topology=None if dry_run else _shared_topology())
+                                               topology=None if dry_run else _shared_topology(),
+                                               runs_dir=self.runs_dir)
                 self._rule_poller.start()
                 self._start_discovery(_glorfindel_cfg)
                 auto_count = sum(1 for r in rules if r.auto_apply)

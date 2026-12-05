@@ -187,8 +187,8 @@ services:
       EREGION_OPERATOR_OBJECT_ID: ${EREGION_OPERATOR_OBJECT_ID:-}
       EREGION_PROTECTED_IDENTITIES: ${EREGION_PROTECTED_IDENTITIES:-}
       EREGION_IDENTITY_EXECUTOR_CLIENT_ID: ${EREGION_IDENTITY_EXECUTOR_CLIENT_ID:-}
-      # IR1d (#1651) : la clé publique d'identity (~/.eregion/identity/identity_ed25519, son empreinte dans son
-      # journal), épinglée ici : la watch rapproche chaque écriture d'identity dans le tenant de test d'un reçu
+      # IR1d (#1651) : la clé publique d'identity (~/.eregion/identity/identity_ed25519 ; sa ligne :
+      # make imladris-identity-key, ou son journal au démarrage), épinglée ici : la watch rapproche chaque écriture d'identity dans le tenant de test d'un reçu
       # signé par elle (runs/identity, monté en lecture seule ci-dessous ; entra_receipts.py). Aucun secret ;
       # vide ou mal écrite, aucun reçu n'est cru : chaque écriture d'identity, une carte critique.
       EREGION_IDENTITY_KEY: ${EREGION_IDENTITY_KEY:-}

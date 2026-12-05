@@ -322,6 +322,7 @@ case "$1" in
   start) [ "$2" = "$FAKE_CID" ] || exit 1
          if [ -n "$FAKE_DIES" ]; then echo exited > "$st"; else echo running > "$st"; fi; exit 0;;
   logs) echo "fake identity: its entry guard refused"; exit 0;;
+  exec) exit "${FAKE_EXEC:-0}";;
   compose) ;;
   *) exit 0;;
 esac
@@ -786,5 +787,41 @@ def test_the_two_targets_are_named_in_help_and_phony():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     phony = makefile.split(".PHONY:", 1)[1].split("\n\n", 1)[0]
     help_text = makefile.split("\nhelp:", 1)[1].split("\n\n", 1)[0]
-    for target in ("imladris-identity-certs", "imladris-identity-start", "imladris-identity-watch"):
+    for target in ("imladris-identity-certs", "imladris-identity-start", "imladris-identity-watch",
+                   "imladris-identity-key"):
         assert target in phony and target in help_text, target
+
+
+# ── make imladris-identity-key (IR1d, r1) ──
+
+
+@needs_host_tools
+def test_identity_key_reads_the_public_half_in_identity_s_own_container(tmp_path):
+    """The line EREGION_IDENTITY_KEY=… read in identity's container by the pinned SSH: its public half alone
+    (eregion_core.identity_receipts public — tests/unit/test_entra_receipts.py holds that it never prints the
+    private one); nothing else sent, nothing read on the host."""
+    w = _world(tmp_path)
+    code, out = w.run("imladris-identity-key")
+    assert code == 0, out
+    [ssh] = [c for c in w.calls() if c.startswith("ssh ")]
+    for opt in ("-F none", "-o StrictHostKeyChecking=yes", "-o GlobalKnownHostsFile=/dev/null",
+                "-o UpdateHostKeys=no"):
+        assert opt in ssh, opt
+    assert f"glorfindel@{IP} docker exec eregion-identity python -m eregion_core.identity_receipts public ||" in ssh
+    assert w.docker() == ["docker exec eregion-identity python -m eregion_core.identity_receipts public"]
+    assert "cat " not in ssh and "identity.pem" not in ssh and "identity_ed25519" not in ssh
+
+
+@needs_host_tools
+def test_identity_key_says_identity_is_not_running(tmp_path):
+    w = _world(tmp_path)
+    code, out = w.run("imladris-identity-key", FAKE_EXEC="1")
+    assert code != 0 and "The key of identity not read" in out and "make imladris-identity-start" in out, out
+
+
+@needs_host_tools
+def test_identity_key_sends_nothing_without_the_host_key_s_fingerprint(tmp_path):
+    w = _world(tmp_path)
+    code, out = w.run("imladris-identity-key", skip_known=False, HOST_SSH_FINGERPRINT="")
+    assert code != 0, out
+    assert [c for c in w.calls() if c.startswith("ssh ")] == []

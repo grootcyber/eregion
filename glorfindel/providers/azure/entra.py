@@ -267,14 +267,15 @@ class AzureEntraDetector(AzureActivityDetector):
 
     @classmethod
     def judge_writes(cls, rule_name: str, rows: list[dict], *, bound: dict, row_identity, now,
-                     seen: dict | None = None) -> tuple[list[dict], dict | None]:
+                     seen: dict | None = None, root=None) -> tuple[list[dict], dict | None]:
         """IR1d (#1651): the writes of Entra ID made under identity's (the identity executor) on
         `entra-identity-write-dir-tenant`, each matched to its signed receipt — entra_receipts.py. Without
-        one, the row stays, marked: a critical card, decided by the code. Any other rule: as it came."""
+        one, the row stays, marked: a critical card, decided by the code. Any other rule: as it came. ``root``:
+        the watch's runs/ (its receipts under it, runs/identity)."""
         from glorfindel.providers.azure import entra_receipts
         if not entra_receipts.reads(rule_name):
             return rows, None
-        return entra_receipts.judge(rows, bound=bound, seen=seen, row_identity=row_identity, now=now)
+        return entra_receipts.judge(rows, bound=bound, seen=seen, row_identity=row_identity, now=now, root=root)
 
     def run_query(self, query: str, timespan=None) -> list[dict]:
         rows = AzureMonitorDetector.run_query(self, query, timespan=timespan)

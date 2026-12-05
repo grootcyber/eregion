@@ -10,8 +10,13 @@ tenant's audit log: each successful write an application made, its target, and t
 (``ModifiedProperties``, where ``enabled_set`` reads ``AccountEnabled``'s new value). The RulePoller hands its
 rows here (``judge``) before any routing:
 
-- a row whose actor is not identity's application (``ActorAppId`` ≠ ``EREGION_IDENTITY_EXECUTOR_CLIENT_ID``,
-  without case) is set aside, counted: the other rules of the test tenant read the others' writes;
+- a row whose actor names no application id (``ActorAppId`` empty — Entra may say the actor by its
+  principal's object id alone, ``ActorId``): whose write this is cannot be said — it stays, marked, a card
+  (r1: the rule keeps a row of an application whose ``appId`` OR ``servicePrincipalId`` is said);
+- a row whose actor is another application (``ActorAppId`` ≠ ``EREGION_IDENTITY_EXECUTOR_CLIENT_ID``,
+  without case) is set aside, counted: the other rules of the test tenant read the others' writes — unless a
+  receipt identity signed would account for it (its principal, its verb, done, in its window): then the
+  client id configured is likely not identity's (an object id put for the app id), and the row stays, a card;
 - a row of identity's, matched to **one** receipt it believes — signed by identity's key
   (``EREGION_IDENTITY_KEY``, ``identity_receipts.refusal``: never a second verification), ``done``, its
   ``target`` the row's ``TargetId``, its ``verb`` the one ``AccountEnabled``'s new value says (false: disable,
@@ -195,13 +200,19 @@ def judge(rows: list[dict], *, bound: dict, row_identity, now: datetime, seen: d
     for row in rows:
         rid = row_identity(row)
         first = rid not in seen
+        actor = str(row.get("ActorAppId") or "").strip().lower()
         if config:
             why = (f"identity's application is not configured here ({VARIABLE} "
                    f"{'unset' if config == 'unset' else 'not a GUID'}): whose write this is cannot be said")
-        elif str(row.get("ActorAppId") or "").strip().lower() != app:
-            judged["aside"] += first
-            seen.setdefault(rid, now.isoformat())
-            continue
+        elif not actor:
+            why = ("the write names no application id, only its principal "
+                   f"({str(row.get('ActorId') or 'none')[:40]}): whose write this is cannot be said")
+        elif actor != app:
+            why = _echo(row, docs)
+            if not why:
+                judged["aside"] += first
+                seen.setdefault(rid, now.isoformat())
+                continue
         else:
             why = blind or _why(row, docs, bound, rid, now, refused)
         if why:
@@ -214,6 +225,26 @@ def judge(rows: list[dict], *, bound: dict, row_identity, now: datetime, seen: d
     return out, judged
 
 
+def _covers(d: dict, target: str, verb: str, at: datetime) -> bool:
+    """The receipt is of this principal, of this verb, done, signed in the write's window."""
+    signed = when(d.get("at"))
+    return (str(d.get("target") or "").strip().lower() == target and bool(target) and d.get("verb") == verb
+            and d.get("state") == "done"
+            and signed is not None
+            and signed - timedelta(seconds=BEFORE_S) <= at <= signed + timedelta(seconds=AFTER_S))
+
+
+def _echo(row: dict, docs: list[dict]) -> str:
+    """Another application's write that a receipt of identity's would account for: "" when none — else why
+    the row stays a card (the client id configured is likely not identity's application id)."""
+    verb, at = VERB_OF.get(enabled_set(row), ""), when(row.get("TimeGenerated"))
+    target = str(row.get("TargetId") or "").strip().lower()
+    if not verb or at is None or not any(_covers(d, target, verb, at) for d in docs):
+        return ""
+    return (f"a write of another application ({str(row.get('ActorAppId'))[:40]}) that a receipt of identity "
+            f"accounts for: {VARIABLE} is likely not identity's application id")
+
+
 def _why(row: dict, docs: list[dict], bound: dict, rid: str, now: datetime, refused: list[str]) -> str:
     """"" when the write is matched to its receipt (bound to it now); else why not, in words."""
     verb = VERB_OF.get(enabled_set(row), "")
@@ -224,12 +255,8 @@ def _why(row: dict, docs: list[dict], bound: dict, rid: str, now: datetime, refu
         return "the write's time is unreadable"
     target = str(row.get("TargetId") or "").strip().lower()
     for d in docs:
-        signed = when(d.get("at"))
         owner = (bound.get(_key(d)) or {}).get("row")
-        if (str(d.get("target") or "").strip().lower() == target and target and d.get("verb") == verb
-                and d.get("state") == "done" and signed is not None
-                and signed - timedelta(seconds=BEFORE_S) <= at <= signed + timedelta(seconds=AFTER_S)
-                and owner in (None, rid)):
+        if _covers(d, target, verb, at) and owner in (None, rid):
             bound[_key(d)] = {"row": rid, "at": now.isoformat()}
             return ""
     why = _miss(verb, target, at, docs)
