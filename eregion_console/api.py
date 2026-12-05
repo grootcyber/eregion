@@ -707,11 +707,12 @@ def _with_watch_titles(cards: list[dict]) -> list[dict]:
 async def state() -> dict:
     from glorfindel import escalations as esc_module
     from glorfindel.actions import active_blocks, active_isolations
-    from eregion_console import dossier_view  # LEV2's door, DOS6's dossier: out of this file (WCH1)
+    from eregion_console import dossier_view, lift_view  # LEV2's door, DOS6's dossier, LEV5's lift (WCH1)
 
     now = datetime.now(timezone.utc)
     isolations = {i["resource_id"]: i for i in active_isolations()}
     dossiers = dossier_view.scan() if isolations else []        # DOS6: the dossiers read once, for every VM
+    doors = lift_view.read_once() if isolations else None       # LEV5 r1: the doors' files read once too
     blocks: dict[str, list] = {}
     for b in active_blocks():
         blocks.setdefault(b["resource_id"], []).append(b)
@@ -753,6 +754,7 @@ async def state() -> dict:
                 "dossier": dossier_view.isolation_view(resource_id, _iso, dossiers),   # DOS6: for the human only
                 # LEV2: its disks as noted at the isolation (evidence after a restore in place).
                 "disks_at_isolation": [str(d) for d in ((_iso.get("disks_at_isolation") or {}).get("ids") or [])],
+                "lift": lift_view.lift_of(resource_id, doors),     # LEV5: the door as a lift is confirmed with it, its hold
             })
         for b in blocks.get(resource_id, []):
             states.append({
@@ -774,6 +776,7 @@ async def state() -> dict:
             "vm_name": vm_name,
             "states": states,
         })
+    lift_view.add_probations(resources)           # LEV5: « PROBATION · until … », a lifted VM's tile kept
 
     # Discovered assets — fresh read from disk (watch service may have updated the file)
     discovered: list[dict] = []
@@ -1341,7 +1344,7 @@ async def _gesture(fn, *args, **kwargs):
 
 
 async def _queued(verb: str, resource_id: str, *, ip: str = "", scope: str = "", card=None,
-                  extra: dict | None = None) -> dict:
+                  extra: dict | None = None, door: str = "") -> dict:
     """FS1b, behind EREGION_ACTION_QUEUE=1: the gesture deposited as a request signed by the
     console's key (eregion_console/action_requests.py). FS1c: never awaited — the route answers at
     once with the request's id (``pending``); the page follows its receipt by ``GET
@@ -1349,7 +1352,7 @@ async def _queued(verb: str, resource_id: str, *, ip: str = "", scope: str = "",
     from eregion_console import action_requests
     by = {"via": "console-token", "session": _SESSION_TAG.get()}
     asked = await _gesture(action_requests.deposit, verb, resource_id, root=_RUNS, by=by, ip=ip,
-                           scope=scope, card=card)
+                           scope=scope, card=card, door=door)
     if "error" in asked:
         return {"via": "queue", "request": "", "error": asked["error"]}
     return {"via": "queue", "request": asked["request"], "state": "deposited", "pending": True,
@@ -1469,16 +1472,19 @@ async def queue_request(request_id: str) -> dict:
 
 @app.post("/api/action/release/{vm_name}")
 @_one_slot
-async def action_release(vm_name: str) -> dict:
-    """Release isolation only — use after restore when the VM is clean."""
+async def action_release(vm_name: str, door: str = "") -> dict:
+    """Release isolation only — use after restore when the VM is clean. LEV5 (Codex 9): a door that reads open
+    or unreadable is never lifted in one click — the lift carries the state the server said (``door``)."""
     resource_id = _find_resource_id(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
+    if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
+        return {"error": why, "door_refused": True}
     if _queue_on():
-        return await _queued("release_isolation", resource_id)
+        return await _queued("release_isolation", resource_id, door=lift_view.door_asked(door))
     result = await _gesture(
         subprocess.run,
-        [_bin(), "release", resource_id, "--yes"],
+        [_bin(), "release", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
         capture_output=True, text=True, timeout=600,   # a multi-NIC release takes minutes; cut midway = half released
     )
     return _subprocess_result(result)
@@ -1493,8 +1499,9 @@ async def action_hold_lift(vm_name: str) -> dict:
         return {"error": f"No active isolation found for {vm_name}"}
     if _queue_on():
         return await _queued("hold_lift", resource_id)
+    from glorfindel.response.locks import writer_wait_s       # LEV5: a hold waits for the lock as long as a gesture
     result = await _gesture(subprocess.run, [_bin(), "lift-hold", "set", resource_id, "--yes"],
-                            capture_output=True, text=True, timeout=60)
+                            capture_output=True, text=True, timeout=writer_wait_s() + 60)
     return _subprocess_result(result)
 
 
@@ -1516,16 +1523,18 @@ async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
 
 @app.post("/api/action/revert/{vm_name}")
 @_one_slot
-async def action_revert(vm_name: str) -> dict:
-    """Full reset — release isolation + unblock all IPs."""
+async def action_revert(vm_name: str, door: str = "") -> dict:
+    """Full reset — release isolation + unblock all IPs; a lift, the door's gate first (LEV5, Codex 9)."""
     resource_id = _find_resource_id(vm_name)
     if not resource_id:
         return {"error": f"No active actions found for {vm_name}"}
+    if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
+        return {"error": why, "door_refused": True}
     if _queue_on():
-        return await _queued("reset", resource_id)
+        return await _queued("reset", resource_id, door=lift_view.door_asked(door))
     result = await _gesture(
         subprocess.run,
-        [_bin(), "reset", resource_id, "--yes"],
+        [_bin(), "reset", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
         capture_output=True, text=True, timeout=600,   # a multi-NIC release takes minutes; cut midway = half released
     )
     return _subprocess_result(result)
@@ -2031,12 +2040,12 @@ async def identity_verify(esc_id: str) -> dict:
             "said": "asked to the watch: it reads Graph at its next pass (~10 s) and notes the result on the card"}
 
 
-# The judging gestures — a verdict, a proposed one confirmed or refused, the Skip (JUG6) — in a module of their own.
-from eregion_console import judging  # noqa: E402
-app.include_router(judging.router)
-# IR1ce (#1652): the click on an identity card's proposal, deposited for identity — a module of its own.
-from eregion_console import identity_requests  # noqa: E402
-app.include_router(identity_requests.router)
+# Routers in modules of their own: the judging gestures — a verdict, a proposed one confirmed or refused, the Skip
+# (JUG6); IR1ce (#1652): the click on an identity card's proposal, deposited for identity; LEV5: the lift and the
+# probation as a human sees them — the door read by the server, Verify, the gate.
+from eregion_console import identity_requests, judging, lift_view  # noqa: E402
+for _router in (judging.router, identity_requests.router, lift_view.router):
+    app.include_router(_router)
 
 
 def _since_start(since: str):

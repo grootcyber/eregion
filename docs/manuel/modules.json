@@ -2958,15 +2958,27 @@
    "id": "g-levee-probation-code",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The lift into probation, beyond the code: the cards, measured on the bench",
+   "nom": "The lift into probation, beyond the code: measured on the bench",
    "etat": "prevue",
    "release": "0.7",
    "lots": [
-    "LEV5",
     "LEV7",
     "LEV8"
    ],
    "issue": 690,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
+   "id": "g-levee-probation-humain",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "What a human sees of the lift and the probation: the door as the server reads it, never one click on a door open or unreadable (its state typed, in the console, the CLI and the bot), Verify reads it again and lifts nothing, Keep in quarantine and Release hold, the probation's tile and line, probation_started; mutants M9927-M9940 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "LEV5"
+   ],
+   "issue": 1655,
    "doc": "docs/design/levee-probation.md"
   },
   {

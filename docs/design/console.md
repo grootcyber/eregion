@@ -498,6 +498,32 @@ Après I1F, AL1, C2 et A3 (27/10) :
   par l'exécutant lui-même, le `World` de `tests/unit/test_identity_executor.py`) ; mutants M9907–M9914,
   M9947–M9950, M9983–M9984, M9999, M9970, M9865–M9866 (`scripts/mutants/IR1ce.py`).
 
+**La levée après un restore et la probation (LEV5, #1655, 05/12)** — `eregion_console/lift_view.py`,
+`eregion_console/static/lift_card.js` (chargé avant `glorfindel.js`) ; la règle : `docs/design/levee-probation.md`.
+- **La tuile** d'une VM isolée porte la puce de sa porte (⚿ `door open`, `door unreadable`, `door closed`),
+  telle que le serveur l'a lue (`/api/state`, `lift`), et `HELD` quand une retenue la tient ; à côté, « Keep in
+  quarantine » (une garde seulement : la watch ne lève jamais seule la VM ; la levée d'un humain passe avec un
+  avertissement, la retenue reste) ou « Release hold » (le nom de la VM tapé). Une VM en probation, même levée,
+  garde son entrée dans `/api/state` : « PROBATION · until <fin> » et ce qui la suspend ou la finit (un état
+  `probation`). Limite : une VM seulement en probation (levée, plus isolée ni bloquée) n'est pas dessinée sur
+  le ciel.
+- **Les cartes** de la levée (`release_hold`, `lift_signal_after_restore`, `lift_human`, `lift_door_open`,
+  `lift_reinfection`, `lift_ports_open`) et `probation_started` (information) ont leurs libellés ; une carte de
+  la levée dit la porte lue et porte « Lift into probation » ; une carte `lift_door_open` porte aussi
+  **🔎 Verify** (`POST /api/lift/verify/<id>`) : la watch relit la porte par le même calcul (sa passe des
+  restores, aussitôt, une fois par demande) et note sa lecture sur la carte ; la page relit l'état pendant
+  une minute, puis dit que rien n'est venu. Verify ne lève rien : la lecture seule le laisse actif.
+- **La confirmation liée à la porte** (Codex 9) : Release, Reset et « Lift into probation » passent par
+  `liftAsk`, qui lit `GET /api/lift/<vm>` ; une porte `open` ou `unreadable` demande de taper l'état lu, et
+  la levée le rapporte (`?door=`) ; le serveur refuse une levée qui ne le porte pas (`door_refused`, sa raison
+  dite). Par la file (FS1), la demande signée porte cet état (`door`) et la watch relit la porte au geste : un
+  état qui n'est plus le bon revient refusé dans le reçu. `/api/state` lit les reprises et les cartes en attente
+  une fois par relève, pour toutes les portes. `lift_human` y est dit en lecture seule, avec ce qui manque (aucune opération de la configuration).
+- Les boutons d'écriture (`liftAsk`, `confirmKeepInQuarantine`, `confirmReleaseHold`) sont dans
+  `_WRITE_HANDLERS` ; tout texte du dehors passe par `_attr`, aucun script en ligne (`_on`, `ACTIONS`).
+- Tests : `tests/unit/test_lift_view.py` (les fonctions de la page exécutées), `tests/unit/test_lift_door.py`,
+  `tests/unit/test_lift_door_queue.py` ; mutants M9927–M9940, M9963–M9968, M9971–M9972 (`scripts/mutants/LEV5.py`).
+
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.
 - M571 : une carte du plan de contrôle retrouve Restore.

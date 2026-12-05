@@ -2,12 +2,79 @@
 
 _Conception — 10/11 (LEV1, #690), corrigée après trois relectures en Opus 5.5 (10/11) — statut :
 **toutes les questions tranchées ; les faits posés (LEV2, 10/11) et mesurés au banc (12/11) ; la règle
-en code (LEV3, 02/12) ; la probation en code (LEV4, 04/12) ; l'exercice « comme un incident réel » en
-code (LEV6, 05/12)**. Les décisions de Jonathan sont dans l'issue, et ce sont ses commentaires qui
+en code (LEV3, 02/12) ; la probation en code (LEV4, 04/12) ; ce que voit l'humain (LEV5, 05/12) ;
+l'exercice « comme un incident réel » en code (LEV6, 05/12)**. Les décisions de Jonathan sont dans
+l'issue, et ce sont ses commentaires qui
 font foi ; elles sont reprises ci-dessous. Jonathan a tranché le 10/11 chaque question du §15 : Q1, Q11
 et Q13 d'abord, puis toutes les autres selon l'option recommandée. Le 02/12, il a tranché les deux
 questions que la mesure du 12/11 laissait : le 400 de PIM (§4.4) et le refus `Conflict` d'un accès au
 disque (§4.1). Les lots de code (§12) partent de ces décisions._
+
+> **Ce que LEV5 a posé (05/12, #1655)** — ce que voit l'humain de la levée et de la probation :
+> - **la porte telle que le serveur la lit** (`glorfindel/lift_door.py`) : la watch note sa dernière lecture
+>   de la porte à côté du job qu'elle juge (`recoveries.json`, `door_read` : le verdict, ses premières
+>   raisons, l'heure) ; une lecture d'avant l'isolement en cours n'est jamais lue ; une carte
+>   `lift_door_open` sans lecture notée se lit `unreadable`, jamais `closed` ; aucune lecture et aucune
+>   carte : `not_read` (une levée qui juge un restore lit la porte à son geste ; sans restore jugé, elle suit
+>   cette lecture, et `not_read` se lève en un clic) ;
+> - **la confirmation liée à l'état de la porte** (Codex 9) : une porte `open` ou `unreadable` ne se lève
+>   jamais en un clic. La console ouvre la confirmation depuis `GET /api/lift/<vm>` (l'état que le serveur a
+>   lu, jamais un de la page) ; l'humain tape cet état, la levée le rapporte (`?door=`), et les routes
+>   `release` et `revert` refusent avant tout geste et avant la file une levée qui ne le porte pas, ou plus
+>   (`door_refused`, la raison du serveur dite). **Par aucun chemin** (relecture r1) : la porte qui compte
+>   est celle que la levée lit à son geste (`human_lift.door_of`, la règle de LEV3) ; si le plan n'en a pas
+>   lu (WAIT, retenue des cas 1 à 3, restore illisible), celle du serveur (`lift_door.state`). **Une règle
+>   qui n'a pas pu être lue au geste** (un restore lu et terminé, `lift_facts.judge` qui lève) est une porte
+>   `unreadable`, sa raison dite (le type de l'erreur seul) — jamais un repli sur une lecture plus ancienne
+>   (relecture r2). Entre le plan et le geste, sous le verrou de la VM, `engage` compare aussi la porte lue :
+>   une porte qui change sous un verdict inchangé ne lève rien (`PlanChanged`). Une seule fonction,
+>   `human_lift.door_refused`, juge la CLI et la file :
+>   - **la file signée (FS1)** : la demande porte l'état confirmé dans un champ optionnel et signé, `door`,
+>     dit seulement par une levée (`release_isolation`, `reset`) ; la watch, après `plan`, refuse
+>     (`guard`, la raison dans le reçu, rien de levé) une levée dont la porte lit `open` ou `unreadable`
+>     sans cet état exact. Avec une carte, la garde `approval_door` lit en plus la porte du serveur à
+>     l'approbation ; le Revert du bot ne porte jamais d'état : sur une telle porte, il ne lève rien
+>     (et le bot n'en montre pas le bouton) ;
+>   - **la CLI** : `glorfindel release --yes`, `glorfindel reset --yes` (son alias caché `revert` aussi)
+>     et `glorfindel reset --from-azure --yes` refusent sans `--door <état>` ; sans `--yes`, la question
+>     dit la porte. `glorfindel list` n'offre `--yes` que là où la levée passerait : sur une porte `open`
+>     ou `unreadable`, il dit `glorfindel door`, puis la commande sans `--yes`. Les commandes du bot sont
+>     `glorfindel door` puis `glorfindel release` sans `--yes` ;
+> - **Verify comme bouton** (§4.6) : sur une carte `lift_door_open`, `POST /api/lift/verify/<id>` écrit la
+>   demande sur la carte ; la watch (`_door_checks`, toutes les 5 boucles) lance tout de suite sa passe des
+>   restores, une fois par demande, qui relit la porte par **le même calcul** (`lift_facts.judge`) et note
+>   sa lecture sur la carte (`door_read`, la demande effacée). Rien n'est levé ; le mode lecture seule
+>   laisse le bouton (comme le Verify d'IR1a) ;
+> - **les boutons** : « Lift into probation » (la confirmation ci-dessus), « Keep in quarantine » (une garde
+>   seulement, `hold_lift` : la watch ne lève jamais seule la VM tant qu'elle tient ; la levée d'un humain
+>   passe, avec un avertissement, et la retenue reste), « Release hold » (le nom de la VM tapé) ; les boutons d'écriture grisés en
+>   lecture seule (`_WRITE_HANDLERS`) ; `/api/action/hold_lift` attend le verrou aussi longtemps qu'un
+>   geste (`writer_wait_s() + 60`) ;
+> - **la probation dite** (`glorfindel/probation_view.py`) : `PROBATION · until <fin> · ce qui la suspend ou
+>   la finit` dans `glorfindel list` (une VM levée, plus isolée, reste listée), dans `/api/state` (un état
+>   `probation` sur sa tuile) et dans le bot ; la carte `probation_started` (information, fermée aussitôt)
+>   à la confirmation de la probation, par la watch ou par un humain ;
+> - **`lift_human` en lecture seule** : la console dit si la VM est marquée, et ce qui manque (aucune
+>   opération de la configuration dans la console ne le porte encore, §11) ;
+> - **`/api/state`** lit les reprises (`recoveries.json`) et les cartes en attente une fois par relève, pour
+>   toutes les portes (`lift_door.read_once`) ;
+> - **les preuves** : `tests/unit/test_lift_door.py`, `tests/unit/test_lift_door_queue.py` (la file),
+>   `tests/unit/test_lift_view.py` (les fonctions de la page exécutées telles quelles) ; M9927–M9940,
+>   M9963–M9968, M9971–M9972.
+>
+> **Limites, écrites** : la console confirme avec la dernière lecture de la watch, la levée relit la porte
+> à son geste (la CLI comme la file) : si elles divergent, la levée refuse, la raison dite, et l'humain
+> confirme l'état relu (`--door`, ou la confirmation rouverte). Sans restore jugé (aucun restore, un
+> restore illisible ou en cours, une retenue des cas 1 à 3), la levée ne lit pas la porte à son geste : elle
+> suit la dernière lecture de la watch, et une porte `not_read` se lève en un clic (un faux positif sans
+> restore doit rester levable). Une règle illisible au geste, elle, est une porte `unreadable` (ci-dessus).
+> D'autres textes proposent encore `release --yes` sans regarder la porte (les cartes de `recovery_watch`,
+> celles de la réaffirmation, `glorfindel.js`, l'agent, le bot) : la CLI les refuse, la raison dite. Verify reste sans réponse tant que la passe ne juge pas la porte (verdict `WAIT` avant la marge
+> du journal) : la page le dit après une minute. Un Verify répété relance la passe des restores, avec ses
+> lectures d'Azure, une fois par demande (comme le Verify d'IR1a). Une VM seulement en probation (levée,
+> plus isolée ni bloquée) est dite dans `glorfindel list`, `/api/state` et le bot, mais n'est pas dessinée
+> sur le ciel de la console. C3 (reporter une levée humaine jusqu'à la marge) n'est pas fait. Une demande
+> refusée par la porte laisse sa carte en attente, sans note sur la carte : le reçu dit la raison.
 
 > **Ce que LEV4 a posé (04/12, #690)** — la probation, de la règle des ports à sa fin :
 > - **la règle des ports** (§7) : `glorfindel/providers/azure/probation_ports.py` la place par le contenu des
@@ -65,9 +132,7 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 > nécessaire à la levée (`not_needed`) n'est plus relue : une carte ouverte depuis à Internet n'y est pas
 > dite par la réaffirmation (le geste sur le NSG reste un signal du plan de contrôle, donc une carte) ; une
 > carte retirée de la VM pendant la probation se lit `unknown` (une ligne `unreadable` à chaque passe, rien
-> d'écrit) ; `PROBATION · until`
-> dans `glorfindel list` et `/api/state`, la tuile et `probation_started` (LEV5) ; la relecture de la porte
-> pendant la probation ; l'exercice au banc (LEV7, H8 sur gondolin).
+> d'écrit) ; la relecture de la porte pendant la probation ; l'exercice au banc (LEV7, H8 sur gondolin).
 
 > **Ce que LEV3 a posé (02/12, #690)** — la règle, sur tous les chemins ; la probation n'est encore qu'un état :
 > - `glorfindel/response/lift.py`, neutre : les cas 1 à 8 dans l'ordre (6 et 7 attendent LEV4), aucun verdict
@@ -90,7 +155,8 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   (`isolated_at` illisible, réponse du coffre sans job, un coffre noté par `restore --vault`) donne la
 >   probation. Le NSG que la levée rétablit et les IP publiques entrent dans la porte. Seule la dernière Run
 >   Command du principal qui restaure est excusée. Reste ouvert : la porte n'est pas relue au geste (seules
->   les gardes locales le sont), et la confirmation dans la console liée à l'état de la porte (LEV5) ;
+>   les gardes locales le sont ; fait au tour 3), et la confirmation dans la console liée à l'état de la
+>   porte (faite par LEV5) ;
 > - **le tour 3 (02/12)** : une levée retenue au geste est une carte `release_hold` qui garde sa raison et
 >   ne s'approuve pas en un clic (action `review_recovery`), et la watch rejuge le job à sa passe suivante.
 >   Au geste, sous le verrou de la VM (`_vm_lock`, celui de toute écriture, isolements compris) : le
@@ -113,7 +179,8 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >     disait pas, ou un autre verdict (relecture Opus du tour 4). Le délai d'acquisition du verrou est le seul
 >     pris pour une retenue. Deux limites de la retenue, écrites : la route synchrone de la console
 >     (`/api/action/hold_lift`) attend la commande 60 s alors qu'un geste peut tenir le verrou jusqu'à 900 s
->     (la retenue n'est alors pas écrite, la console dit une erreur sans sa raison ; à aligner avec LEV5) ; une
+>     (la retenue n'est alors pas écrite, la console dit une erreur sans sa raison ; alignée par LEV5 : la
+>     route attend `writer_wait_s() + 60`) ; une
 >     retenue qui attend le verrou derrière un geste qui lève s'écrit après la levée et dit « held » (aucune
 >     levée de trop : le geste est passé avant ; le message est trompeur) ;
 >   - **le cadre** : une seule watch par client, donc un seul hôte qui écrit (Imladris, anciennement H0). Restent écrits :
@@ -128,7 +195,8 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   - C2 : la porte choisit elle-même la Run Command de neutralisation (la dernière réussie du principal
 >     qui restaure), sans l'identifiant de l'opération que REC1b a prouvée ;
 >   - C3 : une levée humaine avant la marge du journal reste possible, en probation, la porte lue telle
->     quelle et dite ; la reporter jusqu'à la marge relève de la confirmation de LEV5 ;
+>     quelle et dite ; la reporter jusqu'à la marge relevait de la confirmation de LEV5, qui ne
+>     le fait pas : la confirmation dit la porte lue, la levée reste possible en probation ;
 >   - C4 : une détection non notée faute d'écriture n'est retenue qu'en mémoire du processus de la watch ;
 >   - C5 : une activité nouvelle d'un acteur sans droit ne relance pas le délai de la porte (elle ne
 >     l'ouvre pas) ;
@@ -138,12 +206,12 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >     pas noté ici : la levée humaine y lit « aucun restore » ;
 >   - B6 : les cartes nues ou absentes des placements, que le balayage remet par le tag, ne sont pas lues
 >     par la porte ;
->   - Codex 9 : la confirmation dans la console et le bot liée à l'état de la porte relève de LEV5 ;
+>   - Codex 9 : la confirmation dans la console et le bot liée à l'état de la porte — faite par LEV5 ;
 > - **la relecture de la retenue depuis le poste** (§3.4, laissée à LEV3) : aucune lecture n'est publiée.
 >   Le poste ne relit pas la retenue d'Imladris, et le dit. `--keep-isolated` pose une retenue pour la watch
 >   de son hôte, quand celle-ci tient l'isolement ;
-> - **ce qui reste** : la carte `probation_started` et la tuile (LEV5), Verify comme bouton (la watch relit à
->   chaque passe ; `glorfindel door` relit à la demande), la règle des ports et la relecture de la porte
+> - **ce qui reste** : la carte `probation_started` et la tuile, Verify comme bouton (faits par LEV5 ;
+>   `glorfindel door` relit aussi à la demande), la règle des ports et la relecture de la porte
 >   pendant la probation (LEV4) ; `as_real` écrit dans la fenêtre (fait par LEV6, §5.3). L'identité de
 >   Glorfindel n'est excusée que sur les cibles que son état nomme maintenant : ses écritures d'une isolation
 >   déjà levée dans la fenêtre sont celles d'un tiers (une carte de plus, jamais une levée de trop ; LEV7 le
@@ -1437,7 +1505,7 @@ Dans l'ordre. Chacun est vert seul, avec ses tests, ses mutants et sa doc.
 | **LEV2** — les faits | Glorfindel, puis Tests avec Jonathan | `observed_actors` et `observed_rights` dans l'adaptateur (§4.1, §4.4), les ressources enfants et chaque portée comprises ; `disks_at_isolation` dans l'état ; le faux Azure gagne les attributions, les définitions et le journal complet ; la carte d'isolement dit les acteurs, pour information. **Aucun changement de levée.** Puis **la mesure au banc de H7, H9 et H12** (la ressource de chaque événement, le filtre exact ou non, la borne de pages, la latence de la lecture), avec Jonathan, **avant LEV3** | les lectures justes sur le faux, aux formes mesurées ; une lecture coupée est illisible, jamais vide |
 | **LEV3** — la règle | Glorfindel | `glorfindel/response/lift.py` ; les cas 1 à 8 dans `recovery_watch` ; le verdict noté à côté ; la précondition qui le relit ; la levée humaine qui lit le restore elle-même ; la preuve de l'exercice (`GLORFINDEL_INJECTOR_PRINCIPALS`, la zone) ; les appelants excusés par opération ; `autonomy.lift_human` ; `restore --wait` qui ne lève plus ; `hold_lift` et `clear_lift_hold` (FS1), `lift_holds.json` et `glorfindel lift-hold clear` ; la zone notée à l'isolement ; la marge `lift.log_settle_s` ; la carte `lift_door_open` et son plan, Verify. **La probation n'est encore qu'un état** (pas de règle des ports, pas de réisolation) | LV1, LV3 ; le message au modèle identique à l'octet ; un exercice prouvé lève seul, un incident réel donne une levée en probation, une étiquette sans preuve ou une VM en `production` donne la règle d'un incident réel |
 | **LEV4** — la probation | Glorfindel | la règle des ports (pose et relecture avant la levée, préséance, allows étroites), sa reconnaissance partout (§7.3), sa réaffirmation, `reset`, la fin ; `_probation_decision` en tête de `decide`, garde par garde, hors de la mémoire ; `assets: [probation]` et `probation_query` dans le RulePoller ; la borne de la fin du restore ; la réinfection et `suspended` ; `glorfindel probation …` | LV2, LV4, LV5, LV6, LV7, LV8, LV9 ; la règle n'ouvre rien et ne coupe pas une allow étroite, sur le faux qui évalue comme Azure |
-| **LEV5** — ce que voit l'humain | Console | la tuile, les cartes et leurs libellés, « Lift into probation », « Keep in quarantine », Verify, le sélecteur de `lift_human` ; le bot ; `glorfindel list` | les textes échappés (#254), aucun script en ligne ; les boutons qui ne font qu'ajouter une garde |
+| **LEV5** — ce que voit l'humain (fait le 05/12, #1655) | Console | la tuile, les cartes et leurs libellés, « Lift into probation », « Keep in quarantine », « Release hold », Verify, `lift_human` en lecture seule (son sélecteur attend une opération de la configuration) ; le bot ; `glorfindel list` | les textes échappés (#254), aucun script en ligne ; les boutons qui ne font qu'ajouter une garde |
 | **LEV6** — l'exercice « comme un incident réel » | Annatar, Orodruin, Console (Dagorlad) | la case d'un fil, `as_real` dans la demande et dans la fenêtre, lu par la watch, figé à la première lecture | forgé, il n'enlève aucune garde ; Dagorlad reste aveugle (`test_dagorlad_blind.py`) |
 | **LEV7** — au banc | Tests, avec Jonathan | le guide `docs/banc-probation.md` ; `bench-preflight` et `bench-report` qui gagnent la probation ; le run, puis la mesure ; les replays mis à jour | une réisolation pendant la probation, mesurée |
 | **LEV8** — le vocabulaire | General | le §11, ce que les lots n'ont pas déjà posé : `docs/architecture.md`, README, le manuel, l'accueil, le replay public | `tests/unit/test_docs_budget.py`, `test_manuel.py` |

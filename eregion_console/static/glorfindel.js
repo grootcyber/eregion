@@ -30,6 +30,8 @@ const ACTION_LABELS = {
   review_gone_vm:       'VM deleted: isolation or block to lift (nothing written)',
   review_drain:         'Session cut pending (Run Command still running on Azure)',
   review_dormant_isolation: 'Possible older isolation to check (nothing taken off)',
+  review_recovery:      'Recovery to review (restore read on Azure, release held)',
+  review_door:          'Door to review (a third party may keep its rights; never lifted in one click)',   // LEV5
 };
 
 // Verb forms — used for actions not yet executed (mode_hold: recommended, pending approval)
@@ -103,6 +105,13 @@ const ESC_LABELS = {
   probation_signal:    'signal during the probation (reisolation proposed)',
   probation_reisolated: 'reisolated during the probation (reinfection?)',
   probation_ended:     'probation ended (ports rule taken off)',
+  // LEV5 (#1655): the lift after a restore held by its rule (glorfindel/response/lift.py), the probation begun.
+  lift_signal_after_restore: 'lift held: a detection on the VM after the restore',
+  lift_human:          'lift held: the VM is marked "human lift after a restore"',
+  lift_door_open:      'lift held: a third party may keep its rights on the VM (the door open or unreadable)',
+  lift_reinfection:    'lift held: the VM was reisolated during an earlier probation',
+  lift_ports_open:     'lift held: an administration port open from the Internet',
+  probation_started:   'lifted into probation (information)',
   drain_pending:       'session cut pending (the isolation holds, the cut is followed)',
   autonomous_action:   'taken alone and verified (to judge)',
   gate_exception_proposed: 'exception proposed after three false alarms (accept or refuse)',
@@ -681,7 +690,7 @@ function _doorNote(s) {
   if (!d) return '';
   const chip = _DOOR_CHIP[d.verdict] || _DOOR_CHIP.unreadable;
   const n = Array.isArray(d.actors) ? Number(d.actors.length) : 0;
-  const lines = ['For information: the lift does not read these facts yet.',
+  const lines = ['For information: who acted, and their rights (the lift reads its own door: the ⚿ chip).',
     'Read ' + (d.read_at || '?') + ', since ' + (d.since || '?') + '.'];
   for (const w of d.unreadable || []) lines.push('Unreadable: ' + w);
   for (const a of d.actors || []) {
@@ -3236,7 +3245,8 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     restoreInfo ? `<span class="badge restoring" style="font-size:9px">🔄 RESTORING · ${_attr(restoreInfo.elapsed_label)}</span>` : '',
     ...states.filter(s => s.type === 'isolated').map(s =>
       `<span class="badge isolated" style="font-size:9px${!isExpanded ? ';cursor:pointer' : ''}"
-           ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}`),
+           ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}${_liftChip(s, vm_name)}`),
+    ...states.filter(s => s.type === 'probation').map(_probationBadge),   // LEV5 (lift_card.js)
     ...(blocks.length > 1 ? [_blocksSummary(blocks, resource_id)] : blocks.map(s =>
       `<span class="badge blocked" style="font-size:9px${!isExpanded ? ';cursor:pointer' : ''}"
            ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>BLOCKED ${_attr(s.ip)} · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}`)),
@@ -3290,7 +3300,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     let corrBtn = '';
     if (a.action === 'isolate_vm' && isIsolated) {
       const s = states.find(s => s.type === 'isolated');
-      badge   = s ? `<span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}` : '';
+      badge   = s ? `<span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}${_liftChip(s, vm_name, true)}` : '';
       corrBtn = `<button class="action danger" ${_on('click', 'confirmRelease', vm_name)} style="font-size:9px;padding:2px 7px;margin-left:auto">↩️ Release</button>`;
     } else if (a.action === 'block_suspicious_ip' && isBlocked) {
       // The latest decision keeps its row; the blocks are all said, never the first one alone
@@ -3326,7 +3336,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
   if (isIsolated && !coveredByDec.has('isolate_vm')) {
     const s = states.find(s => s.type === 'isolated');
     fallbackRows.push(`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-      <span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s?.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}
+      <span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s?.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}${_liftChip(s, vm_name, true)}
       <button class="action danger" ${_on('click', 'confirmRelease', vm_name)} style="font-size:9px;padding:2px 7px">↩️ Release</button>
     </div>`);
   }
@@ -3336,6 +3346,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
                             : _blockBadge(blocks[0], vm_name) + _blockBtns(blocks[0], vm_name)}
       </div>`);
   }
+  states.filter(s => s.type === 'probation').forEach(s => fallbackRows.push(_probationRow(s)));   // LEV5
   if (isIsolated && isBlocked) fallbackRows.push(
     `<button class="action danger" ${_on('click', 'confirmReset', vm_name)} style="font-size:9px;padding:2px 7px">⟳ Reset</button>`);
 
@@ -3533,23 +3544,15 @@ async function doRejectRule(proposalId, escId) {
 
 // ── Actions ────────────────────────────────────────────────────────────────────
 
-function confirmRelease(vmName) {
-  openModal(
-    'Release isolation — ' + vmName,
-    'Remove the NSG isolation rule. IP blocks (if any) remain active.',
-    `glorfindel release ${vmName} --yes`,
-    '↩️ Release',
-    'danger',
-    () => doRelease(vmName),
-  );
-}
+// LEV5: the confirmation tied to the door the server read (lift_card.js, Codex 9).
+function confirmRelease(vmName) { liftAsk(vmName, 'release'); }
 
-async function doRelease(vmName) {
+async function doRelease(vmName, door = '') {
   if (_guardReadOnly()) return;
   toast('↩️ Releasing isolation on ' + vmName + '…');
   _pendingActions.add(vmName); renderInfra();
   try {
-    const r = await _post(`/api/action/release/${_seg(vmName)}`);
+    const r = await _post(`/api/action/release/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
     if (d.ok) toast('✓ Isolation released — ' + vmName + ' is back online');
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
@@ -3693,16 +3696,7 @@ function filterBlocks() {
   if (none) none.style.display = shown ? 'none' : 'block';
 }
 
-function confirmReset(vmName) {
-  openModal(
-    'Reset ' + vmName,
-    'Remove isolation AND all IP blocks in one operation.',
-    `glorfindel revert ${vmName} --yes`,
-    '⟳ Reset',
-    'danger',
-    () => doRevert(vmName),
-  );
-}
+function confirmReset(vmName) { liftAsk(vmName, 'revert'); }   // LEV5: a reset lifts too
 
 function confirmRevert(vmName) {
   // kept for backward compat (called from escalation cards, bot, etc.)
@@ -3796,12 +3790,12 @@ function confirmAck(escId) {
   );
 }
 
-async function doRevert(vmName) {
+async function doRevert(vmName, door = '') {
   if (_guardReadOnly()) return;
   toast('↩️ Reverting ' + vmName + '…');
   _pendingActions.add(vmName); renderInfra();
   try {
-    const r = await _post(`/api/action/revert/${_seg(vmName)}`);
+    const r = await _post(`/api/action/revert/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
     if (d.ok) toast('✓ Revert complete — ' + vmName + ' is clean');
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
@@ -4253,6 +4247,7 @@ async function _settled(d, every = 1000, span = 750 * 1000) {
 const _WRITE_HANDLERS = [
   'doApproveAction', 'confirmRestore', 'doSnapshot',
   'confirmRelease', 'confirmUnblockIp', 'confirmReset', 'confirmExtendSubnet',
+  'liftAsk', 'confirmKeepInQuarantine', 'confirmReleaseHold',   // LEV5: a lift, a hold, its release
   // The modals' own buttons that run the same writes.
   'approveActionAndClose', 'approveScoped', 'snapshotAndClose',
 ];
@@ -5234,9 +5229,10 @@ function _cardBody(e, vmName) {
   // DOS6: the dossier of its isolation (dossier_card.js), its line at a glance, its facts folded under it.
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(e, true) : '';
   const corro = typeof _corroborationNote === 'function' ? _corroborationNote(e) : '';   // SEC-A3b
+  const lift = typeof _liftNote === 'function' ? _liftNote(e, vmName) : '';   // LEV5 (lift_card.js)
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${corro}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
+    ${corro}${lift}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
 }
 // SEC-A3b (#1391): the corroboration's verdict on the card — its status, the source it read, the address it
 // proves, why. A card « uncorroborated_signal » is never approved in one click (a source the VM does not
@@ -5783,6 +5779,7 @@ const ACTIONS = {
   filterBlocks, showBlocks,                       // a VM's blocks, in their window (CON-K)
   verifyIdentity,                                 // an identity card's plan, read again on Graph by the watch (IR1a)
   askIdentity,                                    // an identity card's verb, deposited for identity (IR1ce)
+  liftAsk, confirmKeepInQuarantine, confirmReleaseHold, verifyDoor,   // LEV5: the lift and its door (lift_card.js)
   openJudgeLine,                                  // a line of TO JUDGE: its VM's window, on its card (JUG5, JUG6)
   // JUG6: a card's answers, where it is drawn ('list': To judge; 'w': its VM's window) — its note that place's.
   judgeIn(where, id, verdict, cause) { if (where !== 'list' && where !== 'w') return; if (where === 'w') _escWin.given[id] = 'judged ' + _verdictSaid({ verdict, verdict_cause: cause }); judgeCard(id, verdict, cause, _jcNote(where, id)); },
