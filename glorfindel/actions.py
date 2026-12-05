@@ -18,6 +18,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     nsg_addresses.py            a rule's address fields: what they may hold, what they hold for sure (ISO4b)
     fallback_reach.py           what the isolation by rules doesn't cover, said (ISO7a)
     turned.py                   our rules turned into an allow, the denies they wait behind (I5Q)
+    kept_cut.py                 what a deny on every address kept behind a turned rule cuts, said (ISO22)
     narrow.py                   an orphan rule narrowed to the addresses of the VMs held (U1G)
     network.py                  NICs and NSGs: reads, rule writes, names
     quarantine.py               the quarantine NSG
@@ -25,6 +26,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     isolation.py, release.py, verify.py      isolation by quarantine or by rules
     older.py                    an older version's isolation undone by its record (I4E)
     gone.py                     a VM gone: its NICs' rules looked for everywhere (I7S, I5R)
+    gone_left.py                a VM gone with no state: the rules left for its NICs, said (ISO22)
     older_names.py              an earlier version's name: whose it is, on an NSG the NIC carries or not (SEC-H)
     blocks.py, unblock.py       IP blocks
     block_pair.py               a block's pair read by content, what is left of it passed (ISO4b)
@@ -74,6 +76,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.nsg_lock",
     "glorfindel.providers.azure.fallback_reach",
     "glorfindel.providers.azure.public_ips",
+    "glorfindel.providers.azure.kept_cut",
     "glorfindel.providers.azure.turned",
     "glorfindel.providers.azure.narrow",
     "glorfindel.providers.azure.quarantine_origin",
@@ -82,6 +85,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.run_command",
     "glorfindel.providers.azure.noted",
     "glorfindel.providers.azure.isolation",
+    "glorfindel.providers.azure.gone_left",
     "glorfindel.providers.azure.release",
     "glorfindel.providers.azure.older_names",
     "glorfindel.providers.azure.gone",

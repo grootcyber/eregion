@@ -16,7 +16,7 @@ from glorfindel.providers.azure.sdk import _enum_text
 _ANY = ("*", "any", "0.0.0.0/0")
 
 
-def _values(rule, single: str, plural: str) -> list[str]:
+def _cut_fields(rule, single: str, plural: str) -> list[str]:
     """A rule's values for one field, as Azure gives them: its single form and its list."""
     one = getattr(rule, single, None)
     return [str(v) for v in ([one] if one else []) + list(getattr(rule, plural, None) or []) if v]
@@ -24,7 +24,7 @@ def _values(rule, single: str, plural: str) -> list[str]:
 
 def _ports(rule) -> str:
     """The ports it denies: « every port », or the ones it names (a deny narrowed by someone)."""
-    ports = _values(rule, "destination_port_range", "destination_port_ranges")
+    ports = _cut_fields(rule, "destination_port_range", "destination_port_ranges")
     proto = _enum_text(getattr(rule, "protocol", "")) or "*"
     kind = "" if proto in ("*", "any") else f"{proto.upper()} "
     if not ports or any(p.strip().lower() in _ANY for p in ports):
@@ -47,7 +47,7 @@ def cut_said(rule, ip: str, nic_id: str, vms: dict) -> str:
     the NIC listing), and the gesture that takes it off."""
     inbound = _enum_text(getattr(rule, "direction", "")) == "inbound"
     side = "source" if inbound else "destination"
-    peers = _values(rule, f"{side}_address_prefix", f"{side}_address_prefixes")
+    peers = _cut_fields(rule, f"{side}_address_prefix", f"{side}_address_prefixes")
     peer = ("any address" if not peers or any(p.strip().lower() in _ANY for p in peers)
             else ", ".join(peers))
     flows = f"inbound from {peer}" if inbound else f"outbound to {peer}"
