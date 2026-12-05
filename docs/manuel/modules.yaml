@@ -4427,10 +4427,10 @@ briques:
   - id: k-exclusion-posture
     composant: console
     poste: k-juger
-    nom: "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker listens to the applied configuration, as the RulePoller does, and no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870 caught"
+    nom: "The posture checks take an exclusion changed at the watch's next pass, without a restart: the PostureChecker follows the applied configuration, as the RulePoller does, a change told while the watch starts included, and reads its vault in one reading; no text says any longer that the posture checks wait for the watch's next start; mutants M9869-M9870, M9888-M9890 caught"
     etat: main
     release: "0.7"
-    lots: [EXC3]
+    lots: [EXC3, EXC3b]
     issue: 1633
     doc: docs/design/configuration-console.md
 

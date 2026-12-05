@@ -51,7 +51,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
 | **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
-| Moyenne | 33 | 14 | 1 (R-D01, ISO5) |
+| Moyenne | 32 | 14 | 2 (R-D01, ISO5 ; R-B13, HLD1) |
 | Basse | 21 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
@@ -406,7 +406,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-B10 | Sous un rôle Reader borné, des VNets hors de portée sont tus dans la liste du réseau du client | modèle de menace | Leurs adresses publiques deviennent bloquables | Accepté, limite dite | M : dit |
 | R-B11 | `block --scope subnet` touche les voisines de la VM nommée | modèle de menace (CMD1b) | Un geste humain qui coupe plus que la VM | Accepté (14/11) : dit, jamais refusé | M : geste humain, dit |
 | R-B12 | Le disjoncteur laisse partir 5 actions avant de sauter, et peut servir de levier | modèle de menace (DJA1) | Une vraie réponse devient une carte pendant 15 minutes | Accepté (23/11, 29/11, 30/11) | M : dit |
-| R-B13 | HLD1 : le titre d'un groupe dit « blocked » alors que ses cartes sont retenues | #1486 | Un libellé dit bloqué ce qui ne l'est pas ; chaque carte dit « held » | Ouvert : #1486 | M : le libellé ment, la carte non |
+| R-B13 | HLD1 : le titre d'un groupe dit « blocked » alors que ses cartes sont retenues | #1486 | Un libellé dit bloqué ce qui ne l'est pas ; chaque carte dit « held » | **Fermé par HLD1** (#1486, PR #1619) : le titre d'un groupe de cartes retenues dit « — held » (`escTitle` par `_heldTitle`, comme `escalations.action_label`), jamais « Suspicious IP blocked ×3 » ; un groupe ne mêle jamais une carte retenue et une action partie (M9806, M9815, M9816 ; `test_console_rule_titles.py`) | M : le libellé ment, la carte non |
 | R-B14 | Nouveau. Une adresse IPv6 garde ses `:` dans le nom de règle | `blocks.py:479` ; `network.py:359` | Si Azure refuse ce nom, le blocage échoue, dit (`action_failed`) | Ouvert, sans issue ; Azure (à mesurer) | B : dit |
 | R-B15 | Nouveau. Le port de la menace est deviné à 22 dès qu'une règle ou une ligne nomme SSH | `glorfindel/agent.py:2038` | Une allow du client sur un autre port SSH est lue comme exposition, pas comme contournement | Ouvert, sans issue | B : chemin humain seul ; la preuve par les flux est sur le port prouvé |
 | R-B16 | Nouveau. Le réseau du client ne lit ni les passerelles VPN locales ni ExpressRoute | `providers/azure/client_network.py:88` | L'adresse d'un site du client reste bloquable sauf `never_block` | Ouvert, sans issue | B : défense en profondeur |
