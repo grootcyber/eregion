@@ -210,12 +210,11 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 > - **la relecture de la retenue depuis le poste** (§3.4, laissée à LEV3) : aucune lecture n'est publiée.
 >   Le poste ne relit pas la retenue d'Imladris, et le dit. `--keep-isolated` pose une retenue pour la watch
 >   de son hôte, quand celle-ci tient l'isolement ;
-> - **ce qui reste** : la carte `probation_started` et la tuile, Verify comme bouton (faits par LEV5 ;
->   `glorfindel door` relit aussi à la demande), la règle des ports et la relecture de la porte
->   pendant la probation (LEV4) ; `as_real` écrit dans la fenêtre (fait par LEV6, §5.3). L'identité de
->   Glorfindel n'est excusée que sur les cibles que son état nomme maintenant : ses écritures d'une isolation
->   déjà levée dans la fenêtre sont celles d'un tiers (une carte de plus, jamais une levée de trop ; LEV7 le
->   mesurera au banc).
+> - **ce qui reste** : la relecture de la porte pendant la probation (la limite que LEV4 a écrite) ; la
+>   mesure au banc (LEV7) : l'identité de Glorfindel n'est excusée que sur les cibles que son état nomme
+>   maintenant, et ses écritures d'une isolation déjà levée dans la fenêtre sont celles d'un tiers (une
+>   carte de plus, jamais une levée de trop), ce que LEV7 mesurera ; le vocabulaire (LEV8, §11). Ce que
+>   LEV4, LEV5 et LEV6 ont fait est dans leurs paragraphes (le statut en tête, §5.3).
 
 > **Ce que la mesure du 12/11 a changé** (sur gondolin, `docs/banc-lev2.md` ; le rapport et le verdict
 > par hypothèse sont sur #690) :
@@ -948,7 +947,10 @@ Sinon, un exercice prouvé lève sans probation, et la probation ne se mesure ja
   écrite. La page envoie `as_real: true` pour un fil coché, et rien pour les autres. La route refuse un
   `as_real` qui n'est pas un booléen JSON (`"true"`, `1`, `null` : 400, rien d'écrit). Le suivi dit la
   case de la demande et celle de la fenêtre, et leur désaccord : une demande cochée dont la fenêtre ne
-  le dit pas est levée comme un exercice. Tout passe par `esc()`, aucun script en ligne (#254) ;
+  le dit pas suit la règle de l'exercice, sans probation seulement si l'exercice est prouvé (§5.1) — le
+  chemin, jamais une issue que la page ne connaît pas (LEV6b). Deux fils de la même paire, la casse de la
+  cible mise à part, sont refusés avant le plan : un 400 qui le dit, rien d'écrit (LEV6b). Tout passe par
+  `esc()`, aucun script en ligne (#254) ;
 - **dans la demande** (`eregion_core/exercise_request.py`) : `as_real` est un champ facultatif d'un fil,
   un booléen strict, écrit seulement quand il est vrai. Un Orodruin plus ancien refuse donc une demande
   cochée, au lieu de perdre la case sans le dire. `make orodruin-exercise` montre « · as a real
@@ -967,7 +969,9 @@ Sinon, un exercice prouvé lève sans probation, et la probation ne se mesure ja
   une probation (cas 8) au lieu de la levée sans probation (cas 4). Omise, ou écrite autrement que
   `true`, l'exercice demande toujours le geste de l'injecteur (« label without proof »). L'injecteur qui
   garde ses droits dans sa fenêtre n'ouvre pas la porte ; un tiers qui garde les siens la retient.
-  Mutants M9716–M9720, M9857, M9891 (`scripts/mutants/LEV6.py`) ;
+  Mutants M9716–M9720, M9857, M9891 (`scripts/mutants/LEV6.py`). LEV6b (#1677) : le rendu des deux
+  désaccords par le code de la page (`chronoRow`, `tests/unit/test_console_dagorlad_request.py`), et le
+  refus de la même paire ; mutants M9251, M9670 (`scripts/mutants/LEV6b.py`) ;
 - **ce qui reste** : `make bench-run` ne porte pas la case (§10.2, §13.8) ; un drill enregistré depuis le
   plan (« Save as drill ») ne la garde pas : un drill rejoue un exercice ordinaire.
 
@@ -975,7 +979,8 @@ Sinon, un exercice prouvé lève sans probation, et la probation ne se mesure ja
 
 Ni la preuve, ni l'option, ni le verdict : rien ne passe dans le signal (§3.3), et la fenêtre ne
 passe pas au modèle aujourd'hui (B2). Le test de `test_dagorlad_blind.py` a gagné ce cas (LEV6) : une
-demande et une fenêtre avec `as_real`, et un message au modèle identique à l'octet.
+demande et une fenêtre avec `as_real`, et un message au modèle identique à l'octet. Et la case seule
+(LEV6b) : la même demande cochée, sa fenêtre sans la case puis avec elle, le même message à l'octet.
 
 ---
 
