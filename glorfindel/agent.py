@@ -2504,6 +2504,8 @@ def _platform_note(outcome: dict) -> str:
         # Only a drain the reassertion follows reaches a notification (not followed, the cycle is
         # unverified: a card, policy.isolation_verdict).
         notes.append(str(drain.get("note") or "the sessions' cut pending on Azure, followed"))
+    # The fallback's deny cuts a NIC of another VNet with the same address, or that is not known (ISO7a, R-A08).
+    notes += [str(outcome["same_address_note"])] if outcome.get("same_address_note") else []
     return " ; ".join(notes)
 
 
