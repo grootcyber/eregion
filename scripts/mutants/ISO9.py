@@ -3,8 +3,10 @@ proven by a table the VM cannot write again (M290); the breaker's replay of a he
 pass, its flows unasked (M291); a proof of flows about another address standing for this one (M292); a block held
 whose address became protected since never judged again (M293); its card said at every pass (M294); the reassertion
 judging by its own rule, the exposed zone said protected (M295); a judgement that fails taking the pass down with
-it, the blocks after it never reasserted (M312, review r1). M290–M295 and M312, measured by
-tests/unit/test_corroboration_address.py, tests/unit/test_action_breaker.py and tests/unit/test_reassert_protected.py."""
+it, the blocks after it never reasserted (M312, review r1); the address judged before the rule's ceiling again, a block
+lowered to the snapshot left with nothing to run (M218, CI c3). M290–M295, M312 and M218, measured by
+tests/unit/test_corroboration_address.py, tests/unit/test_action_breaker.py, tests/unit/test_reassert_protected.py and
+tests/unit/test_rule_ceiling.py."""
 CORE = "glorfindel/corroboration.py"
 PROTECTED = "glorfindel/reassert_protected.py"
 _A = "tests/unit/test_corroboration_address.py::"
@@ -38,6 +40,10 @@ MUTANTS = [
              "cards « sautée » never settled (ISO9, review r1)", PROTECTED,
      "        except OSError:\n            raise\n        except Exception as exc:\n",
      "        except OSError:\n            raise\n        except ZeroDivisionError as exc:\n"),
+    ("M218", "the address judged before the rule's ceiling again: a block the rule does not allow, lowered to the "
+             "snapshot, held with nothing written (ISO9, CI c3)", CORE,
+     "    if status in PASSES or _address_only(d[\"action\"], why, v):\n",
+     "    if status in PASSES:\n"),
 ]
 TESTS = {
     "M290": f"{_A}test_a_block_on_a_table_a_vm_cannot_write_is_a_card_without_its_flows",
@@ -47,4 +53,5 @@ TESTS = {
     "M294": f"{_R}test_never_block_added_after_the_block_is_said_once_and_nothing_lifted",
     "M295": f"{_R}test_the_reassertion_judges_by_the_rule_of_the_guard_at_the_write",
     "M312": f"{_R}test_a_judgement_that_fails_fails_alone_the_pass_goes_on",
+    "M218": "tests/unit/test_rule_ceiling.py::test_a_block_proposed_above_the_ceiling_leaves_nothing_to_approve",
 }
