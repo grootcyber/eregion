@@ -86,7 +86,7 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
 |---|---|---|---|---|
 | `monitoring_backends[]` : `name`, `type`, `workspace_id`, `endpoint`, `discovery.enabled`, `discovery.interval_s` | Les sources de détection et de découverte (Heartbeat). | La main ; le fragment de Celebrimbor (`make celebrimbor-output`) pour le banc. | `/api/config` : nom, type, découverte. La carte de l'infra (DETECT). | Au démarrage de la watch. |
 | `action_backends[]` : `name`, `type`, `vault_name`, `resource_group`, `restore_staging_storage` | Le coffre du restore et son compte de transit. | La main. | Nom, type, coffre. | À chaque restore (`resolve_backup_vault`). |
-| `exceptions[]` : `asset_pattern`, `exclude_all`, `exclude_rules` | Retire une VM (motif fnmatch, casse ignorée) de toutes les règles, ou de certaines. `posture` compte comme une règle. **Seules les règles appliquées à toutes les VM découvertes (`auto_apply`) en tiennent compte** : une règle écrite pour une VM la surveille encore (§10). | La main. | `exceptions_count` dans `/api/config`, que la page n'affiche pas. L'audit d'une VM compte ses règles « exclues », en vert, sans raison. | Au démarrage : le `RulePoller` garde la config qu'il a lue (`watch/rules.py:115`, `:189`). |
+| `exceptions[]` : `asset_pattern`, `exclude_all`, `exclude_rules` | Retire une VM (motif fnmatch, casse ignorée) de toutes les règles, ou de certaines. `posture` compte comme une règle. **Seules les règles appliquées à toutes les VM découvertes (`auto_apply`) en tiennent compte** : une règle écrite pour une VM la surveille encore (§10). | La main. | `exceptions_count` dans `/api/config`, que la page n'affiche pas. L'audit d'une VM compte ses règles « exclues », en vert, sans raison. | Au démarrage : le `RulePoller` garde la config qu'il a lue (`watch/rules.py:115`, `:189`). Soldé par CFG5 (§4.6) : au passage suivant de la watch ; la posture, au démarrage. |
 | `assets.default_mode` (PRI2a, #1219 ; l'ancien `autonomy.default`) | Le mode par défaut. | La main ; la console (`PATCH /api/config/autonomy/default` → `set_default_mode`, qui écrit dans le format du fichier). `imladris-push` le force à `human_only`. | Le menu de `/config`. | À chaque cycle (`decide`). |
 | `assets.list[]` : `match`, `mode`, `priority`, `reason` (PRI2a ; l'ancien `autonomy.assets[]` : `match`, `mode`, `critical`) | Le mode d'une VM ou d'un motif, et sa priorité (`essential`, `standard`, `quiet` : le coût et l'ordre, jamais la défense — [`classification.md`](classification.md)), chacun facultatif. Pour chaque champ, l'entrée exacte l'emporte sur tout motif, parmi celles qui le portent (`AutonomyConfig.resolve`, `level_of`). | La main ; la console (`POST /api/autonomy/<vm>`, `/api/activate/<vm>` → `set_asset_mode`, un nom exact, le mode seul) ; la CLI (`glorfindel activate`, `cli.py:1458`). `imladris-push` garde ceux d'Imladris (BL1c). La priorité, à la main seulement, jusqu'à CFG5. | Le badge et le menu de la carte : le mode effectif, avec la préparation (L6) ; la priorité, montrée en lecture seule (CRT1) : la marque à côté du mode, la section « Priorities » de la page Config. | À chaque cycle. |
 | `assets.allow_destructive` (l'ancien `autonomy.allow_destructive`) | Annoncé : les actions destructives permises seules. | La main ; `imladris-push` la vide. | `/api/state.capability` la range parmi les actions autonomes. | **Aucun code de Glorfindel ne la lit** (§10). |
@@ -204,14 +204,17 @@ ce qui est écrit mais pas encore appliqué, `applied.json` (CFG5) : d'ici là, 
 
 **Soldé avec CFG5 (#1319) et EXC2 (#1626, 05/12).** Les quatre constats ci-dessus sont tenus : la carte dit
 l'exclusion (CFG2), la raison existe (CFG2), un motif dit ce qu'il prend (CFG2), et l'exclusion est relue sans
-redémarrage, au passage suivant de la watch (CFG5, §4.6). Le comportement ne change pas (A, sur le principe de
-PRI1 : la classification change le coût et l'ordre, jamais la détection) : une exclusion retire la VM des règles
-appliquées à toutes les VM, jamais d'une règle écrite pour elle, qui la surveille encore. EXC2 l'a relu texte par
-texte et a corrigé ce qui le disait mal : l'infobulle de la carte (qui disait encore « attend son redémarrage »),
+redémarrage, au passage suivant de la watch (CFG5, §4.6) — sauf par les contrôles de posture, qui la prennent au
+prochain démarrage de la watch (le `PostureChecker` garde la configuration du démarrage, §4.6). Le comportement ne
+change pas (A, sur le principe de PRI1 : la classification change le coût et l'ordre, jamais la détection) : une
+exclusion retire la VM des règles appliquées à toutes les VM, jamais d'une règle écrite pour elle, qui la surveille
+encore. EXC2 l'a relu texte par texte et a corrigé ce qui le disait mal : l'infobulle de la carte (qui disait encore
+« attend son redémarrage »), la ligne d'audit (dont le correctif disait encore « The watch reads it at startup »),
 la ligne de l'Overview (« excluded from detection rules », devenue « excluded from the rules applied to every
-VM »), la ligne de GUARDRAILS, la vue « Relaxed » pour une exclusion partielle (« excluded from ssh-brute-force
-where applied to all VMs »), l'exemple de configuration, `docs/operations.md`, le guide. La bande de la carte
-(`exclusions.said`) et la ligne d'audit (CFG2) le disaient déjà juste.
+VM »), la ligne de GUARDRAILS, la vue « Relaxed » (une exclusion partielle : « excluded from ssh-brute-force
+where applied to all VMs » ; la posture, dite à part), la bande de la carte (« no detection watches it », trop
+absolu : une règle du plan de contrôle peut encore faire une carte sur son groupe ou son NSG), l'exemple de
+configuration, `docs/operations.md`, le guide.
 
 ---
 
@@ -505,7 +508,8 @@ FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`). Proposé :
    (§1.1). Proposé : après un changement appliqué, la watch recharge la config du `RulePoller`. Et elle
    publie ce qu'elle applique (`applied.json` : le condensé du fichier qu'elle tient pour chaque
    partie), que la console compare au fichier : « changed in the file, not applied yet » quand ils
-   diffèrent (une édition à la main, par exemple).
+   diffèrent (une édition à la main, par exemple). Soldé par CFG5 (§4.6) : au passage suivant de la
+   watch ; la posture, au démarrage.
 
 ### 4.3 L'état de la configuration : un répertoire que seule la watch écrit
 

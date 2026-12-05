@@ -18,7 +18,8 @@ on the card, and its audit counted such a rule « exclue ». Here, from the file
 
 The view is read from the configuration the watch applies (behind ``EREGION_CONFIG_QUEUE=1``,
 ``applied.json``; else the file): since CFG5 the RulePoller reloads its exclusions when that configuration
-changes, at the watch's next pass (every minute), never only at its next start — an exclusion added is a
+changes, at the watch's next pass (every minute), never only at its next start (the PostureChecker keeps the
+configuration of the watch's start: the posture checks take it at the next start) — an exclusion added is a
 relaxation, held until confirmed behind the flag. EXC2 (#1626): the console's tip and every text that says an
 exclusion say what it takes (the rules applied to every VM) and what it leaves (a rule written for the VM).
 """
@@ -93,7 +94,8 @@ def said(view: dict) -> str:
         parts.append(f"{_rules(len(own))} written for it still watch{'es' if len(own) == 1 else ''} it: "
                      + ", ".join(own))
     elif view["all"] or (total and len(gone) == total):
-        parts.append("no rule written for it: no detection watches it")
+        parts.append("no rule written for it: no rule applied to every VM watches it; "
+                     "a control-plane rule may still card its group or NSG")
     if view["unknown"]:
         parts.append("names no rule: " + ", ".join(view["unknown"]))
     return " — ".join(parts)

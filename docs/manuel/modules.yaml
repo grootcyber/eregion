@@ -4337,7 +4337,7 @@ briques:
   - id: k-exclusion-dite
     composant: console
     poste: k-juger
-    nom: "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart; the card's tip, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847 caught"
+    nom: "Every text that says an exclusion says what it does: the VM leaves the rules applied to every VM, never a rule written for it, and the watch reads the change at its next pass, without a restart, save the posture checks, at its next start; the card's tip and band, the audit line, the Overview, the guardrails, the view Relaxed, the configuration example and the docs; mutants M9846-M9847, M9851 caught"
     etat: main
     release: "0.7"
     lots: [EXC2]

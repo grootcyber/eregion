@@ -3088,11 +3088,12 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   fois la version qui la lit déployée. Une exclusion ne retire la VM que des règles appliquées à
   toutes les VM découvertes (`auto_apply`) : une règle écrite pour elle (`assets: [<resource_id>]`)
   la surveille encore, et la carte le dit. Elle prend effet sans redémarrage, au passage suivant de
-  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée) ; drapeau
-  `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée relâche et reste retenue jusqu'à sa
-  confirmation (`glorfindel config held`). Ce que l'exclusion retire, et ce qui surveille encore la
-  VM, se dit pareil partout (EXC2, #1626) : la bande et l'infobulle de sa carte, l'Overview,
-  GUARDRAILS, la vue « Relaxed », sa ligne d'audit.
+  la watch (chaque minute, CFG5 : le `RulePoller` reprend la configuration appliquée) — sauf les
+  contrôles de posture, qui la prennent au prochain démarrage de la watch (le `PostureChecker` garde
+  la configuration du démarrage) ; drapeau `EREGION_CONFIG_QUEUE=1` allumé, une exclusion ajoutée
+  relâche et reste retenue jusqu'à sa confirmation (`glorfindel config held`). Ce que l'exclusion
+  retire, et ce qui surveille encore la VM, se dit pareil partout (EXC2, #1626) : la bande et
+  l'infobulle de sa carte, l'Overview, GUARDRAILS, la vue « Relaxed », sa ligne d'audit.
 - **La vue « Relaxed »** (CFG3, #1139 ; `/config`, section « Relaxed ») : tout ce que le fichier relâche
   (exclusions, modes hardis, latents compris, `never_block` du client, administrateurs attendus, accès
   d'enquête, zones exposées, origines attendues — CFG3c, #1154 : « in force » ou « without effect » selon
