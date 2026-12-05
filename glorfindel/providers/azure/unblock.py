@@ -142,6 +142,48 @@ class UnblockMixin:
             "deleted_rules": deleted,
         }
 
+    def lift_unreadable(self, ip: str, resource_id: str) -> str:
+        """BLK1c (#1623): what a lift by Glorfindel alone (glorfindel/internet_lift.py) can't read before it
+        deletes — the VM (its NICs), the NSG of a subnet, the original NSG of a NIC in quarantine, the rules of
+        any NSG the block lies on (the entry's, the NICs' views, where the entry places a NIC off its views):
+        "" when everything reads. `unblock_ip` deletes the entry's rules by name before it reads the NICs, then
+        says `unblock_partial` on what it could not read — rules gone while what remains can't be seen: the
+        lift by expiry asks here first and is held, its rules all kept, while anything can't be read. Read only,
+        never a write; a VM gone (404) reads as gone (the unblock's `_gone_vm_blocks`)."""
+        if self.dry_run:
+            return ""
+        self._ensure_clients()
+        rg, vm_name = _parse_vm_resource_id(resource_id)
+        ip = _entry_ip(_load_block_entries(resource_id), ip)
+        entry = next((e for e in _load_block_entries(resource_id) if e.get("ip") == ip), None) or {}
+        nsgs = {(p["nsg_rg"], p["nsg_name"]) for p in entry.get("placements") or []
+                if isinstance(p, dict) and p.get("nsg_rg") and p.get("nsg_name")}
+        if entry.get("nsg") and "/" in str(entry["nsg"]):
+            nsgs.add(tuple(str(entry["nsg"]).split("/", 1)))
+        try:
+            targets = self._get_vm_nic_targets(rg, vm_name, allow_no_nsg=True)
+        except Exception as exc:
+            if not _is_not_found(exc):
+                return f"VM {vm_name} unreadable ({_first_line(exc)[:_ERR_MAX]})"
+            targets = []
+        off_views = self._entry_nsgs_away(targets, ip, resource_id)
+        for t0 in targets:
+            if t0.get("subnet_unreadable"):
+                return f"the NSG of {t0['nic_short']}'s subnet unreadable"
+            try:
+                first_nsg = self._original_away(t0, rg)
+            except Exception as exc:
+                return f"the original NSG of {t0['nic_short']} unknown ({_first_line(exc)[:_ERR_MAX]})"
+            if first_nsg:
+                nsgs.add(_parse_nsg_resource_id(first_nsg))
+            nsgs |= {(v["nsg_rg"], v["nsg_name"]) for v in [*self._nic_nsg_views(t0),
+                                                            *off_views.get(t0["nic_id"].rstrip("/").lower(), [])]}
+        cache: dict = {}
+        for n_rg, n_name in sorted({(a.lower(), b.lower()): (a, b) for a, b in nsgs}.values()):
+            if self._list_rules(cache, n_rg, n_name) is None:
+                return f"NSG {n_rg}/{n_name} unreadable"
+        return ""
+
     def _block_names_for_target(self, ip: str, vm_name: str, t: dict) -> set[str]:
         """Every rule name a VM-scoped block of `ip` can have left on this NIC's NSG:
         per-NIC (current, before the NIC hash), legacy VM-suffixed, and the plain name
