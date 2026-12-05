@@ -444,9 +444,30 @@ Après I1F, AL1, C2 et A3 (27/10) :
   **unreadable (never « held »)** (jaune), chaque étape dite. Le bouton n'écrit rien sur Azure : le mode
   lecture seule le laisse actif.
 - Tout champ du plan est un texte du dehors (un nom d'application choisi par un attaquant) : écrit par
-  `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Aucun bouton d'action, ni dans
-  la console ni dans le bot : le bot montre le plan (les étapes de la carte), il n'agit pas (§3.2, Q5).
+  `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Le bot montre le plan (les
+  étapes de la carte), il n'agit pas (§3.2, Q5) ; la console a, depuis IR1ce, le bouton d'un verbe
+  d'identité (ci-dessous), jamais d'une étape de l'humain.
 - Tests : `tests/unit/test_console_identity_plan.py` ; mutants M3880–M3899 (`scripts/mutants/IR1a.py`).
+
+**Le bouton d'un verbe d'identité (IR1ce, #1652, 05/12 ; `docs/design/reponse-identite.md` §9.14)** :
+- Derrière `EREGION_IDENTITY_QUEUE=1`, sous les verbes du plan, « Identity queue — the console deposits,
+  identity executes » : chaque proposition signée par la watch (`identity_proposals`), son verbe, le
+  principal (son nom, les 8 premiers caractères de son object id, l'id entier au survol), son poids, et
+  **Ask entra_disable_principal** (`askIdentity`, `POST /api/identity/request/<carte>`). Le clic dépose
+  une demande signée par la clé de la console pour `identity` ; la console ne signe aucune approbation et
+  n'agit sur rien. Pour un verbe lourd, la réponse et la carte donnent la commande du poste,
+  `make identity-act REQUEST=<id>`.
+- Chaque demande de la carte dit son état (`asked`, `received`, `done`, `refused`, `failed`,
+  `not_taken`), le code et la raison du reçu d'`identity`, tels quels (`_attr`). Le bouton disparaît tant
+  qu'une demande attend, et après l'aller fait ; **↩ Ask entra_enable_principal**, le retour, vient alors.
+  Un refus de la console (une demande qui attend, un verbe fait, un retour avant l'aller) est dit en toast,
+  la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le reçu, sur la carte.
+- Sans `EREGION_IDENTITY_KEY`, la carte dit qu'elle ne lit pas les reçus ; l'interrupteur éteint, qu'aucun
+  verbe ne se demande d'ici. Le mode lecture seule ne grise pas ce bouton : il n'écrit rien sur Azure, et
+  `identity` a ses propres droits, derrière son propre interrupteur.
+- Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
+  `/api/state`, toutes les 10 s).
+- Tests : `tests/unit/test_console_identity_requests.py` ; mutants M9907–M9914 (`scripts/mutants/IR1ce.py`).
 
 **Mutants M570–M575** (`tests/unit/test_console.py`) :
 - M570 : un type sans libellé.

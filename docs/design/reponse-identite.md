@@ -2040,9 +2040,9 @@ Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replay
   `request_dir` suit ; IR1cd a posé `EREGION_IDENTITY_QUEUE` dans l'environnement de la console
   (`docker-compose.yml`, service `war-room`, entre guillemets comme chez `identity`), jamais dans `x-env`, que
   le bot reçoit aussi (`tests/unit/test_identity_place.py`) ;
-- **IR1ce** : un clic dépose la demande (`deposit("console", card_id=…, proposal=…, by=…)`), le retour d'un
-  clic (`verb="entra_enable_principal"`, une fois l'aller fait), puis la commande `make identity-act
-  REQUEST=<id>` ; en résolvant une carte, la console retire ses demandes d'identité.
+- **IR1ce** (#1652, branché, ci-dessous) : un clic dépose la demande (`deposit("console", card_id=…,
+  proposal=…, by=…)`), le retour d'un clic (`verb="entra_enable_principal"`, une fois l'aller fait), puis la
+  commande `make identity-act REQUEST=<id>` ; en résolvant une carte, la console retire ses demandes d'identité.
 
 Les tests : `tests/unit/test_identity_queue.py`, `tests/unit/test_identity_queue_watch.py` (le plan d'IR1ca sur
 un faux Graph du tenant de test) ; les mutants M9154–M9165 et M9182–M9187 (`scripts/mutants/IR1cd.py`).
@@ -2127,10 +2127,52 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   `identity_host.sh` (IR1ck, sous le CODEOWNERS). **La décision porte sur la lecture et l'écriture** :
   `identity` relit les cartes, et il en écrit (ses refus critiques, `identity_held`, `identity_uncertain`) ;
   un montage en lecture seule laisserait ses cartes sans magasin. Elle est à Jonathan. La console (IR1ce)
-  lira ses reçus.
+  lit ses reçus (ci-dessous).
 
 Les tests d'IR1cf : `tests/unit/test_identity_executor.py` (un faux Graph, un faux workspace) ; les mutants
 M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`).
+
+**Ce qu'IR1ce a branché** (#1652, 05/12) : le côté console de la file, `eregion_console/identity_requests.py`,
+derrière `EREGION_IDENTITY_QUEUE=1`. La console dépose ; elle n'agit jamais, ne signe aucune approbation de
+l'opérateur et n'attend rien.
+
+- **Le bouton.** Chaque proposition que la watch a signée sur une carte d'identité a son bouton (« Ask
+  entra_disable_principal »), avec le principal visé : son nom et les 8 premiers caractères de son object id
+  (l'id entier au survol). Le clic (`POST /api/identity/request/<carte>`, le condensé de la proposition)
+  dépose `deposit("console", card_id=…, proposal=…, by=…)` : la proposition est celle de la carte telle que
+  le magasin la tient, prise par son condensé, jamais celle de la page. Pour un verbe lourd, la réponse et la
+  carte donnent la commande du poste, `make identity-act REQUEST=<id>` : la signature reste sur le poste.
+- **Le retour.** Une fois le reçu d'`identity` « done » pour l'aller, la carte offre « ↩ Ask
+  entra_enable_principal », qui dépose `verb="entra_enable_principal"` sur la même proposition, sans geste
+  de l'opérateur.
+- **Les refus de la console**, tout de suite, la raison dite par le serveur et montrée telle quelle :
+  l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
+  porte pas, un verbe qu'elle ne propose pas, une demande de la carte et du verbe qui attend déjà, un verbe
+  déjà fait sur la carte (`card_rate`), un retour avant son aller (`nothing_to_undo`, quand les reçus se
+  lisent). **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
+  dans l'heure dépose, et le reçu `refused`/`tenant_rate` dit sur la carte, avec sa raison, quand le verbe
+  suivant peut partir. La console ne tient pas son propre compte de l'heure : il divergerait de celui de
+  l'exécuteur (l'heure du dépôt n'est pas celle de l'exécution, et une demande refusée pour un geste absent
+  ne compte pas).
+- **Les reçus**, lus en lecture seule (`runs/identity/`, monté dans la console par `docker-compose.yml`) et
+  crus seulement sous la clé publique d'`identity` épinglée, `EREGION_IDENTITY_KEY` (les 256 plus récents,
+  chaque version vérifiée une fois). Vide : la carte dit qu'elle ne lit aucun reçu. Une demande passée sa vie
+  sans reçu est dite « not_taken ». `host_env.py --check` refuse une clé que la console ne lirait pas.
+- **Une carte résolue** (acquittée, fermée, remplacée, expirée, disparue) ne laisse aucune demande :
+  `identity_queue.withdraw_cards` retire ses demandes, et l'approbation de l'opérateur posée à côté, à
+  l'acquittement par la console, à chaque lecture de l'état de la page, et toutes les 10 s tant que la
+  console tourne avec l'interrupteur. `identity` refuse aussi une carte qui n'attend plus (IR1cf).
+- **Le balayage des demandes expirées** est déjà fait par IR1cf : `deposit` appelle `sweep_requests` (au plus
+  `SCAN_MAX` entrées, 4096) avant d'écrire.
+- **Rien du dehors écrit brut** (#254, #257) : le nom du principal, le code et la raison d'un reçu passent par
+  `_attr` ; le bouton nomme son action (`askIdentity`), aucun gestionnaire en ligne.
+- **Sur Imladris** : `deploy.sh` (sous le CODEOWNERS) ne crée pas `runs/identity` ni `runs/console/identity` ;
+  le montage de la console ferait créer `runs/identity` par Docker, à root, et `identity_host.sh` refuserait
+  alors de démarrer `identity` (`[ -O "$d" ]`). Ajouter ces deux répertoires à la liste de `deploy.sh` est un
+  geste de Jonathan, avant le premier démarrage. Sur un poste, le `RUNS_DIRS` du Makefile les crée déjà.
+
+Les tests d'IR1ce : `tests/unit/test_console_identity_requests.py` ; les mutants M9907–M9914
+(`scripts/mutants/IR1ce.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 
