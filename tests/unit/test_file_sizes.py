@@ -8,11 +8,13 @@ down. A change that must add to one of these files takes as many lines out of it
 their own, as WCH1 did with the watch); raising a ceiling is no fix. And the package born of the split,
 glorfindel/watch/: no module beyond MODULE_MAX lines, no function nor method beyond FUNCTION_MAX — a part
 a test reaches alone stays one it can read whole. A module cut out of a big file on its own (`MODULES`, ISO33:
-the orphan sweep's cards to replace) is held the same, alone.
+the orphan sweep's cards to replace) is held the same, alone. Selected module-level functions
+(`FUNCTION_CAPS`) have their own ceilings and slack.
 """
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,11 +23,13 @@ ROOT = Path(__file__).resolve().parents[2]
 CAPS = {
     "glorfindel/cli.py": 2566,
     "glorfindel/agent.py": 3562,
-    "eregion_console/api.py": 3818,
+    "eregion_console/api.py": 3792,      # CTR4b: the console's catalogue in catalog_view.py (it was 3821)
     "glorfindel/bot.py": 1904,
     "glorfindel/orphans.py": 426,        # ISO33: U1O, I5Q and the pass's end out of _sweep (it was 498)
 }
 SLACK = 100            # a file this many lines under its ceiling: the ceiling comes down to its size
+FUNCTION_CAPS = {"glorfindel/orphans.py::_sweep": 139}   # ISO35: the pass held in its file's ceiling too (ISO33)
+FUNCTION_SLACK = 20   # a function this many lines under its ceiling: the ceiling comes down to its size
 PACKAGES = ("glorfindel/watch",)
 MODULES = ("glorfindel/orphan_replaced.py",)     # one file each, held as a package's module (ISO33)
 MODULE_MAX = 300
@@ -50,6 +54,40 @@ def ceiling_to_lower(root: Path, caps: dict[str, int], slack: int = SLACK) -> li
             for rel, cap in caps.items() if cap - (n := lines(root / rel)) > slack]
 
 
+def function_lines(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
+    return node.end_lineno - node.lineno + 1
+
+
+def capped_function_sizes(root: Path, caps: dict[str, int]) -> Iterator[tuple[str, int, int | None]]:
+    """Measure direct module definitions. A missing file or definition has no size."""
+    for key, cap in caps.items():
+        rel, name = key.split("::")
+        path = root / rel
+        size = None
+        if path.is_file():
+            for node in ast.parse(path.read_text(encoding="utf-8")).body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+                    size = function_lines(node)
+        yield key, cap, size
+
+
+def functions_over_ceiling(root: Path, caps: dict[str, int]) -> list[str]:
+    """Report missing functions and functions above their ceilings."""
+    out = []
+    for key, cap, size in capped_function_sizes(root, caps):
+        if size is None:
+            out.append(f"{key}: module-level function not found")
+        elif size > cap:
+            out.append(f"{key}: {size} lines, over its ceiling of {cap} — take {size - cap} line(s) out of it")
+    return out
+
+
+def function_ceiling_to_lower(root: Path, caps: dict[str, int], slack: int = FUNCTION_SLACK) -> list[str]:
+    """Report function ceilings that must come down after a function shrinks."""
+    return [f"{key}: {size} lines, {cap - size} under its ceiling of {cap} — lower it to {size} in FUNCTION_CAPS"
+            for key, cap, size in capped_function_sizes(root, caps) if size is not None and cap - size > slack]
+
+
 def giants(root: Path, packages, module_max: int = MODULE_MAX, function_max: int = FUNCTION_MAX) -> list[str]:
     """Each module of `packages` beyond `module_max` lines, and each function — a method, a nested one
     too — beyond `function_max`, from its `def` to its last line. An entry that is a file is that module
@@ -63,7 +101,7 @@ def giants(root: Path, packages, module_max: int = MODULE_MAX, function_max: int
                 out.append(f"{rel}: {n} lines, over {module_max} — split it by concern")
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    size = node.end_lineno - node.lineno + 1
+                    size = function_lines(node)
                     if size > function_max:
                         out.append(f"{rel}:{node.lineno}: {node.name}, {size} lines, over {function_max}")
     return out
@@ -75,6 +113,14 @@ def test_no_big_file_grows_past_its_ceiling():
 
 def test_a_ceiling_comes_down_with_its_file():
     assert not ceiling_to_lower(ROOT, CAPS)
+
+
+def test_no_capped_function_is_missing_or_grows_past_its_ceiling():
+    assert not functions_over_ceiling(ROOT, FUNCTION_CAPS)
+
+
+def test_a_ceiling_comes_down_with_its_function():
+    assert not function_ceiling_to_lower(ROOT, FUNCTION_CAPS)
 
 
 def test_no_module_nor_function_of_the_watch_is_a_giant():
@@ -108,6 +154,42 @@ def test_a_file_that_slimmed_past_the_slack_asks_for_its_ceiling_lowered(tmp_pat
     [said] = ceiling_to_lower(tmp_path, caps, slack=4)
     assert said.startswith("big.py: 5 lines, 5 under its ceiling of 10 — lower it to 5 in CAPS")
     assert ceiling_to_lower(tmp_path, _file(tmp_path, 12), slack=0) == []  # over: the other guard's
+
+
+def test_a_function_one_line_over_its_ceiling_fails(tmp_path):
+    path = tmp_path / "big.py"
+    caps = {"big.py::f": 2}
+    path.write_text("def f():\n    pass\n", encoding="utf-8")
+    assert functions_over_ceiling(tmp_path, caps) == []
+    path.write_text("def f():\n\n    pass\n", encoding="utf-8")
+    assert functions_over_ceiling(tmp_path, caps) == [
+        "big.py::f: 3 lines, over its ceiling of 2 — take 1 line(s) out of it"]
+
+
+def test_a_function_that_slimmed_past_the_slack_asks_for_its_ceiling_lowered(tmp_path):
+    (tmp_path / "big.py").write_text("def f():\n    pass\n", encoding="utf-8")
+    caps = {"big.py::f": 7}
+    assert function_ceiling_to_lower(tmp_path, caps, slack=5) == []
+    assert function_ceiling_to_lower(tmp_path, caps, slack=4) == [
+        "big.py::f: 2 lines, 5 under its ceiling of 7 — lower it to 2 in FUNCTION_CAPS"]
+
+
+def test_a_missing_module_function_fails(tmp_path):
+    caps = {"big.py::f": 2}
+    missing = ["big.py::f: module-level function not found"]
+    assert functions_over_ceiling(tmp_path, caps) == missing
+    (tmp_path / "big.py").write_text("def renamed():\n    pass\n", encoding="utf-8")
+    assert functions_over_ceiling(tmp_path, caps) == missing
+
+
+def test_a_method_does_not_count_as_the_module_function(tmp_path):
+    path = tmp_path / "big.py"
+    caps = {"big.py::f": 2}
+    method = "class Example:\n    def f(self):\n        pass\n        pass\n"
+    path.write_text(method, encoding="utf-8")
+    assert functions_over_ceiling(tmp_path, caps) == ["big.py::f: module-level function not found"]
+    path.write_text("def f():\n    pass\n\n" + method, encoding="utf-8")
+    assert functions_over_ceiling(tmp_path, caps) == []
 
 
 def test_a_method_and_a_nested_function_are_held_too(tmp_path):

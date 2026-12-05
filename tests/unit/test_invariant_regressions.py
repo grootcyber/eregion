@@ -11526,3 +11526,86 @@ def test_a_deny_in_front_of_a_turned_probation_rule_is_kept_said_then_lifted(mon
         assert f"{_ISO25_BLOCK}-out" in rules and any(f"{_ISO25_BLOCK}-out gardée" in f for f in out["failed"]), out
     finally:
         m.teardown()        # I7: the probation rule put back by the operator, the unblock done, the probation ended
+
+
+# ── ISO34 (#1751): E8 on `origin/main` 988a6525, seed 888876539 at 60 examples, 17 steps shrunk by hand to six (the
+# full disk of the first report is not among them); red from RSM3b 001d13a8 on, which brought E8 — the write it
+# sees is older. Db--01's two NICs are refused our quarantine by an Azure Policy: its isolation falls back to rules
+# on their subnets' NSGs, the refusal recorded on each placement (`quarantine_error`). rg-app1/web sat in the
+# region's quarantine NSG, then was deleted; the quarantine's deny-in and deny-out went missing meanwhile. Db--01's
+# put-back (a reassert pass) called `isolate_vm`, which rewrote the quarantine's two denies before trying the
+# attachment again, refused again: written for nobody — Db--01 is never in that NSG, and its state does not name
+# them — the oracle read them as written for web, deleted. The put-back now keeps the rules of an isolation
+# refused its quarantine, as placed (`refused_here`), and leaves the region's quarantine NSG alone.
+_ISO34_QUARANTINE = ("/subscriptions/s/resourcegroups/rg-sec/providers/microsoft.network/networksecuritygroups/"
+                     "nsg-glorfindel-quarantine-westeurope")
+_ISO34_WEB2 = "/subscriptions/s/resourcegroups/rg-app2/providers/microsoft.compute/virtualmachines/web"
+_ISO34_DB = "/subscriptions/s/resourcegroups/rg-app1/providers/microsoft.compute/virtualmachines/db--01"
+_ISO34_FOUND = (
+    ("delete_vm", API),
+    ("block_then_isolate", WEB1, WEB1, None, 22, None, True, _ISO34_QUARANTINE, False),
+    ("delete_vm", WEB1),
+    ("interrupted_release", DB, _ISO34_DB, ("rule.list", "always-429"), 1, "before-crash", False),
+    ("block_then_isolate", WEB2, WEB2, None, 22, (11, "before-crash"), True, _ISO34_QUARANTINE, True),
+)
+_ISO34_PASS = ("perimeters_on_two_subnets", DB, WEB2, 22, [WEB2, DB], _ISO34_WEB2, False, _ISO34_DB, False, "all", 2,
+               "human_only", "busy", "non_disruptive", "human_only", "non_disruptive", "non_disruptive")
+
+
+def _iso34_net() -> dict:
+    def r(name, prio):
+        return _rule(name, prio, _TEMPLATES[name])
+    return {
+        "subnet_nsg": [r("allow-https", 100), r("deny-lateral-in", 130)],
+        "edge_nsg": None, "tier_rules": [r("allow-https", 100)],
+        "nics": {"web-nic": {"own": None, "rules": [r("allow-ssh", 100)], "policy": False},
+                 "db-nic-0": {"own": None, "rules": [r("allow-ssh", 100)], "policy": True},
+                 "db-nic-1": {"own": None, "rules": [r("allow-https", 100), r("allow-lateral-out", 100),
+                                                     r("deny-lateral-in", 130)], "policy": True},
+                 "api-nic": {"own": None, "rules": [r("allow-ssh", 100)], "policy": True}},
+        "windows": None, "config": {"quarantine": True, "forensic": [], "rg": "rg-sec", "readable": True},
+        "legacy": None, "data_subnet": [r("allow-ssh", 100), r("allow-lateral-out", 100)],
+        "data_primary": True, "data_shared": False, "tag_allow": None}
+
+
+def test_a_put_back_refused_its_quarantine_writes_nothing_in_the_quarantine_of_a_deleted_vm(monkeypatch):
+    """ISO34 (#1751). Before the pass, the world (the test's own): rg-app1/web deleted, its isolation in the
+    region's quarantine NSG still recorded, that NSG's deny-in and deny-out gone; Db--01 isolated by rules on its
+    subnets' NSGs, each placement saying the quarantine refused (an Azure Policy). The pass puts Db--01 back by its
+    rules — it stays held — and writes nothing in the quarantine NSG: no deny put back for web, deleted (E8).
+    Red on `origin/main` 988a6525, in the pass: « E8: the pass wrote [(…/nsg-glorfindel-quarantine-westeurope,
+    'glorfindel-quarantine-deny-in'), (…, 'glorfindel-quarantine-deny-out')] for …/rg-app1/…/web, deleted ». Red
+    under M484 (the refusal no longer read at the put-back) and M485 (`refused_here` never finds the refusal)."""
+    from glorfindel import actions
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_iso34_net())
+        at = 0
+        for rule, *draws in (*_ISO34_FOUND, _ISO34_PASS):
+            if rule == _ISO34_PASS[0]:
+                quarantine = m.fake.nsgs[key(_ISO34_QUARANTINE)]["rules"]
+                assert WEB1 in m.deleted and actions._load_isolation_state(WEB1), "the world: web deleted, recorded"
+                assert not {"glorfindel-quarantine-deny-in", "glorfindel-quarantine-deny-out"} & set(quarantine), \
+                    f"the world: the quarantine's denies gone: {sorted(quarantine)}"
+                placements = (actions._load_isolation_state(DB) or {}).get("placements") or []
+                assert len(placements) == 2 and all(
+                    p.get("quarantine_error") and p.get("kind") != "quarantine" for p in placements), \
+                    f"the world: Db--01 on its rules, refused the quarantine: {placements}"
+                at = len(m.fake.journal)
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            m.customer_configuration_untouched()
+            m.every_claim_is_true()
+            m.never_more_open_than_designed()
+            m.one_vm_one_state_file()
+            m.orphans_are_reported()
+            m.writes_only_its_own()
+        writes = [e for e in m.fake.journal[at:] if e["op"] == "rule.write"]
+        assert not [e for e in writes if key(e["nsg"]) == key(_ISO34_QUARANTINE)], \
+            f"the pass wrote in the quarantine NSG Db--01 is never in: {writes}"
+        held = {p["rule_in"] for p in actions._load_isolation_state(DB)["placements"]}
+        assert held <= {e["rule"] for e in writes}, f"Db--01's rules not put back: {held}, {writes}"
+    finally:
+        m.teardown()

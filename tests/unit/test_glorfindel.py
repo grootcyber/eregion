@@ -3116,6 +3116,42 @@ def test_refused_attachment_falls_back_to_the_subnet_rules(monkeypatch):
     assert "RequestDisallowedByPolicy" in out["quarantine_refused"][0]
 
 
+def test_a_put_back_after_a_refused_quarantine_keeps_its_rules_and_writes_no_quarantine(monkeypatch):
+    """ISO34: the quarantine refused to a NIC during this isolation, its rules put back as placed — the
+    region's quarantine NSG neither read nor rewritten for a VM it does not hold, no attach tried again;
+    the refusal still said."""
+    connector, net, nic = _l4_env(monkeypatch, quarantine_exists=True)
+    net.network_interfaces.begin_create_or_update.side_effect = RuntimeError(
+        "(RequestDisallowedByPolicy) NSG on NIC not allowed")
+    connector.isolate_vm(_RID)
+    nic.network_security_group = None                    # the refused write left the NIC as it was
+    net.reset_mock()
+    out = connector.isolate_vm(_RID)                     # the put-back of the reassertion
+    net.network_interfaces.begin_create_or_update.assert_not_called()
+    assert "nsg-glorfindel-quarantine-westeurope" not in {
+        c.args[1] for c in net.network_security_groups.get.call_args_list}
+    assert {c.args[1] for c in net.security_rules.begin_create_or_update.call_args_list} == {"nsg-subnet"}
+    assert "RequestDisallowedByPolicy" in out["quarantine_refused"][0]
+
+
+def test_refused_here_reads_only_this_isolations_refusal_for_this_nic():
+    """ISO34: a refusal recorded for this NIC, its rules on an NSG it still has; never another NIC's, never
+    once a quarantine of this isolation took it, never for a NIC with no NSG left to hold its rules, never for
+    an isolation a release or a cut holds."""
+    from glorfindel.providers.azure.quarantine import refused_here
+    nic = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic"
+    refused = {"nic_id": nic, "nsg_name": "nsg-subnet", "quarantine_error": "(RequestDisallowedByPolicy) no"}
+    t = {"nic_id": nic.upper() + "/", "nsg_name": "nsg-subnet"}
+    assert refused_here({"placements": [refused]}, t) == "(RequestDisallowedByPolicy) no"
+    assert refused_here({"placements": [{**refused, "nic_id": nic + "-2"}]}, t) == ""
+    assert refused_here({"placements": [refused, {"nic_id": nic, "kind": "quarantine"}]}, t) == ""
+    assert refused_here({"placements": [refused]}, {**t, "nsg_name": None}) == ""
+    assert refused_here(None, t) == refused_here({}, t) == ""
+    # a release begun or left, an isolation cut (never put back): an isolation again tries the quarantine again
+    for held in ("partial", "release_failed", "releasing_at"):
+        assert refused_here({"placements": [refused], held: "x"}, t) == "", held
+
+
 def test_no_nsg_at_all_and_attachment_refused_raises(monkeypatch):
     connector, net, nic = _l4_env(monkeypatch, subnet_nsg_id=None, quarantine_exists=True)
     net.network_interfaces.begin_create_or_update.side_effect = RuntimeError("403 Forbidden")

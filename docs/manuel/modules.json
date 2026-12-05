@@ -3868,6 +3868,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-repose-quarantaine-refusee",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The put-back of an isolation refused its quarantine (an Azure Policy) keeps its rules, as placed, the refusal still said: the region's quarantine NSG is neither read nor rewritten for a VM it never holds, never written for a deleted VM that sat in it (E8, R-D20); a policy lifted is tried again at a new isolation, and by an isolation a release or a cut holds; mutants M484-M488 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO34"
+   ],
+   "issue": 1751,
+   "doc": "docs/design/reaffirmation.md"
+  },
+  {
    "id": "g-orpheline-decoupage",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -3879,6 +3892,19 @@
    ],
    "issue": 1749,
    "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-orpheline-relecture",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The orphan sweep's follow-ups, nothing of its behaviour changed: the card's anchors in reaffirmation.md exact (where it is written, where it closes), orphan_replaced.py's docstring says what its functions write (no card, nothing to Azure), _sweep under a ceiling of its own that only comes down (139 lines, test_file_sizes.py)",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO35"
+   ],
+   "issue": 1754,
+   "doc": "docs/design/reaffirmation.md"
   },
   {
    "id": "g-redaction",
@@ -6580,6 +6606,19 @@
    "issue": 244
   },
   {
+   "id": "s-deploiement-verrou-rendu",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "A deployment by hand of Imladris no longer refused as in progress when none runs: the automatic maintenance a fetch leaves running never keeps the deployment lock, which the script still holds from its start to its end; every refusal unchanged; the deployment tests say the script's exit code and stderr when they fail; mutants M9925-M9926 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "HDT1"
+   ],
+   "issue": 1654,
+   "doc": "infra/glorfindel-host/README.md"
+  },
+  {
    "id": "s-profils",
    "composant": "socle",
    "poste": "s-heberger",
@@ -6963,6 +7002,19 @@
     "NGT1b"
    ],
    "issue": 1310,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "s-nuit-journaux",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The nightly invariants job reads colored logs again and strips terminal controls before classifying failures",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CI15"
+   ],
+   "issue": 1732,
    "doc": "docs/operations.md"
   },
   {
@@ -8242,6 +8294,32 @@
    "issue": 1375,
    "pr": 1376,
    "doc": "docs/design/contrats-publics.md"
+  },
+  {
+   "id": "s-contrats-experience",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The experiment and catalogue contracts read: every experiment says its schema_version, and Annatar and Gothmog apply the schema at the run, refusing with the reason, never played unvalidated; never at the plan, by choice; the injectors' image carries schemas/ and its build proves it; proven in both schemas; the catalogue says its major, and each of its readers refuses another, saying it; mutants M9788–M9797 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CTR4"
+   ],
+   "issue": 1604,
+   "doc": "docs/design/contrats-publics.md"
+  },
+  {
+   "id": "k-catalogue-module",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "The console's catalogue in a module of its own, nothing of its behaviour changed: eregion_console/catalog_view.py lists the techniques and faults for /api/catalog, the coverage, the exercises and the plans, the same keys, the same refusal of another major (M9795 re-anchored there, caught); api.py from 3821 lines to 3792, its ceiling lowered to that (test_file_sizes.py green again on main)",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CTR4b"
+   ],
+   "issue": 1760,
+   "doc": "docs/fichiers-cles.md"
   },
   {
    "id": "s-contrats-publics-code",

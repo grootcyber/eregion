@@ -40,9 +40,11 @@ def test_synthesize_implemented_nondestructive(tmp_path, catalog):
     )
     assert res.ok, res.reason
     assert res.path.exists()
-    # The produced YAML validates against the scenario schema
+    # The produced YAML is numbered and passes the schema, as the run will apply it (CTR4).
     assert ScenarioParser().validate(str(res.path)).valid
+    assert validate_experiment_file(res.path) == []
     data = yaml.safe_load(res.path.read_text())
+    assert data["schema_version"] == "1"
     assert data["mitre"] == "T1110.001"
     assert data["target"]["vm_name"] == "vm-celebrimbor-gondolin"
     assert data["target"]["resource_group"] == "rg-celebrimbor"
@@ -253,10 +255,20 @@ def test_atomic_out_of_scope_refused(tmp_path, catalog):
     assert not list(tmp_path.glob("*.yaml"))
 
 
+def _no_schema(tmp_path, monkeypatch):
+    """No jsonschema and no schemas/: what the plan must never need."""
+    import eregion_core.experiment as experiment_mod
+
+    monkeypatch.setitem(sys.modules, "jsonschema", None)  # `import jsonschema` → ImportError
+    monkeypatch.setattr(experiment_mod, "EXPERIMENT_SCHEMA", tmp_path / "absent.schema.json")
+
+
 def test_atomic_synthesizes_without_jsonschema(tmp_path, catalog, monkeypatch):
-    # The synthesizer runs in the Orodruin image, which ships neither jsonschema (extra `dev`
-    # only) nor schemas/: the plan must not depend on either (review #165 point 1, M120).
-    # The E1 schema is checked by the tests above — never at plan time.
+    # The plan is independent of the schema, by choice (CTR4, #1604): the synthesizer checks
+    # what it writes with the parser's own checks (schema=False) and never reads the schema —
+    # the schema is applied at the run, by the injector that plays the experiment (Annatar's
+    # parser, Gothmog's load_fault), and checked on what the plan writes by the tests above.
+    # A plan that reads the schema would refuse to plan wherever it is not shipped (M120).
     import eregion_core.experiment as experiment_mod
 
     monkeypatch.setitem(sys.modules, "jsonschema", None)  # `import jsonschema` → ImportError
@@ -269,6 +281,20 @@ def test_atomic_synthesizes_without_jsonschema(tmp_path, catalog, monkeypatch):
     data = yaml.safe_load(res.path.read_text())
     assert data["engine"] == "atomic"
     assert data["steady_state"]["probes"]
+
+
+def test_a_local_script_plans_without_jsonschema(tmp_path, catalog, monkeypatch):
+    # CTR4: the local-script path is independent of the schema too — and what it writes, the run
+    # then refuses only for what the schema says, never for a schema it could not read here.
+    _no_schema(tmp_path, monkeypatch)
+    res = synthesize(
+        entry=catalog["T1110.001"], target_resource_id=SANDBOX_VM, scope=Scope(subscription_id="sub-1"),
+        out_dir=tmp_path / "scenarios", seq=1,
+    )
+    assert res.ok, res.reason
+    assert yaml.safe_load(res.path.read_text())["schema_version"] == "1"
+    # The run, there, refuses it: never played unvalidated (fails closed).
+    assert not ScenarioParser().validate(str(res.path)).valid
 
 
 def test_atomic_raising_validation_leaves_no_file(tmp_path, catalog, monkeypatch):
