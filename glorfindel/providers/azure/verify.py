@@ -3,6 +3,7 @@ allow before our deny (moved from actions.py, A1).
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.fallback_reach import fallback_gaps
 from glorfindel.providers.azure.nsg import (_deny_applies, _deny_isolates, _deny_slot, _describe_shadowing,
                                             _rule_name, _shadowing_rules)
 from glorfindel.providers.azure.quarantine import _is_quarantine_nsg, PLATFORM_OPEN_NOTE
@@ -97,21 +98,31 @@ class VerifyMixin:
         shadowed: list[dict] = []
         unknown: list[str] = []
         bypassed: list[dict] = []           # the NICs no deny of ours holds (L1B)
+        gaps: list[dict] = []               # held, but not whole: the fallback's reach (ISO7a)
         for t in targets:
+            # The card's side: `VirtualNetwork` holds its own addresses, whatever their range (ISO7a, R-A07).
             scope = {"inbound_src": None, "inbound_dst": t["private_ips"] or None,
-                     "outbound_src": t["private_ips"] or None, "outbound_dst": None}
+                     "outbound_src": t["private_ips"] or None, "outbound_dst": None, "own_vnet": True}
             nic_shadowed: list[dict] = []
             nic_unknown: list[str] = []
+            nic_gaps: list[str] = []
             for nsg_rg, nsg_name, rule in found[t["nic_id"]]:
                 res = self._shadowed_deny(cache, nsg_rg, nsg_name, rule, **scope)
                 if res == []:
-                    break                              # one deny holds for this NIC
-                if res is None:
+                    # It holds — for the NIC's own addresses, on the ip-configurations its NSG governs: what it
+                    # forwards, another subnet's ip-configuration, said (R-A09, R-A12), never « verified ».
+                    why = fallback_gaps(t, nsg_rg, nsg_name, rule, self._list_rules(cache, nsg_rg, nsg_name))
+                    if not why:
+                        break                          # one deny holds for this NIC, whole
+                    nic_gaps += [w for w in why if w not in nic_gaps]
+                elif res is None:
                     nic_unknown.append(f"{nsg_rg}/{nsg_name}")
                 else:
                     nic_shadowed += res
             else:
-                if nic_unknown:
+                if nic_gaps:
+                    gaps.append({"nic": t["nic_short"], "why": nic_gaps})
+                elif nic_unknown:
                     unknown += [u for u in nic_unknown if u not in unknown]
                 else:
                     shadowed += nic_shadowed
@@ -132,6 +143,10 @@ class VerifyMixin:
             }
         if unknown:
             return self._precedence_unknown(unknown, nics_covered=len(targets))
+        if gaps:
+            # Held in part: nothing gone (no rewrite), no allow to name — its own verdict (ISO7a).
+            return {"verified": False, "method": "nsg_check", "fallback_gaps": gaps, "nics_covered": len(targets),
+                    "error": "isolation partial: " + " ; ".join(f'{g["nic"]}: {", ".join(g["why"])}' for g in gaps)}
         # Isolated by rules (the quarantine was refused): said, not hidden (Q15).
         platform_open = [t["nic_short"] for t in targets if t["nic_id"] not in held]
         return {"verified": True, "method": "nsg_check", "nics_covered": len(targets),
@@ -192,7 +207,7 @@ class VerifyMixin:
             prio = {d: s for d, s in slots.items() if s is not None}
             if prio:
                 found += [{**f, "nsg": f'{t["nsg_rg"]}/{t["nsg_name"]}'} for f in _shadowing_rules(
-                    rules, prio, inbound_src=None, inbound_dst=ips, outbound_src=ips, outbound_dst=None)]
+                    rules, prio, inbound_src=None, inbound_dst=ips, outbound_src=ips, outbound_dst=None, own_vnet=True)]
         return [f for i, f in enumerate(found) if f not in found[:i]]     # once each (two names' halves)
 
     def _shadowed_deny(

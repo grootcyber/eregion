@@ -1,6 +1,7 @@
 """isolate_vm: every NIC by the quarantine NSG, else by deny rules (the fallback);
-partial isolations recorded; sessions cut through Run Command (moved from
-actions.py, A1).
+partial isolations recorded; the host's TCP sessions cut through Run Command
+(`ss -K`; containers, kernel tunnels and UDP not seen: `policy.DRAIN_CUT`, ISO10a)
+(moved from actions.py, A1).
 """
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ import threading
 import time
 
 from glorfindel.providers.azure import run_command
+from glorfindel.providers.azure.fallback_reach import note_same_address, said_same_address
 from glorfindel.providers.azure.noted import disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
@@ -161,6 +163,7 @@ class IsolationMixin:
                     placement["applied"].append(in_name)
                     self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"], srcs=ips, dst="*")
                     placement["applied"].append(out_name)
+                    note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after
                 else:
                     # NSG governing this VM only: any/any affects nobody else.
                     self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dst="*")
@@ -255,6 +258,7 @@ class IsolationMixin:
         if refused:
             out["quarantine_refused"] = refused
         _remember_quarantine_outcome(resource_id, refused, placements)
+        out.update(said_same_address(vm_name, guard))
         by_rules = [p["nic_id"].rstrip("/").rsplit("/", 1)[-1] for p in placements if p.get("kind") != "quarantine"]
         if by_rules:
             out["platform_open"] = by_rules           # Q15: said, not hidden

@@ -16,6 +16,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     connector.py                AzureConnector, the subscription guard, the VM lock on writes
     nsg.py                      reading security rules by content
     nsg_addresses.py            a rule's address fields: what they may hold, what they hold for sure (ISO4b)
+    fallback_reach.py           what the isolation by rules doesn't cover, said (ISO7a)
     turned.py                   our rules turned into an allow, the denies they wait behind (I5Q)
     narrow.py                   an orphan rule narrowed to the addresses of the VMs held (U1G)
     network.py                  NICs and NSGs: reads, rule writes, names
@@ -70,6 +71,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.capabilities",
     "glorfindel.providers.azure.nsg_addresses",
     "glorfindel.providers.azure.nsg",
+    "glorfindel.providers.azure.fallback_reach",
     "glorfindel.providers.azure.public_ips",
     "glorfindel.providers.azure.turned",
     "glorfindel.providers.azure.narrow",

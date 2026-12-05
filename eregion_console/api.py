@@ -880,7 +880,7 @@ def _drain_view(iso: dict) -> dict:
     bot write too (glorfindel/vm_notices.py, DRN2 review): a forged notice changes neither the chip
     nor its sentence. Text from the watch, with names from Azure: the page writes it through
     `_attr`."""
-    from glorfindel.response.policy import drain_case, drain_said
+    from glorfindel.response.policy import DRAIN_CUT, drain_case, drain_said
     drain = iso.get("drain") if isinstance(iso.get("drain"), dict) else {}
     ended_at = str(iso.get("drain_ended_at") or "")
     case = drain_case(drain) or ("drained" if drain.get("status") == "drained" else "")
@@ -893,9 +893,9 @@ def _drain_view(iso: dict) -> dict:
     if after is not None:
         view["after_s"] = int(after)
     if case == "drained":
-        said = ("Coupure des sessions aboutie"
-                + (f", relue {int(after)} s après la demande" if after is not None else "")
-                + " : sessions coupées, isolement vérifié.")
+        said = ("Session cut done"     # ISO10a (R-A11): what the cut saw, and what it does not see
+                + (f", read {int(after)} s after the request" if after is not None else "")
+                + f": {DRAIN_CUT}; isolation checked.")
     else:
         said = drain_said(drain)
     view["said"] = said

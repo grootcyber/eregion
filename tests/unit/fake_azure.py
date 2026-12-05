@@ -304,13 +304,23 @@ class FakeAzure:
         self.subnets[key(rid)] = {"id": rid, "nsg": nsg, **({"prefixes": list(prefixes)} if prefixes else {})}
         return rid
 
+    def add_scale_set_ip_config(self, subnet: str, rg: str, vmss: str, instance: int = 0) -> str:
+        """An ip-configuration of a scale set's instance (an AKS node pool's) in `subnet`: Azure lists it on the
+        subnet (`…/virtualMachineScaleSets/<vmss>/virtualMachines/<n>/networkInterfaces/…`), never in the NIC
+        listing of the subscription (`network_interfaces.list_all`, ISO7a's review). Its id."""
+        rid = (f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Compute/virtualMachineScaleSets/"
+               f"{vmss}/virtualMachines/{instance}/networkInterfaces/{vmss}-nic/ipConfigurations/ipconfig1")
+        self.subnets[key(subnet)].setdefault("scale_set_ip_configs", []).append(rid)
+        return rid
+
     def add_vm(self, rg: str, name: str, nics: list[dict], os_type="Linux", data_disks: int = 0,
                identities=()) -> str:
-        """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs}] —
+        """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs, ip_subnets}] —
         `policy`: an Azure Policy refusing any NSG on this NIC other than its own `nsg`;
         `forwarding`: IP forwarding on (`enable_ip_forwarding`: an appliance, a hub's firewall —
         SEC-A4); `public_ips`, `asgs`: ids on its IP configuration (LEV2) — `asgs` a list for each
-        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5). `data_disks`: how many
+        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5); `ip_subnets`: {ip: subnet
+        id} for an ip-configuration in another subnet than `subnet` (ISO7a, R-A12). `data_disks`: how many
         managed data disks; `identities`: the user-assigned identities it carries (LEV2)."""
         ids = []
         for n in nics:
@@ -321,7 +331,8 @@ class FakeAzure:
                                    "subnet": n["subnet"], "policy": bool(n.get("policy")),
                                    "forwarding": bool(n.get("forwarding")),
                                    "public_ips": list(n.get("public_ips") or []),
-                                   "asgs": copy.deepcopy(n.get("asgs") or [])}
+                                   "asgs": copy.deepcopy(n.get("asgs") or []),
+                                   **({"ip_subnets": dict(n["ip_subnets"])} if n.get("ip_subnets") else {})}
             ids.append(rid)
         rid = vm_id(rg, name)
         disk = self._new_disk(rg, f"{name}-osdisk", datetime(2026, 1, 1, tzinfo=timezone.utc))
@@ -708,7 +719,7 @@ class _Nics:
                 virtual_machine=SimpleNamespace(id=vm) if vm else None,
                 network_security_group=SimpleNamespace(id=n["nsg"]) if n["nsg"] else None,
                 ip_configurations=[SimpleNamespace(
-                    private_ip_address=ip, subnet=SimpleNamespace(id=n["subnet"]),
+                    private_ip_address=ip, subnet=SimpleNamespace(id=subnet_of(n, ip)),
                     # `public_ips[i]` None: this configuration has none (IPS1a).
                     public_ip_address=(SimpleNamespace(id=n["public_ips"][i])
                                        if i < len(n.get("public_ips") or []) and n["public_ips"][i]
@@ -831,9 +842,14 @@ class _Subnets:
             s = self.az.subnets.get(key(subnet_id(rg, vnet, name)))
             if s is None:
                 raise not_found(f"subnets/{name}")
+            # Its ip-configurations, by id (`<NIC id>/ipConfigurations/<name>`), as Azure lists them on the
+            # subnet: the orphan sweep reads which NICs sit behind a subnet's NSG (ISO7a, R-C02).
             return SimpleNamespace(id=s["id"], network_security_group=(
                 SimpleNamespace(id=s["nsg"]) if s["nsg"] else None), address_prefix=None,
-                address_prefixes=list(s.get("prefixes") or []) or None)
+                address_prefixes=list(s.get("prefixes") or []) or None, ip_configurations=[
+                SimpleNamespace(id=f'{n["id"]}/ipConfigurations/ipconfig{i}')
+                for n in self.az.nics.values() for i, ip in enumerate(n["ips"]) if key(subnet_of(n, ip)) == key(s["id"])]
+                + [SimpleNamespace(id=c) for c in s.get("scale_set_ip_configs") or []])
         return self.az.call("subnet.get", False, read)
 
 
@@ -1238,6 +1254,11 @@ def asgs_of(nic: dict, ip: str) -> list:
     return list(asgs.get(ip) or []) if isinstance(asgs, dict) else list(asgs)
 
 
+def subnet_of(nic: dict, ip: str) -> str:
+    """The subnet of the NIC's ip-configuration that holds `ip`: its own (`ip_subnets`, ISO7a), else the NIC's."""
+    return (nic.get("ip_subnets") or {}).get(ip) or nic["subnet"]
+
+
 def vnet_of(subnet: str) -> str:
     """The VNet of a subnet's id (its key): `…/virtualNetworks/<vnet>`."""
     k = key(subnet)
@@ -1339,12 +1360,17 @@ def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     out = set()
     for n_id in v["nics"]:
         nic = world["nics"][key(n_id)]
-        sub = world["subnets"][key(nic["subnet"])]
-        chain = [sub["nsg"], nic["nsg"]]
-        groups = groups_of(world, nic["subnet"])               # the flow's VNet (ISO5's review)
-        sports = source_ports_of([world["nsgs"][key(g)] for g in chain if g])
+        # Each ip-configuration behind its own subnet's NSG (ISO7a, R-A12), then the NIC's: one subnet, one reading.
+        by_subnet: dict = {}
+        for ip in nic["ips"]:
+            sid = key(subnet_of(nic, ip))
+            if sid not in by_subnet:
+                chain = [world["subnets"][sid]["nsg"], nic["nsg"]]
+                by_subnet[sid] = (chain, groups_of(world, sid),                 # the flow's VNet (ISO5's review)
+                                  source_ports_of([world["nsgs"][key(g)] for g in chain if g]))
         for direction, peer, port, *proto in probes:
             for ip in nic["ips"]:
+                chain, groups, sports = by_subnet[key(subnet_of(nic, ip))]
                 src, dst = (peer, ip) if direction == "in" else (ip, peer)
                 order = chain if direction == "in" else list(reversed(chain))
                 # Open from one source port: the attacker, or the VM, picks it (ISO5).

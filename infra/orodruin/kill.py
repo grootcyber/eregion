@@ -123,6 +123,39 @@ def _lapsed(window: dict, at: datetime) -> bool:
     return (expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)) <= at
 
 
+def _channel_said(tally: dict, read: int, believed: int) -> tuple[str, int, int]:
+    """What the close step read of the channel (SEC-A1c): the blobs listed, the windows read and
+    believed by the watch's bounds, and each blob left by why — then two counts of those never taken
+    for a window here. ``foreign``: not named as a window — the watch never pulls such a name, so
+    never believes it. ``unread``: named as a window but past WINDOW_BYTES, unreadable or out of a
+    window's form — possibly the rewrite of a window the watch pulled before: its pull refuses the
+    rewrite and keeps its first copy, open (``exercise_channel._pull_windows``), so the kill never
+    says it « never believed ». A blob created too long ago to carry an open window is left as the
+    watch would refuse it (``exercise_channel._never_open``), in neither count."""
+    foreign = int(tally.get("name", 0))
+    unread = sum(int(tally.get(k, 0)) for k in ("large", "unreadable", "shape"))
+    line = (f"the channel lists {int(tally.get('listed', 0))} blob(s), read whole: {read} window(s) "
+            f"downloaded, {believed} believed; left: {int(tally.get('old', 0))} created too "
+            f"long ago to carry an open window, {int(tally.get('name', 0))} not named as a window, "
+            f"{int(tally.get('large', 0))} past {exercise.WINDOW_BYTES} bytes, "
+            f"{int(tally.get('unreadable', 0))} unreadable, {int(tally.get('shape', 0))} out of a "
+            "window's form")
+    return line, foreign, unread
+
+
+def _unread_said(unread: int) -> str:
+    """The reserve on the blobs named as a window the kill could not read (SEC-A1c): never
+    « never believed » — a copy the watch pulled before stays open until its expiry, bounded."""
+    return (f"{unread} blob(s) named as a window not read (too large, unreadable or out of a "
+            "window's form), none of them closed: a copy the watch pulled before stays open until its "
+            f"expiry, at most {exercise.MAX_DURATION_S // 3600} h after it opened, plus "
+            f"{exercise.GRACE_AFTER_S // 60} min")
+
+
+def _foreign_said(foreign: int) -> str:
+    return f"{foreign} blob(s) not named as a window: never believed by the watch, none of them closed"
+
+
 def _cause(e: Exception, subs: list[str]) -> str:
     """Why one experiment was not cut, in one line, from bounded fields only (kill_bounds.cause, KIL2): an
     `az` by its exit code and the Azure error code recognised, a reason of the kill's own, any other error by
@@ -402,11 +435,12 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             return
         cred = credential or _cli_credential()
         at = now or datetime.now(timezone.utc)
+        tally: dict = {}
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 # SEC-A1b: every window of the channel, never the first pull's bounded share.
                 read = exercise_channel.pull_whole(Path(tmp), channel=channel, credential=cred,
-                                                   get=channel_get, say=say, now=at)
+                                                   get=channel_get, say=say, now=at, tally=tally)
                 # Read at the kill's own moment: the purge and the bounds of a window by one clock.
                 windows = exercise.load_windows(Path(tmp), now=at, max_files=None)
         except Exception as e:
@@ -417,8 +451,19 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
                 f"{exercise.MAX_DURATION_S // 3600} h after it opened, plus "
                 f"{exercise.GRACE_AFTER_S // 60} min") from e
         open_ = [w for w in windows if not w.get("end") and not _lapsed(w, at)]
-        if not open_:
-            say(f"no exercise window open in the channel ({read} read: the whole channel)")
+        # SEC-A1c: what was listed and what was left, said before any conclusion.
+        line, foreign, unread = _channel_said(tally, read, len(windows))
+        unknown = foreign + unread
+        say(line)
+        if not open_ and unknown:
+            # Never « no window open » without the reserve on what was not read.
+            said = [_unread_said(unread)] if unread else []
+            said += [_foreign_said(foreign)] if foreign else []
+            say("no exercise window open among the windows read — " + "; ".join(said))
+        elif unread:
+            say(_unread_said(unread))
+        elif not open_:
+            say("no exercise window open in the channel (every blob that can carry one read)")
         still_open = []
         for w in open_:
             closed = {**w, "end": at.isoformat(), "closed_by": "orodruin-kill"}

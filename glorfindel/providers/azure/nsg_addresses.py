@@ -51,12 +51,14 @@ def _prefix_covers(prefix: str, ip: str, tags: bool = True) -> bool:
         return tags and not _internal(addr) and not low.startswith(_PLATFORM)
 
 
-def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False) -> bool:
+def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False, own_vnet: bool = False) -> bool:
     """Does the rule's `side` ('source' | 'destination') include one of `ips`?
 
     ips=None means "any address" (a subnet-wide block has no destination scope). Application security groups can't
     be resolved here: assume they may cover (conservative — flag rather than miss a bypass). `tags`: a service tag
-    may hold a public address — never read so on a card's side (ISO4b): a block's attacker side is `_attacker_reach`'s."""
+    may hold a public address — never read so on a card's side (ISO4b): a block's attacker side is `_attacker_reach`'s.
+    `own_vnet`: `ips` are the card's own addresses — `VirtualNetwork` holds them, whatever their range (a VNet in a
+    numerically public one, ISO7a R-A07: `_holds_address`, the isolation's check)."""
     if ips is None:
         return True
     if getattr(rule, f"{side}_application_security_groups", None):
@@ -64,7 +66,7 @@ def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False) -> 
     values = _values(rule, side)
     if not values:
         return True
-    return any(_prefix_covers(v, ip, tags) for v in values for ip in ips)
+    return any(_prefix_covers(v, ip, tags) or (own_vnet and _holds_address(v, ip)) for v in values for ip in ips)
 
 
 def _side_in_subnet(rule, side: str, prefixes: list[str] | None, ips: list[str]) -> bool | None:
