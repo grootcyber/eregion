@@ -3007,6 +3007,16 @@ briques:
     issue: 1749
     doc: docs/glorfindel.md
 
+  - id: g-orpheline-relecture
+    composant: glorfindel
+    poste: g-agir
+    nom: "The orphan sweep's follow-ups, nothing of its behaviour changed: the card's anchors in reaffirmation.md exact (where it is written, where it closes), orphan_replaced.py's docstring says what its functions write (no card, nothing to Azure), _sweep under a ceiling of its own that only comes down (139 lines, test_file_sizes.py)"
+    etat: main
+    release: "0.7"
+    lots: [ISO35]
+    issue: 1754
+    doc: docs/design/reaffirmation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger
