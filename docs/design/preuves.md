@@ -7061,7 +7061,7 @@ flowchart LR
     nuit["chaque nuit"] --> inv["invariants 10 000<br/>Azure et AWS<br/>Linux et macOS"]
     inv -. "séquences en échec<br/>gardées dans la base" .-> ci
     jour["chaque jour"] --> can["canary azurerm<br/>sur Azure"]
-    lundi["chaque nuit"] --> mut["mutation, 1 000 séquences<br/>rouge sous 14 attrapés"]
+    lundi["chaque nuit"] --> mut["mutation, 1 000 séquences, 2 tours<br/>rouge : un survivant sans raison<br/>ou un recul du jeu de contrôle"]
     classDef data fill:#e9edf3,stroke:#8a96a8,color:#18212b
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
     class push,nuit,jour,lundi data
