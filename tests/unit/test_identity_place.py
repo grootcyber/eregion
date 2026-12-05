@@ -310,7 +310,9 @@ CID = "0123456789ab"
 # does, `up --no-start` keeps a container that exists (unchanged: neither recreated nor reset to created), and
 # `stop` leaves it exited, as Docker does; `logs` prints its lines — FAKE_LOGS, or the guard's refusal when it
 # dies, or else the executor's start line once FAKE_SAYS_AFTER looks have passed (IDS1: each `logs` without
-# --tail a look, counted in fake/looks; FAKE_DIES_AFTER: exited once that many looks have passed).
+# --tail a look, counted in fake/looks; FAKE_DIES_AFTER: exited once that many looks have passed;
+# FAKE_SAYS_AS_IT_DIES: the first `inspect -f` after its start says running, then the container writes its start
+# line and exits — the order of the looks, IDS1 r1).
 _FAKE_DOCKER = r"""#!/bin/sh
 printf 'docker %s\n' "$*" >> "$FAKE_LOG"
 st="$FAKE_DIR/state"
@@ -322,12 +324,17 @@ case "$1" in
            if [ -n "$FAKE_DIES_AFTER" ] && [ "$(cat "$FAKE_DIR/looks" 2>/dev/null || echo 0)" -gt "$FAKE_DIES_AFTER" ]; then
              echo exited > "$st"
            fi
-           if [ "$2" = -f ]; then cat "$st"; else sed "s/__STATE__/$(cat "$st")/" "$FAKE_DIR/inspect.json"; fi; exit 0;;
+           if [ "$2" = -f ]; then cat "$st"; else sed "s/__STATE__/$(cat "$st")/" "$FAKE_DIR/inspect.json"; fi
+           if [ -n "$FAKE_SAYS_AS_IT_DIES" ] && [ "$2" = -f ] && [ -e "$FAKE_DIR/started" ] && [ "$(cat "$st")" = running ]; then
+             echo said > "$FAKE_DIR/said"; echo exited > "$st"
+           fi; exit 0;;
   start) [ "$2" = "$FAKE_CID" ] || exit 1
-         rm -f "$FAKE_DIR/looks"
+         rm -f "$FAKE_DIR/looks" "$FAKE_DIR/said"; : > "$FAKE_DIR/started"
          if [ -n "$FAKE_DIES" ]; then echo exited > "$st"; else echo running > "$st"; fi; exit 0;;
   logs) if [ "$2" != --tail ]; then echo $(( $(cat "$FAKE_DIR/looks" 2>/dev/null || echo 0) + 1 )) > "$FAKE_DIR/looks"; fi
         if [ -n "$FAKE_LOGS" ]; then printf '%s\n' "$FAKE_LOGS"
+        elif [ -n "$FAKE_SAYS_AS_IT_DIES" ]; then
+          [ ! -e "$FAKE_DIR/said" ] || echo "identity: runs/console/identity → runs/identity (key fake0123); one verb per card, one an hour for the test tenant"
         elif [ -n "$FAKE_DIES$FAKE_DIES_AFTER" ]; then echo "fake identity: its entry guard refused"
         elif [ "$(cat "$FAKE_DIR/looks" 2>/dev/null || echo 0)" -gt "${FAKE_SAYS_AFTER:-0}" ]; then
           echo "token point 169.254.169.254: silent — no answer within 3 s (the DROP rule's silence)"
@@ -412,10 +419,10 @@ def _world(tmp_path, runs: str | None = None):
            and k not in ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "SSH_AUTH_SOCK")}
     env.update({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(home),
                 "FAKE_LOG": str(log), "FAKE_H0": str(h0), "FAKE_DIR": str(fake), "FAKE_CID": CID})
-    # The looks after identity's start (IDS1): instant here, each counted in fake/sleeps; past 100, a wait that
+    # The looks after identity's start (IDS1): instant here, each counted in fake/sleeps; past 500, a wait that
     # never ends — it fails, so a loop without its bound never hangs a test.
     (bin_dir / "sleep").write_text('#!/bin/sh\necho "$*" >> "$FAKE_DIR/sleeps"\n'
-                                   '[ "$(wc -l < "$FAKE_DIR/sleeps")" -le 100 ] || exit 99\n')
+                                   '[ "$(wc -l < "$FAKE_DIR/sleeps")" -le 500 ] || exit 99\n')
     (bin_dir / "sleep").chmod(0o755)
     # IR1cj (#1502): the host rule's check (cd/notoken.sh, root's copy on Imladris), a fake that says laid, or
     # not (FAKE_NOTOKEN), each call logged.

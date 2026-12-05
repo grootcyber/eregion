@@ -231,9 +231,13 @@ def test_a_container_that_dies_after_its_start_gets_no_tick(tmp_path):
 SCRIPT = HOST / "identity_host.sh"
 EXECUTOR = HOST.parents[1] / "glorfindel" / "identity_executor.py"
 TOKEN_POINT = HOST.parents[1] / "glorfindel" / "token_point.py"
-# What the executor needs, beyond the two probes of its token point, before it says it started: Python's start
-# and its imports (about 0.5 s measured), the contract read in Graph — and the looks' own docker calls.
-MARGIN_S = 10
+CONTRACT = HOST.parents[1] / "glorfindel" / "providers" / "azure" / "identity_contract.py"
+IDENTITY_ARM = HOST.parents[1] / "glorfindel" / "providers" / "azure" / "identity_arm.py"
+# What the executor needs before it says it started, beyond the two probes of its token point and the budget of
+# its contract's reads in Graph (READ_BUDGET_S): Python's start and its imports (about 0.5 s measured), its two
+# tokens from its certificate (Graph's, ARM's: azure.identity bounds neither), the one read of its Azure roles in
+# ARM after Graph's, outside that budget (each wait on the socket 15 s at most) — and the looks' docker calls.
+MARGIN_S = 20
 
 
 def _shell_const(name: str) -> str:
@@ -296,6 +300,23 @@ def test_a_container_that_never_says_it_started_is_refused_within_the_bound(tmp_
 
 
 @needs_host_tools
+def test_the_logs_are_read_before_the_state(tmp_path):
+    """M9988: the order of the two looks. The container runs at a look's `inspect`, then writes its start line
+    and exits at once: read in this order (logs, then state), the next look reads the line and the container
+    exited — refused; read the other way (state, then logs), that same look would read running, then the line,
+    and say ✓ of a container gone. A ✓ means « the line was written, and the container still ran after »."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_SAYS_AS_IT_DIES="1")
+    assert code != 0 and "identity started, then stopped" in out and "✓ identity" not in out, out
+    assert _shell_const("STARTED") in out, out                        # its line shown among its last ones
+    looks = [c.split()[1] for c in w.docker()
+             if c in (f"docker logs {CID}", f"docker inspect -f {{{{.State.Status}}}} {CID}")]
+    assert looks == ["logs", "inspect", "logs", "inspect"], looks
+    assert _sleeps(w) == 1 and w.state() == "absent"
+
+
+@needs_host_tools
 def test_a_start_line_from_a_container_that_exited_gets_no_tick(tmp_path):
     """M9975: the start line in its logs, the container exited by then (its loop failed at once): refused."""
     w = _world(tmp_path)
@@ -307,12 +328,21 @@ def test_a_start_line_from_a_container_that_exited_gets_no_tick(tmp_path):
 
 
 def test_the_wait_covers_the_two_probes_of_the_token_point():
-    """M9976: the entry guard waits TIMEOUT_S on a silent point, startup_refusal as long again — the wait for
-    the start line holds both, and a margin: a TIMEOUT_S raised, or START_WAIT lowered, fails here."""
+    """M9976, M9987: the entry guard waits TIMEOUT_S on a silent point, startup_refusal as long again, then the
+    executor reads its contract in Graph within READ_BUDGET_S — the wait for the start line holds all three, and
+    a margin (larger than ARM's wait on the socket, a read outside that budget): a TIMEOUT_S or a READ_BUDGET_S
+    raised, or START_WAIT lowered, fails here."""
     import re
     (timeout,) = re.findall(r"^TIMEOUT_S = ([0-9.]+)$", TOKEN_POINT.read_text(encoding="utf-8"), flags=re.M)
+    (budget,) = re.findall(r"^READ_BUDGET_S = ([0-9.]+)$", CONTRACT.read_text(encoding="utf-8"), flags=re.M)
+    ((_, arm_read),) = re.findall(r"^TIMEOUT_S = \((\d+), (\d+)\)$", IDENTITY_ARM.read_text(encoding="utf-8"),
+                                  flags=re.M)
+    from glorfindel.providers.azure import identity_contract
+    from glorfindel import token_point
+    assert (float(timeout), float(budget)) == (token_point.TIMEOUT_S, identity_contract.READ_BUDGET_S)
     wait = int(_shell_const("START_WAIT"))
-    assert wait >= 2 * float(timeout) + MARGIN_S, (wait, timeout)
+    assert MARGIN_S > int(arm_read), (MARGIN_S, arm_read)
+    assert wait >= 2 * float(timeout) + float(budget) + MARGIN_S, (wait, timeout, budget)
     body = SCRIPT.read_text(encoding="utf-8").split("\nstart() {", 1)[1].split("\n}\n", 1)[0]
     assert "    sleep 1\n" in body and '"$looks" -ge "$START_WAIT"' in body       # START_WAIT looks, a second apart
 

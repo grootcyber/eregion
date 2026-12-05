@@ -28,7 +28,7 @@
 #                         very container started by its id, and its ✓ said only once the executor has said
 #                         it started (its start line, STARTED below: its entry guard and its own refusals
 #                         passed, its contract read and armed), the container still running (IDS1, #1661) —
-#                         exited before, or silent for START_WAIT looks: its last 50 lines shown, then
+#                         exited before, or silent for START_WAIT seconds: its last 50 lines shown, then
 #                         removed. Any refusal leaves identity stopped.
 #   watch                 the watch recreated with its new environment (gesture 5): the two key directories
 #                         apart, the watch's mounts as Compose resolves them (bind or tmpfs only; its reader's
@@ -63,12 +63,21 @@ NOTOKEN=/usr/local/libexec/eregion-notoken.sh
 # refusals (startup_refusal, a second probe), its contract read and armed (a passive contract exits) — before it
 # loops. Its refusals go to stderr, « ✗ identity: … ». tests/unit/test_identity_host.py ties the two texts.
 STARTED='identity: runs/console/identity → runs/identity (key '
-# Looks at identity after its start, a second apart, at most (IDS1): its start line said, or it exited — else a
-# refusal. It must cover the two probes of the token point (the entry guard's, then startup_refusal's, each
-# token_point.TIMEOUT_S = 3 s when the point is silent), Python's start and the contract read in Graph:
-# tests/unit/test_identity_host.py keeps it ≥ 2 × TIMEOUT_S + 10 s. The looks themselves (docker logs, docker
-# inspect) add to the seconds slept: the wait lasts a little longer, never shorter.
-START_WAIT=20
+# The seconds identity has to say it started (IDS1): a look at once, then one after each second slept —
+# START_WAIT + 1 looks, START_WAIT pauses; its start line said, or it exited — else a refusal. It covers, in
+# order: the two probes of the token point (the entry guard's, then startup_refusal's, each
+# token_point.TIMEOUT_S = 3 s when the point is silent); the contract's reads in Graph, which the executor
+# bounds itself (identity_contract.READ_BUDGET_S = 60 s: no read starts past it, each wait on the socket cut to
+# what is left; spent, its contract is passive and it exits — an exit this loop sees); and a margin of 20 s for
+# what that budget does not count: Python's start and imports (about 0.5 s), its two tokens from its certificate
+# (Graph's, ARM's: azure.identity bounds neither), the one read of its Azure roles in ARM after Graph's (each
+# wait on the socket 15 s at most, identity_arm.TIMEOUT_S). 2 × 3 + 60 + 20 = 86, kept so by
+# tests/unit/test_identity_host.py (a TIMEOUT_S or a READ_BUDGET_S raised fails there). The looks themselves
+# (docker logs, docker inspect) add to the seconds slept: the wait lasts a little longer, never shorter. Its
+# cost: a silent executor is refused after 86 s, not 20 — and a redeployment (deploy.sh) waits as long, well
+# under the CD's pass (TimeoutStartSec=45min). Still to measure at the bench (IR1e): a slower start is refused,
+# the safe side, and this bound is raised.
+START_WAIT=86
 
 die() { echo "✗ $*" >&2; exit 1; }
 
@@ -359,8 +368,9 @@ start() {
   # That very container, started by its id: its own guard probes again at its entry (glorfindel/token_point.py),
   # then the executor's own refusals and its contract. A ✓ only once it has said it started (STARTED, on its
   # standard output) and still runs (IDS1, #1661) — never of a container that exited (IR1ck), never of one that
-  # has said nothing yet. Exited, or silent for START_WAIT looks: its last lines shown before it is removed (they
-  # go with it), nothing else copied.
+  # has said nothing yet. Exited, or silent for START_WAIT seconds: its last lines shown before it is removed
+  # (they go with it), nothing else copied. Its logs read first, its state after: a ✓ says « the line was
+  # written, and the container still ran after » — never a line read from a container that exited meanwhile.
   docker start "$cid" >/dev/null || drop "Docker could not start identity's container"
   local looks=0 logs status
   while :; do
