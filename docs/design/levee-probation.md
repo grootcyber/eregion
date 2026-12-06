@@ -1448,7 +1448,10 @@ plus à personne.
   Sans cet ordre, la levée ouvrirait une fenêtre où les ports d'administration sont joignables depuis
   Internet, entre la quarantaine retirée et la règle posée. **Un échec à la pose ou à la relecture**
   arrête avant la levée : la quarantaine reste, et c'est la retenue du cas 7 (§3.1), relue à la passe
-  suivante. Une levée qui échoue après la pose laisse la règle (sans danger) et l'état, qui le dit.
+  suivante. Les règles déjà écrites sont retirées. Une écriture qui a levé une erreur est relue, car elle
+  a pu atterrir (un 429 après elle, sa réponse perdue) : lue présente, ou sa lecture en échec aussi, elle
+  est retirée avec les autres ; son retrait refusé, l'état la garde nommée et la probation suspendue, et
+  sa fin la retire (PRB1). Jamais une règle laissée sur le NSG que l'état dirait retirée. Une levée qui échoue après la pose laisse la règle (sans danger) et l'état, qui le dit.
 - **À la fin de la probation**, ou par `glorfindel probation end` : le même chemin qu'un déblocage. Sous
   le verrou de la VM, l'intention est notée d'abord (`ending_at`), puis la règle est retirée de chaque
   placement et relue. L'état se vide une fois la règle relue absente. Un retrait en échec garde l'état
