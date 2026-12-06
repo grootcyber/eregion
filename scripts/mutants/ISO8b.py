@@ -19,7 +19,7 @@ MUTANTS = [
      "        return _record_unreadable(d, signal, unreadable(exc))\n", "        verdict = None\n"),
     ("M336", "a vouched recovery_complete held by the watch's own verdict says the generic text « restore "
      "launched outside `glorfindel restore --wait` », not the verdict's reason (ISO8b, P2)", PRE,
-     "        noted = _noted_hold(signal)\n", '        noted = ""\n'),
+     "        noted, why = _noted_hold(signal)\n", '        noted, why = "", _noted_hold(signal)[1]\n'),
     ("M337", "the lift done no longer closes the cards that held a lift of the same isolation: a replay's "
      "card stays pending on a VM released (ISO8b, P3)", PRE,
      "        close_held(signal, resource_id, verdict)\n", "        pass\n"),
@@ -40,7 +40,7 @@ MUTANTS = [
      "    pass\n"),
     ("M548", "the mark « acted on » that can't be read at the decision no longer rejudged: the card says the "
      "record cannot be read, the watch never judges the job again (ISO8b r1, 1)", PRE,
-     "        if RECORD_UNREADABLE in stale:      # r1 (1): the mark « acted on » that can't be read — the same path\n",
+     "        if stale.startswith(RECORD_UNREADABLE):\n",
      "        if False:\n"),
     ("M549", "the window of the deallocation read on any caller's event: another's Started, or one without a "
      "caller, 12 s after the command opens it for the identity's Succeeded 400 s after (ISO8b r1, 2)", WATCH,
@@ -53,7 +53,7 @@ MUTANTS = [
      "3)", PRE, '    if not vouched({"signal_id": e.get("signal_id")}):\n', "    if False:\n"),
     ("M552", "the lift closes any hold of the isolation, one it does not answer (a detection after the "
      "restore) too (ISO8b r1, 3)", PRE,
-     "    return bool(reasons) and all(any(mark in r for mark in ANSWERED) for r in reasons)\n",
+     "    return bool(reasons) and all(r.startswith(ANSWERED) for r in reasons)\n",
      "    return True\n"),
     ("M553", "the lift closes a card into which another hold folded: what folded, never known, closed with it "
      "(ISO8b r1, 3)", PRE, '    if int(e.get("occurrences") or 1) != 1:\n', "    if False:\n"),

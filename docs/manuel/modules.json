@@ -3076,12 +3076,13 @@
    "id": "g-levee-restore-liee",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught. ISO8b: a record that can't be read is never 'no verdict' (the watch judges the job again), the watch's own reason on the card, the lift closing the cards that held it, the deallocation read as a whole operation as the bench measured it; M335-M341",
+   "nom": "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught. ISO8b: a record that can't be read is never 'no verdict' (the watch judges the job again), the watch's own reason on the card, the lift closing the cards that held it, the deallocation read as a whole operation as the bench measured it; M335-M341. ISO8c: the rejudges kept (a record that does not read keeps the request, case 1 and the gesture's last read say why, a malformed mark 'acted on' is a record that does not read), a deallocation naming another requester or without a date ties nothing, the holds closed by the head of their reason; M554-M557",
    "etat": "main",
    "release": "0.7",
    "lots": [
     "ISO8",
-    "ISO8b"
+    "ISO8b",
+    "ISO8c"
    ],
    "issue": 1681,
    "doc": "docs/design/registre-isolation.md"

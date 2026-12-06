@@ -83,7 +83,14 @@ def _apply_release_precondition(d: dict, signal: dict) -> None:
                 "l'intégrité de la VM avant de lever l'isolation ; l'ajouter à restore_vms si le "
                 "restore la défend.")
             return
-        noted = _noted_hold(signal)
+        noted, why = _noted_hold(signal)
+        if why:          # ISO8c (P1, Q17): the record that can't be read — said, the job judged again; r1 (4):
+            # beside it, what the neutralization was (failed, or not confirmed) — never said less than main
+            return _record_unreadable(d, signal, why, also=(
+                ("the last Run Command could not be neutralized before the restore" if neutralized is False else
+                 "the neutralization of the last Run Command is not confirmed")
+                + ": the restored disk may have replayed it at boot. Check the VM's integrity before lifting "
+                "the isolation."))
         if noted:        # ISO8b (P2): the watch's own verdict says why (case 1: « neutralization not proven: … »)
             d["escalation_reason"] = noted
             return
@@ -118,7 +125,9 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
         stale = recheck(signal, verdict)
         if not stale:
             return
-        if RECORD_UNREADABLE in stale:      # r1 (1): the mark « acted on » that can't be read — the same path
+        # r1 (1): the mark « acted on » that can't be read — the same path; ISO8c r1 (2): by the head
+        # ``unreadable`` writes, never a mark inside a field it interpolates (a rule's label)
+        if stale.startswith(RECORD_UNREADABLE):
             return _record_unreadable(d, signal, stale)
         log.warning("lift of %s held at the decision: %s", signal.get("resource_id") or "?", stale)
         d["escalate"] = True
@@ -141,31 +150,34 @@ def _held_by_rule(verdict: dict) -> str:
             f"{str(verdict.get('reason') or '?')[:400]}")
 
 
-def _record_unreadable(d: dict, signal: dict, why: str) -> None:
+def _record_unreadable(d: dict, signal: dict, why: str, also: str = "") -> None:
     """ISO8b (P1, Q17): the watch's record that can't be read at the decision — its verdict, or its mark « acted
     on » (``recheck``, r1 1) — never « no verdict »: the lift held, said on the card and in the log, and the job
     judged again by the watch at its next pass (it lifts then if the proof is there; ``rejudge`` kept to try
-    again when the record still can't be written). The decision knows no dry run: it rejudges in one too."""
+    again when the record still can't be written). The decision knows no dry run: it rejudges in one too.
+    ``also``: what else the card says, after the head ``ANSWERED`` reads (ISO8c r1 4: the neutralization)."""
     from glorfindel.recovery_watch import rejudge
     log.warning("lift of %s held at the decision: %s", signal.get("resource_id") or "?", why)
     rejudge(str(signal.get("signal_id") or ""))
     d["escalate"] = True
     d["held_by"] = "release_precondition"
-    d["escalation_reason"] = f"Restore completed, {why}; {REJUDGED}"
+    d["escalation_reason"] = f"Restore completed, {why}; {REJUDGED}" + (f" — {also}" if also else "")
 
 
-def _noted_hold(signal: dict) -> str:
+def _noted_hold(signal: dict) -> tuple[str, str]:
     """ISO8b (P2): the hold the watch noted beside this vouched recovery_complete — its case and reason, as
     the card of a verdict that holds says them (case 1: « neutralization not proven: … ») —, "" when none is
-    noted or the record can't be read (the text without a verdict then: the lift is held all the same)."""
+    noted. (that hold, why the record can't be read): ISO8c (P1, Q17) — a record that can't be read is never
+    « no hold noted »: its reason (``unreadable``) takes ``_record_unreadable``'s path, said and judged again;
+    the texts without a verdict (SEC17's, the generic one) only for a record read with no hold noted."""
+    from glorfindel.recovery_watch import noted_verdict, unreadable
     try:
-        from glorfindel.recovery_watch import noted_verdict
         verdict = noted_verdict(str(signal.get("signal_id") or ""))
-    except Exception:
-        return ""
+    except Exception as exc:
+        return "", unreadable(exc)
     if not isinstance(verdict, dict) or verdict.get("kind") != "hold" or not verdict.get("reason"):
-        return ""
-    return _held_by_rule(verdict)
+        return "", ""
+    return _held_by_rule(verdict), ""
 
 
 class LiftHeld(RuntimeError):
@@ -267,6 +279,10 @@ def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False)
 ACTED_ON = "was already acted on"
 RECORD_UNREADABLE = "the recoveries' record cannot be read"          # recovery_watch.RECORD_UNREADABLE
 REJUDGED = "the watch judges the restore job again at its next pass (a new recovery_complete, its own lift)"
+_ACTED = "this recovery_complete " + ACTED_ON + " ("
+# ISO8c r1 (2): the holds at the gesture the watch judges again, by the HEAD of the reason the code writes
+# (``recheck``, ``consume``, ``unreadable``) — never a mark inside a field it interpolates (a rule's label).
+AT_THE_GESTURE = (f"Lift held at the gesture: {_ACTED}", f"Lift held at the gesture: {RECORD_UNREADABLE} (")
 
 
 def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:
@@ -275,7 +291,7 @@ def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: b
     try:
         return _before_release(signal, resource_id, connector=connector, dry_run=dry_run)
     except LiftHeld as held:
-        if not dry_run and (ACTED_ON in str(held) or RECORD_UNREADABLE in str(held)):   # the gesture rejudges
+        if not dry_run and str(held).startswith(AT_THE_GESTURE):   # the gesture rejudges (ISO8c r1 2: the head)
             held = LiftHeld(f"{held}; {REJUDGED}", door=held.door)
         log.warning("lift of %s held at the gesture: %s", resource_id, held)
         raise held from None
@@ -426,8 +442,12 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
 
 CASE_1 = "lift held by the rule (case 1)"                # _held_by_rule, the watch's case 1 noted
 # r1 (3, Q18): the holds a lift on the watch's verdict answers — a replay, a record that could not be read, the
-# watch's case 1 (an earlier job's neutralization not proven). Any other hold stays for a human.
-ANSWERED = (ACTED_ON, RECORD_UNREADABLE, CASE_1)
+# watch's case 1 (an earlier job's neutralization not proven). Any other hold stays for a human. ISO8c (P10):
+# each read by the HEAD of the reason the code writes itself, at the decision (``_apply_noted_verdict``,
+# ``_record_unreadable``, ``_held_by_rule``) and at the gesture (``before_release``) — never a mark found inside
+# a field it interpolates (a rule's label, an exception's text).
+ANSWERED = (f"Restore completed, lift held: {_ACTED}", f"Restore completed, {RECORD_UNREADABLE} (",
+            *AT_THE_GESTURE, f"Restore completed, {CASE_1}: ")
 
 
 def _answered(e: dict) -> bool:
@@ -440,7 +460,7 @@ def _answered(e: dict) -> bool:
     if int(e.get("occurrences") or 1) != 1:
         return False
     reasons = [str(e.get(k)) for k in ("reason", "first_reason") if e.get(k)]
-    return bool(reasons) and all(any(mark in r for mark in ANSWERED) for r in reasons)
+    return bool(reasons) and all(r.startswith(ANSWERED) for r in reasons)
 
 
 def close_held(signal: dict, resource_id: str, verdict: dict) -> list[str]:
