@@ -3037,10 +3037,11 @@ it with the watch's CLI on its host (docker compose exec watch glorfindel …) �
 propres du geste : une VM introuvable ou un coffre absent refuse d'abord avec sa propre raison, sans
 rien déposer non plus ; la page grise ses
 boutons d'écriture, le bot ne dessine aucun Revert. La CLI de la watch sur son hôte reste la seule
-voie (Q4). Le restore depuis un bouton a son propre drapeau, `EREGION_RESTORE_QUEUE`, éteint par défaut
-([« Allumer le restore depuis un bouton (TOT1) »](#allumer-le-restore-depuis-un-bouton-tot1), pas avant TOT1c, #1792). Une autre valeur que vide, « 0 »
+voie (Q4). Pour `EREGION_ACTION_QUEUE`, une autre valeur que vide, « 0 »
 ou « 1 » est lue comme allumée — une faute de frappe n'éteint jamais la file sans qu'on le voie — et
-`host_env.py --check` la refuse avant un push. Une seule
+`host_env.py --check` la refuse avant un push. Le restore depuis un bouton a son propre drapeau,
+`EREGION_RESTORE_QUEUE` (`1` seulement : toute autre valeur l'éteint), éteint par défaut
+([« Allumer le restore depuis un bouton (TOT1) »](#allumer-le-restore-depuis-un-bouton-tot1), pas avant TOT1c, #1792). Une seule
 lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`, `dotenv_value`) ; le
 compose passe la valeur, vide quand elle n'est pas posée. Le Makefile, lui, décide des montages de
 la configuration par la file (CFG5) sur la valeur que compose lira : celle du shell s'il la pose,

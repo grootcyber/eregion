@@ -427,7 +427,7 @@ make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id>             # tap
 - fait taper le nom de la VM, lance l'essai à blanc, puis demande « [o/N] » avant le vrai restore.
   Le restore lit ses droits avant de toucher la VM (RST1). La clé matérielle du SSH tient lieu de
   second facteur pour ce restore du poste ; le code à usage unique de TOT1 vaut pour le bouton de la
-  console, éteint par défaut ;
+  console ou du bot, éteint par défaut ;
 - **le restore fini, suit la levée par Imladris**, en lecture : il relit Imladris toutes les 30 s, 30 min
   au plus, puis compose seul le rapport du run (`runs/bench/<run_id>.json`, BNC3a). Une levée retenue
   par la reprise de la watch l'arrête aussi, sauf `stopped`, que la watch relit. Seules comptent la levée
