@@ -165,11 +165,13 @@ class ProbationRuleMixin:
 
     @staticmethod
     def _probation_lifted(resource_id: str) -> bool:
-        """PRB3: the probation active — the VM out of its quarantine, the reassertion putting its rule back
-        (a lift prepares it `pending`, §7.5). Then nothing it placed is taken off by the rollback: its
-        administration ports would open from the Internet again, by our own hand."""
+        """PRB3: not a lift — the VM out of its quarantine, the reassertion putting its rule back. Only a lift
+        known as one (its probation read `pending`: both lifts prepare it so, just before placing, §7.5) takes
+        off what it wrote; any other status — active, the state absent or unreadable — is read as a put-back:
+        nothing it placed is taken off, its administration ports never opened from the Internet again by our
+        own hand (the safe side when the state can't say)."""
         from glorfindel import probation
-        return (probation.load(resource_id) or {}).get("status") == "active"
+        return (probation.load(resource_id) or {}).get("status") != "pending"
 
     def _probation_rollback(self, written: list[dict], why: str, plan: dict, kept: list[str] | None = None,
                             lifted: bool = False) -> dict:

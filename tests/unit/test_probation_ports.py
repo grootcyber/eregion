@@ -544,6 +544,27 @@ def test_a_put_back_on_two_cards_never_takes_off_the_rule_it_placed(monkeypatch,
     assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
 
 
+@pytest.mark.parametrize("read", [{"status": "unreadable"}, None])
+def test_a_put_back_whose_state_cannot_be_read_at_its_rollback_takes_nothing_off(monkeypatch, read):
+    """PRB3 r1: the put-back on two cards, the second's write refused — and the probation's state read
+    unreadable (or gone) at the moment the rollback asks whether this is a lift. Read `== "active"`, that
+    state was a lift's: the rule placed on the first card taken off, its administration ports open from the
+    Internet. Only a lift known as one (`pending`) takes off what it wrote: nothing is deleted."""
+    import sys
+    f, c, vm, autonomy = _placed(second=True)
+    _gone(f)
+    load = probation.load
+    monkeypatch.setattr(probation, "load", lambda rid: (
+        read if sys._getframe(1).f_code.co_name == "_probation_lifted" else load(rid)))
+    _throttled_write(f, 2, "before")
+    deletes = _deletes(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert _deletes(f) == deletes and _on(f, "nsg-web") and not _admin_open(f, vm, "web-nic")
+    state = load(vm)
+    assert state["status"] == "active" and state["ports_rule"]["status"] == "held"
+    assert set(_on(f, "nsg-web")) <= set(_named(state))
+
+
 def test_a_lift_on_two_cards_still_takes_off_what_it_wrote_when_the_next_write_fails():
     """PRB3, §7.5: at the lift the VM is still in its quarantine — the rule written on the first card is
     taken off again when the second's write fails, the lift held, nothing left on the cloud."""
