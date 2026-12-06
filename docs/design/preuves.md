@@ -7143,6 +7143,43 @@ message de la nuit. Les deux blobs passent (DidNotReproduce). Mutants (`scripts/
 **M1844** (les anciens noms plus cherchés sur tous les NSG), **M1845** (un ancien nom retiré sur son nom
 seul), **M1846** (une règle dite par la vue de la carte redite).
 
+**PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
+la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
+graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
+['nsg-api-nic/glorfindel-probation-api-api-nic-…'] ». Rejouée par son blob sur `origin/main` 33e4a427,
+quatorze pas, réduits à la main à deux : api derrière son NSG à elle, nsg-api-nic (une autorisation SSH
+du client depuis `*`), isolée dans notre quarantaine ; puis levée par la CLI, la faute `after-429` sur
+la troisième écriture : la règle des ports de la probation atterrit sur nsg-api-nic, et l'appel lève un
+429.
+**C'était le produit.** `place_probation_rule` (`providers/azure/probation_rule.py`) ne comptait parmi
+les écritures à défaire que celles qui avaient répondu. Le retrait de la pose (`_probation_rollback`)
+n'enlevait rien et disait `left: []` ; l'état de la probation passait alors le placement dans
+`cancelled` (« retirée »), faux ; la levée retenue abandonnait la probation (`abandoned`), et sa fin
+ne trouvait plus rien à retirer, `ended`. La règle restait sur le NSG d'une VM vivante, et plus rien ne
+la nommait. Elle fermait depuis Internet les ports d'administration de l'adresse d'api-nic, quelle que
+soit la carte qui la tiendrait ensuite. L'oracle a raison : I7 veut qu'aucune règle de probation ne
+survive à sa fin. **Correctif** : une écriture qui a levé est relue (`_rule_state`). Lue non absente,
+présente ou sa lecture en échec aussi, elle est **laissée** sur le NSG et dite laissée (`left`) : l'état
+la garde nommée, la levée retenue laisse la probation `suspended`, et sa fin la retire. Les écritures qui
+ont répondu suivent le retrait habituel. La sévérité d'I7 ne change pas.
+**La relecture (r1) a écarté un premier correctif** qui retirait aussi l'écriture qui a levé. Il tenait
+I7, mais la même pose sert à la réaffirmation (`reassert_probation.py`) : une probation active, la VM
+hors de sa quarantaine, sa règle disparue (un `terraform apply`), la remise atterrit sous un 429. Retirée,
+la règle rouvrait depuis Internet les ports d'administration pendant la probation, alors que 33e4a427 la
+laissait, nommée. De même pour une probation suspendue dont la nouvelle levée échoue avant d'écrire : la
+règle relue présente est l'ancienne (§6.5 de `levee-probation.md`). Laissée, elle reste posée et nommée.
+Figées : `test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and_its_end_takes_it_off`
+(`test_invariant_regressions.py`, la séquence de la porte et sa réduction, rouges sur 33e4a427 : la règle
+debout, nommée par aucun état), et dans `test_probation_ports.py` :
+`test_a_write_that_answered_an_error_is_left_named_when_it_may_stand` (lue présente ; relue en échec ;
+jamais atterrie, dite `cancelled` comme avant),
+`test_a_rule_put_back_whose_write_answers_429_stays_placed_and_named` (la réaffirmation) et `test_a_suspended_probations_rule_stays_named_when_the_next_lifts_write_fails`. Le
+blob passe (DidNotReproduce) ; la machine, graine 954205983 à 500 exemples puis sans graine, passe.
+Mutants (`scripts/mutants/PRB1.py`) : **M1976** (l'écriture qui a levé jamais relue : le défaut
+remis), **M1977** (laissée seulement lue présente : une lecture en échec la dit `cancelled` debout),
+**M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
+**M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre
