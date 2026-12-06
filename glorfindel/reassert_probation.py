@@ -1,6 +1,8 @@
 """The reassertion of the probation's ports rule (LEV4, #690; docs/design/levee-probation.md §7.3, L5).
 
-Read like a block: each active probation whose rule is placed, its rule read on its NSGs under the VM's lock.
+Read like a block: each active probation whose rule is placed — or held, a put-back refused that left it (PRB3)
+—, its rule read on its NSGs under the VM's lock. A put-back takes off nothing it placed (the VM is out of its
+quarantine): what landed stays placed and named, the alert says what is missing.
 There → ``verified_at``. Gone (a `terraform apply`, a hand on the portal) → put back **once** outside
 `human_only` (placed and read back, as before the lift), then an alert only, never a fight; in `human_only`,
 an alert only. There but out of its place (a wide allow added before it, a narrow source the chain admits now
