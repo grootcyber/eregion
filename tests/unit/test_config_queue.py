@@ -239,12 +239,27 @@ def test_until_cfg6_the_queue_refuses_every_relaxation_but_the_mode(world):
     assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
 
 
-def test_the_watch_without_the_flag_takes_no_request_of_the_configuration(world, monkeypatch):
+def test_the_watch_without_the_flag_takes_the_mode_alone(world, monkeypatch):
+    """FS1f (#1600): without CFG5's flag the watch takes the mode from the queue — the console's only way to ask it
+    — and nothing else (an exclusion, the addresses never blocked: refused, nothing written)."""
     world["q"].environ = {aq.FLAG_ENV: "1"}
     before = world["cfg"].read_bytes()
-    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    r = _ask(world, "unexclude", {"vm": "vm-old"})
     assert r["state"] == "refused" and r["code"] == "guard" and aq.CONFIG_FLAG_ENV in r["reason"]
     assert world["cfg"].read_bytes() == before
+    assert _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})["state"] == "done"
+    assert _ask(world, "set_default_mode", {"mode": "human_only"})["state"] == "done"
+    assert "vm-b" in world["cfg"].read_text()
+
+
+def test_the_mode_is_taken_when_the_queue_is_on_never_off():
+    """FS1f: the mode whenever the queue is on, CFG5's flag or not; the queue off (« 0 »), nothing."""
+    for op in aq.MODE_OPS:
+        assert aq.config_op_enabled(op, {}) and aq.config_op_enabled(op, {aq.FLAG_ENV: "1"})
+        assert not aq.config_op_enabled(op, {aq.FLAG_ENV: "0", aq.CONFIG_FLAG_ENV: "1"})
+    for op in set(aq.CONFIG_OPS) - aq.MODE_OPS:
+        assert not aq.config_op_enabled(op, {}) and aq.config_op_enabled(op, {aq.CONFIG_FLAG_ENV: "1"})
+    assert aq.MODE_OPS == {"set_mode", "unset_mode", "set_default_mode"} and aq.MODE_OPS <= set(aq.CONFIG_OPS)
 
 
 def test_a_watch_read_only_takes_no_change(world):
@@ -1011,14 +1026,127 @@ def test_hst2_the_consoles_start_never_fails_on_an_unreadable_history(world, mon
     assert "✗ the console still mounts glorfindel-config.yaml writable" in capsys.readouterr().out
 
 
-def test_the_console_without_the_flag_writes_the_mode_as_before(world, console, monkeypatch):
+def test_the_console_without_the_flag_asks_the_mode_through_the_queue(world, console, monkeypatch):
+    """FS1f (#1600): without CFG5's flag too, the console deposits the mode and never writes the file — the watch
+    writes it; the queue off (« 0 »), the mode is refused, said with the server's reason (FS1e), nothing written."""
     monkeypatch.delenv(aq.CONFIG_FLAG_ENV)
+    world["q"].environ = {aq.FLAG_ENV: "1"}
+    monkeypatch.setattr("glorfindel.config.set_asset_mode", lambda *a, **k: pytest.fail("the console wrote the file"))
+    monkeypatch.setattr("glorfindel.config.set_default_mode", lambda *a, **k: pytest.fail("the console wrote the file"))
+    before = world["cfg"].read_bytes()
     d = console.post("/api/autonomy/vm-b", json={"mode": "human_only"}).json()
-    assert d["ok"] and "pending" not in d, d
+    assert d["pending"] and d["via"] == "queue" and "ok" not in d, d
+    assert world["cfg"].read_bytes() == before
+    world["q"].poll()
     assert "vm-b" in world["cfg"].read_text()
-    assert not list((world["root"] / "console" / "queue").glob("*.json")) if (world["root"] / "console" / "queue").exists() else True
-    config_applied.reconcile(say=world["said"].append)                # L5: the watch sees it, outside
-    assert [x["by"]["via"] for x in config_history.read() if x["kind"] == "change"] == ["outside"]
+    assert [x["by"]["via"] for x in config_history.read() if x["kind"] == "change"] == ["console-token"]
+    assert console.patch("/api/config/autonomy/default", json={"mode": "human_only"}).json()["pending"]
+    monkeypatch.setenv(aq.FLAG_ENV, "0")
+    after = world["cfg"].read_bytes()
+    for r in (console.post("/api/autonomy/vm-c", json={"mode": "human_only"}).json(),
+              console.post("/api/activate/vm-c", json={"acknowledged": []}).json(),
+              console.patch("/api/config/autonomy/default", json={"mode": "non_disruptive"}).json()):
+        assert r == {"error": aq.QUEUE_OFF, "queue_off": True}, r
+    assert world["cfg"].read_bytes() == after
+
+
+RID_A = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-a"
+
+
+def _assessed(monkeypatch, codes=("no_drain",)):
+    from eregion_console import api
+    from glorfindel import readiness
+    assessment = readiness._verdict("vm-a", [readiness._reason(c, "reserve", "shown") for c in codes])
+    monkeypatch.setattr(api, "_assess_vm", lambda vm: assessment)
+    monkeypatch.setattr(api, "_resolve_vm", lambda vm: RID_A)
+    return assessment
+
+
+def test_an_activation_carries_the_reserves_shown_and_the_watch_notes_them(world, console, monkeypatch):
+    """FS1f: the console writes no readiness — the reserves accepted travel in the signed request; the watch, the mode
+    written, notes them, closes the card, and has its next pass check the VM itself: until then the gate holds it
+    (never the console's verdict). Back to human_only, the watch revokes them: shown again next time."""
+    from glorfindel import escalations, readiness
+    assessment = _assessed(monkeypatch)
+    escalations.record(signal_id="s", resource_id=RID_A, action="", escalation_type="readiness_hold", reason="r")
+    assert "no_drain" in console.post("/api/activate/vm-a", json={"acknowledged": []}).json()["error"]
+    d = console.post("/api/activate/vm-a", json={"acknowledged": ["no_drain"]}).json()
+    assert d["pending"] and d["acknowledged"] == ["no_drain"], d
+    [doc] = [json.loads(p.read_text()) for p in (world["root"] / "console" / "queue").glob("*.json")]
+    assert doc["args"] == {"vm": "vm-a", "mode": "non_disruptive",
+                           "acknowledged": {"resource_id": RID_A, "codes": ["no_drain"]}}
+    assert readiness._raw(RID_A) == {} and readiness._raw("vm-a") == {}           # the console wrote nothing
+    assert escalations.pending()                                                   # nor closed the card
+    world["q"].poll()
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    rec = readiness._raw(RID_A)
+    assert rec["acknowledged"] == ["no_drain"] and rec["recheck"] is True, rec
+    assert rec["acknowledged_by"].startswith("console-token:")                    # the console's session tag
+    assert not escalations.pending()
+    assert readiness.effective_mode(RID_A, "non_disruptive")[0] == "human_only"    # held until the watch checks
+    readiness.record_assessment(assessment, RID_A)                                 # the watch's own pass
+    assert readiness.effective_mode(RID_A, "non_disruptive")[0] == "non_disruptive"
+    assert console.post("/api/autonomy/vm-a", json={"mode": "human_only"}).json()["pending"]
+    assert readiness._raw(RID_A)["acknowledged"] == ["no_drain"]                   # not before the watch writes
+    world["q"].poll()
+    assert "acknowledged" not in readiness._raw(RID_A)
+    assert readiness.effective_mode(RID_A, "non_disruptive")[0] == "human_only"    # shown again next time
+
+
+@pytest.mark.parametrize("op, args, why", [
+    ("set_mode", {"vm": "vm-a", "mode": "human_only", "acknowledged": {"resource_id": "", "codes": []}},
+     "only with set_mode to non_disruptive"),
+    ("set_default_mode", {"mode": "non_disruptive", "acknowledged": {"resource_id": "", "codes": []}},
+     "only with set_mode to non_disruptive"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive", "acknowledged": {"codes": []}}, "not exactly"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive", "acknowledged": {"resource_id": "", "codes": [],
+                                                                         "verdict": "ready"}}, "not exactly"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive", "acknowledged": ["no_drain"]}, "not exactly"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive", "acknowledged": {"resource_id": "", "codes": "no_drain"}},
+     "codes"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive", "acknowledged": {"resource_id": "", "codes": ["No Drain"]}},
+     "codes"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                  "acknowledged": {"resource_id": "", "codes": [f"c{i}" for i in range(33)]}}, "codes"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                  "acknowledged": {"resource_id": RID_A.replace("vm-a", "vm-b"), "codes": []}}, "not this VM's"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                  "acknowledged": {"resource_id": "/tenants/t/vm-a", "codes": []}}, "not this VM's"),
+    ("set_mode", {"vm": "vm-a", "mode": "non_disruptive", "acknowledged": {"resource_id": 7, "codes": []}},
+     "a string"),
+])
+def test_the_reserves_acknowledged_are_checked_by_the_watch(world, op, args, why):
+    """FS1f: what the request says was acknowledged is read strictly — its fields exact, its codes bounded, the
+    resource this VM's — else refused, nothing written, nothing noted."""
+    from glorfindel import readiness
+    before = world["cfg"].read_bytes()
+    r = _ask(world, op, args)
+    assert r["state"] == "refused" and r["code"] == "config_refused" and why in r["reason"], r
+    assert world["cfg"].read_bytes() == before
+    assert readiness._raw(RID_A) == {} and readiness._raw("vm-a") == {}
+
+
+def test_the_reserves_by_name_when_the_console_has_no_resource_id(world):
+    """A VM the console could not resolve: the reserves noted under its name, as the console noted them before."""
+    from glorfindel import readiness
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                                 "acknowledged": {"resource_id": "", "codes": ["no_drain", "no_drain"]}})
+    assert r["state"] == "done" and not r["reason"], r
+    assert readiness._raw("vm-a")["acknowledged"] == ["no_drain"] and readiness._raw("vm-a")["recheck"] is True
+
+
+def test_a_readiness_the_watch_cannot_note_is_said_and_never_opens(world, monkeypatch):
+    """FS1f: the mode written, the readiness not noted (its file unwritable) — said on the receipt; the gate holds the
+    VM in human_only until the watch checks it (never more open)."""
+    from glorfindel import readiness
+
+    def broken(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(readiness, "acknowledge", broken)
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                                 "acknowledged": {"resource_id": RID_A, "codes": ["no_drain"]}})
+    assert r["state"] == "done" and "the readiness could not be noted" in r["reason"], r
+    assert readiness.effective_mode(RID_A, "non_disruptive")[0] == "human_only"
 
 
 def test_the_default_mode_through_the_queue(world, console):
@@ -1060,14 +1188,17 @@ emit(JSON.stringify(out));
 
 
 def test_the_default_mode_menu_follows_the_queue_when_the_configuration_goes_through_it():
-    """FSD1, cross-review: CFG5 on, the watch not taking the console's gestures (a key not pinned) — the default
-    mode's menu greyed, the reason the server's in its title; CFG5 off (the console writes the file), as before."""
+    """FSD1, cross-review; FS1f (#1600): the watch not taking the console's gestures (a key not pinned) — the
+    default mode's menu greyed, the reason the server's in its title, CFG5 on or off (the mode goes through the
+    queue whatever CFG5); the queue off (FS1e): greyed too, no gesture then."""
     from . import js_engine
     js = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
     fns = js_engine.take(js, "_writesBlocked", "_defaultAskPaint")
     got = json.loads(js_engine.run(_DEFAULT_MENU.replace("FNS", fns)))
     assert got["blocked"][0] is True and "no key pinned for the console" in got["blocked"][1], got
-    assert got["cfg5_off"] == [False, ""] and got["taken"] == [False, ""] and got["queue_off"] == [False, ""], got
+    assert got["cfg5_off"][0] is True and "no key pinned for the console" in got["cfg5_off"][1], got
+    assert got["queue_off"][0] is True and "the action queue is off" in got["queue_off"][1], got
+    assert got["taken"] == [False, ""], got
 
 
 def test_the_configurations_directory_is_made_before_compose_mounts_it():

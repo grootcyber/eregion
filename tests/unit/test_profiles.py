@@ -13,7 +13,6 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -212,8 +211,7 @@ def fake_docker(tmp_path):
 
 
 def _make(*args, bindir=None, extra_env=None):
-    # never this checkout's .env: the mounts of CFG5 read it (EREGION_DOTENV) — a test passes its own
-    env = dict(os.environ, EREGION_DOTENV=str(ROOT / "tests" / "no-such.env"), **(extra_env or {}))
+    env = dict(os.environ, **(extra_env or {}))
     if bindir:
         env["PATH"] = f"{bindir}{os.pathsep}{env['PATH']}"
     return subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), *args],
@@ -299,10 +297,10 @@ def test_team_start_starts_its_glorfindel(tmp_path, fake_docker, bot, argv):
 # container (a dependency, a crafted log line) cannot write the image's code nor gain rights.
 # What each one writes is a volume (the oracle, written here: what the code writes) or /tmp.
 WRITES = {   # SEC18: of runs/, each writer's own directory only (tests/unit/test_runs_mounts.py)
+    # FS1f (#1600): glorfindel-config.yaml is the watch's alone, the console asks its mode through the queue.
     "watch": {"/app/runs/glorfindel", "/app/runs/verdicts", "/root/.glorfindel", "/root/.cache/chroma",
-              "/root/.eregion/analysis"},
-    "war-room": {"/app/runs/console", "/root/.glorfindel", "/root/.cache/chroma", "/app/glorfindel-config.yaml",
-                 "/root/.eregion/console"},
+              "/root/.eregion/analysis", "/app/glorfindel-config.yaml"},
+    "war-room": {"/app/runs/console", "/root/.glorfindel", "/root/.cache/chroma", "/root/.eregion/console"},
     "bot": {"/app/runs/bot", "/root/.glorfindel", "/root/.cache/chroma", "/root/.eregion/bot"},   # FS1c
     "annatar": {"/app/runs/annatar", "/app/runs/orodruin"},   # SEC20: not ~/.annatar, its .bashrc the shell runs
     "gothmog": {"/app/runs/gothmog", "/app/runs/orodruin"},
@@ -341,40 +339,36 @@ def test_what_each_service_writes_is_a_writable_volume():
             assert mounts.get(t) is False, (name, t)
 
 
-# CFG5 (#1319): the file's mounts follow the configuration's flag — both forms held.
-CONFIG_ON = {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1", "EREGION_CONFIG_WATCH_MOUNT": "rw",
-             "EREGION_CONFIG_CONSOLE_MOUNT": "ro"}
+# CFG5 (#1319): the configuration asked through the queue. FS1f (#1600): the file's mounts no longer follow the flag.
+CONFIG_ON = {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}
+CONFIG_OLD = {"EREGION_CONFIG_WATCH_MOUNT": "ro", "EREGION_CONFIG_CONSOLE_MOUNT": "rw"}
 
 
-def test_the_config_file_is_written_by_the_console_without_the_flag_by_the_watch_with_it():
-    """Off (the default): the console mounts glorfindel-config.yaml writable (it writes the mode), the watch and
-    the bot read-only — as before CFG5. On: the watch alone writes it, the console and the bot read it. The
+def test_the_config_file_is_written_by_the_watch_alone_whatever_the_flag():
+    """FS1f: the watch alone writes glorfindel-config.yaml — the console asks the mode through the signed queue and
+    mounts the file read-only, the bot too — flag or not (CFG5's flag holds what relaxes, never the mounts). The
     state of the configuration (runs/glorfindel/config/) is the watch's: the console and the bot read it only."""
     target = "/app/glorfindel-config.yaml"
-    off = {n: _modes(n)[target] for n in ("watch", "war-room", "bot")}
-    on = {n: _modes(n, CONFIG_ON)[target] for n in ("watch", "war-room", "bot")}
-    assert off == {"watch": True, "war-room": False, "bot": True}
-    assert on == {"watch": False, "war-room": True, "bot": True}
-    for env in ({}, CONFIG_ON):
+    for env in ({}, CONFIG_ON, {"EREGION_ACTION_QUEUE": "0"}):
+        assert {n: _modes(n, env)[target] for n in ("watch", "war-room", "bot")} == {
+            "watch": False, "war-room": True, "bot": True}, env
         assert _modes("watch", env)["/app/runs/glorfindel"] is False
         assert _modes("war-room", env)["/app/runs/glorfindel"] is True
         assert _modes("bot", env)["/app/runs/glorfindel/config"] is True
+    # the old defaults, set by hand, still read as written — host_env.py --check refuses them (FS1f)
+    assert _modes("war-room", CONFIG_OLD)[target] is False and _modes("watch", CONFIG_OLD)[target] is True
     for name in ("watch", "war-room"):
         assert "EREGION_CONFIG_QUEUE" in str(SERVICES[name]["environment"]), name
 
 
-def test_the_makefile_inverts_the_mounts_with_the_flag_only():
-    """CFG5: `make glorfindel-start` with EREGION_CONFIG_QUEUE=1 passes the inverted mounts to compose; without
-    it, neither variable is set (compose's defaults, the console writes)."""
-    # both queues: the configuration's alone would leave the console read-only with no queue to take its mode —
-    # the action queue on by default since FSD1, « 0 » alone turning it off (eregion_core/action_queue.py)
-    # each flag as compose reads it: the shell's, else .env's (FSD1, cross-review: _compose_flag)
-    head = "ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)\nifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)\n"
-    assert MAKEFILE.count(head) == 1
-    block = MAKEFILE.split(head, 1)[1].split("endif", 1)[0]
-    assert "export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)" in block
-    assert "export EREGION_CONFIG_CONSOLE_MOUNT := $(or $(EREGION_CONFIG_CONSOLE_MOUNT),ro)" in block
-    assert MAKEFILE.count("EREGION_CONFIG_WATCH_MOUNT") == 2
+def test_the_makefile_sets_no_mount_of_the_configuration():
+    """FS1f: Make no longer decides the file's mounts (CFG5 inverted them with the flag) — compose's defaults hold,
+    the watch rw, the console ro: the only place they are said."""
+    assert "EREGION_CONFIG_WATCH_MOUNT" not in MAKEFILE and "EREGION_CONFIG_CONSOLE_MOUNT" not in MAKEFILE
+    assert "_compose_flag" not in MAKEFILE and "EREGION_DOTENV" not in MAKEFILE
+    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert compose.count("${EREGION_CONFIG_WATCH_MOUNT:-rw}") == 1
+    assert compose.count("${EREGION_CONFIG_CONSOLE_MOUNT:-ro}") == 1
 
 
 def test_glorfindel_start_reads_the_queue_as_the_shell_exports_it():
@@ -387,54 +381,18 @@ def test_glorfindel_start_reads_the_queue_as_the_shell_exports_it():
 
 
 @needs_make
-@pytest.mark.parametrize("flags, want", [
-    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}, "rw/ro"),
-    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": ""}, "rw/ro"),     # FSD1: the action queue's default
-    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "0"}, "/"),        # the action queue off: never inverted
-    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": " 0"}, "rw/ro"),   # compose reads « 0 » exact alone
-    ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": "1"}, "/"),
-    ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""}, "/"),
-    ({"EREGION_CONFIG_QUEUE": "11", "EREGION_ACTION_QUEUE": ""}, "/"),     # one flag written « 11 »: never both
+@pytest.mark.parametrize("flags", [
+    {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"},
+    {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "0"},
+    {"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""},
 ])
-def test_make_inverts_the_mounts_only_with_both_flags(flags, want):
-    """CFG5: what make hands compose — the mounts inverted with both queues only (the action queue's flag empty
-    is its default, FSD1), compose's defaults otherwise."""
+def test_make_hands_compose_no_mount_whatever_the_flags(flags):
+    """FS1f: whatever the flags, make hands compose neither mount — its defaults hold (the watch rw, the console ro)."""
     env = {**flags, "EREGION_CONFIG_WATCH_MOUNT": "", "EREGION_CONFIG_CONSOLE_MOUNT": ""}
     res = _make("--eval", "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
                 "cfg5-mounts", extra_env=env)
     assert res.returncode == 0, res.stderr
-    assert res.stdout.strip().splitlines()[-1] == want
-
-
-_QUEUE_FLAGS = ("EREGION_CONFIG_QUEUE", "EREGION_ACTION_QUEUE", "EREGION_CONFIG_WATCH_MOUNT",
-                "EREGION_CONFIG_CONSOLE_MOUNT")
-
-
-@needs_make
-@pytest.mark.parametrize("dotenv, shell, want", [
-    (["EREGION_CONFIG_QUEUE=1"], {}, "rw/ro"),                                  # the flag in .env alone
-    (['EREGION_CONFIG_QUEUE="1" # posée le 05/12'], {}, "rw/ro"),               # as compose reads it
-    (["EREGION_CONFIG_QUEUE=1", "EREGION_ACTION_QUEUE=0"], {}, "/"),            # the action queue off in .env
-    (["EREGION_CONFIG_QUEUE=1", 'EREGION_ACTION_QUEUE=" 0"'], {}, "rw/ro"),     # compose reads « 0 » exact alone
-    (["EREGION_CONFIG_QUEUE=1\t# note"], {}, "/"),                              # a tab: compose keeps the note
-    (["EREGION_CONFIG_QUEUE=1\u202f"], {}, "/"),                                # a blank compose keeps
-    (["EREGION_CONFIG_QUEUE=1"], {"EREGION_CONFIG_QUEUE": ""}, "/"),            # the shell's value first, as compose
-    (["EREGION_CONFIG_QUEUE=1"], {"EREGION_ACTION_QUEUE": "0"}, "/"),
-    ([], {"EREGION_CONFIG_QUEUE": "1"}, "rw/ro"),
-])
-def test_make_decides_the_mounts_on_what_compose_reads(tmp_path, dotenv, shell, want):
-    """FSD1, cross-review: compose fills ``${EREGION_CONFIG_QUEUE}`` from the shell, else from .env — Make decides the
-    mounts of CFG5 on that same value, never on the shell's alone: the flag in .env and not in the shell, the
-    console's mount left writable and the watch's read-only, every change of the configuration refused."""
-    env_file = tmp_path / ".env"
-    env_file.write_text("".join(line + "\n" for line in ["# Imladris", *dotenv]), encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k not in _QUEUE_FLAGS} | shell
-    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), f"EREGION_DOTENV={env_file}",
-                          f"PYTHON={sys.executable}", "--eval",
-                          "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
-                          "cfg5-mounts"], capture_output=True, text=True, env=env, timeout=60)
-    assert res.returncode == 0, res.stderr
-    assert res.stdout.strip().splitlines()[-1] == want
+    assert res.stdout.strip().splitlines()[-1] == "/"
 
 
 def test_the_injectors_image_never_opens_the_analysis_index():

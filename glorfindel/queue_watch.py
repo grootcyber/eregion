@@ -488,16 +488,16 @@ class QueueWatch:
 
     def _judge_config(self, service: str, request_id: str, data: bytes, now: datetime) -> dict:
         """§2.8 for a request of the configuration (aq.verify_config_request), then what the watch refuses before
-        the wait list: the configuration's queue off here (EREGION_CONFIG_QUEUE), a watch read-only, a wait list
-        full. Accepted: last in the wait list (``_priority``)."""
+        the wait list: an operation the watch does not take here (the mode always, FS1f; the rest behind
+        EREGION_CONFIG_QUEUE), a watch read-only, a wait list full. Accepted: last in the wait list (``_priority``)."""
         req = None
         try:
             req = aq.verify_config_request(data, service=service, pins=self.pins, now=now, seen=self.seen,
                                            rate=self.rate)
             if request_id != req.id:
                 raise aq.Refused("malformed", "its name is not its nonce")
-            if not aq.config_queue_enabled(self.environ):
-                raise aq.Refused("guard", f"the watch does not take requests of the configuration "
+            if not aq.config_op_enabled(req.op, self.environ):      # FS1f: the mode always, the rest behind CFG5
+                raise aq.Refused("guard", f"the watch does not take {req.op} from the queue "
                                           f"({aq.CONFIG_FLAG_ENV} is not 1)")
             if self.read_only:
                 raise aq.Refused("read_only")

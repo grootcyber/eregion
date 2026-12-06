@@ -591,6 +591,13 @@ def acknowledge(vm: str, codes: list[str], by: str) -> dict:
     return _update(vm, acknowledged=merged, acknowledged_at=_now(), acknowledged_by=by)
 
 
+def check_again(ref: str) -> dict:
+    """FS1f (#1600): the watch's next pass checks this VM again (``ReadinessTracker._due``) — after an activation
+    the console asked, whose verdict the watch never takes: its own, within a minute; until then the last one it
+    recorded, or none (the gate checks it on demand, ``ReadinessGate``)."""
+    return _update(ref, recheck=True)
+
+
 def revoke(ref: str) -> None:
     """The VM was put back in human_only: a later activation shows the reserves again.
     By name, EVERY VM of that name — `set_asset_mode` applies to all of them by name too

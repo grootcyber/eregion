@@ -4419,12 +4419,12 @@ function _askRowMark(vm) {
   return `<span class="mode-refused-mark" title="${_attr(`✗ ${_askWords(a.what)[2]} (${fmtTime(a.at)}): ${a.why} — open the row`)}">✗ ${_attr(_askWords(a.what)[2].toUpperCase())}</span>`;
 }
 // The default mode, in Config: its menu locked while its request goes, back to the real default after; its line.
-// FSD1, XR: CFG5 on (`queue.config`), the default is asked through the queue — locked too while the watch does not
-// take the console's gestures, the server's reason in its title; CFG5 off, the console writes it: as before.
+// FS1f (#1600): the default is asked through the queue whatever CFG5 — locked too while the watch does not take the
+// console's gestures, or the queue off (FS1e), the server's reason in its title; the console never writes it.
 function _defaultAskPaint() {
   const sel = document.getElementById('default-mode'), out = document.getElementById('default-ask');
   if (!sel || !out) return;
-  const why = _state?.queue?.config && !_state?.read_only ? _writesBlocked() : '';
+  const why = !_state?.read_only ? _writesBlocked() : '';
   sel.disabled = !!_state?.read_only || _askPending('') || !!why;
   if (!_state?.read_only) sel.title = why;          // read-only: its own title, from the page
   if (!_askPending('') && _state) sel.value = _state.autonomy_default || 'human_only';   // never the one not applied

@@ -78,10 +78,12 @@ MUTANTS += [
      "  if (q && !q.ok) return"),
     ("M495", "CFG5 on, the default-mode menu active while the watch refuses every gesture of the console: a change "
              "deposited to be refused (FSD1, XR)", JS,
-     "  const why = _state?.queue?.config && !_state?.read_only ? _writesBlocked() : '';\n",
+     "  const why = !_state?.read_only ? _writesBlocked() : '';\n",    # re-anchored by FS1f: whatever CFG5
      "  const why = '';\n"),
-    ("M497", "the Makefile reads CFG5's flags in the shell alone: the flag in .env, the console's mount left writable "
-             "and the watch's read-only, every change of the configuration refused (FSD1, XR)", "Makefile",
-     "$(filter environment command,$(origin $(1)))", "$(filter environment command file default undefined,$(origin $(1)))"),
+    # re-anchored by FS1f (#1600): Make no longer decides CFG5's mounts (compose's defaults do) — --check refusing a
+    # mount set by hand to the old defaults instead
+    ("M497", "--check lets a mount of the file set by hand to CFG5's old defaults pass: the console's left writable "
+             "or the watch's read-only, every mode refused (FSD1, XR, FS1f)", HOST,
+     "        if (env.get(name, \"\") or want) != want:\n", "        if False:\n"),
 ]
-TESTS |= {"M344": _CD, "M429": _ASYNC, "M494": _ASYNC, "M495": _CONFIG, "M497": _PROFILES}
+TESTS |= {"M344": _CD, "M429": _ASYNC, "M494": _ASYNC, "M495": _CONFIG, "M497": _HOST}

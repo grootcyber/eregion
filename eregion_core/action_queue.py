@@ -1302,8 +1302,8 @@ def env_file_line(path: Path, name: str) -> str:
 
 def dotenv_value(path: Path, name: str) -> str:
     """``name`` in a .env as compose reads it to fill a ``${…}`` (FSD1, XR): its last line, its value read as
-    compose reads it (``env_file_value``) — the reading of ``host_env.py --check``, of the CD's preflight and
-    of the Makefile's mounts of CFG5, one reading for all."""
+    compose reads it (``env_file_value``) — the reading of ``host_env.py --check`` and of the CD's preflight,
+    one reading for all (the Makefile's mounts of CFG5 gone with FS1f: compose's defaults hold)."""
     return env_file_value(env_file_line(path, name))
 
 
@@ -1347,14 +1347,25 @@ CONFIG_OPS = ("set_mode", "unset_mode", "set_default_mode", "exclude", "unexclud
 # The operations each service may ask: the console all of them; the bot none in v1 (FS1g and TOT1 first).
 SERVICE_CONFIG_OPS: dict[str, frozenset[str]] = {"console": frozenset(CONFIG_OPS), "bot": frozenset()}
 CONFIG_FLAG_ENV = "EREGION_CONFIG_QUEUE"
+# FS1f (#1600): the mode — a VM's, the default — goes through the queue whenever the queue is on, CFG5's flag or
+# not: the console never writes glorfindel-config.yaml any more. The other operations wait for the flag.
+MODE_OPS = frozenset({"set_mode", "unset_mode", "set_default_mode"})
 
 
 def config_queue_enabled(environ=None) -> bool:
     """CFG5: the configuration asked through the queue — behind ``EREGION_CONFIG_QUEUE=1`` and the queue
-    itself (on by default since FSD1: ``EREGION_ACTION_QUEUE=0`` turns it off), both. Off: nothing changes —
-    the console writes the mode itself, the file applies at its reading, as before CFG5."""
+    itself (on by default since FSD1: ``EREGION_ACTION_QUEUE=0`` turns it off), both. Off: what the file says
+    applies at its reading, nothing held, as before CFG5 — the mode aside since FS1f (``config_op_enabled``)."""
     env = os.environ if environ is None else environ
     return enabled(env) and env.get(CONFIG_FLAG_ENV, "") == "1"
+
+
+def config_op_enabled(op: str, environ=None) -> bool:
+    """FS1f (#1600): whether the watch takes this operation of the configuration from the queue — the mode
+    whenever the queue is on (the console asks it, never writes it: its only way since FS1f), the others behind
+    CFG5's flag. The queue off (« 0 »): none — the console asks nothing then (FS1e, ``QUEUE_OFF``)."""
+    env = os.environ if environ is None else environ
+    return enabled(env) and (op in MODE_OPS or config_queue_enabled(env))
 
 
 @dataclass(frozen=True)
@@ -1530,18 +1541,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args in (["preflight"], ["preflight", "--exported"]):
         return preflight(exported=args[1:] == ["--exported"])
-    if args[:1] == ["dotenv"] and len(args) == 3:
-        # ``dotenv <file> <name>``: the Makefile's reading of a flag compose will read in .env (CFG5's mounts).
-        # A value that is not plain printable ASCII is said « ? »: never « 0 » nor « 1 » where compose reads
-        # something else.
-        try:
-            value = dotenv_value(Path(args[1]), args[2])
-        except (OSError, UnicodeDecodeError):
-            value = "?"
-        print(value if re.fullmatch(r"[!-~]*", value) else "?")
-        return 0
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
-        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported] | dotenv <file> <name>")
+        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported]")
         return 2
     pins, missing = [], []
     for service in args[1:] or SERVICES:

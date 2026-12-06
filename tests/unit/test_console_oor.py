@@ -139,8 +139,11 @@ def _real_chain(monkeypatch):
 def test_readiness_and_activation_of_another_subscription_refused_409_never_a_500(client, monkeypatch):
     from eregion_console.reach import OUT_OF_REACH
     _real_chain(monkeypatch)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")     # FS1f: the mode asked through the queue, refused off
     switched = []
     monkeypatch.setattr("glorfindel.config.set_asset_mode", lambda vm, mode: switched.append((vm, mode)) or "cfg.yaml")
+    monkeypatch.setattr("eregion_core.action_queue.deposit_config_request",
+                        lambda *a, **k: switched.append(("deposited", k.get("op"))) or {"request": "x"})
     for r in (client.get("/api/readiness/dev-1"), client.post("/api/activate/dev-1", json={"acknowledged": []})):
         assert r.status_code == 409, r.text
         assert r.json() == {"error": OUT_OF_REACH}
