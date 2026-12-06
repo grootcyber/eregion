@@ -191,14 +191,16 @@ LEGACY_TOKEN = "GLORFINDEL_WARROOM_TOKEN"
 # FS1c: the signed action queue — never copied from the operator's environment: its keys are this
 # workstation's, Imladris's are its own (`make imladris-queue-keys`). Written in host.env by hand;
 # --check holds them together. FSD1 (#1597): the queue is the default — an empty flag is « 1 », and the
-# keys are asked of it; « 0 » keeps the direct call, for one release.
+# keys are asked of it; « 0 » turns it off — FS1e (#1599): no gesture from the console nor the bot then, the
+# watch's CLI alone.
 QUEUE_FLAG = "EREGION_ACTION_QUEUE"
 QUEUE_KEYS = "EREGION_QUEUE_KEYS"
 QUEUE_OFF = "0"
 FIRST_QUEUE_GESTURE = (f"make imladris-queue-keys, its line in host.env, the line {QUEUE_FLAG}={QUEUE_OFF} removed, "
                        "and make imladris-push again: the signed action queue, the default, takes the gestures")
 QUEUE_GESTURE = ("make imladris-queue-keys, then its line in host.env, then make imladris-push (docs/operations.md, "
-                 "“La file d'actions signée”) — or EREGION_ACTION_QUEUE=0 keeps the direct call, for one release")
+                 "“La file d'actions signée”) — EREGION_ACTION_QUEUE=0 turns the queue off: no gesture from the "
+                 "console nor the bot then, the watch's CLI alone")
 
 
 def queue_problems(env: dict) -> list[str]:
@@ -676,7 +678,8 @@ def main(dst: str) -> int:
     if os.environ.get(QUEUE_FLAG, "") not in ("", QUEUE_OFF) or os.environ.get(QUEUE_KEYS):
         print(f"ℹ {QUEUE_FLAG} / {QUEUE_KEYS} from your environment are omitted from host.env: they belong to the workstation. Imladris uses its own keys — {QUEUE_GESTURE}.", file=sys.stderr)
     # FSD1: a first Imladris has no key of its console yet — drawn once its services run (make imladris-queue-keys).
-    # Its host.env starts on the direct call, said; the queue, the default, once the keys are pinned.
+    # Its host.env starts with the queue off, said — no gesture from the console nor the bot (FS1e), the watch's
+    # CLI alone; the queue, the default, once the keys are pinned.
     env[QUEUE_FLAG] = QUEUE_OFF
     for warning in never_target_warnings(never_target_read(env)):
         print(warning, file=sys.stderr)
@@ -685,8 +688,8 @@ def main(dst: str) -> int:
     path.touch(mode=0o600)
     path.write_text("".join(f"{k}={v}\n" for k, v in env.items()), encoding="utf-8")
     print(f"{dst}: " + ", ".join(env))
-    print(f"ℹ {QUEUE_FLAG}={QUEUE_OFF} written: a first Imladris has no queue key yet — make imladris-push, then "
-          f"{FIRST_QUEUE_GESTURE}.")
+    print(f"ℹ {QUEUE_FLAG}={QUEUE_OFF} written: a first Imladris has no queue key yet — no gesture from the console "
+          f"nor the bot until then, the watch's CLI alone. make imladris-push, then {FIRST_QUEUE_GESTURE}.")
     return 0
 
 

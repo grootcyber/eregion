@@ -273,10 +273,10 @@ emit(JSON.stringify(""" + json.dumps(cards) + r""".map(escTitle)));
     # The Python says the same, its own past label for what ran (« VM isolated from the network »).
     past = {"VM isolated from network": esc._ACTION_LABELS["isolate_vm"]}
     assert [esc.action_label(c) for c in cards] == [past.get(t, t) for t in expected]
-    # The two notes that say an approval ran it are the ones written: the console's, the action queue's.
+    # The note that says an approval ran it is the action queue's alone (FS1e, #1599): the console closes no card
+    # (the console's note, on the cards closed before, is still read).
     api = (Path(__file__).resolve().parents[2] / "eregion_console" / "api.py").read_text(encoding="utf-8")
-    assert api.count("_esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)") == 4
-    assert "_esc.resolve(esc_id)\n" not in api
+    assert "EXECUTED_ON_APPROVAL" not in api and "_esc.resolve(esc_id" not in api
     queue = (Path(__file__).resolve().parents[2] / "glorfindel" / "queue_watch.py").read_text(encoding="utf-8")
     assert 'escalations.resolve(card["id"], note="executed by the action queue (FS1b)")' in queue
 

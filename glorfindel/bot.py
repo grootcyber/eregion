@@ -877,7 +877,9 @@ def _glorfindel_bin() -> str:
 
 
 class _ExecuteButton(discord.ui.Button):
-    """A button that runs a glorfindel CLI command and reports the result."""
+    """The Revert of a card ``verification_failed``: a request of the queue, signed by the bot's key, its
+    receipt said in the VM's thread (FS1c). FS1e (#1599): never a command the bot runs itself — the watch
+    judges the request and runs it; the queue off, no such button (``_make_action_button``)."""
 
     def __init__(
         self,
@@ -905,7 +907,7 @@ class _ExecuteButton(discord.ui.Button):
             view=self.view  # type: ignore[union-attr]
         )
 
-        # MSK3: said by the VM's name — the arguments it runs with keep the full id.
+        # MSK3: said by the VM's name — the request it deposits keeps the full id.
         cmd_display = "glorfindel " + _args_said(self.cli_args)
         await interaction.channel.send(  # type: ignore[union-attr]
             f"⚡ **{discord_text(interaction.user.display_name)}** → {discord_code(cmd_display)}"
@@ -913,22 +915,10 @@ class _ExecuteButton(discord.ui.Button):
 
         channel = interaction.channel
         user = interaction.user
-        # FS1c: the queue on (its default), the Revert is deposited, then its receipt followed
-        # without holding a thread — each state said in the VM's thread as it comes.
-        arun = (lambda: _queue_revert(self.esc, user, channel)) if self._queued() else None
-        asyncio.create_task(_execute_and_report(self.esc, self.cli_args, channel, lambda: self._run(user),
-                                                interaction.message, self.view, arun=arun))
-
-    def _queued(self) -> bool:
-        # FS1b: the queue on (its default, FSD1), the Revert is a request of the queue, signed by the
-        # bot's key — the watch judges it and runs it; EREGION_ACTION_QUEUE=0, the CLI as before.
-        from eregion_core import action_queue
-        if action_queue.enabled() and self.cli_args[:1] == ["revert"]:
-            return True
-        return False
-
-    def _run(self, user=None) -> tuple[int, str]:
-        return _run_cli(self.cli_args)
+        # FS1c: the Revert deposited, then its receipt followed without holding a thread — each state
+        # said in the VM's thread as it comes. FS1e: no other way — the bot runs no command of its own.
+        asyncio.create_task(_execute_and_report(self.esc, self.cli_args, channel, None, interaction.message,
+                                                self.view, arun=lambda: _queue_revert(self.esc, user, channel)))
 
 
 # FS1c: how often the bot reads the receipt of its request, and what it says of each state — `rid`:
@@ -942,8 +932,11 @@ def _deposit_reset(esc: dict, user) -> dict:
     """FS1b (docs/design/file-actions-signee.md §2.7): the Revert of a card ``verification_failed``
     as a request of the queue — the verb ``reset``, bound to the card and to the proposal the watch
     signed on it, the human named by Discord (``by``: their id and their name, said, never proved).
-    FS1c: deposited, never awaited — ``{"request": id}`` or ``{"error": …}``."""
+    FS1c: deposited, never awaited — ``{"request": id}`` or ``{"error": …}``. FS1e (#1599): the queue off, a
+    button drawn before refuses at the click, said — no request the watch would never read, no command run."""
     from eregion_core import action_queue as aq
+    if not aq.enabled():
+        return {"error": aq.QUEUE_OFF}
     card = _current(esc["id"]) or esc
     proposal = card.get("proposal")
     if not isinstance(proposal, dict):
@@ -1026,8 +1019,9 @@ def _note_revert(receipt: dict) -> None:
 
 
 def _run_cli(cli_args: list[str]) -> tuple[int, str]:
-    """(return code, output) of a glorfindel command — its gestures noted in the bot's own
-    directory, runs/bot (FS1c, ``EREGION_RUNS_WRITER=bot``): the bot never writes the console's."""
+    """(return code, output) of a glorfindel command — the restore alone since FS1e (#1599), until it has a
+    path of its own (TOT1; FS1g's queue behind EREGION_RESTORE_QUEUE): no other command runs from the bot.
+    Its gestures noted in the bot's own directory, runs/bot (FS1c, ``EREGION_RUNS_WRITER=bot``)."""
     import subprocess
     from eregion_core import runs_layout
     result = subprocess.run(
@@ -1038,16 +1032,13 @@ def _run_cli(cli_args: list[str]) -> tuple[int, str]:
         env={**os.environ, runs_layout.WRITER_ENV: runs_layout.BOT},
     )
     out = (result.stdout + result.stderr).strip()
-    if result.returncode and _AUTH_GAP.search(out):     # FS1d: the bot's direct call meets a 403, said
+    if result.returncode and _AUTH_GAP.search(out):     # FS1d: the bot's restore meets a 403, said
         out += _said_403(cli_args)
     return result.returncode, out
 
 
-# FS1d (#1598): the bot's identity only reads — what its direct call (EREGION_ACTION_QUEUE=0) meets, and why.
+# FS1d (#1598): the bot's identity only reads — what a restore it runs meets, and why.
 _AUTH_GAP = re.compile(r"AuthorizationFailed|does not have authorization", re.IGNORECASE)
-READER_403 = ("Permission denied (Azure 403): the bot's identity only reads since FS1d — never grant it a write "
-              "role. The watch runs a Revert from the signed queue: turn it back on (EREGION_ACTION_QUEUE empty "
-              "or 1, its default).")
 # C6 (FS1d): the restore stays out of the queue (Q2) — until it has a path of its own (TOT1), it runs here,
 # under the bot's own pair and the restore's roles it keeps; never « the restore principal's ».
 RESTORE_403 = ("Permission denied (Azure 403) on the restore: until the restore has a path of its own (TOT1), it "
@@ -1057,12 +1048,9 @@ RESTORE_403 = ("Permission denied (Azure 403) on the restore: until the restore 
 
 
 def _said_403(cli_args: list[str]) -> str:
-    """C6 (FS1d): what the bot adds to a 403 — the restore's sentence on a restore; on another command, the
-    reader's only with the queue off (EREGION_ACTION_QUEUE=0): the queue on, « turn it back on » is false."""
-    from eregion_core.action_queue import enabled
-    if cli_args[:1] == ["restore"]:
-        return "\n" + RESTORE_403
-    return "" if enabled() else "\n" + READER_403
+    """C6 (FS1d): what the bot adds to a 403 — the restore's sentence on a restore. FS1e: no other command
+    runs from the bot; one would get nothing added — never « turn the queue back on »."""
+    return "\n" + RESTORE_403 if cli_args[:1] == ["restore"] else ""
 
 
 async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card_message=None,
@@ -1070,7 +1058,7 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
     """Run the command, say its output in the thread; the card is acknowledged only once it
     succeeded (SEC4c) — a refusal or a failure is said, the card stays open and its buttons
     come back. ``arun``: a coroutine's maker that gives (code, output) without a thread (FS1c, the
-    queue's Revert), in place of ``run``."""
+    queue's Revert — FS1e: its only way —, FS1g's restore), in place of ``run``."""
     try:
         loop = asyncio.get_running_loop()
         code, output = (await arun()) if arun is not None else await loop.run_in_executor(None, run)
@@ -1278,6 +1266,9 @@ def _make_action_button(esc: dict) -> discord.ui.Button | None:
         return _RestoreButton(esc)
     if esc_type == "verification_failed":
         if bot_lift.withheld(esc):          # LEV5, Codex 9: a revert lifts — never one click on a door open
+            return None
+        from eregion_core import action_queue
+        if not action_queue.enabled():      # FS1e (#1599): the queue off, no Revert — the bot never runs one itself
             return None
         return _ExecuteButton(
             esc, "↩️ Revert",
@@ -1829,9 +1820,12 @@ class GlorfindelBot(discord.Client):
 
 def _say_queue_key() -> None:
     """FS1b: the queue on (its default, FSD1), the bot's key of the action queue drawn at its start
-    (~/.eregion/bot/queue_ed25519), its fingerprint said — `make queue-keys` pins it at the watch."""
+    (~/.eregion/bot/queue_ed25519), its fingerprint said — `make queue-keys` pins it at the watch. FS1e: the
+    queue off, said once — no Revert from Discord then, never a command the bot would run itself."""
     from eregion_core import action_queue, watch_key
     if not action_queue.enabled():
+        _console.print(f"[yellow]Action queue off ({action_queue.FLAG_ENV}={action_queue.FLAG_OFF}): no Revert "
+                       "from Discord — the watch's CLI on its host[/yellow]")
         return
     try:
         signer = action_queue.load_service_key("bot")

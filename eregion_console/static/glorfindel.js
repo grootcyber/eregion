@@ -4216,13 +4216,14 @@ async function doAck(escId) {
 
 // Why the console's write buttons are greyed, or '' — read-only credentials, or (FS1c, the queue
 // on, its default) the watch not taking the console's gestures now: its signed status
-// missing, stale, read-only, or pinning another key than the console's. Said as the server says it.
+// missing, stale, read-only, or pinning another key than the console's. FS1e: or the queue off
+// (EREGION_ACTION_QUEUE=0) — no gesture from the console then, never a direct call. Said as the server says it.
 // FSD1, XR: `action`, the button's — Restore never goes through the queue (its own path): read-only
 // credentials alone grey it. No action: the widest reason, any write's.
 function _writesBlocked(action) {
   if (_state?.read_only) return 'Read-only credentials (observe-only) — write actions disabled';
   const q = _state?.queue;
-  if (q && q.on && !q.ok && action !== 'confirmRestore') return 'Action queue: ' + String(q.why || 'the watch does not take the console\'s gestures');
+  if (q && !q.ok && action !== 'confirmRestore') return 'Action queue: ' + String(q.why || 'the watch does not take the console\'s gestures');
   return '';
 }
 

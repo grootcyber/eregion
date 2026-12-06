@@ -210,11 +210,12 @@ def _say_credentials(console, agent, dry_run: bool) -> None:
 
 def _start_action_queue(console, dry_run: bool, signer, say, runs_dir) -> None:
     """FS1a (#551): each card this watch writes that holds an action carries the proposal it signs
-    with this key (eregion_core/action_queue.py, under eregion.action-queue/1) — nobody reads it
-    yet to act (FS1b); the console and the bot keep their direct call. FS1b (#563): by default (FSD1),
+    with this key (eregion_core/action_queue.py, under eregion.action-queue/1) — the console's and the
+    bot's only way to ask an action since FS1e (#1599). FS1b (#563): by default (FSD1),
     the watch picks the signed action queue up — runs/console/queue,
     runs/bot/queue — in a thread of its own, never this loop nor the heartbeat
-    (glorfindel/queue_watch.py). EREGION_ACTION_QUEUE=0: nothing is read."""
+    (glorfindel/queue_watch.py). EREGION_ACTION_QUEUE=0: nothing is read — no gesture from the console nor
+    the bot then (FS1e), the watch's CLI alone."""
     from glorfindel import escalations as _escalations
     from glorfindel import queue_watch as _queue_watch
     from glorfindel.actions import AzureConnector

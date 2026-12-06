@@ -282,8 +282,9 @@ _HELD_VERBS = {
 # (LEV4). The console's `_DID_RUN` — its own `_RAN_TYPES` is ATT1's, wider (a write tried counts there).
 _DID_RUN_TYPES = frozenset({"autonomous_action", "verification_failed", "probation_reisolated"})
 _TRIED_TYPES = frozenset({"write_blocked", "action_failed"})            # tried, did not go through
-# A card closed by its action run on approval says so in its resolution: the console's direct path
-# (`EXECUTED_ON_APPROVAL`), the action queue's (« executed by the action queue (FS1b) », queue_watch._settle).
+# A card closed by its action run on approval says so in its resolution: the action queue's (« executed by the
+# action queue (FS1b) », queue_watch._settle); the console's direct path (`EXECUTED_ON_APPROVAL`) on the cards
+# closed before FS1e (#1599) removed it — still read, never written again.
 EXECUTED_ON_APPROVAL = "executed on approval in the console"
 _EXECUTED_PREFIX = "executed "
 

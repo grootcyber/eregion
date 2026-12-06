@@ -1,6 +1,6 @@
 """FS1a (#551, docs/design/file-actions-signee.md): the signed action queue — its format and its
-verification. Nothing reads it yet to act: FS1b's watch picks the queue up and calls ``verify_request``
-then ``proposal_refusal``; until then the console and the bot keep their direct call.
+verification. FS1b's watch picks the queue up and calls ``verify_request`` then ``proposal_refusal``;
+since FS1e (#1599) it is the console's and the bot's only way to act — neither holds a direct call.
 
 **A request** (§2.3) is one JSON file the console or the bot writes in its own directory of
 ``runs/`` (``runs/console/queue/``, ``runs/bot/queue/``): exactly ``REQUEST_FIELDS``, each of its
@@ -879,8 +879,9 @@ def proposal_fresh(card_id, fields, proposal, watch_public: bytes, now: datetime
 # ── The queue on disk (FS1b): where a service deposits, where the watch answers ───────────
 
 FLAG_ENV = "EREGION_ACTION_QUEUE"
-# FSD1 (#1597): the queue is the default — the flag empty or unset reads as FLAG_DEFAULT; « 0 » alone keeps the
-# direct call, for one release (FS1e removes it). Every reader takes it from here: the watch, the console and
+# FSD1 (#1597): the queue is the default — the flag empty or unset reads as FLAG_DEFAULT. FS1e (#1599): « 0 » alone
+# turns it off, and no direct call is left behind it — no gesture from the console nor the bot, the watch's CLI on
+# its host alone (Q4). Every reader takes it from here: the watch, the console and
 # the bot (``enabled``), host_env.py --check and the CD's preflight (``env_problems``, ``preflight``); the
 # Makefile and docker-compose.yml only hand the value through, empty when unset.
 FLAG_ON = "1"
@@ -900,8 +901,9 @@ def flag_value(environ=None) -> str:
 
 def enabled(environ=None) -> bool:
     """FS1b: the console and the bot deposit a request, and the watch picks the queue up. FSD1 (#1597): on by
-    default — ``EREGION_ACTION_QUEUE=0``, and nothing else, keeps the direct call (no request deposited, no
-    queue read), for one release. Any other value reads as on: a typo never returns to the direct call
+    default — ``EREGION_ACTION_QUEUE=0``, and nothing else, turns it off. FS1e (#1599): off, nothing is left
+    behind it — no request deposited, no queue read, and no gesture from the console nor the bot (``QUEUE_OFF``):
+    the watch's CLI on its host alone. Any other value reads as on: a typo never turns the console's buttons off
     unseen (host_env.py --check refuses it before a push, ``env_problems``)."""
     return flag_value(environ) != FLAG_OFF
 
@@ -1225,7 +1227,13 @@ def pin_problems(pins: Mapping[str, bytes], wrong=(), services=SERVICES) -> list
 
 # FSD1 (#1597): the variable that says the bot runs (its key then pinned too), and the way back.
 BOT_RUNS_ENV = "DISCORD_BOT_TOKEN"
-OFF_GESTURE = f"{FLAG_ENV}={FLAG_OFF} keeps the direct call, for one release"
+OFF_GESTURE = (f"{FLAG_ENV}={FLAG_OFF} turns the queue off — no gesture from the console nor the bot then, the "
+               "watch's CLI alone")
+# FS1e (#1599): what the console and the bot say of a gesture with the queue off — refused, never run by themselves.
+QUEUE_OFF_WHY = (f"off ({FLAG_ENV}={FLAG_OFF}): no gesture from the console nor the bot, which never write on Azure — "
+                 "run it with the watch's CLI on its host (docker compose exec watch glorfindel …), or turn the "
+                 "queue back on (empty or 1, its default)")
+QUEUE_OFF = "the action queue is " + QUEUE_OFF_WHY
 PREFLIGHT_GESTURE = ("make imladris-queue-keys, its line in host.env, then make imladris-push "
                      f"(docs/operations.md, “La file d'actions signée”) — or {OFF_GESTURE}")
 LOCAL_GESTURE = (f"make queue-keys here (make imladris-queue-keys on Imladris), its line in {KEYS_ENV}, then "
@@ -1242,7 +1250,8 @@ def env_problems(environ=None) -> list[str]:
     env = os.environ if environ is None else environ
     flag = env.get(FLAG_ENV, "")
     if flag not in ("", FLAG_OFF, FLAG_ON):
-        return [f"{FLAG_ENV}={flag[:20]!r}: the queue reads “{FLAG_OFF}” (the direct call) or “{FLAG_ON}” — empty "
+        return [f"{FLAG_ENV}={flag[:20]!r}: the queue reads “{FLAG_OFF}” (off: no gesture from the console nor the "
+                f"bot) or “{FLAG_ON}” — empty "
                 f"is its default, “{FLAG_DEFAULT}”; anything else reads as on"]
     if not enabled(env):
         return []

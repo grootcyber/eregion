@@ -198,18 +198,14 @@ def test_only_what_goes_alone_counts(breaker, clock):
 
 
 def test_an_approved_action_never_counts(breaker, clock, watch, monkeypatch):
-    """A human's approval (the console's route) runs its action without the breaker: never counted."""
-    from .console_client import console
+    """A human's approval (the console's route, the watch carrying it out) runs its action without the breaker:
+    never counted."""
     rid = _vm(3)
     escalations.record(signal_id="s-held", resource_id=rid, action="isolate_vm", escalation_type="mode_hold",
                        reason="Mode human_only", rule_name=RULE)
     [card] = _of("mode_hold")
-    conn = MagicMock()
-    conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
-    conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
-    r = console().post(f"/api/action/approve/{card['id']}", json={}).json()
-    assert r.get("ok") is True, r
+    r = _approve(card, monkeypatch, watch)
+    assert r["state"] == "done" and r["verification"]["verified"] is True
     assert ab.view(clock.t)["count"] == 0
 
 
@@ -312,24 +308,37 @@ def _tripped_with_cards(graph, clock, *, other=False):
     return _of(ab.HELD_TYPE)
 
 
-def _approve(card, monkeypatch) -> dict:
+def _approve(card, monkeypatch, watch, conn=None) -> dict:
+    """The console's click (FS1e: a request it signs, nothing written by it), then the watch's pass of the queue
+    (glorfindel/queue_watch.py) on a recording connector: its action, its check, and the incident given back
+    (``approval.verify_approved``). The receipt the watch signs."""
+    from eregion_core import action_queue as aq, watch_key
+    from eregion_console import api
+    from glorfindel import queue_watch
     from .console_client import console
-    conn = MagicMock()
-    conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
-    conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
-    r = console().post(f"/api/action/approve/{card['id']}", json={}).json()
-    assert r.get("ok") is True, r
+    monkeypatch.setenv(aq.FLAG_ENV, "1")
+    monkeypatch.delenv(watch_key.KEY_ENV, raising=False)
+    asked = console().post(f"/api/action/approve/{card['id']}", json={}).json()
+    assert asked.get("pending") is True, asked
+    if conn is None:
+        conn = MagicMock()
+        conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
+        conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
+    q = queue_watch.QueueWatch(watch, conn, root=api._RUNS, pins={"console": aq.load_service_key("console").public},
+                               say=lambda _line: None, inline=True, environ={}, read_only=False)
+    [r] = q.poll()
+    assert r["state"] == "done", r
     return r
 
 
 def test_approved_its_actions_run_and_its_incident_acts_alone_again(graph, breaker, clock, watch, said, monkeypatch):
-    """M8386: approving one card of the incident runs its action (the console), gives the incident back:
+    """M8386: approving one card of the incident runs its action (the console asks, the watch runs it — FS1e),
+    gives the incident back:
     the watch's pass runs the other card held for it, and the next isolation of the same incident goes
     alone — never counted."""
     held = _tripped_with_cards(graph, clock)
     assert [c["resource_id"] for c in held] == [_vm(5), _vm(6)]
-    _approve(held[0], monkeypatch)
+    _approve(held[0], monkeypatch, watch)
     v = ab.view(clock.t)
     assert v["state"] == "tripped" and v["allowed"] == [{"rule": RULE, "origin": ATTACKER, "source": "real"}]
     drained = Drained()
@@ -347,7 +356,7 @@ def test_approved_its_actions_run_and_its_incident_acts_alone_again(graph, break
 def test_an_action_of_another_incident_trips_it_again(graph, breaker, clock, watch, monkeypatch):
     """M8387: after the incident given back, another incident is held — and a new alert says it."""
     held = _tripped_with_cards(graph, clock)
-    _approve(held[0], monkeypatch)
+    _approve(held[0], monkeypatch, watch)
     clock.t += 5
     final = graph(_signal(9, rule="sudo-privilege-escalation", ip="198.51.100.9"))
     assert final["held_by"] == "breaker"
@@ -919,14 +928,14 @@ def test_a_card_of_an_earlier_trip_approved_gives_nothing_back_to_the_next(graph
         graph(_signal(i))
     [new] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(15)]
     assert new["breaker"]["trip"] != first and new["breaker"]["trip"] == _trip_id()
-    r = _approve(old[0], monkeypatch)                                  # the console's click on trip 1's card
+    r = _approve(old[0], monkeypatch, watch)                                  # the console's click on trip 1's card
     assert "earlier trip" in r["verification"]["breaker"] and "not given back" in r["verification"]["breaker"]
     assert ab.view(clock.t)["allowed"] == []
     assert ab.replay_pass(Drained(), say=said.append) == []           # vm-06's card stays a card
     assert old[1]["id"] in {c["id"] for c in _of(ab.HELD_TYPE)}
     clock.t += 5
     assert graph(_signal(20))["held_by"] == "breaker"                 # the incident still held
-    r = _approve(new, monkeypatch)                                     # a card of the current trip
+    r = _approve(new, monkeypatch, watch)                                     # a card of the current trip
     assert r["verification"]["breaker"].startswith(GIVEN)
     out = ab.replay_pass(Drained(), say=said.append)                   # judged under trip 2: they go now
     assert old[1]["id"] in {o["card"] for o in out if o["outcome"] == "done"}

@@ -10352,8 +10352,9 @@ MUTANTS += [
      '                  if b.get("ip") == ip'),
     ("M3460", "a block already subnet-wide promoted again (CON-K)", CON,
      '    if block.get("scoped", True) is False:\n', "    if False:\n"),
+    # Re-anchored by FS1e (#1599): the promotion's answer comes from the watch's receipt (``_queue_answer``).
     ("M3461", "a promotion always said whole, whatever it leaves out (CON-K)", CON,
-     '"said": said, "whole": not said}', '"said": said, "whole": True}'),
+     "            out.update(said=said, whole=not said)\n", "            out.update(said=said, whole=True)\n"),
     ("M3462", "a NIC on another subnet, which the attacker still reaches, never named (CON-K)", CON,
      '    if result.get("uncovered_nics"):\n', "    if False:\n"),
     ("M3463", "a rule the promotion kept (I4P) never said (CON-K)", CON,
@@ -10361,9 +10362,8 @@ MUTANTS += [
      "    said += []\n"),
     ("M3464", "an allow that passes before the subnet deny never said (CON-K)", CON,
      'for k in ("bypass", "exposure")', 'for k in ("exposure",)'),
-    ("M3465", "a row's Unblock runs a reset: every block and the isolation taken off (CON-K)", CON,
-     '[_bin(), "unblock", "--yes", "--", block["ip"], block["resource_id"]],',
-     '[_bin(), "reset", block["resource_id"], "--yes"],'),
+    # M3465 retired by FS1e (#1599): the row's Unblock no longer runs a command, it deposits ``unblock_ip``
+    # — the request asked for another verb is M503 (scripts/mutants/FS1e.py).
     ("M3466", "the page says « the whole subnet » on any promotion that ran (CON-K)", GJS,
      "if (d.whole === true) toast(", "if (d.ok) toast("),
     ("M3467", "the decision row shows the VM's first block alone, the others hidden (CON-K)", GJS,

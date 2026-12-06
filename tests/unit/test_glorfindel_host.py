@@ -1369,7 +1369,7 @@ def test_written_whole_again_a_host_env_would_lose_its_lines_written_by_hand(tmp
     assert now["EREGION_CONSOLE_TOKEN"] != was["EREGION_CONSOLE_TOKEN"]
     lost = {"EREGION_QUEUE_KEYS", "EREGION_WATCH_KEY", "EREGION_HARNESS_KEY", "EREGION_IDENTITY_TENANT_ID"}
     assert not lost & set(now) and lost <= set(was)
-    # FSD1: and the queue turned back to the direct call — a first Imladris's host.env, never one in place.
+    # FSD1: and the queue turned off (FS1e: no gesture yet) — a first Imladris's host.env, never one in place.
     assert was["EREGION_ACTION_QUEUE"] == "1" and now["EREGION_ACTION_QUEUE"] == "0"
 
 

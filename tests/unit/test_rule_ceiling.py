@@ -241,17 +241,17 @@ def test_in_human_only_the_snapshot_is_held_and_the_isolation_proposed_beside_it
 
 def test_the_human_isolates_from_the_card_in_one_gesture(graph, watch, monkeypatch):
     """« The human isolates from the card in one gesture » (Jonathan, 20/11): « Approve & execute » on
-    the ceiling's card runs the isolation — the console's route, the approval's usual guards."""
-    from .console_client import console
+    the ceiling's card runs the isolation — the console's route (FS1e: its request, the watch runs it), the
+    approval's usual guards."""
+    from .test_action_breaker import _approve
     [signal] = _detections(_disk_row(74_300_000))
     graph(signal, "non_disruptive")
     [card] = _of("ceiling_proposal")
     conn = MagicMock()
     conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
     conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
-    r = console().post(f"/api/action/approve/{card['id']}", json={}).json()
-    assert r.get("ok") is True and r["action"] == "isolate_vm", r
+    r = _approve(card, monkeypatch, watch, conn)
+    assert r["verb"] == "isolate_vm" and r["verification"]["verified"] is True, r
     conn.isolate_vm.assert_called_once_with(VM)
     assert not _of("ceiling_proposal")                                   # resolved by the approval
 

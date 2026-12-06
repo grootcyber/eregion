@@ -4,10 +4,16 @@ not the session drain of an isolation it decided on that VM is a critical card.
 Why. The response role (« Eregion Glorfindel Response ») holds
 `Microsoft.Compute/virtualMachines/runCommand/action`: an isolation cuts the sessions already
 open with `ss -K`, through Run Command (isolation.py, `drain_connections`) — a NSG does not cut
-an established connection. On a host, that identity is one managed identity shared by the
-watch, the console and the bot: a container taken over could run a command, as root, on any VM
-the role reaches. Rather than take the right away (the isolation would leave sessions open),
-the Activity Log is read for it: its use outside a drain is said, at once, to a human.
+an established connection. That identity is the watch's: since FS1d (#1598) the console and the
+bot run under a reader of their own (on Imladris, the host's managed identity is the watch's alone,
+IMDS cut to the others), and since FS1e (#1599) no code of theirs writes on Azure — a gesture is a
+request of the signed queue, the watch runs it (tests/unit/test_action_boundary.py). The restore
+alone still leaves the console and the bot, under the restore's pair, until FS1g (a Run Command
+before `glorfindel restore`, below). A container that holds the identity, taken over, could run a
+command, as root, on any VM the role reaches. Rather than take the right away (the isolation would
+leave sessions open), the Activity Log is read for it: its use outside a drain is said, at once, to
+a human. A Run Command under the console's or the bot's own identity is another caller's
+(`run-command-by-external-caller`, AL3), never dropped as Glorfindel's drain.
 
 What is read. The shipped rule `run-command-by-glorfindel-outside-isolation` (azure_activity)
 keeps every Run Command of the hour, one row per operation, with the time of its first line
@@ -48,9 +54,11 @@ drain is Glorfindel's own on every Run Command rule.
 
 What it does not hold. The attachment reads the local isolation state, and every container
 that writes it — the watch, the console, the bot (each mounts ~/.glorfindel) — can write a
-drain, or a whole state, then run its command inside the window; a drain seen is kept 2 h.
-The rule catches a clumsy use of the identity, not an attacker who knows Eregion: the answer
-is the signed action queue (FS1, #413).
+drain, or a whole state; a drain seen is kept 2 h. Only the one that holds the identity can then
+run its command inside the window: the watch, or a console or a bot given the watch's own pair on a
+workstation (contrary to SEC11, said by the readiness: `service_identity_shared`). The rule catches
+a clumsy use of the identity, not an attacker who knows Eregion and holds the watch: the signed
+action queue (FS1, #413) took the identity away from the console and the bot (FS1d, FS1e).
 """
 from __future__ import annotations
 
@@ -237,8 +245,9 @@ def describe(row: dict) -> tuple[str, list[str]]:
             f"{', '.join(taken)} : lire les deux commandes." if taken else "")
     what = (f" {who[0].upper()}{who[1:]} a lancé une commande sur {vm} par Run Command hors d'une "
             f"isolation qu'il a décidée : {REASONS.get(reason, reason)}.{also} Ce n'est pas d'abord la VM "
-            "qui est en cause : l'hôte de Glorfindel l'est peut-être (son identité est partagée par la "
-            "watch, la console et le bot). Aucune action sur la VM. Glorfindel lance aussi Run Command "
+            "qui est en cause : l'hôte de Glorfindel l'est peut-être (son identité est celle de la watch ; "
+            "la console et le bot ne la tiennent pas, sauf sur un poste qui leur donne la même paire). "
+            "Aucune action sur la VM. Glorfindel lance aussi Run Command "
             "avant un `glorfindel restore` (la dernière commande neutralisée) : si un restore de cette "
             "VM a été lancé à cette heure sous cette identité, c'est lui.")
     steps = [

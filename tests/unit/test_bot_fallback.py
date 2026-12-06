@@ -573,7 +573,7 @@ def test_the_bot_stopping_removes_its_beat(monkeypatch):
     from glorfindel import bot
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("DISCORD_CHANNEL_ID", "1")
-    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1: the direct call, said
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1, FS1e: the queue off, said
 
     def run(self, token, log_handler=None):
         bot_beat.write()
@@ -711,7 +711,7 @@ def test_a_webhook_that_never_answers_holds_neither_the_watch_s_beat_nor_its_rea
     from glorfindel import cli
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv(wc.CHANNEL_ENV, raising=False)
-    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1: the direct call, said
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1, FS1e: the queue off, said
     monkeypatch.setenv("GLORFINDEL_REASSERT_INTERVAL_S", "0.000001")    # at each housekeeping
     monkeypatch.setenv("GLORFINDEL_RECOVERY_INTERVAL_S", "0")
     monkeypatch.setenv("GLORFINDEL_DOOR_FACTS_INTERVAL_S", "0")
@@ -1159,7 +1159,7 @@ def test_the_bot_puts_the_sigterm_handler_back_when_it_stops(monkeypatch):
     from glorfindel import bot
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("DISCORD_CHANNEL_ID", "1")
-    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1: the direct call, said
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1, FS1e: the queue off, said
     before = signal.getsignal(signal.SIGTERM)
     during: list = []
     monkeypatch.setattr(bot.GlorfindelBot, "run",

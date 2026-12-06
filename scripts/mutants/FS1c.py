@@ -54,15 +54,8 @@ MUTANTS = [
     ("M4053", "the deposit off the gestures' executor: past the slots, a request written all the same (FS1c)",
      API, "    asked = await _gesture(action_requests.deposit, verb, resource_id,",
      "    asked = await asyncio.to_thread(action_requests.deposit, verb, resource_id,"),
-    ("M4054", "a release's direct call off the gestures' executor (FS1c)", API,
-     '    result = await _gesture(\n        subprocess.run,\n        [_bin(), "release", resource_id, "--yes", ',
-     '    result = await asyncio.to_thread(\n        subprocess.run,\n        [_bin(), "release", resource_id, "--yes", '),
-    ("M4055", "an approval's isolation off the gestures' executor (FS1c)", API,
-     "            result = await _gesture(connector.isolate_vm, resource_id)\n",
-     "            result = await asyncio.to_thread(connector.isolate_vm, resource_id)\n"),
-    ("M4056", "an unblock's direct call off the gestures' executor (FS1c)", API,
-     '    result = await _gesture(\n        subprocess.run,\n        [_bin(), "unblock"',
-     '    result = await asyncio.to_thread(\n        subprocess.run,\n        [_bin(), "unblock"'),
+    # M4054, M4055, M4056 retired by FS1e (#1599): the direct calls they moved off the executor are gone — the
+    # deposit alone stays on it (M4053); a direct call come back is the boundary test's (M498, M499).
     # ── The gesture noted once, by whoever reads the final receipt first ───────────
     ("M4057", "a gesture of the queue never noted: the feed and the indicators lose it (FS1c)", API,
      '        _note_queued(followed["receipt"])\n', "        pass\n"),
@@ -103,7 +96,7 @@ MUTANTS = [
      "                public = load_service_key(args[1]).public\n",
      "                public = watch_key.read_public(service_key_dir(args[1]), name=watch_key.SERVICE_KEY_FILE)\n"),
 ]
-TESTS = {f"M{n}": _ASYNC for n in range(4040, 4070)}
+TESTS = {f"M{n}": _ASYNC for n in range(4040, 4070) if n not in (4054, 4055, 4056)}
 TESTS["M4067"] = f"{_MOUNTS} {_ASYNC}"
 
 # After the Opus 5.5 review of e157dbf7: one slot per gesture, held from its entry to its end; the

@@ -20,7 +20,7 @@ fails is no clean point. Otherwise it asks for one, by the route of the console'
                 Bearer`, never in the URL; no proxy;
   the request   a JSON body (`Content-Type: application/json`) and a `Host` of `127.0.0.1:<port>`: two of
                 the console's entry checks (eregion_console/api.py, `_TokenAuthMiddleware`);
-  the receipt   under FS1 (the default; not EREGION_ACTION_QUEUE=0), the route deposits a signed request and the watch runs
+  the receipt   under FS1 (always: EREGION_ACTION_QUEUE=0 refuses the gesture, FS1e), the route deposits a signed request and the watch runs
                 it: its receipt followed by `GET /api/queue/<id>` until final — `not_taken`, `untrusted`,
                 `refused`, `failed`, `unknown`, or a request past its life stop the run;
   the job       the vault's job the console names (SNP1): its `vault_job`, `rsv:<vault>/<group>/<name>`,

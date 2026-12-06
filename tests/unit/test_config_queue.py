@@ -1029,12 +1029,12 @@ def test_the_default_mode_through_the_queue(world, console):
 
 def test_the_page_state_says_whether_the_configuration_goes_through_the_queue(world, console, monkeypatch):
     """FSD1, cross-review: the queue's state the page reads says CFG5 (``config``) — its default-mode menu follows
-    the queue's posture only then; the queue off says what it said before."""
+    the queue's posture only then; the queue off says it (FS1e: ok false, no gesture), never CFG5."""
     assert console.get("/api/state").json()["queue"]["config"] is True
     monkeypatch.setenv(aq.CONFIG_FLAG_ENV, "")
     assert console.get("/api/state").json()["queue"]["config"] is False
     monkeypatch.setenv(aq.FLAG_ENV, "0")
-    assert console.get("/api/state").json()["queue"] == {"on": False, "ok": True, "why": ""}
+    assert console.get("/api/state").json()["queue"] == {"on": False, "ok": False, "why": aq.QUEUE_OFF_WHY}
 
 
 _DEFAULT_MENU = r"""
@@ -1050,7 +1050,7 @@ for (const [name, state] of [
     ['blocked', { read_only: false, queue: { on: true, config: true, ok: false, why: 'no key pinned for the console' } }],
     ['cfg5_off', { read_only: false, queue: { on: true, config: false, ok: false, why: 'no key pinned for the console' } }],
     ['taken', { read_only: false, queue: { on: true, config: true, ok: true, why: '' } }],
-    ['queue_off', { read_only: false, queue: { on: false, ok: true, why: '' } }]]) {
+    ['queue_off', { read_only: false, queue: { on: false, ok: false, why: 'the action queue is off' } }]]) {
   _state = state;
   _defaultAskPaint();
   out[name] = [sel.disabled, sel.title];

@@ -5,7 +5,10 @@ subnet » whatever the promotion left out; « Unblock » ran a reset (every bloc
 isolation). Now a row's buttons name its IP, the route matches it against the VM's blocks, the
 promotion's outcome says what the subnet rule leaves out (`said`, `whole`), and an unblock takes
 off that IP alone. The card says several blocks in one line, the list in its window (decision A
-of 03/11). No Azure: the connector and the CLI are stubbed; the block state is the conftest's tmp.
+of 03/11). FS1e (#1599): both gestures are requests of the queue — the route deposits its verb and its
+row's IP, the watch runs it, and the answer read from its receipt (``_queue_answer``) says what the
+promotion leaves out, or an unblock that found no rule. No Azure: the deposit is stubbed, the receipts
+are written here; the block state is the conftest's tmp.
 """
 from __future__ import annotations
 
@@ -42,37 +45,29 @@ def blocks():
     _save_block_state("db", OTHER, DB, nsg="rg-app/nsg-db", nsg_scope="nic", rule=f"r-{OTHER}")
 
 
-class _Connector:
-    """The connector as the route builds it: records each promotion, answers `outcome`."""
-    calls: list = []
-    outcome: dict = {}
-
-    def __init__(self, **_):
-        pass
-
-    def block_suspicious_ip(self, ip, rid, scope="vm", replace=False):
-        _Connector.calls.append((ip, rid, scope, replace))
-        return {"status": "blocked", "ip": ip, "scoped": False, **_Connector.outcome}
-
-
 @pytest.fixture()
-def connector(monkeypatch):
-    _Connector.calls, _Connector.outcome = [], {}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", _Connector)
-    return _Connector
-
-
-@pytest.fixture()
-def ran(monkeypatch):
-    """The CLI as the routes run it: the argv, exit 0."""
-    import subprocess
+def deposited(monkeypatch):
+    """The queue on, the console's deposit recorded: (verb, resource id, ip, scope) — nothing runs here."""
+    from eregion_console import action_requests
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")
     out = []
 
-    def _run(argv, **_):
-        out.append(list(argv))
-        return subprocess.CompletedProcess(argv, 0, stdout="ok", stderr="")
-    monkeypatch.setattr(api.subprocess, "run", _run)
+    def _deposit(verb, resource_id, *, ip="", scope="", **_):
+        out.append((verb, resource_id, ip, scope))
+        return {"request": f"r{len(out)}"}
+    monkeypatch.setattr(action_requests, "deposit", _deposit)
     return out
+
+
+def _answer(verb: str, result: dict, *, ip: str = NEW, state: str = "done", reason: str = "") -> dict:
+    """The route's answer once the watch has run the request (``_queue_answer``), from its receipt."""
+    return api._queue_answer({"request": "r1", "state": state, "receipt": {
+        "state": state, "verb": verb, "resource_id": WEB, "ip": ip, "result": result, "reason": reason}})
+
+
+def _promoted(outcome: dict, ip: str = NEW) -> dict:
+    """A promotion's answer: the connector's outcome (``_do_promote_block``) as the watch's receipt carries it."""
+    return _answer("promote_block", {"status": "blocked", "ip": ip, "scoped": False, **outcome}, ip=ip)
 
 
 def _promote(client, vm="web", **params):
@@ -82,26 +77,28 @@ def _promote(client, vm="web", **params):
 # ── Extend to subnet: the row's IP, never the VM's first block ─────────────────────────────
 
 @pytest.mark.parametrize("ip", [OLD, NEW])
-def test_extend_promotes_the_rows_ip_never_the_vms_first_block(client, blocks, connector, ip):
+def test_extend_promotes_the_rows_ip_never_the_vms_first_block(client, blocks, deposited, ip):
     d = _promote(client, ip=ip)
-    assert connector.calls == [(ip, WEB, "subnet", True)], d
-    assert d["ok"] and d["ip"] == ip and d["whole"] is True and d["said"] == [], d
+    assert deposited == [("promote_block", WEB, ip, "vm")], d
+    assert d["pending"] and d["ip"] == ip and d["scope"] == "subnet", d
+    done = _promoted({}, ip=ip)
+    assert done["ok"] and done["ip"] == ip and done["whole"] is True and done["said"] == [], done
 
 
 @pytest.mark.parametrize("ip, why", [("", "Which IP?"), ("203.0.113.99", "not blocked on web"),
                                      (OTHER, "not blocked on web")])
-def test_extend_without_the_rows_ip_or_with_one_not_blocked_on_the_vm_is_refused(client, blocks, connector, ip, why):
+def test_extend_without_the_rows_ip_or_with_one_not_blocked_on_the_vm_is_refused(client, blocks, deposited, ip, why):
     """No IP: refused, never the first block taken in its place. An IP blocked on another VM
     (db's) is not web's to promote."""
     d = _promote(client, ip=ip)
-    assert why in d["error"] and connector.calls == [], d
+    assert why in d["error"] and deposited == [], d
 
 
-def test_extend_of_a_block_already_subnet_wide_is_refused(client, connector):
+def test_extend_of_a_block_already_subnet_wide_is_refused(client, deposited):
     from glorfindel.actions import _save_block_state
     _save_block_state("web", OLD, WEB, nsg="rg-net/nsg-subnet", nsg_scope="subnet", rule="r", scoped=False)
     d = _promote(client, ip=OLD)
-    assert "already blocked for the whole subnet" in d["error"] and connector.calls == [], d
+    assert "already blocked for the whole subnet" in d["error"] and deposited == [], d
 
 
 # ── What the promotion leaves out is said, never « the whole subnet » ───────────────────────
@@ -119,21 +116,19 @@ EXPOSURE = "Port de la menace bloqué ; 198.51.100.9 atteint encore d'autres por
     ({"exposure": EXPOSURE}, [EXPOSURE]),
     ({"status": "blocked_partial"}, ["blocked_partial"]),
 ], ids=["nic-on-another-subnet", "nics-unread", "rule-kept", "bypass", "exposure", "partial-unsaid"])
-def test_a_promotion_short_of_the_whole_subnet_says_what_it_leaves_out(client, blocks, connector, outcome, named):
-    """Each outcome the connector reports (blocks.py, _block_ip_subnet; nsg.py, the shadowing):
-    `whole` false, the NIC, the rule, the allow named as the connector names it."""
-    connector.outcome = outcome
-    d = _promote(client, ip=NEW)
+def test_a_promotion_short_of_the_whole_subnet_says_what_it_leaves_out(outcome, named):
+    """Each outcome the connector reports (blocks.py, _block_ip_subnet; nsg.py, the shadowing), carried by the
+    watch's receipt: `whole` false, the NIC, the rule, the allow named as the connector names it."""
+    d = _promoted(outcome)
     said = " ".join(d["said"])
     assert d["ok"] and d["whole"] is False and all(n in said for n in named), d
 
 
-def test_a_promotion_says_the_open_nics_and_the_unread_ones_each_apart(client, blocks, connector):
+def test_a_promotion_says_the_open_nics_and_the_unread_ones_each_apart():
     """I3Q (#771): the connector says both, a NIC proven open and one it couldn't read. Each its own
     line: the open one « still reaches », the unread one unverified, never in the line that says reached."""
-    connector.outcome = {"status": "blocked_partial", "uncovered_nics": ["web-nic2"],
-                         "nics_unread": "web-nic3 (périmètre illisible)"}
-    d = _promote(client, ip=NEW)
+    d = _promoted({"status": "blocked_partial", "uncovered_nics": ["web-nic2"],
+                   "nics_unread": "web-nic3 (périmètre illisible)"})
     reached = [x for x in d["said"] if "still reaches" in x]
     unread = [x for x in d["said"] if "web-nic3 (périmètre illisible)" in x]
     assert d["ok"] and d["whole"] is False, d
@@ -141,13 +136,12 @@ def test_a_promotion_says_the_open_nics_and_the_unread_ones_each_apart(client, b
     assert len(unread) == 1 and "unverified" in unread[0] and "reaches" not in unread[0], d
 
 
-def test_a_promotion_says_its_pair_gone_beside_a_nic_uncovered(client, blocks, connector):
+def test_a_promotion_says_its_pair_gone_beside_a_nic_uncovered():
     """I3W (#778): the pair read gone at the check, a NIC uncovered beside it, and a NIC with no rule of the
     block. The window said the uncovered NIC alone: the pair gone went unsaid. Each its own line now."""
     pair = ["glorfindel-block-203-0-113-7", "glorfindel-block-203-0-113-7-out"]
-    connector.outcome = {"status": "blocked_partial", "uncovered_nics": ["web-nic2"], "missing_rules": pair,
-                         "missing_nics": ["web-nic0"]}
-    d = _promote(client, ip=NEW)
+    d = _promoted({"status": "blocked_partial", "uncovered_nics": ["web-nic2"], "missing_rules": pair,
+                   "missing_nics": ["web-nic0"]})
     assert d["ok"] and d["whole"] is False, d
     gone = [x for x in d["said"] if pair[0] in x]
     assert len(gone) == 1 and pair[1] in gone[0] and "Missing or altered on Azure" in gone[0], d
@@ -155,13 +149,12 @@ def test_a_promotion_says_its_pair_gone_beside_a_nic_uncovered(client, blocks, c
     assert any("web-nic2" in x and "still reaches" in x for x in d["said"]), d
 
 
-def test_a_promotion_says_its_pair_unread(client, blocks, connector):
+def test_a_promotion_says_its_pair_unread():
     """I3W's review (round 2): the pair's listing a 429 at the check, NICs unread beside it. The window said
     the unread NICs alone, never that the subnet rule itself was unread: its own line now, never « whole »."""
     pair = ["glorfindel-block-203-0-113-7", "glorfindel-block-203-0-113-7-out"]
-    connector.outcome = {"status": "blocked_partial", "pair_unread": pair,
-                         "nics_unread": "blocage non vérifiable : règles illisibles"}
-    d = _promote(client, ip=NEW)
+    d = _promoted({"status": "blocked_partial", "pair_unread": pair,
+                   "nics_unread": "blocage non vérifiable : règles illisibles"})
     assert d["ok"] and d["whole"] is False, d
     line = [x for x in d["said"] if pair[0] in x]
     assert len(line) == 1 and pair[1] in line[0] and "The subnet rule unread at its check" in line[0], d
@@ -183,60 +176,58 @@ def test_the_page_says_the_whole_subnet_only_when_the_outcome_holds_it_whole():
 
 # ── Unblock: the row's IP alone ──────────────────────────────────────────────────────────────
 
-def test_unblock_takes_off_the_rows_ip_alone_never_a_reset(client, blocks, ran):
-    d = client.post("/api/action/unblock/web", json={}, params={"ip": OLD}).json()
-    assert d["ok"] and d["ip"] == OLD, d
-    assert [a[1:] for a in ran] == [["unblock", "--yes", "--", OLD, WEB]], ran
+def test_unblock_takes_off_the_rows_ip_alone_never_a_reset(client, blocks, deposited):
+    d = client.post("/api/action/unblock/web", json={}, params={"ip": NEW}).json()
+    assert d["pending"] and d["ip"] == NEW, d
+    assert deposited == [("unblock_ip", WEB, NEW, "")], deposited
 
 
 @pytest.mark.parametrize("ip", ["", "203.0.113.99", OTHER])
-def test_unblock_of_an_ip_not_blocked_on_the_vm_runs_nothing(client, blocks, ran, ip):
+def test_unblock_of_an_ip_not_blocked_on_the_vm_runs_nothing(client, blocks, deposited, ip):
     d = client.post("/api/action/unblock/web", json={}, params={"ip": ip}).json()
-    assert d["error"] and ran == [], d
+    assert d["error"] and deposited == [], d
 
 
-def test_unblock_takes_off_a_subnet_wide_block_by_its_ip(client, ran):
+def test_unblock_takes_off_a_subnet_wide_block_by_its_ip(client, deposited):
     """The PROTECT card's row (a block promoted to the subnet): its IP too, never a reset."""
     from glorfindel.actions import _save_block_state
     _save_block_state("web", OLD, WEB, nsg="rg-net/nsg-subnet", nsg_scope="subnet", rule="r", scoped=False)
-    assert client.post("/api/action/unblock/web", json={}, params={"ip": OLD}).json()["ok"]
-    assert [a[1:] for a in ran] == [["unblock", "--yes", "--", OLD, WEB]], ran
+    assert client.post("/api/action/unblock/web", json={}, params={"ip": OLD}).json()["pending"]
+    assert deposited == [("unblock_ip", WEB, OLD, "")], deposited
 
 
-def test_an_unblock_that_finds_no_rule_is_said_so_never_unblocked(client, blocks, monkeypatch):
-    """`glorfindel unblock` finds no rule of the IP (`not_found`, exit 0): the console says
+def test_an_unblock_that_finds_no_rule_is_said_so_never_unblocked():
+    """The watch's unblock finds no rule of the IP (`not_found`, its receipt done): the console says
     « already removed? », never « ✓ unblocked » (the review of 90078a78)."""
-    import subprocess
-    monkeypatch.setattr(api.subprocess, "run", lambda argv, **_: subprocess.CompletedProcess(
-        argv, 0, stdout=f"No block rules found for {OLD} — already removed?\n", stderr=""))
-    d = client.post("/api/action/unblock/web", json={}, params={"ip": OLD}).json()
-    assert d["ok"] and d["not_found"] is True, d
+    d = _answer("unblock_ip", {"status": "not_found", "deleted_rules": []}, ip=OLD,
+                reason="no block rule found (already removed?)")
+    assert d["ok"] and d["not_found"] is True and d["ip"] == OLD, d
+    assert "not_found" not in _answer("unblock_ip", {"status": "unblocked", "deleted_rules": ["r"]}, ip=OLD)
     body = _fn("doUnblockIp")
     assert body.index("if (d.ok && d.not_found)") < body.index("else if (d.ok) toast(`✓"), body
 
 
-def test_a_partial_unblock_is_not_ok(client, blocks, monkeypatch):
-    """`glorfindel unblock` exits 2 when rules stay: the console says it failed."""
-    import subprocess
-    monkeypatch.setattr(api.subprocess, "run", lambda argv, **_: subprocess.CompletedProcess(
-        argv, 2, stdout="✗ Blocage partiellement retiré — règles encore en place", stderr=""))
-    assert client.post("/api/action/unblock/web", json={}, params={"ip": OLD}).json()["ok"] is False
+def test_a_partial_unblock_is_not_ok():
+    """The watch's unblock leaves rules in place (its receipt `failed`): the console says it failed."""
+    d = _answer("unblock_ip", {"status": "unblock_partial"}, ip=OLD, state="failed",
+                reason="unblocked in part: rules still in place")
+    assert not d.get("ok") and "rules still in place" in d["error"], d
 
 
 @pytest.mark.parametrize("route", ["unblock", "block-promote"])
-def test_an_ambiguous_vm_name_is_refused(client, connector, ran, route):
+def test_an_ambiguous_vm_name_is_refused(client, deposited, route):
     """Two VMs named web: the IP does not choose between them — refused (T1)."""
     from glorfindel.actions import _save_block_state
     _save_block_state("web", OLD, WEB, nsg="n", nsg_scope="nic", rule="r")
     _save_block_state("web", OLD, WEB.replace("rg-app", "rg-b"), nsg="n", nsg_scope="nic", rule="r")
     r = client.post(f"/api/action/{route}/web", json={}, params={"ip": OLD})
-    assert r.status_code == 409 and "2 VMs" in r.json()["error"] and ran == [] and connector.calls == []
+    assert r.status_code == 409 and "2 VMs" in r.json()["error"] and deposited == []
 
 
 @pytest.mark.parametrize("status", ["ok", "not_found"])
 def test_the_cli_reads_the_routes_argv(monkeypatch, status):
-    """`unblock --yes -- <ip> <rid>`, as the route runs it: the IP and the VM, in that order; and
-    its `not_found` said in the words the route reads (`_UNBLOCK_NOT_FOUND`), only then."""
+    """`unblock --yes -- <ip> <rid>`, the command the confirmation shows — the way left by the watch's CLI
+    when the queue is off (FS1e): the IP and the VM, in that order; its `not_found` said, only then."""
     from click.testing import CliRunner
 
     from glorfindel.cli import cli
@@ -253,7 +244,7 @@ def test_the_cli_reads_the_routes_argv(monkeypatch, status):
     monkeypatch.setattr("glorfindel.cli._record_manual_action", lambda *a, **k: None)
     r = CliRunner().invoke(cli, ["unblock", "--yes", "--", OLD, WEB])
     assert r.exit_code == 0 and seen == [(OLD, WEB)], r.output
-    assert (api._UNBLOCK_NOT_FOUND in r.output) == (status == "not_found"), r.output
+    assert ("already removed?" in r.output) == (status == "not_found"), r.output
 
 
 # ── The card: several blocks in one line, the list in its window ─────────────────────────────
@@ -342,15 +333,15 @@ def _azurecloud(priority=150):
                                                        destination_address_prefix="*", destination_port_range="22"))
 
 
-def test_a_promotion_behind_an_allow_by_tag_says_its_precedence_unknown(client, monkeypatch):
+def test_a_promotion_behind_an_allow_by_tag_says_its_precedence_unknown(monkeypatch):
     """The review of ISO4b (finding 1): an allow of `AzureCloud` on the threat's port before the subnet rule. The
     block said `bypass` before ISO4b, the console said it; it now says `precedence_unknown` + `precedence`, which
     `_promotion_said` did not read — `whole` true, « the whole subnet » while the code can't tell whether the
-    attacker passes. Read from the real connector's outcome, on the fake."""
+    attacker passes. Read from the real connector's outcome, on the fake, as the watch runs the promotion
+    (``_do_promote_block``) and its receipt carries it (FS1e)."""
     c = _tag_world(monkeypatch, subnet_rules=[_azurecloud()])
     assert c.block_suspicious_ip(TAGGED, WEB, scope="vm", threat_port=22)["status"] == "blocked"
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **_: c)
-    d = _promote(client, ip=TAGGED)
+    d = _answer("promote_block", c.block_suspicious_ip(TAGGED, WEB, "subnet", True), ip=TAGGED)
     assert d["ok"] and d["result"]["precedence_unknown"] == ["allow-azurecloud-in"], d
     assert d["whole"] is False and not d["result"].get("bypass"), d
     [line] = [x for x in d["said"] if x.startswith("Precedence unknown")]

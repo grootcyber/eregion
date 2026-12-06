@@ -108,16 +108,15 @@ MUTANTS = [
      "    if not aq.enabled():\n        return None\n", ""),
     # Re-anchored by FSD1 (#1597): the queue the default, « 0 » alone its way off — read loosely, a typo turns
     # it off unseen.
-    ("M4005", "the flag read loosely: « off », « no » keep the direct call (FS1b, FSD1)", AQ,
+    ("M4005", "the flag read loosely: « off », « no » turn the queue off (FS1b, FSD1)", AQ,
      "    return flag_value(environ) != FLAG_OFF\n",
      '    return flag_value(environ).strip().lower() not in ("0", "off", "no", "false")\n'),
     ("M4006", "the console deposits even with EREGION_ACTION_QUEUE=0: « 0 » no longer its way off (FS1b, FSD1)",
      "eregion_console/api.py",
      "    from eregion_core.action_queue import enabled\n    return enabled()\n",
      "    from eregion_core.action_queue import enabled  # noqa: F401\n    return True\n"),
-    ("M4007", "the bot deposits its Revert even with EREGION_ACTION_QUEUE=0 (FS1b, FSD1)", "glorfindel/bot.py",
-     '        if action_queue.enabled() and self.cli_args[:1] == ["revert"]:\n',
-     '        if self.cli_args[:1] == ["revert"]:\n'),
+    # M4007 retired by FS1e (#1599): the bot never runs its Revert itself — the queue off, no Revert is offered
+    # (M500, scripts/mutants/FS1e.py).
     # ── The proposal kept while young (§7) ─────────────────────────────────────────
     ("M4008", "a proposal signed again at each refresh: a request just named refused (FS1b, §7)", ESC,
      '        if not action_queue.proposal_fresh(cid, fields, e.get("proposal"), signer.public, now, RESIGN_AFTER_S):\n',
@@ -138,7 +137,7 @@ MUTANTS = [
      "      - ${EREGION_RUNS:-./runs}/glorfindel/queue:/app/runs/glorfindel/queue:ro\n",
      "      - ${EREGION_RUNS:-./runs}/glorfindel:/app/runs/glorfindel:ro\n"),
 ]
-TESTS = {f"M{n}": _WATCH for n in range(3975, 4015)}
+TESTS = {f"M{n}": _WATCH for n in range(3975, 4015) if n != 4007}
 TESTS.update({"M3995": f"{_WATCH} {_QUEUE}", "M3996": _WATCH, "M4005": f"{_QUEUE} {_WATCH}",
               "M4008": _PROPOSAL, "M4009": f"{_PROPOSAL} {_QUEUE}", "M4010": _QUEUE, "M4011": f"{_PROPOSAL} {_QUEUE}",
               "M4012": _QUEUE, "M4013": _QUEUE, "M4014": _MOUNTS})

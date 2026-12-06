@@ -182,6 +182,7 @@ def test_the_cli_says_the_vm_it_resolved_before_acting_yes_too(monkeypatch, args
 def test_the_buttons_keep_the_full_id(monkeypatch):
     """A button acts: its arguments keep the full id — what it says it ran shows none."""
     from glorfindel import restore_plan
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")     # FS1e: the queue off, no Revert at all
     button = bot._make_action_button(_card(escalation_type="verification_failed"))
     assert button.cli_args == ["revert", VM, "--yes"]
     assert bot._args_said(button.cli_args) == f"revert {GV} --yes"
@@ -293,13 +294,15 @@ def test_what_a_button_ran_is_said_without_the_subscription(monkeypatch, ran):
     _known(monkeypatch, VM)
     _settled(monkeypatch)
     called = []
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")
 
-    def run_cli(args):
-        called.append(args)
+    async def queue_revert(esc, user, channel):     # FS1e: the Revert a request of the queue, its receipt said
+        called.append(["revert", esc["resource_id"], "--yes"])
         if ran == "error":
             raise RuntimeError(FORBIDDEN)
         return 0, f"✓ Reset {VM}\n{FORBIDDEN}"
-    monkeypatch.setattr(bot, "_run_cli", run_cli)
+    monkeypatch.setattr(bot, "_queue_revert", queue_revert)
+    monkeypatch.setattr(bot, "_run_cli", lambda args: pytest.fail("the bot ran a command"))
     channel = _Channel()
 
     class _Message:
@@ -317,7 +320,7 @@ def test_what_a_button_ran_is_said_without_the_subscription(monkeypatch, ran):
         await button.callback(interaction)
         await asyncio.gather(*[t for t in asyncio.all_tasks() if t is not asyncio.current_task()])
     asyncio.run(click())
-    assert called == [["revert", VM, "--yes"]]                      # the button acts on the full id
+    assert called == [["revert", VM, "--yes"]]                      # the request names the full id
     assert f"glorfindel revert {GV} --yes" in channel.posted[0]
     for text in channel.posted:
         _clean(text)

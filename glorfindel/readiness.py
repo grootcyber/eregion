@@ -105,25 +105,25 @@ def own_principal() -> bool:
 
 
 def _queued_pair() -> str:
-    """« console » or « bot » when this process runs as that service with the signed queue on (its default);
-    "" for the watch, a workstation's CLI, or the direct call that EREGION_ACTION_QUEUE=0 keeps one release."""
+    """« console » or « bot » when this process runs as that service; "" for the watch or a workstation's CLI.
+    FS1e (#1599): whatever the queue — off (EREGION_ACTION_QUEUE=0), the service makes no gesture at all, it
+    holds no direct call that would need a write."""
     import os
-    from eregion_core.action_queue import enabled
     pair = os.environ.get("GLORFINDEL_AZURE_PAIR", "").strip()
-    return pair if pair in READER_PAIRS and enabled() else ""
+    return pair if pair in READER_PAIRS else ""
 
 
 def reader_pair() -> str:
-    """FS1d: « console » or « bot » when this process runs as that service, the signed queue on (its default),
-    under a principal of its own (`own_principal`) — an identity that should only read; "" otherwise: the
-    watch, a workstation's CLI, the direct call that EREGION_ACTION_QUEUE=0 keeps for one release, or a
-    service that shares the watch's identity (`shared_pair`): what it holds is the watch's."""
+    """FS1d: « console » or « bot » when this process runs as that service under a principal of its own
+    (`own_principal`) — an identity that should only read (FS1e: the queue off too, no direct call is left);
+    "" otherwise: the watch, a workstation's CLI, or a service that shares the watch's identity (`shared_pair`):
+    what it holds is the watch's."""
     pair = _queued_pair()
     return pair if pair and own_principal() else ""
 
 
 def shared_pair() -> str:
-    """FS1d (C2): « console » or « bot » when that service, the queue on, has no principal of its own — the
+    """FS1d (C2): « console » or « bot » when that service has no principal of its own — the
     VM's managed identity on Imladris, shared with the watch; nothing to remove from it (§13, Q-B, Q-C)."""
     pair = _queued_pair()
     return pair if pair and not own_principal() else ""

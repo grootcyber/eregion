@@ -1229,55 +1229,20 @@ async def feed_ws(ws: WebSocket) -> None:
         pass
 
 
-# FS1d (#1598): the console's identity only reads — what its 403 says, in a module of its own (WCH1).
-from eregion_console.azure_errors import _iam_gap_msg  # noqa: E402
-
-
-def _is_auth_gap(text: str) -> bool:
-    low = (text or "").lower()
-    return "authorizationfailed" in low or "does not have authorization" in low
-
-
-def _friendly_azure_error(exc: Exception, action: str = "") -> dict:
-    """Turn a raw Azure SDK error into a concise, actionable message for the UI.
-
-    Detects the IAM capability gap (403 AuthorizationFailed): credentials flagged
-    read-write but the SP can't perform the write — same gap the watch path surfaces
-    as `write_blocked`. Otherwise keeps the first sentence, dropping the SDK's
-    duplicated `Code:/Message:` tail.
-    """
-    raw = str(exc)
-    if _is_auth_gap(raw):
-        return {"error": _iam_gap_msg(), "capability_gap": True}
-    first = raw.split(" Code:")[0].split("\n")[0].strip()
-    return {"error": (first or raw)[:300]}
-
-
-def _subprocess_result(result: "subprocess.CompletedProcess[str]") -> dict:
-    """Normalise subprocess result — surfaces PermissionError / IAM gap from stderr."""
-    stderr = result.stderr or ""
-    permission_denied = "read-only" in stderr.lower() or "PermissionError" in stderr
-    auth_gap = _is_auth_gap(stderr)
-    out = {
-        "stdout": result.stdout,
-        "stderr": stderr,
-        "ok": result.returncode == 0 and not permission_denied and not auth_gap,
-    }
-    if permission_denied:
-        out.update({"permission_denied": True, "error": stderr.strip()})
-    elif auth_gap:
-        out.update({"capability_gap": True, "error": _iam_gap_msg()})
-    return out
-
-
 def _queue_on() -> bool:
-    """FS1b, FSD1: the queue, on by default — EREGION_ACTION_QUEUE=0 alone keeps the direct call."""
+    """FS1b, FSD1: the queue, on by default — EREGION_ACTION_QUEUE=0 alone turns it off."""
     from eregion_core.action_queue import enabled
     return enabled()
 
 
-# FS1c: what remains synchronous of a gesture — the queue's deposit, and the direct call until
-# FS1e (a release of a multi-NIC VM takes minutes) — runs in an executor of its own, bounded: a
+def _queue_off() -> dict:
+    """FS1e (#1599): the console never writes on Azure — a gesture is a request of the queue, or nothing.
+    The queue off (EREGION_ACTION_QUEUE=0): refused, and said, with the way left (the watch's CLI)."""
+    from eregion_core.action_queue import QUEUE_OFF
+    return {"error": QUEUE_OFF, "queue_off": True}
+
+
+# FS1c: what remains synchronous of a gesture — the queue's deposit — runs in an executor of its own, bounded: a
 # burst of clicks never takes the threads that serve every other route. Past GESTURES_IN_FLIGHT
 # at once, a gesture is refused at once, and said (503) — never queued behind the others.
 GESTURES_IN_FLIGHT = 4
@@ -1366,7 +1331,7 @@ _SETTLED_LOCK = _threading.Lock()      # the routes' threads and the state's rea
 
 def _note_queued(receipt: dict) -> None:
     """A gesture of the queue noted in runs/console for the feed and the indicators, from the
-    receipt — as the direct call notes it."""
+    receipt — as the direct call noted it before FS1e."""
     if receipt.get("state") not in ("done", "failed") or receipt.get("verb") in ("snapshot", "config_request"):
         return
     try:
@@ -1447,12 +1412,13 @@ def _settle_waiting() -> int:
 
 def _queue_state() -> dict:
     """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0), or on: whether the watch takes the console's
-    gestures now (its signed status), CFG5's flag (``config``, FSD1 XR); the requests whose receipt came, settled."""
+    gestures now (its signed status), CFG5's flag (``config``, FSD1 XR); the requests whose receipt came, settled.
+    FS1e: off, no gesture is taken either — ``ok`` false, the page greys its write buttons and says why."""
     from eregion_console import action_requests, restore_requests
-    from eregion_core.action_queue import config_queue_enabled
+    from eregion_core.action_queue import QUEUE_OFF_WHY, config_queue_enabled
     restore_requests.settle(root=_RUNS, noted=_note_restore_failure, done=_restore_done)   # FS1g: its own flag
     if not _queue_on():
-        return {"on": False, "ok": True, "why": ""}
+        return {"on": False, "ok": False, "why": QUEUE_OFF_WHY}
     try:
         _settle_waiting()
     except Exception:
@@ -1478,14 +1444,9 @@ async def action_release(vm_name: str, door: str = "") -> dict:
         return {"error": f"No active isolation found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
         return {"error": why, "door_refused": True}
-    if _queue_on():
-        return await _queued("release_isolation", resource_id, door=lift_view.door_asked(door))
-    result = await _gesture(
-        subprocess.run,
-        [_bin(), "release", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
-        capture_output=True, text=True, timeout=600,   # a multi-NIC release takes minutes; cut midway = half released
-    )
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("release_isolation", resource_id, door=lift_view.door_asked(door))
 
 
 @app.post("/api/action/hold_lift/{vm_name}")
@@ -1495,12 +1456,9 @@ async def action_hold_lift(vm_name: str) -> dict:
     resource_id = _find_resource_id(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
-    if _queue_on():
-        return await _queued("hold_lift", resource_id)
-    from glorfindel.response.locks import writer_wait_s       # LEV5: a hold waits for the lock as long as a gesture
-    result = await _gesture(subprocess.run, [_bin(), "lift-hold", "set", resource_id, "--yes"],
-                            capture_output=True, text=True, timeout=writer_wait_s() + 60)
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("hold_lift", resource_id)
 
 
 @app.post("/api/action/clear_lift_hold/{vm_name}")
@@ -1512,11 +1470,9 @@ async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
         return {"error": f"No active isolation found for {vm_name}"}
     if confirm != resource_id.rstrip("/").rsplit("/", 1)[-1]:
         return {"error": "type the VM's name to release its hold"}
-    if _queue_on():
-        return await _queued("clear_lift_hold", resource_id)
-    result = await _gesture(subprocess.run, [_bin(), "lift-hold", "clear", resource_id, "--yes"],
-                            capture_output=True, text=True, timeout=60)
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("clear_lift_hold", resource_id)
 
 
 @app.post("/api/action/revert/{vm_name}")
@@ -1528,14 +1484,9 @@ async def action_revert(vm_name: str, door: str = "") -> dict:
         return {"error": f"No active actions found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
         return {"error": why, "door_refused": True}
-    if _queue_on():
-        return await _queued("reset", resource_id, door=lift_view.door_asked(door))
-    result = await _gesture(
-        subprocess.run,
-        [_bin(), "reset", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
-        capture_output=True, text=True, timeout=600,   # a multi-NIC release takes minutes; cut midway = half released
-    )
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("reset", resource_id, door=lift_view.door_asked(door))
 
 
 def _all_jobs() -> list[dict]:
@@ -1617,19 +1568,6 @@ from eregion_console import config_routes  # noqa: E402
 app.include_router(config_routes.router)
 
 
-def _verify_approved(connector, esc: dict, action: str, resource_id: str, result: dict,
-                     ip: str = "") -> dict:
-    """Verify an action approved from the console, as the agent verifies its own, and leave a
-    trace in runs/console for the feed — the shared check (glorfindel/approval.py, FS1b), the
-    watch's for a request of the queue."""
-    from glorfindel import approval
-
-    def _record(action: str, resource_id: str, outcome: dict) -> None:
-        from glorfindel.cli import _record_manual_action
-        _record_manual_action(action, resource_id, outcome)
-    return approval.verify_approved(connector, esc, action, resource_id, result, ip, record=_record)
-
-
 # Escalation types whose held action a human may run in one click — the queue's own list
 # (FS1b: imported, never copied). Not unattributed_signal: its card is anchored on a VM the
 # detection did NOT name — approving isolated that VM (fourth review, Q4).
@@ -1690,70 +1628,9 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
             ip = single_host_ip(ip)
         except ValueError as e:
             return {"error": str(e)}
-    if _queue_on():
-        return await _approve_queued(esc, ip, scope)
-
-    try:
-        from glorfindel.actions import AzureConnector
-        connector = AzureConnector(dry_run=False)
-
-        if action == "isolate_vm":
-            result = await _gesture(connector.isolate_vm, resource_id)
-            _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)   # HLD1: its title says it ran
-            verification = await _gesture(
-                _verify_approved, connector, esc, action, resource_id, result)
-            return {"ok": True, "action": action, "result": result, "verification": verification}
-
-        elif action == "snapshot":
-            resp = await action_snapshot(vm_name)
-            if "error" not in resp:
-                _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)
-            return resp
-
-        elif action == "release_isolation":
-            resp = await action_release(vm_name)
-            if resp.get("ok"):
-                _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)
-                # The CLI release checks only BEFORE removing the rules; confirm after,
-                # as for an approved isolation (validation run, 2026-10-05).
-                resp["verification"] = await _gesture(
-                    _verify_approved, connector, esc, action, resource_id, {"status": "released"})
-            return resp
-
-        elif action == "block_suspicious_ip":
-            # Parameterised action — needs the IP. Prefer an operator-supplied IP (query
-            # param), else read it from the escalation payload (`ip` or `action_params.ip`).
-            block_ip = ip or esc.get("ip") or (esc.get("action_params") or {}).get("ip") or ""
-            if block_ip:
-                from glorfindel.actions import single_host_ip
-                try:
-                    block_ip = single_host_ip(block_ip)
-                except ValueError as e:
-                    return {"error": str(e)}
-            if not block_ip:
-                # Escalation carries no IP (e.g. recorded before action_params) — ask the
-                # operator instead of refusing, so the current escalation is still actionable.
-                return _needs_ip(resource_id)
-            block_scope = scope if scope in ("vm", "subnet") else "vm"
-            threat_port = (esc.get("action_params") or {}).get("port")
-            result = await _gesture(
-                connector.block_suspicious_ip, block_ip, resource_id, block_scope,
-                False, threat_port)
-            _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)   # HLD1: its title says it ran
-            verification = await _gesture(
-                _verify_approved, connector, esc, action, resource_id, result, block_ip)
-            return {"ok": True, "action": action, "ip": block_ip,
-                    "scope": block_scope, "result": result, "verification": verification}
-
-        else:
-            return {"error": _not_run_here(esc)}
-
-    except GesturesBusy:      # FS1c: refused at once, said (503) — never told as an Azure error
-        raise
-    except PermissionError as e:
-        return {"error": str(e), "permission_denied": True}
-    except Exception as e:
-        return _friendly_azure_error(e, action)
+    if not _queue_on():
+        return _queue_off()
+    return await _approve_queued(esc, ip, scope)
 
 
 async def _approve_queued(esc: dict, ip: str, scope: str) -> dict:
@@ -1847,88 +1724,50 @@ async def action_block_promote(vm_name: str, ip: str = "") -> dict:
     Operator decision, never autonomous. The outcome says what the subnet rule leaves out
     (`said`, `whole`): a partial promotion is never told as the whole subnet (CON-K).
     """
-    from glorfindel.actions import AzureConnector
-
     block, why = _vm_block(vm_name, ip)
     if not block:
         return {"error": why}
     if block.get("scoped", True) is False:
         return {"error": f"{block['ip']} is already blocked for the whole subnet ({block.get('nsg', '?')})"}
-    if _queue_on():
-        return await _queued("promote_block", block["resource_id"], ip=block["ip"], scope="vm",
-                             extra={"ip": block["ip"], "scope": "subnet"})
-
-    try:
-        connector = AzureConnector(dry_run=False)
-        result = await _gesture(
-            connector.block_suspicious_ip, block["ip"], block["resource_id"], "subnet", True)
-        said = _promotion_said(result)
-        return {"ok": True, "ip": block["ip"], "scope": "subnet", "result": result,
-                "said": said, "whole": not said}
-    except GesturesBusy:      # FS1c: refused at once, said (503)
-        raise
-    except PermissionError as e:
-        return {"error": str(e), "permission_denied": True}
-    except Exception as e:
-        return _friendly_azure_error(e, "block_suspicious_ip")
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("promote_block", block["resource_id"], ip=block["ip"], scope="vm",
+                         extra={"ip": block["ip"], "scope": "subnet"})
 
 
 @app.post("/api/action/unblock/{vm_name}")
 @_one_slot
 async def action_unblock(vm_name: str, ip: str = "") -> dict:
-    """Unblock ONE IP of this VM (CON-K): the VM's other blocks and its isolation stay. Through
-    the CLI, as a release is (`glorfindel unblock`: the connector's unblock, the state, the manual
-    action recorded; a partial unblock exits 2, its remaining rules in its output)."""
+    """Unblock ONE IP of this VM (CON-K): the VM's other blocks and its isolation stay. A request of
+    the queue (FS1e): the watch runs its unblock; one that finds no rule is said ``not_found``
+    (``_queue_answer``), never « unblocked »."""
     block, why = _vm_block(vm_name, ip)
     if not block:
         return {"error": why}
-    if _queue_on():
-        return await _queued("unblock_ip", block["resource_id"], ip=block["ip"], extra={"ip": block["ip"]})
-    result = await _gesture(
-        subprocess.run,
-        [_bin(), "unblock", "--yes", "--", block["ip"], block["resource_id"]],
-        capture_output=True, text=True, timeout=600,   # one rule pair per NIC; cut midway = half unblocked
-    )
-    out = {**_subprocess_result(result), "ip": block["ip"]}
-    # No rule found (the CLI's `not_found`, exit 0): said as such, never « unblocked ».
-    if out["ok"] and _UNBLOCK_NOT_FOUND in (result.stdout or ""):
-        out["not_found"] = True
-    return out
-
-
-# What `glorfindel unblock` says when it finds no rule of the IP (glorfindel/cli.py, `unblock`).
-_UNBLOCK_NOT_FOUND = "No block rules found for"
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("unblock_ip", block["resource_id"], ip=block["ip"], extra={"ip": block["ip"]})
 
 
 @app.post("/api/action/snapshot/{vm_name}")
 @_one_slot
 async def action_snapshot(vm_name: str) -> dict:
-    """Trigger an on-demand Azure Backup snapshot via jobs.py (visible to CLI + War Room).
+    """An on-demand Azure Backup snapshot, asked of the watch through the queue (FS1e: the console starts
+    none itself).
 
-    ``job_id`` is Glorfindel's own record (``snapshot-<vm>-<ts>``, unchanged); ``vault_job`` names the
-    vault's job, ``rsv:<vault>/<group>/<name>``, when Azure gave one, else '' (SNP1) — the bench follows
-    it (scripts/bench_snapshot.py)."""
+    Its receipt answers ``job_id``, Glorfindel's own record (``snapshot-<vm>-<ts>``), and ``vault_job``,
+    the vault's job, ``rsv:<vault>/<group>/<name>``, when Azure gave one, else '' (SNP1) — the bench
+    follows it (scripts/bench_snapshot.py)."""
     resource_id = _find_resource_id(vm_name)
     if not resource_id:
         return {"error": f"Resource ID not found for {vm_name}"}
 
     from glorfindel.config import NO_VAULT_MSG, resolve_backup_vault
-    vault, vault_rg, _ = resolve_backup_vault()
-    if not vault:
+    if not resolve_backup_vault()[0]:
         return {"error": NO_VAULT_MSG}
-    if _queue_on():
-        return await _queued("snapshot", resource_id, extra={"resource_id": resource_id})
-
-    from glorfindel.actions import AzureConnector
-    from glorfindel.jobs import start_snapshot as _start_snapshot, vault_job as _vault_job
-
-    def _start() -> dict:
-        # vault_rg: a central vault lives in its own RG (not the VM's).
-        return _start_snapshot(resource_id, AzureConnector(dry_run=False), vault, vault_rg=vault_rg)
-
-    job = await _gesture(_start)
-    return {"status": "started", "job_id": job["job_id"], "vault_job": _vault_job(job.get("snap_id")),
-            "resource_id": resource_id}
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("snapshot", resource_id, extra={"resource_id": resource_id})
 
 
 # Cards anchored on a VM the detection may not concern (AL1; an identity detection names no

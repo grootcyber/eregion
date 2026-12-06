@@ -740,7 +740,7 @@ glorfindel-start: check-azure-env build-glorfindel runs-migrate
 	docker compose up -d
 	@echo ""
 	@$(MAKE) --no-print-directory console-url || true
-	@$(PYTHON) -m eregion_core.action_queue preflight --exported >/dev/null 2>&1 || echo "  Queue     →  make queue-keys, its line in .envrc (EREGION_QUEUE_KEYS), then restart — the console's gestures wait for it (EREGION_ACTION_QUEUE=0: the direct call, one release)"
+	@$(PYTHON) -m eregion_core.action_queue preflight --exported >/dev/null 2>&1 || echo "  Queue     →  make queue-keys, its line in .envrc (EREGION_QUEUE_KEYS), then restart — the console's gestures wait for it (EREGION_ACTION_QUEUE=0: no gesture from the console nor the bot, the watch's CLI alone)"
 	@echo "  Logs      →  make glorfindel-logs"
 	@echo "  Dev mode  →  make glorfindel-dev  (auto-reload on file change)"
 	@echo "  Stop      →  make glorfindel-stop"
@@ -1811,7 +1811,8 @@ imladris-watch-key: imladris-known
 # FS1c, FSD1 : sur Imladris, les clés d'abord — `pin … --draw` tire la clé du service dans son propre
 # conteneur s'il n'en a pas encore, file éteinte ou non ; la ligne imprimée va dans host.env, puis
 # make imladris-push (host_env.py --check refuse la file allumée — son défaut — sans la clé de la console,
-# ni sans celle du bot quand il tourne ; EREGION_ACTION_QUEUE=0 garde l'appel direct, une release). Le bot
+# ni sans celle du bot quand il tourne ; EREGION_ACTION_QUEUE=0 : aucun geste de la console ni du bot, la
+# CLI de la watch seule — FS1e, #1599). Le bot
 # arrêté : sa clé manque, et c'est dit.
 queue-keys:
 	@$(PYTHON) -m eregion_core.action_queue public
