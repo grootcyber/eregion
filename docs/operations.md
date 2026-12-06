@@ -3031,7 +3031,9 @@ exécute ; seule la watch écrit. **Depuis FS1d**, leurs identités Azure n'ont 
 ce qu'elles tiennent encore se dit, leur retrait est un geste (« Identités Azure », plus haut). **`EREGION_ACTION_QUEUE=0`**, et rien d'autre, éteint
 la file — et **depuis FS1e (#1599), aucun appel direct ne reste derrière** : aucune demande déposée,
 aucune file lue, et chaque geste de la console et du bot refusé, dit (« the action queue is off … run
-it with the watch's CLI on its host (docker compose exec watch glorfindel …) ») ; la page grise ses
+it with the watch's CLI on its host (docker compose exec watch glorfindel …) ») — après les contrôles
+propres du geste : une VM introuvable ou un coffre absent refuse d'abord avec sa propre raison, sans
+rien déposer non plus ; la page grise ses
 boutons d'écriture, le bot ne dessine aucun Revert. La CLI de la watch sur son hôte reste la seule
 voie (Q4). Le restore, hors de la file jusqu'à FS1g, ne change pas. Une autre valeur que vide, « 0 »
 ou « 1 » est lue comme allumée — une faute de frappe n'éteint jamais la file sans qu'on le voie — et
