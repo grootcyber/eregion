@@ -100,16 +100,18 @@
       }
     },
     "model_harness": {
-      "value": "50 / 51",
-      "says": "decisions of the harness judged right for the model in service, and one wrong with high confidence",
-      "date": "2026-11-06",
+      "value": "54 / 54",
+      "says": "decisions of the harness judged right for the model in service, none wrong with high confidence",
+      "date": "2026-12-06",
       "kind": "measured",
       "source": {
         "path": "requirements/harness.json",
         "quotes": [
-          "\"date\": \"2026-11-06\"",
+          "\"date\": \"2026-12-06\"",
           "\"model\": \"anthropic/claude-sonnet-5-5\"",
-          "\"judgment\": 50, \"slots\": 51, \"overconfident_errors\": 1"
+          "\"judgment\": 54,",
+          "\"slots\": 54,",
+          "\"overconfident_errors\": 0,"
         ]
       }
     },
