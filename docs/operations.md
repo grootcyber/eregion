@@ -3181,10 +3181,15 @@ magasin et écrit. La page suit le reçu ; le bot le suit deux secondes, puis di
   jamais remplacés, le battement jamais repris : ce qu'il a posté ne l'est pas deux fois. `make` crée
   les deux répertoires (`RUNS_DIRS`) et refuse un lien ; sur Imladris, le service crée le sien.
 - **Le restore depuis la console ou le bot** : la CLI qu'ils lançaient écrit l'état local ; là où
-  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. Jusqu'à TOT1 (#685),
-  l'exécuteur de restore refuse aussi : **un restore se lance par `glorfindel restore` là où tourne la
-  watch** (sur Imladris, `docker compose exec watch glorfindel restore …`). La CLI de l'opérateur sur son
-  poste restaure comme avant.
+  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. L'exécuteur de restore
+  n'en est pas une : il refuse chaque demande jusqu'au code à usage unique de l'opérateur (TOT1, #685).
+  **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
+  --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
+  paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
+  `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (Imladris ne
+  restaure pas, `infra/glorfindel-host/README.md`), le restore y prend un 403. La watch lit ensuite le
+  restore sur Azure et lève l'isolement (REC1). Rouvrir un restore depuis la console ou le bot avant
+  TOT1 est une question ouverte, à Jonathan.
 - **Le registre des cartes de la watch** (`~/.eregion/watch-queue/own_cards.json`) et **ce qu'elle a
   signé** (`signed_proposals.json`, même répertoire) survivent à son redémarrage : une détection ne se
   fond plus dans une carte qu'une autre main a écrite.

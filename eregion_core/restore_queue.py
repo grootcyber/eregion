@@ -69,13 +69,18 @@ def enabled(environ=None) -> bool:
 def cli_refusal(service: str, state_dir: Path | None = None) -> str:
     """FS1i (#1770): the restore by the CLI — the flag off — writes Glorfindel's local state (the job, the card):
     refused where that state is read-only (``~/.glorfindel``: the console and the bot mount it so since FS1i),
-    with the way that remains; "" where it is writable (the operator's own CLI), or absent."""
+    with the way that remains — the operator's workstation under the restore's pair, never the watch's
+    container (its pair lacks the Restore role, ``glorfindel/cli.py``), never the executor (it refuses
+    until TOT1); "" where it is writable (the operator's own CLI), or absent."""
     state = state_dir or Path.home() / ".glorfindel"
     if not state.is_dir() or os.access(state, os.W_OK):
         return ""
     return (f"Refused: the {service} mounts ~/.glorfindel read-only (FS1i) — only the watch writes Glorfindel's "
-            f"local state, and the restore by the CLI writes it. The restore goes through the restore executor "
-            f"({FLAG_ENV}=1), or `glorfindel restore` run where the watch runs (docs/operations.md).")
+            f"local state, and the restore by the CLI writes it. The restore executor refuses every request until "
+            f"the operator's one-time code (TOT1, #685). The way left: `glorfindel restore <vm> --yes` (or `make "
+            f"bench-restore`) from the operator's workstation, out of any container, under the pair that holds "
+            f"the Restore role (EREGION_CONSOLE_AZURE_CLIENT_*) — never the watch's, which lacks it; the watch "
+            f"then reads the restore on Azure and lifts the isolation (REC1) (docs/operations.md).")
 
 
 # The tests point it at their own tmp dir (tests/unit/conftest.py): never the operator's.

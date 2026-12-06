@@ -1534,8 +1534,13 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   - l'exécuteur de restore écrit encore `~/.glorfindel` (le job, la carte) : il tourne à part, sous son
     identité, et refuse chaque demande jusqu'à TOT1 (#685, §11) ; la CLI de l'opérateur, sur l'hôte, aussi ;
   - **un restore depuis la console ou le bot n'est plus possible** tant que l'exécuteur refuse (TOT1,
-    #685) : la CLI qu'ils lançaient écrit l'état local, refusée ; la voie est `glorfindel restore` là où
-    tourne la watch (`docs/operations.md`). Aucune échappatoire n'est ajoutée : jamais plus ouvert ;
+    #685) : la CLI qu'ils lançaient écrit l'état local, refusée. La voie qui reste est le poste de
+    l'opérateur, hors de tout conteneur : `glorfindel restore <vm> --yes` ou `make bench-restore`, sous la
+    paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`) ; la watch lit ensuite le restore
+    sur Azure et lève l'isolement (REC1). Jamais dans le conteneur de la watch : sa paire n'a pas le rôle
+    (`infra/glorfindel-host/main.tf`, `glorfindel/cli.py`). Aucune échappatoire n'est ajoutée : jamais
+    plus ouvert. Rouvrir un restore depuis la console ou le bot dans la 0.8.0 reste à trancher par
+    Jonathan ;
   - `~/.cache/chroma` reste en écriture chez la console et le bot : la mémoire des précédents, hors du
     Q5, qui nommait `~/.glorfindel` ;
   - le registre adopte, à son premier démarrage, les cartes du magasin (écrites avant FS1i, rien ne les
