@@ -462,3 +462,42 @@ def follow(service: str, request_id: str, *, root=None, public: bytes | None = N
     if ((now or datetime.now(timezone.utc)) - issued).total_seconds() > TAKE_S:
         return {"request": request_id, "state": "not_taken", "final": True, "error": NOT_TAKEN}
     return {"request": request_id, "state": "waiting", "final": False}
+
+
+# ── The executor's public key, for a reader to pin (TOT1, AL1) ─────────────────────────
+
+def public_line(directory=None) -> str:
+    """TOT1 (AL1): the line a reader pins — ``EREGION_RESTORE_KEY=ed25519:<base64>``, the PUBLIC half of the
+    executor's key, read where it drew it (``~/.eregion/restore-executor/restore_ed25519``) — never drawn here,
+    never the private half. The watch pins it to believe the receipts that set the executor's writes aside.
+    Raises ``watch_key.KeyUnavailable``."""
+    directory = Path(directory) if directory is not None else executor_dir()
+    if not (directory / watch_key.RESTORE_KEY_FILE).is_file():
+        raise watch_key.KeyUnavailable(f"no key of the restore executor in {directory}: it draws it at its first "
+                                       "start (make restore-executor-start)")
+    public = watch_key.read_public(directory, name=watch_key.RESTORE_KEY_FILE)
+    return f"{KEY_ENV}={watch_key.public_text(public)}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m eregion_core.restore_queue public [DIR]`` (``make imladris-restore-key``, run in the
+    executor's own container): the line to pin at the watch, on stdout alone; its fingerprint on stderr."""
+    import sys
+    from eregion_core.terminal import literal
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] != "public" or len(args) > 2:
+        print("usage: python -m eregion_core.restore_queue public [DIR]", file=sys.stderr)
+        return 2
+    try:
+        line = public_line(args[1] if len(args) > 1 else None)
+    except watch_key.KeyUnavailable as exc:
+        print(literal(f"✗ {exc}"), file=sys.stderr)
+        return 1
+    print(literal(line))
+    print(literal(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}"),
+          file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

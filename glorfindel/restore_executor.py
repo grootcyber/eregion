@@ -601,6 +601,8 @@ def main(argv: list[str] | None = None) -> int:
                                say=lambda m: print(m, flush=True))
     print(f"restore executor: runs/console/restore, runs/bot/restore → runs/restore (key "
           f"{signer.fingerprint}) — the second factor (TOT1): {_second_factor_said()}", flush=True)
+    # AL1 (TOT1): the public half alone, the line the watch pins (make imladris-restore-key prints the same).
+    print(f"restore executor: to pin at the watch — {rq.KEY_ENV}={watch_key.public_text(signer.public)}", flush=True)
     executor.run_forever()
     return 0
 

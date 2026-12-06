@@ -163,6 +163,12 @@ def read_secret(where=None) -> Secret:
     data = _read_private(directory(where) / SECRET_NAME, SECRET_MAX_BYTES, SECRET_NAME)
     if data is None:
         raise Unavailable(f"{SECRET_NAME} absent: no secret was drawn for this executor")
+    return secret_of(data)
+
+
+def secret_of(data: bytes) -> Secret:
+    """The secret a document holds, of the one form the executor checks codes with — Unavailable otherwise,
+    its reason, never its content."""
     try:
         doc = json.loads(data)
         key = unb32(doc["secret"])
@@ -175,6 +181,37 @@ def read_secret(where=None) -> Secret:
         raise Unavailable(f"{SECRET_NAME} is not a secret of this form (TOTP, {ALGORITHM}, {DIGITS} digits, "
                           f"{PERIOD_S} s, at least {MIN_SECRET_BYTES * 8} bits): draw it again")
     return Secret(id=doc["id"], key=key)
+
+
+def place(data: bytes, where=None) -> Secret:
+    """The secret drawn on the workstation (scripts/restore_code.py draw, its document on this standard input),
+    placed beside the executor: checked of its form first, then written at once (a new file 0600, fsync'd,
+    renamed over the old one, the directory fsync'd) — the old secret no longer holds, its register neither (a
+    register is its secret's). The directory made 0700 when absent; refused when it is a link, not this user's,
+    or open to others. Unavailable — its reason, never the secret."""
+    from eregion_core import channel_reader
+    if not data.strip():
+        raise Unavailable("nothing on the standard input (the draw refused, above?): nothing placed, the secret "
+                          "before still holds")
+    if len(data) > SECRET_MAX_BYTES:
+        raise Unavailable(f"more than {SECRET_MAX_BYTES} bytes on the standard input: nothing placed")
+    secret = secret_of(data)
+    d = directory(where)
+    try:
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        st = os.lstat(d)
+    except OSError as e:
+        raise Unavailable(f"{d} is not made ({type(e).__name__}): nothing placed") from None
+    if not stat.S_ISDIR(st.st_mode):
+        raise Unavailable(f"{d} is not a directory (a link?): nothing placed")
+    if st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise Unavailable(f"{d} is not this user's alone (uid {st.st_uid}, mode {stat.S_IMODE(st.st_mode):o}, "
+                          "700 expected): nothing placed")
+    try:
+        channel_reader.write_file(d / SECRET_NAME, data.decode("utf-8"), mode=0o600, sync=True)
+    except (OSError, UnicodeDecodeError) as e:
+        raise Unavailable(f"{SECRET_NAME} does not write ({type(e).__name__}): nothing placed") from None
+    return secret
 
 
 def read_state(secret_id: str, where=None) -> dict:
@@ -300,3 +337,27 @@ def status(where=None, at: float | None = None) -> str:
     held = [r.reason for r in (lock_refusal(state, v, at) for v in sorted({v for _, v in state["fails"]})) if r]
     said = "set: the VM's name and the operator's one-time code (TOT1)"
     return f"{said} — {len(held)} VM locked: {'; '.join(held)[:600]}" if held else said
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m glorfindel.restore_code place [DIR]``: the secret's document read on the standard input
+    (``make restore-code``, or ``make imladris-restore-code`` in a throwaway container of the image on Imladris,
+    without a network), placed beside the executor. Says the secret's id, never the secret."""
+    import sys
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] != "place" or len(args) > 2:
+        print("usage: python -m glorfindel.restore_code place [DIR]  (the document on the standard input)",
+              file=sys.stderr)
+        return 2
+    try:
+        secret = place(sys.stdin.buffer.read(SECRET_MAX_BYTES + 1), args[1] if len(args) > 1 else None)
+    except Unavailable as e:
+        print(f"✗ restore code: {e}", file=sys.stderr)
+        return 1
+    print(f"✓ restore code: secret {secret.id} placed beside the restore executor — the one before no longer "
+          "holds, its locks neither; read at the next request, nothing to restart", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -102,7 +102,7 @@ SOURCE_WORDS = {"repo": REPO_SOURCE, "repo, by hand": "dépôt, à la main", "by
 COLUMNS = 9
 FRONTIER = re.compile(r"§([1-9])\b")
 # The identities the 0.6.0 must show although nothing declares them yet (the fiche of IDM1).
-PLANNED = ("totp", "graph-dediee")   # FS1g: executeur-restore declared since (the compose)
+PLANNED = ("graph-dediee",)   # FS1g: executeur-restore declared since (the compose); TOT1: totp (the code)
 LINE_ID = re.compile(r"^`([a-z0-9-]+)`")
 
 
