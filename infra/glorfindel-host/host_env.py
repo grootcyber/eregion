@@ -353,24 +353,28 @@ def restore_key_warning(env: dict) -> str:
     return ""
 
 
-# TOT1b: a line deploy.sh (restore_flag) takes as setting the restore's flag, as its grep does — its name, then `=`
-# or `:` after anything but a letter of a name; before the name anything (blanks of any kind, a BOM, `export`) but a
-# `=`, a `:`, a `#` or a letter of a longer name: every line compose reads as setting it (measured: docker compose
-# config, tests/unit/test_host_notoken.py), and a few it does not, refused alike — and the forms of it that compose
-# and deploy.sh (RESTORE_ON) read alike: « 1 » (`1`, `"1"`, `'1'`, blanks around, a comment after) or empty (`KEY=`,
-# `KEY=""`, `KEY=''`). Any other line is refused: deploy.sh would keep the executor stopped while compose hands the
-# services another value — « 1 » for some (`KEY: 1`, `$X`, a blank beyond ASCII).
-_RESTORE_LINE = re.compile(r"(?:[^=:#]*[^A-Za-z0-9_=:#])?" + RESTORE_FLAG + r"[^A-Za-z0-9_]*[=:]")
+# TOT1b: a line deploy.sh (restore_flag) takes as naming the restore's flag, as its greps do — no comment line (« # »
+# after ASCII blanks, as compose skips it), its name anywhere on the line but inside a longer name, then `=` or `:`
+# after anything but a letter of a name. Wider than compose, on the safe side: it takes every line compose reads as
+# setting the flag — after a blank beyond ASCII, after `export`, after another variable's closing quote
+# (`FOO="x" KEY=0`; measured: docker compose config, tests/unit/test_host_notoken.py) — and a few it does not
+# (`FOO=x KEY=0`, `FOO=bar # KEY=0`), refused alike. The forms of it that compose and deploy.sh (RESTORE_ON) read
+# alike: « 1 » (`1`, `"1"`, `'1'`, blanks around, a comment after) or empty (`KEY=`, `KEY=""`, `KEY=''`). Any other
+# line that names it is refused: deploy.sh would keep the executor stopped while compose may hand the services
+# another value — « 1 » for some (`KEY: 1`, `$X`, a blank beyond ASCII, `FOO="x" KEY=1`).
+_RESTORE_COMMENT = re.compile(r"[ \t\n\r\f\v]*#")
+_RESTORE_LINE = re.compile(r"(?<![A-Za-z0-9_])" + RESTORE_FLAG + r"[^A-Za-z0-9_]*[=:]")
 _RESTORE_ALIKE = re.compile(r"[ \t]*(?:export[ \t]+)?" + RESTORE_FLAG + r"[ \t]*=[ \t]*"
                             r"(?:1[ \t]*(?: #.*)?|(?:\"1\"|'1'|\"\"|'')[ \t]*(?:#.*)?|)", re.ASCII)
 
 
 def restore_flag_problems(text: str) -> list[str]:
-    """TOT1b: the lines of a host.env (its text, cut at « \\n » as compose cuts it, a CRLF end dropped) that set the
-    restore's flag in a form compose and deploy.sh do not read alike — their numbers, never their values. Empty:
-    nothing to say."""
+    """TOT1b: the lines of a host.env (its text, cut at « \\n » as compose cuts it, a CRLF end dropped) that name the
+    restore's flag, no comment line, in a form other than the ones compose and deploy.sh read alike (`=1`, empty) —
+    their numbers, never their values. Empty: nothing to say."""
     bad = [str(n) for n, line in enumerate(text.split("\n"), 1)
-           if _RESTORE_LINE.match(line) and not _RESTORE_ALIKE.fullmatch(line.removesuffix("\r"))]
+           if not _RESTORE_COMMENT.match(line) and _RESTORE_LINE.search(line)
+           and not _RESTORE_ALIKE.fullmatch(line.removesuffix("\r"))]
     if not bad:
         return []
     return [f"{RESTORE_FLAG} on line {', '.join(bad)} is neither {RESTORE_FLAG}=1 nor empty as deploy.sh reads it: "

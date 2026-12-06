@@ -216,24 +216,28 @@ restore_running() {
     || echo "⚠ restore's state is not known: docker ps failed before the deployment, and the restore executor is neither stopped nor started here — read it: docker ps --filter label=com.docker.compose.service=restore; then make imladris-restore-start (TOT1)" >&2
 }
 
-# Its flag (TOT1 r1, #685; TOT1b): on if and only if compose hands the executor exactly « 1 », read as compose reads
-# it (measured with docker compose config: tests/unit/test_host_notoken.py) — a variable of this shell first
-# (compose prefers it to .env, even empty); else the last line of the host's .env (host.env, make imladris-push)
-# that holds its name, then `=` or `:` after anything but a letter of a name — whatever stands before the name
-# (blanks, `export`, a blank beyond ASCII that compose takes as one…) but a `=`, a `:`, a `#` (a comment, or
-# another variable's value) or a letter of a longer name. That line is on only in a form compose and this
-# reading take alike: `1`, `"1"` or `'1'`, blanks around, a comment after (« #» unquoted, « # » after the quotes),
-# a CRLF end. Any other form is off, the safe side, whatever compose makes of it (`" 1"`, `1"`, `1#c`, a tab before
-# « # », `KEY: 1`, `$X`, a character beyond ASCII in the value or before the name…): host_env.py --check refuses
-# each before the push. Off, the executor is never started, and stopped when it runs: it refuses to start without
+# Its flag (TOT1 r1, #685; TOT1b): on only where the last line that names it is `=1` in a form compose reads alike
+# (measured with docker compose config: tests/unit/test_host_notoken.py) — a variable of this shell first (compose
+# prefers it to .env, even empty); else, of the host's .env (host.env, make imladris-push), the last line that is
+# no comment line (« # » after ASCII blanks, as compose skips it) and names it anywhere: its name, not inside a
+# longer name, then `=` or `:` after anything but a letter of a name. Wider than compose, on the safe side: a name
+# after a blank beyond ASCII, after `export`, after another variable's closing quote (`FOO="x" KEY=0`, which compose
+# reads as setting it), or inside another's value or comment (`FOO=x KEY=0`, which it does not) is taken alike.
+# That line is on only in a form compose and this reading take alike: `1`, `"1"` or `'1'`, blanks around, a
+# comment after (« #» unquoted, « # » after the quotes), a CRLF end. Any other line that names it is off, whatever
+# compose makes of it (`" 1"`, `1"`, `1#c`, a tab before « # », `KEY: 1`, `$X`, `FOO="x" KEY=1`, a character
+# beyond ASCII in the value or before the name…): host_env.py --check refuses each before the push. Not followed:
+# a line inside a value quoted over several lines, which compose takes for that value — a `KEY=1` there said on;
+# --check refuses the quote left open on its line before the push. Off, the executor is never started, and stopped when it runs: it refuses to start without
 # « 1 », and `restart: unless-stopped` would loop.
 RESTORE_ON="^[[:blank:]]*(export[[:blank:]]+)?EREGION_RESTORE_QUEUE[[:blank:]]*=[[:blank:]]*(1[[:blank:]]*( #.*)?|(\"1\"|'1')[[:blank:]]*(#.*)?)\$"
 restore_flag() {
   local line
   if [ -n "${EREGION_RESTORE_QUEUE+set}" ]; then [ "$EREGION_RESTORE_QUEUE" = 1 ]; return; fi
   [ -f .env ] || return 1
-  line=$(LC_ALL=C grep -E '^([^=:#]*[^A-Za-z0-9_=:#])?EREGION_RESTORE_QUEUE[^A-Za-z0-9_]*[=:]' .env | tail -n 1) \
-    || return 1
+  # No such line (each grep empty under pipefail): off, never an exit of the script.
+  line=$(LC_ALL=C grep -vE '^[[:space:]]*#' .env \
+    | LC_ALL=C grep -E '(^|[^A-Za-z0-9_])EREGION_RESTORE_QUEUE[^A-Za-z0-9_]*[=:]' | tail -n 1) || return 1
   printf '%s\n' "${line%$'\r'}" | LC_ALL=C grep -qE "$RESTORE_ON"
 }
 

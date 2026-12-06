@@ -753,13 +753,23 @@ def test_compose_failing_to_stop_it_flag_off_stops_its_container_by_id(deployed,
 #   KEY=1 then FOO=KEY=0 → '1'     KEY=1 then FOO=x KEY=0 → '1'   KEY=1 then FOO=bar # KEY=0 → '1'
 #   KEY=1 then FOO='KEY=0' → '1'   KEY=1 then \u00a0# KEY=0 → '1' KEY=1 then X_KEY=0 → '1'     KEY=1 then KEYx=0 → '1'
 #   KEY=1 # café → '1'
+#   KEY=1 then FOO="x" KEY=0 → '0'           KEY=1 then FOO='x' KEY=0 → '0'        KEY=1 then FOO="x"\tKEY=0 → '0'
+#   KEY=1 then FOO="x"KEY=0 → '0'            KEY=1 then FOO="x" KEY=0 # c → '0'    KEY=1 then FOO="x" BAR="y" KEY=0 → '0'
+#   KEY=1 then FOO="x" KEY:0 → '0'           KEY=1 then FOO="x" KEY= → ''          KEY=1 then FOO="x" export KEY=0 → '0'
+#   FOO="x" KEY=1 → '1'                      FOO="x" KEY="1" → '1'                 KEY=1 then FOO="x"#c KEY=0 → '1'
+#   KEY=1 then FOO="x" BAR=y KEY=0 → '1'     KEY=1 then FOO=x\tKEY=0 → '1'         KEY="1"#c KEY=0 → '1'
+#   KEY=1 #c KEY=0 → '1'                     KEY='1' # KEY=0 → '1'
+#   KEY=1 then ␠# KEY=0, \t# KEY=0, \v# KEY=0, \f# KEY=0, \r# KEY=0, #KEY=0, \u3000# KEY=0 → '1' (comment lines)
+#   KEY=1 then FOO="a / KEY=0" (a value quoted over two lines) → '1'      FOO="a / KEY=1 / " → ''
 #   the shell's variable first, even empty: 0 with KEY=1 → '0'; "" with KEY=1 → ''; 1 with KEY= → '1'.
 #
-# deploy.sh (restore_flag) keeps the last line holding the name then `=` or `:`, whatever stands before the name but
-# a `=`, a `:`, a `#` or a letter of a longer name (TOT1b r1: a blank beyond ASCII before it, measured above), and
-# says on only where compose hands « 1 » — never on where it hands anything else; where
-# compose hands « 1 » in a form deploy.sh does not follow, it says off (the safe side) and host_env.py --check
-# refuses the line before the push. Each row: (.env, compose's value, deploy.sh on, --check refuses).
+# deploy.sh (restore_flag) keeps the last line that is no comment line (« # » after ASCII blanks) and names the flag
+# anywhere — its name, not inside a longer name, then `=` or `:` (TOT1b r2): wider than compose, on the safe side, so
+# that a name after another variable's closing quote (`FOO="x" KEY=0`, which compose reads as setting it) is never
+# missed. It says on only where that line is `=1` in a form compose reads alike — never on where compose hands
+# anything else; any other line that names it is off, and host_env.py --check refuses it before the push, even where
+# compose does not read it as the flag (`FOO=x KEY=0`). Each row: (.env, compose's value, deploy.sh on, --check
+# refuses). Not in the table: a line inside a value quoted over several lines (below, its own test).
 K = "EREGION_RESTORE_QUEUE"
 FLAG_READINGS = [
     (f"{K}=1\n", "1", True, False),
@@ -821,6 +831,8 @@ FLAG_READINGS = [
     (f"X=1\n{K}=$X\n", "1", False, True),
     (f"X=1\n{K}='$X'\n", "$X", False, True),
     (f"{K}\n", "", False, False),
+    ("FOO=1\n", "", False, False),
+    ("# x\n", "", False, False),
     (f"{K}: 1\n", "1", False, True),
     (f"{K}:1\n", "1", False, True),
     (f"{K}=1", "1", True, False),
@@ -841,14 +853,42 @@ FLAG_READINGS = [
     (f"{K}=1\n{K}\u00a0:0\n", "0", False, True),
     (f"{K}=1\n\u3000{K}=1\n", "1", False, True),
     (f"\u3000{K}=1\n", "1", False, True),
-    (f"{K}=1\nFOO={K}=0\n", "1", True, False),
-    (f"{K}=1\nFOO=x {K}=0\n", "1", True, False),
-    (f"{K}=1\nFOO=bar # {K}=0\n", "1", True, False),
-    (f"{K}=1\nFOO='{K}=0'\n", "1", True, False),
-    (f"{K}=1\n\u00a0# {K}=0\n", "1", True, False),
+    # TOT1b r2: a name inside another line's value or comment, or after a blank beyond ASCII before « # », is not the
+    # flag for compose — read wider by deploy.sh (off) and refused by --check, the safe side.
+    (f"{K}=1\nFOO={K}=0\n", "1", False, True),
+    (f"{K}=1\nFOO=x {K}=0\n", "1", False, True),
+    (f"{K}=1\nFOO=bar # {K}=0\n", "1", False, True),
+    (f"{K}=1\nFOO='{K}=0'\n", "1", False, True),
+    (f"{K}=1\n\u00a0# {K}=0\n", "1", False, True),
+    (f"{K}=1\n\u3000# {K}=0\n", "1", False, True),
+    (f'{K}=1\nFOO="x"#c {K}=0\n', "1", False, True),
+    (f'{K}=1\nFOO="x" BAR=y {K}=0\n', "1", False, True),
+    (f"{K}=1\nFOO=x\t{K}=0\n", "1", False, True),
     (f"{K}=1\nX_{K}=0\n", "1", True, False),
     (f"{K}=1\n{K}x=0\n", "1", True, False),
     (f"{K}=1 # café\n", "1", True, False),
+    # TOT1b r2: compose reads a new assignment after another variable's closing quote — deploy.sh off, --check
+    # refuses, whatever it sets; a comment line after ASCII blanks is skipped by all three.
+    (f'{K}=1\nFOO="x" {K}=0\n', "0", False, True),
+    (f"{K}=1\nFOO='x' {K}=0\n", "0", False, True),
+    (f'{K}=1\nFOO="x"\t{K}=0\n', "0", False, True),
+    (f'{K}=1\nFOO="x"{K}=0\n', "0", False, True),
+    (f'{K}=1\nFOO="x" {K}=0 # c\n', "0", False, True),
+    (f'{K}=1\nFOO="x" BAR="y" {K}=0\n', "0", False, True),
+    (f'{K}=1\nFOO="x" {K}:0\n', "0", False, True),
+    (f'{K}=1\nFOO="x" {K}=\n', "", False, True),
+    (f'{K}=1\nFOO="x" export {K}=0\n', "0", False, True),
+    (f'FOO="x" {K}=1\n', "1", False, True),
+    (f'FOO="x" {K}="1"\n', "1", False, True),
+    (f'{K}="1"#c {K}=0\n', "1", True, False),
+    (f"{K}=1 #c {K}=0\n", "1", True, False),
+    (f"{K}='1' # {K}=0\n", "1", True, False),
+    (f"{K}=1\n # {K}=0\n", "1", True, False),
+    (f"{K}=1\n\t# {K}=0\n", "1", True, False),
+    (f"{K}=1\n\v# {K}=0\n", "1", True, False),
+    (f"{K}=1\n\f# {K}=0\n", "1", True, False),
+    (f"{K}=1\n\r# {K}=0\n", "1", True, False),
+    (f"{K}=1\n#{K}=0\n", "1", True, False),
     (f"{K}=1\r\r\n", "1", False, True),
     ("", "", False, False),
 ]
@@ -888,8 +928,9 @@ def _host_env_mod():
 
 @pytest.mark.parametrize(("dotenv", "compose", "on", "refused"), FLAG_READINGS, ids=[repr(r[0]) for r in FLAG_READINGS])
 def test_the_flag_is_on_only_where_compose_hands_exactly_1(tmp_path, dotenv, compose, on, refused):
-    """TOT1b: deploy.sh on where compose hands « 1 », never elsewhere; a form it does not follow refused by --check
-    before the push — the measured table above. M1847, M1848."""
+    """TOT1b: deploy.sh on only where the last uncommented line naming the flag is `=1` in a form compose reads
+    alike, never where compose hands another value; any other line naming it refused by --check before the push —
+    the measured table above. M1847, M1848."""
     assert _deploy_reads(tmp_path, dotenv) is on
     assert bool(_host_env_mod().restore_flag_problems(dotenv)) is refused
     assert not on or compose == "1"                                  # never on where compose hands another value
@@ -933,3 +974,24 @@ def test_check_cuts_host_env_at_newlines_only_as_compose_does(tmp_path, line):
     assert f"{K} on line 4 is neither" in str(e.value)
     path.write_bytes((base + f"{K}=1\r\n").encode("utf-8"))
     assert _host_env_mod().check(str(path)) == 0
+
+
+@pytest.mark.parametrize(("dotenv", "compose", "on"), [
+    (f'{K}=1\nFOO="a\n{K}=0"\n', "1", False),
+    (f"{K}=1\nFOO='a\n{K}=0'\n", "1", False),
+    (f'FOO="a\n{K}=1\n"\n', "", True),
+    (f"FOO='a\n{K}=1\n'\n", "", True),
+], ids=["double, 0 inside", "single, 0 inside", "double, 1 inside", "single, 1 inside"])
+def test_a_value_quoted_over_several_lines_is_refused_by_check_before_the_push(tmp_path, dotenv, compose, on):
+    """TOT1b r2, a known limit: a line inside a value quoted over several lines is that value for compose (measured,
+    the table above), a line of its own for deploy.sh — `KEY=1` there said on where compose hands an empty value. check()
+    refuses the quote left open on its line, before the push: such a .env never reaches Imladris by make
+    imladris-push."""
+    assert _deploy_reads(tmp_path, dotenv) is on
+    assert not on or compose != "1"                                  # the limit, as measured
+    path = tmp_path / "host.env"
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n" + dotenv,
+                    encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        _host_env_mod().check(str(path))
+    assert "FOO opens a quote it never closes" in str(e.value)
