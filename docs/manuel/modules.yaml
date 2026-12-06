@@ -1481,6 +1481,16 @@ briques:
     issue: 685
     doc: docs/design/file-actions-signee.md
 
+  - id: g-executeur-code-drapeau
+    composant: glorfindel
+    poste: g-agir
+    nom: "The restore executor's flag read on Imladris as Docker Compose reads it, measured form by form: the shell's variable first, then on only where the last uncommented line naming it is 1 in a form Compose reads alike; any other line naming it kept off and refused before the push; at a deployment with the flag off, an executor Compose fails to stop stopped by its container; the warning of an empty key says that the watch, the console and the bot read the flag and the key only once recreated; mutants M1847-M1849 caught"
+    etat: main
+    release: "0.7"
+    lots: [TOT1b]
+    issue: 685
+    doc: docs/operations.md
+
   - id: g-executeurs-autorite
     composant: glorfindel
     poste: g-agir

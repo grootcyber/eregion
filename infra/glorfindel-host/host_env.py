@@ -339,12 +339,47 @@ def restore_key_problems(env: dict) -> list[str]:
 
 def restore_key_warning(env: dict) -> str:
     """TOT1, AL1: the restore's flag on and the executor's key empty — said, never refused: every write of the
-    executor in the activity log a critical card at the watch, a restore approved by its name and code too."""
+    executor in the activity log a critical card at the watch, a restore approved by its name and code too. TOT1b:
+    with the gestures that make the containers read them (docs/operations.md, « Allumer le restore depuis un bouton
+    (TOT1) », steps 3 and 6) — a push only lays .env on Imladris."""
     if env.get(RESTORE_FLAG, "") == "1" and not env.get(RESTORE_KEY, ""):
         return (f"{RESTORE_FLAG}=1 with {RESTORE_KEY} empty: every write of the restore executor a critical card at "
                 "the watch, the restores approved by their name and code too — once the executor has drawn its "
-                "key, make imladris-restore-key prints its line, then make imladris-push")
+                "key, make imladris-restore-key prints its line, then make imladris-push. A push only lays .env on "
+                "Imladris: the watch, the console and the bot read the flag once recreated — make imladris-ssh, then "
+                "cd eregion && docker compose --profile bot up -d watch war-room bot; the watch reads the key once "
+                "recreated — cd eregion && docker compose up -d --no-deps watch (docs/operations.md, “Allumer le "
+                "restore depuis un bouton (TOT1)”, steps 3 and 6)")
     return ""
+
+
+# TOT1b: a line deploy.sh (restore_flag) takes as naming the restore's flag, as its greps do — no comment line (« # »
+# after ASCII blanks, as compose skips it), its name anywhere on the line but inside a longer name, then `=` or `:`
+# after anything but a letter of a name. Wider than compose, on the safe side: it takes every line compose reads as
+# setting the flag — after a blank beyond ASCII, after `export`, after another variable's closing quote
+# (`FOO="x" KEY=0`; measured: docker compose config, tests/unit/test_host_notoken.py) — and a few it does not
+# (`FOO=x KEY=0`, `FOO=bar # KEY=0`), refused alike. The forms of it that compose and deploy.sh (RESTORE_ON) read
+# alike: « 1 » (`1`, `"1"`, `'1'`, blanks around, a comment after) or empty (`KEY=`, `KEY=""`, `KEY=''`). Any other
+# line that names it is refused: deploy.sh would keep the executor stopped while compose may hand the services
+# another value — « 1 » for some (`KEY: 1`, `$X`, a blank beyond ASCII, `FOO="x" KEY=1`).
+_RESTORE_COMMENT = re.compile(r"[ \t\n\r\f\v]*#")
+_RESTORE_LINE = re.compile(r"(?<![A-Za-z0-9_])" + RESTORE_FLAG + r"[^A-Za-z0-9_]*[=:]")
+_RESTORE_ALIKE = re.compile(r"[ \t]*(?:export[ \t]+)?" + RESTORE_FLAG + r"[ \t]*=[ \t]*"
+                            r"(?:1[ \t]*(?: #.*)?|(?:\"1\"|'1'|\"\"|'')[ \t]*(?:#.*)?|)", re.ASCII)
+
+
+def restore_flag_problems(text: str) -> list[str]:
+    """TOT1b: the lines of a host.env (its text, cut at « \\n » as compose cuts it, a CRLF end dropped) that name the
+    restore's flag, no comment line, in a form other than the ones compose and deploy.sh read alike (`=1`, empty) —
+    their numbers, never their values. Empty: nothing to say."""
+    bad = [str(n) for n, line in enumerate(text.split("\n"), 1)
+           if not _RESTORE_COMMENT.match(line) and _RESTORE_LINE.search(line)
+           and not _RESTORE_ALIKE.fullmatch(line.removesuffix("\r"))]
+    if not bad:
+        return []
+    return [f"{RESTORE_FLAG} on line {', '.join(bad)} is neither {RESTORE_FLAG}=1 nor empty as deploy.sh reads it: "
+            "the restore executor kept stopped while compose may hand the watch, the console and the bot another "
+            f"value — write {RESTORE_FLAG}=1 (on) or {RESTORE_FLAG}= (off), alone on its line"]
 
 
 # CFG5 (#1319): the configuration asked through the queue. FS1f (#1600): the file's mounts no longer follow the
@@ -668,6 +703,10 @@ def check(dst: str) -> int:
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
     if unread := receipts_key_warning(receipts):                       # IR1ce: said, never refused
         print(f"{dst}: {unread}", file=sys.stderr)
+    # TOT1b: the restore's flag, in a form compose and deploy.sh read alike — refused otherwise; a CR ends no line.
+    if lacking := restore_flag_problems(Path(dst).read_bytes().decode("utf-8")):
+        raise SystemExit(f"{dst}: " + "; ".join(lacking)
+                         + " (docs/operations.md, “Allumer le restore depuis un bouton (TOT1)”).")
     # TOT1, AL1: the restore executor's public key, as the watch reads it — refused, or said.
     restore = {k: compose_value(env.get(k, "")) for k in (RESTORE_FLAG, RESTORE_KEY)}
     if lacking := restore_key_problems(restore):
