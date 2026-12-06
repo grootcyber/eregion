@@ -742,7 +742,7 @@ def test_compose_failing_to_stop_it_flag_off_stops_its_container_by_id(deployed,
 #   KEY=1 then KEY= → ''      KEY= then KEY=1 → '1'     KEY=1 then ␠␠KEY= → ''      KEY= then ␠␠KEY=1 → '1'
 #   KEY=1 then export KEY=0 → '0'                       KEY=1 then KEY (no =) → '1' KEY=1 then export KEY → '1'
 #   KEY=1 then ␠␠# KEY= → '1' # KEY=1 → ''              KEY=01 → '01'               KEY=0 → '0'
-#   KEY=1  → '1'         KEY= 1 → '1'          KEY=1 → '1'           KEY=　1 → '　1'
+#   KEY=1\u00a0 → '1'         KEY=\u00a01 → '1'         \u00a0KEY=1 → '1'           KEY=\u30001 → '\u30001'
 #   KEY=1\v → '1'             \vKEY=1 → '1'             KEY=1\f → '1'               BOM KEY=1 → '1'
 #   X=1, KEY=${X} → '1'       X=1, KEY=$X → '1'         X=1, KEY='$X' → '$X'        KEY (no =) → ''
 #   KEY: 1 → '1'              KEY:1 → '1'               KEY=1 (no newline) → '1'    KEY="1\n" → '1\n'
@@ -802,14 +802,14 @@ FLAG_READINGS = [
     (f"# {K}=1\n", "", False, False),
     (f"{K}=01\n", "01", False, True),
     (f"{K}=0\n", "0", False, True),
-    (f"{K}=1 \n", "1", False, True),
-    (f"{K}= 1\n", "1", False, True),
-    (f" {K}=1\n", "1", False, True),
-    (f"{K}=　1\n", "　1", False, True),
+    (f"{K}=1\u00a0\n", "1", False, True),
+    (f"{K}=\u00a01\n", "1", False, True),
+    (f"\u00a0{K}=1\n", "1", False, True),
+    (f"{K}=\u30001\n", "\u30001", False, True),
     (f"{K}=1\v\n", "1", False, True),
     (f"\v{K}=1\n", "1", False, True),
     (f"{K}=1\f\n", "1", False, True),
-    (f"﻿{K}=1\n", "1", False, True),
+    (f"\ufeff{K}=1\n", "1", False, True),
     (f"X=1\n{K}=${{X}}\n", "1", False, True),
     (f"X=1\n{K}=$X\n", "1", False, True),
     (f"X=1\n{K}='$X'\n", "$X", False, True),

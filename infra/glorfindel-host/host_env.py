@@ -358,7 +358,7 @@ def restore_key_warning(env: dict) -> str:
 # and deploy.sh (restore_flag, RESTORE_ON) read alike: « 1 » (`1`, `"1"`, `'1'`, blanks around, a comment after) or
 # empty (`KEY=`, `KEY=""`, `KEY=''`). Any other line is refused: deploy.sh would keep the executor stopped while
 # compose hands the services another value — « 1 » for some (`KEY: 1`, `$X`, a blank beyond ASCII).
-_RESTORE_LINE = re.compile(r"[\s﻿]*(?:export\s+)?" + RESTORE_FLAG + r"\s*[=:]")
+_RESTORE_LINE = re.compile(r"[\s\ufeff]*(?:export\s+)?" + RESTORE_FLAG + r"\s*[=:]")
 _RESTORE_ALIKE = re.compile(r"[ \t]*(?:export[ \t]+)?" + RESTORE_FLAG + r"[ \t]*=[ \t]*"
                             r"(?:1[ \t]*(?: #.*)?|(?:\"1\"|'1'|\"\"|'')[ \t]*(?:#.*)?|)", re.ASCII)
 
