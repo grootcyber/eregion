@@ -7180,6 +7180,36 @@ remis), **M1977** (laissée seulement lue présente : une lecture en échec la d
 **M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
 **M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
 
+**PRB3 (07/12, #1806) : la remise par la réaffirmation retirait la règle qu'elle venait de poser.** Les
+limites de la relecture r2 de PRB1. Une probation active, la VM hors de sa quarantaine, deux cartes
+chacune derrière son NSG ; la règle des ports disparue des deux (un `terraform apply`), la réaffirmation
+la remet. Mesuré sur `origin/main` 25830753c, sur le faux Azure : la remise de la seconde carte échoue
+(son écriture lève un 429 avant d'atterrir, ou après ; ou la relecture la dit fausse) et le retrait de la
+pose retire **la règle posée sur la première** (un `rule.delete`, deux pour la relecture fausse) : ses
+ports d'administration rouverts depuis Internet pendant la probation, sur la carte qui tenait. Et une
+règle laissée par une remise refusée (statut `held`) n'était plus jamais relue : disparue ensuite, rien
+ne le disait jusqu'à la fin de la probation.
+**C'était le produit** : `place_probation_rule` sert à la levée et à la remise, et défaisait de la même
+façon. **Correctif** : l'adaptateur lit l'état de probation (`_probation_lifted`, `probation_rule.py`) —
+`active`, c'est une remise, la VM hors quarantaine : rien de ce qui est posé n'est retiré, chaque règle
+dite laissée (`placed, kept`), l'état la garde nommée (`held`) ; l'alerte nomme le placement qui manque
+(`<rg>/<nsg>: the rule cannot be written`). `pending`, c'est une levée, la VM dans sa quarantaine : le
+retrait reste (§7.5 de `levee-probation.md`). La réaffirmation lit les règles `placed` et `held`
+(`_READ`, `reassert_probation.py`) ; la remise refusée pose `alerted_at`, dite une fois. La signature de
+l'interface du fournisseur ne change pas (CTR1).
+Figées dans `test_probation_ports.py`, rouges sur 25830753c :
+`test_a_put_back_on_two_cards_never_takes_off_the_rule_it_placed` (`before-429`, `after-429`,
+`read_back`) et `test_a_rule_left_by_a_put_back_refused_is_read_again_and_its_loss_said` ; et
+`test_a_lift_on_two_cards_still_takes_off_what_it_wrote_when_the_next_write_fails`, verte avant comme
+après : la levée garde son retrait. La machine (`test_invariants.py`, `test_invariants_probation.py`) à
+500 exemples passe. Mutants (`scripts/mutants/PRB3.py`) : **M2006** (la remise défaite comme une levée :
+le défaut remis), **M2007** (la levée lue comme une remise : la règle de la première carte laissée par
+une levée retenue), **M2008** (une règle `held` jamais relue), **M2009** (la remise refusée sans
+`alerted_at` : la même disparition redite), **M2048** (le placement manquant non nommé).
+**Ce qui reste** : un épisode `absent` déjà dit ne redit pas la perte plus tard d'une autre règle
+laissée (le débit d'une `placed`) ; une règle `held` relue présente garde son statut, et le « held —
+why » de la carte reste celui de la remise refusée ; la décision repose sur le statut `active` de l'état.
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre

@@ -1398,7 +1398,7 @@ Chaque endroit qui reconnaît les règles de Glorfindel la reconnaît, et LEV4 l
 | le balayage des orphelines : les préfixes de `glorfindel/providers/azure/sweep.py:314` | gagne `glorfindel-probation-` |
 | le balayage : `state_nics` et `live_names` | les cartes et les noms de l'état de probation en font partie : une règle de probation d'une carte vivante n'est jamais une orpheline |
 | `glorfindel reset` (`sweep_vm_rules`) | retire aussi les règles de probation de la VM, par leur nom, avec ou sans état. **Posé par LEV4 autrement** : la règle d'une probation vivante reste (sa fin la retire), seule celle qu'aucun état ne nomme part ; un état illisible n'en retire aucune |
-| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3) |
+| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une règle `held` — une repose refusée l'a laissée, nommée par l'état — est relue comme une `placed`, et sa disparition dite au même débit (PRB3). Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3) |
 
 Une règle de probation laissée par une carte qui n'existe plus vise une adresse qu'Azure a pu donner à
 une autre VM. Elle est traitée comme les autres orphelines : une carte, puis le retrait seul en
@@ -1456,7 +1456,15 @@ plus à personne.
   échec aussi, elle est **laissée** sur le NSG, jamais retirée, et dite laissée : l'état la garde nommée
   (PRB1). À la levée retenue, la probation repasse `suspended` et sa fin la retire ; à la remise par la
   réaffirmation (`docs/design/reaffirmation.md` §3.7), la règle reste posée, et l'alerte le dit. Lue
-  absente, rien n'est laissé. Jamais une règle sur le NSG que l'état dirait retirée, ni une protection
+  absente, rien n'est laissé.
+- **La remise par la réaffirmation ne retire rien de ce qu'elle a posé** (PRB3). La VM est hors de sa
+  quarantaine : une règle retirée rouvrirait ses ports d'administration depuis Internet. Quand la remise
+  d'un placement suivant échoue (son écriture lève, ou la relecture la dit fausse), la règle remise sur le
+  premier **reste posée**, nommée par l'état (statut `held`, relue aux passes suivantes comme une
+  `placed`), et l'alerte nomme le placement qui manque (`<rg>/<nsg>`), une fois (`ports_rule.alerted_at`).
+  L'adaptateur le lit dans l'état : une probation `active` est une remise, une `pending` une levée
+  (`probation_rule.py`, `_probation_lifted`). **La levée garde son retrait** : la VM est encore dans sa
+  quarantaine, une règle retirée n'y ouvre rien, et la retenue du cas 7 relit tout à la passe suivante. Jamais une règle sur le NSG que l'état dirait retirée, ni une protection
   jetée sur une relecture. Une levée qui échoue après la pose laisse la règle (sans danger) et l'état,
   qui le dit.
 - **À la fin de la probation**, ou par `glorfindel probation end` : le même chemin qu'un déblocage. Sous
