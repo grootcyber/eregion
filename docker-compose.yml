@@ -301,6 +301,10 @@ services:
       # IR1d (#1651) : les reçus signés d'identity, en lecture seule — chaque écriture d'identity dans le tenant
       # de test rapprochée du sien (glorfindel/providers/azure/entra_receipts.py).
       - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity:ro
+      # TOT1 (#685), AL1 : les reçus signés de l'exécuteur de restore, en lecture seule — une écriture de
+      # l'exécuteur n'est écartée que sur la VM d'un restore approuvé qu'un de ses reçus dit
+      # (glorfindel/providers/azure/own_restore.py) ; sans ce montage, chacune serait une carte critique.
+      - ${EREGION_RUNS:-./runs}/restore:/app/runs/restore:ro
       # Le canal local des verdicts (sans canal retour du stockage) : le verdict d'un run, jamais le
       # raisonnement — ce que le rouge lit du bleu (SEC18, eregion_core/watch_channel.py).
       - ${EREGION_RUNS:-./runs}/verdicts:/app/runs/verdicts

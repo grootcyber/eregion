@@ -126,7 +126,8 @@ def test_too_many_receipts_or_none_readable_sets_nothing_aside(tmp_path, monkeyp
         _receipt(root, request=f"{i:032x}")
     monkeypatch.setattr(own_restore, "MAX_RECEIPTS", 2)
     assert "more than 2" in _mark(root, _row())[own_restore.MARK]
-    assert "no restore" in _mark(tmp_path / "nothing", _row())[own_restore.MARK]
+    # TOT1 r1: the receipts' directory absent (never mounted?) is said, not taken for "none approved".
+    assert "receipts are not here" in _mark(tmp_path / "nothing", _row())[own_restore.MARK]
 
 
 def test_another_caller_or_no_executor_configured_is_not_judged_here(root):

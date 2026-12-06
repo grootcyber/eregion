@@ -162,7 +162,8 @@ def test_the_red_never_mounts_the_watchs_directory_nor_the_consoles():
 def test_each_service_mounts_what_it_writes_and_reads():
     want = {"watch": {("glorfindel", False), ("annatar", True), ("gothmog", True), ("console", True),
                       ("verdicts", False), ("bot", True),
-                      ("identity", True)},   # IR1d: identity's receipts, read-only (entra_receipts.py)
+                      ("identity", True),    # IR1d: identity's receipts, read-only (entra_receipts.py)
+                      ("restore", True)},    # TOT1, AL1: the restore executor's receipts, read-only (own_restore.py)
             "war-room": {("console", False), ("glorfindel", True), ("annatar", True), ("gothmog", True),
                          ("bot", True), ("restore", True), ("identity", True)},   # IR1ce: its receipts
             "bot": {("annatar", True), ("bot", False), ("glorfindel", True), ("restore", True)},
@@ -180,6 +181,17 @@ def test_each_service_mounts_what_it_writes_and_reads():
     got = {who: {(w, ro) for w, _, ro in mounts} for who, mounts in _mounts().items()}
     for who, mounts in want.items():
         assert got[who] == mounts, who
+
+
+def test_the_watch_reads_the_restore_executors_receipts_read_only():
+    """TOT1 (#685), AL1: the watch believes the executor's writes in the Activity Log only on the VM a receipt of
+    its says approved — those receipts are runs/restore, mounted at the very path own_restore reads, read-only;
+    without it, each of the executor's writes would be a critical card once deployed."""
+    from eregion_core import restore_queue as rq
+    assert "${EREGION_RUNS:-./runs}/restore:/app/runs/restore:ro" in COMPOSE["watch"]["volumes"]
+    # Read from the image's working directory, /app (glorfindel/Dockerfile): runs/restore, the mount's target.
+    assert rq.receipts_dir() == Path("runs/restore")
+    assert "WORKDIR /app\n" in (ROOT / "glorfindel" / "Dockerfile").read_text(encoding="utf-8")
 
 
 def test_the_only_whole_mount_is_the_migration_at_a_deployment():

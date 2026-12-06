@@ -78,8 +78,9 @@ def approved(root=None, environ=None) -> tuple[list[tuple[tuple[str, str, str], 
     try:
         with os.scandir(rq.receipts_dir(root)) as it:
             names = sorted(e.name for e in it if _NAME.fullmatch(e.name))
-    except FileNotFoundError:
-        return [], ""
+    except FileNotFoundError:        # TOT1 r1: never mounted in this container (docker-compose.yml, the watch)?
+        return [], (f"the restore executor's receipts are not here ({rq.receipts_dir(root)} absent: not mounted "
+                    "in this container?): none can be believed")
     except OSError as exc:
         return [], f"the restore executor's receipts could not be listed ({type(exc).__name__})"
     if len(names) > MAX_RECEIPTS:
