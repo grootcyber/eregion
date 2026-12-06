@@ -1838,13 +1838,26 @@
    "id": "g-mode-par-la-file",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The watch alone writes the mode: the console asks it through the signed queue whatever CFG5's flag and mounts the configuration read-only (compose's defaults, the Makefile sets none, --check refuses another mount); the queue off, a change of mode refused with the way left; the reserves accepted travel in the request, the watch notes them and checks the VM again itself, never the console's verdict, and the gate checks again a VM so marked before it acts; a readiness not noted is said as a warning; the approved rules, acknowledgments, verdicts and ~/.glorfindel read-only still to come in FS1i (#1770); mutants M1443-M1449, M710, M711 caught",
+   "nom": "The watch alone writes the mode: the console asks it through the signed queue whatever CFG5's flag and mounts the configuration read-only (compose's defaults, the Makefile sets none, --check refuses another mount); the queue off, a change of mode refused with the way left; the reserves accepted travel in the request, the watch notes them and checks the VM again itself, never the console's verdict, and the gate checks again a VM so marked before it acts; a readiness not noted is said as a warning; the approved rules, acknowledgments, verdicts and ~/.glorfindel read-only taken by FS1i (#1770); mutants M1443-M1449, M710, M711 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
     "FS1f"
    ],
    "issue": 1600,
+   "doc": "docs/design/file-actions-signee.md"
+  },
+  {
+   "id": "g-etat-par-la-file",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The watch alone writes the local state: the console and the bot mount ~/.glorfindel read-only; an acknowledgment, a verdict, a Skip, a hypothesis, a lesson, a threshold, an exception, a check, an approved or rejected rule are signed requests the watch replays against its store's guards, the bot asking only what its buttons do; a refusal said with the watch's words, never told done before the receipt; their own files in runs/console/state and runs/bot/state; the CLI restore refused where the state is read-only, with the way left; the watch's card registry and what it signed survive its restart, a detection never folded into another hand's card; mutants M702-M709 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FS1i"
+   ],
+   "issue": 1770,
    "doc": "docs/design/file-actions-signee.md"
   },
   {

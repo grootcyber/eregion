@@ -71,9 +71,11 @@ make profiles-check                          # docker compose config : chaque pr
 make components-check [COMPONENT=annatar]    # chaque composant tourne seul : ses tests, les autres absents (CI)
 
 # Montages (SEC3, #274) — qui voit quoi de l'état (docker-compose.yml, le Makefile pour make annatar-*)
-#   watch, war-room (console), bot : runs/ et ~/.glorfindel en écriture — Glorfindel, le même utilisateur ;
+#   watch, war-room (console), bot : runs/<le leur> en écriture — Glorfindel, le même utilisateur ;
 #     la console et le bot écrivent runs/ (manual_actions.jsonl : le fil des actions de l'opérateur, les
-#     commandes que lancent les boutons du bot), d'où l'écriture.
+#     commandes que lancent les boutons du bot ; leur file ; leurs fichiers, runs/<service>/state), d'où
+#     l'écriture. ~/.glorfindel : en écriture chez la watch seule (et l'exécuteur de restore) ; en lecture
+#     seule chez la console et le bot depuis FS1i (#1770), leurs gestes sur l'état passent par la file.
 #   annatar, gothmog : runs/ en écriture (leurs signaux, leurs rapports, leurs campagnes) et, de ~/.glorfindel,
 #     ~/.glorfindel/injectors seulement, en lecture seule, monté comme leur ~/.glorfindel : la watch y écrit
 #     son battement (le garde V1, eregion_core/watch_gate.py), rien d'autre ; ni Annatar ni Gothmog ne lisent
@@ -1011,7 +1013,7 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
 | la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
-| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lance encore la CLI | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
+| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
   de la réponse, rien d'autre — les droits que l'adaptateur déclare
@@ -1164,8 +1166,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   - **plus d'appel direct, donc plus de 403 d'une écriture** (FS1e, #1599) : la console et le bot
     n'écrivent plus sur Azure, file allumée ou non ; `EREGION_ACTION_QUEUE=0` refuse leurs gestes et
     dit la voie qui reste (la CLI de la watch sur son hôte). Un restore (hors file, Q2) garde sa
-    phrase sur un 403 : jusqu'à TOT1 il part du bot, sous sa paire et les rôles du restore qu'elle
-    garde ;
+    phrase sur un 403 ; depuis FS1i (#1770), il ne part plus ni du bot ni de la console tant que
+    l'exécuteur de restore refuse (TOT1) : la CLI qu'ils lançaient écrit `~/.glorfindel`, en lecture
+    seule chez eux, et elle est refusée avec la voie qui reste (« L'état local par la file ») ;
   - **ce qui ne change pas encore** : la préparation que la console affiche et son activation lisent
     les droits de **son** identité (`/api/readiness`, `/api/activate`) ; lectrice, elle y verrait
     `cannot_isolate`. Une question ouverte à Jonathan (FS1d, « Ce qui reste ») : le geste de retrait
@@ -3160,6 +3163,34 @@ une session.
 **La bascule du défaut** est faite (FSD1) : `action_queue.enabled` vrai sauf `EREGION_ACTION_QUEUE=0`.
 L'appel direct est retiré (FS1e, #1599 ; `tests/unit/test_action_boundary.py` tient la frontière) ;
 FS1d (les identités lectrices) est fait en partie, le retrait des rôles après la release.
+
+### L'état local par la file (FS1i, #1770)
+
+**La watch seule écrit `~/.glorfindel`** (avec l'exécuteur de restore et la CLI de l'hôte). La console
+et le bot le montent en lecture seule (`docker-compose.yml`) ; un acquittement, un verdict, un Skip, un
+verdict proposé confirmé ou refusé, une hypothèse, une leçon, un seuil, une exception, une vérification
+d'identité ou de porte, une règle proposée approuvée ou rejetée sont des **demandes de l'état local**,
+signées, déposées dans `runs/<service>/queue/`, que la watch vérifie, rejoue contre les gardes de son
+magasin et écrit. La page suit le reçu ; le bot le suit deux secondes, puis dit « asked » — jamais
+« done » avant le reçu. Un refus est dit avec la raison de la watch. La file éteinte
+(`EREGION_ACTION_QUEUE=0`), ces gestes sont refusés comme les autres (FS1e).
+
+- **Leurs propres fichiers** : la console dans `runs/console/state/` (les restaurations qu'elle suit),
+  le bot dans `runs/bot/state/` (son battement, ce qu'il a posté, ses fils). Au premier démarrage du bot
+  après la mise à jour, ses fichiers d'avant, dans `~/.glorfindel`, y sont copiés s'ils y manquent —
+  jamais remplacés, le battement jamais repris : ce qu'il a posté ne l'est pas deux fois. `make` crée
+  les deux répertoires (`RUNS_DIRS`) et refuse un lien ; sur Imladris, le service crée le sien.
+- **Le restore depuis la console ou le bot** : la CLI qu'ils lançaient écrit l'état local ; là où
+  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. Jusqu'à TOT1 (#685),
+  l'exécuteur de restore refuse aussi : **un restore se lance par `glorfindel restore` là où tourne la
+  watch** (sur Imladris, `docker compose exec watch glorfindel restore …`). La CLI de l'opérateur sur son
+  poste restaure comme avant.
+- **Le registre des cartes de la watch** (`~/.eregion/watch-queue/own_cards.json`) et **ce qu'elle a
+  signé** (`signed_proposals.json`, même répertoire) survivent à son redémarrage : une détection ne se
+  fond plus dans une carte qu'une autre main a écrite.
+- **Le geste** : aucun dans `host.env`. La release qui porte FS1i (la 0.8.0) se déploie par le CD ; la
+  watch, la console et le bot sortent ensemble — une watch d'avant FS1i refuserait les demandes de l'état
+  local.
 
 ### L'exécuteur de restore (FS1g, #1127)
 
