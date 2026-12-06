@@ -1383,6 +1383,8 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
 - **Ce qui n'a pas changé** : la phrase du refus du CD (`infra/glorfindel-host/cd/eregion_cd.py`,
   `queue_preflight`, sous CODEOWNERS) dit encore « `EREGION_ACTION_QUEUE=0` in host.env, for one
   release » ; la première ligne d'`glorfindel/approval.py` (POL1, hors du lot) dit encore « direct call ».
+  Levés par FS1h (#1768), dans la même 0.8.0 : le refus dit d'abord le geste juste, puis ce que coûte
+  le « 0 » (tant que sa ligne reste) ; la docstring d'`approval.py` dit la demande déposée.
 - **Tests** : `tests/unit/test_action_boundary.py` (neuf), `test_action_queue_async.py`,
   `test_action_queue_watch.py`, `test_api.py`, `test_console_blocks.py`, `test_reader_identities.py`,
   `test_bot.py`, `test_bot_masking.py`, `test_bot_fallback.py`, `test_lift_view.py`, `test_lift_door.py`,
