@@ -1412,12 +1412,33 @@ _FLOWS: dict = {}
 _FLOWS_MAX = 4096
 
 
+_FLOW_LEAVES = {str, int, float, bool, type(None), ipaddress.IPv4Address, ipaddress.IPv6Address,
+                ipaddress.IPv4Network, ipaddress.IPv6Network}
+_FLOW_SEQUENCES = {list, tuple, set, frozenset}
+
+
+def _flow_values_are_plain(values) -> bool:
+    for value in values:
+        kind = type(value)
+        if kind in _FLOW_LEAVES:
+            continue
+        if kind is dict:
+            if not (_flow_values_are_plain(value) and _flow_values_are_plain(value.values())):
+                return False
+        elif kind in _FLOW_SEQUENCES:
+            if not _flow_values_are_plain(value):
+                return False
+        else:
+            return False
+    return True
+
+
 def _read_by(world: dict, vm: str, probes: tuple) -> str | None:
-    """All `_open_flows_read` reads of `world` for `vm`, as text: the VM, its NICs, their subnets and the NSGs of
-    their chains, every NIC of the world (`groups_of`: the application security groups of a flow's VNet), the
-    probes, what `VirtualNetwork` holds beyond the private ranges. None — read again, nothing kept — when a value's
-    text could hide what it holds (an object's default text) or when the world lacks what the reading needs (the
-    reading itself then says so)."""
+    """Return the repr of the inputs to `_open_flows_read`.
+    Accept exact str, int, float, bool, NoneType, and IPv4/IPv6 address and network types.
+    Accept exact dict, list, tuple, set and frozenset when all keys and items pass.
+    Return None for other types or if collecting, checking or representing the inputs fails.
+    """
     try:
         v = world["vms"][key(vm)]
         nics = [world["nics"][key(n)] for n in v["nics"]]
@@ -1430,10 +1451,11 @@ def _read_by(world: dict, vm: str, probes: tuple) -> str | None:
                 for g in (subnets[sid]["nsg"], nic["nsg"]):
                     if g:
                         nsgs[key(g)] = world["nsgs"][key(g)]
-        text = repr((key(vm), v, nics, subnets, nsgs, world["nics"], probes, VNET_EXTRA))
+        # The VM names its NICs in order. Their records are already in the full NIC map.
+        inputs = (key(vm), v, subnets, nsgs, world["nics"], probes, VNET_EXTRA)
+        return repr(inputs) if _flow_values_are_plain(inputs) else None
     except Exception:
         return None
-    return None if " at 0x" in text else text
 
 
 def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
@@ -1443,11 +1465,13 @@ def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     k = _read_by(world, vm, probes)
     if k is None:
         return _open_flows_read(world, vm, probes)
-    if k not in _FLOWS:
-        if len(_FLOWS) >= _FLOWS_MAX:
-            _FLOWS.clear()
-        _FLOWS[k] = _open_flows_read(world, vm, probes)
-    return _FLOWS[k]
+    v = _FLOWS.get(k)
+    if v is not None:
+        return v
+    if len(_FLOWS) >= _FLOWS_MAX:
+        _FLOWS.clear()
+    v = _FLOWS[k] = _open_flows_read(world, vm, probes)
+    return v
 
 
 def _open_flows_read(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
