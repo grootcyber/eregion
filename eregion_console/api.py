@@ -1834,8 +1834,10 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
         moment = restore_plan.parse_moment(before) if before else proposed["before"]
     except ValueError as exc:
         return {**proposed, "resource_id": resource_id, "error": str(exc)}
+    from eregion_console import restore_requests       # TOT1: the queue on, the name and the code are asked
     out = {**proposed, "resource_id": resource_id, "moment": moment, "points": [], "points_error": "",
-           "warning": restore_plan.moment_warning(resource_id, moment) if moment else ""}
+           "warning": restore_plan.moment_warning(resource_id, moment) if moment else "",
+           "code_asked": restore_requests.on()}
     if not moment:
         return out
     try:
@@ -1849,7 +1851,8 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
 async def action_restore(vm_name: str, body: dict) -> dict:
     """Azure Backup restore of the VM of a restore card (`{"escalation": <id>, "before":
     <ISO 8601>}`), in the background (`glorfindel restore --before`); FS1g, its own flag on: a request
-    for the restore executor. The moment is asked (SEC4c): without it, refused — never the newest point."""
+    for the restore executor, with the VM's name and the one-time code typed (`vm`, `code`, TOT1). The
+    moment is asked (SEC4c): without it, refused — never the newest point."""
     esc_id = str(body.get("escalation") or "")
     refusal, resource_id = _restore_refusal(esc_id, vm_name)
     if refusal:
@@ -1862,7 +1865,8 @@ async def action_restore(vm_name: str, body: dict) -> dict:
     from eregion_console import restore_requests
     if restore_requests.on():   # FS1g: EREGION_RESTORE_QUEUE=1 — signed for the restore executor, never the CLI
         return await _gesture(restore_requests.ask, vm_name, resource_id, esc_id, before, root=_RUNS,
-                              by={"via": "console-token", "session": _SESSION_TAG.get()}, started=_restore_start)
+                              by={"via": "console-token", "session": _SESSION_TAG.get()}, started=_restore_start,
+                              typed_vm=body.get("vm"), code=body.get("code"))      # TOT1: checked by the executor
     from eregion_core.restore_queue import cli_refusal
     if refusal := cli_refusal("console"):     # FS1i: the CLI's restore writes ~/.glorfindel, read-only here
         return {"error": refusal}

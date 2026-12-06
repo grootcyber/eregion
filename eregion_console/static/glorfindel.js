@@ -3766,14 +3766,23 @@ async function confirmRestore(vmName, escId) {
     <div id="restore-warning" style="color:var(--orange);font-size:11px;margin-top:4px">${d.warning ? '⚠ ' + _attr(d.warning) : ''}</div>
     <div style="margin-top:6px"><button class="action" ${_on('click', 'restorePoints', vmName, escId)} style="font-size:10px;padding:2px 7px">↺ Points before this moment</button></div>
     <div id="restore-points" style="margin-top:8px;font-size:11px"></div>
-    <div style="color:var(--dim);font-size:11px;margin-top:8px">~20 min, the VM offline meanwhile. Glorfindel releases the isolation once the restore is done.</div>`;
+    <div style="color:var(--dim);font-size:11px;margin-top:8px">~20 min, the VM offline meanwhile. Glorfindel releases the isolation once the restore is done.</div>
+    ${d.code_asked ? `<div style="margin-top:10px;color:var(--text)">Type the VM's name, then the one-time code your app shows (TOT1). The restore executor checks them — never this page.</div>
+    <input id="restore-vm" type="text" autocomplete="off" spellcheck="false" aria-label="The VM's name"
+      style="width:100%;margin-top:4px;font-family:var(--font);background:var(--bg2);color:var(--text);border:1px solid var(--border);padding:4px 6px">
+    <input id="restore-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" aria-label="The one-time code"
+      style="width:8em;margin-top:4px;font-family:var(--font);background:var(--bg2);color:var(--text);border:1px solid var(--border);padding:4px 6px">` : ''}`;
   _renderRestorePoints(d);
   btn.disabled = false;
   btn.onclick = () => {
     const before = document.getElementById('restore-before').value.trim();
     if (!before) { toast('✗ Give the moment to restore before'); return; }
+    // TOT1: the name and the code typed, carried as typed — the executor alone judges them.
+    const typed = d.code_asked ? { vm: document.getElementById('restore-vm').value.trim(),
+                                   code: document.getElementById('restore-code').value.trim() } : {};
+    if (d.code_asked && (!typed.vm || !typed.code)) { toast("✗ Type the VM's name and the one-time code"); return; }
     closeModal();
-    doRestore(vmName, escId, before);
+    doRestore(vmName, escId, before, typed);
   };
 }
 
@@ -3854,14 +3863,14 @@ async function refreshAuditVm(vmName) {
   } catch (e) { toast('✗ ' + e.message); }
 }
 
-async function doRestore(vmName, escId, before) {
+async function doRestore(vmName, escId, before, typed = {}) {
   if (_guardReadOnly('confirmRestore')) return;
   try {
     // The card's restore (SEC1): the server checks the card — never an anchored one — and
     // the moment (SEC4c). A refusal of the command itself comes back on the card.
-    const d = await (await _post(`/api/action/restore/${_seg(vmName)}`, { escalation: escId, before })).json();
+    const d = await (await _post(`/api/action/restore/${_seg(vmName)}`, { escalation: escId, before, ...typed })).json();
     if (d.error) { toast('✗ Restore refused: ' + d.error, 8000); return; }
-    toast('🔄 Restore requested for ' + vmName + ' before ' + d.before + ' — a refusal shows on the card', 8000);
+    toast('🔄 Restore requested for ' + vmName + ' before ' + d.before + (typed.code ? ' — the executor checks the code;' : ' —') + ' a refusal shows on the card', 8000);
   } catch (e) {
     toast('✗ ' + e.message);
   }

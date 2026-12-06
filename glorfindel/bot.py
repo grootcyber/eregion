@@ -1218,6 +1218,12 @@ class _RestoreConfirmView(discord.ui.View):
 
     @discord.ui.button(label="🔄 Confirm the restore", style=discord.ButtonStyle.primary)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        from glorfindel import bot_restore
+        if bot_restore.code_asked():      # TOT1: the VM's name and the one-time code, in a modal never posted
+            return await interaction.response.send_modal(bot_restore.code_modal(self._go))
+        await self._go(interaction, {})
+
+    async def _go(self, interaction: discord.Interaction, typed: dict):
         from glorfindel import bot_restore, restore_plan
         esc_id = self.esc["id"]
         if esc_id in _RESTORING:
@@ -1239,7 +1245,7 @@ class _RestoreConfirmView(discord.ui.View):
         asyncio.create_task(_execute_and_report(self.esc, args, interaction.channel,
                                                 lambda: _run_cli(args), self.card_message,
                                                 self.card_view, on_done=lambda: _RESTORING.discard(esc_id),
-                                                arun=bot_restore.arun(self.esc, self.before, interaction)))
+                                                arun=bot_restore.arun(self.esc, self.before, interaction, typed)))
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):

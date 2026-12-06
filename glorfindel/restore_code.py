@@ -66,7 +66,7 @@ HARD_FAILS = 20                     # within HARD_WINDOW_S: locked until a new s
 HARD_WINDOW_S = 24 * 3600
 FAILS_KEPT = 64
 DRAW = ("from the workstation: `make imladris-restore-code` (Imladris), or `make restore-code` on the host "
-        "that runs the executor (docs/operations.md, « Le code à usage unique du restore »)")
+        "that runs the executor (docs/operations.md, TOT1)")
 _CODE = re.compile(r"[0-9]{%d}" % DIGITS)
 _ID = re.compile(r"[0-9a-f]{16}")
 _DIGESTS = {"SHA1": hashlib.sha1, "SHA256": hashlib.sha256, "SHA512": hashlib.sha512}
@@ -101,7 +101,7 @@ def unb32(text: str) -> bytes:
 
 
 def otpauth_uri(key: bytes, *, issuer: str, account: str) -> str:
-    """What an authenticator app reads (the « Key Uri Format »), the secret in it: shown once, never kept."""
+    """What an authenticator app reads (the "Key Uri Format"), the secret in it: shown once, never kept."""
     from urllib.parse import quote
     label = quote(f"{issuer}:{account}", safe=":")
     return (f"otpauth://totp/{label}?secret={b32(key)}&issuer={quote(issuer, safe='')}"

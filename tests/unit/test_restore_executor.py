@@ -610,14 +610,57 @@ def test_the_console_deposits_with_the_queue_on_and_its_card_says_the_refusal(wo
     monkeypatch.setattr(api, "_bg_restore", lambda *a: ran.append(a))
     world["ex"].pins = {"console": aq.load_service_key("console").public}     # its key, drawn in tmp
     card = _card()
-    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE}))
+    asked = {"escalation": card["id"], "before": BEFORE, "vm": "vm-example-01", "code": "123456"}
+    out = asyncio.run(api.action_restore("vm-example-01", asked))
     assert out["status"] == "requested" and out["via"] == "restore-queue" and ran == []
+    assert "123456" not in json.dumps(out)
     assert [r["vm_name"] for r in api._active_restores()] == ["vm-example-01"]
     world["ex"].poll()                                    # refused: no TOT1
     assert restore_requests.settle(root=world["root"], noted=api._note_restore_failure, done=api._restore_done) == 1
     assert "second_factor" in api._restore_failures()[card["id"]]["error"]
     assert api._active_restores() == []
     assert rq.waiting("console", world["root"]) == []
+
+
+def test_the_console_asks_the_name_and_the_code_and_only_the_right_ones_restore(world, monkeypatch):
+    """TOT1: the queue on, the plan says the name and the code are asked; a request without them is refused by
+    the console, nothing deposited; with the card's VM's name and the code of now, the executor restores."""
+    from eregion_console import api, restore_requests
+    from glorfindel import restore_plan
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+    monkeypatch.setattr(api, "_RUNS", world["root"])
+    monkeypatch.setattr(api, "_bg_restore", lambda *a: pytest.fail("the CLI's restore, with the queue on"))
+    monkeypatch.setattr(restore_plan, "points_before", lambda *a, **k: [])
+    world["ex"].pins = {"console": aq.load_service_key("console").public}
+    card = _card()
+    assert asyncio.run(api.restore_plan_view("vm-example-01", card["id"], BEFORE))["code_asked"] is True
+    for typed in ({}, {"vm": "vm-example-01"}, {"vm": "vm-example-01", "code": "  "},
+                  {"vm": "vm-example-01", "code": "1" * (rq.TYPED_MAX + 1)}, {"vm": ["x"], "code": "123456"}):
+        out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE, **typed}))
+        assert out["error"].startswith("Refused: ") and rq.waiting("console", world["root"]) == [], typed
+    _draw()
+    code = _otp()
+    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE,
+                                                           "vm": "vm-example-01", "code": code}))
+    assert out["status"] == "requested" and code not in json.dumps(out)
+    world["ex"].poll()
+    assert restore_requests.settle(root=world["root"], noted=api._note_restore_failure, done=api._restore_done) == 1
+    assert [c[0] for c in world["conn"].calls] == [VM] and card["id"] not in api._restore_failures()
+    monkeypatch.delenv(rq.FLAG_ENV)
+    assert asyncio.run(api.restore_plan_view("vm-example-01", card["id"], BEFORE))["code_asked"] is False
+
+
+def test_the_console_page_asks_the_name_and_the_code_and_sends_them_as_typed():
+    """TOT1: the restore window asks the VM's name and the code (an app's one-time code field) only when the plan
+    says so, and posts them with the request; the toast says « requested », never « done »."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text()
+    window = js[js.index("async function confirmRestore("):js.index("function _renderRestorePoints(")]
+    assert "d.code_asked ?" in window and 'autocomplete="one-time-code"' in window and 'id="restore-vm"' in window
+    assert "doRestore(vmName, escId, before, typed)" in window
+    restore = js[js.index("async function doRestore("):js.index("// ── Observation")]
+    assert "{ escalation: escId, before, ...typed }" in restore and "Restore requested" in restore
+    assert "done" not in restore.lower().replace("isn't done", "")
 
 
 def test_without_the_flag_the_console_restores_as_before(world, monkeypatch):
@@ -700,7 +743,8 @@ def test_the_restore_follows_its_own_flag_whatever_the_action_queues(world, monk
     async def bg(*a):
         return None
     monkeypatch.setattr(api, "_bg_restore", bg)
-    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": _card()["id"], "before": BEFORE}))
+    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": _card()["id"], "before": BEFORE,
+                                                           "vm": "vm-example-01", "code": "123456"}))
     deposited = bool(rq.waiting("console", world["root"]))
     assert deposited == (restore_queue == "1") and out["status"] == ("requested" if restore_queue else "started")
     env = {**FULL, aq.FLAG_ENV: action_queue, rq.FLAG_ENV: restore_queue}
@@ -1011,6 +1055,74 @@ def test_a_regional_setting_present_after_the_start_ends_the_executor_with_the_s
     monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: pytest.fail("the lock taken while refused"))
     assert restore_executor.main([]) == 1
     assert capsys.readouterr().err == late and FORCE_ENV in late
+
+
+def test_the_bot_asks_the_name_and_the_code_in_a_modal_and_carries_them_as_typed(monkeypatch):
+    """TOT1: the flag on, the confirmation asks the VM's name and the one-time code in a modal (never a message
+    of the channel); its submit hands them, as typed, to the restore."""
+    pytest.importorskip("discord")
+    from glorfindel import bot_restore
+    assert not bot_restore.code_asked()
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+    assert bot_restore.code_asked()
+    got = []
+
+    async def go(interaction, typed):
+        got.append(typed)
+
+    async def submit():
+        modal = bot_restore.code_modal(go)
+        modal.vm._value, modal.code._value = " vm-example-01 ", "123456"
+        await modal.on_submit(None)
+        return modal
+    modal = asyncio.run(submit())
+    assert got == [{"vm": "vm-example-01", "code": "123456"}]
+    assert modal.code.min_length == modal.code.max_length == 6 and modal.vm.max_length == rq.TYPED_MAX
+
+
+def test_the_bots_confirmation_opens_the_modal_with_the_flag_and_runs_nothing_before_it(monkeypatch):
+    bot = pytest.importorskip("glorfindel.bot")
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+    sent = []
+
+    class Response:
+        async def send_modal(self, modal):
+            sent.append(modal)
+
+        async def edit_message(self, **kw):
+            raise AssertionError("the restore went on before the modal")
+
+    async def press():
+        view = bot._RestoreConfirmView(_card(), BEFORE)
+        await view.confirm.callback(type("I", (), {"response": Response()})())
+    asyncio.run(press())
+    assert len(sent) == 1 and sent[0].code.label == "The one-time code your app shows"
+
+
+def test_the_bot_restores_with_the_right_name_and_code_and_never_says_the_code(world, monkeypatch):
+    from glorfindel import bot_restore
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+
+    class User:
+        id, display_name = 111, "an operator"
+
+    class Channel:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, text):
+            self.sent.append(text)
+            world["ex"].poll()
+
+    _draw()
+    card, channel, code = _card(), Channel(), _otp()
+    world["ex"].pins = {"bot": aq.load_service_key("bot").public}
+    monkeypatch.setattr(rq, "receipts_dir", lambda root=None, _r=rq.receipts_dir: _r(world["root"]))
+    monkeypatch.setattr(rq, "request_dir", lambda s, root=None, _r=rq.request_dir: _r(s, world["root"]))
+    got, text = asyncio.run(bot_restore.ask(card, BEFORE, User(), channel, poll_s=0,
+                                            typed={"vm": "vm-example-01", "code": code}))
+    assert got == 0 and [c[0] for c in world["conn"].calls] == [VM]
+    assert code not in text and not any(code in s for s in channel.sent)
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):

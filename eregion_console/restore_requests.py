@@ -10,8 +10,10 @@ command always was (``restore_failures``, SEC4c): ``settle``, run with each read
 reads the executor's receipt of each request of the console and notes it — refused (and why),
 failed, not taken in its life; started, the card's last refusal cleared, the job said as any other.
 
-The executor replays every guard; until TOT1 (#685) brings the operator's one-time code, it refuses
-every request (``second_factor``), and the card says it.
+The executor replays every guard, then checks the VM's name and the operator's one-time code (TOT1, #685)
+that the request carries as typed — the console never sees the secret, never judges the code: it refuses
+only a request without them (``typed_refusal``). Without the secret on the executor's side, every request
+is refused (``second_factor``), and the card says it.
 """
 from __future__ import annotations
 
@@ -25,10 +27,26 @@ def on() -> bool:
     return rq.enabled()
 
 
-def ask(vm_name: str, resource_id: str, card: str, before: str, *, root, by: dict, started=None) -> dict:
+def typed_refusal(typed_vm, code) -> str:
+    """Why what the operator typed is not a request to carry — "" when it is. The form only: the executor
+    alone judges the name against the card and the code against the secret (TOT1)."""
+    if not (isinstance(typed_vm, str) and isinstance(code, str) and typed_vm.strip() and code.strip()):
+        return ("Refused: a restore from a button asks the VM's name and the one-time code your app shows "
+                "(TOT1) — type both")
+    if len(typed_vm) > rq.TYPED_MAX or len(code) > rq.TYPED_MAX:
+        return f"Refused: the VM's name or the code is longer than {rq.TYPED_MAX} characters"
+    return ""
+
+
+def ask(vm_name: str, resource_id: str, card: str, before: str, *, root, by: dict, started=None,
+        typed_vm="", code="") -> dict:
     """The card's restore deposited for the executor, never awaited: what the route answers.
-    ``started(vm_name, resource_id)``: the restore said in progress on the card until its receipt."""
-    asked = rq.deposit(SERVICE, resource_id, card=card, before=before, by=by, root=root)
+    ``started(vm_name, resource_id)``: the restore said in progress on the card until its receipt.
+    ``typed_vm``, ``code``: what the operator typed, carried as typed (TOT1) — never said back."""
+    if refusal := typed_refusal(typed_vm, code):
+        return {"error": refusal}
+    asked = rq.deposit(SERVICE, resource_id, card=card, before=before, by=by, root=root, vm=typed_vm,
+                       code=code)
     if "error" in asked:
         return {"error": asked["error"]}
     if started is not None:
