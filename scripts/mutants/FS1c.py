@@ -30,7 +30,8 @@ MUTANTS = [
     ("M4044", "a status the watch stopped writing taken as fresh: the buttons open on a stopped watch (FS1c)",
      AQ, "    if age > STATUS_STALE_S:\n", "    if False:\n"),
     ("M4045", "a read-only watch's status opens the buttons (FS1c)", AQ,
-     '    if doc.get("posture") != "write":\n', "    if False:\n"),
+     # re-anchored by PST1 (#1798): read-only is read after the key, its own return
+     "    if read_only:                       # PST1", "    if False:                           # PST1"),
     ("M4046", "a status that pins no key for the console opens its buttons (FS1c)", AQ,
      "    if not pinned:\n        return {\"ok\": False, \"why\": f\"the watch pins no key",
      "    if False:\n        return {\"ok\": False, \"why\": f\"the watch pins no key"),
