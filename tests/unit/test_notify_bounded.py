@@ -62,15 +62,18 @@ def _no_bot(monkeypatch) -> None:
 def hook(monkeypatch):
     """The webhook set, the bot not. Every POST caught, none sent; `hold` set, a POST does not answer
     until the test (or its end) lets it go — 30 s at most. Each POST notes whether the lock of the VM
-    `web` was free while it ran (taken from its own thread, 0.5 s at most)."""
+    `web` was free while it ran (taken from its own thread, 0.5 s at most). `entered`, set once a POST
+    has begun: the post runs in a thread nobody waits for past the deadline, which may not have begun
+    when its caller returns (FLK2) — a test waits for it, never reads it at once."""
     import requests
     _no_bot(monkeypatch)
     h = SimpleNamespace(sent=[], threads=[], free=[], answer=_Answer(), hold=threading.Event(),
-                        release=threading.Event())
+                        release=threading.Event(), entered=threading.Event())
 
     def post(url, json=None, timeout=None):
         h.sent.append({"url": url, **(json or {})})
         h.threads.append(threading.current_thread().name)
+        h.entered.set()
         try:
             with _vm_lock("web", timeout=0.5):
                 h.free.append(True)
@@ -121,7 +124,8 @@ def test_a_name_that_never_resolves_holds_the_graph_s_cycle_no_longer_than_the_b
     try:
         t.start()
         t.join(QUICK_S)
-        assert resolving.is_set(), "the card's post never started"
+        # The post's own thread, detached at the deadline, may not have reached the resolution yet (FLK2).
+        assert resolving.wait(QUICK_S), "the card's post never started"
         assert not t.is_alive(), "the graph's cycle waited for the webhook's name"
         assert asked == ["hooks.example.invalid"]
     finally:
@@ -140,6 +144,7 @@ def test_a_card_posted_at_once_is_said_once_past_the_deadline(hook, monkeypatch)
     started = time.monotonic()
     cid = _record()
     assert time.monotonic() - started < QUICK_S
+    assert hook.entered.wait(QUICK_S), "the card's post never started"     # its thread, detached (FLK2)
     assert hook.threads == ["webhook-post"]                             # never from the caller's thread
     hook.release.set()
     _join("webhook-post")

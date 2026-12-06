@@ -65,17 +65,20 @@ def _join(*names: str) -> None:
 @pytest.fixture
 def hook(monkeypatch):
     """The webhook set, the bot not. Every POST caught, none sent; `hold` set, a POST does not answer
-    until the test (or its end) lets it go — 30 s at most: a pass it held fails, never hangs."""
+    until the test (or its end) lets it go — 30 s at most: a pass it held fails, never hangs.
+    `entered`, set once a POST has begun: past the deadline the post goes on in a thread nobody waits
+    for, which may not have begun when its caller returns (FLK2) — a test waits for it."""
     import requests
     for k in ("GLORFINDEL_DISCORD_BOT", "DISCORD_BOT_TOKEN", "DISCORD_CHANNEL_ID"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("GLORFINDEL_WEBHOOK_URL", HOOK)
     h = SimpleNamespace(sent=[], threads=[], answer=_Answer(), hold=threading.Event(),
-                        release=threading.Event())
+                        release=threading.Event(), entered=threading.Event())
 
     def post(url, json=None, timeout=None):
         h.sent.append({"url": url, **(json or {})})
         h.threads.append(threading.current_thread().name)
+        h.entered.set()
         if h.hold.is_set():
             h.release.wait(30)
         return h.answer
@@ -118,6 +121,7 @@ def test_a_cut_s_closure_holds_neither_the_vm_s_lock_nor_the_reassertion(azure, 
     # The watch's relay pass, its POST unanswered past the deadline: it returns, the post goes on.
     monkeypatch.setattr(vm_notices, "POST_DEADLINE_S", 0.2)
     assert vm_notices.relay_pass() == 0
+    assert hook.entered.wait(QUICK_S), "the closure's post never started"   # its thread, detached (FLK2)
     assert len(hook.sent) == 1 and hook.threads == ["webhook-post"]
     with _vm_lock("web", timeout=1):                                    # the VM's lock is free
         pass
@@ -372,6 +376,7 @@ def test_check_ttl_waits_for_no_webhook_beyond_its_bound(hook, monkeypatch):
     r = CliRunner().invoke(cli, ["check-ttl", "--ttl", "4"])
     assert r.exit_code == 0, r.output
     assert time.monotonic() - started < QUICK_S
+    assert hook.entered.wait(QUICK_S), "the card's post never started"     # its thread, detached (FLK2)
     assert len(hook.sent) == 1
 
 

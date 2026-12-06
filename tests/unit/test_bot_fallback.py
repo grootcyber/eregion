@@ -892,14 +892,16 @@ def test_a_notice_the_webhook_refuses_for_itself_gives_way(azure, bot_set, answe
 class _LateWebhook:
     """A fake webhook whose posts the test holds past the deadline (`_wait` reads it passed while
     `hold`), then lets end (`finish`): each held post ends with the next of `ends` — an answer, then
-    delivered, or an exception, nothing delivered. Not held, a post is delivered and answered 204."""
+    delivered, or an exception, nothing delivered. Not held, a post is delivered and answered 204.
+    `entered`, set once a held post has begun: `_wait` reads the deadline passed at once, so the post's
+    thread may begin after its caller returned (FLK2) — `hold` let go only once it has."""
 
     def __init__(self, monkeypatch, sent: list, ends: list):
         import threading
 
         import requests
         self.sent, self.ends, self.hold = sent, ends, True
-        self.gate = threading.Event()
+        self.gate, self.entered = threading.Event(), threading.Event()
         monkeypatch.setattr(requests, "post", self.post)
         monkeypatch.setattr(vm_notices, "_wait", lambda done, s: False if self.hold else done.wait(s))
 
@@ -908,6 +910,7 @@ class _LateWebhook:
             self.sent.append({"url": url, **json})
             return _Answer()
         end = self.ends.pop(0)
+        self.entered.set()
         self.gate.wait(30)
         if isinstance(end, Exception):
             raise end
@@ -989,10 +992,12 @@ def test_a_late_answer_after_its_mark_was_taken_back_changes_nothing(azure, bot_
     try:
         f, c = azure
         _respond(c, _ransomware(), "isolate_vm")
+        assert hook.entered.wait(3), "the held post never started"     # before `hold` let go (FLK2)
         hook.hold = False
         later = datetime.now(timezone.utc) + timedelta(seconds=vm_notices.RESEND_AFTER_S + 5)
         assert vm_notices.relay_pass(later) == 1
         hook.finish()
+        assert hook.ends == []                                          # the old post's 500, come at last
         n = _announcement()
         assert n["via"] == "webhook" and n["relayed"]["sent"] is True and n["tries"] == 1
     finally:
