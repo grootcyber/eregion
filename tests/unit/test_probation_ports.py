@@ -217,43 +217,76 @@ def test_a_rule_that_does_not_read_back_is_taken_off_again(monkeypatch, fault):
     assert probation.load(vm)["ports_rule"]["status"] == "held"
 
 
-@pytest.mark.parametrize("removal", ["done", "unread", "refused"])
-def test_a_write_that_landed_then_answered_429_is_taken_off_or_kept_named(removal):
+def _deletes(f) -> int:
+    return len([e for e in f.journal if e["op"] == "rule.delete"])
+
+
+def _named(state) -> list:
+    return [n for p in probation.placements(state) for n in p["names"]]
+
+
+@pytest.mark.parametrize("landed", ["read_present", "read_fails", "never"])
+def test_a_write_that_answered_an_error_is_left_named_when_it_may_stand(landed):
     """PRB1 (#1802): the rule's write lands, its answer a 429. The rollback took off only the writes that
     answered: this one stayed on the NSG, its placement moved to « cancelled », then the state abandoned and
     forgotten — a rule nothing named, on a live VM, never taken off (I7, the 0.8.0 gate's seed 954205983).
-    Now read not absent — present, or a read that fails too (`unread`) —, it is taken off with the others; its
-    removal refused, the state keeps it named and the held lift leaves the probation suspended, whose end
-    takes it off."""
+    Now read not absent — present, or a read that fails too (`read_fails`) —, it is left on the NSG, never
+    taken off, and said left: the state keeps it named, the held lift leaves the probation suspended, whose
+    end takes it off. A write that never landed (`never`), read absent, is said cancelled as before."""
     f, c, vm = _world()
     _prepared(vm)
     put, read = c._put_probation_rule, c._rule_state
     reads = []
 
-    def landed_then_429(p):
-        put(p)
+    def answered_429(p):
+        if landed != "never":
+            put(p)
         raise RuntimeError("(TooManyRequests) rule.write: retry later")
 
     def first_read_fails(*a):
         reads.append(a)
         return "unknown" if len(reads) == 1 else read(*a)
-    c._put_probation_rule = landed_then_429
-    if removal == "unread":
+    c._put_probation_rule = answered_429
+    if landed == "read_fails":
         c._rule_state = first_read_fails
-    if removal == "refused":
-        c._delete_rule = lambda rg, nsg, name: f"{rg}/{nsg}/{name}: (TooManyRequests) retry later"
+    deletes = _deletes(f)
     assert "cannot be written" in probation.place_ports(c, vm)
+    assert _deletes(f) == deletes                                   # never taken off
     state = probation.load(vm)
-    if removal != "refused":
+    if landed == "never":
         assert _ours(f) == {} and probation.placements(state) == []
-        (gone,) = state["cancelled"]                  # taken off indeed: still Glorfindel's for AL1's window
+        (gone,) = state["cancelled"]
         assert gone["names"][0].startswith("glorfindel-probation-web-web-nic-")
         return
     (name,) = _ours(f)
-    assert [n for p in probation.placements(state) for n in p["names"]] == [name]
+    assert _named(state) == [name] and not state.get("cancelled") and name in state["ports_rule"]["why"]
     probation.abandon(vm)
     assert probation.load(vm)["status"] == "suspended"
-    del c._delete_rule
+    c._rule_state = read
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
+
+
+def test_a_suspended_probations_rule_stays_named_when_the_next_lifts_write_fails():
+    """PRB1, §6.5: a suspended probation's rule still placed; the next lift's write raises before it lands.
+    Read present — the former rule, of the same name —, it stays on the NSG and named, the VM still in its
+    quarantine: the probation suspended again, its end takes it off."""
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    probation.suspend(vm, "detection in the guest")
+    probation.prepare(vm, verdict={"kind": "probation"}, incident={})
+    (name,) = _ours(f)
+
+    def refused(p):
+        raise RuntimeError("(TooManyRequests) rule.write: retry later")
+    c._put_probation_rule = refused
+    deletes = _deletes(f)
+    assert "cannot be written" in probation.place_ports(c, vm)
+    assert list(_ours(f)) == [name] and _deletes(f) == deletes and _named(probation.load(vm)) == [name]
+    probation.abandon(vm)
+    assert probation.load(vm)["status"] == "suspended"
+    del c._put_probation_rule
     assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
 
 
@@ -422,6 +455,30 @@ def test_a_rule_gone_is_put_back_once_outside_human_only_then_only_said():
     assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
     assert _ours(f) == {} and len(_cards(vm)) == 1                     # never a fight (L5)
     assert _pass(c, autonomy) == [] and len(_cards(vm)) == 1           # said once, never a card a pass
+
+
+def test_a_rule_put_back_whose_write_answers_429_stays_placed_and_named():
+    """PRB1, §6.5: a live probation, the VM out of its quarantine; its rule gone (a `terraform apply`), the
+    reassertion puts it back once, the write lands and answers a 429. Read present, it stays on the NSG and
+    named — the administration ports never open again from the Internet by our own rollback; said, as a
+    put back that could not be read back."""
+    f, c, vm, autonomy = _placed()
+    before = _flows(f, vm)
+    (name,) = _ours(f)
+    _gone(f)
+    put = c._put_probation_rule
+
+    def landed_then_429(p):
+        put(p)
+        raise RuntimeError("(TooManyRequests) rule.write: retry later")
+    c._put_probation_rule = landed_then_429
+    deletes = _deletes(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    state = probation.load(vm)
+    assert list(_ours(f)) == [name] and _deletes(f) == deletes and _flows(f, vm) == before
+    assert state["status"] == "active" and _named(state) == [name] and not state.get("cancelled")
+    del c._put_probation_rule
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
 
 
 def test_in_human_only_a_rule_gone_is_said_once_never_put_back():

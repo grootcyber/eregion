@@ -7352,7 +7352,7 @@
    "id": "g-probation-regle-posee-sous-429",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "A probation's ports rule whose write lands under a 429 is taken off by the lift's rollback with the writes that answered, read not absent: never left on the NSG while the state says it cancelled, nothing naming it any more once the held lift's state is forgotten; its removal refused, the state keeps it named, suspended, and its end takes it off; the 0.8.0 gate's sequence frozen; mutants M1976-M1977 caught",
+   "nom": "A probation's ports rule whose write raised is read: not absent, it is left on the NSG and said left, never taken off, never said cancelled while it stands; the state keeps it named, the held lift's probation suspended, its end takes it off; the reassertion's rule put back under a 429 stays placed; the 0.8.0 gate's sequence frozen; mutants M1976-M1979 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

@@ -11792,13 +11792,16 @@ _PRB1_FOUND = {
 
 
 @pytest.mark.parametrize("found", sorted(_PRB1_FOUND))
-def test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_is_taken_off(monkeypatch, found):
+def test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and_its_end_takes_it_off(
+        monkeypatch, found):
     """PRB1 (#1802), I7: the lift by the CLI whose ports rule's write lands under a 429. The rollback reads it
-    not absent and takes it off with the others: the lift held, nothing of the probation's left on the NSG, the
-    state that says « cancelled » true. The teardown ends every probation and finds no rule of its prefix named
-    for api's NIC. Red on `origin/main` 33e4a427f, in the teardown: « I7: probation rules of …/rg-edge/…/api left
-    after its end: ['nsg-api-nic/glorfindel-probation-api-api-nic-52b92bd666d22061a692e8a8d952ab5e'] ». Red under
-    M1976 (only the writes that answered taken off)."""
+    not absent and leaves it, said left (r1: never taken off, the reassertion's rule would go too): the lift
+    held, every rule of the probation's on the NSG named by api's state, never « cancelled » while it stands.
+    The teardown ends every probation and finds no rule of its prefix named for api's NIC. Red on
+    `origin/main` 33e4a427f: « I7: probation rules of …/rg-edge/…/api left after its end:
+    ['nsg-api-nic/glorfindel-probation-api-api-nic-52b92bd666d22061a692e8a8d952ab5e'] ». Red under M1976
+    (the write that raised never read)."""
+    from glorfindel import probation
     invariant_env(monkeypatch)
     m = IsolationMachine()
     try:
@@ -11810,7 +11813,11 @@ def test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_is_taken_off(mo
             m.never_more_open_than_designed()
             m.customer_configuration_untouched()
             m.one_vm_one_state_file()
-        assert not m._named_leftovers(m.fake.vms[key(API)]["nics"], "glorfindel-probation-"), \
-            "the lift held: no probation rule of api's left on the NSG"
+        state = probation.load(API) or {}
+        named = {n for p in probation.placements(state) for n in p["names"]}
+        left = m._named_leftovers(m.fake.vms[key(API)]["nics"], "glorfindel-probation-")
+        assert {x.split("/", 1)[1] for x in left} <= named, f"the lift held: {left} left, named by none of {named}"
+        assert not named & {n for p in probation.cancelled(state) for n in p["names"]}, \
+            "a rule standing on the NSG said cancelled"
     finally:
         m.teardown()        # I7: every probation ended, no rule of its prefix left for api's NIC
