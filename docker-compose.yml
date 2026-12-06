@@ -186,6 +186,11 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # TOT1c : les demandes de restore de la console et du bot (runs/console/restore, runs/bot/restore)
+      # ne sont lisibles que par leur écrivain et par l'exécuteur de restore ; la watch monte ces deux
+      # répertoires entiers (leur file, leurs gestes), un tmpfs vide masque leur restore/.
+      - /app/runs/console/restore:mode=0500
+      - /app/runs/bot/restore:mode=0500
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
@@ -428,6 +433,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # TOT1c : les demandes de restore du bot ne sont lisibles que par le bot et l'exécuteur ; la console
+      # monte runs/bot entier (ses gestes, pour le fil), un tmpfs vide masque son restore/.
+      - /app/runs/bot/restore:mode=0500
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ports:

@@ -139,9 +139,10 @@ GLORFINDEL_ENV := \
 DOCKER_GLORFINDEL = $(RUNS_DIRS) && $(GLORFINDEL_AZURE_PICK) docker run --rm $(GLORFINDEL_AZURE_ENV) $(GLORFINDEL_VOLS) $(GLORFINDEL_STATE) \
 	$(GLORFINDEL_ENV) \
 	$(IMAGE_GLORFINDEL) glorfindel
-# The watch by hand: its key mounted (SEC19) — no other `glorfindel` command mounts it.
+# The watch by hand: its key mounted (SEC19) — no other `glorfindel` command mounts it. TOT1c: the console's
+# restore requests masked by an empty tmpfs, as in docker-compose.yml — the watch never reads them.
 DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE_PICK) docker run --rm $(GLORFINDEL_AZURE_ENV) \
-	$(GLORFINDEL_VOLS) $(GLORFINDEL_STATE) $(WATCH_KEY_VOL) $(GLORFINDEL_ENV) \
+	$(GLORFINDEL_VOLS) --tmpfs /app/runs/console/restore:mode=0500 $(GLORFINDEL_STATE) $(WATCH_KEY_VOL) $(GLORFINDEL_ENV) \
 	$(IMAGE_GLORFINDEL) glorfindel
 
 .PHONY: help enquete-capture build build-annatar build-glorfindel fix-state-ownership check-azure-env azure-pairs-expiry runs-migrate runs-survey \
@@ -748,6 +749,7 @@ glorfindel-restart: check-azure-env build-glorfindel runs-migrate
 glorfindel-dev: check-azure-env build-glorfindel
 	mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors $(HOME)/.cache/chroma $(HOME)/.eregion/analysis $(HOME)/.eregion/console $(HOME)/.eregion/console/requests runs
 	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory $(HOME)/.eregion/dir-reader
+	$(RUNS_DIRS)
 	docker compose up -d
 	@$(MAKE) --no-print-directory console-url || true
 	@echo "  (watching for changes…)"
@@ -778,6 +780,7 @@ glorfindel-logs:
 
 glorfindel-ui: build-glorfindel
 	mkdir -p $(HOME)/.glorfindel/injectors
+	$(RUNS_DIRS)
 	docker compose up -d --no-deps war-room
 	@$(MAKE) --no-print-directory console-url || true
 	@echo "  (watch untouched)"
@@ -2768,6 +2771,11 @@ team-start: team-check build-glorfindel
 	@# CFG5: the configuration's state the watch alone writes, the bot's third read-only subdirectory.
 	@test ! -L "$(TEAM_DIR)/runs/glorfindel/config" || { echo "✗ runs/glorfindel/config is a link: nothing is mounted (CFG5)" >&2; exit 1; }
 	mkdir -p "$(TEAM_DIR)/runs/glorfindel/config"
+	@# TOT1c: the console's and the bot's restore requests, masked by an empty tmpfs at the watch and the console —
+	@# made before compose: on a read-only mount, docker could not make the point to mask.
+	@for d in "$(TEAM_DIR)/runs/console/restore" "$(TEAM_DIR)/runs/bot/restore"; do test ! -L "$$d" \
+	  || { echo "✗ $$d is a link: nothing is mounted (TOT1c)" >&2; exit 1; }; done
+	mkdir -p "$(TEAM_DIR)/runs/console/restore" "$(TEAM_DIR)/runs/bot/restore"
 	@# SEC2c: and writable — made by docker as root, the watch would not write the client's network there.
 	@test -w "$(TEAM_DIR)/runs/glorfindel/network" || { echo "✗ $(TEAM_DIR)/runs/glorfindel/network n'est pas inscriptible — le rendre à l'opérateur, en root : chown -R $$(id -u):$$(id -g) \"$(TEAM_DIR)/runs/glorfindel\" (SEC2c)" >&2; exit 1; }
 	$(TEAM_COMPOSE)$(if $(BOT), --profile bot) up -d watch war-room$(if $(BOT), bot)
