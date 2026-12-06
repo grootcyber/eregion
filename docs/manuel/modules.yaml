@@ -3228,6 +3228,16 @@ briques:
     issue: 1098
     doc: docs/operations.md
 
+  - id: s-openssl-exacte
+    composant: socle
+    poste: s-signer
+    nom: "Both images start from the Debian 13.8 base, which carries the zlib1g and libc fixes (their two layers removed), and install openssl, libssl3t64 and openssl-provider-legacy at their exact fixed version: the one exception written and dated, the release gate unchanged"
+    etat: main
+    release: "0.7"
+    lots: [OSSL1]
+    issue: 1784
+    doc: docs/operations.md
+
   - id: s-sec-e
     composant: socle
     poste: s-signer
