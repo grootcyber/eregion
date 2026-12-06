@@ -3427,9 +3427,13 @@ refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la
    commentaire (`FOO=x EREGION_RESTORE_QUEUE=0`, que compose ignore). Sont ainsi refusées : `" 1"`,
    `1"`, `1#c`, une tabulation avant `#`, `KEY: 1`, `$X`, un caractère hors ASCII dans la valeur ou
    devant le nom. Écrire `EREGION_RESTORE_QUEUE=1`, ou `EREGION_RESTORE_QUEUE=` pour l'éteindre, seul
-   sur sa ligne. Limite connue : une ligne `EREGION_RESTORE_QUEUE=1` à l'intérieur d'une valeur entre
-   guillemets sur plusieurs lignes est dite allumée, alors que compose la prend pour cette valeur ;
-   `--check` refuse le guillemet resté ouvert sur sa ligne, avant le push. Éteint, il
+   sur sa ligne. Limite connue, antérieure à TOT1b : `--check` refuse un guillemet laissé ouvert au
+   début de la valeur d'une ligne `KEY="…` ou `KEY='…`, mais il ne voit pas un guillemet ouvert par la
+   forme `KEY: "…`, ni par une deuxième affectation après une valeur déjà fermée (`FOO="x" BAR="…`).
+   Dans ces deux cas, une ligne `EREGION_RESTORE_QUEUE=1` à l'intérieur de la valeur est dite allumée
+   par `deploy.sh`, alors que compose la prend pour une part de cette valeur de plusieurs lignes et ne
+   pose pas le drapeau ; l'exécuteur, qui exige `1`, refuse alors de démarrer : ce n'est pas une
+   brèche. Éteint, il
    arrête l'exécuteur au lieu de le démarrer, et le dit. Allumé, son journal dit `the second factor (TOT1): set`, et la ligne
    `to pin at the watch — EREGION_RESTORE_KEY=…`. Un déploiement le relance s'il tournait et que le
    drapeau est allumé ; drapeau éteint, il l'arrête.

@@ -982,11 +982,12 @@ def test_check_cuts_host_env_at_newlines_only_as_compose_does(tmp_path, line):
     (f'FOO="a\n{K}=1\n"\n', "", True),
     (f"FOO='a\n{K}=1\n'\n", "", True),
 ], ids=["double, 0 inside", "single, 0 inside", "double, 1 inside", "single, 1 inside"])
-def test_a_value_quoted_over_several_lines_is_refused_by_check_before_the_push(tmp_path, dotenv, compose, on):
-    """TOT1b r2, a known limit: a line inside a value quoted over several lines is that value for compose (measured,
-    the table above), a line of its own for deploy.sh — `KEY=1` there said on where compose hands an empty value. check()
-    refuses the quote left open on its line, before the push: such a .env never reaches Imladris by make
-    imladris-push."""
+def test_a_quote_left_open_at_the_start_of_a_value_is_refused_by_check(tmp_path, dotenv, compose, on):
+    """TOT1b, a known limit older than the lot: a line inside a value quoted over several lines is part of that value
+    for compose (measured, the table above), a line of its own for deploy.sh — `KEY=1` there said on where compose hands
+    an empty value. check() refuses a quote left open at the start of the value of a `KEY="…` or `KEY='…` line (the four
+    cases here). It does not see one opened by the form `KEY: "…`, or by a second assignment after a value already
+    closed (`FOO="x" BAR="…`): there the executor, which requires « 1 », refuses to start — not a breach."""
     assert _deploy_reads(tmp_path, dotenv) is on
     assert not on or compose != "1"                                  # the limit, as measured
     path = tmp_path / "host.env"

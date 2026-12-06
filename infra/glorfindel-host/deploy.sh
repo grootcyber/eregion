@@ -226,9 +226,12 @@ restore_running() {
 # That line is on only in a form compose and this reading take alike: `1`, `"1"` or `'1'`, blanks around, a
 # comment after (« #» unquoted, « # » after the quotes), a CRLF end. Any other line that names it is off, whatever
 # compose makes of it (`" 1"`, `1"`, `1#c`, a tab before « # », `KEY: 1`, `$X`, `FOO="x" KEY=1`, a character
-# beyond ASCII in the value or before the name…): host_env.py --check refuses each before the push. Not followed:
-# a line inside a value quoted over several lines, which compose takes for that value — a `KEY=1` there said on;
-# --check refuses the quote left open on its line before the push. Off, the executor is never started, and stopped when it runs: it refuses to start without
+# beyond ASCII in the value or before the name…): host_env.py --check refuses each before the push. Known limit,
+# older than TOT1b: a line inside a value quoted over several lines is part of that value for compose, a line of its
+# own here — a `KEY=1` there said on. --check refuses a quote left open at the start of the value of a `KEY="…` or
+# `KEY='…` line; it does not see one opened by the form `KEY: "…`, or by a second assignment after a value already
+# closed (`FOO="x" BAR="…`). There compose never sets the flag, and the executor, which requires « 1 », refuses to
+# start: not a breach. Off, the executor is never started, and stopped when it runs: it refuses to start without
 # « 1 », and `restart: unless-stopped` would loop.
 RESTORE_ON="^[[:blank:]]*(export[[:blank:]]+)?EREGION_RESTORE_QUEUE[[:blank:]]*=[[:blank:]]*(1[[:blank:]]*( #.*)?|(\"1\"|'1')[[:blank:]]*(#.*)?)\$"
 restore_flag() {
