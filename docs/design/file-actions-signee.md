@@ -1520,15 +1520,16 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   faite et le dit à part (`unacked`, `state_requests._ack_after`) : la page dit « jugé, pas acquitté »,
   jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Un reçu fait
   avec une note de la watch** (ce qu'elle n'a pas pu faire, le changement écrit) se dit ⚠ avec ses mots,
-  jamais ✓ seul (FS1i r3) : la page par `_stateSaid` (la forme de `_modeSaid` de FS1f) à chaque geste de
-  l'état local, 8 s, et « noted » dans un lot ; le bot par `unacked` (`NOTE_FIELD`), à côté des mots du
+  jamais ✓ seul (FS1i r3) : la page par `_stateSaid` (la forme de `_modeSaid` de FS1f) aux gestes qui
+  lisent `receipt_note` (l'Ack, « Ack all », les verdicts, la proposition, l'exception, les règles), 8 s,
+  et « noted » dans un lot ; le bot par `unacked` (`NOTE_FIELD`), à côté des mots du
   bouton. **Le retrait de la demande, une fois son reçu lu, est un nettoyage à part** (FS1i r3) : s'il
   échoue (un répertoire en lecture seule), le journal du bot ou de la console le dit et la réponse de la
   watch est dite quand même ; la console ne note le geste qu'à la lecture qui retire. **Le bot**
   (`glorfindel/bot_state.py`) suit le reçu deux secondes au plus, dans les trois secondes de Discord :
   fait, il le dit ; refusé, il dit la raison de la watch, jamais « fait ». Pas encore pris, il dit
   « demandé » et suit le reçu en tâche de fond (FS1i r1, `later_in`, comme le Revert), jamais plus que la
-  vie de la demande (`aq.TAKE_S`) : écrit, il dit les mots du bouton dans le fil de la carte et archive
+  vie de la demande, dérive d'horloge comprise (`aq.TAKE_S`, 150 s) : écrit, il dit les mots du bouton dans le fil de la carte et archive
   le fil quand plus rien n'y attend (`archive_if_done`) ; refusé ou jamais pris, il y dit la raison de la
   watch, la carte reste telle quelle. Le message de la carte (ses boutons grisés) suit à la
   synchronisation suivante du bot. La file éteinte (`EREGION_ACTION_QUEUE=0`) : refusé avec la voie
@@ -1580,8 +1581,12 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
     qu'il pouvait déjà en ne postant pas ; la console ne le peut plus ;
   - un 200 de la console qui n'est pas du JSON (un proxy devant elle) se lit, à la page, comme une réponse
     vide : ✓ (FS1i r3, relecture de Codex) ;
-  - le suivi de la page s'arrête à 60,5 s quand la demande vit 120 s (`aq.TAKE_S`) : il dit l'attente et
-    le chemin du reçu, jamais ✓ ; la réponse plus tardive se lit au reçu ;
+  - le suivi de la page s'arrête à 60,5 s quand la demande vit 120 s (`aq.MAX_LIFETIME_S`, et la watch la
+    prend jusqu'à 150 s, `aq.TAKE_S`) : il dit l'attente et le chemin du reçu, jamais ✓ ; la réponse plus
+    tardive se lit au reçu ;
+  - le Skip, l'hypothèse, la leçon, le seuil et les vérifications d'identité et de porte ne lisent pas
+    `receipt_note` : un reçu fait avec une note y dirait ✓ seul. La limite est latente : la watch ne rend
+    aujourd'hui aucune note sur un `done` de l'état local (`state_requests.run`) ;
   - les limites A et C de FS1f (§15) restent ce qu'elles étaient.
 - **Le geste de Jonathan** : redéployer Imladris par la release (le CD) ; `make` crée `runs/console/state`
   et `runs/bot/state`. Rien à poser dans `host.env`.
