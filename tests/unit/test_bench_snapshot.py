@@ -618,13 +618,33 @@ class RealConsole:
 
 @pytest.fixture
 def snapshot_console(tmp_path, monkeypatch):
-    """The console's direct route (no queue) on a VM of the bench, Azure's answer to the snapshot faked
-    (`snap_id` given as `snap`, a list to set), Glorfindel's job record in tmp."""
+    """The console's route on a VM of the bench — FS1e (#1599): a request of the queue, the only way —, the
+    watch's run of it played here as ``QueueWatcher._do_snapshot`` plays it (``start_snapshot``, then
+    ``vault_job`` on its receipt), Azure's answer to the snapshot faked (`snap_id` given as `snap`, a list to
+    set), Glorfindel's job record in tmp."""
     pytest.importorskip("fastapi")
     import eregion_console.api as api
+    from eregion_console import action_requests
     from glorfindel import jobs
-    monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")
+    monkeypatch.setattr(api, "_SETTLED", {})
     monkeypatch.setattr(jobs, "_JOBS_DIR", tmp_path / "active_jobs")
+    asked: dict = {}
+
+    def deposit(verb, resource_id, **k):
+        asked.update(verb=verb, resource_id=resource_id)
+        return {"request": "snap-1"}
+
+    def follow(request_id, **k):
+        assert request_id == "snap-1" and asked == {"verb": "snapshot", "resource_id": bw.RID}, asked
+        job = jobs.start_snapshot(bw.RID, Connector(dry_run=False), bw.VAULT, vault_rg=bw.RG)
+        receipt = {"state": "done", "verb": "snapshot", "resource_id": bw.RID, "request": request_id,
+                   "result": {"status": "started", "job_id": job.get("job_id"),
+                              "vault_job": jobs.vault_job(job.get("snap_id"))}}
+        return {"request": request_id, "state": "done", "final": True, "receipt": receipt}
+    monkeypatch.setattr(action_requests, "deposit", deposit)
+    monkeypatch.setattr(action_requests, "follow", follow)
+    monkeypatch.setattr(action_requests, "withdraw", lambda *a, **k: False)
     monkeypatch.setattr(api, "_find_resource_id", lambda vm: bw.RID if vm == bw.VM else None)
     monkeypatch.setattr("glorfindel.config.resolve_backup_vault", lambda *a: (bw.VAULT, bw.RG, ""))
     snap = [VAULT_JOB]
@@ -672,7 +692,8 @@ def test_the_console_names_the_vault_s_job_and_the_bench_follows_it_without_look
     follows that job directly — no job list read by its time."""
     console = RealConsole()
     asked, said = _take_through(console, monkeypatch)
-    (answer,) = console.answers
+    deposited, answer = console.answers                    # FS1e: the request deposited, then its receipt
+    assert deposited["pending"] and deposited["via"] == "queue", deposited
     assert answer["status"] == "started" and answer["resource_id"] == bw.RID, answer
     assert answer["job_id"].startswith(f"snapshot-{bw.VM}-"), "job_id changed for those who read it"
     assert answer["vault_job"] == VAULT_JOB, answer
@@ -689,7 +710,7 @@ def test_a_snapshot_that_names_no_vault_job_is_looked_for_by_its_time(snapshot_c
     snapshot_console[0] = "snap-dry-run-000"
     console = RealConsole()
     asked, said = _take_through(console, monkeypatch)
-    assert console.answers[0]["vault_job"] == "" and console.answers[0]["job_id"].startswith("snapshot-")
+    assert console.answers[-1]["vault_job"] == "" and console.answers[-1]["job_id"].startswith("snapshot-")
     assert [a for a in asked if a[:3] == ["backup", "job", "list"]], "no job named, and none looked for"
     (show,) = [a for a in asked if a[:3] == ["backup", "job", "show"]]
     assert show[show.index("-n") + 1].endswith("0aa")                # the job of the gesture, by its time

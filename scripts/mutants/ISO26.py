@@ -14,8 +14,8 @@ MUTANTS = [
      "    if True:\n"),
     ("M432", "the rest of a lift kept unbounded: a rule taken off by hand, the block lifted past the hour "
              "(ISO26)", LIFT,
-     "        wait = min(_rest[k][1] * 2, KEPT_WAIT_MAX_S) if k in _rest else KEPT_WAIT_S\n",
-     "        wait = _rest[k][1] * 2 if k in _rest else KEPT_WAIT_S\n"),
+     "        wait = min(rest[k][1] * 2, KEPT_WAIT_MAX_S) if k in rest else KEPT_WAIT_S\n",
+     "        wait = rest[k][1] * 2 if k in rest else KEPT_WAIT_S\n"),
     ("M433", "a lift kept said again at each try: its trace and its log repeated (ISO26)", LIFT,
      "        if r[\"outcome\"] in (\"held\", \"kept\") and _held_said.get(key) != r[\"detail\"]:\n",
      "        if r[\"outcome\"] == \"kept\" or r[\"outcome\"] == \"held\" and _held_said.get(key) != r[\"detail\"]:\n"),

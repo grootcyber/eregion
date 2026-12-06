@@ -248,17 +248,24 @@ def test_each_service_of_glorfindel_has_its_own_principal_and_no_fallback(monkey
     rendered = {s: {_render(str(v), dotenv) for v in e.values()} for s, e in env.items()}
     for service, value in each.items():
         assert {s for s, values in rendered.items() if value in values} == {service}, service
-    # The console's and the bot's identities, so that their approved writes are Glorfindel's (AL1):
-    # added to the operator's list, an empty one ignored.
+    # FS1d (#1598): the console and the bot only read — their identities are no longer Glorfindel's (AL1):
+    # a write under one of them is another's, a card of the control plane, never set aside.
     own = str(env["watch"]["GLORFINDEL_OWN_CALLERS"]).split(",")
     rendered = [_render(x, {"GLORFINDEL_OWN_CALLERS": "app-x", "EREGION_CONSOLE_AZURE_CLIENT_ID": "console-id",
                             "GLORFINDEL_BOT_AZURE_CLIENT_ID": "bot-id"}) for x in own]
-    assert rendered == ["app-x", "console-id", "bot-id"]
-    assert [_render(x, {}) for x in own] == ["", "", ""]
+    assert rendered == ["app-x"]
+    assert [_render(x, {}) for x in own] == [""]
+    # FS1d (C1): still the defense's — never a target, marked in Entra's rows — by their own variable, the
+    # watch's alone; set from the services' ids, nothing to fill by hand.
+    service = {s: str(e.get("GLORFINDEL_SERVICE_PRINCIPALS", "")) for s, e in env.items()}
+    assert {s for s, v in service.items() if v} == {"watch"}
+    ids = {"EREGION_CONSOLE_AZURE_CLIENT_ID": "console-id", "GLORFINDEL_BOT_AZURE_CLIENT_ID": "bot-id"}
+    assert {_render(x, ids) for x in service["watch"].split(",")} - {""} == {"console-id", "bot-id"}
+    assert {_render(x, {}) for x in service["watch"].split(",")} == {""}
     from glorfindel.providers.azure.activity import configured_identities
     monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
-    monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", ",console-id,")
-    assert configured_identities() == {"console-id"}
+    monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", ",app-x,")
+    assert configured_identities() == {"app-x"}
 
 
 @pytest.mark.skipif(__import__("shutil").which("make") is None, reason="make not installed")

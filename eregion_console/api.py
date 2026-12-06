@@ -542,17 +542,17 @@ async def _have_a_token() -> None:
 
 @app.on_event("startup")
 async def _have_a_queue_key() -> None:
-    """FS1b: behind EREGION_ACTION_QUEUE=1 only, the console's key of the action queue drawn at its
+    """FS1b: the queue on (its default, FSD1), the console's key of the action queue drawn at its
     start (~/.eregion/console/queue_ed25519), its fingerprint said — for `make queue-keys` to pin it
-    at the watch before the first click. Without the flag: nothing."""
+    at the watch before the first click. EREGION_ACTION_QUEUE=0: nothing."""
     if not _queue_on():
         return
-    from eregion_core import action_queue as _aq
-    from eregion_core import watch_key as _wk
+    from eregion_core import action_queue as _aq, watch_key as _wk
+    from eregion_core.terminal import literal          # FSD1, XR: a key's error, the watch's words: text, never controls
     try:
         signer = _aq.load_service_key("console")
     except _wk.KeyUnavailable as exc:
-        print(f"  ✗ action queue: the console's key is unavailable ({exc}) — its requests are not written.", flush=True)
+        print(literal(f"  ✗ action queue: the console's key is unavailable ({exc}) — its requests are not written."), flush=True)
         return
     print(f"  action queue: the console's key {signer.fingerprint} — pin it at the watch "
           f"({_aq.KEYS_ENV}, make queue-keys).", flush=True)
@@ -561,7 +561,7 @@ async def _have_a_queue_key() -> None:
     from eregion_console import action_requests
     held = action_requests.posture(root=_RUNS)
     if not held["ok"]:
-        print(f"  ✗ action queue: {held['why']}", flush=True)
+        print(literal(f"  ✗ action queue: {held['why']}"), flush=True)
 
 
 def _say_retired() -> None:
@@ -850,7 +850,7 @@ async def state() -> dict:
         "exclusions": exclusions,       # CFG2 (#1128): each VM exceptions[] takes — greyed, never gone silent
         "gate": await asyncio.to_thread(config_state.gate),    # PRT3: what the accepted exceptions set aside, counted
         "read_only": _read_only(), "breaker": config_state.breaker(), "model_budget": config_state.model_budget(),   # DJA1, GRD1
-        # FS1c: behind EREGION_ACTION_QUEUE=1, whether the watch takes the console's gestures now
+        # FS1c: the queue on (its default), whether the watch takes the console's gestures now
         # (its signed status) — the page greys its write buttons by it, and says why.
         "queue": await asyncio.to_thread(_queue_state),
         "capability": capability,
@@ -879,9 +879,9 @@ def _drain_view(iso: dict) -> dict:
     `ended_at` when the watch read its outcome after that wait, `after_s` (when it was read so,
     after it was asked), and `said`: what the outcome says. All of it from the isolation's state
     alone — the outcome read on Azure —, never from the notices' store, which the console and the
-    bot write too (glorfindel/vm_notices.py, DRN2 review): a forged notice changes neither the chip
-    nor its sentence. Text from the watch, with names from Azure: the page writes it through
-    `_attr`."""
+    bot wrote too, until FS1i (glorfindel/vm_notices.py, DRN2 review): a forged notice changes
+    neither the chip nor its sentence. Text from the watch, with names from Azure: the page writes
+    it through `_attr`."""
     from glorfindel.response.policy import DRAIN_CUT, drain_case, drain_said
     drain = iso.get("drain") if isinstance(iso.get("drain"), dict) else {}
     ended_at = str(iso.get("drain_ended_at") or "")
@@ -1229,59 +1229,20 @@ async def feed_ws(ws: WebSocket) -> None:
         pass
 
 
-_IAM_GAP_MSG = (
-    "Permission denied — the service principal lacks the Azure role to perform this "
-    "action (IAM gap, not the read-only flag). Grant the console's principal the role it "
-    "needs on the resource group — \"Eregion Glorfindel Response\", or \"Eregion Glorfindel "
-    "Restore\" for a restore (docs/operations.md, « Identités Azure ») — or run the action via the CLI."
-)
-
-
-def _is_auth_gap(text: str) -> bool:
-    low = (text or "").lower()
-    return "authorizationfailed" in low or "does not have authorization" in low
-
-
-def _friendly_azure_error(exc: Exception, action: str = "") -> dict:
-    """Turn a raw Azure SDK error into a concise, actionable message for the UI.
-
-    Detects the IAM capability gap (403 AuthorizationFailed): credentials flagged
-    read-write but the SP can't perform the write — same gap the watch path surfaces
-    as `write_blocked`. Otherwise keeps the first sentence, dropping the SDK's
-    duplicated `Code:/Message:` tail.
-    """
-    raw = str(exc)
-    if _is_auth_gap(raw):
-        return {"error": _IAM_GAP_MSG, "capability_gap": True}
-    first = raw.split(" Code:")[0].split("\n")[0].strip()
-    return {"error": (first or raw)[:300]}
-
-
-def _subprocess_result(result: "subprocess.CompletedProcess[str]") -> dict:
-    """Normalise subprocess result — surfaces PermissionError / IAM gap from stderr."""
-    stderr = result.stderr or ""
-    permission_denied = "read-only" in stderr.lower() or "PermissionError" in stderr
-    auth_gap = _is_auth_gap(stderr)
-    out = {
-        "stdout": result.stdout,
-        "stderr": stderr,
-        "ok": result.returncode == 0 and not permission_denied and not auth_gap,
-    }
-    if permission_denied:
-        out.update({"permission_denied": True, "error": stderr.strip()})
-    elif auth_gap:
-        out.update({"capability_gap": True, "error": _IAM_GAP_MSG})
-    return out
-
-
 def _queue_on() -> bool:
-    """EREGION_ACTION_QUEUE=1 (FS1b): false by default — the direct call stays."""
+    """FS1b, FSD1: the queue, on by default — EREGION_ACTION_QUEUE=0 alone turns it off."""
     from eregion_core.action_queue import enabled
     return enabled()
 
 
-# FS1c: what remains synchronous of a gesture — the queue's deposit, and the direct call until
-# FS1e (a release of a multi-NIC VM takes minutes) — runs in an executor of its own, bounded: a
+def _queue_off() -> dict:
+    """FS1e (#1599): the console never writes on Azure — a gesture is a request of the queue, or nothing.
+    The queue off (EREGION_ACTION_QUEUE=0): refused, and said, with the way left (the watch's CLI)."""
+    from eregion_core.action_queue import QUEUE_OFF
+    return {"error": QUEUE_OFF, "queue_off": True}
+
+
+# FS1c: what remains synchronous of a gesture — the queue's deposit — runs in an executor of its own, bounded: a
 # burst of clicks never takes the threads that serve every other route. Past GESTURES_IN_FLIGHT
 # at once, a gesture is refused at once, and said (503) — never queued behind the others.
 GESTURES_IN_FLIGHT = 4
@@ -1347,7 +1308,7 @@ async def _gesture(fn, *args, **kwargs):
 
 async def _queued(verb: str, resource_id: str, *, ip: str = "", scope: str = "", card=None,
                   extra: dict | None = None, door: str = "") -> dict:
-    """FS1b, behind EREGION_ACTION_QUEUE=1: the gesture deposited as a request signed by the
+    """FS1b, the queue on (its default): the gesture deposited as a request signed by the
     console's key (eregion_console/action_requests.py). FS1c: never awaited — the route answers at
     once with the request's id (``pending``); the page follows its receipt by ``GET
     /api/queue/<id>``, and no thread of the console waits for the watch."""
@@ -1370,8 +1331,9 @@ _SETTLED_LOCK = _threading.Lock()      # the routes' threads and the state's rea
 
 def _note_queued(receipt: dict) -> None:
     """A gesture of the queue noted in runs/console for the feed and the indicators, from the
-    receipt — as the direct call notes it."""
-    if receipt.get("state") not in ("done", "failed") or receipt.get("verb") in ("snapshot", "config_request"):
+    receipt — as the direct call noted it before FS1e."""
+    if receipt.get("state") not in ("done", "failed") or receipt.get("verb") in ("snapshot", "config_request",
+                                                                                "state_request"):
         return
     try:
         from glorfindel.cli import _record_manual_action
@@ -1384,6 +1346,14 @@ def _note_queued(receipt: dict) -> None:
         pass
 
 
+def _settle_identity(receipt: dict) -> None:
+    """FS1i: a gesture on the local state done — a card the watch acknowledged at the console's request: its
+    identity requests withdrawn now, not at the page's next read (IR1ce). Never raises (``settle``)."""
+    if receipt.get("verb") != "state_request" or receipt.get("state") != "done":
+        return
+    identity_requests.settle(None, _RUNS)   # IR1ce: its identity requests withdrawn
+
+
 def _queue_answer(followed: dict) -> dict:
     """What a route used to answer, from its receipt (``action_requests.answer``), with what the
     page reads of each gesture: a promotion's « what it leaves out », an unblock that found no
@@ -1393,6 +1363,8 @@ def _queue_answer(followed: dict) -> dict:
     r = followed.get("receipt") or {}
     verb, result = r.get("verb"), (r.get("result") or {}) if isinstance(r.get("result"), dict) else {}
     out.update(state=followed.get("state", ""), verb=verb or "")
+    if verb == "state_request" and out.get("ok"):     # FS1i: what the route answered before, from the watch
+        out.update({k: v for k, v in result.items() if k not in out})
     if verb in action_requests.ACTION_OF_CARD_VERB and r.get("card"):
         out["action"] = action_requests.ACTION_OF_CARD_VERB[verb]
     if verb == "block_ip":
@@ -1426,8 +1398,17 @@ def _settle(request_id: str) -> dict:
     if not followed["final"]:
         return {"via": "queue", "request": followed["request"], "state": followed["state"], "pending": True}
     out = _queue_answer(followed)
-    if action_requests.withdraw(request_id, root=_RUNS) and "receipt" in followed:
+    # FS1i r3 (XR): the withdrawal is a cleaning apart — its failure said in the console's log, never the receipt
+    # kept from the page; not withdrawn, the gesture is not noted by this read (the read that withdraws notes it).
+    try:
+        withdrawn = action_requests.withdraw(request_id, root=_RUNS)
+    except Exception as exc:                         # noqa: BLE001 — the answer is said all the same
+        withdrawn = False
+        print(f"  ⚠ console: request {request_id[:8]} not withdrawn — {type(exc).__name__}: {str(exc)[:200]}",
+              flush=True)
+    if withdrawn and "receipt" in followed:
         _note_queued(followed["receipt"])
+        _settle_identity(followed["receipt"])
     if followed["request"]:
         with _SETTLED_LOCK:
             _SETTLED[request_id] = out
@@ -1450,18 +1431,19 @@ def _settle_waiting() -> int:
 
 
 def _queue_state() -> dict:
-    """FS1c: the queue as the page shows it — off (the flag unset: the direct call), or on and
-    whether the watch takes the console's gestures now, read from the status it signs (never from
-    the console's environment); the requests whose receipt came since settled."""
+    """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0), or on: whether the watch takes the console's
+    gestures now (its signed status), CFG5's flag (``config``, FSD1 XR); the requests whose receipt came, settled.
+    FS1e: off, no gesture is taken either — ``ok`` false, the page greys its write buttons and says why."""
     from eregion_console import action_requests, restore_requests
+    from eregion_core.action_queue import QUEUE_OFF_WHY, config_queue_enabled
     restore_requests.settle(root=_RUNS, noted=_note_restore_failure, done=_restore_done)   # FS1g: its own flag
     if not _queue_on():
-        return {"on": False, "ok": True, "why": ""}
+        return {"on": False, "ok": False, "why": QUEUE_OFF_WHY}
     try:
         _settle_waiting()
     except Exception:
         pass
-    return {"on": True, **action_requests.posture(root=_RUNS)}
+    return {"on": True, "config": config_queue_enabled(), **action_requests.posture(root=_RUNS)}
 
 
 @app.get("/api/queue/{request_id}")
@@ -1482,14 +1464,9 @@ async def action_release(vm_name: str, door: str = "") -> dict:
         return {"error": f"No active isolation found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
         return {"error": why, "door_refused": True}
-    if _queue_on():
-        return await _queued("release_isolation", resource_id, door=lift_view.door_asked(door))
-    result = await _gesture(
-        subprocess.run,
-        [_bin(), "release", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
-        capture_output=True, text=True, timeout=600,   # a multi-NIC release takes minutes; cut midway = half released
-    )
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("release_isolation", resource_id, door=lift_view.door_asked(door))
 
 
 @app.post("/api/action/hold_lift/{vm_name}")
@@ -1499,12 +1476,9 @@ async def action_hold_lift(vm_name: str) -> dict:
     resource_id = _find_resource_id(vm_name)
     if not resource_id:
         return {"error": f"No active isolation found for {vm_name}"}
-    if _queue_on():
-        return await _queued("hold_lift", resource_id)
-    from glorfindel.response.locks import writer_wait_s       # LEV5: a hold waits for the lock as long as a gesture
-    result = await _gesture(subprocess.run, [_bin(), "lift-hold", "set", resource_id, "--yes"],
-                            capture_output=True, text=True, timeout=writer_wait_s() + 60)
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("hold_lift", resource_id)
 
 
 @app.post("/api/action/clear_lift_hold/{vm_name}")
@@ -1516,11 +1490,9 @@ async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
         return {"error": f"No active isolation found for {vm_name}"}
     if confirm != resource_id.rstrip("/").rsplit("/", 1)[-1]:
         return {"error": "type the VM's name to release its hold"}
-    if _queue_on():
-        return await _queued("clear_lift_hold", resource_id)
-    result = await _gesture(subprocess.run, [_bin(), "lift-hold", "clear", resource_id, "--yes"],
-                            capture_output=True, text=True, timeout=60)
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("clear_lift_hold", resource_id)
 
 
 @app.post("/api/action/revert/{vm_name}")
@@ -1532,14 +1504,9 @@ async def action_revert(vm_name: str, door: str = "") -> dict:
         return {"error": f"No active actions found for {vm_name}"}
     if why := await asyncio.to_thread(lift_view.door_refusal, resource_id, lift_view.door_asked(door)):
         return {"error": why, "door_refused": True}
-    if _queue_on():
-        return await _queued("reset", resource_id, door=lift_view.door_asked(door))
-    result = await _gesture(
-        subprocess.run,
-        [_bin(), "reset", resource_id, "--yes", *(["--door", d] if (d := lift_view.door_asked(door)) else [])],
-        capture_output=True, text=True, timeout=600,   # a multi-NIC release takes minutes; cut midway = half released
-    )
-    return _subprocess_result(result)
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("reset", resource_id, door=lift_view.door_asked(door))
 
 
 def _all_jobs() -> list[dict]:
@@ -1552,21 +1519,17 @@ def _all_jobs() -> list[dict]:
 
 @app.get("/api/jobs/{vm_name}")
 async def get_job_status(vm_name: str, refresh: bool = False) -> dict:
-    """Return the active job for a VM. Pass ?refresh=true to poll Azure for status."""
-    from glorfindel.jobs import get_job, refresh_job, save_job
+    """Return the active job for a VM. Pass ?refresh=true to poll Azure for status — shown, never written:
+    the console mounts ~/.glorfindel read-only (FS1i, #1770), the job's file is the watch's and the CLI's."""
+    from glorfindel.jobs import get_job, refresh_job
     job = get_job(vm_name)
     if not job:
         return {}
     if refresh and job.get("status") == "InProgress":
         from glorfindel.actions import AzureConnector
-        before = job.get("status")
         await asyncio.to_thread(refresh_job, job, AzureConnector(dry_run=False))
-        if job.get("status") != before:
-            await asyncio.to_thread(save_job, vm_name, job)
     return job
 
-
-_CFG_READONLY_MSG = "Config file is read-only — edit glorfindel-config.yaml directly (or remount without :ro)"
 
 
 def _resolve_vm(vm_name: str) -> str | None:
@@ -1619,19 +1582,6 @@ _READ_ONLY_MODE = ("observe-only (read-only credentials): the autonomy mode is l
 # A VM's mode and the default (CFG5: asked through the signed queue behind its flag), the history: their own module.
 from eregion_console import config_routes  # noqa: E402
 app.include_router(config_routes.router)
-
-
-def _verify_approved(connector, esc: dict, action: str, resource_id: str, result: dict,
-                     ip: str = "") -> dict:
-    """Verify an action approved from the console, as the agent verifies its own, and leave a
-    trace in runs/console for the feed — the shared check (glorfindel/approval.py, FS1b), the
-    watch's for a request of the queue."""
-    from glorfindel import approval
-
-    def _record(action: str, resource_id: str, outcome: dict) -> None:
-        from glorfindel.cli import _record_manual_action
-        _record_manual_action(action, resource_id, outcome)
-    return approval.verify_approved(connector, esc, action, resource_id, result, ip, record=_record)
 
 
 # Escalation types whose held action a human may run in one click — the queue's own list
@@ -1694,70 +1644,9 @@ async def action_approve(esc_id: str, ip: str = "", scope: str = "vm") -> dict:
             ip = single_host_ip(ip)
         except ValueError as e:
             return {"error": str(e)}
-    if _queue_on():
-        return await _approve_queued(esc, ip, scope)
-
-    try:
-        from glorfindel.actions import AzureConnector
-        connector = AzureConnector(dry_run=False)
-
-        if action == "isolate_vm":
-            result = await _gesture(connector.isolate_vm, resource_id)
-            _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)   # HLD1: its title says it ran
-            verification = await _gesture(
-                _verify_approved, connector, esc, action, resource_id, result)
-            return {"ok": True, "action": action, "result": result, "verification": verification}
-
-        elif action == "snapshot":
-            resp = await action_snapshot(vm_name)
-            if "error" not in resp:
-                _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)
-            return resp
-
-        elif action == "release_isolation":
-            resp = await action_release(vm_name)
-            if resp.get("ok"):
-                _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)
-                # The CLI release checks only BEFORE removing the rules; confirm after,
-                # as for an approved isolation (validation run, 2026-10-05).
-                resp["verification"] = await _gesture(
-                    _verify_approved, connector, esc, action, resource_id, {"status": "released"})
-            return resp
-
-        elif action == "block_suspicious_ip":
-            # Parameterised action — needs the IP. Prefer an operator-supplied IP (query
-            # param), else read it from the escalation payload (`ip` or `action_params.ip`).
-            block_ip = ip or esc.get("ip") or (esc.get("action_params") or {}).get("ip") or ""
-            if block_ip:
-                from glorfindel.actions import single_host_ip
-                try:
-                    block_ip = single_host_ip(block_ip)
-                except ValueError as e:
-                    return {"error": str(e)}
-            if not block_ip:
-                # Escalation carries no IP (e.g. recorded before action_params) — ask the
-                # operator instead of refusing, so the current escalation is still actionable.
-                return _needs_ip(resource_id)
-            block_scope = scope if scope in ("vm", "subnet") else "vm"
-            threat_port = (esc.get("action_params") or {}).get("port")
-            result = await _gesture(
-                connector.block_suspicious_ip, block_ip, resource_id, block_scope,
-                False, threat_port)
-            _esc.resolve(esc_id, note=_esc.EXECUTED_ON_APPROVAL)   # HLD1: its title says it ran
-            verification = await _gesture(
-                _verify_approved, connector, esc, action, resource_id, result, block_ip)
-            return {"ok": True, "action": action, "ip": block_ip,
-                    "scope": block_scope, "result": result, "verification": verification}
-
-        else:
-            return {"error": _not_run_here(esc)}
-
-    except GesturesBusy:      # FS1c: refused at once, said (503) — never told as an Azure error
-        raise
-    except PermissionError as e:
-        return {"error": str(e), "permission_denied": True}
-    except Exception as e:
-        return _friendly_azure_error(e, action)
+    if not _queue_on():
+        return _queue_off()
+    return await _approve_queued(esc, ip, scope)
 
 
 async def _approve_queued(esc: dict, ip: str, scope: str) -> dict:
@@ -1851,88 +1740,50 @@ async def action_block_promote(vm_name: str, ip: str = "") -> dict:
     Operator decision, never autonomous. The outcome says what the subnet rule leaves out
     (`said`, `whole`): a partial promotion is never told as the whole subnet (CON-K).
     """
-    from glorfindel.actions import AzureConnector
-
     block, why = _vm_block(vm_name, ip)
     if not block:
         return {"error": why}
     if block.get("scoped", True) is False:
         return {"error": f"{block['ip']} is already blocked for the whole subnet ({block.get('nsg', '?')})"}
-    if _queue_on():
-        return await _queued("promote_block", block["resource_id"], ip=block["ip"], scope="vm",
-                             extra={"ip": block["ip"], "scope": "subnet"})
-
-    try:
-        connector = AzureConnector(dry_run=False)
-        result = await _gesture(
-            connector.block_suspicious_ip, block["ip"], block["resource_id"], "subnet", True)
-        said = _promotion_said(result)
-        return {"ok": True, "ip": block["ip"], "scope": "subnet", "result": result,
-                "said": said, "whole": not said}
-    except GesturesBusy:      # FS1c: refused at once, said (503)
-        raise
-    except PermissionError as e:
-        return {"error": str(e), "permission_denied": True}
-    except Exception as e:
-        return _friendly_azure_error(e, "block_suspicious_ip")
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("promote_block", block["resource_id"], ip=block["ip"], scope="vm",
+                         extra={"ip": block["ip"], "scope": "subnet"})
 
 
 @app.post("/api/action/unblock/{vm_name}")
 @_one_slot
 async def action_unblock(vm_name: str, ip: str = "") -> dict:
-    """Unblock ONE IP of this VM (CON-K): the VM's other blocks and its isolation stay. Through
-    the CLI, as a release is (`glorfindel unblock`: the connector's unblock, the state, the manual
-    action recorded; a partial unblock exits 2, its remaining rules in its output)."""
+    """Unblock ONE IP of this VM (CON-K): the VM's other blocks and its isolation stay. A request of
+    the queue (FS1e): the watch runs its unblock; one that finds no rule is said ``not_found``
+    (``_queue_answer``), never « unblocked »."""
     block, why = _vm_block(vm_name, ip)
     if not block:
         return {"error": why}
-    if _queue_on():
-        return await _queued("unblock_ip", block["resource_id"], ip=block["ip"], extra={"ip": block["ip"]})
-    result = await _gesture(
-        subprocess.run,
-        [_bin(), "unblock", "--yes", "--", block["ip"], block["resource_id"]],
-        capture_output=True, text=True, timeout=600,   # one rule pair per NIC; cut midway = half unblocked
-    )
-    out = {**_subprocess_result(result), "ip": block["ip"]}
-    # No rule found (the CLI's `not_found`, exit 0): said as such, never « unblocked ».
-    if out["ok"] and _UNBLOCK_NOT_FOUND in (result.stdout or ""):
-        out["not_found"] = True
-    return out
-
-
-# What `glorfindel unblock` says when it finds no rule of the IP (glorfindel/cli.py, `unblock`).
-_UNBLOCK_NOT_FOUND = "No block rules found for"
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("unblock_ip", block["resource_id"], ip=block["ip"], extra={"ip": block["ip"]})
 
 
 @app.post("/api/action/snapshot/{vm_name}")
 @_one_slot
 async def action_snapshot(vm_name: str) -> dict:
-    """Trigger an on-demand Azure Backup snapshot via jobs.py (visible to CLI + War Room).
+    """An on-demand Azure Backup snapshot, asked of the watch through the queue (FS1e: the console starts
+    none itself).
 
-    ``job_id`` is Glorfindel's own record (``snapshot-<vm>-<ts>``, unchanged); ``vault_job`` names the
-    vault's job, ``rsv:<vault>/<group>/<name>``, when Azure gave one, else '' (SNP1) — the bench follows
-    it (scripts/bench_snapshot.py)."""
+    Its receipt answers ``job_id``, Glorfindel's own record (``snapshot-<vm>-<ts>``), and ``vault_job``,
+    the vault's job, ``rsv:<vault>/<group>/<name>``, when Azure gave one, else '' (SNP1) — the bench
+    follows it (scripts/bench_snapshot.py)."""
     resource_id = _find_resource_id(vm_name)
     if not resource_id:
         return {"error": f"Resource ID not found for {vm_name}"}
 
     from glorfindel.config import NO_VAULT_MSG, resolve_backup_vault
-    vault, vault_rg, _ = resolve_backup_vault()
-    if not vault:
+    if not resolve_backup_vault()[0]:
         return {"error": NO_VAULT_MSG}
-    if _queue_on():
-        return await _queued("snapshot", resource_id, extra={"resource_id": resource_id})
-
-    from glorfindel.actions import AzureConnector
-    from glorfindel.jobs import start_snapshot as _start_snapshot, vault_job as _vault_job
-
-    def _start() -> dict:
-        # vault_rg: a central vault lives in its own RG (not the VM's).
-        return _start_snapshot(resource_id, AzureConnector(dry_run=False), vault, vault_rg=vault_rg)
-
-    job = await _gesture(_start)
-    return {"status": "started", "job_id": job["job_id"], "vault_job": _vault_job(job.get("snap_id")),
-            "resource_id": resource_id}
+    if not _queue_on():
+        return _queue_off()
+    return await _queued("snapshot", resource_id, extra={"resource_id": resource_id})
 
 
 # Cards anchored on a VM the detection may not concern (AL1; an identity detection names no
@@ -2012,39 +1863,18 @@ async def action_restore(vm_name: str, body: dict) -> dict:
     if restore_requests.on():   # FS1g: EREGION_RESTORE_QUEUE=1 — signed for the restore executor, never the CLI
         return await _gesture(restore_requests.ask, vm_name, resource_id, esc_id, before, root=_RUNS,
                               by={"via": "console-token", "session": _SESSION_TAG.get()}, started=_restore_start)
+    from eregion_core.restore_queue import cli_refusal
+    if refusal := cli_refusal("console"):     # FS1i: the CLI's restore writes ~/.glorfindel, read-only here
+        return {"error": refusal}
     _restore_start(vm_name, resource_id)
     asyncio.create_task(_bg_restore(resource_id, vm_name, before, esc_id))
     return {"status": "started", "resource_id": resource_id, "before": before}
 
 
-@app.post("/api/action/ack/{esc_id}")
-async def action_ack(esc_id: str) -> dict:
-    from glorfindel import escalations as esc_module
-    esc_module.resolve(esc_id)
-    await asyncio.to_thread(identity_requests.settle, None, _RUNS)   # IR1ce: its identity requests withdrawn
-    return {"ok": True}
-
-
-@app.post("/api/identity/verify/{esc_id}")
-async def identity_verify(esc_id: str) -> dict:
-    """« Verify » on an identity card (IR1a): the request written on the card, for the watch —
-    which reads Graph, read only, and notes held, not held or unreadable on the card's thread
-    (`identity_checks`). The console never reads Graph itself (it holds no right on Entra ID), and
-    writes nothing on Azure: a button the read-only mode leaves on."""
-    from glorfindel import escalations as esc_module
-    try:
-        at = esc_module.request_identity_check(esc_id)
-    except KeyError:
-        return {"error": f"Escalation {esc_id} not found or already resolved"}
-    except ValueError as exc:
-        return {"error": str(exc)}
-    return {"ok": True, "requested_at": at,
-            "said": "asked to the watch: it reads Graph at its next pass (~10 s) and notes the result on the card"}
-
-
-# Routers in modules of their own: the judging gestures — a verdict, a proposed one confirmed or refused, the Skip
-# (JUG6); IR1ce (#1652): the click on an identity card's proposal, deposited for identity; LEV5: the lift and the
-# probation as a human sees them — the door read by the server, Verify, the gate.
+# Routers in modules of their own: the gestures on the local state — a verdict, a proposed one confirmed or refused,
+# the Skip (JUG6), the ack, Verify, a rule approved (FS1i: requests of the queue, the watch writes); IR1ce (#1652): the
+# click on an identity card's proposal, deposited for identity; LEV5: the lift and the probation as a human sees them —
+# the door read by the server, Verify, the gate.
 from eregion_console import identity_requests, judging, lift_view  # noqa: E402
 for _router in (judging.router, identity_requests.router, lift_view.router):
     app.include_router(_router)
@@ -2284,35 +2114,8 @@ async def pending_rules() -> dict:
     return {"proposals": pending()}
 
 
-@app.post("/api/action/approve-rule/{proposal_id}")
-async def approve_rule(proposal_id: str) -> dict:
-    """Approve a proposed rule: written to the client's layer (P1, ~/.glorfindel/client_rules.yaml),
-    the shipped base read to resolve its asset. Says where it went, as the CLI does."""
-    rules_path = _base_rules_path()
-    if not rules_path:
-        return {"error": "detection_rules.yaml not found"}
-    try:
-        from glorfindel.proposed_rules import approve
-        proposal = approve(proposal_id, rules_path)
-        return {"ok": True, "rule_name": proposal["rule_name"],
-                **{k: proposal.get(k) for k in ("rules_file", "rule_write", "rule_bound",
-                                                 "rule_unbound_reason")}}
-    except ValueError as e:
-        return {"error": str(e)}
-
-
-@app.post("/api/action/reject-rule/{proposal_id}")
-async def action_reject_rule(proposal_id: str) -> dict:
-    """Reject a proposed detection rule without adding it to detection_rules.yaml."""
-    try:
-        from glorfindel.proposed_rules import reject
-        proposal = reject(proposal_id)
-        return {"ok": True, "rule_name": proposal["rule_name"]}
-    except ValueError as e:
-        return {"error": str(e)}
-
-
-_RESTORE_TRACKING = Path.home() / ".glorfindel" / "restore_in_progress.json"
+# FS1i (#1770): the console's own files in its own directory of runs/ — it mounts ~/.glorfindel read-only.
+_RESTORE_TRACKING = Path("runs") / "console" / "state" / "restore_in_progress.json"
 
 
 def _restore_tracking_update(mutate) -> None:
@@ -2381,7 +2184,7 @@ def _active_restores() -> list[dict]:
 
 
 # A card's restore the command refused or failed (SEC4c): the card says why, never silence.
-_RESTORE_FAILURES = Path.home() / ".glorfindel" / "restore_failures.json"
+_RESTORE_FAILURES = Path("runs") / "console" / "state" / "restore_failures.json"      # FS1i, as above
 
 
 def _restore_failures() -> dict[str, dict]:
@@ -2660,33 +2463,7 @@ def _iso(value) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def _catalog_entries(kind: str = "") -> dict:
-    """The technique catalog, techniques and faults, every resource type (planned ones too);
-    ``kind=technique`` (Annatar's) or ``kind=fault`` (Gothmog's) keeps one of them."""
-    import yaml
-    from eregion_core.experiment import CATALOG
-    try:
-        data = yaml.safe_load(CATALOG.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as exc:
-        return {"error": f"catalog unreadable: {exc}", "entries": []}
-    entries = []
-    for rtype, body in (data.get("resource_types") or {}).items():
-        for entry_kind, key in (("technique", "techniques"), ("fault", "faults")):
-            if kind and kind != entry_kind:
-                continue
-            for e in (body or {}).get(key) or []:
-                if not isinstance(e, dict):
-                    continue
-                entries.append({
-                    "resource_type": rtype, "kind": entry_kind,
-                    "id": str(e.get("ttp") or e.get("id") or ""),
-                    "name": e.get("name", ""), "tactic": e.get("tactic", ""),
-                    "status": e.get("status", ""), "destructive": bool(e.get("destructive")),
-                    "engine": e.get("engine") or "local-script",
-                    "log_source": e.get("log_source", ""),
-                    "expected_latency_s": e.get("expected_latency_s"),
-                })
-    return {"entries": entries}
+from eregion_console.catalog_view import _catalog_entries  # noqa: E402  (CTR4b)
 
 
 @app.get("/api/catalog")

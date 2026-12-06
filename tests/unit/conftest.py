@@ -138,6 +138,8 @@ def pytest_configure(config):
     priority alone), it seeds nothing."""
     if config is not None:
         _seed_the_run(config)
+        config.addinivalue_line("markers", "real_state_queue: the local state's gestures through the signed queue "
+                                           "itself, not the loopback (FS1i, tests/unit/state_loopback.py)")
     if os.environ.get("CI") or not hasattr(os, "nice"):
         return
     try:
@@ -164,6 +166,9 @@ def fake_anthropic_key(monkeypatch):
     monkeypatch.delenv("EREGION_ENTRA_MSI_ACTOR_ID", raising=False)
     # SLF2: Orodruin's identity, which the watch reads to set its writes in the exercise channel aside.
     monkeypatch.delenv("EREGION_ORODRUIN_PRINCIPAL_ID", raising=False)
+    # FS1d: the console's and the bot's principals (GLORFINDEL_SERVICE_PRINCIPALS), which the watch reads for its
+    # marks and never_target — never the developer's shell; a test sets them itself.
+    monkeypatch.delenv("GLORFINDEL_SERVICE_PRINCIPALS", raising=False)
     # MEM2: the memory's switch (GLORFINDEL_MEMORY) never comes from the developer's shell — off, today's
     # memory; a test that wants the memory by keys sets it, or passes `mode`.
     monkeypatch.delenv("GLORFINDEL_MEMORY", raising=False)
@@ -305,8 +310,11 @@ def isolated_watch_key(tmp_path, monkeypatch):
     monkeypatch.setattr(action_queue, "KEY_ROOT", tmp_path / "service-keys")
     monkeypatch.setattr(action_queue, "QUEUE_DIR", tmp_path / "watch-queue")
     monkeypatch.delenv(action_queue.KEYS_ENV, raising=False)
-    # FS1b: the queue off, as by default — never the developer's shell's EREGION_ACTION_QUEUE.
-    monkeypatch.delenv(action_queue.FLAG_ENV, raising=False)
+    # FS1b, FSD1: the queue off — « 0 » — never the developer's shell's EREGION_ACTION_QUEUE. The queue is the
+    # default since FSD1: the tests of the queue turn it on, and those of the default clear the variable
+    # (test_action_queue.py, ``test_fsd1_*``). FS1e (#1599): « 0 » keeps no direct call — the console and the
+    # bot refuse every gesture then; a test of a gesture turns the queue on (``queue_on``, test_action_queue_async.py).
+    monkeypatch.setenv(action_queue.FLAG_ENV, action_queue.FLAG_OFF)
     # IR1cd: identity's register of nonces in tmp, never ~/.eregion/identity; its switch off, as by default.
     import eregion_core.identity_queue as identity_queue
     monkeypatch.setattr(identity_queue, "EXECUTOR_DIR", tmp_path / "identity-executor")
@@ -363,6 +371,10 @@ def isolated_escalations_store(tmp_path, monkeypatch):
     monkeypatch.setattr(esc_module, "_PROPOSER", None)
     # SEC-B: nor what it remembers having signed.
     monkeypatch.setattr(esc_module, "_SIGNED", {})
+    # FS1i: nor the register of the cards it wrote (off: every card folds, as outside the watch).
+    import glorfindel.own_cards as own_cards_module
+    monkeypatch.setattr(own_cards_module, "_ON", False)
+    monkeypatch.setattr(own_cards_module, "_IDS", {})
     # JUG2c: nor the queue it serves — a notice queued in a test starts no pass of its own.
     import glorfindel.vm_notices as notices_module
     monkeypatch.setattr(notices_module, "_SERVED", False)
@@ -772,6 +784,7 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(signal_origin, "REFUSALS_FILE", home / "channel_refusals.json")
     import glorfindel.recovery_watch as recovery_watch   # REC1: what the watch did of each restore job
     monkeypatch.setattr(recovery_watch, "RECOVERIES_FILE", home / "recoveries.json")
+    monkeypatch.setattr(recovery_watch, "_REJUDGE_LATER", {})   # ISO8b: the rejudges to try again, this test's
     import glorfindel.lift_holds as lift_holds           # LEV3: the lift holds, the detections, the probation
     monkeypatch.setattr(lift_holds, "HOLDS_FILE", home / "lift_holds.json")
     import glorfindel.lift_signals as lift_signals
@@ -785,6 +798,8 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(internet_lift, "TRACE_FILE", home / "internet_lifts.jsonl")
     monkeypatch.setattr(internet_lift, "_held_said", {})
     monkeypatch.setattr(internet_lift, "_rest", {})       # ISO26: a lift kept on purpose rests, in memory
+    import glorfindel.exposed_blocks as exposed_blocks
+    monkeypatch.setattr(exposed_blocks, "_rest", {})      # ISO27: the exposed zone's rests, apart
     import glorfindel.probation as probation
     monkeypatch.setattr(probation, "PROBATION_DIR", home / "probation")
     import glorfindel.human_lift as human_lift
@@ -1002,6 +1017,25 @@ def isolated_bot_state(tmp_path, monkeypatch):
     monkeypatch.setattr(bot, "_WEEKLY_STORE", tmp_path / "bot_weekly.json")
     monkeypatch.setattr(bot, "_NOTICES_POSTED_STORE", tmp_path / "bot_notices_posted.json")   # DRN2
     monkeypatch.setattr(bot, "_DRILL_POSTED_STORE", tmp_path / "bot_drill_posted.json")   # DRL1b
+
+
+@pytest.fixture(autouse=True)
+def state_loopback(request, monkeypatch):
+    """FS1i: the console's and the bot's gestures on the local state run in line, as the watch runs them
+    (tests/unit/state_loopback.py) — unless the test marks ``real_state_queue``."""
+    if request.node.get_closest_marker("real_state_queue"):
+        return
+    from tests.unit import state_loopback as loop
+    try:
+        from eregion_console import judging
+        monkeypatch.setattr(judging, "ask", loop.console_ask)
+    except ImportError:  # war-room extra not installed
+        pass
+    try:
+        from glorfindel import bot_state
+        monkeypatch.setattr(bot_state, "ask", loop.bot_ask)
+    except ImportError:
+        pass
 
 
 @pytest.fixture(autouse=True)

@@ -1,8 +1,8 @@
 """FS1b (#563, docs/design/file-actions-signee.md §2.3, §2.10): the console's side of the signed
-action queue — behind ``EREGION_ACTION_QUEUE=1`` only. Without it, nothing changes: the routes keep
-their direct call (eregion_console/api.py, ``_queue_on``).
+action queue — on by default since FSD1 (#1597); ``EREGION_ACTION_QUEUE=0`` alone turns it off, and then a
+write route refuses every gesture (FS1e, #1599: eregion_console/api.py, ``_queue_off``) — none calls Azure.
 
-With it, a write route no longer calls Azure: it deposits a request signed by the console's key
+A write route deposits a request signed by the console's key
 (``~/.eregion/console/queue_ed25519``, drawn at its first use by the watch's own code) in its
 directory of runs/ (``runs/console/queue/<id>.json``). FS1c: it answers at once with the request's
 id — never waiting for the watch; the page follows the receipt
@@ -79,7 +79,7 @@ def posture(*, root, now=None) -> dict:
 
 
 def answer(asked: dict, **extra) -> dict:
-    """What a route answers from the receipt: ``done`` as its direct call did (``ok``, the result,
+    """What a route answers from the receipt: ``done`` as its direct call did before FS1e (``ok``, the result,
     the check), ``failed`` and ``refused`` as an error, with the refusal's code; no receipt to
     believe (``not_taken``, ``untrusted``, ``unknown``): its error, said."""
     out = {"via": "queue", "request": asked.get("request", "")}

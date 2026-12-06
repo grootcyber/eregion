@@ -58,19 +58,21 @@ x-env: &env
   EREGION_ANALYSIS_MODEL: ${EREGION_ANALYSIS_MODEL:-}
   # Review 6 : borne d'un appel au modèle d'analyse, par tentative (vide → 300 s).
   EREGION_ANALYSIS_TIMEOUT_S: ${EREGION_ANALYSIS_TIMEOUT_S:-}
-  # FS1b (#563) : la file d'actions signée — « 1 » seulement : la console et le bot y déposent
-  # leurs gestes signés, la watch les relève et les juge. Vide (le défaut) : rien ne change, l'appel
-  # direct reste et aucune file n'est lue (docs/design/file-actions-signee.md).
+  # FS1b (#563), FSD1 (#1597) : la file d'actions signée, le défaut — la console et le bot y déposent
+  # leurs gestes signés, la watch les relève et les juge. Vide : le défaut, allumée ; « 0 » seulement
+  # l'éteint : aucun geste de la console ni du bot, la CLI de la watch seule (FS1e, #1599 ;
+  # docs/design/file-actions-signee.md). Passé tel quel : chaque
+  # service lit le même défaut, eregion_core/action_queue.py (``enabled``).
   EREGION_ACTION_QUEUE: ${EREGION_ACTION_QUEUE:-}
   # FS1g (#1127) : le drapeau du restore, à lui — « 1 » seulement : la console et le bot déposent leur
   # Restore pour l'exécuteur de restore, qui ne démarre qu'avec lui. Vide (le défaut) : le Restore lance
   # la CLI, comme avant, que la file d'actions soit allumée ou non.
   EREGION_RESTORE_QUEUE: ${EREGION_RESTORE_QUEUE:-}
-  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, avec EREGION_ACTION_QUEUE=1 : la console
-  # dépose une demande signée, la watch seule écrit glorfindel-config.yaml et son état (runs/glorfindel/config/),
-  # et ce qui relâche est retenu jusqu'à confirmation. Avec lui, les montages du fichier s'inversent :
-  # EREGION_CONFIG_WATCH_MOUNT=rw et EREGION_CONFIG_CONSOLE_MOUNT=ro (le Makefile les pose avec le drapeau ; sur
-  # Imladris, les trois lignes dans host.env). Vide (le défaut) : rien ne change, la console écrit le mode.
+  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, la file d'actions allumée : toutes ses
+  # opérations par la file, et ce qui relâche retenu jusqu'à confirmation. FS1f (#1600) : le mode passe par la
+  # file dès qu'elle est allumée, drapeau ou non — la watch seule écrit glorfindel-config.yaml (monté en écriture
+  # chez elle, en lecture seule chez la console et le bot, par défaut : EREGION_CONFIG_WATCH_MOUNT et
+  # EREGION_CONFIG_CONSOLE_MOUNT vides). Vide (le défaut) : ce que dit le fichier s'applique à sa lecture.
   EREGION_CONFIG_QUEUE: ${EREGION_CONFIG_QUEUE:-}
   ORT_LOGGING_LEVEL_DEFAULT: "3"
 
@@ -78,8 +80,14 @@ x-env: &env
 #   la watch    GLORFINDEL_AZURE_CLIENT_*       lecture + le rôle de la réponse (isoler, lever,
 #                                               bloquer, instantané) et la coupure des sessions,
 #                                               VM par VM (SEC11) — jamais le restore ;
-#   la console  EREGION_CONSOLE_AZURE_CLIENT_*  lecture + réponse + restore (ce qu'un humain approuve) ;
-#   le bot      GLORFINDEL_BOT_AZURE_CLIENT_*   lecture + réponse + restore (Restore, Revert).
+#   la console  EREGION_CONSOLE_AZURE_CLIENT_*  lecture seule (FS1d, #1598) : Reader et Log Analytics
+#                                               Reader ; ses gestes sont des demandes signées que la
+#                                               watch exécute (la file d'actions, son défaut) ;
+#   le bot      GLORFINDEL_BOT_AZURE_CLIENT_*   lecture seule (FS1d) : Reader ; son Revert, une demande
+#                                               signée. Leurs anciens rôles (Response, Session Drain,
+#                                               Restore…) se retirent par un geste (docs/operations.md,
+#                                               « Identités Azure ») ; tant qu'ils restent, l'audit et la
+#                                               préparation de la console le disent (service_still_writes).
 # Aucun repli (SEC11) : vide, un service n'a pas de principal de service — l'identité managée de la
 # VM s'il y en a une (Imladris), sinon aucune —, jamais AZURE_CLIENT_*, l'ancien principal partagé
 # (Contributor sur l'abonnement, là où il traîne encore). make glorfindel-start (check-azure-env) dit
@@ -91,10 +99,13 @@ x-azure: &azure
   AZURE_CLIENT_ID: ${GLORFINDEL_AZURE_CLIENT_ID:-}
   AZURE_CLIENT_SECRET: ${GLORFINDEL_AZURE_CLIENT_SECRET:-}
   AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
-  # Les identités de la console et du bot (leurs ids, aucun secret), ajoutées à celles que
-  # l'opérateur liste : leurs écritures approuvées dans le journal d'activité sont celles de
-  # Glorfindel (AL1), pas une carte du plan de contrôle chacune. Les vides sont ignorés.
-  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}
+  # Les identités de Glorfindel que l'opérateur liste (AL1) ; la console et le bot n'y sont plus depuis
+  # FS1d (#1598) : lectrices, elles n'écrivent plus ; une écriture sous leur identité est celle d'un
+  # autre, une carte du plan de contrôle, jamais écartée comme celle de Glorfindel.
+  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-}
+  # FS1d : la console et le bot restent des identités de la défense — jamais une cible (never_target),
+  # marquées dans les lignes d'Entra et du journal d'activité (GlorfindelIdentity) —, jamais écartées.
+  GLORFINDEL_SERVICE_PRINCIPALS: ${GLORFINDEL_SERVICE_PRINCIPALS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}
 
 # GLORFINDEL_AZURE_PAIR (RST1) : le nom de la paire que porte ce conteneur, une constante — ni un
 # id ni un secret. `glorfindel restore`, lancé par la console ou le bot, dit sous quelle paire il
@@ -232,7 +243,7 @@ services:
       # secret ; vide, aucun exercice n'est prouvé (la watch le dit à son démarrage) ; mal formée, --check refuse.
       GLORFINDEL_INJECTOR_PRINCIPALS: ${GLORFINDEL_INJECTOR_PRINCIPALS:-}
       # JUG2 (#765) : le rôle que le bot pingue, aussi pour la watch — le bot muet (son battement,
-      # ~/.glorfindel/bot_heartbeat.json, absent ou vieux), son webhook annonce une action prise
+      # runs/bot/state/bot_heartbeat.json depuis FS1i, absent ou vieux), son webhook annonce une action prise
       # seule dans le salon et pingue ce rôle, seul permis. Un id, aucun secret.
       DISCORD_PING_ROLE: ${DISCORD_PING_ROLE:-}
       # MEM2 (#1027) : l'interrupteur de la mémoire des précédents — vide (le défaut) ou « distance » :
@@ -308,9 +319,9 @@ services:
       # make imladris-identity-certs, jamais ramenée), en lecture seule — monté ici seulement : ni la
       # console, ni le bot, ni identity, ni les injecteurs.
       - ${HOME}/.eregion/dir-reader:/root/.eregion/dir-reader:ro
-      # CFG5 : en lecture seule par défaut ; en écriture avec EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_WATCH_MOUNT=rw) —
-      # la watch seule l'écrit alors, sur place sous verrou (le fichier est monté seul : EBUSY).
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-ro}
+      # CFG5, FS1f (#1600) : en écriture par défaut — la watch seule l'écrit, le mode que la console demande par la
+      # file compris, sur place sous verrou (le fichier est monté seul : EBUSY).
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-rw}
       - ./technique_catalog.yaml:/app/technique_catalog.yaml:ro
     develop:
       watch:
@@ -336,7 +347,9 @@ services:
     restart: unless-stopped
     profiles: ["bot"]
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il
-    # n'écrit que dans ses montages (runs/bot, ~/.glorfindel, ~/.cache/chroma, ~/.eregion/bot) et /tmp ; la CLI qu'il lance aussi.
+    # n'écrit que dans ses montages (runs/bot, ~/.cache/chroma, ~/.eregion/bot) et /tmp ; la CLI qu'il lance aussi.
+    # FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état (verdict, ack, Skip) passent par la
+    # file signée, la watch écrit seule ; ses propres fichiers (son battement, ce qu'il a posté) dans runs/bot/state.
     read_only: true
     tmpfs:
       - /tmp
@@ -371,7 +384,8 @@ services:
       # FS1g : les reçus de l'exécuteur de restore, en lecture seule — ce que devient un Restore déposé.
       - ${EREGION_RUNS:-./runs}/restore:/app/runs/restore:ro
       - ./glorfindel/rules:/app/glorfindel/rules:ro
-      - ${HOME}/.glorfindel:/root/.glorfindel
+      # FS1i (#1770) : l'état local de Glorfindel en lecture seule — seule la watch l'écrit.
+      - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       - ${HOME}/.cache/chroma:/root/.cache/chroma
@@ -397,9 +411,9 @@ services:
     command: eregion console --host 0.0.0.0 --port 7007
     restart: unless-stopped
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Elle
-    # n'écrit que dans ses montages (runs/console, ~/.glorfindel, ~/.cache/chroma, la config : réécrite sur
-    # place sous verrou, glorfindel/config.py ; ~/.eregion/console, ses demandes, DG-b) et /tmp ;
-    # la CLI qu'elle lance aussi.
+    # n'écrit que dans ses montages (runs/console, ~/.cache/chroma ; ~/.eregion/console, ses demandes, DG-b) et
+    # /tmp ; la CLI qu'elle lance aussi. FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état
+    # passent par la file signée, la watch écrit seule ; ses propres fichiers dans runs/console/state.
     read_only: true
     tmpfs:
       - /tmp
@@ -444,13 +458,14 @@ services:
       - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity:ro
       - ./eregion_console/static:/app/eregion_console/static:ro
       - ./glorfindel/rules:/app/glorfindel/rules:ro
-      - ${HOME}/.glorfindel:/root/.glorfindel
+      # FS1i (#1770) : l'état local de Glorfindel en lecture seule — seule la watch l'écrit.
+      - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       - ${HOME}/.cache/chroma:/root/.cache/chroma
-      # Optional: mount glorfindel-config.yaml if it exists. CFG5: writable by default (the console writes the
-      # mode); read-only with EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_CONSOLE_MOUNT=ro) — the watch alone writes it.
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-rw}
+      # Optional: mount glorfindel-config.yaml if it exists. FS1f (#1600): read-only by default — the console asks
+      # the mode through the signed queue, the watch alone writes it.
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-ro}
       # DG-b : le répertoire propre de la console — les demandes pour Orodruin (requests/), qu'elle
       # seule écrit, et son jeton tiré (token, SEC10). Aucun autre service ne le monte, ni ~/.eregion entier : une demande porte le
       # plan rouge, que la décision ne lit jamais (docs/design/console.md, §7, « Glorfindel reste

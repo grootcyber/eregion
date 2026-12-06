@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SLUG = "owner/repo"
 NOW = datetime(2026, 11, 29, 5, 30, tzinfo=timezone.utc)
 SHA = "ab" * 20
+LOG_FLAG = "--allow-escape-sequences"
 
 
 def _load(name: str, path: Path):
@@ -106,6 +107,7 @@ class World:
         self.issues: list[dict] = []
         self.calls: list[tuple[list[str], str | None]] = []
         self.fail: set[str] = set()
+        self.log_errors: dict[bool, str] = {}
         self._job = 100
 
     def night(self, run_id: int, day: str, linux: str | None, mac: str | None = None, *, event: str = "schedule",
@@ -143,6 +145,9 @@ class World:
         if rest.startswith("actions/workflows/invariants.yml/runs?"):
             return json.dumps({"workflow_runs": [r for r, _ in self.runs.values() if r["event"] == "schedule"]})
         if rest.startswith("actions/jobs/"):
+            error = self.log_errors.get(LOG_FLAG in args)
+            if error is not None:
+                raise ni.GitHubError(error)
             return self.logs[int(rest.split("/")[2])]
         parts = rest.split("?")[0].split("/")       # actions/runs/ID[/jobs]
         run, jobs = self.runs[int(parts[2])]
@@ -378,7 +383,7 @@ def _answer(world: World, when, answer):
 
 RUN_CALL = lambda a: a[0] == "api" and a[1] == f"repos/{SLUG}/actions/runs/7"            # noqa: E731
 JOBS_CALL = lambda a: a[0] == "api" and a[1].startswith(f"repos/{SLUG}/actions/runs/7/jobs")   # noqa: E731
-LOG_CALL = lambda a: a[0] == "api" and a[1].startswith(f"repos/{SLUG}/actions/jobs/")    # noqa: E731
+LOG_CALL = lambda a: a[0] == "api" and any(x.startswith(f"repos/{SLUG}/actions/jobs/") for x in a)  # noqa: E731
 WEEK_CALL = lambda a: a[0] == "api" and "/workflows/invariants.yml/runs" in a[1]          # noqa: E731
 ISSUES_CALL = lambda a: a[0] == "api" and any(x.startswith(f"repos/{SLUG}/issues") for x in a)   # noqa: E731
 
@@ -400,6 +405,69 @@ def test_an_answer_of_another_shape_is_not_a_call_that_failed(world, when, answe
     gh = _answer(world, when, answer)
     assert ni.main(["issues", "--repo", SLUG, "--run-id", "7"], gh=gh, now=NOW, env={}) == code
     assert bool(world.writes()) is written
+
+
+def test_runner_requires_the_escape_sequences_flag(world):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    world.log_errors[False] = (
+        "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway"
+    )
+    assert run(world) == 0
+    ((args, body),) = world.writes()
+    assert args[:2] == ["issue", "create"] and "**Invariant**: I7" in body
+
+
+def test_old_gh_retries_the_log_once_without_the_flag(world):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    world.log_errors[True] = "unknown flag: --allow-escape-sequences"
+    assert run(world) == 0
+    path = f"repos/{SLUG}/actions/jobs/101/logs"
+    assert [args for args, _ in world.calls if LOG_CALL(args)] == [["api", path, LOG_FLAG], ["api", path]]
+    ((args, body),) = world.writes()
+    assert args[:2] == ["issue", "create"] and "**Invariant**: I7" in body
+
+
+@pytest.mark.parametrize("error", ["HTTP 502", "\x1b[31mHTTP 502\x1b[0m\r"])
+def test_other_log_errors_are_reported_without_retry_or_controls(world, capsys, error):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    world.log_errors[True] = error
+    message = "invariants (ubuntu-latest): its log not read (HTTP 502)"
+    night = ni.read_night(world.gh, SLUG, 7)
+    assert night.unread == [message] and night.gh_failed
+    world.calls.clear()
+    assert run(world) == 2
+    assert [args for args, _ in world.calls if LOG_CALL(args)] == [
+        ["api", f"repos/{SLUG}/actions/jobs/101/logs", LOG_FLAG]
+    ]
+    assert world.writes() == []
+    out = capsys.readouterr().out
+    assert f"- {message}\n" in out
+    assert all(c.isprintable() or c in "\t\n" for c in out)
+
+
+def test_colored_log_matches_plain_reds_and_writes_neutral_text(world, capsys, tmp_path):
+    plain = job_log(broken("I7"), raised())
+    colored = plain.replace("FAILED ", "\x1b[36;1mFAI\x01LED ")
+    colored = colored.replace(" - KeyError:", " - Key\x1b]0;window title\x07Error:")
+    colored = colored.replace(" failed in ", " failed\x9b0m in ")
+    colored = colored.replace("s\n", "s\x1b[0m\r\n")
+    world.night(7, "2026-11-28", plain)
+    expected = ni.read_night(world.gh, SLUG, 7).reds
+    assert {(red.klass, red.name) for red in expected} == {("counterexample", "I7"), ("error", "KeyError")}
+    world.logs[101] = colored
+    assert ni.read_night(world.gh, SLUG, 7).reds == expected
+
+    summary = tmp_path / "summary.md"
+    assert run(world, summary=summary) == 0
+    assert len(world.writes()) == 2
+    captured = capsys.readouterr()
+    texts = [captured.out, captured.err, summary.read_text(encoding="utf-8")]
+    for args, body in world.writes():
+        texts += [args[args.index("--title") + 1], body]
+    for text in texts:
+        assert all(c.isprintable() or c in "\t\n" for c in text)
+        assert "window title" not in text
+        assert ni.neutral(text) == []
 
 
 def test_a_job_without_its_id_is_said_of_another_shape_and_the_others_read(world):

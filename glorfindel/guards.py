@@ -7,8 +7,8 @@ holds (its `held_by`, the card it makes) and its place in the order. Who reads i
 - `DRAW`: `agent._confirming_draws`, on each draw that confirms the first (D-1);
 - `PROBATION`: `probation_decision.decision`, the code's reisolation of a VM in probation (LEV4);
 - `BUDGET`: `model_budget.code_decision`, the code's decision when the call is refused (PRT2);
-- `APPROVAL`: `approval.approval_refusal`, the approval in one click — the console's direct call and the
-  signed queue's replay of an approved decision (FS1b);
+- `APPROVAL`: `approval.approval_refusal`, the approval in one click — the console's check before it deposits,
+  and the signed queue's replay of an approved decision (FS1b; FS1e: the console's direct call is gone);
 - `GESTURE`: `queue_watch.QueueWatch._guards`, the guards of a human's gesture the watch replays (step 11).
 
 No order is copied by hand elsewhere: a path runs its guards in the table's order (`order`), and a guard

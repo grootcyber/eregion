@@ -568,6 +568,8 @@ def acked(monkeypatch):
     from glorfindel import escalations
     seen = []
     monkeypatch.setattr(escalations, "resolve", lambda eid, **kw: seen.append(eid))
+    # FS1i r3: the watch acknowledges only a card its store knows.
+    monkeypatch.setattr(escalations, "all_escalations", lambda: [{"id": "e1"}])
     return seen
 
 
@@ -678,6 +680,7 @@ def test_a_change_carries_a_json_object(runs, monkeypatch):
     """M1182, M1183: a change carries a JSON object, `Content-Type: application/json` — the
     console's own page included; anything else is refused before the route."""
     seen = []
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")     # FS1f: the mode asked through the queue, refused off
     monkeypatch.setattr(api, "_assess_vm", lambda vm: seen.append(vm) or {"error": "stub"})
     for c in (_browser(), console()):
         assert c.post("/api/activate/vm").status_code == 415

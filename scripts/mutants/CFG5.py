@@ -27,8 +27,10 @@ MUTANTS = [
      "        out = edit_config(cfg_path, op, base=None, by=author(req), request=req.id)\n"),
     ("M8470", "a request of the configuration before an isolation: first in the wait list (CFG5)", QW,
      "    if verb == aq.KIND_CONFIG:\n        return 2\n", "    if verb == aq.KIND_CONFIG:\n        return 0\n"),
-    ("M8471", "the mode broken under the read-only mount: the console writes the file itself, the flag on (CFG5)",
-     ROUTES, "    return config_queue_enabled()\n", "    return False\n"),
+    # re-anchored by FS1f (#1600): the console never writes the file any more — the mode asked through the queue
+    # whenever it is on; the mutant now refuses it there, as if the queue were off
+    ("M8471", "the mode broken under the read-only mount: the console refuses it, the queue on (CFG5, FS1f)",
+     ROUTES, "    return _api()._queue_on()\n", "    return False\n"),
     ("M8472", "an exclusion not reloaded: the poller keeps the configuration of its start (CFG5)", RULES,
      "            self._rule_poller._cfg = cfg\n", "            pass\n"),
     ("M8473", "an edit by hand without its line: seen by the watch, never said in the history (CFG5, Q9)", APPLIED,
@@ -77,9 +79,11 @@ MUTANTS += [
      "    if claimed is not True:\n", "    if False:\n"),
     ("M8545", "a request of the configuration expired taken (CFG5 review, P9)", AQ,
      "    if expires <= now:\n        raise Refused(\"expired\")\n", "    if False:\n        raise Refused(\"expired\")\n"),
-    ("M8546", "the file's mounts inverted with the configuration's flag alone: the console read-only, no queue to "
-              "take its mode (CFG5 review)", MAKE,
-     "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)\n", "ifeq ($(EREGION_CONFIG_QUEUE),1)\n"),
+    # re-anchored by FS1f (#1600): Make no longer inverts the mounts — compose's defaults are FS1f's, the watch rw
+    ("M8546", "the watch's mount of the file read-only by default: every mode the console asks refused (CFG5 review, "
+              "FS1f)", "docker-compose.yml",
+     ":/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-rw}\n",
+     ":/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-ro}\n"),
 ]
 
 # The review of the second round (30/11): M8581–M8584 — a confirmation at the CLI replayed after a tightening
@@ -93,9 +97,12 @@ MUTANTS += [
     ("M8582", "a confirmation dated ahead of the watch's clock taken, and valid for ever (CFG5 review, P17)", APPLIED,
      "        if at.tzinfo is not None and timedelta(0) <= now - at <= CONFIRM_MAX_AGE:\n",
      "        if at.tzinfo is not None and now - at <= CONFIRM_MAX_AGE:\n"),
-    ("M8583", "the Makefile takes one flag written 11 for both: the console read-only, no queue (CFG5 review)", MAKE,
-     "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)\n",
-     "ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)\n"),
+    # re-anchored by FSD1 (#1597): the one flag written 11 is gone with the « 1:1 » test; re-anchored by FS1f
+    # (#1600): Make no longer decides the mounts — compose's default for the console, read-only
+    ("M8583", "the console's mount of the file writable by default: a second writer of glorfindel-config.yaml "
+              "(CFG5 review, FSD1, FS1f)", "docker-compose.yml",
+     ":/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-ro}\n",
+     ":/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-rw}\n"),
     ("M8584", "the CLI's confirmation written without the applied digest: the gesture never applied (CFG5 review)",
      CLIC, "applied=(state.get(\"applied\") or {}).get(\"digest\", \"\")", "applied=\"\""),
 ]

@@ -709,10 +709,111 @@ def test_fs1b_a_receipt_awaited_until_its_state_or_its_time(tmp_path):
     assert last["state"] == "accepted", "the last one read, once the time is out"
 
 
-def test_fs1b_the_flag_is_one_and_nothing_else():
-    for value, on in (("1", True), ("", False), ("0", False), ("true", False), ("yes", False), ("1 ", False)):
+def test_fsd1_the_queue_is_the_default_and_zero_alone_keeps_the_direct_call(monkeypatch):
+    """FSD1 (#1597): unset or empty, the queue (FLAG_DEFAULT « 1 »); « 0 », and nothing else, the queue off (FS1e:
+    no gesture at all, no direct call left) — a typo reads as on, never off unseen (host_env.py --check refuses
+    it before a push)."""
+    assert aq.FLAG_DEFAULT == aq.FLAG_ON == "1" and aq.FLAG_OFF == "0"
+    for value, on in (("1", True), ("", True), ("0", False), ("true", True), ("off", True), ("1 ", True),
+                      ("00", True), (" 0", True)):
         assert aq.enabled({aq.FLAG_ENV: value}) is on, value
-    assert aq.enabled({}) is False
+    assert aq.enabled({}) is True and aq.flag_value({}) == "1" and aq.flag_value({aq.FLAG_ENV: ""}) == "1"
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)        # the process's own environment, as the services read it
+    assert aq.enabled() is True
+    monkeypatch.setenv(aq.FLAG_ENV, "0")
+    assert aq.enabled() is False
+
+
+def test_fsd1_env_problems_holds_the_queue_on_by_default_to_its_keys():
+    """The one reading host_env.py --check and the CD's preflight share: the queue on without its keys refused,
+    « 0 » nothing to say, a typo said; the bot's key asked only while the bot runs."""
+    console = aq.load_service_key("console").public
+    bot = aq.load_service_key("bot").public
+    pin_c = f"console={watch_key.public_text(console)}"
+    pin_b = f"bot={watch_key.public_text(bot)}"
+    for env in ({}, {aq.FLAG_ENV: ""}, {aq.FLAG_ENV: "1"}):
+        assert aq.env_problems(env) and "no key pinned for the console" in aq.env_problems(env)[0], env
+    assert aq.env_problems({aq.FLAG_ENV: "0"}) == []
+    assert aq.env_problems({aq.KEYS_ENV: pin_c}) == []
+    assert aq.env_problems({aq.KEYS_ENV: pin_c, aq.BOT_RUNS_ENV: "fake-bot"}) != []
+    assert aq.env_problems({aq.KEYS_ENV: f"{pin_c},{pin_b}", aq.BOT_RUNS_ENV: "fake-bot"}) == []
+    said = aq.env_problems({aq.FLAG_ENV: "true", aq.KEYS_ENV: pin_c})
+    assert len(said) == 1 and "the queue reads “0” (off: no gesture from the console nor the bot) or “1”" in said[0]
+
+
+def test_fsd1_preflight_refuses_with_its_own_code_and_says_the_gesture(monkeypatch, capsys):
+    """``python -m eregion_core.action_queue preflight``: the CD's reading of a release in the env it would run
+    with — 3 (never 2, a release before FSD1's usage) and the gesture; 0 and its state otherwise; the quotes a
+    ``docker run --env-file`` keeps taken off as compose takes them."""
+    pin_c = f"console={watch_key.public_text(aq.load_service_key('console').public)}"
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.delenv(aq.KEYS_ENV, raising=False)
+    monkeypatch.delenv(aq.BOT_RUNS_ENV, raising=False)
+    assert aq.PREFLIGHT_REFUSED == 3
+    assert aq.main(["preflight"]) == 3
+    out = capsys.readouterr().out
+    assert "✗ action queue: no key pinned for the console" in out and "make imladris-queue-keys" in out
+    assert "EREGION_ACTION_QUEUE=0 turns the queue off" in out
+    monkeypatch.setenv(aq.KEYS_ENV, f'"{pin_c}"')
+    assert aq.main(["preflight"]) == 0 and "action queue: on — nothing to say" in capsys.readouterr().out
+    monkeypatch.delenv(aq.KEYS_ENV)
+    monkeypatch.setenv(aq.FLAG_ENV, "'0'")
+    assert aq.main(["preflight"]) == 0 and "action queue: off (EREGION_ACTION_QUEUE=0)" in capsys.readouterr().out
+    assert aq.main(["preflght"]) == 2 and "| preflight" in capsys.readouterr().out
+
+
+def test_fsd1_preflight_cuts_a_comment_as_compose_does_never_inside_quotes():
+    """FSD1, r1 (M9862): ``docker run --env-file`` keeps a comment after a value without quotes; compose cuts it
+    at « #» — the preflight too: the key followed by its comment accepted, « 0   # … » read off. Never inside
+    quotes (compose keeps « #» there, the value whole), never at a tab (compose keeps the rest): neither reads
+    « 0 » where compose reads anything else."""
+    pin_c = f"console={watch_key.public_text(aq.load_service_key('console').public)}"
+    said = []
+    assert aq.preflight({aq.KEYS_ENV: f"{pin_c} # posée le 05/12"}, say=said.append) == 0
+    assert said == ["action queue: on — nothing to say"]
+    for off in ("0   # plus tard", "  0 #", '"0" # plus tard', "'0'#x", "0 \t # x"):
+        said.clear()
+        assert aq.preflight({aq.FLAG_ENV: off}, say=said.append) == 0, off
+        assert said == [f"action queue: off ({aq.FLAG_ENV}=0) — nothing to say"], off
+    assert aq.env_file_value(f'"{pin_c} #x"') == f"{pin_c} #x"            # the quotes hold the whole value
+    for kept in ('"0 # plus tard"', "0\t# plus tard", "0#x", '"0', '"0"x', "   # note"):
+        said.clear()
+        assert aq.preflight({aq.FLAG_ENV: kept}, say=said.append) == aq.PREFLIGHT_REFUSED, kept
+        assert "the queue reads “0” (off: no gesture from the console nor the bot) or “1”" in said[0], kept
+    said.clear()
+    assert aq.preflight({aq.KEYS_ENV: f'"{pin_c} #x"'}, say=said.append) == aq.PREFLIGHT_REFUSED
+
+
+@pytest.mark.parametrize("odd", ["\u202f0", "\u30000", "0\x1f", "\x1f0", "0\x1f #x", "'0'\u3000#x", "\u00a00",
+                                 "0\x0b"])
+def test_fsd1_preflight_never_reads_0_behind_a_blank_compose_keeps(odd):
+    """FSD1, r2 (M9884): Python's blanks are wider than compose's — U+202F (the French thin space a Mac types),
+    U+3000, \\x1c–\\x1f: « 0 » behind one is « 0 » for Python, something else for compose, which runs the queue
+    on. A value holding a character neither printable ASCII nor a tab is read as it is: refused, said, never
+    off. Its comment may hold one: « posée le … » stays a comment."""
+    said = []
+    assert aq.preflight({aq.FLAG_ENV: odd}, say=said.append) == aq.PREFLIGHT_REFUSED, odd
+    assert "the queue reads “0” (off: no gesture from the console nor the bot) or “1”" in said[0], odd
+    assert aq.env_file_value(odd) == odd
+    assert aq.preflight({aq.FLAG_ENV: "0 # posée le 05/12 \u202f"}, say=lambda _: None) == 0
+
+
+def test_fsd1_preflight_exported_reads_the_shell_as_compose_does(monkeypatch, capsys):
+    """FSD1, r1 (M9864): ``preflight --exported`` (``make glorfindel-start``) reads the values as this shell
+    exports them, which compose hands over as they are — « 0 » with a blank, or in quotes, is on, refused
+    without its keys; « 0 » exact alone turns it off. Without ``--exported``, a .env's line."""
+    said = []
+    for on in (" 0", "0 ", '"0"', "0 # plus tard"):
+        said.clear()
+        assert aq.preflight({aq.FLAG_ENV: on}, say=said.append, exported=True) == aq.PREFLIGHT_REFUSED, on
+        assert aq.preflight({aq.FLAG_ENV: on}, say=lambda _: None) == 0, on          # a .env's line: « 0 »
+    assert aq.preflight({aq.FLAG_ENV: "0"}, say=said.append, exported=True) == 0
+    assert aq.preflight({}, say=said.append, exported=True) == aq.PREFLIGHT_REFUSED
+    monkeypatch.setenv(aq.FLAG_ENV, " 0")
+    monkeypatch.delenv(aq.KEYS_ENV, raising=False)
+    assert aq.main(["preflight", "--exported"]) == aq.PREFLIGHT_REFUSED
+    assert aq.main(["preflight"]) == 0 and "off (EREGION_ACTION_QUEUE=0)" in capsys.readouterr().out
+    assert aq.main(["preflight", "--exported", "x"]) == 2
 
 
 def test_fs1b_queue_keys_prints_the_line_to_pin_never_a_private_key(capsys):

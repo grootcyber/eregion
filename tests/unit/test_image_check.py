@@ -40,7 +40,8 @@ class Docker:
         if inside[-1:] == ["--version"]:
             return _done(argv, *self.answers.get("version", (0, f"{inside[0]}, version {VERSION}\n")))
         for key, (code, out) in self.answers.items():
-            if key in " ".join(inside):
+            # "version" answers --version only: the schema check names schema_version (CTR4).
+            if key != "version" and key in " ".join(inside):
                 return _done(argv, code, out)
         return _done(argv)
 
@@ -246,6 +247,42 @@ def test_the_litellm_check_fails_on_an_answer_without_its_tool_call(tmp_path, mo
     assert _litellm_call(tmp_path, monkeypatch, pythonpath=str(fake)).returncode == 1
 
 
+def test_the_schema_check_passes_every_shipped_experiment_here():
+    """CTR4: the check the injectors' image runs — every experiment the repository ships passes
+    the schema applied at the run, and the schema itself refuses one without its fields."""
+    res = _python(ic.SCHEMA_AT_RUN)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "experiments pass the schema" in res.stdout
+
+
+def _schema_check_on(root: Path):
+    return _python(ic.SCHEMA_AT_RUN.replace("root = SCHEMA_DIR.parent", f"root = Path({str(root)!r})"))
+
+
+def test_the_schema_check_fails_on_an_experiment_without_its_version(tmp_path):
+    scenarios = tmp_path / "annatar" / "scenarios"
+    scenarios.mkdir(parents=True)
+    good = (ROOT / "annatar" / "scenarios" / "azure" / "account-creation.yaml").read_text()
+    (scenarios / "good.yaml").write_text(good)
+    assert _schema_check_on(tmp_path).returncode == 0
+    (scenarios / "old.yaml").write_text(good.replace('schema_version: "1"\n', ""))
+    res = _schema_check_on(tmp_path)
+    assert res.returncode == 1 and "old.yaml" in res.stdout and "schema_version absent" in res.stdout
+
+
+def test_the_schema_check_fails_with_no_experiment_or_no_schema(tmp_path):
+    assert "no experiment in the image" in _schema_check_on(tmp_path).stdout
+    blind = ic.SCHEMA_AT_RUN.replace("import yaml\n", "import yaml\nsys.modules['jsonschema'] = None\n")
+    res = _python(blind)
+    assert res.returncode == 1 and "could not be applied" in res.stdout
+
+
+def test_the_injectors_image_copies_the_schemas():
+    """CTR4: the run applies the schema, so the injectors' image carries schemas/ — without it,
+    every run would be refused (run_refusals fails closed). Read here, before any build."""
+    assert "schemas" in _copied(ROOT / "annatar" / "Dockerfile")
+
+
 def test_the_root_check_refuses_root_only():
     if __import__("os").getuid() == 0:
         pytest.skip("the suite runs as root here")
@@ -262,8 +299,9 @@ def test_each_image_keeps_its_checks():
         "glorfindel": ["glorfindel --version", "la watch, le bot et la console importent",
                        "glorfindel-config.yaml.example sous la lecture stricte d'A3", ic.LITELLM_CHECK,
                        "pas root"],
-        "annatar": ["annatar --version", "Annatar et Gothmog importent",
-                    "ni Glorfindel, ni la console, ni leurs dépendances (D1)", ic.LITELLM_CHECK, "pas root"],
+        "annatar": ["annatar --version", "Annatar et Gothmog importent", ic.SCHEMA_CHECK,
+                    "ni Glorfindel, ni la console, ni leurs dépendances (D1)", ic.LITELLM_CHECK,
+                    "pas root"],
     }
     argv = {name: [c.argv for c in image.checks] for name, image in ic.IMAGES.items()}
     assert ("glorfindel", "--version") in argv["glorfindel"] and ("annatar", "--version") in argv["annatar"]
@@ -271,10 +309,12 @@ def test_each_image_keeps_its_checks():
     assert ("python", "-c", ic.READ_CONFIG) in argv["glorfindel"]
     assert ("python", "-c", f"import {ic.INJECTOR_IMPORTS}") in argv["annatar"]
     assert ("python", "-c", ic.ABSENT, *ic.NOT_IN_INJECTORS) in argv["annatar"]
+    assert ("python", "-c", ic.SCHEMA_AT_RUN) in argv["annatar"]
     for name in ic.IMAGES:
         assert ("python", "-c", ic.NOT_ROOT) in argv[name]
         assert ("python", "-c", ic.LITELLM_CALL) in argv[name]
-        assert [c.says_version for c in ic.IMAGES[name].checks] == [True, False, False, False, False]
+        checks = ic.IMAGES[name].checks
+        assert [c.says_version for c in checks] == [True] + [False] * (len(checks) - 1)
     assert ic.INJECTOR_IMPORTS == "annatar.cli, gothmog.cli"
 
 
@@ -284,16 +324,22 @@ def test_each_image_keeps_its_checks():
 CD_ONLY = {
     "compose": "compose rendered with H0's .env: H0's own; the CI renders each profile "
                            "(make profiles-check, components.yml, tests/unit/test_profiles.py)",
+    # FSD1, XR: the candidate's queue read in H0's .env — its pins are H0's own, none in the CI's run of the
+    # image; the probe itself runs on this tree in tests/unit/test_host_cd.py (no key → 3, « 0 » → 0, before FSD1 → 0)
+    "run --env-file": "the action queue read with H0's .env (its pins): H0's own; the probe is tested on this "
+                      "tree (tests/unit/test_host_cd.py)",
 }
 
 
 def _cd_preflight_calls():
-    """Every sh("docker", …) of eregion_cd.py's preflight: (its words after `docker`, the command
-    in the image — the constants after the image's name — and its mount targets)."""
+    """Every sh("docker", …) of eregion_cd.py's preflight (and of queue_preflight, which it calls): (its words
+    after `docker` — ``run --env-file`` for a run handed H0's .env —, the command in the image — the constants
+    after the image's name — and its mount targets)."""
     tree = ast.parse(CD.read_text(encoding="utf-8"))
-    (fn,) = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "preflight"]
+    fns = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in ("preflight", "queue_preflight")]
+    assert len(fns) == 2
     calls = []
-    for node in ast.walk(fn):
+    for node in (n for fn in fns for n in ast.walk(fn)):
         if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "sh"):
             continue
         args = node.args
@@ -301,6 +347,9 @@ def _cd_preflight_calls():
             continue
         words = tuple(a.value for a in args[1:3] if isinstance(a, ast.Constant))
         img = next((i for i, a in enumerate(args) if isinstance(a, ast.Name)), None)
+        if words[:1] == ("run",) and any(isinstance(a, ast.Starred) and ast.unparse(a) == "*envfile"
+                                         for a in args[:img or 0]):
+            words = ("run --env-file",)
         inside = tuple(a.value for a in args[img + 1:]) if img is not None else ()
         assert all(isinstance(a, ast.Constant) for a in args[img + 1:]) if img is not None else True
         mounts = tuple(ast.unparse(a).split(":")[-2] for a in args[:img or 0] if isinstance(a, ast.JoinedStr))
@@ -326,6 +375,9 @@ def test_every_docker_run_of_the_cds_preflight_has_its_check():
     for line, _, inside, mounts in runs:
         assert any(_covers(c, inside, mounts) for c in ic.IMAGES["glorfindel"].checks), (line, inside)
     assert sorted(c[1][0] for c in calls if c not in runs) == sorted(CD_ONLY)
+    # the queue's probe: its text a constant, never a value of H0 nor a mount
+    (probe,) = [c for c in calls if c[1] == ("run --env-file",)]
+    assert probe[2][:2] == ("python", "-c") and not probe[3]
 
 
 def test_what_the_preflight_reader_reads():

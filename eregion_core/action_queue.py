@@ -1,6 +1,6 @@
 """FS1a (#551, docs/design/file-actions-signee.md): the signed action queue — its format and its
-verification. Nothing reads it yet to act: FS1b's watch picks the queue up and calls ``verify_request``
-then ``proposal_refusal``; until then the console and the bot keep their direct call.
+verification. FS1b's watch picks the queue up and calls ``verify_request`` then ``proposal_refusal``;
+since FS1e (#1599) it is the console's and the bot's only way to act — neither holds a direct call.
 
 **A request** (§2.3) is one JSON file the console or the bot writes in its own directory of
 ``runs/`` (``runs/console/queue/``, ``runs/bot/queue/``): exactly ``REQUEST_FIELDS``, each of its
@@ -436,10 +436,12 @@ class Seen(Protocol):
 
 
 class Rate:
-    """At most ``per_min`` requests of each service per minute (sliding). Thread-safe."""
+    """At most ``per_min`` requests of each service per minute (sliding). Thread-safe. ``what``: the requests it
+    counts, said in its refusal when they are not the actions' (FS1i r1: the local state's own budget)."""
 
-    def __init__(self, per_min: int = RATE_PER_MIN):
+    def __init__(self, per_min: int = RATE_PER_MIN, what: str = ""):
         self.per_min = per_min
+        self.what = what
         self._taken: dict[str, collections.deque] = collections.defaultdict(collections.deque)
         self._lock = threading.Lock()
 
@@ -879,6 +881,14 @@ def proposal_fresh(card_id, fields, proposal, watch_public: bytes, now: datetime
 # ── The queue on disk (FS1b): where a service deposits, where the watch answers ───────────
 
 FLAG_ENV = "EREGION_ACTION_QUEUE"
+# FSD1 (#1597): the queue is the default — the flag empty or unset reads as FLAG_DEFAULT. FS1e (#1599): « 0 » alone
+# turns it off, and no direct call is left behind it — no gesture from the console nor the bot, the watch's CLI on
+# its host alone (Q4). Every reader takes it from here: the watch, the console and
+# the bot (``enabled``), host_env.py --check and the CD's preflight (``env_problems``, ``preflight``); the
+# Makefile and docker-compose.yml only hand the value through, empty when unset.
+FLAG_ON = "1"
+FLAG_OFF = "0"
+FLAG_DEFAULT = "1"
 REQUEST_KEEP_S = 3600            # a service removes its requests once answered, or after an hour
 RECEIPT_BYTES = 64 * 1024
 RECEIPT_STATES = ("received", "accepted", "done", "failed", "refused")
@@ -886,11 +896,18 @@ FINAL_STATES = ("done", "failed", "refused")
 STATUS_NAME = "status.json"
 
 
+def flag_value(environ=None) -> str:
+    """The flag as every reader takes it (FSD1): its value, or FLAG_DEFAULT when it is empty or unset."""
+    return (os.environ if environ is None else environ).get(FLAG_ENV, "") or FLAG_DEFAULT
+
+
 def enabled(environ=None) -> bool:
-    """FS1b: the console and the bot deposit a request, and the watch picks the queue up, only
-    behind ``EREGION_ACTION_QUEUE=1`` — false by default: without it, nothing changes (the direct
-    call stays, no queue is read)."""
-    return (os.environ if environ is None else environ).get(FLAG_ENV, "") == "1"
+    """FS1b: the console and the bot deposit a request, and the watch picks the queue up. FSD1 (#1597): on by
+    default — ``EREGION_ACTION_QUEUE=0``, and nothing else, turns it off. FS1e (#1599): off, nothing is left
+    behind it — no request deposited, no queue read, and no gesture from the console nor the bot (``QUEUE_OFF``):
+    the watch's CLI on its host alone. Any other value reads as on: a typo never turns the console's buttons off
+    unseen (host_env.py --check refuses it before a push, ``env_problems``)."""
+    return flag_value(environ) != FLAG_OFF
 
 
 def request_dir(service: str, root=None) -> Path:
@@ -1027,8 +1044,8 @@ TAKE_S = MAX_LIFETIME_S + SKEW_S    # a request is taken within its life, or nev
 RUN_S = 600                         # a lift of a multi-NIC VM takes minutes (the CLI's timeout)
 
 
-NOT_TAKEN = (f"the watch did not take the request in {MAX_LIFETIME_S} s — is it running, with {FLAG_ENV}=1 "
-             f"and this service's key pinned ({KEYS_ENV})?")
+NOT_TAKEN = (f"the watch did not take the request in {MAX_LIFETIME_S} s — is it running, without "
+             f"{FLAG_ENV}={FLAG_OFF} and with this service's key pinned ({KEYS_ENV})?")
 
 
 def deposit_request(service: str, verb: str, resource_id: str, *, by: Mapping[str, str], root=None,
@@ -1171,7 +1188,7 @@ def posture(service: str, *, root=None, watch_public: bytes | None = None, finge
     doc, why = status_said(root=root, watch_public=watch_public)
     if doc is None:
         return {"ok": False, "why": why or (f"the watch publishes no status of the queue (runs/glorfindel/queue/"
-                                            f"{STATUS_NAME}): is it running, with {FLAG_ENV}=1?"), "status": None}
+                                            f"{STATUS_NAME}): is it running, without {FLAG_ENV}={FLAG_OFF}?"), "status": None}
     said = {k: doc.get(k) for k in ("posture", "since", "at")}
     try:
         at = datetime.fromisoformat(doc.get("at"))
@@ -1192,7 +1209,7 @@ def posture(service: str, *, root=None, watch_public: bytes | None = None, finge
     own = service_fingerprint(service) if fingerprint is None else fingerprint
     if not own:
         return {"ok": False, "why": (f"the {service}'s key of the queue is not drawn yet (~/.eregion/{service}/"
-                                     f"{watch_key.SERVICE_KEY_FILE}): restart it with {FLAG_ENV}=1"), "status": said}
+                                     f"{watch_key.SERVICE_KEY_FILE}): restart it without {FLAG_ENV}={FLAG_OFF}"), "status": said}
     if pinned != own:
         return {"ok": False, "why": (f"the watch pins another key for the {service} ({watch_key._short(pinned)}) "
                                      f"than its own ({watch_key._short(own)}): a key drawn again — pin this one "
@@ -1210,6 +1227,109 @@ def pin_problems(pins: Mapping[str, bytes], wrong=(), services=SERVICES) -> list
     return out
 
 
+# FSD1 (#1597): the variable that says the bot runs (its key then pinned too), and the way back.
+BOT_RUNS_ENV = "DISCORD_BOT_TOKEN"
+OFF_GESTURE = (f"{FLAG_ENV}={FLAG_OFF} turns the queue off — no gesture from the console nor the bot then, the "
+               "watch's CLI alone")
+# FS1e (#1599): what the console and the bot say of a gesture with the queue off — refused, never run by themselves.
+QUEUE_OFF_WHY = (f"off ({FLAG_ENV}={FLAG_OFF}): no gesture from the console nor the bot, which never write on Azure — "
+                 "run it with the watch's CLI on its host (docker compose exec watch glorfindel …), or turn the "
+                 "queue back on (empty or 1, its default)")
+QUEUE_OFF = "the action queue is " + QUEUE_OFF_WHY
+PREFLIGHT_GESTURE = ("make imladris-queue-keys, its line in host.env, then make imladris-push "
+                     f"(docs/operations.md, “La file d'actions signée”) — or {OFF_GESTURE}")
+LOCAL_GESTURE = (f"make queue-keys here (make imladris-queue-keys on Imladris), its line in {KEYS_ENV}, then "
+                 f"restart — or {OFF_GESTURE}")
+PREFLIGHT_REFUSED = 3     # never 2: a release before FSD1 answers ``preflight`` with its usage, code 2
+
+
+def env_problems(environ=None) -> list[str]:
+    """FS1c, FSD1: what keeps the queue, read in this environment, from taking a gesture — a value of the flag
+    other than empty, « 0 » or « 1 »; or, the queue on (its default), the console's key not pinned at the
+    watch, or the bot's while the bot runs (``DISCORD_BOT_TOKEN``): the console would grey every write and
+    the watch refuse them all (no_key_pinned). host_env.py --check (``make imladris-push``) and the CD's
+    preflight (``preflight``) say it before anything moves. Empty: nothing to say."""
+    env = os.environ if environ is None else environ
+    flag = env.get(FLAG_ENV, "")
+    if flag not in ("", FLAG_OFF, FLAG_ON):
+        return [f"{FLAG_ENV}={flag[:20]!r}: the queue reads “{FLAG_OFF}” (off: no gesture from the console nor the "
+                f"bot) or “{FLAG_ON}” — empty "
+                f"is its default, “{FLAG_DEFAULT}”; anything else reads as on"]
+    if not enabled(env):
+        return []
+    pins, wrong = parse_pins(env.get(KEYS_ENV, ""))
+    services = ("console", "bot") if env.get(BOT_RUNS_ENV) else ("console",)
+    return pin_problems(pins, wrong, services)
+
+
+def odd_character(value: str) -> bool:
+    """FSD1, r2: a character neither printable ASCII nor a tab in a .env's value, before its first « #» (its
+    comment, which may say « posée le … »): a blank Python takes off where compose keeps it — U+202F, U+3000,
+    \\x1f… —, or a control. Such a value is read as it is, never « 0 »: in doubt, the queue on, its keys asked."""
+    return any(not (c == "\t" or " " <= c <= "~") for c in value.split(" #", 1)[0])
+
+
+def env_file_value(value: str) -> str:
+    """A value as ``docker run --env-file`` hands it over — the raw text after « = », its quotes and its comment
+    kept — read as compose reads that line of a .env (compose-go's dotenv): the blanks before it dropped;
+    quoted, what lies between its pair of quotes, a comment after them dropped; unquoted, cut at its first
+    « #» (a space, then a hash: the comment) and its trailing blanks dropped. Compose cuts at a space only —
+    a tab before « # » keeps the rest in the value, here too. Python's blanks are wider than compose's (U+202F,
+    U+3000, \\x1c–\\x1f): a value holding any character neither printable ASCII nor a tab (``odd_character``)
+    stays as it is — never « 0 » where compose reads something else. A quote never closed, or text after it
+    that is no comment, stays as it is too: refused (``env_problems``)."""
+    if odd_character(value):
+        return value
+    v = value.lstrip()
+    if v[:1] in ("'", '"'):
+        end = v.find(v[0], 1)
+        rest = v[end + 1:].lstrip() if end != -1 else ""
+        if end == -1 or (rest and not rest.startswith("#")):
+            return v
+        return v[1:end]
+    return v.split(" #", 1)[0].rstrip()
+
+
+def env_file_line(path: Path, name: str) -> str:
+    """The raw text after « = » on the last line of a .env that sets ``name``, as compose and ``docker run
+    --env-file`` cut its lines — at « \\n » alone (« \\r\\n » too) — and its name with ASCII blanks only (Python
+    cuts at U+2028, \\x1c… and trims wider blanks). "" when no line sets it."""
+    out = ""
+    for line in path.read_bytes().decode("utf-8").replace("\r\n", "\n").split("\n"):
+        key, eq, value = line.partition("=")
+        if eq and key.strip(" \t") == name:
+            out = value
+    return out
+
+
+def dotenv_value(path: Path, name: str) -> str:
+    """``name`` in a .env as compose reads it to fill a ``${…}`` (FSD1, XR): its last line, its value read as
+    compose reads it (``env_file_value``) — the reading of ``host_env.py --check`` and of the CD's preflight,
+    one reading for all (the Makefile's mounts of CFG5 gone with FS1f: compose's defaults hold)."""
+    return env_file_value(env_file_line(path, name))
+
+
+def preflight(environ=None, say=print, exported=False) -> int:
+    """FSD1: ``python -m eregion_core.action_queue preflight`` — this release's own reading of the queue in the
+    environment it would run with (the CD of Imladris: ``docker run --env-file ~/eregion/.env``, each value read
+    as compose reads its line, ``env_file_value``). ``--exported`` (``make glorfindel-start``): the values as this
+    shell exports them, which compose hands over as they are — « 0 » with a blank is not « 0 ». Each problem
+    said, then PREFLIGHT_REFUSED: this release's console would refuse every gesture — the switch refused, what
+    runs kept. 0: nothing to say."""
+    env = os.environ if environ is None else environ
+    read = (lambda v: v) if exported else env_file_value
+    values = {k: read(env.get(k, "")) for k in (FLAG_ENV, KEYS_ENV, BOT_RUNS_ENV)}
+    lacking = env_problems(values)
+    for line in lacking:
+        say(literal(f"✗ action queue: {line}"))
+    if lacking:
+        say(literal(f"The gesture: {PREFLIGHT_GESTURE}."))
+        return PREFLIGHT_REFUSED
+    state = "on" if enabled(values) else f"off ({FLAG_ENV}={FLAG_OFF})"
+    say(literal(f"action queue: {state} — nothing to say"))
+    return 0
+
+
 # ── CFG5 (#1319): a request of the configuration ──────────────────────────────────────
 # docs/design/configuration-console.md §4.1, §4.2: the console asks, the watch writes. Its own kind and its
 # own domain — a request of the configuration never reads as an action, nor the reverse —, the nonce, the
@@ -1219,6 +1339,9 @@ def pin_problems(pins: Mapping[str, bytes], wrong=(), services=SERVICES) -> list
 
 KIND_CONFIG = "config_request"
 DOMAIN_CONFIG = "eregion.config-request/1"
+# FS1i (#1770): a request of Glorfindel's local state — a card's verdict, its acknowledgement, a rule approved —
+# of its own kind and domain (eregion_core/state_queue.py): never read as an action nor as a change of the file.
+KIND_STATE = "state_request"
 CONFIG_FIELDS = ("v", "kind", "id", "service", "by", "base", "op", "args", "confirm", "issued_at", "expires_at",
                  "key", "sig")
 CONFIRM_FIELDS = ("typed", "code")
@@ -1229,14 +1352,25 @@ CONFIG_OPS = ("set_mode", "unset_mode", "set_default_mode", "exclude", "unexclud
 # The operations each service may ask: the console all of them; the bot none in v1 (FS1g and TOT1 first).
 SERVICE_CONFIG_OPS: dict[str, frozenset[str]] = {"console": frozenset(CONFIG_OPS), "bot": frozenset()}
 CONFIG_FLAG_ENV = "EREGION_CONFIG_QUEUE"
+# FS1f (#1600): the mode — a VM's, the default — goes through the queue whenever the queue is on, CFG5's flag or
+# not: the console never writes glorfindel-config.yaml any more. The other operations wait for the flag.
+MODE_OPS = frozenset({"set_mode", "unset_mode", "set_default_mode"})
 
 
 def config_queue_enabled(environ=None) -> bool:
     """CFG5: the configuration asked through the queue — behind ``EREGION_CONFIG_QUEUE=1`` and the queue
-    itself (``EREGION_ACTION_QUEUE=1``), both, off by default. Off: nothing changes — the console writes the
-    mode itself, the file applies at its reading, as before CFG5."""
+    itself (on by default since FSD1: ``EREGION_ACTION_QUEUE=0`` turns it off), both. Off: what the file says
+    applies at its reading, nothing held, as before CFG5 — the mode aside since FS1f (``config_op_enabled``)."""
     env = os.environ if environ is None else environ
     return enabled(env) and env.get(CONFIG_FLAG_ENV, "") == "1"
+
+
+def config_op_enabled(op: str, environ=None) -> bool:
+    """FS1f (#1600): whether the watch takes this operation of the configuration from the queue — the mode
+    whenever the queue is on (the console asks it, never writes it: its only way since FS1f), the others behind
+    CFG5's flag. The queue off (« 0 »): none — the console asks nothing then (FS1e, ``QUEUE_OFF``)."""
+    env = os.environ if environ is None else environ
+    return enabled(env) and (op in MODE_OPS or config_queue_enabled(env))
 
 
 @dataclass(frozen=True)
@@ -1266,10 +1400,11 @@ class ConfigRequest:
 
 
 def kind_of(data) -> str:
-    """The kind a file of a queue says it is — ``config_request`` or anything else (read as a request of
-    actions, refused there by its form). Raises Refused (``malformed``) when it is not a JSON object."""
+    """The kind a file of a queue says it is — ``config_request``, ``state_request`` (FS1i) or anything else
+    (read as a request of actions, refused there by its form). Raises Refused (``malformed``) when it is not a JSON
+    object."""
     kind = _parse(data).get("kind")
-    return KIND_CONFIG if kind == KIND_CONFIG else "request"
+    return kind if kind in (KIND_CONFIG, KIND_STATE) else "request"
 
 
 def new_config_request(signer: watch_key.Signer, *, service: str, base: str, op: str, args: Mapping,
@@ -1329,6 +1464,23 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
         raise ValueError(f"not a service of the queue: {service!r}")
     doc = _parse(data)
     issued, expires = _config_form(doc)
+    said = verify_signed(doc, DOMAIN_CONFIG, service=service, pins=pins, now=now, seen=seen, rate=rate,
+                         issued=issued, expires=expires)
+    op = doc["op"]                                                  # 9. the operation
+    if op not in CONFIG_OPS:
+        raise Refused("unknown_op", f"{op[:40]!r} is not an operation of the queue ({', '.join(CONFIG_OPS)})")
+    if op not in SERVICE_CONFIG_OPS.get(service, frozenset()):
+        raise Refused("op_not_allowed", f"the {service} may not ask {op}")
+    return ConfigRequest(id=doc["id"], service=service, by=dict(doc["by"]), base=doc["base"], op=op,
+                         args=dict(doc["args"]), confirm=dict(doc["confirm"]), issued_at=issued, expires_at=expires,
+                         key=said)
+
+
+def verify_signed(doc: dict, domain: str, *, service: str, pins: Mapping[str, bytes], now: datetime, seen: Seen,
+                  rate: Rate, issued: datetime, expires: datetime) -> str:
+    """§2.8, steps 3 to 8, for a request of its own kind and domain (CFG5's, FS1i's): a signature, the key pinned
+    for this directory, the signature under ``domain`` — never another kind's —, the service, the time, the rate,
+    the nonce. Its form checked first (step 2, the kind's own). Returns the key's fingerprint; raises Refused."""
     if "sig" not in doc or doc["sig"] is None:                     # 3. a signature
         raise Refused("unsigned")
     pin = pins.get(service)                                         # 4. the key pinned for this directory
@@ -1337,12 +1489,12 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
     want, said = watch_key.fingerprint(pin), doc["key"]
     if want != said:
         other = next((o for o, k in pins.items() if o != service and watch_key.fingerprint(k) == said
-                      and watch_key.holds(k, DOMAIN_CONFIG, doc)), None)
+                      and watch_key.holds(k, domain, doc)), None)
         if other is not None:
             raise Refused("wrong_service", f"signed by the {other}'s key, in the {service}'s queue")
         raise Refused("unknown_key", f"signed by another key ({watch_key._short(said)}) than the one pinned for "
                                      f"the {service} ({watch_key._short(want)})")
-    if not watch_key.holds(pin, DOMAIN_CONFIG, doc):               # 5. its own domain, never an action's
+    if not watch_key.holds(pin, domain, doc):                      # 5. its own domain, never an action's
         raise Refused("bad_signature")
     if service != doc["service"]:                                   # 6. the service is this directory's
         raise Refused("wrong_service", f"a request of {str(doc['service'])[:20]!r} in the {service}'s queue")
@@ -1354,21 +1506,15 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
         raise Refused("expired")
     taken = rate.take(service, now)                                 # 8. the rate, then the nonce
     if not taken:
-        raise Refused("rate_limited")
+        raise Refused("rate_limited", f"more than {rate.per_min} {rate.what} of this service in a minute"
+                      if getattr(rate, "what", "") else "")
     try:
         claimed = seen.claim(doc["id"], expires + timedelta(seconds=SKEW_S), now)
     except (OSError, ValueError) as exc:
         raise Refused("seen_store_unavailable", REFUSALS["seen_store_unavailable"] + f" ({str(exc)[:120]})") from None
     if claimed is not True:
         raise Refused("replayed")
-    op = doc["op"]                                                  # 9. the operation
-    if op not in CONFIG_OPS:
-        raise Refused("unknown_op", f"{op[:40]!r} is not an operation of the queue ({', '.join(CONFIG_OPS)})")
-    if op not in SERVICE_CONFIG_OPS.get(service, frozenset()):
-        raise Refused("op_not_allowed", f"the {service} may not ask {op}")
-    return ConfigRequest(id=doc["id"], service=service, by=dict(doc["by"]), base=doc["base"], op=op,
-                         args=dict(doc["args"]), confirm=dict(doc["confirm"]), issued_at=issued, expires_at=expires,
-                         key=said)
+    return said
 
 
 def deposit_config_request(service: str, *, base: str, op: str, args: Mapping, by: Mapping[str, str],
@@ -1410,8 +1556,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(literal(f"{args[1]}={watch_key.public_text(public)}"))
         return 0
+    if args in (["preflight"], ["preflight", "--exported"]):
+        return preflight(exported=args[1:] == ["--exported"])
     if not args or args[0] != "public" or any(a not in SERVICES for a in args[1:]):
-        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw]")
+        print("usage: python -m eregion_core.action_queue public [console|bot] | pin console|bot [--draw] | preflight [--exported]")
         return 2
     pins, missing = [], []
     for service in args[1:] or SERVICES:

@@ -71,9 +71,11 @@ make profiles-check                          # docker compose config : chaque pr
 make components-check [COMPONENT=annatar]    # chaque composant tourne seul : ses tests, les autres absents (CI)
 
 # Montages (SEC3, #274) — qui voit quoi de l'état (docker-compose.yml, le Makefile pour make annatar-*)
-#   watch, war-room (console), bot : runs/ et ~/.glorfindel en écriture — Glorfindel, le même utilisateur ;
+#   watch, war-room (console), bot : runs/<le leur> en écriture — Glorfindel, le même utilisateur ;
 #     la console et le bot écrivent runs/ (manual_actions.jsonl : le fil des actions de l'opérateur, les
-#     commandes que lancent les boutons du bot), d'où l'écriture.
+#     commandes que lancent les boutons du bot ; leur file ; leurs fichiers, runs/<service>/state), d'où
+#     l'écriture. ~/.glorfindel : en écriture chez la watch seule (et l'exécuteur de restore) ; en lecture
+#     seule chez la console et le bot depuis FS1i (#1770), leurs gestes sur l'état passent par la file.
 #   annatar, gothmog : runs/ en écriture (leurs signaux, leurs rapports, leurs campagnes) et, de ~/.glorfindel,
 #     ~/.glorfindel/injectors seulement, en lecture seule, monté comme leur ~/.glorfindel : la watch y écrit
 #     son battement (le garde V1, eregion_core/watch_gate.py), rien d'autre ; ni Annatar ni Gothmog ne lisent
@@ -1010,8 +1012,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 | Service | Ce qu'il appelle sur Azure | Rôles, portée : les groupes inscrits |
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
-| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve : isoler, bloquer, instantané (dans son processus), lever, reset, restore (par la CLI qu'elle lance) | `Reader`, `Log Analytics Reader`, **Response**, **Eregion Glorfindel Restore** ; **Session Drain** sur chaque VM que Glorfindel défend (elle isole elle-même ce qu'un humain approuve, donc coupe les sessions) ; **Eregion Glorfindel Restore Neutralize** sur chaque VM que le restore défend ; **Eregion Glorfindel Restore Staging** sur le seul compte de transit du restore |
-| le bot | lit les points de restauration ; ses boutons lancent la CLI : Restore, Revert (levée et déblocage) | `Reader`, **Response**, **Restore** ; **Restore Neutralize** sur chaque VM que le restore défend ; **Restore Staging** sur le seul compte de transit |
+| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
+| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
   de la réponse, rien d'autre — les droits que l'adaptateur déclare
@@ -1110,12 +1112,22 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     `make annatar-*` / `annatar-shell` (`ANNATAR_AZURE_PICK`) ne lisent que
     `ANNATAR_AZURE_CLIENT_*` ; vides, le conteneur rouge n'a pas d'identité
     (`tests/unit/test_makefile_secrets.py`).
-  - **`GLORFINDEL_OWN_CALLERS`** (la watch) : les deux `…_CLIENT_ID` de la console et du bot
-    doivent y être, sinon chaque écriture approuvée devient une carte du plan de contrôle (AL1)
-    — ce que la console ou le bot ont levé ou débloqué se lirait comme l'écriture d'un autre.
-    Le compose les y ajoute de lui-même (`${GLORFINDEL_OWN_CALLERS},${EREGION_CONSOLE_…_ID},
-    ${GLORFINDEL_BOT_…_ID}`, les vides ignorés) ; une watch lancée depuis le venv ne les
-    connaît que si l'opérateur les y met.
+  - **`GLORFINDEL_OWN_CALLERS`** (la watch) : les identités de Glorfindel que l'opérateur liste
+    (AL1), **sans celles de la console et du bot depuis FS1d** (#1598). Le compose les y ajoutait
+    (SEC7) pour que leurs écritures approuvées ne deviennent pas chacune une carte du plan de
+    contrôle ; lectrices, elles n'écrivent plus — la watch exécute leurs demandes sous sa propre
+    identité, déjà la sienne. Une écriture sous l'identité de la console ou du bot est désormais
+    celle d'un autre : une carte, jamais écartée. Deux effets à connaître : (1) tant que le geste
+    de retrait n'est pas fait, un restore lancé du poste sous la paire de la console ouvre une
+    carte du plan de contrôle (l'appel direct de la console et du bot, qui en ouvrait aussi, est
+    retiré depuis FS1e, #1599) ; (2) ces deux identités restent celles de la défense : le compose les
+    met dans **`GLORFINDEL_SERVICE_PRINCIPALS`** (la watch seule, depuis leurs `…_CLIENT_ID`), que
+    lisent la liste que la réponse d'identité refuse de viser (`eregion_core/never_target.py`) et les
+    marques des journaux — dans Entra ID, une connexion ou une écriture sous l'une d'elles est
+    marquée `GlorfindelIdentity` (critique), son plan est celui de la défense (renouveler ses
+    secrets, jamais la couper par défaut) ; dans l'Activity Log, la carte est marquée. Jamais la mise
+    à l'écart d'AL1 : cette variable ne la nourrit pas. Une watch lancée depuis le venv la reçoit de
+    `.envrc` (`export GLORFINDEL_SERVICE_PRINCIPALS=$EREGION_CONSOLE_AZURE_CLIENT_ID,$GLORFINDEL_BOT_AZURE_CLIENT_ID`).
   - **Ce que la watch tient de trop est dit** : la préparation lit les droits sur le groupe de
     la VM, et un principal qui tient `deallocate` ou le restore du coffre y reçoit une ligne
     `identity_beyond_response` (information, jamais une retenue) ; la watch le journalise une
@@ -1125,10 +1137,65 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   destiné à être seul à tenir Restore, Restore Neutralize et Restore Staging ; ses rôles sont
   déclarés dans le Terraform d'Imladris, désactivés par défaut, et il refuse chaque demande jusqu'à TOT1 (« L'exécuteur de
   restore », plus bas).
-- **La frontière qui reste** : la console et le bot écrivent sur Azure avec leur propre
-  identité (la CLI qu'ils lancent tourne dans leur conteneur). Les rendre lecteurs seuls, c'est
-  confier l'action approuvée à la watch (une file sous `~/.glorfindel`, signée par la console),
-  qui l'exécute — planifié.
+- **Les identités lectrices** (FS1d, #1598) : la console et le bot déposent une demande
+  signée (la file d'actions, leur défaut depuis FSD1) ; la watch la juge et l'exécute sous sa
+  propre identité. Leurs identités n'ont donc plus besoin que de lire. Ce que le code en dit :
+  - **ce qui écrit encore est dit** : `check_permissions` nomme les écritures qu'une identité
+    tient (`held`) ; une console ou un bot qui en tient une, la file allumée, sous **un principal à
+    lui**, reçoit à sa préparation une ligne `service_still_writes` (information, jamais une retenue :
+    la watch écrit, pas elle) et, à l'audit, un avertissement « … still writes » avec les rôles à
+    retirer — **Response**, et **Session Drain** pour la console (le bot ne l'a jamais tenu), jamais un rôle à accorder, jamais un rôle
+    du restore avant TOT1. Une console déjà lectrice n'est plus jugée sur les droits de la réponse à
+    l'audit (« Not checked from the console ») : c'est la watch qui les lit, les siens ;
+  - **les droits du restore se disent à part** : `deallocate`, le restore du coffre et Run Command
+    (celui de Restore Neutralize sur une VM que le restore défend) restent tant que le restore n'a
+    pas d'autre chemin (TOT1) — une ligne `service_keeps_restore` à la préparation, une phrase « keeps
+    the restore's rights … kept until … TOT1 » à l'audit, information, rien à retirer. L'API des
+    droits ne dit pas quel rôle donne Run Command : une **Session Drain** restante s'y confond ; la
+    relecture de l'étape 5 la montre ;
+  - **un principal à lui, ou rien à retirer** : la console ou le bot n'a un principal à lui que si
+    son conteneur porte une paire complète (`AZURE_CLIENT_ID`, un secret ou un certificat,
+    `AZURE_TENANT_ID` — ce que `DefaultAzureCredential` prend en premier). Sans elle, il descend la
+    chaîne : sur **Imladris**, l'identité managée de la VM, **celle de la watch** (`host.env` ne
+    pose aucun `AZURE_CLIENT_*`). Ce qu'il tient est alors à la watch : la préparation le dit
+    (`service_identity_shared`, information), l'audit le juge comme celui de la watch et ajoute une
+    ligne « Identity of the console … remove nothing from it » — jamais un conseil de retrait, qui
+    désarmerait la watch (`design/file-actions-signee.md` §13). Sur un poste, une paire donnée à la
+    fois à la watch et à la console (contraire à SEC11) ne se voit pas du conteneur de la console : le
+    conseil le dit (« If the watch runs under this same principal, remove nothing ») ;
+  - **plus d'appel direct, donc plus de 403 d'une écriture** (FS1e, #1599) : la console et le bot
+    n'écrivent plus sur Azure, file allumée ou non ; `EREGION_ACTION_QUEUE=0` refuse leurs gestes et
+    dit la voie qui reste (la CLI de la watch sur son hôte). Un restore (hors file, Q2) garde sa
+    phrase sur un 403 ; depuis FS1i (#1770), il ne part plus ni du bot ni de la console tant que
+    l'exécuteur de restore refuse (TOT1) : la CLI qu'ils lançaient écrit `~/.glorfindel`, en lecture
+    seule chez eux, et elle est refusée avec la voie qui reste (« L'état local par la file ») ;
+  - **ce qui ne change pas encore** : la préparation que la console affiche et son activation lisent
+    les droits de **son** identité (`/api/readiness`, `/api/activate`) ; lectrice, elle y verrait
+    `cannot_isolate`. Une question ouverte à Jonathan (FS1d, « Ce qui reste ») : le geste de retrait
+    attend sa réponse. Le restore, lui, reste hors de la file (Q2) : tant que l'exécuteur de restore
+    refuse tout (TOT1), un restore se lance du poste, sous un principal qui tient **Restore**.
+- **Le retrait des rôles d'écriture de la console et du bot** (FS1d, un geste de Jonathan, depuis un
+  poste, dans l'ordre de [`design/file-actions-signee.md`](design/file-actions-signee.md) §4.2) :
+  1. la file par défaut mesurée au banc (une approbation d'isolation par la file, sa levée, un Revert
+     du bot) ;
+  2. les attributions de chaque principal, lues :
+     `az role assignment list --assignee "$EREGION_CONSOLE_AZURE_CLIENT_ID" --all -o table`, puis
+     de même avec `"$GLORFINDEL_BOT_AZURE_CLIENT_ID"` ;
+  3. **Eregion Glorfindel Response** (posé à la main) : `az role assignment delete --ids <id>` pour
+     chaque ligne de ce rôle (l'id : `-o json`, champ `id`) ; **Eregion Glorfindel Session Drain** :
+     celles du banc viennent du Terraform d'Imladris — `session_drain_principals = {}` dans
+     `infra/glorfindel-host/principals.auto.tfvars`, puis `make imladris-plan`, relu sans `YES` : il ne
+     montre que la destruction des attributions `azurerm_role_assignment.session_drain_principals`, puis
+     l'apply ; une ligne posée à la main ailleurs, par `az role assignment delete --ids <id>` ;
+  4. **Restore**, **Restore Neutralize** et **Restore Staging** : seulement quand le restore a un autre
+     chemin (l'exécuteur de restore armé, TOT1, ou la réponse de Jonathan à la question du restore) ;
+     d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
+  5. la relecture : `az role assignment list --assignee <principal> --all -o table` ne montre plus que
+     `Reader` (et `Log Analytics Reader` pour la console) — Restore et ses deux rôles en plus tant que
+     l'étape 4 attend ; l'audit de la console ne dit plus « still writes », seulement, tant que
+     l'étape 4 attend, une information « keeps the restore's rights … kept until … TOT1 » (le
+     `deallocate`, le restore du coffre, Run Command). Une ligne **Session Drain** encore là dans la
+     liste se retire comme à l'étape 3 : l'audit ne la distingue pas de Restore Neutralize.
 - **Imladris** : ses conteneurs partagent l'identité managée de la VM : une identité par conteneur ne
   s'y sépare pas (le point de jeton de la VM répond à chacun d'eux), et les variables de chaque
   service y restent vides. Depuis le 31/10 (décision de Jonathan, BL1), elle tient `Reader` et
@@ -1146,7 +1213,12 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   avant, SEC7 remettait tout en `human_only` à chaque push) ; `HUMAN_ONLY=1` remet toutes les VM
   en `human_only`, le geste d'urgence (`infra/glorfindel-host/README.md`).
   La watch, la console et le bot écrivent donc avec la même identité, sur le banc seulement : ce
-  que ça ouvre et ce qui le borne, au modèle de menace
+  que ça ouvre et ce qui le borne, au modèle de menace. **La séparation (Q3, FS1d)** : couper le point
+  de jeton à la console et au bot (la règle `DOCKER-USER` d'IR1cj, sur le réseau `notoken`) et leur
+  donner un principal lecteur — elle attend deux réponses de Jonathan (comment ce lecteur s'authentifie
+  sur Imladris ; comment le réseau se choisit sans casser un poste ni `make team-start`) ; d'ici là,
+  la console et le bot d'Imladris lisent et écrivent avec l'identité de la VM, et leurs gestes passent
+  quand même par la file
   ([`design/modele-de-menace.md`](design/modele-de-menace.md), §5).
 
 **Créer** (une fois par tenant pour les rôles ; `<…>` à remplacer, rien de réel ici) :
@@ -2127,17 +2199,36 @@ les sorties : « Le tenant de test dédié », « `identity` et le lecteur de la
    puis **relu par son identifiant** (IR1ck) : créé, sur `eregion-notoken` seul (mode réseau et réseaux),
    jamais relancé par Docker, exactement ses trois montages — sinon retiré, rien ne démarre ; le
    sous-réseau du réseau relu ; la sonde (silencieux, ou rien ne démarre, le conteneur retiré) ; puis **ce
-   conteneur-là** démarré par son identifiant (`docker start <id>`), sa garde d'entrée sondant de nouveau ;
-   six secondes après, il doit tourner encore ; sinon (sa garde a refusé, ou il a échoué) ses 50 dernières
-   lignes (`docker logs --tail 50 <id>`) sont imprimées sur la sortie d'erreur, rien d'autre, puis il est
-   retiré, et c'est dit : ses journaux partent avec lui, ces lignes sont les seules qui restent. Tout refus
-   laisse `identity` arrêté. Il lit son contrat, s'arme ou reste passif, et le dit dans
+   conteneur-là** démarré par son identifiant (`docker start <id>`), sa garde d'entrée sondant de nouveau,
+   puis les refus de l'exécuteur lui-même (`startup_refusal`, une seconde sonde) et son contrat. **Le ✓
+   attend que l'exécuteur dise qu'il a démarré** (IDS1, #1661) : sa ligne de départ, au début d'une ligne
+   de sa sortie standard (`identity: runs/console/identity → runs/identity (key …)`, qu'il n'imprime
+   qu'une fois son contrat lu et armé : un contrat passif le fait sortir), le conteneur tournant encore.
+   Le geste regarde tout de suite, puis après chaque seconde d'attente, pendant au plus `START_WAIT` = 86
+   secondes (`identity_host.sh` : 87 regards, 86 pauses d'une seconde, plus le temps des appels à docker).
+   La borne couvre les deux sondes du point de jeton (3 s chacune quand il se tait, `token_point.TIMEOUT_S`),
+   puis le budget que l'exécuteur se donne pour lire son contrat dans Graph (60 s,
+   `identity_contract.READ_BUDGET_S` : aucune lecture ne part après, chaque attente du socket est coupée à
+   ce qui reste ; épuisé, le contrat est passif et l'exécuteur sort, une sortie que le geste voit), plus
+   20 s de marge pour ce que ce budget ne compte pas : le démarrage de Python (environ 0,5 s), ses deux
+   jetons tirés de son certificat (Graph, ARM : `azure.identity` n'en borne aucun), la lecture de ses rôles
+   Azure dans ARM après Graph (15 s au plus par attente du socket). 2 × 3 + 60 + 20 = 86 ; un test lit les
+   deux constantes dans leurs fichiers et rougit si l'une monte. Le prix : un exécuteur muet n'est refusé
+   qu'au bout de 86 s, et un redéploiement attend autant. Le conteneur sorti avant (sa garde a refusé, ou
+   l'exécuteur, ou il a échoué), ou muet jusqu'à la borne (« identity did not say it started within
+   86 s ») : ses 50 dernières lignes
+   (`docker logs --tail 50 <id>`) sont imprimées sur la sortie d'erreur, rien d'autre, puis il est
+   retiré, et c'est dit, le geste en échec : ses journaux partent avec lui, ces lignes sont les seules
+   qui restent. Jamais un ✓ sans la ligne. Chaque regard lit les journaux d'abord, l'état ensuite : un
+   ✓ veut dire « la ligne était écrite, et le conteneur tournait après ». Tout refus laisse `identity`
+   arrêté ; au redéploiement,
+   `deploy.sh` le dit donc par ses lignes « ⚠ » (`identity_again`, plus haut). Ce qu'il fait ensuite, il le dit dans
    `docker compose logs identity`.
 
-   **Ce qui reste à mesurer au premier passage au banc** (IR1e) : le délai de six secondes suppose que la
-   garde d'entrée a parlé dans ce temps, démarrage de Python compris (sa sonde prend 3 s au plus) ; sur
-   une VM lente, le ✓ pourrait précéder la sortie du conteneur — seul le message en dépend, la garde
-   d'entrée refuse quand même. La relecture du conteneur créé suppose deux comportements de Docker : que
+   **Ce qui reste à mesurer au premier passage au banc** (IR1e) : que 86 secondes suffisent à
+   l'exécuteur pour démarrer et lire son contrat sur Imladris (ses jetons et sa lecture dans ARM ne sont
+   bornés que par la marge) ; trop court, le geste refuse et retire un `identity` qui aurait démarré (le
+   côté sûr) : la borne se monte alors dans `identity_host.sh`. La relecture du conteneur créé suppose deux comportements de Docker : que
    `NetworkSettings.Networks` est rempli pour un conteneur seulement créé, et que le `tmpfs` de `/tmp`
    n'apparaît pas dans `Mounts`. Si l'un des deux est faux, le geste refuse toujours ; il ne laisse rien
    passer.
@@ -2932,30 +3023,51 @@ reste `make imladris-start REF=<tag>`.
 
 ---
 
-## La file d'actions signée — les clés des services (FS1b, #563 ; FS1c, #571)
+## La file d'actions signée — les clés des services (FS1b, #563 ; FS1c, #571 ; FSD1, #1597 ; FS1e, #1599)
 
-**Rien à faire tant que `EREGION_ACTION_QUEUE` est vide** : c'est encore le défaut, l'appel direct
-de la console et du bot reste, et aucune file n'est lue. FS1c prépare la bascule sans la faire : le
-drapeau se pose à la main pour la mesure au banc (ci-dessous, « La mesure au banc »), et le défaut
-ne changera qu'après elle (`docs/design/file-actions-signee.md`, §4.2, §9).
+**La file est le défaut depuis FSD1** : `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 ». La console et
+le bot ne font plus que déposer une demande signée par **leur propre clé**, que la watch juge et
+exécute ; seule la watch écrit. **Depuis FS1d**, leurs identités Azure n'ont plus besoin que de lire :
+ce qu'elles tiennent encore se dit, leur retrait est un geste (« Identités Azure », plus haut). **`EREGION_ACTION_QUEUE=0`**, et rien d'autre, éteint
+la file — et **depuis FS1e (#1599), aucun appel direct ne reste derrière** : aucune demande déposée,
+aucune file lue, et chaque geste de la console et du bot refusé, dit (« the action queue is off … run
+it with the watch's CLI on its host (docker compose exec watch glorfindel …) ») — après les contrôles
+propres du geste : une VM introuvable ou un coffre absent refuse d'abord avec sa propre raison, sans
+rien déposer non plus ; la page grise ses
+boutons d'écriture, le bot ne dessine aucun Revert. La CLI de la watch sur son hôte reste la seule
+voie (Q4). Le restore, hors de la file jusqu'à FS1g, ne change pas. Une autre valeur que vide, « 0 »
+ou « 1 » est lue comme allumée — une faute de frappe n'éteint jamais la file sans qu'on le voie — et
+`host_env.py --check` la refuse avant un push. Une seule
+lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`, `dotenv_value`) ; le
+compose passe la valeur, vide quand elle n'est pas posée. Le Makefile, lui, décide des montages de
+la configuration par la file (CFG5) sur la valeur que compose lira : celle du shell s'il la pose,
+sinon la ligne du `.env` lue par `dotenv_value` (`docs/design/file-actions-signee.md`, §12).
 
-Avec `EREGION_ACTION_QUEUE=1` (dans `.envrc` sur un poste, dans `host.env` sur Imladris — pour les trois
-services : la watch le lit aussi), la console et le bot ne font plus que déposer une demande signée
-par **leur propre clé**, que la watch juge et exécute. Chacun tire sa clé à son premier démarrage
-avec le drapeau, dans le répertoire que lui seul monte : `~/.eregion/console/queue_ed25519` et
+Le drapeau se pose dans `.envrc` sur un poste, dans `host.env` sur Imladris — pour les trois services :
+la watch le lit aussi. Chacun tire sa clé à son premier démarrage avec la file, dans le répertoire
+que lui seul monte : `~/.eregion/console/queue_ed25519` et
 `~/.eregion/bot/queue_ed25519` (32 octets, 0600 ; `make glorfindel-start` et `deploy.sh` créent
 `~/.eregion/bot` et `~/.eregion/watch-queue` au nom de l'opérateur, en 0700, avant que docker ne les
 crée au nom de root). La watch **épingle** leurs clés publiques, dans son environnement seulement :
 
-1. **Ce poste** : `make glorfindel-restart` avec le drapeau, puis `make queue-keys` — la ligne
+1. **Ce poste** : `make glorfindel-start`, puis `make queue-keys` — la ligne
    `export EREGION_QUEUE_KEYS=console=ed25519:…,bot=ed25519:…` (le bot seulement s'il tourne,
-   profil `bot`) dans ton `.envrc`, puis `make glorfindel-restart`. Jamais la clé privée.
-2. **Imladris** : **les clés d'abord, le drapeau ensuite**. `make imladris-queue-keys` (par SSH,
-   la clé d'hôte épinglée) tire la clé de la console et celle du bot dans leurs conteneurs s'ils n'en
-   ont pas encore (`pin <service> --draw`, sans le drapeau) et imprime `EREGION_QUEUE_KEYS=…` ; cette
-   ligne et `EREGION_ACTION_QUEUE=1` vont dans `host.env` ensemble, puis `make imladris-push`.
-   `host_env.py --check` (que le push lance) refuse le drapeau sans la clé de la console, ou sans
-   celle du bot quand `DISCORD_BOT_TOKEN` est posé, et un drapeau autre que « 1 ».
+   profil `bot`) dans ton `.envrc`, puis `make glorfindel-restart`. Jamais la clé privée. Tant que la
+   ligne manque, ce que tu vois est dit, jamais un refus muet : `make glorfindel-start` imprime
+   « Queue → make queue-keys, its line in .envrc… » ; la watch dit à son démarrage chaque clé qui
+   manque, puis le geste (« Action queue: make queue-keys here… — or EREGION_ACTION_QUEUE=0 turns the
+   queue off — no gesture from the console nor the bot then, the watch's CLI alone ») ; la console grise ses boutons d'écriture et dit pourquoi en survol (le statut signé
+   de la watch : « the watch pins no key for the console »). Le choix (FSD1) : le défaut reste la file
+   sur un poste aussi, plutôt qu'un « 0 » écrit d'office — un poste est l'endroit où la file se rode,
+   et le geste se fait en une minute ; `export EREGION_ACTION_QUEUE=0` dans `.envrc` le remet à plus tard, sans
+   aucun geste de la console ni du bot d'ici là (FS1e).
+2. **Imladris** : **les clés d'abord, la release ensuite** — l'ordre des gestes ci-dessous
+   (« La bascule du défaut sur Imladris »). `make imladris-queue-keys` (par SSH, la clé d'hôte
+   épinglée) tire la clé de la console et celle du bot dans leurs conteneurs s'ils n'en ont pas
+   encore (`pin <service> --draw`, sans le drapeau) et imprime `EREGION_QUEUE_KEYS=…` ; cette ligne
+   va dans `host.env`, puis `make imladris-push`. `host_env.py --check` (que le push lance) refuse
+   la file allumée — vide, son défaut, ou « 1 » — sans la clé de la console, ou sans celle du bot
+   quand `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 ».
    `make imladris-env` ne recopie jamais ces deux variables de ton `.envrc` : ce sont les clés
    de ce poste, Imladris a les siennes.
 3. **La copie des autorisés du bot** chez la watch : `DISCORD_ALLOWED_USERS` et
@@ -2970,24 +3082,24 @@ nonces vus et les propositions exécutées) est à elle seule ; illisible, elle 
 (`queue_unavailable`) — le réparer ou le retirer, la watch le recrée. Les reçus et le statut :
 `runs/glorfindel/queue/` (le bot en monte ce seul sous-répertoire, en lecture seule).
 
-**Une seule watch par HOME, le drapeau mis (SEC-B)** : une seconde est refusée et s'arrête en erreur
+**Une seule watch par HOME, la file allumée (SEC-B)** : une seconde est refusée et s'arrête en erreur
 (« Watch startup refused: another watch is already polling the action queue for this HOME », le pid de la première,
 `~/.eregion/watch-queue/watch.lock`) — arrêter l'autre (`make glorfindel-stop`), puis relancer. Une
 demande refusée `busy` (les 4 exécutions prises et 32 demandes qui attendent déjà) ou `no_slot`
 (acceptée, mais sa fin de vie passée avant son tour) n'a rien exécuté : la redemander ; sa proposition
 n'est pas consommée. Le statut signé dit ce qui tourne et ce qui attend (`executions`).
 
-**Avec le drapeau, les gestes sont asynchrones (FS1c)** : une route de la console rend aussitôt l'id
+**Avec la file, les gestes sont asynchrones (FS1c)** : une route de la console rend aussitôt l'id
 de sa demande, et la page suit son reçu (`GET /api/queue/<id>` : reçue, acceptée, puis faite,
 échouée ou refusée, et pourquoi) ; le bot dit chaque état dans le fil de la VM. Un « Approve »
 grisé dit pourquoi en survol : la watch arrêtée (son statut a plus de 60 s), en lecture seule, ou qui
 n'épingle pas la clé de la console. « signed by … the watch's key pinned here is … » : la clé de la
 watch tirée de nouveau — épingler la nouvelle (`EREGION_WATCH_KEY`, `make imladris-watch-key`).
 Plus de 4 gestes à la fois dans une console : le cinquième est refusé (503), à refaire — avec ou
-sans le drapeau. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est
+sans la file. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est
 fait ; accepté, son action, sa vérification et sa note ont toujours lieu.
 
-**Limite connue** : avec le drapeau, un geste de la console n'est noté (`manual_actions.jsonl`, le
+**Limite connue** : avec la file, un geste de la console n'est noté (`manual_actions.jsonl`, le
 fil, les levées) que lorsqu'une lecture le règle — la page qui suit son reçu, ou l'état d'une page
 ouverte. Si la console est arrêtée au moment du reçu final et qu'aucune page ne relit son état avant
 le balayage de ses demandes (une heure), le geste fait n'est pas noté ; son reçu signé, lui, reste 2 h
@@ -2995,30 +3107,123 @@ dans `runs/glorfindel/queue/`. La piste, plus tard : une tâche de fond de la co
 demandes sans attendre une lecture. Le Revert du bot, lui, est noté par le bot à la fin de son suivi
 (`runs/bot/manual_actions.jsonl`) ; un bot redémarré pendant ce suivi ne le reprend pas.
 
+### La bascule du défaut sur Imladris (FSD1, FS1e : la 0.8.0) — l'ordre des gestes de Jonathan
+
+La 0.8.0 porte FSD1 et FS1e ensemble (décision de Jonathan, 04/12) : elle allume la file sur Imladris
+sans un mot de `host.env`, et n'a plus d'appel direct — « 0 » n'est plus une issue de secours, il
+éteint chaque geste de la console et du bot. **Les clés doivent y être avant elle**, sinon la console
+de la release grise chaque bouton d'écriture et la watch refuse chaque demande (`no_key_pinned`). Sur
+un Imladris en place, avant de publier cette release :
+
+1. `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…` (sur la release qui
+   tourne, rien ne change encore : la file n'est pas lue).
+2. Cette ligne dans `host.env` ; une ligne `EREGION_ACTION_QUEUE=` (vide) peut rester, elle vaudra
+   « 1 » à la 0.8.0. Une ligne `EREGION_ACTION_QUEUE=0` (un premier Imladris l'écrit) se **retire** :
+   à la 0.8.0, elle ne garderait plus l'appel direct, elle éteindrait les gestes de la console et du bot.
+3. `make imladris-push` — le `--check` tient la ligne et la file ensemble.
+4. `make imladris-cd-install` depuis `main` — l'agent du CD s'installe à part : réinstallé, il
+   refuse une release dont la file refuserait tout (ci-dessous).
+5. **Puis la release** : le CD la tire, la préflighte et la bascule ; la watch ne dit aucune clé
+   manquante.
+6. **Ensuite seulement**, le retrait des rôles d'écriture de la console et du bot (« Identités
+   Azure », « Le retrait des rôles d'écriture de la console et du bot », FS1d) : la console et le bot
+   n'en ont plus besoin, la watch exécute leurs demandes.
+
+**Si la release arrive avant les clés** : la console grise ses boutons d'écriture et dit pourquoi,
+la watch dit à son démarrage chaque clé qui manque et le geste ; aucune écriture n'est faite en
+silence, mais aucune n'est faite. Faire les étapes 1 à 3 (poser `EREGION_ACTION_QUEUE=0` n'y aide
+plus : depuis FS1e, il refuse les gestes sans appel direct derrière), puis recréer les services
+sur Imladris (`docker compose --profile bot up -d watch war-room bot` : un `restart` ne relit pas
+`.env`, et sans `--profile bot` le bot n'est pas recréé). Ce cas ne se présente
+qu'avec un agent du CD pas encore réinstallé (étape 4). **Le préflight du CD** : `python -m
+eregion_core.action_queue preflight`, lancé dans l'image de la release, sans réseau, avec le
+`host.env` d'Imladris (`docker run --env-file`, qui garde guillemets et commentaires : il lit chaque
+valeur comme compose lit sa ligne — une paire de guillemets retirée, un commentaire coupé à ` #`
+après une valeur sans guillemets, jamais entre guillemets ni après une tabulation ; une valeur qui
+contient un caractère ni ASCII imprimable ni tabulation, un blanc invisible comme U+202F, est lue
+telle quelle, donc refusée), dit ce qui manque et sort en 3. Le CD
+(`infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`) refuse alors la release : Imladris
+garde sa version en cours, `#deploy` dit la clé qui manque et le geste juste d'abord (les étapes 1
+à 3, puis `make imladris-cd-retry`), puis le « 0 » avec son prix (FS1h, #1768) : « EREGION_ACTION_QUEUE=0
+in host.env turns off every gesture of the console and the bot (the watch's CLI only), until the line
+is removed » — ce « 0 » laisse passer la release sans aucun geste de la console ni du bot, et le reste
+tant que sa ligne est dans `host.env`, jamais « pour une release ». Le refus est mémorisé comme les
+autres — `make imladris-cd-retry` une fois le geste fait. `host_env.py --check` lit les trois
+variables de la file par la même lecture (`dotenv_value`) : ce que l'un accepte, l'autre l'accepte.
+
+**Un premier Imladris** (`make imladris-env` sur un `host.env` neuf) : ses conteneurs n'existent pas
+encore, donc pas de clé à épingler ; `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit :
+d'ici les clés, aucun geste de la console ni du bot, la CLI de la watch sur Imladris
+(`docker compose exec watch glorfindel …`).
+Une fois ses services démarrés : `make imladris-queue-keys`, sa ligne dans `host.env`, la ligne
+`EREGION_ACTION_QUEUE=0` retirée, `make imladris-push` de nouveau, puis les services recréés
+(`docker compose --profile bot up -d watch war-room bot`).
+
 ### La mesure au banc (FS1c) — l'ordre des gestes de Jonathan
 
-Sur Imladris et le banc (gondolin), avec la release de FS1c déployée. Chaque étape se vérifie avant la
-suivante ; aucune n'est faite par une session.
+Sur Imladris et le banc (gondolin). Chaque étape se vérifie avant la suivante ; aucune n'est faite par
+une session.
 
-1. **Les clés** : `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…`
-   (le drapeau n'est pas encore posé : rien ne change sur Imladris).
-2. **Le drapeau** : cette ligne et `EREGION_ACTION_QUEUE=1` dans `host.env`, puis
-   `make imladris-push` (le `--check` les tient ensemble), et le redémarrage des trois
-   services. Au démarrage, la watch ne dit aucune clé manquante ; la console dit sa clé, et ses
-   boutons d'écriture ne sont plus grisés une fois le statut de la watch publié (10 s).
+1. **Les clés** : `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…`.
+2. **La file** : cette ligne dans `host.env` (et `EREGION_ACTION_QUEUE=0` retirée s'il y est), puis
+   `make imladris-push` (le `--check` les tient ensemble), et les trois services **recréés**
+   (`docker compose --profile bot up -d watch war-room bot` sur Imladris : un `restart` ne relit pas
+   `.env`, et sans `--profile bot` le bot garde l'ancienne valeur). Au démarrage, la watch
+   ne dit aucune clé manquante ; la console dit sa clé, et ses boutons d'écriture ne sont plus grisés
+   une fois le statut de la watch publié (10 s).
 3. **Une approbation de bout en bout** : une carte d'isolation de gondolin approuvée dans la console
    — la page dit « deposited », « received », « accepted », puis « executed » ; le reçu signé
    (`runs/glorfindel/queue/console-<id>.json`), la vérification, la carte réglée, le geste au fil.
    Puis sa levée (Release) par la file, et un Revert du bot sur une carte `verification_failed` : le
    bot dit le reçu dans le fil de la VM. Et une demande non signée déposée à la main dans
    `runs/console/queue/` : refusée (`unsigned`), une carte critique `queue_tampered`, rien sur Azure.
-4. **Le retour** : `EREGION_ACTION_QUEUE=` (vide) dans `host.env`, `make imladris-push` — la
-   console et le bot reprennent l'appel direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut
-   rester (la prochaine bascule n'aura que le drapeau à poser).
+4. **L'arrêt, s'il le faut** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push`, puis
+   les trois services recréés (`docker compose --profile bot up -d watch war-room bot` sur Imladris)
+   — aucune file n'est lue, et depuis FS1e plus d'appel direct : la console et le bot refusent chaque
+   geste et le disent, la CLI de la watch sur Imladris reste ; `EREGION_QUEUE_KEYS` peut rester
+   (retirer la ligne « 0 » suffira à rallumer la file).
 
-**La bascule du défaut**, après cette mesure, est une ligne : `action_queue.enabled` vrai sauf
-`EREGION_ACTION_QUEUE=0` (l'appel direct, le temps d'une release), dans un lot à part — puis FS1d
-(les identités lectrices), dont la release de la bascule doit précéder les gestes.
+**La bascule du défaut** est faite (FSD1) : `action_queue.enabled` vrai sauf `EREGION_ACTION_QUEUE=0`.
+L'appel direct est retiré (FS1e, #1599 ; `tests/unit/test_action_boundary.py` tient la frontière) ;
+FS1d (les identités lectrices) est fait en partie, le retrait des rôles après la release.
+
+### L'état local par la file (FS1i, #1770)
+
+**La watch seule écrit `~/.glorfindel`** (avec l'exécuteur de restore et la CLI de l'hôte). La console
+et le bot le montent en lecture seule (`docker-compose.yml`) ; un acquittement, un verdict, un Skip, un
+verdict proposé confirmé ou refusé, une hypothèse, une leçon, un seuil, une exception, une vérification
+d'identité ou de porte, une règle proposée approuvée ou rejetée sont des **demandes de l'état local**,
+signées, déposées dans `runs/<service>/queue/`, que la watch vérifie, rejoue contre les gardes de son
+magasin et écrit. La page suit le reçu ; le bot le suit deux secondes, puis dit « asked » — jamais
+« done » avant le reçu — et le suit en tâche de fond : écrit, il le dit dans le fil de la carte et
+archive le fil quand plus rien n'y attend ; refusé ou jamais pris, il y dit la raison de la watch. Un
+refus est dit avec la raison de la watch. Un verdict et son acquittement font une seule demande ; un
+acquittement qui échoue après le verdict est dit à part (« not acknowledged »), jamais « pas jugé ».
+Ces demandes ont leur propre débit, 60 par minute et par service, à part des 30 des actions : un lot
+de verdicts ne prive jamais la console d'un isolement. La file éteinte (`EREGION_ACTION_QUEUE=0`), ces
+gestes sont refusés comme les autres (FS1e).
+
+- **Leurs propres fichiers** : la console dans `runs/console/state/` (les restaurations qu'elle suit),
+  le bot dans `runs/bot/state/` (son battement, ce qu'il a posté, ses fils). Au premier démarrage du bot
+  après la mise à jour, ses fichiers d'avant, dans `~/.glorfindel`, y sont copiés s'ils y manquent —
+  jamais remplacés, le battement jamais repris : ce qu'il a posté ne l'est pas deux fois. `make` crée
+  les deux répertoires (`RUNS_DIRS`) et refuse un lien ; sur Imladris, le service crée le sien.
+- **Le restore depuis la console ou le bot** : la CLI qu'ils lançaient écrit l'état local ; là où
+  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. L'exécuteur de restore
+  n'en est pas une : il refuse chaque demande jusqu'au code à usage unique de l'opérateur (TOT1, #685).
+  **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
+  --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
+  paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
+  `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (Imladris ne
+  restaure pas, `infra/glorfindel-host/README.md`), le restore y prend un 403. La watch lit ensuite le
+  restore sur Azure et lève l'isolement (REC1). Rouvrir un restore depuis la console ou le bot avant
+  TOT1 est une question ouverte, à Jonathan.
+- **Le registre des cartes de la watch** (`~/.eregion/watch-queue/own_cards.json`) et **ce qu'elle a
+  signé** (`signed_proposals.json`, même répertoire) survivent à son redémarrage : une détection ne se
+  fond plus dans une carte qu'une autre main a écrite.
+- **Le geste** : aucun dans `host.env`. La release qui porte FS1i (la 0.8.0) se déploie par le CD ; la
+  watch, la console et le bot sortent ensemble — une watch d'avant FS1i refuserait les demandes de l'état
+  local.
 
 ### L'exécuteur de restore (FS1g, #1127)
 
@@ -3027,7 +3232,9 @@ de la watch, de la console et du bot ; **le seul à restaurer depuis un bouton**
 jamais (SEC7). Avec son drapeau, `EREGION_RESTORE_QUEUE=1` (jamais celui de la file d'actions), le Restore de la console et celui du bot déposent une
 demande signée dans `runs/console/restore/` ou `runs/bot/restore/` ; l'exécuteur la vérifie, rejoue
 les gardes (la carte, le moment, un restore à la fois, l'humain du bot), puis lance le restore sous
-son principal. Sans le drapeau, rien ne change : la console et le bot lancent `glorfindel restore`.
+son principal. Sans le drapeau, la CLI que la console et le bot lançaient (`glorfindel restore`) est
+refusée depuis FS1i (« L'état local par la file », plus haut) : elle écrit `~/.glorfindel`, qu'ils
+montent en lecture seule ; le refus dit la voie qui reste, le restore part du poste de l'opérateur.
 
 **Aujourd'hui, il refuse chaque demande** : le code à usage unique de l'opérateur (TOT1, #685) n'est
 pas livré, et un restore depuis un bouton l'exige (`docs/design/banc-autonome.md`, §4.2). La carte le
@@ -3129,11 +3336,13 @@ liront au journal d'activité comme un changement d'un autre. À trancher avant 
 
 ### La configuration demandée par la file (CFG5, #1319)
 
-`docs/design/configuration-console.md`, §3.3 et §4. **Le drapeau** : `EREGION_CONFIG_QUEUE=1`, avec
-`EREGION_ACTION_QUEUE=1` (les deux, « 1 » seulement) ; éteint par défaut.
+`docs/design/configuration-console.md`, §3.3 et §4. **Le drapeau** : `EREGION_CONFIG_QUEUE=1` (« 1 »
+seulement, éteint par défaut), avec la file d'actions allumée — son défaut depuis FSD1 ;
+`EREGION_ACTION_QUEUE=0` les éteint toutes deux.
 
-**Sans le drapeau, rien ne change** : la console écrit le mode elle-même (`set_asset_mode`, le fichier
-monté en écriture chez elle), le fichier s'applique à sa relecture. Une chose de plus, sans effet sur la
+**Sans le drapeau** : le mode passe quand même par la file (FS1f, ci-dessous) — la console ne l'écrit
+plus, le fichier est monté en lecture seule chez elle ; le reste du fichier s'applique à sa relecture,
+rien n'est retenu. Une chose de plus, sans effet sur la
 défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a noté et le dit
 (« glorfindel-config.yaml changed outside the console »), dans son journal et dans l'historique, auteur
 `outside` ; la CLI (`glorfindel activate`, `glorfindel config migrate`) écrit sa ligne.
@@ -3190,13 +3399,21 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
 passage suivant de la watch, une minute au plus. Le champ `confirm` d'une demande est signé mais jamais lu
 en CFG5 : la confirmation depuis la console vient avec CFG6, avec son délai et son annonce.
 
-**Les montages s'inversent avec le drapeau** (`docker-compose.yml`) : la watch monte
-`glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT=rw`, `ro` par défaut), la console en
-lecture seule (`EREGION_CONFIG_CONSOLE_MOUNT=ro`, `rw` par défaut). Sur un poste, `make glorfindel-start`
-les pose quand `EREGION_CONFIG_QUEUE=1` et `EREGION_ACTION_QUEUE=1` sont tous deux dans l'environnement. Le bot monte
-`runs/glorfindel/config/` en lecture seule (le Makefile et `deploy.sh` créent le répertoire avant
-compose). Une watch qui ne peut pas écrire le fichier le dit en rouge à son démarrage et refuse chaque
-demande de configuration ; une console qui le monte encore en écriture le dit au sien.
+**Le mode passe par la file dès qu'elle est allumée, drapeau ou non** (FS1f, #1600) : le mode d'une VM
+et le défaut (`/api/activate`, `/api/autonomy`, `/api/autonomy/default`) sont toujours une demande signée
+que la watch écrit ; la file éteinte (`EREGION_ACTION_QUEUE=0`), la console les refuse avec la raison de
+FS1e (la CLI de la watch sur son hôte, `glorfindel activate`). Les réserves de préparation que l'opérateur
+accepte voyagent dans la demande, et la watch les note (`readiness.json`), puis revérifie la VM elle-même :
+la console n'écrit plus ni le fichier ni la préparation. Le drapeau ne décide plus que du reste de la
+configuration (les exclusions, ce qui relâche, CFG6).
+
+**Les montages, ceux de compose, quel que soit le drapeau** (`docker-compose.yml`, FS1f) : la watch monte
+`glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT`, `rw` par défaut), la console en lecture
+seule (`EREGION_CONFIG_CONSOLE_MOUNT`, `ro` par défaut). Le Makefile n'en pose plus aucun ; les deux
+variables restent vides. Le bot monte `runs/glorfindel/config/` en lecture seule (le Makefile et
+`deploy.sh` créent le répertoire avant compose). Une watch qui ne peut pas écrire le fichier le dit en
+rouge à son démarrage et refuse chaque demande de mode ; une console qui le monte encore en écriture le
+dit au sien.
 
 **L'historique** : `runs/glorfindel/config/history.jsonl` (borné à 2 Mo, une génération gardée,
 `history.1.jsonl`), écrit par la watch et par la CLI dans son conteneur ; `glorfindel config history
@@ -3215,16 +3432,18 @@ d'elle-même. Cinq VM ou plus passées en `human_only` par la console en dix min
 
 **Le geste de Jonathan, pour allumer sur Imladris** (rien ne presse : CFG5 hérite du statut de prérequis
 de FS1f avant toute VM hors du banc) : la file d'actions allumée d'abord (« La mesure au banc (FS1c) »,
-ci-dessus), puis dans `host.env`, d'un seul push :
+ci-dessus), puis dans `host.env`, d'un seul push, les deux montages laissés vides (FS1f) :
 
 ```
 EREGION_CONFIG_QUEUE=1
-EREGION_CONFIG_WATCH_MOUNT=rw
-EREGION_CONFIG_CONSOLE_MOUNT=ro
+EREGION_CONFIG_WATCH_MOUNT=
+EREGION_CONFIG_CONSOLE_MOUNT=
 ```
 
-`host_env.py --check` refuse le drapeau sans la file d'actions, et un montage qui ne suit pas le drapeau
-(dans un sens comme dans l'autre). Puis `make imladris-push` ; au démarrage, la watch dit « Configuration:
+`host_env.py --check` refuse le drapeau sans la file d'actions, et un montage posé à autre chose que son
+défaut (`rw` pour la watch, `ro` pour la console) : un `host.env` d'avant FS1f qui garde
+`EREGION_CONFIG_WATCH_MOUNT=ro` ou `EREGION_CONFIG_CONSOLE_MOUNT=rw` est refusé, les lignes à vider. Puis
+`make imladris-push` ; au démarrage, la watch dit « Configuration:
 asked through the signed queue… », la console « configuration: asked through the signed queue, written by
 the watch ». Le mesurer au banc : un mode changé depuis la carte d'une VM (le reçu `done`, la ligne dans
 « Changes »), une édition à la main qui relâche (retenue, `glorfindel config held`), sa confirmation.
@@ -5962,6 +6181,34 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     la borne.
   - Ce qui ne change pas : le macOS (la machine y tient en 3 à 6 min), la porte (2 400 s pour une
     machine de 13 à 23 min), la nuit (aucun délai de pile).
+- **La machine d'Azure, 30 à 34 % plus vite, sans rien tester de moins** (CI16, #1757, 05/12). Elle
+  avait grossi depuis CI12 : sur `main`, son étape prenait de 319 à 514 s à 500 séquences, et elle est
+  morte deux fois au vidage des 480 s. **Ce qui a été mesuré** (cProfile, graine 12345, 60 séquences,
+  sur un poste) : 42 % du temps dans la lecture des flux du faux Azure (`open_flows`), dont chaque
+  adresse et chaque préfixe reparsés par `ipaddress` (deux millions de fois), les règles d'un NSG
+  retriées à chaque sonde, le même monde relu à chaque invariant ; 7 % dans PyYAML, la configuration de
+  la machine reparsée à chacune de ses dix mille lectures. Le reste est surtout Glorfindel lui-même (ses
+  fichiers d'état lus et relus) : il ne change pas.
+  - **Ce qui change, côté test seulement** : le faux Azure garde ce qu'il a lu, chaque mémoire tenue
+    par tout ce qu'elle lit (`_covers` par ses deux textes et `VNET_EXTRA` ; les règles triées d'un
+    NSG le temps d'une lecture ; `open_flows` par le texte de la VM, de ses NIC, de leurs sous-réseaux
+    et NSG, de toutes les NIC du monde, des sondes et de `VNET_EXTRA`, rien de gardé quand ce texte
+    pourrait cacher une valeur) ; la configuration est toujours lue de son fichier, seul un texte déjà
+    parsé ne l'est plus, chaque appelant recevant sa copie (`_ParsedOnce`).
+  - Depuis CI17 (#1764), la clé d'`open_flows` n'admet que les types exacts `str`, `int`, `float`,
+    `bool`, `NoneType`, les adresses et réseaux IPv4/IPv6 d'`ipaddress` et les conteneurs
+    `dict`, `list`, `tuple`, `set`, `frozenset` dont toutes les clés et valeurs suivent cette
+    même règle. Toute autre valeur fait relire les flux sans les mémoriser.
+    Ses tests sont dans `tests/unit/test_fake_azure_flows.py`, jamais dans `test_invariants.py`,
+    que la CI lance seul pour la machine (`test_workflows.py` le vérifie).
+  - **La machine teste la même chose** : mêmes règles, invariants, stratégies, budgets et bases. À
+    graine et budget égaux, elle tire les mêmes séquences à l'octet près (l'empreinte des choix de
+    chaque cas et des règles tirées, graines 12345 et 777) et les mêmes compteurs ; elle prend les
+    mêmes mutants, avant et après.
+  - **Mesuré sur un poste**, 200 séquences, graine 12345 : de 87 à 90 s avant, de 59 à 63 s après
+    (−30 %) ; 60 séquences : de 31 à 19 s. Projeté sur un runner à 500 : de 220 à 360 s au lieu de 319
+    à 514. Le pire cas reste au-dessus de 5 min, à 2 min de la pile des 480 s : relever le délai de
+    cette étape (`-o faulthandler_timeout`) est un geste de Jonathan sur le workflow.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
@@ -6594,6 +6841,21 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   - la branche ou le tag `vX.Y.Z` qui existe déjà ;
   - un titre vide, sur deux lignes, ou avec un guillemet droit.
 
+  **Les contrats publics** (CTR6, `scripts/release_contracts.py`, `docs/sessions.md`, « Les contrats
+  publics ») : la commande lit les tags dans Git (`git fetch --tags`, jamais l'API de GitHub), prend le
+  plus haut sous la version, et compare chaque table d'empreintes (`tests/contracts/<nom>/empreintes.json`)
+  à la sienne. Avant le gel (une 0.x), elle dit chaque contrat changé, « contract `<nom>` changed (0.x,
+  not frozen) », et si sa ligne « Contract `<nom>` X.Y » est dans la section, sans refuser. À partir de
+  la release 1.0.0, elle refuse, en nommant le contrat, un contrat changé ou nouveau sans sa ligne au
+  numéro le plus haut de sa table, une table retirée ou illisible, ou l'absence d'un tag précédent.
+  La table des numéros (« ### Contracts ») finit le corps de la PR ; `make release-draft` repasse la
+  porte et finit aussi les notes du brouillon par elle (la carte de `#releases` garde les notes seules).
+  Un tag `v*` local qui diverge de celui d'origin fait échouer ce `git fetch --tags` (« would clobber
+  existing tag ») : `make release` et `make release-draft` s'arrêtent avant la PR ou le brouillon, sur
+  « Refusé : git fetch --tags origin failed: the local tag vX.Y.Z diverges from origin's ». Ce n'est
+  pas un refus de contrat ; les tags `v*` étant protégés sur origin (SEC12), c'est le local qui est faux :
+  `git tag -d vX.Y.Z`, puis relancer.
+
   **Un échec en route n'est pas un refus.** Si le commit, le push ou la PR échoue après la création de la
   branche, la commande s'arrête en code 2. Elle dit ce qui reste, comment reprendre
   (`gh pr create --base main --head chore/release-X.Y.Z`…) et comment revenir en arrière :
@@ -7074,6 +7336,8 @@ vus qu'à la porte de la 0.6.14 (dixième passe, P10-2). `scripts/nightly_invari
 d'`invariants.yml` après ses deux machines : les jobs du run, puis le journal de chaque job qui n'est pas
 vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/unit/test_invariants.py`,
 Azure, et celle de `test_invariants_aws.py`, AWS).
+Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessaie sans l'option si
+`gh` ne la reconnaît pas et retire les séquences d'échappement et caractères de contrôle avant le classement.
 - **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
   `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
   produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un

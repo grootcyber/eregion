@@ -320,7 +320,8 @@ def test_a_new_host_gets_the_new_name_only(tmp_path, monkeypatch, capsys):
 def test_check_accepts_either_name_and_never_prints_the_token(tmp_path, case, capsys):
     content, token = CASES[case]
     # OL1: --check also wants the key of the model's provider (the default: Anthropic's).
-    assert host_env.check(str(_host_env(tmp_path, "ANTHROPIC_API_KEY=fake-key\n" + content))) == 0
+    # FSD1: the queue, the default, asks its keys — « 0 » here, the token's case alone.
+    assert host_env.check(str(_host_env(tmp_path, "ANTHROPIC_API_KEY=fake-key\nEREGION_ACTION_QUEUE=0\n" + content))) == 0
     out = capsys.readouterr().out
     assert token not in out
     if token == TOK_OLD:
@@ -371,7 +372,7 @@ def test_a_model_change_refused_writes_nothing_here_nor_on_the_vm(tmp_path, mode
     """Refused (an Ollama model without its address), host.env is left as it was and no ssh
     runs — HOST_SSH is `false` here: reached, it fails the target all the same, after host.env
     took the new model."""
-    content = f"{NEW}={TOK_NEW}\nOPENAI_API_KEY=fake-key\nGLORFINDEL_LLM_MODEL=openai/gpt-4o-mini\n"
+    content = f"{NEW}={TOK_NEW}\nOPENAI_API_KEY=fake-key\nEREGION_ACTION_QUEUE=0\nGLORFINDEL_LLM_MODEL=openai/gpt-4o-mini\n"
     path = _host_env(tmp_path, content)
     res = _make(tmp_path, "imladris-model", f"MODEL={model}", f"HOST_ENV={path}",
                 "HOST_IP=203.0.113.9", "HOST_SSH=false", "HOST_SSH_FINGERPRINT=",

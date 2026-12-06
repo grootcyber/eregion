@@ -2521,6 +2521,7 @@ def _platform_note(outcome: dict) -> str:
         notes.append(str(drain.get("note") or "the sessions' cut pending on Azure, followed"))
     # The fallback's deny cuts a NIC of another VNet with the same address, or that is not known (ISO7a, R-A08).
     notes += [str(outcome["same_address_note"])] if outcome.get("same_address_note") else []
+    notes += [str(outcome["quarantine_note"])] if outcome.get("quarantine_note") else []   # ISO36: not tried again
     return " ; ".join(notes)
 
 

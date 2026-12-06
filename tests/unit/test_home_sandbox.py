@@ -59,16 +59,17 @@ def test_a_write_through_path_home_lands_under_the_throwaway_home():
     or later — now lies under the throwaway HOME: a module of the repository loaded afresh in this
     process, and in a fresh interpreter (a subprocess inherits the throwaway HOME)."""
     sandbox = _conftest().SANDBOX
-    spec = importlib.util.spec_from_file_location("_hy2_bot_beat", ROOT / "glorfindel" / "bot_beat.py")
-    bot_beat = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bot_beat)
-    assert bot_beat._STORE == sandbox.home / ".glorfindel" / "bot_heartbeat.json"
+    # FS1i (#1770): the bot's heartbeat left ~/.glorfindel for runs/bot/state — the watch's notices stay there.
+    spec = importlib.util.spec_from_file_location("_hy2_vm_notices", ROOT / "glorfindel" / "vm_notices.py")
+    vm_notices = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vm_notices)
+    assert vm_notices._STORE == sandbox.home / ".glorfindel" / "vm_notices.jsonl"
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
     env["PYTHONPATH"] = str(ROOT)
-    out = subprocess.run([sys.executable, "-c", "import glorfindel.bot_beat as b, glorfindel.vm_notices as v;"
-                          " print(b._STORE); print(v._STORE)"], env=env, capture_output=True, text=True,
+    out = subprocess.run([sys.executable, "-c", "import glorfindel.drill_watch as d, glorfindel.vm_notices as v;"
+                          " print(d._STORE); print(v._STORE)"], env=env, capture_output=True, text=True,
                          check=True, timeout=60).stdout.split()
-    assert out == [str(sandbox.home / ".glorfindel" / "bot_heartbeat.json"),
+    assert out == [str(sandbox.home / ".glorfindel" / "drill_verdicts.json"),
                    str(sandbox.home / ".glorfindel" / "vm_notices.jsonl")]
     probe = Path.home() / ".glorfindel" / "hy2-probe.json"
     # Never written where the sandbox does not hold (a mutant of it): the operator's folder.
@@ -261,12 +262,13 @@ SCENARIOS = {
     "an_undone_monkeypatch": ({}, f"""
         import os
         from pathlib import Path
-        import glorfindel.bot_beat as bot_beat
+        import glorfindel.vm_notices as vm_notices
         def test_it(monkeypatch):
             monkeypatch.undo()
-            bot_beat.write()
-            assert bot_beat._STORE.is_file()
-            assert not ({_STORE} / "bot_heartbeat.json").exists()
+            vm_notices._STORE.parent.mkdir(parents=True, exist_ok=True)
+            vm_notices._STORE.write_text("")
+            assert vm_notices._STORE.is_file()
+            assert not ({_STORE} / "vm_notices.jsonl").exists()
             assert Path.home() != Path(os.environ["EREGION_TEST_REAL_HOME"])
         """, False, ""),
     # A subprocess of a test, no Glorfindel running: only the photograph sees it.

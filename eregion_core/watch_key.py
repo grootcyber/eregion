@@ -299,8 +299,8 @@ def read_public(directory: Path | None = None, *, name: str = KEY_FILE) -> bytes
         return Signer(_read_key(path)).public
     except FileNotFoundError:
         if name != KEY_FILE:
-            raise KeyUnavailable(f"no key in {directory}: the service draws it at its first start with "
-                                 "EREGION_ACTION_QUEUE=1 — or this container does not mount it") from None
+            raise KeyUnavailable(f"no key in {directory}: the service draws it at its first start, the "
+                                 "queue on (its default) — or this container does not mount it") from None
         raise KeyUnavailable(f"no key in {directory}: the watch draws it at its first start "
                              "(make glorfindel-start, or Imladris deployed) — or this container does not mount it "
                              "(only the watch's does: in make glorfindel-shell it is not mounted; make "

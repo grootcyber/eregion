@@ -213,6 +213,28 @@ def test_decide_gate_checks_an_unseen_vm_on_demand():
     assert mode == "human_only" and hold["reason"] == "not_checked"
 
 
+def test_decide_gate_never_takes_a_record_marked_to_check_again_as_it_is():
+    """FS1f r1 (the review's 3): an activation the watch noted (``check_again``) over an older verdict of its own —
+    the gate checks the VM now, never acts on the older one; the check failing, the VM held in human_only."""
+    readiness.record_assessment(readiness._verdict("vm", [readiness._reason("no_drain", "reserve", "x")]), _RID)
+    readiness.acknowledge(_RID, ["no_drain"], by="console-token:s")
+    readiness.check_again(_RID)
+    assert readiness.effective_mode(_RID, "non_disruptive")[0] == "non_disruptive"   # the older verdict, as it is
+    broken = MagicMock(read_only=False)
+    broken.check_permissions.side_effect = RuntimeError("boom")
+    mode, hold = readiness.ReadinessGate(broken)("vm", _RID, "non_disruptive")
+    assert mode == "human_only" and hold["reason"] == "not_checked", hold
+    assert readiness.ReadinessGate(broken)("vm", "", "non_disruptive")[0] == "human_only"    # no id to check: held
+    mode, hold = readiness.ReadinessGate(_conn(read_only=True))("vm", _RID, "non_disruptive")
+    assert mode == "human_only" and hold["reason"] == "not_ready", hold             # checked now: not ready
+    assert not readiness._raw(_RID).get("recheck")
+    readiness.check_again(_RID)
+    assert readiness.ReadinessGate(_conn())("vm", _RID, "non_disruptive") == ("non_disruptive", {})
+    assert readiness.ReadinessGate(broken)("vm", _RID, "human_only")[0] == "human_only"
+    readiness._update(_RID, active_since="t", recheck=True)          # an active VM, a read error to confirm:
+    assert readiness.ReadinessGate(broken)("vm", _RID, "non_disruptive")[0] == "non_disruptive"   # its pass, as before
+
+
 # ── Quatrième passe (Q3) : un homonyme n'hérite pas du verdict de l'autre ─────────────
 
 def test_a_homonym_does_not_inherit_ready_or_acknowledged_reserves():
@@ -265,6 +287,35 @@ def test_a_quarantine_refused_at_execution_is_a_reserve_until_one_succeeds():
     assert "RequestDisallowedByPolicy" in next(r for r in a["reasons"] if r["code"] == "quarantine_refused")["message"]
     readiness.clear_quarantine_refusal(_RID)
     assert assess(_RID, _conn())["verdict"] == "ready"
+
+
+def test_a_refusal_not_tried_again_keeps_the_date_of_its_last_try_and_says_so(monkeypatch):
+    """ISO36: a refusal only read again (a put-back, an isolation asked again while one stands) was said as of now:
+    the operator who lifted the policy could not tell « refused again » from « not tried ». Its date stays the last
+    try's, the reserve stays and says the quarantine is not tried again while the isolation holds; a try refused
+    anew is dated anew and said as before."""
+    from glorfindel import readiness
+    now = ["2026-12-01T08:00:00+00:00"]
+    monkeypatch.setattr("glorfindel.readiness._now", lambda: now[0])
+
+    def said():
+        return next(r for r in assess(_RID, _conn())["reasons"] if r["code"] == "quarantine_refused")["message"]
+    readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) no"])
+    now[0] = "2026-12-02T08:00:00+00:00"
+    readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) no"], tried=False)
+    assert readiness.quarantine_refusal(_RID)["at"] == "2026-12-01T08:00:00+00:00"
+    assert "2026-12-01T08:00" in said() and "not tried again by the last isolation" in said()
+    assert "2026-12-02" not in said()
+    fix = next(r for r in assess(_RID, _conn())["reasons"] if r["code"] == "quarantine_refused")["fix"]
+    # r1: never a push to release a VM perhaps compromised — the incident first, then the next isolation tries it.
+    assert "once the incident allows it, release" in fix and "the next isolation tries it again" in fix
+    assert "release and isolate again" not in fix
+    now[0] = "2026-12-03T08:00:00+00:00"
+    readiness.record_quarantine_refusal(_RID, ["(RequestDisallowedByPolicy) again"])          # a try, refused anew
+    assert "2026-12-03T08:00" in said() and "not tried again" not in said() and "Policy) again" in said()
+    readiness.clear_quarantine_refusal(_RID)
+    readiness.record_quarantine_refusal(_RID, ["(Policy) no"], tried=False)        # its last try no longer kept
+    assert "date not kept" in said() and "None" not in said()
 
 
 def test_the_readiness_state_is_owner_only():

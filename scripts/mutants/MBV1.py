@@ -31,8 +31,8 @@ MUTANTS = [
      "  .watch-card-why { white-space: normal; overflow-wrap: anywhere; color: var(--text); }",
      "  .watch-card-why { white-space: normal; overflow-wrap: anywhere; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }"),
     ("M7561", "an Ack of the watch refused, told done (MBV1)", GF_JS,
-     "      if (!res.ok || d.error) refused.push(String(d.error || d.detail || `HTTP ${res.status}`));\n      else ok++;",
-     "      ok++;"),
+     "      if (d.error) refused.push(String(d.error));\n      else { ok++;",    # re-anchored by FS1i (#1770, r3)
+     "      { ok++;"),
     ("M7562", "the window of the watch's cards left as it was after an Ack (MBV1)", GF_JS,
      "    if (_watchCardsOpen()) _renderWatchCards();   // MBV1: an Ack, or a card come, said in the open window\n", ""),
     ("M7563", "the route the header reads counts no breaker: the pill never comes (MBV1, decision 2)", API,

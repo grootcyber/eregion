@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -11,7 +12,8 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_verdict, masking, verdict_cause
+from glorfindel import (bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_state, bot_verdict, masking,
+                        verdict_cause)
 from glorfindel import escalations as esc_module
 from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
     _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
@@ -22,28 +24,29 @@ from glorfindel.terminal import GlorfindelConsole, outside as _outside, say_fail
 # SEC-F (#845): a print never raises on markup — the last guard; what comes from outside (a card's
 # fields, a member's or a channel's name, an exception) is escaped where it is printed.
 _console = GlorfindelConsole()
-_POSTED_STORE = Path.home() / ".glorfindel" / "bot_posted.json"
-_THREADS_STORE = Path.home() / ".glorfindel" / "bot_threads.json"
+# FS1i (#1770): its stores in its own directory (glorfindel/bot_beat.py, STATE_DIR), ~/.glorfindel read-only.
+_POSTED_STORE = bot_beat.STATE_DIR / "bot_posted.json"
+_THREADS_STORE = bot_beat.STATE_DIR / "bot_threads.json"
 # escalation id → the Discord message that carries its buttons. A restarted bot gives each
 # message its view back (add_view): without it, every button posted before a redeploy
 # answered « interaction failed » (16/10).
-_MESSAGES_STORE = Path.home() / ".glorfindel" / "bot_messages.json"
+_MESSAGES_STORE = bot_beat.STATE_DIR / "bot_messages.json"
 _RESTORE_DAYS = 14
 # escalation id → the card state its Discord message last showed (status|verdict|count).
 # The bot only posted new cards: a card acknowledged or judged in the War Room kept live
 # buttons in Discord, and repeats never showed (16/10).
-_SYNCED_STORE = Path.home() / ".glorfindel" / "bot_synced.json"
+_SYNCED_STORE = bot_beat.STATE_DIR / "bot_synced.json"
 _SYNC_EVERY = 3  # watch-loop turns (5 s each) between two syncs of the posted messages
 # The observation's week, posted in the channel every Monday from 08:00 UTC — what
 # `glorfindel report --since 7d` says, without opening anything.
-_WEEKLY_STORE = Path.home() / ".glorfindel" / "bot_weekly.json"
+_WEEKLY_STORE = bot_beat.STATE_DIR / "bot_weekly.json"
 _WEEKLY_HOUR_UTC = 8
 # DRN2 (#754): the keys of the notices (glorfindel/vm_notices.py) this bot posted in a VM's thread —
 # a restart of the bot never posts one twice.
-_NOTICES_POSTED_STORE = Path.home() / ".glorfindel" / "bot_notices_posted.json"
+_NOTICES_POSTED_STORE = bot_beat.STATE_DIR / "bot_notices_posted.json"
 # DRL1b (#613): the verdicts of the drill of the week this bot posted in the drill's thread, by their key
 # (glorfindel/drill_watch.py ``key``) — a restart never posts one twice.
-_DRILL_POSTED_STORE = Path.home() / ".glorfindel" / "bot_drill_posted.json"
+_DRILL_POSTED_STORE = bot_beat.STATE_DIR / "bot_drill_posted.json"
 
 
 def _write_store(path: Path, data) -> None:
@@ -876,7 +879,9 @@ def _glorfindel_bin() -> str:
 
 
 class _ExecuteButton(discord.ui.Button):
-    """A button that runs a glorfindel CLI command and reports the result."""
+    """The Revert of a card ``verification_failed``: a request of the queue, signed by the bot's key, its
+    receipt said in the VM's thread (FS1c). FS1e (#1599): never a command the bot runs itself — the watch
+    judges the request and runs it; the queue off, no such button (``_make_action_button``)."""
 
     def __init__(
         self,
@@ -904,7 +909,7 @@ class _ExecuteButton(discord.ui.Button):
             view=self.view  # type: ignore[union-attr]
         )
 
-        # MSK3: said by the VM's name — the arguments it runs with keep the full id.
+        # MSK3: said by the VM's name — the request it deposits keeps the full id.
         cmd_display = "glorfindel " + _args_said(self.cli_args)
         await interaction.channel.send(  # type: ignore[union-attr]
             f"⚡ **{discord_text(interaction.user.display_name)}** → {discord_code(cmd_display)}"
@@ -912,22 +917,10 @@ class _ExecuteButton(discord.ui.Button):
 
         channel = interaction.channel
         user = interaction.user
-        # FS1c: behind EREGION_ACTION_QUEUE=1, the Revert is deposited, then its receipt followed
-        # without holding a thread — each state said in the VM's thread as it comes.
-        arun = (lambda: _queue_revert(self.esc, user, channel)) if self._queued() else None
-        asyncio.create_task(_execute_and_report(self.esc, self.cli_args, channel, lambda: self._run(user),
-                                                interaction.message, self.view, arun=arun))
-
-    def _queued(self) -> bool:
-        # FS1b: behind EREGION_ACTION_QUEUE=1, the Revert is a request of the queue, signed by the
-        # bot's key — the watch judges it and runs it; without the flag, the CLI as before.
-        from eregion_core import action_queue
-        if action_queue.enabled() and self.cli_args[:1] == ["revert"]:
-            return True
-        return False
-
-    def _run(self, user=None) -> tuple[int, str]:
-        return _run_cli(self.cli_args)
+        # FS1c: the Revert deposited, then its receipt followed without holding a thread — each state
+        # said in the VM's thread as it comes. FS1e: no other way — the bot runs no command of its own.
+        asyncio.create_task(_execute_and_report(self.esc, self.cli_args, channel, None, interaction.message,
+                                                self.view, arun=lambda: _queue_revert(self.esc, user, channel)))
 
 
 # FS1c: how often the bot reads the receipt of its request, and what it says of each state — `rid`:
@@ -941,8 +934,11 @@ def _deposit_reset(esc: dict, user) -> dict:
     """FS1b (docs/design/file-actions-signee.md §2.7): the Revert of a card ``verification_failed``
     as a request of the queue — the verb ``reset``, bound to the card and to the proposal the watch
     signed on it, the human named by Discord (``by``: their id and their name, said, never proved).
-    FS1c: deposited, never awaited — ``{"request": id}`` or ``{"error": …}``."""
+    FS1c: deposited, never awaited — ``{"request": id}`` or ``{"error": …}``. FS1e (#1599): the queue off, a
+    button drawn before refuses at the click, said — no request the watch would never read, no command run."""
     from eregion_core import action_queue as aq
+    if not aq.enabled():
+        return {"error": aq.QUEUE_OFF}
     card = _current(esc["id"]) or esc
     proposal = card.get("proposal")
     if not isinstance(proposal, dict):
@@ -1025,8 +1021,9 @@ def _note_revert(receipt: dict) -> None:
 
 
 def _run_cli(cli_args: list[str]) -> tuple[int, str]:
-    """(return code, output) of a glorfindel command — its gestures noted in the bot's own
-    directory, runs/bot (FS1c, ``EREGION_RUNS_WRITER=bot``): the bot never writes the console's."""
+    """(return code, output) of a glorfindel command — the restore alone since FS1e (#1599), until it has a
+    path of its own (TOT1; FS1g's queue behind EREGION_RESTORE_QUEUE): no other command runs from the bot.
+    Its gestures noted in the bot's own directory, runs/bot (FS1c, ``EREGION_RUNS_WRITER=bot``)."""
     import subprocess
     from eregion_core import runs_layout
     result = subprocess.run(
@@ -1036,7 +1033,26 @@ def _run_cli(cli_args: list[str]) -> tuple[int, str]:
         timeout=1800,  # 30 min max (restore ~20 min)
         env={**os.environ, runs_layout.WRITER_ENV: runs_layout.BOT},
     )
-    return result.returncode, (result.stdout + result.stderr).strip()
+    out = (result.stdout + result.stderr).strip()
+    if result.returncode and _AUTH_GAP.search(out):     # FS1d: the bot's restore meets a 403, said
+        out += _said_403(cli_args)
+    return result.returncode, out
+
+
+# FS1d (#1598): the bot's identity only reads — what a restore it runs meets, and why.
+_AUTH_GAP = re.compile(r"AuthorizationFailed|does not have authorization", re.IGNORECASE)
+# C6 (FS1d): the restore stays out of the queue (Q2) — until it has a path of its own (TOT1), it runs here,
+# under the bot's own pair and the restore's roles it keeps; never « the restore principal's ».
+RESTORE_403 = ("Permission denied (Azure 403) on the restore: until the restore has a path of its own (TOT1), it "
+               "runs from the bot under the bot's identity — its own pair, with the restore's roles it keeps; on "
+               "Imladris, the VM's managed identity, which never restores (docs/operations.md, its section on the "
+               "Azure identities). The action denied is named above.")
+
+
+def _said_403(cli_args: list[str]) -> str:
+    """C6 (FS1d): what the bot adds to a 403 — the restore's sentence on a restore. FS1e: no other command
+    runs from the bot; one would get nothing added — never « turn the queue back on »."""
+    return "\n" + RESTORE_403 if cli_args[:1] == ["restore"] else ""
 
 
 async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card_message=None,
@@ -1044,7 +1060,7 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
     """Run the command, say its output in the thread; the card is acknowledged only once it
     succeeded (SEC4c) — a refusal or a failure is said, the card stays open and its buttons
     come back. ``arun``: a coroutine's maker that gives (code, output) without a thread (FS1c, the
-    queue's Revert), in place of ``run``."""
+    queue's Revert — FS1e: its only way —, FS1g's restore), in place of ``run``."""
     try:
         loop = asyncio.get_running_loop()
         code, output = (await arun()) if arun is not None else await loop.run_in_executor(None, run)
@@ -1059,16 +1075,15 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
                     item.disabled = False  # type: ignore[attr-defined]
                 await card_message.edit(view=card_view)
             return
-        esc_module.resolve(esc["id"])
-        # Archive thread if no more pending escalations for this resource
-        remaining = [
-            e for e in esc_module.pending()
-            if _thread_key(e) == _thread_key(esc)
-        ]
-        if not remaining and isinstance(channel, discord.Thread):
-            await channel.edit(
-                archived=True, reason="All escalations acknowledged"
-            )
+        # FS1i: the watch acknowledges it — past the click's moment, its answer said here and the thread archived (r1).
+        acked, said = await bot_state.ask("ack", {"card": esc["id"]}, None, later=bot_state.later_in(
+            channel, esc, lambda _r: "✓ Acknowledged by the watch", archive="All escalations acknowledged"))
+        if said:
+            await channel.send(discord_text(_masked(said, esc)))
+            return
+        if noted := bot_state.unacked(acked, esc):          # FS1i r3: the watch's note, never left unsaid
+            await channel.send("✓ Acknowledged by the watch" + noted)
+        await bot_state.archive_if_done(channel, esc, "All escalations acknowledged")   # nothing left pending in it
     except Exception as exc:
         await channel.send(f"✗ Error while running: {discord_text(_masked(exc, esc))} — the card stays open.")
     finally:
@@ -1253,6 +1268,9 @@ def _make_action_button(esc: dict) -> discord.ui.Button | None:
     if esc_type == "verification_failed":
         if bot_lift.withheld(esc):          # LEV5, Codex 9: a revert lifts — never one click on a door open
             return None
+        from eregion_core import action_queue
+        if not action_queue.enabled():      # FS1e (#1599): the queue off, no Revert — the bot never runs one itself
+            return None
         return _ExecuteButton(
             esc, "↩️ Revert",
             discord.ButtonStyle.danger,
@@ -1271,16 +1289,13 @@ async def _judged(button: discord.ui.Button, interaction: discord.Interaction, s
     """A card judged from Discord — by a verdict's button, or by confirming its proposed verdict (VP1b,
     #917: one path for both). One click: the card also acknowledged (Jonathan, 16/10); its buttons
     greyed; who judged said (``said``, escaped by the caller); and the VM's thread archived when
-    nothing is left pending in it."""
+    nothing is left pending in it. FS1i: acknowledged by the watch, in the judgement's own request (``ack``)."""
     esc = button.esc  # type: ignore[attr-defined]
-    esc_module.resolve(esc["id"])
     for item in button.view.children:  # type: ignore[union-attr]
         item.disabled = True  # type: ignore[attr-defined]
     await interaction.response.edit_message(view=button.view)  # type: ignore[union-attr]
     await interaction.followup.send(said)
-    remaining = [e for e in esc_module.pending() if _thread_key(e) == _thread_key(esc)]
-    if not remaining and isinstance(interaction.channel, discord.Thread):
-        await interaction.channel.edit(archived=True, reason="All escalations handled")
+    await bot_state.archive_if_done(interaction.channel, esc, "All escalations handled")
 
 
 _PROPOSED_WORDS = {"confirm": "✓ Confirm the proposed verdict", "refuse": "✗ Refuse the proposal"}
@@ -1299,21 +1314,24 @@ class _ProposedButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         who = discord_text(interaction.user.display_name)
-        try:
-            if self.what == "confirm":
-                e = esc_module.confirm_proposed(self.esc["id"], "")
-            else:
-                e = esc_module.refuse_proposed(self.esc["id"], "")
-        except (KeyError, ValueError) as exc:
-            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+        args = {"card": self.esc["id"], "note": ""}          # FS1i: asked of the watch, which writes
+        done = (lambda e: f"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) — "
+                f"judged by **{who}**") if self.what == "confirm" else (
+            lambda _e: f"Proposed verdict refused by **{who}** — the card stays to judge")
+        e, said = await bot_state.ask(f"{self.what}_proposed", {**args, "ack": True} if self.what == "confirm"
+                                      else args, interaction.user, later=bot_state.later_in(
+            interaction.channel, self.esc, done, archive="All escalations handled" if self.what == "confirm" else ""))
+        if e is None:
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
         if self.what == "refuse":
+            noted = bot_state.unacked(e, self.esc)                 # FS1i r3: the watch's note said beside it
+            e = _current(self.esc["id"]) or self.esc
             await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-            await interaction.followup.send(f"Proposed verdict refused by **{who}** — the card stays to judge")
+            await interaction.followup.send(done(e) + noted)
             return
         # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.
-        await _judged(self, interaction,
-                      f"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) — judged by **{who}**")
+        await _judged(self, interaction, done(e) + bot_state.unacked(e, self.esc))
 
 
 class EscalationView(discord.ui.View):
@@ -1353,21 +1371,18 @@ class EscalationView(discord.ui.View):
     async def ack_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
-        esc_module.resolve(self.esc_id)
+        who = discord_text(interaction.user.display_name)
+        acked, said = await bot_state.ask("ack", {"card": self.esc_id}, interaction.user, later=bot_state.later_in(
+            interaction.channel, self.esc, lambda _r: f"✓ Acknowledged by **{who}**",
+            archive="All escalations acknowledged"))                                # FS1i: the watch writes
+        if said:
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
+            return
         for item in self.children:
             item.disabled = True  # type: ignore[attr-defined]
         await interaction.response.edit_message(view=self)
-        await interaction.followup.send(
-            f"✓ Acknowledged by **{discord_text(interaction.user.display_name)}**"
-        )
-        remaining = [
-            e for e in esc_module.pending()
-            if _thread_key(e) == _thread_key(self.esc)
-        ]
-        if not remaining and isinstance(interaction.channel, discord.Thread):
-            await interaction.channel.edit(
-                archived=True, reason="All escalations acknowledged"
-            )
+        await interaction.followup.send(f"✓ Acknowledged by **{who}**" + bot_state.unacked(acked, self.esc))
+        await bot_state.archive_if_done(interaction.channel, self.esc, "All escalations acknowledged")
 
     @discord.ui.button(
         label="📋 Command",
@@ -1802,15 +1817,18 @@ class GlorfindelBot(discord.Client):
 
 
 def _say_queue_key() -> None:
-    """FS1b: behind EREGION_ACTION_QUEUE=1 only, the bot's key of the action queue drawn at its start
-    (~/.eregion/bot/queue_ed25519), its fingerprint said — `make queue-keys` pins it at the watch."""
+    """FS1b: the queue on (its default, FSD1), the bot's key of the action queue drawn at its start
+    (~/.eregion/bot/queue_ed25519), its fingerprint said — `make queue-keys` pins it at the watch. FS1e: the
+    queue off, said once — no Revert from Discord then, never a command the bot would run itself."""
     from eregion_core import action_queue, watch_key
     if not action_queue.enabled():
+        _console.print(f"[yellow]Action queue off ({action_queue.FLAG_ENV}={action_queue.FLAG_OFF}): no Revert "
+                       "from Discord — the watch's CLI on its host[/yellow]")
         return
     try:
         signer = action_queue.load_service_key("bot")
     except watch_key.KeyUnavailable as exc:
-        _console.print(f"[red]Action queue: the bot's key is unavailable ({_esc_markup(str(exc))}) — "
+        _console.print(f"[red]Action queue: the bot's key is unavailable ({_outside(exc)}) — "
                        "its Revert is not requested[/red]")
         return
     _console.print(f"[dim]  → Action queue: the bot's key {signer.fingerprint} (make queue-keys "
@@ -1844,6 +1862,7 @@ def run() -> None:
             f"[yellow]⚠ {_ALLOWED_USERS_ENV} and {_ALLOWED_ROLES_ENV} empty: every button "
             "refuses (closed by default). The cards are judged in the console (Glorfindel page, TO JUDGE).[/yellow]")
     _say_queue_key()
+    bot_beat.carry_legacy()                 # FS1i: its files of ~/.glorfindel, once, into runs/bot/state
     bot = GlorfindelBot(channel_id=int(channel_id_str), ping_role=ping_role, button_policy=policy)
     previous = _stop_on_sigterm()
     try:

@@ -501,7 +501,7 @@ chemin du bouton, la route `POST /api/action/snapshot/<vm>` de la console d'Imla
 - **ce que la route fait.** Sans la file d'actions, elle lance l'instantané dans la console, sous
   l'identité d'Imladris (son rôle Response), et rend `job_id`, l'enregistrement de Glorfindel, et
   `vault_job`, le job du coffre (`rsv:<coffre>/<groupe>/<nom>`, SNP1, #789). Sous FS1
-  (`EREGION_ACTION_QUEUE=1`), elle dépose une demande signée par la clé de la console, et **c'est la
+  (le défaut depuis FSD1), elle dépose une demande signée par la clé de la console, et **c'est la
   watch qui l'exécute** (`_queued`) : la route rend l'identifiant de la demande, et `bench-run` suit
   son reçu, `GET /api/queue/<id>`, jusqu'à une réponse finale, qui nomme le même job. `not_taken`, `untrusted`,
   `refused`, `failed` ou une demande expirée arrêtent le run ;

@@ -131,86 +131,80 @@ def test_browser_without_token_gets_a_token_form(monkeypatch):
     assert c.get("/api/state").headers["content-type"].startswith("application/json")
 
 
-def test_approved_isolation_is_verified_and_traced(client, monkeypatch, tmp_path):
+def _approved(action: str, result: dict, conn) -> tuple[dict, list]:
+    """FS1e (#1599): the console approves through the queue alone — the check of an approved action is the
+    watch's (``approval.verify_approved``, ``QueueWatcher._verify``), the one the console called before."""
+    from glorfindel import approval, escalations
+    rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
+    escalations.record(signal_id="s1", resource_id=rid, action=action, escalation_type="mode_hold", reason="held")
+    [esc] = escalations.pending()
+    escalations.resolve(esc["id"], "approved")
+    noted = []
+    out = approval.verify_approved(conn, esc, action, rid, result,
+                                   record=lambda a, r, o: noted.append((a, r, o)))
+    return out, noted
+
+
+def test_approved_isolation_is_verified_and_traced():
     """The approve route executed the held isolation without verifying it nor leaving
     a trace in runs/ (real run, 2026-10-05). Sessions left open → verification_failed."""
     from glorfindel import escalations
-    monkeypatch.chdir(tmp_path)
-    rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
-    esc = escalations.record(signal_id="s1", resource_id=rid, action="isolate_vm",
-                             escalation_type="mode_hold", reason="held")
-    esc_id = esc["id"] if isinstance(esc, dict) else escalations.pending()[0]["id"]
     conn = MagicMock()
-    conn.isolate_vm.return_value = {"status": "isolated",
-                                    "drain": {"status": "failed", "error": "403 runCommand"}}
     conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
-
-    r = client.post(f"/api/action/approve/{esc_id}", json={})
-    assert r.json()["verification"]["verified"] is False
+    out, noted = _approved("isolate_vm", {"status": "isolated",
+                                          "drain": {"status": "failed", "error": "403 runCommand"}}, conn)
+    assert out["verified"] is False
     assert [e["escalation_type"] for e in escalations.pending()] == ["verification_failed"]
-    assert "isolate_vm" in (tmp_path / "runs" / "console" / "manual_actions.jsonl").read_text()   # SEC18
+    assert [a for a, _, _ in noted] == ["isolate_vm"]                       # SEC18: the gesture noted
 
 
-def test_an_approved_isolation_that_cannot_be_verified_leaves_a_card(client, monkeypatch, tmp_path):
+def test_an_approved_isolation_that_cannot_be_verified_leaves_a_card():
     """Rules unreadable after the approval: no card used to remain — the mode_hold was
     resolved by the approval itself, the VM perhaps open (fourth review, Q11)."""
     from glorfindel import escalations
-    monkeypatch.chdir(tmp_path)
-    rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
-    escalations.record(signal_id="s1", resource_id=rid, action="isolate_vm",
-                       escalation_type="mode_hold", reason="held")
-    esc_id = escalations.pending()[0]["id"]
     conn = MagicMock()
-    conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
     conn.verify_isolation.return_value = {"verified": None, "error": "règles illisibles sur nic-a"}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
-
-    client.post(f"/api/action/approve/{esc_id}", json={})
+    _approved("isolate_vm", {"status": "isolated", "drain": {"status": "drained"}}, conn)
     [card] = escalations.pending()
     assert card["escalation_type"] == "verification_failed" and "pas pu être vérifiée" in card["reason"]
 
 
-def test_approved_release_is_verified_after_the_rules_are_removed(client, monkeypatch, tmp_path):
+def test_approved_release_is_verified_after_the_rules_are_removed():
     """The CLI release checks only before removing the rules (validation run, 2026-10-05)."""
-    from glorfindel import escalations
-    monkeypatch.chdir(tmp_path)
-    rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
-    escalations.record(signal_id="s1", resource_id=rid, action="release_isolation",
-                       escalation_type="mode_hold", reason="held")
-    esc_id = escalations.pending()[0]["id"]
     conn = MagicMock()
     conn.verify_release.return_value = {"verified": True, "method": "nsg_check"}
-    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
-
-    async def _released(vm_name):
-        return {"ok": True, "stdout": "released"}
-    monkeypatch.setattr(api, "action_release", _released)
-
-    r = client.post(f"/api/action/approve/{esc_id}", json={})
-    assert r.json()["verification"]["verified"] is True
-    conn.verify_release.assert_called_once_with(rid)
+    out, _ = _approved("release_isolation", {"status": "released"}, conn)
+    assert out["verified"] is True
+    conn.verify_release.assert_called_once_with(
+        "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm")
 
 
 def test_activation_refuses_reserves_that_were_not_shown(client, monkeypatch):
     """L6: no VM leaves human_only without its reserves having been shown — enforced
-    by the server, also on the older /api/autonomy route."""
+    by the server, also on the older /api/autonomy route. FS1f (#1600): the console then asks it through the
+    queue, the reserves accepted in the request — it writes neither the file nor the readiness (the watch does:
+    tests/unit/test_config_queue.py)."""
+    from eregion_core import action_queue as aq
     from glorfindel import readiness
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")
     assessment = readiness._verdict("vm", [readiness._reason("no_drain", "reserve", "sessions survive")])
     monkeypatch.setattr(api, "_assess_vm", lambda vm: assessment)
-    switched = []
+    monkeypatch.setattr(api, "_resolve_vm", lambda vm: "")
+    switched, asked = [], []
     monkeypatch.setattr("glorfindel.config.set_asset_mode", lambda vm, mode: switched.append((vm, mode)) or "cfg.yaml")
+    monkeypatch.setattr(aq, "deposit_config_request", lambda *a, **k: asked.append((k["op"], k["args"])) or {"request": "r1"})
 
     assert "no_drain" in client.post("/api/activate/vm", json={"acknowledged": []}).json()["error"]
     assert "error" in client.post("/api/autonomy/vm", json={"mode": "non_disruptive"}).json()
-    assert switched == []
+    assert asked == []
     r = client.post("/api/activate/vm", json={"acknowledged": ["no_drain"]}).json()
-    assert r["ok"] and switched == [("vm", "non_disruptive")]
-    # What was shown and accepted is what the watch's gate reads.
-    assert readiness.effective_mode("vm", "non_disruptive")[0] == "non_disruptive"
-    client.post("/api/autonomy/vm", json={"mode": "human_only"})          # back: no check
-    assert switched[-1] == ("vm", "human_only")
-    assert readiness.effective_mode("vm", "non_disruptive")[0] == "human_only"   # shown again next time
+    assert r["pending"] and r["acknowledged"] == ["no_drain"], r
+    assert asked == [("set_mode", {"vm": "vm", "mode": "non_disruptive",
+                                   "acknowledged": {"resource_id": "", "codes": ["no_drain"]}})]
+    assert readiness._raw("vm") == {}                                     # the watch notes it, once written
+    assert client.post("/api/autonomy/vm", json={"mode": "human_only"}).json()["pending"]
+    assert asked[-1] == ("set_mode", {"vm": "vm", "mode": "human_only"})
+    assert switched == []
 
 
 def test_state_shows_a_vm_held_by_its_readiness(client, monkeypatch):
@@ -391,19 +385,19 @@ def test_config_says_where_the_model_comes_from(client, monkeypatch):
     assert llm["model"] == "anthropic/claude-sonnet-5-5" and llm["source"] == "deployment"
 
 
-def test_an_approved_blocks_check_records_no_rule_as_read(monkeypatch):
+def test_an_approved_blocks_check_records_no_rule_as_read():
     """L1G (#461): a block approved from the console is checked as the agent checks its own; what
     the check says for the reassertion alone (`rules_seen`) stays out of the manual action's
     record, and out of what the approval returns."""
-    from glorfindel import cli
+    from glorfindel import approval
     recorded = []
-    monkeypatch.setattr(cli, "_record_manual_action", lambda action, rid, out: recorded.append(out))
     connector = MagicMock()
     connector.verify_block_ip.return_value = {"verified": True, "method": "nsg_check",
                                               "rules_seen": {"rg/nsg/r": "0f1e2d3c4b5a"}}
     rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
-    out = api._verify_approved(connector, {"id": "e1"}, "block_suspicious_ip", rid, {"status": "blocked"},
-                               "203.0.113.9")
+    # FS1e (#1599): the check of the queue's approval (the watch's), the receipt the console notes.
+    out = approval.verify_approved(connector, {"id": "e1"}, "block_suspicious_ip", rid, {"status": "blocked"},
+                                   "203.0.113.9", record=lambda action, r, o: recorded.append(o))
     assert out["verified"] is True and "rules_seen" not in out
     (rec,) = recorded
     assert "rules_seen" not in rec and rec["verified"] is True

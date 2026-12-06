@@ -11,6 +11,7 @@ the receipts the watch signs — never the code's markers (A0). Mutants M3975–
 """
 from __future__ import annotations
 
+import asyncio
 import collections
 import json
 import os
@@ -636,14 +637,38 @@ def test_the_status_is_signed_and_says_the_posture_and_the_pins(world):
 
 # ── The flag ─────────────────────────────────────────────────────────────────────────
 
-def test_without_the_flag_the_watch_reads_no_queue(world, monkeypatch):
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+def test_with_zero_the_watch_reads_no_queue(world, monkeypatch):
+    """FSD1: « 0 » alone turns the queue off — no queue read (FS1e: no gesture from the console nor the bot
+    then, the watch's CLI alone); any other value, the queue."""
+    monkeypatch.setenv(aq.FLAG_ENV, "0")
     _ask(world, "isolate_vm", card=_card())
     assert queue_watch.start(world["conn"], lambda: WATCH, root=world["root"]) is None
-    for value in ("0", "true", "yes", " 1"):
+    for value in ("", "true", "yes", " 1"):
         monkeypatch.setenv(aq.FLAG_ENV, value)
-        assert not aq.enabled()
+        assert aq.enabled()
     assert not aq.receipts_dir(world["root"]).exists()
+
+
+def test_fsd1_the_watch_on_by_default_says_what_its_queue_lacks_and_the_gesture(world, monkeypatch):
+    """The queue on without a word of the operator: its start says each key missing, then the gesture — never a
+    console refused in silence; a typo of the flag said, read as on."""
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.delenv(aq.KEYS_ENV, raising=False)
+    monkeypatch.setattr(queue_watch.QueueWatch, "start", lambda self: None)
+    for flag, first in (("", "no key pinned for the console"), ("yes", "EREGION_ACTION_QUEUE='yes'")):
+        monkeypatch.setenv(aq.FLAG_ENV, flag)
+        said: list[str] = []
+        q = queue_watch.start(world["conn"], lambda: WATCH, root=world["root"], say=said.append)
+        os.close(q._hold)
+        assert first in said[0], said
+        assert any("no key pinned for the console" in s for s in said), said
+        assert any("make queue-keys" in s and "EREGION_ACTION_QUEUE=0 turns the queue off" in s for s in said)
+    monkeypatch.setenv(aq.KEYS_ENV, f"console={watch_key.public_text(CONSOLE.public)},"
+                                    f"bot={watch_key.public_text(BOT.public)}")
+    monkeypatch.setenv(aq.FLAG_ENV, "")
+    said = []
+    os.close(queue_watch.start(world["conn"], lambda: WATCH, root=world["root"], say=said.append)._hold)
+    assert not any("make queue-keys" in s for s in said), said          # nothing lacks: nothing to say
 
 
 def test_the_watch_command_starts_its_queue_only_behind_the_flag(tmp_path, monkeypatch):
@@ -658,6 +683,11 @@ def test_the_watch_command_starts_its_queue_only_behind_the_flag(tmp_path, monke
     monkeypatch.setenv(aq.FLAG_ENV, "1")
     _run_watch(tmp_path / "on", monkeypatch, [], 0)
     assert len(started) == 1 and started[0].signer.fingerprint == watch_key.load_or_create().fingerprint
+    os.close(started[0]._hold)                           # the first watch gone (SEC-B: one per HOME)
+    monkeypatch.delenv(aq.FLAG_ENV)                       # FSD1: the default, the queue
+    (tmp_path / "default").mkdir()
+    _run_watch(tmp_path / "default", monkeypatch, [], 0)
+    assert len(started) == 2
 
 
 def _console(world, monkeypatch):
@@ -688,16 +718,17 @@ class _Picker:
         self.t.join(5)
 
 
-def test_without_the_flag_the_console_calls_as_before_and_deposits_nothing(world, monkeypatch):
+def test_the_queue_off_the_console_approves_nothing_and_deposits_nothing(world, monkeypatch):
+    """FS1e (#1599): « 0 » (conftest) no longer keeps the direct call — the approval refused, said, the card
+    pending, nothing isolated, nothing deposited."""
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
     monkeypatch.setattr(aq, "TAKE_S", 0.5)          # a mutant that deposits fails fast, never hangs
-    calls = []
-    monkeypatch.setattr(AzureConnector, "isolate_vm", lambda self, rid: calls.append(rid) or {"status": "isolated"})
-    monkeypatch.setattr(api, "_verify_approved", lambda *a, **k: {"verified": True})
+    monkeypatch.setattr(AzureConnector, "isolate_vm", lambda self, rid: pytest.fail("the console isolated"))
     card = _card()
     out = client.post(f"/api/action/approve/{card['id']}", json={}).json()
-    assert out.get("ok") and calls == [WEB] and "via" not in out
+    assert out == {"error": aq.QUEUE_OFF, "queue_off": True}, out
+    assert _flows(world) and card["id"] in {e["id"] for e in escalations.pending()}
     assert not aq.request_dir("console", world["root"]).exists()
 
 
@@ -785,16 +816,65 @@ def test_the_bot_deposits_its_revert_behind_the_flag(world, monkeypatch):
     assert "deposited" in thread.said[0], thread.said
 
 
-def test_without_the_flag_the_bots_revert_runs_the_cli(world, monkeypatch):
+def _revert_card() -> dict:
+    return {"id": "c1", "action": "isolate_vm", "escalation_type": "verification_failed", "resource_id": WEB}
+
+
+def test_fsd1_without_any_setting_the_bots_revert_goes_by_the_queue(monkeypatch):
+    """FSD1: no flag at all — the bot offers its Revert, a request of the queue; FS1e (#1599): its click runs no
+    command, it deposits (``_queue_revert``) — the bot holds no other way."""
     pytest.importorskip("discord")
     from glorfindel import bot
-    ran = []
-    monkeypatch.setattr(bot, "_run_cli", lambda args: ran.append(args) or (0, "ok"))
-    monkeypatch.setattr(bot, "_deposit_reset", lambda *a: pytest.fail("deposited without the flag"))
-    button = bot._ExecuteButton.__new__(bot._ExecuteButton)
-    button.cli_args, button.esc = ["revert", WEB, "--yes"], {"id": "c1"}
-    assert button._queued() is False
-    assert button._run(None) == (0, "ok") and ran == [["revert", WEB, "--yes"]]
+    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    button = bot._make_action_button(_revert_card())
+    assert isinstance(button, bot._ExecuteButton) and button.cli_args == ["revert", WEB, "--yes"]
+    monkeypatch.setattr(bot, "_run_cli", lambda args: pytest.fail("the bot ran a command"))
+    reported: dict = {}
+
+    async def report(esc, cli_args, channel, run, message, view, arun=None):
+        reported.update(run=run, arun=arun)
+
+    async def revert(esc, user, channel):
+        return 0, "deposited"
+    monkeypatch.setattr(bot, "_execute_and_report", report)
+    monkeypatch.setattr(bot, "_queue_revert", revert)
+
+    class _Said:
+        async def defer(self):
+            pass
+
+    class _Message:
+        async def edit(self, **k):
+            pass
+
+    class _Channel:
+        async def send(self, text):
+            pass
+    interaction = type("I", (), {"response": _Said(), "message": _Message(), "channel": _Channel(),
+                                 "user": type("U", (), {"display_name": "an operator", "id": 1})()})()
+
+    async def click():
+        button._view = type("V", (), {"children": []})()
+        await bot._ExecuteButton.callback(button, interaction)
+        await asyncio.sleep(0)
+    monkeypatch.setattr(bot._ExecuteButton, "view", property(lambda self: self._view), raising=False)
+    asyncio.run(click())
+    assert reported["run"] is None and reported["arun"] is not None, reported
+    assert asyncio.run(reported["arun"]()) == (0, "deposited")
+
+
+def test_the_queue_off_the_bot_offers_no_revert_and_runs_nothing(world, monkeypatch):
+    """FS1e (#1599): EREGION_ACTION_QUEUE=0 no longer runs the CLI — no Revert offered; a button drawn before
+    refuses at the click, said, nothing deposited, no command run."""
+    pytest.importorskip("discord")
+    from glorfindel import bot
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)
+    assert bot._make_action_button(_revert_card()) is None
+    monkeypatch.setattr(bot, "_run_cli", lambda args: pytest.fail("the bot ran a command"))
+    monkeypatch.setattr(aq, "deposit_request", lambda *a, **k: pytest.fail("deposited, the queue off"))
+    code, said = asyncio.run(bot._queue_revert(_card("isolate_vm", "verification_failed"), None, _Thread(),
+                                               poll_s=0))
+    assert code == 1 and aq.QUEUE_OFF in said, said
 
 
 # ── Who mounts what ──────────────────────────────────────────────────────────────────

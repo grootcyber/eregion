@@ -10,10 +10,8 @@ _S = "tests/unit/test_bench_snapshot.py"
 _Q = "tests/unit/test_action_queue_async.py"
 
 MUTANTS = [
-    ("M5145", "the direct route names no vault's job: the bench looks for the job it asked for by its time "
-     "again (SNP1)", API,
-     '    return {"status": "started", "job_id": job["job_id"], "vault_job": _vault_job(job.get("snap_id")),\n',
-     '    return {"status": "started", "job_id": job["job_id"], "vault_job": "",\n'),
+    # M5145 retired by FS1e (#1599): the console's direct snapshot is gone — the vault's job comes from the
+    # watch's receipt alone (M5146, M5147).
     ("M5146", "under FS1, the watch's receipt names no vault's job: the console cannot say it (SNP1)", WATCH,
      '                        "vault_job": vault_job(job.get("snap_id"))}, None, ""\n',
      '                        "vault_job": ""}, None, ""\n'),
@@ -31,7 +29,6 @@ MUTANTS = [
      '    asked = ""\n'),
 ]
 TESTS = {
-    "M5145": f"{_S}::test_the_console_names_the_vault_s_job_and_the_bench_follows_it_without_looking_for_it_by_time",
     "M5146": f"{_Q}::test_the_receipt_of_a_snapshot_names_the_vault_s_job_beside_glorfindel_s_record",
     "M5147": f"{_Q}::test_a_receipt_that_names_no_vault_job_is_answered_with_none",
     "M5148": f"{_S}::test_a_vault_job_the_bench_cannot_follow_stops_and_is_never_looked_for_by_its_time",

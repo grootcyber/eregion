@@ -5,8 +5,16 @@
 > 05/11 (#563, §8) : la watch relève la file, la console et le bot y déposent — derrière
 > `EREGION_ACTION_QUEUE=1`, faux par défaut : sans lui, rien ne change. FS1c fait le 05/11 (#571,
 > §9) : les routes asynchrones, le bot qui dit le reçu, les boutons selon le statut de la watch, les
-> retouches de FS1b, la bascule préparée — le drapeau reste faux par défaut, jusqu'à la mesure au
-> banc.** FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
+> retouches de FS1b, la bascule préparée. FSD1 fait le 05/12 (#1597, §12) : la file est le défaut —
+> `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 », « 0 » seul garde l'appel direct, le temps d'une
+> release. FS1e fait le 06/12 (#1599, §14) : plus aucun appel direct — « 0 » éteint la file et refuse
+> chaque geste de la console et du bot, la CLI de la watch reste la seule voie ; un test statique tient
+> la frontière ; le modèle de menace dit « tenu ».** FS1f fait en partie le 06/12 (#1600, §15) : le mode
+> passe par la file dès qu'elle est allumée, quel que soit le drapeau de CFG5, et la watch note la
+> préparation ; la console monte `glorfindel-config.yaml` en lecture seule. FS1i fait le 06/12
+> (#1770, §16) : les règles approuvées, les acquittements et les verdicts passent par la file, la
+> console et le bot montent `~/.glorfindel` en lecture seule, le registre des cartes de la watch
+> survit à son redémarrage. FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
 > refus de démarrer quand IMDS lui répond — il refuse chaque demande jusqu'à TOT1. Ce document
 > prépare FS1, le dernier prérequis de sûreté avant toute VM hors du banc (ROADMAP, « Critères de
 > la 1.0 »).
@@ -113,6 +121,10 @@ Les CLI qu'elle lance y écrivent aussi l'état d'isolation et de blocage.
 SID1 dit ce que cela ouvre : « tout conteneur qui l'écrit (watch, console, bot) peut y écrire une
 coupure » (`glorfindel/providers/azure/own_run_command.py:39-45`). De même, une carte se forge dans
 `escalations.jsonl`, et l'original d'une quarantaine se forge dans l'état d'isolation.
+
+**Depuis FS1f et FS1i (#1600, #1770, §15, §16)**, cette section dit l'avant : la console et le bot
+montent `~/.glorfindel` en lecture seule, leurs gestes sur l'état local passent par la file, et la watch
+l'écrit seule — avec l'exécuteur de restore (§11) et la CLI de l'opérateur sur l'hôte.
 
 ### 1.6 Ce qui en découle
 
@@ -253,16 +265,17 @@ La console ne peut donc approuver que ce que la watch a proposé. Une carte écr
 proposition, est refusée (`proposal_missing`) : il faut la CLI, ou attendre que la détection se
 reproduise.
 
-**Une nuance (relecture de FS1a), fermée pour le port (SEC-B).** La dédup de `record` fond une
+**Une nuance (relecture de FS1a), fermée pour le port (SEC-B), puis tout à fait (FS1i).** La dédup de `record` fond une
 détection dans la carte en attente de même action, même cible et même type : une carte forgée qui
 attend reçoit donc la proposition de la watch si la watch décide ensuite cette même action sur cette
 même VM. Ce qu'elle signe alors est sa propre décision, **port compris** : depuis SEC-B, le port vient
 des `action_params` de la décision, plus de ceux de la carte, et la carte les reprend, si bien que
-ce qu'elle dit et ce qui est signé s'accordent. Ce qui reste ouvert, et pourquoi : le texte de la
-carte forgée (sa raison, ses étapes) n'est pas signé, et la carte reste celle de l'autre main. La
-fermer tout à fait voudrait que la dédup refuse une carte que la watch n'a pas écrite, donc un
-registre des cartes de la watch qui survive à un redémarrage ; c'est l'état local de FS1f. Une
-approbation y exécute seulement ce que la watch a décidé elle-même.
+ce qu'elle dit et ce qui est signé s'accordent. Le texte de la carte forgée (sa raison, ses étapes)
+n'était pas signé, et la carte restait celle de l'autre main. **FS1i (#1770, §16) la ferme** : dans la
+watch, la dédup ne fond une décision que dans une carte qu'elle a écrite (`glorfindel/own_cards.py`, un
+registre dans `~/.eregion/watch-queue`, qui survit à son redémarrage) ; une carte d'une autre main reste
+ce qu'elle est, sans proposition, et la watch écrit la sienne à côté. Une approbation n'exécute que ce
+que la watch a décidé, sur une carte qu'elle a écrite.
 
 ### 2.5 Où la demande est déposée
 
@@ -520,25 +533,33 @@ qui tombe, la console ne la remplace plus.
 - **Le bot nomme l'humain** ; il ne le prouve pas.
 - **La watch compromise, root sur l'hôte, ou la clé SSH d'Imladris** : l'identité d'écriture est à leur
   portée. C'est le même périmètre qu'aujourd'hui, en moins de conteneurs.
-- **L'état local que la console et le bot écrivent encore** (`~/.glorfindel`) : l'original d'une
+- **L'état local que la console et le bot écrivaient** (`~/.glorfindel`) : l'original d'une
   quarantaine, que la levée réassocie, une coupure enregistrée, un mode d'autonomie, une règle
-  approuvée, un acquittement. Une console compromise s'en sert pour faire agir la watch.
-  **FS1f le ferme** (Q5) : ces écritures passent par la file, et la console et le bot montent
-  `~/.glorfindel` en lecture seule.
+  approuvée, un acquittement. Une console compromise s'en servait pour faire agir la watch.
+  **FS1f et FS1i le ferment** (Q5) : ces écritures passent par la file, et la console et le bot montent
+  `~/.glorfindel` en lecture seule. Le mode d'abord (FS1f, #1600, §15) : la console le demande par la
+  file, la watch seule écrit `glorfindel-config.yaml`, et la console n'écrit plus la préparation
+  (`readiness.json`). **Puis le reste** (FS1i, #1770, §16) : les règles approuvées, les acquittements et
+  les verdicts sont des demandes de l'état local ; `~/.glorfindel` est en lecture seule chez la console
+  et le bot, `readiness.json` compris : une console compromise n'y forge plus de réserves acceptées.
+  **Reste ouvert** : l'exécuteur de restore et la CLI de l'opérateur l'écrivent encore, hors de la
+  console et du bot ; `~/.cache/chroma`, hors du Q5, reste en écriture chez eux (§16).
   - **`vm_notices.jsonl`** (DRN2, #754) : ce que la watch dit d'une VM hors d'une carte (la clôture
     d'une coupure des sessions), que le bot poste dans le fil de la VM. Il ne décide de rien : la
     watch n'y lit que « cette clôture a-t-elle été dite ? », jamais une issue — l'issue d'une
     coupure est celle relue sur Azure, écrite dans l'état d'isolation. Un écrivain forgé peut y
     faire taire une clôture (sa clé prise d'avance), en faire dire une deux fois (sa ligne retirée),
     ou faire poster par le bot un texte, échappé, dans un fil ; jamais déclarer une session coupée.
-    FS1f le met en lecture seule chez la console avec le reste.
+    Depuis FS1i (#1770, §16), en lecture seule chez la console et le bot avec le reste.
 - **La CLI** garde l'appel direct (Q4).
 - **Sur Imladris, la séparation des identités** repose sur ce que l'option retenue au Q3 tient : un
   pare-feu, ou un montage. Elle se mesure (§5).
 
 ### 3.3 La mise à jour du modèle de menace
 
-Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-menace.md` :
+Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-menace.md` — **fait le
+06/12 (§14)**, sauf la fermeture de « l'identité unique d'Imladris », qui attend la séparation de FS1d
+(Q-B, Q-C) :
 - **§5, la ligne « E »** de l'identité de réponse partagée : « Seule la watch tient l'écriture. La
   console et le bot sont lecteurs, et une action humaine est une demande signée, vérifiée, puis
   rejouée par les gardes (FS1) » ; SID1 y reste, resserré.
@@ -565,18 +586,23 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
 1. **La file à côté de l'appel direct** (FS1a, FS1b). La watch relève la file et l'exécute. La
    console et le bot ne déposent une demande que si `EREGION_ACTION_QUEUE=1` ; sinon, l'appel
    direct reste. Rien ne change par défaut.
-2. **La file par défaut** (FS1c). On la mesure au banc avec Jonathan, puis l'appel direct ne reste
-   que derrière `EREGION_ACTION_QUEUE=0`, le temps d'une release.
+2. **La file par défaut** (FS1c prépare, FSD1 fait, §12). L'appel direct ne reste que derrière
+   `EREGION_ACTION_QUEUE=0`, le temps d'une release ; les clés épinglées sur Imladris avant la release
+   qui bascule.
 3. **Les identités lectrices** (FS1d). Les rôles de la console et du bot sont retirés, et Imladris est
    séparé (Q3). À partir de là, l'appel direct échoue sur un 403, et c'est dit.
-4. **Le retrait de l'appel direct** (FS1e). Plus aucun appel d'écriture dans `eregion_console/` ni
-   dans le bot, prouvé par un test. Le modèle de menace passe au « tenu ».
+4. **Le retrait de l'appel direct** (FS1e, ✅ 06/12, §14). Plus aucun appel d'écriture dans
+   `eregion_console/` ni dans le bot, prouvé par un test. Le modèle de menace passe au « tenu ».
+   « 0 » n'est plus une issue de secours : il refuse chaque geste de la console et du bot ; la CLI de la
+   watch sur son hôte reste (Q4).
 5. **Les écritures locales** (FS1f, selon le Q5).
 
 ### 4.2 Les gestes de Jonathan
 
 - **L'épinglage** : `make imladris-queue-keys`, puis la ligne `EREGION_QUEUE_KEYS` dans
-  `host.env`. Sur un poste : `make queue-keys`, puis `.envrc`.
+  `host.env`, puis `make imladris-push` — **avant** la release de FSD1 (§12). Sur un poste :
+  `make queue-keys`, puis `.envrc`. **La 0.8.0 porte FSD1 et FS1e ensemble** (décision de Jonathan,
+  04/12) : sans clés, « 0 » ne garde plus aucun geste de la console ni du bot — l'ordre de §14 tient.
 - **Les copies de la liste Discord** dans l'environnement de la watch (§2.7).
 - **Au banc, avec FS1c** : une approbation d'isolation sur gondolin par la file, puis sa levée, et
   un Revert du bot. On y vérifie les reçus et les cartes critiques (une demande non signée déposée
@@ -586,11 +612,13 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
   1. la file par défaut, mesurée ;
   2. le plan d'Imladris relu, sans `YES` ;
   3. la séparation d'Imladris appliquée (Q3) ;
-  4. sur un poste, `az role assignment delete` de **Response**, **Session Drain**, **Restore** et
-     **Restore Neutralize** pour la console et le bot ; `session_drain_principals` vidé ;
-     `restore_principals` selon le Q2 ;
+  4. sur un poste, `az role assignment delete` de **Response** pour la console et le bot, et de
+     **Session Drain** pour la console seule (le bot ne l'a jamais tenu) ; `session_drain_principals`
+     vidé ; **Restore**, **Restore Neutralize** et **Restore Staging** (et `restore_principals`) :
+     avec TOT1 (§13, Q-D) — d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
   5. `az role assignment list --assignee <principal> --all` ne montre plus que `Reader` (et
-     `Log Analytics Reader` pour la console).
+     `Log Analytics Reader` pour la console), plus les trois rôles du restore tant que l'étape 4
+     attend TOT1 (`docs/operations.md`, « Le retrait des rôles d'écriture de la console et du bot »).
 - **Une release** : la release de FS1c doit être publiée avant FS1d.
 
 ### 4.3 Les tests
@@ -632,9 +660,11 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP.
 | **FS1a** ✅ 05/11 | Le format et sa vérification : `eregion_core/action_queue.py` (forme, domaines, signature, fraîcheur, nonce, les refus), la clé de service tirée (factorisée avec `watch_key`), la proposition signée sur les cartes par la watch. Tests et mutants. Aucun changement de comportement. | Glorfindel | 2–3 j |
 | **FS1b** ✅ 05/11 | La watch relève la file : le fil, le registre, le rattachement, les gardes rejouées (sorties de la console en code partagé), l'exécution sous `_vm_lock`, les reçus et le statut signés, les cartes critiques. La console et le bot déposent, derrière `EREGION_ACTION_QUEUE=1`. Le nouvel écrivain `runs/bot/`, les montages. | Glorfindel, Console, bot | 4–5 j |
 | **FS1c** ✅ 05/11 | Les routes d'écriture asynchrones (`GET /api/queue/<id>`, la page suit le reçu), le bot dit le reçu, les boutons grisés selon le statut de la watch, les retouches de FS1b ; la bascule préparée (§9). La mesure au banc avec Jonathan, puis le défaut : une ligne. | Console, bot, Tests | 2–3 j |
+| **FSD1** ✅ 05/12 | La file par défaut (§12) : une seule lecture du drapeau, « 0 » seul pour l'appel direct ; `host_env.py --check` et le préflight du CD tiennent la file à ses clés ; un premier Imladris écrit « 0 », dit. | Glorfindel, Console, Imladris | 1 j + geste |
 | **FS1d** | Les identités lectrices : le compose, `docs/operations.md` « Identités Azure », le Terraform d'Imladris selon le Q3, les rôles de la console et du bot, `GLORFINDEL_OWN_CALLERS`, la préparation (`check_permissions`) qui dit une console qui écrit encore. Les gestes de Jonathan. | Imladris (Infra), Glorfindel | 2–3 j + gestes |
-| **FS1e** | Le retrait de l'appel direct, le test de frontière du code, le modèle de menace (§3.3), SID1 resserré. | Glorfindel, Console | 1–2 j |
-| **FS1f** | Selon le Q5 : le mode, les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule. | Glorfindel, Console, bot | 3–4 j |
+| **FS1e** ✅ 06/12 | Le retrait de l'appel direct (§14), le test de frontière du code, le modèle de menace (§3.3), SID1 resserré. | Glorfindel, Console | 1–2 j |
+| **FS1f** 06/12 (§15) | Selon le Q5, le mode : celui d'une VM et le défaut passent par la file, la préparation est notée par la watch, `glorfindel-config.yaml` en lecture seule chez la console et le bot. | Glorfindel, Console, bot | 3–4 j |
+| **FS1i** ✅ 06/12 (#1770, §16) | La suite du Q5 : les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule ; le registre des cartes survit à un redémarrage. | Glorfindel, Console, bot | 3–4 j |
 | **FS1g** ✅ 24/11 (en partie, §11) | Le Q2 a retenu l'option 2 : un exécuteur de restore à part. | Glorfindel, Imladris | 3–4 j |
 
 **Total** : de 11 à 16 j pour FS1a–e. Avec FS1f, de 14 à 20 j. FS1g en sus.
@@ -823,8 +853,8 @@ console et le bot gardent l'appel direct, aucune file n'est relevée, aucune dem
 
 ## 8. FS1b, fait (05/11, #563)
 
-**Derrière `EREGION_ACTION_QUEUE=1` seulement**, lu par les trois services (`action_queue.enabled` :
-« 1 », rien d'autre) ; vide, le défaut, rien ne change — aucune file n'est lue, aucune demande
+**Derrière `EREGION_ACTION_QUEUE=1` seulement** (en FS1b ; depuis FSD1, la file est le défaut, §12),
+lu par les trois services (`action_queue.enabled` : « 1 », rien d'autre) ; vide, le défaut, rien ne change — aucune file n'est lue, aucune demande
 écrite, l'appel direct reste (`tests/unit/test_action_queue_watch.py` le prouve pour la watch, la
 console et le bot). Chaque point du §7 « Pour FS1b » est tenu :
 
@@ -912,11 +942,11 @@ restore).
 
 ## 9. FS1c, fait (05/11, #571)
 
-**Le drapeau reste faux par défaut.** Sans clés de service épinglées, la console d'Imladris refuserait
-toute approbation à la release suivante : la bascule est préparée et testée, pas faite. Elle sera
-une ligne (`action_queue.enabled` : `"1"` par défaut, `"0"` pour l'appel direct, le temps d'une
-release), après la mesure au banc (`docs/operations.md`, « La file d'actions signée », l'ordre des
-gestes de Jonathan).
+**Le drapeau reste faux par défaut** (en FS1c ; FSD1 le bascule, §12). Sans clés de service épinglées,
+la console d'Imladris refuserait toute approbation à la release suivante : la bascule est préparée et
+testée, pas faite. Elle sera une ligne (`action_queue.enabled` : `"1"` par défaut, `"0"` pour l'appel
+direct, le temps d'une release), après la mesure au banc (`docs/operations.md`, « La file d'actions
+signée », l'ordre des gestes de Jonathan).
 
 - **Les routes asynchrones** (`eregion_console/api.py`, `_queued`). Une route d'écriture dépose la
   demande (`action_queue.deposit_request`) et rend aussitôt `{"via": "queue", "request": <id>,
@@ -1002,7 +1032,7 @@ l'identité de la watch » que les identités lectrices rendent mesurable.
 
 Les cinq points de l'audit du 06/11 qui empêchaient d'activer la file (V-06, V-08, V-09, V-10, V-12)
 sont fermés. **Le drapeau reste faux par défaut** : sa bascule, après la mesure au banc, est hors de
-ce lot.
+ce lot (FSD1, §12).
 
 - **Une proposition n'est signée que depuis l'état de la watch** (audit du 06/11, V-06 ;
   `glorfindel/escalations.py`, `_propose`, `_held`). À l'écriture d'une carte, depuis sa décision
@@ -1053,8 +1083,9 @@ ce lot.
   de vie, le statut, la seconde watch, le magasin), `test_locks.py` (trois processus sur un registre,
   une seconde watch entre processus) ; mutants M5426–M5445 (`scripts/mutants/SEC-B.py`).
 
-**Ce qui reste ouvert** : le texte d'une carte forgée où se fond une décision de la watch (§2.4),
-jusqu'à FS1f ; FS1d, FS1e, FS1f, FS1g ; la bascule du drapeau et sa mesure au banc.
+**Ce qui reste ouvert** : FS1d, FS1e, FS1f, FS1g ; la bascule du drapeau et sa mesure au banc. Le
+texte d'une carte forgée où se fondait une décision de la watch (§2.4) : fermé depuis par FS1i (#1770,
+§16).
 
 ## 11. FS1g, l'exécuteur de restore, fait en partie (24/11, #1127)
 
@@ -1101,8 +1132,9 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **Tests** : `tests/unit/test_restore_executor.py` ; mutants M7226–M7245 (`scripts/mutants/FS1g.py`).
 
 **Ce qui reste, et pourquoi.**
-- **La coupure d'IMDS** (la règle `DOCKER-USER` de `deploy.sh`) est FS1d : sur Imladris,
-  l'exécuteur refuserait de démarrer, et `deploy.sh` ne le démarre pas. Il tourne sur un poste.
+- **La coupure d'IMDS** est FS1d : IR1cj a posé la règle `DOCKER-USER` (par les unités du CD, sur le
+  seul réseau `notoken`) ; y mettre l'exécuteur attend les réponses de §13. Sur Imladris, il
+  refuserait de démarrer, et `deploy.sh` ne le démarre pas. Il tourne sur un poste.
 - **Le principal de restore** est déclaré (ci-dessous), pas appliqué : le plan et l'apply sont à
   Jonathan, puis la clé tirée sur l'hôte.
 - **Le restore de l'exécuteur n'est pas dans le journal des gestes** (`manual_actions.jsonl`) : il
@@ -1116,8 +1148,9 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   `second_factor_refusal`. Le format de la demande s'étendra alors.
 - **La console grise ses boutons selon la watch**, pas selon l'exécuteur : un exécuteur arrêté se
   dit à la carte, au bout de la vie de la demande (« not taken »).
-- **Une carte forgée** dans `escalations.jsonl` par une console compromise reste restaurable par la
-  console (§3.2), comme aujourd'hui : FS1f fermera l'état local.
+- **Une carte forgée** dans `escalations.jsonl` par une console compromise : depuis FS1i (#1770, §16),
+  la console et le bot montent `~/.glorfindel` en lecture seule et n'y forgent plus de carte ; reste un
+  processus qui l'écrit encore (l'exécuteur lui-même, la CLI de l'opérateur sur l'hôte).
 
 **Les réponses de Jonathan (24/11), appliquées.**
 - **Le principal, dans le Terraform d'Imladris, désactivé par défaut**
@@ -1156,3 +1189,435 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **Un drapeau à lui** : `EREGION_RESTORE_QUEUE`, éteint par défaut. L'exécuteur, la console et le bot
   le suivent pour le restore, jamais `EREGION_ACTION_QUEUE` : la file d'actions peut basculer (FS1c)
   sans toucher au bouton Restore d'aujourd'hui. Mutants M7272–M7279.
+
+## 12. FSD1, la file par défaut, fait (05/12, #1597)
+
+**`EREGION_ACTION_QUEUE` vide ou absent vaut « 1 »** : la console et le bot déposent une demande
+signée, la watch seule écrit. **« 0 », et rien d'autre, garde l'appel direct**, le temps d'une
+release (FS1e le retire, dans la même 0.8.0 : depuis, « 0 » éteint la file et refuse chaque geste de la
+console et du bot, §14). Une autre valeur est lue comme allumée : une faute de frappe n'éteint
+jamais la file sans qu'on le voie.
+
+- **Une seule lecture** (`eregion_core/action_queue.py`) : `FLAG_DEFAULT`, `flag_value`, `enabled`
+  pour la watch, la console et le bot ; `env_problems` pour `host_env.py --check` et le préflight ;
+  `dotenv_value` pour lire une ligne d'un `.env` comme compose la lit. `docker-compose.yml` passe la
+  valeur, vide quand elle n'est pas posée. La configuration par la file (CFG5) suit :
+  `EREGION_CONFIG_QUEUE=1` suffit, sauf « 0 ». Le Makefile décidait alors des montages de CFG5 sur la
+  valeur que compose lirait (relecture croisée) ; **depuis FS1f (§15), il n'en décide plus** : les
+  défauts de compose tiennent la watch en écriture et la console en lecture, quel que soit le drapeau,
+  et la sous-commande `dotenv` de `eregion_core.action_queue` est retirée (`dotenv_value` reste, la
+  lecture de `host_env.py --check` et du préflight).
+- **Jamais une bascule muette sur un hôte sans clés.** `host_env.py --check` (`make imladris-push`)
+  refuse la file allumée — vide compris — sans la clé de la console, ou sans celle du bot quand
+  `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 » ; il dit le geste.
+  `python -m eregion_core.action_queue preflight` lit la release dans l'environnement où elle
+  tournerait, dit ce qui manque et sort en 3 (jamais 2 : une release d'avant FSD1 répond 2, son
+  usage). Il lit chaque valeur que `docker run --env-file` lui passe comme compose lit sa ligne
+  d'un `.env` : une paire de guillemets retirée, un commentaire coupé à ` #` après une valeur sans
+  guillemets — jamais entre guillemets, jamais après une tabulation, où compose le garde. Les blancs
+  de Python sont plus larges que ceux de compose (U+202F, l'espace fine insécable qu'un Mac tape,
+  U+3000, `\x1c` à `\x1f`) : une valeur qui contient, avant son commentaire, un caractère ni ASCII
+  imprimable ni tabulation est lue telle quelle, refusée (`odd_character`). Il ne lit donc jamais
+  « 0 » là où compose lit autre chose. `--check` lit les trois variables de la file (le drapeau, les
+  clés, `DISCORD_BOT_TOKEN`) par la même fonction (`dotenv_value`), chacune sur sa ligne brute,
+  coupée à `\n` seul comme compose coupe les siennes : `0<TAB># x`, une épingle suivie d'une
+  tabulation et d'une note, un U+2028 dans une ligne sont refusés par les deux, jamais acceptés par
+  l'un et refusés par l'autre (relecture croisée) ; `make glorfindel-start` appelle
+  `preflight --exported`, qui lit les valeurs du shell telles quelles, comme compose les prend
+  (« 0 » suivi d'un blanc est allumé).
+- **Le CD d'Imladris refuse la release dont la file refuserait tout** (relecture croisée ;
+  `infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`, sous CODEOWNERS). Après le rendu de
+  compose, il lance dans l'image candidate, sans réseau, `preflight` avec le `.env` d'Imladris
+  (`docker run --env-file`). Code 3 : la release est refusée, celle qui tourne reste ; la raison dit
+  la clé qui manque (« no key pinned for the console ») et le geste (`make imladris-queue-keys`, sa
+  ligne dans `host.env`, `make imladris-push` — ou `EREGION_ACTION_QUEUE=0` le temps d'une
+  release, qui depuis FS1e éteint aussi chaque geste de la console et du bot, §14), mémorisée et dite comme les autres refus ; les mots du préflight vont au journal seul.
+  Un autre code non nul est un préflight raté, comme les autres. Une release d'avant FSD1 n'a pas de
+  `preflight` à importer : rien à dire, un retour arrière reste possible. L'agent du CD s'installe à
+  part : `make imladris-cd-install` depuis `main`, avant la release, pour qu'il porte ce refus.
+  L'ordre des gestes reste la garde première (`docs/operations.md`, « La bascule du défaut sur
+  Imladris ») : les clés, leur ligne, le push, puis la release. Une release arrivée avant les clés
+  sur un CD pas encore réinstallé ne bascule pas en silence : la console grise ses boutons
+  d'écriture et dit pourquoi, la watch dit chaque clé qui manque et le geste.
+- **Ce qui ne suit pas la file ne se grise pas pour elle** (relecture croisée) : le bouton Restore
+  suit son propre chemin (FS1g, `EREGION_RESTORE_QUEUE`) ; une clé non épinglée de la file d'actions
+  ne le grise plus, des droits en lecture seule si. À l'inverse, CFG5 allumée, le menu du mode par
+  défaut passe par la file : il se grise tant que la watch ne prend pas les gestes de la console,
+  la raison du serveur dans son titre (`/api/state`, `queue.config`) ; CFG5 éteinte, il reste comme
+  avant.
+- **Un premier Imladris** : `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` dans un `host.env`
+  neuf (ses conteneurs n'existent pas encore, aucune clé à épingler) et le dit, avec le geste qui
+  rallume la file.
+- **Sur un poste, sans clés** : la file reste le défaut. `make glorfindel-start` dit le geste ; la
+  watch dit à son démarrage chaque clé qui manque, puis « make queue-keys here… — or
+  EREGION_ACTION_QUEUE=0 turns the queue off » (FS1e : aucun geste de la console ni du bot alors) ; la console grise ses boutons et dit pourquoi.
+  Le choix : un poste est l'endroit où la file se rode, le geste prend une minute, et un « 0 » écrit
+  d'office ferait passer la bascule à côté de ceux qui en ont le plus besoin.
+- **Les tests de FS1c « sans drapeau »** posent « 0 » explicitement (`tests/unit/conftest.py` le pose
+  pour toute la suite ; un test allume la file par monkeypatch). Tests :
+  `tests/unit/test_action_queue.py`, `test_action_queue_async.py`, `test_action_queue_watch.py`,
+  `test_glorfindel_host.py`, `test_profiles.py`, `test_config_queue.py`, `test_host_cd.py`,
+  `test_image_check.py`. Mutants M9842–M9845, M9862–M9864 (la relecture r1), M9884–M9885, puis
+  M344, M429, M494, M495 et M497 (la relecture croisée) ; M4005, M4050, M4068, M8546 et M8583
+  réancrés.
+
+## 13. FS1d, les identités lectrices, fait en partie (05/12, #1598)
+
+**Ce qui est fait, dans le code.**
+- **Ce qu'une identité tient, nommé** : `check_permissions` rend `held`, les écritures de la réponse
+  qu'elle tient et celles qui vont au-delà (`deallocate`, le restore du coffre, Run Command sur le
+  groupe) (`glorfindel/providers/azure/readers.py`).
+- **Une console ou un bot qui écrit encore, dit** (`glorfindel/readiness.py`) : sous la paire
+  `console` ou `bot` (`GLORFINDEL_AZURE_PAIR`, posée par le compose), la file allumée, **sous un
+  principal à lui** (une paire complète dans son conteneur, `own_principal`), la préparation ajoute
+  `service_still_writes` — information, jamais une retenue : la watch écrit, pas elle —, avec les
+  rôles à retirer (Response, et Session Drain pour la console seule : le bot ne l'a jamais tenu, `removed_roles`) et la commande qui les liste ;
+  `identity_beyond_response`, qui dit à la watch de ne garder que Response, ne s'y ajoute pas. Avec
+  `EREGION_ACTION_QUEUE=0`, l'appel direct avait encore besoin de ses rôles : rien n'était dit —
+  depuis FS1e, plus d'appel direct, la préparation le dit la file éteinte aussi (§14).
+- **Les droits du restore, à part** (r1, C3) : `deallocate`, le restore du coffre et Run Command
+  (`RESTORE_ACTIONS`) ne font pas « still writes » : ils restent jusqu'à TOT1 (Q-D), dits en
+  information (`service_keeps_restore`, et une phrase de l'audit). Le conseil ne nomme jamais Restore,
+  Restore Neutralize ni Restore Staging parmi les rôles à retirer (`KEPT_ROLES`).
+- **L'identité partagée d'Imladris, réglée** (r1, (a), C2) : sans paire à lui, le service descend la
+  chaîne de `DefaultAzureCredential` jusqu'à l'identité managée de la VM, celle de la watch. Il n'est
+  pas lecteur : la préparation dit `service_identity_shared` (information), l'audit juge ses droits
+  comme ceux de la watch et ajoute une ligne « Identity of the console … remove nothing from it »
+  — jamais un conseil de retrait. Reste un cas que le conteneur ne voit pas : sur un poste, la même
+  paire donnée à la watch et à la console (contraire à SEC11) ; le conseil dit « If the watch runs
+  under this same principal, remove nothing ».
+- **L'audit** (`glorfindel/audit.py`) : la même console reçoit un avertissement « … still writes »,
+  ses écritures nommées (`held_writes`) et le retrait — jamais « Grant ». Lectrice, elle n'est plus
+  jugée sur les droits de la réponse (`skip`, « Not checked from the console ») : c'est la watch qui les
+  lit, les siens, à son démarrage et à sa préparation.
+- **Le 403 de l'appel direct, dit, puis parti avec lui** : FS1d faisait dire à la console (`_IAM_GAP_MSG`,
+  dans `azure_errors.py`) et au bot (`READER_403`, ajouté sous la sortie de la CLI) que leur identité ne
+  fait que lire, qu'il ne faut jamais lui accorder un rôle d'écriture, et comment la watch prend l'action
+  (la file rallumée) — seulement la file éteinte ; allumée, la console disait qu'elle ne fait que lire
+  (`_IAM_GAP_QUEUED_MSG`), le bot n'ajoutait rien. FS1e retire l'appel direct, et avec lui
+  `azure_errors.py` et ces phrases (§14). Reste celle du restore, `RESTORE_403` (`glorfindel/bot.py`),
+  que la console n'a pas : jusqu'à TOT1, un restore lancé du bot part sous sa paire et les rôles du
+  restore qu'elle garde (r1, C6).
+- **`GLORFINDEL_OWN_CALLERS`** : le compose n'y ajoute plus les ids de la console et du bot. Une
+  écriture sous leur identité est celle d'un autre, une carte du plan de contrôle (M1577 retiré,
+  M9989 le remplace).
+- **Toujours celles de la défense, réglé** (r1, (b), C1) : sorties d'AL1, la console et le bot
+  restent protégés. Le compose met leurs ids dans `GLORFINDEL_SERVICE_PRINCIPALS` (la watch seule) ;
+  `eregion_core/never_target.py` la lit (jamais une cible de la réponse d'identité), les marques des
+  journaux aussi (`activity.service_identities` : `GlorfindelIdentity` dans les lignes d'Entra ID et
+  sur les cartes de l'Activity Log). La mise à l'écart d'AL1, la porte et le dossier ne la lisent
+  pas : une écriture sous ces identités reste vue.
+- **Tests** : `tests/unit/test_reader_identities.py`, `tests/unit/test_azure_roles.py` ; mutants
+  M9989–M9998 et M9008–M9013 (`scripts/mutants/FS1d.py`).
+
+**Ce qui reste, et pourquoi** (des questions à Jonathan, une à la fois, la recommandation d'abord).
+- **La préparation et l'activation de la console** (Q-A, bloque le retrait des rôles) : `/api/readiness`
+  et `/api/activate` lisent les droits de **l'identité de la console**. Lectrice, elle y lirait
+  `cannot_isolate` partout, et refuserait d'activer une VM. Recommandé : la watch évalue avec sa propre
+  identité et écrit le résultat, que la console montre (comme son statut signé). Autres réponses : sous
+  une paire lectrice, les droits deviennent une réserve « non vérifiable » et la porte de la watch
+  décide ; ou la console lit les attributions du principal de la watch (un droit de lecture de plus).
+- **Le lecteur d'Imladris** (Q-B, bloque le Terraform) : le Q3 dit « secret ou certificat dans
+  `host.env` » ; `host_env.py` dit « jamais un secret Azure ». Recommandé : un certificat, comme
+  l'exécuteur de restore (CERT3) — l'application et sa partie publique dans le Terraform d'Imladris, la
+  clé tirée sur l'hôte, montée dans les seuls conteneurs de la console et du bot. Autres réponses : un
+  secret client dans `host.env` (`host_env.py` à étendre) ; les paires de poste de la console et du
+  bot, une fois lectrices.
+- **Le réseau** (Q-C) : mettre la console, le bot et l'exécuteur sur `notoken` sans leur lecteur les
+  rend aveugles ; le nom et le sous-réseau fixes de `notoken` cassent deux instances (`make
+  team-start`) ; une garde au démarrage par `token_point` refuserait sur un poste. Recommandé : un
+  réseau choisi par une variable (`EREGION_READER_NETWORK`, `notoken` sur Imladris par `host.env`), et
+  la garde seulement quand elle est posée. Autres réponses : un override de compose propre à Imladris,
+  passé par `deploy.sh` (sous CODEOWNERS) ; des noms et des sous-réseaux par instance.
+- **Le restore de la console et du bot** (Q-D) : retirer Restore, Restore Neutralize et Restore Staging
+  arrête leur restore tant que l'exécuteur refuse tout (TOT1). Recommandé : les retirer avec TOT1 ;
+  d'ici là, ils restent (le conseil de retrait ne les nomme pas, l'audit les dit à part). `glorfindel/cli.py`
+  (`_RESTORE_PAIRS`, et `_PAIR_MARKS` juste à côté, qui nomme la paire d'un conteneur de la console ou
+  du bot comme celle qui restaure) dit encore que ces paires restaurent : à revoir avec la réponse.
+- **Les gestes de Jonathan** : l'ordre de §4.2 ; la commande exacte dans `docs/operations.md`,
+  « Le retrait des rôles d'écriture de la console et du bot ».
+
+## 14. FS1e, le retrait de l'appel direct, fait (06/12, #1599)
+
+**La console et le bot n'écrivent plus sur Azure.** Un geste d'écriture est une demande de la file,
+signée par la clé du service, que la watch juge puis exécute ; il n'y a plus d'autre chemin. Décision
+de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » ne garde plus d'appel direct.
+
+- **« 0 » éteint la file, et rien ne reste derrière** (`eregion_core/action_queue.py`, `QUEUE_OFF`,
+  `QUEUE_OFF_WHY`). Chaque route d'écriture de la console (`release`, `hold_lift`, `clear_lift_hold`,
+  `revert`, `approve`, `block-promote`, `unblock`, `snapshot` ; `eregion_console/api.py`, `_queue_off`)
+  répond un refus qui dit la voie qui reste : la CLI de la watch sur son hôte
+  (`docker compose exec watch glorfindel …`), ou la file rallumée (vide ou « 1 », son défaut). Cette
+  consigne vient après les contrôles propres du geste : une route dont un contrôle échoue d'abord (la VM
+  introuvable, le coffre absent d'un instantané…) refuse avec cette raison-là, vraie, sans rien déposer
+  non plus ; le refus reste entier, seule sa raison change. La page
+  grise ses boutons d'écriture la file éteinte comme une watch qui ne prend pas les gestes
+  (`/api/state`, `queue` : `on` faux, `ok` faux, la raison ; `glorfindel.js`, `_writesBlocked`). Le bot ne
+  dessine aucun Revert la file éteinte (`_make_action_button`), un bouton dessiné avant refuse au clic
+  (`_deposit_reset`), et il le dit une fois à son démarrage (`_say_queue_key`). Aucune demande n'est
+  déposée qu'aucune watch ne lirait.
+- **Ce qui part** : l'appel du connecteur dans les routes de la console (le lever, le blocage, son
+  retrait, l'instantané, l'approbation et sa vérification, `EXECUTED_ON_APPROVAL` que la console
+  n'écrit plus, lu encore sur les cartes closes avant — la file écrit « executed by the action queue »), la CLI que le bot lançait pour un Revert
+  (`_ExecuteButton._run`, `_queued`), `eregion_console/azure_errors.py` (`_IAM_GAP_MSG`,
+  `_IAM_GAP_QUEUED_MSG`) et `READER_403` du bot : le 403 d'un appel direct n'a plus de lieu. Un geste de
+  la file continue d'être noté dans `runs/console` quand son reçu arrive (`_note_queued`) : le fil et les
+  indicateurs le voient comme ils voyaient l'appel direct.
+- **L'exception, le restore** (Q2, TOT1). Il reste hors de la file jusqu'à FS1g
+  (`EREGION_RESTORE_QUEUE`) : `_bg_restore` dans la console et `_run_cli` dans le bot lancent encore
+  `glorfindel restore`, sous la paire du restore (§13, Q-D) ; un 403 y garde sa phrase (`RESTORE_403`).
+- **La frontière, un test statique** (`tests/unit/test_action_boundary.py`, sur le modèle de
+  `test_provider_boundary.py`) : il lit par `ast` chaque fichier de `eregion_console/` et
+  `glorfindel/bot*.py`, sans rien exécuter. Il échoue sur un appel d'une écriture du connecteur (les
+  méthodes d'`AzureConnector` qui changent Azure, chacune vérifiée sur la classe : un renommage ne laisse
+  pas la frontière ouverte), d'un geste que la watch exécute sur une demande (`contain`, `reset_apply`,
+  `release_needed`, `start_snapshot`, `verify_approved`), ou d'un lancement de processus
+  (`subprocess`, `os`, `asyncio`) hors des deux fonctions du restore — et chaque appel de `_run_cli` doit
+  porter l'argv du restore. La liste des exceptions ne fait que baisser : une exception qui ne lance
+  plus rien échoue, à retirer. Chaque écart nomme son fichier, sa ligne et ce qu'il appelle. Sur la base
+  d'avant FS1e, il en nomme dix dans la console et `_run_cli` du bot. **Sa limite** : il juge sur le nom
+  de l'attribut appelé et sur une liste fermée de gestes. Un connecteur réel passé à une autre fonction
+  de `glorfindel` qui écrirait lui échapperait ; aujourd'hui, la console ne passe
+  `AzureConnector(dry_run=False)` qu'à des lectures. Une liste fermée des fonctions qui reçoivent un
+  connecteur réel le fermerait (un lot suivant).
+- **La préparation** (`glorfindel/readiness.py`, FS1d) : une console ou un bot sous un principal à lui qui
+  écrit encore est dit **la file éteinte aussi** (`service_still_writes`) — aucun appel direct n'a plus
+  besoin de ses rôles.
+- **SID1 resserré** (`glorfindel/providers/azure/own_run_command.py`, `docs/glorfindel.md`, « Notre propre
+  identité surveillée ») : FS1e retire le code d'écriture de la console et du bot
+  (`tests/unit/test_action_boundary.py`), pas leur accès à l'identité. Sur Imladris, l'identité managée
+  reste partagée par les trois conteneurs tant qu'elle n'est pas séparée : un conteneur pris peut encore
+  y lire le jeton (`docs/operations.md`, « Imladris » ; le modèle de menace, l'identité unique d'Imladris,
+  ouverte), et couper son point de jeton à la console et au bot est une condition de la séparation, pas
+  un fait d'aujourd'hui. Une commande sous cette identité vient donc de la watch, ou d'un conteneur
+  d'Imladris compromis (la console, le bot) : la carte critique le dit. Sur un poste où la console et le
+  bot ont leur propre principal (FS1d), un Run Command sous leur identité est celui d'un autre appelant
+  (`run-command-by-external-caller`, AL3), jamais écarté comme une coupure de Glorfindel ; sur un poste
+  qui leur donne la paire de la watch (contraire à SEC11), la préparation le dit
+  (`service_identity_shared`).
+- **Le modèle de menace** (§3.3, fait) : §1, une ligne « E » de la console compromise, tenue, et le
+  choix assumé lu « tous les verbes de la file » ; §2, la ligne de la file au « tenu » ; §3, la ligne
+  « E » d'un bouton ; §5, la ligne « E » de l'identité de réponse (« seule la watch tient l'écriture »,
+  SID1 resserré), l'encadré de la posture (« dépose une demande que la watch juge »), le paragraphe de la
+  file au « tenu », et « l'action approuvée confiée à la watch seule » passée de « Ouvert » à « Tenu ».
+  **Reste ouvert** : le jeton de l'identité managée d'Imladris, lisible d'un conteneur de la console ou
+  du bot tant qu'Imladris n'est pas séparé (FS1d, Q-B, Q-C) ; une identité par conteneur ; le restore
+  hors file (FS1g) ; l'état local, fermé depuis par FS1i (#1770, §16), sauf l'exécuteur de restore et
+  la CLI de l'opérateur.
+- **L'ordre des gestes sur Imladris pour la 0.8.0** (`docs/operations.md`, « La bascule du défaut sur
+  Imladris ») : (1) `make imladris-queue-keys` ; (2) sa ligne `EREGION_QUEUE_KEYS` dans `host.env`, et la
+  ligne `EREGION_ACTION_QUEUE=0` retirée (un premier Imladris l'écrit, FSD1) ; (3) `make imladris-push` ;
+  (4) `make imladris-cd-install` depuis `main`, pour que le CD porte le préflight de la file ; (5) la
+  release ; (6) ensuite seulement, le retrait des rôles d'écriture de la console et du bot (§4.2,
+  FS1d). Un Imladris resté sur « 0 » ne perd rien de la watch : il perd les gestes de la console et du
+  bot, et les dit refusés, la CLI de la watch sur son hôte restant la seule voie.
+- **Ce qui n'a pas changé** : la phrase du refus du CD (`infra/glorfindel-host/cd/eregion_cd.py`,
+  `queue_preflight`, sous CODEOWNERS) dit encore « `EREGION_ACTION_QUEUE=0` in host.env, for one
+  release » ; la première ligne d'`glorfindel/approval.py` (POL1, hors du lot) dit encore « direct call ».
+  Levés par FS1h (#1768), dans la même 0.8.0 : le refus dit d'abord le geste juste, puis ce que coûte
+  le « 0 » (tant que sa ligne reste) ; la docstring d'`approval.py` dit la demande déposée.
+- **Tests** : `tests/unit/test_action_boundary.py` (neuf), `test_action_queue_async.py`,
+  `test_action_queue_watch.py`, `test_api.py`, `test_console_blocks.py`, `test_reader_identities.py`,
+  `test_bot.py`, `test_bot_masking.py`, `test_bot_fallback.py`, `test_lift_view.py`, `test_lift_door.py`,
+  `test_action_breaker.py`, `test_rule_ceiling.py`, `test_console_rule_titles.py`, `test_bench_snapshot.py`,
+  `test_own_run_command.py`, `test_watch_loop.py` — un test d'un geste allume la file, et sa route est
+  suivie jusqu'à la demande déposée. Mutants M498–M509, M866 (une ligne de la file dite au terminal de la
+  watch avec ses caractères de contrôle) et M867 (la carte de SID1 qui écarte la console et le bot)
+  (`scripts/mutants/FS1e.py`) ; les mutants d'avant qui réinjectaient un bug de l'appel direct
+  sont retirés ou réancrés sur la file (FS1b, FS1c, FS1d, FSD1, SNP1, `scripts/mutation_check.py`).
+
+## 15. FS1f, le mode par la file, fait en partie (06/12, #1600)
+
+**La watch seule écrit le mode.** La console ne touche plus `glorfindel-config.yaml` ni
+`readiness.json` : elle demande le mode par la file signée, et la watch l'écrit, la préparation avec
+lui. C'est le repli que la fiche du lot prévoyait (le mode seul, les points 1 et 2) ; le reste du Q5
+attend (ci-dessous).
+
+- **Le mode par la file, quel que soit le drapeau de CFG5** (`eregion_core/action_queue.py`,
+  `MODE_OPS`, `config_op_enabled`). `set_mode`, `unset_mode` et `set_default_mode` sont pris par la
+  watch dès que la file est allumée (vide ou « 1 », son défaut depuis FSD1), `EREGION_CONFIG_QUEUE`
+  posé ou non ; les autres opérations de la configuration (les exclusions, CFG6) attendent toujours le
+  drapeau (`glorfindel/queue_watch.py`, `_judge_config` : `guard` sinon). Les routes du mode
+  (`/api/activate`, `/api/autonomy`, `/api/autonomy/default` ; `eregion_console/config_routes.py`,
+  `_refused`) refusent dans cet ordre : la console en lecture seule, puis la file éteinte (le refus de
+  FS1e, `QUEUE_OFF`, qui dit la CLI de la watch sur son hôte), puis un mode inconnu. Elles ne font
+  plus que déposer ; la page suit le reçu comme pour un autre geste. Le menu du défaut est grisé la
+  file éteinte comme les autres (`glorfindel.js`, `_defaultAskPaint`).
+- **La préparation (L6) notée par la watch** (`glorfindel/config_requests.py`, `split`,
+  `readiness_after` ; `glorfindel/readiness.py`, `check_again`). Les réserves que l'opérateur a vues et
+  acceptées voyagent dans la demande signée : `acknowledged`, sur un `set_mode` vers `non_disruptive`
+  seulement, exactement `resource_id` (celui de cette VM, sa feuille comparée au nom, ou vide) et
+  `codes` (32 au plus, des codes de réserve). Autre chose est refusé (`config_refused`), rien d'écrit.
+  La watch les retire avant de lire l'opération, écrit le mode, puis note les réserves
+  (`acknowledge`, sous l'auteur que la file a vérifié), fait revérifier la VM par sa propre passe
+  (`check_again` : son verdict à elle, jamais celui de la console) et ferme la carte de préparation.
+  L'enregistrement d'une VM qui n'agit pas encore seule, marqué à revérifier (`recheck`), n'est jamais
+  pris tel quel par la garde L6 (`ReadinessGate`) : une décision qui tombe avant la passe suivante fait
+  revérifier la VM sur-le-champ, ou la garde en `human_only` si la vérification échoue (relecture r1 :
+  sinon le verdict d'avant l'activation servait jusqu'à la passe suivante, jusqu'à 30 minutes si
+  `check_again` échouait). Une VM qui agit déjà seule, marquée par la passe pour confirmer une erreur
+  de lecture, garde sa tolérance d'une passe, comme avant.
+  Retour à `human_only` : les réserves sont oubliées (`revoke`), et remontrées à la prochaine
+  activation. Si la préparation ne peut pas être notée, le reçu le dit, et la garde L6 retient la VM en
+  `human_only` jusqu'à la vérification suivante : jamais plus ouvert.
+- **Les montages du fichier, ceux de compose** (`docker-compose.yml`) : la watch en écriture
+  (`${EREGION_CONFIG_WATCH_MOUNT:-rw}`), la console en lecture seule
+  (`${EREGION_CONFIG_CONSOLE_MOUNT:-ro}`), quel que soit le drapeau. Le Makefile n'en pose plus aucun.
+  `host_env.py --check` refuse une valeur posée qui n'est pas ce défaut (« laisser la ligne vide ») :
+  un `host.env` qui garde `EREGION_CONFIG_WATCH_MOUNT=ro` refuserait chaque mode. La watch qui ne peut
+  pas écrire le fichier le dit à son démarrage, et refuse chaque demande avec la variable à poser.
+- **La compatibilité** : une watch d'avant FS1f refuse une demande qui porte `acknowledged` (le
+  champ n'est pas de l'opération), et une console d'avant FS1f écrivait le fichier sous un montage que
+  compose met désormais en lecture seule. Les deux sortent ensemble, dans la 0.8.0.
+- **Ce qui reste du Q5**, repris et fait par FS1i (#1770, §16) :
+  - les règles approuvées (`approve-rule`, la couche du client), les acquittements et les verdicts des
+    cartes (`escalations.jsonl`), que la console écrit encore ;
+  - `~/.glorfindel` en lecture seule chez la console et le bot : ils y écrivent encore les cartes, les
+    notices (`vm_notices.jsonl`), le battement du bot, ses fils (`bot_threads.json`), les verdicts du
+    drill (`drill_verdicts.json`) ;
+  - le registre des cartes de la watch qui survit à un redémarrage (§2.4), qui fermerait la carte
+    forgée où se fond une décision de la watch.
+- **Le modèle de menace** : le mode écrit par la console passe au « tenu » (§1, la ligne de la
+  configuration) ; `readiness.json` et les autres lignes de `~/.glorfindel` restent « ouvert jusqu'à
+  FS1i (#1770) » — le répertoire est encore monté en écriture chez la console : elle y peut forger des réserves
+  acceptées, jamais écrire le mode. Depuis FS1i (§16), le répertoire est en lecture seule chez la console
+  et le bot : ces lignes sont « tenu ».
+- **Tests** : `tests/unit/test_config_queue.py` (le mode pris file allumée, jamais éteinte ; la
+  console sans drapeau qui dépose ; les réserves portées et notées par la watch ; onze formes de
+  `acknowledged` refusées ; la préparation qui ne se note pas, dite à la page en avertissement, sans
+  chemin ; l'activation sans le drapeau de CFG5), `test_readiness.py` (la garde revérifie un
+  enregistrement marqué), `test_api.py`, `test_console.py`,
+  `test_console_oor.py`, `test_console_mode_ask.py`, `test_profiles.py` (la watch seule écrit le
+  fichier, quel que soit le drapeau ; Make ne pose aucun montage), `test_glorfindel_host.py`. Mutants
+  M1443–M1449, M710, M711 (`scripts/mutants/FS1f.py`) ; M8471, M8546, M8583 (CFG5), M495 et M497 (FSD1) réancrés.
+
+## 16. FS1i, l'état local par la file, fait (06/12, #1770)
+
+**La watch seule écrit l'état local de Glorfindel.** La console et le bot montent `~/.glorfindel` en
+lecture seule ; ce qu'ils y écrivaient passe par la file signée, vers son propre répertoire de `runs/`,
+ou ne s'écrit plus. C'est la fin du Q5 (« FS1f fait partie du prérequis avant toute VM hors du banc »,
+Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
+
+- **Une demande de l'état local** (`eregion_core/state_queue.py`) : un genre à part de la file
+  (`state_request`), son propre domaine (`eregion.state-request/1`), signée par la clé du service,
+  déposée dans `runs/<service>/queue/`, vérifiée par la watch comme toute demande (§2.8 : la forme, la
+  clé épinglée, la signature, le service, le temps, le débit, le nonce). **Son débit est le sien**
+  (FS1i r1) : 60 demandes par minute et par service (`state_queue.RATE_PER_MIN`, `QueueWatch.state_rate`),
+  compté à part de celui des actions (30) ; au-delà, `rate_limited`, « more than 60 requests of the
+  local state of this service in a minute ». Un lot de verdicts ne prive jamais la console d'un
+  isolement ni d'un relâchement, et une clé prise n'inonde pas le magasin plus vite. Son `op` vient d'une liste
+  fermée, ses `args` sont exactement ses champs, chacun de son type et borné : l'acquittement, le
+  verdict, le verdict proposé confirmé ou refusé, le Skip, la réponse à une exception, le verdict d'une
+  hypothèse, la leçon et le seuil acceptés, la vérification d'une identité ou d'une porte demandée, la
+  règle proposée approuvée ou rejetée. Le bot ne demande que ce que ses boutons offrent (l'ack, les
+  verdicts, le verdict proposé, le Skip, l'hypothèse) ; autre chose est refusé (`op_not_allowed`).
+  **Un argument qui n'est pas imprimable est refusé** (FS1i r3, `args_refusal`, `malformed`), sauf la
+  note libre : un identifiant, un verdict, une cause sont redits dans les refus de la watch, sur son
+  terminal et dans Discord ; un caractère de contrôle (une séquence d'échappement d'une console prise)
+  n'y passe jamais, et le refus ne le cite pas. La page et le bot n'envoient que des identifiants, des
+  verdicts et des causes d'une liste fermée.
+- **La watch l'exécute seule** (`glorfindel/state_requests.py`, `glorfindel/queue_watch.py`,
+  `_judge_state`) : la fonction même que la route de la console et le bouton du bot appelaient avant
+  FS1i, dans son processus, sur son magasin, qui rejoue ses gardes (une carte partie ou réglée, déjà
+  jugée, sans proposition, une hypothèse qu'elle ne tient pas, une leçon passée…) ; ce qu'elles refusent
+  est le refus de la demande (`guard`), avec leurs mots, dit à la console et dans Discord. **L'acquittement
+  d'une carte que le magasin ne connaît pas est refusé** (FS1i r3, `_ack`, « Escalation … not found »),
+  jamais dit fait ; une carte déjà réglée reste un succès. Un jugement demandé par un préfixe de l'id
+  acquitte la carte jugée, par son id entier (`_ack_after(e["id"], …)`). Jamais Azure,
+  jamais un modèle ; une watch en lecture seule (`GLORFINDEL_READ_ONLY`) les écrit aussi, son magasin est
+  le sien.
+- **La console** (`eregion_console/judging.py`, `api.py`) dépose et répond `pending` avec l'id ; la page
+  suit le reçu (`_settled`, `GET /api/queue/<id>`) et y lit ce que la route répondait avant, ou le refus
+  de la watch avec sa raison. **Un verdict et son acquittement font une seule demande** (FS1i r1) : la
+  page envoie `ack: true` avec le verdict et le verdict proposé confirmé, comme le bot ; la watch
+  écrit le jugement puis l'acquitte. Le Skip n'en demande pas (FS1i r2) : il acquitte sa carte dans sa
+  propre écriture (`escalations.skip`), sans second acquittement qui pourrait dire « pas acquitté » sur
+  une carte déjà acquittée. Si l'acquittement échoue une fois le jugement écrit, la demande est
+  faite et le dit à part (`unacked`, `state_requests._ack_after`) : la page dit « jugé, pas acquitté »,
+  jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Un reçu fait
+  avec une note de la watch** (ce qu'elle n'a pas pu faire, le changement écrit) se dit ⚠ avec ses mots,
+  jamais ✓ seul (FS1i r3) : la page, aux gestes qui lisent `receipt_note` — l'Ack, « Ack all », les
+  verdicts, la proposition, l'exception, les règles par `_stateSaid` (la forme de `_modeSaid` de FS1f),
+  8 s, et les lots, « noted » ; les six autres (le Skip, l'hypothèse, la leçon, le seuil, les
+  vérifications d'identité et de porte) ne lisent pas de note, aucune n'étant rendue sur un `done`
+  aujourd'hui (`state_requests.run`, limites ci-dessous) ; le bot par `unacked` (`NOTE_FIELD`), à côté des mots du
+  bouton. **Le retrait de la demande, une fois son reçu lu, est un nettoyage à part** (FS1i r3) : s'il
+  échoue (un répertoire en lecture seule), le journal du bot ou de la console le dit et la réponse de la
+  watch est dite quand même ; la console ne note le geste qu'à la lecture qui retire. **Le bot**
+  (`glorfindel/bot_state.py`) suit le reçu deux secondes au plus, dans les trois secondes de Discord :
+  fait, il le dit ; refusé, il dit la raison de la watch, jamais « fait ». Pas encore pris, il dit
+  « demandé » et suit le reçu en tâche de fond (FS1i r1, `later_in`, comme le Revert), jamais plus que la
+  vie de la demande, dérive d'horloge comprise (`aq.TAKE_S`, 150 s) : écrit, il dit les mots du bouton dans le fil de la carte et archive
+  le fil quand plus rien n'y attend (`archive_if_done`) ; refusé ou jamais pris, il y dit la raison de la
+  watch, la carte reste telle quelle. Le message de la carte (ses boutons grisés) suit à la
+  synchronisation suivante du bot. La file éteinte (`EREGION_ACTION_QUEUE=0`) : refusé avec la voie
+  (FS1e, `QUEUE_OFF`), rien de déposé ni d'écrit.
+- **Le recensement de ce que la console et le bot écrivaient dans `~/.glorfindel`** :
+
+| Ce qu'ils écrivaient | Depuis FS1i |
+|---|---|
+| les acquittements, les verdicts, le Skip, les verdicts proposés, l'exception, l'hypothèse, la leçon, le seuil, les vérifications demandées (`escalations.jsonl`) ; les règles approuvées ou rejetées (`proposed_rules`, `client_rules.yaml`) | une demande de l'état local, la watch écrit |
+| le battement du bot, ce qu'il a posté, ses fils, ses messages, ses synchronisations, son résumé de la semaine, les notices et les verdicts du drill qu'il a dits | `runs/bot/state/` (`glorfindel/bot_beat.py`, `STATE_DIR`) ; repris de `~/.glorfindel` au démarrage du bot s'ils y manquent, jamais remplacés (`carry_legacy`), le battement jamais repris ; la watch les lit là, et là où ils étaient tant que le bot n'a pas redémarré (`glorfindel/vm_notices.py`, `_bot_read`) |
+| les restaurations que suit la console et leurs échecs | `runs/console/state/` |
+| le job d'une restauration, rafraîchi par `/api/jobs/{vm_name}?refresh=true` | lu et montré, plus écrit |
+| la préparation (`readiness.json`), la découverte (`discovered_assets.json`), les verdicts du drill, les cartes, les notices | lus seulement : la lecture seule suffit, la watch les écrit |
+| le restore par la CLI (le drapeau de l'exécuteur éteint), qui écrit le job et la carte | refusé là où `~/.glorfindel` est en lecture seule, avec la voie qui reste (`eregion_core/restore_queue.py`, `cli_refusal`) |
+
+- **Les montages** (`docker-compose.yml`) : `~/.glorfindel` en `:ro` chez la console et chez le bot ;
+  la watch et l'exécuteur de restore seuls l'écrivent (`tests/unit/test_profiles.py`). `runs/console/state`
+  et `runs/bot/state` vivent sous `runs/console` et `runs/bot`, que chacun monte en écriture et que les
+  autres montent en lecture seule ; `make` les crée et refuse un lien (`RUNS_DIRS`).
+- **Le registre des cartes de la watch** (`glorfindel/own_cards.py`, §2.4) : dans la watch, la dédup de
+  `record` ne fond une détection que dans une carte que la watch a écrite. Une carte d'une autre main
+  reste ce qu'elle est, sans proposition (une approbation y est refusée, `proposal_missing`), et la watch
+  écrit la sienne à côté. Le registre vit dans `~/.eregion/watch-queue/own_cards.json`, que seule la
+  watch monte, et survit à son redémarrage. Son écriture qui échoue se dit sur la sortie d'erreur de la
+  watch, une fois par échec (FS1i r3) ; la carte s'écrit quand même. **Ce que la watch a signé** (SEC-B, `_SIGNED`) y survit
+  aussi (`signed_proposals.json`) : après un redémarrage, une carte qu'elle a signée se re-signe, une
+  mémoire réécrite par une autre main ne signe que ce qu'elle dit de sa forme. Hors de la watch (la CLI,
+  les tests), le registre est éteint : toute carte se fond, comme avant.
+- **La compatibilité** : une watch d'avant FS1i refuse une demande de l'état local (un genre qu'elle ne
+  connaît pas) ; une console ou un bot d'avant FS1i écrivait sous un montage que compose met désormais
+  en lecture seule. Ils sortent ensemble, dans la 0.8.0.
+- **Ce qui reste ouvert, et pourquoi** :
+  - l'exécuteur de restore écrit encore `~/.glorfindel` (le job, la carte) : il tourne à part, sous son
+    identité, et refuse chaque demande jusqu'à TOT1 (#685, §11) ; la CLI de l'opérateur, sur l'hôte, aussi ;
+  - **un restore depuis la console ou le bot n'est plus possible** tant que l'exécuteur refuse (TOT1,
+    #685) : la CLI qu'ils lançaient écrit l'état local, refusée. La voie qui reste est le poste de
+    l'opérateur, hors de tout conteneur : `glorfindel restore <vm> --yes` ou `make bench-restore`, sous la
+    paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`) ; la watch lit ensuite le restore
+    sur Azure et lève l'isolement (REC1). Jamais dans le conteneur de la watch : sa paire n'a pas le rôle
+    (`infra/glorfindel-host/main.tf`, `glorfindel/cli.py`). Aucune échappatoire n'est ajoutée : jamais
+    plus ouvert. Rouvrir un restore depuis la console ou le bot dans la 0.8.0 reste à trancher par
+    Jonathan ;
+  - `~/.cache/chroma` reste en écriture chez la console et le bot : la mémoire des précédents, hors du
+    Q5, qui nommait `~/.glorfindel` ;
+  - le registre adopte, à son premier démarrage, les cartes du magasin (écrites avant FS1i, rien ne les
+    distingue) ; il garde les 8 192 dernières : une carte qui en sort fait une carte neuve à sa
+    détection suivante — du bruit, jamais un silence ;
+  - un bot pris écrit encore ses propres fichiers (`runs/bot/state/`) : il peut taire ses annonces, ce
+    qu'il pouvait déjà en ne postant pas ; la console ne le peut plus ;
+  - un 200 de la console qui n'est pas du JSON (un proxy devant elle) se lit, à la page, comme une réponse
+    vide : ✓ (FS1i r3, relecture de Codex) ;
+  - le suivi de la page s'arrête à 60,5 s quand la demande vit 120 s (`aq.MAX_LIFETIME_S`, et la watch la
+    prend jusqu'à 150 s, `aq.TAKE_S`) : il dit l'attente et le chemin du reçu, jamais ✓ ; la réponse plus
+    tardive se lit au reçu ;
+  - le Skip, l'hypothèse, la leçon, le seuil et les vérifications d'identité et de porte ne lisent pas
+    `receipt_note` : un reçu fait avec une note y dirait ✓ seul. La limite est latente : la watch ne rend
+    aujourd'hui aucune note sur un `done` de l'état local (`state_requests.run`) ;
+  - les limites A et C de FS1f (§15) restent ce qu'elles étaient.
+- **Le geste de Jonathan** : redéployer Imladris par la release (le CD) ; `make` crée `runs/console/state`
+  et `runs/bot/state`. Rien à poser dans `host.env`.
+- **Tests** : `tests/unit/test_state_queue.py` (la liste fermée, les arguments exacts, le bot borné à
+  ses boutons, la watch qui écrit seule, le refus du magasin dit avec ses mots, la file éteinte, le rejeu,
+  le clic du bot : fait, refusé, en route, suivi en tâche de fond et dit dans le fil ; le débit propre de
+  l'état local ; l'acquittement dans la demande du jugement, son échec dit à part ; FS1i r3 : un argument
+  non imprimable refusé, l'acquittement d'une carte inconnue refusé, un jugement par préfixe acquitté sur
+  l'id entier, un retrait qui échoue ne cache rien, la note de la watch dite ⚠),
+  `test_state_read_only.py` (la reprise des fichiers du bot,
+  jamais un remplacement, la lecture seule, le battement jamais repris, le refus du restore par la CLI et
+  sa voie), `test_action_proposal.py` (le registre, son premier démarrage, son redémarrage, la mémoire de
+  ce qui est signé), `test_runs_mounts.py`, `test_profiles.py`, `test_home_sandbox.py`,
+  `test_restore_executor.py`, `test_bot_fallback.py`, `test_console_judge_batch.py`. Mutants M702–M709,
+  M712, M717–M719, M624–M628, M646–M648 (`scripts/mutants/FS1i.py`) ; JUG3 M6736–M6738, JUG6 M8363,
+  M8367, VRD1 M8291, M8295, VP1b M6345, M6346, FS1c M4058, MBV1 M7561 réancrés, leur sens gardé.

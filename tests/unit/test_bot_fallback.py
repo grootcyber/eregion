@@ -573,7 +573,7 @@ def test_the_bot_stopping_removes_its_beat(monkeypatch):
     from glorfindel import bot
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("DISCORD_CHANNEL_ID", "1")
-    monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1, FS1e: the queue off, said
 
     def run(self, token, log_handler=None):
         bot_beat.write()
@@ -610,14 +610,15 @@ def test_docker_stop_removes_the_beat(tmp_path):
     import sys
     import time
     root = Path(__file__).resolve().parents[2]
-    home = tmp_path / "home"
-    beat = home / ".glorfindel" / "bot_heartbeat.json"
+    home, work = tmp_path / "home", tmp_path / "work"
+    work.mkdir()
+    beat = work / "runs" / "bot" / "state" / "bot_heartbeat.json"     # FS1i: in its own directory of runs/
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "stopped_bot.py").write_text(_STOPPED_BOT)
     env = {k: v for k, v in os.environ.items() if k != "EREGION_ACTION_QUEUE"}
     env.update(HOME=str(home), PYTHONPATH=str(root), DISCORD_BOT_TOKEN="fake-token", DISCORD_CHANNEL_ID="1")
-    proc = subprocess.Popen([sys.executable, str(scripts / "stopped_bot.py")], cwd=root, env=env,
+    proc = subprocess.Popen([sys.executable, str(scripts / "stopped_bot.py")], cwd=work, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 60
@@ -655,9 +656,11 @@ def test_the_watch_reads_the_files_the_bot_writes():
     root = Path(__file__).resolve().parents[2] / "glorfindel"
     bot_src = (root / "bot.py").read_text(encoding="utf-8")
     notices_src = (root / "vm_notices.py").read_text(encoding="utf-8")
+    # FS1i (#1770): in the bot's own directory of runs/, which the watch mounts read-only.
+    assert bot_beat.STATE_DIR == Path("runs") / "bot" / "state"
     for name in ("bot_notices_posted.json", "bot_posted.json"):
-        line = f'Path.home() / ".glorfindel" / "{name}"'
-        assert line in bot_src and line in notices_src
+        assert f'bot_beat.STATE_DIR / "{name}"' in bot_src
+        assert f'Path("runs") / "bot" / "state" / "{name}"' in notices_src
     assert vm_notices.ACTION_KIND == escalations.EXECUTED_TYPE
 
 
@@ -711,7 +714,7 @@ def test_a_webhook_that_never_answers_holds_neither_the_watch_s_beat_nor_its_rea
     from glorfindel import cli
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv(wc.CHANNEL_ENV, raising=False)
-    monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1, FS1e: the queue off, said
     monkeypatch.setenv("GLORFINDEL_REASSERT_INTERVAL_S", "0.000001")    # at each housekeeping
     monkeypatch.setenv("GLORFINDEL_RECOVERY_INTERVAL_S", "0")
     monkeypatch.setenv("GLORFINDEL_DOOR_FACTS_INTERVAL_S", "0")
@@ -1159,7 +1162,7 @@ def test_the_bot_puts_the_sigterm_handler_back_when_it_stops(monkeypatch):
     from glorfindel import bot
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "fake-token")
     monkeypatch.setenv("DISCORD_CHANNEL_ID", "1")
-    monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")   # FSD1, FS1e: the queue off, said
     before = signal.getsignal(signal.SIGTERM)
     during: list = []
     monkeypatch.setattr(bot.GlorfindelBot, "run",

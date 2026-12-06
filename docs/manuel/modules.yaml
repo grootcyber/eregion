@@ -1397,16 +1397,57 @@ briques:
     lots: [FS1c]
     issue: 571
     doc: docs/design/file-actions-signee.md
-    note: "Off by default: EREGION_ACTION_QUEUE=1 turns it on."
+    note: "Off by default until FSD1 (0.7): EREGION_ACTION_QUEUE=1 turned it on; it is now the default."
 
   - id: g-file-defaut
     composant: glorfindel
     poste: g-agir
-    nom: "The signed queue by default, measured on the bench"
-    etat: prevue
-    release: "0.x"
-    lots: [FS1c]
-    issue: 571
+    nom: "The signed queue by default: EREGION_ACTION_QUEUE empty or absent is on, read from one place by the watch, the console, the bot and the Makefile; only an exact 0 turns it off (it kept the direct call until FS1e removed it, in the same release); a host without its keys never switches silently (a first Imladris starts at 0, the queue's preflight says what lacks and the gesture, make imladris-queue-keys), and locally the start and the watch say the missing key; mutants M9842-M9845, M9862-M9864 and M9884-M9885 caught"
+    etat: main
+    release: "0.7"
+    lots: [FSD1]
+    issue: 1597
+    doc: docs/design/file-actions-signee.md
+
+  - id: g-identites-lectrices
+    composant: glorfindel
+    poste: g-agir
+    nom: "The console and the bot only read: check_permissions names the writes an identity holds; a console or a bot that still writes, the queue on, is said in its readiness (information, never a hold) and at the audit with the roles to remove, never one to grant; the 403 of the direct call said why, in the console and the bot, until FS1e removed the direct call; their ids out of the watch's own callers; removing their roles is a maintainer's gesture, Imladris's separation waits for answers; mutants M9989-M9998 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1d]
+    issue: 1598
+    doc: docs/design/file-actions-signee.md
+
+  - id: g-retrait-appel-direct
+    composant: glorfindel
+    poste: g-agir
+    nom: "The console and the bot never write on Azure: a gesture is a request of the signed queue, the watch alone runs it; EREGION_ACTION_QUEUE=0 keeps no direct call, it refuses every gesture and says the way left, the watch's CLI on its host; a static test of the boundary fails when a write of the connector, a gesture of the watch or a process started comes back in the console or the bot, the restore alone excepted until it has a path of its own; the watch's Run Command card says Imladris' managed identity still shared by the three containers until it is separated, a command under it from the watch or a compromised container; a queue's line said on one line in the watch's terminal; mutants M498-M509, M866, M867 caught; the CD's refusal says the right gesture first, then what EREGION_ACTION_QUEUE=0 costs, until its line is removed (FS1h), mutants M558-M559 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1e, FS1h]
+    issue: 1599
+    doc: docs/design/file-actions-signee.md
+
+  - id: g-mode-par-la-file
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch alone writes the mode: the console asks it through the signed queue whatever CFG5's flag and mounts the configuration read-only (compose's defaults, the Makefile sets none, --check refuses another mount); the queue off, a change of mode refused with the way left; the reserves accepted travel in the request, the watch notes them and checks the VM again itself, never the console's verdict, and the gate checks again a VM so marked before it acts; a readiness not noted is said as a warning; the approved rules, acknowledgments, verdicts and ~/.glorfindel read-only taken by FS1i (#1770); mutants M1443-M1449, M710, M711 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1f]
+    issue: 1600
+    doc: docs/design/file-actions-signee.md
+
+  - id: g-etat-par-la-file
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch alone writes the local state: the console and the bot mount ~/.glorfindel read-only; an acknowledgment, a verdict, a Skip, a hypothesis, a lesson, a threshold, an exception, a check, an approved or rejected rule are signed requests the watch replays against its store's guards, the bot asking only what its buttons do; a refusal said with the watch's words, never told done before the receipt; their own files in runs/console/state and runs/bot/state; the CLI restore refused where the state is read-only, with the way left; the watch's card registry and what it signed survive its restart, a detection never folded into another hand's card; mutants M702-M709 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1i]
+    issue: 1770
+    doc: docs/design/file-actions-signee.md
 
   - id: g-executeur-restore
     composant: glorfindel
@@ -2398,10 +2439,10 @@ briques:
   - id: g-levee-restore-liee
     composant: glorfindel
     poste: g-agir
-    nom: "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught"
+    nom: "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught. ISO8b: a record that can't be read is never 'no verdict' (the watch judges the job again), the watch's own reason on the card, the lift closing the cards that held it, the deallocation read as a whole operation as the bench measured it; M335-M341. ISO8c: the rejudges kept (a record that does not read keeps the request, case 1 and the gesture's last read say why, a malformed mark 'acted on' is a record that does not read), a deallocation naming another requester or without a date ties nothing, the holds closed by the head of their reason; M554-M557"
     etat: main
     release: "0.7"
-    lots: [ISO8]
+    lots: [ISO8, ISO8b, ISO8c]
     issue: 1681
     doc: docs/design/registre-isolation.md
 
@@ -2937,6 +2978,16 @@ briques:
     issue: 1735
     doc: docs/glorfindel.md
 
+  - id: g-levee-gardee-zone-exposee
+    composant: glorfindel
+    poste: g-agir
+    nom: "In the exposed zone too, a rule the unblock's guard keeps on purpose (I4B, I5Q, a deleted VM) has a card of its own: the 24-hour expiry says the lift kept, never failed, once per set of rules kept, and rests as BLK1's (5 min, doubled, an hour at most); a real failure stays failed, tried at each pass"
+    etat: main
+    release: "0.7"
+    lots: [ISO27]
+    issue: 1737
+    doc: docs/glorfindel.md
+
   - id: g-anciens-noms-dits
     composant: glorfindel
     poste: g-verifier
@@ -2986,6 +3037,46 @@ briques:
     lots: [ISO32]
     issue: 1746
     doc: docs/glorfindel.md
+
+  - id: g-repose-quarantaine-refusee
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The put-back of an isolation refused its quarantine (an Azure Policy) keeps its rules, as placed, the refusal still said: the region's quarantine NSG is neither read nor rewritten for a VM it never holds, never written for a deleted VM that sat in it (E8, R-D20); a policy lifted is tried again at an isolation after the release, its state gone, and by an isolation a release or a cut holds, isolated again, never by a put-back nor by an isolation asked again while it stands; mutants M484-M488 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO34]
+    issue: 1751
+    doc: docs/design/reaffirmation.md
+
+  - id: g-refus-quarantaine-non-retente
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A quarantine refusal only read again, at a put-back or an isolation asked again while one stands, is said not tried again while the isolation holds, never as refused anew: the readiness reserve keeps the date of the last try, the isolation's answer and the put-back's card say it; a try after the release, refused again, is dated again; so is a real try after a refusal read again; the reserve's fix no push to release a VM perhaps compromised; the refusal's code in a module of its own (quarantine_refusal.py), no ceiling raised; mutants M489-M493 and M496 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO36]
+    issue: 1758
+    doc: docs/design/reaffirmation.md
+
+  - id: g-orpheline-decoupage
+    composant: glorfindel
+    poste: g-agir
+    nom: "The orphan sweep split, nothing of its behaviour changed: the cards a pass replaces (U1O, I5Q) decided in glorfindel/orphan_replaced.py, each a function a test calls alone, the pass's end in a function of its own; orphans.py from 498 lines to 426, its _sweep from 239 to 139; orphans.py under a ceiling that only comes down, the new module under 300 lines and its functions under 50 (test_file_sizes.py); the mutants on the moved lines re-anchored, three on the seams (M481-M483), all caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO33]
+    issue: 1749
+    doc: docs/glorfindel.md
+
+  - id: g-orpheline-relecture
+    composant: glorfindel
+    poste: g-agir
+    nom: "The orphan sweep's follow-ups, nothing of its behaviour changed: the card's anchors in reaffirmation.md exact (where it is written, where it closes), orphan_replaced.py's docstring says what its functions write (no card, nothing to Azure), _sweep under a ceiling of its own that only comes down (139 lines, test_file_sizes.py)"
+    etat: main
+    release: "0.7"
+    lots: [ISO35]
+    issue: 1754
+    doc: docs/design/reaffirmation.md
 
   - id: g-redaction
     composant: glorfindel
@@ -5067,6 +5158,16 @@ briques:
     issue: 1502
     doc: docs/operations.md
 
+  - id: s-identite-imladris-demarrage
+    composant: socle
+    poste: s-heberger
+    nom: "The start of the identity executor on Imladris judged by what it says, not by a fixed delay: a tick only once the executor wrote its start line (its contract read and armed), its container still running; an exit or 86 seconds of silence refused (its two probes, the 60 s it gives its contract's reads, a 20 s margin), its last 50 lines shown, its container removed, a redeployment's warning said; the bound tied to the two probes and to the contract's read budget, the line to the executor, its logs read before its state, by tests; mutants M9973-M9976, M9987-M9988 caught"
+    etat: main
+    release: "0.7"
+    lots: [IDS1]
+    issue: 1661
+    doc: docs/operations.md
+
   - id: s-cd
     composant: socle
     poste: s-heberger
@@ -5076,6 +5177,16 @@ briques:
     version: "0.4.2"
     lots: [H1, H1b, H1c, H1d]
     issue: 244
+
+  - id: s-deploiement-verrou-rendu
+    composant: socle
+    poste: s-heberger
+    nom: "A deployment by hand of Imladris no longer refused as in progress when none runs: the automatic maintenance a fetch leaves running never keeps the deployment lock, which the script still holds from its start to its end; every refusal unchanged; the deployment tests say the script's exit code and stderr when they fail; mutants M9925-M9926 caught"
+    etat: main
+    release: "0.7"
+    lots: [HDT1]
+    issue: 1654
+    doc: infra/glorfindel-host/README.md
 
   - id: s-profils
     composant: socle
@@ -5327,6 +5438,26 @@ briques:
     issue: 899
     doc: docs/operations.md
 
+  - id: s-machine-plus-rapide
+    composant: socle
+    poste: s-prouver
+    nom: "Azure's invariant machine a third faster, testing exactly what it tested: the in-memory Azure remembers what it read (addresses, an NSG's sorted rules, a world's flows), each memory keyed by all it reads, and the machine's configuration is parsed once per text; at the same seed and budget the same sequences byte for byte and the same mutants caught; nothing of Glorfindel changed"
+    etat: main
+    release: "0.7"
+    lots: [CI16]
+    issue: 1757
+    doc: docs/operations.md
+
+  - id: s-machine-cle-flux
+    composant: socle
+    poste: s-prouver
+    nom: "The fake Azure remembers its flows only when the text of its inputs captures their values"
+    etat: main
+    release: "0.7"
+    lots: [CI17]
+    issue: 1764
+    doc: docs/operations.md
+
   - id: s-nuit-parlante
     composant: socle
     poste: s-prouver
@@ -5358,6 +5489,16 @@ briques:
     version: "0.7.4"
     lots: [NGT1b]
     issue: 1310
+    doc: docs/operations.md
+
+  - id: s-nuit-journaux
+    composant: socle
+    poste: s-prouver
+    nom: "The nightly invariants job reads colored logs again and strips terminal controls before classifying failures"
+    etat: main
+    release: "0.7"
+    lots: [CI15]
+    issue: 1732
     doc: docs/operations.md
 
   - id: s-macos-modele
@@ -5494,6 +5635,16 @@ briques:
     version: "0.7.4"
     lots: [FLW1]
     issue: 1477
+
+  - id: c-nsg-garde-glorfindel
+    composant: celebrimbor
+    poste: c-construire
+    nom: "An apply of the bench no longer removes Glorfindel's blocks and isolations from the subnet's NSG: the bench's rules laid at its creation, the list of rules then left to Glorfindel; proven by a Terraform test over an NSG Glorfindel wrote in, mutants M9728-M9731 caught"
+    etat: main
+    release: "0.7"
+    lots: [NSGB1]
+    issue: 1484
+    doc: docs/azure.md
 
   - id: k-approuver-depuis-la-fenetre
     composant: console
@@ -6349,6 +6500,76 @@ briques:
     issue: 1375
     pr: 1376
     doc: docs/design/contrats-publics.md
+
+  - id: s-contrats-experience
+    composant: socle
+    poste: s-prouver
+    nom: "The experiment and catalogue contracts read: every experiment says its schema_version, and Annatar and Gothmog apply the schema at the run, refusing with the reason, never played unvalidated; never at the plan, by choice; the injectors' image carries schemas/ and its build proves it; proven in both schemas; the catalogue says its major, and each of its readers refuses another, saying it; mutants M9788–M9797 caught"
+    etat: main
+    release: "0.7"
+    lots: [CTR4]
+    issue: 1604
+    doc: docs/design/contrats-publics.md
+
+  - id: s-contrats-site-signaux
+    composant: socle
+    poste: s-prouver
+    nom: "The signal contract published: its page on the site (what is frozen, its number, its versions) and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/signaux.html
+
+  - id: s-contrats-site-experience
+    composant: socle
+    poste: s-prouver
+    nom: "The experiment contract published: its page on the site and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there; its line 1.0 rewritten before the freeze"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/experience.html
+
+  - id: s-contrats-site-catalogue
+    composant: socle
+    poste: s-prouver
+    nom: "The catalogue contract published: its page on the site (its form and ready statuses, never its entries) and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/catalogue.html
+
+  - id: s-contrats-site-fournisseur
+    composant: socle
+    poste: s-prouver
+    nom: "The provider interface contract published: its page on the site, what the core reads of a cloud adapter, its number and its versions"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/fournisseur.html
+
+  - id: s-contrats-release
+    composant: socle
+    poste: s-prouver
+    nom: "The release says the public contracts: each table compared to the tag before, read in Git; a contract changed said before the freeze, refused from 1.0.0 on without its CHANGELOG line, named; the contracts' numbers at the end of the version's pull request and of the release notes"
+    etat: main
+    release: "0.7"
+    lots: [CTR6]
+    issue: 1653
+    doc: docs/contrats/index.html
+
+  - id: k-catalogue-module
+    composant: console
+    poste: k-voir
+    nom: "The console's catalogue in a module of its own, nothing of its behaviour changed: eregion_console/catalog_view.py lists the techniques and faults for /api/catalog, the coverage, the exercises and the plans, the same keys, the same refusal of another major (M9795 re-anchored there, caught); api.py from 3821 lines to 3792, its ceiling lowered to that (test_file_sizes.py green again on main)"
+    etat: main
+    release: "0.7"
+    lots: [CTR4b]
+    issue: 1760
+    doc: docs/fichiers-cles.md
 
   - id: s-contrats-publics-code
     composant: socle

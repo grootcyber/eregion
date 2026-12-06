@@ -11,7 +11,7 @@ import time
 
 from rich.markup import escape as _esc_markup
 
-from glorfindel.terminal import outside as _outside, say_failure as _say_failure
+from glorfindel.terminal import one_line as _one_line, outside as _outside, say_failure as _say_failure
 from glorfindel.watch import beat as _beat, networks as _networks, rules as _rules, startup as _startup
 from glorfindel.watch import config_tasks as _config_tasks, lift_note as _lift_note
 from glorfindel.watch.beat import Heartbeat
@@ -118,7 +118,7 @@ class Watch:
 
     def _say_queue(self, text: str) -> None:
         with self._output_lock:
-            self.console.print(f"[cyan]{_esc_markup(text)}[/cyan]")
+            self.console.print(f"[cyan]{_esc_markup(_one_line(text))}[/cyan]")
 
     def _each(self, tasks) -> None:
         """Each task on its own: one that keeps failing (an old isolation the subscription

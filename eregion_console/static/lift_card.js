@@ -140,7 +140,7 @@ async function _liftHold(vmName, route, confirm) {
 async function verifyDoor(escId) {
   const before = String(((_escById[escId] || {}).door_read || {}).read_at || '');
   let d;
-  try { d = await (await _post(`/api/lift/verify/${_seg(escId)}`)).json(); }
+  try { d = await _asked(`/api/lift/verify/${_seg(escId)}`); }
   catch (err) { toast('✗ ' + err.message); return; }
   if (d.error) { toast('✗ ' + d.error); return; }
   toast('🔎 Asked to the watch — it reads the door and notes it on the card');

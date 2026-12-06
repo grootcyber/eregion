@@ -1,9 +1,16 @@
-"""The console's judging gestures (observation, docs/observation.md) — out of api.py (its ceiling, WCH1): a verdict
-and why a « wrong » (VRD1), a verdict proposed on an exercise confirmed or refused (VP1), the Skip (JUG6, #1304), a
-verdict on a hypothesis and a lesson of the client's layer accepted (ENQ6a, #1312) — and what the enquiry's base
-learned, read only —, and the answer to an exception of the gate proposed after three false alarms (PRT3, #1308).
-Each gesture writes the cards' store of this host, as the CLI and the bot do (glorfindel/escalations.py); none
-writes in Azure.
+"""The console's gestures on Glorfindel's local state (observation, docs/observation.md) — out of api.py (its ceiling,
+WCH1): a verdict and why a « wrong » (VRD1), a verdict proposed on an exercise confirmed or refused (VP1), the Skip
+(JUG6, #1304), a verdict on a hypothesis and a lesson of the client's layer accepted (ENQ6a, #1312) — and what the
+enquiry's base learned, read only —, the answer to an exception of the gate proposed after three false alarms (PRT3,
+#1308), a lower threshold accepted (CAL1), the card acknowledged, the check of an identity or a door asked (IR1a,
+LEV5), a proposed rule approved or rejected.
+
+**The console asks, the watch writes** (FS1i, #1770): the console mounts ``~/.glorfindel`` read-only. Each gesture is a
+request of the local state (eregion_core/state_queue.py), signed by the console's key and deposited in
+``runs/console/queue/``; the route answers at once with its id (``pending``), the page follows its receipt
+(``_settled``, ``GET /api/queue/<id>``) and reads there what the route answered before — or the watch's refusal, with
+its reason. The queue off (``EREGION_ACTION_QUEUE=0``): refused, as every gesture (FS1e, ``QUEUE_OFF``). None writes
+in Azure.
 """
 from __future__ import annotations
 
@@ -12,65 +19,95 @@ from fastapi import APIRouter
 router = APIRouter()
 
 
+def _note(body) -> str:
+    return str((body or {}).get("note", ""))[:300]
+
+
+def _ack(body) -> bool:
+    """FS1i r1: the card acknowledged in the judgement's own request — the page's one click, as the bot's — never a
+    second request: a batch of verdicts asks one request a card. Only a JSON ``true``; anything else, not asked."""
+    return (body or {}).get("ack") is True
+
+
+async def ask(op: str, args: dict) -> dict:
+    """The gesture deposited as a request of the local state, never awaited (FS1c): ``pending`` and its id — or
+    the error that kept it from being asked (the queue off, the key, the write), said."""
+    from eregion_console import api
+    from eregion_core import state_queue
+    by = {"via": "console-token", "session": api._SESSION_TAG.get()}
+    asked = await api._gesture(state_queue.deposit, "console", op, args, by=by, root=api._RUNS)
+    if "error" in asked:
+        return {"via": "queue", "request": "", **asked}
+    return {"via": "queue", "request": asked["request"], "state": "deposited", "pending": True,
+            "follow": f"/api/queue/{asked['request']}", "op": op}
+
+
 @router.post("/api/escalations/{esc_id}/verdict")
 async def set_verdict(esc_id: str, body: dict) -> dict:
     """The operator's judgement of a card: right / wrong / unsure (observation), and why a « wrong » (VRD1)."""
-    from glorfindel import escalations as esc_module, verdict_cause
-    try:
-        e = esc_module.set_verdict(esc_id, *verdict_cause.asked(body))
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "verdict": e["verdict"], **({"cause": c} if (c := verdict_cause.of(e)) else {})}
+    from glorfindel import verdict_cause
+    verdict, note, cause = verdict_cause.asked(body)
+    return await ask("verdict", {"card": esc_id, "verdict": verdict[:200], "note": note[:300], "cause": cause[:200],
+                                 "ack": _ack(body)})
 
 
 @router.post("/api/escalations/{esc_id}/proposed/confirm")
 async def confirm_proposed(esc_id: str, body: dict) -> dict:
     """VP1 (#615): the verdict proposed on an expected exercise card, confirmed — it becomes the
     operator's verdict (``escalations.confirm_proposed``). Never on a card without a proposal."""
-    from glorfindel import escalations as esc_module
-    try:
-        e = esc_module.confirm_proposed(esc_id, str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "verdict": e["verdict"]}
+    return await ask("confirm_proposed", {"card": esc_id, "note": _note(body), "ack": _ack(body)})
 
 
 @router.post("/api/escalations/{esc_id}/proposed/refuse")
 async def refuse_proposed(esc_id: str, body: dict) -> dict:
     """VP1: the verdict proposed refused — gone, never proposed again; the card stays to judge."""
-    from glorfindel import escalations as esc_module
-    try:
-        esc_module.refuse_proposed(esc_id, str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True}
+    return await ask("refuse_proposed", {"card": esc_id, "note": _note(body)})
 
 
 @router.post("/api/escalations/{esc_id}/exception")
 async def answer_exception(esc_id: str, body: dict) -> dict:
     """PRT3: the exception proposed on a card accepted or refused (``escalations.answer_exception``) — only the
     answer is written; the watch takes it at its next pass and writes the exception in its own state."""
-    from glorfindel import escalations as esc_module
     answer = str((body or {}).get("answer", ""))
     if answer not in ("accept", "refuse"):
         return {"error": "answer must be accept or refuse"}
-    try:
-        e = esc_module.answer_exception(esc_id, answer == "accept", str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "answer": e["gate_exception"]["answer"]}
+    return await ask("exception", {"card": esc_id, "answer": answer, "note": _note(body)})
 
 
 @router.post("/api/escalations/{esc_id}/skip")
 async def skip(esc_id: str, body: dict) -> dict:
     """JUG6: a card the operator will not judge — acknowledged, out of TO JUDGE, never a verdict
     (``escalations.skip``). Refused on a card judged already, or one that carries no decision."""
-    from glorfindel import escalations as esc_module
-    try:
-        e = esc_module.skip(esc_id, str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "skipped": e[esc_module.SKIPPED_FIELD]["at"]}
+    return await ask("skip", {"card": esc_id, "note": _note(body)})     # it acknowledges the card itself (FS1i r2)
+
+
+@router.post("/api/action/ack/{esc_id}")
+async def ack(esc_id: str) -> dict:
+    """The card acknowledged (``escalations.resolve``). IR1ce: its identity requests withdrawn by the page's next
+    read of the state (``identity_requests.settle``), once the watch has resolved it."""
+    return await ask("ack", {"card": esc_id})
+
+
+@router.post("/api/identity/verify/{esc_id}")
+async def identity_verify(esc_id: str) -> dict:
+    """« Verify » on an identity card (IR1a): the request written on the card, by the watch — which reads Graph,
+    read only, and notes held, not held or unreadable on the card's thread (`identity_checks`). The console never
+    reads Graph itself (it holds no right on Entra ID), and writes nothing on Azure: a button the read-only mode
+    leaves on."""
+    return await ask("identity_check", {"card": esc_id})
+
+
+@router.post("/api/action/approve-rule/{proposal_id}")
+async def approve_rule(proposal_id: str) -> dict:
+    """Approve a proposed rule: written by the watch to the client's layer (P1, ~/.glorfindel/client_rules.yaml), the
+    shipped base read to resolve its asset. Its receipt says where it went, as the CLI does."""
+    return await ask("approve_rule", {"proposal": proposal_id})
+
+
+@router.post("/api/action/reject-rule/{proposal_id}")
+async def reject_rule(proposal_id: str) -> dict:
+    """Reject a proposed detection rule without adding it to detection_rules.yaml."""
+    return await ask("reject_rule", {"proposal": proposal_id})
 
 
 # ENQ6a (#1312; docs/design/enquete-raisonnee.md §8.2, §3.4): a verdict on a hypothesis of a card's enquiry, and a
@@ -80,26 +117,16 @@ async def skip(esc_id: str, body: dict) -> dict:
 @router.post("/api/escalations/{esc_id}/hypotheses/{hypothese}/verdict")
 async def set_hypothesis_verdict(esc_id: str, hypothese: str, body: dict) -> dict:
     """The operator's verdict on one hypothesis of the card (right / wrong / unsure)."""
-    from glorfindel import hypothesis_verdict
-    try:
-        e = hypothesis_verdict.set_hypothesis_verdict(esc_id, hypothese, str((body or {}).get("verdict", "")),
-                                                      str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "hypothese": hypothese, "verdict": hypothesis_verdict.of(e)[hypothese]["verdict"]}
+    return await ask("hypothesis", {"card": esc_id, "hypothese": hypothese[:200],
+                                    "verdict": str((body or {}).get("verdict", ""))[:200], "note": _note(body)})
 
 
 @router.post("/api/escalations/{esc_id}/lesson/accept")
 async def accept_lesson(esc_id: str, body: dict) -> dict:
     """A lesson that relaxes, proper to this environment, accepted until its deadline (in days)."""
-    from glorfindel import hypothesis_verdict
     jours = (body or {}).get("jours")
-    try:
-        e = hypothesis_verdict.accept_lesson(esc_id, jours if isinstance(jours, int) else -1,
-                                             str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "echeance": e["lecon"]["acceptee"]["echeance"]}
+    return await ask("lesson", {"card": esc_id, "jours": jours if isinstance(jours, int) and not isinstance(
+        jours, bool) else -1, "note": _note(body)})
 
 
 @router.get("/api/enquiry/learned")
@@ -130,10 +157,5 @@ async def thresholds() -> dict:
 @router.post("/api/escalations/{esc_id}/threshold/accept")
 async def accept_threshold(esc_id: str, body: dict) -> dict:
     """A lower threshold the calibration holds for one action, accepted — held again to the table, the base and
-    the floor."""
-    from glorfindel import learned_threshold
-    try:
-        e = learned_threshold.accept(esc_id, str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "action": e["threshold"]["action"], "vers": e["threshold"]["vers"]}
+    the floor, by the watch."""
+    return await ask("threshold", {"card": esc_id, "note": _note(body)})

@@ -46,22 +46,19 @@ MUTANTS = [
      '    sig = f"{sig}|{state}" if state else sig\n',     # JUG6: the Skip's suffix after it
      '    sig = f"{sig}|{state}"\n'),
     ("M6345", "after a confirmation, the VM's thread not archived — another path than a verdict's (VP1b)", BOT,
+     # re-anchored by FS1i r1 (#1770): the watch acknowledges in the request; the words built once (``done``)
      "        # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.\n"
-     "        await _judged(self, interaction,\n"
-     "                      f\"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) "
-     "— judged by **{who}**\")\n",
-     "        esc_module.resolve(self.esc[\"id\"])\n"
+     "        await _judged(self, interaction, done(e) + bot_state.unacked(e, self.esc))\n",
      "        for item in self.view.children:\n"
      "            item.disabled = True\n"
      "        await interaction.response.edit_message(view=self.view)\n"
-     "        await interaction.followup.send(\n"
-     "            f\"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) "
-     "— judged by **{who}**\")\n"),
-    ("M6346", "a judged card archives its VM's thread though a card still waits in it (VP1b)", BOT,
-     "    if not remaining and isinstance(interaction.channel, discord.Thread):\n"
-     '        await interaction.channel.edit(archived=True, reason="All escalations handled")\n',
-     "    if isinstance(interaction.channel, discord.Thread):\n"
-     '        await interaction.channel.edit(archived=True, reason="All escalations handled")\n'),
+     "        await interaction.followup.send(done(e))\n"),
+    # re-anchored by FS1i r1 (#1770): one archive for every path, the click's and the watch's answer past it
+    ("M6346", "a judged card archives its VM's thread though a card still waits in it (VP1b)",
+     "glorfindel/bot_state.py",
+     "    if isinstance(channel, discord.Thread) and not any(_thread_key(e) == _thread_key(esc)\n"
+     "                                                       for e in escalations.pending()):\n",
+     "    if isinstance(channel, discord.Thread):\n"),
 ]
 TESTS = {
     "M6336": f"{_P}::test_confirmed_then_judged_by_hand_it_no_longer_says_proposed "

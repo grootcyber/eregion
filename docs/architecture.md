@@ -89,10 +89,11 @@ flowchart TB
     BOT <--> S
     CLI <--> S
     K --- W
-    WR -. "dépose, si EREGION_ACTION_QUEUE=1" .-> Q
-    BOT -. "dépose, si EREGION_ACTION_QUEUE=1" .-> Q
+    WR -. "dépose (0 : geste refusé)" .-> Q
+    BOT -. "dépose (0 : geste refusé)" .-> Q
     Q -. "relève, vérifie" .-> W
-    W & WR & BOT & CLI -->|"un écrivain par VM<br/>verrou de fil + flock"| AZ["Azure<br/>NSG, cartes réseau, Compute, Backup"]
+    W & CLI -->|"un écrivain par VM<br/>verrou de fil + flock"| AZ["Azure<br/>NSG, cartes réseau, Compute, Backup"]
+    WR & BOT -. "le restore seul, jusqu'à FS1g" .-> AZ
     W -->|"KQL"| LAW[("Log Analytics")]
     W -->|"LiteLLM"| LLM["LLM<br/>Claude par défaut"]
     W -->|"GET seulement, IR1a"| GR["Microsoft Graph<br/>en lecture"]
@@ -111,10 +112,12 @@ flowchart TB
     style Host fill:#f4f7fb,stroke:#aab4c3,color:#18212b
 ```
 
-- **Aujourd'hui, la console et le bot écrivent sur Azure eux-mêmes**, sous leur identité (sur Imladris,
-  celle de la VM, partagée par les trois conteneurs). Avec `EREGION_ACTION_QUEUE=1` (faux par
-  défaut), ils ne font plus que déposer une demande signée, que la watch juge et exécute
-  ([plus bas](#la-clé-de-la-watch-et-la-file-dactions-signée)).
+- **La console et le bot déposent une demande signée, que la watch juge et exécute** (la file
+  d'actions, le défaut depuis FSD1 ; [plus bas](#la-clé-de-la-watch-et-la-file-dactions-signée)). Ils
+  n'écrivent plus sur Azure eux-mêmes (FS1e, #1599, `tests/unit/test_action_boundary.py`), le restore
+  seul jusqu'à FS1g ; avec `EREGION_ACTION_QUEUE=0`, leurs gestes sont refusés, la CLI de la watch reste.
+  Ils gardent leur identité d'écriture jusqu'aux gestes de FS1d (sur Imladris, celle de la VM, partagée
+  par les trois conteneurs tant qu'Imladris n'est pas séparé).
 - **La watch lit Microsoft Graph, en lecture seule** (IR1a) : les paramètres du plan d'une carte
   d'identité, et sa vérification après le geste d'un humain. Sans droit sur Graph, elle dit
   « unreadable », jamais « held ». Elle n'écrit jamais sur Entra ID.
@@ -698,7 +701,7 @@ flowchart LR
 - **Les détections** (SEC21) : un injecteur ne compte une détection pour « vue » que signée par la
   clé épinglée, pour son run et son signal. Un `missed` ne se conclut que sur un battement signé ;
   sinon, le run est `unknown`. Détail : [`design/watch-key.md`](design/watch-key.md).
-- **La file d'actions signée** (FS1a à FS1c, derrière `EREGION_ACTION_QUEUE=1`, faux par défaut) :
+- **La file d'actions signée** (FS1a à FS1c ; le défaut depuis FSD1 ; le seul chemin de la console et du bot depuis FS1e, `EREGION_ACTION_QUEUE=0` l'éteint et refuse leurs gestes) :
   la console et le bot déposent une demande signée par la clé de leur service, chacun dans son
   répertoire de `runs/` ; la watch la vérifie avant tout appel au cloud (la clé épinglée de ce
   répertoire, `EREGION_QUEUE_KEYS`, dans son seul environnement ; la fraîcheur ; le nonce ; un verbe
@@ -937,7 +940,7 @@ glorfindel/              le produit (existe)
 annatar/                 attaque (existe) ; executors/ l'interface d'injecteur (R1), engines/ les adaptateurs Atomic (R1) et Stratus (R2a)
 gothmog/                 pannes (G0) : moteur Chaos Studio, sondes, exécuteur, signaux, rapport
 eregion_core/            inscription et périmètre (O0) ; validation des schémas d'expérience et du catalogue (E1) ; le run au format commun (C1) ; existent
-schemas/                 scenario.schema.json (existe) + experiment.schema.json + technique_catalog.schema.json (E1, existent)
+schemas/                 experiment.schema.json (E1, appliqué au run, CTR4) + technique_catalog.schema.json (E1 ; son majeur lu par chaque lecteur, CTR4) ; scenario.schema.json, un renvoi
 technique_catalog.yaml   techniques (existe) + pannes (E1)
 infra/terraform/         Celebrimbor (existe) ; pose eregion-target (O0), inscrit les cibles Chaos Studio (G0, chaos.tf)
 infra/orodruin/          Orodruin, état Terraform séparé (O1, fait) : VM, identité, sortie fermée, canal des fenêtres et canal retour (#159)

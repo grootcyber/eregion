@@ -3116,6 +3116,128 @@ def test_refused_attachment_falls_back_to_the_subnet_rules(monkeypatch):
     assert "RequestDisallowedByPolicy" in out["quarantine_refused"][0]
 
 
+def test_a_put_back_after_a_refused_quarantine_keeps_its_rules_and_writes_no_quarantine(monkeypatch):
+    """ISO34: the quarantine refused to a NIC during this isolation, its rules put back as placed — the
+    region's quarantine NSG neither read nor rewritten for a VM it does not hold, no attach tried again;
+    the refusal still said."""
+    connector, net, nic = _l4_env(monkeypatch, quarantine_exists=True)
+    net.network_interfaces.begin_create_or_update.side_effect = RuntimeError(
+        "(RequestDisallowedByPolicy) NSG on NIC not allowed")
+    connector.isolate_vm(_RID)
+    nic.network_security_group = None                    # the refused write left the NIC as it was
+    net.reset_mock()
+    out = connector.isolate_vm(_RID)                     # the put-back of the reassertion
+    net.network_interfaces.begin_create_or_update.assert_not_called()
+    assert "nsg-glorfindel-quarantine-westeurope" not in {
+        c.args[1] for c in net.network_security_groups.get.call_args_list}
+    assert {c.args[1] for c in net.security_rules.begin_create_or_update.call_args_list} == {"nsg-subnet"}
+    assert "RequestDisallowedByPolicy" in out["quarantine_refused"][0]
+
+
+def test_refused_here_reads_only_this_isolations_refusal_for_this_nic():
+    """ISO34: a refusal recorded for this NIC, its rules on an NSG it still has; never another NIC's, never
+    once a quarantine of this isolation took it, never for a NIC with no NSG left to hold its rules, never for
+    an isolation a release or a cut holds."""
+    from glorfindel.providers.azure.quarantine_refusal import refused_here
+    nic = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic"
+    refused = {"nic_id": nic, "nsg_name": "nsg-subnet", "quarantine_error": "(RequestDisallowedByPolicy) no"}
+    t = {"nic_id": nic.upper() + "/", "nsg_name": "nsg-subnet"}
+    assert refused_here({"placements": [refused]}, t) == "(RequestDisallowedByPolicy) no"
+    assert refused_here({"placements": [{**refused, "nic_id": nic + "-2"}]}, t) == ""
+    assert refused_here({"placements": [refused, {"nic_id": nic, "kind": "quarantine"}]}, t) == ""
+    assert refused_here({"placements": [refused]}, {**t, "nsg_name": None}) == ""
+    assert refused_here(None, t) == refused_here({}, t) == ""
+    # a release begun or left, an isolation cut (never put back): an isolation again tries the quarantine again
+    for held in ("partial", "release_failed", "releasing_at"):
+        assert refused_here({"placements": [refused], held: "x"}, t) == "", held
+
+
+def test_a_refusal_read_again_keeps_its_date_and_is_said_not_tried_again(monkeypatch):
+    """ISO36: a put-back — or an isolation asked again while one stands — reads the refusal again and tries
+    nothing: the readiness keeps the date of the last try, and the answer says the quarantine is not tried again
+    while the isolation holds. After the release, an isolation tries it again: refused anew, dated anew, never
+    said « not tried »."""
+    from glorfindel import readiness
+    from glorfindel.actions import _clear_isolation_state
+    now = ["2026-12-01T08:00:00+00:00"]
+    monkeypatch.setattr("glorfindel.readiness._now", lambda: now[0])
+    connector, net, nic = _l4_env(monkeypatch, quarantine_exists=True)
+    net.network_interfaces.begin_create_or_update.side_effect = RuntimeError(
+        "(RequestDisallowedByPolicy) NSG on NIC not allowed")
+    first = connector.isolate_vm(_RID)
+    assert "quarantine_not_retried" not in first and "quarantine_note" not in first
+    assert readiness.quarantine_refusal(_RID)["at"] == "2026-12-01T08:00:00+00:00"
+    nic.network_security_group = None
+    now[0] = "2026-12-02T08:00:00+00:00"
+    net.reset_mock()
+    again = connector.isolate_vm(_RID)                   # the put-back: nothing tried
+    net.network_interfaces.begin_create_or_update.assert_not_called()
+    refusal = readiness.quarantine_refusal(_RID)
+    assert refusal["at"] == "2026-12-01T08:00:00+00:00", "a refusal read again, dated as a try of now"
+    assert refusal["not_retried"] is True
+    assert again["quarantine_not_retried"] == ["nic-a"] and "not tried again" in again["quarantine_note"]
+    assert "RequestDisallowedByPolicy" in again["quarantine_refused"][0]           # still said (ISO34)
+    _clear_isolation_state(_RID)                         # released: the state gone
+    now[0] = "2026-12-03T08:00:00+00:00"
+    net.reset_mock()
+    fresh = connector.isolate_vm(_RID)                   # an isolation after the release tries it again
+    net.network_interfaces.begin_create_or_update.assert_called()
+    assert "quarantine_not_retried" not in fresh and "RequestDisallowedByPolicy" in fresh["quarantine_refused"][0]
+    refusal = readiness.quarantine_refusal(_RID)
+    assert refusal["at"] == "2026-12-03T08:00:00+00:00" and "not_retried" not in refusal
+
+
+def test_a_refusal_read_again_then_tried_and_refused_anew_is_a_try_of_now(monkeypatch):
+    """ISO36, its review (r1): the refusal `refused_here` read again, but the NIC carries a quarantine NSG of ours
+    since — the quarantine is really tried, and refused anew with the same first line. That try is dated now and
+    never said « not tried »: the `kept` reset in the `except` (M496)."""
+    from types import SimpleNamespace
+    from glorfindel import readiness
+    from glorfindel.actions import _load_isolation_state
+    now = ["2026-12-01T08:00:00+00:00"]
+    monkeypatch.setattr("glorfindel.readiness._now", lambda: now[0])
+    connector, net, nic = _l4_env(monkeypatch, quarantine_exists=True)
+    policy = "(RequestDisallowedByPolicy) NSG on NIC not allowed"
+    net.network_interfaces.begin_create_or_update.side_effect = RuntimeError(policy)
+    connector.isolate_vm(_RID)
+    assert any(p.get("quarantine_error") for p in _load_isolation_state(_RID)["placements"])
+    nic.network_security_group = SimpleNamespace(id=_Q_ID)          # ours, attached since: t["quarantine"]
+    net.network_security_groups.get.return_value.security_rules = []  # its rules to put back: the write refused
+    tried = []
+
+    def _rule_write(rg, name, rule_name, rule):
+        if name.startswith("nsg-glorfindel-quarantine"):
+            tried.append(rule_name)
+            raise RuntimeError(policy)
+        return MagicMock()
+    net.security_rules.begin_create_or_update.side_effect = _rule_write
+    now[0] = "2026-12-02T08:00:00+00:00"
+    again = connector.isolate_vm(_RID)
+    assert tried, "the quarantine not tried"                            # really tried, and refused
+    assert "quarantine_not_retried" not in again and "quarantine_note" not in again, again
+    assert policy in again["quarantine_refused"][0]
+    refusal = readiness.quarantine_refusal(_RID)
+    assert refusal["at"] == "2026-12-02T08:00:00+00:00", "a real try, dated as the last one's"
+    assert "not_retried" not in refusal
+    assert not any(p.get("quarantine_not_retried") for p in _load_isolation_state(_RID)["placements"])
+
+
+def test_a_refusal_not_retried_is_noted_on_its_placement_and_said_by_nic():
+    """ISO36: the placement marks a refusal read again (`refused_here`), never one met now; the answer names the
+    NICs not tried again."""
+    from glorfindel.providers.azure.quarantine_refusal import refusal_noted, refusal_said
+    assert refusal_noted("", "") == refusal_noted("", "old") == {}
+    assert refusal_noted("(Policy) no", "(Policy) no") == {"quarantine_error": "(Policy) no",
+                                                          "quarantine_not_retried": True}
+    assert refusal_noted("(Policy) no", "") == {"quarantine_error": "(Policy) no"}           # tried, refused now
+    kept = {"nic_id": "/x/networkInterfaces/nic-a/", **refusal_noted("(Policy) no", "(Policy) no")}
+    met = {"nic_id": "/x/networkInterfaces/nic-b", **refusal_noted("(Policy) again", "")}
+    said = refusal_said([kept, met, {"nic_id": "/x/networkInterfaces/nic-c", "kind": "quarantine"}])
+    assert said["quarantine_refused"] == ["(Policy) no", "(Policy) again"]
+    assert said["quarantine_not_retried"] == ["nic-a"] and said["quarantine_note"].endswith(": nic-a")
+    assert refusal_said([met]) == {"quarantine_refused": ["(Policy) again"]} and refusal_said([]) == {}
+
+
 def test_no_nsg_at_all_and_attachment_refused_raises(monkeypatch):
     connector, net, nic = _l4_env(monkeypatch, subnet_nsg_id=None, quarantine_exists=True)
     net.network_interfaces.begin_create_or_update.side_effect = RuntimeError("403 Forbidden")
@@ -4614,6 +4736,7 @@ def test_the_autonomous_isolation_notification_carries_the_platform_note(monkeyp
     monkeypatch.setattr("requests.post", lambda url, json=None, timeout=None: sent.append(json["text"]))
     note = _platform_note({"platform_open": ["nic-a"]})
     assert "DNS et IMDS" in note and "nic-a" in note and _platform_note({}) == ""
+    assert _platform_note({"quarantine_note": "not tried again: nic-a"}) == "not tried again: nic-a"   # ISO36
     escalations.notify_action("isolate_vm", _RID, "run", 0.9, "isolated", True, note=note)
     escalations.notify_action("isolate_vm", _RID, "run", 0.9, "isolated", True)
     assert "⚠ DNS et IMDS" in sent[0] and "⚠" not in sent[1].split("\n")[2]

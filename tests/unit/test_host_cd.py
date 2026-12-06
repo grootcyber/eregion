@@ -147,6 +147,10 @@ elif cmd == "run":
         print("glorfindel, version", os.environ.get("FAKE_PKG_VERSION") or st["images"][img]["version"].lstrip("v"))
     elif "load_glorfindel_config" in rest and os.environ.get("FAKE_CONFIG_FAIL"):
         sys.exit("glorfindel-config.yaml refusé — clé inconnue : quarantaine_nsg")
+    elif "eregion_core.action_queue" in rest:
+        # FSD1: the candidate's queue read in Imladris's .env (--env-file), as FAKE_QUEUE_* say it.
+        print(os.environ.get("FAKE_QUEUE_OUT", "action queue: on — nothing to say"))
+        sys.exit(int(os.environ.get("FAKE_QUEUE_RC") or 0))
 elif cmd == "exec":
     # H2: `glorfindel rules check --live --json` in the watch's container, said as FAKE_RULES_OUT says.
     import time
@@ -1730,6 +1734,85 @@ def test_a_failed_preflight_leaves_what_runs_untouched(h0, env, said):
     assert not any(c.startswith("compose --profile") for c in h0.calls())
     assert said in _alerts(h0)[0]["embeds"][0]["description"]
     assert h0.outcome("v0.4.0") == "refused"
+
+
+QUEUE_LACKS = ("✗ action queue: no key pinned for the console: its requests are refused (no_key_pinned) — make "
+               "imladris-queue-keys\nThe gesture: make imladris-queue-keys, its line in host.env, then make imladris-push")
+
+
+def test_a_release_whose_queue_would_refuse_every_gesture_is_refused(h0):
+    """FSD1, cross-review: the queue on by default, a host.env without its keys — the CD runs the candidate's own
+    reading of the queue in Imladris's .env (``docker run --env-file``) and refuses it (code 3): what runs stays, the
+    pin that lacks and the gesture said, remembered like every refusal."""
+    assert h0.run(FAKE_QUEUE_RC="3", FAKE_QUEUE_OUT=QUEUE_LACKS).returncode == 1
+    assert h0.running() == {"v0.3.1"} and h0.head() == h0.commits["c1"]
+    assert not any(c.startswith("compose --profile") for c in h0.calls())
+    # the probe's text spans lines: the call's first line, up to « python -c import sys »
+    (probe,) = [c for c in h0.calls() if c.startswith("run ") and c.endswith(" python -c import sys")]
+    assert f"--env-file {h0.vm / '.env'} " in probe and "--network none" in probe
+    said = _alerts(h0)[0]["embeds"][0]["description"]
+    assert "no key pinned for the console" in said and "imladris-queue-keys" in said
+    assert "EREGION_ACTION_QUEUE=0" in said
+    # FS1h (#1768): « 0 » said with its price, as #deploy shows it — never « for one release »
+    assert "until the line is removed" in said and "for one release" not in said
+    assert h0.outcome("v0.4.0") == "refused"
+
+
+ZERO_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the watch's "
+              "CLI only), until the line is removed")
+
+
+def test_the_refusal_says_the_gesture_first_then_what_zero_costs(agent, monkeypatch):
+    """FS1h (#1768), M558, M559: since FS1e (#1599), « 0 » keeps no direct call — it turns off every gesture of the
+    console and the bot for as long as its line stays. The refusal says the right gesture first (the keys, their
+    line, the push, then the retry), and « 0 » after it with that price, never « for one release »."""
+    calls = []
+
+    def sh(*args, **kw):
+        calls.append(args)
+        return subprocess.CompletedProcess(list(args), 3, QUEUE_LACKS, "")
+    monkeypatch.setattr(agent, "sh", sh)
+    with pytest.raises(agent.Refused) as e:
+        agent.queue_preflight("v0.8.0", "eregion-glorfindel:v0.8.0", ["--env-file", "/vm/.env"])
+    said = str(e.value)
+    assert len(calls) == 1 and "--env-file" in calls[0] and "--network" in calls[0]
+    assert "no key pinned for the console." in said and "for the bot" not in said
+    assert ZERO_PRICE in said and "for one release" not in said and "one release" not in said
+    steps = ["make imladris-queue-keys", "its line in host.env", "make imladris-push", "make imladris-cd-retry",
+             "EREGION_ACTION_QUEUE=0"]
+    at = [said.find(step) for step in steps]
+    assert -1 not in at and at == sorted(at), (at, said)      # the gesture first, « 0 » last
+    assert said.count("EREGION_ACTION_QUEUE=0") == 1
+    assert "no key pinned for the console" in e.value.detail   # the preflight's words: the journal
+
+
+def test_a_queue_that_cannot_be_read_is_a_failed_preflight(h0):
+    """Another code than 0 or 3 (the image broken, docker refusing the .env): refused as every other preflight."""
+    assert h0.run(FAKE_QUEUE_RC="1", FAKE_QUEUE_OUT="Traceback").returncode == 1
+    assert h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "refused"
+    said = _alerts(h0)[0]["embeds"][0]["description"]
+    assert "could not read the action queue" in said and "Traceback" not in said
+
+
+def test_the_cds_queue_probe_reads_this_tree_and_passes_a_release_without_it(tmp_path):
+    """The probe the CD runs in the candidate (its text read in eregion_cd.py): on this tree, no key pinned → 3,
+    « 0 » → 0; on a release before FSD1 (no ``preflight`` in the module), 0 — an older release is never refused
+    for a queue it does not run."""
+    tree = ast.parse(AGENT.read_text(encoding="utf-8"))
+    (probe,) = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and "from eregion_core.action_queue import preflight" in n.value}
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "PYTHONPATH": str(ROOT)}
+    def run(**extra):
+        return subprocess.run([sys.executable, "-c", probe], env={**env, **extra}, cwd=tmp_path,
+                              capture_output=True, text=True, timeout=60)
+    refused = run()
+    assert refused.returncode == 3 and "no key pinned for the console" in refused.stdout
+    assert run(EREGION_ACTION_QUEUE="0").returncode == 0
+    old = tmp_path / "old" / "eregion_core"
+    old.mkdir(parents=True)
+    (old / "__init__.py").write_text("")
+    (old / "action_queue.py").write_text("FLAG_ENV = 'EREGION_ACTION_QUEUE'\n")
+    assert run(PYTHONPATH=str(tmp_path / "old")).returncode == 0
 
 
 def test_the_config_refusal_says_what_a3_said_in_the_journal_only(h0):

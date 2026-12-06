@@ -27,9 +27,13 @@ resource "azurerm_network_security_group" "celebrimbor" {
   # alors que la vérification (présence des règles) disait verified=True. Constat banc
   # 2026-10-05 ; `glorfindel audit` le signale désormais (check « NSG precedence »).
   #
-  # ⚠ Règles EN LIGNE : un `terraform apply` sur ce NSG supprime toute règle absente de
-  # ce fichier — y compris les règles glorfindel-* d'une isolation ou d'un blocage en
-  # cours. `glorfindel list` doit être vide avant un apply.
+  # NSGB1 (#1484) : les règles du banc sont déclarées en ligne et posées à la création du NSG ;
+  # ensuite, Terraform ne compare plus ni ne réécrit la liste des règles (`ignore_changes`, plus bas).
+  # Glorfindel pose ses blocages et ses isolements sur ce NSG (glorfindel-*, plage 100–999) :
+  # sans cela, un `make celebrimbor-up` les retirait tous, en silence pour Terraform (51 le
+  # 02/12). Ce que cela coûte : changer une règle ci-dessous ne change plus le NSG d'un banc
+  # existant — elle ne vaut qu'à sa création (docs/azure.md, « NSG du banc »). La preuve :
+  # tests/network_nsg.tftest.hcl ; tests/unit/test_bench_nsg.py.
   security_rule {
     name                       = "allow-ssh"
     priority                   = 1000
@@ -52,6 +56,14 @@ resource "azurerm_network_security_group" "celebrimbor" {
     destination_port_range     = "*"
     source_address_prefix      = "*"
     destination_address_prefix = "*"
+  }
+
+  # La liste des règles seule : le nom, le lieu et les tags du NSG restent à Terraform. Des règles
+  # séparées (azurerm_network_security_rule) laisseraient aussi celles de Glorfindel, mais les deux
+  # du banc existent déjà sur Azure : il faudrait les importer, une fois, par un bloc gardé qu'un
+  # banc neuf ne doit pas lire. Ici, rien à migrer.
+  lifecycle {
+    ignore_changes = [security_rule]
   }
 }
 

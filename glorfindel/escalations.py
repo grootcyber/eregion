@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from glorfindel import gate_exceptions, rule_title, verdict_cause
+from glorfindel import gate_exceptions, own_cards, rule_title, verdict_cause
 
 _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
 # ENQ6a (#1312; docs/design/enquete-raisonnee.md §3.4): the card of a lesson that relaxes, proper to one
@@ -68,9 +68,21 @@ _PROPOSER = None
 
 
 def sign_proposals(signer_of) -> None:
-    """The watch's: `signer_of()` gives its key's Signer, or None while it is unavailable."""
+    """The watch's: `signer_of()` gives its key's Signer, or None while it is unavailable. FS1i (#1770): what it
+    signed before its restart read back (`_signed_file`)."""
     global _PROPOSER
     _PROPOSER = signer_of
+    if signer_of is not None:
+        _SIGNED.update(_signed_read())
+        own_cards.start(_store_ids)         # FS1i: the dedup folds into the watch's own cards alone
+    else:
+        own_cards.stop()
+
+
+def _store_ids() -> list[str]:
+    """The cards of the store, by id — the register's first start (glorfindel/own_cards.py)."""
+    lines = _read_lines() if _STORE.exists() else []
+    return [str(e.get("id") or "") for e in map(_card_of, lines) if isinstance(e, dict)]
 
 
 # FS1b (§7, « Ne re-signer qu'au-delà d'un âge »): a card seen again keeps the proposal it carries
@@ -84,10 +96,41 @@ RESIGN_AFTER_S = 600
 # decision folded into; never the signal's, which anyone can predict), the digest of that proposal
 # and the fields it signed. A refresh signs a card again only while it still carries that very
 # proposal, and from those fields — never from the card as the store gives it: the store has other
-# writers (the console, the bot, the CLI). After a restart the memory is empty: a refresh signs
-# nothing again until the watch's own decision does (`record`).
+# writers (the CLI; the console and the bot until FS1i). FS1i (#1770, §16): that memory kept in a file of the
+# watch's own directory (`_signed_file`, ~/.eregion/watch-queue, which no other service mounts), written by the
+# watch alone, read back at its start — a restart no longer leaves a card's proposal unsigned until the watch's
+# own decision signs it again (`record`). A file unreadable or malformed: the memory empty, as before.
 _SIGNED: dict[str, tuple[str, dict]] = {}
 _SIGNED_KEPT = 4096
+SIGNED_NAME = "signed_proposals.json"
+
+
+def _signed_file() -> Path:
+    from eregion_core import action_queue
+    return action_queue.queue_dir() / SIGNED_NAME
+
+
+def _signed_read() -> dict[str, tuple[str, dict]]:
+    """What the watch signed, as it wrote it — only the entries of its form (an id, a digest, its fields)."""
+    try:
+        raw = json.loads(_signed_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    kept = {}
+    for cid, entry in (raw.items() if isinstance(raw, dict) else ()):
+        if (isinstance(entry, list) and len(entry) == 2 and isinstance(entry[0], str) and isinstance(entry[1], dict)
+                and cid):
+            kept[str(cid)] = (entry[0], dict(entry[1]))
+    return dict(list(kept.items())[-_SIGNED_KEPT:])
+
+
+def _signed_write() -> None:
+    """The memory written whole, the watch's own (0600); a failure never stops a card being written."""
+    try:
+        from glorfindel.response.state import _atomic_write_text
+        _atomic_write_text(_signed_file(), json.dumps({k: [d, f] for k, (d, f) in _SIGNED.items()}, default=str))
+    except Exception:
+        pass
 
 
 def _memory_key(e: dict) -> str:
@@ -126,10 +169,12 @@ def _propose(e: dict, decision: dict | None = None) -> bool:
         now = datetime.now(timezone.utc)
         if not action_queue.proposal_fresh(cid, fields, e.get("proposal"), signer.public, now, RESIGN_AFTER_S):
             e["proposal"] = action_queue.sign_fields(cid, fields, signer, now)
-        _SIGNED.pop(_memory_key(e), None)
+        before = _SIGNED.pop(_memory_key(e), None)
         _SIGNED[_memory_key(e)] = (action_queue.digest(e["proposal"]), dict(fields))
         while len(_SIGNED) > _SIGNED_KEPT:
             _SIGNED.pop(next(iter(_SIGNED)))
+        if before != _SIGNED[_memory_key(e)]:
+            _signed_write()             # FS1i: kept across a restart — written only when it changed
         return True
     except Exception:       # the card first: a proposal is never worth a card lost
         return False
@@ -282,8 +327,9 @@ _HELD_VERBS = {
 # (LEV4). The console's `_DID_RUN` — its own `_RAN_TYPES` is ATT1's, wider (a write tried counts there).
 _DID_RUN_TYPES = frozenset({"autonomous_action", "verification_failed", "probation_reisolated"})
 _TRIED_TYPES = frozenset({"write_blocked", "action_failed"})            # tried, did not go through
-# A card closed by its action run on approval says so in its resolution: the console's direct path
-# (`EXECUTED_ON_APPROVAL`), the action queue's (« executed by the action queue (FS1b) », queue_watch._settle).
+# A card closed by its action run on approval says so in its resolution: the action queue's (« executed by the
+# action queue (FS1b) », queue_watch._settle); the console's direct path (`EXECUTED_ON_APPROVAL`) on the cards
+# closed before FS1e (#1599) removed it — still read, never written again.
 EXECUTED_ON_APPROVAL = "executed on approval in the console"
 _EXECUTED_PREFIX = "executed "
 
@@ -624,18 +670,23 @@ def record(
         for line in lines:
             e = _card_of(line)
             if isinstance(e, dict) and action_key in _keys_of(e):
-                return str(e.get("id") or "")       # JUG1: one card per action, never a second
+                # FS1i: a card another hand wrote with the key never takes the watch's action in (own_cards).
+                if own_cards.owns(e.get("id")):
+                    return str(e.get("id") or "")   # JUG1: one card per action, never a second
     if lines:
         for i, line in enumerate(lines):
             e = _card_of(line)
             if e is None:
                 continue
             if escalation_type == ESSENTIAL_LOSS_TYPE and e.get("escalation_type") == escalation_type:
-                if e.get("signal_id") == signal_id:
+                if e.get("signal_id") == signal_id and own_cards.owns(e.get("id")):
                     return str(e["id"])  # Same transition retried after a failed state write.
                 continue
             if (
                 e.get("status") == "pending"
+                # FS1i (#1770, §2.4): never into a card another hand wrote — the watch writes its own beside
+                # it, and the other's never carries the watch's decision nor its proposal (own_cards).
+                and own_cards.owns(e.get("id"))
                 and str(e.get("resource_id") or "").lower() == rid_lower
                 and e.get("action") == action
                 and e.get("escalation_type") == escalation_type
@@ -817,6 +868,7 @@ def record(
     # made its last line unreadable (SEC3, V-10). The cards it replaces closed in it (L1A).
     lines = _followed(lines, replaces, now, esc["id"])     # HLD1: the cards it closed name it
     _write_lines([ln for ln in lines if ln.strip()] + [json.dumps(esc, default=str)])
+    own_cards.add(esc["id"])                        # FS1i: the watch's, kept across its restart
     _after_unlock(_notify, esc)
     return esc["id"]
 

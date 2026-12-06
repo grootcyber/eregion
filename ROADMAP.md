@@ -137,9 +137,9 @@ Ce qui change le comportement d'Eregion sans changer de version. Le défaut de c
 | `GLORFINDEL_ENQUIRY_LEARNED` | la watch | `off` | `on`, en `loop` seulement : les états appris montrés au modèle (ENQ6b), après la séance du harnais et le run de bout en bout | Jonathan |
 | `GLORFINDEL_LATERAL` | la watch | `off` | `on` : `ssh-brute-force` voit aussi le réseau du client, classé par le code, jamais bloqué (SEC2d) | Jonathan |
 | `GLORFINDEL_MODEL_CALLS_PER_MIN`, `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | la watch | 10, dont 4 gardés au réel | relevés pour un run en `loop` (un exercice réserve 8 appels) ; le plafond ne se baisse jamais (PRT3b) | Jonathan |
-| `EREGION_ACTION_QUEUE` | la watch, la console, le bot | vide : l'appel direct | `1` : la file d'actions signée (FS1b) ; à mesurer, puis son défaut basculé, avant toute VM hors du banc | Jonathan |
+| `EREGION_ACTION_QUEUE` | la watch, la console, le bot | vide : la file d'actions signée (FSD1, #1597) | `0` : la file éteinte — aucun geste de la console ni du bot, la CLI de la watch seule (FS1e, #1599) ; les clés épinglées sur Imladris avant la 0.8.0 (`make imladris-queue-keys`) | Jonathan |
 | `EREGION_RESTORE_QUEUE` | la console, le bot, l'exécuteur de restore | vide | `1` : le restore par l'exécuteur à part (FS1g), une fois TOT1 et son principal là | Jonathan |
-| `EREGION_CONFIG_QUEUE` | la watch, la console | vide | `1`, avec `EREGION_ACTION_QUEUE=1` : la configuration demandée par la file, la watch seule écrit (CFG5) | Jonathan |
+| `EREGION_CONFIG_QUEUE` | la watch, la console | vide | `1`, la file d'actions allumée (sauf `EREGION_ACTION_QUEUE=0`) : la configuration demandée par la file, la watch seule écrit (CFG5) | Jonathan |
 | `EREGION_DRILL_ARMED` | Orodruin | aucun armement : le drill ne joue rien | le fichier d'armement (`~/drill/armed.json`), écrit par `make orodruin-drill-arm` ; la variable n'en est que le chemin, pour les tests (DRL1 ; DRL1-arm à venir) | Jonathan seul |
 | `identity_executor_enabled` | le Terraform d'Imladris | `false` : rien dans le tenant | `true` et l'apply, les deux permissions consenties (IR1b) | Jonathan |
 | `auditd_enabled` | le Terraform du banc | `false` | `true` : auditd sur les VM du banc, ses lignes par `Syslog` (AUD1) ; un enrichissement du banc, jamais chez un client, et pas une corroboration | Jonathan |

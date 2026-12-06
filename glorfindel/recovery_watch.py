@@ -51,6 +51,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -75,6 +76,19 @@ DISK_AFTER_END_S = 600
 # after the command's success, within this window — never before it: a command that succeeds after the
 # deallocation began is not the one the restore waited on.
 DEALLOCATE_AFTER_S = 300
+# ISO8b (Q19): a deallocation's statuses as the bench measured them (09/11, 12/11: `Started`, `Accepted` for a
+# long operation, `Succeeded`, with their capital — docs/azure.md; `Failed`, an operation that began then
+# failed). Any other spelling among its events: it ties nothing, the lift waits for a human until the bench
+# measures it again (Jonathan's gesture).
+MEASURED_DEALLOCATION = frozenset({"Started", "Accepted", "Succeeded", "Failed"})
+# ISO8b (P1, Q17): a read of the record that failed — its lock busy past _LOCK_WAIT_S, a `.lock` that can't be
+# opened, a file that does not read — is never « no verdict »: said so, the lift held.
+RECORD_UNREADABLE = "the recoveries' record cannot be read"
+# ISO8b (P1, Q17): the emissions to forget (``rejudge``) that could not be — the record's lock busy, its file
+# unreadable —, kept in this process, tried again at the start of each pass (``recovery_pass``): the watch
+# judges the job anew once the record reads, never a job left emitted with nothing to lift it. {id: door}.
+_REJUDGE_LATER: dict[str, bool] = {}
+_REJUDGE_GUARD = threading.Lock()
 
 
 def _env_s(name: str, default: float) -> float:
@@ -125,12 +139,40 @@ def _locked():
     return _file_lock(RECOVERIES_FILE.with_name(RECOVERIES_FILE.name + ".lock"), timeout=_LOCK_WAIT_S)
 
 
-def _load() -> dict:
+def _load(strict: bool = False) -> dict:
+    """The record. `strict` (ISO8b, P1): the reads a lift rests on (``noted_verdict``, ``consumed``, and ISO8c:
+    ``rejudge``, ``consume``) — only a record absent reads empty; one that can't be read raises (OSError,
+    ValueError), never « nothing noted », its marks « acted on » included (``_marks_read``)."""
     try:
         data = json.loads(RECOVERIES_FILE.read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError):
+        if strict:
+            raise
+        return {}
+    if not isinstance(data, dict) and strict:
+        raise ValueError(f"{RECOVERIES_FILE.name} holds no record")
+    if strict:
+        _marks_read(data)
     return data if isinstance(data, dict) else {}
+
+
+def _marks_read(data: dict) -> None:
+    """ISO8c (B1, Q17): each record's marks « acted on » (`consumed`, ``consume``) read — a field absent is the
+    form before ISO8, admitted; one present that is not an object of texts makes the record unreadable
+    (ValueError), never « never acted on »: the lift held, the rejudge kept until the record reads."""
+    for rec in data.values():
+        if not isinstance(rec, dict) or "consumed" not in rec:
+            continue
+        acted = rec["consumed"]
+        if not isinstance(acted, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in acted.items()):
+            raise ValueError(f"a mark 'acted on' that does not read ({type(acted).__name__})")
+
+
+def unreadable(exc) -> str:
+    """ISO8b (P1): what the card and the log say of a read of the record that failed."""
+    return f"{RECORD_UNREADABLE} ({str(exc)[:120]}): lift held"
 
 
 def _note(resource_id: str, job: str, now: float, isolated: set[str], **fields) -> None:
@@ -180,17 +222,20 @@ def _card(resource_id: str, vm: str, job: str, kind: str, reason: str, steps: li
         source=str(esc.get("source") or ""), exercise_run=str(esc.get("exercise_run") or ""))
 
 
-def rejudge(signal_id: str, door_reopened: bool = False) -> None:
+def rejudge(signal_id: str, door_reopened: bool = False) -> bool:
     """Tour 3: a lift held at its gesture — the job's emission forgotten, so the watch judges it anew at its
     next pass (a hold cleared, the door closed again: the rule applies). `door_reopened` (tour 4, Codex T3-6):
     the gesture read the door open again — seen open, its wait starts over from a new reading closed. Never
-    raises."""
+    raises. ISO8b (P1): the record unwritable — its lock busy, its file unreadable —, kept to try again at
+    the next pass (``_REJUDGE_LATER``), said; False then. ISO8c (P2): the record read strictly — one that does not
+    read (a JSON broken, not an object, a mark « acted on » that does not read) is kept too, never « nothing to
+    rejudge »; absent, there is nothing to judge again: True."""
     from glorfindel.response.state import _atomic_write_text
     if not signal_id:
-        return
+        return True
     try:
         with _locked():
-            data = _load()
+            data = _load(strict=True)          # ISO8c (P2): never {} for a record that does not read
             changed = False
             for rec in data.values():
                 if isinstance(rec, dict) and rec.get("signal_id") == signal_id:
@@ -202,16 +247,32 @@ def rejudge(signal_id: str, door_reopened: bool = False) -> None:
             if changed:
                 _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
     except (OSError, ValueError) as exc:
-        log.warning("recovery of %s not set to be judged again (%s)", signal_id, exc)
+        with _REJUDGE_GUARD:
+            _REJUDGE_LATER[signal_id] = door_reopened or _REJUDGE_LATER.get(signal_id, False)
+        log.warning("recovery of %s not set to be judged again yet (%s): tried again at the next pass",
+                    signal_id, exc)
+        return False
+    with _REJUDGE_GUARD:
+        _REJUDGE_LATER.pop(signal_id, None)
+    return True
+
+
+def _rejudge_later() -> None:
+    """ISO8b (P1): the ``rejudge`` that could not be written, tried again (the start of each pass)."""
+    with _REJUDGE_GUARD:
+        later = dict(_REJUDGE_LATER)
+    for signal_id, door in later.items():
+        rejudge(signal_id, door_reopened=door)
 
 
 def noted_verdict(signal_id: str) -> dict | None:
     """The verdict the watch noted beside the recovery_complete it emitted (LEV3, §3.3): {"kind", "case",
-    "reason", …} — None when none is noted (another's signal, a file that can't be read)."""
+    "reason", …} — None when none is noted (another's signal, no record). ISO8b (P1): a record that can't be
+    read — its lock busy, its `.lock` or its file unreadable — raises (OSError, ValueError), never None."""
     if not signal_id:
         return None
     with _locked():
-        data = _load()
+        data = _load(strict=True)
     for rec in data.values():
         if isinstance(rec, dict) and rec.get("signal_id") == signal_id and isinstance(rec.get("verdict"), dict):
             return rec["verdict"]
@@ -220,11 +281,12 @@ def noted_verdict(signal_id: str) -> dict | None:
 
 def consumed(signal_id: str) -> str:
     """ISO8 (R-E03): when this recovery_complete was acted on — its lift ran (``consume``) —, "" when never.
-    A replay of it (the queue, a file of recovery_signals/ carrying its id) is held by ``recheck``."""
+    A replay of it (the queue, a file of recovery_signals/ carrying its id) is held by ``recheck``. ISO8b (P1):
+    a record that can't be read raises (OSError, ValueError), never "never acted on"."""
     if not signal_id:
         return ""
     with _locked():
-        data = _load()
+        data = _load(strict=True)              # ISO8c (B1): a mark that does not read raises
     for rec in data.values():
         acted = rec.get("consumed") if isinstance(rec, dict) else None
         if isinstance(acted, dict) and signal_id in acted:
@@ -236,13 +298,17 @@ def consume(signal_id: str, now: float | None = None) -> str:
     """ISO8 (R-E03): the recovery_complete marked acted on, at its lift, under the VM's lock — beside the job
     whose verdict it carries, by its id (a new emission of the job, after ``rejudge``, has its own). "" when
     marked now; else why not: none noted for it, already acted on, the record unwritable — the lift held.
-    Never raises."""
+    ISO8c (P4, B1): its last read is strict — a record that does not read (its file broken, not an object, a mark
+    « acted on » that does not read) says Q17's reason (``unreadable``), never « no recovery noted »: the gesture
+    then has the watch judge the job again. ISO8c r1 (1): its lock busy past its wait, or a `.lock` that can't
+    be opened, is a record that can't be read too (Q17, as ``noted_verdict`` says it): the same reason. Only the
+    write that fails says the mark cannot be written (the gesture rejudges all the same). Never raises."""
     import time
     from glorfindel.response.state import _atomic_write_text
     at = datetime.fromtimestamp(time.time() if now is None else now, tz=timezone.utc).isoformat()
     try:
         with _locked():
-            data = _load()
+            data = _load(strict=True)
             mine = [r for r in data.values() if isinstance(r, dict) and signal_id and r.get("signal_id") == signal_id]
             if not mine:
                 return "no recovery noted for this recovery_complete: nothing to mark acted on"
@@ -252,9 +318,13 @@ def consume(signal_id: str, now: float | None = None) -> str:
                     return f"this recovery_complete was already acted on ({str(acted[signal_id])[:40]}): a replay lifts nothing"
             acted = mine[0].get("consumed")
             mine[0]["consumed"] = {**(acted if isinstance(acted, dict) else {}), signal_id: at}
-            _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
-    except (OSError, ValueError) as exc:
-        return f"the recovery_complete cannot be marked acted on ({str(exc)[:120]}): unmarked, it could lift twice"
+            try:
+                _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
+            except (OSError, ValueError) as exc:
+                return (f"the recovery_complete cannot be marked acted on ({str(exc)[:120]}): unmarked, it could "
+                        "lift twice")
+    except (OSError, ValueError) as exc:     # the lock, the `.lock`, the record: Q17's reason (r1 1)
+        return unreadable(exc)
     return ""
 
 
@@ -290,7 +360,7 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     if not before:
         return False, "no successful Run Command on the VM between the isolation and the restore: nothing was neutralized"
     if not ours(before[-1]):
-        who = ", ".join(before[-1].get("callers") or []) or "?"
+        who = _outside(", ".join(before[-1].get("callers") or []) or "?")
         hint = (" (GLORFINDEL_RESTORE_PRINCIPALS names the appId of its application: put its object id there)"
                 if set(before[-1].get("apps") or []) & trusted else "")
         return False, (f"the last Run Command before the restore comes from {who[:80]}, not from a principal "
@@ -298,27 +368,94 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     neutralized_at = _epoch(before[-1]["at"])
     other = next((r for r in runs if _epoch(r["at"]) > neutralized_at and not ours(r)), None)
     if other is not None:
-        return False, (f"a Run Command by {', '.join(other.get('callers') or ['?'])[:80]} "
-                       f"({other.get('status') or '?'}) after the neutralization")
+        return False, (f"a Run Command by {_outside(', '.join(other.get('callers') or ['?']))[:80]} "
+                       f"({_outside(other.get('status') or '?')}) after the neutralization")
     again = next((r for r in runs if _epoch(r["at"]) > neutralized_at), None)
     if again is not None:            # ISO8 (R-E10): a later call of the identity that restores, not attested
-        return False, (f"a Run Command by {', '.join(again.get('callers') or ['?'])[:80]} "
-                       f"({again.get('status') or '?'}) after the neutralization, by a principal that "
+        return False, (f"a Run Command by {_outside(', '.join(again.get('callers') or ['?']))[:80]} "
+                       f"({_outside(again.get('status') or '?')}) after the neutralization, by a principal that "
                        "restores: not attested, judged again")
     who = set(before[-1].get("callers") or []) & trusted
     deallocations = [d for d in obs.get("deallocations") or [] if isinstance(d, dict)]
-    # r1 (3): a deallocation that failed ties nothing — its operation (its `operationId`) as a whole: the
-    # Started of an operation that then failed is no deallocation either.
-    failed = {str(d.get("op_id") or "") for d in deallocations if str(d.get("status") or "") == "Failed"} - {""}
-    tied = [d for d in deallocations if set(d.get("callers") or []) & who
-            and str(d.get("status") or "") != "Failed" and str(d.get("op_id") or "") not in failed
-            and (at := _epoch(d.get("at"))) is not None
-            and neutralized_at <= at <= neutralized_at + DEALLOCATE_AFTER_S and at < job_start]
+    tied, whys = _deallocation_tied(deallocations, who, neutralized_at, job_start)
     if not tied:
-        return False, (f"the last Run Command before the restore ({str(before[-1].get('at') or '?')[:25]}) is "
+        return False, (f"the last Run Command before the restore ({_outside(before[-1].get('at') or '?')[:25]}) is "
                        "not followed by the same principal's deallocation of the VM, as a restore runs it: "
-                       "not the restore's neutralization (a diagnostic, another command)")
+                       "not the restore's neutralization (a diagnostic, another command)"
+                       + (f" — {'; '.join(whys)[:400]}" if whys else ""))
     return True, ""
+
+
+def _fold_status(status) -> str:
+    return " ".join(str(status or "").split()).lower()
+
+
+def _outside(value) -> str:
+    """ISO8c (P9): a field of the activity log (a caller, an operation id, a status, a date) as a stored reason
+    carries it — on one line, its control characters shown, never obeyed (``terminal.one_line``): the card,
+    the log and the console read it as text."""
+    from glorfindel.terminal import one_line
+    return one_line(value)
+
+
+def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at: float,
+                       job_start: float) -> tuple[bool, list[str]]:
+    """ISO8b (Q19; B1a, B1b, B2 of the review after ISO8): a deallocation ties the command to the restore by
+    its whole OPERATION, its events grouped by `operationId` — none (no id): it ties nothing. Of the
+    principal that neutralized (one of its events), and of it ALONE (r1, 2: ARM writes one requester per
+    operation — one whose events name another caller, a non-empty one, is not the restore's: the lift waits
+    for a human, said); no `Failed` among its events, the status read whatever its case or spaces (r1, 3);
+    every status spelt as the bench measured it (MEASURED_DEALLOCATION), else the lift waits for a human
+    until it is measured (that operation ties nothing; another of the principal still may); a `Succeeded`
+    (an `Accepted` or a `Started` alone is a deallocation not proven done); its FIRST event at or after the
+    command's success (a deallocation begun before the command is not the one the restore ran after it),
+    each of its events before the job, and an event of the principal ITSELF within DEALLOCATE_AFTER_S of the
+    command's success (r1, 2: never an event without a caller). Never a tie on weaker proof than before.
+    ISO8c (B2): an event without a readable date is kept by the adapter (`at` "") and ties nothing; each event
+    carries its raw requester (`caller`, folded) — used only to untie: an event whose ids (SEC-H) are not the
+    principal's but which names a requester is another caller, the operation ties nothing; the principal's
+    own event never counts as another by its requester; the proof of the tie stays the ids (SEC-H).
+    (tied, why not, for each operation of the principal) — their outside fields shown, never obeyed (P9)."""
+    ops: dict[str, list[dict]] = {}
+    for d in deallocations:
+        ops.setdefault(str(d.get("op_id") or ""), []).append(d)
+    whys: list[str] = []
+    for op, events in ops.items():
+        if not any(set(e.get("callers") or []) & who for e in events):
+            continue
+        statuses = [str(e.get("status") or "") for e in events]
+        times = [_epoch(e.get("at")) for e in events]
+        own = [_epoch(e.get("at")) for e in events if set(e.get("callers") or []) & who]
+        named = {str(e.get("caller") or "").strip() for e in events if not set(e.get("callers") or []) & who}
+        others = sorted(({str(c) for e in events for c in e.get("callers") or [] if str(c).strip()} | named)
+                        - who - {""})
+        op = _outside(op)
+        odd = sorted({s for s in statuses if s not in MEASURED_DEALLOCATION})
+        if not op:
+            whys.append("a deallocation of the VM without an operationId: tied to no operation")
+        elif "failed" in {_fold_status(s) for s in statuses}:
+            whys.append(f"the deallocation {op[:40]} did not succeed (a Failed among its events)")
+        elif odd:
+            whys.append(f"the deallocation {op[:40]} reads {_outside(', '.join(odd))[:60]!r}, not as the bench "
+                        "measured it "
+                        "(Started, Accepted, Succeeded): the lift waits for a human until it is measured")
+        elif others:
+            whys.append(f"the deallocation {op[:40]} names another caller than the identity that restores "
+                        f"({_outside(', '.join(others))[:80]}): ARM writes one requester per operation, the lift "
+                        "waits for "
+                        "a human")
+        elif "Succeeded" not in statuses:
+            whys.append(f"the deallocation {op[:40]} has no Succeeded ({_outside(', '.join(statuses))[:60]}): not "
+                        "proven done")
+        elif None in times or min(times) < neutralized_at or max(times) >= job_start:
+            whys.append(f"the deallocation {op[:40]} begins before the command's success or ends after the job's "
+                        "start")
+        elif not any(neutralized_at <= t <= neutralized_at + DEALLOCATE_AFTER_S for t in own):
+            whys.append(f"the deallocation {op[:40]} has no event of the identity that restores within "
+                        f"{DEALLOCATE_AFTER_S} s after the command's success")
+        else:
+            return True, []
+    return False, whys
 
 
 def _signal(resource_id: str, provider: str, obs: dict, neutralized, now: float) -> dict:
@@ -377,6 +514,7 @@ def recovery_pass(connector, emit, now: float | None = None) -> list[dict]:
 
     now = time.time() if now is None else now
     report: list[dict] = []
+    _rejudge_later()                           # ISO8b (P1): a local write, before any read of Azure
     isolations = active_isolations()
     if not isolations:
         return report                          # a local read: no Azure call when nothing is isolated
@@ -584,8 +722,11 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
                   signal_id=signal["signal_id"], verdict={**verdict.as_dict(), "incident": incident,
                                                           "resource_id": rid,    # tied to the VM, its isolation, its job
                                                           "noted_at": datetime.fromtimestamp(now, tz=timezone.utc).isoformat()})
-    except TimeoutError:
-        return                                  # a write is running on this VM: next pass
+    except TimeoutError:                        # a write is running on this VM: next pass, said (ISO8b, P1)
+        report.append({"vm": vm, "job": name, "outcome": "unreadable",
+                       "detail": "the VM's lock or the recoveries' record is held by another write: the "
+                                 "recovery_complete is emitted at a next pass"})
+        return
     for e in _mine(rid):
         try:
             escalations.resolve(e["id"], "The recovery is proven on Azure: recovery_complete emitted.")

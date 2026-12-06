@@ -505,9 +505,10 @@ def test_the_bots_field_says_the_door_and_the_probation():
     assert "door" not in started and "PROBATION" in started
 
 
-def test_the_bot_gives_no_revert_button_on_a_door_open():
+def test_the_bot_gives_no_revert_button_on_a_door_open(monkeypatch):
     pytest.importorskip("discord")
     from glorfindel import bot
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")     # FS1e: the queue off, no Revert on any door
     _isolated()
     card = {**_lift_card("verification_failed"), "action": "isolate_vm"}
     assert bot._make_action_button(card) is not None

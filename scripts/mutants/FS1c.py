@@ -43,8 +43,9 @@ MUTANTS = [
      AQ, '        return {"ok": False, "why": why or (f"the watch publishes no status',
      '        return {"ok": True, "why": why or (f"the watch publishes no status'),
     ("M4050", "the page's state says the console's own posture, never the watch's (FS1c)", API,
-     '    return {"on": True, **action_requests.posture(root=_RUNS)}\n',
-     '    return {"on": True, "ok": True, "why": ""}\n'),
+     # re-anchored by FSD1 (cross-review): the state says CFG5's flag too (``config``)
+     '    return {"on": True, "config": config_queue_enabled(), **action_requests.posture(root=_RUNS)}\n',
+     '    return {"on": True, "config": config_queue_enabled(), "ok": True, "why": ""}\n'),
     # ── What remains synchronous, bounded ──────────────────────────────────────────
     ("M4051", "the console's gestures never bounded: a burst of clicks takes the server's threads (FS1c)", API,
      "    if not _GESTURE_SLOTS.acquire(blocking=False):\n        raise GesturesBusy()\n", ""),
@@ -53,21 +54,14 @@ MUTANTS = [
     ("M4053", "the deposit off the gestures' executor: past the slots, a request written all the same (FS1c)",
      API, "    asked = await _gesture(action_requests.deposit, verb, resource_id,",
      "    asked = await asyncio.to_thread(action_requests.deposit, verb, resource_id,"),
-    ("M4054", "a release's direct call off the gestures' executor (FS1c)", API,
-     '    result = await _gesture(\n        subprocess.run,\n        [_bin(), "release", resource_id, "--yes", ',
-     '    result = await asyncio.to_thread(\n        subprocess.run,\n        [_bin(), "release", resource_id, "--yes", '),
-    ("M4055", "an approval's isolation off the gestures' executor (FS1c)", API,
-     "            result = await _gesture(connector.isolate_vm, resource_id)\n",
-     "            result = await asyncio.to_thread(connector.isolate_vm, resource_id)\n"),
-    ("M4056", "an unblock's direct call off the gestures' executor (FS1c)", API,
-     '    result = await _gesture(\n        subprocess.run,\n        [_bin(), "unblock"',
-     '    result = await asyncio.to_thread(\n        subprocess.run,\n        [_bin(), "unblock"'),
+    # M4054, M4055, M4056 retired by FS1e (#1599): the direct calls they moved off the executor are gone — the
+    # deposit alone stays on it (M4053); a direct call come back is the boundary test's (M498, M499).
     # ── The gesture noted once, by whoever reads the final receipt first ───────────
     ("M4057", "a gesture of the queue never noted: the feed and the indicators lose it (FS1c)", API,
      '        _note_queued(followed["receipt"])\n', "        pass\n"),
     ("M4058", "a gesture of the queue noted at each read of its receipt (FS1c)", API,
-     '    if action_requests.withdraw(request_id, root=_RUNS) and "receipt" in followed:\n',
-     '    action_requests.withdraw(request_id, root=_RUNS)\n    if "receipt" in followed:\n'),
+     '    if withdrawn and "receipt" in followed:\n',                    # re-anchored by FS1i r3 (#1770)
+     '    if "receipt" in followed:\n'),
     ("M4059", "a page closed before its receipt: its gesture never noted (FS1c)", API,
      "        _settle_waiting()\n", "        pass\n"),
     # ── The watch ──────────────────────────────────────────────────────────────────
@@ -95,12 +89,14 @@ MUTANTS = [
      "      - ${EREGION_RUNS:-./runs}/annatar:/app/runs/annatar:ro\n      # FS1b : son propre répertoire"),
     # ── The keys before the flag ───────────────────────────────────────────────────
     ("M4068", "the flag pushed to H0 without the keys it needs: every gesture refused there (FS1c)", HOST,
-     "    return pin_problems(pins, wrong, services)\n", "    return []\n"),
+     # re-anchored by FSD1: host_env.py reads the queue's own env_problems
+     '    return env_problems({k: env.get(k, "") for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")})\n',
+     "    return []\n"),
     ("M4069", "pin --draw draws nothing: the keys pinned only after the flag (FS1c)", AQ,
      "                public = load_service_key(args[1]).public\n",
      "                public = watch_key.read_public(service_key_dir(args[1]), name=watch_key.SERVICE_KEY_FILE)\n"),
 ]
-TESTS = {f"M{n}": _ASYNC for n in range(4040, 4070)}
+TESTS = {f"M{n}": _ASYNC for n in range(4040, 4070) if n not in (4054, 4055, 4056)}
 TESTS["M4067"] = f"{_MOUNTS} {_ASYNC}"
 
 # After the Opus 5.5 review of e157dbf7: one slot per gesture, held from its entry to its end; the

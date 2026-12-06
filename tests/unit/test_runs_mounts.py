@@ -115,6 +115,32 @@ def test_the_bot_mounts_the_watchs_receipts_only_read_only():
     assert "${EREGION_RUNS:-./runs}/bot:/app/runs/bot" in COMPOSE["bot"]["volumes"]
 
 
+def test_the_consoles_and_the_bots_own_files_lie_in_their_directory_of_runs():
+    """FS1i (#1770): what the console and the bot wrote of their own under ~/.glorfindel — the restores the console
+    follows; the bot's beat, what it posted, its threads — lies in their directory of runs/ (``state/``, a
+    subdirectory of theirs, never a stray), which they mount read-write and the others read-only: the watch
+    reads the bot's beat and what it posted there. Read in a fresh interpreter: the module's own paths, never the
+    conftest's redirections."""
+    import subprocess
+    import sys
+    assert runs_layout.belongs("console", "state", True) and runs_layout.belongs("bot", "state", True)
+    made = [line for line in (ROOT / "Makefile").read_text().splitlines() if line.lstrip().startswith("mkdir -p runs/")]
+    assert len(made) == 1 and {"runs/console/state", "runs/bot/state"} <= set(made[0].rstrip("; \\").split()), \
+        "made by the operator, before docker would make them as root"
+    code = ("import glorfindel.bot as b, glorfindel.bot_beat as h, glorfindel.vm_notices as v, eregion_console.api as a;"
+            "print('\\n'.join(map(str, [h._STORE, h.STATE_DIR, v._BOT_CARDS_POSTED, v._BOT_NOTICES_POSTED,"
+            " a._RESTORE_TRACKING, a._RESTORE_FAILURES] + [getattr(b, n) for n in dir(b) if n.endswith('_STORE')])))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
+                         timeout=120).stdout.split()
+    assert len(out) == 6 + 7, out
+    bot_files = [Path(p) for i, p in enumerate(out) if i not in (4, 5)]
+    assert all(p.parent == Path("runs/bot/state") or p == Path("runs/bot/state") for p in bot_files), out
+    assert [Path(p).parent for p in out[4:6]] == [Path("runs/console/state")] * 2, out
+    assert {Path(p).name for p in out[6:]} == {Path(p).name for p in ("bot_posted.json", "bot_threads.json",
+            "bot_messages.json", "bot_synced.json", "bot_weekly.json", "bot_notices_posted.json",
+            "bot_drill_posted.json")}
+
+
 def test_a_writers_directory_is_mounted_read_write_by_its_writers_only():
     """M3221: the watch mounts the injectors' read-only; each service writes its own."""
     for who, mounts in _mounts().items():

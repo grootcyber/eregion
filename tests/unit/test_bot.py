@@ -635,9 +635,22 @@ def _ack(view):
     return next(i for i in view.children if getattr(i, "custom_id", "") == "glorfindel_ack")
 
 
+def _reverts_by_the_queue(monkeypatch, ran):
+    """FS1e (#1599): the Revert is a request of the queue, never a command the bot runs — the queue on, its
+    deposit stubbed (``_queue_revert``) and noted in ``ran`` as the request it asks; a restore still runs the
+    CLI (``_run_cli``), noted there too."""
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")
+    monkeypatch.setattr(bot, "_run_cli", lambda args: ran.append(args) or (0, "ok"))
+
+    async def revert(esc, user, channel):
+        ran.append(["revert", esc["resource_id"], "--yes"])
+        return 0, "done"
+    monkeypatch.setattr(bot, "_queue_revert", revert)
+
+
 def test_a_button_of_a_card_settled_since_its_view_was_built_runs_nothing(monkeypatch):
     ran = []
-    monkeypatch.setattr(bot, "_run_cli", lambda args: ran.append(args) or (0, "ok"))
+    _reverts_by_the_queue(monkeypatch, ran)
     policy = bot.ButtonPolicy(users=frozenset({ALLOWED}))
     esc_id = _revert_card()
     built = _stored(esc_id)                          # the view as it was posted: pending
@@ -664,7 +677,7 @@ def test_a_button_of_a_card_settled_since_its_view_was_built_runs_nothing(monkey
     click = asyncio.run(confirm())
     assert ran == [] and "Card settled" in click.ephemeral[0][0]
 
-    # The witness: the same click on a card still pending runs the command.
+    # The witness: the same click on a card still pending asks its Revert (FS1e: of the queue).
     live = _revert_card()
     click = _press(_stored(live), _User(ALLOWED), policy, _revert)
     assert ran == [["revert", VM, "--yes"]] and click.ephemeral == []
@@ -684,7 +697,7 @@ def test_a_card_whose_vm_left_the_discovery_has_no_live_button(monkeypatch):
 
     from glorfindel.discovery import AssetRegistry, DiscoveredAsset
     ran = []
-    monkeypatch.setattr(bot, "_run_cli", lambda args: ran.append(args) or (0, "ok"))
+    _reverts_by_the_queue(monkeypatch, ran)
     policy = bot.ButtonPolicy(users=frozenset({ALLOWED}))
     other = VM.replace("bree", "gondolin")
     AssetRegistry().update([DiscoveredAsset("vm-celebrimbor-gondolin", other, "law",

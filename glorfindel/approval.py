@@ -1,8 +1,8 @@
 """FS1b (#563, docs/design/file-actions-signee.md §2.9): the guards of a human's gesture — one code,
-called by both sides. The console judges a click with them before its direct call (as it always
-did: they come from eregion_console/api.py, unchanged); the watch replays them on a request of the
-signed action queue (glorfindel/queue_watch.py) before any call to the cloud. Never copied: a
-guard changed here is changed for both.
+called by both sides. The console judges a click with them before it deposits a signed request
+(they come from eregion_console/api.py, unchanged; since FS1e, #1599, it holds no direct call); the
+watch replays them on that request of the signed action queue (glorfindel/queue_watch.py) before
+any call to the cloud. Never copied: a guard changed here is changed for both.
 
 - **The approval in one click** (``approval_refusal``): never a card anchored on a VM the detection
   does not name — nor, whatever its type, an action aimed at that VM on a card that says it is

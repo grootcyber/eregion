@@ -776,8 +776,10 @@ def test_the_control_plane_reads_who_ran_each_command():
     start = _t(20).timestamp()
 
     def decide(obs, start, trusted, at: float | None = None):
-        """The restore's deallocation by oid-1 at `at` minutes (ISO8); None: none."""
-        dealloc = [{"at": _t(at).isoformat(), "callers": ["oid-1"], "status": "Started"}] if at is not None else []
+        """The restore's deallocation by oid-1 begun at `at` minutes (ISO8), done 36 s later, one operation as
+        the bench of 09/11 read it (ISO8b, Q19: an operationId, a Succeeded); None: none."""
+        dealloc = [{"at": _t(t).isoformat(), "callers": ["oid-1"], "status": st, "op_id": "op-d"}
+                   for t, st in ((at, "Started"), (at + 0.6, "Succeeded"))] if at is not None else []
         return recovery_watch.neutralized_by_the_control_plane({**obs, "deallocations": dealloc}, start, trusted)
     tied = 5.05                                     # 3 s after the command at 5, as on the bench of 09/11
     assert decide({"run_commands": [ran(1, "h0"), ran(5, "oid-1")]}, start, trusted, tied) == (True, "")
@@ -814,11 +816,14 @@ def test_the_control_plane_reads_who_ran_each_command():
     got, why = decide({"run_commands": [ran(-120, "oid-1")]}, _t(20).timestamp(), trusted, None)
     assert got is False and "a diagnostic" in why
     other = {"run_commands": [ran(5, "oid-1")], "deallocations": [
-        {"at": _t(5.05).isoformat(), "callers": ["another-restorer"], "status": "Started"}]}
-    assert recovery_watch.neutralized_by_the_control_plane(other, start, frozenset({"oid-1", "another-restorer"}))[0] \
-        is False, "another principal's deallocation ties nothing"
+        {"at": _t(t).isoformat(), "callers": ["another-restorer"], "status": st, "op_id": "op-a"}
+        for t, st in ((5.05, "Started"), (5.6, "Succeeded"))]}
+    got, why = recovery_watch.neutralized_by_the_control_plane(other, start, frozenset({"oid-1", "another-restorer"}))
+    # ISO8b r1 (2): nor is it read as an operation of the identity's (no « names another caller »: it is not one)
+    assert got is False and why.endswith("(a diagnostic, another command)"), (
+        "another principal's deallocation ties nothing", why)
     failed = {"run_commands": [ran(5, "oid-1")], "deallocations": [
-        {"at": _t(5.05).isoformat(), "callers": ["oid-1"], "status": "Failed"}]}
+        {"at": _t(5.05).isoformat(), "callers": ["oid-1"], "status": "Failed", "op_id": "op-f"}]}
     assert recovery_watch.neutralized_by_the_control_plane(failed, start, trusted)[0] is False
 
 
@@ -835,6 +840,9 @@ def test_a_deallocation_that_failed_ties_nothing_its_operation_whole():
                               for at, status, op in events]}, start, trusted)
     got, why = decide((5.05, "Started", "op-1"), (5.2, "Failed", "op-1"))
     assert got is False and "not followed by the same principal's deallocation" in why, why
+    # ISO8b (Q19): a Failed among its events, even beside its Succeeded — the operation did not succeed.
+    got, why = decide((5.05, "Started", "op-1"), (5.2, "Succeeded", "op-1"), (5.3, "Failed", "op-1"))
+    assert got is False and "did not succeed" in why, why
     assert decide((5.05, "Started", "op-1"), (5.2, "Succeeded", "op-1")) == (True, "")
     assert decide((5.05, "Started", "op-1"), (5.1, "Failed", "op-1"),
                   (5.3, "Started", "op-2"), (5.4, "Succeeded", "op-2")) == (True, "")

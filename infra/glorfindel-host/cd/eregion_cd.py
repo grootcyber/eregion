@@ -1337,6 +1337,44 @@ def preflight(tag: str, name: str = "") -> None:
             f"Preflight: docker compose rejected the file from {tag} with Imladris's .env — see make "
             f"imladris-cd-status"
         ), tail(res))
+    queue_preflight(tag, img, envfile)
+
+
+QUEUE_REFUSED = 3       # eregion_core.action_queue.PREFLIGHT_REFUSED: its console would refuse every gesture
+# FS1h (#1768): « 0 » named with its price — since FS1e (#1599) no direct call stays behind it, and it lasts
+# as long as its line, never « for one release ».
+QUEUE_OFF_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the "
+                   "watch's CLI only), until the line is removed")
+
+
+def queue_preflight(tag: str, img: str, envfile: list[str]) -> None:
+    """FSD1, XR: the release whose queue would refuse every gesture on Imladris — the queue on by default, a key
+    not pinned — is refused, what runs kept; its preflight's words go to the journal only. The pin that lacks is
+    said by its service's name, never more. FS1h (#1768): the right gesture first (the keys, their line, the
+    push, the retry); « 0 » after it, with its price — no gesture of the console nor the bot until its line goes. FSD1 (#1597): the candidate's own reading of its queue, with
+    Imladris's .env as compose hands it over; a release before FSD1 has no ``preflight`` to import: nothing to
+    say (a way back stays open)."""
+    res = sh("docker", "run", "--rm", "--network", "none", *envfile, img, "python", "-c",
+             "import sys\n"
+             "try:\n"
+             "    from eregion_core.action_queue import preflight\n"
+             "except ImportError:\n"
+             "    sys.exit(0)\n"
+             "sys.exit(preflight())\n", check=False)
+    if res.returncode == QUEUE_REFUSED:
+        lacks = sorted(set(re.findall(r"no key pinned for the (console|bot)\b", res.stdout)))
+        what = (f"no key pinned for the {' nor the '.join(lacks)}" if lacks
+                else "its flag or its keys are wrongly written (see make imladris-cd-status)")
+        raise Refused((
+            f"Preflight: the signed action queue of {tag} would refuse every gesture with Imladris's .env — "
+            f"{what}. The gesture: make imladris-queue-keys, its line in host.env, make imladris-push, then make "
+            f"imladris-cd-retry. {QUEUE_OFF_PRICE}"
+        ), tail(res))
+    if res.returncode != 0:
+        raise Refused((
+            f"Preflight: could not read the action queue of {tag} with Imladris's .env — see make "
+            f"imladris-cd-status"
+        ), tail(res))
 
 
 def image_exists(name: str) -> bool:

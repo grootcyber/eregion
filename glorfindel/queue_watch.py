@@ -1,6 +1,6 @@
 """FS1b (#563, docs/design/file-actions-signee.md §2.5–§2.13): the watch picks the signed action
-queue up — behind ``EREGION_ACTION_QUEUE=1`` only, like the console and the bot that deposit in it
-(eregion_core/action_queue.py, ``enabled``): without the flag, no queue is read.
+queue up — on by default since FSD1 (#1597), like the console and the bot that deposit in it
+(eregion_core/action_queue.py, ``enabled``): ``EREGION_ACTION_QUEUE=0`` alone, no queue is read.
 
 **Its own thread** (``start``): every second, ``runs/console/queue/`` and ``runs/bot/queue/`` are
 read (each a writer's directory, read-only to the watch, SEC18), a bounded number of files per poll.
@@ -55,6 +55,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core import action_queue as aq
+from eregion_core import state_queue as sq
 from eregion_core import channel_reader
 
 POLL_S = 1.0
@@ -208,7 +209,7 @@ class QueueWatch:
 
     def __init__(self, signer, connector, *, root=None, pins: dict | None = None, pin_errors=(),
                  seen=None, consumed=None, rate=None, read_only: bool | None = None, say=print,
-                 environ=None, inline: bool = False, clock=None):
+                 environ=None, inline: bool = False, clock=None, state_rate=None):
         self.signer = signer
         self.connector = connector
         self.root = root
@@ -219,6 +220,8 @@ class QueueWatch:
         self.seen = seen if seen is not None else aq.SeenFile()
         self.consumed = consumed if consumed is not None else aq.ConsumedFile()
         self.rate = rate if rate is not None else aq.Rate()
+        # FS1i r1: the local state's requests counted apart — a batch of verdicts never takes the actions' budget.
+        self.state_rate = state_rate if state_rate is not None else sq.rate()
         if read_only is None:
             read_only = bool(getattr(connector, "read_only", False))
         self.read_only = read_only
@@ -257,6 +260,8 @@ class QueueWatch:
         }
         if isinstance(request, aq.ConfigRequest):        # CFG5: what it asked of the configuration
             body["config"] = {"op": request.op, "args": _plain(request.args, 2048), "base": request.base}
+        if isinstance(request, sq.StateRequest):         # FS1i: what it asked of the local state
+            body["state_op"] = {"op": request.op, "args": _plain(request.args, 2048)}
         doc = aq.sign_watch("receipt", body, self.signer)
         path = aq.receipt_path(service, request_id, self.root)
         path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -357,6 +362,8 @@ class QueueWatch:
                 raise aq.Refused("malformed", "gone before it was read") from None
             if aq.kind_of(data) == aq.KIND_CONFIG:              # CFG5: a request of the configuration
                 return self._judge_config(service, request_id, data, now)
+            if aq.kind_of(data) == aq.KIND_STATE:               # FS1i: a request of the local state
+                return self._judge_state(service, request_id, data, now)
             req = aq.verify_request(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
             if req.id != request_id:
                 raise aq.Refused("malformed", "its name is not its nonce")
@@ -488,16 +495,16 @@ class QueueWatch:
 
     def _judge_config(self, service: str, request_id: str, data: bytes, now: datetime) -> dict:
         """§2.8 for a request of the configuration (aq.verify_config_request), then what the watch refuses before
-        the wait list: the configuration's queue off here (EREGION_CONFIG_QUEUE), a watch read-only, a wait list
-        full. Accepted: last in the wait list (``_priority``)."""
+        the wait list: an operation the watch does not take here (the mode always, FS1f; the rest behind
+        EREGION_CONFIG_QUEUE), a watch read-only, a wait list full. Accepted: last in the wait list (``_priority``)."""
         req = None
         try:
             req = aq.verify_config_request(data, service=service, pins=self.pins, now=now, seen=self.seen,
                                            rate=self.rate)
             if request_id != req.id:
                 raise aq.Refused("malformed", "its name is not its nonce")
-            if not aq.config_queue_enabled(self.environ):
-                raise aq.Refused("guard", f"the watch does not take requests of the configuration "
+            if not aq.config_op_enabled(req.op, self.environ):      # FS1f: the mode always, the rest behind CFG5
+                raise aq.Refused("guard", f"the watch does not take {req.op} from the queue "
                                           f"({aq.CONFIG_FLAG_ENV} is not 1)")
             if self.read_only:
                 raise aq.Refused("read_only")
@@ -534,6 +541,28 @@ class QueueWatch:
         except Exception as exc:
             self.say(f"action queue: receipt {req.id[:8]} not written ({exc})")
             return {}
+
+    # ── FS1i: a request of the local state (glorfindel/state_requests.py) ─────────────
+
+    def _judge_state(self, service: str, request_id: str, data: bytes, now: datetime) -> dict:
+        """§2.8 for a request of the local state (eregion_core/state_queue.py), then run at once, in the poll: a
+        write of the watch's own store, never on Azure — taken read-only too (the observation's verdicts are its
+        point), never through the wait list of the actions. What the store refuses is said (``guard``), its words."""
+        from glorfindel import state_requests
+        req = None
+        try:
+            req = sq.verify(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.state_rate)
+            if request_id != req.id:
+                raise aq.Refused("malformed", "its name is not its nonce")
+            self._receipt(service, request_id, "accepted", request=req, now=now)
+            state, result, reason = state_requests.run(req)
+            if state == "refused":
+                raise aq.Refused("guard", reason)
+        except aq.Refused as r:
+            return self._refuse(service, request_id, req, r, now)
+        self.say(f"action queue: the {service}'s {req.op} of the local state → {state}"
+                 + (f" ({reason[:200]})" if reason else ""))
+        return self._receipt(service, request_id, state, request=req, result=result, reason=reason)
 
     # ── Step 10, the attachment ──────────────────────────────────────────────────────
 
@@ -839,8 +868,8 @@ def hold_the_queue(directory=None) -> int:
 
 
 def start(connector, signer_of, *, say=print, root=None) -> QueueWatch | None:
-    """The watch's queue (glorfindel/cli.py, ``watch``): started only behind EREGION_ACTION_QUEUE=1,
-    and with the watch's key — without it, no proposal can be checked: nothing is picked up, said.
+    """The watch's queue (glorfindel/cli.py, ``watch``): started by default (FSD1; EREGION_ACTION_QUEUE=0
+    keeps it off), and with the watch's key — without it, no proposal can be checked: nothing is picked up, said.
     SEC-B: one watch per HOME — a second one raises SecondWatch (``hold_the_queue``), which the
     watch command says, then refuses to run."""
     if not aq.enabled():
@@ -851,9 +880,14 @@ def start(connector, signer_of, *, say=print, root=None) -> QueueWatch | None:
         return None
     hold = hold_the_queue()
     pins, wrong = aq.pinned_keys()
-    # FS1c: the start says each key that is missing or wrong — the same words as host_env.py --check.
-    for line in aq.pin_problems(pins, wrong):
+    # FS1c: the start says each key that is missing or wrong — the same words as host_env.py --check;
+    # FSD1: and the gesture, the queue now on without a word of the operator.
+    lacking = aq.env_problems()[:1] if aq.flag_value() not in (aq.FLAG_ON, aq.FLAG_OFF) else []
+    lacking += aq.pin_problems(pins, wrong)
+    for line in lacking:
         say(f"Action queue: {line}")
+    if lacking:
+        say(f"Action queue: {aq.LOCAL_GESTURE}")
     q = QueueWatch(signer, connector, root=root, pins=pins, pin_errors=wrong, say=say)
     q._hold = hold
     q.start()

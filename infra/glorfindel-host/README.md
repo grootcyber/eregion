@@ -73,7 +73,9 @@ seul sur le banc, dans le mode de chaque VM.
     test du module la tient (`tests/restore_staging.tftest.hcl`).
   - **L'exécuteur de restore** (FS1g, #1127) **ne tourne pas ici** : un quatrième service du compose
     (profil `restore`), qui refuse de démarrer tant qu'IMDS répond à son conteneur — la règle
-    `DOCKER-USER` qui le lui coupe est FS1d, et `deploy.sh` ne démarre que la watch, la console et le
+    `DOCKER-USER` d'IR1cj ne coupe que le réseau `notoken` (`identity`) ; y mettre la console, le bot
+    et l'exécuteur est la séparation de FS1d (Q3), qui attend deux réponses de Jonathan
+    (`docs/design/file-actions-signee.md` §13), et `deploy.sh` ne démarre que la watch, la console et le
     bot. `deploy.sh` tient seulement `runs/restore` (ses reçus, que la console et le bot montent en
     lecture seule) comme le répertoire d'un écrivain. `docs/operations.md`, « L'exécuteur de restore ».
   - **L'application de l'exécuteur de restore** (FS1g, décision de Jonathan du 24/11), **désactivée
@@ -191,7 +193,11 @@ seul sur le banc, dans le mode de chaque VM.
     `identity` tant que cette preuve manque, n'est pas à root, a plus de trois minutes ou ne porte pas la
     règle en tête, puis tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant) ;
     il retire l'ancien conteneur, relit par son identifiant celui que Compose vient de créer avant de le
-    démarrer, et le retire s'il ne tourne plus ensuite, ses 50 dernières lignes montrées d'abord (IR1ck).
+    démarrer ; il ne dit ✓ qu'une fois que l'exécuteur a dit qu'il a démarré (sa ligne de départ, son
+    contrat lu et armé), le conteneur tournant encore, et le retire s'il sort avant ou se tait 86
+    secondes (`START_WAIT` : les deux sondes de 3 s, les 60 s que l'exécuteur se donne pour lire son
+    contrat, 20 s de marge ; un exécuteur muet attend donc 86 s son refus, à mesurer en IR1e), ses 50
+    dernières lignes montrées d'abord (IR1ck, IDS1 #1661).
     `make imladris-cd-uninstall` laisse la règle en place (`identity` peut encore être là).
     **Au redéploiement** (IR1cj), `deploy.sh`, à la main ou par le CD, lance d'abord les contrôles de la
     watch (`identity_host.sh watch-check` : les deux répertoires de clés à part, ses montages tels que
@@ -1001,7 +1007,8 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
    - `glorfindel --version` dit exactement le tag ;
    - la watch, le bot et la console s'importent ;
    - la config que compose monte (`EREGION_CONFIG` du `.env`, sinon `glorfindel-config.yaml`) passe la lecture stricte d'A3 ;
-   - `docker compose config` accepte le fichier de la release avec le `.env` d'Imladris.
+   - `docker compose config` accepte le fichier de la release avec le `.env` d'Imladris ;
+   - **la file d'actions signée de la release prendrait les gestes** (FSD1, #1597) : son `preflight` (`eregion_core/action_queue.py`) tourne dans la candidate, sans réseau, avec le `.env` d'Imladris (`docker run --env-file`). La file allumée par défaut sans la clé de la console épinglée (ou celle du bot quand `DISCORD_BOT_TOKEN` est posé) : code 3, **refusée**, celle qui tourne reste ; `#deploy` dit la clé qui manque (« no key pinned for the console ») et le geste juste d'abord — `make imladris-queue-keys`, sa ligne dans `host.env`, `make imladris-push`, puis `make imladris-cd-retry` —, puis le « 0 » avec son prix (FS1h, #1768) : « EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the watch's CLI only), until the line is removed » (depuis FS1e, #1599, ce « 0 » ne garde plus d'appel direct : il laisse passer la release sans aucun geste de la console ni du bot, la CLI de la watch seule, tant que sa ligne reste dans `host.env`). Un autre code non nul est un préflight raté, comme les autres (les mots au journal seul). Une release d'avant FSD1 n'a rien à dire : un retour arrière reste possible. **Avant la première release qui porte la file par défaut** (la 0.8.0, avec FS1e) : les clés épinglées (`make imladris-queue-keys`, sa ligne dans `host.env`, la ligne `EREGION_ACTION_QUEUE=0` retirée, `make imladris-push`), puis `make imladris-cd-install` depuis `main`, pour que l'agent du CD (installé à part) porte ce refus (`docs/operations.md`, « La bascule du défaut sur Imladris »).
 6. **La bascule** (`deploy.sh --activate`). Avant, l'image qui tourne doit être étiquetée par sa référence, sinon c'est un refus : pas de bascule sans retour possible. `--activate` tolère un `git fetch` en échec, pour que le retour arrière ne dépende pas du réseau. Si un tag désigne un autre commit que celui dont l'image a été construite (tag réécrit), il extrait le commit de l'image et le dit : jamais le compose ou les règles d'un commit avec l'image d'un autre. Si la VM n'a pas ce commit, il refuse. Le checkout est détaché, et refusé si un fichier suivi a été modifié sur la VM. Puis le retag et les trois services relancés.
 7. **La santé, pendant 3 minutes :**
    - les trois conteneurs tournent, sans redémarrage, et sur l'image du tag ;

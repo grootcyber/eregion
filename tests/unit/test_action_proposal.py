@@ -422,11 +422,12 @@ def test_the_watch_remembers_its_proposals_by_the_card_it_drew_never_by_the_sign
 
 
 def test_a_decision_folded_into_a_card_signs_its_own_port_never_the_cards(watch):
-    """M5429 (§2.4, « Une nuance »): a card another hand wrote that waits, with a port of its choosing;
-    the watch then decides the same block — folded into that card, the proposal signs the watch's
+    """M5429 (§2.4, « Une nuance »): the watch's card, its port rewritten in the store by another hand;
+    the watch then decides the same block — folded into its card, the proposal signs the watch's
     port, and the card says it: what runs is the watch's decision, its port included."""
-    cid = _forge(action="block_suspicious_ip", escalation_type="low_confidence",
-                 action_params={"ip": IP, "port": 3389})
+    cid = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
+                             escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
+    _rewrite(cid, lambda x: x.update(action_params={"ip": IP, "port": 3389}))
     same = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
                               escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
     assert same == cid
@@ -435,9 +436,129 @@ def test_a_decision_folded_into_a_card_signs_its_own_port_never_the_cards(watch)
     assert aq.proposal_refusal(card, _request(card, "block_ip", ip=IP), watch_public=WATCH.public) is None
 
 
+def test_a_decision_never_folds_into_a_card_another_hand_wrote(watch):
+    """FS1i (#1770, §2.4, « Une nuance », closed): a card another hand wrote that waits, with a port of its
+    choosing and its own text; the watch then decides the same block — it writes its own card beside it,
+    which carries its proposal; the other's carries none, and an approval of it is refused."""
+    cid = _forge(action="block_suspicious_ip", escalation_type="low_confidence",
+                 action_params={"ip": IP, "port": 3389})
+    own = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
+                             escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
+    assert own != cid
+    assert "proposal" not in _card(cid) and _card(cid)["reason"] == "forged"
+    assert _card(own)["proposal"]["port"] == 22
+    assert _refusal(_card(cid), _request(_card(cid), "block_ip", ip=IP)) == "proposal_missing"
+    again = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
+                               escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
+    assert again == own and _card(own)["occurrences"] == 2, "the watch's own card folds, as before"
+
+
+def test_the_register_of_the_watchs_cards_survives_its_restart(watch):
+    """A restart: the watch's card still folds what it decides again; the other hand's still never does."""
+    forged = _forge(resource_id=VM, reason="forged")
+    own = _record(etype="low_confidence")
+    _restart()
+    assert _record(etype="low_confidence") == own
+    assert _record() not in (forged, own)
+
+
+def test_the_registers_first_start_takes_the_stores_cards_as_the_watchs(watch, monkeypatch):
+    """The upgrade: the register absent, the cards written before FS1i taken as the watch's — nothing tells
+    them apart — and their detections fold as before, never a card twice."""
+    from glorfindel import own_cards
+    cid = _record()
+    (aq.queue_dir() / own_cards.NAME).unlink()
+    escalations.sign_proposals(None)                   # the watch stopped
+    _restart()
+    assert own_cards.owns(cid) and _record() == cid
+    (aq.queue_dir() / own_cards.NAME).write_text("not json")      # unreadable: the store again
+    _restart()
+    assert own_cards.owns(cid) and _record() == cid
+
+
+def test_a_register_not_written_is_said_and_the_card_written_all_the_same(watch, monkeypatch, capsys):
+    """FS1i r3 (XR): the register's write failing is said on the watch's stderr, once a failure — unsaid, a card of
+    the watch's would no longer be its own after a restart; the card itself is written all the same."""
+    from glorfindel import own_cards
+    from glorfindel.response import state
+    written = state._atomic_write_text
+
+    def _full(path, text, *a, **k):
+        if path.name == own_cards.NAME:
+            raise OSError("disk full")
+        return written(path, text, *a, **k)
+
+    monkeypatch.setattr(state, "_atomic_write_text", _full)
+    cid = _record(etype="low_confidence")
+    assert _card(cid)["status"] == "pending" and own_cards.owns(cid)
+    err = capsys.readouterr().err
+    assert err.count("⚠ own cards: the register of the watch's cards not written — OSError: disk full") == 1, err
+    assert _record(etype="low_confidence") == cid and "own cards" not in capsys.readouterr().err   # a fold: no write
+
+
+def test_outside_the_watch_every_card_folds_as_before():
+    """The CLI, the tests: no register — a card folds into whichever waits."""
+    cid = _forge(reason="forged")
+    escalations.sign_proposals(None)
+    assert escalations.record(signal_id="watch-rule-1", resource_id=VM, action="isolate_vm",
+                              escalation_type="mode_hold", reason="again") == cid
+
+
 def test_the_watch_never_signs_a_target_out_of_ascii(watch):
     """SEC-B: a request is compared with the proposal at the byte, and one out of ASCII is refused —
     the watch signs none."""
     cid = escalations.record(signal_id="watch-rule-3", resource_id=VM[:-1] + "K", action="isolate_vm",
                              escalation_type="mode_hold", reason="held")
     assert "proposal" not in _card(cid)
+
+
+# ── FS1i (#1770, §16): what the watch signed survives its restart ─────────────────────
+
+def _restart() -> None:
+    """The watch's process starts again: its memory empty, its key given back (`watch_command`)."""
+    escalations._SIGNED.clear()
+    escalations.sign_proposals(lambda: WATCH)
+
+
+def test_after_a_restart_a_refresh_signs_again_what_the_watch_signed(watch, monkeypatch):
+    """Before FS1i a restart left a card's proposal unsigned past its age until the watch's own decision
+    signed it again: its memory read back now, from its own directory, which no other service mounts."""
+    cid = _record()
+    first = _card(cid)["proposal"]
+    assert (aq.queue_dir() / escalations.SIGNED_NAME).is_file()
+    _restart()
+    monkeypatch.setattr(escalations, "RESIGN_AFTER_S", 0)
+    assert escalations.refresh(cid, "seen again")
+    again = _card(cid)["proposal"]
+    assert again["seq"] > first["seq"] and (again["resource_id"], again["card"]) == (VM, cid)
+
+
+def test_a_memory_rewritten_by_another_hand_signs_only_what_it_says_of_its_form(watch, monkeypatch):
+    """The file unreadable, malformed, or an entry not of its form: nothing signed from it — as before FS1i,
+    a refresh leaves the card as it is."""
+    cid = _record()
+    first = _card(cid)["proposal"]
+    path = aq.queue_dir() / escalations.SIGNED_NAME
+    monkeypatch.setattr(escalations, "RESIGN_AFTER_S", 0)
+    for text in ("not json", "[]", json.dumps({cid: ["sha256:x"]}), json.dumps({cid: [1, {}]})):
+        path.write_text(text)
+        _restart()
+        assert escalations._SIGNED == {}, text
+        assert escalations.refresh(cid, "seen again")
+        assert _card(cid)["proposal"] == first, text
+
+
+def test_the_memory_is_written_when_it_changes_only(watch, monkeypatch):
+    written = []
+    monkeypatch.setattr(escalations, "_signed_write", lambda: written.append(1))
+    cid = _record()
+    assert written == [1]
+    assert escalations.refresh(cid, "seen again")
+    assert _record() == cid
+    assert written == [1], "a card seen again, its proposal kept: nothing rewritten"
+
+
+def test_a_writer_without_the_watchs_key_never_writes_the_memory():
+    escalations.sign_proposals(None)
+    _record()
+    assert not (aq.queue_dir() / escalations.SIGNED_NAME).exists()

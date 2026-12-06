@@ -158,9 +158,11 @@ log = logging.getLogger(__name__)
 
 _STORE = Path.home() / ".glorfindel" / "vm_notices.jsonl"
 # JUG2: what the bot posted, read by the watch to know what it still has to say — the bot's own
-# stores (glorfindel/bot.py, `_NOTICES_POSTED_STORE`, `_POSTED_STORE`), the same files.
-_BOT_NOTICES_POSTED = Path.home() / ".glorfindel" / "bot_notices_posted.json"
-_BOT_CARDS_POSTED = Path.home() / ".glorfindel" / "bot_posted.json"
+# stores (glorfindel/bot.py, `_NOTICES_POSTED_STORE`, `_POSTED_STORE`), the same files. FS1i (#1770): in the
+# bot's directory (glorfindel/bot_beat.py, STATE_DIR), read-only here; absent (the bot not started since the
+# upgrade), where they lay before (``~/.glorfindel``, `_bot_read`).
+_BOT_NOTICES_POSTED = Path("runs") / "bot" / "state" / "bot_notices_posted.json"
+_BOT_CARDS_POSTED = Path("runs") / "bot" / "state" / "bot_posted.json"
 # The kind of an autonomous action's announcement (escalations.EXECUTED_TYPE).
 ACTION_KIND = "autonomous_action"
 # The kind of a session cut's closure (glorfindel/drain_watch.py, DRN2).
@@ -476,16 +478,25 @@ def _card_posted(card: str) -> bool:
     if not card:
         return False
     try:
-        return card in {str(i) for i in json.loads(_BOT_CARDS_POSTED.read_text())}
+        return card in {str(i) for i in json.loads(_bot_read(_BOT_CARDS_POSTED))}
     except (OSError, ValueError, TypeError):
         return False
 
 
 def _bot_posted_notices() -> set[str]:
     try:
-        return {str(k) for k in json.loads(_BOT_NOTICES_POSTED.read_text())}
+        return {str(k) for k in json.loads(_bot_read(_BOT_NOTICES_POSTED))}
     except (OSError, ValueError, TypeError):
         return set()
+
+
+def _bot_read(path: Path) -> str:
+    """A store of the bot, or — absent: the bot not started since FS1i (#1770) — the one it wrote before, in
+    ``~/.glorfindel``: what it posted is never said again by the webhook for want of it."""
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return (Path.home() / ".glorfindel" / path.name).read_text()
 
 
 def _mark_relayed(notice: dict, why: str, now: datetime | None = None) -> None:

@@ -551,9 +551,10 @@ MUTANTS = [
      "    pass\n"),
     ("M119", "the catalog schema accepts an implemented atomic without steady_state (#165)", CATSCHEMA,
      '                  "const": "atomic"\n', '                  "const": "atomic-never"\n'),
-    # #165, review — the plan runs in the Orodruin image (no jsonschema, no schemas/); the
-    # destructive guard is shared by every engine; a failed reset is not "reset"; the Make
-    # target does not echo the subscription.
+    # #165, review — the plan stays independent of the schema, by choice (CTR4: the schema is
+    # applied at the run, by each injector, and schemas/ is in the image — the plan never reads
+    # it); the destructive guard is shared by every engine; a failed reset is not "reset"; the
+    # Make target does not echo the subscription.
     ("M120", "the synthesizer validates the atomic with jsonschema at plan time (#165)", SYN,
      "        errors = _runtime_atomic_errors(path)\n",
      "        from eregion_core.experiment import validate_experiment_file\n"
@@ -1972,6 +1973,7 @@ MUTANTS += [
 # M760, M762, M763 by test_orphan_sweep.py too), the others by their unit tests (TESTS below).
 # The sweep left the posture pass for the watch's (orphans.py, D-B).
 ORP = "glorfindel/orphans.py"
+ORPR = "glorfindel/orphan_replaced.py"     # ISO33: the U1O and I5Q loops, out of orphans._sweep
 POS = "glorfindel/posture.py"
 RST = "glorfindel/providers/azure/restore.py"
 MUTANTS += [
@@ -5609,11 +5611,8 @@ MUTANTS += [
      "                    beyond = []\n"),
     ("M1576", "a principal's id without its secret said nothing: two principals mixed (SEC7, V-17)", MAKE,
      '\t  if [ "$$id" != "$$se" ]; then echo', "\t  if false; then echo"),   # re-anchored (SEC11)
-    ("M1577", "the console's and the bot's ids out of OWN_CALLERS: each approved write a card (SEC7, V-17)",
-     "docker-compose.yml",
-     "  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},"
-     "${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}\n",
-     "  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-}\n"),
+    # M1577 retired by FS1d (#1598): the console and the bot read only, out of OWN_CALLERS on purpose —
+    # the mutant that puts them back is M9989 (scripts/mutants/FS1d.py).
     ("M1578", "NO_WATCH=0 bypasses Orodruin's guard (SEC7)", MAKE,
      '\t@if [ "$(NO_WATCH)" != 1 ] &&', '\t@if [ -z "$(NO_WATCH)" ] &&'),
     ("M1579", "the audit run in the watch advises it the restore's role (SEC7, V-17)", "glorfindel/audit.py",
@@ -5626,7 +5625,7 @@ TESTS["M1570"] = "tests/unit/test_makefile_secrets.py"
 TESTS.update({mid: "tests/unit/test_bot.py" for mid in ("M1571", "M1572")})
 TESTS.update({mid: "tests/unit/test_host_cd.py" for mid in ("M1573", "M1574")})
 TESTS["M1575"] = "tests/unit/test_glorfindel.py"
-TESTS.update({mid: "tests/unit/test_azure_roles.py" for mid in ("M1576", "M1577", "M1579")})
+TESTS.update({mid: "tests/unit/test_azure_roles.py" for mid in ("M1576", "M1579")})
 TESTS["M1578"] = "tests/unit/test_makefile_bench.py"
 
 # I5Q (#327): the orphan sweep took off a deleted VM's deny that was the last thing keeping the
@@ -5688,7 +5687,7 @@ _I5Q_CARD = ("tests/unit/test_orphan_sweep.py::test_a_card_said_before_the_turn_
 _I5Q_RACE = "tests/unit/test_orphan_sweep.py::test_a_rule_turned_after_the_listing_stops_the_removal"
 MUTANTS += [
     ("M1738", "a card said before the turn is kept: it still says to delete the deny that holds the VM shut (I5Q)",
-     "glorfindel/orphans.py",
+     ORPR,
      '            if not all(_names(said.get(card, ""), g) for g in group[res]):\n',
      '            if False:\n'),
     ("M1739", "the card of a kept deny says to delete it, its only step (I5Q)", "glorfindel/orphans.py",
@@ -5728,7 +5727,7 @@ TESTS["M1743"] = "tests/unit/test_invariant_regressions.py -k live_vms_release"
 # address. M1746–M1747.
 MUTANTS += [
     ("M1746", "a new kept deny folded into the VM's stale pending card: named nowhere for a pass (I5Q)",
-     "glorfindel/orphans.py",
+     ORPR,
      '        for card in ({alerts.get(f"orphan-{o[\'nsg_id\']}/{o[\'rule\']}".lower())} | pending_of.get(res, set())) - {None}:\n',
      '        for card in ({alerts.get(f"orphan-{o[\'nsg_id\']}/{o[\'rule\']}".lower())} | set()) - {None}:\n'),
     ("M1747", "a refused listing lets a live VM's deny go though its NIC moved off the address (I5Q)",
@@ -6642,13 +6641,13 @@ _U1O = " ".join(f"tests/unit/test_orphan_sweep.py::test_{t}" for t in (
     "an_orphan_whose_address_nobody_holds_any_more_is_said_of_its_nsg",
     "a_card_two_rules_share_when_one_moves_off_its_vm", "an_orphan_cutting_two_vms_says_both_with_their_nics"))
 MUTANTS += [
-    ("M2260", "an orphan's card about a VM it no longer cuts kept: the VM cut now named by none (U1O)", ORP,
+    ("M2260", "an orphan's card about a VM it no longer cuts kept: the VM cut now named by none (U1O)", ORPR,
      "        if {e[\"vm\"] for e in was} == {e[\"vm\"] for e in now}:\n",
      "        if True:\n"),
-    ("M2261", "a card replaced leaves the other rules it spoke for unsaid (U1O)", ORP,
+    ("M2261", "a card replaced leaves the other rules it spoke for unsaid (U1O)", ORPR,
      "            spoke_for = [x for x, c in alerts.items() if c == card]\n",
      "            spoke_for = [k]\n"),
-    ("M2262", "an acknowledged card: the rules still about its VM said again (U1O)", ORP,
+    ("M2262", "an acknowledged card: the rules still about its VM said again (U1O)", ORPR,
      "        spoke_for = [k]\n",
      "        spoke_for = [x for x, c in alerts.items() if c == card]\n"),
     ("M2263", "the card names the VM cut, not its NIC (U1O)", ORP,
@@ -6657,7 +6656,7 @@ MUTANTS += [
     ("M2264", "a rule cutting two VMs says the first only (U1O)", ORP,
      """            reason += "".join(f" It also cuts {h['ip']}, the address of {_who(h)}." for h in cut[1:])\n""",
      "\n"),
-    ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORP,
+    ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORPR,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
      "            dict(card=card, note=_moved(o, about[card], now))\n"),
 ]
@@ -6677,13 +6676,13 @@ _U1OR = _U1O + " " + " ".join(f"tests/unit/test_orphan_sweep.py::test_{t}" for t
     "a_card_said_before_the_review_proves_a_departure_by_the_vms_nics",
     "a_vm_deleted_with_its_nic_kept_is_let_go", "a_card_said_before_the_review_lets_go_of_a_vm_deleted"))
 MUTANTS += [
-    ("M2266", "the card's VM compared alone: a second VM cut later named by none (U1O review)", ORP,
+    ("M2266", "the card's VM compared alone: a second VM cut later named by none (U1O review)", ORPR,
      "        was = _valid(cut_said.get(k))\n        if was is None:\n",
      "        was = None\n        if was is None:\n"),
     ("M2267", "a VM its NSG no longer governs is the VM it cut: the card still says it cut (U1O review)", ORP,
      '    return [_entry("~" + (hit.get("vm_id") or o["nsg_id"]), hit) if hit',
      '    return [_entry((hit.get("vm_id") or o["nsg_id"]), hit) if hit'),
-    ("M2268", "a VM missing from the NIC listing taken for gone: a right card closed (U1O review)", ORP,
+    ("M2268", "a VM missing from the NIC listing taken for gone: a right card closed (U1O review)", ORPR,
      "        if unread:\n            kept[k] =",
      "        if False:\n            kept[k] ="),
     ("M2269", "a NIC read still holding the address counted as left: a right card closed (U1O review)", RDR,
@@ -6697,7 +6696,7 @@ MUTANTS += [
     ("M2271", "nobody holds the address: the note says it passed to the NSG (U1O review)", ORP,
      '    if not vms:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC',
      '    if False:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC'),
-    ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORP,
+    ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORPR,
      "        unread = {v for v in left if not all(",
      "        unread = set() if _vms(_said_of(o), o[\"nsg_id\"]) - _vms(was, o[\"nsg_id\"]) "
      "else {v for v in left if not all("),
@@ -9958,12 +9957,12 @@ MUTANTS += [
     ("M3416", "a quarantine's change closes the former card before writing its own (L1A)", RQ,
      '            changed.setdefault(k, {})[e["id"]] = _CHANGED\n',
      '            escalations.resolve(e["id"], note=_CHANGED)\n'),
-    ("M3417", "an orphan's card whose address passed closed before the card that replaces it (L1A, U1O)", ORP,
+    ("M3417", "an orphan's card whose address passed closed before the card that replaces it (L1A, U1O)", ORPR,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
      "            escalations.resolve(card, note=_moved(o, about[card], now))\n"),
     ("M3418", "an orphan's card replaced not closed in the write of its successor: the new one folds into it, "
               "the former text kept (L1A, I5Q)", ORP, "            replaces=takes,\n", "            replaces={},\n"),
-    ("M3419", "an orphan's card said before the turn closed before the card that replaces it (L1A, I5Q)", ORP,
+    ("M3419", "an orphan's card said before the turn closed before the card that replaces it (L1A, I5Q)", ORPR,
      _L1A_I5Q_AT, '                if _pending(card) and card not in replaced and not escalations.resolve(card, note="R"):\n'),
 ]
 TESTS.update({
@@ -10353,8 +10352,9 @@ MUTANTS += [
      '                  if b.get("ip") == ip'),
     ("M3460", "a block already subnet-wide promoted again (CON-K)", CON,
      '    if block.get("scoped", True) is False:\n', "    if False:\n"),
+    # Re-anchored by FS1e (#1599): the promotion's answer comes from the watch's receipt (``_queue_answer``).
     ("M3461", "a promotion always said whole, whatever it leaves out (CON-K)", CON,
-     '"said": said, "whole": not said}', '"said": said, "whole": True}'),
+     "            out.update(said=said, whole=not said)\n", "            out.update(said=said, whole=True)\n"),
     ("M3462", "a NIC on another subnet, which the attacker still reaches, never named (CON-K)", CON,
      '    if result.get("uncovered_nics"):\n', "    if False:\n"),
     ("M3463", "a rule the promotion kept (I4P) never said (CON-K)", CON,
@@ -10362,9 +10362,8 @@ MUTANTS += [
      "    said += []\n"),
     ("M3464", "an allow that passes before the subnet deny never said (CON-K)", CON,
      'for k in ("bypass", "exposure")', 'for k in ("exposure",)'),
-    ("M3465", "a row's Unblock runs a reset: every block and the isolation taken off (CON-K)", CON,
-     '[_bin(), "unblock", "--yes", "--", block["ip"], block["resource_id"]],',
-     '[_bin(), "reset", block["resource_id"], "--yes"],'),
+    # M3465 retired by FS1e (#1599): the row's Unblock no longer runs a command, it deposits ``unblock_ip``
+    # — the request asked for another verb is M503 (scripts/mutants/FS1e.py).
     ("M3466", "the page says « the whole subnet » on any promotion that ran (CON-K)", GJS,
      "if (d.whole === true) toast(", "if (d.ok) toast("),
     ("M3467", "the decision row shows the VM's first block alone, the others hidden (CON-K)", GJS,
