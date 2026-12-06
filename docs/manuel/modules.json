@@ -7300,6 +7300,18 @@
    "issue": 1625
   },
   {
+   "id": "s-tests-post-detache",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The tests of a webhook post bounded by its deadline wait for the post's own thread to begin, never read it at once: a caller back at the deadline no longer finds it not yet started under load; a held post begun before the test lets it go, its late answer asserted; nothing of Glorfindel changed",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FLK2"
+   ],
+   "issue": 1781
+  },
+  {
    "id": "c-flux-sans-utilisateur-local",
    "composant": "celebrimbor",
    "poste": "c-acces",
