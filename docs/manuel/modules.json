@@ -7393,6 +7393,18 @@
    "issue": 1781
   },
   {
+   "id": "s-tests-attente-sans-horloge",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The tests of a block placed and lifted while a wait of the activity detector is under way run on a clock of the test that moves only by the wait's own sleeps: however long the block takes under load, the second reply always comes; the wait that ends with nothing stays short; nothing of Glorfindel changed",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FLK10"
+   ],
+   "issue": 1799
+  },
+  {
    "id": "c-flux-sans-utilisateur-local",
    "composant": "celebrimbor",
    "poste": "c-acces",
