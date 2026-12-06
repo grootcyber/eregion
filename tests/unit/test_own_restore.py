@@ -4,6 +4,7 @@ executor approved (the VM's name and the one-time code) and recorded — a recei
 in its window. Any other write under its identity is kept, critical (``GlorfindelIdentity``), its reason said.
 
 Rows shaped like AzureActivity's, receipts signed by a fixed test key (never a real one), no Azure, no model.
+Mutants M1840–M1843 (scripts/mutants/TOT1.py) are measured here.
 """
 from __future__ import annotations
 
@@ -89,13 +90,14 @@ def test_the_executors_declared_write_on_the_approved_vm_in_its_window_is_set_as
     ({**_row(), "TimeGenerated": "not a time"}, "time is unreadable"),
 ])
 def test_any_other_write_of_the_executor_is_kept_critical_with_its_reason(root, row, said):
-    """Another operation, another VM, out of its window — kept, marked critical, the reason said."""
+    """M1840, M1841, M1842: another operation, another VM, out of its window — kept, marked critical, the
+    reason said."""
     got = _mark(root, row)
     assert got["GlorfindelIdentity"] is True and said in got[own_restore.MARK]
 
 
 def test_a_receipt_never_approved_or_not_believed_sets_nothing_aside(tmp_path):
-    """Refused (no ``approved_at``: its name or its code never checked), signed by another key, the key
+    """M1843: refused (no ``approved_at``: its name or its code never checked), signed by another key, the key
     not pinned here or not a key, a receipt of a disk — the write stays a critical card."""
     root = tmp_path / "runs"
     _receipt(root, state="refused", approved_at=None)

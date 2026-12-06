@@ -513,8 +513,9 @@ services:
     command: python -m glorfindel.restore_executor /app/runs
     restart: unless-stopped
     profiles: ["restore"]
-    # TOT1 : le réseau sans point de jeton (ci-dessous, `networks`), sa sortie vers ARM ouverte.
-    networks: [notoken]
+    # TOT1 : le réseau sans point de jeton (ci-dessous, `networks`), sa sortie vers ARM ouverte ; entre
+    # guillemets, le même rendu, une ligne qui ne se confond pas avec celle d'identity (IR1ci.py vise la sienne).
+    networks: ["notoken"]
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il n'écrit
     # que runs/restore (ses reçus, son statut), ~/.glorfindel (le job du restore, sa réclamation de la
     # VM, la date du restore), ~/.eregion/restore-executor (sa clé, son registre) et /tmp.

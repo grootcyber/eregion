@@ -609,7 +609,7 @@ def _with_restore(deployed, tmp_path, rc="0"):
 
 def test_the_restore_executor_running_before_is_started_again_on_notoken_after_the_rule_is_seen(deployed,
                                                                                                    tmp_path):
-    """M4693: it ran on the image just replaced — started again on the new one, after the watch, the host's rule
+    """It ran on the image just replaced — started again on the new one, after the watch, the host's rule
     seen laid first (its proof), its key's directory made 0700 by the operator; not running, never started."""
     c, env = _with_restore(deployed, tmp_path)
     res = deployed.deploy("v0.13.0", c, **env)

@@ -274,11 +274,11 @@ def _keep(row: dict, own: set[str], recorded, book, removed=None, service=None) 
     ids = caller_ids(row)
     mine = bool(own) and bool(ids & own)
     info: dict = {}
-    why = own_run_command.mark(row, operation(row), target_resource(row), bool(own), mine, book,
-                               has_caller=bool(ids), info=info)
-    if why is None or (why == "" and (is_own_call(row, own, recorded) or is_own_removal(row, own, removed))):
+    op, rid = operation(row), target_resource(row)
+    why = own_run_command.mark(row, op, rid, bool(own), mine, book, has_caller=bool(ids), info=info)
+    if why is None or (why == "" and is_own_call(row, own, recorded)):
         return None
-    if (restore := own_restore.mark(row, ids, operation(row), target_resource(row))) is None:
+    if (why == "" and is_own_removal(row, own, removed)) or (restore := own_restore.mark(row, ids, op, rid)) is None:
         return None                  # TOT1: the restore executor's write on the VM it approved (own_restore.py)
     return {**row,
             "GlorfindelManaged": glorfindel_managed(row),
