@@ -596,11 +596,13 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
   1. la file par défaut, mesurée ;
   2. le plan d'Imladris relu, sans `YES` ;
   3. la séparation d'Imladris appliquée (Q3) ;
-  4. sur un poste, `az role assignment delete` de **Response**, **Session Drain**, **Restore** et
-     **Restore Neutralize** pour la console et le bot ; `session_drain_principals` vidé ;
-     `restore_principals` selon le Q2 ;
+  4. sur un poste, `az role assignment delete` de **Response** pour la console et le bot, et de
+     **Session Drain** pour la console seule (le bot ne l'a jamais tenu) ; `session_drain_principals`
+     vidé ; **Restore**, **Restore Neutralize** et **Restore Staging** (et `restore_principals`) :
+     avec TOT1 (§13, Q-D) — d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
   5. `az role assignment list --assignee <principal> --all` ne montre plus que `Reader` (et
-     `Log Analytics Reader` pour la console).
+     `Log Analytics Reader` pour la console), plus les trois rôles du restore tant que l'étape 4
+     attend TOT1 (`docs/operations.md`, « Le retrait des rôles d'écriture de la console et du bot »).
 - **Une release** : la release de FS1c doit être publiée avant FS1d.
 
 ### 4.3 Les tests
