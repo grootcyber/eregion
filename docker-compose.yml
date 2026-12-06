@@ -65,8 +65,9 @@ x-env: &env
   # service lit le même défaut, eregion_core/action_queue.py (``enabled``).
   EREGION_ACTION_QUEUE: ${EREGION_ACTION_QUEUE:-}
   # FS1g (#1127) : le drapeau du restore, à lui — « 1 » seulement : la console et le bot déposent leur
-  # Restore pour l'exécuteur de restore, qui ne démarre qu'avec lui. Vide (le défaut) : le Restore lance
-  # la CLI, comme avant, que la file d'actions soit allumée ou non.
+  # Restore pour l'exécuteur de restore, qui ne démarre qu'avec lui ; depuis TOT1 (#685), avec le nom de la
+  # VM tapé et le code à usage unique de l'opérateur, que l'exécuteur vérifie seul. Vide (le défaut) : le
+  # Restore depuis la console ou le bot est refusé, la raison dite (FS1i), la CLI du poste seule.
   EREGION_RESTORE_QUEUE: ${EREGION_RESTORE_QUEUE:-}
   # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, la file d'actions allumée : toutes ses
   # opérations par la file, et ce qui relâche retenu jusqu'à confirmation. FS1f (#1600) : le mode passe par la

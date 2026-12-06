@@ -280,3 +280,41 @@ def test_the_public_line_is_the_executors_public_half_never_drawn_here(tmp_path,
     got = capsys.readouterr()
     assert got.out.strip() == line and "fingerprint" in got.err and line not in got.err
     assert rq.main([]) == 2 and rq.main(["private", str(d)]) == 2
+
+
+# ── host_env.py --check: the executor's key, as the watch reads it ─────────────────────
+
+def _host_env():
+    spec = importlib.util.spec_from_file_location("host_env_tot1", ROOT / "infra" / "glorfindel-host" / "host_env.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _check(tmp_path, env: dict):
+    path = tmp_path / "host.env"
+    path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n"
+                    + "".join(f"{k}={v}\n" for k, v in env.items()), encoding="utf-8")
+    try:
+        return _host_env().check(str(path)), ""
+    except SystemExit as e:
+        return "refused", str(e)
+
+
+def test_check_refuses_a_restore_key_the_watch_would_not_read_and_says_an_empty_one(tmp_path, capsys):
+    """AL1: judged flag on or off, never its value said; empty with the flag on, said, never refused — every
+    write of the executor a critical card."""
+    for value, said in (("fake-not-a-key", "is no key the watch reads"), ("ed25519:fake", "is no key the watch reads"),
+                        ("   # later", "holds only a comment")):
+        code, message = _check(tmp_path, {"EREGION_RESTORE_KEY": value})
+        assert code == "refused" and f"EREGION_RESTORE_KEY {said}" in message, message
+        assert "fake" not in message.split("EREGION_RESTORE_KEY", 1)[1].split("(")[0]
+    good = watch_key.public_text(watch_key.Signer(bytes(range(160, 192))).public)
+    capsys.readouterr()
+    assert _check(tmp_path, {"EREGION_RESTORE_QUEUE": "1", "EREGION_RESTORE_KEY": good}) == (0, "")
+    assert "EREGION_RESTORE_KEY" not in capsys.readouterr().err
+    assert _check(tmp_path, {"EREGION_RESTORE_QUEUE": "1"}) == (0, "")
+    err = capsys.readouterr().err
+    assert "EREGION_RESTORE_QUEUE=1 with EREGION_RESTORE_KEY empty" in err and "make imladris-restore-key" in err
+    assert _check(tmp_path, {}) == (0, "")
+    assert "EREGION_RESTORE_KEY" not in capsys.readouterr().err
