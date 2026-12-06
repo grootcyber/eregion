@@ -1485,7 +1485,11 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
 - **Une demande de l'état local** (`eregion_core/state_queue.py`) : un genre à part de la file
   (`state_request`), son propre domaine (`eregion.state-request/1`), signée par la clé du service,
   déposée dans `runs/<service>/queue/`, vérifiée par la watch comme toute demande (§2.8 : la forme, la
-  clé épinglée, la signature, le service, le temps, le débit, le nonce). Son `op` vient d'une liste
+  clé épinglée, la signature, le service, le temps, le débit, le nonce). **Son débit est le sien**
+  (FS1i r1) : 60 demandes par minute et par service (`state_queue.RATE_PER_MIN`, `QueueWatch.state_rate`),
+  compté à part de celui des actions (30) ; au-delà, `rate_limited`, « more than 60 requests of the
+  local state of this service in a minute ». Un lot de verdicts ne prive jamais la console d'un
+  isolement ni d'un relâchement, et une clé prise n'inonde pas le magasin plus vite. Son `op` vient d'une liste
   fermée, ses `args` sont exactement ses champs, chacun de son type et borné : l'acquittement, le
   verdict, le verdict proposé confirmé ou refusé, le Skip, la réponse à une exception, le verdict d'une
   hypothèse, la leçon et le seuil acceptés, la vérification d'une identité ou d'une porte demandée, la
@@ -1500,10 +1504,19 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   le sien.
 - **La console** (`eregion_console/judging.py`, `api.py`) dépose et répond `pending` avec l'id ; la page
   suit le reçu (`_settled`, `GET /api/queue/<id>`) et y lit ce que la route répondait avant, ou le refus
-  de la watch avec sa raison. **Le bot** (`glorfindel/bot_state.py`) suit le reçu deux secondes au plus,
-  dans les trois secondes de Discord : fait, il le dit ; refusé, il dit la raison de la watch, jamais
-  « fait » ; pas encore pris, il dit « demandé, son reçu dira », jamais « fait ». La file éteinte
-  (`EREGION_ACTION_QUEUE=0`) : refusé avec la voie (FS1e, `QUEUE_OFF`), rien de déposé ni d'écrit.
+  de la watch avec sa raison. **Un verdict et son acquittement font une seule demande** (FS1i r1) : la
+  page envoie `ack: true` avec le verdict, le Skip, le verdict proposé confirmé, comme le bot ; la watch
+  écrit le jugement puis l'acquitte. Si l'acquittement échoue une fois le jugement écrit, la demande est
+  faite et le dit à part (`unacked`, `state_requests._ack_after`) : la page dit « jugé, pas acquitté »,
+  jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Le bot**
+  (`glorfindel/bot_state.py`) suit le reçu deux secondes au plus, dans les trois secondes de Discord :
+  fait, il le dit ; refusé, il dit la raison de la watch, jamais « fait ». Pas encore pris, il dit
+  « demandé » et suit le reçu en tâche de fond (FS1i r1, `later_in`, comme le Revert), jamais plus que la
+  vie de la demande (`aq.TAKE_S`) : écrit, il dit les mots du bouton dans le fil de la carte et archive
+  le fil quand plus rien n'y attend (`archive_if_done`) ; refusé ou jamais pris, il y dit la raison de la
+  watch, la carte reste telle quelle. Le message de la carte (ses boutons grisés) suit à la
+  synchronisation suivante du bot. La file éteinte (`EREGION_ACTION_QUEUE=0`) : refusé avec la voie
+  (FS1e, `QUEUE_OFF`), rien de déposé ni d'écrit.
 - **Le recensement de ce que la console et le bot écrivaient dans `~/.glorfindel`** :
 
 | Ce qu'ils écrivaient | Depuis FS1i |
@@ -1548,16 +1561,17 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
     détection suivante — du bruit, jamais un silence ;
   - un bot pris écrit encore ses propres fichiers (`runs/bot/state/`) : il peut taire ses annonces, ce
     qu'il pouvait déjà en ne postant pas ; la console ne le peut plus ;
-  - sur la page, l'échec de l'acquittement qui suit un verdict n'est pas dit à part : la carte reste
-    ouverte, à acquitter ;
   - les limites A et C de FS1f (§15) restent ce qu'elles étaient.
 - **Le geste de Jonathan** : redéployer Imladris par la release (le CD) ; `make` crée `runs/console/state`
   et `runs/bot/state`. Rien à poser dans `host.env`.
 - **Tests** : `tests/unit/test_state_queue.py` (la liste fermée, les arguments exacts, le bot borné à
   ses boutons, la watch qui écrit seule, le refus du magasin dit avec ses mots, la file éteinte, le rejeu,
-  le clic du bot : fait, refusé, en route), `test_state_read_only.py` (la reprise des fichiers du bot,
+  le clic du bot : fait, refusé, en route, suivi en tâche de fond et dit dans le fil ; le débit propre de
+  l'état local ; l'acquittement dans la demande du jugement, son échec dit à part),
+  `test_state_read_only.py` (la reprise des fichiers du bot,
   jamais un remplacement, la lecture seule, le battement jamais repris, le refus du restore par la CLI et
   sa voie), `test_action_proposal.py` (le registre, son premier démarrage, son redémarrage, la mémoire de
   ce qui est signé), `test_runs_mounts.py`, `test_profiles.py`, `test_home_sandbox.py`,
-  `test_restore_executor.py`, `test_bot_fallback.py`, `test_console_judge_batch.py`. Mutants M702–M709
-  (`scripts/mutants/FS1i.py`).
+  `test_restore_executor.py`, `test_bot_fallback.py`, `test_console_judge_batch.py`. Mutants M702–M709,
+  M712, M717–M719 (`scripts/mutants/FS1i.py`) ; JUG3 M6736–M6738, JUG6 M8363, M8367, VRD1 M8291, M8295,
+  VP1b M6345, M6346 réancrés, leur sens gardé.

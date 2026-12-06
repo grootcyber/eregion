@@ -3172,8 +3172,13 @@ verdict proposé confirmé ou refusé, une hypothèse, une leçon, un seuil, une
 d'identité ou de porte, une règle proposée approuvée ou rejetée sont des **demandes de l'état local**,
 signées, déposées dans `runs/<service>/queue/`, que la watch vérifie, rejoue contre les gardes de son
 magasin et écrit. La page suit le reçu ; le bot le suit deux secondes, puis dit « asked » — jamais
-« done » avant le reçu. Un refus est dit avec la raison de la watch. La file éteinte
-(`EREGION_ACTION_QUEUE=0`), ces gestes sont refusés comme les autres (FS1e).
+« done » avant le reçu — et le suit en tâche de fond : écrit, il le dit dans le fil de la carte et
+archive le fil quand plus rien n'y attend ; refusé ou jamais pris, il y dit la raison de la watch. Un
+refus est dit avec la raison de la watch. Un verdict et son acquittement font une seule demande ; un
+acquittement qui échoue après le verdict est dit à part (« not acknowledged »), jamais « pas jugé ».
+Ces demandes ont leur propre débit, 60 par minute et par service, à part des 30 des actions : un lot
+de verdicts ne prive jamais la console d'un isolement. La file éteinte (`EREGION_ACTION_QUEUE=0`), ces
+gestes sont refusés comme les autres (FS1e).
 
 - **Leurs propres fichiers** : la console dans `runs/console/state/` (les restaurations qu'elle suit),
   le bot dans `runs/bot/state/` (son battement, ce qu'il a posté, ses fils). Au premier démarrage du bot

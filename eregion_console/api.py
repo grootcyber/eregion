@@ -879,9 +879,9 @@ def _drain_view(iso: dict) -> dict:
     `ended_at` when the watch read its outcome after that wait, `after_s` (when it was read so,
     after it was asked), and `said`: what the outcome says. All of it from the isolation's state
     alone — the outcome read on Azure —, never from the notices' store, which the console and the
-    bot write too (glorfindel/vm_notices.py, DRN2 review): a forged notice changes neither the chip
-    nor its sentence. Text from the watch, with names from Azure: the page writes it through
-    `_attr`."""
+    bot wrote too, until FS1i (glorfindel/vm_notices.py, DRN2 review): a forged notice changes
+    neither the chip nor its sentence. Text from the watch, with names from Azure: the page writes
+    it through `_attr`."""
     from glorfindel.response.policy import DRAIN_CUT, drain_case, drain_said
     drain = iso.get("drain") if isinstance(iso.get("drain"), dict) else {}
     ended_at = str(iso.get("drain_ended_at") or "")
