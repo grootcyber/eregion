@@ -267,3 +267,71 @@ def test_the_queue_off_the_bots_click_is_refused_with_its_way(world, monkeypatch
     result, said = _bot_ask(world, monkeypatch, "ack", {"card": cid})
     assert result is None and said == f"✗ {aq.QUEUE_OFF}"
     assert _of(cid)["status"] == "pending"
+
+
+# ── r1: the judgement acknowledged in its own request; the local state's own budget ──────────────────────────
+
+def test_the_page_asks_the_ack_with_the_verdict_in_one_request(world, monkeypatch):
+    """M719 (FS1i r1): the page's one click — ``ack: true`` — reaches the watch: judged and acknowledged by one
+    request; anything but a JSON true is not asked (the card judged, still waiting)."""
+    client = _console(world, monkeypatch)
+    cid, other = _card(), _card("decision")
+    out = client.post(f"/api/escalations/{cid}/verdict", json={"verdict": "right", "note": "", "ack": True}).json()
+    loose = client.post(f"/api/escalations/{other}/verdict", json={"verdict": "right", "ack": "yes"}).json()
+    world.q.poll()
+    assert client.get(out["follow"]).json()["ok"] and client.get(loose["follow"]).json()["ok"]
+    assert _of(cid)["verdict"] == "right" and _of(cid)["status"] != "pending"
+    assert _of(other)["verdict"] == "right" and _of(other)["status"] == "pending"
+
+
+def test_an_ack_that_fails_once_judged_is_said_apart_never_not_judged(world, monkeypatch):
+    """The verdict is written: the acknowledgement's failure is said (``unacked``) on a request done — the page says
+    « judged, not acknowledged », never « not judged » (JUG3, decision 4)."""
+    client = _console(world, monkeypatch)
+    cid = _card()
+
+    def _broken(_card_id, note=""):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(escalations, "resolve", _broken)
+    out = client.post(f"/api/escalations/{cid}/verdict", json={"verdict": "wrong", "ack": True}).json()
+    world.q.poll()
+    got = client.get(out["follow"]).json()
+    assert got["ok"] and got["state"] == "done" and got["unacked"] == "OSError: disk full", got
+    assert _of(cid)["verdict"] == "wrong" and _of(cid)["status"] == "pending"
+
+
+def _drain(world) -> None:
+    """Poll until the queue is empty (``queue_watch.PER_POLL`` a service and a poll)."""
+    while world.q.poll():
+        pass
+
+
+def test_a_batch_of_the_local_state_leaves_the_actions_budget_whole(world):
+    """M712 (FS1i r1): as many verdicts as the actions' budget allows, then a request of the actions — never refused
+    ``rate_limited``: the local state counts on its own (``state_rate``), never on the actions' counter."""
+    key = aq.load_service_key("console")
+    cards = [escalations.record(signal_id=f"watch-rule-{i}", resource_id=f"{VM}-{i}", action="isolate_vm",
+                                escalation_type="mode_hold", reason="held") for i in range(aq.RATE_PER_MIN)]
+    assert len(set(cards)) == aq.RATE_PER_MIN
+    for cid in cards:
+        aq.deposit(sq.new(key, service="console", op="verdict", args={**ARGS, "card": cid}, by=BY), world.root)
+    _drain(world)
+    assert all(_of(cid)["verdict"] == "right" for cid in cards)
+    assert world.q.rate.take("console", datetime.now(timezone.utc)), "the actions' budget spent by the local state"
+
+
+def test_the_local_state_is_bounded_on_its_own_its_refusal_said(world):
+    """M717 (FS1i r1): past ``sq.RATE_PER_MIN`` a minute, a request of the local state is refused ``rate_limited``,
+    saying which budget — a key taken floods the store no faster."""
+    key = aq.load_service_key("console")
+    docs = [sq.new(key, service="console", op="ack", args={"card": f"c-{i}"}, by=BY)
+            for i in range(sq.RATE_PER_MIN + 1)]
+    for doc in docs:
+        aq.deposit(doc, world.root)
+    _drain(world)
+    got = [aq.read_receipt("console", d["id"], root=world.root, watch_public=WATCH.public) for d in docs]
+    limited = [r for r in got if r.get("code") == "rate_limited"]
+    assert len(limited) == 1, [r.get("code") for r in got]
+    assert limited[0]["reason"] == f"more than {sq.RATE_PER_MIN} requests of the local state of this service in a minute"
+    assert sq.RATE_PER_MIN > aq.RATE_PER_MIN

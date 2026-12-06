@@ -436,10 +436,12 @@ class Seen(Protocol):
 
 
 class Rate:
-    """At most ``per_min`` requests of each service per minute (sliding). Thread-safe."""
+    """At most ``per_min`` requests of each service per minute (sliding). Thread-safe. ``what``: the requests it
+    counts, said in its refusal when they are not the actions' (FS1i r1: the local state's own budget)."""
 
-    def __init__(self, per_min: int = RATE_PER_MIN):
+    def __init__(self, per_min: int = RATE_PER_MIN, what: str = ""):
         self.per_min = per_min
+        self.what = what
         self._taken: dict[str, collections.deque] = collections.defaultdict(collections.deque)
         self._lock = threading.Lock()
 
@@ -1504,7 +1506,8 @@ def verify_signed(doc: dict, domain: str, *, service: str, pins: Mapping[str, by
         raise Refused("expired")
     taken = rate.take(service, now)                                 # 8. the rate, then the nonce
     if not taken:
-        raise Refused("rate_limited")
+        raise Refused("rate_limited", f"more than {rate.per_min} {rate.what} of this service in a minute"
+                      if getattr(rate, "what", "") else "")
     try:
         claimed = seen.claim(doc["id"], expires + timedelta(seconds=SKEW_S), now)
     except (OSError, ValueError) as exc:

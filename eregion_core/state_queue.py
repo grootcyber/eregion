@@ -26,6 +26,10 @@ KIND = aq.KIND_STATE
 DOMAIN = "eregion.state-request/1"
 FIELDS = ("v", "kind", "id", "service", "by", "op", "args", "issued_at", "expires_at", "key", "sig")
 NOTE_MAX = 300          # a note, as the routes cut it before FS1i
+# FS1i r1: the local state's own budget, apart from the actions' and the configuration's (``aq.RATE_PER_MIN``): a
+# batch of verdicts never makes a containment or a lift that follows refused ``rate_limited``. Bounded all the same:
+# a key taken may flood the watch's store no faster than this.
+RATE_PER_MIN = 60
 TEXT_MAX = 200          # an id, a verdict, a cause, a hypothesis
 # Each operation and its exact arguments, each of its kind: what the routes passed to the store before FS1i.
 # ``ack`` on a judgement: the card acknowledged with it, in the same write (the bot's one click, 16/10).
@@ -161,6 +165,11 @@ def verify(data, *, service: str, pins: Mapping[str, bytes], now: datetime, seen
         raise aq.Refused("malformed", why)
     return StateRequest(id=doc["id"], service=service, by=dict(doc["by"]), op=op, args=dict(doc["args"]),
                         issued_at=issued, expires_at=expires, key=said)
+
+
+def rate() -> aq.Rate:
+    """The watch's counter of the local state's requests: its own, never the actions' (``QueueWatch.state_rate``)."""
+    return aq.Rate(RATE_PER_MIN, "requests of the local state")
 
 
 def deposit(service: str, op: str, args: Mapping, *, by: Mapping[str, str], root=None) -> dict:

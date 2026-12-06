@@ -83,10 +83,10 @@ def test_every_place_a_card_is_judged_gives_the_same_buttons_and_sends_the_cause
     assert "'✗ Wrong'" not in JS + JC and ">✗ Wrong<" not in JS + JC    # no « wrong » without its cause any more
     judge = _fn("judgeCard")
     assert judge.startswith("\nasync function judgeCard(escId, verdict, cause, noteId) {")
-    assert "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' })" in judge
+    assert "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '', ack: true })" in judge
     assert "judgeCard(id, verdict, cause, _jcNote(where, id)); }," in _action("judgeIn")
     # The batch: each card as its own button — its verdict, its cause.
-    assert "_asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' })" in _fn("_judgeOne")
+    assert "_asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '', ack: true })" in _fn("_judgeOne")
     assert "const { verdict, note, ids, cause } = B.ask;" in _fn("_runBatch")
 
 

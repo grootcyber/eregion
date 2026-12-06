@@ -209,7 +209,7 @@ class QueueWatch:
 
     def __init__(self, signer, connector, *, root=None, pins: dict | None = None, pin_errors=(),
                  seen=None, consumed=None, rate=None, read_only: bool | None = None, say=print,
-                 environ=None, inline: bool = False, clock=None):
+                 environ=None, inline: bool = False, clock=None, state_rate=None):
         self.signer = signer
         self.connector = connector
         self.root = root
@@ -220,6 +220,8 @@ class QueueWatch:
         self.seen = seen if seen is not None else aq.SeenFile()
         self.consumed = consumed if consumed is not None else aq.ConsumedFile()
         self.rate = rate if rate is not None else aq.Rate()
+        # FS1i r1: the local state's requests counted apart — a batch of verdicts never takes the actions' budget.
+        self.state_rate = state_rate if state_rate is not None else sq.rate()
         if read_only is None:
             read_only = bool(getattr(connector, "read_only", False))
         self.read_only = read_only
@@ -549,7 +551,7 @@ class QueueWatch:
         from glorfindel import state_requests
         req = None
         try:
-            req = sq.verify(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
+            req = sq.verify(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.state_rate)
             if request_id != req.id:
                 raise aq.Refused("malformed", "its name is not its nonce")
             self._receipt(service, request_id, "accepted", request=req, now=now)

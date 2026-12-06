@@ -103,24 +103,44 @@ def test_cards_of_several_rules_in_one_selection_are_warned_of():
     assert "${rules.size > 1 ? `<div class=\"judge-mixed\">⚠ ${Number(rules.size)} rules in the selection</div>` : ''}" in panel
 
 
-def test_each_card_gets_its_verdict_then_its_acknowledgement_each_answer_read():
+def test_each_card_gets_its_verdict_and_its_acknowledgement_in_one_request_its_answer_read():
     one = _fn("_judgeOne")
-    verdict = one.index("_asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' })")
-    ack = one.index("_asked(`/api/action/ack/${_seg(id)}`)")
-    assert verdict < ack
-    # A verdict refused: never acknowledged. An ack refused: said, never told done. FS1i: each answer the watch's
-    # receipt (``_asked`` follows it), an HTTP error said as one.
-    assert "if (d.error) return { state: 'fail', why: String(d.error) };" in one
-    assert "if (d.error) return { state: 'unacked', why: String(d.error) };" in one
+    # FS1i r1: one request a card — the verdict, the note and the acknowledgement asked together (``ack: true``),
+    # never a second request that would cost the watch's queue twice a card (M6736, M6737).
+    assert "_asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '', ack: true })" in one
+    assert "/api/action/ack/" not in one
+    # A verdict refused: never acknowledged. An ack that failed once judged: said, never told done (M6738). FS1i:
+    # the answer is the watch's receipt (``_asked`` follows it), an HTTP error said as one.
+    fail = one.index("if (d.error) return { state: 'fail', why: String(d.error) };")
+    assert fail < one.index("if (d.unacked) return { state: 'unacked', why: String(d.unacked) };")
     assert one.rstrip().endswith("return { state: 'ok' };")
     # Nothing else: no action, no verdict proposed confirmed in the operator's place.
-    assert one.count("_asked(") == 2 and "_post(" not in one
+    assert one.count("_asked(") == 1 and "_post(" not in one
     asked = _fn("_asked")
     assert "if (!r.ok && !d.error) d.error = String(d.detail || `HTTP ${r.status}`);" in asked
     assert "return _settled(d, 500, 60 * 1000);" in asked
     batch = _fn("_runBatch") + _fn("_batchPanel")
     for never in ("/api/action/approve", "confirm-proposed", "confirmProposed", "/execute"):
         assert never not in batch, never
+
+
+def test_the_ack_of_all_one_card_after_the_other_each_answer_read():
+    """FS1i r1 (M718): « Ack all » asks one card after the other, as a batch — never all at once: the console's
+    gestures in flight are bounded (GESTURES_IN_FLIGHT, a 503 beyond), each a request the watch takes in turn."""
+    ack = _fn("doAckAll")
+    assert "for (const id of ids) {" in ack
+    assert "const d = await _asked(`/api/action/ack/${_seg(id)}`);" in ack and "if (d.error) said.push(d);" in ack
+    assert "Promise.all" not in ack and ".map(" not in ack
+
+
+def test_a_cards_own_buttons_judge_and_acknowledge_in_one_request():
+    """FS1i r1: its verdict, the proposed verdict confirmed — one request each, the acknowledgement in it; its
+    failure once judged said in the toast, never told done."""
+    for name, asked in (("judgeCard", "{ verdict, note, cause: cause || '', ack: true }"),
+                        ("confirmProposed", "{ note, ack: true }")):
+        fn = _fn(name)
+        assert asked in fn and fn.count("_asked(") == 1 and "/api/action/ack/" not in fn, name
+        assert "d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''" in fn, name
 
 
 def test_one_card_after_the_other_never_at_once():
@@ -272,7 +292,7 @@ def test_ack_and_skip_for_all_never_a_verdict():
     a verdict goes as its own button sends it (_judgeOne)."""
     one = _fn("_gestureOne")
     assert "if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);" in one
-    assert ("const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : "
+    assert ("const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note, ack: true }) : "
             "await _asked(`/api/action/ack/${_seg(id)}`);") in one
     assert "if (d.error) return { state: 'fail', why: String(d.error) };" in one
     panel = _fn("_batchPanel")

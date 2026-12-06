@@ -81,7 +81,7 @@ MUTANTS = [
      """        + "",   # JUG6"""),
     # ── the window, the batch, the bubble, the tile ──
     ("M8367", "the batch's Skip that posts a verdict (JUG6)", GJS,
-     "await _asked(`/api/escalations/${_seg(id)}/skip`, { note })",       # re-anchored by FS1i (#1770)
+     "await _asked(`/api/escalations/${_seg(id)}/skip`, { note, ack: true })",       # re-anchored by FS1i (#1770, r1)
      "await _asked(`/api/escalations/${_seg(id)}/verdict`, { verdict: 'unsure', note })"),
     ("M8368", "a VM's window never redrawn with the state: an Ack unsaid in it (JUG6)", GJS,
      "    _escWindowAgain();                            // JUG6: a VM's window, open, on its cards as they are now\n", ""),

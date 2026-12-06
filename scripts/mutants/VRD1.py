@@ -55,8 +55,8 @@ MUTANTS = [
      "    + (c.gesture ? a(' bad', '✗ Too strong'",
      "    + (true ? a(' bad', '✗ Too strong'"),
     ("M8295", "the page sends no cause: « too strong » clicked, a bare wrong written (VRD1)", GF_JS,
-     "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' });",   # FS1i
-     "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: '' });"),
+     "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '', ack: true });",   # FS1i r1
+     "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: '', ack: true });"),
 ]
 TESTS = {
     "M8286": f"{_T}test_a_cause_is_written_beside_the_verdict_and_read_back",

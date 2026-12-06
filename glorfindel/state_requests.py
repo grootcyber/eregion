@@ -26,25 +26,31 @@ def _said(exc: BaseException) -> str:
     return str(exc).strip("'")
 
 
-def _ack_after(card: str, asked: bool) -> None:
-    """The judgement's acknowledgement in the same request (the bot's one click): the card resolved."""
-    if asked:
-        from glorfindel import escalations
+def _ack_after(card: str, asked: bool) -> dict:
+    """The judgement's acknowledgement in the same request (the page's and the bot's one click): the card resolved.
+    FS1i r1: the judgement is written already — an acknowledgement that fails never makes it « not judged »: said
+    apart (``unacked``, its error), the request done, the card still open."""
+    if not asked:
+        return {}
+    from glorfindel import escalations
+    try:
         escalations.resolve(card)
+    except Exception as exc:                     # noqa: BLE001 — the judgement stands, the ack's failure is said
+        return {"unacked": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    return {}
 
 
 def _verdict(a: dict) -> dict:
     from glorfindel import escalations, verdict_cause
     e = escalations.set_verdict(a["card"], a["verdict"], a["note"], cause=a["cause"] or None)
-    _ack_after(a["card"], a["ack"])
-    return {"ok": True, "verdict": e["verdict"], **({"cause": c} if (c := verdict_cause.of(e)) else {})}
+    return {"ok": True, "verdict": e["verdict"], **({"cause": c} if (c := verdict_cause.of(e)) else {}),
+            **_ack_after(a["card"], a["ack"])}
 
 
 def _confirm(a: dict) -> dict:
     from glorfindel import escalations
     e = escalations.confirm_proposed(a["card"], a["note"])
-    _ack_after(a["card"], a["ack"])
-    return {"ok": True, "verdict": e["verdict"]}
+    return {"ok": True, "verdict": e["verdict"], **_ack_after(a["card"], a["ack"])}
 
 
 def _refuse(a: dict) -> dict:
@@ -56,8 +62,7 @@ def _refuse(a: dict) -> dict:
 def _skip(a: dict) -> dict:
     from glorfindel import escalations
     e = escalations.skip(a["card"], a["note"])
-    _ack_after(a["card"], a["ack"])
-    return {"ok": True, "skipped": e[escalations.SKIPPED_FIELD]["at"]}
+    return {"ok": True, "skipped": e[escalations.SKIPPED_FIELD]["at"], **_ack_after(a["card"], a["ack"])}
 
 
 def _exception(a: dict) -> dict:

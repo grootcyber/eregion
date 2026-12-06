@@ -9,11 +9,16 @@ read-only, keep their own files in ``runs/``; the watch's register of its cards 
   M706 the bot's restore without its refusal; M708 the bot's carry replaces a file already in its directory (what it
   posted since said again);
 - the watch's memory: M707 the dedup folds into a card another hand wrote (§2.4, « Une nuance », open again); M709
-  what the watch signed forgotten at its restart (its cards refused until re-decided).
-M702–M709."""
+  what the watch signed forgotten at its restart (its cards refused until re-decided);
+- the review, round 1: M712 the local state's requests counted on the actions' budget (a batch of verdicts, then a
+  containment refused ``rate_limited``); M717 the local state's own budget unbounded; M718 « Ack all » asks every card
+  at once (past the console's gestures in flight); M719 the route drops the page's ``ack`` (a verdict judged, the card
+  left waiting — or two requests a card again).
+M702–M709, M712, M717–M719."""
 _SQ = "tests/unit/test_state_queue.py::"
 _RO = "tests/unit/test_state_read_only.py::"
 _AP = "tests/unit/test_action_proposal.py::"
+_JB = "tests/unit/test_console_judge_batch.py::"
 
 MUTANTS = [
     ("M702", "the bot asks any operation of the local state, its buttons' or not (FS1i)", "eregion_core/state_queue.py",
@@ -42,6 +47,21 @@ MUTANTS = [
     ("M709", "what the watch signed forgotten at its restart (FS1i)", "glorfindel/escalations.py",
      "        _SIGNED.update(_signed_read())\n",
      "        pass\n"),
+    ("M712", "the local state's requests counted on the actions' budget: a batch of verdicts, a containment refused "
+     "(FS1i r1)", "glorfindel/queue_watch.py",
+     "rate=self.state_rate)", "rate=self.rate)"),
+    ("M717", "the local state's own budget unbounded: a key taken floods the watch's store (FS1i r1)",
+     "eregion_core/state_queue.py",
+     "    return aq.Rate(RATE_PER_MIN, \"requests of the local state\")\n",
+     "    return aq.Rate(10 ** 6, \"requests of the local state\")\n"),
+    ("M718", "« Ack all » asks every card at once, past the console's gestures in flight (FS1i r1)",
+     "eregion_console/static/glorfindel.js",
+     "    for (const id of ids) {\n      const d = await _asked(`/api/action/ack/${_seg(id)}`);\n      if (d.error) said.push(d);\n    }\n",
+     "    said.push(...(await Promise.all(ids.map(id => _asked(`/api/action/ack/${_seg(id)}`)))).filter(d => d.error));\n"),
+    ("M719", "the route drops the page's ack: a verdict judged, its card left waiting (FS1i r1)",
+     "eregion_console/judging.py",
+     "    return (body or {}).get(\"ack\") is True\n",
+     "    return False\n"),
 ]
 
 TESTS = {
@@ -53,4 +73,8 @@ TESTS = {
     "M707": f"{_AP}test_a_decision_never_folds_into_a_card_another_hand_wrote",
     "M708": f"{_RO}test_a_file_already_in_its_directory_is_never_replaced",
     "M709": f"{_AP}test_after_a_restart_a_refresh_signs_again_what_the_watch_signed",
+    "M712": f"{_SQ}test_a_batch_of_the_local_state_leaves_the_actions_budget_whole",
+    "M717": f"{_SQ}test_the_local_state_is_bounded_on_its_own_its_refusal_said",
+    "M718": f"{_JB}test_the_ack_of_all_one_card_after_the_other_each_answer_read",
+    "M719": f"{_SQ}test_the_page_asks_the_ack_with_the_verdict_in_one_request",
 }

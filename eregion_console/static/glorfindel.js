@@ -1176,10 +1176,16 @@ function _renderEscGroup(group, tile) {
   </div>`;
 }
 
+// FS1i r1: one after the other, as a batch (_runBatch) — never all at once: the console's gestures in flight are
+// bounded (GESTURES_IN_FLIGHT), and each is a request the watch takes in turn.
 async function doAckAll(ids) {
   if (typeof ids === 'string') ids = ids.split(',').filter(Boolean);
   try {
-    const said = (await Promise.all(ids.map(id => _asked(`/api/action/ack/${_seg(id)}`)))).filter(d => d.error);
+    const said = [];
+    for (const id of ids) {
+      const d = await _asked(`/api/action/ack/${_seg(id)}`);
+      if (d.error) said.push(d);
+    }
     toast(said.length ? `⚠ ${ids.length - said.length} of ${ids.length} acknowledged — ${said[0].error}`
                       : `✓ Acknowledged (${ids.length})`, !!said.length);
     refreshState();
@@ -4059,24 +4065,22 @@ function _batchPanel(where) {
   }
   return parts.join('');
 }
-// One card, as its own button does it (judgeCard): its verdict and the note, then its acknowledgement —
-// each answer read, a refusal said.
+// One card, as its own button does it (judgeCard): its verdict, the note and its acknowledgement in one request
+// (FS1i r1: one request a card, never two) — its answer read, a refusal said; the watch's failure to acknowledge
+// a card it judged said apart (`unacked`), never told done.
 async function _judgeOne(id, verdict, note, cause) {
   try {
-    const d = await _asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' });
+    const d = await _asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '', ack: true });
     if (d.error) return { state: 'fail', why: String(d.error) };
+    if (d.unacked) return { state: 'unacked', why: String(d.unacked) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
-  try {
-    const d = await _asked(`/api/action/ack/${_seg(id)}`);
-    if (d.error) return { state: 'unacked', why: String(d.error) };
-  } catch (e) { return { state: 'unacked', why: String(e.message || e) }; }
   return { state: 'ok' };
 }
 // JUG6: one card by the batch's gesture — a verdict (_judgeOne), an Ack, or a Skip (its note with it).
 async function _gestureOne(id, how, note, cause) {
   if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);
   try {
-    const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : await _asked(`/api/action/ack/${_seg(id)}`);
+    const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note, ack: true }) : await _asked(`/api/action/ack/${_seg(id)}`);
     if (d.error) return { state: 'fail', why: String(d.error) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
   return { state: 'ok' };
@@ -4146,10 +4150,10 @@ function _proposedLine(c, where) {
 async function confirmProposed(escId, noteId) {
   const note = (document.getElementById(noteId || 'judge-note-' + escId)?.value || '').trim();
   try {
-    const d = await _asked(`/api/escalations/${_seg(escId)}/proposed/confirm`, { note });
+    // As any verdict: one click, the card acknowledged — in the same request (FS1i r1).
+    const d = await _asked(`/api/escalations/${_seg(escId)}/proposed/confirm`, { note, ack: true });
     if (d.error) { toast('✗ ' + d.error); return; }
-    await _asked(`/api/action/ack/${_seg(escId)}`);      // as any verdict: one click, the card acknowledged
-    toast(`✓ Proposed verdict confirmed (${d.verdict})`);
+    toast(`✓ Proposed verdict confirmed (${d.verdict})` + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d.unacked ? 8000 : 3000);
     refreshObservation();
     refreshState();
   } catch (e) {
@@ -4183,12 +4187,12 @@ function _verdictSaid(e) {
 async function judgeCard(escId, verdict, cause, noteId) {
   const note = (document.getElementById(noteId || 'judge-note-' + escId)?.value || '').trim();
   try {
-    const d = await _asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' });
-    if (d.error) { toast('✗ ' + d.error); return; }
     // One click: a judged card is also acknowledged, so the next detection opens a new
-    // card to judge instead of piling onto this one (Jonathan, 16/10).
-    await _asked(`/api/action/ack/${_seg(escId)}`);
-    toast(({ right: '✓ Marked right', wrong: '✗ Marked wrong', unsure: '? Marked unsure' }[verdict] || '✓') + (Object.hasOwn(_CAUSE_SAID, cause || '') ? ' · ' + _CAUSE_SAID[cause] : ''));
+    // card to judge instead of piling onto this one (Jonathan, 16/10) — in the same request (FS1i r1).
+    const d = await _asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '', ack: true });
+    if (d.error) { toast('✗ ' + d.error); return; }
+    toast(({ right: '✓ Marked right', wrong: '✗ Marked wrong', unsure: '? Marked unsure' }[verdict] || '✓') + (Object.hasOwn(_CAUSE_SAID, cause || '') ? ' · ' + _CAUSE_SAID[cause] : '')
+          + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d.unacked ? 8000 : 3000);
     refreshObservation();
     refreshState();
   } catch (e) {

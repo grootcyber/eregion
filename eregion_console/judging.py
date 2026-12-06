@@ -23,6 +23,12 @@ def _note(body) -> str:
     return str((body or {}).get("note", ""))[:300]
 
 
+def _ack(body) -> bool:
+    """FS1i r1: the card acknowledged in the judgement's own request — the page's one click, as the bot's — never a
+    second request: a batch of verdicts asks one request a card. Only a JSON ``true``; anything else, not asked."""
+    return (body or {}).get("ack") is True
+
+
 async def ask(op: str, args: dict) -> dict:
     """The gesture deposited as a request of the local state, never awaited (FS1c): ``pending`` and its id — or
     the error that kept it from being asked (the queue off, the key, the write), said."""
@@ -42,14 +48,14 @@ async def set_verdict(esc_id: str, body: dict) -> dict:
     from glorfindel import verdict_cause
     verdict, note, cause = verdict_cause.asked(body)
     return await ask("verdict", {"card": esc_id, "verdict": verdict[:200], "note": note[:300], "cause": cause[:200],
-                                 "ack": False})
+                                 "ack": _ack(body)})
 
 
 @router.post("/api/escalations/{esc_id}/proposed/confirm")
 async def confirm_proposed(esc_id: str, body: dict) -> dict:
     """VP1 (#615): the verdict proposed on an expected exercise card, confirmed — it becomes the
     operator's verdict (``escalations.confirm_proposed``). Never on a card without a proposal."""
-    return await ask("confirm_proposed", {"card": esc_id, "note": _note(body), "ack": False})
+    return await ask("confirm_proposed", {"card": esc_id, "note": _note(body), "ack": _ack(body)})
 
 
 @router.post("/api/escalations/{esc_id}/proposed/refuse")
@@ -72,7 +78,7 @@ async def answer_exception(esc_id: str, body: dict) -> dict:
 async def skip(esc_id: str, body: dict) -> dict:
     """JUG6: a card the operator will not judge — acknowledged, out of TO JUDGE, never a verdict
     (``escalations.skip``). Refused on a card judged already, or one that carries no decision."""
-    return await ask("skip", {"card": esc_id, "note": _note(body), "ack": False})
+    return await ask("skip", {"card": esc_id, "note": _note(body), "ack": _ack(body)})
 
 
 @router.post("/api/action/ack/{esc_id}")
