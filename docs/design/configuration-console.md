@@ -118,7 +118,7 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
   parent. Le registre vit dans `~/.glorfindel/discovered_assets.json`, **que la console monte en
   écriture**. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
   `auto_apply` au démarrage : il est lu au démarrage (`discovery.py:73`), et ces règles surveillent les
-  VM qu'il nomme (`detection_rules.py:1890-1896`). FS1f le ferme.
+  VM qu'il nomme (`detection_rules.py:1890-1896`). FS1i (#1770) le ferme.
 - **Une VM exclue reste dans le registre.** L'exclusion s'applique plus tard, règle par règle
   (`RulePoller._targets`). La console voit donc encore la VM, et la montre sur la carte de l'infra.
 - Avec SEC2b : les espaces d'adresses des VNet et de leurs sous-réseaux, et les IP publiques du client
@@ -527,7 +527,7 @@ FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`) — le défau
 ### 4.3 L'état de la configuration : un répertoire que seule la watch écrit
 
 **C'est le point le plus grave.** La console monte `~/.glorfindel` en écriture
-(`docker-compose.yml:335`), jusqu'à FS1f. Si l'historique, l'attente d'un relâchement ou l'annonce y
+(`docker-compose.yml:335`), jusqu'à FS1i (#1770). Si l'historique, l'attente d'un relâchement ou l'annonce y
 vivaient, une console compromise pourrait :
 - forger l'historique (un auteur, une raison, une date) ;
 - écrire d'avance la clé de l'annonce, pour que le bot la croie déjà dite et se taise ;
@@ -554,14 +554,14 @@ annonce notée par le bot** (§4.4). Trois règles (L1, CFG6) :
 - il ne prend pas sa destination dans `bot_threads.json` (`~/.glorfindel`), qu'une console pourrait
   détourner vers un fil que personne ne lit.
 
-Ce qui reste dans `~/.glorfindel`, donc à la portée d'une console compromise jusqu'à FS1f : le registre
+Ce qui reste dans `~/.glorfindel`, donc à la portée d'une console compromise jusqu'à FS1i (#1770) : le registre
 de la découverte. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
 `auto_apply` au démarrage : une console compromise peut y retirer une VM, que ces règles ne
-surveilleraient plus. FS1f le ferme. L'état de la préparation (`readiness.json`), la garde L6, n'est
+surveilleraient plus. FS1i (#1770) le ferme. L'état de la préparation (`readiness.json`), la garde L6, n'est
 plus écrit par la console depuis FS1f (#1600) : les réserves acceptées voyagent dans la demande signée
 du mode, et la watch les note, puis revérifie la VM elle-même (`file-actions-signee.md`, §15). Le
 fichier reste monté en écriture chez la console avec le reste de `~/.glorfindel` : une console
-compromise peut encore l'écrire directement, jusqu'au montage en lecture seule.
+compromise peut encore l'écrire directement, jusqu'au montage en lecture seule (FS1i, #1770).
 
 ### 4.4 La vie d'un relâchement en attente
 
@@ -999,13 +999,13 @@ ne passe la file : le délai, la confirmation depuis la console et l'annonce pro
 - **Une console compromise signe comme la console** (FS1, §3.2). Sans second facteur, le délai et
   l'annonce prouvée par le bot sont ce qui la tient. Avec TOT1, il lui faut aussi le téléphone de
   l'opérateur.
-- **Jusqu'à FS1f**, la console écrit encore `~/.glorfindel` : la découverte (sans effet sur la classe,
+- **Jusqu'à FS1i (#1770)**, la console écrit encore `~/.glorfindel` : la découverte (sans effet sur la classe,
   mais elle compte les VM de l'annonce forte, CFG4b, et elle décide de la couverture des règles
   `auto_apply` au démarrage). La préparation (la garde L6), la watch seule l'écrit depuis FS1f (#1600),
   mais le répertoire reste monté en écriture chez la console.
-- **Drapeau éteint, ce qui est le défaut** (L5), la console monte encore le fichier en écriture. Seule la
-  détection d'une édition hors de la console (Q9) la voit : une écriture de la console sans la file
-  apparaît « outside ».
+- **Drapeau éteint, ce qui est le défaut** (L5) : depuis FS1f, la console monte le fichier en lecture
+  seule et demande le mode par la file ; seule la watch l'écrit. Une édition à la main sur l'hôte reste
+  vue par la détection d'une édition hors de la console (Q9) : elle apparaît « outside ».
 - **Sans le bot** (L6), un profil facultatif, tout relâchement est refusé, `not_announced` : c'est fermé
   par défaut, et c'est assumé. Un resserrement passe toujours.
 - **Root sur Imladris** édite le fichier : c'est le même périmètre qu'aujourd'hui. La différence : la

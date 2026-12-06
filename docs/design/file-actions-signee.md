@@ -13,7 +13,7 @@
 > passe par la file dès qu'elle est allumée, quel que soit le drapeau de CFG5, et la watch note la
 > préparation ; la console monte `glorfindel-config.yaml` en lecture seule. Restent les règles
 > approuvées, les acquittements et les verdicts, `~/.glorfindel` en lecture seule et le registre des
-> cartes. FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
+> cartes : FS1i (#1770). FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
 > refus de démarrer quand IMDS lui répond — il refuse chaque demande jusqu'à TOT1. Ce document
 > prépare FS1, le dernier prérequis de sûreté avant toute VM hors du banc (ROADMAP, « Critères de
 > la 1.0 »).
@@ -268,7 +268,7 @@ des `action_params` de la décision, plus de ceux de la carte, et la carte les r
 ce qu'elle dit et ce qui est signé s'accordent. Ce qui reste ouvert, et pourquoi : le texte de la
 carte forgée (sa raison, ses étapes) n'est pas signé, et la carte reste celle de l'autre main. La
 fermer tout à fait voudrait que la dédup refuse une carte que la watch n'a pas écrite, donc un
-registre des cartes de la watch qui survive à un redémarrage ; c'est l'état local de FS1f. Une
+registre des cartes de la watch qui survive à un redémarrage ; c'est l'état local de FS1i (#1770). Une
 approbation y exécute seulement ce que la watch a décidé elle-même.
 
 ### 2.5 Où la demande est déposée
@@ -530,20 +530,20 @@ qui tombe, la console ne la remplace plus.
 - **L'état local que la console et le bot écrivent encore** (`~/.glorfindel`) : l'original d'une
   quarantaine, que la levée réassocie, une coupure enregistrée, un mode d'autonomie, une règle
   approuvée, un acquittement. Une console compromise s'en sert pour faire agir la watch.
-  **FS1f le ferme** (Q5) : ces écritures passent par la file, et la console et le bot montent
+  **FS1f et FS1i (#1770) le ferment** (Q5) : ces écritures passent par la file, et la console et le bot montent
   `~/.glorfindel` en lecture seule. **Fait pour le mode** (FS1f, #1600, §15) : la console le demande par
   la file, la watch seule écrit `glorfindel-config.yaml` (monté en lecture seule chez la console), et la
-  console n'écrit plus la préparation (`readiness.json`). **Reste ouvert** : les règles approuvées, les
-  acquittements et les verdicts, que la console écrit encore dans `~/.glorfindel`, monté en écriture chez
-  elle et chez le bot — `readiness.json` compris : une console compromise peut encore y forger des
-  réserves acceptées.
+  console n'écrit plus la préparation (`readiness.json`). **Reste ouvert jusqu'à FS1i (#1770)** : les
+  règles approuvées, les acquittements et les verdicts, que la console écrit encore dans `~/.glorfindel`,
+  monté en écriture chez elle et chez le bot — `readiness.json` compris : une console compromise peut
+  encore y forger des réserves acceptées.
   - **`vm_notices.jsonl`** (DRN2, #754) : ce que la watch dit d'une VM hors d'une carte (la clôture
     d'une coupure des sessions), que le bot poste dans le fil de la VM. Il ne décide de rien : la
     watch n'y lit que « cette clôture a-t-elle été dite ? », jamais une issue — l'issue d'une
     coupure est celle relue sur Azure, écrite dans l'état d'isolation. Un écrivain forgé peut y
     faire taire une clôture (sa clé prise d'avance), en faire dire une deux fois (sa ligne retirée),
     ou faire poster par le bot un texte, échappé, dans un fil ; jamais déclarer une session coupée.
-    FS1f le met en lecture seule chez la console avec le reste.
+    FS1i (#1770) le met en lecture seule chez la console avec le reste.
 - **La CLI** garde l'appel direct (Q4).
 - **Sur Imladris, la séparation des identités** repose sur ce que l'option retenue au Q3 tient : un
   pare-feu, ou un montage. Elle se mesure (§5).
@@ -1074,7 +1074,7 @@ ce lot (FSD1, §12).
   une seconde watch entre processus) ; mutants M5426–M5445 (`scripts/mutants/SEC-B.py`).
 
 **Ce qui reste ouvert** : le texte d'une carte forgée où se fond une décision de la watch (§2.4),
-jusqu'à FS1f ; FS1d, FS1e, FS1f, FS1g ; la bascule du drapeau et sa mesure au banc.
+jusqu'à FS1i (#1770) ; FS1d, FS1e, FS1f, FS1g ; la bascule du drapeau et sa mesure au banc.
 
 ## 11. FS1g, l'exécuteur de restore, fait en partie (24/11, #1127)
 
@@ -1138,7 +1138,7 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **La console grise ses boutons selon la watch**, pas selon l'exécuteur : un exécuteur arrêté se
   dit à la carte, au bout de la vie de la demande (« not taken »).
 - **Une carte forgée** dans `escalations.jsonl` par une console compromise reste restaurable par la
-  console (§3.2), comme aujourd'hui : FS1f fermera l'état local.
+  console (§3.2), comme aujourd'hui : FS1i (#1770) fermera l'état local.
 
 **Les réponses de Jonathan (24/11), appliquées.**
 - **Le principal, dans le Terraform d'Imladris, désactivé par défaut**
@@ -1380,7 +1380,7 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
   file au « tenu », et « l'action approuvée confiée à la watch seule » passée de « Ouvert » à « Tenu ».
   **Reste ouvert** : le jeton de l'identité managée d'Imladris, lisible d'un conteneur de la console ou
   du bot tant qu'Imladris n'est pas séparé (FS1d, Q-B, Q-C) ; une identité par conteneur ; le restore
-  hors file (FS1g) ; l'état local (FS1f).
+  hors file (FS1g) ; l'état local (FS1i, #1770).
 - **L'ordre des gestes sur Imladris pour la 0.8.0** (`docs/operations.md`, « La bascule du défaut sur
   Imladris ») : (1) `make imladris-queue-keys` ; (2) sa ligne `EREGION_QUEUE_KEYS` dans `host.env`, et la
   ligne `EREGION_ACTION_QUEUE=0` retirée (un premier Imladris l'écrit, FSD1) ; (3) `make imladris-push` ;
@@ -1424,6 +1424,12 @@ attend (ci-dessous).
   La watch les retire avant de lire l'opération, écrit le mode, puis note les réserves
   (`acknowledge`, sous l'auteur que la file a vérifié), fait revérifier la VM par sa propre passe
   (`check_again` : son verdict à elle, jamais celui de la console) et ferme la carte de préparation.
+  L'enregistrement d'une VM qui n'agit pas encore seule, marqué à revérifier (`recheck`), n'est jamais
+  pris tel quel par la garde L6 (`ReadinessGate`) : une décision qui tombe avant la passe suivante fait
+  revérifier la VM sur-le-champ, ou la garde en `human_only` si la vérification échoue (relecture r1 :
+  sinon le verdict d'avant l'activation servait jusqu'à la passe suivante, jusqu'à 30 minutes si
+  `check_again` échouait). Une VM qui agit déjà seule, marquée par la passe pour confirmer une erreur
+  de lecture, garde sa tolérance d'une passe, comme avant.
   Retour à `human_only` : les réserves sont oubliées (`revoke`), et remontrées à la prochaine
   activation. Si la préparation ne peut pas être notée, le reçu le dit, et la garde L6 retient la VM en
   `human_only` jusqu'à la vérification suivante : jamais plus ouvert.
@@ -1436,7 +1442,7 @@ attend (ci-dessous).
 - **La compatibilité** : une watch d'avant FS1f refuse une demande qui porte `acknowledged` (le
   champ n'est pas de l'opération), et une console d'avant FS1f écrivait le fichier sous un montage que
   compose met désormais en lecture seule. Les deux sortent ensemble, dans la 0.8.0.
-- **Ce qui reste du Q5** (FS1f, à reprendre) :
+- **Ce qui reste du Q5**, repris par FS1i (#1770) :
   - les règles approuvées (`approve-rule`, la couche du client), les acquittements et les verdicts des
     cartes (`escalations.jsonl`), que la console écrit encore ;
   - `~/.glorfindel` en lecture seule chez la console et le bot : ils y écrivent encore les cartes, les
@@ -1446,11 +1452,13 @@ attend (ci-dessous).
     forgée où se fond une décision de la watch.
 - **Le modèle de menace** : le mode écrit par la console passe au « tenu » (§1, la ligne de la
   configuration) ; `readiness.json` et les autres lignes de `~/.glorfindel` restent « ouvert jusqu'à
-  FS1f » — le répertoire est encore monté en écriture chez la console : elle y peut forger des réserves
+  FS1i (#1770) » — le répertoire est encore monté en écriture chez la console : elle y peut forger des réserves
   acceptées, jamais écrire le mode.
 - **Tests** : `tests/unit/test_config_queue.py` (le mode pris file allumée, jamais éteinte ; la
   console sans drapeau qui dépose ; les réserves portées et notées par la watch ; onze formes de
-  `acknowledged` refusées ; la préparation qui ne se note pas, dite), `test_api.py`, `test_console.py`,
+  `acknowledged` refusées ; la préparation qui ne se note pas, dite à la page en avertissement, sans
+  chemin ; l'activation sans le drapeau de CFG5), `test_readiness.py` (la garde revérifie un
+  enregistrement marqué), `test_api.py`, `test_console.py`,
   `test_console_oor.py`, `test_console_mode_ask.py`, `test_profiles.py` (la watch seule écrit le
   fichier, quel que soit le drapeau ; Make ne pose aucun montage), `test_glorfindel_host.py`. Mutants
-  M1443–M1448 (`scripts/mutants/FS1f.py`) ; M8471, M8546, M8583 (CFG5), M495 et M497 (FSD1) réancrés.
+  M1443–M1449, M710, M711 (`scripts/mutants/FS1f.py`) ; M8471, M8546, M8583 (CFG5), M495 et M497 (FSD1) réancrés.

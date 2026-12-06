@@ -978,7 +978,7 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 repliée sur le webhook, le bot muet ; JUG2b : la clôture aussi, et `tries`, les
                                 envois qui ont peut-être livré, 3 au plus ; JUG2c : `outbox` et `queued`, une
                                 notice mise en file pour le webhook, sans bot — `card:<id>` pour une carte) ; ne dit que « dite ou non »,
-                                jamais une issue (la console et le bot l'écrivent aussi, jusqu'à FS1f)
+                                jamais une issue (la console et le bot l'écrivent aussi, jusqu'à FS1i, #1770)
   rule_status.json            → état de polling des règles (last_poll, last_match, match_count, last_error ;
                                 `expected_sudo` : count, last, origin_count, origin_confirmed — ADM1, COR1, COR2 ;
                                 `correlation` : queries, origin, card, unknown, compromised, unchecked, confirmed,
