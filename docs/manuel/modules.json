@@ -7410,8 +7410,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A probation's ports rule whose write raised is read: not absent, it is left on the NSG and said left, never taken off, never said cancelled while it stands; the state keeps it named, the held lift's probation suspended, its end takes it off; the reassertion's rule put back under a 429 stays placed; the 0.8.0 gate's sequence frozen; mutants M1976-M1979 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.0",
    "lots": [
     "PRB1"
    ],
