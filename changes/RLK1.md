@@ -1,0 +1,3 @@
+### Fixed
+- **The mutant of the readiness file's own thread lock is re-entrant, as the shared lock it stands for** (RLK1, #1788). Since a quarantine refusal is recorded under the readiness lock (ISO36), the mutant's plain lock hung the main thread on itself, out of any race and out of the scheduler's time limit: the mutant never returned, and the version's gate was cut at its time limit, with every measured mutant caught. The mutant is now an `RLock` of its own, out of the scheduler's sight, its flock taken once in a thread: caught in seconds, as a race whose operation never came back. Nothing of Glorfindel changed
+  - Tests: `scripts/mutation_check.py` (M3550).
