@@ -25,8 +25,10 @@ Elle crée d'abord, à ton nom, `~/.glorfindel` et `~/.cache/chroma`, que les se
 **Hébergé**, comme Imladris. Une référence se déploie, jamais une branche :
 
 ```bash
-make imladris-up && make imladris-push && make imladris-start REF=<tag>
+make imladris-up && make imladris-env && make imladris-push && make imladris-start REF=<tag>
 ```
+
+Un premier Imladris démarre la file d'actions éteinte (`make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit) : ses clés, puis la ligne retirée, par les gestes « Un premier Imladris » de [`docs/operations.md`](../operations.md#la-bascule-du-défaut-sur-imladris-fsd1-fs1e--la-080--lordre-des-gestes-de-jonathan) ; [banc.md](../demarrer/banc.md), étape 5, les donne pas à pas.
 
 Puis Orodruin, comme dans [detection.md](detection.md) et [resilience.md](resilience.md).
 
