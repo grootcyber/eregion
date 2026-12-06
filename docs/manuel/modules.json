@@ -7497,6 +7497,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "g-deblocage-ancien-nom-carte-nue",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The unblock of a NIC with no NSG of its own, whose block no entry places, looks for it on every NSG of the subscription under its older names too (6 or 8 hex, before the 128-bit names): never proven there, the pair is left and said with the command that takes it off by hand, the unblock partial, never not_found; said once where the NIC's own view says it too; its 128-bit names still taken off; the invariants' oracle of I3 allows a verified check under an unknown precedence where each NIC is cut off by our intact quarantine or has no allow by tag before our deny; the night's two counter-examples of 06/12 shrunk and frozen, their examples passing; mutants M1844-M1846 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV9"
+   ],
+   "issue": 1777,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-mutants-restore-iso3",
    "composant": "socle",
    "poste": "s-prouver",

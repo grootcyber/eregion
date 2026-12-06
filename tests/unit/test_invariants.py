@@ -1775,10 +1775,11 @@ class IsolationMachine(RuleBasedStateMachine):
                 assert check and check.get("verified") is True, f"I3: fresh block on {vm} not verified: {check}"
             else:
                 # Its precedence said unknown, the rule named: the check never says it verified either, but where
-                # every NIC of the VM sits in our quarantine, intact (the fake's rules, A0): cut off by it,
-                # whatever the tag holds.
-                sealed = all(n["nsg"] and actions._is_quarantine_nsg(n["nsg"])
-                             and self._quarantine_intact(key(n["nsg"])) for n in self._nics(vm))
+                # each NIC of the VM sits in our quarantine, intact — cut off by it, whatever the tag holds —, or
+                # has no allow by tag before our deny on its way (INV9, #1776: one NIC in quarantine, the other's
+                # deny moved to its subnet's NSG, nothing before it; Azure cuts both off). The fake's rules, A0.
+                sealed = all(n["nsg"] and actions._is_quarantine_nsg(n["nsg"]) and self._quarantine_intact(key(
+                    n["nsg"])) or not self._tag_before_block(vm, n["id"].rsplit("/", 1)[-1], port) for n in self._nics(vm))
                 assert check and (check.get("verified") is not True or sealed and not reached), (
                     f"I3: block unsure, its check verified: {check}")
         if vm in flows:
