@@ -110,7 +110,7 @@ REFUSALS.update({
     "code_wrong": ("the one-time code does not hold (a wrong code, or one past its 30 seconds): nothing is "
                    "restored — type the code the app shows now"),
     "code_used": ("this one-time code was taken already, or a newer one was (single use): nothing is "
-                  "restored — wait for the next code"),
+                  "restored, nothing is counted — wait for the next code"),
     "code_locked": "too many wrong one-time codes: nothing is restored",
     "code_store_unavailable": ("the executor's register of one-time codes does not read or write: nothing is "
                                "restored until it does (~/.eregion/restore-executor/)"),

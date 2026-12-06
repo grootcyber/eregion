@@ -1641,7 +1641,8 @@ téléphone se fait au banc (0.9.x), et #685 reste ouverte jusque-là.
   15 minutes, jusqu'à ce que le plus ancien sorte ; 20 en 24 heures, jusqu'à un nouveau secret :
   `code_locked`, carte critique), le code (TOTP de la RFC 6238, six chiffres, 30 s, HMAC-SHA1, le pas
   courant et le précédent, à temps constant, en bibliothèque standard), l'usage unique (`code_used`). Un
-  code faux ou rejoué est compté avant le refus, un code pris est inscrit durablement avant l'acceptation.
+  code faux est compté avant le refus, un code rejoué refusé sans être compté (TOT1c : il ne servirait qu'à
+  verrouiller l'opérateur), un code pris est inscrit durablement avant l'acceptation.
   Aucun refus ne dit le secret, le code attendu ni le code tapé.
 - **Le secret** : `make imladris-restore-code` (ou `make restore-code` sur un poste) le tire au poste
   (160 bits), le montre une fois (QR par `qrencode`, sinon l'URI), le fait confirmer par un code, efface

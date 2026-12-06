@@ -3260,7 +3260,8 @@ ses gardes passées et avant tout job, dans cet ordre :
 - le code, contre le pas courant de son horloge et le précédent (un code tapé jusqu'à 30 s après la fin de
   son pas), comparés à temps constant, jamais un pas à venir ;
 - l'usage unique : un pas déjà pris, ou plus ancien qu'un pris, est refusé (`code_used`) — un code rejoué.
-  Un code faux ou rejoué est compté avant le refus ; un code juste est inscrit (fsync, renommage, puis le
+  Un code faux est compté avant le refus ; un code rejoué ne l'est pas (TOT1c) : il a été juste une fois, et
+  le rejouer ne servirait qu'à verrouiller l'opérateur. Un code juste est inscrit (fsync, renommage, puis le
   répertoire) avant que le restore soit accepté.
 
 Un refus dit sa raison, jamais le secret, le code attendu ni le code tapé. Le registre
