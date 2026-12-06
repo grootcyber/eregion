@@ -325,7 +325,9 @@ def test_the_containers_mount_the_base_read_only_and_the_state_read_write():
     for name in ("watch", "war-room", "bot"):
         vols = compose["services"][name]["volumes"]
         assert "./glorfindel/rules:/app/glorfindel/rules:ro" in vols, name
-        assert "${HOME}/.glorfindel:/root/.glorfindel" in vols, name
+        # FS1i (#1770): the watch alone writes the state; the console and the bot mount it read-only.
+        state = "${HOME}/.glorfindel:/root/.glorfindel" + ("" if name == "watch" else ":ro")
+        assert state in vols, name
     make = (ROOT / "Makefile").read_text()
     assert "-v $(PWD)/glorfindel/rules:/app/glorfindel/rules:ro" in make
 
