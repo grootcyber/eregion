@@ -193,7 +193,11 @@ seul sur le banc, dans le mode de chaque VM.
     `identity` tant que cette preuve manque, n'est pas à root, a plus de trois minutes ou ne porte pas la
     règle en tête, puis tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant) ;
     il retire l'ancien conteneur, relit par son identifiant celui que Compose vient de créer avant de le
-    démarrer, et le retire s'il ne tourne plus ensuite, ses 50 dernières lignes montrées d'abord (IR1ck).
+    démarrer ; il ne dit ✓ qu'une fois que l'exécuteur a dit qu'il a démarré (sa ligne de départ, son
+    contrat lu et armé), le conteneur tournant encore, et le retire s'il sort avant ou se tait 86
+    secondes (`START_WAIT` : les deux sondes de 3 s, les 60 s que l'exécuteur se donne pour lire son
+    contrat, 20 s de marge ; un exécuteur muet attend donc 86 s son refus, à mesurer en IR1e), ses 50
+    dernières lignes montrées d'abord (IR1ck, IDS1 #1661).
     `make imladris-cd-uninstall` laisse la règle en place (`identity` peut encore être là).
     **Au redéploiement** (IR1cj), `deploy.sh`, à la main ou par le CD, lance d'abord les contrôles de la
     watch (`identity_host.sh watch-check` : les deux répertoires de clés à part, ses montages tels que

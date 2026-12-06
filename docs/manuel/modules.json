@@ -3104,11 +3104,13 @@
    "id": "g-levee-restore-liee",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught",
+   "nom": "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught. ISO8b: a record that can't be read is never 'no verdict' (the watch judges the job again), the watch's own reason on the card, the lift closing the cards that held it, the deallocation read as a whole operation as the bench measured it; M335-M341. ISO8c: the rejudges kept (a record that does not read keeps the request, case 1 and the gesture's last read say why, a malformed mark 'acted on' is a record that does not read), a deallocation naming another requester or without a date ties nothing, the holds closed by the head of their reason; M554-M557",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO8"
+    "ISO8",
+    "ISO8b",
+    "ISO8c"
    ],
    "issue": 1681,
    "doc": "docs/design/registre-isolation.md"
@@ -6631,6 +6633,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-identite-imladris-demarrage",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "The start of the identity executor on Imladris judged by what it says, not by a fixed delay: a tick only once the executor wrote its start line (its contract read and armed), its container still running; an exit or 86 seconds of silence refused (its two probes, the 60 s it gives its contract's reads, a 20 s margin), its last 50 lines shown, its container removed, a redeployment's warning said; the bound tied to the two probes and to the contract's read budget, the line to the executor, its logs read before its state, by tests; mutants M9973-M9976, M9987-M9988 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IDS1"
+   ],
+   "issue": 1661,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-cd",
    "composant": "socle",
    "poste": "s-heberger",
@@ -7001,6 +7016,19 @@
     "CI16"
    ],
    "issue": 1757,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "s-machine-cle-flux",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The fake Azure remembers its flows only when the text of its inputs captures their values",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CI17"
+   ],
+   "issue": 1764,
    "doc": "docs/operations.md"
   },
   {
