@@ -88,7 +88,7 @@ COMPONENTS: dict[str, Component] = {
             "test_reassert_gone.py", "test_gone_vm_release.py", "test_reassert_promise.py", "test_reassert_protected.py", "test_model_budget_share.py", "test_model_budget_full_day.py", "test_enquiry_service.py", "test_perimeter_home.py", "test_perimeter_precedence.py", "test_perimeter_said_true.py",
             "test_door_facts.py", "test_door_rewritten_rule.py", "test_lift.py", "test_lift_door.py", "test_probation_ports.py", "test_probation_decision.py", "test_probation_end.py", "test_rule_probation.py", "test_invariants_lift.py", "test_invariants_probation.py", "test_vm_command.py", "test_cli_contain.py", "test_public_ips.py", "test_audit_no_nsg.py",
             "test_full_id_keys.py", "test_wide_marks.py", "test_block_ipv6.py", "test_sdk_contracts.py", "test_sdk_mgmt_contracts.py", "test_signin_credential.py",
-            "test_older_names_mates.py",
+            "test_older_names_mates.py", "test_unblock_unplaced_older.py",
         ),
     ),
     # Annatar — its executors, engines (Atomic Red Team), campaigns, signals.

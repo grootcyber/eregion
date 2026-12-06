@@ -7106,6 +7106,43 @@ retournée plus nommée sur la carte). **La limite**, celle d'I5Q : la garde ne 
 la règle retournée, à 100, passe déjà avant le refus, à 200 : garder le refus est prudent, pas
 nécessaire aux flux ; il ne retient que l'adresse de l'attaquant.
 
+**INV9 (06/12, #1776, #1777) : I3 et I7, les deux contre-exemples de la nuit du 06/12.** La passe
+profonde (run 47646659207, sur 3a2ef674) a fait tomber I3 sous Linux, rejoué aussi par la CI de #1752,
+et I7 sous macOS. Les deux rejoués par leur blob sur `origin/main` 8ce9e99f, réduits à la main à quatre
+pas chacun.
+**I3, l'oracle.** Db--01 a deux cartes : db-nic-0 dans notre quarantaine, intacte, sur le sous-réseau
+app (nsg-subnet, une autorisation du client par le tag Storage à 105) ; db-nic-1 derrière son nsg-tier,
+sur le sous-réseau data, dont nsg-data porte l'isolation de Db--01 par règles et plus aucune autorisation
+par tag. Le blocage dit sa préséance inconnue (`allow-storage`) : juste, pour le jour où la quarantaine
+sera levée, puisque le refus de db-nic-0 est derrière l'autorisation par tag. Sa vérification dit
+`verified: True` : juste aussi. Azure évalue le NSG du sous-réseau puis celui de la carte, les deux
+doivent autoriser : db-nic-0 est coupée par la quarantaine quoi que tienne le tag, db-nic-1 par nsg-data,
+rien devant notre refus. L'oracle n'admettait un `True` sous une préséance inconnue que si TOUTES les
+cartes étaient dans une quarantaine intacte. **Correctif** (`test_invariants.py`, `_block`) : il
+l'admet quand chaque carte l'est, ou n'a aucune autorisation par tag devant notre refus sur son chemin
+(`_tag_before_block`, les règles du faux, A0). Jamais quand une seule carte en a une, jamais quand
+l'attaquant atteint la VM. Le sens d'I3 ne change pas (une vérification ne dit « vérifié » que si Azure
+coupe l'attaquant). Pas de mutant, le produit n'est pas touché.
+**I7, le produit.** Une carte nue, sans NSG à elle, dont aucune entrée ne place le blocage (une version
+antérieure coupée par un 429 avant d'écrire son entrée ; le client a retiré nsg-subnet du sous-réseau
+app). Le déblocage cherche alors le blocage sur tous les NSG de l'abonnement (`_unplaced_blocks`,
+I4B), mais seulement sous ses noms de 128 bits. La paire sous son ancien nom (SEC-H : 6 ou 8 hex de
+SHA-1) restait sur nsg-subnet, qui gouverne maintenant la carte d'une autre VM, et le déblocage disait
+`not_found`. La décision de SEC-H : un ancien nom n'est retiré que prouvé, sinon laissé ET dit, « sur
+tous les chemins ». **Correctif** (`providers/azure/unblock.py`) : `_unplaced_blocks` cherche aussi
+les anciens noms (`_older_rule_bases`) ; jamais prouvés ici (aucune entrée ne place la carte), ils sont
+laissés et dits avec la commande à la main (`older_left`), le verdict `unblock_partial`. Une règle que la
+vue de la carte a déjà dite (`_sweep_block`) est marquée vue : dite une fois. Les noms de 128 bits sont
+toujours retirés comme avant.
+**La preuve** : `tests/unit/test_unblock_unplaced_older.py` (dite jamais `not_found` ; retirée à la
+main, le déblocage suivant est fini ; dite une fois quand la carte la lit aussi ; les noms de 128 bits
+toujours retirés), et les deux séquences figées dans `test_invariant_regressions.py`
+(`test_inv9_a_block_unsure_of_its_precedence_is_verified_where_each_nic_is_cut_off_whatever_the_tag`,
+`test_inv9_an_older_block_on_the_nsg_a_bare_nic_left_is_said_at_the_unblock`), rouges sur 8ce9e99f au
+message de la nuit. Les deux blobs passent (DidNotReproduce). Mutants (`scripts/mutants/INV9.py`) :
+**M1844** (les anciens noms plus cherchés sur tous les NSG), **M1845** (un ancien nom retiré sur son nom
+seul), **M1846** (une règle dite par la vue de la carte redite).
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre

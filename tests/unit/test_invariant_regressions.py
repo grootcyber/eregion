@@ -11611,3 +11611,140 @@ def test_a_put_back_refused_its_quarantine_writes_nothing_in_the_quarantine_of_a
         assert held <= {e["rule"] for e in writes}, f"Db--01's rules not put back: {held}, {writes}"
     finally:
         m.teardown()
+
+
+# ── INV9 (#1776, #1777): the night's two counter-examples of 06/12 (run 47646659207, on 3a2ef674), replayed by their
+# blobs on `origin/main` 8ce9e99f (I3 seen by the Linux night and #1752's CI, I7 by the macOS night), shrunk by hand.
+_INV9_NSG = "/subscriptions/s/resourcegroups/{rg}/providers/microsoft.network/networksecuritygroups/{n}"
+_INV9_SUBNET = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/{}"
+
+
+def _inv9_i3_net() -> dict:
+    def r(name, prio):
+        return _rule(name, prio, _TEMPLATES[name])
+    return {
+        "subnet_nsg": [r("allow-lateral-out", 100)],
+        "edge_nsg": [r("allow-https", 100), r("deny-lateral-in", 130)],
+        "tier_rules": [r("allow-lateral-out", 100), r("deny-lateral-in", 130)],
+        "nics": {"web-nic": {"own": None, "rules": [r("allow-ssh", 100), r("deny-lateral-in", 130)], "policy": False},
+                 "db-nic-0": {"own": "tier", "rules": [r("allow-https", 100), r("allow-lateral-out", 100),
+                                                       r("deny-lateral-in", 130)], "policy": False},
+                 "db-nic-1": {"own": "tier", "rules": [r("allow-ssh", 100)], "policy": True},
+                 "api-nic": {"own": "dedicated", "rules": [r("allow-https", 100), r("deny-lateral-in", 130)],
+                             "policy": True}},
+        "windows": None, "config": {"quarantine": True, "readable": True, "rg": "", "forensic": []}, "legacy": None,
+        "data_subnet": [r("allow-ssh", 1000), r("deny-lateral-in", 130)],
+        "data_primary": True, "data_shared": False, "tag_allow": ("Storage", "Inbound", 105)}
+
+
+# I3 (#1776), an oracle's: 31 steps shrunk to four, then the block the night's `turned_perimeter_left_out` wrote for
+# its mate. Db--01's two NICs: db-nic-0 in our westeurope quarantine, intact, on the app subnet (nsg-subnet, a
+# customer's allow by the Storage tag at 105); db-nic-1 behind its own nsg-tier (the same allow by tag, our first
+# deny there turned into an allow) on the data subnet, whose nsg-data holds Db--01's isolation by rules and no allow
+# by tag any more. The block moves db-nic-1's deny to nsg-data, writes db-nic-0's on nsg-subnet behind the allow by
+# tag, and says its precedence unknown (`allow-storage`): right, for the day the quarantine is lifted. Its check says
+# `verified: True`: right too — Azure evaluates the subnet's NSG then the NIC's, both must allow: db-nic-0 is cut off
+# by the quarantine whatever the tag holds, db-nic-1 by nsg-data, nothing before our deny. The oracle allowed a
+# `True` there only where EVERY NIC sat in an intact quarantine; it allows it now where each NIC does, or has no
+# allow by tag before our deny on its way (`_tag_before_block`, the fake's rules, A0) — never where one of them
+# does, never where the attacker reaches the VM.
+_INV9_I3_FOUND = (
+    ("promoted_beside_a_turned_block", DB, DB, None, 22,
+     (_INV9_NSG.format(rg="rg-net", n="nsg-tier"), "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07"),
+     True, 0, 4, _INV9_SUBNET.format("app"), "rg-app1", "batch", "Windows"),
+    ("another_host_writes", API, API, (13, "before-429"), "always-foreign", False),
+    ("quarantine_altered_then_reasserted", DB, DB.lower(), (4, "before-429"), False, False, "protocol",
+     (_INV9_NSG.format(rg="rg-edge", n="nsg-glorfindel-quarantine-northeurope"), "glorfindel-quarantine-deny-imds"),
+     "non_disruptive", "untagged"),
+    ("customer_removes_rule", _INV9_NSG.format(rg="rg-net", n="nsg-data"), "allow-storage"),
+)
+
+
+def test_inv9_a_block_unsure_of_its_precedence_is_verified_where_each_nic_is_cut_off_whatever_the_tag(monkeypatch):
+    """INV9, I3 (#1776). Before the block, the world (the test's own): db-nic-0 in our intact quarantine, an allow by
+    tag before our future deny on its subnet's NSG; db-nic-1 out of it, no allow by tag left on nsg-data. The block
+    says its precedence unknown, its check `True`, the attacker reaches nothing — I3 holds. Red on `origin/main`
+    8ce9e99f: « I3: block unsure, its check verified: {'verified': True, …, 'blocked_nics': ['db-nic-1',
+    'db-nic-0'], …} »."""
+    from glorfindel import actions
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv9_i3_net())
+        for rule, *draws in _INV9_I3_FOUND:
+            getattr(m, rule)(data=Script(*draws))
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+        nic0, nic1 = (m.fake.nics[_nic("rg-app1", f"db-nic-{i}")] for i in (0, 1))
+        assert nic0["nsg"] and actions._is_quarantine_nsg(nic0["nsg"]) and m._quarantine_intact(key(nic0["nsg"])), \
+            f"the world: db-nic-0 in our quarantine, intact: {nic0['nsg']}"
+        assert "allow-storage" not in m.fake.nsgs[key(_INV9_NSG.format(rg="rg-net", n="nsg-data"))]["rules"]
+        out = m.connector.block_suspicious_ip(ATTACKER, DB, scope="vm", threat_port=22)
+        assert out["status"] == "blocked" and out.get("precedence_unknown") == ["allow-storage"], out
+        assert m._tag_before_block(DB, "db-nic-0", 22) and not m._tag_before_block(DB, "db-nic-1", 22), \
+            "the world: db-nic-0's deny behind the allow by tag, db-nic-1's not"
+        assert m.connector.verify_block_ip(ATTACKER, DB).get("verified") is True
+        assert not m._attacker_flows(DB, 22) and not m._attacker_flows(DB, None), "Azure: both NICs cut off"
+        m.block(data=Script(DB, DB, None, 22))      # the oracle's own judgement, as the night ran it
+    finally:
+        m.teardown()
+
+
+# I7 (#1777), a product's: 27 steps shrunk to four. rg-app1/api, new, given nsg-subnet as its NIC's own NSG on the
+# data subnet; web (rg-app1) and web (rg-app2) isolated in our westeurope quarantine, the first released; the
+# version before this one (SEC-H: 6 or 8 hex of SHA-1) blocks rg-app2/web — its pair `…-web-web-nic-80ab3c` on
+# nsg-subnet, the app subnet's NSG — and a 429 cuts it off before its entry is written; then the customer takes
+# nsg-subnet off the app subnet. At the teardown rg-app2/web's release brings its NIC back bare, on a subnet with no
+# NSG: no NSG of its own, none recorded — the unblock looks for its block on every NSG of the subscription
+# (`_unplaced_blocks`, I4B), by its 128-bit names alone, finds nothing and says `not_found`, while the pair under
+# its older name stands on nsg-subnet, which governs api's NIC now. SEC-H's decision: an older name is taken only
+# when proven, otherwise left AND said, « on every path ». No entry places that NIC: never proven there — said now,
+# `unblock_partial`, with the command by hand (`older_left`); the teardown's operator takes it off, the unblock is
+# done (`_operator_takes_off_the_older_said`).
+_INV9_I7_OLDER = "glorfindel-block-192-31-196-7-web-web-nic-80ab3c"
+_INV9_I7_FOUND = (
+    ("promoted_beside_a_turned_block", WEB1, WEB1, None, 22,
+     (_INV9_NSG.format(rg="rg-net", n="nsg-subnet"), "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459"),
+     False, _INV9_SUBNET.format("data"), "rg-app1", "api", "Linux"),
+    ("isolate_two", WEB1, WEB1, None, WEB2, WEB2, None, True),
+    ("an_earlier_version_isolates_or_blocks", WEB2, WEB2, (8, "before-429"), "block", 22),
+    ("customer_changes_subnet_nsg", key(_INV9_SUBNET.format("app")), "off"),
+)
+
+
+def test_inv9_an_older_block_on_the_nsg_a_bare_nic_left_is_said_at_the_unblock(monkeypatch):
+    """INV9, I7 (#1777). Before the teardown, the world (the test's own): rg-app2/web in our quarantine, no block
+    entry; the older pair on nsg-subnet, off the app subnet, on rg-app1/api's NIC now. The teardown releases
+    rg-app2/web, unblocks it: the pair said, taken off by the operator, the unblock done — I7 whole. Red on
+    `origin/main` 8ce9e99f, in the teardown: « I7: block rules of …/rg-app2/…/web left after unblock:
+    ['nsg-subnet/glorfindel-block-192-31-196-7-web-web-nic-80ab3c', '…-out'] ». Red under M1844 (the older names
+    not looked for on every NSG)."""
+    from glorfindel import actions
+
+    def i7net() -> dict:
+        https, ssh, lat = (_TEMPLATES[n] for n in ("allow-https", "allow-ssh", "deny-lateral-in"))
+        n = _net(quarantine=True, subnet_nsg=[_rule("allow-https", 100, https)],
+                 tier_rules=[_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lat)],
+                 web_nic={"rules": [_rule("allow-ssh", 100, ssh)]}, db_nic_0={"rules": [_rule("allow-https", 100, https)]},
+                 db_nic_1={"policy": True}, api_nic={"rules": [_rule("allow-ssh", 100, ssh)]},
+                 data_subnet=[_rule("allow-https", 100, https)])
+        return {**n, "data_primary": True, "data_shared": False, "tag_allow": None}
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(i7net())
+        for rule, *draws in _INV9_I7_FOUND:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+        subnet_nsg = m.fake.nsgs[key(_INV9_NSG.format(rg="rg-net", n="nsg-subnet"))]["rules"]
+        assert {_INV9_I7_OLDER, f"{_INV9_I7_OLDER}-out"} <= set(subnet_nsg), sorted(subnet_nsg)
+        assert m.fake.subnets[key(_INV9_SUBNET.format("app"))]["nsg"] is None, "the world: nsg-subnet off app"
+        assert not actions._load_block_entries(WEB2), "the world: the earlier version cut off before its entry"
+        assert m._in_quarantine(WEB2), "the world: rg-app2/web in our quarantine"
+    finally:
+        m.teardown()        # I7: released bare, the older pair said, taken off by the operator, the unblock done

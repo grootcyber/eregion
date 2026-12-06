@@ -30,6 +30,9 @@ from glorfindel.response.state import (
     _update_block_entry,
 )
 
+# What a rule under an older name left in place adds, on every path of the unblock: one text.
+_UNVERIFIED = "déblocage non vérifié"
+
 
 def _entry_ip(entries: list[dict], ip: str) -> str:
     """The address an unblock works on: the entry's own text when one names the same address (an IPv4
@@ -132,7 +135,7 @@ class UnblockMixin:
             said = {nm: why for nm in (rule, f"{rule}-out")
                     if (why := older_undo_refusal(self._network, p_rg, p_name, nm, nic_id,
                                                   nic_id.rstrip("/").rsplit("/", 1)[-1] or vm_name, placed,
-                                                  "déblocage non vérifié"))}
+                                                  _UNVERIFIED))}
             for nm in (rule, f"{rule}-out"):
                 err = (_held_by_turned(self._network, guard, p_rg, p_name, nm, nic_id, mates)
                        or self._delete_rule(p_rg, p_name, nm)) if nm not in said else said[nm]
@@ -308,8 +311,9 @@ class UnblockMixin:
                     name = _rule_name(r)
                     mine = _nic_owns(r, hashed, names, t.get("private_ips") or None, older, judge)
                     if not mine and name.lower() in older:
+                        seen.add((t["nsg_rg"].lower(), t["nsg_name"].lower(), name.lower()))     # said once
                         failed.append(older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"],
-                                                 "déblocage non vérifié", recorded))
+                                                 _UNVERIFIED, recorded))
                         continue
                     if mine:
                         seen.add((t["nsg_rg"].lower(), t["nsg_name"].lower(), name.lower()))
@@ -319,7 +323,7 @@ class UnblockMixin:
                         (failed if err else deleted).append(err or name)
                 failed += self._unattributable_plain_block(ip, t, rules)
         if unplaced:
-            failed += self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted)
+            failed += self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted, recorded)
         return deleted, failed
 
     def _entry_nsgs_away(self, targets: list[dict], ip: str, resource_id: str) -> dict[str, list[dict]]:
@@ -342,17 +346,23 @@ class UnblockMixin:
         return out
 
     def _unplaced_blocks(self, vm_name: str, ip: str, nics: list[dict], seen: set, guard: dict, mates: list,
-                         deleted: list) -> list[str]:
+                         deleted: list, recorded: dict | None = None) -> list[str]:
         """NICs with no NSG of their own whose NSG nothing records — taken off by someone, no
         entry placing them: their block lies out of their views' sight, and `not_found` was
         said while it stood on the NSG they carried (the CI's macOS run, I4B). Their names
         carry their hash, no other NIC's: looked for on every NSG of the subscription, as a
         deleted VM's are (I7S, I5R), each asked about first (_held_by_turned). `seen`: what
-        the views already took off or kept. A listing that fails is said. The failures."""
+        the views already took off or kept. A listing that fails is said. The failures. Under an earlier version's
+        name (SEC-H): never proven here — no entry places these NICs —, left and said (`older_left`, `recorded` for
+        its words); `not_found` was said while it stood on the subnet's NSG the bare NIC had left, the earlier
+        version cut off before its entry was written (INV9, #1777)."""
         prefix = self._block_rule_prefix(ip)
         owner = {n.lower(): t0["nic_id"] for t0 in nics
                  for b in self._placement_rule_bases(prefix, vm_name, t0["nic_short"], t0["nic_id"])
                  for n in (b, f"{b}-out")}
+        older = {n.lower(): t0["nic_short"] for t0 in nics
+                 for b in self._older_rule_bases(prefix, vm_name, t0["nic_short"], t0["nic_id"])
+                 for n in (b, f"{b}-out") if n.lower() not in owner}
         try:
             nsgs = list(self._network.network_security_groups.list_all())
         except Exception as exc:
@@ -363,7 +373,12 @@ class UnblockMixin:
             n_rg, n_name = _parse_nsg_resource_id(nsg.id)
             for r in getattr(nsg, "security_rules", None) or []:
                 name = _rule_name(r)
-                if name.lower() not in owner or (n_rg.lower(), n_name.lower(), name.lower()) in seen:
+                if (n_rg.lower(), n_name.lower(), name.lower()) in seen:
+                    continue
+                if name.lower() in older:
+                    failed.append(older_left(n_rg, n_name, r, older[name.lower()], _UNVERIFIED, recorded))
+                    continue
+                if name.lower() not in owner:
                     continue
                 err = (_held_by_turned(self._network, guard, n_rg, n_name, name, owner[name.lower()], mates)
                        or self._delete_rule(n_rg, n_name, name))
