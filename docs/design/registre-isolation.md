@@ -523,7 +523,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 |---|---|---|---|---|---|
 | R-F01 | Un redémarrage perd le suivi de la coupure ; une clôture due se perd si la VM est levée avant | `docs/glorfindel.md` | « Jamais aboutie » à tort | Accepté | B : le journal d'activité garde l'issue |
 | R-F02 | La fenêtre de SID1 (420 s) suppose la première ligne présente | `docs/glorfindel.md` | Une carte critique `outside_drain` à tort | Accepté, dit | B |
-| R-F03 | Une notice forgée peut taire ou doubler une clôture | `docs/glorfindel.md` | Une clôture tue ou dite deux fois | Ouvert, planifié : FS1f (#413) | B |
+| R-F03 | Une notice forgée peut taire ou doubler une clôture | `docs/glorfindel.md` | Une clôture tue ou dite deux fois | Ouvert, planifié : FS1i (#1770) | B |
 | R-F04 | Les coupures de Glorfindel reconnues comme siennes (AL3) | #867 | Code fusionné (#870), la preuve au banc reste | Ouvert : #867 | B |
 | R-F05 | SID1 rattache par l'état local qu'écrivent la watch, la console et le bot ; il dit après coup | modèle de menace | Un conteneur pris lance une commande sur une VM du banc, vu en retard | Accepté (02/11) | M |
 | R-F06 | Deux hôtes (le poste et Imladris (anciennement H0)) : le verrou est par hôte | modèle de menace ; `preuves.md` | Des écritures croisées : I11 ne tient plus entre hôtes | Accepté (le geste se fait dans le conteneur d'Imladris) | M |

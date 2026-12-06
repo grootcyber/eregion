@@ -109,7 +109,7 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
   `GLORFINDEL_ISOLATION_TTL_H`, `GLORFINDEL_LLM_MODEL`…). La page Config le dit déjà pour le modèle :
   « Not a setting of this page ». Proposé : elles le restent ;
 - les règles du client (`~/.glorfindel/client_rules.yaml`, P1). La console les écrit déjà par
-  `approve-rule`. FS1f prévoit de les faire passer par la file.
+  `approve-rule`. FS1i (#1770) les fera passer par la file.
 
 ### 1.2 La découverte
 

@@ -654,7 +654,8 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP.
 | **FSD1** ✅ 05/12 | La file par défaut (§12) : une seule lecture du drapeau, « 0 » seul pour l'appel direct ; `host_env.py --check` et le préflight du CD tiennent la file à ses clés ; un premier Imladris écrit « 0 », dit. | Glorfindel, Console, Imladris | 1 j + geste |
 | **FS1d** | Les identités lectrices : le compose, `docs/operations.md` « Identités Azure », le Terraform d'Imladris selon le Q3, les rôles de la console et du bot, `GLORFINDEL_OWN_CALLERS`, la préparation (`check_permissions`) qui dit une console qui écrit encore. Les gestes de Jonathan. | Imladris (Infra), Glorfindel | 2–3 j + gestes |
 | **FS1e** ✅ 06/12 | Le retrait de l'appel direct (§14), le test de frontière du code, le modèle de menace (§3.3), SID1 resserré. | Glorfindel, Console | 1–2 j |
-| **FS1f** (en partie, 06/12, §15) | Selon le Q5 : le mode (fait), les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule. | Glorfindel, Console, bot | 3–4 j |
+| **FS1f** 06/12 (§15) | Selon le Q5, le mode : celui d'une VM et le défaut passent par la file, la préparation est notée par la watch, `glorfindel-config.yaml` en lecture seule chez la console et le bot. | Glorfindel, Console, bot | 3–4 j |
+| **FS1i** (#1770) | La suite du Q5 : les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule ; le registre des cartes survit à un redémarrage. | Glorfindel, Console, bot | 3–4 j |
 | **FS1g** ✅ 24/11 (en partie, §11) | Le Q2 a retenu l'option 2 : un exécuteur de restore à part. | Glorfindel, Imladris | 3–4 j |
 
 **Total** : de 11 à 16 j pour FS1a–e. Avec FS1f, de 14 à 20 j. FS1g en sus.
