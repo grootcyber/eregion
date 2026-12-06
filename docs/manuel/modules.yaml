@@ -5714,8 +5714,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The mutant of the readiness file's own thread lock is re-entrant, as the shared lock it stands for: since a refusal is recorded under that lock, a plain lock hung the main thread on itself and cut the version's gate at its time limit; caught in seconds now, as a race that never came back; nothing of Glorfindel changed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [RLK1]
     issue: 1788
 
