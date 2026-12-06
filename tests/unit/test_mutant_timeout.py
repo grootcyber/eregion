@@ -43,6 +43,15 @@ def _no_model(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _not_stopping():
+    """_STOPPING is the harness's, global: no test leaves it set for the next (a stop in one test
+    would make every later run raise)."""
+    mc._STOPPING.clear()
+    yield
+    mc._STOPPING.clear()
+
+
+@pytest.fixture(autouse=True)
 def _empty_floor(monkeypatch, tmp_path_factory):
     """The control floor (CTL1) empty: these tests' mutants are their own."""
     path = tmp_path_factory.mktemp("floor") / "control.json"
@@ -159,9 +168,86 @@ def test_an_interrupted_pool_kills_every_live_run(tmp_path):
         pid = int(pid_file.read_text())
         assert time.monotonic() - started < 15
         assert _wait(lambda: _gone(pid))
+        # Its runs all ended, the stop is over: a later run outside a pool (mutation_night.py's) starts.
+        assert not mc._STOPPING.is_set()
+        assert mc._spawn([sys.executable, "-c", "pass"], cwd=tmp_path, env=dict(os.environ)).returncode == 0
     finally:
         with contextlib.suppress(TypeError, OSError):
             os.kill(pid, signal.SIGKILL)
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc")
+def test_a_run_killed_by_the_stop_is_no_verdict(tmp_path):
+    """A run the stop killed ends with -15: never returned, where `_run` would read it caught — the
+    harness's lines on its way out say no CAUGHT it never measured."""
+    pid_file = tmp_path / "pid"
+    sleeper = [sys.executable, "-c",
+               f"import os, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(30)"]
+    said: list = []
+
+    def run():
+        try:
+            said.append(mc._spawn(sleeper, cwd=tmp_path, env=dict(os.environ)))
+        except BaseException as exc:            # what it raised, read below
+            said.append(exc)
+    thread = threading.Thread(target=run)
+    thread.start()
+    pid = None
+    try:
+        assert _wait(lambda: pid_file.exists() and pid_file.read_text(), 10)
+        pid = int(pid_file.read_text())
+        mc._stop_all()
+        thread.join(10)
+        assert not thread.is_alive() and len(said) == 1
+        assert isinstance(said[0], KeyboardInterrupt), said[0]
+        assert _wait(lambda: _gone(pid))
+    finally:
+        with contextlib.suppress(TypeError, OSError):
+            os.kill(pid, signal.SIGKILL)
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc")
+def test_a_stop_between_its_test_and_the_run_s_entry_kills_the_run(tmp_path, monkeypatch):
+    """The race: the stop lands after `_spawn` tested it and before the run is in _LIVE — `_stop_all`
+    never sees it; `_spawn` tests again under the lock and kills it, never waiting for its end."""
+    real = mc.subprocess.Popen
+    started: list = []
+
+    def popen_then_stop(*a, **kw):
+        proc = real(*a, **kw)
+        started.append(proc.pid)
+        mc._stop_all(grace=0.1)                 # sees no run: this one is not in _LIVE yet
+        return proc
+    monkeypatch.setattr(mc.subprocess, "Popen", popen_then_stop)
+    began = time.monotonic()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            mc._spawn([sys.executable, "-c", "import time; time.sleep(30)"], cwd=tmp_path, env=dict(os.environ))
+        assert time.monotonic() - began < 10
+        assert _wait(lambda: _group_gone(started[0]))
+        assert not mc._LIVE
+    finally:
+        for pid in started:
+            with contextlib.suppress(OSError):
+                os.killpg(pid, signal.SIGKILL)
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc")
+def test_a_run_that_ends_leaves_no_process_of_its_group(tmp_path):
+    """A test that started a process and did not wait for it: the run ends, its group is killed —
+    nothing it left keeps on beside the harness."""
+    # Its output elsewhere: one holding the run's pipes keeps it from ending, and is HUNG past the bound.
+    script = ("import subprocess, sys; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], "
+              "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print(p.pid)")
+    child = None
+    try:
+        done = mc._spawn([sys.executable, "-c", script], cwd=tmp_path, env=dict(os.environ), timeout=20)
+        assert done.returncode == 0
+        child = int(done.stdout.strip())
+        assert _wait(lambda: _gone(child)), "a process the run left is still there"
+    finally:
+        with contextlib.suppress(TypeError, OSError):
+            os.kill(child, signal.SIGKILL)
 
 
 # ── HUNG through the harness: never caught, never a survivor, red and named ─────────────────
@@ -194,14 +280,14 @@ def test_a_mutant_that_hangs_is_hung_never_caught_and_the_run_is_red(monkeypatch
     _, calls = _world(monkeypatch)
     assert mc.main(["--examples", "500", "--rounds", "2", "--jobs", "2", "--seed", "77"]) == 1
     out = capsys.readouterr().out
-    assert "each test run bounded at 1800s (the default, --mutant-timeout)" in out
-    assert "M1  HUNG      round 1 of 2, seed 77, past 1800s" in out            # the table
-    assert "✗ M1  HUNG (round 1 of 2, seed 77, past 1800s): bug 1" in out       # red, named
+    assert "each test run bounded at 2400s (the default, --mutant-timeout)" in out
+    assert "M1  HUNG      round 1 of 2, seed 77, past 2400s" in out            # the table
+    assert "✗ M1  HUNG (round 1 of 2, seed 77, past 2400s): bug 1" in out       # red, named
     assert "replay M1: python scripts/mutation_check.py --only M1 --seed 77 --examples 500 --rounds 2" in out
     assert "M0  CAUGHT" in out and "M2  CAUGHT" in out                          # the others measured
     assert "2/2 caught in every round" in out                                   # HUNG not counted
-    assert [c for c in calls if c[0] == "M1"] == [("M1", 77, 1800.0)]           # no second round
-    assert {c[2] for c in calls} == {1800.0}                                    # each run bounded
+    assert [c for c in calls if c[0] == "M1"] == [("M1", 77, 2400.0)]           # no second round
+    assert {c[2] for c in calls} == {2400.0}                                    # each run bounded
 
 
 def test_a_shard_writes_hung_and_its_total_is_red(tmp_path, monkeypatch, capsys):
@@ -219,8 +305,8 @@ def test_a_shard_writes_hung_and_its_total_is_red(tmp_path, monkeypatch, capsys)
     assert mc.main(total) == 1
     said = capsys.readouterr().out
     assert "mutants: 2/2 caught in every round" in said and "0 survived a round outside" in said
-    assert "✗ M1  HUNG (round 1 of 2, seed 5, past 1800s): bug 1" in said
-    assert "✗ M1: HUNG (round 1 of 2, seed 5, past 1800s)" in said
+    assert "✗ M1  HUNG (round 1 of 2, seed 5, past 2400s): bug 1" in said
+    assert "✗ M1: HUNG (round 1 of 2, seed 5, past 2400s)" in said
     assert "replay M1: python scripts/mutation_check.py --only M1 --seed 5" in said
 
 
@@ -269,6 +355,26 @@ def test_from_the_command_line_a_sigterm_stops_it_as_ctrl_c_does(monkeypatch):
     assert stopped.value.code == 143
 
 
+def test_a_hang_in_the_fixed_sequences_is_said_so_never_a_round(monkeypatch, capsys):
+    """A mutant of the machines caught in no round, its fixed sequences' run hangs: said as that run,
+    never as the last round."""
+    mutants, _ = _world(monkeypatch, n=1, hangs=())
+    monkeypatch.setattr(mc, "TESTS", {})                     # its target: the machines
+    real = mc._run
+
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
+        if copy.name == "M0":
+            if target == "tests/unit/test_invariant_regressions.py":
+                raise mc.Hung(timeout)
+            return False                                     # no round caught it
+        return real(copy, examples, show, target, seed, timeout)
+    monkeypatch.setattr(mc, "_run", run)
+    assert mc.main(["--rounds", "2", "--jobs", "1", "--seed", "6", "--skip-machine-baseline"]) == 1
+    out = capsys.readouterr().out
+    assert "✗ M0  HUNG (the fixed sequences after 2 rounds, seed 6, past 2400s): bug 0" in out
+    assert "round 2 of 2" not in out
+
+
 def test_hung_is_neither_caught_nor_a_survivor():
     rows = [("M0", "a", "CAUGHT", "2/2 (3s)"), ("M1", "b", "HUNG", mc.hung_detail(1, 2, 4, 60)),
             ("M2", "c", "SURVIVES", "0/2 (3s)")]
@@ -291,9 +397,9 @@ def test_a_hung_floor_mutant_is_no_fall_back():
 # ── the default bound: where it comes from ──────────────────────────────────────────────────
 
 def test_the_default_bound_grows_with_the_sequences_above_its_floor():
-    assert mc.mutant_timeout(60) == mc.mutant_timeout(500) == 1800.0
-    assert mc.mutant_timeout(1000) == 3000.0
-    assert mc.mutant_timeout(2000) == 6000.0
+    assert mc.mutant_timeout(60) == mc.mutant_timeout(500) == mc.mutant_timeout(600) == 2400.0
+    assert mc.mutant_timeout(1000) == 4000.0
+    assert mc.mutant_timeout(2000) == 8000.0
 
 
 def _slowest_runs() -> tuple[float, float]:
@@ -329,10 +435,11 @@ def test_the_default_bound_holds_the_slowest_run_measured_and_stays_under_a_shar
     machine, other = _slowest_runs()
     assert machine > 0 and other > 0
     assert mc.mutant_timeout(gate_examples) >= 1.5 * max(machine, other)
-    assert mc.mutant_timeout(night_examples) >= 1.4 * machine * night_examples / gate_examples
+    assert mc.mutant_timeout(night_examples) >= 1.5 * machine * night_examples / gate_examples
     assert mc.mutant_timeout(night_examples) >= 1.5 * other
-    assert mc.mutant_timeout(gate_examples) <= _job("release-gate.yml", "mutants")["timeout-minutes"] * 60 / 2
-    assert mc.mutant_timeout(night_examples) <= _job("mutants.yml", "mutants")["timeout-minutes"] * 60 / 2
+    for job in ("mutants", "control"):          # each shard's job, the control set's too
+        assert mc.mutant_timeout(gate_examples) <= _job("release-gate.yml", job)["timeout-minutes"] * 60 / 2
+        assert mc.mutant_timeout(night_examples) <= _job("mutants.yml", job)["timeout-minutes"] * 60 / 2
 
 
 # ── `##[`: the runner reads it anywhere in a line ───────────────────────────────────────────
@@ -353,6 +460,24 @@ def test_no_line_printed_holds_a_runner_command(monkeypatch, capsys):
     assert "##[" not in out
     assert "M0 CAUGHT" in out and "a line's ## [add-mask] left whole" in out
     assert "STALE" in out and "stale ## [group] one" in out and "E   ## [error] shown" in out
+
+
+def test_stderr_holds_no_runner_command_either(capsys):
+    """The runner reads stderr as well: argparse's error, which quotes what it was given, too."""
+    with pytest.raises(SystemExit):
+        mc.main(["--mutant-timeout", "##[add-mask]x", "--plan", "1"])
+    err = capsys.readouterr().err
+    assert "##[" not in err and "## [add-mask]x" in err
+
+
+def test_an_unmeasurable_copy_s_output_is_carried_without_a_runner_command(tmp_path, monkeypatch):
+    """pytest's output in the error a copy that cannot import raises: a traceback goes out past
+    main()'s streams, so `##[` is broken in the message itself."""
+    out = "E   ModuleNotFoundError: No module named 'nowhere'\n##[error] a test's line\n"
+    monkeypatch.setattr(mc, "_pytest", lambda *a, **kw: mc.subprocess.CompletedProcess([], 1, out, ""))
+    with pytest.raises(RuntimeError) as raised:
+        mc._run(tmp_path, 1)
+    assert "##[" not in str(raised.value) and "## [error] a test's line" in str(raised.value)
 
 
 @pytest.mark.parametrize("text, said", [("##[add-mask]x", "## [add-mask]x"), ("a ###[b ##[c", "a ### [b ## [c"),

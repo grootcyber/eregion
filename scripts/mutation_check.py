@@ -34,8 +34,8 @@ command exit 1, said with its id and its title: kill it by a test, or write why 
 known survivor caught in every round is said, never red: take its reason off by hand. A shard
 (--json) writes and says, the total (--total) holds it.
 
-MTO1 (#1790): each test run of a copy has a bound (--mutant-timeout SECONDS; by default 1 800 s, or
-3 s a sequence when that is more — measured on scripts/mutants/durations.json, see mutant_timeout).
+MTO1 (#1790): each test run of a copy has a bound (--mutant-timeout SECONDS; by default 2 400 s, or
+4 s a sequence when that is more — measured on scripts/mutants/durations.json, see mutant_timeout).
 Past it, the run and every process it started (a group of their own) are killed, and the mutant is
 HUNG, said with its id, its seed and the bound: never caught, never a survivor — the run is red (a
 shard's --json: its total), the other mutants measured. An unmutated run past it stops the shard,
@@ -10954,19 +10954,21 @@ def replay_of(mid: str, seed, examples: int, rounds: int) -> str:
 # sequences, the other tests' do not. Where the values come from: scripts/mutants/durations.json
 # (06/12, the gate's budget, 500 sequences and 2 rounds), a run is at most its mutant's measure
 # divided by its rounds, its copy included — the slowest run of a machine about 1 020 s (M11, M25),
-# the slowest run elsewhere 1 140 s (M1088, tests/unit/test_console_escaping.py, one round). The
-# floor, 1 800 s, holds the latter 1.6 times; 3 s a sequence holds the machine's twice at 1 000
-# sequences (the night's measure, .github/workflows/mutants.yml) — 3 000 s — and 1.8 times at the
-# gate's 500 (the floor). A hang costs a shard one bound, its other workers going on: at the gate,
-# 30 min beside a shard of about 55 under its 120; at night, 50 min beside about 80 under its 150.
-# tests/unit/test_mutant_timeout.py reads those files and holds both. The run is killed whole —
+# the slowest run elsewhere 1 140 s (M1088, tests/unit/test_console_escaping.py, one round). One
+# measure each, the lowest update_durations kept: a slower runner must not make a sound mutant HUNG.
+# The floor, 2 400 s, holds the latter 2.1 times and the machine's 2.4 times at the gate's 500
+# sequences; 4 s a sequence holds the machine's about 2 039 s at 1 000 sequences (the night's measure,
+# .github/workflows/mutants.yml) 1.96 times — 4 000 s. Each stays under half of its shard's job: at
+# the gate 2 400 s under 3 600 (mutants, 120 min) and 2 700 (control, 90); at night 4 000 s under
+# 4 500 (150 min). A hang costs a shard one bound, its other workers going on — never the shard.
+# tests/unit/test_mutant_timeout.py reads those files and holds both, a margin of 1.5 at least. The run is killed whole —
 # pytest and every process it started (tests/unit/test_locks.py starts real ones) are in a process
 # group of their own, SIGTERM then, KILL_GRACE seconds on, SIGKILL to the group: none is left. A
 # mutant whose run hangs is HUNG, said with its id, its seed and the bound: never caught, never a
 # survivor — the run is red, names it, and measures the others (a shard's --json: its total).
 HUNG = "HUNG"
-MUTANT_TIMEOUT_FLOOR = 1800          # s
-MUTANT_TIMEOUT_PER_SEQUENCE = 3      # s a sequence (--examples), the invariant machines' runs
+MUTANT_TIMEOUT_FLOOR = 2400          # s
+MUTANT_TIMEOUT_PER_SEQUENCE = 4      # s a sequence (--examples), the invariant machines' runs
 KILL_GRACE = 10.0                    # s between SIGTERM and SIGKILL to a run's group
 
 
@@ -11040,14 +11042,20 @@ def _stop_all(grace: float = 1.0) -> None:
 
 def _spawn(cmd: list[str], *, cwd: Path, env: dict, timeout: float | None = None) -> subprocess.CompletedProcess:
     """`cmd` in a process group of its own, its output read; past `timeout` seconds, the group
-    killed whole and Hung raised (MTO1)."""
+    killed whole and Hung raised (MTO1). Ended, what it left in its group is killed too. Stopped
+    (_stop_all), KeyboardInterrupt — never a run killed by the stop read as a verdict (a code -15
+    would read caught)."""
     if _STOPPING.is_set():
         raise KeyboardInterrupt("mutation_check: stopped, no run started")
     proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             start_new_session=True)
-    with _LIVE_LOCK:
-        _LIVE.add(proc)
     try:
+        with _LIVE_LOCK:
+            _LIVE.add(proc)
+            # A stop between the test above and the add saw no such run: tested again under the
+            # lock _stop_all reads _LIVE under — one or the other kills it.
+            if _STOPPING.is_set():
+                raise KeyboardInterrupt("mutation_check: stopped, its run killed")
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_group(proc)
@@ -11058,6 +11066,9 @@ def _spawn(cmd: list[str], *, cwd: Path, env: dict, timeout: float | None = None
     finally:
         with _LIVE_LOCK:
             _LIVE.discard(proc)
+    _signal_group(proc, signal.SIGKILL)         # a process the run left behind, in its group
+    if _STOPPING.is_set():
+        raise KeyboardInterrupt("mutation_check: stopped, its run killed")
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
@@ -11082,6 +11093,7 @@ def _mapped(fn, items: list, jobs: int):
         raise
     finally:
         pool.shutdown(wait=True)
+        _STOPPING.clear()                       # its runs all ended: a later run (mutation_night.py's) starts
 
 
 def _pytest(copy: Path, examples: int, target: str, *more: str, seed: int | None = None,
@@ -11106,7 +11118,8 @@ def _run(copy: Path, examples: int, show: bool = False, target: str = INVARIANTS
     proc = _pytest(copy, examples, target, "-x", seed=seed, timeout=timeout)
     missing = unmeasurable(proc.stdout)
     if missing:
-        raise RuntimeError(f"{missing}\n{proc.stdout[-2000:]}")
+        # pytest's output, carried by a traceback past main()'s streams: `##[` broken here (MTO1).
+        raise RuntimeError(neutral(f"{missing}\n{proc.stdout[-2000:]}"))
     if show and proc.returncode != 0:
         print("\n".join(line for line in proc.stdout.splitlines() if line.startswith("E ")) or proc.stdout[-3000:])
     return proc.returncode != 0
@@ -11621,9 +11634,10 @@ def say_never(rows: list, mutants: list, say=print) -> None:
 
 
 def hung_detail(round_: int, rounds: int, seed, seconds: float) -> str:
-    """A HUNG row's detail (MTO1): the round, its seed, the bound — never "N/M" first, which the
-    readers of rounds caught would take for a count."""
-    return f"round {round_} of {rounds}, seed {seed}, past {seconds:g}s"
+    """A HUNG row's detail (MTO1): the round (0: the fixed sequences' run, after the rounds), its
+    seed, the bound — never "N/M" first, which the readers of rounds caught would take for a count."""
+    where = f"round {round_} of {rounds}" if round_ else f"the fixed sequences after {rounds} rounds"
+    return f"{where}, seed {seed}, past {seconds:g}s"
 
 
 def hung(rows: list, examples: int, rounds: int, seed_of: dict, control: bool = False, say=print) -> list[str]:
@@ -11989,7 +12003,7 @@ def neutral(text: str) -> str:
 
 
 class _Neutral:
-    """The harness's stdout, each write through neutral()."""
+    """The harness's stdout or stderr — the runner reads both —, each write through neutral()."""
 
     def __init__(self, stream):
         self._stream = stream
@@ -12006,7 +12020,7 @@ def main(argv: list[str] | None = None) -> int:
     a job cancelled (SIGTERM) stops it as Ctrl-C does: every run's group killed (_mapped)."""
     if argv is None and threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    with contextlib.redirect_stdout(_Neutral(sys.stdout)):
+    with contextlib.redirect_stdout(_Neutral(sys.stdout)), contextlib.redirect_stderr(_Neutral(sys.stderr)):
         return _main(argv)
 
 
@@ -12122,7 +12136,7 @@ def _main(argv: list[str] | None = None) -> int:
                 for at, s in enumerate(seeds[:rounds], 1):
                     caught += _run(copy, args.examples, target=target, seed=s, timeout=bound)
                 # Caught by a fixed sequence only (tests/unit/test_invariant_regressions.py)?
-                at, s = rounds, seed
+                at, s = 0, seed             # said as the fixed sequences' run, never a round
                 fixed = (caught == 0 and target == INVARIANTS
                          and _run(copy, 0, target="tests/unit/test_invariant_regressions.py", seed=seed, timeout=bound))
             except Hung as stuck:
