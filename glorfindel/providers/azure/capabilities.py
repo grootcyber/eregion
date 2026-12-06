@@ -40,3 +40,14 @@ CAPABILITIES = ProviderCapabilities(
         Capability(RESTORE_POINT, ("snapshot", "restore_from_backup")),
     ),
 )
+
+# TOT1, AL1 (#685): what the restore executor's own code does on Azure, under its own identity — never
+# Glorfindel's (`own_operations` does not read it): the neutralization's Run Command, the VM deallocated,
+# the vault's restore of its protected item (glorfindel/providers/azure/restore.py, `restore_from_backup`,
+# never awaited: the executor starts nothing after). A write of the executor sets aside only one of
+# these, on the VM a signed receipt approved, in its window (own_restore.py); any other is critical.
+RESTORE_EXECUTOR_RIGHTS = frozenset({
+    "Microsoft.Compute/virtualMachines/runCommand/action",
+    "Microsoft.Compute/virtualMachines/deallocate/action",
+    "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints/restore/action",
+})

@@ -219,7 +219,10 @@ class RestoreExecutor:
     # ── The receipts ─────────────────────────────────────────────────────────────────
 
     def _receipt(self, service: str, request_id: str, state: str, *, request=None, code: str = "",
-                 reason: str = "", result=None, now=None) -> dict:
+                 reason: str = "", result=None, now=None, approved_at: str = "") -> dict:
+        """``approved_at`` (TOT1, AL1): when the request was accepted — its name and its code checked —, carried
+        by every later receipt of it: the watch sets aside the executor's writes on that VM in that window only
+        (glorfindel/providers/azure/own_restore.py)."""
         text = json.dumps(result, default=str, sort_keys=True) if result is not None else ""
         body = {
             "request": request_id, "service": service,
@@ -228,6 +231,7 @@ class RestoreExecutor:
             "state": state, "code": code, "reason": str(reason)[:REASON_CHARS],
             "result": (json.loads(text) if len(text) <= RESULT_BYTES else {"truncated": True}) if text else None,
             "at": _iso(now or self.clock()),
+            **({"approved_at": approved_at} if approved_at else {}),
         }
         doc = rq.sign_executor("receipt", body, self.signer)
         path = rq.receipt_path(service, request_id, self.root)
@@ -255,7 +259,7 @@ class RestoreExecutor:
                               card_id=str(doc.get("card") or ""), before=str(doc.get("before") or ""),
                               issued_at=now, expires_at=now, key="")
             self._receipt(service, said.id, "failed", request=said, code="interrupted",
-                          reason=rq.REFUSALS["interrupted"], now=now)
+                          reason=rq.REFUSALS["interrupted"], now=now, approved_at=str(doc.get("approved_at") or ""))
             n += 1
         return n
 
@@ -328,7 +332,8 @@ class RestoreExecutor:
             reason = f"{type(exc).__name__}: {_masked(exc)} — nothing is restored"
             self.say(f"restore queue: {service} {request_id[:8]} failed while judged — {reason}")
             return self._receipt(service, request_id, "failed", request=req, reason=reason, now=now)
-        accepted = self._receipt(service, request_id, "accepted", request=req, now=now)
+        ctx["approved_at"] = _iso(now)
+        accepted = self._receipt(service, request_id, "accepted", request=req, now=now, approved_at=ctx["approved_at"])
         self.say(f"restore queue: the {service} asks a restore of {_vm(req.resource_id)} — accepted")
         if self.inline:
             return self._take((service, req, ctx), now)
@@ -485,7 +490,8 @@ class RestoreExecutor:
         self.say(f"restore queue: {service} restore of {_vm(req.resource_id)} → {state}"
                  + (f" ({reason[:200]})" if reason else ""))
         try:
-            return self._receipt(service, req.id, state, request=req, code=code, reason=reason, result=result)
+            return self._receipt(service, req.id, state, request=req, code=code, reason=reason, result=result,
+                                 approved_at=ctx.get("approved_at", ""))
         except Exception as exc:
             self.say(f"restore queue: receipt {req.id[:8]} not written ({exc})")
             return {}

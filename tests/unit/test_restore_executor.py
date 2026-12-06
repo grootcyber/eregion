@@ -197,6 +197,26 @@ def test_only_the_cards_vm_name_and_the_right_code_restore(world):
         assert code not in text and restore_code.b32(KEY) not in text
 
 
+def test_only_a_restore_approved_by_its_name_and_code_is_recorded_for_the_watch(world):
+    """AL1 (TOT1): ``approved_at``, signed, only once the name and the code held — never on a refusal; the
+    watch reads it back (own_restore.approved) under the executor's key pinned, and finds that VM alone."""
+    from glorfindel.providers.azure import own_restore
+    _draw()
+    card = _card()
+    refused = _ask(world, card, vm="vm-example-02", code=_otp())
+    world["ex"].poll()
+    assert "approved_at" not in _receipt(world, refused)
+    doc = _ask(world, card, vm="vm-example-01", code=_otp())
+    world["ex"].poll()
+    r = _receipt(world, doc)
+    assert r["state"] == "done" and r["approved_at"]
+    pinned = {rq.KEY_ENV: watch_key.public_text(EXECUTOR.public)}
+    restores, blind = own_restore.approved(world["root"], pinned)
+    assert not blind and [v for v, _, _ in restores] == [(SUB, "rg-example-a", "vm-example-01")]
+    stranger = {rq.KEY_ENV: watch_key.public_text(STRANGER.public)}
+    assert own_restore.approved(world["root"], stranger)[0] == []
+
+
 def test_wrong_codes_lock_the_vm_said_on_a_critical_card(world):
     """Too many wrong codes through a service: locked, said, and a critical card — someone may be guessing."""
     from glorfindel import restore_code

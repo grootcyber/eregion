@@ -37,7 +37,7 @@ Two things only this adapter knows, so it does them before the rows leave it:
     `GlorfindelRunCommand` with the reason, critical — an unreadable state included (A0). The
     drain is its own on every rule that reads Run Command, a client's included; under the rule
     that reads every other caller (`run-command-by-external-caller`, AL3), a row under its
-    identity is dropped, drain or not — the rule above says it, once.
+    identity is dropped, drain or not — the rule above says it, once. The restore executor's: own_restore.py.
 
 `AzureActivity` reaches the workspace only through a diagnostic setting of the
 subscription (category Administrative) — not by default. Without it the table is empty:
@@ -57,7 +57,7 @@ import time
 
 from glorfindel.providers.azure.capabilities import CAPABILITIES
 from glorfindel.providers.azure.monitor import AzureMonitorDetector
-from glorfindel.providers.azure import own_removal, own_run_command
+from glorfindel.providers.azure import own_removal, own_restore, own_run_command
 from eregion_core.never_target import service_principals as service_identities  # FS1d: marked, never set aside
 from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
 
@@ -276,14 +276,14 @@ def _keep(row: dict, own: set[str], recorded, book, removed=None, service=None) 
     info: dict = {}
     why = own_run_command.mark(row, operation(row), target_resource(row), bool(own), mine, book,
                                has_caller=bool(ids), info=info)
-    if why is None or (why == "" and is_own_call(row, own, recorded)):
+    if why is None or (why == "" and (is_own_call(row, own, recorded) or is_own_removal(row, own, removed))):
         return None
-    if why == "" and is_own_removal(row, own, removed):
-        return None
+    if (restore := own_restore.mark(row, ids, operation(row), target_resource(row))) is None:
+        return None                  # TOT1: the restore executor's write on the VM it approved (own_restore.py)
     return {**row,
             "GlorfindelManaged": glorfindel_managed(row),
             "GlorfindelIdentity": mine or bool(ids & set(service_identities() if service is None else service)),
-            **({own_run_command.MARK: why, **info} if why else {})}
+            **({own_run_command.MARK: why, **info} if why else {}), **restore}
 
 
 def prepare_rows(rows: list[dict], own: set[str],

@@ -106,6 +106,12 @@ x-azure: &azure
   # FS1d : la console et le bot restent des identités de la défense — jamais une cible (never_target),
   # marquées dans les lignes d'Entra et du journal d'activité (GlorfindelIdentity) —, jamais écartées.
   GLORFINDEL_SERVICE_PRINCIPALS: ${GLORFINDEL_SERVICE_PRINCIPALS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}
+  # TOT1 (#685), AL1 : l'identité de l'exécuteur de restore (son application, et son object id si on l'ajoute) et
+  # la clé PUBLIQUE de ses reçus. Une écriture sous son identité n'est écartée que si elle est une opération du
+  # restore, sur la VM d'un restore approuvé (nom et code) que dit un reçu signé de cette clé, dans sa fenêtre
+  # (glorfindel/providers/azure/own_restore.py) ; toute autre est critique. Clé vide : rien n'est écarté.
+  GLORFINDEL_RESTORE_EXECUTOR: ${GLORFINDEL_RESTORE_EXECUTOR:-},${EREGION_RESTORE_AZURE_CLIENT_ID:-}
+  EREGION_RESTORE_KEY: ${EREGION_RESTORE_KEY:-}
 
 # GLORFINDEL_AZURE_PAIR (RST1) : le nom de la paire que porte ce conteneur, une constante — ni un
 # id ni un secret. `glorfindel restore`, lancé par la console ou le bot, dit sous quelle paire il
