@@ -1456,17 +1456,23 @@ plus à personne.
   échec aussi, elle est **laissée** sur le NSG, jamais retirée, et dite laissée : l'état la garde nommée
   (PRB1). À la levée retenue, la probation repasse `suspended` et sa fin la retire ; à la remise par la
   réaffirmation (`docs/design/reaffirmation.md` §3.7), la règle reste posée, et l'alerte le dit. Lue
-  absente, rien n'est laissé.
-- **La remise par la réaffirmation ne retire rien de ce qu'elle a posé** (PRB3). La VM est hors de sa
-  quarantaine : une règle retirée rouvrirait ses ports d'administration depuis Internet. Quand la remise
-  d'un placement suivant échoue (son écriture lève, ou la relecture la dit fausse), la règle remise sur le
-  premier **reste posée**, nommée par l'état (statut `held`, relue aux passes suivantes comme une
-  `placed`), et l'alerte nomme le placement qui manque (`<rg>/<nsg>`), une fois (`ports_rule.alerted_at`).
-  L'adaptateur le lit dans l'état : une probation `active` est une remise, une `pending` une levée
-  (`probation_rule.py`, `_probation_lifted`). **La levée garde son retrait** : la VM est encore dans sa
-  quarantaine, une règle retirée n'y ouvre rien, et la retenue du cas 7 relit tout à la passe suivante. Jamais une règle sur le NSG que l'état dirait retirée, ni une protection
+  absente, rien n'est laissé. Jamais une règle sur le NSG que l'état dirait retirée, ni une protection
   jetée sur une relecture. Une levée qui échoue après la pose laisse la règle (sans danger) et l'état,
   qui le dit.
+- **La remise par la réaffirmation ne retire rien de ce qu'elle a posé** (PRB3). La VM est hors de sa
+  quarantaine : une règle retirée rouvrirait ses ports d'administration depuis Internet. Quand
+  l'écriture d'un placement suivant lève, la règle remise sur le premier **reste posée**, nommée par
+  l'état (statut `held`, relue aux passes suivantes comme une `placed`), et l'alerte nomme le placement
+  qui manque (`<rg>/<nsg>`), une fois (`ports_rule.alerted_at`). Quand la relecture dit une règle fausse
+  (ou son NSG illisible), toutes les règles écrites restent : celle relue fausse, et celles qui la
+  suivent, jamais relues. Une préséance fausse est dite `displaced` à la passe suivante, une fois
+  (`ports_rule.displaced_at`) ; jamais déplacée.
+- **Remise ou levée : l'état le dit.** L'adaptateur le lit (`probation_rule.py`, `_probation_lifted`) :
+  seule une probation `pending` est une levée, et ses deux chemins (`human_lift.prepare`,
+  `release_precondition`) l'écrivent ainsi juste avant de poser. **Tout autre statut se traite comme une
+  remise** : `active`, mais aussi un état absent ou illisible, le côté sûr quand l'état ne peut rien
+  dire. **La levée garde son retrait** : la VM est encore dans sa quarantaine, une règle retirée n'y
+  ouvre rien, et la retenue du cas 7 relit tout à la passe suivante.
 - **À la fin de la probation**, ou par `glorfindel probation end` : le même chemin qu'un déblocage. Sous
   le verrou de la VM, l'intention est notée d'abord (`ending_at`), puis la règle est retirée de chaque
   placement et relue. L'état se vide une fois la règle relue absente. Un retrait en échec garde l'état

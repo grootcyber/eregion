@@ -7364,7 +7364,7 @@
    "id": "g-probation-reaffirmation-garde-posee",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The reassertion's put-back of a probation's ports rule never takes off a rule it placed: a later placement's write raising or reading back wrong, the VM out of its quarantine, what landed stays placed and named (held), the alert names the placement missing, once; the lift keeps its rollback; a held rule is read again like a placed one, its loss said; mutants M2006-M2009, M2048 caught",
+   "nom": "The reassertion's put-back of a probation's ports rule never takes off a rule it placed: a later placement's write raising or reading back wrong, the VM out of its quarantine, what landed stays placed and named (held), the alert names the placement missing, once; only a lift known as one (pending) keeps its rollback, a state unreadable or gone read as a put-back; a held rule is read again like a placed one, its loss said; mutants M2006-M2009, M2048, M2049 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

@@ -7191,24 +7191,31 @@ règle laissée par une remise refusée (statut `held`) n'était plus jamais rel
 ne le disait jusqu'à la fin de la probation.
 **C'était le produit** : `place_probation_rule` sert à la levée et à la remise, et défaisait de la même
 façon. **Correctif** : l'adaptateur lit l'état de probation (`_probation_lifted`, `probation_rule.py`) —
-`active`, c'est une remise, la VM hors quarantaine : rien de ce qui est posé n'est retiré, chaque règle
-dite laissée (`placed, kept`), l'état la garde nommée (`held`) ; l'alerte nomme le placement qui manque
-(`<rg>/<nsg>: the rule cannot be written`). `pending`, c'est une levée, la VM dans sa quarantaine : le
-retrait reste (§7.5 de `levee-probation.md`). La réaffirmation lit les règles `placed` et `held`
+seule une probation `pending` est une levée, la VM dans sa quarantaine : le retrait reste (§7.5 de
+`levee-probation.md`) ; ses deux chemins (`human_lift.prepare`, `release_precondition`) l'écrivent ainsi
+juste avant de poser. Tout autre statut est une remise — `active`, et aussi un état absent ou illisible
+(relecture r1 : lu `== "active"`, un état illisible à cet instant défaisait la remise) : rien de ce qui
+est posé n'est retiré, chaque règle dite laissée (`placed, kept`), l'état la garde nommée (`held`) ;
+l'alerte nomme le placement qui manque (`<rg>/<nsg>: the rule cannot be written`). Une relecture fausse
+laisse toutes les règles écrites, celle relue fausse et les suivantes jamais relues ; une préséance
+fausse est dite `displaced` à la passe suivante, une fois. La réaffirmation lit les règles `placed` et `held`
 (`_READ`, `reassert_probation.py`) ; la remise refusée pose `alerted_at`, dite une fois. La signature de
 l'interface du fournisseur ne change pas (CTR1).
 Figées dans `test_probation_ports.py`, rouges sur 25830753c :
 `test_a_put_back_on_two_cards_never_takes_off_the_rule_it_placed` (`before-429`, `after-429`,
 `read_back`) et `test_a_rule_left_by_a_put_back_refused_is_read_again_and_its_loss_said` ; et
+`test_a_put_back_whose_state_cannot_be_read_at_its_rollback_takes_nothing_off` (l'état rendu `unreadable`,
+ou absent, à la lecture de `_probation_lifted` : un `rule.delete` sur 8da502ed1, aucun après) ; et
 `test_a_lift_on_two_cards_still_takes_off_what_it_wrote_when_the_next_write_fails`, verte avant comme
 après : la levée garde son retrait. La machine (`test_invariants.py`, `test_invariants_probation.py`) à
 500 exemples passe. Mutants (`scripts/mutants/PRB3.py`) : **M2006** (la remise défaite comme une levée :
-le défaut remis), **M2007** (la levée lue comme une remise : la règle de la première carte laissée par
+le défaut remis), **M2007** (toute pose lue comme une remise : la règle de la première carte laissée par
 une levée retenue), **M2008** (une règle `held` jamais relue), **M2009** (la remise refusée sans
-`alerted_at` : la même disparition redite), **M2048** (le placement manquant non nommé).
+`alerted_at` : la même disparition redite), **M2048** (le placement manquant non nommé), **M2049**
+(retour à `== "active"` : un état illisible lu comme une levée, la règle de la première carte retirée).
 **Ce qui reste** : un épisode `absent` déjà dit ne redit pas la perte plus tard d'une autre règle
 laissée (le débit d'une `placed`) ; une règle `held` relue présente garde son statut, et le « held —
-why » de la carte reste celui de la remise refusée ; la décision repose sur le statut `active` de l'état.
+why » de la carte reste celui de la remise refusée ; la décision repose sur le statut `pending` de l'état.
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
