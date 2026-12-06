@@ -441,3 +441,55 @@ def test_the_watch_never_signs_a_target_out_of_ascii(watch):
     cid = escalations.record(signal_id="watch-rule-3", resource_id=VM[:-1] + "K", action="isolate_vm",
                              escalation_type="mode_hold", reason="held")
     assert "proposal" not in _card(cid)
+
+
+# ── FS1i (#1770, §16): what the watch signed survives its restart ─────────────────────
+
+def _restart() -> None:
+    """The watch's process starts again: its memory empty, its key given back (`watch_command`)."""
+    escalations._SIGNED.clear()
+    escalations.sign_proposals(lambda: WATCH)
+
+
+def test_after_a_restart_a_refresh_signs_again_what_the_watch_signed(watch, monkeypatch):
+    """Before FS1i a restart left a card's proposal unsigned past its age until the watch's own decision
+    signed it again: its memory read back now, from its own directory, which no other service mounts."""
+    cid = _record()
+    first = _card(cid)["proposal"]
+    assert (aq.queue_dir() / escalations.SIGNED_NAME).is_file()
+    _restart()
+    monkeypatch.setattr(escalations, "RESIGN_AFTER_S", 0)
+    assert escalations.refresh(cid, "seen again")
+    again = _card(cid)["proposal"]
+    assert again["seq"] > first["seq"] and (again["resource_id"], again["card"]) == (VM, cid)
+
+
+def test_a_memory_rewritten_by_another_hand_signs_only_what_it_says_of_its_form(watch, monkeypatch):
+    """The file unreadable, malformed, or an entry not of its form: nothing signed from it — as before FS1i,
+    a refresh leaves the card as it is."""
+    cid = _record()
+    first = _card(cid)["proposal"]
+    path = aq.queue_dir() / escalations.SIGNED_NAME
+    monkeypatch.setattr(escalations, "RESIGN_AFTER_S", 0)
+    for text in ("not json", "[]", json.dumps({cid: ["sha256:x"]}), json.dumps({cid: [1, {}]})):
+        path.write_text(text)
+        _restart()
+        assert escalations._SIGNED == {}, text
+        assert escalations.refresh(cid, "seen again")
+        assert _card(cid)["proposal"] == first, text
+
+
+def test_the_memory_is_written_when_it_changes_only(watch, monkeypatch):
+    written = []
+    monkeypatch.setattr(escalations, "_signed_write", lambda: written.append(1))
+    cid = _record()
+    assert written == [1]
+    assert escalations.refresh(cid, "seen again")
+    assert _record() == cid
+    assert written == [1], "a card seen again, its proposal kept: nothing rewritten"
+
+
+def test_a_writer_without_the_watchs_key_never_writes_the_memory():
+    escalations.sign_proposals(None)
+    _record()
+    assert not (aq.queue_dir() / escalations.SIGNED_NAME).exists()

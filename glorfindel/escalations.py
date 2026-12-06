@@ -68,9 +68,12 @@ _PROPOSER = None
 
 
 def sign_proposals(signer_of) -> None:
-    """The watch's: `signer_of()` gives its key's Signer, or None while it is unavailable."""
+    """The watch's: `signer_of()` gives its key's Signer, or None while it is unavailable. FS1i (#1770): what it
+    signed before its restart read back (`_signed_file`)."""
     global _PROPOSER
     _PROPOSER = signer_of
+    if signer_of is not None:
+        _SIGNED.update(_signed_read())
 
 
 # FS1b (§7, « Ne re-signer qu'au-delà d'un âge »): a card seen again keeps the proposal it carries
@@ -84,10 +87,41 @@ RESIGN_AFTER_S = 600
 # decision folded into; never the signal's, which anyone can predict), the digest of that proposal
 # and the fields it signed. A refresh signs a card again only while it still carries that very
 # proposal, and from those fields — never from the card as the store gives it: the store has other
-# writers (the console, the bot, the CLI). After a restart the memory is empty: a refresh signs
-# nothing again until the watch's own decision does (`record`).
+# writers (the CLI; the console and the bot until FS1i). FS1i (#1770, §16): that memory kept in a file of the
+# watch's own directory (`_signed_file`, ~/.eregion/watch-queue, which no other service mounts), written by the
+# watch alone, read back at its start — a restart no longer leaves a card's proposal unsigned until the watch's
+# own decision signs it again (`record`). A file unreadable or malformed: the memory empty, as before.
 _SIGNED: dict[str, tuple[str, dict]] = {}
 _SIGNED_KEPT = 4096
+SIGNED_NAME = "signed_proposals.json"
+
+
+def _signed_file() -> Path:
+    from eregion_core import action_queue
+    return action_queue.queue_dir() / SIGNED_NAME
+
+
+def _signed_read() -> dict[str, tuple[str, dict]]:
+    """What the watch signed, as it wrote it — only the entries of its form (an id, a digest, its fields)."""
+    try:
+        raw = json.loads(_signed_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    kept = {}
+    for cid, entry in (raw.items() if isinstance(raw, dict) else ()):
+        if (isinstance(entry, list) and len(entry) == 2 and isinstance(entry[0], str) and isinstance(entry[1], dict)
+                and cid):
+            kept[str(cid)] = (entry[0], dict(entry[1]))
+    return dict(list(kept.items())[-_SIGNED_KEPT:])
+
+
+def _signed_write() -> None:
+    """The memory written whole, the watch's own (0600); a failure never stops a card being written."""
+    try:
+        from glorfindel.response.state import _atomic_write_text
+        _atomic_write_text(_signed_file(), json.dumps({k: [d, f] for k, (d, f) in _SIGNED.items()}, default=str))
+    except Exception:
+        pass
 
 
 def _memory_key(e: dict) -> str:
@@ -126,10 +160,12 @@ def _propose(e: dict, decision: dict | None = None) -> bool:
         now = datetime.now(timezone.utc)
         if not action_queue.proposal_fresh(cid, fields, e.get("proposal"), signer.public, now, RESIGN_AFTER_S):
             e["proposal"] = action_queue.sign_fields(cid, fields, signer, now)
-        _SIGNED.pop(_memory_key(e), None)
+        before = _SIGNED.pop(_memory_key(e), None)
         _SIGNED[_memory_key(e)] = (action_queue.digest(e["proposal"]), dict(fields))
         while len(_SIGNED) > _SIGNED_KEPT:
             _SIGNED.pop(next(iter(_SIGNED)))
+        if before != _SIGNED[_memory_key(e)]:
+            _signed_write()             # FS1i: kept across a restart — written only when it changed
         return True
     except Exception:       # the card first: a proposal is never worth a card lost
         return False
