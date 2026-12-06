@@ -7397,8 +7397,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The tests of a block placed and lifted while a wait of the activity detector is under way run on a clock of the test that moves only by the wait's own sleeps: however long the block takes under load, the second reply always comes; the wait that ends with nothing stays short; nothing of Glorfindel changed",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.0",
    "lots": [
     "FLK10"
    ],
