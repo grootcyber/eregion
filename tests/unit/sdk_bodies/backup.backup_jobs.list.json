@@ -1,11 +1,10 @@
 {
   "operation": "backup.backup_jobs.list",
-  "source": "hypothesis",
+  "source": "measured",
+  "captured": "2026-12-06",
   "sdk": "azure-mgmt-recoveryservicesbackup==11.2.0",
   "api_version": "2026-10-01",
-  "reference": "https://learn.microsoft.com/en-us/rest/api/backup/backup-jobs/list?view=rest-backup-2026-11-01",
-  "reference_note": "The sample was read on the reference's 2026-11-01 view, the one published when it was read; the SDK sends 2026-10-01, whose view was not read again.",
-  "note": "Hypothesis (SDK1b, #1017): the shape of the REST reference's sample response for this operation, its values made up for the bench at rest (one VM behind its NIC's NSG and its subnet's, the quarantine NSG on standby, a vault). To be replaced by the body measured at the bench (scripts/sdk_capture.py, the maintainer's gesture).",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
   "responses": [
     {
       "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs?api-version=2026-10-01",
@@ -13,76 +12,217 @@
       "body": {
         "value": [
           {
-            "name": "00000000-0000-4000-8000-0000000001f5",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000014",
+            "name": "00000000-0000-4000-8000-000000000014",
             "type": "Microsoft.RecoveryServices/vaults/backupJobs",
-            "id": "/Subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-0000000001f5",
             "properties": {
               "jobType": "AzureIaaSVMJob",
-              "activityId": "00000000-0000-4000-8000-0000000005dd",
-              "backupManagementType": "AzureIaasVM",
-              "duration": "PT41M14.6S",
-              "entityFriendlyName": "vm-example-01",
-              "operation": "Restore",
-              "startTime": "2026-11-20T09:00:04.1234567Z",
-              "status": "Completed",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+              "duration": "PT2H41M21.2259639S",
               "virtualMachineVersion": "Compute",
-              "endTime": "2026-11-20T09:41:18.7654321Z",
-              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01"
-            }
-          },
-          {
-            "name": "00000000-0000-4000-8000-0000000001f6",
-            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
-            "id": "/Subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-0000000001f6",
-            "properties": {
-              "jobType": "AzureIaaSVMJob",
-              "activityId": "00000000-0000-4000-8000-0000000005de",
-              "backupManagementType": "AzureIaasVM",
-              "duration": "PT21M27.5S",
-              "entityFriendlyName": "vm-example-01",
-              "operation": "Backup",
-              "startTime": "2026-11-20T02:30:41.5551234Z",
-              "status": "Completed",
-              "virtualMachineVersion": "Compute",
-              "endTime": "2026-11-20T02:52:09.1119876Z",
-              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01"
-            }
-          },
-          {
-            "name": "00000000-0000-4000-8000-0000000001f7",
-            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
-            "id": "/Subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-0000000001f7",
-            "properties": {
-              "jobType": "AzureIaaSVMJob",
-              "activityId": "00000000-0000-4000-8000-0000000005df",
-              "backupManagementType": "AzureIaasVM",
-              "duration": "PT12.4272909S",
               "entityFriendlyName": "vm-example-02",
+              "backupManagementType": "AzureIaasVM",
               "operation": "Backup",
-              "startTime": "2026-11-20T10:02:11.014604Z",
-              "status": "InProgress",
-              "virtualMachineVersion": "Compute",
-              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02"
+              "status": "Completed",
+              "startTime": "2026-12-06T02:42:45.8048579Z",
+              "endTime": "2026-12-06T05:24:07.0308218Z",
+              "activityId": "00000000-0000-4000-8000-000000000015"
             }
           },
           {
-            "name": "00000000-0000-4000-8000-0000000001f8",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000016",
+            "name": "00000000-0000-4000-8000-000000000016",
             "type": "Microsoft.RecoveryServices/vaults/backupJobs",
-            "id": "/Subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-0000000001f8",
             "properties": {
               "jobType": "AzureIaaSVMJob",
-              "activityId": "00000000-0000-4000-8000-0000000005e0",
-              "backupManagementType": "AzureIaasVM",
-              "duration": "PT31.3066291S",
-              "entityFriendlyName": "vm-example-01",
-              "operation": "ConfigureBackup",
-              "startTime": "2026-11-02T09:30:32.4487085Z",
-              "status": "Completed",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+              "duration": "PT2H41M17.5678662S",
               "virtualMachineVersion": "Compute",
-              "endTime": "2026-11-02T09:31:03.7553376Z"
+              "entityFriendlyName": "vm-example-01",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-06T02:41:47.4818406Z",
+              "endTime": "2026-12-06T05:23:05.0497068Z",
+              "activityId": "00000000-0000-4000-8000-000000000017"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000018",
+            "name": "00000000-0000-4000-8000-000000000018",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+              "duration": "PT2H56M18.176904S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-01",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-05T02:35:51.6933645Z",
+              "endTime": "2026-12-05T05:32:09.8702685Z",
+              "activityId": "00000000-0000-4000-8000-000000000019"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-00000000001a",
+            "name": "00000000-0000-4000-8000-00000000001a",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+              "duration": "PT2H56M20.5791314S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-02",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-05T02:32:51.7703524Z",
+              "endTime": "2026-12-05T05:29:12.3494838Z",
+              "activityId": "00000000-0000-4000-8000-00000000001b"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-00000000001c",
+            "name": "00000000-0000-4000-8000-00000000001c",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+              "duration": "PT2H56M28.2875423S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-01",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-04T02:39:16.7700457Z",
+              "endTime": "2026-12-04T05:35:45.057588Z",
+              "activityId": "00000000-0000-4000-8000-00000000001d"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-00000000001e",
+            "name": "00000000-0000-4000-8000-00000000001e",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+              "duration": "PT2H56M22.4529552S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-02",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-04T02:39:13.2130152Z",
+              "endTime": "2026-12-04T05:35:35.6659704Z",
+              "activityId": "00000000-0000-4000-8000-00000000001f"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000020",
+            "name": "00000000-0000-4000-8000-000000000020",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+              "duration": "PT2H56M21.877353S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-02",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-03T02:34:10.2799721Z",
+              "endTime": "2026-12-03T05:30:32.1573251Z",
+              "activityId": "00000000-0000-4000-8000-000000000021"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000022",
+            "name": "00000000-0000-4000-8000-000000000022",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+              "duration": "PT2H56M22.0297739S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-01",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-03T02:34:09.1452848Z",
+              "endTime": "2026-12-03T05:30:31.1750587Z",
+              "activityId": "00000000-0000-4000-8000-000000000023"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000024",
+            "name": "00000000-0000-4000-8000-000000000024",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+              "duration": "PT2H56M22.5213137S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-02",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-02T02:36:33.7207541Z",
+              "endTime": "2026-12-02T05:32:56.2420678Z",
+              "activityId": "00000000-0000-4000-8000-000000000025"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000026",
+            "name": "00000000-0000-4000-8000-000000000026",
+            "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+            "properties": {
+              "jobType": "AzureIaaSVMJob",
+              "actionsInfo": [
+                "Cancellable"
+              ],
+              "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+              "duration": "PT2H56M19.6795499S",
+              "virtualMachineVersion": "Compute",
+              "entityFriendlyName": "vm-example-01",
+              "backupManagementType": "AzureIaasVM",
+              "operation": "Backup",
+              "status": "Completed",
+              "startTime": "2026-12-02T02:29:34.4543119Z",
+              "endTime": "2026-12-02T05:25:54.1338618Z",
+              "activityId": "00000000-0000-4000-8000-000000000027"
             }
           }
-        ]
+        ],
+        "nextLink": null
       }
     }
   ]

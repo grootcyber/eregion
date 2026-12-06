@@ -26,6 +26,12 @@ reaching Azure (the tests of SDK1b call it first).
 ARM's names are case-insensitive: so is the path a body is served at (the fake does not play
 `recovery_points.list`'s case-sensitive prefix, docs/azure.md). Every identifier is made up, in the
 forms scripts/sdk_capture.py writes (repository public).
+
+The bodies of tests/unit/sdk_bodies/ are MEASURED (the bench, 06/12, `source: "measured"`, anonymized
+by scripts/sdk_capture.py). The hypotheses they replaced (the REST reference's sample shapes, values
+made up) stay in tests/unit/sdk_bodies/hypotheses/, the anonymization's material only
+(`captures(hypothesis=True)`): its tests make them look real and check that nothing real comes out —
+never a contract's body.
 """
 from __future__ import annotations
 
@@ -40,6 +46,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 BODIES = Path(__file__).resolve().parent / "sdk_bodies"
+HYPOTHESES = BODIES / "hypotheses"
 # The identifiers of the bodies — the forms scripts/sdk_capture.py gives the real ones.
 SUB = "00000000-0000-4000-8000-000000000001"
 RG = "rg-example-01"
@@ -60,14 +67,16 @@ def offline(monkeypatch) -> None:
         monkeypatch.setattr(socket, name, refuse)
 
 
-def captures() -> list[dict]:
-    """Every capture of tests/unit/sdk_bodies/ (each a fresh copy: a test may change it)."""
-    return [load(p.stem) for p in sorted(BODIES.glob("*.json"))]
+def captures(hypothesis: bool = False) -> list[dict]:
+    """Every capture of tests/unit/sdk_bodies/ (each a fresh copy: a test may change it) — the
+    hypotheses of its folder `hypotheses/` for the anonymization's tests."""
+    folder = HYPOTHESES if hypothesis else BODIES
+    return [load(p.stem, hypothesis) for p in sorted(folder.glob("*.json"))]
 
 
-def load(name: str) -> dict:
+def load(name: str, hypothesis: bool = False) -> dict:
     """One capture by its file's name (its operation), a fresh copy."""
-    return json.loads((BODIES / f"{name}.json").read_text())
+    return json.loads(((HYPOTHESES if hypothesis else BODIES) / f"{name}.json").read_text())
 
 
 def body(capture: dict, page: int = 0) -> dict:

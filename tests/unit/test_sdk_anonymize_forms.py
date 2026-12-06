@@ -51,7 +51,7 @@ def sc():
 
 def _real(op: str) -> dict:
     """A hypothesis body made to look real: its stand-ins given made-up values."""
-    text = json.dumps(m.load(op))
+    text = json.dumps(m.load(op, hypothesis=True))
     for stand_in, real in REAL.items():
         text = text.replace(stand_in, real)
     return json.loads(text)
@@ -64,7 +64,7 @@ def _nic_id() -> str:
 def _rules(*names: str, real: bool = True) -> dict:
     """The NSG's rules listing (made to look real, or the stand-ins'), with Glorfindel's rules of these
     names beside the operator's."""
-    cap = _real("network.security_rules.list") if real else m.load("network.security_rules.list")
+    cap = _real("network.security_rules.list") if real else m.load("network.security_rules.list", hypothesis=True)
     rules = m.items(cap)
     for i, name in enumerate(names):
         rules.append({"name": name, "id": f"{rules[0]['id'].rsplit('/', 1)[0]}/{name}", "properties": {

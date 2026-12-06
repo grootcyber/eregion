@@ -1,30 +1,112 @@
 {
   "operation": "backup.recovery_points.list",
-  "source": "hypothesis",
+  "source": "measured",
+  "captured": "2026-12-06",
   "sdk": "azure-mgmt-recoveryservicesbackup==11.2.0",
   "api_version": "2026-10-01",
-  "reference": "https://learn.microsoft.com/en-us/rest/api/backup/recovery-points/list?view=rest-backup-2026-11-01",
-  "reference_note": "The sample was read on the reference's 2026-11-01 view, the one published when it was read; the SDK sends 2026-10-01, whose view was not read again.",
-  "note": "Hypothesis (SDK1b, #1017): the shape of the REST reference's sample response for this operation, its values made up for the bench at rest (one VM behind its NIC's NSG and its subnet's, the quarantine NSG on standby, a vault). To be replaced by the body measured at the bench (scripts/sdk_capture.py, the maintainer's gesture).",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
   "responses": [
     {
       "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints?api-version=2026-10-01",
       "status": 200,
       "body": {
-        "nextLink": null,
         "value": [
           {
-            "name": "62395520470099",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847802864389011852",
+            "name": "1847802864389011852",
             "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
-            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/62395520470099",
             "properties": {
               "objectType": "IaasVMRecoveryPoint",
-              "isInstantIlrSessionActive": false,
-              "isManagedVirtualMachine": true,
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-12-06T02:41:53.5490204Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
               "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Valid"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
               "originalStorageAccountOption": false,
               "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847796947108770420",
+            "name": "1847796947108770420",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-12-05T02:35:57.5933676Z",
               "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Valid"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-07T02:35:57.5933676Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847811861962609027",
+            "name": "1847811861962609027",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-12-04T02:39:26.3688919Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
               "recoveryPointTierDetails": [
                 {
                   "type": "InstantRP",
@@ -35,25 +117,391 @@
                   "status": "Valid"
                 }
               ],
-              "recoveryPointTime": "2026-11-19T02:30:58.1122334Z",
-              "recoveryPointType": "CrashConsistent",
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
               "securityType": "None",
-              "sourceVMStorageType": "NormalStorage",
-              "virtualMachineSize": "Standard_B2s"
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-11T02:39:26.3688919Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
             }
           },
           {
-            "name": "62481920470211",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847803356045914438",
+            "name": "1847803356045914438",
             "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
-            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/62481920470211",
             "properties": {
               "objectType": "IaasVMRecoveryPoint",
-              "isInstantIlrSessionActive": false,
-              "isManagedVirtualMachine": true,
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-12-03T02:34:16.6061232Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
               "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
               "originalStorageAccountOption": false,
               "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-10T02:34:16.6061232Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847803053470872439",
+            "name": "1847803053470872439",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-12-02T02:29:41.1215765Z",
               "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-09T02:29:41.1215765Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847797941732319992",
+            "name": "1847797941732319992",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-12-01T02:35:03.4630422Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-08T02:35:03.4630422Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847807652941744398",
+            "name": "1847807652941744398",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "CrashConsistent",
+              "recoveryPointTime": "2026-11-30T02:43:00.6519965Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-07T02:43:00.6519965Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847803806801553519",
+            "name": "1847803806801553519",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-11-23T11:33:40.8773547Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-23T11:33:32.0000000Z",
+                "ruleName": "On-Demand",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847804369447083116",
+            "name": "1847804369447083116",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-11-23T11:18:23.3044683Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-23T11:18:13.0000000Z",
+                "ruleName": "On-Demand",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847798790995092684",
+            "name": "1847798790995092684",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-11-12T08:29:59.7056649Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-12T08:29:50.0000000Z",
+                "ruleName": "On-Demand",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01/recoveryPoints/1847795630345513412",
+            "name": "1847795630345513412",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-11-09T15:49:23.913502Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-09T15:49:15.0000000Z",
+                "ruleName": "On-Demand",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints?api-version=2026-10-01",
+      "status": 200,
+      "body": {
+        "value": [
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847811447633112030",
+            "name": "1847811447633112030",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-12-06T02:42:53.592161Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
               "recoveryPointTierDetails": [
                 {
                   "type": "InstantRP",
@@ -64,11 +512,322 @@
                   "status": "Valid"
                 }
               ],
-              "recoveryPointTime": "2026-11-20T02:31:12.6338947Z",
-              "recoveryPointType": "CrashConsistent",
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
               "securityType": "None",
+              "recoveryPointProperties": {
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847796400403629812",
+            "name": "1847796400403629812",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-12-05T02:32:58.5883486Z",
+              "recoveryPointAdditionalInfo": "",
               "sourceVMStorageType": "NormalStorage",
-              "virtualMachineSize": "Standard_B2s"
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Valid"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847799259963078405",
+            "name": "1847799259963078405",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-12-04T02:39:20.0535857Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Valid"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-06T02:39:20.0535857Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847801663233114247",
+            "name": "1847801663233114247",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-12-03T02:34:18.6661857Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-10T02:34:18.6661857Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847797452699101459",
+            "name": "1847797452699101459",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-12-02T02:36:43.0830688Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-09T02:36:43.0830688Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847799267252740722",
+            "name": "1847799267252740722",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-12-01T02:32:41.8264552Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-08T02:32:41.8264552Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847812588608105838",
+            "name": "1847812588608105838",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-11-30T02:35:56.5951683Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-07T02:35:56.5951683Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
+            }
+          },
+          {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02/recoveryPoints/1847804677423518775",
+            "name": "1847804677423518775",
+            "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints",
+            "properties": {
+              "objectType": "IaasVMRecoveryPoint",
+              "recoveryPointType": "FileSystemConsistent",
+              "recoveryPointTime": "2026-11-29T02:32:32.0782512Z",
+              "recoveryPointAdditionalInfo": "",
+              "sourceVMStorageType": "NormalStorage",
+              "isSourceVMEncrypted": false,
+              "isInstantIlrSessionActive": false,
+              "recoveryPointTierDetails": [
+                {
+                  "type": "InstantRP",
+                  "status": "Deleted"
+                },
+                {
+                  "type": "HardenedRP",
+                  "status": "Valid"
+                }
+              ],
+              "isManagedVirtualMachine": true,
+              "virtualMachineSize": "Standard_D2as_v6",
+              "originalStorageAccountOption": false,
+              "osType": "Linux",
+              "recoveryPointMoveReadinessInfo": {
+                "ArchivedRP": {
+                  "isReadyForMove": false,
+                  "additionalInfo": "Recovery point cannot be moved to Archive tier due to insufficient retention duration specified in policy.. Update policy on the protected item with appropriate retention setting and try again."
+                }
+              },
+              "securityType": "None",
+              "recoveryPointProperties": {
+                "expiryTime": "2026-12-06T02:32:32.0782512Z",
+                "ruleName": "Daily",
+                "isSoftDeleted": false
+              },
+              "isPrivateAccessEnabledOnAnyDisk": false,
+              "createdWithPolicyType": "V1",
+              "threatStatus": "NotAvailable"
             }
           }
         ]

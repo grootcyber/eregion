@@ -24,17 +24,21 @@ The ten, by how often the adapters read them (INVENTORY: every `azure.mgmt` call
   ended, a snapshot's verification;
 - `recovery_points.list` — the posture's backup check (each 30 min, each VM), a restore, the point a
   restore restored.
+And `protected_items.get`, measured with them: the names the vault stores a VM's item under, which
+`recovery_points.list` reads case-sensitively.
 Left out, read less often: `security_rules.get` (a block without state, a rule turned, a narrowing),
 `virtual_machines.instance_view`, `disks.get`, the extensions and run commands (after a restore
-only), `protected_items.get` and `backup_protected_items.list` (posture, the console), the public
-IPs (posture), and every write.
+only), `backup_protected_items.list` (posture, the console), the public IPs (posture), and every write.
 
-**The bodies are HYPOTHESES** until the maintainer measures them (scripts/sdk_capture.py): the
-shape of the REST reference's sample response, for the API version the pinned SDK sends
-(learn.microsoft.com, each file's `reference`), the values made up for the bench at rest — one VM
-behind its NIC's NSG (an allow of SSH at 100) and its subnet's, the quarantine NSG on standby, a
-vault with a restore. SDK1b's second time puts the measured ones in their place (`source:
-"measured"`). The ids the tests use are read from the bodies, so that the measured ones fit.
+**The bodies are MEASURED** (the bench, 06/12, scripts/sdk_capture.py, anonymized; `source:
+"measured"`): two Linux VMs behind one subnet's NSG — their NICs have none of their own —, that NSG
+holding 120 deny rules of Glorfindel's blocks left at the bench (priorities 200 to 790, both ways), an
+allow of SSH at 1000 and a deny of everything at 4096; the quarantine NSG on standby, attached to
+nothing; a vault with ten nightly backups of the two VMs and no restore, their recovery points listed
+newest first. A case the bench did not hold (a NIC with its own NSG, a shared one, a restore's job,
+an allow before our deny) is a measured body changed by its test, said there. The restore's property
+bag stays the hypothesis the REST reference gave (tests/unit/sdk_bodies/hypotheses/): no restore was
+measured. The ids the tests use are read from the bodies.
 
 No Azure, no model, no network (`sdk_mgmt.offline`); every identifier is made up.
 """
@@ -63,6 +67,7 @@ TEN = (
     "backup.job_details.get",
     "backup.recovery_points.list",
 )
+MEASURED = (*TEN, "backup.protected_items.get")
 
 # Every `azure.mgmt` operation the adapters call (glorfindel/providers/azure/): how often, what for.
 # pass: each pass of the watch (60 s); reassert: each verification of an isolated VM or a block, each
@@ -98,7 +103,7 @@ INVENTORY = {
     "compute.snapshots.get": "rare — an older snapshot's verification",
     "compute.virtual_machine_extensions.list": "recovery, action — replayable scripts",
     "compute.virtual_machine_run_commands.list_by_virtual_machine": "recovery, action — replayable scripts",
-    "backup.protected_items.get": "action, recovery, posture — the item's stored names",
+    "backup.protected_items.get": "action, recovery, posture — the item's stored names (measured, SDK1b)",
     "backup.backup_protected_items.list": "posture, rare — the vault's inventory",
     "network.security_rules.begin_create_or_update": "write",
     "network.security_rules.begin_delete": "write",
@@ -110,22 +115,25 @@ INVENTORY = {
     "compute.virtual_machines.begin_start": "write",
 }
 
-NOW = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
-
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch):
     m.offline(monkeypatch)
 
 
-# ── the bodies' ids, read from the bodies (the measured ones keep fitting) ────────────────────────
+# ── the bodies' ids, read from the bodies ───────────────────────────────────────────────────────
 
-def _vm() -> dict:
-    return m.body(m.load("compute.virtual_machines.get"))
+def _bodies(op: str) -> list[dict]:
+    return [r["body"] for r in m.load(op)["responses"]]
+
+
+def _vm(name: str = "") -> dict:
+    """A measured VM: the first, or the one named."""
+    return next(v for v in _bodies("compute.virtual_machines.get") if not name or v["name"] == name)
 
 
 def _nic() -> dict:
-    return m.body(m.load("network.network_interfaces.get"))
+    return next(n for n in _bodies("network.network_interfaces.get") if n["id"].lower() == NIC_ID.lower())
 
 
 def _subnet() -> dict:
@@ -133,10 +141,14 @@ def _subnet() -> dict:
 
 
 VM_ID = _vm()["id"]
-NIC_ID = _nic()["id"]
-NSG_ID = _nic()["properties"]["networkSecurityGroup"]["id"]
+OTHER_VM_ID = next(v["id"] for v in _bodies("compute.virtual_machines.get") if v["id"] != VM_ID)
+NIC_ID = next(n["id"] for n in _vm()["properties"]["networkProfile"]["networkInterfaces"]
+              if (n.get("properties") or {}).get("primary", True))
 SUBNET_ID = _nic()["properties"]["ipConfigurations"][0]["properties"]["subnet"]["id"]
 SUBNET_NSG_ID = _subnet()["properties"]["networkSecurityGroup"]["id"]
+NSG_ID = SUBNET_NSG_ID              # the bench's VMs: governed by their subnet's NSG alone
+QUARANTINE_ID = next(n["id"] for n in m.items(m.load("network.network_security_groups.list_all"))
+                     if n["name"].startswith("nsg-glorfindel-quarantine"))
 VAULT_RG, VAULT = re.search(r"resourceGroups/([^/]+)/providers/Microsoft\.RecoveryServices/vaults/([^/?]+)",
                             m.load("backup.backup_jobs.list")["responses"][0]["url"]).groups()
 
@@ -149,22 +161,35 @@ def _rg(arm_id: str) -> str:
     return arm_id.split("/")[4]
 
 
-def _restore_job() -> dict:
-    return next(j for j in m.items(m.load("backup.backup_jobs.list"))
-                if j["properties"]["operation"] == "Restore"
-                and j["properties"]["entityFriendlyName"].lower() == _name(VM_ID).lower())
+def _jobs(vm_id: str, operation: str = "Backup") -> list[dict]:
+    """The measured jobs of a VM, as the vault lists them (newest first)."""
+    return [j for j in m.items(m.load("backup.backup_jobs.list"))
+            if j["properties"]["operation"] == operation and j["properties"]["entityFriendlyName"] == _name(vm_id)]
+
+
+def _at(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _points(vm_id: str) -> list[dict]:
+    """The measured recovery points of a VM, in the order the vault lists them."""
+    cap = m.load("backup.recovery_points.list")
+    return next(r["body"]["value"] for r in cap["responses"] if f";{_name(vm_id)}/".lower() in r["url"].lower())
 
 
 def _arm(*changed: dict) -> m.Arm:
-    """Every body, those of `changed` in their operation's place."""
+    """Every measured body, those of `changed` in their operation's place."""
     ops = {c["operation"] for c in changed}
     return m.Arm(*[c for c in m.captures() if c["operation"] not in ops], *changed)
 
 
-def _with(op: str, change) -> dict:
-    """A capture of `op`, its first body changed in place by `change(body)`."""
+def _with(op: str, change, which=None) -> dict:
+    """A measured capture of `op`, changed in place by `change(body)`: its first body, or each
+    body `which(body)` holds."""
     cap = m.load(op)
-    change(m.body(cap))
+    for r in (cap["responses"] if which else cap["responses"][:1]):
+        if which is None or which(r["body"]):
+            change(r["body"])
     return cap
 
 
@@ -180,12 +205,17 @@ def test_the_sdks_read_here_are_the_ones_the_image_locks():
         assert pin and version(pkg) == pin.group(1), pkg
 
 
-def test_each_of_the_ten_has_a_body_that_says_where_it_comes_from(monkeypatch):
-    """Each of the ten has its file: `hypothesis` (with the REST reference it follows, for the
-    version the SDK sends, or the gap said) or `measured` (with its day). Its API version is the one
-    the pinned SDK sends for it — a new SDK sending another one asks for a body measured again."""
+def test_each_of_the_ten_has_a_measured_body(monkeypatch):
+    """Each of the ten, and the protected item, has its file MEASURED at the bench (`source:
+    "measured"`, its day): the contracts read only these — the hypotheses they replaced are never
+    served, they stay the anonymization's material. Each body's API version is the one the pinned
+    SDK sends for it — a new SDK sending another one asks for a body measured again."""
+    assert sorted(c["operation"] for c in m.captures()) == sorted(MEASURED)
+    assert {c["source"] for c in m.captures()} == {"measured"}
+    assert {c["source"] for c in m.captures(hypothesis=True)} == {"hypothesis"}
     arm = m.Arm(*m.captures())
     c = arm.connector(monkeypatch)
+    import glorfindel.providers.azure.backup as backup_module
     calls = {
         "network.network_security_groups.list_all": lambda: c.nsg_listing(),
         "network.network_interfaces.list_all": lambda: list(c._network.network_interfaces.list_all()),
@@ -195,20 +225,15 @@ def test_each_of_the_ten_has_a_body_that_says_where_it_comes_from(monkeypatch):
         "network.security_rules.list": lambda: c._list_rules({}, _rg(NSG_ID), _name(NSG_ID)),
         "network.network_security_groups.get": lambda: c._nsg_sharing(_rg(NSG_ID), _name(NSG_ID)),
         "backup.backup_jobs.list": lambda: list(c._backup.backup_jobs.list(VAULT, VAULT_RG)),
-        "backup.job_details.get": lambda: c.restore_job_status(VAULT, VAULT_RG, _restore_job()["name"]),
+        "backup.job_details.get": lambda: c.restore_job_status(VAULT, VAULT_RG, _jobs(VM_ID)[0]["name"]),
         "backup.recovery_points.list": lambda: c.check_backup_points(VM_ID, VAULT, VAULT_RG),
+        "backup.protected_items.get": lambda: c._is_protected_item(
+            c._backup, VAULT, VAULT_RG, *backup_module._backup_item_names(_rg(VM_ID), _name(VM_ID))),
     }
-    for op in TEN:
+    for op in MEASURED:
         cap = m.load(op)
-        assert cap["operation"] == op and cap["source"] in ("hypothesis", "measured"), op
-        if cap["source"] == "hypothesis":
-            assert cap["reference"].startswith("https://learn.microsoft.com/en-us/rest/api/"), op
-            # The reference's view is the version the SDK sends — or the gap is said.
-            view = re.search(r"view=rest-[a-z]+-(\d{4}-\d{2}-\d{2})", cap["reference"]).group(1)
-            assert view == cap["api_version"] or (view in cap.get("reference_note", "")
-                                                  and cap["api_version"] in cap["reference_note"]), op
-        else:
-            assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", cap["captured"]), op
+        assert cap["operation"] == op and cap["source"] == "measured", op
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", cap["captured"]), op
         arm.requests.clear()
         calls[op]()
         sent = {re.search(r"api-version=([^&]+)", r["query"]).group(1) for r in arm.requests}
@@ -313,8 +338,8 @@ def test_the_scan_sees_a_call_on_two_lines_an_alias_and_a_getattr():
 
 
 def test_a_listing_on_two_pages_is_read_whole(monkeypatch):
-    """A listing ARM gives on two pages (its `nextLink`, a skip token): the SDK's pager reads both,
-    and the watch's pass sees every NSG."""
+    """A listing ARM gives on two pages (its `nextLink`, a skip token — the measured one fit on
+    one): the SDK's pager reads both, and the watch's pass sees every NSG."""
     cap = m.load("network.network_security_groups.list_all")
     first = cap["responses"][0]
     *head, last = first["body"]["value"]
@@ -344,7 +369,8 @@ def test_the_in_memory_arm_answers_reads_only(monkeypatch):
 def test_the_nsg_listing_through_the_sdk_keeps_its_enums_and_reads_the_quarantine_on_standby(monkeypatch):
     """The listing the watch's pass reads each minute, as the SDK gives it: an enum for a rule's
     access and direction (never « Allow »'s text — the 06/10 bug), the integer priority. Our
-    quarantine NSG on standby reads `ok`, by its content (its four denies), holding no NIC."""
+    quarantine NSG on standby reads `ok`, by its content (its four denies), holding no NIC — its
+    body leaves out `networkInterfaces` and `subnets` both."""
     from azure.mgmt.network.models import NetworkSecurityGroup, SecurityRuleAccess, SecurityRuleDirection
     arm = m.Arm(*m.captures())
     c = arm.connector(monkeypatch)
@@ -353,17 +379,20 @@ def test_the_nsg_listing_through_the_sdk_keeps_its_enums_and_reads_the_quarantin
     rule = next(r for n in nsgs for r in n.security_rules or [])
     assert type(rule.access) is SecurityRuleAccess and type(rule.direction) is SecurityRuleDirection
     assert str(rule.access) != rule.access.value and type(rule.priority) is int
+    quarantine = next(n for n in nsgs if n.id == QUARANTINE_ID)
+    assert (quarantine.network_interfaces, quarantine.subnets) == (None, None)
     [q] = c.find_altered_quarantines(nsgs)
     assert (q["status"], q["nics"], q["diff"]) == ("ok", [], [])
-    assert _name(q["nsg_id"]).startswith("nsg-glorfindel-quarantine")
+    assert q["nsg_id"].lower() == QUARANTINE_ID.lower()
+    assert c.find_orphan_rules(nsgs) == []
     assert arm.writes == []
 
 
 def test_a_quarantine_deny_turned_into_an_allow_reads_altered_through_the_sdk(monkeypatch):
-    """Our deny-all turned into an allow by hand, as the SDK reads it: `altered`, the rule named —
-    the access read by its value."""
+    """Our deny-all turned into an allow by hand (the measured quarantine, changed): `altered`, the
+    rule named — the access read by its value."""
     def turn(body):
-        q = next(n for n in body["value"] if n["name"].startswith("nsg-glorfindel-quarantine"))
+        q = next(n for n in body["value"] if n["id"] == QUARANTINE_ID)
         deny = next(r for r in q["properties"]["securityRules"] if r["name"] == "glorfindel-quarantine-deny-in")
         deny["properties"]["access"] = "Allow"
     c = _arm(_with("network.network_security_groups.list_all", turn)).connector(monkeypatch)
@@ -375,7 +404,7 @@ def test_an_nsg_with_our_name_and_no_tag_is_not_ours(monkeypatch):
     """An NSG named like our quarantine, in another group, without tags (the body leaves `tags`
     out: the SDK gives None): not ours, never read as one — and no error."""
     def homonym(body):
-        q = next(n for n in body["value"] if n["name"].startswith("nsg-glorfindel-quarantine"))
+        q = next(n for n in body["value"] if n["id"] == QUARANTINE_ID)
         other = {k: v for k, v in q.items() if k != "tags"}
         other["id"] = q["id"].replace(f"/resourceGroups/{m.RG}/", "/resourceGroups/rg-example-09/")
         body["value"].append(other)
@@ -384,21 +413,25 @@ def test_an_nsg_with_our_name_and_no_tag_is_not_ours(monkeypatch):
     assert [_rg(q["nsg_id"]) for q in listed] == [m.RG]
 
 
-@pytest.mark.parametrize("plurals", ["absent", "empty", "null"])
-def test_a_rule_s_absent_or_null_lists_read_as_none(monkeypatch, plurals):
-    """A rule's plural fields (`sourceAddressPrefixes`, `destinationPortRanges`…) left out, empty or
-    null — the reference leaves them out, the API may send []: our quarantine reads `ok` all the
-    same, never raises."""
+@pytest.mark.parametrize("plurals", ["measured", "absent", "null"])
+def test_a_rule_s_empty_absent_or_null_lists_read_as_none(monkeypatch, plurals):
+    """A rule's plural fields (`sourceAddressPrefixes`, `destinationPortRanges`…): the bench sends
+    them empty (`[]`, measured), the reference left them out, null is read too — our quarantine
+    reads `ok` all the same, never raises."""
     def fill(body):
         for n in body["value"]:
             for r in n["properties"].get("securityRules") or []:
                 for f in ("sourceAddressPrefixes", "destinationAddressPrefixes", "sourcePortRanges",
                           "destinationPortRanges", "sourceApplicationSecurityGroups"):
-                    if plurals == "empty":
-                        r["properties"][f] = []
+                    if plurals == "absent":
+                        r["properties"].pop(f, None)
                     elif plurals == "null":
                         r["properties"][f] = None
-    c = _arm(_with("network.network_security_groups.list_all", fill)).connector(monkeypatch)
+    cap = _with("network.network_security_groups.list_all", fill)
+    if plurals == "measured":
+        q = next(n for n in m.items(cap) if n["id"] == QUARANTINE_ID)
+        assert all(r["properties"]["sourceAddressPrefixes"] == [] for r in q["properties"]["securityRules"])
+    c = _arm(cap).connector(monkeypatch)
     [q] = c.find_altered_quarantines(c.nsg_listing())
     assert q["status"] == "ok"
 
@@ -407,7 +440,7 @@ def test_a_quarantine_whose_rules_are_left_out_reads_altered(monkeypatch):
     """`securityRules` left out of our quarantine's body (the SDK: None): every deny missing,
     `altered` — never `ok`, never an error."""
     def strip(body):
-        q = next(n for n in body["value"] if n["name"].startswith("nsg-glorfindel-quarantine"))
+        q = next(n for n in body["value"] if n["id"] == QUARANTINE_ID)
         del q["properties"]["securityRules"]
     c = _arm(_with("network.network_security_groups.list_all", strip)).connector(monkeypatch)
     [q] = c.find_altered_quarantines(c.nsg_listing())
@@ -415,16 +448,20 @@ def test_a_quarantine_whose_rules_are_left_out_reads_altered(monkeypatch):
 
 
 def test_the_console_s_inventory_through_the_sdk(monkeypatch):
-    """`list_nsgs` (the console's NSG inventory): each NSG with its associations as the SDK gives
-    them — the NIC's NSG its NIC and VM, the subnet's its subnet and the VMs behind it; the
-    quarantine on standby not « restricted »."""
+    """`list_nsgs` (the console's NSG inventory) on the bench as measured: the subnet's NSG governs
+    both VMs through their subnet (its body names no NIC: `networkInterfaces` left out), and the
+    blocks left there — 120 rules of Glorfindel — make it « restricted »; the quarantine on standby
+    holds its four denies and restricts nothing."""
     c = m.Arm(*m.captures()).connector(monkeypatch)
     by_id = {n["id"].lower(): n for n in c.list_nsgs()}
-    own, sub = by_id[NSG_ID.lower()], by_id[SUBNET_NSG_ID.lower()]
-    assert own["nics"] == [NIC_ID] and own["vms"] == [VM_ID] and own["subnets"] == []
-    assert sub["subnets"] == [SUBNET_ID] and VM_ID in sub["vms"]
-    [q] = [n for n in by_id.values() if n["quarantine"]]
-    assert (q["restricted"], q["glorfindel_rules"]) == (False, 4)
+    assert set(by_id) == {SUBNET_NSG_ID.lower(), QUARANTINE_ID.lower()}
+    sub = by_id[SUBNET_NSG_ID.lower()]
+    assert [s.lower() for s in sub["subnets"]] == [SUBNET_ID.lower()] and sub["nics"] == []
+    assert sub["vms"] == sorted([VM_ID, OTHER_VM_ID])
+    blocks = [r for r in m.items(m.load("network.security_rules.list")) if r["name"].startswith("glorfindel-block-")]
+    assert (sub["restricted"], sub["glorfindel_rules"], len(blocks)) == (True, 120, 120)
+    q = by_id[QUARANTINE_ID.lower()]
+    assert (q["quarantine"], q["restricted"], q["glorfindel_rules"], q["vms"]) == (True, False, 4, [])
 
 
 # ── 2. network_interfaces.list_all ──────────────────────────────────────────────────────────────
@@ -443,11 +480,13 @@ def _orphan_rule(body, nic_id: str, ip: str) -> None:
 
 
 def test_the_orphan_sweep_reads_the_nic_listing_through_the_sdk(monkeypatch):
-    """The orphan sweep of the watch's pass on the SDK's NICs: a deny of a deleted NIC aimed at an
-    address another VM holds now — that VM's NIC has no NSG of its own (`networkSecurityGroup` left
-    out: None) and sits behind the subnet's — is removable, and names what it cuts off."""
+    """The orphan sweep of the watch's pass on the SDK's NICs: the measured ones have no NSG of
+    their own (`networkSecurityGroup` left out: None) and sit behind the subnet's. A deny of a
+    deleted NIC, added there, aimed at an address one of them holds now, is removable, and names
+    what it cuts off."""
     nics = m.items(m.load("network.network_interfaces.list_all"))
-    bare = next(n for n in nics if "networkSecurityGroup" not in n["properties"])
+    assert all("networkSecurityGroup" not in n["properties"] for n in nics)
+    bare = nics[0]
     ip = bare["properties"]["ipConfigurations"][0]["properties"]["privateIPAddress"]
     gone = bare["id"].replace(_name(bare["id"]), "nic-example-09")
     cap = _with("network.network_security_groups.list_all", lambda b: _orphan_rule(b, gone, ip))
@@ -462,10 +501,14 @@ def test_the_orphan_sweep_reads_the_nic_listing_through_the_sdk(monkeypatch):
 
 
 def test_private_ip_owners_through_the_sdk(monkeypatch):
-    """The rule poller's attribution: each address to its VM; a NIC attached to no VM
-    (`virtualMachine` left out) is nobody's; one that forwards packets (`enableIPForwarding` true, a
-    boolean as JSON reads it) makes its VM an appliance."""
+    """The rule poller's attribution: each measured address to its VM (`enableIPForwarding` false,
+    a boolean as JSON reads it); a NIC attached to no VM (`virtualMachine` left out) is nobody's; one
+    that forwards packets makes its VM an appliance (changed: the bench has none)."""
     from glorfindel.detection_rules import appliance_owner
+    ip = lambda n: n["properties"]["ipConfigurations"][0]["properties"]["privateIPAddress"]  # noqa: E731
+    measured = m.items(m.load("network.network_interfaces.list_all"))
+    owners = m.Arm(*m.captures()).connector(monkeypatch).private_ip_owners()
+    assert {ip(n): owners[ip(n)] for n in measured} == {ip(n): n["properties"]["virtualMachine"]["id"] for n in measured}
 
     def change(body):
         first, second = body["value"][:2]
@@ -478,7 +521,6 @@ def test_private_ip_owners_through_the_sdk(monkeypatch):
     cap = _with("network.network_interfaces.list_all", change)
     owners = _arm(cap).connector(monkeypatch).private_ip_owners()
     first, second = m.items(cap)[:2]
-    ip = lambda n: n["properties"]["ipConfigurations"][0]["properties"]["privateIPAddress"]  # noqa: E731
     assert owners[ip(first)] == first["properties"]["virtualMachine"]["id"]
     assert owners[ip(second)] == appliance_owner(second["properties"]["virtualMachine"]["id"])
     assert "10.240.1.99" not in owners
@@ -488,21 +530,26 @@ def test_private_ip_owners_through_the_sdk(monkeypatch):
 
 def test_the_vm_through_the_sdk_names_its_nic_its_os_and_its_disks(monkeypatch):
     """The VM as the SDK gives it: its OS type an enum read as « linux » (the readiness), its managed
-    disks (the snapshot's readiness), its NIC — a reference with no `properties`, so no `primary`:
-    the first one."""
+    disks (the snapshot's readiness: the OS disk, and the data disks of the VM that has some), its
+    NIC — a reference the bench sends with `primary: true`."""
     from azure.mgmt.compute.models import OperatingSystemTypes
     c = m.Arm(*m.captures()).connector(monkeypatch)
     vm = c._compute.virtual_machines.get(_rg(VM_ID), _name(VM_ID))
     assert type(vm.storage_profile.os_disk.os_type) is OperatingSystemTypes
-    assert c.vm_os(VM_ID) == _vm()["properties"]["storageProfile"]["osDisk"]["osType"].lower()
-    disk = _vm()["properties"]["storageProfile"]["osDisk"]["managedDisk"]["id"]
-    assert c.check_compute_access(VM_ID) == {"ok": True, "vm": _name(VM_ID), "disks": [_name(disk)]}
+    assert [n.primary for n in vm.network_profile.network_interfaces] == [True]
+    for vm_id in (VM_ID, OTHER_VM_ID):
+        sp = _vm(_name(vm_id))["properties"]["storageProfile"]
+        assert c.vm_os(vm_id) == sp["osDisk"]["osType"].lower() == "linux"
+        disks = [_name(d["managedDisk"]["id"]) for d in [sp["osDisk"], *sp["dataDisks"]]]
+        assert c.check_compute_access(vm_id) == {"ok": True, "vm": _name(vm_id), "disks": disks}
+    assert len(_vm(_name(OTHER_VM_ID))["properties"]["storageProfile"]["dataDisks"]) == 1
     assert c._get_primary_nic_id(_rg(VM_ID), _name(VM_ID)) == NIC_ID
 
 
 def test_a_vm_whose_body_leaves_out_its_data_disks(monkeypatch):
-    """`dataDisks` left out of the body: the SDK gives None, never [] — the snapshot's readiness
-    reads no data disk; it said the VM unreadable (« 'NoneType' object is not iterable »)."""
+    """`dataDisks` left out of the body (the bench sends `[]`): the SDK gives None, never [] — the
+    snapshot's readiness reads no data disk; it said the VM unreadable (« 'NoneType' object is not
+    iterable »)."""
     cap = _with("compute.virtual_machines.get", lambda b: b["properties"]["storageProfile"].pop("dataDisks"))
     out = _arm(cap).connector(monkeypatch).check_compute_access(VM_ID)
     assert out["ok"] is True and len(out["disks"]) == 1
@@ -510,64 +557,108 @@ def test_a_vm_whose_body_leaves_out_its_data_disks(monkeypatch):
 
 # ── 4–7. network_interfaces.get, subnets.get, network_security_groups.get, security_rules.list ──
 
+def _allow_at(priority: int) -> dict:
+    """The rules of the subnet's NSG as measured, the allow of SSH moved to `priority`."""
+    def move(body):
+        allow = next(r for r in body["value"] if r["properties"]["access"] == "Allow")
+        allow["properties"]["priority"] = priority
+    return _with("network.security_rules.list", move)
+
+
 def test_the_nsg_audit_through_the_sdk(monkeypatch):
     """The NSG audit (the posture, each 30 min; the same reads as each verification of an isolated
-    VM): the VM, its NIC, its subnet, the NIC's NSG and its rules, each from the SDK — the NIC's NSG
-    governs it alone (`subnets` left out of its body), the subnet's is the other place a deny holds,
-    and the allow of SSH at 100 is found before the deny an isolation or a block would place: the
-    access and the direction read by their value. A public IP Azure does not have (404): said by
-    its code, never an error of the audit."""
+    VM) on the bench as measured: the VM, its NIC, its subnet, the subnet's NSG and its rules, each
+    from the SDK. The NIC has no NSG of its own: the subnet's governs it, a deny there scoped to its
+    addresses (another VM sits behind it). The allow of SSH at 1000 comes after the deny an isolation
+    (100) or a block (800: the first free slot after the 60 left at the bench) would place: nothing
+    said. A public IP Azure does not have (404): said by its code, never an error of the audit."""
     arm = m.Arm(*m.captures())
     c = arm.connector(monkeypatch)
     out = c.check_nsg_access(VM_ID)
-    assert out["ok"] is True and out["scope"] == "nic" and out["nsg"] == f"{_rg(NSG_ID)}/{_name(NSG_ID)}"
+    assert out["ok"] is True and out["scope"] == "subnet" and out["nsg"] == f"{_rg(NSG_ID)}/{_name(NSG_ID)}"
     [nic] = out["nsgs"]
     ips = [cfg["properties"]["privateIPAddress"] for cfg in _nic()["properties"]["ipConfigurations"]]
     assert nic["nic_id"] == NIC_ID and nic["ips"] == ips
     assert [p.get("code") for p in nic["public_ips"]] == ["not_found"]
-    allow = next(r for r in m.items(m.load("network.security_rules.list")) if r["properties"]["access"] == "Allow")
-    found = {(p["rule"], p["action"], p["direction"], p["ports"]) for p in out["precedence"]}
-    assert found == {(allow["name"], "isolate_vm", "inbound", "22"), (allow["name"], "block_suspicious_ip", "inbound", "22")}
+    assert out["precedence"] == []
     [target] = c._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
-    assert (target["shared_nsg"], target["ip_scoped"], target["subnet_unreadable"]) == (False, False, False)
-    assert target["alt_nsg"] == {"nsg_rg": _rg(SUBNET_NSG_ID), "nsg_name": _name(SUBNET_NSG_ID)}
+    assert (target["scope"], target["nsg_name"], target["nic_has_nsg"]) == ("subnet", _name(SUBNET_NSG_ID), False)
+    assert (target["shared_nsg"], target["ip_scoped"], target["subnet_unreadable"]) == (False, True, False)
+    assert target["alt_nsg"] is None and target["private_ips"] == ips
     assert target["location"] == _nic()["location"]
     assert arm.writes == []
+    # The allow moved before both denies (the bench, changed): both said — access and direction
+    # read by their value.
+    allow = next(r for r in m.items(m.load("network.security_rules.list")) if r["properties"]["access"] == "Allow")
+    out = _arm(_allow_at(90)).connector(monkeypatch).check_nsg_access(VM_ID)
+    found = {(p["rule"], p["action"], p["direction"], p["ports"]) for p in out["precedence"]}
+    assert found == {(allow["name"], "isolate_vm", "inbound", "22"), (allow["name"], "block_suspicious_ip", "inbound", "22")}
 
 
-def test_a_nic_without_its_own_nsg_is_governed_by_its_subnet_s(monkeypatch):
-    """`networkSecurityGroup` left out of the NIC's body (the SDK: None): its subnet's NSG governs
-    it, the deny scoped to its addresses."""
-    cap = _with("network.network_interfaces.get", lambda b: b["properties"].pop("networkSecurityGroup"))
-    [t] = _arm(cap).connector(monkeypatch)._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
-    assert (t["scope"], t["nsg_name"], t["ip_scoped"], t["nic_has_nsg"]) == ("subnet", _name(SUBNET_NSG_ID), True, False)
+def test_an_allow_between_the_isolation_and_the_next_block_is_said_for_the_block_only(monkeypatch):
+    """The allow of SSH moved to 795 (the bench, changed): after the isolation's deny (100), before
+    the next block's — whose slot is 800, the 60 blocks left at the bench holding 200 to 790. Only the
+    block is said: the slot read from the rules as measured, never « 200 »."""
+    used = {r["properties"]["priority"] for r in m.items(m.load("network.security_rules.list"))}
+    assert {p for p in range(200, 800, 10)} <= used and 800 not in used
+    out = _arm(_allow_at(795)).connector(monkeypatch).check_nsg_access(VM_ID)
+    assert {(p["action"], p["direction"]) for p in out["precedence"]} == {("block_suspicious_ip", "inbound")}
 
 
-def test_a_subnet_without_nsg_is_read_as_none_and_an_unread_one_as_unknown(monkeypatch):
-    """`networkSecurityGroup` left out of the subnet's body: no other place for a deny — and the
-    subnet READ, never unknown. A subnet the SDK cannot read (403): unknown, never « none »."""
-    cap = _with("network.subnets.get", lambda b: b["properties"].pop("networkSecurityGroup"))
-    [t] = _arm(cap).connector(monkeypatch)._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
-    assert (t["scope"], t["alt_nsg"], t["subnet_unreadable"]) == ("nic", None, False)
-    arm = m.Arm(*m.captures()).serve(SUBNET_ID, {"error": {"code": "AuthorizationFailed", "message": "no"}}, 403)
+def _own_nsg(*nics: str) -> tuple[str, dict]:
+    """An NSG of the NIC's own (the bench has none): its body as ARM sends an NSG attached to NICs
+    only — `subnets` left out."""
+    nsg_id = SUBNET_NSG_ID.replace(_name(SUBNET_NSG_ID), "nsg-example-02")
+    return nsg_id, {"id": nsg_id, "name": "nsg-example-02", "location": _nic()["location"],
+                    "type": "Microsoft.Network/networkSecurityGroups",
+                    "properties": {"securityRules": [], "networkInterfaces": [{"id": n} for n in nics]}}
+
+
+def _nic_with(nsg_id: str) -> dict:
+    return _with("network.network_interfaces.get",
+                 lambda b: b["properties"].__setitem__("networkSecurityGroup", {"id": nsg_id}),
+                 which=lambda b: b["id"].lower() == NIC_ID.lower())
+
+
+def test_a_nic_with_its_own_nsg_is_governed_by_both(monkeypatch):
+    """A NIC with an NSG of its own (the bench, changed: its own NSG's body leaves out `subnets`, the
+    SDK gives None): that NSG governs it alone — an any/any deny there — and the subnet's is the
+    other place a deny holds."""
+    nsg_id, nsg = _own_nsg(NIC_ID)
+    arm = _arm(_nic_with(nsg_id)).serve(nsg_id, nsg)
     [t] = arm.connector(monkeypatch)._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
-    assert t["subnet_unreadable"] is True
+    assert (t["scope"], t["nsg_name"], t["nic_has_nsg"], t["shared_nsg"], t["ip_scoped"]) == (
+        "nic", "nsg-example-02", True, False, False)
+    assert t["alt_nsg"] == {"nsg_rg": _rg(SUBNET_NSG_ID), "nsg_name": _name(SUBNET_NSG_ID)}
 
 
 def test_an_nsg_attached_to_two_nics_is_shared_through_the_sdk(monkeypatch):
-    """The NIC's NSG attached to another NIC as well (its `networkInterfaces`): shared — an any/any
-    deny there would cut the other VM off; the deny is scoped to the NIC's addresses."""
-    other = NIC_ID.replace(_name(NIC_ID), "nic-example-08")
-    cap = _with("network.network_security_groups.get",
-                lambda b: b["properties"]["networkInterfaces"].append({"id": other}))
+    """The NIC's own NSG attached to the other VM's NIC as well (its `networkInterfaces`): shared —
+    an any/any deny there would cut the other VM off; the deny is scoped to the NIC's addresses."""
+    other = next(n["id"] for n in _bodies("network.network_interfaces.get") if n["id"].lower() != NIC_ID.lower())
+    nsg_id, nsg = _own_nsg(NIC_ID, other)
+    arm = _arm(_nic_with(nsg_id)).serve(nsg_id, nsg)
+    [t] = arm.connector(monkeypatch)._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
+    assert (t["scope"], t["shared_nsg"], t["ip_scoped"]) == ("nic", True, True)
+
+
+def test_a_subnet_without_nsg_is_read_as_none_and_an_unread_one_as_unknown(monkeypatch):
+    """`networkSecurityGroup` left out of the subnet's body (the bench, changed): no NSG governs the
+    NIC — and the subnet READ, never unknown. A subnet the SDK cannot read (403): unknown, never
+    « none »."""
+    cap = _with("network.subnets.get", lambda b: b["properties"].pop("networkSecurityGroup"), which=lambda b: True)
     [t] = _arm(cap).connector(monkeypatch)._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
-    assert (t["shared_nsg"], t["ip_scoped"]) == (True, True)
+    assert (t["scope"], t["alt_nsg"], t["subnet_unreadable"]) == ("none", None, False)
+    arm = m.Arm(*m.captures()).serve(SUBNET_ID, {"error": {"code": "AuthorizationFailed", "message": "no"}}, 403)
+    [t] = arm.connector(monkeypatch)._get_vm_nic_targets(_rg(VM_ID), _name(VM_ID), allow_no_nsg=True)
+    assert t["subnet_unreadable"] is True
 
 
 def test_the_rules_of_an_nsg_gone_are_none_and_of_an_unread_one_unknown(monkeypatch):
     """`security_rules.list` of an NSG Azure no longer has (the SDK's ResourceNotFoundError): no
     rules — a block on it reads gone; of an NSG the SDK cannot read (403): unknown (None), never
     « nothing precedes our deny »."""
+    assert len(m.Arm(*m.captures()).connector(monkeypatch)._list_rules({}, _rg(NSG_ID), _name(NSG_ID))) == 122
     rules = f"{NSG_ID}/securityRules"
     c = m.Arm(*m.captures()).serve(rules, {"error": {"code": "NotFound", "message": "gone"}}, 404) \
         .connector(monkeypatch)
@@ -578,10 +669,9 @@ def test_the_rules_of_an_nsg_gone_are_none_and_of_an_unread_one_unknown(monkeypa
 
 
 def test_a_quarantine_read_by_its_id_through_the_sdk(monkeypatch):
-    """`read_quarantine` (a card the listing no longer shows): our NSG read by `get`, by its content;
-    gone (404): None."""
-    q = next(n for n in m.items(m.load("network.network_security_groups.list_all"))
-             if n["name"].startswith("nsg-glorfindel-quarantine"))
+    """`read_quarantine` (a card the listing no longer shows): our NSG read by `get`, by its content
+    (the listing's measured body, served by id); gone (404): None."""
+    q = next(n for n in m.items(m.load("network.network_security_groups.list_all")) if n["id"] == QUARANTINE_ID)
     c = m.Arm(*m.captures()).serve(q["id"], q).connector(monkeypatch)
     assert c.read_quarantine(q["id"])["status"] == "ok"
     assert m.Arm(*m.captures()).connector(monkeypatch).read_quarantine(q["id"]) is None
@@ -591,29 +681,51 @@ def test_a_quarantine_read_by_its_id_through_the_sdk(monkeypatch):
 
 def test_the_vault_s_jobs_through_the_sdk(monkeypatch):
     """The vault's jobs as the SDK gives them: `properties` the class its `jobType` names (an
-    AzureIaaSVMJob, whose `containerName` the base class has not), its times aware datetimes. The
-    last restore of the VM since its isolation; a backup's job found after its trigger, never
-    another VM's."""
+    AzureIaaSVMJob, whose `containerName` the base class has not — the bench writes it without the
+    `IaasVMContainer;` prefix), its times aware datetimes. The bench restored nothing: no last
+    restore, never the night's backup read as one."""
     from azure.mgmt.recoveryservicesbackup.models import AzureIaaSVMJob
     arm = m.Arm(*m.captures())
     c = arm.connector(monkeypatch)
     jobs = list(c._backup.backup_jobs.list(VAULT, VAULT_RG))
     assert all(type(j.properties) is AzureIaaSVMJob for j in jobs)
     assert all(j.properties.start_time.utcoffset() == timedelta(0) for j in jobs)
-    restore = _restore_job()
-    since = datetime.fromisoformat(restore["properties"]["startTime"].replace("Z", "+00:00")) - timedelta(hours=1)
+    assert {j.properties.operation for j in jobs} == {"Backup"}
+    assert all(j.properties.container_name.lower().startswith("iaasvmcontainerv2;") for j in jobs)
+    since = _at(_jobs(VM_ID)[-1]["properties"]["startTime"]) - timedelta(days=1)
+    assert c._last_restore_job(c._backup, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID), since) is None
+    assert arm.writes == []
+
+
+def test_the_last_restore_of_the_vm_is_its_own(monkeypatch):
+    """The night's backup of the VM turned into a restore (the bench, changed: it restored
+    nothing): the last restore since the isolation is that one, its container named, its end aware;
+    none after it."""
+    restore = _jobs(VM_ID)[0]
+    cap = _with("backup.backup_jobs.list", lambda b: next(
+        j for j in b["value"] if j["name"] == restore["name"])["properties"].__setitem__("operation", "Restore"))
+    c = _arm(cap).connector(monkeypatch)
+    since = _at(restore["properties"]["startTime"]) - timedelta(hours=1)
     last = c._last_restore_job(c._backup, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID), since)
     assert last["name"] == restore["name"] and last["status"] == restore["properties"]["status"]
     assert last["container_named"] is True and last["end"].endswith("+00:00")
     assert c._last_restore_job(c._backup, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID),
                                since + timedelta(days=1)) is None
-    backup = next(j for j in m.items(m.load("backup.backup_jobs.list"))
-                  if j["properties"]["operation"] == "Backup" and j["properties"]["entityFriendlyName"] == _name(VM_ID))
-    triggered = datetime.fromisoformat(backup["properties"]["startTime"].replace("Z", "+00:00"))
-    found = c._find_backup_job(c._backup, VAULT, VAULT_RG, "Backup", _name(VM_ID), triggered,
-                               attempts=1, delay_s=0, vm_rg=_rg(VM_ID))
-    assert found.name == backup["name"]
-    assert arm.writes == []
+
+
+def test_a_backup_s_job_is_found_for_its_vm_never_the_other_s_of_the_same_night(monkeypatch):
+    """A backup's job found after its trigger, as measured: the two VMs' backups of a night start a
+    minute apart; each trigger finds its own VM's job — by the job's VM, by its container (the
+    bench's, without the `IaasVMContainer;` prefix) — never the other's, newer."""
+    c = m.Arm(*m.captures()).connector(monkeypatch)
+    for vm_id, other in ((VM_ID, OTHER_VM_ID), (OTHER_VM_ID, VM_ID)):
+        job = _jobs(vm_id)[0]
+        triggered = _at(job["properties"]["startTime"])
+        assert abs(_at(_jobs(other)[0]["properties"]["startTime"]) - triggered) < timedelta(minutes=2)
+        for vm_rg in (_rg(vm_id), ""):
+            found = c._find_backup_job(c._backup, VAULT, VAULT_RG, "Backup", _name(vm_id), triggered,
+                                       attempts=1, delay_s=0, vm_rg=vm_rg)
+            assert found is not None and found.name == job["name"], (vm_id, vm_rg)
 
 
 def test_the_vault_s_listing_sends_its_filter_through_the_pinned_sdk(monkeypatch):
@@ -634,13 +746,15 @@ def test_the_vault_s_listing_sends_its_filter_through_the_pinned_sdk(monkeypatch
 
 
 def test_a_job_of_a_kind_the_sdk_does_not_know_is_left_aside(monkeypatch):
-    """A job whose `jobType` the SDK does not know: its base class, without `containerName` — the
-    search reads it as unnamed, never raises."""
+    """A restore whose `jobType` the SDK does not know (the bench, changed): its base class, without
+    `containerName` — the search reads it as unnamed, never raises."""
+    restore = _jobs(VM_ID)[0]
+
     def odd(body):
-        j = next(j for j in body["value"] if j["properties"]["operation"] == "Restore")
-        j["properties"]["jobType"] = "SomeNewJob"
+        j = next(j for j in body["value"] if j["name"] == restore["name"])
+        j["properties"].update(operation="Restore", jobType="SomeNewJob")
     c = _arm(_with("backup.backup_jobs.list", odd)).connector(monkeypatch)
-    since = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    since = _at(restore["properties"]["startTime"]) - timedelta(hours=1)
     last = c._last_restore_job(c._backup, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID), since)
     assert last is not None and last["container_named"] is False
 
@@ -648,28 +762,51 @@ def test_a_job_of_a_kind_the_sdk_does_not_know_is_left_aside(monkeypatch):
 # ── 9. job_details.get ──────────────────────────────────────────────────────────────────────────
 
 def test_a_job_s_details_through_the_sdk(monkeypatch):
-    """The details of the restore's job, as the SDK gives them: its status a text (the SDK declares
-    one), its property bag a dict whose keys carry a trailing space or not — folded; the point it
-    restored found by the bag's time, to the second; a snapshot's verification reads `Completed`."""
+    """The details of a backup's job, as measured: its status a text (the SDK declares one), its
+    property bag a dict — the VM's name, the backup's size, the subscription, nothing more —, its
+    keys folded; a snapshot's verification reads `Completed`."""
     from glorfindel.providers.azure.recovery import _bag
     c = m.Arm(*m.captures()).connector(monkeypatch)
-    name = _restore_job()["name"]
-    details = c._backup.job_details.get(VAULT, VAULT_RG, name)
-    bag = _bag(details)
-    assert bag["job type"] == "Replace disks" and "recovery point time" in bag
+    name = _jobs(VM_ID)[0]["name"]
+    bag = _bag(c._backup.job_details.get(VAULT, VAULT_RG, name))
+    assert set(bag) == {"vm name", "backup size", "vm subscription id"} and bag["vm name"] == _name(VM_ID)
     assert c.restore_job_status(VAULT, VAULT_RG, name) == "Completed"
     assert c.verify_snapshot(f"rsv:{VAULT}/{VAULT_RG}/{name}") == {"verified": True, "method": "rsv_backup", "job": name}
+
+
+def test_a_restore_s_details_name_the_point_it_restored(monkeypatch):
+    """A restore's details (the bench restored nothing: the measured job, its bag the one the REST
+    reference gives a restore, `Recovery point time ` with its trailing space — a HYPOTHESIS): the
+    keys folded, the point it restored found among the measured ones by the bag's time, to the
+    second — its name a number of 19 digits."""
+    from glorfindel.providers.azure.recovery import _bag
+    name = _jobs(VM_ID)[0]["name"]
+    newest = _points(VM_ID)[0]
+    t = _at(newest["properties"]["recoveryPointTime"])
+    said = f"{t.month}/{t.day}/{t.year} {t.hour % 12 or 12}:{t:%M:%S} {'AM' if t.hour < 12 else 'PM'}"
+    hyp = m.body(m.load("backup.job_details.get", hypothesis=True))["properties"]["extendedInfo"]["propertyBag"]
+    assert "Recovery point time " in hyp
+
+    def restore(body):
+        body["properties"]["operation"] = "Restore"
+        bag = body["properties"]["extendedInfo"]["propertyBag"]
+        bag.update({k: v for k, v in hyp.items() if k != "VM Name"}, **{"Recovery point time ": said})
+    cap = _with("backup.job_details.get", restore, which=lambda b: b["name"] == name)
+    c = _arm(cap).connector(monkeypatch)
+    bag = _bag(c._backup.job_details.get(VAULT, VAULT_RG, name))
+    assert bag["job type"] == "Replace disks" and bag["recovery point time"] == said
     point = c._restored_point(c._backup, bag, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID))
-    assert point["by"] == "time" and point["name"] == "62481920470211"
+    assert point["by"] == "time" and point["name"] == newest["name"] and re.fullmatch(r"\d{19}", point["name"])
 
 
 def test_a_job_whose_details_carry_no_extended_info(monkeypatch):
-    """`extendedInfo` left out of the details (the SDK: None): an empty bag — the point said not
-    named, never an error."""
+    """`extendedInfo` left out of the details (the bench, changed; the SDK: None): an empty bag —
+    the point said not named, never an error."""
     from glorfindel.providers.azure.recovery import _bag
-    cap = _with("backup.job_details.get", lambda b: b["properties"].pop("extendedInfo"))
+    name = _jobs(VM_ID)[0]["name"]
+    cap = _with("backup.job_details.get", lambda b: b["properties"].pop("extendedInfo"), which=lambda b: b["name"] == name)
     c = _arm(cap).connector(monkeypatch)
-    bag = _bag(c._backup.job_details.get(VAULT, VAULT_RG, _restore_job()["name"]))
+    bag = _bag(c._backup.job_details.get(VAULT, VAULT_RG, name))
     assert bag == {}
     assert c._restored_point(c._backup, bag, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID)) == {
         "time": "", "why": "the job does not say which point it restored"}
@@ -677,11 +814,17 @@ def test_a_job_whose_details_carry_no_extended_info(monkeypatch):
 
 # ── 10. recovery_points.list ────────────────────────────────────────────────────────────────────
 
+def _check_points(monkeypatch, *changed: dict) -> tuple[dict, list[dict]]:
+    c = _arm(*changed).connector(monkeypatch)
+    return c.check_backup_points(VM_ID, VAULT, VAULT_RG), c.list_recovery_points(VM_ID, VAULT, VAULT_RG)
+
+
 def test_the_recovery_points_through_the_sdk(monkeypatch):
-    """The VM's points as the SDK gives them (`nextLink` null: the last page): each the class its
-    `objectType` names, its time an aware datetime, its tiers enums. The posture's age is the
-    newest point's — the reference lists them in no order —; the points for a restore come newest
-    first, each said in the vault tier or not by its tier's value."""
+    """The VM's points as measured (`nextLink` left out: the last page): each the class its
+    `objectType` names, its time an aware datetime, its tiers enums. The bench lists them newest
+    first, their names numbers that follow no order of time. The posture's age is the newest
+    point's, whatever the order (the bench's, and its reverse); the points for a restore come newest
+    first — by their time, never their name —, each said in the vault tier by its tier's value."""
     from azure.mgmt.recoveryservicesbackup.models import IaasVMRecoveryPoint, RecoveryPointTierType
     import glorfindel.providers.azure.backup as backup_module
     arm = m.Arm(*m.captures())
@@ -690,24 +833,65 @@ def test_the_recovery_points_through_the_sdk(monkeypatch):
     points = list(c._backup.recovery_points.list(VAULT, VAULT_RG, "Azure", container, item))
     assert all(type(p.properties) is IaasVMRecoveryPoint for p in points)
     assert all(type(t.type) is RecoveryPointTierType for p in points for t in p.properties.recovery_point_tier_details)
-    newest = max(p.properties.recovery_point_time for p in points)
-    out = c.check_backup_points(VM_ID, VAULT, VAULT_RG)
-    assert out["ok"] is True and out["points"] == len(points)
-    age = (datetime.now(timezone.utc) - newest).total_seconds() / 3600
-    assert abs(out["latest_age_h"] - age) <= 0.2
-    listed = c.list_recovery_points(VM_ID, VAULT, VAULT_RG)
-    assert [p["time"] for p in listed] == sorted((p["time"] for p in listed), reverse=True)
-    assert listed[0]["time"] == newest.isoformat() and all(p["vault_tier"] for p in listed)
+    times = [p.properties.recovery_point_time for p in points]
+    assert times == sorted(times, reverse=True) and len(points) == len(_points(VM_ID))
+    names = [p.name for p in points]
+    assert names != sorted(names, reverse=True) and names != sorted(names)
+    newest = times[0]
+    reverse = _with("backup.recovery_points.list", lambda b: b["value"].reverse(), which=lambda b: True)
+    for changed in ((), (reverse,)):
+        out, listed = _check_points(monkeypatch, *changed)
+        assert out["ok"] is True and out["points"] == len(points)
+        age = (datetime.now(timezone.utc) - newest).total_seconds() / 3600
+        assert abs(out["latest_age_h"] - age) <= 0.2
+        assert [p["name"] for p in listed] == names
+        assert listed[0]["time"] == newest.isoformat() and all(p["vault_tier"] for p in listed)
     assert arm.writes == []
 
 
 def test_a_point_whose_vault_tier_is_gone_is_not_in_the_vault_tier(monkeypatch):
-    """A point whose `HardenedRP` tier reads `Deleted`: not in the vault tier — the enum compared
-    by its value, both ways."""
+    """A point whose `HardenedRP` tier reads `Deleted` (the bench, changed: each of its points holds
+    its vault tier, the older ones their snapshot gone): not in the vault tier — the enum compared by
+    its value, both ways."""
     def drop(body):
         for p in body["value"]:
             for t in p["properties"]["recoveryPointTierDetails"]:
                 if t["type"] == "HardenedRP":
                     t["status"] = "Deleted"
-    c = _arm(_with("backup.recovery_points.list", drop)).connector(monkeypatch)
-    assert [p["vault_tier"] for p in c.list_recovery_points(VM_ID, VAULT, VAULT_RG)] == [False, False]
+    _, listed = _check_points(monkeypatch, _with("backup.recovery_points.list", drop, which=lambda b: True))
+    assert [p["vault_tier"] for p in listed] == [False] * len(_points(VM_ID))
+
+
+# ── the protected item (protected_items.get) ────────────────────────────────────────────────────
+
+def test_the_protected_item_s_stored_names_are_read_from_its_id(monkeypatch):
+    """The VM's item as the vault stores it (measured): its names read from its id —
+    `IaasVMContainer;iaasvmcontainerv2;<group>;<vm>` and `VM;iaasvmcontainerv2;<group>;<vm>`, the
+    canonical ones, case included —, never from its `containerName`, which the bench writes without
+    the `IaasVMContainer;` prefix: the points read under it would be another container's. The item
+    is protected, its last point the newest listed."""
+    import glorfindel.providers.azure.backup as backup_module
+    c = m.Arm(*m.captures()).connector(monkeypatch)
+    canonical = backup_module._backup_item_names(_rg(VM_ID), _name(VM_ID))
+    item = c._backup.protected_items.get(VAULT, VAULT_RG, "Azure", *canonical)
+    assert item.properties.container_name == canonical[0].split(";", 1)[1]
+    assert item.properties.last_recovery_point == _at(_points(VM_ID)[0]["properties"]["recoveryPointTime"])
+    for vm_id in (VM_ID, OTHER_VM_ID):
+        names = backup_module._backup_item_names(_rg(vm_id), _name(vm_id))
+        assert c._resolve_backup_item_names(c._backup, VAULT, VAULT_RG, _rg(vm_id), _name(vm_id)) == names
+        assert c._is_protected_item(c._backup, VAULT, VAULT_RG, *names) is True
+
+
+def test_a_protected_item_without_points_is_said_pending_and_without_item_unlinked(monkeypatch):
+    """No point served (the bench, changed): the protected item read — protected, its first backup
+    pending; without the item (404): not linked to the vault."""
+    import glorfindel.providers.azure.backup as backup_module
+    names = backup_module._backup_item_names(_rg(VM_ID), _name(VM_ID))
+    item = (f"/subscriptions/{m.SUB}/resourceGroups/{VAULT_RG}/providers/Microsoft.RecoveryServices/vaults/{VAULT}"
+            f"/backupFabrics/Azure/protectionContainers/{names[0]}/protectedItems/{names[1]}")
+    arm = m.Arm(*m.captures()).serve(f"{item}/recoveryPoints", {"value": []})
+    out = arm.connector(monkeypatch).check_backup_points(VM_ID, VAULT, VAULT_RG)
+    assert (out["ok"], out["protected"], out["no_recovery_point"]) == (False, True, True)
+    arm.serve(item, {"error": {"code": "BMSUserErrorDataSourceObjectNotFound", "message": "no"}}, 404)
+    out = arm.connector(monkeypatch).check_backup_points(VM_ID, VAULT, VAULT_RG)
+    assert (out["ok"], out["protected"]) == (False, False)

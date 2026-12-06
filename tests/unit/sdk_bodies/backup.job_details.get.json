@@ -1,51 +1,132 @@
 {
   "operation": "backup.job_details.get",
-  "source": "hypothesis",
+  "source": "measured",
+  "captured": "2026-12-06",
   "sdk": "azure-mgmt-recoveryservicesbackup==11.2.0",
   "api_version": "2026-10-01",
-  "reference": "https://learn.microsoft.com/en-us/rest/api/backup/job-details/get?view=rest-backup-2026-11-01",
-  "reference_note": "The sample was read on the reference's 2026-11-01 view, the one published when it was read; the SDK sends 2026-10-01, whose view was not read again.",
-  "note": "Hypothesis (SDK1b, #1017): the shape of the REST reference's sample response for this operation, its values made up for the bench at rest (one VM behind its NIC's NSG and its subnet's, the quarantine NSG on standby, a vault). To be replaced by the body measured at the bench (scripts/sdk_capture.py, the maintainer's gesture).",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
   "responses": [
     {
-      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-0000000001f5?api-version=2026-10-01",
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000014?api-version=2026-10-01",
       "status": 200,
       "body": {
-        "name": "00000000-0000-4000-8000-0000000001f5",
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000014",
+        "name": "00000000-0000-4000-8000-000000000014",
         "type": "Microsoft.RecoveryServices/vaults/backupJobs",
-        "id": "/Subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-0000000001f5",
         "properties": {
           "jobType": "AzureIaaSVMJob",
-          "activityId": "00000000-0000-4000-8000-0000000005dd",
-          "backupManagementType": "AzureIaasVM",
-          "duration": "PT41M14.6S",
-          "entityFriendlyName": "vm-example-01",
-          "operation": "Restore",
-          "startTime": "2026-11-20T09:00:04.1234567Z",
-          "status": "Completed",
+          "actionsInfo": [
+            "Cancellable"
+          ],
+          "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+          "duration": "PT2H41M21.2259639S",
           "virtualMachineVersion": "Compute",
-          "endTime": "2026-11-20T09:41:18.7654321Z",
-          "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
           "extendedInfo": {
-            "propertyBag": {
-              "VM Name": "vm-example-01",
-              "Job Type": "Replace disks",
-              "Recovery point time ": "11/20/2026 2:31:12 AM",
-              "Restore Type": "Replace disks"
-            },
             "tasksList": [
               {
-                "duration": "PT2M10S",
+                "taskId": "Take Snapshot",
+                "startTime": "2026-12-06T02:42:47.4463271Z",
+                "endTime": "2026-12-06T02:50:28.9636458Z",
+                "duration": "PT7M41.5173187S",
                 "status": "Completed",
-                "taskId": "Transfer data from vault"
+                "taskType": "Normal"
               },
               {
-                "duration": "PT39M4S",
+                "taskId": "Transfer data to vault",
+                "startTime": "2026-12-06T02:50:29.3074046Z",
+                "endTime": "2026-12-06T05:23:35.5049967Z",
+                "duration": "PT2H33M6.1975921S",
                 "status": "Completed",
-                "taskId": "Replace disks"
+                "taskType": "Normal"
+              },
+              {
+                "taskId": "Validate Backup",
+                "startTime": "2026-12-06T05:23:35.5049967Z",
+                "endTime": "2026-12-06T05:24:05.933236Z",
+                "duration": "PT30.4282393S",
+                "status": "Completed",
+                "taskType": "Normal"
               }
-            ]
-          }
+            ],
+            "propertyBag": {
+              "VM Name": "vm-example-02",
+              "Backup Size": "4274 MB",
+              "VM Subscription ID": "00000000-0000-4000-8000-000000000001"
+            },
+            "internalPropertyBag": {
+              "IsInstantRpJob": "True"
+            },
+            "progressPercentage": 100.0
+          },
+          "entityFriendlyName": "vm-example-02",
+          "backupManagementType": "AzureIaasVM",
+          "operation": "Backup",
+          "status": "Completed",
+          "startTime": "2026-12-06T02:42:45.8048579Z",
+          "endTime": "2026-12-06T05:24:07.0308218Z",
+          "activityId": "00000000-0000-4000-8000-000000000015"
+        }
+      }
+    },
+    {
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000016?api-version=2026-10-01",
+      "status": 200,
+      "body": {
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupJobs/00000000-0000-4000-8000-000000000016",
+        "name": "00000000-0000-4000-8000-000000000016",
+        "type": "Microsoft.RecoveryServices/vaults/backupJobs",
+        "properties": {
+          "jobType": "AzureIaaSVMJob",
+          "actionsInfo": [
+            "Cancellable"
+          ],
+          "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+          "duration": "PT2H41M17.5678662S",
+          "virtualMachineVersion": "Compute",
+          "extendedInfo": {
+            "tasksList": [
+              {
+                "taskId": "Take Snapshot",
+                "startTime": "2026-12-06T02:41:49.2183094Z",
+                "endTime": "2026-12-06T02:49:27.572762Z",
+                "duration": "PT7M38.3544526S",
+                "status": "Completed",
+                "taskType": "Normal"
+              },
+              {
+                "taskId": "Transfer data to vault",
+                "startTime": "2026-12-06T02:49:27.9008822Z",
+                "endTime": "2026-12-06T05:22:33.2139024Z",
+                "duration": "PT2H33M5.3130202S",
+                "status": "Completed",
+                "taskType": "Normal"
+              },
+              {
+                "taskId": "Validate Backup",
+                "startTime": "2026-12-06T05:22:33.2139024Z",
+                "endTime": "2026-12-06T05:23:03.8139519Z",
+                "duration": "PT30.6000495S",
+                "status": "Completed",
+                "taskType": "Normal"
+              }
+            ],
+            "propertyBag": {
+              "VM Name": "vm-example-01",
+              "Backup Size": "0 MB",
+              "VM Subscription ID": "00000000-0000-4000-8000-000000000001"
+            },
+            "internalPropertyBag": {
+              "IsInstantRpJob": "True"
+            },
+            "progressPercentage": 100.0
+          },
+          "entityFriendlyName": "vm-example-01",
+          "backupManagementType": "AzureIaasVM",
+          "operation": "Backup",
+          "status": "Completed",
+          "startTime": "2026-12-06T02:41:47.4818406Z",
+          "endTime": "2026-12-06T05:23:05.0497068Z",
+          "activityId": "00000000-0000-4000-8000-000000000017"
         }
       }
     }
