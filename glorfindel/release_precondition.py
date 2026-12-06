@@ -12,6 +12,13 @@ ISO8 (#1681, R-E03): the verdict ties the signal to ONE isolation — its `isola
 place, its job started after it — and the signal lifts once: marked consumed under the VM's lock at its
 lift (``recovery_watch.consume``), a replay of it (the queue, a file of recovery_signals/ carrying its id)
 is held and said. A refusal lifts nothing, writes a card (the escalation), takes none away.
+
+ISO8b (#1702): a read of the watch's record that fails (its lock busy, its `.lock` or its file unreadable) is
+never « no verdict »: the card and the log say the record cannot be read, the lift held, and the watch judges
+the job again at its next pass (Q17). A vouched recovery_complete held because its neutralization is not
+proven carries the verdict's own reason. A lift done closes only the holds it answers (Q18, r1 3: ``close_held``,
+``_answered``): of the same isolation, on another recovery_complete Glorfindel emitted, never folded, held for
+a replay, a record that could not be read or the watch's case 1 — « Lifted by <signal> ». Any other card stays.
 """
 from __future__ import annotations
 
@@ -76,6 +83,10 @@ def _apply_release_precondition(d: dict, signal: dict) -> None:
                 "l'intégrité de la VM avant de lever l'isolation ; l'ajouter à restore_vms si le "
                 "restore la défend.")
             return
+        noted = _noted_hold(signal)
+        if noted:        # ISO8b (P2): the watch's own verdict says why (case 1: « neutralization not proven: … »)
+            d["escalation_reason"] = noted
+            return
         d["escalation_reason"] = (
             ("Restauration terminée, mais la dernière commande Run Command n'a pas pu être "
              "neutralisée avant : " if neutralized is False else
@@ -100,12 +111,15 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
     try:
         from glorfindel.recovery_watch import noted_verdict
         verdict = noted_verdict(str(signal.get("signal_id") or ""))
-    except Exception:
-        verdict = None
+    except Exception as exc:
+        from glorfindel.recovery_watch import unreadable
+        return _record_unreadable(d, signal, unreadable(exc))
     if isinstance(verdict, dict) and verdict.get("kind") in ("exercise", "probation"):
         stale = recheck(signal, verdict)
         if not stale:
             return
+        if RECORD_UNREADABLE in stale:      # r1 (1): the mark « acted on » that can't be read — the same path
+            return _record_unreadable(d, signal, stale)
         log.warning("lift of %s held at the decision: %s", signal.get("resource_id") or "?", stale)
         d["escalate"] = True
         d["held_by"] = "release_precondition"
@@ -119,8 +133,39 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
             "watch that holds the isolation lifts after a restore, on its own verdict. Lift held for human "
             "review: `glorfindel release` reads the restore and the door, and lifts into probation.")
         return
-    d["escalation_reason"] = (f"Restore completed, lift held by the rule (case {verdict.get('case')}): "
-                              f"{str(verdict.get('reason') or '?')[:400]}")
+    d["escalation_reason"] = _held_by_rule(verdict)
+
+
+def _held_by_rule(verdict: dict) -> str:
+    return (f"Restore completed, lift held by the rule (case {verdict.get('case')}): "
+            f"{str(verdict.get('reason') or '?')[:400]}")
+
+
+def _record_unreadable(d: dict, signal: dict, why: str) -> None:
+    """ISO8b (P1, Q17): the watch's record that can't be read at the decision — its verdict, or its mark « acted
+    on » (``recheck``, r1 1) — never « no verdict »: the lift held, said on the card and in the log, and the job
+    judged again by the watch at its next pass (it lifts then if the proof is there; ``rejudge`` kept to try
+    again when the record still can't be written). The decision knows no dry run: it rejudges in one too."""
+    from glorfindel.recovery_watch import rejudge
+    log.warning("lift of %s held at the decision: %s", signal.get("resource_id") or "?", why)
+    rejudge(str(signal.get("signal_id") or ""))
+    d["escalate"] = True
+    d["held_by"] = "release_precondition"
+    d["escalation_reason"] = f"Restore completed, {why}; {REJUDGED}"
+
+
+def _noted_hold(signal: dict) -> str:
+    """ISO8b (P2): the hold the watch noted beside this vouched recovery_complete — its case and reason, as
+    the card of a verdict that holds says them (case 1: « neutralization not proven: … ») —, "" when none is
+    noted or the record can't be read (the text without a verdict then: the lift is held all the same)."""
+    try:
+        from glorfindel.recovery_watch import noted_verdict
+        verdict = noted_verdict(str(signal.get("signal_id") or ""))
+    except Exception:
+        return ""
+    if not isinstance(verdict, dict) or verdict.get("kind") != "hold" or not verdict.get("reason"):
+        return ""
+    return _held_by_rule(verdict)
 
 
 class LiftHeld(RuntimeError):
@@ -142,10 +187,13 @@ def recheck(signal: dict, verdict: dict | None = None) -> str:
     from glorfindel import lift_facts, lift_holds, lift_signals
     from glorfindel.actions import _load_isolation_state
     from glorfindel.config_lift import lift_human
-    from glorfindel.recovery_watch import consumed, noted_verdict
+    from glorfindel.recovery_watch import consumed, noted_verdict, unreadable
     rid = str(signal.get("resource_id") or "")
     try:
-        verdict = verdict if verdict is not None else noted_verdict(str(signal.get("signal_id") or ""))
+        try:
+            verdict = verdict if verdict is not None else noted_verdict(str(signal.get("signal_id") or ""))
+        except (OSError, ValueError) as exc:          # ISO8b (P1): never « no verdict »
+            return unreadable(exc)
         if not isinstance(verdict, dict) or verdict.get("kind") not in ("exercise", "probation"):
             return "no verdict of the lift's rule noted for this signal"
         if str(verdict.get("resource_id") or "").rstrip("/").lower() != rid.rstrip("/").lower():
@@ -161,7 +209,10 @@ def recheck(signal: dict, verdict: dict | None = None) -> str:
         if started <= isolated:
             return ("the verdict's restore job started before the isolation in place: it restores another "
                     "incident, never this one")
-        acted = consumed(str(signal.get("signal_id") or ""))
+        try:
+            acted = consumed(str(signal.get("signal_id") or ""))
+        except (OSError, ValueError) as exc:          # ISO8b (P1): never « never acted on »
+            return unreadable(exc)
         if acted:
             return f"this recovery_complete was already acted on ({acted[:40]}): a replay lifts nothing"
         hold = lift_holds.held(rid)
@@ -214,6 +265,7 @@ def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False)
 
 
 ACTED_ON = "was already acted on"
+RECORD_UNREADABLE = "the recoveries' record cannot be read"          # recovery_watch.RECORD_UNREADABLE
 REJUDGED = "the watch judges the restore job again at its next pass (a new recovery_complete, its own lift)"
 
 
@@ -223,7 +275,7 @@ def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: b
     try:
         return _before_release(signal, resource_id, connector=connector, dry_run=dry_run)
     except LiftHeld as held:
-        if not dry_run and ACTED_ON in str(held):       # only the gesture reads it for real, and rejudges
+        if not dry_run and (ACTED_ON in str(held) or RECORD_UNREADABLE in str(held)):   # the gesture rejudges
             held = LiftHeld(f"{held}; {REJUDGED}", door=held.door)
         log.warning("lift of %s held at the gesture: %s", resource_id, held)
         raise held from None
@@ -237,11 +289,11 @@ def _before_release(signal: dict, resource_id: str, *, connector=None, dry_run: 
     if signal.get("event") != "recovery_complete":
         return None
     from glorfindel import probation
-    from glorfindel.recovery_watch import noted_verdict
+    from glorfindel.recovery_watch import noted_verdict, unreadable
     try:
         verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}
-    except Exception:
-        verdict = {}
+    except Exception as exc:              # ISO8b (P1): never « no verdict »; ``gesture`` has the watch rejudge
+        raise LiftHeld(f"Lift held at the gesture: {unreadable(exc)}") from None
     why = recheck(signal, verdict)
     if why:
         raise LiftHeld(f"Lift held at the gesture: {why}")
@@ -341,7 +393,9 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
     """After an executed release on a recovery_complete: SEC-E (#846) — what the VM's incidents confirmed
     for B3a is forgotten, as after a human's release (glorfindel/gestures.py); never a release the model
     chose on a detection: a compromise's facts stay. LEV3: the verdict noted « probation » writes the
-    probation (glorfindel/probation.py; its ports rule placed before the gesture, LEV4). Never raises: the release stands, said."""
+    probation (glorfindel/probation.py; its ports rule placed before the gesture, LEV4). ISO8b (P3,
+    Q18): the cards that held a lift of this isolation on another recovery_complete closed (``close_held``).
+    Never raises: the release stands, said."""
     if action != "release_isolation" or outcome.get("status") != "released" \
             or signal.get("event") != "recovery_complete":
         return
@@ -350,13 +404,72 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
     except Exception as exc:          # said; the release stands
         say(f"B3a's facts not forgotten after the release — {exc}")
     try:
-        from glorfindel import probation
         from glorfindel.recovery_watch import noted_verdict
         # The verdict acted on (tour 3, Codex B1), never read again: a probation prepared is confirmed.
         verdict = verdict if isinstance(verdict, dict) else (noted_verdict(str(signal.get("signal_id") or "")) or {})
+    except Exception as exc:
+        verdict = {}
+        say(f"the verdict acted on cannot be read after the release — {exc}")
+    try:
+        close_held(signal, resource_id, verdict)
+    except Exception as exc:          # said; the cards stay, the release stands
+        say(f"the cards that held this lift not closed after it — {exc}")
+    try:
+        from glorfindel import probation
         if verdict.get("kind") == "probation":
             from glorfindel.probation_view import started
             # prepared before the gesture (before_release), confirmed; LEV5: its card probation_started
             started(resource_id, probation.confirm(resource_id), "watch")
     except Exception as exc:
         say(f"probation not confirmed after the release (it stays prepared, read as a probation) — {exc}")
+
+
+CASE_1 = "lift held by the rule (case 1)"                # _held_by_rule, the watch's case 1 noted
+# r1 (3, Q18): the holds a lift on the watch's verdict answers — a replay, a record that could not be read, the
+# watch's case 1 (an earlier job's neutralization not proven). Any other hold stays for a human.
+ANSWERED = (ACTED_ON, RECORD_UNREADABLE, CASE_1)
+
+
+def _answered(e: dict) -> bool:
+    """r1 (3): a card closed by the lift — of a recovery_complete vouched for (Glorfindel emitted it: a card of
+    one it did not emit is a clue, never closed), never folded (what folded into it is not known: another
+    signal's hold, perhaps one not vouched for), each of its reasons a hold the lift answers."""
+    from glorfindel.signal_origin import vouched
+    if not vouched({"signal_id": e.get("signal_id")}):
+        return False
+    if int(e.get("occurrences") or 1) != 1:
+        return False
+    reasons = [str(e.get(k)) for k in ("reason", "first_reason") if e.get(k)]
+    return bool(reasons) and all(any(mark in r for mark in ANSWERED) for r in reasons)
+
+
+def close_held(signal: dict, resource_id: str, verdict: dict) -> list[str]:
+    """ISO8b (P3, Q18): the lift done on the watch's verdict, the cards that held a lift of THIS isolation on
+    another recovery_complete close themselves, « Lifted by <signal> » — only the holds it answers (r1 3:
+    ``_answered``): a replay held, a record that could not be read, an earlier job's neutralization not proven,
+    on a signal vouched for. Their trace stays in the log and in the card's history (resolved, never removed).
+    A card of an earlier isolation (seen before the verdict's `isolated_at`), of a detection, of the watch's
+    own reading of the job, of a recovery_complete Glorfindel did not emit, of another hold: untouched. The ids
+    closed."""
+    from glorfindel import escalations
+    from glorfindel.recovery_watch import _epoch
+    sid = str(signal.get("signal_id") or "")
+    since = _epoch(((verdict or {}).get("incident") or {}).get("isolated_at"))
+    if not sid or since is None:
+        return []
+    rid = resource_id.rstrip("/").lower()
+    closed = []
+    for e in escalations.pending():
+        other = str(e.get("signal_id") or "")
+        seen = max((t for t in (_epoch(e.get("timestamp")), _epoch(e.get("last_seen"))) if t is not None),
+                   default=None)
+        if str(e.get("resource_id") or "").rstrip("/").lower() != rid or e.get("escalation_type") != "release_hold" \
+                or e.get("action") not in ("release_isolation", "review_recovery") \
+                or not other.endswith("_recovery_complete") or other == sid or seen is None or seen < since:
+            continue
+        if not _answered(e):
+            continue
+        escalations.resolve(e["id"], f"Lifted by {sid}: the watch's verdict on the restore of this isolation "
+                                     "lifted it; this card's hold no longer applies.")
+        closed.append(e["id"])
+    return closed
