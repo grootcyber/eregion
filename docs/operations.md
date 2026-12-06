@@ -2782,7 +2782,8 @@ plus pendant cette transition.
 Chaque service du compose tourne sans capacité (`cap_drop: [ALL]`), sans gain de privilège
 (`no-new-privileges:true`), la racine en lecture seule (`read_only: true`, `/tmp` en tmpfs) :
 il n'écrit que dans ses montages (son répertoire de `runs/` — SEC18, ci-dessous —, `~/.glorfindel`, `~/.cache/chroma`,
-`~/.eregion/analysis` pour la watch ; pour un injecteur, son répertoire de `runs/` et celui d'Orodruin
+`~/.eregion/analysis` pour la watch — `~/.cache/chroma`, le modèle d'embedding qu'elle charge, n'est monté que
+chez elle : ni la console ni le bot, FS1j ; pour un injecteur, son répertoire de `runs/` et celui d'Orodruin
 — jamais ce que l'opérateur lance : ses scénarios et ses scripts en lecture seule, SEC20), et la config que la console
 réécrit l'est sur place, sous verrou (`glorfindel/config.py`). `tests/unit/test_profiles.py`
 exige les quatre clés sur chaque service. Mesuré le 29/10 sur Docker (compose 5.5) : les
@@ -3214,7 +3215,10 @@ gestes sont refusés comme les autres (FS1e).
   jamais remplacés, le battement jamais repris : ce qu'il a posté ne l'est pas deux fois. `make` crée
   les deux répertoires (`RUNS_DIRS`) et refuse un lien ; sur Imladris, le service crée le sien.
 - **Le restore depuis la console ou le bot** : la CLI qu'ils lançaient écrit l'état local ; là où
-  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. L'exécuteur de restore
+  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. Fermé par défaut (FS1j,
+  #1793) : dans leur conteneur (le compose y pose `EREGION_RUNS_WRITER`, `console` ou `bot`), un
+  `~/.glorfindel` absent — son montage oublié — la refuse aussi ; sur le poste de l'opérateur (la
+  variable absente), la CLI le crée, comme avant. L'exécuteur de restore
   n'en est une qu'allumé (TOT1, #685, éteint par défaut) : il ne restaure alors que sur le nom de la VM
   et le code à usage unique de l'opérateur (« Allumer le restore depuis un bouton (TOT1) »).
   **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
