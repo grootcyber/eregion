@@ -14,8 +14,9 @@ gesture, with his own identity: a session never runs it.
 The subscription is given on the command line, read from `az account show` at that moment: an
 `AZURE_SUBSCRIPTION_ID` exported by hand may have been replaced since (direnv reloading `.envrc`).
 Then **read each file** (a few KB) — the last net, see below — and copy them into
-tests/unit/sdk_bodies/ in the branch that replaces the hypotheses (SDK1b's second time):
-`cp ~/eregion-banc/sdk1b/*.json tests/unit/sdk_bodies/`.
+tests/unit/sdk_bodies/ in a branch of its own: `cp ~/eregion-banc/sdk1b/*.json tests/unit/sdk_bodies/`.
+SDK1b's second time made them measured (06/12); the hypotheses before them stay in
+tests/unit/sdk_bodies/hypotheses/, read by the anonymisation's tests.
 
 **What it reads**, and nothing else — the closed list `READS`, `get` and `list` only:
 

@@ -5534,6 +5534,16 @@ briques:
     issue: 1017
     doc: docs/design/preuves.md
 
+  - id: sdk1b
+    composant: socle
+    poste: s-prouver
+    nom: "The ten Azure Resource Manager operations and the protected item tested on bodies measured at the bench, read-only and anonymized: a NIC behind its subnet's NSG alone, sixty blocks left on it, a backup job and a protected item whose container is written without its prefix, recovery points listed newest first and named out of order; the hypotheses kept for the anonymization's tests; mutants M1830-M1839 caught"
+    etat: main
+    release: "0.7"
+    lots: [SDK1b]
+    issue: 1017
+    doc: docs/azure.md
+
   - id: s-machine-carte-nue
     composant: socle
     poste: s-prouver
