@@ -239,6 +239,14 @@ def test_the_masked_restore_directories_are_made_before_compose():
     made = start.index("mkdir -p runs/console/restore runs/bot/restore")
     assert start.index('[ ! -L "$d" ] || die "$d is a link: nothing started (TOT1c)"') < made
     assert made < start.index("docker compose --profile bot up")
+    # Review r1: Imladris's CD runs the deploy.sh it installed, not the release's — the points come from the
+    # release's tree too: the migration (runs_layout.MASKED, tests/unit/test_runs_layout.py) makes every point
+    # compose masks under runs/, and deploy.sh's start runs it from that tree before compose — since SEC18.
+    masked = {str(t).split(":", 1)[0] for s in COMPOSE.values() for t in s.get("tmpfs") or []
+              if str(t).startswith("/app/runs/")}
+    assert masked == {f"/app/runs/{w}/{sub}" for w, sub in runs_layout.MASKED}
+    migrate = start.index("python3 -m eregion_core.runs_layout migrate runs")
+    assert start.index("if [ -f eregion_core/runs_layout.py ]") < migrate < start.index("docker compose --profile bot up")
 
 
 def test_the_only_whole_mount_is_the_migration_at_a_deployment():

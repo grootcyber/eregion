@@ -557,6 +557,40 @@ def test_activate_checks_out_its_image_s_own_commit_when_the_tag_was_rewritten(r
     assert res.returncode == 0 and "rewritten" not in res.stderr and repo.head() == c1, _said(res)
 
 
+def test_an_older_installed_deploy_sh_still_makes_the_points_the_release_masks(repo, tmp_path):
+    """TOT1c, review r1 (M1859): Imladris's CD runs the deploy.sh it installed (~/.eregion-cd/deploy.sh), not
+    the release's — here, this one without its TOT1c lines. Its start runs the migration from the release's tree
+    (since SEC18), and the release's migration makes runs/console/restore and runs/bot/restore, the points its
+    compose masks with an empty tmpfs: there, real directories, before compose starts anything."""
+    installed = DEPLOY.read_text(encoding="utf-8")
+    block = installed[installed.index("    # TOT1c: the console's and the bot's restore requests"):]
+    block = block[:block.index("    mkdir -p runs/console/restore runs/bot/restore\n")
+                  + len("    mkdir -p runs/console/restore runs/bot/restore\n")]
+    older = tmp_path / "eregion-cd" / "deploy.sh"
+    older.parent.mkdir()
+    older.write_text(installed.replace(block, ""), encoding="utf-8")
+    assert "runs/console/restore" not in older.read_text(encoding="utf-8")
+    core = repo.work / "eregion_core"
+    core.mkdir()
+    for name in ("__init__.py", "store_guard.py", "terminal.py", "runs_layout.py"):
+        shutil.copy(ROOT / "eregion_core" / name, core / name)
+    _git(repo.work, repo.env, "add", "-A")
+    _git(repo.work, repo.env, "commit", "-q", "-m", "the release")
+    _git(repo.work, repo.env, "tag", "v0.12.0")
+    _git(repo.work, repo.env, "push", "-q", "origin", "main", "--tags")
+    env, log = _with_docker(repo, tmp_path)
+    docker = Path(env["PATH"].split(os.pathsep, 1)[0]) / "docker"
+    docker.write_text(docker.read_text().replace(
+        '#!/bin/bash\n', '#!/bin/bash\nif [ "$1" = compose ]; then for d in runs/console/restore runs/bot/restore; '
+        'do [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] && echo "point $d" >> "$FAKE_DOCKER_LOG"; done; fi\n', 1))
+    res = subprocess.run(["bash", str(older), "--activate", "v0.12.0"], cwd=repo.vm, env=env,
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, _said(res)
+    calls = log.read_text().splitlines()
+    up = next(i for i, c in enumerate(calls) if c.startswith("compose --profile bot up"))
+    assert calls[up - 2:up] == ["point runs/console/restore", "point runs/bot/restore"], calls
+
+
 def test_activate_takes_a_prefix_only_when_its_image_names_the_whole_commit(repo, tmp_path):
     """An image deployed by hand under a prefix before SEC-G, labelled by it: the way back (--activate)
     takes it when the image's own revision has 40 characters, starts with the prefix, and the VM has

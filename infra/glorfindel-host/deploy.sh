@@ -323,7 +323,8 @@ start() {
     mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config
     # TOT1c: the console's and the bot's restore requests, which the watch and the console mask with an empty
     # tmpfs (docker-compose.yml) — made as the operator before compose: on a read-only mount, docker could not
-    # make the point to mask, and the watch would not start.
+    # make the point to mask, and the watch would not start. The migration above makes them too, from the
+    # release's tree (runs_layout.MASKED): the CD's installed copy of this script, older, still gets them.
     for d in runs/console/restore runs/bot/restore; do
       [ ! -L "$d" ] || die "$d is a link: nothing started (TOT1c)"
     done
