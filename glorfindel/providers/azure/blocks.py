@@ -17,7 +17,7 @@ from glorfindel.providers.azure.nsg import (
     _takes_in,
 )
 from glorfindel.providers.azure.block_names import block_rule_prefix
-from glorfindel.providers.azure.landed import put_counted
+from glorfindel.providers.azure.landed import named_already, put_counted
 from glorfindel.providers.azure.nsg_lock import holding_one_nsg, OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.exposed_zone import mark as exposed_mark
@@ -301,8 +301,9 @@ class BlockMixin:
                             "on": err, "kind": "drop_failed"})
             except Exception as exc:
                 kept = placements + ([placement] if applied else [])
-                if not kept:
-                    raise
+                prev = next((e for e in _load_block_entries(resource_id or vm_name) if e.get("ip") == ip), {})
+                if not kept or not placements and named_already(applied, prev.get("placements"), nsg_rg, nsg_name):
+                    raise              # nothing landed, or only what its entry names already (PRB2's review)
                 first = kept[0]
                 _save_block_state(
                     vm_name, ip, resource_id,

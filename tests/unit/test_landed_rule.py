@@ -178,15 +178,15 @@ def test_a_write_refused_before_it_lands_names_nothing(world, act):
 
 @pytest.mark.parametrize("act", ["isolate", "block"])
 def test_a_rule_there_before_the_refused_write_leaves_the_held_state_as_it_was(world, act):
-    """Held, then applied again and refused before its first write lands: the rule read there is the
-    earlier hold's, not this write's. Not counted — the state stays whole, never turned partial (a
-    partial isolation is not reasserted: L1V's sequence, #864, lost its card that way)."""
-    build, vm, nics, k = NETS["dedicated"]
+    """Held, then applied again, its first write landing on the rule already there then raising (a 429):
+    the rule read there is the earlier hold's, not this write's. Not counted — the state stays whole, never
+    turned partial (a partial isolation is not reasserted: L1V's sequence, #864, lost its card that way)."""
+    build, vm, nics, _ = NETS["dedicated"]
     m = world(build())
     if act == "isolate":
         _, err = m._run(None, lambda: m.connector.isolate_vm(vm))
         assert err is None and not (actions._load_isolation_state(vm) or {}).get("partial")
-        _, err = m._run((k, "before-429"), lambda: m.connector.isolate_vm(vm))
+        _, err = m._run((1, "after-429"), lambda: m.connector.isolate_vm(vm))
         assert err is not None and not isinstance(err, actions.PartialActionError), err
         state = actions._load_isolation_state(vm)
         assert state and not state.get("partial"), state
@@ -194,8 +194,93 @@ def test_a_rule_there_before_the_refused_write_leaves_the_held_state_as_it_was(w
     else:
         _, err = m._run(None, lambda: m.connector.block_suspicious_ip(ATTACKER, vm, scope="vm", threat_port=22))
         assert err is None
-        _, err = m._run((k, "before-429"), lambda: m.connector.block_suspicious_ip(
+        _, err = m._run((1, "after-429"), lambda: m.connector.block_suspicious_ip(
             ATTACKER, vm, scope="vm", threat_port=22))
         entries = actions._load_block_entries(vm)
         assert entries and not any(e.get("partial") for e in entries), (err, entries)
         assert _left(m, nics, "glorfindel-block") <= _block_named(vm)
+
+
+@pytest.mark.parametrize("act", ["isolate", "block"])
+def test_a_rule_there_before_the_refused_write_is_not_counted_when_no_state_names_it(world, act):
+    """The same rule of an earlier hold, its state lost since (`existing` alone tells it from this write's):
+    applied again, its first write landing on that rule then raising (a 429), nothing is counted — no state
+    invented from a write that made nothing; the rule is found by its name, as before (the release, the reset)."""
+    build, vm, nics, _ = NETS["dedicated"]
+    m = world(build())
+    if act == "isolate":
+        _, err = m._run(None, lambda: m.connector.isolate_vm(vm))
+        assert err is None
+        m._lose_state(vm)
+        _, err = m._run((1, "after-429"), lambda: m.connector.isolate_vm(vm))
+        assert err is not None and not isinstance(err, actions.PartialActionError), err
+        assert actions._load_isolation_state(vm) is None
+        assert _left(m, nics, "glorfindel-iso")
+    else:
+        _, err = m._run(None, lambda: m.connector.block_suspicious_ip(ATTACKER, vm, scope="vm", threat_port=22))
+        assert err is None
+        for f in actions._BLOCK_STATE_DIR.glob("*.json"):
+            f.unlink()
+        _, err = m._run((1, "after-429"), lambda: m.connector.block_suspicious_ip(
+            ATTACKER, vm, scope="vm", threat_port=22))
+        assert err is not None and not isinstance(err, actions.PartialActionError), err
+        assert actions._load_block_entries(vm) == []
+        assert _left(m, nics, "glorfindel-block")
+
+
+# The review of PRB2 (r1): the reassertion puts back a rule of a hold that is gone, and that write lands under a
+# 429. Counted, the hold whole was written partial: never read again by the reassertion (`_held_by_an_operation`),
+# its next disappearance neither put back nor said. (gone, k): the rule taken off, the k-th write of the pass
+# landing then raising — its inbound deny first, or its outbound one after the inbound is written again.
+PUT_BACKS = [("in", 1), ("in", 2), ("out", 2)]
+
+
+@pytest.mark.parametrize("act", ["isolate", "block"])
+@pytest.mark.parametrize("gone, k", PUT_BACKS, ids=[f"{g}-{k}" for g, k in PUT_BACKS])
+def test_a_put_back_landed_under_a_429_leaves_the_hold_whole_and_reasserted(world, act, gone, k):
+    """Held whole; one of its rules taken off; the reassertion's put-back lands under a 429: both rules on
+    the NSG, the state or entry still whole (named already, nothing counted); the next pass reads it whole
+    (nothing to do); taken off again, it is put back again or said — never left gone in silence. Red on
+    9ec8ef709: written partial, the third pass did nothing, the rule stayed gone."""
+    from glorfindel import reassert
+    from .test_invariants import _CURRENT
+
+    build, vm, nics, _ = NETS["dedicated"]
+    m = world(build())
+    _CURRENT.mode = "non_disruptive"
+    if act == "isolate":
+        _, err = m._run(None, lambda: m.connector.isolate_vm(vm))
+        head, kind = "glorfindel-iso-", "isolation"
+    else:
+        _, err = m._run(None, lambda: m.connector.block_suspicious_ip(ATTACKER, vm, scope="vm", threat_port=22))
+        head, kind = "glorfindel-block-", "block"
+    assert err is None, err
+    ours = sorted((g, n) for g, nsg in m.fake.nsgs.items() for n in nsg["rules"] if n.startswith(head))
+    assert len(ours) == 2, ours
+    nsg, rule = next((g, n) for g, n in ours if n.endswith("-out") == (gone == "out"))
+
+    def whole() -> bool:
+        if act == "isolate":
+            state = actions._load_isolation_state(vm)
+            return bool(state) and not state.get("partial")
+        entries = actions._load_block_entries(vm)
+        return bool(entries) and not any(e.get("partial") for e in entries)
+
+    def held() -> set[str]:
+        return {n for n in m.fake.nsgs[nsg]["rules"] if n.startswith(head)}
+
+    def a_pass(fault=None) -> list:
+        report, err = m._run(fault, lambda: reassert.reassert_pass(m.connector, None))
+        assert err is None, err
+        return [r["outcome"] for r in report or [] if r["kind"] == kind]
+
+    m.fake.nsgs[nsg]["rules"].pop(rule)
+    assert a_pass((k, "after-429")) == ["failed"], "the put-back must land and raise"
+    assert held() == {n for _, n in ours}, "the put-back landed: both rules on the NSG"
+    assert whole(), "both rules named by the state already: nothing counted, the hold left whole"
+    assert a_pass() == [], "the next pass reads it whole: nothing to put back, nothing to say"
+    assert whole()
+    m.fake.nsgs[nsg]["rules"].pop(rule)
+    outcome = a_pass()
+    assert outcome in (["reapplied"], ["escalated"]), f"L1: gone a second time, neither put back nor said: {outcome}"
+    assert outcome == ["escalated"] or rule in held(), "said put back, the rule must be on the NSG"

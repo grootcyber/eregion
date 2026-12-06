@@ -10,7 +10,7 @@ import time
 
 from glorfindel.providers.azure import run_command
 from glorfindel.providers.azure.fallback_reach import kept_same_address, note_same_address, said_same_address
-from glorfindel.providers.azure.landed import put_counted
+from glorfindel.providers.azure.landed import named_already, put_counted
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime, plan_holding
 from glorfindel.providers.azure.noted import RulesSeen, disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
@@ -384,7 +384,8 @@ class IsolationMixin:
             failed["bumped"] = self._restore_bumped(
                 failed["nsg_rg"], failed["nsg_name"], failed["bumped"])
         kept = done + ([failed] if failed["applied"] or failed["bumped"] else [])
-        if not kept:
+        if not kept or not done and not failed["bumped"] and named_already(   # PRB2's review: a put-back
+                failed["applied"], _previous_placements(resource_id), failed.get("nsg_rg"), failed.get("nsg_name")):
             return None
 
         from datetime import datetime, timezone
