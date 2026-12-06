@@ -2302,8 +2302,10 @@ ne l'était pas.
 ### Les gestes d'écriture par la file d'actions signée (FS1b, #563, 05/11)
 
 **Le défaut depuis FSD1 (#1597)** — `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 » ; avec
-`EREGION_ACTION_QUEUE=0`, et rien d'autre, le temps d'une release, chaque route garde son appel direct,
-aucune demande n'est écrite (`tests/unit/test_action_queue_async.py` le prouve). Avec la file, les routes d'écriture — Approve & execute (`/api/action/approve/{id}` :
+`EREGION_ACTION_QUEUE=0`, et rien d'autre, aucune demande n'est écrite — et depuis FS1e (#1599), aucun
+appel direct ne reste : chaque route d'écriture refuse, dit la voie qui reste (la CLI de la watch sur son
+hôte), et la page grise ses boutons (`tests/unit/test_action_queue_async.py`,
+`tests/unit/test_action_boundary.py`). Avec la file, les routes d'écriture — Approve & execute (`/api/action/approve/{id}` :
 isoler, bloquer, instantané, lever), Release, Reset (`revert`), Extend to subnet (`block-promote`),
 Unblock, Snapshot — n'appellent plus Azure : elles déposent une **demande signée par la clé de la
 console** (`~/.eregion/console/queue_ed25519`, tirée au démarrage de la console avec le drapeau, son
@@ -2314,10 +2316,11 @@ tirée du reçu, est celle d'avant (`ok`, `result`, `verification` ; un refus : 
 son code) et porte `via: "queue"` et l'id de la demande ; la demande est retirée une fois répondue,
 et celles qu'aucune réponse n'a retirées le sont au bout d'une heure. Le geste est noté dans
 `runs/console/manual_actions.jsonl` (le fil, les indicateurs) à partir du reçu, comme l'appel direct
-le notait. Le restore n'y passe pas (FS1g). FS1b attendait le reçu dans la route ; FS1c ne l'attend
+le notait (`_note_queued`). Le restore n'y passe pas (FS1g). FS1b attendait le reçu dans la route ; FS1c ne l'attend
 plus (ci-dessous).
-- **Les gardes de la console restent, et la watch les rejoue** : `_approval_refusal` et
-  `_verify_approved` appellent le code partagé `glorfindel/approval.py` ; `_APPROVABLE_TYPES` est
+- **Les gardes de la console restent, et la watch les rejoue** : `_approval_refusal` appelle le code
+  partagé `glorfindel/approval.py` (la vérification après l'action, `verify_approved`, est à la watch
+  seule depuis FS1e : la console n'exécute plus rien) ; `_APPROVABLE_TYPES` est
   `action_queue.APPROVABLE_TYPES`, importé, plus recopié. La console juge d'abord pour dire tout de
   suite ; la watch juge ensuite, sur sa propre lecture (l'âge de la carte : l'`issued_at` signé de sa
   proposition, jamais `last_seen`).
@@ -2346,8 +2349,8 @@ plus (ci-dessous).
   en titre (`_writesBlocked`), quand ce statut manque, n'est pas à croire, a plus de 60 s, dit la
   watch en lecture seule, ou n'épingle pas la clé de la console (ou une autre). Le démarrage de la
   console le dit aussi.
-- **L'attente bornée** : ce qui reste synchrone d'un geste — le dépôt, et l'appel direct jusqu'à
-  FS1e — passe par un exécuteur à la console (`_gesture`, `GESTURES_IN_FLIGHT = 4`). Au-delà, refusé
+- **L'attente bornée** : ce qui reste synchrone d'un geste — le dépôt (l'appel direct, jusqu'à
+  FS1e, #1599, qui l'a retiré) — passe par un exécuteur à la console (`_gesture`, `GESTURES_IN_FLIGHT = 4`). Au-delà, refusé
   aussitôt (503, `busy`), jamais en file : une rafale de clics n'occupe plus les fils des autres routes.
   Un geste prend **une** place, à l'entrée de sa route (`_one_slot`), et la garde jusqu'au bout :
   refusé, rien n'est fait ; accepté, son action, sa vérification et sa note ont toujours lieu.

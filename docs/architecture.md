@@ -89,10 +89,11 @@ flowchart TB
     BOT <--> S
     CLI <--> S
     K --- W
-    WR -. "dépose (défaut ; pas si EREGION_ACTION_QUEUE=0)" .-> Q
-    BOT -. "dépose (défaut ; pas si EREGION_ACTION_QUEUE=0)" .-> Q
+    WR -. "dépose (0 : geste refusé)" .-> Q
+    BOT -. "dépose (0 : geste refusé)" .-> Q
     Q -. "relève, vérifie" .-> W
-    W & WR & BOT & CLI -->|"un écrivain par VM<br/>verrou de fil + flock"| AZ["Azure<br/>NSG, cartes réseau, Compute, Backup"]
+    W & CLI -->|"un écrivain par VM<br/>verrou de fil + flock"| AZ["Azure<br/>NSG, cartes réseau, Compute, Backup"]
+    WR & BOT -. "le restore seul, jusqu'à FS1g" .-> AZ
     W -->|"KQL"| LAW[("Log Analytics")]
     W -->|"LiteLLM"| LLM["LLM<br/>Claude par défaut"]
     W -->|"GET seulement, IR1a"| GR["Microsoft Graph<br/>en lecture"]
@@ -113,8 +114,10 @@ flowchart TB
 
 - **La console et le bot déposent une demande signée, que la watch juge et exécute** (la file
   d'actions, le défaut depuis FSD1 ; [plus bas](#la-clé-de-la-watch-et-la-file-dactions-signée)). Ils
-  gardent leur identité d'écriture jusqu'à FS1d (sur Imladris, celle de la VM, partagée par les trois
-  conteneurs) : avec `EREGION_ACTION_QUEUE=0`, le temps d'une release, ils écrivent sur Azure eux-mêmes.
+  n'écrivent plus sur Azure eux-mêmes (FS1e, #1599, `tests/unit/test_action_boundary.py`), le restore
+  seul jusqu'à FS1g ; avec `EREGION_ACTION_QUEUE=0`, leurs gestes sont refusés, la CLI de la watch reste.
+  Ils gardent leur identité d'écriture jusqu'aux gestes de FS1d (sur Imladris, celle de la VM, partagée
+  par les trois conteneurs tant qu'Imladris n'est pas séparé).
 - **La watch lit Microsoft Graph, en lecture seule** (IR1a) : les paramètres du plan d'une carte
   d'identité, et sa vérification après le geste d'un humain. Sans droit sur Graph, elle dit
   « unreadable », jamais « held ». Elle n'écrit jamais sur Entra ID.
@@ -698,7 +701,7 @@ flowchart LR
 - **Les détections** (SEC21) : un injecteur ne compte une détection pour « vue » que signée par la
   clé épinglée, pour son run et son signal. Un `missed` ne se conclut que sur un battement signé ;
   sinon, le run est `unknown`. Détail : [`design/watch-key.md`](design/watch-key.md).
-- **La file d'actions signée** (FS1a à FS1c ; le défaut depuis FSD1, `EREGION_ACTION_QUEUE=0` l'éteint, une release) :
+- **La file d'actions signée** (FS1a à FS1c ; le défaut depuis FSD1 ; le seul chemin de la console et du bot depuis FS1e, `EREGION_ACTION_QUEUE=0` l'éteint et refuse leurs gestes) :
   la console et le bot déposent une demande signée par la clé de leur service, chacun dans son
   répertoire de `runs/` ; la watch la vérifie avant tout appel au cloud (la clé épinglée de ce
   répertoire, `EREGION_QUEUE_KEYS`, dans son seul environnement ; la fraîcheur ; le nonce ; un verbe

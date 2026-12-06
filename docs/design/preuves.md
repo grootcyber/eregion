@@ -6071,7 +6071,7 @@ le nom seul), n'est attrapé que par un test structurel
 le nœud de vérification du graphe le versait dans l'`outcome` du cycle — que `memory._cycle_to_text`
 reprend, et que le modèle revoit parmi ses cycles passés —, la console dans le journal d'une action
 approuvée. Ce lot ne change rien à ce que voit le modèle : `response.policy.as_recorded` l'ôte aux
-deux (`agent.verify_action`, `eregion_console/api._verify_approved`) ; `_build_user_message`,
+deux (`agent.verify_action`, `eregion_console/api._verify_approved` — depuis FS1e, `approval.verify_approved`, que la watch appelle sur une demande de la file) ; `_build_user_message`,
 `_SYSTEM_PROMPT` et `few_shot_examples.yaml` intouchés. Figés :
 `test_agent_nodes.py::test_a_blocks_rules_as_read_never_reach_the_cycle_the_model_sees`,
 `test_api.py::test_an_approved_blocks_check_records_no_rule_as_read` ; mutant **M3385** (M3289 est
