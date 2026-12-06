@@ -1351,7 +1351,11 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
   (`subprocess`, `os`, `asyncio`) hors des deux fonctions du restore — et chaque appel de `_run_cli` doit
   porter l'argv du restore. La liste des exceptions ne fait que baisser : une exception qui ne lance
   plus rien échoue, à retirer. Chaque écart nomme son fichier, sa ligne et ce qu'il appelle. Sur la base
-  d'avant FS1e, il en nomme dix dans la console et `_run_cli` du bot.
+  d'avant FS1e, il en nomme dix dans la console et `_run_cli` du bot. **Sa limite** : il juge sur le nom
+  de l'attribut appelé et sur une liste fermée de gestes. Un connecteur réel passé à une autre fonction
+  de `glorfindel` qui écrirait lui échapperait ; aujourd'hui, la console ne passe
+  `AzureConnector(dry_run=False)` qu'à des lectures. Une liste fermée des fonctions qui reçoivent un
+  connecteur réel le fermerait (un lot suivant).
 - **La préparation** (`glorfindel/readiness.py`, FS1d) : une console ou un bot sous un principal à lui qui
   écrit encore est dit **la file éteinte aussi** (`service_still_writes`) — aucun appel direct n'a plus
   besoin de ses rôles.

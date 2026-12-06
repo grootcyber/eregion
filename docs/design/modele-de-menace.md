@@ -481,7 +481,9 @@ la console et le bot n'ont plus d'appel d'écriture du connecteur ni de la CLI d
 éteint la file sans rendre l'appel direct — chaque geste est refusé et dit, la CLI de la watch sur
 son hôte reste la seule voie. Un test statique le tient (`tests/unit/test_action_boundary.py`) : une
 écriture du connecteur, un geste de la watch ou un processus lancé qui réapparaît dans la console ou le
-bot le fait échouer, son fichier et sa ligne nommés. **Ce qui reste** : le restore part encore de la
+bot le fait échouer, son fichier et sa ligne nommés. Il juge sur le nom de l'attribut appelé et sur une
+liste fermée de gestes : un connecteur réel passé à une autre fonction de `glorfindel` qui écrirait lui
+échapperait (aujourd'hui, la console ne passe `AzureConnector(dry_run=False)` qu'à des lectures). **Ce qui reste** : le restore part encore de la
 console et du bot (TOT1, jusqu'à FS1g) ; le jeton de l'identité managée d'Imladris, lisible d'un
 conteneur tant qu'Imladris n'est pas séparé (FS1d, Q-B, Q-C) ; l'état local qu'ils écrivent (FS1f).
 Le report du §3.3 de la conception est fait ([`file-actions-signee.md`](file-actions-signee.md), §3.3,
