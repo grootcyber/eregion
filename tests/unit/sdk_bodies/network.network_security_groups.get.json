@@ -1,10 +1,10 @@
 {
   "operation": "network.network_security_groups.get",
-  "source": "hypothesis",
+  "source": "measured",
+  "captured": "2026-12-06",
   "sdk": "azure-mgmt-network==33.1.0",
   "api_version": "2026-03-01",
-  "reference": "https://learn.microsoft.com/en-us/rest/api/virtualnetwork/network-security-groups/get?view=rest-virtualnetwork-2026-03-01",
-  "note": "Hypothesis (SDK1b, #1017): the shape of the REST reference's sample response for this operation, its values made up for the bench at rest (one VM behind its NIC's NSG and its subnet's, the quarantine NSG on standby, a vault). To be replaced by the body measured at the bench (scripts/sdk_capture.py, the maintainer's gesture).",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
   "responses": [
     {
       "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01?api-version=2026-03-01",
@@ -12,28 +12,2702 @@
       "body": {
         "name": "nsg-example-01",
         "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01",
-        "etag": "W/\"00000000-0000-4000-8000-00000000006e\"",
+        "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
         "type": "Microsoft.Network/networkSecurityGroups",
         "location": "westeurope",
+        "tags": {
+          "annatar-test": "true",
+          "eregion": "text-example-46",
+          "eregion-target": "text-example-47",
+          "eregion-zone": "bench",
+          "tag-example-01": "text-example-48",
+          "managed-by": "text-example-49",
+          "tag-example-02": "text-example-50"
+        },
         "properties": {
           "provisioningState": "Succeeded",
-          "resourceGuid": "00000000-0000-4000-8000-0000000000c9",
+          "resourceGuid": "00000000-0000-4000-8000-000000000003",
           "securityRules": [
             {
               "name": "rule-example-01",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/rule-example-01",
-              "etag": "W/\"00000000-0000-4000-8000-00000000006d\"",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
               "type": "Microsoft.Network/networkSecurityGroups/securityRules",
               "properties": {
                 "provisioningState": "Succeeded",
-                "access": "Allow",
-                "destinationAddressPrefix": "*",
-                "destinationPortRange": "22",
-                "direction": "Inbound",
-                "priority": 100,
-                "sourceAddressPrefix": "*",
                 "sourcePortRange": "*",
-                "protocol": "Tcp"
+                "destinationPortRange": "22",
+                "sourceAddressPrefix": "*",
+                "destinationAddressPrefix": "*",
+                "priority": 1000,
+                "protocol": "Tcp",
+                "access": "Allow",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "rule-example-02",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/rule-example-02",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "*",
+                "destinationAddressPrefix": "*",
+                "priority": 4096,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-1-vm-example-02-nic-example-01-f11909",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-1-vm-example-02-nic-example-01-f11909",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.1",
+                "priority": 200,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-1-vm-example-02-nic-example-01-f11909-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-1-vm-example-02-nic-example-01-f11909-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.1",
+                "priority": 200,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-2-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-2-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.2",
+                "priority": 210,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-2-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-2-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.2",
+                "priority": 210,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-3-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-3-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.3",
+                "priority": 220,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-3-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-3-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.3",
+                "priority": 220,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-4-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-4-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.4",
+                "priority": 230,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-4-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-4-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.4",
+                "priority": 230,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-5-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-5-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.5",
+                "priority": 240,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-5-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-5-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.5",
+                "priority": 240,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-6-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-6-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.6",
+                "priority": 250,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-6-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-6-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.6",
+                "priority": 250,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-7-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-7-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.7",
+                "priority": 260,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-7-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-7-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.7",
+                "priority": 260,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-8-vm-example-02-nic-example-01-f11909",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-8-vm-example-02-nic-example-01-f11909",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.8",
+                "priority": 270,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-8-vm-example-02-nic-example-01-f11909-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-8-vm-example-02-nic-example-01-f11909-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.8",
+                "priority": 270,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-9-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-9-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.9",
+                "priority": 280,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-9-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-9-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.9",
+                "priority": 280,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-10-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-10-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.10",
+                "priority": 290,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-10-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-10-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.10",
+                "priority": 290,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-11-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-11-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.11",
+                "priority": 300,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-11-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-11-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.11",
+                "priority": 300,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-12-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-12-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.12",
+                "priority": 310,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-12-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-12-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.12",
+                "priority": 310,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-13-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-13-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.13",
+                "priority": 320,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-13-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-13-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.13",
+                "priority": 320,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-14-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-14-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.14",
+                "priority": 330,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-14-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-14-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.14",
+                "priority": 330,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-15-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-15-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.15",
+                "priority": 340,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-15-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-15-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.15",
+                "priority": 340,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-16-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-16-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.16",
+                "priority": 350,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-16-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-16-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.16",
+                "priority": 350,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-17-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-17-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.17",
+                "priority": 360,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-17-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-17-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.17",
+                "priority": 360,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-18-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-18-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.18",
+                "priority": 370,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-18-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-18-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.18",
+                "priority": 370,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-19-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-19-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.19",
+                "priority": 380,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-19-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-19-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.19",
+                "priority": 380,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-20-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-20-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.20",
+                "priority": 390,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-20-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-20-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.20",
+                "priority": 390,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-21-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-21-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.21",
+                "priority": 400,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-21-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-21-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.21",
+                "priority": 400,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-22-vm-example-01-7cd8b33b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-22-vm-example-01-7cd8b33b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.22",
+                "priority": 410,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.4"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-22-vm-example-01-7cd8b33b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-22-vm-example-01-7cd8b33b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.22",
+                "priority": 410,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.4"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-23-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-23-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.23",
+                "priority": 420,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-23-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-23-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.23",
+                "priority": 420,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-24-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-24-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.24",
+                "priority": 430,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-24-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-24-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.24",
+                "priority": 430,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-25-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-25-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.25",
+                "priority": 440,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-25-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-25-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.25",
+                "priority": 440,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-26-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-26-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.26",
+                "priority": 450,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-26-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-26-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.26",
+                "priority": 450,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-27-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-27-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.27",
+                "priority": 460,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-27-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-27-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.27",
+                "priority": 460,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-28-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-28-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.28",
+                "priority": 470,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-28-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-28-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.28",
+                "priority": 470,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-29-vm-example-02-nic-example-01-f11909",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-29-vm-example-02-nic-example-01-f11909",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.29",
+                "priority": 480,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-29-vm-example-02-nic-example-01-f11909-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-29-vm-example-02-nic-example-01-f11909-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.29",
+                "priority": 480,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-30-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-30-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.30",
+                "priority": 490,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-30-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-30-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.30",
+                "priority": 490,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-31-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-31-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.31",
+                "priority": 500,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-31-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-31-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.31",
+                "priority": 500,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-21-vm-example-01-7cd8b33b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-21-vm-example-01-7cd8b33b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.21",
+                "priority": 510,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.4"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-21-vm-example-01-7cd8b33b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-21-vm-example-01-7cd8b33b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.21",
+                "priority": 510,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.4"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-32-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-32-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.32",
+                "priority": 520,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-32-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-32-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.32",
+                "priority": 520,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-33-vm-example-02-f119096b",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-33-vm-example-02-f119096b",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.33",
+                "priority": 530,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-33-vm-example-02-f119096b-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-33-vm-example-02-f119096b-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.33",
+                "priority": 530,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-34-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-34-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.34",
+                "priority": 540,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-34-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-34-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.34",
+                "priority": 540,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-35-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-35-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.35",
+                "priority": 550,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-35-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-35-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.35",
+                "priority": 550,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-36-res-example-04-a3f7fa5919ea25363646216a8d778040",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-36-res-example-04-a3f7fa5919ea25363646216a8d778040",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.36",
+                "priority": 560,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.4"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-36-res-example-04-a3f7fa5919ea25363646216a8d778040-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-36-res-example-04-a3f7fa5919ea25363646216a8d778040-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.36",
+                "priority": 560,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.4"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-37-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-37-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.37",
+                "priority": 570,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-37-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-37-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.37",
+                "priority": 570,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-38-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-38-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.38",
+                "priority": 580,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-38-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-38-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.38",
+                "priority": 580,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-39-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-39-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.39",
+                "priority": 590,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-39-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-39-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.39",
+                "priority": 590,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-40-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-40-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.40",
+                "priority": 600,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-40-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-40-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.40",
+                "priority": 600,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-41-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-41-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.41",
+                "priority": 610,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-41-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-41-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.41",
+                "priority": 610,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-42-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-42-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.42",
+                "priority": 620,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-42-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-42-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.42",
+                "priority": 620,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-43-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-43-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.43",
+                "priority": 630,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-43-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-43-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.43",
+                "priority": 630,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-44-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-44-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.44",
+                "priority": 640,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-44-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-44-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.44",
+                "priority": 640,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-45-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-45-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.45",
+                "priority": 650,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-45-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-45-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.45",
+                "priority": 650,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-46-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-46-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.46",
+                "priority": 660,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-46-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-46-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.46",
+                "priority": 660,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-47-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-47-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.47",
+                "priority": 670,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-47-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-47-res-example-02-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.47",
+                "priority": 670,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-48-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-48-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.48",
+                "priority": 680,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-48-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-48-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.48",
+                "priority": 680,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-49-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-49-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.49",
+                "priority": 690,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-49-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-49-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.49",
+                "priority": 690,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-50-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-50-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.50",
+                "priority": 700,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-50-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-50-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.50",
+                "priority": 700,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-51-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-51-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.51",
+                "priority": 710,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-51-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-51-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.51",
+                "priority": 710,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-52-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-52-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.52",
+                "priority": 720,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-52-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-52-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.52",
+                "priority": 720,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-53-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-53-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.53",
+                "priority": 730,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-53-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-53-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.53",
+                "priority": 730,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-54-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-54-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.54",
+                "priority": 740,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-54-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-54-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.54",
+                "priority": 740,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-55-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-55-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.55",
+                "priority": 750,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-55-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-55-res-example-03-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.55",
+                "priority": 750,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-56-res-example-06-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-56-res-example-06-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.56",
+                "priority": 760,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-56-res-example-06-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-56-res-example-06-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.56",
+                "priority": 760,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-57-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-57-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.57",
+                "priority": 770,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-57-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-57-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.57",
+                "priority": 770,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-58-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-58-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.58",
+                "priority": 780,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-58-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-58-res-example-05-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.58",
+                "priority": 780,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-59-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-59-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "192.0.2.59",
+                "priority": 790,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": [
+                  "10.240.1.5"
+                ]
+              }
+            },
+            {
+              "name": "glorfindel-block-192-0-2-59-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/securityRules/glorfindel-block-192-0-2-59-res-example-04-2c5f12a6b51bceafb36f14f3f21b4157-out",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "sourcePortRange": "*",
+                "destinationPortRange": "*",
+                "destinationAddressPrefix": "192.0.2.59",
+                "priority": 790,
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [
+                  "10.240.1.5"
+                ],
+                "destinationAddressPrefixes": []
               }
             }
           ],
@@ -41,103 +2715,139 @@
             {
               "name": "AllowVnetInBound",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/defaultSecurityRules/AllowVnetInBound",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/defaultSecurityRules",
               "properties": {
-                "description": "Allow inbound traffic from all VMs in VNET",
-                "access": "Allow",
-                "destinationAddressPrefix": "VirtualNetwork",
-                "destinationPortRange": "*",
-                "direction": "Inbound",
-                "priority": 65000,
                 "provisioningState": "Succeeded",
-                "sourceAddressPrefix": "VirtualNetwork",
                 "sourcePortRange": "*",
-                "protocol": "*"
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "VirtualNetwork",
+                "destinationAddressPrefix": "VirtualNetwork",
+                "priority": 65000,
+                "description": "Allow inbound traffic from all VMs in VNET",
+                "protocol": "*",
+                "access": "Allow",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
               }
             },
             {
               "name": "AllowAzureLoadBalancerInBound",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/defaultSecurityRules/AllowAzureLoadBalancerInBound",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/defaultSecurityRules",
               "properties": {
-                "description": "Allow inbound traffic from azure load balancer",
-                "access": "Allow",
-                "destinationAddressPrefix": "*",
-                "destinationPortRange": "*",
-                "direction": "Inbound",
-                "priority": 65001,
                 "provisioningState": "Succeeded",
-                "sourceAddressPrefix": "AzureLoadBalancer",
                 "sourcePortRange": "*",
-                "protocol": "*"
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "AzureLoadBalancer",
+                "destinationAddressPrefix": "*",
+                "priority": 65001,
+                "description": "Allow inbound traffic from azure load balancer",
+                "protocol": "*",
+                "access": "Allow",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
               }
             },
             {
               "name": "DenyAllInBound",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/defaultSecurityRules/DenyAllInBound",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/defaultSecurityRules",
               "properties": {
-                "description": "Deny all inbound traffic",
-                "access": "Deny",
-                "destinationAddressPrefix": "*",
-                "destinationPortRange": "*",
-                "direction": "Inbound",
-                "priority": 65500,
                 "provisioningState": "Succeeded",
-                "sourceAddressPrefix": "*",
                 "sourcePortRange": "*",
-                "protocol": "*"
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "*",
+                "destinationAddressPrefix": "*",
+                "priority": 65500,
+                "description": "Deny all inbound traffic",
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Inbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
               }
             },
             {
               "name": "AllowVnetOutBound",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/defaultSecurityRules/AllowVnetOutBound",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/defaultSecurityRules",
               "properties": {
-                "description": "Allow outbound traffic from all VMs to all VMs in VNET",
-                "access": "Allow",
-                "destinationAddressPrefix": "VirtualNetwork",
-                "destinationPortRange": "*",
-                "direction": "Outbound",
-                "priority": 65000,
                 "provisioningState": "Succeeded",
-                "sourceAddressPrefix": "VirtualNetwork",
                 "sourcePortRange": "*",
-                "protocol": "*"
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "VirtualNetwork",
+                "destinationAddressPrefix": "VirtualNetwork",
+                "priority": 65000,
+                "description": "Allow outbound traffic from all VMs to all VMs in VNET",
+                "protocol": "*",
+                "access": "Allow",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
               }
             },
             {
               "name": "AllowInternetOutBound",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/defaultSecurityRules/AllowInternetOutBound",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/defaultSecurityRules",
               "properties": {
-                "description": "Allow outbound traffic from all VMs to Internet",
-                "access": "Allow",
-                "destinationAddressPrefix": "Internet",
-                "destinationPortRange": "*",
-                "direction": "Outbound",
-                "priority": 65001,
                 "provisioningState": "Succeeded",
-                "sourceAddressPrefix": "*",
                 "sourcePortRange": "*",
-                "protocol": "*"
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "*",
+                "destinationAddressPrefix": "Internet",
+                "priority": 65001,
+                "description": "Allow outbound traffic from all VMs to Internet",
+                "protocol": "*",
+                "access": "Allow",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
               }
             },
             {
               "name": "DenyAllOutBound",
               "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01/defaultSecurityRules/DenyAllOutBound",
+              "etag": "W/\"00000000-0000-4000-8000-000000000002\"",
+              "type": "Microsoft.Network/networkSecurityGroups/defaultSecurityRules",
               "properties": {
-                "description": "Deny all outbound traffic",
-                "access": "Deny",
-                "destinationAddressPrefix": "*",
-                "destinationPortRange": "*",
-                "direction": "Outbound",
-                "priority": 65500,
                 "provisioningState": "Succeeded",
-                "sourceAddressPrefix": "*",
                 "sourcePortRange": "*",
-                "protocol": "*"
+                "destinationPortRange": "*",
+                "sourceAddressPrefix": "*",
+                "destinationAddressPrefix": "*",
+                "priority": 65500,
+                "description": "Deny all outbound traffic",
+                "protocol": "*",
+                "access": "Deny",
+                "direction": "Outbound",
+                "sourcePortRanges": [],
+                "destinationPortRanges": [],
+                "sourceAddressPrefixes": [],
+                "destinationAddressPrefixes": []
               }
             }
           ],
-          "networkInterfaces": [
+          "subnets": [
             {
-              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01"
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/virtualNetworks/vnet-example-01/subnets/snet-example-01"
             }
           ]
         }

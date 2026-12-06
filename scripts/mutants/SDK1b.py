@@ -7,7 +7,10 @@ tests/unit/test_sdk_mgmt_contracts.py and tests/unit/test_sdk_capture.py; after 
 M7061–M7065: an IPv6 address left, a domain outside Azure's let through by the check, a name resolved
 past the suite's network guard (tests/unit/test_network_guard.py), a retried response kept twice, an
 output under a git checkout accepted; after its second round, M7066–M7067: a domain shaped like an
-operation's name taken for one, a reverse resolution past the guard."""
+operation's name taken for one, a reverse resolution past the guard. Its second time, the bodies
+measured at the bench (06/12), M1830–M1839: what the bench's shape catches — a NIC behind its
+subnet's NSG alone, 60 blocks left there, no restore, points listed newest first and named out of
+order, a job's and an item's container written without its prefix."""
 _T = "tests/unit/test_sdk_mgmt_contracts.py"
 _C = "tests/unit/test_sdk_capture.py"
 _S = "scripts/sdk_capture.py"
@@ -15,6 +18,7 @@ _A = "scripts/sdk_anonymize.py"
 _G = "tests/unit/network_guard.py"
 _N = "tests/unit/test_network_guard.py"
 _AZ = "glorfindel/providers/azure"
+_ME = "tests/unit/test_sdk_mgmt_contracts.py::"
 
 MUTANTS = [
     ("M6962", "an SDK enum read by its str(): every allow the SDK hands on reads « securityruleaccess.allow », "
@@ -96,19 +100,63 @@ MUTANTS = [
      '        r"(?:network|compute|backup)\\.[a-z_]+\\.[a-z_]+", token.lower())\n'),
     ("M7067", "the suite's network guard lets an address be resolved back beyond the machine (SDK1b, second round)",
      _G, '"socket.gethostbyaddr": 0, "socket.getnameinfo": 2}', '"socket.gethostbyaddr": 0}'),
+    # SDK1b's second time: the measured bodies (06/12).
+    ("M1830", "a NIC governed by its subnet's NSG alone given an any/any deny: the other VM behind the subnet "
+     "cut off by the isolation (SDK1b, measured)", f"{_AZ}/network.py",
+     '                "ip_scoped": scope in ("subnet", "none") or shared,\n',
+     '                "ip_scoped": scope == "none" or shared,\n'),
+    ("M1831", "the last restore read from every job of the VM: the night's backup taken for a restore, the "
+     "recovery pass reads a restore that never ran (SDK1b, measured)", f"{_AZ}/recovery.py",
+     '            if p is None or str(getattr(p, "operation", "") or "").lower() != "restore":\n',
+     "            if p is None:\n"),
+    ("M1832", "the item's container read from its `containerName`: the bench writes it without "
+     "`IaasVMContainer;`, the points are read under a container that does not exist (SDK1b, measured)",
+     f"{_AZ}/backup.py",
+     '                container = parts[low.index("protectioncontainers") + 1]\n',
+     '                container = getattr(found.properties, "container_name", None) or container\n'),
+    ("M1833", "the posture's age read from the last point listed: the bench lists them newest first, the "
+     "oldest taken (SDK1b, measured)", f"{_AZ}/backup.py",
+     "            latest = max((t for t in times if t), default=None)\n",
+     "            latest = ([t for t in times if t] or [None])[-1]\n"),
+    ("M1834", "the console counts the isolations and the quarantine only: blind to the 120 blocks left on "
+     "the bench's NSG, read as not restricted (SDK1b, measured)", f"{_AZ}/readers.py",
+     '            glor = [r for r in rules if (getattr(r, "name", "") or "").startswith("glorfindel-")]\n',
+     '            glor = [r for r in rules if (getattr(r, "name", "") or "").startswith(\n'
+     '                ("glorfindel-iso", "glorfindel-quarantine"))]\n'),
+    ("M1835", "the precedence check places the next block at 200 whatever is taken: the bench's next is "
+     "800, an allow at 795 unsaid (SDK1b, measured)", f"{_AZ}/readers.py",
+     "            blk = next((p for p in range(200, 4000, 10) if p not in used), None)\n",
+     "            blk = 200\n"),
+    ("M1836", "a backup's job looked for without its VM: the other VM's, a minute later the same night, "
+     "taken (SDK1b, measured)", f"{_AZ}/backup.py",
+     '                if (getattr(p, "entity_friendly_name", "") or "").lower() != vm_name.lower():\n'
+     "                    continue\n",
+     ""),
+    ("M1837", "the points for a restore ordered by their name: the bench's names follow no order of time, "
+     "the operator offered an older point first (SDK1b, measured)", f"{_AZ}/restore.py",
+     '        return sorted(out, key=lambda p: p["time"], reverse=True)\n',
+     '        return sorted(out, key=lambda p: p["name"], reverse=True)\n'),
+    ("M1838", "a job's container compared to the item's canonical name: the bench writes it without "
+     "`IaasVMContainer;`, no job is ever found (SDK1b, measured)", f"{_AZ}/backup.py",
+     '                        and not container.lower().endswith(f";{vm_rg.lower()};{vm_name.lower()}")):\n',
+     "                        and container.lower() != _backup_item_names(vm_rg, vm_name)[0].lower()):\n"),
+    ("M1839", "an NSG's NICs read as a list: the bench's subnet NSG leaves `networkInterfaces` out, the "
+     "console's inventory raises (SDK1b, measured)", f"{_AZ}/readers.py",
+     "            nic_ids = [n.id for n in (nsg.network_interfaces or [])]\n",
+     "            nic_ids = [n.id for n in nsg.network_interfaces]\n"),
 ]
 TESTS = {
     "M6962": f"{_T}::test_the_nsg_audit_through_the_sdk",
     "M6963": f"{_T}::test_the_vm_through_the_sdk_names_its_nic_its_os_and_its_disks",
     "M6964": f"{_T}::test_a_vm_whose_body_leaves_out_its_data_disks",
     "M6965": f"{_T}::test_a_subnet_without_nsg_is_read_as_none_and_an_unread_one_as_unknown",
-    "M6966": f"{_T}::test_a_job_s_details_through_the_sdk",
+    "M6966": f"{_T}::test_a_restore_s_details_name_the_point_it_restored",
     "M6967": f"{_T}::test_a_job_whose_details_carry_no_extended_info",
     "M6968": f"{_T}::test_the_recovery_points_through_the_sdk",
     "M6969": f"{_T}::test_the_recovery_points_through_the_sdk",
     "M6970": f"{_T}::test_an_nsg_with_our_name_and_no_tag_is_not_ours",
     "M6971": f"{_T}::test_the_orphan_sweep_reads_the_nic_listing_through_the_sdk",
-    "M6972": f"{_T}::test_the_nsg_audit_through_the_sdk",
+    "M6972": f"{_T}::test_a_nic_with_its_own_nsg_is_governed_by_both",
     "M6973": f"{_C}::test_the_transport_refuses_any_method_but_get_before_it_leaves",
     "M6974": f"{_C}::test_the_script_reads_only_from_a_closed_list",
     "M6975": f"{_C}::test_nothing_real_leaves_the_anonymization",
@@ -122,4 +170,14 @@ TESTS = {
     "M7066": f"{_C}::test_a_domain_shaped_like_an_operation_a_namespace_or_a_file_is_a_domain",
     "M7067": f"{_N}::test_the_rule_reaches_this_machine_only "
              f"{_N}::test_a_connection_beyond_this_machine_is_refused_before_it_leaves",
+    "M1830": f"{_ME}test_the_nsg_audit_through_the_sdk",
+    "M1831": f"{_ME}test_the_vault_s_jobs_through_the_sdk",
+    "M1832": f"{_ME}test_the_protected_item_s_stored_names_are_read_from_its_id",
+    "M1833": f"{_ME}test_the_recovery_points_through_the_sdk",
+    "M1834": f"{_ME}test_the_console_s_inventory_through_the_sdk",
+    "M1835": f"{_ME}test_an_allow_between_the_isolation_and_the_next_block_is_said_for_the_block_only",
+    "M1836": f"{_ME}test_a_backup_s_job_is_found_for_its_vm_never_the_other_s_of_the_same_night",
+    "M1837": f"{_ME}test_the_recovery_points_through_the_sdk",
+    "M1838": f"{_ME}test_a_backup_s_job_is_found_for_its_vm_never_the_other_s_of_the_same_night",
+    "M1839": f"{_ME}test_the_console_s_inventory_through_the_sdk",
 }

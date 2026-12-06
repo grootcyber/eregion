@@ -1,10 +1,10 @@
 {
   "operation": "compute.virtual_machines.get",
-  "source": "hypothesis",
+  "source": "measured",
+  "captured": "2026-12-06",
   "sdk": "azure-mgmt-compute==39.0.0",
   "api_version": "2026-04-01",
-  "reference": "https://learn.microsoft.com/en-us/rest/api/compute/virtual-machines/get?view=rest-compute-2026-04-01",
-  "note": "Hypothesis (SDK1b, #1017): the shape of the REST reference's sample response for this operation, its values made up for the bench at rest (one VM behind its NIC's NSG and its subnet's, the quarantine NSG on standby, a vault). To be replaced by the body measured at the bench (scripts/sdk_capture.py, the maintainer's gesture).",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
   "responses": [
     {
       "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01?api-version=2026-04-01",
@@ -14,66 +14,325 @@
         "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01",
         "type": "Microsoft.Compute/virtualMachines",
         "location": "westeurope",
-        "tags": {},
-        "etag": "\"3\"",
+        "tags": {
+          "annatar-test": "true",
+          "eregion": "text-example-17",
+          "eregion-target": "text-example-18",
+          "eregion-zone": "bench",
+          "tag-example-01": "text-example-19",
+          "managed-by": "text-example-20",
+          "tag-example-02": "text-example-21"
+        },
+        "identity": {
+          "type": "SystemAssigned, UserAssigned",
+          "principalId": "00000000-0000-4000-8000-00000000000a",
+          "tenantId": "00000000-0000-4000-8000-00000000000b",
+          "userAssignedIdentities": {
+            "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-example-01": {
+              "principalId": "00000000-0000-4000-8000-00000000000c",
+              "clientId": "00000000-0000-4000-8000-00000000000d"
+            }
+          }
+        },
         "properties": {
-          "vmId": "00000000-0000-4000-8000-000000000191",
           "hardwareProfile": {
-            "vmSize": "Standard_B2s"
+            "vmSize": "Standard_D2as_v6"
           },
+          "provisioningState": "Succeeded",
+          "vmId": "00000000-0000-4000-8000-00000000000e",
           "storageProfile": {
             "imageReference": {
               "publisher": "Canonical",
-              "offer": "ubuntu-24_04-lts",
-              "sku": "server",
+              "offer": "0001-com-ubuntu-server-jammy",
+              "sku": "22_04-lts-gen2",
               "version": "latest",
-              "exactVersion": "24.04.202611010"
+              "exactVersion": "22.04.202606110"
             },
             "osDisk": {
               "osType": "Linux",
               "name": "disk-example-01",
               "createOption": "FromImage",
               "caching": "ReadWrite",
+              "writeAcceleratorEnabled": false,
               "managedDisk": {
-                "storageAccountType": "Standard_LRS",
                 "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/disks/disk-example-01"
-              },
-              "deleteOption": "Detach",
-              "diskSizeGB": 30
+              }
             },
             "dataDisks": [],
-            "diskControllerType": "SCSI"
+            "diskControllerType": "NVMe"
           },
           "osProfile": {
             "computerName": "vm-example-01",
-            "adminUsername": "azureuser",
             "linuxConfiguration": {
               "disablePasswordAuthentication": true,
+              "ssh": {
+                "publicKeys": [
+                  {
+                    "path": "/home/user-example-01/.ssh/authorized_keys",
+                    "keyData": "ssh-rsa AAAAstand-in"
+                  }
+                ]
+              },
               "provisionVMAgent": true,
               "patchSettings": {
                 "patchMode": "ImageDefault",
                 "assessmentMode": "ImageDefault"
-              }
+              },
+              "enableVMAgentPlatformUpdates": true
             },
             "secrets": [],
             "allowExtensionOperations": true,
-            "requireGuestProvisionSignal": true
+            "requireGuestProvisionSignal": true,
+            "adminUsername": "user-example-01"
+          },
+          "securityProfile": {
+            "securityType": "Standard"
           },
           "networkProfile": {
             "networkInterfaces": [
               {
-                "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01"
+                "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-02",
+                "properties": {
+                  "primary": true
+                }
               }
             ]
           },
           "diagnosticsProfile": {
             "bootDiagnostics": {
-              "enabled": true
+              "enabled": false
             }
           },
+          "priority": "Regular",
+          "extensionsTimeBudget": "PT1H30M",
+          "timeCreated": "2026-06-30T19:47:50.086266+00:00"
+        },
+        "etag": "\"245\"",
+        "resources": [
+          {
+            "name": "ext-example-01",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01/extensions/ext-example-01",
+            "type": "Microsoft.Compute/virtualMachines/extensions",
+            "location": "westeurope",
+            "tags": {},
+            "properties": {
+              "autoUpgradeMinorVersion": true,
+              "provisioningState": "Succeeded",
+              "enableAutomaticUpgrade": false,
+              "suppressFailures": false,
+              "publisher": "Microsoft.Azure.Monitor",
+              "type": "ext-example-01",
+              "typeHandlerVersion": "1.0"
+            }
+          },
+          {
+            "name": "ext-example-02",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01/extensions/ext-example-02",
+            "type": "Microsoft.Compute/virtualMachines/extensions",
+            "location": "westeurope",
+            "tags": {},
+            "properties": {
+              "autoUpgradeMinorVersion": true,
+              "provisioningState": "Succeeded",
+              "enableAutomaticUpgrade": false,
+              "suppressFailures": false,
+              "publisher": "Microsoft.Azure.Chaos",
+              "type": "ext-example-02",
+              "typeHandlerVersion": "1.0",
+              "settings": {
+                "appinsightskey": "",
+                "domain-example-01.example.org": "00000000-0000-4000-8000-00000000000d",
+                "profile": "00000000-0000-4000-8000-00000000000f"
+              }
+            }
+          },
+          {
+            "name": "ext-example-03",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01/extensions/ext-example-03",
+            "type": "Microsoft.Compute/virtualMachines/extensions",
+            "location": "westeurope",
+            "tags": {
+              "annatar-test": "true",
+              "eregion": "text-example-22",
+              "eregion-target": "text-example-23",
+              "eregion-zone": "bench",
+              "tag-example-01": "text-example-24",
+              "managed-by": "text-example-25",
+              "tag-example-02": "text-example-26"
+            },
+            "properties": {
+              "autoUpgradeMinorVersion": true,
+              "provisioningState": "Succeeded",
+              "enableAutomaticUpgrade": false,
+              "suppressFailures": false,
+              "publisher": "Microsoft.Azure.Extensions",
+              "type": "CustomScript",
+              "typeHandlerVersion": "2.1",
+              "settings": {
+                "script": "c3RhbmQtaW4="
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02?api-version=2026-04-01",
+      "status": 200,
+      "body": {
+        "name": "vm-example-02",
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02",
+        "type": "Microsoft.Compute/virtualMachines",
+        "location": "westeurope",
+        "tags": {
+          "always-on": "true",
+          "eregion": "text-example-27",
+          "tag-example-01": "text-example-28",
+          "managed-by": "text-example-29",
+          "tag-example-02": "text-example-30"
+        },
+        "identity": {
+          "type": "SystemAssigned",
+          "principalId": "00000000-0000-4000-8000-000000000010",
+          "tenantId": "00000000-0000-4000-8000-00000000000b"
+        },
+        "properties": {
+          "hardwareProfile": {
+            "vmSize": "Standard_D2as_v6"
+          },
           "provisioningState": "Succeeded",
-          "timeCreated": "2026-11-02T08:12:44.1234567+00:00"
-        }
+          "vmId": "00000000-0000-4000-8000-000000000011",
+          "storageProfile": {
+            "imageReference": {
+              "publisher": "Canonical",
+              "offer": "0001-com-ubuntu-server-jammy",
+              "sku": "22_04-lts-gen2",
+              "version": "latest",
+              "exactVersion": "22.04.202610140"
+            },
+            "osDisk": {
+              "osType": "Linux",
+              "name": "disk-example-02",
+              "createOption": "FromImage",
+              "caching": "ReadWrite",
+              "writeAcceleratorEnabled": false,
+              "managedDisk": {
+                "storageAccountType": "Standard_LRS",
+                "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/disks/disk-example-02"
+              },
+              "deleteOption": "Detach",
+              "diskSizeGB": 30
+            },
+            "dataDisks": [
+              {
+                "lun": 10,
+                "name": "disk-example-03",
+                "createOption": "Attach",
+                "caching": "None",
+                "writeAcceleratorEnabled": false,
+                "managedDisk": {
+                  "storageAccountType": "Standard_LRS",
+                  "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/disks/disk-example-03"
+                },
+                "deleteOption": "Detach",
+                "diskSizeGB": 32,
+                "toBeDetached": false
+              }
+            ],
+            "diskControllerType": "NVMe"
+          },
+          "osProfile": {
+            "computerName": "vm-example-02",
+            "linuxConfiguration": {
+              "disablePasswordAuthentication": true,
+              "ssh": {
+                "publicKeys": [
+                  {
+                    "path": "/home/user-example-01/.ssh/authorized_keys",
+                    "keyData": "ssh-rsa AAAAstand-in"
+                  }
+                ]
+              },
+              "provisionVMAgent": true,
+              "patchSettings": {
+                "patchMode": "ImageDefault",
+                "assessmentMode": "ImageDefault"
+              },
+              "enableVMAgentPlatformUpdates": true
+            },
+            "secrets": [],
+            "allowExtensionOperations": true,
+            "requireGuestProvisionSignal": true,
+            "adminUsername": "user-example-01"
+          },
+          "securityProfile": {
+            "securityType": "Standard"
+          },
+          "networkProfile": {
+            "networkInterfaces": [
+              {
+                "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01",
+                "properties": {
+                  "primary": true
+                }
+              }
+            ]
+          },
+          "diagnosticsProfile": {
+            "bootDiagnostics": {
+              "enabled": false
+            }
+          },
+          "priority": "Regular",
+          "extensionsTimeBudget": "PT1H30M",
+          "timeCreated": "2026-10-16T07:30:11.0289865+00:00"
+        },
+        "etag": "\"4\"",
+        "resources": [
+          {
+            "name": "ext-example-01",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02/extensions/ext-example-01",
+            "type": "Microsoft.Compute/virtualMachines/extensions",
+            "location": "westeurope",
+            "tags": {},
+            "properties": {
+              "autoUpgradeMinorVersion": true,
+              "provisioningState": "Succeeded",
+              "enableAutomaticUpgrade": false,
+              "suppressFailures": false,
+              "publisher": "Microsoft.Azure.Monitor",
+              "type": "ext-example-01",
+              "typeHandlerVersion": "1.0"
+            }
+          },
+          {
+            "name": "ext-example-03",
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02/extensions/ext-example-03",
+            "type": "Microsoft.Compute/virtualMachines/extensions",
+            "location": "westeurope",
+            "tags": {
+              "annatar-test": "true",
+              "eregion": "text-example-31",
+              "eregion-target": "text-example-32",
+              "eregion-zone": "bench",
+              "tag-example-01": "text-example-33",
+              "managed-by": "text-example-34",
+              "tag-example-02": "text-example-35"
+            },
+            "properties": {
+              "autoUpgradeMinorVersion": true,
+              "provisioningState": "Succeeded",
+              "enableAutomaticUpgrade": false,
+              "suppressFailures": false,
+              "publisher": "Microsoft.Azure.Extensions",
+              "type": "CustomScript",
+              "typeHandlerVersion": "2.1",
+              "settings": {
+                "script": "c3RhbmQtaW4="
+              }
+            }
+          }
+        ]
       }
     }
   ]

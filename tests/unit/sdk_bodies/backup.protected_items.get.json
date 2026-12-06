@@ -1,0 +1,104 @@
+{
+  "operation": "backup.protected_items.get",
+  "source": "measured",
+  "captured": "2026-12-06",
+  "sdk": "azure-mgmt-recoveryservicesbackup==11.2.0",
+  "api_version": "2026-10-01",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
+  "responses": [
+    {
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01?api-version=2026-10-01",
+      "status": 200,
+      "body": {
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-01/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-01",
+        "name": "VM;iaasvmcontainerv2;rg-example-01;vm-example-01",
+        "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems",
+        "properties": {
+          "friendlyName": "vm-example-01",
+          "virtualMachineId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01",
+          "protectionStatus": "Healthy",
+          "protectionState": "Protected",
+          "healthStatus": "Passed",
+          "healthDetails": [
+            {
+              "code": 400239,
+              "title": "IaasVmHealthGreenDefault",
+              "message": "Backup pre-check status of this virtual machine is OK.",
+              "recommendations": []
+            }
+          ],
+          "lastBackupStatus": "Completed",
+          "lastBackupTime": "2026-12-06T02:41:47.4818406Z",
+          "protectedItemDataId": "1847848038119144494",
+          "extendedProperties": {
+            "linuxVmApplicationName": ""
+          },
+          "policyType": "V1",
+          "protectedItemType": "Microsoft.Compute/virtualMachines",
+          "backupManagementType": "AzureIaasVM",
+          "workloadType": "VM",
+          "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-01",
+          "sourceResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01",
+          "policyId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupPolicies/res-example-01",
+          "policyName": "res-example-01",
+          "lastRecoveryPoint": "2026-12-06T02:41:53.5490204Z",
+          "vaultId": "https://management.azure.com/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01",
+          "isArchiveEnabled": false,
+          "softDeleteRetentionPeriod": 0,
+          "sourceLocation": "westeurope",
+          "sourceSideScanInfo": {
+            "sourceSideScanStatus": "NotConfigured",
+            "sourceSideScanSummary": "Unknown"
+          }
+        }
+      }
+    },
+    {
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02?api-version=2026-10-01",
+      "status": 200,
+      "body": {
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupFabrics/Azure/protectionContainers/IaasVMContainer;iaasvmcontainerv2;rg-example-01;vm-example-02/protectedItems/VM;iaasvmcontainerv2;rg-example-01;vm-example-02",
+        "name": "VM;iaasvmcontainerv2;rg-example-01;vm-example-02",
+        "type": "Microsoft.RecoveryServices/vaults/backupFabrics/protectionContainers/protectedItems",
+        "properties": {
+          "friendlyName": "vm-example-02",
+          "virtualMachineId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02",
+          "protectionStatus": "Healthy",
+          "protectionState": "Protected",
+          "healthStatus": "Passed",
+          "healthDetails": [
+            {
+              "code": 400239,
+              "title": "IaasVmHealthGreenDefault",
+              "message": "Backup pre-check status of this virtual machine is OK.",
+              "recommendations": []
+            }
+          ],
+          "lastBackupStatus": "Completed",
+          "lastBackupTime": "2026-12-06T02:42:45.8048579Z",
+          "protectedItemDataId": "1847848039326437763",
+          "extendedProperties": {
+            "linuxVmApplicationName": ""
+          },
+          "policyType": "V1",
+          "protectedItemType": "Microsoft.Compute/virtualMachines",
+          "backupManagementType": "AzureIaasVM",
+          "workloadType": "VM",
+          "containerName": "iaasvmcontainerv2;rg-example-01;vm-example-02",
+          "sourceResourceId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02",
+          "policyId": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01/backupPolicies/res-example-01",
+          "policyName": "res-example-01",
+          "lastRecoveryPoint": "2026-12-06T02:42:53.592161Z",
+          "vaultId": "https://management.azure.com/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.RecoveryServices/vaults/rsv-example-01",
+          "isArchiveEnabled": false,
+          "softDeleteRetentionPeriod": 0,
+          "sourceLocation": "westeurope",
+          "sourceSideScanInfo": {
+            "sourceSideScanStatus": "NotConfigured",
+            "sourceSideScanSummary": "Unknown"
+          }
+        }
+      }
+    }
+  ]
+}

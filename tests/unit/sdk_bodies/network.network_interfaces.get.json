@@ -1,54 +1,61 @@
 {
   "operation": "network.network_interfaces.get",
-  "source": "hypothesis",
+  "source": "measured",
+  "captured": "2026-12-06",
   "sdk": "azure-mgmt-network==33.1.0",
   "api_version": "2026-03-01",
-  "reference": "https://learn.microsoft.com/en-us/rest/api/virtualnetwork/network-interfaces/get?view=rest-virtualnetwork-2026-03-01",
-  "note": "Hypothesis (SDK1b, #1017): the shape of the REST reference's sample response for this operation, its values made up for the bench at rest (one VM behind its NIC's NSG and its subnet's, the quarantine NSG on standby, a vault). To be replaced by the body measured at the bench (scripts/sdk_capture.py, the maintainer's gesture).",
+  "note": "Measured at the bench (scripts/sdk_capture.py), anonymized.",
   "responses": [
     {
-      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01?api-version=2026-03-01",
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-02?api-version=2026-03-01",
       "status": 200,
       "body": {
-        "name": "nic-example-01",
-        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01",
-        "etag": "W/\"00000000-0000-4000-8000-000000000074\"",
-        "type": "Microsoft.Network/networkInterfaces",
-        "location": "westeurope",
-        "kind": "Regular",
+        "name": "nic-example-02",
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-02",
+        "etag": "W/\"00000000-0000-4000-8000-000000000008\"",
+        "tags": {
+          "annatar-test": "true",
+          "eregion": "text-example-36",
+          "eregion-target": "text-example-37",
+          "eregion-zone": "bench",
+          "tag-example-01": "text-example-38",
+          "managed-by": "text-example-39",
+          "tag-example-02": "text-example-40"
+        },
         "properties": {
           "provisioningState": "Succeeded",
-          "resourceGuid": "00000000-0000-4000-8000-00000000012d",
+          "resourceGuid": "00000000-0000-4000-8000-000000000009",
           "ipConfigurations": [
             {
-              "name": "ipconfig1",
-              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01/ipConfigurations/ipconfig1",
-              "etag": "W/\"00000000-0000-4000-8000-000000000073\"",
+              "name": "ipconfig-example-01",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-02/ipConfigurations/ipconfig-example-01",
+              "etag": "W/\"00000000-0000-4000-8000-000000000008\"",
               "type": "Microsoft.Network/networkInterfaces/ipConfigurations",
               "properties": {
-                "primary": true,
-                "privateIPAddress": "10.240.1.4",
-                "privateIPAddressVersion": "IPv4",
-                "privateIPAllocationMethod": "Dynamic",
                 "provisioningState": "Succeeded",
+                "privateIPAddress": "10.240.1.4",
+                "privateIPAllocationMethod": "Dynamic",
+                "publicIPAddress": {
+                  "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/publicIPAddresses/pip-example-02"
+                },
                 "subnet": {
                   "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/virtualNetworks/vnet-example-01/subnets/snet-example-01"
                 },
-                "publicIPAddress": {
-                  "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/publicIPAddresses/pip-example-01"
-                }
+                "primary": true,
+                "privateIPAddressVersion": "IPv4"
               }
             }
           ],
           "dnsSettings": {
-            "appliedDnsServers": [],
             "dnsServers": [],
-            "internalDomainNameSuffix": "example.ax.internal.cloudapp.net"
+            "appliedDnsServers": [],
+            "internalDomainNameSuffix": "host-example-01.ax.ipconfig-example-01.cloudapp.net"
           },
-          "macAddress": "00-00-5E-00-53-01",
+          "macAddress": "00-00-5E-00-53-02",
           "enableAcceleratedNetworking": false,
-          "enableIPForwarding": false,
           "vnetEncryptionSupported": false,
+          "enableIPForwarding": false,
+          "disableTcpStateTracking": false,
           "primary": true,
           "virtualMachine": {
             "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-01"
@@ -56,12 +63,81 @@
           "hostedWorkloads": [],
           "tapConfigurations": [],
           "nicType": "Standard",
+          "allowPort25Out": false,
+          "defaultOutboundConnectivityEnabled": false,
           "auxiliaryMode": "None",
-          "auxiliarySku": "None",
-          "networkSecurityGroup": {
-            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkSecurityGroups/nsg-example-01"
-          }
-        }
+          "auxiliarySku": "None"
+        },
+        "type": "Microsoft.Network/networkInterfaces",
+        "location": "westeurope",
+        "kind": "Regular"
+      }
+    },
+    {
+      "url": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01?api-version=2026-03-01",
+      "status": 200,
+      "body": {
+        "name": "nic-example-01",
+        "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01",
+        "etag": "W/\"00000000-0000-4000-8000-000000000006\"",
+        "tags": {
+          "annatar-test": "true",
+          "eregion": "text-example-41",
+          "eregion-target": "text-example-42",
+          "eregion-zone": "bench",
+          "tag-example-01": "text-example-43",
+          "managed-by": "text-example-44",
+          "tag-example-02": "text-example-45"
+        },
+        "properties": {
+          "provisioningState": "Succeeded",
+          "resourceGuid": "00000000-0000-4000-8000-000000000007",
+          "ipConfigurations": [
+            {
+              "name": "ipconfig-example-01",
+              "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/networkInterfaces/nic-example-01/ipConfigurations/ipconfig-example-01",
+              "etag": "W/\"00000000-0000-4000-8000-000000000006\"",
+              "type": "Microsoft.Network/networkInterfaces/ipConfigurations",
+              "properties": {
+                "provisioningState": "Succeeded",
+                "privateIPAddress": "10.240.1.5",
+                "privateIPAllocationMethod": "Dynamic",
+                "publicIPAddress": {
+                  "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/publicIPAddresses/pip-example-01"
+                },
+                "subnet": {
+                  "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Network/virtualNetworks/vnet-example-01/subnets/snet-example-01"
+                },
+                "primary": true,
+                "privateIPAddressVersion": "IPv4"
+              }
+            }
+          ],
+          "dnsSettings": {
+            "dnsServers": [],
+            "appliedDnsServers": [],
+            "internalDomainNameSuffix": "host-example-01.ax.ipconfig-example-01.cloudapp.net"
+          },
+          "macAddress": "00-00-5E-00-53-01",
+          "enableAcceleratedNetworking": false,
+          "vnetEncryptionSupported": false,
+          "enableIPForwarding": false,
+          "disableTcpStateTracking": false,
+          "primary": true,
+          "virtualMachine": {
+            "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-example-01/providers/Microsoft.Compute/virtualMachines/vm-example-02"
+          },
+          "hostedWorkloads": [],
+          "tapConfigurations": [],
+          "nicType": "Standard",
+          "allowPort25Out": false,
+          "defaultOutboundConnectivityEnabled": false,
+          "auxiliaryMode": "None",
+          "auxiliarySku": "None"
+        },
+        "type": "Microsoft.Network/networkInterfaces",
+        "location": "westeurope",
+        "kind": "Regular"
       }
     }
   ]

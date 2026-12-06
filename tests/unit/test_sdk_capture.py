@@ -6,6 +6,10 @@ addresses private and public, a MAC, an e-mail, a user, a host, an OS disk named
 (`<vm>_OsDisk_1_<32 hex>`, its group in capitals in its id: SDK1e), one of Glorfindel's rules naming its
 NIC by its mark and a block naming its attacker by its address. Nothing of it may come out.
 
+The bench made up is built on the hypotheses (tests/unit/sdk_bodies/hypotheses/, `m.captures(hypothesis=True)`):
+their stand-ins are few and known, each given a real-looking value. The measured bodies are full of the
+anonymization's stand-ins already; `check` says them clean.
+
 No Azure, no network (`sdk_mgmt.offline`); every « real » value here is made up.
 """
 from __future__ import annotations
@@ -65,10 +69,10 @@ def _realize(text: str) -> str:
 
 
 def _world() -> tuple[list[dict], dict]:
-    """The bodies of tests/unit/sdk_bodies/ made to look real, and more: a tag with an e-mail, an
+    """The hypotheses of tests/unit/sdk_bodies/hypotheses/ made to look real, and more: a tag with an e-mail, an
     NSG of another group, an uppercase GUID, an isolation rule ending with its NIC's mark, a block
     naming its attacker's address."""
-    caps = [json.loads(_realize(json.dumps(c))) for c in m.captures()]
+    caps = [json.loads(_realize(json.dumps(c))) for c in m.captures(hypothesis=True)]
     by_op = {c["operation"]: c for c in caps}
     nic_id = m.body(by_op["network.network_interfaces.get"])["id"]
     mark = hashlib.sha256(nic_id.lower().encode()).hexdigest()[:32]
@@ -176,7 +180,7 @@ def test_the_identity_is_az_login_s(sc):
 
 
 def test_a_read_outside_the_list_is_refused_before_any_call(sc):
-    arm = m.Arm(*m.captures())
+    arm = m.Arm(*m.captures(hypothesis=True))
     clients = sc.clients(m._Credential(), m.SUB, session=arm.session())
     for op in ("network.security_rules.begin_delete", "network.public_ip_addresses.get",
                "network.network_security_groups.begin_create_or_update"):
@@ -189,7 +193,7 @@ def test_the_transport_refuses_any_method_but_get_before_it_leaves(sc):
     """Even called past the closed list, a write never leaves: each client's transport refuses a
     DELETE, a PUT, a PATCH — nothing reaches the socket."""
     from azure.mgmt.network.models import SecurityRule
-    arm = m.Arm(*m.captures())
+    arm = m.Arm(*m.captures(hypothesis=True))
     net = sc.clients(m._Credential(), m.SUB, session=arm.session())["network"]
     writes = (lambda: net.security_rules.begin_delete(m.RG, "nsg-example-01", "r").result(),
               lambda: net.security_rules.begin_create_or_update(m.RG, "nsg-example-01", "r", SecurityRule(
@@ -294,7 +298,7 @@ def test_a_leak_writes_nothing(sc, monkeypatch, tmp_path):
 
 
 def test_check_says_a_folder_clean_or_not(sc, monkeypatch, tmp_path, capsys):
-    """`check` on a folder: clean for stand-ins only (the hypotheses too); not clean for a GUID, an
+    """`check` on a folder: clean for stand-ins only (the measured bodies, the hypotheses too); not clean for a GUID, an
     address or a word the maintainer forbids — its kind said, never the value. The subscription of
     the environment is forbidden by itself."""
     out, _a, _files, _world_ = _anonymized(sc, monkeypatch)
@@ -302,7 +306,7 @@ def test_check_says_a_folder_clean_or_not(sc, monkeypatch, tmp_path, capsys):
     monkeypatch.delenv("AZURE_SUBSCRIPTION_ID", raising=False)
     monkeypatch.delenv("AZURE_TENANT_ID", raising=False)
     assert sc.main(["check", str(tmp_path)]) == 0
-    assert sc.main(["check", str(m.BODIES)]) == 0
+    assert sc.main(["check", str(m.BODIES)]) == 0 and sc.main(["check", str(m.HYPOTHESES)]) == 0
     assert sc.main(["check", str(tmp_path), "--forbid", "nic-example-01"]) == 1
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "vm-example-01")
     assert sc.main(["check", str(tmp_path)]) == 1
@@ -360,7 +364,7 @@ JWT = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJtYWRlLXVwIn0.c2ln"
 def _trap() -> dict:
     """A body made to trap the anonymization: IPv6 addresses, a domain outside Azure's under its
     host keys, a tag key, secrets under their keys and in a URL, 32 hex, an error's free text."""
-    base = m.load("network.network_interfaces.get")
+    base = m.load("network.network_interfaces.get", hypothesis=True)
     nic = m.body(base)
     nic["properties"]["dnsSettings"] |= {"internalFqdn": "web01.acmecorp.fr"}
     nic["properties"]["ipConfigurations"][0]["properties"]["publicIPAddressV6"] = "2a01:4f8:c17:1::1"
@@ -404,7 +408,7 @@ def test_a_body_made_to_trap_the_anonymization_comes_out_clean(sc):
 def test_check_refuses_each_form_the_anonymization_must_not_leave(sc, planted, said):
     """`check`'s half of the check: each of these forms, planted in a clean body, is refused — its
     kind said, never its value."""
-    clean = {"x.json": m.load("network.network_interfaces.get")}
+    clean = {"x.json": m.load("network.network_interfaces.get", hypothesis=True)}
     assert sc.structural(clean) == []
     m.body(clean["x.json"])["properties"]["planted"] = planted
     found = sc.structural(clean)
@@ -423,8 +427,8 @@ def test_a_secret_left_under_its_key_is_refused(sc):
 def test_a_response_retried_by_the_sdk_is_kept_once(sc):
     """A 429, then a 200: the SDK retries, the hook sees both — the read keeps the 200 alone, and
     the capture goes on (it raised outside its guard)."""
-    vm_id = m.body(m.load("compute.virtual_machines.get"))["id"]
-    arm = m.Arm(*m.captures()).once(vm_id, {"error": {"code": "TooManyRequests", "message": "later"}}, 429)
+    vm_id = m.body(m.load("compute.virtual_machines.get", hypothesis=True))["id"]
+    arm = m.Arm(*m.captures(hypothesis=True)).once(vm_id, {"error": {"code": "TooManyRequests", "message": "later"}}, 429)
     clients = sc.clients(m._Credential(), m.SUB, session=arm.session())
     [one] = sc._read(clients, "compute.virtual_machines.get", vm_id.split("/")[4], vm_id.rsplit("/", 1)[1])
     assert one["status"] == 200 and len(arm.sent("virtualMachines/")) == 2
@@ -437,12 +441,12 @@ def test_a_name_that_is_a_word_of_the_structure_is_refused_never_spread(sc):
     """A resource group named `network`, a domain whose first label is `api`: replaced as names
     everywhere, they would break every id (`Microsoft.Network`) and every URL (`api-version`). The
     domain is replaced whole; the group stays real — and the check refuses the files."""
-    trap = m.load("network.network_interfaces.get")
+    trap = m.load("network.network_interfaces.get", hypothesis=True)
     m.body(trap)["properties"]["dnsSettings"]["internalFqdn"] = "api.acmecorp.fr"
     out, _a = sc.anonymize({"x.json": trap})
     text = json.dumps(out)
     assert "Microsoft.Network/networkInterfaces" in text and "api-version=" in text and "acmecorp" not in text
-    grouped = json.loads(json.dumps(m.load("network.network_interfaces.get")).replace(m.RG, "network"))
+    grouped = json.loads(json.dumps(m.load("network.network_interfaces.get", hypothesis=True)).replace(m.RG, "network"))
     with pytest.raises(sc.Leak, match="ARM id naming something real"):
         sc.anonymize({"x.json": grouped})
 
@@ -453,11 +457,11 @@ def test_a_domain_shaped_like_an_operation_a_namespace_or_a_file_is_a_domain(sc,
     """Excluded by their form in the review's second round: an operation's name (`compute.…`), a
     namespace (`microsoft.…`), a file's ending that is a top-level domain (`.md`, `.py`). Each is a
     domain: replaced, and `check` refuses it when it is left."""
-    trap = m.load("network.network_interfaces.get")
+    trap = m.load("network.network_interfaces.get", hypothesis=True)
     m.body(trap)["properties"]["dnsSettings"]["internalFqdn"] = domain
     out, _a = sc.anonymize({"x.json": trap})
     assert domain not in json.dumps(out)
-    clean = {"x.json": m.load("network.network_interfaces.get")}
+    clean = {"x.json": m.load("network.network_interfaces.get", hypothesis=True)}
     m.body(clean["x.json"])["properties"]["planted"] = domain
     assert any("domain" in f for f in sc.structural(clean))
 
@@ -466,7 +470,7 @@ def test_a_namespace_of_arm_and_the_file_s_operation_are_kept(sc):
     """What the domains' form must not take: a namespace of ARM, before a `/` or ending its value
     (`Microsoft.Network/…`, an extension's publisher `Microsoft.Azure.Monitor`), and the operation's
     name a capture file carries under its key `operation` — kept, and `check` says them clean."""
-    cap = m.load("network.subnets.get")
+    cap = m.load("network.subnets.get", hypothesis=True)
     m.body(cap)["properties"]["publisher"] = "Microsoft.Azure.Monitor"
     out, _a = sc.anonymize({"x.json": cap})
     assert out["x.json"]["operation"] == "network.subnets.get"
