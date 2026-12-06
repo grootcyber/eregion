@@ -245,7 +245,7 @@ def test_the_bots_click_is_done_once_the_watch_wrote_it(world, monkeypatch):
 
 
 def test_the_bots_click_refused_says_the_watchs_reason_never_done(world, monkeypatch):
-    result, said = _bot_ask(world, monkeypatch, "skip", {"card": "no-such-card", "note": "", "ack": True})
+    result, said = _bot_ask(world, monkeypatch, "skip", {"card": "no-such-card", "note": ""})
     assert result is None and said.startswith("✗ ") and "no-such-card" in said, said
 
 
@@ -299,6 +299,27 @@ def test_an_ack_that_fails_once_judged_is_said_apart_never_not_judged(world, mon
     got = client.get(out["follow"]).json()
     assert got["ok"] and got["state"] == "done" and got["unacked"] == "OSError: disk full", got
     assert _of(cid)["verdict"] == "wrong" and _of(cid)["status"] == "pending"
+
+
+def test_a_skip_acknowledges_its_card_itself_never_a_second_ack_to_fail(world, monkeypatch):
+    """M627 (FS1i r2): the Skip resolves its card in its own write (``escalations.skip``) — no ``ack`` asked of it,
+    no second resolve after it: a failure of that second write never says « not acknowledged » on a card the Skip
+    acknowledged already. The page's ``ack`` on a Skip is not passed on; the bot may not ask one (its args exact)."""
+    client = _console(world, monkeypatch)
+    cid = _card()
+
+    def _broken(_card_id, note=""):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(escalations, "resolve", _broken)
+    out = client.post(f"/api/escalations/{cid}/skip", json={"note": "seen", "ack": True}).json()
+    world.q.poll()
+    got = client.get(out["follow"]).json()
+    assert got["ok"] and got["state"] == "done" and "unacked" not in got, got
+    assert _of(cid)["skipped"]["note"] == "seen" and _of(cid)["status"] == "resolved"
+    assert sq.OPS["skip"] == {"card": str, "note": str}
+    result, said = _bot_ask(world, monkeypatch, "skip", {"card": cid, "note": "", "ack": True})
+    assert result is None and "args of skip are exactly card, note" in said, said
 
 
 def _drain(world) -> None:
@@ -407,7 +428,7 @@ def test_a_thread_with_a_card_still_pending_is_never_archived_by_the_follow(worl
 def test_the_watchs_late_refusal_is_said_in_the_thread_with_its_reason(world, monkeypatch):
     cid = _card()
     esc = {**_of(cid), "id": "no-such-card"}
-    _, _, thread = _follow(world, monkeypatch, "skip", {"card": "no-such-card", "note": "", "ack": True}, esc,
+    _, _, thread = _follow(world, monkeypatch, "skip", {"card": "no-such-card", "note": ""}, esc,
                            lambda _r: "skipped", archive="All escalations handled")
     assert len(thread.sent) == 1 and thread.sent[0].startswith("✗ skip not written by the watch \\(")  # Discord's
     assert "no-such-card" in thread.sent[0] and "the card stays as it was" in thread.sent[0], thread.sent

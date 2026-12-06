@@ -1187,7 +1187,7 @@ async function doAckAll(ids) {
       if (d.error) said.push(d);
     }
     toast(said.length ? `⚠ ${ids.length - said.length} of ${ids.length} acknowledged — ${said[0].error}`
-                      : `✓ Acknowledged (${ids.length})`, !!said.length);
+                      : `✓ Acknowledged (${ids.length})`, said.length ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -3537,28 +3537,29 @@ function _vaultUnread() {
   return _backupItems && _backupItems.error && !(Array.isArray(_backupItems.items) && _backupItems.items.length) ? 'read error' : '';
 }
 
+// FS1i r2: the rule's answer is said with the card's acknowledgement, in one toast (doAck) — never written over by
+// « ✓ Acknowledged »: a refusal of the rule stays readable, 8 s, and the ack's own refusal is said after it.
 async function doApproveRule(proposalId, escId) {
   try {
     const d = await _asked(`/api/action/approve-rule/${_seg(proposalId)}`);
     // P1: an approved rule goes to the client's layer, never into the shipped base.
-    if (d.ok && d.rule_bound === false) toast(`⚠ Rule '${d.rule_name}' written to ${d.rules_file || "the client's layer"} but not bound (${d.rule_unbound_reason || 'no backend'}): it applies to no discovered VM — bind it there (monitoring_backends, assets: [auto])`, true);
-    else if (d.ok) toast(`✓ Rule '${d.rule_name}' ${d.rule_write === 'same' ? 'already in' : d.rule_write === 'replaced' ? 'replaced in' : 'added to'} the client's layer${d.rules_file ? ' (' + d.rules_file + ')' : ''} — restart watch to activate`);
-    else toast('Error: ' + (d.error || 'unknown'), true);
+    const said = d.ok && d.rule_bound === false ? `⚠ Rule '${d.rule_name}' written to ${d.rules_file || "the client's layer"} but not bound (${d.rule_unbound_reason || 'no backend'}): it applies to no discovered VM — bind it there (monitoring_backends, assets: [auto])`
+      : d.ok ? `✓ Rule '${d.rule_name}' ${d.rule_write === 'same' ? 'already in' : d.rule_write === 'replaced' ? 'replaced in' : 'added to'} the client's layer${d.rules_file ? ' (' + d.rules_file + ')' : ''} — restart watch to activate`
+      : 'Error: ' + (d.error || 'unknown');
     // Always ack the escalation — rule may already be approved via CLI
-    await doAck(escId);
+    await doAck(escId, said, !d.ok || d.rule_bound === false);
     refreshState();
-  } catch (e) { toast('Error: ' + e.message, true); }
+  } catch (e) { toast('Error: ' + e.message, 8000); }
 }
 
 async function doRejectRule(proposalId, escId) {
   try {
     const d = await _asked(`/api/action/reject-rule/${_seg(proposalId)}`);
-    if (d.ok) toast(`✗ Rule '${d.rule_name}' rejected`);
-    else if (d.error) toast('✗ ' + d.error, true);
+    const said = d.ok ? `✗ Rule '${d.rule_name}' rejected` : d.error ? '✗ ' + d.error : '';
     // Always ack the escalation — rule may already be rejected via CLI
-    await doAck(escId);
+    await doAck(escId, said, !d.ok && !!d.error);
     refreshState();
-  } catch (e) { toast('Error: ' + e.message, true); }
+  } catch (e) { toast('Error: ' + e.message, 8000); }
 }
 
 // ── Actions ────────────────────────────────────────────────────────────────────
@@ -4080,7 +4081,7 @@ async function _judgeOne(id, verdict, note, cause) {
 async function _gestureOne(id, how, note, cause) {
   if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);
   try {
-    const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note, ack: true }) : await _asked(`/api/action/ack/${_seg(id)}`);
+    const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : await _asked(`/api/action/ack/${_seg(id)}`);
     if (d.error) return { state: 'fail', why: String(d.error) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
   return { state: 'ok' };
@@ -4200,10 +4201,14 @@ async function judgeCard(escId, verdict, cause, noteId) {
   }
 }
 
-async function doAck(escId) {
+// The toast's second argument is how long it stays, in ms — never a flag (FS1i r2: `true` was 1 ms, the refusal of
+// the watch gone before it was painted). A refusal stays 8 s. `said`: a gesture's own answer (a rule approved or
+// rejected) said first, the ack after it only when the watch refuses it; `bad`: that answer is a refusal, 8 s too.
+async function doAck(escId, said = '', bad = false) {
   try {
     const d = await _asked(`/api/action/ack/${_seg(escId)}`);
-    toast(d.error ? '✗ ' + d.error : '✓ Acknowledged', !!d.error);
+    const ack = d.error ? (said ? ` — ⚠ not acknowledged: ${d.error}` : '✗ ' + d.error) : (said ? '' : '✓ Acknowledged');
+    toast(said + ack, d.error || bad ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -4270,7 +4275,9 @@ async function _asked(url, body) {
 }
 
 // Preventive read-only guard: disable every button that triggers an Azure write,
-// named by its action (data-on-click, #257), exactly. Ack / Cmd / Approve-rule stay active (local only).
+// named by its action (data-on-click, #257), exactly. Ack, Cmd and the rule's Approve / Reject stay active: no
+// Azure write — Ack and the rule's answer are requests of the local state (FS1i), the watch writes them and its
+// refusal is said in the toast; Cmd only shows a command.
 const _WRITE_HANDLERS = [
   'doApproveAction', 'confirmRestore', 'doSnapshot',
   'confirmRelease', 'confirmUnblockIp', 'confirmReset', 'confirmExtendSubnet',

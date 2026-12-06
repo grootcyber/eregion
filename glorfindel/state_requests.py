@@ -62,7 +62,8 @@ def _refuse(a: dict) -> dict:
 def _skip(a: dict) -> dict:
     from glorfindel import escalations
     e = escalations.skip(a["card"], a["note"])
-    return {"ok": True, "skipped": e[escalations.SKIPPED_FIELD]["at"], **_ack_after(a["card"], a["ack"])}
+    # FS1i r2: never _ack_after — the Skip resolves the card itself (escalations.skip), no second write to fail.
+    return {"ok": True, "skipped": e[escalations.SKIPPED_FIELD]["at"]}
 
 
 def _exception(a: dict) -> dict:

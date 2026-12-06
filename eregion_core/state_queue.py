@@ -32,13 +32,15 @@ NOTE_MAX = 300          # a note, as the routes cut it before FS1i
 RATE_PER_MIN = 60
 TEXT_MAX = 200          # an id, a verdict, a cause, a hypothesis
 # Each operation and its exact arguments, each of its kind: what the routes passed to the store before FS1i.
-# ``ack`` on a judgement: the card acknowledged with it, in the same write (the bot's one click, 16/10).
+# ``ack`` on a judgement: the card acknowledged with it, in the same write (the bot's one click, 16/10). Never on the
+# Skip: ``escalations.skip`` resolves the card itself (FS1i r2 — a second resolve would only say a failure on a card
+# already acknowledged).
 OPS: dict[str, dict[str, type]] = {
     "ack": {"card": str},
     "verdict": {"card": str, "verdict": str, "note": str, "cause": str, "ack": bool},
     "confirm_proposed": {"card": str, "note": str, "ack": bool},
     "refuse_proposed": {"card": str, "note": str},
-    "skip": {"card": str, "note": str, "ack": bool},
+    "skip": {"card": str, "note": str},
     "exception": {"card": str, "answer": str, "note": str},
     "hypothesis": {"card": str, "hypothese": str, "verdict": str, "note": str},
     "lesson": {"card": str, "jours": int, "note": str},

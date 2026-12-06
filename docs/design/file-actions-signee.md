@@ -1505,8 +1505,10 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
 - **La console** (`eregion_console/judging.py`, `api.py`) dépose et répond `pending` avec l'id ; la page
   suit le reçu (`_settled`, `GET /api/queue/<id>`) et y lit ce que la route répondait avant, ou le refus
   de la watch avec sa raison. **Un verdict et son acquittement font une seule demande** (FS1i r1) : la
-  page envoie `ack: true` avec le verdict, le Skip, le verdict proposé confirmé, comme le bot ; la watch
-  écrit le jugement puis l'acquitte. Si l'acquittement échoue une fois le jugement écrit, la demande est
+  page envoie `ack: true` avec le verdict et le verdict proposé confirmé, comme le bot ; la watch
+  écrit le jugement puis l'acquitte. Le Skip n'en demande pas (FS1i r2) : il acquitte sa carte dans sa
+  propre écriture (`escalations.skip`), sans second acquittement qui pourrait dire « pas acquitté » sur
+  une carte déjà acquittée. Si l'acquittement échoue une fois le jugement écrit, la demande est
   faite et le dit à part (`unacked`, `state_requests._ack_after`) : la page dit « jugé, pas acquitté »,
   jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Le bot**
   (`glorfindel/bot_state.py`) suit le reçu deux secondes au plus, dans les trois secondes de Discord :

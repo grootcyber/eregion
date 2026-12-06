@@ -13,8 +13,11 @@ read-only, keep their own files in ``runs/``; the watch's register of its cards 
 - the review, round 1: M712 the local state's requests counted on the actions' budget (a batch of verdicts, then a
   containment refused ``rate_limited``); M717 the local state's own budget unbounded; M718 « Ack all » asks every card
   at once (past the console's gestures in flight); M719 the route drops the page's ``ack`` (a verdict judged, the card
-  left waiting — or two requests a card again).
-M702–M709, M712, M717–M719."""
+  left waiting — or two requests a card again);
+- the review, round 2: M624 the Ack's toast given a flag for its duration (the watch's refusal gone in 1 ms, unread);
+  M625 the same for « Ack all »; M626 a rule's answer written over by « ✓ Acknowledged » (its refusal unread); M627
+  the Skip acknowledged a second time (a failure of that write says « not acknowledged » on a skipped card).
+M702–M709, M712, M717–M719, M624–M627."""
 _SQ = "tests/unit/test_state_queue.py::"
 _RO = "tests/unit/test_state_read_only.py::"
 _AP = "tests/unit/test_action_proposal.py::"
@@ -62,6 +65,22 @@ MUTANTS = [
      "eregion_console/judging.py",
      "    return (body or {}).get(\"ack\") is True\n",
      "    return False\n"),
+    ("M624", "the Ack's toast given a flag for its duration: the watch's refusal gone before it is painted (FS1i r2)",
+     "eregion_console/static/glorfindel.js",
+     "    toast(said + ack, d.error || bad ? 8000 : 3000);\n",
+     "    toast(said + ack, !!d.error);\n"),
+    ("M625", "« Ack all »'s toast given a flag for its duration: its refusals gone unread (FS1i r2)",
+     "eregion_console/static/glorfindel.js",
+     "                      : `✓ Acknowledged (${ids.length})`, said.length ? 8000 : 3000);\n",
+     "                      : `✓ Acknowledged (${ids.length})`, !!said.length);\n"),
+    ("M626", "a rule's answer written over by « ✓ Acknowledged »: its refusal unread (FS1i r2)",
+     "eregion_console/static/glorfindel.js",
+     "    await doAck(escId, said, !d.ok || d.rule_bound === false);\n",
+     "    toast(said, 8000);\n    await doAck(escId);\n"),
+    ("M627", "the Skip acknowledged a second time: « not acknowledged » said on a card it acknowledged (FS1i r2)",
+     "glorfindel/state_requests.py",
+     "    return {\"ok\": True, \"skipped\": e[escalations.SKIPPED_FIELD][\"at\"]}\n",
+     "    return {\"ok\": True, \"skipped\": e[escalations.SKIPPED_FIELD][\"at\"], **_ack_after(a[\"card\"], True)}\n"),
 ]
 
 TESTS = {
@@ -77,4 +96,8 @@ TESTS = {
     "M717": f"{_SQ}test_the_local_state_is_bounded_on_its_own_its_refusal_said",
     "M718": f"{_JB}test_the_ack_of_all_one_card_after_the_other_each_answer_read",
     "M719": f"{_SQ}test_the_page_asks_the_ack_with_the_verdict_in_one_request",
+    "M624": f"{_JB}test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_written_over",
+    "M625": f"{_JB}test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_written_over",
+    "M626": f"{_JB}test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_written_over",
+    "M627": f"{_SQ}test_a_skip_acknowledges_its_card_itself_never_a_second_ack_to_fail",
 }

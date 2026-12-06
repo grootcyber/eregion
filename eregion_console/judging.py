@@ -78,7 +78,7 @@ async def answer_exception(esc_id: str, body: dict) -> dict:
 async def skip(esc_id: str, body: dict) -> dict:
     """JUG6: a card the operator will not judge — acknowledged, out of TO JUDGE, never a verdict
     (``escalations.skip``). Refused on a card judged already, or one that carries no decision."""
-    return await ask("skip", {"card": esc_id, "note": _note(body), "ack": _ack(body)})
+    return await ask("skip", {"card": esc_id, "note": _note(body)})     # it acknowledges the card itself (FS1i r2)
 
 
 @router.post("/api/action/ack/{esc_id}")
