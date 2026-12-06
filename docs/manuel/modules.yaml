@@ -5710,6 +5710,15 @@ briques:
     lots: [WCF1]
     issue: 1625
 
+  - id: s-mutant-verrou-reentrant
+    composant: socle
+    poste: s-prouver
+    nom: "The mutant of the readiness file's own thread lock is re-entrant, as the shared lock it stands for: since a refusal is recorded under that lock, a plain lock hung the main thread on itself and cut the version's gate at its time limit; caught in seconds now, as a race that never came back; nothing of Glorfindel changed"
+    etat: main
+    release: "0.7"
+    lots: [RLK1]
+    issue: 1788
+
   - id: s-tests-post-detache
     composant: socle
     poste: s-prouver
