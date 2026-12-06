@@ -979,6 +979,19 @@ signée », l'ordre des gestes de Jonathan).
   l'environnement de la console. Grisés, avec la raison, quand le statut manque, n'est pas à croire
   (d'une autre clé que celle de la watch épinglée), a plus de 60 s, dit la watch en lecture seule, ou
   n'épingle pas la clé de la console, ou en épingle une autre. Le démarrage de la console le dit aussi.
+- **En lecture seule, ce qui passe encore** (PST1, #1798) : la posture regarde la clé **avant** la
+  lecture seule. `queue` porte aussi `state_ok` (les gestes de l'état local, §16 — verdicts,
+  acquittements, Skip — passent) et `read_only` (le statut le dit). La clé de la console épinglée,
+  une watch en lecture seule rend `ok: false` (aucune action ne passe, les boutons de
+  `_WRITE_HANDLERS` restent grisés) et `state_ok: true`, avec « the watch is read-only
+  (GLORFINDEL_READ_ONLY): actions are not taken; verdicts, acknowledgements and Skip still pass » ; le
+  démarrage de la console le dit sans ✗. Une clé non épinglée, une autre, ou aucune tirée se dit
+  comme hors lecture seule, avec le geste (`make queue-keys`, ou `make imladris-queue-keys`) :
+  `state_ok: false`, le ✗ au démarrage, et une ligne du bandeau d'observation de la page (« verdicts,
+  acknowledgements and Skip do not pass until then ») — avant, la lecture seule cachait la clé, et
+  le premier verdict était refusé (`no_key_pinned`) sans qu'on l'ait dit. Rien ne s'élargit : la
+  watch refuse toujours une action en lecture seule (§2.8, 12), `ok` garde son sens. Le bot ne lit
+  pas cette posture.
 
 **Les retouches de la relecture de FS1b** (§8, « Pour FS1c ») :
 - **L'attente bornée** : ce qui reste synchrone d'un geste — le dépôt, et l'appel direct jusqu'à

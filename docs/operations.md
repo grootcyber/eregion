@@ -3094,7 +3094,12 @@ n'est pas consommée. Le statut signé dit ce qui tourne et ce qui attend (`exec
 de sa demande, et la page suit son reçu (`GET /api/queue/<id>` : reçue, acceptée, puis faite,
 échouée ou refusée, et pourquoi) ; le bot dit chaque état dans le fil de la VM. Un « Approve »
 grisé dit pourquoi en survol : la watch arrêtée (son statut a plus de 60 s), en lecture seule, ou qui
-n'épingle pas la clé de la console. « signed by … the watch's key pinned here is … » : la clé de la
+n'épingle pas la clé de la console. **En lecture seule** (`GLORFINDEL_READ_ONLY`, PST1), les actions
+restent grisées, mais les verdicts, les acquittements et Skip passent si la clé de la console est
+épinglée : le démarrage de la console le dit sans ✗ (« action queue: the watch is read-only …: actions
+are not taken; verdicts, acknowledgements and Skip still pass »). Clé absente ou une autre : le ✗ de la
+clé au démarrage et une ligne dans le bandeau d'observation de la page — `make queue-keys` (ou
+`make imladris-queue-keys`), même en lecture seule. « signed by … the watch's key pinned here is … » : la clé de la
 watch tirée de nouveau — épingler la nouvelle (`EREGION_WATCH_KEY`, `make imladris-watch-key`).
 Plus de 4 gestes à la fois dans une console : le cinquième est refusé (503), à refaire — avec ou
 sans la file. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est

@@ -1449,6 +1449,16 @@ briques:
     issue: 1770
     doc: docs/design/file-actions-signee.md
 
+  - id: g-posture-lecture-seule
+    composant: glorfindel
+    poste: g-agir
+    nom: "Read-only, the queue's posture says what still passes and checks the console's key all the same: the key pinned, verdicts, acknowledgements and Skip pass and the console's start says it without a cross, the actions still refused and greyed; a key not pinned or another said with make queue-keys, at the start and in the observe banner; nothing widens"
+    etat: main
+    release: "0.7"
+    lots: [PST1]
+    issue: 1798
+    doc: docs/design/file-actions-signee.md
+
   - id: g-executeur-restore
     composant: glorfindel
     poste: g-agir
