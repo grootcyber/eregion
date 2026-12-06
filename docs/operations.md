@@ -3408,22 +3408,36 @@ refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la
    `make imladris-ssh`, sa partie publique reposée, `make imladris-up` de nouveau).
 3. **`host.env`** : `EREGION_RESTORE_QUEUE=1`, `EREGION_RESTORE_AZURE_CLIENT_ID` (`terraform output
    restore_executor_client_id`), `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`,
-   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; puis `make imladris-push`. Dès lors, la console et le
-   bot déposent une demande pour l'exécuteur ; jusqu'à l'étape 5, elle n'est prise par personne, et dite
-   non prise.
+   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; puis `make imladris-push`. Le push ne fait que poser
+   `.env` sur Imladris : aucun conteneur ne le relit seul. **Recréer la watch, la console et le bot** :
+   `make imladris-ssh`, puis sur Imladris `cd eregion && docker compose --profile bot up -d watch war-room bot`
+   (le geste de FS1d, plus haut : un `restart` ne relit pas `.env`, et sans `--profile bot` le bot n'est pas
+   recréé). `make imladris-cd-retry` ne le fait pas : sur la release qui tourne déjà, le CD ne recrée rien.
+   Dès lors, la console et le bot déposent une demande pour l'exécuteur ; jusqu'à l'étape 5, elle n'est
+   prise par personne, et dite non prise.
 4. **Le secret du code** : `make imladris-restore-code`, le QR scanné dans l'application, un code tapé
    pour le confirmer.
-5. **L'exécuteur** : `make imladris-restore-start`. Son journal dit `the second factor (TOT1): set`, et la
-   ligne `to pin at the watch — EREGION_RESTORE_KEY=…`.
+5. **L'exécuteur** : `make imladris-restore-start`. Il lit le drapeau dans le `.env` posé par le push (sa
+   dernière ligne `EREGION_RESTORE_QUEUE=`, `1` seulement) : éteint, il arrête l'exécuteur au lieu de le
+   démarrer, et le dit. Allumé, son journal dit `the second factor (TOT1): set`, et la ligne
+   `to pin at the watch — EREGION_RESTORE_KEY=…`. Un déploiement le relance s'il tournait et que le
+   drapeau est allumé ; drapeau éteint, il l'arrête.
 6. **Sa clé chez la watch** : `make imladris-restore-key`, la ligne copiée dans `host.env` (elle remplace
-   `EREGION_RESTORE_KEY=`), puis `make imladris-push` ; `--check` la juge. Sans elle, chaque écriture de
-   l'exécuteur est une carte critique.
+   `EREGION_RESTORE_KEY=`), puis `make imladris-push` ; `--check` la juge. Puis **recréer la watch**, qui
+   lit la clé à son démarrage : `make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`
+   (elle doit dire `Recreated`). Sans la clé, ou sans le répertoire des reçus monté chez elle
+   (`runs/restore`, en lecture seule, `docker-compose.yml`), chaque écriture de l'exécuteur est une carte
+   critique, sa raison dite.
 7. **La preuve au banc** (0.9.x, #685 reste ouverte jusque-là) : depuis le téléphone, un restore par la
    carte d'isolement avec le bon nom et le bon code ; puis un nom faux, un code faux, un code rejoué,
    chacun refusé et dit ; ses écritures au journal d'activité écartées, aucune carte critique.
 
-L'éteindre : `EREGION_RESTORE_QUEUE` vidé dans `host.env`, `make imladris-push` ; l'exécuteur ne démarre
-plus, la console et le bot refusent de nouveau (FS1i).
+L'éteindre : `EREGION_RESTORE_QUEUE` vidé dans `host.env`, `make imladris-push`, puis
+`make imladris-restore-start` — drapeau éteint, il **arrête** l'exécuteur et dit `the restore executor is
+stopped: its flag is off` ; puis la watch, la console et le bot recréés comme à l'étape 3, pour qu'ils
+relisent le drapeau : la console et le bot refusent de nouveau (FS1i). Un déploiement, ensuite, le laisse
+arrêté. Aucune cible ne recrée ces trois services sans commande sur Imladris, ni n'arrête l'exécuteur
+sous son nom (`make imladris-stop` n'arrête pas les services d'un profil) : à proposer (TOT1 r1).
 
 ### La configuration demandée par la file (CFG5, #1319)
 

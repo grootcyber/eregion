@@ -74,15 +74,20 @@ seul sur le banc, dans le mode de chaque VM.
   - **L'exécuteur de restore** (FS1g, #1127 ; TOT1, #685), **éteint par défaut** : un quatrième service
     du compose (profil `restore`), sur le réseau `notoken` avec `identity`, que la règle `DOCKER-USER`
     d'IR1cj coupe du point de jeton ; il refuse encore de démarrer si ce point répond à son conteneur.
-    `make imladris-restore-start` (`deploy.sh --restore-start`) ne le démarre qu'avec la preuve de la
-    règle vue (`/run/eregion-notoken-rules`), crée `~/.eregion/restore-executor/` en 0700 ; ensuite,
-    chaque déploiement ne le relance que s'il tournait, et sans la règle le laisse arrêté et le dit. Il
+    `make imladris-restore-start` (`deploy.sh --restore-start`) ne le démarre qu'avec son drapeau
+    (`EREGION_RESTORE_QUEUE=1`, la dernière ligne du `.env` posé par `make imladris-push`) et la preuve de
+    la règle vue (`/run/eregion-notoken-rules`), crée `~/.eregion/restore-executor/` en 0700 ; drapeau
+    éteint, il l'arrête et le dit (le geste qui l'éteint). Ensuite, chaque déploiement ne le relance que
+    s'il tournait et que le drapeau est allumé ; drapeau éteint, il l'arrête, qu'il tourne ou qu'il boucle
+    sur son refus ; sans la règle, il le laisse arrêté et le dit. Il
     vérifie seul le nom de la VM et le code à usage unique de l'opérateur (TOT1) : le secret se tire au
     poste (`make imladris-restore-code` : montré une fois, confirmé par un code, posé dans son répertoire
     par un conteneur jetable sans réseau ; rotation et perte, la même cible), jamais dans `host.env`. Sa
     clé publique, que la watch épingle pour croire ses reçus (AL1) : `make imladris-restore-key`, la ligne
-    `EREGION_RESTORE_KEY=…` dans `host.env`, puis `make imladris-push`. `deploy.sh` tient `runs/restore`
-    (ses reçus, que la console et le bot montent en lecture seule) comme le répertoire d'un écrivain.
+    `EREGION_RESTORE_KEY=…` dans `host.env`, puis `make imladris-push`, puis la watch recréée (le push ne
+    recrée aucun conteneur : `make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`).
+    `deploy.sh` tient `runs/restore` (ses reçus, que la watch, la console et le bot montent en lecture
+    seule) comme le répertoire d'un écrivain.
     L'ordre des gestes pour l'allumer : `docs/operations.md`, « Allumer le restore depuis un bouton
     (TOT1) ».
   - **L'application de l'exécuteur de restore** (FS1g, décision de Jonathan du 24/11), **désactivée
