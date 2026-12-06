@@ -111,7 +111,8 @@ class ProbationRuleMixin:
         """The rule placed where `plan_probation_rule` says, then read back. `before_write(placements)`: the
         probation's state written with them FIRST (§7.5) — raising, nothing is written. {"status": "placed" |
         "not_needed" | "held" | "dry_run", "placements", "why", "ports"}; held: what was written is taken off
-        again (the quarantine still holds the VM)."""
+        again (the quarantine still holds the VM) — except at the reassertion's put-back (PRB3, the probation
+        active: the VM out of its quarantine), where every rule placed stays placed and is said left."""
         if self.dry_run:
             return {"status": "dry_run", "placements": [], "why": "", "ports": list(ADMIN_PORTS)}
         self._guard_write("start_probation")
@@ -123,6 +124,7 @@ class ProbationRuleMixin:
             return {"status": "not_needed", "placements": [], "why": "", "ports": []}
         if before_write is not None:
             before_write(placements)
+        lifted = self._probation_lifted(resource_id)
         written: list[dict] = []
         for p in placements:
             try:
@@ -136,8 +138,8 @@ class ProbationRuleMixin:
                 read = {n: self._rule_state(p["nsg_rg"], p["nsg_name"], n) for n in p["names"]}
                 kept = [f"{p['nsg_rg']}/{p['nsg_name']}/{n}: its write answered an error, read {s}"
                         for n, s in read.items() if s != "absent"]
-                return self._probation_rollback(written, f"the rule cannot be written ({_first_line(exc)[:_ERR_MAX]})",
-                                                plan, kept)
+                return self._probation_rollback(written, f"{p['nsg_rg']}/{p['nsg_name']}: the rule cannot be "
+                                                f"written ({_first_line(exc)[:_ERR_MAX]})", plan, kept, lifted)
             written.append(p)
         cache: dict = {}
         for p in placements:
@@ -146,7 +148,7 @@ class ProbationRuleMixin:
                 rules, p["ips"], p["names"][0], p["priority"], read_kept(p.get("narrow")),
                 p.get("ports") or ADMIN_PORTS)
             if wrong:
-                return self._probation_rollback(written, f"{p['nsg_rg']}/{p['nsg_name']}: {wrong}", plan)
+                return self._probation_rollback(written, f"{p['nsg_rg']}/{p['nsg_name']}: {wrong}", plan, lifted=lifted)
         return {"status": "placed", "placements": placements, "why": "", "ports": plan.get("ports")}
 
     def _put_probation_rule(self, p: dict) -> None:
@@ -161,9 +163,24 @@ class ProbationRuleMixin:
         _finished(self._network.security_rules.begin_create_or_update(p["nsg_rg"], p["nsg_name"], name, rule),
                   f"rule {name}")
 
-    def _probation_rollback(self, written: list[dict], why: str, plan: dict, kept: list[str] | None = None) -> dict:
-        """The writes that answered taken off again; `kept` (PRB1): rules left on purpose, said left."""
-        left = (self.remove_probation_rule("", written).get("failed") or []) + list(kept or [])
+    @staticmethod
+    def _probation_lifted(resource_id: str) -> bool:
+        """PRB3: the probation active — the VM out of its quarantine, the reassertion putting its rule back
+        (a lift prepares it `pending`, §7.5). Then nothing it placed is taken off by the rollback: its
+        administration ports would open from the Internet again, by our own hand."""
+        from glorfindel import probation
+        return (probation.load(resource_id) or {}).get("status") == "active"
+
+    def _probation_rollback(self, written: list[dict], why: str, plan: dict, kept: list[str] | None = None,
+                            lifted: bool = False) -> dict:
+        """The writes that answered taken off again; `kept` (PRB1): rules left on purpose, said left. `lifted`
+        (PRB3): none taken off — each stays placed, said left, the state keeping it named (§7.5)."""
+        if lifted:
+            left = [f"{p['nsg_rg']}/{p['nsg_name']}/{n}: placed, kept (the VM is out of its quarantine)"
+                    for p in written for n in p["names"]]
+        else:
+            left = self.remove_probation_rule("", written).get("failed") or []
+        left += list(kept or [])
         return {"status": "held", "placements": [], "why": why + (f" (left: {'; '.join(left)})" if left else ""),
                 "ports": plan.get("ports"), "left": left}
 

@@ -20,6 +20,8 @@ from glorfindel import probation
 
 log = logging.getLogger(__name__)
 _LOCK_WAIT_S = 30
+# The rules read: placed, and held — one a put-back refused left on the NSG, named by the state (PRB3).
+_READ = ("placed", "held")
 
 
 def _vm(resource_id: str) -> str:
@@ -41,7 +43,7 @@ def reassert_probations(connector, autonomy, report: list[dict]) -> None:
         if s.get("status") == "abandoned":                 # a lift held: cleared once AL1's window has passed
             _forget(rid)
             continue
-        if s.get("status") != "active" or (s.get("ports_rule") or {}).get("status") != "placed":
+        if s.get("status") != "active" or (s.get("ports_rule") or {}).get("status") not in _READ:
             continue
         try:
             with _vm_lock(_vm(rid), timeout=_LOCK_WAIT_S):
@@ -65,7 +67,7 @@ def _one(connector, autonomy, rid: str, report: list[dict]) -> None:
     """One probation, read fresh under its lock."""
     state = probation.load(rid)
     if (not state or state.get("status") != "active" or probation.reisolated(rid, state)
-            or (state.get("ports_rule") or {}).get("status") != "placed"):
+            or (state.get("ports_rule") or {}).get("status") not in _READ):
         return
     where = probation.placements(state)
     seen = connector.probation_rule_state(rid, where)
@@ -99,12 +101,18 @@ def _one(connector, autonomy, rid: str, report: list[dict]) -> None:
                            "detail": "the ports rule was gone: placed again and read back (once)"})
             return
         _say(rid, f"The probation's ports rule was gone and could not be placed again: {why}.", report)
+        _said(rid, state, now)                               # PRB3: its rule held, read again — said once
         return
     if (state.get("ports_rule") or {}).get("alerted_at"):
         return                                               # said already: never a card a pass
     _say(rid, "The probation's ports rule is gone from its NSG" + (
         " again, after it was put back once: never a fight (L5)." if put_back else
         " — the VM's mode is human_only: an alert only."), report)
+    _said(rid, state, now)
+
+
+def _said(rid: str, state: dict, now: str) -> None:
+    """The disappearance said: `alerted_at`, never a card a pass (read fresh: the put-back rewrote the state)."""
     fresh = probation.load(rid) or state
     if fresh.get("status") == "active":
         probation._write(rid, {**fresh, "ports_rule": {**(fresh.get("ports_rule") or {}), "alerted_at": now}})
