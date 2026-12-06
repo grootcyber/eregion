@@ -669,9 +669,10 @@ def record(
     if action_key:
         for line in lines:
             e = _card_of(line)
-            # FS1i: a card another hand wrote with the key never takes the watch's action in (own_cards).
-            if isinstance(e, dict) and action_key in _keys_of(e) and own_cards.owns(e.get("id")):
-                return str(e.get("id") or "")       # JUG1: one card per action, never a second
+            if isinstance(e, dict) and action_key in _keys_of(e):
+                # FS1i: a card another hand wrote with the key never takes the watch's action in (own_cards).
+                if own_cards.owns(e.get("id")):
+                    return str(e.get("id") or "")   # JUG1: one card per action, never a second
     if lines:
         for i, line in enumerate(lines):
             e = _card_of(line)
