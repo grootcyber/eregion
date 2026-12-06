@@ -305,6 +305,19 @@ def test_the_floor_never_rises_over_a_fall_back(floor, tmp_path, capsys):
     assert "✗ C0: a floor mutant caught in no round" in out and "the control floor stays at 2" in out
 
 
+@pytest.mark.parametrize("stuck", ["C0", "C3"])
+def test_the_floor_never_rises_over_a_hang(floor, tmp_path, capsys, stuck):
+    """MTO1: a mutant HUNG is no verdict — a floor mutant's, no proof it still holds; another's, a
+    measure not whole. The floor stays, said, where it would have taken in C2 and C3."""
+    before = floor.read_text(encoding="utf-8")
+    rows = _all(**{stuck: ("HUNG", mc.hung_detail(1, 2, 3, 2400))})
+    assert mc.main(["--raise-control-floor", str(_measure(tmp_path / "m", rows))]) == 1
+    assert floor.read_text(encoding="utf-8") == before
+    out = capsys.readouterr().out
+    assert (f"✗ {stuck}: HUNG at 500 sequences (round 1 of 2, seed 3, past 2400s) — no verdict, the floor "
+            "rises over none") in out and "the control floor stays at 2" in out
+
+
 @pytest.mark.parametrize("examples,rounds", [(60, 2), (500, 1)])
 def test_a_raise_below_the_floor_s_budget_is_refused(floor, tmp_path, capsys, examples, rounds):
     before = floor.read_text(encoding="utf-8")

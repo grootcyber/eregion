@@ -171,7 +171,8 @@ def raised(doc: dict, measures: list) -> tuple[dict | None, list[str]]:
     """The file with its floor raised by `measures` — [(examples, rounds, rows, seeds)], each a whole
     measure of the control set: the floor before, and each mutant caught in every round of every
     measure; its budget the lowest of them all; the reasons of the mutants it takes in removed.
-    (None, why) for a measure below the current budget or one that lost a floor mutant."""
+    (None, why) for a measure below the current budget, one that lost a floor mutant, or one where a
+    mutant HUNG (MTO1): no verdict, so no proof the floor still holds — never risen over."""
     old = doc["floor"]
     problems = []
     for examples, rounds, rows, _seeds in measures:
@@ -182,6 +183,10 @@ def raised(doc: dict, measures: list) -> tuple[dict | None, list[str]]:
         for mid, title, verdict, detail in judge(doc, rows)[0]:
             problems.append(f"{mid}: a floor mutant caught in no round ({verdict} {detail}) at {examples} "
                             f"sequences — the floor rises over no fall back: {title}")
+        for mid, title, verdict, detail in rows:
+            if verdict == "HUNG":
+                problems.append(f"{mid}: HUNG at {examples} sequences ({detail}) — no verdict, the floor "
+                                f"rises over none: {title}")
     if problems or not measures:
         return None, problems or ["no measure of the control set given"]
     every = set.intersection(*({r[0] for r in rows if r[2] == "CAUGHT"} for _e, _r, rows, _s in measures))
