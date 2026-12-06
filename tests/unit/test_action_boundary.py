@@ -266,3 +266,12 @@ def test_the_reader_lets_the_restore_and_the_reads_pass():
 ], ids=["restore-named", "restore-inline", "revert", "attribute", "rebound", "passed-along"])
 def test_the_reader_of_the_bots_process(source, ok):
     assert (misuses_of_the_restore_way(source, "glorfindel/bot.py") == []) is ok
+
+
+def test_the_guards_say_the_console_deposits_a_request():
+    """FS1h (#1768): the guards of a gesture (glorfindel/approval.py) are judged by the console before it deposits
+    a signed request, replayed by the watch — their first lines no longer speak of a direct call (FS1e)."""
+    doc = ast.get_docstring(ast.parse((ROOT / "glorfindel" / "approval.py").read_text(encoding="utf-8")))
+    head = " ".join(doc.split("\n\n", 1)[0].split())
+    assert "deposits a signed request" in head and "the watch replays them" in head, head
+    assert "direct call" not in head.replace("no direct call", ""), head

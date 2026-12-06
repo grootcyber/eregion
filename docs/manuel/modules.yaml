@@ -1422,10 +1422,10 @@ briques:
   - id: g-retrait-appel-direct
     composant: glorfindel
     poste: g-agir
-    nom: "The console and the bot never write on Azure: a gesture is a request of the signed queue, the watch alone runs it; EREGION_ACTION_QUEUE=0 keeps no direct call, it refuses every gesture and says the way left, the watch's CLI on its host; a static test of the boundary fails when a write of the connector, a gesture of the watch or a process started comes back in the console or the bot, the restore alone excepted until it has a path of its own; the watch's Run Command card says Imladris' managed identity still shared by the three containers until it is separated, a command under it from the watch or a compromised container; a queue's line said on one line in the watch's terminal; mutants M498-M509, M866, M867 caught"
+    nom: "The console and the bot never write on Azure: a gesture is a request of the signed queue, the watch alone runs it; EREGION_ACTION_QUEUE=0 keeps no direct call, it refuses every gesture and says the way left, the watch's CLI on its host; a static test of the boundary fails when a write of the connector, a gesture of the watch or a process started comes back in the console or the bot, the restore alone excepted until it has a path of its own; the watch's Run Command card says Imladris' managed identity still shared by the three containers until it is separated, a command under it from the watch or a compromised container; a queue's line said on one line in the watch's terminal; mutants M498-M509, M866, M867 caught; the CD's refusal says the right gesture first, then what EREGION_ACTION_QUEUE=0 costs, until its line is removed (FS1h), mutants M558-M559 caught"
     etat: main
     release: "0.7"
-    lots: [FS1e]
+    lots: [FS1e, FS1h]
     issue: 1599
     doc: docs/design/file-actions-signee.md
 
