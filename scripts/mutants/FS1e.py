@@ -80,7 +80,8 @@ MUTANTS = [
      "  if (q && q.on && !q.ok && action !== 'confirmRestore')"),
     ("M509", "a gesture of the queue no longer noted in runs/console: the feed and the indicators blind (FS1e)", API,
      "    if receipt.get(\"state\") not in (\"done\", \"failed\") or receipt.get(\"verb\") in (\"snapshot\", "
-     "\"config_request\"):\n        return\n",
+     "\"config_request\",\n                                                                                "
+     "\"state_request\"):\n        return\n",            # re-anchored by FS1i (#1770): its own kind, never noted
      "    return\n"),
     ("M866", "a queue's line reaches the watch's terminal with its control characters, obeyed (FS1e)", LOOP,
      "            self.console.print(f\"[cyan]{_esc_markup(_one_line(text))}[/cyan]\")\n",

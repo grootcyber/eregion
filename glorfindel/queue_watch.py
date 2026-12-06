@@ -55,6 +55,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core import action_queue as aq
+from eregion_core import state_queue as sq
 from eregion_core import channel_reader
 
 POLL_S = 1.0
@@ -208,7 +209,7 @@ class QueueWatch:
 
     def __init__(self, signer, connector, *, root=None, pins: dict | None = None, pin_errors=(),
                  seen=None, consumed=None, rate=None, read_only: bool | None = None, say=print,
-                 environ=None, inline: bool = False, clock=None):
+                 environ=None, inline: bool = False, clock=None, state_rate=None):
         self.signer = signer
         self.connector = connector
         self.root = root
@@ -219,6 +220,8 @@ class QueueWatch:
         self.seen = seen if seen is not None else aq.SeenFile()
         self.consumed = consumed if consumed is not None else aq.ConsumedFile()
         self.rate = rate if rate is not None else aq.Rate()
+        # FS1i r1: the local state's requests counted apart — a batch of verdicts never takes the actions' budget.
+        self.state_rate = state_rate if state_rate is not None else sq.rate()
         if read_only is None:
             read_only = bool(getattr(connector, "read_only", False))
         self.read_only = read_only
@@ -257,6 +260,8 @@ class QueueWatch:
         }
         if isinstance(request, aq.ConfigRequest):        # CFG5: what it asked of the configuration
             body["config"] = {"op": request.op, "args": _plain(request.args, 2048), "base": request.base}
+        if isinstance(request, sq.StateRequest):         # FS1i: what it asked of the local state
+            body["state_op"] = {"op": request.op, "args": _plain(request.args, 2048)}
         doc = aq.sign_watch("receipt", body, self.signer)
         path = aq.receipt_path(service, request_id, self.root)
         path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -357,6 +362,8 @@ class QueueWatch:
                 raise aq.Refused("malformed", "gone before it was read") from None
             if aq.kind_of(data) == aq.KIND_CONFIG:              # CFG5: a request of the configuration
                 return self._judge_config(service, request_id, data, now)
+            if aq.kind_of(data) == aq.KIND_STATE:               # FS1i: a request of the local state
+                return self._judge_state(service, request_id, data, now)
             req = aq.verify_request(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
             if req.id != request_id:
                 raise aq.Refused("malformed", "its name is not its nonce")
@@ -534,6 +541,28 @@ class QueueWatch:
         except Exception as exc:
             self.say(f"action queue: receipt {req.id[:8]} not written ({exc})")
             return {}
+
+    # ── FS1i: a request of the local state (glorfindel/state_requests.py) ─────────────
+
+    def _judge_state(self, service: str, request_id: str, data: bytes, now: datetime) -> dict:
+        """§2.8 for a request of the local state (eregion_core/state_queue.py), then run at once, in the poll: a
+        write of the watch's own store, never on Azure — taken read-only too (the observation's verdicts are its
+        point), never through the wait list of the actions. What the store refuses is said (``guard``), its words."""
+        from glorfindel import state_requests
+        req = None
+        try:
+            req = sq.verify(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.state_rate)
+            if request_id != req.id:
+                raise aq.Refused("malformed", "its name is not its nonce")
+            self._receipt(service, request_id, "accepted", request=req, now=now)
+            state, result, reason = state_requests.run(req)
+            if state == "refused":
+                raise aq.Refused("guard", reason)
+        except aq.Refused as r:
+            return self._refuse(service, request_id, req, r, now)
+        self.say(f"action queue: the {service}'s {req.op} of the local state → {state}"
+                 + (f" ({reason[:200]})" if reason else ""))
+        return self._receipt(service, request_id, state, request=req, result=result, reason=reason)
 
     # ── Step 10, the attachment ──────────────────────────────────────────────────────
 

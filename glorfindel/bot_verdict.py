@@ -3,8 +3,10 @@ added there), with VRD1's finer verdict (#1285).
 
 A decision card's message carries ✓ Right, ✗ False alarm, ✗ Too strong — only on a card that made a gesture
 (glorfindel/verdict_cause.py) — and ? Unsure: a « wrong » says its cause, the one clicked, never another.
-Each button writes as the console's does (`escalations.set_verdict`, in the bot's own store, as before VRD1:
-one path, no request signed), then the card is acknowledged and its buttons greyed (`bot._judged`).
+Each button asks what the console's does (`escalations.set_verdict`), the card acknowledged in the same request:
+since FS1i (#1770) a request of the local state, signed by the bot's key, that the watch verifies and writes
+(glorfindel/bot_state.py) — the bot mounts ``~/.glorfindel`` read-only; then its buttons greyed (`bot._judged`).
+The watch's refusal is said to the clicker, with its reason.
 
 **A message posted before VRD1** carries ✗ Wrong (``glorfindel_verdict_wrong_<id>``). The view a restarted
 bot gives it back (`buttons(…, legacy=True)`, `GlorfindelBot._restore_views`) keeps that button, unseen —
@@ -18,7 +20,7 @@ from __future__ import annotations
 
 import discord
 
-from glorfindel import escalations as esc_module, verdict_cause
+from glorfindel import verdict_cause
 from glorfindel.chat_text import discord_text
 
 # What a button says — by what it writes: a verdict, a « wrong » with its cause, or the Skip (JUG6: never a verdict).
@@ -40,14 +42,17 @@ class VerdictButton(discord.ui.Button):
         self.cause = cause
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        from glorfindel import bot_state
         from glorfindel.bot import _judged, _masked
-        try:
-            esc_module.set_verdict(self.esc["id"], self.verdict, "", cause=self.cause or None)
-        except (KeyError, ValueError) as exc:
-            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+        judged = f"{WORDS[self.cause or self.verdict]} — judged by **{discord_text(interaction.user.display_name)}**"
+        done, said = await bot_state.ask("verdict", {"card": self.esc["id"], "verdict": self.verdict, "note": "",
+                                                     "cause": self.cause, "ack": True}, interaction.user,
+                                         later=bot_state.later_in(interaction.channel, self.esc, lambda _r: judged,
+                                                                  archive="All escalations handled"))
+        if done is None:                    # FS1i: the watch writes — its refusal said, or the request on its way
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
-        await _judged(self, interaction,
-                      f"{WORDS[self.cause or self.verdict]} — judged by **{discord_text(interaction.user.display_name)}**")
+        await _judged(self, interaction, judged + bot_state.unacked(done, self.esc))
 
 
 class SkipButton(discord.ui.Button):
@@ -62,14 +67,17 @@ class SkipButton(discord.ui.Button):
         self.esc = esc
 
     async def callback(self, interaction: discord.Interaction) -> None:
+        from glorfindel import bot_state
         from glorfindel.bot import _judged, _masked
-        try:
-            esc_module.skip(self.esc["id"], "")
-        except (KeyError, ValueError) as exc:
-            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+        skipped = f"{WORDS[SKIP]} — skipped by **{discord_text(interaction.user.display_name)}**, no verdict"
+        done, said = await bot_state.ask("skip", {"card": self.esc["id"], "note": ""}, interaction.user,
+                                         later=bot_state.later_in(interaction.channel, self.esc, lambda _r: skipped,
+                                                                  archive="All escalations handled"))
+        if done is None:                    # FS1i: the watch writes
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
-        await _judged(self, interaction,
-                      f"{WORDS[SKIP]} — skipped by **{discord_text(interaction.user.display_name)}**, no verdict")
+        # The Skip acknowledges the card itself: no « not acknowledged »; the watch's note said beside it (FS1i r3).
+        await _judged(self, interaction, skipped + bot_state.unacked(done, self.esc))
 
 
 def buttons(esc: dict, legacy: bool = False) -> list[discord.ui.Button]:

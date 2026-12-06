@@ -60,8 +60,8 @@ MUTANTS = [
     ("M4057", "a gesture of the queue never noted: the feed and the indicators lose it (FS1c)", API,
      '        _note_queued(followed["receipt"])\n', "        pass\n"),
     ("M4058", "a gesture of the queue noted at each read of its receipt (FS1c)", API,
-     '    if action_requests.withdraw(request_id, root=_RUNS) and "receipt" in followed:\n',
-     '    action_requests.withdraw(request_id, root=_RUNS)\n    if "receipt" in followed:\n'),
+     '    if withdrawn and "receipt" in followed:\n',                    # re-anchored by FS1i r3 (#1770)
+     '    if "receipt" in followed:\n'),
     ("M4059", "a page closed before its receipt: its gesture never noted (FS1c)", API,
      "        _settle_waiting()\n", "        pass\n"),
     # ── The watch ──────────────────────────────────────────────────────────────────

@@ -727,8 +727,10 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 blocks/ d'une version antérieure resserrés au démarrage du watch (les autres le sont
                                 à leur prochaine écriture). escalations.jsonl, proposed_rules.jsonl et
                                 incidents.jsonl ont plusieurs processus pour écrivains : chaque relecture-écriture
-                                sous `flock` (`<fichier>.lock`), rien de perdu entre deux. Qui écrit : la watch, la console, le bot et
-                                la CLI (le même utilisateur). Les injecteurs (Annatar, Gothmog) n'en voient que
+                                sous `flock` (`<fichier>.lock`), rien de perdu entre deux. Qui écrit : la watch, l'exécuteur de
+                                restore et la CLI (le même utilisateur) ; la console et le bot le montent en
+                                lecture seule depuis FS1i (#1770) : leurs gestes sur l'état passent par la file
+                                signée, leurs propres fichiers vivent dans runs/console/state et runs/bot/state. Les injecteurs (Annatar, Gothmog) n'en voient que
                                 `injectors/`, en lecture seule (compose, Makefile) ; de runs/, que leur propre
                                 répertoire et runs/orodruin/ (SEC18)
   injectors/watch_heartbeat   → SEC3 (N-05) : copie du battement de la watch, le seul fichier de Glorfindel que lisent
@@ -962,6 +964,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 base porte `base_sha256` : périmée, elle est écartée et dite au chargement ;
                                 `env_guids` (CAN2) : un GUID pris dans l'environnement de la watch
                                 (`EREGION_RULE_…`) à la place de `${NOM}` dans la requête, sinon la règle livrée
+  bot_*.json                  → FS1i (#1770) : les magasins du bot et son battement vivent dans runs/bot/state/
+                                (glorfindel/bot_beat.py, STATE_DIR) ; ceux d'ici, d'avant FS1i, sont repris une
+                                fois au démarrage du bot s'ils y manquent (jamais remplacés, le battement jamais
+                                repris), puis laissés tels quels ; la watch les lit ici tant que le bot n'a pas
+                                redémarré (vm_notices._bot_read)
   bot_posted.json             → IDs escalades déjà postées (évite doublons au redémarrage du bot)
   bot_threads.json            → resource_id → thread_id Discord (persistance entre redémarrages)
   bot_notices_posted.json     → DRN2 : clés des notices de la watch postées par le bot dans un fil (une fois) ;
@@ -978,7 +985,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 repliée sur le webhook, le bot muet ; JUG2b : la clôture aussi, et `tries`, les
                                 envois qui ont peut-être livré, 3 au plus ; JUG2c : `outbox` et `queued`, une
                                 notice mise en file pour le webhook, sans bot — `card:<id>` pour une carte) ; ne dit que « dite ou non »,
-                                jamais une issue (la console et le bot l'écrivent aussi, jusqu'à FS1i, #1770)
+                                jamais une issue (la console et le bot l'écrivaient aussi ; en lecture seule chez
+                                eux depuis FS1i, #1770)
   rule_status.json            → état de polling des règles (last_poll, last_match, match_count, last_error ;
                                 `expected_sudo` : count, last, origin_count, origin_confirmed — ADM1, COR1, COR2 ;
                                 `correlation` : queries, origin, card, unknown, compromised, unchecked, confirmed,
@@ -1096,8 +1104,15 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
 
 ~/.eregion/watch-memory/      → MEM2 : la mémoire par clés, quand GLORFINDEL_MEMORY=cles l'allume — montée par la
                                 watch seule (docker-compose.yml), faite 0700 par make glorfindel-start et deploy.sh,
-                                copiée par make imladris-pull ; jamais sous ~/.glorfindel (la console, le bot l'écrivent)
+                                copiée par make imladris-pull ; jamais sous ~/.glorfindel (la console, le bot l'écrivaient jusqu'à FS1i)
   cycles.sqlite3              → la table cycles (glorfindel/memory_keys.py) et la table imports (memory_import.py)
+~/.eregion/watch-queue/       → FS1b : le répertoire de la watch pour la file signée (ses nonces, son verrou) —
+                                monté par la watch seule
+  signed_proposals.json       → FS1i (#1770) : ce que la watch a signé sur chaque carte (SEC-B, _SIGNED), relu à
+                                son démarrage — une carte signée se re-signe après un redémarrage
+  own_cards.json              → FS1i (#1770) : le registre des cartes que la watch a écrites (glorfindel/own_cards.py,
+                                les 8 192 dernières) ; la dédup de record ne fond une détection que dans l'une
+                                d'elles ; absent, les cartes du magasin sont adoptées une fois
 ~/.eregion/identity/          → IR1ci : la clé et le certificat d'identity, l'exécuteur d'identité du tenant de
                                 test (identity.pem, 0600, tiré sur Imladris par make imladris-identity-certs, jamais
                                 ramené), sa clé de reçus, son registre, l'état gardé pour le retour (IR1cf) — monté
@@ -1159,10 +1174,10 @@ Le rouge écrivait donc où le bleu écrit ses décisions, et lisait le raisonne
 
 | Répertoire | Écrivain | Ce qu'il y écrit | Monté en lecture seule par |
 |---|---|---|---|
-| `runs/glorfindel/` | la watch, et ce qui tourne dans son conteneur : le tirage du canal, le rapport de campagne, l'analyse ; la CLI de Glorfindel quand elle rejoue des signaux (`respond`) | `*_debug.jsonl`, `campaigns/<id>/` (tirées sur Imladris ; `report.md`, `report.error`, `triage.*`, `replay.json` partout), `<run_id>.json` et `.pulled-runs/` tirés, `exercises/` tirées (SEC-A1b : seulement des fenêtres, chacune sous 64 Kio ; au plus 4 096 fichiers et 32 Mio, au-delà aucune nouvelle n'est tirée ; ce qui n'est pas une fenêtre y est purgé, une pierre tombale retirée une semaine après la purge), `orodruin/` tiré ; `model_calls/<jour>.jsonl` (PRT3b, #1316 : le journal des appels au modèle de la watch, une ligne par appel — `v`, `who` le jeton du processus, `ts`, `keys` ses seaux, `usd` son prix, `null` inconnu, au plus 2 $ compté —, écrite sous verrou, `eregion_core/model_spend.py` ; ce qui reconstruit le compte perdu, et ce que deux watches d'un même hôte qui nomment le même répertoire, `GLORFINDEL_MODEL_JOURNAL_DIR`, se lisent l'une l'autre ; gardé 7 jours ; ici et jamais dans `~/.glorfindel`, que la console, le bot et l'exécuteur de restore écrivent) ; `config/relaxed.json` (CFG3 : la vue « Relaxed », calculée par la watch chaque minute et à son démarrage, lue par la console sur `/config` — `/api/config/relaxed` —, jamais calculée ni écrite par elle) ; `config/history.jsonl` et `config/applied.json` (CFG5 : l'historique de la configuration — chaque changement, son auteur, sa classe, son diff — et ce que la watch applique, ce qu'elle retient jusqu'à confirmation ; écrits par la watch et la CLI dans son conteneur, jamais par la console ni le bot) ; `network/client_network.json` (SEC2b : le réseau du client lu par la découverte — VNet et sous-réseaux, IP publiques, préfixes, frontaux privés d'équilibreur, et (SEC2c) `nics`, la VM de chaque carte, ses adresses privées et si elle transfère les paquets —, `read_at`, `unread`, `error`, `named`, `kept` (une liste non lue garde sa valeur d'avant : l'heure où elle fut lue) ; une écriture en échec est gardée en mémoire par la watch et relue par sa garde (« liste non écrite », SEC2c) ; lu par `policy.blockable_ip` dans chaque processus, jamais lu vide ; la watch seule l'écrit : jamais dans `~/.glorfindel`, que la console et le bot écrivent) | la console ; le bot, `network/` et `config/` seuls |
-| `runs/console/` | la console, la CLI de Glorfindel | `manual_actions.jsonl`, `queue/` (FS1b), `restore/` (FS1g), `identity/` (IR1ci : ses demandes pour l'exécuteur d'identité, IR1cd, et la signature de l'opérateur à côté, IR1ch) | la watch (l'analyse des levées, la file) ; `restore/` par l'exécuteur de restore ; `identity/` par l'exécuteur d'identité |
+| `runs/glorfindel/` | la watch, et ce qui tourne dans son conteneur : le tirage du canal, le rapport de campagne, l'analyse ; la CLI de Glorfindel quand elle rejoue des signaux (`respond`) | `*_debug.jsonl`, `campaigns/<id>/` (tirées sur Imladris ; `report.md`, `report.error`, `triage.*`, `replay.json` partout), `<run_id>.json` et `.pulled-runs/` tirés, `exercises/` tirées (SEC-A1b : seulement des fenêtres, chacune sous 64 Kio ; au plus 4 096 fichiers et 32 Mio, au-delà aucune nouvelle n'est tirée ; ce qui n'est pas une fenêtre y est purgé, une pierre tombale retirée une semaine après la purge), `orodruin/` tiré ; `model_calls/<jour>.jsonl` (PRT3b, #1316 : le journal des appels au modèle de la watch, une ligne par appel — `v`, `who` le jeton du processus, `ts`, `keys` ses seaux, `usd` son prix, `null` inconnu, au plus 2 $ compté —, écrite sous verrou, `eregion_core/model_spend.py` ; ce qui reconstruit le compte perdu, et ce que deux watches d'un même hôte qui nomment le même répertoire, `GLORFINDEL_MODEL_JOURNAL_DIR`, se lisent l'une l'autre ; gardé 7 jours ; ici et jamais dans `~/.glorfindel`, que l'exécuteur de restore écrit aussi, et la console et le bot jusqu'à FS1i) ; `config/relaxed.json` (CFG3 : la vue « Relaxed », calculée par la watch chaque minute et à son démarrage, lue par la console sur `/config` — `/api/config/relaxed` —, jamais calculée ni écrite par elle) ; `config/history.jsonl` et `config/applied.json` (CFG5 : l'historique de la configuration — chaque changement, son auteur, sa classe, son diff — et ce que la watch applique, ce qu'elle retient jusqu'à confirmation ; écrits par la watch et la CLI dans son conteneur, jamais par la console ni le bot) ; `network/client_network.json` (SEC2b : le réseau du client lu par la découverte — VNet et sous-réseaux, IP publiques, préfixes, frontaux privés d'équilibreur, et (SEC2c) `nics`, la VM de chaque carte, ses adresses privées et si elle transfère les paquets —, `read_at`, `unread`, `error`, `named`, `kept` (une liste non lue garde sa valeur d'avant : l'heure où elle fut lue) ; une écriture en échec est gardée en mémoire par la watch et relue par sa garde (« liste non écrite », SEC2c) ; lu par `policy.blockable_ip` dans chaque processus, jamais lu vide ; la watch seule l'écrit : jamais dans `~/.glorfindel`, que la console et le bot écrivaient jusqu'à FS1i) | la console ; le bot, `network/` et `config/` seuls |
+| `runs/console/` | la console, la CLI de Glorfindel | `manual_actions.jsonl`, `queue/` (FS1b ; FS1i : aussi ses demandes de l'état local), `state/` (FS1i, #1770 : les restaurations qu'elle suit et leurs échecs, hors de `~/.glorfindel`, qu'elle monte en lecture seule), `restore/` (FS1g), `identity/` (IR1ci : ses demandes pour l'exécuteur d'identité, IR1cd, et la signature de l'opérateur à côté, IR1ch) | la watch (l'analyse des levées, la file) ; `restore/` par l'exécuteur de restore ; `identity/` par l'exécuteur d'identité |
 | `runs/identity/` | l'exécuteur d'identité (IR1ci ; son code, IR1cf) | ses reçus (`<service>-<id>.json`) et son statut (`status.json`), signés de sa clé (`eregion_core/identity_receipts.py`) | la watch (IR1d : chaque écriture d'`identity` face à son reçu), la console (IR1ce : ce qu'est devenue une demande, sur la carte) |
-| `runs/bot/` | le bot, et la CLI qu'il lance (`EREGION_RUNS_WRITER=bot`, FS1c) | `manual_actions.jsonl`, `queue/` (FS1b) | la watch, la console (le fil, les levées) |
+| `runs/bot/` | le bot, et la CLI qu'il lance (`EREGION_RUNS_WRITER=bot`, FS1c) | `manual_actions.jsonl`, `queue/` (FS1b ; FS1i : aussi ses demandes de l'état local), `state/` (FS1i, #1770 : son battement, ce qu'il a posté, ses fils, ses messages ; hors de `~/.glorfindel`, qu'il monte en lecture seule) | la watch, la console (le fil, les levées) |
 | `runs/annatar/` | Annatar | `*_signals.jsonl`, `<run_id>.json`, `exercises/`, `campaigns/<id>/`, `model_spend/<jour>.jsonl` (PRT3b : les appels de son planificateur, une ligne chacun, que la watch compte dans l'enveloppe des exercices seule) | la watch, le bot (le moment d'un restore), la console |
 | `runs/gothmog/` | Gothmog | `*_signals.jsonl`, `<run_id>.json`, `exercises/` | la watch, la console |
 | `runs/orodruin/` | les injecteurs sur l'hôte d'Orodruin et son lanceur ; le drill de la semaine (DRL1a) | `audit.jsonl`, `requests/` (statuts, registre, verrou), `.watch_seen.json` (SEC19 : le plus haut compteur de battement vu par clé, contre un rejeu), `drills/played.jsonl` (le registre des occurrences jouées, lu et écrit sous le verrou), `drill.json` (le pouls du drill, réécrit à chaque occurrence) | — |

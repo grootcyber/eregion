@@ -243,7 +243,7 @@ services:
       # secret ; vide, aucun exercice n'est prouvé (la watch le dit à son démarrage) ; mal formée, --check refuse.
       GLORFINDEL_INJECTOR_PRINCIPALS: ${GLORFINDEL_INJECTOR_PRINCIPALS:-}
       # JUG2 (#765) : le rôle que le bot pingue, aussi pour la watch — le bot muet (son battement,
-      # ~/.glorfindel/bot_heartbeat.json, absent ou vieux), son webhook annonce une action prise
+      # runs/bot/state/bot_heartbeat.json depuis FS1i, absent ou vieux), son webhook annonce une action prise
       # seule dans le salon et pingue ce rôle, seul permis. Un id, aucun secret.
       DISCORD_PING_ROLE: ${DISCORD_PING_ROLE:-}
       # MEM2 (#1027) : l'interrupteur de la mémoire des précédents — vide (le défaut) ou « distance » :
@@ -347,7 +347,9 @@ services:
     restart: unless-stopped
     profiles: ["bot"]
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il
-    # n'écrit que dans ses montages (runs/bot, ~/.glorfindel, ~/.cache/chroma, ~/.eregion/bot) et /tmp ; la CLI qu'il lance aussi.
+    # n'écrit que dans ses montages (runs/bot, ~/.cache/chroma, ~/.eregion/bot) et /tmp ; la CLI qu'il lance aussi.
+    # FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état (verdict, ack, Skip) passent par la
+    # file signée, la watch écrit seule ; ses propres fichiers (son battement, ce qu'il a posté) dans runs/bot/state.
     read_only: true
     tmpfs:
       - /tmp
@@ -382,7 +384,8 @@ services:
       # FS1g : les reçus de l'exécuteur de restore, en lecture seule — ce que devient un Restore déposé.
       - ${EREGION_RUNS:-./runs}/restore:/app/runs/restore:ro
       - ./glorfindel/rules:/app/glorfindel/rules:ro
-      - ${HOME}/.glorfindel:/root/.glorfindel
+      # FS1i (#1770) : l'état local de Glorfindel en lecture seule — seule la watch l'écrit.
+      - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       - ${HOME}/.cache/chroma:/root/.cache/chroma
@@ -408,9 +411,9 @@ services:
     command: eregion console --host 0.0.0.0 --port 7007
     restart: unless-stopped
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Elle
-    # n'écrit que dans ses montages (runs/console, ~/.glorfindel, ~/.cache/chroma, la config : réécrite sur
-    # place sous verrou, glorfindel/config.py ; ~/.eregion/console, ses demandes, DG-b) et /tmp ;
-    # la CLI qu'elle lance aussi.
+    # n'écrit que dans ses montages (runs/console, ~/.cache/chroma ; ~/.eregion/console, ses demandes, DG-b) et
+    # /tmp ; la CLI qu'elle lance aussi. FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état
+    # passent par la file signée, la watch écrit seule ; ses propres fichiers dans runs/console/state.
     read_only: true
     tmpfs:
       - /tmp
@@ -455,7 +458,8 @@ services:
       - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity:ro
       - ./eregion_console/static:/app/eregion_console/static:ro
       - ./glorfindel/rules:/app/glorfindel/rules:ro
-      - ${HOME}/.glorfindel:/root/.glorfindel
+      # FS1i (#1770) : l'état local de Glorfindel en lecture seule — seule la watch l'écrit.
+      - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       - ${HOME}/.cache/chroma:/root/.cache/chroma

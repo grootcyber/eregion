@@ -1176,11 +1176,19 @@ function _renderEscGroup(group, tile) {
   </div>`;
 }
 
+// FS1i r1: one after the other, as a batch (_runBatch) — never all at once: the console's gestures in flight are
+// bounded (GESTURES_IN_FLIGHT), and each is a request the watch takes in turn.
 async function doAckAll(ids) {
   if (typeof ids === 'string') ids = ids.split(',').filter(Boolean);
   try {
-    await Promise.all(ids.map(id => _post(`/api/action/ack/${_seg(id)}`)));
-    toast(`✓ Acknowledged (${ids.length})`);
+    const said = [], noted = [];
+    for (const id of ids) {
+      const d = await _asked(`/api/action/ack/${_seg(id)}`);
+      if (d.error) said.push(d);
+      else if (d.receipt_note) noted.push(d);
+    }
+    toast(said.length ? `⚠ ${ids.length - said.length} of ${ids.length} acknowledged — ${said[0].error}`
+                      : _stateSaid(`✓ Acknowledged (${ids.length})`, noted[0]), said.length || noted.length ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -2469,16 +2477,16 @@ const _BREAKER_ACK = 'An Ack closes the card, not the breaker: the model comes b
 async function ackWatchCards(idsCsv) {
   const wanted = String(idsCsv || '').split(',').filter(id => _watchCards().some(e => e.id === id));
   if (!wanted.length) { toast('Already closed'); await refreshState(); return; }
-  let ok = 0; const refused = [];
+  let ok = 0; const refused = [], noted = [];
   for (const id of wanted) {
     try {
-      const res = await _post(`/api/action/ack/${_seg(id)}`);
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok || d.error) refused.push(String(d.error || d.detail || `HTTP ${res.status}`));
-      else ok++;
+      const d = await _asked(`/api/action/ack/${_seg(id)}`);
+      if (d.error) refused.push(String(d.error));
+      else { ok++; if (d.receipt_note) noted.push(d); }
     } catch (e) { refused.push(String(e.message || e)); }
   }
-  toast(refused.length ? `⚠ ${ok} of ${wanted.length} acknowledged — ${refused[0]}` : `✓ Acknowledged (${ok})`);
+  toast(refused.length ? `⚠ ${ok} of ${wanted.length} acknowledged — ${refused[0]}`
+                       : _stateSaid(`✓ Acknowledged (${ok})`, noted[0]), refused.length || noted.length ? 8000 : 3000);
   await refreshState();               // the node's band, and the window, read again
 }
 
@@ -2977,11 +2985,11 @@ function _setAsideBand(resourceId) {         // by the VM's full id: two VMs of 
 async function answerException(escId, answer) {
   if (answer !== 'accept' && answer !== 'refuse') return;
   try {
-    const r = await _post(`/api/escalations/${_seg(escId)}/exception`, { answer });
-    const d = await r.json();
+    const d = await _asked(`/api/escalations/${_seg(escId)}/exception`, { answer });
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast(answer === 'accept' ? '✓ Exception accepted — the watch takes it within a minute, for seven days'
-                              : 'Exception refused — proposed again only after three new false alarms');
+    toast(_stateSaid(answer === 'accept' ? '✓ Exception accepted — the watch takes it within a minute, for seven days'
+                                         : 'Exception refused — proposed again only after three new false alarms', d),
+          d.receipt_note ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -3532,29 +3540,29 @@ function _vaultUnread() {
   return _backupItems && _backupItems.error && !(Array.isArray(_backupItems.items) && _backupItems.items.length) ? 'read error' : '';
 }
 
+// FS1i r2: the rule's answer is said with the card's acknowledgement, in one toast (doAck) — never written over by
+// « ✓ Acknowledged »: a refusal of the rule stays readable, 8 s, and the ack's own refusal is said after it.
 async function doApproveRule(proposalId, escId) {
   try {
-    const r = await _post(`/api/action/approve-rule/${_seg(proposalId)}`);
-    const d = await r.json();
+    const d = await _asked(`/api/action/approve-rule/${_seg(proposalId)}`);
     // P1: an approved rule goes to the client's layer, never into the shipped base.
-    if (d.ok && d.rule_bound === false) toast(`⚠ Rule '${d.rule_name}' written to ${d.rules_file || "the client's layer"} but not bound (${d.rule_unbound_reason || 'no backend'}): it applies to no discovered VM — bind it there (monitoring_backends, assets: [auto])`, true);
-    else if (d.ok) toast(`✓ Rule '${d.rule_name}' ${d.rule_write === 'same' ? 'already in' : d.rule_write === 'replaced' ? 'replaced in' : 'added to'} the client's layer${d.rules_file ? ' (' + d.rules_file + ')' : ''} — restart watch to activate`);
-    else toast('Error: ' + (d.error || 'unknown'), true);
+    const said = d.ok && d.rule_bound === false ? `⚠ Rule '${d.rule_name}' written to ${d.rules_file || "the client's layer"} but not bound (${d.rule_unbound_reason || 'no backend'}): it applies to no discovered VM — bind it there (monitoring_backends, assets: [auto])`
+      : d.ok ? `✓ Rule '${d.rule_name}' ${d.rule_write === 'same' ? 'already in' : d.rule_write === 'replaced' ? 'replaced in' : 'added to'} the client's layer${d.rules_file ? ' (' + d.rules_file + ')' : ''} — restart watch to activate`
+      : 'Error: ' + (d.error || 'unknown');
     // Always ack the escalation — rule may already be approved via CLI
-    await doAck(escId);
+    await doAck(escId, _stateSaid(said, d), !d.ok || d.rule_bound === false || !!d.receipt_note);
     refreshState();
-  } catch (e) { toast('Error: ' + e.message, true); }
+  } catch (e) { toast('Error: ' + e.message, 8000); }
 }
 
 async function doRejectRule(proposalId, escId) {
   try {
-    const r = await _post(`/api/action/reject-rule/${_seg(proposalId)}`);
-    const d = await r.json();
-    if (d.ok) toast(`✗ Rule '${d.rule_name}' rejected`);
+    const d = await _asked(`/api/action/reject-rule/${_seg(proposalId)}`);
+    const said = d.ok ? `✗ Rule '${d.rule_name}' rejected` : d.error ? '✗ ' + d.error : '';
     // Always ack the escalation — rule may already be rejected via CLI
-    await doAck(escId);
+    await doAck(escId, _stateSaid(said, d), (!d.ok && !!d.error) || !!d.receipt_note);
     refreshState();
-  } catch (e) { toast('Error: ' + e.message, true); }
+  } catch (e) { toast('Error: ' + e.message, 8000); }
 }
 
 // ── Actions ────────────────────────────────────────────────────────────────────
@@ -4023,6 +4031,8 @@ function _batchPanel(where) {
         : `<div class="r-ok">✓ ${_attr(l.label)}: ${_attr(v)}${l.note ? ' · note kept' : ''} · acknowledged</div>`)
       : l.state === 'unacked'
       ? `<div class="r-warn">⚠ ${_attr(l.label)}: judged ${_attr(v)}, not acknowledged — ${_attr(l.why)} (Ack it on its tile)</div>`
+      : l.state === 'noted'
+      ? `<div class="r-warn">⚠ ${_attr(l.label)}: ${how === 'ack' ? 'acknowledged' : how === 'skip' ? 'skipped' : 'judged ' + _attr(v)} — the watch says: ${_attr(l.why)}</div>`
       : l.state === 'gone'
       ? `<div class="r-warn">↷ ${_attr(l.label)}: left as it was — no longer to judge (judged elsewhere since the summary?)</div>`
       : `<div class="r-bad">✗ ${_attr(l.label)}: not ${how === 'ack' ? 'acknowledged' : how === 'skip' ? 'skipped' : 'judged'} — ${_attr(l.why)} (still checked)</div>`).join('')}</div>`);
@@ -4061,28 +4071,25 @@ function _batchPanel(where) {
   }
   return parts.join('');
 }
-// One card, as its own button does it (judgeCard): its verdict and the note, then its acknowledgement —
-// each answer read, a refusal said.
+// One card, as its own button does it (judgeCard): its verdict, the note and its acknowledgement in one request
+// (FS1i r1: one request a card, never two) — its answer read, a refusal said; the watch's failure to acknowledge
+// a card it judged said apart (`unacked`), never told done.
 async function _judgeOne(id, verdict, note, cause) {
   try {
-    const r = await _post(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };
+    const d = await _asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '', ack: true });
+    if (d.error) return { state: 'fail', why: String(d.error) };
+    if (d.unacked) return { state: 'unacked', why: String(d.unacked) };
+    if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
-  try {
-    const r = await _post(`/api/action/ack/${_seg(id)}`);
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.error) return { state: 'unacked', why: String(d.error || d.detail || `HTTP ${r.status}`) };
-  } catch (e) { return { state: 'unacked', why: String(e.message || e) }; }
   return { state: 'ok' };
 }
 // JUG6: one card by the batch's gesture — a verdict (_judgeOne), an Ack, or a Skip (its note with it).
 async function _gestureOne(id, how, note, cause) {
   if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);
   try {
-    const r = how === 'skip' ? await _post(`/api/escalations/${_seg(id)}/skip`, { note }) : await _post(`/api/action/ack/${_seg(id)}`);
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };
+    const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : await _asked(`/api/action/ack/${_seg(id)}`);
+    if (d.error) return { state: 'fail', why: String(d.error) };
+    if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
   return { state: 'ok' };
 }
@@ -4113,10 +4120,12 @@ async function _runBatch(where) {
   // The note goes with this batch only: kept for a retry of the failed ones, never for the next batch.
   if (!B.picked.size) B.note = '';
   const said = _batchSaid(verdict, cause), done = verdict === 'ack' || verdict === 'skip' ? said : 'judged ' + said;
-  if (where === 'group') for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') _escWin.given[l.id] = done;
+  if (where === 'group') for (const l of lines) if (['ok', 'unacked', 'noted'].includes(l.state)) _escWin.given[l.id] = done;
   _batchShow(where, { verdict, cause, lines });                  // JUG4: shown, then gone by itself
-  const ok = lines.filter(l => l.state === 'ok' || l.state === 'unacked').length;
-  toast(ok === lines.length ? `✓ ${ok} card${ok > 1 ? 's' : ''} ${done}` : `⚠ ${ok} of ${lines.length} ${done} — see the list`);
+  const ok = lines.filter(l => ['ok', 'unacked', 'noted'].includes(l.state)).length;
+  const warned = lines.some(l => l.state === 'noted');      // FS1i r3: the watch's note, never a ✓ alone
+  toast(ok === lines.length && !warned ? `✓ ${ok} card${ok > 1 ? 's' : ''} ${done}` : ok === lines.length
+        ? `⚠ ${ok} card${ok > 1 ? 's' : ''} ${done} — the watch says more: see the list` : `⚠ ${ok} of ${lines.length} ${done} — see the list`);
   _batchRender(where);
   await refreshState();                 // the verdicts given, on the tiles (and the window's lines)
   await refreshObservation();           // the list, and the window of the group redrawn on it
@@ -4151,11 +4160,11 @@ function _proposedLine(c, where) {
 async function confirmProposed(escId, noteId) {
   const note = (document.getElementById(noteId || 'judge-note-' + escId)?.value || '').trim();
   try {
-    const r = await _post(`/api/escalations/${_seg(escId)}/proposed/confirm`, { note });
-    const d = await r.json();
+    // As any verdict: one click, the card acknowledged — in the same request (FS1i r1).
+    const d = await _asked(`/api/escalations/${_seg(escId)}/proposed/confirm`, { note, ack: true });
     if (d.error) { toast('✗ ' + d.error); return; }
-    await _post(`/api/action/ack/${_seg(escId)}`);      // as any verdict: one click, the card acknowledged
-    toast(`✓ Proposed verdict confirmed (${d.verdict})`);
+    toast(_stateSaid(`✓ Proposed verdict confirmed (${d.verdict})` + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d),
+          d.unacked || d.receipt_note ? 8000 : 3000);
     refreshObservation();
     refreshState();
   } catch (e) {
@@ -4165,10 +4174,9 @@ async function confirmProposed(escId, noteId) {
 
 async function refuseProposed(escId) {
   try {
-    const r = await _post(`/api/escalations/${_seg(escId)}/proposed/refuse`, {});
-    const d = await r.json();
+    const d = await _asked(`/api/escalations/${_seg(escId)}/proposed/refuse`, {});
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast('Proposed verdict refused — the card stays to judge');
+    toast(_stateSaid('Proposed verdict refused — the card stays to judge', d), d.receipt_note ? 8000 : 3000);
     refreshObservation();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -4190,13 +4198,12 @@ function _verdictSaid(e) {
 async function judgeCard(escId, verdict, cause, noteId) {
   const note = (document.getElementById(noteId || 'judge-note-' + escId)?.value || '').trim();
   try {
-    const r = await _post(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' });
-    const d = await r.json();
-    if (d.error) { toast('✗ ' + d.error); return; }
     // One click: a judged card is also acknowledged, so the next detection opens a new
-    // card to judge instead of piling onto this one (Jonathan, 16/10).
-    await _post(`/api/action/ack/${_seg(escId)}`);
-    toast(({ right: '✓ Marked right', wrong: '✗ Marked wrong', unsure: '? Marked unsure' }[verdict] || '✓') + (Object.hasOwn(_CAUSE_SAID, cause || '') ? ' · ' + _CAUSE_SAID[cause] : ''));
+    // card to judge instead of piling onto this one (Jonathan, 16/10) — in the same request (FS1i r1).
+    const d = await _asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '', ack: true });
+    if (d.error) { toast('✗ ' + d.error); return; }
+    toast(_stateSaid(({ right: '✓ Marked right', wrong: '✗ Marked wrong', unsure: '? Marked unsure' }[verdict] || '✓') + (Object.hasOwn(_CAUSE_SAID, cause || '') ? ' · ' + _CAUSE_SAID[cause] : '')
+          + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d), d.unacked || d.receipt_note ? 8000 : 3000);
     refreshObservation();
     refreshState();
   } catch (e) {
@@ -4204,10 +4211,16 @@ async function judgeCard(escId, verdict, cause, noteId) {
   }
 }
 
-async function doAck(escId) {
+// The toast's second argument is how long it stays, in ms — never a flag (FS1i r2: `true` was 1 ms, the refusal of
+// the watch gone before it was painted). A refusal stays 8 s. `said`: a gesture's own answer (a rule approved or
+// rejected) said first, the ack after it only when the watch refuses it; `bad`: that answer is a refusal, 8 s too.
+async function doAck(escId, said = '', bad = false) {
   try {
-    await _post(`/api/action/ack/${_seg(escId)}`);
-    toast('✓ Acknowledged');
+    const d = await _asked(`/api/action/ack/${_seg(escId)}`);
+    // FS1i r3 (XR): done with the watch's note on its receipt — a warning with its words, never ✓ alone.
+    const ack = d.error ? (said ? ` — ⚠ not acknowledged: ${d.error}` : '✗ ' + d.error)
+      : said ? (d.receipt_note ? ` — ⚠ acknowledged, the watch says: ${d.receipt_note}` : '') : _stateSaid('✓ Acknowledged', d);
+    toast(said + ack, d.error || bad || d.receipt_note ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -4262,8 +4275,29 @@ async function _settled(d, every = 1000, span = 750 * 1000) {
   }
 }
 
+// FS1i r3 (XR): a gesture of the local state done, with the watch's note on its receipt (`receipt_note`, what it
+// could not do once the change written — as FS1f's `_modeSaid`): a warning with the watch's words, never ✓ alone.
+// No note, or a refusal (its own words, said by the caller): the text as it is.
+function _stateSaid(text, d) {
+  const note = d && !d.error ? String(d.receipt_note || '') : '';
+  return note ? '⚠ ' + String(text).replace(/^[✓✗?⚠]\s*/u, '') + ' — the watch says: ' + note : text;
+}
+
+// FS1i (#1770): a gesture on the local state — a verdict, the ack, the Skip, a rule… — asked of the watch, which
+// writes it (the console mounts ~/.glorfindel read-only): the route's answer, then its receipt followed — the watch
+// takes a request every second; what it answers is what the route answered before, or its refusal with its reason.
+// An HTTP error said as one. `_asked` gives the answer, never the response.
+async function _asked(url, body) {
+  const r = await _post(url, body);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok && !d.error) d.error = String(d.detail || `HTTP ${r.status}`);
+  return _settled(d, 500, 60 * 1000);
+}
+
 // Preventive read-only guard: disable every button that triggers an Azure write,
-// named by its action (data-on-click, #257), exactly. Ack / Cmd / Approve-rule stay active (local only).
+// named by its action (data-on-click, #257), exactly. Ack, Cmd and the rule's Approve / Reject stay active: no
+// Azure write — Ack and the rule's answer are requests of the local state (FS1i), the watch writes them and its
+// refusal is said in the toast; Cmd only shows a command.
 const _WRITE_HANDLERS = [
   'doApproveAction', 'confirmRestore', 'doSnapshot',
   'confirmRelease', 'confirmUnblockIp', 'confirmReset', 'confirmExtendSubnet',
@@ -5189,7 +5223,7 @@ async function verifyIdentity(escId) {
   const before = ((_escById[escId] || {}).identity_checks || []).length;
   let d;
   try {
-    d = await (await _post(`/api/identity/verify/${_seg(escId)}`)).json();
+    d = await _asked(`/api/identity/verify/${_seg(escId)}`);
   } catch (err) { toast('✗ ' + err.message); return; }
   if (d.error) { toast('✗ ' + d.error); return; }
   toast('🔎 Asked to the watch — it reads Graph and notes the result on the card');
@@ -5456,7 +5490,7 @@ function openJudgeLine(escId) {
 async function skipCard(escId, noteId) {
   const note = (document.getElementById(noteId)?.value || '').trim();
   try {
-    const d = await (await _post(`/api/escalations/${_seg(escId)}/skip`, { note })).json();
+    const d = await _asked(`/api/escalations/${_seg(escId)}/skip`, { note });
     if (d.error) { toast('✗ ' + d.error); return; }
     toast('↷ Skipped — never judged, out of To judge');
     refreshObservation();

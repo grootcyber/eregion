@@ -116,12 +116,5 @@ async def lift(vm_name: str) -> dict:
 async def verify(esc_id: str) -> dict:
     """« Verify » on a card ``lift_door_open`` (§4.6): asked to the watch, which reads the door again at once
     and notes it on the card — held, not held or unreadable. Writes nothing on Azure, lifts nothing."""
-    from glorfindel import escalations
-    try:
-        at = escalations.request_door_check(esc_id)
-    except KeyError:
-        return {"error": f"Escalation {esc_id} not found or already resolved"}
-    except ValueError as exc:
-        return {"error": str(exc)}
-    return {"ok": True, "requested_at": at,
-            "said": "asked to the watch: it reads the door at its next pass (~10 s) and notes it on the card"}
+    from eregion_console import judging        # FS1i: a request of the local state, the watch writes it
+    return await judging.ask("door_check", {"card": esc_id})

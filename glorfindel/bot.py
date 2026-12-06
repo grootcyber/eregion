@@ -12,7 +12,8 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_verdict, masking, verdict_cause
+from glorfindel import (bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_state, bot_verdict, masking,
+                        verdict_cause)
 from glorfindel import escalations as esc_module
 from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
     _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
@@ -23,28 +24,29 @@ from glorfindel.terminal import GlorfindelConsole, outside as _outside, say_fail
 # SEC-F (#845): a print never raises on markup — the last guard; what comes from outside (a card's
 # fields, a member's or a channel's name, an exception) is escaped where it is printed.
 _console = GlorfindelConsole()
-_POSTED_STORE = Path.home() / ".glorfindel" / "bot_posted.json"
-_THREADS_STORE = Path.home() / ".glorfindel" / "bot_threads.json"
+# FS1i (#1770): its stores in its own directory (glorfindel/bot_beat.py, STATE_DIR), ~/.glorfindel read-only.
+_POSTED_STORE = bot_beat.STATE_DIR / "bot_posted.json"
+_THREADS_STORE = bot_beat.STATE_DIR / "bot_threads.json"
 # escalation id → the Discord message that carries its buttons. A restarted bot gives each
 # message its view back (add_view): without it, every button posted before a redeploy
 # answered « interaction failed » (16/10).
-_MESSAGES_STORE = Path.home() / ".glorfindel" / "bot_messages.json"
+_MESSAGES_STORE = bot_beat.STATE_DIR / "bot_messages.json"
 _RESTORE_DAYS = 14
 # escalation id → the card state its Discord message last showed (status|verdict|count).
 # The bot only posted new cards: a card acknowledged or judged in the War Room kept live
 # buttons in Discord, and repeats never showed (16/10).
-_SYNCED_STORE = Path.home() / ".glorfindel" / "bot_synced.json"
+_SYNCED_STORE = bot_beat.STATE_DIR / "bot_synced.json"
 _SYNC_EVERY = 3  # watch-loop turns (5 s each) between two syncs of the posted messages
 # The observation's week, posted in the channel every Monday from 08:00 UTC — what
 # `glorfindel report --since 7d` says, without opening anything.
-_WEEKLY_STORE = Path.home() / ".glorfindel" / "bot_weekly.json"
+_WEEKLY_STORE = bot_beat.STATE_DIR / "bot_weekly.json"
 _WEEKLY_HOUR_UTC = 8
 # DRN2 (#754): the keys of the notices (glorfindel/vm_notices.py) this bot posted in a VM's thread —
 # a restart of the bot never posts one twice.
-_NOTICES_POSTED_STORE = Path.home() / ".glorfindel" / "bot_notices_posted.json"
+_NOTICES_POSTED_STORE = bot_beat.STATE_DIR / "bot_notices_posted.json"
 # DRL1b (#613): the verdicts of the drill of the week this bot posted in the drill's thread, by their key
 # (glorfindel/drill_watch.py ``key``) — a restart never posts one twice.
-_DRILL_POSTED_STORE = Path.home() / ".glorfindel" / "bot_drill_posted.json"
+_DRILL_POSTED_STORE = bot_beat.STATE_DIR / "bot_drill_posted.json"
 
 
 def _write_store(path: Path, data) -> None:
@@ -1073,16 +1075,15 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
                     item.disabled = False  # type: ignore[attr-defined]
                 await card_message.edit(view=card_view)
             return
-        esc_module.resolve(esc["id"])
-        # Archive thread if no more pending escalations for this resource
-        remaining = [
-            e for e in esc_module.pending()
-            if _thread_key(e) == _thread_key(esc)
-        ]
-        if not remaining and isinstance(channel, discord.Thread):
-            await channel.edit(
-                archived=True, reason="All escalations acknowledged"
-            )
+        # FS1i: the watch acknowledges it — past the click's moment, its answer said here and the thread archived (r1).
+        acked, said = await bot_state.ask("ack", {"card": esc["id"]}, None, later=bot_state.later_in(
+            channel, esc, lambda _r: "✓ Acknowledged by the watch", archive="All escalations acknowledged"))
+        if said:
+            await channel.send(discord_text(_masked(said, esc)))
+            return
+        if noted := bot_state.unacked(acked, esc):          # FS1i r3: the watch's note, never left unsaid
+            await channel.send("✓ Acknowledged by the watch" + noted)
+        await bot_state.archive_if_done(channel, esc, "All escalations acknowledged")   # nothing left pending in it
     except Exception as exc:
         await channel.send(f"✗ Error while running: {discord_text(_masked(exc, esc))} — the card stays open.")
     finally:
@@ -1288,16 +1289,13 @@ async def _judged(button: discord.ui.Button, interaction: discord.Interaction, s
     """A card judged from Discord — by a verdict's button, or by confirming its proposed verdict (VP1b,
     #917: one path for both). One click: the card also acknowledged (Jonathan, 16/10); its buttons
     greyed; who judged said (``said``, escaped by the caller); and the VM's thread archived when
-    nothing is left pending in it."""
+    nothing is left pending in it. FS1i: acknowledged by the watch, in the judgement's own request (``ack``)."""
     esc = button.esc  # type: ignore[attr-defined]
-    esc_module.resolve(esc["id"])
     for item in button.view.children:  # type: ignore[union-attr]
         item.disabled = True  # type: ignore[attr-defined]
     await interaction.response.edit_message(view=button.view)  # type: ignore[union-attr]
     await interaction.followup.send(said)
-    remaining = [e for e in esc_module.pending() if _thread_key(e) == _thread_key(esc)]
-    if not remaining and isinstance(interaction.channel, discord.Thread):
-        await interaction.channel.edit(archived=True, reason="All escalations handled")
+    await bot_state.archive_if_done(interaction.channel, esc, "All escalations handled")
 
 
 _PROPOSED_WORDS = {"confirm": "✓ Confirm the proposed verdict", "refuse": "✗ Refuse the proposal"}
@@ -1316,21 +1314,24 @@ class _ProposedButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         who = discord_text(interaction.user.display_name)
-        try:
-            if self.what == "confirm":
-                e = esc_module.confirm_proposed(self.esc["id"], "")
-            else:
-                e = esc_module.refuse_proposed(self.esc["id"], "")
-        except (KeyError, ValueError) as exc:
-            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+        args = {"card": self.esc["id"], "note": ""}          # FS1i: asked of the watch, which writes
+        done = (lambda e: f"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) — "
+                f"judged by **{who}**") if self.what == "confirm" else (
+            lambda _e: f"Proposed verdict refused by **{who}** — the card stays to judge")
+        e, said = await bot_state.ask(f"{self.what}_proposed", {**args, "ack": True} if self.what == "confirm"
+                                      else args, interaction.user, later=bot_state.later_in(
+            interaction.channel, self.esc, done, archive="All escalations handled" if self.what == "confirm" else ""))
+        if e is None:
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
         if self.what == "refuse":
+            noted = bot_state.unacked(e, self.esc)                 # FS1i r3: the watch's note said beside it
+            e = _current(self.esc["id"]) or self.esc
             await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-            await interaction.followup.send(f"Proposed verdict refused by **{who}** — the card stays to judge")
+            await interaction.followup.send(done(e) + noted)
             return
         # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.
-        await _judged(self, interaction,
-                      f"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) — judged by **{who}**")
+        await _judged(self, interaction, done(e) + bot_state.unacked(e, self.esc))
 
 
 class EscalationView(discord.ui.View):
@@ -1370,21 +1371,18 @@ class EscalationView(discord.ui.View):
     async def ack_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
-        esc_module.resolve(self.esc_id)
+        who = discord_text(interaction.user.display_name)
+        acked, said = await bot_state.ask("ack", {"card": self.esc_id}, interaction.user, later=bot_state.later_in(
+            interaction.channel, self.esc, lambda _r: f"✓ Acknowledged by **{who}**",
+            archive="All escalations acknowledged"))                                # FS1i: the watch writes
+        if said:
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
+            return
         for item in self.children:
             item.disabled = True  # type: ignore[attr-defined]
         await interaction.response.edit_message(view=self)
-        await interaction.followup.send(
-            f"✓ Acknowledged by **{discord_text(interaction.user.display_name)}**"
-        )
-        remaining = [
-            e for e in esc_module.pending()
-            if _thread_key(e) == _thread_key(self.esc)
-        ]
-        if not remaining and isinstance(interaction.channel, discord.Thread):
-            await interaction.channel.edit(
-                archived=True, reason="All escalations acknowledged"
-            )
+        await interaction.followup.send(f"✓ Acknowledged by **{who}**" + bot_state.unacked(acked, self.esc))
+        await bot_state.archive_if_done(interaction.channel, self.esc, "All escalations acknowledged")
 
     @discord.ui.button(
         label="📋 Command",
@@ -1864,6 +1862,7 @@ def run() -> None:
             f"[yellow]⚠ {_ALLOWED_USERS_ENV} and {_ALLOWED_ROLES_ENV} empty: every button "
             "refuses (closed by default). The cards are judged in the console (Glorfindel page, TO JUDGE).[/yellow]")
     _say_queue_key()
+    bot_beat.carry_legacy()                 # FS1i: its files of ~/.glorfindel, once, into runs/bot/state
     bot = GlorfindelBot(channel_id=int(channel_id_str), ping_role=ping_role, button_policy=policy)
     previous = _stop_on_sigterm()
     try:

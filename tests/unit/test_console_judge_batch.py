@@ -24,8 +24,11 @@ text: no browser in the suite (as test_card_target.py does).
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+
+from tests.unit import js_engine
 
 STATIC = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
 JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
@@ -103,20 +106,44 @@ def test_cards_of_several_rules_in_one_selection_are_warned_of():
     assert "${rules.size > 1 ? `<div class=\"judge-mixed\">⚠ ${Number(rules.size)} rules in the selection</div>` : ''}" in panel
 
 
-def test_each_card_gets_its_verdict_then_its_acknowledgement_each_answer_read():
+def test_each_card_gets_its_verdict_and_its_acknowledgement_in_one_request_its_answer_read():
     one = _fn("_judgeOne")
-    verdict = one.index("_post(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' })")
-    ack = one.index("_post(`/api/action/ack/${_seg(id)}`)")
-    assert verdict < ack
-    # A verdict refused: never acknowledged. An ack refused: said, never told done.
-    assert "if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
-    assert "if (!r.ok || d.error) return { state: 'unacked', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
+    # FS1i r1: one request a card — the verdict, the note and the acknowledgement asked together (``ack: true``),
+    # never a second request that would cost the watch's queue twice a card (M6736, M6737).
+    assert "_asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '', ack: true })" in one
+    assert "/api/action/ack/" not in one
+    # A verdict refused: never acknowledged. An ack that failed once judged: said, never told done (M6738). FS1i:
+    # the answer is the watch's receipt (``_asked`` follows it), an HTTP error said as one.
+    fail = one.index("if (d.error) return { state: 'fail', why: String(d.error) };")
+    assert fail < one.index("if (d.unacked) return { state: 'unacked', why: String(d.unacked) };")
     assert one.rstrip().endswith("return { state: 'ok' };")
     # Nothing else: no action, no verdict proposed confirmed in the operator's place.
-    assert one.count("_post(") == 2
+    assert one.count("_asked(") == 1 and "_post(" not in one
+    asked = _fn("_asked")
+    assert "if (!r.ok && !d.error) d.error = String(d.detail || `HTTP ${r.status}`);" in asked
+    assert "return _settled(d, 500, 60 * 1000);" in asked
     batch = _fn("_runBatch") + _fn("_batchPanel")
     for never in ("/api/action/approve", "confirm-proposed", "confirmProposed", "/execute"):
         assert never not in batch, never
+
+
+def test_the_ack_of_all_one_card_after_the_other_each_answer_read():
+    """FS1i r1 (M718): « Ack all » asks one card after the other, as a batch — never all at once: the console's
+    gestures in flight are bounded (GESTURES_IN_FLIGHT, a 503 beyond), each a request the watch takes in turn."""
+    ack = _fn("doAckAll")
+    assert "for (const id of ids) {" in ack
+    assert "const d = await _asked(`/api/action/ack/${_seg(id)}`);" in ack and "if (d.error) said.push(d);" in ack
+    assert "Promise.all" not in ack and ".map(" not in ack
+
+
+def test_a_cards_own_buttons_judge_and_acknowledge_in_one_request():
+    """FS1i r1: its verdict, the proposed verdict confirmed — one request each, the acknowledgement in it; its
+    failure once judged said in the toast, never told done."""
+    for name, asked in (("judgeCard", "{ verdict, note, cause: cause || '', ack: true }"),
+                        ("confirmProposed", "{ note, ack: true }")):
+        fn = _fn(name)
+        assert asked in fn and fn.count("_asked(") == 1 and "/api/action/ack/" not in fn, name
+        assert "d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''" in fn, name
 
 
 def test_one_card_after_the_other_never_at_once():
@@ -170,7 +197,7 @@ def test_the_vms_window_holds_its_cards_and_says_what_was_done_in_it():
     assert "select all ${Number(judgeable.length)}</label>" in win and "${_on('change', 'pickGroupAll')}" in win
     assert "${_attr(_escWin.given[c.id] || 'handled')}" in win
     assert "${_on('change', 'pickGroupOf', mine.join(','))}" in _fn("_escWindowGroup")
-    assert ("if (where === 'group') for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') "
+    assert ("if (where === 'group') for (const l of lines) if (['ok', 'unacked', 'noted'].includes(l.state)) "
             "_escWin.given[l.id] = done;") in _fn("_runBatch")
 
 
@@ -268,9 +295,10 @@ def test_ack_and_skip_for_all_never_a_verdict():
     a verdict goes as its own button sends it (_judgeOne)."""
     one = _fn("_gestureOne")
     assert "if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);" in one
-    assert ("const r = how === 'skip' ? await _post(`/api/escalations/${_seg(id)}/skip`, { note }) : "
-            "await _post(`/api/action/ack/${_seg(id)}`);") in one
-    assert "if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
+    # FS1i r2: the Skip asks no ``ack`` — it acknowledges its card itself (escalations.skip).
+    assert ("const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : "
+            "await _asked(`/api/action/ack/${_seg(id)}`);") in one
+    assert "if (d.error) return { state: 'fail', why: String(d.error) };" in one
     panel = _fn("_batchPanel")
     assert "${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>" in panel and "${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>" in panel
     assert "Acknowledge ${cards}? Seen, never judged: they stay to judge." in panel
@@ -283,4 +311,139 @@ def test_a_groups_ack_only_where_nothing_is_to_judge():
     gestures = _fn("_escGroupGestures")
     assert "  const ack = group.some(_isDecisionCard) ? '' : `<button class=\"action\" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>`;" in gestures
     assert "return `${own}${ack}<button class=\"action\" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`;" in gestures
+
+
+# ── FS1i r2: the toast's second argument is how long it stays, never a flag ──
+
+_CLOSE = {"(": ")", "[": "]", "{": "}"}
+
+
+def _scan(s: str, i: int, stop: str) -> int:
+    """From ``i``, the index of the first character of ``stop`` at the top level — strings, templates and brackets
+    stepped over."""
+    while i < len(s):
+        c = s[i]
+        if c in stop:
+            return i
+        if c in "'\"":
+            i += 1
+            while s[i] != c:
+                i += 2 if s[i] == "\\" else 1
+            i += 1
+        elif c == "`":
+            i += 1
+            while s[i] != "`":
+                if s[i] == "\\":
+                    i += 2
+                elif s.startswith("${", i):
+                    i = _scan(s, i + 2, "}") + 1
+                else:
+                    i += 1
+            i += 1
+        elif c in _CLOSE:
+            i = _scan(s, i + 1, _CLOSE[c]) + 1
+        else:
+            i += 1
+    raise AssertionError(f"unbalanced from {i}")
+
+
+def _toast_durations(js: str) -> list[tuple[int, str | None]]:
+    """Each ``toast(`` call of the page: its line, and its second argument as written (None without one)."""
+    out = []
+    for m in re.finditer(r"(?<![\w.])toast\(", js):
+        if js[:m.start()].endswith("function "):
+            continue
+        first = _scan(js, m.end(), ",)")
+        second = js[first + 1:_scan(js, first + 1, ",)")].strip() if js[first] == "," else None
+        out.append((js[:m.start()].count("\n") + 1, second))
+    return out
+
+
+def test_a_toasts_second_argument_is_a_duration_never_a_flag():
+    """FS1i r2: ``toast(msg, ms = 3000)`` — a flag in its place (``true``, ``!!d.error``) was 1 ms or 0: the watch's
+    refusal of an acknowledgement gone before it was painted. Each call gives a duration — a number, a choice of two
+    numbers, or ``ms`` (the mode's ask: ``const [text, ms] = said(d)``) —, or none."""
+    assert "function toast(msg, ms = 3000) {" in JS
+    calls = _toast_durations(JS)
+    assert len(calls) > 50, len(calls)             # the page's calls read, not a few
+    duration = re.compile(r"\d+|ms|[^?,]+\?\s*\d+\s*:\s*\d+")
+    bad = [(line, arg) for line, arg in calls if arg is not None and not duration.fullmatch(arg)]
+    assert not bad, bad
+
+
+_TOASTS = """
+const calls = [];
+function toast(msg, ms = 3000) { calls.push([msg, ms]); }
+function _seg(s) { return s; }
+function refreshState() {}
+let answers = {};
+async function _asked(url) { return answers[url] || {}; }
+""" + js_engine.take(JS, "_stateSaid", "doAck", "doAckAll", "doApproveRule", "doRejectRule") + """
+(async () => {
+  answers = { '/api/action/ack/c1': { error: 'the watch does not take the gestures' } };
+  await doAck('c1');
+  answers = { '/api/action/ack/c1': { ok: true } };
+  await doAck('c1');
+  answers = { '/api/action/ack/c1': { ok: true }, '/api/action/ack/c2': { error: 'rate limited' } };
+  await doAckAll('c1,c2');
+  answers = { '/api/action/approve-rule/p1': { error: 'the rule is refused' }, '/api/action/ack/c1': { ok: true } };
+  await doApproveRule('p1', 'c1');
+  answers = { '/api/action/reject-rule/p1': { error: 'gone' }, '/api/action/ack/c1': { error: 'no card' } };
+  await doRejectRule('p1', 'c1');
+  answers = { '/api/action/approve-rule/p1': { ok: true, rule_name: 'r', rule_bound: true },
+              '/api/action/ack/c1': { ok: true } };
+  await doApproveRule('p1', 'c1');
+  emit(JSON.stringify(calls));
+})();
+"""
+
+
+def test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_written_over():
+    """FS1i r2 (M624, M625, M626): the watch's refusal of an Ack — and of « Ack all » — stays 8 s, a done Ack 3 s. A
+    rule approved or rejected says its own answer, the card's ack after it only when refused: never written over by
+    « ✓ Acknowledged » (the base's « Always ack » did, the rule's refusal unread). One toast a gesture."""
+    calls = json.loads(js_engine.run(_TOASTS))
+    assert calls == [
+        ["✗ the watch does not take the gestures", 8000],
+        ["✓ Acknowledged", 3000],
+        ["⚠ 1 of 2 acknowledged — rate limited", 8000],
+        ["Error: the rule is refused", 8000],
+        ["✗ gone — ⚠ not acknowledged: no card", 8000],
+        ["✓ Rule 'r' added to the client's layer — restart watch to activate", 3000],
+    ], calls
+
+
+_NOTED = _TOASTS.split("(async () => {")[0] + """
+(async () => {
+  const noted = { ok: true, via: 'queue', receipt_note: 'the store was read again' };
+  answers = { '/api/action/ack/c1': noted };
+  await doAck('c1');
+  answers = { '/api/action/ack/c1': { ok: true }, '/api/action/ack/c2': noted };
+  await doAckAll('c1,c2');
+  answers = { '/api/action/approve-rule/p1': { ...noted, rule_name: 'r', rule_bound: true }, '/api/action/ack/c1': noted };
+  await doApproveRule('p1', 'c1');
+  emit(JSON.stringify([calls, _stateSaid('✓ Marked right', { error: 'gone', receipt_note: 'x' }),
+                       _stateSaid('✓ Marked right', { ok: true, receipt_note: '' })]));
+})();
+"""
+
+
+def test_a_gesture_done_with_the_watchs_note_is_a_warning_never_a_check_mark_alone():
+    """FS1i r3 (XR): a receipt done with the watch's note (``receipt_note``, what it could not do once the change
+    written — FS1f's form, ``_modeSaid``) is said ⚠ with the watch's words, 8 s — the Ack, « Ack all », a rule's
+    answer and its card's Ack; every gesture of the local state the same (``_stateSaid``). A refusal keeps its own
+    words; no note, the text as it was."""
+    calls, refused, plain = json.loads(js_engine.run(_NOTED))
+    assert calls == [
+        ["⚠ Acknowledged — the watch says: the store was read again", 8000],
+        ["⚠ Acknowledged (2) — the watch says: the store was read again", 8000],
+        ["⚠ Rule 'r' added to the client's layer — restart watch to activate — the watch says: the store was read "
+         "again — ⚠ acknowledged, the watch says: the store was read again", 8000],
+    ], calls
+    assert (refused, plain) == ("✓ Marked right", "✓ Marked right")
+    for name in ("judgeCard", "confirmProposed", "refuseProposed", "answerException", "ackWatchCards"):
+        assert "_stateSaid(" in _fn(name), name
+    for name in ("_judgeOne", "_gestureOne"):
+        assert "if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };" in _fn(name), name
+    assert "l.state === 'noted'" in _fn("_batchPanel")
 

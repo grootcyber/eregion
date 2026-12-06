@@ -108,17 +108,17 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
 - les variables d'environnement du déploiement (`GLORFINDEL_READ_ONLY`, `GLORFINDEL_CONFIDENCE_THRESHOLD`,
   `GLORFINDEL_ISOLATION_TTL_H`, `GLORFINDEL_LLM_MODEL`…). La page Config le dit déjà pour le modèle :
   « Not a setting of this page ». Proposé : elles le restent ;
-- les règles du client (`~/.glorfindel/client_rules.yaml`, P1). La console les écrit déjà par
-  `approve-rule`. FS1i (#1770) les fera passer par la file.
+- les règles du client (`~/.glorfindel/client_rules.yaml`, P1). La console les demandait par
+  `approve-rule` ; depuis FS1i (#1770), c'est une demande de la file, la watch les écrit.
 
 ### 1.2 La découverte
 
 - `glorfindel/discovery.py` lit les VM par le Heartbeat de chaque backend de surveillance. Chacune a un
   nom, un `resource_id`, son backend, `last_seen`, sa source, son type (`vm`, `vmss_instance`), son
-  parent. Le registre vit dans `~/.glorfindel/discovered_assets.json`, **que la console monte en
-  écriture**. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
+  parent. Le registre vit dans `~/.glorfindel/discovered_assets.json`, que la console montait en
+  écriture, **en lecture seule depuis FS1i** (#1770). Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
   `auto_apply` au démarrage : il est lu au démarrage (`discovery.py:73`), et ces règles surveillent les
-  VM qu'il nomme (`detection_rules.py:1890-1896`). FS1i (#1770) le ferme.
+  VM qu'il nomme (`detection_rules.py:1890-1896`). FS1i (#1770) le ferme : la console ne l'écrit plus.
 - **Une VM exclue reste dans le registre.** L'exclusion s'applique plus tard, règle par règle
   (`RulePoller._targets`). La console voit donc encore la VM, et la montre sur la carte de l'infra.
 - Avec SEC2b : les espaces d'adresses des VNet et de leurs sous-réseaux, et les IP publiques du client
@@ -526,8 +526,8 @@ FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`) — le défau
 
 ### 4.3 L'état de la configuration : un répertoire que seule la watch écrit
 
-**C'est le point le plus grave.** La console monte `~/.glorfindel` en écriture
-(`docker-compose.yml:335`), jusqu'à FS1i (#1770). Si l'historique, l'attente d'un relâchement ou l'annonce y
+**C'est le point le plus grave.** La console montait `~/.glorfindel` en écriture
+(`docker-compose.yml:335`), jusqu'à FS1i (#1770) ; en lecture seule depuis. Si l'historique, l'attente d'un relâchement ou l'annonce y
 vivaient, une console compromise pourrait :
 - forger l'historique (un auteur, une raison, une date) ;
 - écrire d'avance la clé de l'annonce, pour que le bot la croie déjà dite et se taise ;
@@ -554,14 +554,14 @@ annonce notée par le bot** (§4.4). Trois règles (L1, CFG6) :
 - il ne prend pas sa destination dans `bot_threads.json` (`~/.glorfindel`), qu'une console pourrait
   détourner vers un fil que personne ne lit.
 
-Ce qui reste dans `~/.glorfindel`, donc à la portée d'une console compromise jusqu'à FS1i (#1770) : le registre
-de la découverte. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
-`auto_apply` au démarrage : une console compromise peut y retirer une VM, que ces règles ne
-surveilleraient plus. FS1i (#1770) le ferme. L'état de la préparation (`readiness.json`), la garde L6, n'est
+Ce qui restait dans `~/.glorfindel`, donc à la portée d'une console compromise jusqu'à FS1i (#1770) : le
+registre de la découverte. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des
+règles `auto_apply` au démarrage : une console compromise pouvait y retirer une VM, que ces règles ne
+surveilleraient plus. FS1i (#1770) le ferme : la console monte `~/.glorfindel` en lecture seule. L'état de la préparation (`readiness.json`), la garde L6, n'est
 plus écrit par la console depuis FS1f (#1600) : les réserves acceptées voyagent dans la demande signée
 du mode, et la watch les note, puis revérifie la VM elle-même (`file-actions-signee.md`, §15). Le
-fichier reste monté en écriture chez la console avec le reste de `~/.glorfindel` : une console
-compromise peut encore l'écrire directement, jusqu'au montage en lecture seule (FS1i, #1770).
+fichier était encore monté en écriture chez la console avec le reste de `~/.glorfindel` : depuis
+FS1i (#1770), il est en lecture seule chez elle, et elle ne peut plus l'écrire directement.
 
 ### 4.4 La vie d'un relâchement en attente
 
@@ -972,7 +972,7 @@ configuration** (§10). Proposé, pour le lot qui ouvre l'écriture (CFG5) :
 | T | Une console compromise relâche puis cache : elle forge l'historique, fait taire l'annonce, laisse courir le délai | L'historique, les attentes, les annonces et la vue vivent dans `runs/glorfindel/config/`, que la console ne monte qu'en lecture ; la preuve de l'annonce vit dans `runs/bot/`, que seul le bot écrit |
 | T | Une console compromise désarme en resserrant : `never_block` large, tout en `human_only` | Décidé (Q10, Q11) : un ajout à `never_block` plus large qu'un hôte, ou public, relâche ; un passage en masse en `human_only` part tout de suite, annoncé fort (bannière et Discord) ; jamais sans bruit |
 | T | Une console compromise fausse la classe par le registre de la découverte, qu'elle peut écrire | La classe suit la sémantique du fichier, jamais la découverte (§5.3) |
-| T | Une console compromise vide le registre pour taire une mise en masse (CFG4b) | Le défaut en `human_only` est toujours fort, quel que soit le compte ; un registre vide ou illisible retombe sur le compte en entrées, et l'annonce le dit ; tout resserrement a sa ligne sur Discord (§5.4) ; après FS1f, la watch seule écrit la découverte |
+| T | Une console compromise vide le registre pour taire une mise en masse (CFG4b) | Le défaut en `human_only` est toujours fort, quel que soit le compte ; un registre vide ou illisible retombe sur le compte en entrées, et l'annonce le dit ; tout resserrement a sa ligne sur Discord (§5.4) ; depuis FS1i (#1770), la console et le bot montent `~/.glorfindel` en lecture seule : la découverte (`discovered_assets.json`) n'est écrite que par la watch, FS1f n'ayant traité que le mode ; la CLI de l'opérateur sur l'hôte, qui écrit aussi `~/.glorfindel`, la peut encore (`file-actions-signee.md`, §16) |
 | S | Une demande forgée, rejouée, périmée | Les contrôles de FS1 : signature, nonce, fraîcheur ; le domaine `eregion.config-request/1` ; une attente signée par la watch |
 | T | Une demande sur une version périmée du fichier écrase une édition à la main | Le condensé `base`, relu à la demande et à l'échéance : `config_changed` |
 | T | Une édition à la main passe sans trace | Le condensé relu par la watch : « changed outside the console », dans l'historique et sur Discord |
@@ -999,10 +999,10 @@ ne passe la file : le délai, la confirmation depuis la console et l'annonce pro
 - **Une console compromise signe comme la console** (FS1, §3.2). Sans second facteur, le délai et
   l'annonce prouvée par le bot sont ce qui la tient. Avec TOT1, il lui faut aussi le téléphone de
   l'opérateur.
-- **Jusqu'à FS1i (#1770)**, la console écrit encore `~/.glorfindel` : la découverte (sans effet sur la classe,
-  mais elle compte les VM de l'annonce forte, CFG4b, et elle décide de la couverture des règles
-  `auto_apply` au démarrage). La préparation (la garde L6), la watch seule l'écrit depuis FS1f (#1600),
-  mais le répertoire reste monté en écriture chez la console.
+- **Depuis FS1i (#1770)**, la console monte `~/.glorfindel` en lecture seule : la découverte (sans effet
+  sur la classe, mais elle compte les VM de l'annonce forte, CFG4b, et elle décide de la couverture des
+  règles `auto_apply` au démarrage) et la préparation (la garde L6, que la watch seule écrit depuis
+  FS1f, #1600) ne sont plus à sa portée.
 - **Drapeau éteint, ce qui est le défaut** (L5) : depuis FS1f, la console monte le fichier en lecture
   seule et demande le mode par la file ; seule la watch l'écrit. Une édition à la main sur l'hôte reste
   vue par la détection d'une édition hors de la console (Q9) : elle apparaît « outside ».

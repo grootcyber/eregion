@@ -300,8 +300,9 @@ WRITES = {   # SEC18: of runs/, each writer's own directory only (tests/unit/tes
     # FS1f (#1600): glorfindel-config.yaml is the watch's alone, the console asks its mode through the queue.
     "watch": {"/app/runs/glorfindel", "/app/runs/verdicts", "/root/.glorfindel", "/root/.cache/chroma",
               "/root/.eregion/analysis", "/app/glorfindel-config.yaml"},
-    "war-room": {"/app/runs/console", "/root/.glorfindel", "/root/.cache/chroma", "/root/.eregion/console"},
-    "bot": {"/app/runs/bot", "/root/.glorfindel", "/root/.cache/chroma", "/root/.eregion/bot"},   # FS1c
+    # FS1i (#1770): ~/.glorfindel no more — the console and the bot ask the watch, which writes Glorfindel's state.
+    "war-room": {"/app/runs/console", "/root/.cache/chroma", "/root/.eregion/console"},
+    "bot": {"/app/runs/bot", "/root/.cache/chroma", "/root/.eregion/bot"},   # FS1c
     "annatar": {"/app/runs/annatar", "/app/runs/orodruin"},   # SEC20: not ~/.annatar, its .bashrc the shell runs
     "gothmog": {"/app/runs/gothmog", "/app/runs/orodruin"},
     # FS1g: its receipts, the restore's job and claim, its key and register.
@@ -337,6 +338,18 @@ def test_what_each_service_writes_is_a_writable_volume():
         mounts = _modes(name)
         for t in targets:
             assert mounts.get(t) is False, (name, t)
+
+
+def test_glorfindels_local_state_is_written_by_the_watch_alone():
+    """FS1i (#1770): the console and the bot mount ~/.glorfindel read-only — their gestures on the state go through
+    the signed queue, the watch writes it; their own files are in their directory of runs/ (``state/``). Besides the
+    watch, only the restore executor writes it (FS1g: the restore's job and its claim of the VM, under its principal)."""
+    target = "/root/.glorfindel"
+    writers = {n for n in SERVICES if _modes(n).get(target) is False}
+    assert writers == {"watch", "restore"}
+    assert _modes("war-room")[target] is True and _modes("bot")[target] is True
+    for name in ("war-room", "bot"):
+        assert "${HOME}/.glorfindel:/root/.glorfindel:ro" in SERVICES[name]["volumes"], name
 
 
 # CFG5 (#1319): the configuration asked through the queue. FS1f (#1600): the file's mounts no longer follow the flag.

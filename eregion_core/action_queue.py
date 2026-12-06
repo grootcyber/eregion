@@ -436,10 +436,12 @@ class Seen(Protocol):
 
 
 class Rate:
-    """At most ``per_min`` requests of each service per minute (sliding). Thread-safe."""
+    """At most ``per_min`` requests of each service per minute (sliding). Thread-safe. ``what``: the requests it
+    counts, said in its refusal when they are not the actions' (FS1i r1: the local state's own budget)."""
 
-    def __init__(self, per_min: int = RATE_PER_MIN):
+    def __init__(self, per_min: int = RATE_PER_MIN, what: str = ""):
         self.per_min = per_min
+        self.what = what
         self._taken: dict[str, collections.deque] = collections.defaultdict(collections.deque)
         self._lock = threading.Lock()
 
@@ -1337,6 +1339,9 @@ def preflight(environ=None, say=print, exported=False) -> int:
 
 KIND_CONFIG = "config_request"
 DOMAIN_CONFIG = "eregion.config-request/1"
+# FS1i (#1770): a request of Glorfindel's local state — a card's verdict, its acknowledgement, a rule approved —
+# of its own kind and domain (eregion_core/state_queue.py): never read as an action nor as a change of the file.
+KIND_STATE = "state_request"
 CONFIG_FIELDS = ("v", "kind", "id", "service", "by", "base", "op", "args", "confirm", "issued_at", "expires_at",
                  "key", "sig")
 CONFIRM_FIELDS = ("typed", "code")
@@ -1395,10 +1400,11 @@ class ConfigRequest:
 
 
 def kind_of(data) -> str:
-    """The kind a file of a queue says it is — ``config_request`` or anything else (read as a request of
-    actions, refused there by its form). Raises Refused (``malformed``) when it is not a JSON object."""
+    """The kind a file of a queue says it is — ``config_request``, ``state_request`` (FS1i) or anything else
+    (read as a request of actions, refused there by its form). Raises Refused (``malformed``) when it is not a JSON
+    object."""
     kind = _parse(data).get("kind")
-    return KIND_CONFIG if kind == KIND_CONFIG else "request"
+    return kind if kind in (KIND_CONFIG, KIND_STATE) else "request"
 
 
 def new_config_request(signer: watch_key.Signer, *, service: str, base: str, op: str, args: Mapping,
@@ -1458,6 +1464,23 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
         raise ValueError(f"not a service of the queue: {service!r}")
     doc = _parse(data)
     issued, expires = _config_form(doc)
+    said = verify_signed(doc, DOMAIN_CONFIG, service=service, pins=pins, now=now, seen=seen, rate=rate,
+                         issued=issued, expires=expires)
+    op = doc["op"]                                                  # 9. the operation
+    if op not in CONFIG_OPS:
+        raise Refused("unknown_op", f"{op[:40]!r} is not an operation of the queue ({', '.join(CONFIG_OPS)})")
+    if op not in SERVICE_CONFIG_OPS.get(service, frozenset()):
+        raise Refused("op_not_allowed", f"the {service} may not ask {op}")
+    return ConfigRequest(id=doc["id"], service=service, by=dict(doc["by"]), base=doc["base"], op=op,
+                         args=dict(doc["args"]), confirm=dict(doc["confirm"]), issued_at=issued, expires_at=expires,
+                         key=said)
+
+
+def verify_signed(doc: dict, domain: str, *, service: str, pins: Mapping[str, bytes], now: datetime, seen: Seen,
+                  rate: Rate, issued: datetime, expires: datetime) -> str:
+    """§2.8, steps 3 to 8, for a request of its own kind and domain (CFG5's, FS1i's): a signature, the key pinned
+    for this directory, the signature under ``domain`` — never another kind's —, the service, the time, the rate,
+    the nonce. Its form checked first (step 2, the kind's own). Returns the key's fingerprint; raises Refused."""
     if "sig" not in doc or doc["sig"] is None:                     # 3. a signature
         raise Refused("unsigned")
     pin = pins.get(service)                                         # 4. the key pinned for this directory
@@ -1466,12 +1489,12 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
     want, said = watch_key.fingerprint(pin), doc["key"]
     if want != said:
         other = next((o for o, k in pins.items() if o != service and watch_key.fingerprint(k) == said
-                      and watch_key.holds(k, DOMAIN_CONFIG, doc)), None)
+                      and watch_key.holds(k, domain, doc)), None)
         if other is not None:
             raise Refused("wrong_service", f"signed by the {other}'s key, in the {service}'s queue")
         raise Refused("unknown_key", f"signed by another key ({watch_key._short(said)}) than the one pinned for "
                                      f"the {service} ({watch_key._short(want)})")
-    if not watch_key.holds(pin, DOMAIN_CONFIG, doc):               # 5. its own domain, never an action's
+    if not watch_key.holds(pin, domain, doc):                      # 5. its own domain, never an action's
         raise Refused("bad_signature")
     if service != doc["service"]:                                   # 6. the service is this directory's
         raise Refused("wrong_service", f"a request of {str(doc['service'])[:20]!r} in the {service}'s queue")
@@ -1483,21 +1506,15 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
         raise Refused("expired")
     taken = rate.take(service, now)                                 # 8. the rate, then the nonce
     if not taken:
-        raise Refused("rate_limited")
+        raise Refused("rate_limited", f"more than {rate.per_min} {rate.what} of this service in a minute"
+                      if getattr(rate, "what", "") else "")
     try:
         claimed = seen.claim(doc["id"], expires + timedelta(seconds=SKEW_S), now)
     except (OSError, ValueError) as exc:
         raise Refused("seen_store_unavailable", REFUSALS["seen_store_unavailable"] + f" ({str(exc)[:120]})") from None
     if claimed is not True:
         raise Refused("replayed")
-    op = doc["op"]                                                  # 9. the operation
-    if op not in CONFIG_OPS:
-        raise Refused("unknown_op", f"{op[:40]!r} is not an operation of the queue ({', '.join(CONFIG_OPS)})")
-    if op not in SERVICE_CONFIG_OPS.get(service, frozenset()):
-        raise Refused("op_not_allowed", f"the {service} may not ask {op}")
-    return ConfigRequest(id=doc["id"], service=service, by=dict(doc["by"]), base=doc["base"], op=op,
-                         args=dict(doc["args"]), confirm=dict(doc["confirm"]), issued_at=issued, expires_at=expires,
-                         key=said)
+    return said
 
 
 def deposit_config_request(service: str, *, base: str, op: str, args: Mapping, by: Mapping[str, str],

@@ -110,7 +110,8 @@ def test_an_ack_of_the_watch_reads_each_answer():
     ack = _fn(JS, "ackWatchCards")
     assert "split(',').filter(id => _watchCards().some(e => e.id === id));" in ack     # only the watch's
     assert "for (const id of wanted) {" in ack
-    assert "if (!res.ok || d.error) refused.push(String(d.error || d.detail || `HTTP ${res.status}`));" in ack
+    assert "const d = await _asked(`/api/action/ack/${_seg(id)}`);" in ack      # FS1i: its receipt followed
+    assert "if (d.error) refused.push(String(d.error));" in ack
     assert "toast(refused.length ? `⚠ ${ok} of ${wanted.length} acknowledged — ${refused[0]}`" in ack
     assert "await refreshState();" in ack
     assert "if (!wanted.length) { toast('Already closed'); await refreshState(); return; }" in ack

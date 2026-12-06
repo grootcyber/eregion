@@ -526,6 +526,7 @@ def test_the_bots_menu_writes_the_verdict_by_the_cards_path():
     class _Interaction:
         response, followup = _Response(), _Followup()
         user = type("U", (), {"display_name": "jonathan"})()
+        channel = None                  # FS1i r1: where the bot says the watch's answer, past the click's moment
 
     async def pick():
         view = bot.EscalationView(card)

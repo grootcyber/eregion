@@ -66,7 +66,7 @@ function _enquiryHypothesis(h, e) {
 async function judgeHypothesis(escId, hid, verdict) {
   if (!Object.hasOwn(_HYP_WORDS, verdict)) return;
   try {
-    const d = await (await _post(`/api/escalations/${_seg(escId)}/hypotheses/${_seg(hid)}/verdict`, { verdict })).json();
+    const d = await _asked(`/api/escalations/${_seg(escId)}/hypotheses/${_seg(hid)}/verdict`, { verdict });
     if (d.error) { toast('✗ ' + d.error); return; }
     toast(`${_HYP_WORDS[verdict]} ${hid}: ${verdict}`);
     await _enquiryLearnedLoad();
@@ -95,7 +95,7 @@ function _lessonNote(e) {
 async function acceptLesson(escId, jours) {
   if (!Number.isInteger(jours)) return;
   try {
-    const d = await (await _post(`/api/escalations/${_seg(escId)}/lesson/accept`, { jours })).json();
+    const d = await _asked(`/api/escalations/${_seg(escId)}/lesson/accept`, { jours });
     if (d.error) { toast('✗ ' + d.error); return; }
     toast(`✓ Lesson accepted until ${String(d.echeance).slice(0, 10)}`);
     await _enquiryLearnedLoad();

@@ -1,6 +1,7 @@
 """FS1g (#1127): the bot's Restore as a request for the restore executor — behind
-``EREGION_RESTORE_QUEUE=1`` only (``arun`` is None without it: the bot runs ``glorfindel restore``
-as before, glorfindel/bot.py).
+``EREGION_RESTORE_QUEUE=1`` only. Without it, the ``glorfindel restore`` the bot ran is refused since FS1i where
+``~/.glorfindel`` is read-only — it writes it: ``arun`` gives that refusal (``restore_queue.cli_refusal``), the
+restore starts from the operator's workstation; None only where the state is writable (the CLI, glorfindel/bot.py).
 
 With the flag, the confirmed restore is deposited in ``runs/bot/restore/``, signed by the bot's key,
 the human named by Discord (``by``: their id and their name — said, never proved; the executor reads
@@ -25,9 +26,15 @@ _STATE_SAID = {"received": "📥 Restore ({rid}): received by the restore execut
 
 def arun(esc: dict, before: str, interaction):
     """The coroutine's maker ``_execute_and_report`` awaits in place of the CLI — None when the
-    queue is off (the CLI, as before)."""
+    queue is off (the CLI, as before), save where ~/.glorfindel is read-only (FS1i): the refusal, said."""
     if not rq.enabled():
-        return None
+        refusal = rq.cli_refusal("bot")
+        if not refusal:
+            return None
+
+        async def refused() -> tuple[int, str]:
+            return 1, refusal
+        return refused
     user, channel = interaction.user, interaction.channel
     return lambda: ask(esc, before, user, channel)
 

@@ -559,6 +559,27 @@ def test_without_the_flag_the_console_restores_as_before(world, monkeypatch):
     assert out["status"] == "started" and rq.waiting("console", world["root"]) == []
 
 
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes through a read-only mode")
+def test_without_the_flag_a_console_mounting_the_state_read_only_refuses_and_says_the_way(world, monkeypatch):
+    """FS1i (#1770): the CLI's restore writes ~/.glorfindel, which the console mounts read-only — refused before
+    anything starts, with the way that remains; never a restore half-run."""
+    from eregion_console import api
+    monkeypatch.setattr(api, "_RUNS", world["root"])
+    started = []
+    monkeypatch.setattr(api, "_restore_start", lambda *a: started.append(a))
+    card = _card()
+    home = world["tmp"] / "ro-home"
+    (home / ".glorfindel").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    (home / ".glorfindel").chmod(0o500)
+    try:
+        out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE}))
+    finally:
+        (home / ".glorfindel").chmod(0o700)
+    assert out["error"].startswith("Refused: the console mounts ~/.glorfindel read-only (FS1i)")
+    assert started == [] and api._active_restores() == []
+
+
 def test_the_bot_deposits_follows_and_says_the_receipt(world, monkeypatch):
     from glorfindel import bot_restore
     monkeypatch.setenv(rq.FLAG_ENV, "1")

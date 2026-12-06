@@ -568,6 +568,8 @@ def acked(monkeypatch):
     from glorfindel import escalations
     seen = []
     monkeypatch.setattr(escalations, "resolve", lambda eid, **kw: seen.append(eid))
+    # FS1i r3: the watch acknowledges only a card its store knows.
+    monkeypatch.setattr(escalations, "all_escalations", lambda: [{"id": "e1"}])
     return seen
 
 

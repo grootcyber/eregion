@@ -448,9 +448,9 @@ RUNS_DIRS = for d in runs/glorfindel runs/console runs/annatar runs/gothmog runs
 	mkdir -p "$$d"; done; \
 	{ test ! -L runs/glorfindel/queue || { echo "✗ runs/glorfindel/queue est un lien : rien n'est monté (FS1b)" >&2; exit 1; }; }; \
 	{ test ! -L runs/glorfindel/network || { echo "✗ runs/glorfindel/network est un lien : rien n'est monté (SEC2b)" >&2; exit 1; }; }; \
-	for d in runs/restore runs/console/restore runs/bot/restore runs/identity runs/console/identity; do { test ! -L "$$d" && { test ! -e "$$d" || test -d "$$d"; }; } || { echo "✗ $$d n'est pas un répertoire (un lien ?) : rien n'est monté (FS1g, IR1ci)" >&2; exit 1; }; done; \
+	for d in runs/restore runs/console/restore runs/bot/restore runs/identity runs/console/identity runs/console/state runs/bot/state; do { test ! -L "$$d" && { test ! -e "$$d" || test -d "$$d"; }; } || { echo "✗ $$d n'est pas un répertoire (un lien ?) : rien n'est monté (FS1g, IR1ci, FS1i)" >&2; exit 1; }; done; \
 	{ test ! -L runs/glorfindel/config || { echo "✗ runs/glorfindel/config is a link: nothing is mounted (CFG5)" >&2; exit 1; }; }; \
-	mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config runs/restore runs/console/restore runs/bot/restore runs/identity runs/console/identity; \
+	mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config runs/restore runs/console/restore runs/bot/restore runs/identity runs/console/identity runs/console/state runs/bot/state; \
 	{ test -w runs/glorfindel/network || { echo "✗ runs/glorfindel/network n'est pas inscriptible (fait par docker, à root ?) : la watch n'y écrirait pas le réseau du client — le rendre à l'opérateur, en root : chown -R $$(id -u):$$(id -g) runs/glorfindel (SEC2c)" >&2; exit 1; }; }
 # SEC2c (the review of SEC2b): the directory made, its writing checked — made by docker as root before, the
 # watch could not write the client's network there, every block outside the Internet refused, said only then.

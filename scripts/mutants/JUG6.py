@@ -42,9 +42,10 @@ MUTANTS = [
      '        if not isinstance(sid, str) or not sid or (verdict not in escalations.VERDICTS and not e.get("skipped")):\n'),
     ("M8352", "a card to judge without its rule's record (JUG6)", ESC,
      '        card["rule_record"] = records.get(rule_of(e)) if rule_of(e) else None\n', '        card["rule_record"] = None\n'),
-    ("M8353", "the console's Skip writes nothing (JUG6)", ROUTE,
-     '        e = esc_module.skip(esc_id, str((body or {}).get("note", ""))[:300])\n',
-     '        e = {esc_module.SKIPPED_FIELD: {"at": ""}}\n'),
+    # re-anchored by FS1i (#1770): the console asks, the watch writes the Skip (glorfindel/state_requests.py)
+    ("M8353", "the console's Skip writes nothing (JUG6)", "glorfindel/state_requests.py",
+     '    e = escalations.skip(a["card"], a["note"])\n',
+     '    e = {escalations.SKIPPED_FIELD: {"at": ""}}\n'),
     # ── the card to judge (judge_card.js) ──
     ("M8354", "the question that never says what was done: an isolation taken alone asked « a real threat? » (JUG6)", JC,
      "  if (k === 'done') return Object.hasOwn(_JC_DONE_Q, c.action) ? _JC_DONE_Q[c.action] : 'Was acting alone right?';\n", ""),
@@ -67,8 +68,10 @@ MUTANTS = [
      '    records = rule_counts([x for x in escs if is_decision(x) and x.get("source") != "exercise"])\n',
      '    records = rule_counts([x for x in escs if is_decision(x)])\n'),
     # ── the bot (bot_verdict.py, bot.py) ──
-    ("M8363", "the bot's Skip that writes a verdict (JUG6)", BOT_VERDICT,
-     '            esc_module.skip(self.esc["id"], "")\n', '            esc_module.set_verdict(self.esc["id"], "unsure", "")\n'),
+    ("M8363", "the bot's Skip that writes a verdict (JUG6)", BOT_VERDICT,     # re-anchored by FS1i (#1770, r1, r2)
+     'bot_state.ask("skip", {"card": self.esc["id"], "note": ""}, interaction.user,',
+     'bot_state.ask("verdict", {"card": self.esc["id"], "verdict": "unsure", "note": "", "cause": "", "ack": True}, '
+     'interaction.user,'),
     ("M8364", "the bot offers no Skip (JUG6)", BOT_VERDICT,
      "    out.append(SkipButton(esc))         # JUG6: never a verdict — the card leaves TO JUDGE unjudged\n", ""),
     ("M8365", "a skipped card's buttons live again after a restart (JUG6)", BOT,
@@ -78,7 +81,8 @@ MUTANTS = [
      """        + "",   # JUG6"""),
     # ── the window, the batch, the bubble, the tile ──
     ("M8367", "the batch's Skip that posts a verdict (JUG6)", GJS,
-     "await _post(`/api/escalations/${_seg(id)}/skip`, { note })", "await _post(`/api/escalations/${_seg(id)}/verdict`, { verdict: 'unsure', note })"),
+     "await _asked(`/api/escalations/${_seg(id)}/skip`, { note })",       # re-anchored by FS1i (#1770, r1, r2)
+     "await _asked(`/api/escalations/${_seg(id)}/verdict`, { verdict: 'unsure', note })"),
     ("M8368", "a VM's window never redrawn with the state: an Ack unsaid in it (JUG6)", GJS,
      "    _escWindowAgain();                            // JUG6: a VM's window, open, on its cards as they are now\n", ""),
     ("M8369", "a tile's cards to judge open its window on no card (JUG6)", GJS,
