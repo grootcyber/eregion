@@ -44,13 +44,15 @@ class VerdictButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction) -> None:
         from glorfindel import bot_state
         from glorfindel.bot import _judged, _masked
+        judged = f"{WORDS[self.cause or self.verdict]} — judged by **{discord_text(interaction.user.display_name)}**"
         done, said = await bot_state.ask("verdict", {"card": self.esc["id"], "verdict": self.verdict, "note": "",
-                                                     "cause": self.cause, "ack": True}, interaction.user)
+                                                     "cause": self.cause, "ack": True}, interaction.user,
+                                         later=bot_state.later_in(interaction.channel, self.esc, lambda _r: judged,
+                                                                  archive="All escalations handled"))
         if done is None:                    # FS1i: the watch writes — its refusal said, or the request on its way
             await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
-        await _judged(self, interaction,
-                      f"{WORDS[self.cause or self.verdict]} — judged by **{discord_text(interaction.user.display_name)}**")
+        await _judged(self, interaction, judged + bot_state.unacked(done, self.esc))
 
 
 class SkipButton(discord.ui.Button):
@@ -67,12 +69,14 @@ class SkipButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction) -> None:
         from glorfindel import bot_state
         from glorfindel.bot import _judged, _masked
-        done, said = await bot_state.ask("skip", {"card": self.esc["id"], "note": "", "ack": True}, interaction.user)
+        skipped = f"{WORDS[SKIP]} — skipped by **{discord_text(interaction.user.display_name)}**, no verdict"
+        done, said = await bot_state.ask("skip", {"card": self.esc["id"], "note": "", "ack": True}, interaction.user,
+                                         later=bot_state.later_in(interaction.channel, self.esc, lambda _r: skipped,
+                                                                  archive="All escalations handled"))
         if done is None:                    # FS1i: the watch writes
             await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
-        await _judged(self, interaction,
-                      f"{WORDS[SKIP]} — skipped by **{discord_text(interaction.user.display_name)}**, no verdict")
+        await _judged(self, interaction, skipped + bot_state.unacked(done, self.esc))
 
 
 def buttons(esc: dict, legacy: bool = False) -> list[discord.ui.Button]:

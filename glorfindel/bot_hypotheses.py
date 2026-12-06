@@ -86,15 +86,16 @@ class HypothesisSelect(discord.ui.Select):
         from glorfindel import bot_state
         from glorfindel.bot import _build_embed, _build_view, _current, _masked
         hid, _, verdict = str(self.values[0] if self.values else "").rpartition("|")
+        judged = discord_text(f"{hid}: {WORDS.get(verdict, verdict)} — judged by {interaction.user.display_name}")
         done, said = await bot_state.ask("hypothesis", {"card": self.esc["id"], "hypothese": hid[:200],
-                                                        "verdict": verdict[:200], "note": ""}, interaction.user)
+                                                        "verdict": verdict[:200], "note": ""}, interaction.user,
+                                         later=bot_state.later_in(interaction.channel, self.esc, lambda _r: judged))
         if done is None:                    # FS1i: the watch writes — its refusal said, or the request on its way
             await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
         e = _current(self.esc["id"]) or self.esc
         await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-        await interaction.followup.send(discord_text(f"{hid}: {WORDS.get(verdict, verdict)} — judged by "
-                                                     f"{interaction.user.display_name}"))
+        await interaction.followup.send(judged)
 
 
 def select(esc: dict) -> HypothesisSelect | None:

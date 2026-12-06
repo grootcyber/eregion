@@ -335,3 +335,110 @@ def test_the_local_state_is_bounded_on_its_own_its_refusal_said(world):
     assert len(limited) == 1, [r.get("code") for r in got]
     assert limited[0]["reason"] == f"more than {sq.RATE_PER_MIN} requests of the local state of this service in a minute"
     assert sq.RATE_PER_MIN > aq.RATE_PER_MIN
+
+
+# ── r1: past the click's moment, the bot follows the receipt and says the watch's answer in the thread ────────
+
+def _thread():
+    discord = pytest.importorskip("discord")
+
+    class _Thread(discord.Thread):
+        """A Discord thread without Discord: what ``bot_state.later_in`` uses."""
+
+        def __init__(self):
+            self.sent, self.archived = [], ""
+
+        async def send(self, text):
+            self.sent.append(text)
+
+        async def edit(self, archived, reason):
+            self.archived = reason if archived else ""
+    return _Thread()
+
+
+def _follow(world, monkeypatch, op, args, esc, done_said, *, archive="", poll=True, take_s=None, stuck=False):
+    """The click asked with ``later``, answered before the watch took it; then the watch polls (or not) and the
+    background follow runs to its end, in the same loop."""
+    from glorfindel import bot_state
+
+    async def _pause(_s):
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(bot_state, "_pause", _pause)
+    thread = _thread()
+    user = SimpleNamespace(id=111, display_name="an operator")
+
+    async def run():
+        later = bot_state.later_in(thread, esc, done_said, archive=archive)
+        out = await bot_state.ask(op, args, user, wait_s=0, later=later)
+        assert not thread.sent, "said before the watch answered"
+        if take_s is not None:
+            monkeypatch.setattr(aq, "TAKE_S", take_s)
+        if stuck:                           # a receipt that never turns final: the follow's own bound
+            monkeypatch.setattr(aq, "follow", lambda *_a, **_k: {"state": "taken", "final": False})
+        if poll:
+            world.q.poll()
+        await asyncio.gather(*bot_state._FOLLOWING)
+        return out
+    return (*asyncio.run(run()), thread)
+
+
+def test_the_bots_click_past_its_moment_is_followed_said_in_its_thread_and_archived(world, monkeypatch):
+    """Constat 3 (FS1i r1): « asked » is never the last word — the bot follows the receipt in the background, says
+    the button's words once the watch wrote, and archives the VM's thread when nothing is left pending in it."""
+    cid = _card()
+    result, said, thread = _follow(world, monkeypatch, "verdict", {**ARGS, "card": cid, "ack": True}, _of(cid),
+                                   lambda r: f"judged {r['verdict']}", archive="All escalations handled")
+    assert result is None and said.startswith("⏳ asked to the watch") and "the bot follows its receipt" in said
+    assert thread.sent == ["judged right"] and thread.archived == "All escalations handled", thread.sent
+    assert _of(cid)["verdict"] == "right" and _of(cid)["status"] != "pending"
+    assert not list(aq.request_dir("bot", world.root).glob("*.json")), "withdrawn"
+
+
+def test_a_thread_with_a_card_still_pending_is_never_archived_by_the_follow(world, monkeypatch):
+    cid = _card()
+    escalations.record(signal_id="watch-rule-2", resource_id=VM, action="isolate_vm", escalation_type="decision",
+                       reason="another")
+    _, _, thread = _follow(world, monkeypatch, "ack", {"card": cid}, _of(cid), lambda _r: "acknowledged",
+                           archive="All escalations acknowledged")
+    assert thread.sent == ["acknowledged"] and thread.archived == "", "archived with a card still waiting in it"
+
+
+def test_the_watchs_late_refusal_is_said_in_the_thread_with_its_reason(world, monkeypatch):
+    cid = _card()
+    esc = {**_of(cid), "id": "no-such-card"}
+    _, _, thread = _follow(world, monkeypatch, "skip", {"card": "no-such-card", "note": "", "ack": True}, esc,
+                           lambda _r: "skipped", archive="All escalations handled")
+    assert len(thread.sent) == 1 and thread.sent[0].startswith("✗ skip not written by the watch \\(")  # Discord's
+    assert "no-such-card" in thread.sent[0] and "the card stays as it was" in thread.sent[0], thread.sent
+    assert thread.archived == ""
+
+
+def test_a_late_judgement_not_acknowledged_is_said_so_in_the_thread(world, monkeypatch):
+    cid = _card()
+
+    def _broken(_card_id, note=""):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(escalations, "resolve", _broken)
+    _, _, thread = _follow(world, monkeypatch, "verdict", {**ARGS, "card": cid, "ack": True}, _of(cid),
+                           lambda _r: "judged", archive="All escalations handled")
+    assert thread.sent == ["judged — ⚠ not acknowledged: OSError: disk full"], thread.sent
+    assert thread.archived == "", "archived though its card still waits"
+
+
+def test_a_request_never_taken_is_said_at_the_end_of_its_life_never_left_silent(world, monkeypatch):
+    cid = _card()
+    _, _, thread = _follow(world, monkeypatch, "ack", {"card": cid}, _of(cid), lambda _r: "acknowledged",
+                           archive="All escalations acknowledged", poll=False, take_s=-1)
+    assert len(thread.sent) == 1 and thread.sent[0].startswith("✗ ack not written by the watch")
+    assert "did not take the request" in thread.sent[0], thread.sent
+    assert thread.archived == "" and _of(cid)["status"] == "pending"
+
+
+def test_a_receipt_that_never_turns_final_is_said_at_the_follows_bound(world, monkeypatch):
+    cid = _card()
+    _, _, thread = _follow(world, monkeypatch, "ack", {"card": cid}, _of(cid), lambda _r: "acknowledged",
+                           archive="All escalations acknowledged", poll=False, take_s=-1, stuck=True)
+    assert len(thread.sent) == 1 and thread.sent[0].startswith("⏳ ack \\(") and "its receipt will say" in thread.sent[0]
+    assert thread.archived == "" and _of(cid)["status"] == "pending"

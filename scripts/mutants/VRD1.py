@@ -39,9 +39,9 @@ MUTANTS = [
      "        into[of(e) or UNSAID] += 1\n",
      "        into[FALSE_ALARM if of(e) else UNSAID] += 1\n"),
     ("M8291", "the bot writes another cause than the one clicked (VRD1)", BOT_VERDICT,
-     # re-anchored by FS1i (#1770): the bot asks the watch, the cause clicked in its request
-     '"cause": self.cause, "ack": True}, interaction.user)',
-     '"cause": (self.cause and verdict_cause.FALSE_ALARM) or "", "ack": True}, interaction.user)'),
+     # re-anchored by FS1i (#1770, r1): the bot asks the watch, the cause clicked in its request
+     '"cause": self.cause, "ack": True}, interaction.user,',
+     '"cause": (self.cause and verdict_cause.FALSE_ALARM) or "", "ack": True}, interaction.user,'),
     ("M8292", "a message of before VRD1 given back without its ✗ Wrong: « interaction failed » (VRD1)", BOT,
      "self.add_view(EscalationView(waiting[esc_id], legacy=True), message_id=message_id)",
      "self.add_view(EscalationView(waiting[esc_id]), message_id=message_id)"),

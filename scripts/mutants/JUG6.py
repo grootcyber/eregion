@@ -68,10 +68,10 @@ MUTANTS = [
      '    records = rule_counts([x for x in escs if is_decision(x) and x.get("source") != "exercise"])\n',
      '    records = rule_counts([x for x in escs if is_decision(x)])\n'),
     # ── the bot (bot_verdict.py, bot.py) ──
-    ("M8363", "the bot's Skip that writes a verdict (JUG6)", BOT_VERDICT,     # re-anchored by FS1i (#1770)
-     'bot_state.ask("skip", {"card": self.esc["id"], "note": "", "ack": True}, interaction.user)',
+    ("M8363", "the bot's Skip that writes a verdict (JUG6)", BOT_VERDICT,     # re-anchored by FS1i (#1770, r1)
+     'bot_state.ask("skip", {"card": self.esc["id"], "note": "", "ack": True}, interaction.user,',
      'bot_state.ask("verdict", {"card": self.esc["id"], "verdict": "unsure", "note": "", "cause": "", "ack": True}, '
-     'interaction.user)'),
+     'interaction.user,'),
     ("M8364", "the bot offers no Skip (JUG6)", BOT_VERDICT,
      "    out.append(SkipButton(esc))         # JUG6: never a verdict — the card leaves TO JUDGE unjudged\n", ""),
     ("M8365", "a skipped card's buttons live again after a restart (JUG6)", BOT,

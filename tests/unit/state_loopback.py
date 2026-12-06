@@ -28,6 +28,7 @@ async def console_ask(op: str, args: dict) -> dict:
     return result if state == "done" else {"error": reason}
 
 
-async def bot_ask(op: str, args: dict, user, *, wait_s=None) -> tuple[dict | None, str]:
+async def bot_ask(op: str, args: dict, user, *, wait_s=None, later=None) -> tuple[dict | None, str]:
+    """Done or refused at once: nothing is ever followed later here (``bot_state.later_in``: test_state_queue.py)."""
     state, result, reason = _run(op, args)
     return (result, "") if state == "done" else (None, f"✗ {reason}")
