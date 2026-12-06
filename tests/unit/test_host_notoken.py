@@ -589,12 +589,14 @@ def test_runs_identity_as_a_link_starts_nothing(deployed, tmp_path):
 # ── deploy.sh: the restore executor (TOT1, #685), on notoken, the host's rule seen first ─────────────────────
 
 RESTORE_UP = "compose --profile restore up -d --no-deps restore"
+RESTORE_STOP = "compose --profile restore stop restore"
 
 
-def _with_restore(deployed, tmp_path, rc="0"):
+def _with_restore(deployed, tmp_path, rc="0", flag="EREGION_RESTORE_QUEUE=1\n"):
     """A release v0.13.0 whose compose holds the restore executor; the host's rule's proof a fake that answers
-    ``rc`` (EREGION_NOTOKEN_TEST=1 only)."""
+    ``rc`` (EREGION_NOTOKEN_TEST=1 only); the host's .env (host.env, make imladris-push) holding ``flag``."""
     repo = deployed.repo
+    (repo.vm / ".env").write_text(f"EREGION_ACTION_QUEUE=1\n{flag}")
     (repo.work / "docker-compose.yml").write_text("services:\n  restore:\n    image: eregion-glorfindel\n")
     _git(repo.work, repo.env, "add", "-A")
     _git(repo.work, repo.env, "commit", "-q", "-m", "c-restore")
@@ -644,6 +646,47 @@ def test_imladris_restore_start_refuses_without_the_hosts_rule_and_starts_with_i
     res = deployed.repo.deploy("--restore-start", env={**deployed.env, **env})
     assert res.returncode == 0 and "the restore executor runs" in res.stdout, res.stderr
     assert RESTORE_UP in deployed.calls()
+
+
+@pytest.mark.parametrize("flag", ["", "EREGION_RESTORE_QUEUE=\n", "EREGION_RESTORE_QUEUE=0\n",
+                                  "EREGION_RESTORE_QUEUE=1\nEREGION_RESTORE_QUEUE=\n", "# EREGION_RESTORE_QUEUE=1\n"])
+def test_its_flag_off_the_restore_executor_is_stopped_at_a_deployment_never_started(deployed, tmp_path, flag):
+    """TOT1 r1: off by default — the host's .env without EREGION_RESTORE_QUEUE=1 (its last line): the executor,
+    running or not (a container looping on its refusal is not "running"), stopped; never started, its rule not even
+    read; said when it ran. M1850, M1852."""
+    c, env = _with_restore(deployed, tmp_path, flag=flag)
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", **env)
+    assert res.returncode == 0 and "deployed: v0.13.0" in res.stdout, res.stderr
+    calls = deployed.calls()
+    assert RESTORE_UP not in calls and "notoken check" not in calls and RESTORE_STOP in calls
+    assert "EREGION_RESTORE_QUEUE is not 1" in res.stderr and "it is stopped, not started again" in res.stderr
+    deployed.log.write_text("")
+    res = deployed.deploy("v0.13.0", c, **env)
+    assert res.returncode == 0, res.stderr
+    assert RESTORE_STOP in deployed.calls() and RESTORE_UP not in deployed.calls()
+    assert not [ln for ln in res.stderr.splitlines() if ln.startswith("⚠ restore")]
+
+
+@pytest.mark.parametrize("flag", ['EREGION_RESTORE_QUEUE="1"\n', "EREGION_RESTORE_QUEUE=1 # TOT1\r\n",
+                                  "EREGION_RESTORE_QUEUE=\nEREGION_RESTORE_QUEUE=1\n"])
+def test_its_flag_read_as_compose_reads_it(deployed, tmp_path, flag):
+    """Quoted, an inline comment, a CRLF line, its last line: on — started again as before."""
+    c, env = _with_restore(deployed, tmp_path, flag=flag)
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", **env)
+    assert res.returncode == 0, res.stderr
+    assert RESTORE_UP in deployed.calls() and RESTORE_STOP not in deployed.calls()
+
+
+def test_imladris_restore_start_with_its_flag_off_stops_it_and_says_so(deployed, tmp_path):
+    """make imladris-restore-start reads the flag the push laid: off, the executor stopped — the gesture that
+    turns it off — never started, its rule never read. M1850."""
+    c, env = _with_restore(deployed, tmp_path, flag="EREGION_RESTORE_QUEUE=\n")
+    assert deployed.deploy("v0.13.0", c, **env).returncode == 0
+    deployed.log.write_text("")
+    res = deployed.repo.deploy("--restore-start", env={**deployed.env, **env})
+    assert res.returncode == 0 and "the restore executor is stopped: its flag is off" in res.stdout, res.stderr
+    assert "EREGION_RESTORE_QUEUE is not 1" in res.stderr
+    assert deployed.calls() == [RESTORE_STOP]
 
 
 def test_the_hosts_rule_never_comes_from_an_inherited_variable(deployed, tmp_path):

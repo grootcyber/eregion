@@ -5,13 +5,17 @@ glorfindel/restore_executor.py: the card's VM, never the name typed, as what the
 M4686–M4695, measured by tests/unit/test_restore_code.py and tests/unit/test_restore_executor.py. AL1 for the
 executor (glorfindel/providers/azure/own_restore.py): its writes in the Activity Log set aside only for a
 declared operation, on the approved VM, in its window, under a receipt signed by its pinned key — M1840–M1843,
-measured by tests/unit/test_own_restore.py."""
+measured by tests/unit/test_own_restore.py. The host (infra/glorfindel-host/deploy.sh, TOT1 r1): the executor
+started only with its flag on and the host's rule seen laid, stopped at a deployment when its flag is off —
+M1850–M1852, measured by tests/unit/test_host_notoken.py."""
 RC = "glorfindel/restore_code.py"
 EX = "glorfindel/restore_executor.py"
 OWN = "glorfindel/providers/azure/own_restore.py"
 _RC = "tests/unit/test_restore_code.py"
 _EX = "tests/unit/test_restore_executor.py"
 _OWN = "tests/unit/test_own_restore.py"
+DEPLOY = "infra/glorfindel-host/deploy.sh"
+_HOST = "tests/unit/test_host_notoken.py"
 
 MUTANTS = [
     ("M4686", "a code of the next step taken: the window runs ahead of the executor's clock (TOT1)", RC,
@@ -58,6 +62,15 @@ MUTANTS = [
               "aside (TOT1, AL1)", OWN,
      "            doc, _ = rq.receipt_said(service, request, root=root, public=public)\n",
      "            doc, _ = rq.receipt_said(service, request, root=root, public=None)\n"),
+    ("M1850", "the restore executor started with its flag off: make imladris-restore-start never turns it off, a "
+              "deployment starts it again, and it loops on its own refusal (TOT1 r1)", DEPLOY,
+     "  restore_flag || { restore_stop;", "  true || { restore_stop;"),
+    ("M1851", "the restore executor started without the host's rule seen laid: the token point within its reach "
+              "(TOT1 r1, IR1cj)", DEPLOY,
+     '  "$NOTOKEN" check || {', '  true || {'),
+    ("M1852", "a deployment with the flag off leaves the restore executor as it was: one looping on its refusal, "
+              "not \"running\", never stopped (TOT1 r1)", DEPLOY,
+     "  if ! restore_flag; then\n", "  if false; then\n"),
 ]
 TESTS = {**{f"M{n}": _RC for n in range(4686, 4695)}, "M4695": _EX,
-         **{f"M{n}": _OWN for n in range(1840, 1844)}}
+         **{f"M{n}": _OWN for n in range(1840, 1844)}, **{f"M{n}": _HOST for n in range(1850, 1853)}}

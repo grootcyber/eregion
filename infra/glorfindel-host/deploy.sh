@@ -216,10 +216,27 @@ restore_running() {
     || echo "⚠ restore's state is not known: docker ps failed before the deployment, and the restore executor is neither stopped nor started here — read it: docker ps --filter label=com.docker.compose.service=restore; then make imladris-restore-start (TOT1)" >&2
 }
 
-# Started (make imladris-restore-start, or again after a deployment): its key's directory made 0700 as the
-# operator (left to docker, root's: no key drawn), the host's rule seen laid, then compose — 1 on a refusal, said.
+# Its flag (TOT1 r1, #685): on only when the host's .env (host.env, make imladris-push) says EREGION_RESTORE_QUEUE=1,
+# its last line, as compose reads it; anything else — absent, empty, unreadable — is off. Off, the executor is never
+# started, and stopped when it runs: it refuses to start without its flag, and `restart: unless-stopped` would loop.
+restore_flag() {
+  local v
+  [ -f .env ] || return 1
+  v=$(grep -E '^EREGION_RESTORE_QUEUE=' .env | tail -n 1 | cut -d= -f2- | sed -e 's/[[:space:]]#.*$//' | tr -d "\r\"' \t") || return 1
+  [ "$v" = 1 ]
+}
+
+restore_stop() {
+  docker compose --profile restore stop restore >/dev/null 2>&1 \
+    || echo "⚠ restore: compose did not stop the restore executor — read it: docker ps --filter label=com.docker.compose.service=restore (TOT1)" >&2
+}
+
+# Started (make imladris-restore-start, or again after a deployment): its flag on, its key's directory made 0700 as
+# the operator (left to docker, root's: no key drawn), the host's rule seen laid, then compose — 1 on a refusal,
+# said; 2 when its flag is off: stopped, said.
 restore_up() {
   grep -q '^  restore:' docker-compose.yml || { echo "⚠ restore: this release holds no restore executor (FS1g): nothing started (TOT1)" >&2; return 1; }
+  restore_flag || { restore_stop; echo "⚠ restore: EREGION_RESTORE_QUEUE is not 1 in ~/eregion/.env (host.env, then make imladris-push): the restore executor is stopped, not started (TOT1, off by default)" >&2; return 2; }
   mkdir -p -m 700 "$HOME/.eregion/restore-executor" runs/restore
   [ -x "$NOTOKEN" ] || { echo "⚠ restore: the host's rule that cuts eregion-notoken from the token point is not installed ($NOTOKEN): make imladris-cd-install, then make imladris-restore-start (TOT1, IR1cj)" >&2; return 1; }
   "$NOTOKEN" check || { echo "⚠ restore: the host's rule that cuts eregion-notoken from the token point is not seen laid: the restore executor is not started — make imladris-restore-start once it is (TOT1, IR1cj)" >&2; return 1; }
@@ -227,9 +244,16 @@ restore_up() {
 }
 
 # The restore executor, if it ran before, started again on the image just made the running one — never left on
-# the image before. A refusal stops it (the safe side), said, and the deployment goes on.
+# the image before. A refusal stops it (the safe side), said, and the deployment goes on. Its flag off, it is
+# stopped whether it ran or not (a container looping on its refusal is not "running"), never started (TOT1 r1).
 restore_again() {
   local ran=$1
+  if ! restore_flag; then
+    grep -q '^  restore:' docker-compose.yml 2>/dev/null || return 0
+    restore_stop
+    [ -z "$ran" ] || echo "⚠ restore ran before the deployment, but EREGION_RESTORE_QUEUE is not 1 in ~/eregion/.env: it is stopped, not started again (TOT1)" >&2
+    return 0
+  fi
   [ -n "$ran" ] || return 0
   restore_up && return 0
   # shellcheck disable=SC2086  # container ids, one per word
@@ -372,7 +396,13 @@ case "${1:-}" in
   --restore-start)
     # TOT1 (#685): make imladris-restore-start — the restore executor alone, on the image that runs.
     lock
-    restore_up || die "the restore executor is not started (above)"
+    rc=0
+    restore_up || rc=$?
+    if [ "$rc" = 2 ]; then
+      echo "✓ the restore executor is stopped: its flag is off (EREGION_RESTORE_QUEUE not 1 in ~/eregion/.env) — the watch, the console and the bot read the flag once recreated (TOT1)"
+      exit 0
+    fi
+    [ "$rc" = 0 ] || die "the restore executor is not started (above)"
     echo "✓ the restore executor runs on the network without the token point — docker compose logs restore: its key, the line to pin (EREGION_RESTORE_KEY), its second factor" ;;
   --prune)
     shift
