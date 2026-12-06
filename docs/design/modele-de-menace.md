@@ -508,7 +508,7 @@ carte.
 
 **Tenu** (FS1e, #1599) : l'action approuvée confiée à la watch seule, par une file signée — la console et le bot n'écrivent plus sur Azure (`tests/unit/test_action_boundary.py`).
 
-**Ouvert** : le plancher d'Orodruin, propre à chaque poste — planifié ; un journal hors de l'hôte que son identité ne peut pas effacer — planifié ; le canal sans point de terminaison public — planifié  ; une identité managée par conteneur sur un même hôte — planifié ; l'identité unique d'Imladris, que partagent watch, console et bot — planifié : la séparation de FS1d (Q-B, Q-C) ; le restore de la console et du bot, hors de la file — planifié : FS1g, TOT1 ; les lectures de Graph d'Imladris, valables pour ses trois conteneurs — planifié : #638 ; la portée d'une technique Stratus, celle de l'identité d'Orodruin — planifié : #608.
+**Ouvert** : le plancher d'Orodruin, propre à chaque poste — planifié ; un journal hors de l'hôte que son identité ne peut pas effacer — planifié ; le canal sans point de terminaison public — planifié  ; une identité managée par conteneur sur un même hôte — planifié ; l'identité unique d'Imladris, que partagent watch, console et bot — planifié : #1598 ; le restore de la console et du bot, hors de la file — planifié : #685 ; les lectures de Graph d'Imladris, valables pour ses trois conteneurs — planifié : #638 ; la portée d'une technique Stratus, celle de l'identité d'Orodruin — planifié : #608.
 
 ---
 
