@@ -127,6 +127,34 @@ def test_case_1_on_an_unreadable_record_is_said_and_judged_again(tmp_path, monke
     again, report = _pass(c, minutes=62)
     assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], ("judged anew", report)
 
+@pytest.mark.parametrize("neutralized, said", [
+    (False, "the last Run Command could not be neutralized before the restore"),
+    (None, "the neutralization of the last Run Command is not confirmed")])
+def test_an_unneutralized_restore_on_an_unreadable_record_still_says_its_neutralization(tmp_path, monkeypatch,
+                                                                                         neutralized, said):
+    """r1 (4): a vouched recovery_complete whose neutralization failed (`glorfindel restore --wait`) or is not
+    confirmed, its record unreadable at the decision — red on 1aa5910e, whose card said only that the record
+    cannot be read. The card says Q17's reason first (the head ``close_held`` reads), the rejudge, and what the
+    neutralization was: the restored disk may have replayed the command."""
+    from glorfindel.signal_origin import vouch
+    monkeypatch.chdir(tmp_path)
+    f, c, vm = _world()
+    _isolated(f, c, vm)
+    raw = {} if neutralized is None else {"run_command_neutralized": neutralized}
+    sig = vouch({"signal_id": f"w-{neutralized}_recovery_complete", "event": "recovery_complete",
+                 "resource_id": vm, "timestamp": _t(50).isoformat(), "raw_signal": raw})
+    lock = _unreadable_record()
+    writes = len(f.journal)
+    final = _process(tmp_path, c, sig)
+    _held(final, UNREADABLE)
+    card = next(e for e in escalations.pending() if e.get("signal_id") == sig["signal_id"])
+    reason = str(card.get("reason"))
+    assert reason.startswith(f"Restore completed, {UNREADABLE} (") and REJUDGED in reason, reason
+    assert said in reason and "the restored disk may have replayed it at boot" in reason, reason
+    assert _load_isolation_state(vm) and len(f.journal) == writes
+    lock.rmdir()
+
+
 
 def test_case_1_on_a_readable_record_keeps_the_watch_s_reason(tmp_path, monkeypatch):
     """P1: the record reads — the watch's own reason (case 1), no rejudge."""
@@ -173,6 +201,80 @@ def test_a_record_spoilt_before_its_mark_holds_the_gesture_with_q17_s_reason(tmp
     assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], ("judged anew", report)
     assert _process(tmp_path, c, again[0])["escalate"] is False
     assert _load_isolation_state(vm) is None and open_flows(f.snapshot(), vm) == design
+
+
+# ── r1 (1): the mark's lock that can't be taken at the gesture is a record that can't be read (Q17) ───────
+
+@pytest.mark.parametrize("spoil", ["lock_a_directory", "lock_busy"])
+def test_a_lock_that_cannot_be_taken_at_the_mark_is_rejudged_and_its_card_closed(tmp_path, monkeypatch, spoil):
+    """r1 (1, Q17, R-E03): at the gesture, the record's lock that can't be taken when the signal is marked acted
+    on — its `.lock` that can't be opened, or busy past its wait — red on 1aa5910e, whose gesture said « cannot be
+    marked acted on »: no « REJUDGED » on the card, a head ``close_held`` never reads. The gesture says Q17's
+    reason, its card the rejudge; nothing lifted, nothing marked; the record readable again, the watch judges the
+    job anew, its new signal lifts — and that lift closes the card."""
+    from glorfindel import agent
+    from glorfindel.incidents import IncidentRegistry
+    monkeypatch.chdir(tmp_path)
+    reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
+    f, c, vm = _world()
+    design = open_flows(f.snapshot(), vm)
+    sig = _restored(f, c, vm)
+    real_consume, real_locked = recovery_watch.consume, recovery_watch._locked
+
+    def busy():
+        raise TimeoutError("the recoveries' lock busy past its wait")
+
+    def spoilt(signal_id, now=None):
+        if spoil == "lock_a_directory":
+            _unreadable_record()
+            return real_consume(signal_id, now)
+        monkeypatch.setattr(recovery_watch, "_locked", busy)
+        try:
+            return real_consume(signal_id, now)
+        finally:
+            monkeypatch.setattr(recovery_watch, "_locked", real_locked)
+    monkeypatch.setattr(recovery_watch, "consume", spoilt)
+    writes = len(f.journal)
+    out = agent.execute_action({"signal": sig, "action": "release_isolation", "incident": None}, connector=c,
+                               incidents=reg)
+    why = out["escalation_reason"]
+    assert out["outcome"]["status"] == "release_held" and out["outcome"]["executed"] is False, out["outcome"]
+    assert why.startswith(f"Lift held at the gesture: {UNREADABLE} (") and REJUDGED in why, why
+    assert "cannot be marked" not in why, why
+    assert _load_isolation_state(vm) and len(f.journal) == writes, "nothing lifted, nothing written"
+    agent.escalate_to_human(out)
+    held = [e["id"] for e in escalations.pending() if e.get("signal_id") == sig["signal_id"]]
+    assert held, "the card of the hold"
+    monkeypatch.setattr(recovery_watch, "consume", real_consume)
+    lock = recovery_watch.RECOVERIES_FILE.with_name(recovery_watch.RECOVERIES_FILE.name + ".lock")
+    if lock.is_dir():
+        lock.rmdir()
+    assert recovery_watch.consumed(sig["signal_id"]) == "", "marked although its lock was never taken"
+    again, report = _pass(c, minutes=62)
+    assert len(again) == 1 and again[0]["signal_id"] != sig["signal_id"], ("judged anew", report)
+    assert _process(tmp_path, c, again[0])["escalate"] is False
+    assert _load_isolation_state(vm) is None and open_flows(f.snapshot(), vm) == design
+    for card in held:
+        closed = escalations.card_of(card)
+        assert closed.get("status") != "pending" and f"Lifted by {again[0]['signal_id']}" in str(closed), closed
+
+
+def test_a_mark_that_cannot_be_written_says_so(tmp_path, monkeypatch):
+    """r1 (1): only the write that fails — the lock taken, the record read — says the mark cannot be written;
+    nothing marked."""
+    from glorfindel.response import state
+    monkeypatch.chdir(tmp_path)
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-w"
+    recovery_watch._note(vm.lower(), "job-1", 0.0, {vm.lower()}, signal_id="w-1_recovery_complete")
+    real = state._atomic_write_text
+
+    def full(*_a, **_k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(state, "_atomic_write_text", full)
+    why = recovery_watch.consume("w-1_recovery_complete")
+    assert why.startswith("the recovery_complete cannot be marked acted on (") and UNREADABLE not in why, why
+    monkeypatch.setattr(state, "_atomic_write_text", real)
+    assert recovery_watch.consumed("w-1_recovery_complete") == ""
 
 
 # ── B1: a mark « acted on » that does not read holds the lift ──────────────────────────────────────────────
@@ -309,6 +411,29 @@ def test_the_lift_never_closes_a_hold_whose_outside_text_carries_a_mark():
         if not closes:
             assert escalations.card_of(card).get("status") == "pending", reason
             escalations.resolve(card, "next case")
+
+@pytest.mark.parametrize("label", [UNREADABLE + " (x): lift held", "this recovery_complete was already acted on ("])
+def test_a_hold_whose_rule_label_carries_a_mark_is_not_judged_again_for_it(tmp_path, monkeypatch, label):
+    """r1 (2): a detection on the VM after the restore — a hold only a human lifts — whose rule's label carries
+    a mark (the record's, a replay's) — red on 1aa5910e, which found the mark inside the reason. At the decision
+    it never takes Q17's path (no rejudge, no « REJUDGED »: the card stays a detection's); at the gesture its
+    reason gets no « REJUDGED » either."""
+    from glorfindel import lift_signals
+    from glorfindel.release_precondition import LiftHeld, before_release
+    monkeypatch.chdir(tmp_path)
+    f, c, vm = _world()
+    sig = _restored(f, c, vm)
+    lift_signals.note({"event": "detection", "resource_id": vm, "signal_id": "rule-x",
+                       "context": {"rule_name": label}})
+    final = _process(tmp_path, c, sig)
+    _held(final, "a detection on the VM after the restore")
+    assert final["escalation_reason"].startswith("Restore completed, lift held: a detection"), final
+    assert REJUDGED not in final["escalation_reason"] and recovery_watch._REJUDGE_LATER == {}, final
+    with pytest.raises(LiftHeld) as held:
+        before_release(sig, vm, connector=c)
+    assert str(held.value).startswith("Lift held at the gesture: a detection") and REJUDGED not in str(held.value)
+    assert _load_isolation_state(vm)
+
 
 
 # ── P9: the outside text of a reason, stored without its control characters ───────────────────────────────

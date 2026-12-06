@@ -40,7 +40,7 @@ MUTANTS = [
      "    pass\n"),
     ("M548", "the mark « acted on » that can't be read at the decision no longer rejudged: the card says the "
      "record cannot be read, the watch never judges the job again (ISO8b r1, 1)", PRE,
-     "        if RECORD_UNREADABLE in stale:      # r1 (1): the mark « acted on » that can't be read — the same path\n",
+     "        if stale.startswith(RECORD_UNREADABLE):\n",
      "        if False:\n"),
     ("M549", "the window of the deallocation read on any caller's event: another's Started, or one without a "
      "caller, 12 s after the command opens it for the identity's Succeeded 400 s after (ISO8b r1, 2)", WATCH,

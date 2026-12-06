@@ -662,7 +662,9 @@ def test_a_mark_acted_on_is_never_lost_under_the_watch_s_note(tmp_path, monkeypa
 
 def test_a_recoveries_lock_that_cannot_be_taken_holds_the_lift(tmp_path, monkeypatch):
     """ISO8, r1 (4): the record's lock held by another process past its wait, or one that can't be
-    opened — the mark is not written, ``consume`` says why: the gesture holds the lift (never more open)."""
+    opened — the mark is not written, ``consume`` says why: the gesture holds the lift (never more open).
+    ISO8c r1 (1): why is Q17's — the record cannot be read (``RECORD_UNREADABLE``, the head the card's
+    « REJUDGED » and ``close_held`` read) —, never the write's « cannot be marked acted on »."""
     from glorfindel import recovery_watch as rw
     path = tmp_path / "recoveries.json"
     monkeypatch.setattr(rw, "RECOVERIES_FILE", path)
@@ -680,11 +682,12 @@ def test_a_recoveries_lock_that_cannot_be_taken_holds_the_lift(tmp_path, monkeyp
         why = rw.consume("sig-1")
     finally:
         holder.wait(timeout=60)
-    assert "cannot be marked acted on" in why, why
+    assert why.startswith(rw.RECORD_UNREADABLE + " (") and "cannot be marked" not in why, why
     assert "consumed" not in json.loads(path.read_text())[f"{vm}|job-1"], "marked under another's lock"
     lock.unlink()
     lock.mkdir()                                    # a lock that can't be opened
     why = rw.consume("sig-1")
-    assert "cannot be marked acted on" in why, why
+    assert why.startswith(rw.RECORD_UNREADABLE + " (") and "cannot be marked" not in why, why
+    assert "consumed" not in json.loads(path.read_text())[f"{vm}|job-1"], "marked with no lock"
     lock.rmdir()
     assert rw.consume("sig-1") == "" and rw.consumed("sig-1"), "the lock free again: marked"

@@ -300,17 +300,15 @@ def consume(signal_id: str, now: float | None = None) -> str:
     marked now; else why not: none noted for it, already acted on, the record unwritable — the lift held.
     ISO8c (P4, B1): its last read is strict — a record that does not read (its file broken, not an object, a mark
     « acted on » that does not read) says Q17's reason (``unreadable``), never « no recovery noted »: the gesture
-    then has the watch judge the job again. Its lock busy or that can't be opened: the mark cannot be written,
-    said so (the gesture rejudges all the same). Never raises."""
+    then has the watch judge the job again. ISO8c r1 (1): its lock busy past its wait, or a `.lock` that can't
+    be opened, is a record that can't be read too (Q17, as ``noted_verdict`` says it): the same reason. Only the
+    write that fails says the mark cannot be written (the gesture rejudges all the same). Never raises."""
     import time
     from glorfindel.response.state import _atomic_write_text
     at = datetime.fromtimestamp(time.time() if now is None else now, tz=timezone.utc).isoformat()
     try:
         with _locked():
-            try:
-                data = _load(strict=True)
-            except (OSError, ValueError) as exc:
-                return unreadable(exc)
+            data = _load(strict=True)
             mine = [r for r in data.values() if isinstance(r, dict) and signal_id and r.get("signal_id") == signal_id]
             if not mine:
                 return "no recovery noted for this recovery_complete: nothing to mark acted on"
@@ -320,9 +318,13 @@ def consume(signal_id: str, now: float | None = None) -> str:
                     return f"this recovery_complete was already acted on ({str(acted[signal_id])[:40]}): a replay lifts nothing"
             acted = mine[0].get("consumed")
             mine[0]["consumed"] = {**(acted if isinstance(acted, dict) else {}), signal_id: at}
-            _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
-    except (OSError, ValueError) as exc:
-        return f"the recovery_complete cannot be marked acted on ({str(exc)[:120]}): unmarked, it could lift twice"
+            try:
+                _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
+            except (OSError, ValueError) as exc:
+                return (f"the recovery_complete cannot be marked acted on ({str(exc)[:120]}): unmarked, it could "
+                        "lift twice")
+    except (OSError, ValueError) as exc:     # the lock, the `.lock`, the record: Q17's reason (r1 1)
+        return unreadable(exc)
     return ""
 
 

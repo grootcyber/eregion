@@ -2,10 +2,13 @@
 next pass, never « nothing to judge again » (M554); the watch's case 1 whose record does not read at the
 decision takes Q17's path, said and judged again (M555); a mark « acted on » that does not read is a record
 that does not read, never « never acted on » (M556); a deallocation event that names another requester unties
-its operation (M557). Measured by tests/unit/test_recovery_rejudge.py."""
+its operation (M557); the mark's lock that can't be taken at the gesture says Q17's reason — the card's
+« REJUDGED », the head a lift closes —, never « cannot be marked » (M529, r1 1). Measured by
+tests/unit/test_recovery_rejudge.py (and tests/unit/test_locks.py for M529)."""
 PRE = "glorfindel/release_precondition.py"
 WATCH = "glorfindel/recovery_watch.py"
 _T = "tests/unit/test_recovery_rejudge.py"
+_L = "tests/unit/test_locks.py"
 
 MUTANTS = [
     ("M554", "the rejudge reads the record permissively again: one that does not read is « nothing to judge "
@@ -24,6 +27,12 @@ MUTANTS = [
      '        named = {str(e.get("caller") or "").strip() for e in events if not set(e.get("callers") or []) '
      '& who}\n',
      "        named = set()\n"),
+    ("M529", "the mark's lock that can't be taken at the gesture (busy, its `.lock` unopenable) says « cannot be "
+     "marked » again: no « REJUDGED » on the card, a hold the lift never closes (ISO8c r1, 1)", WATCH,
+     "    except (OSError, ValueError) as exc:     # the lock, the `.lock`, the record: Q17's reason (r1 1)\n"
+     "        return unreadable(exc)\n",
+     "    except (OSError, ValueError) as exc:\n"
+     "        return f\"the recovery_complete cannot be marked acted on ({exc}): unmarked, it could lift twice\"\n"),
 ]
 
 TESTS = {
@@ -33,4 +42,6 @@ TESTS = {
     "M556": f"{_T}::test_a_malformed_acted_on_mark_holds_the_lift "
             f"{_T}::test_a_malformed_mark_is_never_overwritten_by_the_gesture",
     "M557": f"{_T}::test_a_deallocation_naming_another_requester_ties_nothing",
+    "M529": f"{_T}::test_a_lock_that_cannot_be_taken_at_the_mark_is_rejudged_and_its_card_closed "
+            f"{_L}::test_a_recoveries_lock_that_cannot_be_taken_holds_the_lift",
 }
