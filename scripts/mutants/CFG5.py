@@ -79,9 +79,10 @@ MUTANTS += [
      "    if expires <= now:\n        raise Refused(\"expired\")\n", "    if False:\n        raise Refused(\"expired\")\n"),
     ("M8546", "the file's mounts inverted with the configuration's flag alone: the console read-only, no queue to "
               "take its mode (CFG5 review)", MAKE,
-     # re-anchored by FSD1 (#1597): the action queue's condition its own line, « 0 » alone turning it off
-     "ifeq ($(EREGION_CONFIG_QUEUE),1)\nifneq ($(EREGION_ACTION_QUEUE),0)\n",
-     "ifeq ($(EREGION_CONFIG_QUEUE),1)\nifneq (,0)\n"),
+     # re-anchored by FSD1 (#1597): the action queue's condition its own line, « 0 » alone turning it off; each flag
+     # read as compose reads it since its cross-review (_compose_flag)
+     "ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)\nifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)\n",
+     "ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)\nifneq (,0)\n"),
 ]
 
 # The review of the second round (30/11): M8581–M8584 — a confirmation at the CLI replayed after a tightening
@@ -99,7 +100,7 @@ MUTANTS += [
     # the action queue's old default
     ("M8583", "the Makefile reads the action queue on at « 1 » alone: its default, empty, leaves the console "
               "read-write and the watch's queue taking the mode (CFG5 review, FSD1)", MAKE,
-     "ifneq ($(EREGION_ACTION_QUEUE),0)\n", "ifeq ($(EREGION_ACTION_QUEUE),1)\n"),
+     "ifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)\n", "ifeq ($(call _compose_flag,EREGION_ACTION_QUEUE),1)\n"),
     ("M8584", "the CLI's confirmation written without the applied digest: the gesture never applied (CFG5 review)",
      CLIC, "applied=(state.get(\"applied\") or {}).get(\"digest\", \"\")", "applied=\"\""),
 ]

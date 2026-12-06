@@ -1170,9 +1170,15 @@ release (FS1e le retire). Une autre valeur est lue comme allumée : une faute de
 jamais à l'appel direct sans qu'on le voie.
 
 - **Une seule lecture** (`eregion_core/action_queue.py`) : `FLAG_DEFAULT`, `flag_value`, `enabled`
-  pour la watch, la console et le bot ; `env_problems` pour `host_env.py --check` et le préflight.
-  Le Makefile et `docker-compose.yml` ne font que passer la valeur, vide quand elle n'est pas posée ;
-  la configuration par la file (CFG5) suit : `EREGION_CONFIG_QUEUE=1` suffit, sauf « 0 ».
+  pour la watch, la console et le bot ; `env_problems` pour `host_env.py --check` et le préflight ;
+  `dotenv_value` pour lire une ligne d'un `.env` comme compose la lit. `docker-compose.yml` passe la
+  valeur, vide quand elle n'est pas posée. La configuration par la file (CFG5) suit :
+  `EREGION_CONFIG_QUEUE=1` suffit, sauf « 0 ». Le Makefile, lui, décide des montages de CFG5 (la
+  watch en écriture, la console en lecture) : il les décide sur la valeur que compose lira, celle du
+  shell s'il la pose (même vide), sinon la dernière ligne du `.env` lue par `dotenv_value`
+  (`python -m eregion_core.action_queue dotenv .env <nom>`) — jamais sur celle du shell seule : le
+  drapeau dans le `.env` seul laissait la console monter le fichier en écriture et la watch en
+  lecture, chaque changement de la configuration refusé (relecture croisée).
 - **Jamais une bascule muette sur un hôte sans clés.** `host_env.py --check` (`make imladris-push`)
   refuse la file allumée — vide compris — sans la clé de la console, ou sans celle du bot quand
   `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 » ; il dit le geste.
@@ -1184,15 +1190,33 @@ jamais à l'appel direct sans qu'on le voie.
   de Python sont plus larges que ceux de compose (U+202F, l'espace fine insécable qu'un Mac tape,
   U+3000, `\x1c` à `\x1f`) : une valeur qui contient, avant son commentaire, un caractère ni ASCII
   imprimable ni tabulation est lue telle quelle, refusée (`odd_character`). Il ne lit donc jamais
-  « 0 » là où compose lit autre chose. `--check` lit le drapeau comme compose le passe (`" 0 "` est
-  allumé, et refusé), sur sa ligne brute, coupée à `\n` seul comme compose coupe les siennes, avec la
-  même règle ; une limite reste, connue : `0<TAB># x` y est lu « 0 » quand compose garde la suite
-  (le préflight du CD, lui, le refuse) ; `make glorfindel-start` appelle `preflight --exported`, qui lit
-  les valeurs du shell telles quelles, comme compose les prend (« 0 » suivi d'un blanc est allumé). **Le CD d'Imladris ne l'appelle pas encore** (`infra/glorfindel-host/cd/eregion_cd.py`,
-  sous CODEOWNERS : le diff est proposé à Jonathan) ; tant qu'il ne l'appelle pas, la garde est
-  l'ordre des gestes (`docs/operations.md`, « La bascule du défaut sur Imladris ») : les clés, leur
-  ligne, le push, puis la release. Une release arrivée avant les clés ne bascule pas en silence : la
-  console grise ses boutons d'écriture et dit pourquoi, la watch dit chaque clé qui manque et le geste.
+  « 0 » là où compose lit autre chose. `--check` lit les trois variables de la file (le drapeau, les
+  clés, `DISCORD_BOT_TOKEN`) par la même fonction (`dotenv_value`), chacune sur sa ligne brute,
+  coupée à `\n` seul comme compose coupe les siennes : `0<TAB># x`, une épingle suivie d'une
+  tabulation et d'une note, un U+2028 dans une ligne sont refusés par les deux, jamais acceptés par
+  l'un et refusés par l'autre (relecture croisée) ; `make glorfindel-start` appelle
+  `preflight --exported`, qui lit les valeurs du shell telles quelles, comme compose les prend
+  (« 0 » suivi d'un blanc est allumé).
+- **Le CD d'Imladris refuse la release dont la file refuserait tout** (relecture croisée ;
+  `infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`, sous CODEOWNERS). Après le rendu de
+  compose, il lance dans l'image candidate, sans réseau, `preflight` avec le `.env` d'Imladris
+  (`docker run --env-file`). Code 3 : la release est refusée, celle qui tourne reste ; la raison dit
+  la clé qui manque (« no key pinned for the console ») et le geste (`make imladris-queue-keys`, sa
+  ligne dans `host.env`, `make imladris-push` — ou `EREGION_ACTION_QUEUE=0` le temps d'une
+  release), mémorisée et dite comme les autres refus ; les mots du préflight vont au journal seul.
+  Un autre code non nul est un préflight raté, comme les autres. Une release d'avant FSD1 n'a pas de
+  `preflight` à importer : rien à dire, un retour arrière reste possible. L'agent du CD s'installe à
+  part : `make imladris-cd-install` depuis `main`, avant la release, pour qu'il porte ce refus.
+  L'ordre des gestes reste la garde première (`docs/operations.md`, « La bascule du défaut sur
+  Imladris ») : les clés, leur ligne, le push, puis la release. Une release arrivée avant les clés
+  sur un CD pas encore réinstallé ne bascule pas en silence : la console grise ses boutons
+  d'écriture et dit pourquoi, la watch dit chaque clé qui manque et le geste.
+- **Ce qui ne suit pas la file ne se grise pas pour elle** (relecture croisée) : le bouton Restore
+  suit son propre chemin (FS1g, `EREGION_RESTORE_QUEUE`) ; une clé non épinglée de la file d'actions
+  ne le grise plus, des droits en lecture seule si. À l'inverse, CFG5 allumée, le menu du mode par
+  défaut passe par la file : il se grise tant que la watch ne prend pas les gestes de la console,
+  la raison du serveur dans son titre (`/api/state`, `queue.config`) ; CFG5 éteinte, il reste comme
+  avant.
 - **Un premier Imladris** : `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` dans un `host.env`
   neuf (ses conteneurs n'existent pas encore, aucune clé à épingler) et le dit, avec le geste qui
   rallume la file.
@@ -1204,7 +1228,9 @@ jamais à l'appel direct sans qu'on le voie.
 - **Les tests de FS1c « sans drapeau »** posent « 0 » explicitement (`tests/unit/conftest.py` le pose
   pour toute la suite ; un test allume la file par monkeypatch). Tests :
   `tests/unit/test_action_queue.py`, `test_action_queue_async.py`, `test_action_queue_watch.py`,
-  `test_glorfindel_host.py`, `test_profiles.py`. Mutants M9842–M9845, M9862–M9864 (la relecture r1) ; M4005, M4068, M8546 et M8583
+  `test_glorfindel_host.py`, `test_profiles.py`, `test_config_queue.py`, `test_host_cd.py`,
+  `test_image_check.py`. Mutants M9842–M9845, M9862–M9864 (la relecture r1), M9884–M9885, puis
+  M344, M429, M494, M495 et M497 (la relecture croisée) ; M4005, M4050, M4068, M8546 et M8583
   réancrés.
 
 ## 13. FS1d, les identités lectrices, fait en partie (05/12, #1598)

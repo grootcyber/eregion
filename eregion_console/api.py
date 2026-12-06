@@ -547,12 +547,12 @@ async def _have_a_queue_key() -> None:
     at the watch before the first click. EREGION_ACTION_QUEUE=0: nothing."""
     if not _queue_on():
         return
-    from eregion_core import action_queue as _aq
-    from eregion_core import watch_key as _wk
+    from eregion_core import action_queue as _aq, watch_key as _wk
+    from eregion_core.terminal import literal          # FSD1, XR: a key's error, the watch's words: text, never controls
     try:
         signer = _aq.load_service_key("console")
     except _wk.KeyUnavailable as exc:
-        print(f"  ✗ action queue: the console's key is unavailable ({exc}) — its requests are not written.", flush=True)
+        print(literal(f"  ✗ action queue: the console's key is unavailable ({exc}) — its requests are not written."), flush=True)
         return
     print(f"  action queue: the console's key {signer.fingerprint} — pin it at the watch "
           f"({_aq.KEYS_ENV}, make queue-keys).", flush=True)
@@ -561,7 +561,7 @@ async def _have_a_queue_key() -> None:
     from eregion_console import action_requests
     held = action_requests.posture(root=_RUNS)
     if not held["ok"]:
-        print(f"  ✗ action queue: {held['why']}", flush=True)
+        print(literal(f"  ✗ action queue: {held['why']}"), flush=True)
 
 
 def _say_retired() -> None:
@@ -1446,10 +1446,10 @@ def _settle_waiting() -> int:
 
 
 def _queue_state() -> dict:
-    """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0: the direct call), or on and
-    whether the watch takes the console's gestures now, read from the status it signs (never from
-    the console's environment); the requests whose receipt came since settled."""
+    """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0), or on: whether the watch takes the console's
+    gestures now (its signed status), CFG5's flag (``config``, FSD1 XR); the requests whose receipt came, settled."""
     from eregion_console import action_requests, restore_requests
+    from eregion_core.action_queue import config_queue_enabled
     restore_requests.settle(root=_RUNS, noted=_note_restore_failure, done=_restore_done)   # FS1g: its own flag
     if not _queue_on():
         return {"on": False, "ok": True, "why": ""}
@@ -1457,7 +1457,7 @@ def _queue_state() -> dict:
         _settle_waiting()
     except Exception:
         pass
-    return {"on": True, **action_requests.posture(root=_RUNS)}
+    return {"on": True, "config": config_queue_enabled(), **action_requests.posture(root=_RUNS)}
 
 
 @app.get("/api/queue/{request_id}")

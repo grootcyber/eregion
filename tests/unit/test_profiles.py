@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -211,7 +212,8 @@ def fake_docker(tmp_path):
 
 
 def _make(*args, bindir=None, extra_env=None):
-    env = dict(os.environ, **(extra_env or {}))
+    # never this checkout's .env: the mounts of CFG5 read it (EREGION_DOTENV) — a test passes its own
+    env = dict(os.environ, EREGION_DOTENV=str(ROOT / "tests" / "no-such.env"), **(extra_env or {}))
     if bindir:
         env["PATH"] = f"{bindir}{os.pathsep}{env['PATH']}"
     return subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), *args],
@@ -366,7 +368,8 @@ def test_the_makefile_inverts_the_mounts_with_the_flag_only():
     it, neither variable is set (compose's defaults, the console writes)."""
     # both queues: the configuration's alone would leave the console read-only with no queue to take its mode —
     # the action queue on by default since FSD1, « 0 » alone turning it off (eregion_core/action_queue.py)
-    head = "ifeq ($(EREGION_CONFIG_QUEUE),1)\nifneq ($(EREGION_ACTION_QUEUE),0)\n"
+    # each flag as compose reads it: the shell's, else .env's (FSD1, cross-review: _compose_flag)
+    head = "ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)\nifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)\n"
     assert MAKEFILE.count(head) == 1
     block = MAKEFILE.split(head, 1)[1].split("endif", 1)[0]
     assert "export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)" in block
@@ -399,6 +402,37 @@ def test_make_inverts_the_mounts_only_with_both_flags(flags, want):
     env = {**flags, "EREGION_CONFIG_WATCH_MOUNT": "", "EREGION_CONFIG_CONSOLE_MOUNT": ""}
     res = _make("--eval", "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
                 "cfg5-mounts", extra_env=env)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip().splitlines()[-1] == want
+
+
+_QUEUE_FLAGS = ("EREGION_CONFIG_QUEUE", "EREGION_ACTION_QUEUE", "EREGION_CONFIG_WATCH_MOUNT",
+                "EREGION_CONFIG_CONSOLE_MOUNT")
+
+
+@needs_make
+@pytest.mark.parametrize("dotenv, shell, want", [
+    (["EREGION_CONFIG_QUEUE=1"], {}, "rw/ro"),                                  # the flag in .env alone
+    (['EREGION_CONFIG_QUEUE="1" # posée le 05/12'], {}, "rw/ro"),               # as compose reads it
+    (["EREGION_CONFIG_QUEUE=1", "EREGION_ACTION_QUEUE=0"], {}, "/"),            # the action queue off in .env
+    (["EREGION_CONFIG_QUEUE=1", 'EREGION_ACTION_QUEUE=" 0"'], {}, "rw/ro"),     # compose reads « 0 » exact alone
+    (["EREGION_CONFIG_QUEUE=1\t# note"], {}, "/"),                              # a tab: compose keeps the note
+    (["EREGION_CONFIG_QUEUE=1\u202f"], {}, "/"),                                # a blank compose keeps
+    (["EREGION_CONFIG_QUEUE=1"], {"EREGION_CONFIG_QUEUE": ""}, "/"),            # the shell's value first, as compose
+    (["EREGION_CONFIG_QUEUE=1"], {"EREGION_ACTION_QUEUE": "0"}, "/"),
+    ([], {"EREGION_CONFIG_QUEUE": "1"}, "rw/ro"),
+])
+def test_make_decides_the_mounts_on_what_compose_reads(tmp_path, dotenv, shell, want):
+    """FSD1, cross-review: compose fills ``${EREGION_CONFIG_QUEUE}`` from the shell, else from .env — Make decides the
+    mounts of CFG5 on that same value, never on the shell's alone: the flag in .env and not in the shell, the
+    console's mount left writable and the watch's read-only, every change of the configuration refused."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("".join(line + "\n" for line in ["# Imladris", *dotenv]), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in _QUEUE_FLAGS} | shell
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), f"EREGION_DOTENV={env_file}",
+                          f"PYTHON={sys.executable}", "--eval",
+                          "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
+                          "cfg5-mounts"], capture_output=True, text=True, env=env, timeout=60)
     assert res.returncode == 0, res.stderr
     assert res.stdout.strip().splitlines()[-1] == want
 

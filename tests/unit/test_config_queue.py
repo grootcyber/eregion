@@ -1027,6 +1027,49 @@ def test_the_default_mode_through_the_queue(world, console):
     assert console.patch("/api/config/autonomy/default", json={"mode": "full_auto"}).json()["error"]
 
 
+def test_the_page_state_says_whether_the_configuration_goes_through_the_queue(world, console, monkeypatch):
+    """FSD1, cross-review: the queue's state the page reads says CFG5 (``config``) — its default-mode menu follows
+    the queue's posture only then; the queue off says what it said before."""
+    assert console.get("/api/state").json()["queue"]["config"] is True
+    monkeypatch.setenv(aq.CONFIG_FLAG_ENV, "")
+    assert console.get("/api/state").json()["queue"]["config"] is False
+    monkeypatch.setenv(aq.FLAG_ENV, "0")
+    assert console.get("/api/state").json()["queue"] == {"on": False, "ok": True, "why": ""}
+
+
+_DEFAULT_MENU = r"""
+let _state = null;
+const sel = { disabled: false, value: '', title: '' };
+const els = { 'default-mode': sel, 'default-ask': { innerHTML: '' } };
+const D = typeof document !== 'undefined' ? document : (globalThis.document = {});
+D.getElementById = id => els[id] || null;
+const _askPending = () => false, _askChip = () => '', _askLine = () => '';
+FNS
+const out = {};
+for (const [name, state] of [
+    ['blocked', { read_only: false, queue: { on: true, config: true, ok: false, why: 'no key pinned for the console' } }],
+    ['cfg5_off', { read_only: false, queue: { on: true, config: false, ok: false, why: 'no key pinned for the console' } }],
+    ['taken', { read_only: false, queue: { on: true, config: true, ok: true, why: '' } }],
+    ['queue_off', { read_only: false, queue: { on: false, ok: true, why: '' } }]]) {
+  _state = state;
+  _defaultAskPaint();
+  out[name] = [sel.disabled, sel.title];
+}
+emit(JSON.stringify(out));
+"""
+
+
+def test_the_default_mode_menu_follows_the_queue_when_the_configuration_goes_through_it():
+    """FSD1, cross-review: CFG5 on, the watch not taking the console's gestures (a key not pinned) — the default
+    mode's menu greyed, the reason the server's in its title; CFG5 off (the console writes the file), as before."""
+    from . import js_engine
+    js = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
+    fns = js_engine.take(js, "_writesBlocked", "_defaultAskPaint")
+    got = json.loads(js_engine.run(_DEFAULT_MENU.replace("FNS", fns)))
+    assert got["blocked"][0] is True and "no key pinned for the console" in got["blocked"][1], got
+    assert got["cfg5_off"] == [False, ""] and got["taken"] == [False, ""] and got["queue_off"] == [False, ""], got
+
+
 def test_the_configurations_directory_is_made_before_compose_mounts_it():
     """Left to docker, the bot's mount would make runs/glorfindel/config as root: the watch could no longer write
     its history there. Made by the operator first — on a workstation, for a team, on Imladris."""
