@@ -441,6 +441,73 @@ def test_a_stop_between_the_claim_and_the_end_is_said_failed_never_run_again(wor
     assert world["conn"].calls == []
 
 
+def _states(world, monkeypatch) -> list[tuple[str, str]]:
+    """Every receipt the executor signs, as it signs it: (request, state)."""
+    written: list[tuple[str, str]] = []
+    sign = world["ex"]._receipt
+
+    def recording(service, request_id, state, **kw):
+        written.append((request_id, state))
+        return sign(service, request_id, state, **kw)
+    monkeypatch.setattr(world["ex"], "_receipt", recording)
+    return written
+
+
+@pytest.mark.parametrize("spoil", ["unsigned", "another_key", "not_json", "empty"])
+def test_a_file_nobody_signed_gets_its_refusal_alone_never_received(world, second_factor, monkeypatch, spoil):
+    """TOT1c (M1876): « received » only once the signature holds — a file the pinned key did not sign, or no
+    request at all, gets one receipt, its refusal; nothing reaches Azure."""
+    written = _states(world, monkeypatch)
+    card = _card()
+    doc = _ask(world, card, signer=STRANGER if spoil == "another_key" else None)
+    path = rq.request_dir("console", world["root"]) / f"{doc['id']}.json"
+    if spoil == "unsigned":
+        doc.pop("sig")
+        _write(world, "console", doc)
+    elif spoil in ("not_json", "empty"):
+        path.write_text("" if spoil == "empty" else "{ not json")
+    world["ex"].poll()
+    assert written == [(doc["id"], "refused")]
+    assert _receipt(world, doc)["state"] == "refused" and world["conn"].calls == []
+
+
+def test_received_follows_the_signature_and_names_the_vm_a_stop_then_says(world, second_factor, monkeypatch):
+    """TOT1c (M1877): a request signed — « received » (its VM and its card named) before « accepted »; cut after
+    it, the next start says it failed (interrupted), the VM still named, and never restores it."""
+    written = _states(world, monkeypatch)
+    card = _card()
+    world["ex"].inline = False
+    world["ex"]._serve = lambda: None
+    seen = {}
+    accept = world["ex"]._attach
+
+    def attach(req):      # the receipt on disk when the card is read: written before, never after
+        seen["receipt"] = _receipt(world, doc)
+        return accept(req)
+    monkeypatch.setattr(world["ex"], "_attach", attach)
+    doc = _ask(world, card)
+    world["ex"].poll()
+    assert written == [(doc["id"], "received"), (doc["id"], "accepted")]
+    r = seen["receipt"]
+    assert (r["state"], r["resource_id"], r["card"]) == ("received", VM, card["id"])
+    # Cut while received (a stop, here as the card is read): the receipt the judge wrote is left « received »;
+    # a fresh executor says it failed, its VM named, and nothing reaches Azure.
+    def stop(req):
+        raise SystemExit("stopped")
+    monkeypatch.setattr(world["ex"], "_attach", stop)
+    cut = _ask(world, _card())
+    with pytest.raises(SystemExit):
+        world["ex"].poll()
+    assert _receipt(world, cut)["state"] == "received"
+    fresh = restore_executor.RestoreExecutor(EXECUTOR, world["conn"], root=world["root"], pins=PINS,
+                                             say=world["said"].append, inline=True, seen=aq.MemorySeen())
+    assert fresh.recover() == 2                       # the one left accepted above, and this one
+    r = _receipt(world, cut)
+    assert (r["state"], r["code"], r["resource_id"]) == ("failed", "interrupted", VM)
+    fresh.poll()
+    assert world["conn"].calls == []
+
+
 def test_a_failed_restore_says_it_masked(world, second_factor):
     world["conn"].fail = RuntimeError(f"vault refused on /subscriptions/{SUB}/x")
     doc = _ask(world, _card())

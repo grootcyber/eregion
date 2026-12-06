@@ -19,11 +19,13 @@ the network ``notoken`` (docker-compose.yml, IR1ci); FS1d places this executor o
 Imladris, until both are there, the executor refuses to start, and says why. One executor per HOME (a ``flock``, as the watch's).
 
 **Each request, from the cheapest to the dearest, no call to the cloud before the restore**:
-- its name is its nonce, a receipt ``received`` first — never judged twice; a stop between its claim
-  and its end leaves that receipt, and the next start says it ``failed`` (``interrupted``), never runs
-  it again (``recover``);
+- its name is its nonce — never judged twice in a run;
 - the verification (``restore_queue.verify``): read bounded, the form, the signature by the key pinned
-  for this directory, the service, the time, the rate, the nonce, ASCII;
+  for this directory, the service, the time, the rate, the nonce (claimed in the executor's register:
+  never judged twice across a restart), ASCII;
+- then, its signature holding (TOT1c), a receipt ``received`` naming its VM; a stop between it and the
+  end leaves that receipt, and the next start says it ``failed`` (``interrupted``), never runs it again
+  (``recover``). A file nobody signed gets its refusal alone;
 - the card (``approval.restore_refusal``): pending, a restore, on this VM, never an anchored one — the
   request names the card's VM at the byte (``card_mismatch``);
 - the guards: a VM's id, the moment with its zone and never ahead (``restore_plan.parse_moment``,
@@ -304,7 +306,6 @@ class RestoreExecutor:
     def judge(self, service: str, path: Path, now: datetime) -> dict:
         request_id = path.name[:-5]
         self._judged[(service, request_id)] = time.time()
-        self._receipt(service, request_id, "received", now=now)
         req = None
         try:
             try:
@@ -316,6 +317,9 @@ class RestoreExecutor:
             req = rq.verify(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
             if req.id != request_id:
                 raise rq.Refused("malformed", "its name is not its nonce")
+            # TOT1c: « received » once its signature holds, never before — a file nobody signed gets its
+            # refusal alone. Cut after this, recover says it failed (interrupted), its VM named.
+            self._receipt(service, request_id, "received", request=req, now=now)
             card = self._attach(req)
             ctx = self._guards(req, card)
             if not self.inline and self._backlog.full():
