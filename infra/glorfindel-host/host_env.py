@@ -234,6 +234,11 @@ REAL_SUBSCRIPTION = "AZURE_SUBSCRIPTION_ID"
 # line printed by make imladris-identity-key. Empty: every write of identity's a critical card at the watch, and
 # the console deposits and says it reads no receipt; one no reader would take is refused.
 RECEIPTS_KEY = "EREGION_IDENTITY_KEY"
+# TOT1 (#685), AL1: the restore executor's PUBLIC key, pinned by the watch alone — under it, the watch believes the
+# executor's receipts, and sets aside only its declared restore writes on the VM approved (name and code), in
+# their window. Its line printed by make imladris-restore-key. Empty: every write of the executor a critical card.
+RESTORE_KEY = "EREGION_RESTORE_KEY"
+RESTORE_FLAG = "EREGION_RESTORE_QUEUE"
 
 
 def identity_problems(env: dict) -> list[str]:
@@ -312,6 +317,33 @@ def receipts_key_warning(env: dict) -> str:
         return (f"{RECEIPTS_SAID}{IDENTITY_FLAG}=1 with {RECEIPTS_KEY} empty: every write of identity's in Entra a "
                 "critical card at the watch, and the console's identity cards say they read no receipt — once "
                 "identity has drawn its key, make imladris-identity-key prints its line, then make imladris-push")
+    return ""
+
+
+def restore_key_problems(env: dict) -> list[str]:
+    """TOT1, AL1: the restore executor's public key (EREGION_RESTORE_KEY), as the watch reads it
+    (``restore_queue.pinned_key``) — a comment, a `$`, or a key it would not take; never its value. Empty:
+    nothing to say here (``restore_key_warning``)."""
+    from eregion_core import watch_key
+    value = env.get(RESTORE_KEY, "")
+    if value.lstrip().startswith("#"):
+        return [f"{RESTORE_KEY} holds only a comment, which Compose takes as its value — leave it empty, the "
+                "comment on its own line"]
+    if "$" in value:
+        return [f"{RESTORE_KEY} holds a “$”: Compose would replace what follows it"]
+    if value and watch_key.parse_pin(value.strip())[0] is None:
+        return [f"{RESTORE_KEY} is no key the watch reads (ed25519:<base64 of 32 bytes>, the line make "
+                "imladris-restore-key prints)"]
+    return []
+
+
+def restore_key_warning(env: dict) -> str:
+    """TOT1, AL1: the restore's flag on and the executor's key empty — said, never refused: every write of the
+    executor in the activity log a critical card at the watch, a restore approved by its name and code too."""
+    if env.get(RESTORE_FLAG, "") == "1" and not env.get(RESTORE_KEY, ""):
+        return (f"{RESTORE_FLAG}=1 with {RESTORE_KEY} empty: every write of the restore executor a critical card at "
+                "the watch, the restores approved by their name and code too — once the executor has drawn its "
+                "key, make imladris-restore-key prints its line, then make imladris-push")
     return ""
 
 
@@ -635,6 +667,13 @@ def check(dst: str) -> int:
         raise SystemExit(f"{dst}: {RECEIPTS_SAID}" + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
     if unread := receipts_key_warning(receipts):                       # IR1ce: said, never refused
+        print(f"{dst}: {unread}", file=sys.stderr)
+    # TOT1, AL1: the restore executor's public key, as the watch reads it — refused, or said.
+    restore = {k: compose_value(env.get(k, "")) for k in (RESTORE_FLAG, RESTORE_KEY)}
+    if lacking := restore_key_problems(restore):
+        raise SystemExit(f"{dst}: the restore executor's receipts would be believed by no reader — "
+                         + "; ".join(lacking) + " (docs/operations.md, “L'exécuteur de restore”).")
+    if unread := restore_key_warning(restore):                         # said, never refused
         print(f"{dst}: {unread}", file=sys.stderr)
     # NT1: the never_target list, as the watch receives it — said, never refused.
     for warning in never_target_warnings(never_target_read(env)):

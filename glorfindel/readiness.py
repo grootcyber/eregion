@@ -74,7 +74,7 @@ def _reason(code: str, level: str, message: str, fix: str = "") -> dict:
 # FS1d (#1598): the console and the bot only read — they deposit signed requests, the watch writes
 # (docs/design/file-actions-signee.md). Their containers name their pair (GLORFINDEL_AZURE_PAIR, a
 # constant of docker-compose.yml). The roles they held before: two to remove now, three kept while the
-# restore has no path of its own (TOT1; §13, Q-D) — without them neither the console nor the bot restores
+# restore executor is off (TOT1, EREGION_RESTORE_QUEUE; §13, Q-D) — without them the CLI they run does not restore
 # (docs/operations.md, « Identités Azure », steps 3 and 4).
 READER_PAIRS = ("console", "bot")
 REMOVE_ROLES = ("Eregion Glorfindel Response", "Eregion Glorfindel Session Drain")
@@ -149,7 +149,7 @@ def still_writes(perms) -> tuple[str, list[str]]:
 
 
 def kept_for_restore(perms) -> tuple[str, list[str]]:
-    """FS1d (C3): (the reader service, the restore's rights its identity holds — kept until TOT1)."""
+    """FS1d (C3): (the reader service, the restore's rights its identity holds — kept while TOT1 is off)."""
     pair, held = _reader_held(perms)
     return pair, [a for a in held if a in RESTORE_ACTIONS]
 
@@ -159,8 +159,8 @@ def kept_said(pair: str, kept: list[str]) -> str:
     return (f"The {pair}'s own identity keeps the restore's rights — " + ", ".join(kept) + ": "
             "“Eregion Glorfindel Restore” (deallocate, restore) and, on a VM the restore defends, "
             "“Eregion Glorfindel Restore Neutralize” (Run Command; on another VM, Run Command is "
-            "“Eregion Glorfindel Session Drain”'s, to remove). Kept until the restore has a path of its own "
-            "(TOT1): without them neither the console nor the bot restores.")
+            "“Eregion Glorfindel Session Drain”'s, to remove). Kept until the restore executor is turned on "
+            "(TOT1, EREGION_RESTORE_QUEUE=1): it restores under its own pair, and they can go then.")
 
 
 def removed_roles(pair: str) -> tuple[str, ...]:
@@ -171,15 +171,15 @@ def removed_roles(pair: str) -> tuple[str, ...]:
 
 def remove_roles_fix(pair: str) -> str:
     """FS1d: what to do about a console or a bot that still writes — its write roles removed, never one granted,
-    never a restore's role before the restore has a path of its own (TOT1)."""
+    never a restore's role before the restore executor is turned on (TOT1)."""
     var = "EREGION_CONSOLE_AZURE_CLIENT_ID" if pair == "console" else "GLORFINDEL_BOT_AZURE_CLIENT_ID"
     roles = removed_roles(pair)
     them = "those roles" if len(roles) > 1 else "that role"
     return (f"Remove the {pair}'s write {'roles' if len(roles) > 1 else 'role'} ({', '.join(roles)}): "
             f'from a workstation, az role assignment list --assignee "${var}" --all, then az role assignment '
             f"delete --ids <id> for each assignment of {them}. {', '.join(KEPT_ROLES)} stay until the restore "
-            "has a path of its "
-            "own (TOT1); besides them, only Reader (and Log Analytics Reader for the console) stays. If the watch "
+            "executor is turned "
+            "on (TOT1, EREGION_RESTORE_QUEUE=1); besides them, only Reader (and Log Analytics Reader for the console) stays. If the watch "
             f"runs under this same principal, remove nothing: give the {pair} a pair of its own first. "
             "See docs/operations.md, “Identités Azure”.")
 
@@ -420,7 +420,7 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             "its gestures are signed requests, which the watch judges and runs with its own identity.",
             remove_roles_fix(pair)))
     kept = kept_for_restore(perms)[1]
-    if kept:            # FS1d (C3): the restore's rights, kept until TOT1 — said apart, nothing to remove yet
+    if kept:            # FS1d (C3): the restore's rights, kept while TOT1 is off — said apart, nothing to remove yet
         reasons.append(_reason("service_keeps_restore", "info", kept_said(pair, kept), ""))
     if shared_pair() and isinstance(perms, dict) and perms.get("ok"):   # FS1d (C2): the watch's identity
         reasons.append(_reason("service_identity_shared", "info", SHARED_SAID.format(pair=shared_pair()), ""))

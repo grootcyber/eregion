@@ -626,8 +626,12 @@ def test_each_container_receives_only_its_secrets():
     # EREGION_OPERATOR_KEY: the operator's PUBLIC key, pinned by the identity executor alone (IR1ch).
     # EREGION_IDENTITY_KEY: identity's PUBLIC key, pinned by the watch, which reads its receipts (IR1d),
     # and by the console, which says on the card what came of a request (IR1ce).
+    # EREGION_RESTORE_KEY: the restore executor's PUBLIC key, pinned by the watch alone, which believes its
+    # receipts to set its writes aside (TOT1, AL1).
     assert unplaced <= {"AZURE_API_BASE", "AZURE_API_VERSION", "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS",
-                        "EREGION_OPERATOR_KEY", "EREGION_IDENTITY_KEY"}, unplaced
+                        "EREGION_OPERATOR_KEY", "EREGION_IDENTITY_KEY", "EREGION_RESTORE_KEY"}, unplaced
+    # Never at the restore executor itself — the key that signs is not the one that believes.
+    assert {s for s, e in env.items() if "EREGION_RESTORE_KEY" in e} == {"watch"}
     # FS1g: the restore executor pins them too — its own copy, for its own queue; IR1ci: the identity
     # executor, the console's key for its requests.
     assert {s for s, e in env.items() if "EREGION_QUEUE_KEYS" in e} == {"watch", "restore", "identity"}

@@ -388,11 +388,15 @@ exit 2
 _FAKE_RUNS_LAYOUT = "import sys\nsys.exit(1 if sys.argv[1:2] == ['pending'] else 0)\n"
 
 _DOCKER_PS = """#!/bin/bash
-# docker ps answered here (FAKE_RAN: identity's running container); every other call to the base fake.
+# docker ps answered here (FAKE_RAN: identity's running container; FAKE_RESTORE_RAN: the restore executor's, TOT1);
+# every other call to the base fake.
 if [ "$1" = ps ]; then
   echo "$*" >> "$FAKE_DOCKER_LOG"
   [ -z "${FAKE_PS_FAIL:-}" ] || exit 1
-  [ -z "${FAKE_RAN:-}" ] || echo "$FAKE_RAN"
+  case "$*" in
+    *service=restore*) [ -z "${FAKE_RESTORE_RAN:-}" ] || echo "$FAKE_RESTORE_RAN" ;;
+    *) [ -z "${FAKE_RAN:-}" ] || echo "$FAKE_RAN" ;;
+  esac
   exit 0
 fi
 exec "$(dirname "$0")/docker-base" "$@"
@@ -580,3 +584,115 @@ def test_runs_identity_as_a_link_starts_nothing(deployed, tmp_path):
     res = deployed.deploy()
     assert res.returncode != 0 and "runs/identity is not a directory (a symlink?)" in res.stderr, res.stderr
     assert not any(c.startswith("compose") for c in deployed.calls())
+
+
+# ── deploy.sh: the restore executor (TOT1, #685), on notoken, the host's rule seen first ─────────────────────
+
+RESTORE_UP = "compose --profile restore up -d --no-deps restore"
+RESTORE_STOP = "compose --profile restore stop restore"
+
+
+def _with_restore(deployed, tmp_path, rc="0", flag="EREGION_RESTORE_QUEUE=1\n"):
+    """A release v0.13.0 whose compose holds the restore executor; the host's rule's proof a fake that answers
+    ``rc`` (EREGION_NOTOKEN_TEST=1 only); the host's .env (host.env, make imladris-push) holding ``flag``."""
+    repo = deployed.repo
+    (repo.vm / ".env").write_text(f"EREGION_ACTION_QUEUE=1\n{flag}")
+    (repo.work / "docker-compose.yml").write_text("services:\n  restore:\n    image: eregion-glorfindel\n")
+    _git(repo.work, repo.env, "add", "-A")
+    _git(repo.work, repo.env, "commit", "-q", "-m", "c-restore")
+    c = _git(repo.work, repo.env, "rev-parse", "HEAD")
+    _git(repo.work, repo.env, "tag", "v0.13.0", c)
+    _git(repo.work, repo.env, "push", "-q", "origin", "main", "--tags")
+    fake = tmp_path / "notoken"
+    fake.write_text(f'#!/bin/bash\necho "notoken $*" >> "$FAKE_DOCKER_LOG"\nexit {rc}\n')
+    fake.chmod(0o755)
+    return c, {"EREGION_NOTOKEN_TEST": "1", "EREGION_NOTOKEN_SH": str(fake)}
+
+
+def test_the_restore_executor_running_before_is_started_again_on_notoken_after_the_rule_is_seen(deployed,
+                                                                                                   tmp_path):
+    """It ran on the image just replaced — started again on the new one, after the watch, the host's rule
+    seen laid first (its proof), its key's directory made 0700 by the operator; not running, never started."""
+    c, env = _with_restore(deployed, tmp_path)
+    res = deployed.deploy("v0.13.0", c, **env)
+    assert res.returncode == 0, res.stderr
+    assert RESTORE_UP not in deployed.calls() and "notoken check" not in deployed.calls()
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", **env)
+    assert res.returncode == 0, res.stderr
+    calls = deployed.calls()
+    assert len(calls) - 1 - calls[::-1].index(UP) < calls.index("notoken check") < calls.index(RESTORE_UP)
+    d = deployed.home / ".eregion" / "restore-executor"
+    assert d.is_dir() and stat.S_IMODE(d.stat().st_mode) == 0o700
+    assert not [ln for ln in res.stderr.splitlines() if ln.startswith("⚠ restore")]
+
+
+def test_the_restore_executor_without_the_hosts_rule_stays_stopped_and_the_deployment_goes_on(deployed, tmp_path):
+    c, env = _with_restore(deployed, tmp_path, rc="1")
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", **env)
+    assert res.returncode == 0 and "deployed: v0.13.0" in res.stdout, res.stderr
+    assert RESTORE_UP not in deployed.calls() and "stop def456" in deployed.calls()
+    assert "not seen laid" in res.stderr and "restore ran before the deployment and was not started again" in res.stderr
+
+
+def test_imladris_restore_start_refuses_without_the_hosts_rule_and_starts_with_it(deployed, tmp_path):
+    """make imladris-restore-start (deploy.sh --restore-start): the rule's proof first — refused, nothing
+    started; seen, the profile started."""
+    c, env = _with_restore(deployed, tmp_path, rc="1")
+    assert deployed.deploy("v0.13.0", c, **env).returncode == 0
+    res = deployed.repo.deploy("--restore-start", env={**deployed.env, **env})
+    assert res.returncode != 0 and "the restore executor is not started" in res.stderr, res.stderr
+    assert RESTORE_UP not in deployed.calls()
+    (tmp_path / "notoken").write_text('#!/bin/bash\necho "notoken $*" >> "$FAKE_DOCKER_LOG"\nexit 0\n')
+    res = deployed.repo.deploy("--restore-start", env={**deployed.env, **env})
+    assert res.returncode == 0 and "the restore executor runs" in res.stdout, res.stderr
+    assert RESTORE_UP in deployed.calls()
+
+
+@pytest.mark.parametrize("flag", ["", "EREGION_RESTORE_QUEUE=\n", "EREGION_RESTORE_QUEUE=0\n",
+                                  "EREGION_RESTORE_QUEUE=1\nEREGION_RESTORE_QUEUE=\n", "# EREGION_RESTORE_QUEUE=1\n"])
+def test_its_flag_off_the_restore_executor_is_stopped_at_a_deployment_never_started(deployed, tmp_path, flag):
+    """TOT1 r1: off by default — the host's .env without EREGION_RESTORE_QUEUE=1 (its last line): the executor,
+    running or not (a container looping on its refusal is not "running"), stopped; never started, its rule not even
+    read; said when it ran. M1850, M1852."""
+    c, env = _with_restore(deployed, tmp_path, flag=flag)
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", **env)
+    assert res.returncode == 0 and "deployed: v0.13.0" in res.stdout, res.stderr
+    calls = deployed.calls()
+    assert RESTORE_UP not in calls and "notoken check" not in calls and RESTORE_STOP in calls
+    assert "EREGION_RESTORE_QUEUE is not 1" in res.stderr and "it is stopped, not started again" in res.stderr
+    deployed.log.write_text("")
+    res = deployed.deploy("v0.13.0", c, **env)
+    assert res.returncode == 0, res.stderr
+    assert RESTORE_STOP in deployed.calls() and RESTORE_UP not in deployed.calls()
+    assert not [ln for ln in res.stderr.splitlines() if ln.startswith("⚠ restore")]
+
+
+@pytest.mark.parametrize("flag", ['EREGION_RESTORE_QUEUE="1"\n', "EREGION_RESTORE_QUEUE=1 # TOT1\r\n",
+                                  "EREGION_RESTORE_QUEUE=\nEREGION_RESTORE_QUEUE=1\n"])
+def test_its_flag_read_as_compose_reads_it(deployed, tmp_path, flag):
+    """Quoted, an inline comment, a CRLF line, its last line: on — started again as before."""
+    c, env = _with_restore(deployed, tmp_path, flag=flag)
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", **env)
+    assert res.returncode == 0, res.stderr
+    assert RESTORE_UP in deployed.calls() and RESTORE_STOP not in deployed.calls()
+
+
+def test_imladris_restore_start_with_its_flag_off_stops_it_and_says_so(deployed, tmp_path):
+    """make imladris-restore-start reads the flag the push laid: off, the executor stopped — the gesture that
+    turns it off — never started, its rule never read. M1850."""
+    c, env = _with_restore(deployed, tmp_path, flag="EREGION_RESTORE_QUEUE=\n")
+    assert deployed.deploy("v0.13.0", c, **env).returncode == 0
+    deployed.log.write_text("")
+    res = deployed.repo.deploy("--restore-start", env={**deployed.env, **env})
+    assert res.returncode == 0 and "the restore executor is stopped: its flag is off" in res.stdout, res.stderr
+    assert "EREGION_RESTORE_QUEUE is not 1" in res.stderr
+    assert deployed.calls() == [RESTORE_STOP]
+
+
+def test_the_hosts_rule_never_comes_from_an_inherited_variable(deployed, tmp_path):
+    """EREGION_NOTOKEN_SH without the tests' own flag: never run — the root-owned copy is read (absent here)."""
+    c, env = _with_restore(deployed, tmp_path)
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", EREGION_NOTOKEN_SH=env["EREGION_NOTOKEN_SH"])
+    assert res.returncode == 0, res.stderr
+    assert "notoken check" not in deployed.calls() and RESTORE_UP not in deployed.calls()
+    assert "is not installed (/usr/local/libexec/eregion-notoken.sh)" in res.stderr

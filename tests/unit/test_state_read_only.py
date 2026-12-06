@@ -111,7 +111,7 @@ def test_the_restore_by_the_cli_is_refused_where_the_state_is_read_only(read_onl
     # The way said is the one that restores (r1 FS1i): the workstation, under the restore's pair; never the
     # watch's container (its pair lacks the Restore role), never the executor offered as a way (TOT1).
     assert "from the operator's workstation" in said and "EREGION_CONSOLE_AZURE_CLIENT_*" in said
-    assert "refuses every request until" in said and "TOT1" in said and "REC1" in said
+    assert "only once it is turned on" in said and "TOT1" in said and "REC1" in said
     assert "exec watch" not in said and "where the watch runs" not in said and f"{rq.FLAG_ENV}=1" not in said
 
 

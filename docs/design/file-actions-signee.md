@@ -15,7 +15,8 @@
 > (#1770, §16) : les règles approuvées, les acquittements et les verdicts passent par la file, la
 > console et le bot montent `~/.glorfindel` en lecture seule, le registre des cartes de la watch
 > survit à son redémarrage. FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
-> refus de démarrer quand IMDS lui répond — il refuse chaque demande jusqu'à TOT1. Ce document
+> refus de démarrer quand IMDS lui répond. TOT1 fait le 06/12, éteint par défaut (#685, §17) : il ne
+> restaure que sur le nom de la VM et le code à usage unique de l'opérateur, qu'il vérifie seul. Ce document
 > prépare FS1, le dernier prérequis de sûreté avant toute VM hors du banc (ROADMAP, « Critères de
 > la 1.0 »).
 >
@@ -615,10 +616,10 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
   4. sur un poste, `az role assignment delete` de **Response** pour la console et le bot, et de
      **Session Drain** pour la console seule (le bot ne l'a jamais tenu) ; `session_drain_principals`
      vidé ; **Restore**, **Restore Neutralize** et **Restore Staging** (et `restore_principals`) :
-     avec TOT1 (§13, Q-D) — d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
+     une fois TOT1 allumé (§13, Q-D, §17) — d'ici là, ils restent : sans eux, la CLI qu'ils lancent ne restaure pas ;
   5. `az role assignment list --assignee <principal> --all` ne montre plus que `Reader` (et
      `Log Analytics Reader` pour la console), plus les trois rôles du restore tant que l'étape 4
-     attend TOT1 (`docs/operations.md`, « Le retrait des rôles d'écriture de la console et du bot »).
+     attend TOT1 allumé (`docs/operations.md`, « Le retrait des rôles d'écriture de la console et du bot »).
 - **Une release** : la release de FS1c doit être publiée avant FS1d.
 
 ### 4.3 Les tests
@@ -1089,9 +1090,9 @@ texte d'une carte forgée où se fondait une décision de la watch (§2.4) : fer
 
 ## 11. FS1g, l'exécuteur de restore, fait en partie (24/11, #1127)
 
-**Rien ne restaure encore par lui.** Son drapeau, `EREGION_RESTORE_QUEUE`, est faux par défaut, le service ne
-démarre que sous son profil, et, jusqu'à TOT1 (#685), il refuse chaque demande : le code à usage
-unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI garde son appel direct
+**Éteint par défaut.** Son drapeau, `EREGION_RESTORE_QUEUE`, est faux par défaut, le service ne
+démarre que sous son profil ; depuis TOT1 (#685, §17), il ne restaure que sur le nom de la VM et le
+code à usage unique de l'opérateur, qu'il vérifie seul (`docs/design/banc-autonome.md`, §4.2). La CLI garde son appel direct
 (Q4) ; la watch ne restaure jamais (SEC7).
 
 - **La file du restore** (`eregion_core/restore_queue.py`) : un fichier par demande, dans le
@@ -1110,8 +1111,8 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   `card_mismatch`), le moment (`restore_plan.parse_moment` : un fuseau, jamais dans le futur), le
   coffre configuré, un restore à la fois (la réclamation de la CLI, `jobs.restore_claim` — un
   restore que la CLI lance sur le même hôte refuse la demande, `restore_busy`, et l'inverse),
-  l'humain du bot relu contre sa copie de `DISCORD_ALLOWED_*`, puis le second facteur (TOT1, absent :
-  `second_factor`). Accepté, il lance `jobs.start_restore` — la seule écriture qu'il appelle — sous
+  l'humain du bot relu contre sa copie de `DISCORD_ALLOWED_*`, puis le second facteur (TOT1, §17 : le nom et
+  le code ; le secret absent : `second_factor`). Accepté, il lance `jobs.start_restore` — la seule écriture qu'il appelle — sous
   la réclamation de la VM : le job se suit comme un autre, la levée reste celle d'Imladris (REC1).
   Une demande dont la vie finit avant son tour est refusée (`no_slot`), jamais restaurée en retard ;
   un arrêt entre la réclamation et la fin laisse le reçu, que le démarrage suivant dit `failed`
@@ -1132,20 +1133,20 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **Tests** : `tests/unit/test_restore_executor.py` ; mutants M7226–M7245 (`scripts/mutants/FS1g.py`).
 
 **Ce qui reste, et pourquoi.**
-- **La coupure d'IMDS** est FS1d : IR1cj a posé la règle `DOCKER-USER` (par les unités du CD, sur le
-  seul réseau `notoken`) ; y mettre l'exécuteur attend les réponses de §13. Sur Imladris, il
-  refuserait de démarrer, et `deploy.sh` ne le démarre pas. Il tourne sur un poste.
+- **La coupure d'IMDS** : IR1cj a posé la règle `DOCKER-USER` (par les unités du CD, sur le seul
+  réseau `notoken`) ; depuis TOT1 (§17), l'exécuteur y est, et `deploy.sh --restore-start` le démarre
+  sur Imladris, la preuve de la règle vue d'abord. La console et le bot restent hors de `notoken` (§13).
 - **Le principal de restore** est déclaré (ci-dessous), pas appliqué : le plan et l'apply sont à
   Jonathan, puis la clé tirée sur l'hôte.
 - **Le restore de l'exécuteur n'est pas dans le journal des gestes** (`manual_actions.jsonl`) : il
   n'écrit que ses reçus (`runs/restore/`), que le fil ne lit pas encore. La carte le dit ; le fil, plus tard.
 - **Un restore lancé ailleurs** : Ce qui reste : le job d'un restore lancé ailleurs n'apparaît dans le coffre qu'après sa neutralisation et sa désallocation — quelques minutes où aucun des deux ne voit l'autre. Le risque est réduit, pas fermé.
-- **AL1, non tranché** : `GLORFINDEL_OWN_CALLERS` ne nomme pas l'exécuteur. Ses écritures (la
-  désallocation, les disques) se liront au journal d'activité comme celles d'un autre, une carte du
-  plan de contrôle ; les y ajouter les ferait lire comme l'identité de Glorfindel sur une ressource
-  qui n'est pas à elle, une carte critique. À trancher avant d'allumer `EREGION_RESTORE_QUEUE`.
-- **TOT1** : le code à usage unique, et le nom de la VM tapé dans le formulaire ; il remplacera
-  `second_factor_refusal`. Le format de la demande s'étendra alors.
+- **AL1, tranché par Jonathan le 06/12 et fait avec TOT1** (§17) : `GLORFINDEL_OWN_CALLERS` ne nomme
+  toujours pas l'exécuteur ; ses écritures ne sont écartées que sur trois conditions (son identité, une
+  opération de restore déclarée, la VM d'un restore approuvé et inscrit, dans sa fenêtre), toute autre
+  est une carte critique.
+- **TOT1, fait** (§17) : le code à usage unique et le nom de la VM tapé ; `second_factor_refusal` les
+  vérifie, la demande les porte (`typed_vm`, `code`).
 - **La console grise ses boutons selon la watch**, pas selon l'exécuteur : un exécuteur arrêté se
   dit à la carte, au bout de la vie de la demande (« not taken »).
 - **Une carte forgée** dans `escalations.jsonl` par une console compromise : depuis FS1i (#1770, §16),
@@ -1276,7 +1277,7 @@ jamais la file sans qu'on le voie.
   `EREGION_ACTION_QUEUE=0`, l'appel direct avait encore besoin de ses rôles : rien n'était dit —
   depuis FS1e, plus d'appel direct, la préparation le dit la file éteinte aussi (§14).
 - **Les droits du restore, à part** (r1, C3) : `deallocate`, le restore du coffre et Run Command
-  (`RESTORE_ACTIONS`) ne font pas « still writes » : ils restent jusqu'à TOT1 (Q-D), dits en
+  (`RESTORE_ACTIONS`) ne font pas « still writes » : ils restent tant que TOT1 est éteint (Q-D), dits en
   information (`service_keeps_restore`, et une phrase de l'audit). Le conseil ne nomme jamais Restore,
   Restore Neutralize ni Restore Staging parmi les rôles à retirer (`KEPT_ROLES`).
 - **L'identité partagée d'Imladris, réglée** (r1, (a), C2) : sans paire à lui, le service descend la
@@ -1296,7 +1297,7 @@ jamais la file sans qu'on le voie.
   (la file rallumée) — seulement la file éteinte ; allumée, la console disait qu'elle ne fait que lire
   (`_IAM_GAP_QUEUED_MSG`), le bot n'ajoutait rien. FS1e retire l'appel direct, et avec lui
   `azure_errors.py` et ces phrases (§14). Reste celle du restore, `RESTORE_403` (`glorfindel/bot.py`),
-  que la console n'a pas : jusqu'à TOT1, un restore lancé du bot part sous sa paire et les rôles du
+  que la console n'a pas : tant que TOT1 est éteint, un restore lancé du bot part sous sa paire et les rôles du
   restore qu'elle garde (r1, C6).
 - **`GLORFINDEL_OWN_CALLERS`** : le compose n'y ajoute plus les ids de la console et du bot. Une
   écriture sous leur identité est celle d'un autre, une carte du plan de contrôle (M1577 retiré,
@@ -1330,7 +1331,7 @@ jamais la file sans qu'on le voie.
   la garde seulement quand elle est posée. Autres réponses : un override de compose propre à Imladris,
   passé par `deploy.sh` (sous CODEOWNERS) ; des noms et des sous-réseaux par instance.
 - **Le restore de la console et du bot** (Q-D) : retirer Restore, Restore Neutralize et Restore Staging
-  arrête leur restore tant que l'exécuteur refuse tout (TOT1). Recommandé : les retirer avec TOT1 ;
+  arrête leur restore tant que l'exécuteur est éteint (TOT1). Recommandé : les retirer une fois TOT1 allumé ;
   d'ici là, ils restent (le conseil de retrait ne les nomme pas, l'audit les dit à part). `glorfindel/cli.py`
   (`_RESTORE_PAIRS`, et `_PAIR_MARKS` juste à côté, qui nomme la paire d'un conteneur de la console ou
   du bot comme celle qui restaure) dit encore que ces paires restaurent : à revoir avec la réponse.
@@ -1581,15 +1582,15 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   en lecture seule. Ils sortent ensemble, dans la 0.8.0.
 - **Ce qui reste ouvert, et pourquoi** :
   - l'exécuteur de restore écrit encore `~/.glorfindel` (le job, la carte) : il tourne à part, sous son
-    identité, et refuse chaque demande jusqu'à TOT1 (#685, §11) ; la CLI de l'opérateur, sur l'hôte, aussi ;
-  - **un restore depuis la console ou le bot n'est plus possible** tant que l'exécuteur refuse (TOT1,
-    #685) : la CLI qu'ils lançaient écrit l'état local, refusée. La voie qui reste est le poste de
+    identité, et ne restaure que sur le nom et le code (TOT1, #685, §17) ; la CLI de l'opérateur, sur l'hôte, aussi ;
+  - **un restore depuis la console ou le bot n'est plus possible** tant que l'exécuteur est éteint (TOT1,
+    #685, §17) : la CLI qu'ils lançaient écrit l'état local, refusée. La voie qui reste est le poste de
     l'opérateur, hors de tout conteneur : `glorfindel restore <vm> --yes` ou `make bench-restore`, sous la
     paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`) ; la watch lit ensuite le restore
     sur Azure et lève l'isolement (REC1). Jamais dans le conteneur de la watch : sa paire n'a pas le rôle
     (`infra/glorfindel-host/main.tf`, `glorfindel/cli.py`). Aucune échappatoire n'est ajoutée : jamais
-    plus ouvert. Rouvrir un restore depuis la console ou le bot dans la 0.8.0 reste à trancher par
-    Jonathan ;
+    plus ouvert. Jonathan a tranché (Q40, 06/12) : TOT1 dans la 0.8.0, éteint
+    par défaut, l'allumer est son geste (§17) ;
   - `~/.cache/chroma` reste en écriture chez la console et le bot : la mémoire des précédents, hors du
     Q5, qui nommait `~/.glorfindel` ;
   - le registre adopte, à son premier démarrage, les cartes du magasin (écrites avant FS1i, rien ne les
@@ -1621,3 +1622,58 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   `test_restore_executor.py`, `test_bot_fallback.py`, `test_console_judge_batch.py`. Mutants M702–M709,
   M712, M717–M719, M624–M628, M646–M648 (`scripts/mutants/FS1i.py`) ; JUG3 M6736–M6738, JUG6 M8363,
   M8367, VRD1 M8291, M8295, VP1b M6345, M6346, FS1c M4058, MBV1 M7561 réancrés, leur sens gardé.
+
+## 17. TOT1, le nom de la VM et le code à usage unique, fait éteint (06/12, #685)
+
+**Le restore depuis un bouton exige le nom de la VM tapé et le code de l'opérateur, et l'exécuteur
+seul les vérifie.** Décisions de Jonathan : #685 (10/11), Q40 et AL1 (06/12). TOT1 sort éteint dans la
+0.8.0 : sans `EREGION_RESTORE_QUEUE=1`, le refus de FS1i (§16) ne bouge pas ; l'allumer, ce sont ses
+gestes (`docs/operations.md`, « Allumer le restore depuis un bouton (TOT1) ») ; la preuve depuis le
+téléphone se fait au banc (0.9.x), et #685 reste ouverte jusque-là.
+
+- **La demande porte le nom et le code** (`eregion_core/restore_queue.py`, `typed_vm`, `code`) : la
+  console (la fenêtre du restore) et le bot (une fenêtre modale de Discord, jamais un message du fil)
+  les demandent, son drapeau allumé, et les portent tels quels dans la demande signée. Ils ne voient ni
+  ne tiennent jamais le secret, et ne les redisent jamais. Une console ou un bot pris ne suffit plus.
+- **L'exécuteur vérifie** (`glorfindel/restore_code.py`, `second_factor_refusal`), ses gardes passées et
+  avant le job : le secret lisible (`second_factor`), le nom à l'octet (`name_mismatch`), la forme du
+  code, le registre (`code_store_unavailable`), les verrous (3 codes faux par VM ou 5 pour toutes en
+  15 minutes, jusqu'à ce que le plus ancien sorte ; 20 en 24 heures, jusqu'à un nouveau secret :
+  `code_locked`, carte critique), le code (TOTP de la RFC 6238, six chiffres, 30 s, HMAC-SHA1, le pas
+  courant et le précédent, à temps constant, en bibliothèque standard), l'usage unique (`code_used`). Un
+  code faux ou rejoué est compté avant le refus, un code pris est inscrit durablement avant l'acceptation.
+  Aucun refus ne dit le secret, le code attendu ni le code tapé.
+- **Le secret** : `make imladris-restore-code` (ou `make restore-code` sur un poste) le tire au poste
+  (160 bits), le montre une fois (QR par `qrencode`, sinon l'URI), le fait confirmer par un code, efface
+  l'écran, puis le pose par un tube dans `~/.eregion/restore-executor/otp.json` (0600) — pour Imladris,
+  par le SSH épinglé, vers un conteneur jetable sans réseau. Rotation et perte : la même cible ; l'ancien,
+  son registre et ses verrous ne valent plus rien.
+- **Sur Imladris** : le service rejoint le réseau `notoken` ; `deploy.sh --restore-start` (`make
+  imladris-restore-start`) le démarre la preuve de la règle `DOCKER-USER` vue d'abord, et chaque
+  déploiement ne le relance que s'il tournait.
+- **AL1, fait** (`glorfindel/providers/azure/own_restore.py`) : une écriture de l'exécuteur au journal
+  d'activité n'est écartée que si l'appelant est son identité (`GLORFINDEL_RESTORE_EXECUTOR`),
+  l'opération une opération de restore déclarée (`RESTORE_EXECUTOR_RIGHTS`), et la cible la VM d'un
+  restore approuvé et inscrit — un reçu signé de sa clé, épinglée chez la watch seule
+  (`EREGION_RESTORE_KEY`, `make imladris-restore-key`), qui porte `approved_at` —, dans sa fenêtre (120 s
+  avant l'approbation, 300 s après le dernier reçu, une heure au plus). Toute autre écriture sous son
+  identité est une carte critique, avec sa raison. `host_env.py --check` refuse une clé que la watch ne
+  lirait pas.
+- **Ce qui reste ouvert** :
+  - la preuve au banc, depuis le téléphone (0.9.x) ; et si les écritures d'Azure Backup pendant le job
+    se journalisent sous le coffre (H4) ou sous l'appelant — d'ici là, une écriture de la VM ou d'un
+    disque sous l'identité de l'exécuteur est critique ;
+  - un refus de l'exécuteur se dit sur la carte par sa raison codée ; le verrou de 24 heures ne se lève
+    que par un nouveau secret (voulu : qui le lève tient le poste) ;
+  - `restart: unless-stopped` relancerait en boucle un exécuteur démarré à la main sans la règle de
+    l'hôte (il refuse à chaque fois) ; `deploy.sh` ne le fait pas ;
+  - le réseau `notoken` à nom fixe : deux instances (`make team-start`) ne démarrent pas chacune son
+    exécuteur (§13, Q-C) ;
+  - les rôles de restore de la console et du bot restent tant que TOT1 est éteint (§13, Q-D) : les
+    retirer une fois allumé reste un geste.
+- **Tests** : `tests/unit/test_restore_code.py` (les vecteurs de la RFC 6238, chaque refus, les verrous,
+  le registre, le secret), `test_restore_executor.py` (seuls le bon nom et le bon code restaurent ; le
+  drapeau éteint), `test_restore_code_enrol.py` (le tirage, la confirmation, la pose, les cibles `make`,
+  `host_env --check`), `test_own_restore.py` (AL1 : écartée sur les trois conditions, critique sur
+  chacune qui manque), `test_host_notoken.py`, `test_host_deploy.py`. Mutants M4686–M4695, M1840–M1843
+  (`scripts/mutants/TOT1.py`).

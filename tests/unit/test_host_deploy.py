@@ -527,13 +527,15 @@ def test_activate_checks_out_retags_and_starts_without_building(repo, tmp_path):
     assert res.returncode == 0, _said(res)
     calls = log.read_text().splitlines()
     assert not any(c.startswith("build") for c in calls)
-    assert calls[:4] == ["image inspect eregion-glorfindel:v0.2.0",       # there, and built from which commit
+    assert calls[:5] == ["image inspect eregion-glorfindel:v0.2.0",       # there, and built from which commit
                          'image inspect -f {{index .Config.Labels "org.opencontainers.image.revision"}} '
                          "eregion-glorfindel:v0.2.0",
                          "tag eregion-glorfindel:v0.2.0 eregion-glorfindel",
                          # IR1cj: whether identity ran, before anything moves (by its compose label).
-                         "ps -q --filter label=com.docker.compose.service=identity --filter status=running"]
-    assert calls[4].startswith("compose --profile bot up -d watch war-room bot")
+                         "ps -q --filter label=com.docker.compose.service=identity --filter status=running",
+                         # TOT1: whether the restore executor ran, the same way.
+                         "ps -q --filter label=com.docker.compose.service=restore --filter status=running"]
+    assert calls[5].startswith("compose --profile bot up -d watch war-room bot")
     assert repo.head() == c1 and repo.detached()
 
 

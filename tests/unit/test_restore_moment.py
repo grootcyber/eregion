@@ -155,8 +155,8 @@ def test_the_page_asks_the_moment_and_sends_it():
     restore = js[js.index("async function confirmRestore("):js.index("function confirmAck(")]
     assert "/api/restore/plan/${_seg(vmName)}?escalation=${_seg(escId)}" in restore
     assert 'id="restore-before" type="text" value="${_attr(d.before)}"' in restore
-    assert "doRestore(vmName, escId, before)" in restore
-    assert "{ escalation: escId, before }" in js
+    assert "doRestore(vmName, escId, before, typed)" in restore          # TOT1: the name and the code, if asked
+    assert "{ escalation: escId, before, ...typed }" in js
 
 
 # ── The bot ───────────────────────────────────────────────────────────────────────────

@@ -71,7 +71,7 @@ def world(tmp_path, monkeypatch):
 @pytest.fixture
 def second_factor(monkeypatch):
     """TOT1 stood in for: the operator's code taken as given — to reach the restore behind it."""
-    monkeypatch.setattr(restore_executor, "second_factor_refusal", lambda req: "")
+    monkeypatch.setattr(restore_executor, "second_factor_refusal", lambda *a, **k: None)
 
 
 def _card(**kw) -> dict:
@@ -82,8 +82,8 @@ def _card(**kw) -> dict:
 
 
 def _ask(w, card, *, service="console", signer=None, resource_id=None, before=BEFORE, by=None, now=None,
-         lifetime_s=rq.MAX_LIFETIME_S, nonce=None) -> dict:
-    doc = rq.new_request(signer or SIGNERS[service], service=service,
+         lifetime_s=rq.MAX_LIFETIME_S, nonce=None, vm="", code="") -> dict:
+    doc = rq.new_request(signer or SIGNERS[service], service=service, vm=vm, code=code,
                          resource_id=resource_id if resource_id is not None else card["resource_id"],
                          card=card["id"], before=before, now=now, lifetime_s=lifetime_s, nonce=nonce,
                          by=by if by is not None else (DISCORD if service == "bot" else
@@ -130,15 +130,108 @@ def test_a_restore_signed_deposited_picked_up_and_started_once(world, second_fac
     assert len(world["conn"].calls) == 1
 
 
-def test_until_tot1_every_restore_from_a_button_is_refused_and_said(world):
-    """M7227: no second factor yet (TOT1, #685) — refused, the reason said, Azure never asked."""
-    doc = _ask(world, _card())
+def test_without_a_secret_every_restore_from_a_button_is_refused_and_said(world):
+    """M7227: no secret drawn (TOT1, #685) — refused whatever the request carries, the reason and the way to
+    draw it said, Azure never asked; the status says it absent."""
+    doc = _ask(world, _card(), vm="vm-example-01", code="123456")
     world["ex"].poll()
     assert _code(world, doc) == "second_factor"
-    assert "TOT1" in _receipt(world, doc)["reason"]
+    reason = _receipt(world, doc)["reason"]
+    assert "TOT1" in reason and "make imladris-restore-code" in reason and "otp.json absent" in reason
     assert world["conn"].calls == []
     status = json.loads((rq.receipts_dir(world["root"]) / rq.STATUS_NAME).read_text())
-    assert "TOT1" in status["second_factor"] and not rq.executor_refusal(status, "status", EXECUTOR.public)
+    assert status["second_factor"].startswith("absent") and not rq.executor_refusal(status, "status",
+                                                                                     EXECUTOR.public)
+
+
+KEY = bytes(range(1, 21))                         # the one-time code's secret, fixed: never a real one
+
+
+def _draw(key=KEY):
+    """A secret placed where the executor reads it (TOT1) — as `make restore-code` would, 0600."""
+    from glorfindel import restore_code
+    d = rq.executor_dir()
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = d / restore_code.SECRET_NAME
+    path.write_text(json.dumps({"v": 1, "id": "0123456789abcdef", "secret": restore_code.b32(key),
+                                "algorithm": "SHA1", "digits": 6, "period": 30, "drawn_at": BEFORE}))
+    path.chmod(0o600)
+
+
+def _otp(key=KEY) -> str:
+    import time
+    from glorfindel import restore_code
+    return restore_code.totp(key, time.time())
+
+
+def _not_otp(key=KEY) -> str:
+    import time
+    from glorfindel import restore_code
+    step = restore_code.step_of(time.time())
+    right = {restore_code.hotp(key, step + d) for d in (-1, 0, 1)}
+    return next(c for c in ("000000", "111111", "222222", "333333") if c not in right)
+
+
+def test_only_the_cards_vm_name_and_the_right_code_restore(world):
+    """M4695: with the secret, a wrong name, a wrong code, a code replayed — each refused before Azure; the
+    card's VM's name and the code of now restore, once. Neither the code nor the secret in a receipt, a line
+    said, the status."""
+    from glorfindel import restore_code
+    _draw()
+    card = _card()
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-02", code=_otp()), "name_mismatch")
+    _refused_before_azure(world, _ask(world, card, vm="VM-EXAMPLE-01", code=_otp()), "name_mismatch")
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_not_otp()), "code_wrong")
+    code = _otp()
+    doc = _ask(world, card, vm="vm-example-01", code=code)
+    world["ex"].poll()
+    assert _receipt(world, doc)["state"] == "done" and [c[0] for c in world["conn"].calls] == [VM]
+    other = VM.replace("vm-example-01", "vm-example-02")
+    again = _ask(world, _card(resource_id=other), resource_id=other, vm="vm-example-02", code=code)
+    world["ex"].poll()
+    assert _code(world, again) == "code_used" and len(world["conn"].calls) == 1
+    status = (rq.receipts_dir(world["root"]) / rq.STATUS_NAME).read_text()
+    assert json.loads(status)["second_factor"].startswith("set")
+    receipts = "".join(f.read_text() for f in rq.receipts_dir(world["root"]).rglob("*.json"))
+    for text in (receipts, "\n".join(world["said"]), json.dumps(escalations.all_escalations())):
+        assert code not in text and restore_code.b32(KEY) not in text
+
+
+def test_only_a_restore_approved_by_its_name_and_code_is_recorded_for_the_watch(world):
+    """AL1 (TOT1): ``approved_at``, signed, only once the name and the code held — never on a refusal; the
+    watch reads it back (own_restore.approved) under the executor's key pinned, and finds that VM alone."""
+    from glorfindel.providers.azure import own_restore
+    _draw()
+    card = _card()
+    refused = _ask(world, card, vm="vm-example-02", code=_otp())
+    world["ex"].poll()
+    assert "approved_at" not in _receipt(world, refused)
+    doc = _ask(world, card, vm="vm-example-01", code=_otp())
+    world["ex"].poll()
+    r = _receipt(world, doc)
+    assert r["state"] == "done" and r["approved_at"]
+    pinned = {rq.KEY_ENV: watch_key.public_text(EXECUTOR.public)}
+    restores, blind = own_restore.approved(world["root"], pinned)
+    assert not blind and [v for v, _, _ in restores] == [(SUB, "rg-example-a", "vm-example-01")]
+    stranger = {rq.KEY_ENV: watch_key.public_text(STRANGER.public)}
+    assert own_restore.approved(world["root"], stranger)[0] == []
+
+
+def test_wrong_codes_lock_the_vm_said_on_a_critical_card(world):
+    """Too many wrong codes through a service: locked, said, and a critical card — someone may be guessing."""
+    from glorfindel import restore_code
+    _draw()
+    card = _card()
+    for _ in range(restore_code.VM_FAILS - 1):
+        _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_not_otp()), "code_wrong")
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_not_otp()), "code_locked")
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_otp()), "code_locked")
+    cards = [e for e in escalations.pending() if e["escalation_type"] == "queue_tampered"]
+    assert cards and "guessing the operator's one-time code" in cards[0]["reason"]
+    assert cards[0]["severity"] == "critical"
+    world["ex"].status(datetime.now(timezone.utc), force=True)
+    status = json.loads((rq.receipts_dir(world["root"]) / rq.STATUS_NAME).read_text())
+    assert "1 VM locked" in status["second_factor"] and "vm-example-01" in status["second_factor"]
 
 
 def test_the_receipt_is_signed_by_the_executor_under_its_own_domain(world):
@@ -537,14 +630,57 @@ def test_the_console_deposits_with_the_queue_on_and_its_card_says_the_refusal(wo
     monkeypatch.setattr(api, "_bg_restore", lambda *a: ran.append(a))
     world["ex"].pins = {"console": aq.load_service_key("console").public}     # its key, drawn in tmp
     card = _card()
-    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE}))
+    asked = {"escalation": card["id"], "before": BEFORE, "vm": "vm-example-01", "code": "123456"}
+    out = asyncio.run(api.action_restore("vm-example-01", asked))
     assert out["status"] == "requested" and out["via"] == "restore-queue" and ran == []
+    assert "123456" not in json.dumps(out)
     assert [r["vm_name"] for r in api._active_restores()] == ["vm-example-01"]
     world["ex"].poll()                                    # refused: no TOT1
     assert restore_requests.settle(root=world["root"], noted=api._note_restore_failure, done=api._restore_done) == 1
     assert "second_factor" in api._restore_failures()[card["id"]]["error"]
     assert api._active_restores() == []
     assert rq.waiting("console", world["root"]) == []
+
+
+def test_the_console_asks_the_name_and_the_code_and_only_the_right_ones_restore(world, monkeypatch):
+    """TOT1: the queue on, the plan says the name and the code are asked; a request without them is refused by
+    the console, nothing deposited; with the card's VM's name and the code of now, the executor restores."""
+    from eregion_console import api, restore_requests
+    from glorfindel import restore_plan
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+    monkeypatch.setattr(api, "_RUNS", world["root"])
+    monkeypatch.setattr(api, "_bg_restore", lambda *a: pytest.fail("the CLI's restore, with the queue on"))
+    monkeypatch.setattr(restore_plan, "points_before", lambda *a, **k: [])
+    world["ex"].pins = {"console": aq.load_service_key("console").public}
+    card = _card()
+    assert asyncio.run(api.restore_plan_view("vm-example-01", card["id"], BEFORE))["code_asked"] is True
+    for typed in ({}, {"vm": "vm-example-01"}, {"vm": "vm-example-01", "code": "  "},
+                  {"vm": "vm-example-01", "code": "1" * (rq.TYPED_MAX + 1)}, {"vm": ["x"], "code": "123456"}):
+        out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE, **typed}))
+        assert out["error"].startswith("Refused: ") and rq.waiting("console", world["root"]) == [], typed
+    _draw()
+    code = _otp()
+    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": card["id"], "before": BEFORE,
+                                                           "vm": "vm-example-01", "code": code}))
+    assert out["status"] == "requested" and code not in json.dumps(out)
+    world["ex"].poll()
+    assert restore_requests.settle(root=world["root"], noted=api._note_restore_failure, done=api._restore_done) == 1
+    assert [c[0] for c in world["conn"].calls] == [VM] and card["id"] not in api._restore_failures()
+    monkeypatch.delenv(rq.FLAG_ENV)
+    assert asyncio.run(api.restore_plan_view("vm-example-01", card["id"], BEFORE))["code_asked"] is False
+
+
+def test_the_console_page_asks_the_name_and_the_code_and_sends_them_as_typed():
+    """TOT1: the restore window asks the VM's name and the code (an app's one-time code field) only when the plan
+    says so, and posts them with the request; the toast says « requested », never « done »."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text()
+    window = js[js.index("async function confirmRestore("):js.index("function _renderRestorePoints(")]
+    assert "d.code_asked ?" in window and 'autocomplete="one-time-code"' in window and 'id="restore-vm"' in window
+    assert "doRestore(vmName, escId, before, typed)" in window
+    restore = js[js.index("async function doRestore("):js.index("// ── Observation")]
+    assert "{ escalation: escId, before, ...typed }" in restore and "Restore requested" in restore
+    assert "done" not in restore.lower().replace("isn't done", "")
 
 
 def test_without_the_flag_the_console_restores_as_before(world, monkeypatch):
@@ -627,7 +763,8 @@ def test_the_restore_follows_its_own_flag_whatever_the_action_queues(world, monk
     async def bg(*a):
         return None
     monkeypatch.setattr(api, "_bg_restore", bg)
-    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": _card()["id"], "before": BEFORE}))
+    out = asyncio.run(api.action_restore("vm-example-01", {"escalation": _card()["id"], "before": BEFORE,
+                                                           "vm": "vm-example-01", "code": "123456"}))
     deposited = bool(rq.waiting("console", world["root"]))
     assert deposited == (restore_queue == "1") and out["status"] == ("requested" if restore_queue else "started")
     env = {**FULL, aq.FLAG_ENV: action_queue, rq.FLAG_ENV: restore_queue}
@@ -938,6 +1075,74 @@ def test_a_regional_setting_present_after_the_start_ends_the_executor_with_the_s
     monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: pytest.fail("the lock taken while refused"))
     assert restore_executor.main([]) == 1
     assert capsys.readouterr().err == late and FORCE_ENV in late
+
+
+def test_the_bot_asks_the_name_and_the_code_in_a_modal_and_carries_them_as_typed(monkeypatch):
+    """TOT1: the flag on, the confirmation asks the VM's name and the one-time code in a modal (never a message
+    of the channel); its submit hands them, as typed, to the restore."""
+    pytest.importorskip("discord")
+    from glorfindel import bot_restore
+    assert not bot_restore.code_asked()
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+    assert bot_restore.code_asked()
+    got = []
+
+    async def go(interaction, typed):
+        got.append(typed)
+
+    async def submit():
+        modal = bot_restore.code_modal(go)
+        modal.vm._value, modal.code._value = " vm-example-01 ", "123456"
+        await modal.on_submit(None)
+        return modal
+    modal = asyncio.run(submit())
+    assert got == [{"vm": "vm-example-01", "code": "123456"}]
+    assert modal.code.min_length == modal.code.max_length == 6 and modal.vm.max_length == rq.TYPED_MAX
+
+
+def test_the_bots_confirmation_opens_the_modal_with_the_flag_and_runs_nothing_before_it(monkeypatch):
+    bot = pytest.importorskip("glorfindel.bot")
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+    sent = []
+
+    class Response:
+        async def send_modal(self, modal):
+            sent.append(modal)
+
+        async def edit_message(self, **kw):
+            raise AssertionError("the restore went on before the modal")
+
+    async def press():
+        view = bot._RestoreConfirmView(_card(), BEFORE)
+        await view.confirm.callback(type("I", (), {"response": Response()})())
+    asyncio.run(press())
+    assert len(sent) == 1 and sent[0].code.label == "The one-time code your app shows"
+
+
+def test_the_bot_restores_with_the_right_name_and_code_and_never_says_the_code(world, monkeypatch):
+    from glorfindel import bot_restore
+    monkeypatch.setenv(rq.FLAG_ENV, "1")
+
+    class User:
+        id, display_name = 111, "an operator"
+
+    class Channel:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, text):
+            self.sent.append(text)
+            world["ex"].poll()
+
+    _draw()
+    card, channel, code = _card(), Channel(), _otp()
+    world["ex"].pins = {"bot": aq.load_service_key("bot").public}
+    monkeypatch.setattr(rq, "receipts_dir", lambda root=None, _r=rq.receipts_dir: _r(world["root"]))
+    monkeypatch.setattr(rq, "request_dir", lambda s, root=None, _r=rq.request_dir: _r(s, world["root"]))
+    got, text = asyncio.run(bot_restore.ask(card, BEFORE, User(), channel, poll_s=0,
+                                            typed={"vm": "vm-example-01", "code": code}))
+    assert got == 0 and [c[0] for c in world["conn"].calls] == [VM]
+    assert code not in text and not any(code in s for s in channel.sent)
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):

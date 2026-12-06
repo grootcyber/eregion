@@ -7,9 +7,14 @@ With the flag, the confirmed restore is deposited in ``runs/bot/restore/``, sign
 the human named by Discord (``by``: their id and their name — said, never proved; the executor reads
 the id against its own copy of DISCORD_ALLOWED_*); then the executor's receipt is followed without
 holding a thread, each state said in the VM's thread as it comes, then what the final receipt says.
-Done (the restore started): code 0, and the card is acknowledged as before; anything else — refused
-(until TOT1, #685, every request: ``second_factor``), failed, not taken —: said, the card stays open
-(SEC4c).
+Done (the restore started): code 0, and the card is acknowledged as before; anything else — refused,
+failed, not taken —: said, the card stays open (SEC4c).
+
+TOT1 (#685): with the flag, the confirmation opens a Discord modal (``code_modal``) asking the VM's name and the
+one-time code the operator's app shows — typed there, seen by the bot alone, never posted in a channel nor said
+back; carried as typed in the signed request. The executor alone judges them (glorfindel/restore_code.py); the
+bot never holds the secret. Without the secret on the executor's side, every request is refused
+(``second_factor``), and said.
 """
 from __future__ import annotations
 
@@ -24,9 +29,29 @@ _STATE_SAID = {"received": "📥 Restore ({rid}): received by the restore execut
                "accepted": "⚙️ Restore ({rid}): accepted — the executor starts the restore."}
 
 
-def arun(esc: dict, before: str, interaction):
+def code_asked() -> bool:
+    """The confirmation asks the VM's name and the one-time code (TOT1): with the restore's flag."""
+    return rq.enabled()
+
+
+def code_modal(go):
+    """The modal of the VM's name and the one-time code: ``go(interaction, {"vm", "code"})`` on its submit —
+    carried as typed, never said back (the modal's answer is the operator's alone)."""
+    import discord
+
+    class CodeModal(discord.ui.Modal, title="Restore: the VM's name and the code"):
+        vm = discord.ui.TextInput(label="The VM's name (the card's)", max_length=rq.TYPED_MAX)
+        code = discord.ui.TextInput(label="The one-time code your app shows", min_length=6, max_length=6)
+
+        async def on_submit(self, interaction) -> None:
+            await go(interaction, {"vm": str(self.vm.value).strip(), "code": str(self.code.value).strip()})
+    return CodeModal(timeout=300)
+
+
+def arun(esc: dict, before: str, interaction, typed: dict | None = None):
     """The coroutine's maker ``_execute_and_report`` awaits in place of the CLI — None when the
-    queue is off (the CLI, as before), save where ~/.glorfindel is read-only (FS1i): the refusal, said."""
+    queue is off (the CLI, as before), save where ~/.glorfindel is read-only (FS1i): the refusal, said.
+    ``typed``: the VM's name and the one-time code from ``code_modal`` (TOT1)."""
     if not rq.enabled():
         refusal = rq.cli_refusal("bot")
         if not refusal:
@@ -35,8 +60,8 @@ def arun(esc: dict, before: str, interaction):
         async def refused() -> tuple[int, str]:
             return 1, refusal
         return refused
-    user, channel = interaction.user, interaction.channel
-    return lambda: ask(esc, before, user, channel)
+    user, channel, typed = interaction.user, interaction.channel, dict(typed or {})
+    return lambda: ask(esc, before, user, channel, typed=typed)
 
 
 def said() -> str:
@@ -60,8 +85,10 @@ def _text(request_id: str, followed: dict) -> tuple[int, str]:
     return (0 if r["state"] == "done" else 1), said
 
 
-async def ask(esc: dict, before: str, user, channel, poll_s: float | None = None) -> tuple[int, str]:
-    """The card's restore deposited, then its receipt followed — (code, what it says)."""
+async def ask(esc: dict, before: str, user, channel, poll_s: float | None = None, typed: dict | None = None,
+              ) -> tuple[int, str]:
+    """The card's restore deposited, then its receipt followed — (code, what it says). ``typed``: the VM's name
+    and the one-time code (TOT1), carried as typed, never said."""
     from glorfindel import restore_plan
     poll_s = POLL_S if poll_s is None else poll_s
     try:
@@ -71,8 +98,10 @@ async def ask(esc: dict, before: str, user, channel, poll_s: float | None = None
     by = {"via": "discord", "user": str(getattr(user, "id", "") or ""),
           "name": str(getattr(user, "display_name", "") or "")[:100]}
     loop = asyncio.get_running_loop()
+    typed = typed or {}
     deposited = await loop.run_in_executor(None, lambda: rq.deposit(
-        SERVICE, str(esc.get("resource_id") or ""), card=str(esc.get("id") or ""), before=moment, by=by))
+        SERVICE, str(esc.get("resource_id") or ""), card=str(esc.get("id") or ""), before=moment, by=by,
+        vm=str(typed.get("vm") or "")[:rq.TYPED_MAX], code=str(typed.get("code") or "")[:rq.TYPED_MAX]))
     if "error" in deposited:
         return 1, f"restore: {deposited['error']}"
     rid = deposited["request"]

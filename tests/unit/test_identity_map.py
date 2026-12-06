@@ -355,8 +355,8 @@ def test_a_line_marked_from_the_repository_must_be_fed_by_a_declaration(copy):
 
 def test_a_planned_line_is_not_declared_yet(copy):
     _edit(copy / idm.DOC, "| `env:EREGION_HARNESS_KEY` | `cle-harnais` |",
-          "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `totp` |")
-    assert "`totp`: marked “prévue”, but the repository declares it already" in idm.problems(copy)
+          "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `graph-dediee` |")
+    assert "`graph-dediee`: marked “prévue”, but the repository declares it already" in idm.problems(copy)
 
 
 @pytest.mark.parametrize("ident", idm.PLANNED)
@@ -467,5 +467,5 @@ def test_eng1i_a_planned_line_written_in_english_is_still_not_declared_yet(copy)
     doc = copy / idm.DOC
     text = doc.read_text(encoding="utf-8")
     doc.write_text(text.replace("| prévue |\n", "| planned |\n"), encoding="utf-8")
-    _edit(doc, "| `env:EREGION_HARNESS_KEY` | `cle-harnais` |", "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `totp` |")
-    assert "`totp`: marked “prévue”, but the repository declares it already" in idm.problems(copy)
+    _edit(doc, "| `env:EREGION_HARNESS_KEY` | `cle-harnais` |", "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `graph-dediee` |")
+    assert "`graph-dediee`: marked “prévue”, but the repository declares it already" in idm.problems(copy)

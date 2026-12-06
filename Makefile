@@ -175,7 +175,8 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint orodruin-principal watch-key imladris-watch-key queue-keys imladris-queue-keys \
-	imladris-identity-certs imladris-identity-start imladris-identity-watch imladris-identity-key harness-key harness-sign harness-verify harness-anchor \
+	imladris-identity-certs imladris-identity-start imladris-identity-watch imladris-identity-key \
+	imladris-restore-start imladris-restore-key imladris-restore-code imladris-restore-code-go restore-code harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -344,6 +345,9 @@ help:
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make imladris-identity-watch                 The watch recreated on Imladris (gesture 5), its reader's key apart from identity's (IR1ck)"
 	@echo "  make imladris-identity-key                   identity's PUBLIC key, read in its container on Imladris: the line EREGION_IDENTITY_KEY=… to pin at the watch (IR1d)"
+	@echo "  make restore-code / imladris-restore-code    The restore's one-time secret drawn here, shown once (QR), placed beside the executor (here / Imladris); rotation, loss: the same (TOT1)"
+	@echo "  make imladris-restore-start                  The restore executor on Imladris, on the network without the token point, the host's rule seen laid (TOT1)"
+	@echo "  make imladris-restore-key                    The restore executor's PUBLIC key, read in its container on Imladris: the line EREGION_RESTORE_KEY=… to pin at the watch (TOT1, AL1)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
 	@echo "  make harness-anchor REF=<tag>               The refresh's fixed anchor: the 1.0's signed attestation, designated once (HRN4)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
@@ -752,12 +756,22 @@ glorfindel-dev: check-azure-env build-glorfindel
 # FS1g (#1127) : l'exécuteur de restore (profil `restore`), à côté de la watch, de la console et du bot —
 # derrière son drapeau à lui, EREGION_RESTORE_QUEUE=1 ; il refuse de démarrer sans son id et son certificat
 # (EREGION_RESTORE_AZURE_CLIENT_ID, EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH ; jamais un secret, CERT3)
-# et quand le point de jeton de la VM (IMDS) répond à son conteneur. Jusqu'à TOT1, il refuse chaque
-# demande (le code à usage unique manque) : docs/operations.md, « L'exécuteur de restore ».
+# et quand le point de jeton de la VM (IMDS) répond à son conteneur. Depuis TOT1 (#685), il vérifie le nom de
+# la VM et le code à usage unique de l'opérateur ; sans secret posé (make restore-code), il refuse chaque
+# demande, et le dit : docs/operations.md, « L'exécuteur de restore ».
 restore-executor-start: check-azure-env build-glorfindel runs-migrate
 	mkdir -p -m 700 $(HOME)/.eregion/restore-executor
 	$(RUNS_DIRS)
 	docker compose --profile restore up -d restore
+
+# TOT1 (#685) : le secret du code à usage unique de l'opérateur, tiré sur ce poste, montré une fois (un QR code
+# par qrencode s'il est là, sinon l'URI otpauth://), confirmé par un code que l'application montre, puis posé à
+# côté de l'exécuteur de restore de ce poste (~/.eregion/restore-executor/otp.json, 0600) : jamais dans un
+# argument, un fichier du poste, un journal, Discord. Rotation ou perte : la même cible, l'ancien secret ne vaut
+# plus. Refusée dans une session d'agent (scripts/restore_code.py, le garde) et sans terminal.
+restore-code:
+	@$(PYTHON) scripts/restore_code.py --guard-only
+	@$(PYTHON) scripts/restore_code.py draw --label local | $(PYTHON) -m glorfindel.restore_code place
 
 glorfindel-logs:
 	docker compose logs -f
@@ -1658,6 +1672,39 @@ imladris-probe-disable: imladris-known
 imladris-probe-run: imladris-known
 	@test -n "$(HOST_IP)" || { echo "Pas de VM : make imladris-up d'abord"; exit 1; }
 	@$(HOST_SSH) 'python3 .eregion-cd/harness_probe.py run'
+
+# TOT1 (#685) : l'exécuteur de restore sur Imladris, par le SSH épinglé (IDENTITY_SSH : ssh_opts.sh check).
+#   make imladris-restore-start  son profil `restore` démarré par deploy.sh --restore-start, sur le réseau sans
+#       point de jeton (notoken), la preuve de la règle de l'hôte vue d'abord (make imladris-cd-install) ; puis
+#       chaque redéploiement le relance s'il tournait (deploy.sh, restore_again). Sa propre garde refuse encore
+#       de démarrer si le point de jeton lui répond.
+#   make imladris-restore-key  sa clé PUBLIQUE (celle de ses reçus, ~/.eregion/restore-executor/restore_ed25519,
+#       tirée à son premier démarrage), lue dans son conteneur : la ligne EREGION_RESTORE_KEY=ed25519:… à poser
+#       dans host.env, puis make imladris-push. La watch la tient pour croire ses reçus (AL1) : vide, chaque
+#       écriture de l'exécuteur au journal d'activité est une carte critique. Son journal de démarrage la dit aussi.
+#   make imladris-restore-code  le secret du code à usage unique tiré sur le poste (comme restore-code), montré
+#       une fois, confirmé, puis envoyé sur l'entrée standard du SSH à un conteneur jetable de l'image, sans
+#       réseau, qui le pose dans ~/.eregion/restore-executor d'Imladris (python -m glorfindel.restore_code place).
+#       Comme identity-act : le garde d'abord, seul ; puis une sous-make développe HOST_IP et vérifie la clé d'hôte.
+imladris-restore-start: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@$(IDENTITY_SSH) 'cd eregion && bash infra/glorfindel-host/deploy.sh --restore-start'
+
+imladris-restore-key: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@$(IDENTITY_SSH) 'docker exec eregion-restore python -m eregion_core.restore_queue public || { echo "✗ The key of the restore executor not read: is it running on Imladris (make imladris-restore-start)? It draws its key at its first start." >&2; exit 1; }'
+
+RESTORE_CODE_PLACE = mkdir -p -m 700 $$HOME/.eregion/restore-executor && docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -v $$HOME/.eregion/restore-executor:/root/.eregion/restore-executor --entrypoint python eregion-glorfindel -m glorfindel.restore_code place || { echo "✗ The secret not placed on Imladris (above): the one before still holds." >&2; exit 1; }
+imladris-restore-code:
+	@$(PYTHON) scripts/restore_code.py --guard-only
+	@$(ORO_SUBMAKE) imladris-restore-code-go
+
+imladris-restore-code-go:
+	@$(PYTHON) scripts/restore_code.py --guard-only
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (HOST_IP): make imladris-up. Nothing is drawn." >&2; exit 1; }
+	@$(HOST_KNOWN_CHECK)
+	@$(IDENTITY_SSH_CHECK)
+	@$(PYTHON) scripts/restore_code.py draw --label imladris | $(IDENTITY_SSH_ARGV) '$(RESTORE_CODE_PLACE)'
 
 # ── Orodruin (O1) — l'hôte d'où les injecteurs agissent ───────────────────────
 # État séparé de Celebrimbor et de Glorfindel. Le contrat est relu par la VM elle-même (son

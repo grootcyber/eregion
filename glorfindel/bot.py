@@ -1021,8 +1021,8 @@ def _note_revert(receipt: dict) -> None:
 
 
 def _run_cli(cli_args: list[str]) -> tuple[int, str]:
-    """(return code, output) of a glorfindel command — the restore alone since FS1e (#1599), until it has a
-    path of its own (TOT1; FS1g's queue behind EREGION_RESTORE_QUEUE): no other command runs from the bot.
+    """(return code, output) of a glorfindel command — the restore alone since FS1e (#1599), while the restore
+    executor is off (TOT1; FS1g's queue behind EREGION_RESTORE_QUEUE): no other command runs from the bot.
     Its gestures noted in the bot's own directory, runs/bot (FS1c, ``EREGION_RUNS_WRITER=bot``)."""
     import subprocess
     from eregion_core import runs_layout
@@ -1041,9 +1041,9 @@ def _run_cli(cli_args: list[str]) -> tuple[int, str]:
 
 # FS1d (#1598): the bot's identity only reads — what a restore it runs meets, and why.
 _AUTH_GAP = re.compile(r"AuthorizationFailed|does not have authorization", re.IGNORECASE)
-# C6 (FS1d): the restore stays out of the queue (Q2) — until it has a path of its own (TOT1), it runs here,
+# C6 (FS1d): the restore stays out of the queue (Q2) — while the restore executor is off (TOT1), it runs here,
 # under the bot's own pair and the restore's roles it keeps; never « the restore principal's ».
-RESTORE_403 = ("Permission denied (Azure 403) on the restore: until the restore has a path of its own (TOT1), it "
+RESTORE_403 = ("Permission denied (Azure 403) on the restore: while the restore executor is off (TOT1), it "
                "runs from the bot under the bot's identity — its own pair, with the restore's roles it keeps; on "
                "Imladris, the VM's managed identity, which never restores (docs/operations.md, its section on the "
                "Azure identities). The action denied is named above.")
@@ -1218,6 +1218,12 @@ class _RestoreConfirmView(discord.ui.View):
 
     @discord.ui.button(label="🔄 Confirm the restore", style=discord.ButtonStyle.primary)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
+        from glorfindel import bot_restore
+        if bot_restore.code_asked():      # TOT1: the VM's name and the one-time code, in a modal never posted
+            return await interaction.response.send_modal(bot_restore.code_modal(self._go))
+        await self._go(interaction, {})
+
+    async def _go(self, interaction: discord.Interaction, typed: dict):
         from glorfindel import bot_restore, restore_plan
         esc_id = self.esc["id"]
         if esc_id in _RESTORING:
@@ -1239,7 +1245,7 @@ class _RestoreConfirmView(discord.ui.View):
         asyncio.create_task(_execute_and_report(self.esc, args, interaction.channel,
                                                 lambda: _run_cli(args), self.card_message,
                                                 self.card_view, on_done=lambda: _RESTORING.discard(esc_id),
-                                                arun=bot_restore.arun(self.esc, self.before, interaction)))
+                                                arun=bot_restore.arun(self.esc, self.before, interaction, typed)))
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):

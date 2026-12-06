@@ -71,13 +71,25 @@ seul sur le banc, dans le mode de chaque VM.
     `terraform output restore_staging` dit à qui. Un rôle posé à la main avant (le banc, le 09/11) :
     `docs/operations.md`, « Depuis un rôle « Restore Staging » posé à la main » (l'importer). Le
     test du module la tient (`tests/restore_staging.tftest.hcl`).
-  - **L'exécuteur de restore** (FS1g, #1127) **ne tourne pas ici** : un quatrième service du compose
-    (profil `restore`), qui refuse de démarrer tant qu'IMDS répond à son conteneur — la règle
-    `DOCKER-USER` d'IR1cj ne coupe que le réseau `notoken` (`identity`) ; y mettre la console, le bot
-    et l'exécuteur est la séparation de FS1d (Q3), qui attend deux réponses de Jonathan
-    (`docs/design/file-actions-signee.md` §13), et `deploy.sh` ne démarre que la watch, la console et le
-    bot. `deploy.sh` tient seulement `runs/restore` (ses reçus, que la console et le bot montent en
-    lecture seule) comme le répertoire d'un écrivain. `docs/operations.md`, « L'exécuteur de restore ».
+  - **L'exécuteur de restore** (FS1g, #1127 ; TOT1, #685), **éteint par défaut** : un quatrième service
+    du compose (profil `restore`), sur le réseau `notoken` avec `identity`, que la règle `DOCKER-USER`
+    d'IR1cj coupe du point de jeton ; il refuse encore de démarrer si ce point répond à son conteneur.
+    `make imladris-restore-start` (`deploy.sh --restore-start`) ne le démarre qu'avec son drapeau
+    (`EREGION_RESTORE_QUEUE=1`, la dernière ligne du `.env` posé par `make imladris-push`) et la preuve de
+    la règle vue (`/run/eregion-notoken-rules`), crée `~/.eregion/restore-executor/` en 0700 ; drapeau
+    éteint, il l'arrête et le dit (le geste qui l'éteint). Ensuite, chaque déploiement ne le relance que
+    s'il tournait et que le drapeau est allumé ; drapeau éteint, il l'arrête, qu'il tourne ou qu'il boucle
+    sur son refus ; sans la règle, il le laisse arrêté et le dit. Il
+    vérifie seul le nom de la VM et le code à usage unique de l'opérateur (TOT1) : le secret se tire au
+    poste (`make imladris-restore-code` : montré une fois, confirmé par un code, posé dans son répertoire
+    par un conteneur jetable sans réseau ; rotation et perte, la même cible), jamais dans `host.env`. Sa
+    clé publique, que la watch épingle pour croire ses reçus (AL1) : `make imladris-restore-key`, la ligne
+    `EREGION_RESTORE_KEY=…` dans `host.env`, puis `make imladris-push`, puis la watch recréée (le push ne
+    recrée aucun conteneur : `make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`).
+    `deploy.sh` tient `runs/restore` (ses reçus, que la watch, la console et le bot montent en lecture
+    seule) comme le répertoire d'un écrivain.
+    L'ordre des gestes pour l'allumer : `docs/operations.md`, « Allumer le restore depuis un bouton
+    (TOT1) ».
   - **L'application de l'exécuteur de restore** (FS1g, décision de Jonathan du 24/11), **désactivée
     par défaut** (`restore_executor.tf`) : son principal à lui, jamais l'identité de la VM ; un
     certificat dont la clé est tirée sur l'hôte, jamais un secret dans l'état ; « Eregion Glorfindel
@@ -92,10 +104,8 @@ seul sur le banc, dans le mode de chaque VM.
     3. la clé tirée sur l'hôte qui lance le service de restore, dans `~/.eregion/restore-executor/`,
        privée par construction (CERT3). **Où** : `make restore-executor-start` lance le compose du dépôt où
        on le tape et monte le `~/.eregion/restore-executor/` de cet hôte — le bloc se colle là, dans un shell
-       de ce même utilisateur. Ce n'est pas Imladris aujourd'hui : `deploy.sh` n'y démarre pas l'exécuteur,
-       aucune cible ne l'y démarre, et il y refuse de démarrer tant qu'IMDS répond (FS1d) ; quand il y
-       tournera, le bloc s'y collera dans le shell de `make imladris-ssh` (`docs/operations.md`,
-       « L'exécuteur de restore »). Cet hôte est un Linux : le bloc lit `stat -c` (GNU) et prend son verrou
+       de ce même utilisateur. Sur Imladris (TOT1), le bloc se colle dans le shell de `make imladris-ssh`
+       (`docs/operations.md`, « L'exécuteur de restore »). Cet hôte est un Linux : le bloc lit `stat -c` (GNU) et prend son verrou
        par `flock` (util-linux). **Un seul terminal à la fois** (CERT4) : deux blocs collés ensemble
        partageraient leurs noms neufs, et l'un pourrait publier la clé ou le certificat de l'autre. Le
        bloc prend d'abord un verrou, `flock -n` sur le répertoire lui-même (un descripteur ouvert en lecture
@@ -161,7 +171,8 @@ seul sur le banc, dans le mode de chaque VM.
        `restore_executor_certificate` de `restore_executor.auto.tfvars` sur le poste (une chaîne
        `<<-EOT … EOT`) ; le plan refuse une clé privée ; puis le plan relu (une création : le
        certificat) et `make imladris-up` de nouveau ;
-    5. dans `host.env`, après FS1d seulement : `EREGION_RESTORE_AZURE_CLIENT_ID` (`terraform output
+    5. dans `host.env` (TOT1 : avec `EREGION_RESTORE_QUEUE=1`, dans l'ordre de `docs/operations.md`,
+       « Allumer le restore depuis un bouton (TOT1) ») : `EREGION_RESTORE_AZURE_CLIENT_ID` (`terraform output
        restore_executor_client_id`) et `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem` ;
        l'object id (`terraform output restore_executor_object_id`) dans `GLORFINDEL_RESTORE_PRINCIPALS`.
     6. **la mesure au banc** de ce que dit le refus d'un coffre illisible (`restore_jobs.by_hand`) : le
@@ -1008,7 +1019,7 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
    - la watch, le bot et la console s'importent ;
    - la config que compose monte (`EREGION_CONFIG` du `.env`, sinon `glorfindel-config.yaml`) passe la lecture stricte d'A3 ;
    - `docker compose config` accepte le fichier de la release avec le `.env` d'Imladris ;
-   - **la file d'actions signée de la release prendrait les gestes** (FSD1, #1597) : son `preflight` (`eregion_core/action_queue.py`) tourne dans la candidate, sans réseau, avec le `.env` d'Imladris (`docker run --env-file`). La file allumée par défaut sans la clé de la console épinglée (ou celle du bot quand `DISCORD_BOT_TOKEN` est posé) : code 3, **refusée**, celle qui tourne reste ; `#deploy` dit la clé qui manque (« no key pinned for the console ») et le geste juste d'abord — `make imladris-queue-keys`, sa ligne dans `host.env`, `make imladris-push`, puis `make imladris-cd-retry` —, puis le « 0 » avec son prix (FS1h, #1768) : « EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the watch's CLI only), until the line is removed » (depuis FS1e, #1599, ce « 0 » ne garde plus d'appel direct : il laisse passer la release sans aucun geste de la console ni du bot, la CLI de la watch seule, tant que sa ligne reste dans `host.env`). Un autre code non nul est un préflight raté, comme les autres (les mots au journal seul). Une release d'avant FSD1 n'a rien à dire : un retour arrière reste possible. **Avant la première release qui porte la file par défaut** (la 0.8.0, avec FS1e) : les clés épinglées (`make imladris-queue-keys`, sa ligne dans `host.env`, la ligne `EREGION_ACTION_QUEUE=0` retirée, `make imladris-push`), puis `make imladris-cd-install` depuis `main`, pour que l'agent du CD (installé à part) porte ce refus (`docs/operations.md`, « La bascule du défaut sur Imladris »).
+   - **la file d'actions signée de la release prendrait les gestes** (FSD1, #1597) : son `preflight` (`eregion_core/action_queue.py`) tourne dans la candidate, sans réseau, avec le `.env` d'Imladris (`docker run --env-file`). La file allumée par défaut sans la clé de la console épinglée (ou celle du bot quand `DISCORD_BOT_TOKEN` est posé) : code 3, **refusée**, celle qui tourne reste ; `#deploy` dit la clé qui manque (« no key pinned for the console ») et le geste juste d'abord — `make imladris-queue-keys`, sa ligne dans `host.env`, `make imladris-push`, puis `make imladris-cd-retry` —, puis le « 0 » avec son prix (FS1h, #1768 ; TOT1, #685) : « EREGION_ACTION_QUEUE=0 in host.env turns off the gestures of the console and the bot the watch runs (the watch's CLI only; the restore keeps its own flag, EREGION_RESTORE_QUEUE), until the line is removed — that line too then asks make imladris-push, then make imladris-cd-retry » (depuis FS1e, #1599, ce « 0 » ne garde plus d'appel direct : il laisse passer la release sans aucun geste de la console ni du bot que la watch fait, la CLI de la watch seule, tant que sa ligne reste dans `host.env` ; le restore a son drapeau à lui ; une ligne « 0 » ajoutée ne prend effet qu'après `make imladris-push` puis `make imladris-cd-retry`). Un autre code non nul est un préflight raté, comme les autres (les mots au journal seul). Une release d'avant FSD1 n'a rien à dire : un retour arrière reste possible. **Avant la première release qui porte la file par défaut** (la 0.8.0, avec FS1e) : les clés épinglées (`make imladris-queue-keys`, sa ligne dans `host.env`, la ligne `EREGION_ACTION_QUEUE=0` retirée, `make imladris-push`), puis `make imladris-cd-install` depuis `main`, pour que l'agent du CD (installé à part) porte ce refus (`docs/operations.md`, « La bascule du défaut sur Imladris »).
 6. **La bascule** (`deploy.sh --activate`). Avant, l'image qui tourne doit être étiquetée par sa référence, sinon c'est un refus : pas de bascule sans retour possible. `--activate` tolère un `git fetch` en échec, pour que le retour arrière ne dépende pas du réseau. Si un tag désigne un autre commit que celui dont l'image a été construite (tag réécrit), il extrait le commit de l'image et le dit : jamais le compose ou les règles d'un commit avec l'image d'un autre. Si la VM n'a pas ce commit, il refuse. Le checkout est détaché, et refusé si un fichier suivi a été modifié sur la VM. Puis le retag et les trois services relancés.
 7. **La santé, pendant 3 minutes :**
    - les trois conteneurs tournent, sans redémarrage, et sur l'image du tag ;

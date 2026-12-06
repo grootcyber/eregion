@@ -99,8 +99,10 @@ def test_identity_joins_the_network_without_the_token_point_alone():
     assert len("eregion-notoken") <= 15        # a Linux interface's name
     assert net["ipam"]["config"] == [{"subnet": SUBNET}]
     assert not net.get("internal")
-    # No other service of the compose is on it yet (FS1d places the console, the bot and restore there).
-    assert {n for n, other in SERVICES.items() if "notoken" in (other.get("networks") or [])} == {"identity"}
+    # TOT1 (#685) placed the restore executor there too, on it alone (FS1d places the console and the bot).
+    assert {n for n, other in SERVICES.items() if "notoken" in (other.get("networks") or [])} == {"identity",
+                                                                                                 "restore"}
+    assert SERVICES["restore"]["networks"] == ["notoken"] and "network_mode" not in SERVICES["restore"]
     # And no service joins the host's network.
     assert not [n for n, other in SERVICES.items() if other.get("network_mode")]
 

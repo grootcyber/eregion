@@ -29,10 +29,13 @@ Imladris, until both are there, the executor refuses to start, and says why. One
 - the guards: a VM's id, the moment with its zone and never ahead (``restore_plan.parse_moment``,
   SEC4c, RTZ1), the vault configured, no other restore of the VM running (SEC4c), the bot's human
   read against the executor's own copy of DISCORD_ALLOWED_* (``approval.discord_refusal``);
-- the second factor (``second_factor_refusal``): the operator's one-time code (TOT1, #685) —
-  **not delivered yet: every request is refused here**, and said (docs/design/banc-autonome.md §4.2);
-- the receipt ``accepted``, the request in a short wait list (one restore at a time); its turn come
-  after its end of life, ``no_slot`` — never restored late;
+- one restore at a time: the short wait list full, ``busy`` — before the code, which it would burn;
+- the second factor (``second_factor_refusal``, TOT1 #685, glorfindel/restore_code.py): the VM's name typed,
+  the card's at the byte, and the operator's one-time code, checked here alone against the secret drawn on
+  the workstation — single use, wrong codes bounded per VM and for all; without a secret, every request is
+  refused, and said (docs/design/banc-autonome.md §4.2);
+- the receipt ``accepted``, the request in the short wait list; its turn come after its end of life,
+  ``no_slot`` — never restored late;
 - under the VM's restore claim (``jobs.restore_claim``, the CLI's own: a restore the CLI runs on this
   host, or another request, refuses this one), ``jobs.start_restore`` — ``done`` (started; the job
   is followed as any other) or ``failed``, its reason masked.
@@ -68,6 +71,7 @@ RESULT_BYTES = 8 * 1024
 IMDS = ("169.254.169.254", 80)
 IMDS_TIMEOUT_S = 2.0
 LOCK_NAME = "executor.lock"
+UNAVAILABLE = ("seen_store_unavailable", "code_store_unavailable")     # a register: a card, high
 
 
 def _iso(at: datetime) -> str:
@@ -171,11 +175,12 @@ def hold(directory=None) -> int:
 
 # ── The second factor (TOT1) ─────────────────────────────────────────────────────────
 
-def second_factor_refusal(req: rq.Request) -> str:
-    """Why the operator's second factor does not hold — "" when it does. TOT1 (#685) brings the
-    one-time code; until then, a restore from a button is refused, and the reason said
-    (docs/design/banc-autonome.md §4.2)."""
-    return rq.REFUSALS["second_factor"]
+def second_factor_refusal(req: rq.Request, now: datetime) -> rq.Refused | None:
+    """Why the operator's second factor does not hold — None when it does (TOT1, #685): the VM's name typed,
+    the card's (the request names it at the byte, ``_attach``), and the one-time code at the executor's clock,
+    the code then taken. Its reason, never the secret nor a code (docs/design/banc-autonome.md §4.2)."""
+    from glorfindel import restore_code
+    return restore_code.check(req.typed_vm, req.code, _vm(req.resource_id), now.timestamp())
 
 
 class _Guard(Exception):
@@ -214,7 +219,10 @@ class RestoreExecutor:
     # ── The receipts ─────────────────────────────────────────────────────────────────
 
     def _receipt(self, service: str, request_id: str, state: str, *, request=None, code: str = "",
-                 reason: str = "", result=None, now=None) -> dict:
+                 reason: str = "", result=None, now=None, approved_at: str = "") -> dict:
+        """``approved_at`` (TOT1, AL1): when the request was accepted — its name and its code checked —, carried
+        by every later receipt of it: the watch sets aside the executor's writes on that VM in that window only
+        (glorfindel/providers/azure/own_restore.py)."""
         text = json.dumps(result, default=str, sort_keys=True) if result is not None else ""
         body = {
             "request": request_id, "service": service,
@@ -223,6 +231,7 @@ class RestoreExecutor:
             "state": state, "code": code, "reason": str(reason)[:REASON_CHARS],
             "result": (json.loads(text) if len(text) <= RESULT_BYTES else {"truncated": True}) if text else None,
             "at": _iso(now or self.clock()),
+            **({"approved_at": approved_at} if approved_at else {}),
         }
         doc = rq.sign_executor("receipt", body, self.signer)
         path = rq.receipt_path(service, request_id, self.root)
@@ -250,7 +259,7 @@ class RestoreExecutor:
                               card_id=str(doc.get("card") or ""), before=str(doc.get("before") or ""),
                               issued_at=now, expires_at=now, key="")
             self._receipt(service, said.id, "failed", request=said, code="interrupted",
-                          reason=rq.REFUSALS["interrupted"], now=now)
+                          reason=rq.REFUSALS["interrupted"], now=now, approved_at=str(doc.get("approved_at") or ""))
             n += 1
         return n
 
@@ -309,12 +318,12 @@ class RestoreExecutor:
                 raise rq.Refused("malformed", "its name is not its nonce")
             card = self._attach(req)
             ctx = self._guards(req, card)
-            why = second_factor_refusal(req)
-            if why:
-                raise rq.Refused("second_factor", why)
             if not self.inline and self._backlog.full():
                 raise rq.Refused("busy", f"one restore at a time, and {BACKLOG} waiting: nothing is run — ask "
                                          "again in a moment")
+            why = second_factor_refusal(req, now)
+            if why:
+                raise why
         except rq.Refused as r:
             return self._refuse(service, request_id, req, r, now)
         except _Guard as g:
@@ -323,7 +332,8 @@ class RestoreExecutor:
             reason = f"{type(exc).__name__}: {_masked(exc)} — nothing is restored"
             self.say(f"restore queue: {service} {request_id[:8]} failed while judged — {reason}")
             return self._receipt(service, request_id, "failed", request=req, reason=reason, now=now)
-        accepted = self._receipt(service, request_id, "accepted", request=req, now=now)
+        ctx["approved_at"] = _iso(now)
+        accepted = self._receipt(service, request_id, "accepted", request=req, now=now, approved_at=ctx["approved_at"])
         self.say(f"restore queue: the {service} asks a restore of {_vm(req.resource_id)} — accepted")
         if self.inline:
             return self._take((service, req, ctx), now)
@@ -370,14 +380,14 @@ class RestoreExecutor:
         with self._lock:
             self.refused[refused.code] += 1
         self.say(f"restore queue: {service} {request_id[:8]} refused — {refused.code}: {refused.reason[:300]}")
-        if refused.critical or refused.code == "seen_store_unavailable":
+        if refused.critical or refused.code in rq.CODE_CRITICAL or refused.code in UNAVAILABLE:
             self._card(service, refused)
         return self._receipt(service, request_id, "refused", request=req, code=refused.code,
                              reason=refused.reason, now=now)
 
     def _card(self, service: str, refused: rq.Refused) -> None:
         """A card decided by the code: no model, no action — at most one per service and per hour."""
-        key = f"{service}:{'critical' if refused.critical else 'register'}"
+        key = f"{service}:{'critical' if refused.critical else refused.code}"
         at = time.time()
         with self._lock:
             if at - self._critical_at.get(key, -CRITICAL_EVERY_S) < CRITICAL_EVERY_S:
@@ -385,7 +395,13 @@ class RestoreExecutor:
             self._critical_at[key] = at
         try:
             from glorfindel import escalations
-            if refused.critical:
+            if refused.code in rq.CODE_CRITICAL:
+                reason = (f"Restore queue for {service}: {refused.reason[:300]}. Someone may be guessing the "
+                          f"operator's one-time code through the {service} (TOT1): check who asks restores "
+                          f"there; if the code may be known, draw the secret again (make imladris-restore-code). "
+                          "Nothing was restored.")
+                etype, severity = "queue_tampered", "critical"
+            elif refused.critical:
                 reason = (f"Restore queue for {service}: request refused ({refused.code} — "
                           f"{refused.reason[:300]}). Someone else is writing to or replaying requests in "
                           f"this service's restore queue. Check the host (who writes to runs/{service}/restore/), "
@@ -474,7 +490,8 @@ class RestoreExecutor:
         self.say(f"restore queue: {service} restore of {_vm(req.resource_id)} → {state}"
                  + (f" ({reason[:200]})" if reason else ""))
         try:
-            return self._receipt(service, req.id, state, request=req, code=code, reason=reason, result=result)
+            return self._receipt(service, req.id, state, request=req, code=code, reason=reason, result=result,
+                                 approved_at=ctx.get("approved_at", ""))
         except Exception as exc:
             self.say(f"restore queue: receipt {req.id[:8]} not written ({exc})")
             return {}
@@ -483,7 +500,7 @@ class RestoreExecutor:
 
     def status(self, now: datetime, force: bool = False) -> dict | None:
         """``runs/restore/status.json``, signed: the keys pinned per service, since when, the refusals
-        counted, what runs — and that the second factor is not delivered yet."""
+        counted, what runs — and where the second factor stands (set, absent, locked: never the secret)."""
         at = time.time()
         if not force and at - self._last_status < STATUS_EVERY_S:
             return None
@@ -494,7 +511,7 @@ class RestoreExecutor:
         body = {"pins": {s: (watch_key.fingerprint(self.pins[s]) if s in self.pins else "") for s in rq.SERVICES},
                 "pin_errors": [str(e)[:200] for e in self.pin_errors][:10],
                 "since": _iso(self.since), "at": _iso(now), "refused": refused,
-                "second_factor": "absent (TOT1, #685): every restore from a button is refused",
+                "second_factor": _second_factor_said(),
                 "executions": {"running": running, "waiting": self._backlog.qsize(), "backlog": BACKLOG}}
         doc = rq.sign_executor("status", body, self.signer)
         path = rq.receipts_dir(self.root) / rq.STATUS_NAME
@@ -532,6 +549,11 @@ class RestoreExecutor:
             except Exception as exc:
                 self.say(f"restore queue: pass in error — {type(exc).__name__}: {_masked(exc)}")
             time.sleep(POLL_S)
+
+
+def _second_factor_said() -> str:
+    from glorfindel import restore_code
+    return restore_code.status()
 
 
 def restore_connector(environ=None):
@@ -578,8 +600,9 @@ def main(argv: list[str] | None = None) -> int:
     executor = RestoreExecutor(signer, connector, root=root, pins=pins, pin_errors=wrong,
                                say=lambda m: print(m, flush=True))
     print(f"restore executor: runs/console/restore, runs/bot/restore → runs/restore (key "
-          f"{signer.fingerprint}) — the second factor (TOT1) is not delivered: every request is refused",
-          flush=True)
+          f"{signer.fingerprint}) — the second factor (TOT1): {_second_factor_said()}", flush=True)
+    # AL1 (TOT1): the public half alone, the line the watch pins (make imladris-restore-key prints the same).
+    print(f"restore executor: to pin at the watch — {rq.KEY_ENV}={watch_key.public_text(signer.public)}", flush=True)
     executor.run_forever()
     return 0
 

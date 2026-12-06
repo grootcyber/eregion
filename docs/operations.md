@@ -1135,7 +1135,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 - **L'exécuteur de restore** (FS1g) : un quatrième service, son id et son certificat
   (`EREGION_RESTORE_AZURE_CLIENT_ID`, `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`),
   destiné à être seul à tenir Restore, Restore Neutralize et Restore Staging ; ses rôles sont
-  déclarés dans le Terraform d'Imladris, désactivés par défaut, et il refuse chaque demande jusqu'à TOT1 (« L'exécuteur de
+  déclarés dans le Terraform d'Imladris, désactivés par défaut ; il ne restaure que sur le nom de la VM et le
+  code à usage unique de l'opérateur, qu'il vérifie seul (TOT1, éteint par défaut : « L'exécuteur de
   restore », plus bas).
 - **Les identités lectrices** (FS1d, #1598) : la console et le bot déposent une demande
   signée (la file d'actions, leur défaut depuis FSD1) ; la watch la juge et l'exécute sous sa
@@ -1145,7 +1146,7 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     lui**, reçoit à sa préparation une ligne `service_still_writes` (information, jamais une retenue :
     la watch écrit, pas elle) et, à l'audit, un avertissement « … still writes » avec les rôles à
     retirer — **Response**, et **Session Drain** pour la console (le bot ne l'a jamais tenu), jamais un rôle à accorder, jamais un rôle
-    du restore avant TOT1. Une console déjà lectrice n'est plus jugée sur les droits de la réponse à
+    du restore tant que l'exécuteur est éteint (TOT1). Une console déjà lectrice n'est plus jugée sur les droits de la réponse à
     l'audit (« Not checked from the console ») : c'est la watch qui les lit, les siens ;
   - **les droits du restore se disent à part** : `deallocate`, le restore du coffre et Run Command
     (celui de Restore Neutralize sur une VM que le restore défend) restent tant que le restore n'a
@@ -3144,10 +3145,14 @@ contient un caractère ni ASCII imprimable ni tabulation, un blanc invisible com
 telle quelle, donc refusée), dit ce qui manque et sort en 3. Le CD
 (`infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`) refuse alors la release : Imladris
 garde sa version en cours, `#deploy` dit la clé qui manque et le geste juste d'abord (les étapes 1
-à 3, puis `make imladris-cd-retry`), puis le « 0 » avec son prix (FS1h, #1768) : « EREGION_ACTION_QUEUE=0
-in host.env turns off every gesture of the console and the bot (the watch's CLI only), until the line
-is removed » — ce « 0 » laisse passer la release sans aucun geste de la console ni du bot, et le reste
-tant que sa ligne est dans `host.env`, jamais « pour une release ». Le refus est mémorisé comme les
+à 3, puis `make imladris-cd-retry`), puis le « 0 » avec son prix (FS1h, #1768 ; TOT1, #685) :
+« EREGION_ACTION_QUEUE=0 in host.env turns off the gestures of the console and the bot the watch runs
+(the watch's CLI only; the restore keeps its own flag, EREGION_RESTORE_QUEUE), until the line is
+removed — that line too then asks make imladris-push, then make imladris-cd-retry » — ce « 0 » laisse
+passer la release sans aucun geste de la console ni du bot que la watch fait, et le reste tant que sa
+ligne est dans `host.env`, jamais « pour une release » ; le restore n'en dépend pas (son drapeau à lui,
+`EREGION_RESTORE_QUEUE`). Une ligne « 0 » ajoutée à `host.env` ne prend effet, elle aussi, qu'après
+`make imladris-push` puis `make imladris-cd-retry`. Le refus est mémorisé comme les
 autres — `make imladris-cd-retry` une fois le geste fait. `host_env.py --check` lit les trois
 variables de la file par la même lecture (`dotenv_value`) : ce que l'un accepte, l'autre l'accepte.
 
@@ -3210,7 +3215,8 @@ gestes sont refusés comme les autres (FS1e).
   les deux répertoires (`RUNS_DIRS`) et refuse un lien ; sur Imladris, le service crée le sien.
 - **Le restore depuis la console ou le bot** : la CLI qu'ils lançaient écrit l'état local ; là où
   `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. L'exécuteur de restore
-  n'en est pas une : il refuse chaque demande jusqu'au code à usage unique de l'opérateur (TOT1, #685).
+  n'en est une qu'allumé (TOT1, #685, éteint par défaut) : il ne restaure alors que sur le nom de la VM
+  et le code à usage unique de l'opérateur (« Allumer le restore depuis un bouton (TOT1) »).
   **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
   --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
   paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
@@ -3236,10 +3242,47 @@ son principal. Sans le drapeau, la CLI que la console et le bot lançaient (`glo
 refusée depuis FS1i (« L'état local par la file », plus haut) : elle écrit `~/.glorfindel`, qu'ils
 montent en lecture seule ; le refus dit la voie qui reste, le restore part du poste de l'opérateur.
 
-**Aujourd'hui, il refuse chaque demande** : le code à usage unique de l'opérateur (TOT1, #685) n'est
-pas livré, et un restore depuis un bouton l'exige (`docs/design/banc-autonome.md`, §4.2). La carte le
-dit (`second_factor`), dans la console et dans le fil du bot. Le restore part toujours du poste :
-`make bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
+**Le nom de la VM et le code à usage unique** (TOT1, #685 ; décisions de Jonathan du 10/11 et du
+06/12) : un restore depuis un bouton l'exige (`docs/design/banc-autonome.md`, §4.2). Le Restore de la
+carte d'isolement demande, son drapeau allumé, le nom de la VM tapé et le code que montre l'application
+de l'opérateur (TOTP, RFC 6238 : six chiffres, 30 secondes) — dans la console, la fenêtre du restore ;
+dans le bot, une fenêtre modale de Discord, jamais un message du fil. La console et le bot les portent
+tels quels dans la demande signée : ils ne voient ni ne tiennent jamais le secret, et une console ou un
+bot pris ne suffit plus pour restaurer. **L'exécuteur seul les vérifie** (`glorfindel/restore_code.py`),
+ses gardes passées et avant tout job, dans cet ordre :
+- le secret lisible, un fichier ordinaire à lui, en 0600, jamais par un lien — sinon chaque demande est
+  refusée (`second_factor`), la raison dite sur la carte et dans le fil du bot ;
+- le nom tapé, la VM de la carte à l'octet (`name_mismatch` : rien n'est compté, le code n'est pas lu) ;
+- la forme du code (six chiffres), puis le registre des codes lisible (`code_store_unavailable`) ;
+- les verrous : 3 codes faux pour une VM, ou 5 pour toutes, en 15 minutes verrouillent jusqu'à ce que le
+  plus ancien sorte de la fenêtre (l'heure dite) ; 20 en 24 heures verrouillent jusqu'à un nouveau secret
+  (`code_locked`, une carte critique) ;
+- le code, contre le pas courant de son horloge et le précédent (un code tapé jusqu'à 30 s après la fin de
+  son pas), comparés à temps constant, jamais un pas à venir ;
+- l'usage unique : un pas déjà pris, ou plus ancien qu'un pris, est refusé (`code_used`) — un code rejoué.
+  Un code faux ou rejoué est compté avant le refus ; un code juste est inscrit (fsync, renommage, puis le
+  répertoire) avant que le restore soit accepté.
+
+Un refus dit sa raison, jamais le secret, le code attendu ni le code tapé. Le registre
+(`otp-state.json`) survit à un redémarrage ; il est propre au secret. Le code n'est lié à aucun run ni
+planification. Sans le drapeau, rien ne change : le refus de FS1i, et le restore part du poste — `make
+bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
+
+**Le secret du code** se tire sur le poste, se montre une fois, et ne passe jamais par Discord, un journal,
+un argument ni un fichier du poste :
+- `make imladris-restore-code` (l'exécuteur d'Imladris), ou `make restore-code` (celui qu'a lancé `make
+  restore-executor-start` sur ce poste). Le garde d'abord, seul ; puis `scripts/restore_code.py` tire 160
+  bits, montre le QR code dans le terminal (`qrencode` s'il est là ; sinon l'URI `otpauth://`, une fois),
+  demande un code de l'application (trois essais : un secret mal scanné n'est jamais posé), efface
+  l'écran, puis l'envoie sur un tube à `python -m glorfindel.restore_code place`, qui l'écrit en 0600
+  dans `~/.eregion/restore-executor/otp.json` (le répertoire en 0700, à cet utilisateur seul). Pour
+  Imladris, par le SSH épinglé, vers un conteneur jetable de l'image, sans réseau, en lecture seule.
+- **La rotation** : la même cible. Le nouveau secret vaut aussitôt (l'exécuteur le lit à chaque demande) ;
+  l'ancien, son registre et ses verrous ne valent plus rien. L'entrée de l'application se remplace.
+- **La perte** (le téléphone perdu, le QR vu par un autre) : la même cible, tout de suite. Sans téléphone,
+  le restore part du poste (`make bench-restore`) : le code ne garde que les boutons.
+- **Verrouillé pour 24 heures** (20 codes faux) : seul un nouveau secret le lève — qui le lève tient le
+  poste.
 
 **Il refuse de démarrer**, et le dit dans son journal (`docker compose logs restore`) :
 - sans `EREGION_RESTORE_QUEUE=1` ;
@@ -3261,23 +3304,23 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
      (« L'application de l'exécuteur de restore », étapes 3 à 5). Un principal géré
      à la main, hors de ce Terraform, reçoit la partie publique (`cert.pem`) sur son application
      existante : le même client ID, les mêmes droits ;
-  2. ses variables posées **là où tourne le service**. Il ne tourne pas encore sur Imladris : `deploy.sh` ne
-     le démarre pas, il y refuse de démarrer tant qu'IMDS répond (FS1d), et `host.env` ne porte sa paire
-     qu'avec FS1d (`host.env.example`). `make restore-executor-start` lance le compose du dépôt où on le
+  2. ses variables posées **là où tourne le service**. Sur Imladris, il tourne sur le réseau sans point de
+     jeton (TOT1 : `make imladris-restore-start`, plus bas), et `host.env` porte sa paire
+     (`host.env.example`). `make restore-executor-start` lance le compose du dépôt où on le
      tape : il monte le `~/.eregion/restore-executor/` de cet hôte (la clé s'y tire, par le même bloc) et
      lit ses variables dans l'environnement de ce shell et le `.env` de ce dépôt, jamais
      `infra/glorfindel-host/host.env`. Là : `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`
-     (le chemin dans le conteneur), `EREGION_RESTORE_AZURE_CLIENT_SECRET` retiré. Sur Imladris, après FS1d :
+     (le chemin dans le conteneur), `EREGION_RESTORE_AZURE_CLIENT_SECRET` retiré. Sur Imladris :
      dans `host.env` du poste, puis `make imladris-push`, qui l'envoie en `~/eregion/.env`, le fichier que
      lit le compose d'Imladris (sans ce push, il relit l'ancien) ;
-  3. le service recréé sur cet hôte (`make restore-executor-start` ; sur Imladris, aucune cible ne le démarre
-     encore) et son journal lu sur ce même hôte (`docker compose logs restore`) : `restore executor:
+  3. le service recréé sur cet hôte (`make restore-executor-start` ; sur Imladris, `make
+     imladris-restore-start`) et son journal lu sur ce même hôte (`docker compose logs restore`) : `restore executor:
      runs/console/restore, …`, aucune ligne `✗ restore executor`. **Ce que cette ligne prouve** : le fichier
      du certificat lu et bien formé (le credential construit), **pas** qu'Entra l'accepte — aucun jeton
      n'est demandé au démarrage, et la partie publique d'une autre clé posée sur l'application laisserait la
-     même ligne. Aujourd'hui, l'acceptation ne se voit que par la demande de jeton de ce geste de Jonathan :
-     jusqu'à TOT1, `second_factor_refusal` refuse chaque demande de restore avant le job, et aucune garde
-     avant lui n'appelle Azure — aucun restore ne demande de jeton ; un restore ne le montrera qu'après TOT1.
+     même ligne. L'acceptation se voit par la demande de jeton de ce geste de Jonathan : sans le secret du code
+     posé, `second_factor_refusal` refuse chaque demande de restore avant le job, et aucune garde avant lui
+     n'appelle Azure — un restore ne le montrera qu'avec le secret posé et un code juste (TOT1).
      La commande se tape depuis le dépôt du compose qui a lancé le service, sur l'hôte qui le lance (une
      demande de jeton à Entra, rien d'écrit sur Azure ; non mesurée au banc) ; elle dit `token accepted`, ou
      l'erreur d'Entra :
@@ -3285,9 +3328,8 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
      ```sh
      docker compose exec restore python -c 'import os; from glorfindel.providers.azure.connector import explicit_credential; explicit_credential(os.environ).get_token("https://management.azure.com/.default"); print("token accepted")'
      ```
-  4. l'ancien secret révoqué sur l'application (Terraform n'en crée jamais). L'exécuteur ne le lit plus, et
-     jusqu'à TOT1 il refuse chaque demande : le révoquer ne casse rien chez lui, avant comme après le jeton
-     accepté.
+  4. l'ancien secret révoqué sur l'application (Terraform n'en crée jamais). L'exécuteur ne le lit plus : le
+     révoquer ne casse rien chez lui, avant comme après le jeton accepté.
 
   Ce que dit le journal d'une montée sans certificat : sous le compose, un
   `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses variables n'est plus transmis au conteneur ; le refus
@@ -3305,14 +3347,17 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   `AZURE_AUTHORITY_HOST` ne déplace pas la découverte. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport
   ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
 - quand le point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur : il pourrait y
-  prendre l'identité de la watch. **Sur Imladris, c'est le cas tant que FS1d n'a pas posé la règle
-  `DOCKER-USER`** : `deploy.sh` ne démarre pas l'exécuteur, et `host.env` ne porte pas encore sa
-  paire.
+  prendre l'identité de la watch. **Sur Imladris**, il tourne sur le réseau `notoken`, que la règle
+  `DOCKER-USER` de l'hôte coupe de ce point (IR1cj) : `make imladris-restore-start` (`deploy.sh
+  --restore-start`) ne le démarre qu'avec la preuve de la règle vue, et chaque déploiement ne le relance
+  que s'il tournait ; sa propre garde refuse encore si le point lui répond. Sans la règle, il reste
+  arrêté (le compose le relancerait en boucle s'il était démarré à la main : `restart: unless-stopped`).
 
 **Ce qu'il lit et écrit** : les demandes des deux services, en lecture seule ; `runs/restore/` (ses
 reçus et son statut, signés de sa clé, lus par la console et le bot) ; `~/.glorfindel` (la carte, le
 job du restore, la réclamation de la VM, la date du restore que la watch relit) ;
-`~/.eregion/restore-executor/` (sa clé, son registre des nonces, son verrou). Il épingle les clés de
+`~/.eregion/restore-executor/` (sa clé, son registre des nonces, son verrou, le secret du code et son
+registre, TOT1). Il épingle les clés de
 la console et du bot par `EREGION_QUEUE_KEYS`, la même ligne que la watch (`make queue-keys`), et lit
 sa copie de `DISCORD_ALLOWED_USERS` et `DISCORD_ALLOWED_ROLES`.
 
@@ -3325,14 +3370,74 @@ pas. Sur l'exécuteur (`vault_job_running`) comme sur la CLI. Une lecture du cof
 (`infra/glorfindel-host/restore_executor.tf`) : son application, un certificat dont la clé est tirée
 sur l'hôte (jamais un secret dans l'état), **Eregion Glorfindel Restore** et `Reader` sur le seul groupe
 du banc (et celui du coffre s'il est distinct), comme la console et le bot, **Restore Neutralize** par VM de `restore_vms`, **Restore
-Staging** sur le compte de transit. **Le geste de Jonathan** (rien ne presse tant que TOT1 manque) :
-le plan relu, l'apply, puis la clé tirée sur l'hôte et sa partie publique reposée par un second apply
-— pas à pas dans `infra/glorfindel-host/README.md` ; sa paire dans `host.env` après FS1d ; son object
+Staging** sur le compte de transit. **Le geste de Jonathan** (dans l'ordre de « Allumer le restore
+depuis un bouton », ci-dessous) : le plan relu, l'apply, puis la clé tirée sur l'hôte et sa partie
+publique reposée par un second apply — pas à pas dans `infra/glorfindel-host/README.md` ; sa paire dans
+`host.env` ; son object
 id dans `GLORFINDEL_RESTORE_PRINCIPALS` de la watch (REC1). **À mesurer au banc**, avant de compter sur le refus d'un coffre illisible : le chemin « Remplacer l'existant » du portail et la commande `az backup restore restore-disks` qu'il donne (ce qu'elle crée dans le groupe cible, ce qu'elle laisse de la VM), et si `--restore-mode OriginalLocation` est l'équivalent en place.
 
-**Ce qui reste ouvert** : AL1 — `GLORFINDEL_OWN_CALLERS` ne nomme pas l'exécuteur ; ses écritures se
-liront au journal d'activité comme un changement d'un autre. À trancher avant d'allumer
-`EREGION_RESTORE_QUEUE`.
+**Ses écritures au journal d'activité** (AL1, tranché par Jonathan le 06/12 ; TOT1) : la même règle à
+trois conditions que pour celles de Glorfindel (`docs/glorfindel.md`, AL1). Une écriture de l'exécuteur
+n'est écartée que si :
+- l'appelant est son identité : `GLORFINDEL_RESTORE_EXECUTOR`, que le compose compose pour la watch
+  depuis `EREGION_RESTORE_AZURE_CLIENT_ID` (son object id s'y ajoute à la main, si le journal le dit) ;
+- l'opération est une opération de restore déclarée (`RESTORE_EXECUTOR_RIGHTS`) : le Run Command de la
+  neutralisation, la VM désallouée, le restore de son élément protégé dans le coffre ;
+- la cible est la VM d'un restore approuvé (nom et code vérifiés) **et inscrit** : un reçu de l'exécuteur,
+  signé de sa clé épinglée chez la watch (`EREGION_RESTORE_KEY`, la ligne que dit `make
+  imladris-restore-key`), qui porte `approved_at` ; dans sa fenêtre, de 120 s avant l'approbation à 300 s
+  après son dernier reçu (une heure au plus tant qu'il reste `accepted`).
+
+Toute autre écriture sous son identité reste une carte critique, avec sa raison : une autre opération
+(un rôle, l'écriture de la VM elle-même, `listKeys`), une autre VM, hors de la fenêtre, aucun reçu, un
+reçu qui n'est pas cru, la clé non épinglée, les reçus illisibles. `host_env.py --check` refuse une clé
+que la watch ne lirait pas, et dit, sans refuser, le drapeau allumé avec la clé vide. **À mesurer au
+banc** : si les écritures d'Azure Backup sur la VM et ses disques pendant le job se journalisent sous
+l'identité du coffre (H4) ou sous l'appelant ; d'ici là, une écriture de la VM ou d'un disque sous
+l'identité de l'exécuteur est critique.
+
+### Allumer le restore depuis un bouton (TOT1)
+
+TOT1 sort **éteint** dans la 0.8.0 (décision de Jonathan, Q40) : sans `EREGION_RESTORE_QUEUE=1`, le
+refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la release, dans cet ordre :
+
+1. **La règle de l'hôte** : `make imladris-cd-install` depuis `main`, si `identity` ne l'a pas déjà posée —
+   `/run/eregion-notoken-rules`, la preuve que lit `deploy.sh`.
+2. **Le principal de l'exécuteur** : `infra/glorfindel-host/README.md`, « L'application de l'exécuteur de
+   restore », étapes 1 à 4 (le plan relu, `make imladris-up`, la clé tirée sur Imladris dans le shell de
+   `make imladris-ssh`, sa partie publique reposée, `make imladris-up` de nouveau).
+3. **`host.env`** : `EREGION_RESTORE_QUEUE=1`, `EREGION_RESTORE_AZURE_CLIENT_ID` (`terraform output
+   restore_executor_client_id`), `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`,
+   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; puis `make imladris-push`. Le push ne fait que poser
+   `.env` sur Imladris : aucun conteneur ne le relit seul. **Recréer la watch, la console et le bot** :
+   `make imladris-ssh`, puis sur Imladris `cd eregion && docker compose --profile bot up -d watch war-room bot`
+   (le geste de FS1d, plus haut : un `restart` ne relit pas `.env`, et sans `--profile bot` le bot n'est pas
+   recréé). `make imladris-cd-retry` ne le fait pas : sur la release qui tourne déjà, le CD ne recrée rien.
+   Dès lors, la console et le bot déposent une demande pour l'exécuteur ; jusqu'à l'étape 5, elle n'est
+   prise par personne, et dite non prise.
+4. **Le secret du code** : `make imladris-restore-code`, le QR scanné dans l'application, un code tapé
+   pour le confirmer.
+5. **L'exécuteur** : `make imladris-restore-start`. Il lit le drapeau dans le `.env` posé par le push (sa
+   dernière ligne `EREGION_RESTORE_QUEUE=`, `1` seulement) : éteint, il arrête l'exécuteur au lieu de le
+   démarrer, et le dit. Allumé, son journal dit `the second factor (TOT1): set`, et la ligne
+   `to pin at the watch — EREGION_RESTORE_KEY=…`. Un déploiement le relance s'il tournait et que le
+   drapeau est allumé ; drapeau éteint, il l'arrête.
+6. **Sa clé chez la watch** : `make imladris-restore-key`, la ligne copiée dans `host.env` (elle remplace
+   `EREGION_RESTORE_KEY=`), puis `make imladris-push` ; `--check` la juge. Puis **recréer la watch**, qui
+   lit la clé à son démarrage : `make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`
+   (elle doit dire `Recreated`). Sans la clé, ou sans le répertoire des reçus monté chez elle
+   (`runs/restore`, en lecture seule, `docker-compose.yml`), chaque écriture de l'exécuteur est une carte
+   critique, sa raison dite.
+7. **La preuve au banc** (0.9.x, #685 reste ouverte jusque-là) : depuis le téléphone, un restore par la
+   carte d'isolement avec le bon nom et le bon code ; puis un nom faux, un code faux, un code rejoué,
+   chacun refusé et dit ; ses écritures au journal d'activité écartées, aucune carte critique.
+
+L'éteindre : `EREGION_RESTORE_QUEUE` vidé dans `host.env`, `make imladris-push`, puis
+`make imladris-restore-start` — drapeau éteint, il **arrête** l'exécuteur et dit `the restore executor is
+stopped: its flag is off` ; puis la watch, la console et le bot recréés comme à l'étape 3, pour qu'ils
+relisent le drapeau : la console et le bot refusent de nouveau (FS1i). Un déploiement, ensuite, le laisse
+arrêté. Aucune cible ne recrée ces trois services sans commande sur Imladris, ni n'arrête l'exécuteur
+sous son nom (`make imladris-stop` n'arrête pas les services d'un profil) : à proposer (TOT1 r1).
 
 ### La configuration demandée par la file (CFG5, #1319)
 

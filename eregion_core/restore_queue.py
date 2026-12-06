@@ -9,7 +9,9 @@ most ``action_queue.MAX_BYTES``. Signed by the service's key — the same key as
 action queue (decision Q1) — under another domain, ``DOMAIN_REQUEST``: a restore's signature never
 reads as a request of the watch's queue, nor the reverse. It names the card the restore answers
 (``card``, a restore card: its id) and the moment to restore before (``before``, SEC4c) — never a
-recovery point, never a verb.
+recovery point, never a verb. TOT1 (#685): it carries the VM's name and the one-time code the operator
+typed (``vm``, ``code``) — checked by the executor alone (glorfindel/restore_code.py), never by the service
+that signs; neither is ever said back in a receipt.
 
 **The verification** (``verify``), from the cheapest to the dearest, no network, no call to the
 cloud — the steps of the action queue (§2.8), under this domain: read bounded, the form, a
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Mapping
@@ -45,8 +47,9 @@ SERVICES = aq.SERVICES
 WRITER = "restore"                  # runs/restore/: the executor's receipts and its status
 SUBDIR = "restore"                  # runs/<service>/restore/: a service's requests
 
-REQUEST_FIELDS = ("v", "kind", "id", "service", "by", "resource_id", "card", "before",
+REQUEST_FIELDS = ("v", "kind", "id", "service", "by", "resource_id", "card", "before", "vm", "code",
                   "issued_at", "expires_at", "key", "sig")
+TYPED_MAX = 80                      # the VM's name typed (Azure: 64 at most), the code (six digits)
 MAX_LIFETIME_S = aq.MAX_LIFETIME_S
 SKEW_S = aq.SKEW_S
 RATE_PER_MIN = 6                    # a restore is a rare gesture: six a minute per service, at most
@@ -56,7 +59,7 @@ FINAL_STATES = aq.FINAL_STATES
 STATUS_NAME = aq.STATUS_NAME
 KEY_ENV = "EREGION_RESTORE_KEY"     # the executor's public key, pinned by a reader on another host
 # The restore's own flag (Jonathan, 24/11): the action queue may switch on by default (FS1c) without
-# touching today's Restore button — this one is turned on once TOT1 and the principal are there.
+# touching today's Restore button — this one is turned on once TOT1's secret and the principal are there.
 FLAG_ENV = "EREGION_RESTORE_QUEUE"
 
 
@@ -70,14 +73,15 @@ def cli_refusal(service: str, state_dir: Path | None = None) -> str:
     """FS1i (#1770): the restore by the CLI — the flag off — writes Glorfindel's local state (the job, the card):
     refused where that state is read-only (``~/.glorfindel``: the console and the bot mount it so since FS1i),
     with the way that remains — the operator's workstation under the restore's pair, never the watch's
-    container (its pair lacks the Restore role, ``glorfindel/cli.py``), never the executor (it refuses
-    until TOT1); "" where it is writable (the operator's own CLI), or absent."""
+    container (its pair lacks the Restore role, ``glorfindel/cli.py``) — the executor only with the flag and the
+    operator's one-time code (TOT1); "" where it is writable (the operator's own CLI), or absent."""
     state = state_dir or Path.home() / ".glorfindel"
     if not state.is_dir() or os.access(state, os.W_OK):
         return ""
     return (f"Refused: the {service} mounts ~/.glorfindel read-only (FS1i) — only the watch writes Glorfindel's "
-            f"local state, and the restore by the CLI writes it. The restore executor refuses every request until "
-            f"the operator's one-time code (TOT1, #685). The way left: `glorfindel restore <vm> --yes` (or `make "
+            f"local state, and the restore by the CLI writes it. A restore from a button goes through the restore "
+            f"executor only once it is turned on, with the VM's name and the operator's one-time code (TOT1, "
+            f"#685) — off here. The way left: `glorfindel restore <vm> --yes` (or `make "
             f"bench-restore`) from the operator's workstation, out of any container, under the pair that holds "
             f"the Restore role (EREGION_CONSOLE_AZURE_CLIENT_*) — never the watch's, which lacks it; the watch "
             f"then reads the restore on Azure and lifts the isolation (REC1) (docs/operations.md).")
@@ -94,12 +98,22 @@ _SHARED = ("malformed", "unsigned", "no_key_pinned", "unknown_key", "bad_signatu
 REFUSALS = {code: aq.REFUSALS[code] for code in _SHARED}
 REFUSALS.update({
     "card_mismatch": "the request does not name the card's VM, at the byte: the restore runs on the card's",
-    # §4.2 of docs/design/banc-autonome.md: a restore from a button asks for the operator's one-time
-    # code (TOT1, #685) — until it exists, refused, and said.
-    "second_factor": ("a restore from a button asks for the operator's one-time code (TOT1, #685), which "
-                      "is not delivered yet: nothing is restored — from the workstation, `make "
-                      "bench-restore`, or `glorfindel restore <vm> --before <ISO 8601>` under the restore "
-                      "pair"),
+    # §4.2 of docs/design/banc-autonome.md: a restore from a button asks for the VM's name and the operator's
+    # one-time code (TOT1, #685), checked by the executor alone (glorfindel/restore_code.py) — never a secret
+    # nor a code said in a refusal.
+    "second_factor": ("a restore from a button asks for the operator's one-time code (TOT1, #685), and the "
+                      "executor holds no secret to check it: nothing is restored — draw it from the workstation "
+                      "(`make imladris-restore-code`, or `make restore-code` on the executor's host); the "
+                      "restore from the workstation stays (`make bench-restore`)"),
+    "name_mismatch": ("the VM's name typed is not the card's VM, at the byte: nothing is restored, nothing "
+                      "is counted — type the card's VM name"),
+    "code_wrong": ("the one-time code does not hold (a wrong code, or one past its 30 seconds): nothing is "
+                   "restored — type the code the app shows now"),
+    "code_used": ("this one-time code was taken already, or a newer one was (single use): nothing is "
+                  "restored — wait for the next code"),
+    "code_locked": "too many wrong one-time codes: nothing is restored",
+    "code_store_unavailable": ("the executor's register of one-time codes does not read or write: nothing is "
+                               "restored until it does (~/.eregion/restore-executor/)"),
     "restore_busy": "another restore of this VM is running or about to (one at a time, SEC4c)",
     # Jonathan, 24/11: a restore the vault runs already, started from another host (`make
     # bench-restore` from the workstation) that this host's claim cannot see — read before anything.
@@ -110,6 +124,8 @@ REFUSALS.update({
 # The refusals that say someone writes in a service's restore queue who should not: a card decided
 # by the code, never by a model.
 CRITICAL = frozenset({"unsigned", "unknown_key", "bad_signature", "wrong_service", "replayed"})
+# TOT1: someone may be guessing the operator's code through a service — a card decided by the code too.
+CODE_CRITICAL = frozenset({"code_locked"})
 PIN_GESTURE = aq.PIN_GESTURE.replace("at the watch", "at the restore executor (and the watch)")
 
 
@@ -134,7 +150,7 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Request:
-    """A restore request verified up to its identifiers."""
+    """A restore request verified up to its identifiers. ``code``: never in its repr (a log, an error)."""
     id: str
     service: str
     by: dict
@@ -144,6 +160,8 @@ class Request:
     issued_at: datetime
     expires_at: datetime
     key: str
+    typed_vm: str = ""
+    code: str = field(default="", repr=False)
 
 
 def executor_dir() -> Path:
@@ -173,14 +191,15 @@ def receipt_path(service: str, request_id: str, root=None) -> Path:
 
 def new_request(signer: watch_key.Signer, *, service: str, resource_id: str, card: str, before: str,
                 by: Mapping[str, str] | None = None, now: datetime | None = None,
-                lifetime_s: float = MAX_LIFETIME_S, nonce: str | None = None) -> dict:
-    """A restore request, signed by ``signer`` (the service's key) under DOMAIN_REQUEST."""
+                lifetime_s: float = MAX_LIFETIME_S, nonce: str | None = None, vm: str = "", code: str = "") -> dict:
+    """A restore request, signed by ``signer`` (the service's key) under DOMAIN_REQUEST: ``vm`` and ``code``,
+    what the operator typed (TOT1), carried as typed — the executor alone judges them."""
     import secrets
     now = now or datetime.now(timezone.utc)
     body = {
         "v": VERSION, "kind": KIND, "id": nonce or secrets.token_hex(16), "service": service,
         "by": {f: str((by or {}).get(f, "")) for f in aq.BY_FIELDS},
-        "resource_id": resource_id, "card": card, "before": before,
+        "resource_id": resource_id, "card": card, "before": before, "vm": str(vm), "code": str(code),
         "issued_at": aq._iso(now), "expires_at": aq._iso(now + timedelta(seconds=lifetime_s)),
         "key": signer.fingerprint,
     }
@@ -202,9 +221,11 @@ def _form(doc: dict) -> tuple[datetime, datetime]:
         raise Refused("malformed", "not a restore request (kind)")
     if not isinstance(doc["id"], str) or not aq._ID.fullmatch(doc["id"]):
         raise Refused("malformed", "its id is not 128 bits in hex")
-    for name in ("service", "resource_id", "card", "before"):
+    for name in ("service", "resource_id", "card", "before", "vm", "code"):
         if not isinstance(doc[name], str):
             raise Refused("malformed", f"{name} is not a string")
+    if len(doc["vm"]) > TYPED_MAX or len(doc["code"]) > TYPED_MAX:
+        raise Refused("malformed", f"the VM's name or the code typed is longer than {TYPED_MAX} characters")
     if not doc["card"]:
         raise Refused("malformed", "a restore from a button goes through its card: card is empty")
     by = doc["by"]
@@ -274,7 +295,8 @@ def verify(data, *, service: str, pins: Mapping[str, bytes], now: datetime, seen
         if not doc[name].isascii():
             raise Refused("not_ascii", f"{name} carries a character out of ASCII: never an identifier of Azure")
     return Request(id=doc["id"], service=service, by=dict(doc["by"]), resource_id=doc["resource_id"],
-                   card_id=doc["card"], before=doc["before"], issued_at=issued, expires_at=expires, key=said)
+                   card_id=doc["card"], before=doc["before"], issued_at=issued, expires_at=expires, key=said,
+                   typed_vm=doc["vm"], code=doc["code"])
 
 
 def seen_file() -> aq.SeenFile:
@@ -322,7 +344,8 @@ def pinned_key() -> bytes | None:
 
 # ── A service's side: deposit, follow, withdraw ────────────────────────────────────────
 
-def deposit(service: str, resource_id: str, *, card: str, before: str, by: Mapping[str, str], root=None) -> dict:
+def deposit(service: str, resource_id: str, *, card: str, before: str, by: Mapping[str, str], root=None,
+            vm: str = "", code: str = "") -> dict:
     """A service's restore as a request, signed by its key (drawn at its first use), written in
     ``runs/<service>/restore/`` (beside, then renamed; 0600) and never awaited: ``{"request": id}``,
     or ``{"error": …}`` when the service could not ask. Its fate is read by ``follow``."""
@@ -331,7 +354,8 @@ def deposit(service: str, resource_id: str, *, card: str, before: str, by: Mappi
         signer = aq.load_service_key(service)
     except watch_key.KeyUnavailable as e:
         return {"error": f"the {service}'s key of the action queue is unavailable: {e}"}
-    request = new_request(signer, service=service, resource_id=resource_id, card=card, before=before, by=by)
+    request = new_request(signer, service=service, resource_id=resource_id, card=card, before=before, by=by,
+                          vm=vm, code=code)
     directory = request_dir(service, root)
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -438,3 +462,42 @@ def follow(service: str, request_id: str, *, root=None, public: bytes | None = N
     if ((now or datetime.now(timezone.utc)) - issued).total_seconds() > TAKE_S:
         return {"request": request_id, "state": "not_taken", "final": True, "error": NOT_TAKEN}
     return {"request": request_id, "state": "waiting", "final": False}
+
+
+# ── The executor's public key, for a reader to pin (TOT1, AL1) ─────────────────────────
+
+def public_line(directory=None) -> str:
+    """TOT1 (AL1): the line a reader pins — ``EREGION_RESTORE_KEY=ed25519:<base64>``, the PUBLIC half of the
+    executor's key, read where it drew it (``~/.eregion/restore-executor/restore_ed25519``) — never drawn here,
+    never the private half. The watch pins it to believe the receipts that set the executor's writes aside.
+    Raises ``watch_key.KeyUnavailable``."""
+    directory = Path(directory) if directory is not None else executor_dir()
+    if not (directory / watch_key.RESTORE_KEY_FILE).is_file():
+        raise watch_key.KeyUnavailable(f"no key of the restore executor in {directory}: it draws it at its first "
+                                       "start (make restore-executor-start)")
+    public = watch_key.read_public(directory, name=watch_key.RESTORE_KEY_FILE)
+    return f"{KEY_ENV}={watch_key.public_text(public)}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m eregion_core.restore_queue public [DIR]`` (``make imladris-restore-key``, run in the
+    executor's own container): the line to pin at the watch, on stdout alone; its fingerprint on stderr."""
+    import sys
+    from eregion_core.terminal import literal
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] != "public" or len(args) > 2:
+        print("usage: python -m eregion_core.restore_queue public [DIR]", file=sys.stderr)
+        return 2
+    try:
+        line = public_line(args[1] if len(args) > 1 else None)
+    except watch_key.KeyUnavailable as exc:
+        print(literal(f"✗ {exc}"), file=sys.stderr)
+        return 1
+    print(literal(line))
+    print(literal(f"# fingerprint: {watch_key.fingerprint(watch_key.parse_pin(line.split('=', 1)[1])[0])}"),
+          file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
