@@ -587,7 +587,32 @@ et la probation.
   processus : la watch redémarrée les perd, le job reste émis et la levée attend un humain ; un registre
   illisible à la décision rejuge même en `dry_run` (la décision ne connaît pas le mode à blanc) ; la
   garantie d'un signal ne vit que dans le processus : après un redémarrage, la levée ne ferme plus les
-  cartes d'avant, un humain les ferme ; la levée reconnaît ses retenues au texte de la carte.
+  cartes d'avant, un humain les ferme ; la levée reconnaît ses retenues au texte de la carte (depuis
+  ISO8c, à la tête de la raison que le code écrit lui-même).
+- **Les rejugements promis sont tenus** (ISO8c, #1767, relecture d'ISO8b). Le rejugement lit le registre
+  strictement : un registre illisible (son verrou, son `.lock`, un JSON invalide, autre chose qu'un objet)
+  garde la demande (`_REJUDGE_LATER`), dite au journal, retentée à chaque passe jusqu'à ce que la lecture et
+  l'écriture passent ; un registre absent n'a rien à rejuger. Le cas 1 de la watch dont le registre ne se
+  lit pas à la décision prend le chemin de Q17 (« the recoveries' record cannot be read … ; the watch judges
+  the restore job again … ») ; les textes de SEC17 et le texte générique ne restent qu'à un registre lu sans
+  verdict de retenue. Au geste, la dernière lecture avant la marque « acted on » est stricte : un registre
+  devenu illisible donne la raison de Q17, jamais « no recovery noted ». Un champ `consumed` présent mais qui
+  n'est pas un objet de textes rend le registre illisible, à la décision comme au geste, et le rejugement est
+  gardé sans boucle (un champ absent, la forme d'avant ISO8, reste admis). L'adaptateur garde les événements
+  de désallocation sans date lisible (`at` vide : ils ne rattachent rien) et porte le demandeur brut de chaque
+  événement (`caller`, replié) : il ne sert qu'à délier — un événement sans identifiant de l'identité (SEC-H)
+  mais qui nomme un demandeur est un autre appelant ; l'événement de l'identité elle-même ne compte jamais
+  comme un autre ; la preuve du rattachement reste SEC-H. La levée ferme une retenue à la tête de la raison
+  que le code écrit lui-même (« Restore completed, lift held: this recovery_complete was already acted on (… »,
+  « Lift held at the gesture: … », « Restore completed, the recoveries' record cannot be read (… », « Restore
+  completed, lift held by the rule (case 1): … »), jamais à une marque trouvée dans un champ interpolé (le nom
+  d'une règle, le texte d'une exception). Les champs du dehors interpolés dans une raison (appelants,
+  identifiant d'opération, statut, date) sont montrés sur une ligne, leurs caractères de contrôle visibles,
+  jamais obéis (`terminal.one_line`). **Limites connues** (ISO8c, non corrigées) : une carte peut se replier
+  entre la sélection de `close_held` et sa fermeture (P7) ; sur un repli, la carte garde sa première raison,
+  la raison de Q17 est au journal (P8) ; un champ `consumed` mal formé, n'importe où dans le registre, retient
+  toute levée jusqu'à ce qu'un humain répare le fichier ; un registre illisible au cas 1 rejuge même un signal
+  que la watch n'a pas émis (le rejugement n'y trouve rien).
 - **La neutralisation est celle de la restauration** (ISO8, R-E10). Le journal d'activité ne donne ni le
   corps d'une Run Command ni un identifiant commun avec le job du coffre : le rattachement est la
   séquence de `glorfindel restore`. La dernière Run Command réussie avant le job, d'une identité qui
