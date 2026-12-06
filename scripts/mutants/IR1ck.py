@@ -31,8 +31,8 @@ MUTANTS = [
      '  true || { rm -f "$seen"; drop "its container is not the one checked"; }\n'),
     ("M9631", "an identity whose entry guard refused, or that failed, is told running — the operator reads a tick "
      "for an executor that never ran (IR1ck)", IDENTITY_HOST,
-     "  if [ \"$(docker inspect -f '{{.State.Status}}' \"$cid\" 2>/dev/null)\" != running ]; then\n",
-     "  if false; then\n"),
+     '    if [ "$status" != running ]; then\n',          # IDS1: in the loop of looks that replaced the fixed delay
+     "    if false; then\n"),
     ("M9632", "a key with a second name (a hard link) is accepted — the reader's key reachable through a path "
      "another mount shows (IR1ck)", IDENTITY_HOST,
      '    [ ! -f "$f" ] || [ "$(stat -c %h "$f")" = 1 ] || die "$f has another name (a hard link): nothing done '
@@ -72,7 +72,7 @@ MUTANTS = [
      ""),
     ("M9682", "an identity that exited after its start is removed with its logs — the operator never reads why "
      "its entry guard refused (IR1ck)", IDENTITY_HOST,
-     '    docker logs --tail 50 "$cid" >&2 || true\n',
+     '  docker logs --tail 50 "$1" >&2 || true\n',       # IDS1: last_lines, shared by both refusals
      ""),
     ("M9683", "make imladris-identity-watch lets a named volume through — its driver's device could be "
      "~/.eregion/identity, never read (IR1ck)", IDENTITY_HOST,

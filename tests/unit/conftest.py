@@ -777,6 +777,7 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(signal_origin, "REFUSALS_FILE", home / "channel_refusals.json")
     import glorfindel.recovery_watch as recovery_watch   # REC1: what the watch did of each restore job
     monkeypatch.setattr(recovery_watch, "RECOVERIES_FILE", home / "recoveries.json")
+    monkeypatch.setattr(recovery_watch, "_REJUDGE_LATER", {})   # ISO8b: the rejudges to try again, this test's
     import glorfindel.lift_holds as lift_holds           # LEV3: the lift holds, the detections, the probation
     monkeypatch.setattr(lift_holds, "HOLDS_FILE", home / "lift_holds.json")
     import glorfindel.lift_signals as lift_signals
