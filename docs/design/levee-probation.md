@@ -666,9 +666,9 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     FS1 (`docs/design/file-actions-signee.md`, `eregion_core/action_queue.py`, `VERBS`). La
     **console** le dépose, signé ; la watch le juge et l'écrit dans `~/.glorfindel/lift_holds.json`.
     Le bot ne le dépose pas : il n'a que `reset` dans `SERVICE_VERBS`, et LEV1 ne l'élargit pas ; il
-    montre la retenue. **Quand la file est éteinte** (`EREGION_ACTION_QUEUE=0`, le temps d'une release : elle est le défaut depuis FSD1), la route
-    de la console écrit la retenue elle-même, comme elle écrit les autres actions aujourd'hui (FS1c,
-    le chemin synchrone) : la watch n'est alors pas la seule à l'écrire.
+    montre la retenue. **Quand la file est éteinte** (`EREGION_ACTION_QUEUE=0` ; elle est le défaut depuis FSD1), la route
+    de la console refuse depuis FS1e (#1599), comme toutes ses routes d'écriture : la watch reste la seule à
+    écrire la retenue (jusqu'à FS1e, la console l'écrivait elle-même, le chemin synchrone de FS1c).
   - **Le retrait d'une retenue** est un geste humain, tracé (Q15, tranchée) : le bouton **Release hold** de la
     console d'Imladris, le nom de la VM tapé, ou `glorfindel lift-hold clear <vm> --yes` sur Imladris ; un verbe
     fermé `clear_lift_hold` de la file, pour la console seule. Il est écrit au journal des actions de

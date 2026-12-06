@@ -1116,9 +1116,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     contrôle ; lectrices, elles n'écrivent plus — la watch exécute leurs demandes sous sa propre
     identité, déjà la sienne. Une écriture sous l'identité de la console ou du bot est désormais
     celle d'un autre : une carte, jamais écartée. Deux effets à connaître : (1) tant que le geste
-    de retrait n'est pas fait, une écriture que la console ou le bot font encore par l'appel direct
-    (`EREGION_ACTION_QUEUE=0`), ou un restore lancé du poste sous la paire de la console, ouvre une
-    carte du plan de contrôle ; (2) ces deux identités restent celles de la défense : le compose les
+    de retrait n'est pas fait, un restore lancé du poste sous la paire de la console ouvre une
+    carte du plan de contrôle (l'appel direct de la console et du bot, qui en ouvrait aussi, est
+    retiré depuis FS1e, #1599) ; (2) ces deux identités restent celles de la défense : le compose les
     met dans **`GLORFINDEL_SERVICE_PRINCIPALS`** (la watch seule, depuis leurs `…_CLIENT_ID`), que
     lisent la liste que la réponse d'identité refuse de viser (`eregion_core/never_target.py`) et les
     marques des journaux — dans Entra ID, une connexion ou une écriture sous l'une d'elles est
@@ -1161,12 +1161,11 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     désarmerait la watch (`design/file-actions-signee.md` §13). Sur un poste, une paire donnée à la
     fois à la watch et à la console (contraire à SEC11) ne se voit pas du conteneur de la console : le
     conseil le dit (« If the watch runs under this same principal, remove nothing ») ;
-  - **le 403 de l'appel direct est dit** : avec `EREGION_ACTION_QUEUE=0` (l'appel direct, le temps
-    d'une release), une identité lectrice reçoit un 403 ; la console le dit (« the console's
-    identity only reads since FS1d: never grant it a write role… turn it back on »), le bot aussi,
-    sous la sortie de la CLI. La file allumée, la console dit seulement qu'elle ne fait que lire,
-    le bot n'ajoute rien : « turn it back on » y serait faux. Un restore (hors file, Q2) a sa phrase :
-    jusqu'à TOT1 il part du bot, sous sa paire et les rôles du restore qu'elle garde ;
+  - **plus d'appel direct, donc plus de 403 d'une écriture** (FS1e, #1599) : la console et le bot
+    n'écrivent plus sur Azure, file allumée ou non ; `EREGION_ACTION_QUEUE=0` refuse leurs gestes et
+    dit la voie qui reste (la CLI de la watch sur son hôte). Un restore (hors file, Q2) garde sa
+    phrase sur un 403 : jusqu'à TOT1 il part du bot, sous sa paire et les rôles du restore qu'elle
+    garde ;
   - **ce qui ne change pas encore** : la préparation que la console affiche et son activation lisent
     les droits de **son** identité (`/api/readiness`, `/api/activate`) ; lectrice, elle y verrait
     `cannot_isolate`. Une question ouverte à Jonathan (FS1d, « Ce qui reste ») : le geste de retrait
@@ -3021,15 +3020,21 @@ reste `make imladris-start REF=<tag>`.
 
 ---
 
-## La file d'actions signée — les clés des services (FS1b, #563 ; FS1c, #571 ; FSD1, #1597)
+## La file d'actions signée — les clés des services (FS1b, #563 ; FS1c, #571 ; FSD1, #1597 ; FS1e, #1599)
 
 **La file est le défaut depuis FSD1** : `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 ». La console et
 le bot ne font plus que déposer une demande signée par **leur propre clé**, que la watch juge et
 exécute ; seule la watch écrit. **Depuis FS1d**, leurs identités Azure n'ont plus besoin que de lire :
-ce qu'elles tiennent encore se dit, leur retrait est un geste (« Identités Azure », plus haut). **`EREGION_ACTION_QUEUE=0`**, et rien d'autre, garde l'appel direct
-d'avant (aucune demande déposée, aucune file lue), **le temps d'une release** : FS1e le retire. Une
-autre valeur que vide, « 0 » ou « 1 » est lue comme allumée — une faute de frappe ne ramène jamais à
-l'appel direct sans qu'on le voie — et `host_env.py --check` la refuse avant un push. Une seule
+ce qu'elles tiennent encore se dit, leur retrait est un geste (« Identités Azure », plus haut). **`EREGION_ACTION_QUEUE=0`**, et rien d'autre, éteint
+la file — et **depuis FS1e (#1599), aucun appel direct ne reste derrière** : aucune demande déposée,
+aucune file lue, et chaque geste de la console et du bot refusé, dit (« the action queue is off … run
+it with the watch's CLI on its host (docker compose exec watch glorfindel …) ») — après les contrôles
+propres du geste : une VM introuvable ou un coffre absent refuse d'abord avec sa propre raison, sans
+rien déposer non plus ; la page grise ses
+boutons d'écriture, le bot ne dessine aucun Revert. La CLI de la watch sur son hôte reste la seule
+voie (Q4). Le restore, hors de la file jusqu'à FS1g, ne change pas. Une autre valeur que vide, « 0 »
+ou « 1 » est lue comme allumée — une faute de frappe n'éteint jamais la file sans qu'on le voie — et
+`host_env.py --check` la refuse avant un push. Une seule
 lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`, `dotenv_value`) ; le
 compose passe la valeur, vide quand elle n'est pas posée. Le Makefile, lui, décide des montages de
 la configuration par la file (CFG5) sur la valeur que compose lira : celle du shell s'il la pose,
@@ -3047,11 +3052,12 @@ crée au nom de root). La watch **épingle** leurs clés publiques, dans son env
    profil `bot`) dans ton `.envrc`, puis `make glorfindel-restart`. Jamais la clé privée. Tant que la
    ligne manque, ce que tu vois est dit, jamais un refus muet : `make glorfindel-start` imprime
    « Queue → make queue-keys, its line in .envrc… » ; la watch dit à son démarrage chaque clé qui
-   manque, puis le geste (« Action queue: make queue-keys here… — or EREGION_ACTION_QUEUE=0 keeps the
-   direct call ») ; la console grise ses boutons d'écriture et dit pourquoi en survol (le statut signé
+   manque, puis le geste (« Action queue: make queue-keys here… — or EREGION_ACTION_QUEUE=0 turns the
+   queue off — no gesture from the console nor the bot then, the watch's CLI alone ») ; la console grise ses boutons d'écriture et dit pourquoi en survol (le statut signé
    de la watch : « the watch pins no key for the console »). Le choix (FSD1) : le défaut reste la file
    sur un poste aussi, plutôt qu'un « 0 » écrit d'office — un poste est l'endroit où la file se rode,
-   et le geste se fait en une minute ; `export EREGION_ACTION_QUEUE=0` dans `.envrc` le remet à plus tard.
+   et le geste se fait en une minute ; `export EREGION_ACTION_QUEUE=0` dans `.envrc` le remet à plus tard, sans
+   aucun geste de la console ni du bot d'ici là (FS1e).
 2. **Imladris** : **les clés d'abord, la release ensuite** — l'ordre des gestes ci-dessous
    (« La bascule du défaut sur Imladris »). `make imladris-queue-keys` (par SSH, la clé d'hôte
    épinglée) tire la clé de la console et celle du bot dans leurs conteneurs s'ils n'en ont pas
@@ -3098,26 +3104,32 @@ dans `runs/glorfindel/queue/`. La piste, plus tard : une tâche de fond de la co
 demandes sans attendre une lecture. Le Revert du bot, lui, est noté par le bot à la fin de son suivi
 (`runs/bot/manual_actions.jsonl`) ; un bot redémarré pendant ce suivi ne le reprend pas.
 
-### La bascule du défaut sur Imladris (FSD1) — l'ordre des gestes de Jonathan
+### La bascule du défaut sur Imladris (FSD1, FS1e : la 0.8.0) — l'ordre des gestes de Jonathan
 
-La release de FSD1 allume la file sur Imladris sans un mot de `host.env`. **Les clés doivent y être
-avant elle**, sinon la console de la release grise chaque bouton d'écriture et la watch refuse chaque
-demande (`no_key_pinned`). Sur un Imladris en place, avant de publier cette release :
+La 0.8.0 porte FSD1 et FS1e ensemble (décision de Jonathan, 04/12) : elle allume la file sur Imladris
+sans un mot de `host.env`, et n'a plus d'appel direct — « 0 » n'est plus une issue de secours, il
+éteint chaque geste de la console et du bot. **Les clés doivent y être avant elle**, sinon la console
+de la release grise chaque bouton d'écriture et la watch refuse chaque demande (`no_key_pinned`). Sur
+un Imladris en place, avant de publier cette release :
 
 1. `make imladris-queue-keys` — la ligne `EREGION_QUEUE_KEYS=console=…,bot=…` (sur la release qui
    tourne, rien ne change encore : la file n'est pas lue).
 2. Cette ligne dans `host.env` ; une ligne `EREGION_ACTION_QUEUE=` (vide) peut rester, elle vaudra
-   « 1 » à la release de FSD1.
+   « 1 » à la 0.8.0. Une ligne `EREGION_ACTION_QUEUE=0` (un premier Imladris l'écrit) se **retire** :
+   à la 0.8.0, elle ne garderait plus l'appel direct, elle éteindrait les gestes de la console et du bot.
 3. `make imladris-push` — le `--check` tient la ligne et la file ensemble.
 4. `make imladris-cd-install` depuis `main` — l'agent du CD s'installe à part : réinstallé, il
    refuse une release dont la file refuserait tout (ci-dessous).
 5. **Puis la release** : le CD la tire, la préflighte et la bascule ; la watch ne dit aucune clé
    manquante.
+6. **Ensuite seulement**, le retrait des rôles d'écriture de la console et du bot (« Identités
+   Azure », « Le retrait des rôles d'écriture de la console et du bot », FS1d) : la console et le bot
+   n'en ont plus besoin, la watch exécute leurs demandes.
 
 **Si la release arrive avant les clés** : la console grise ses boutons d'écriture et dit pourquoi,
 la watch dit à son démarrage chaque clé qui manque et le geste ; aucune écriture n'est faite en
-silence, mais aucune n'est faite. Faire les étapes 1 à 3 — ou poser `EREGION_ACTION_QUEUE=0` dans
-`host.env` et `make imladris-push`, l'appel direct le temps d'une release —, puis recréer les services
+silence, mais aucune n'est faite. Faire les étapes 1 à 3 (poser `EREGION_ACTION_QUEUE=0` n'y aide
+plus : depuis FS1e, il refuse les gestes sans appel direct derrière), puis recréer les services
 sur Imladris (`docker compose --profile bot up -d watch war-room bot` : un `restart` ne relit pas
 `.env`, et sans `--profile bot` le bot n'est pas recréé). Ce cas ne se présente
 qu'avec un agent du CD pas encore réinstallé (étape 4). **Le préflight du CD** : `python -m
@@ -3128,13 +3140,16 @@ après une valeur sans guillemets, jamais entre guillemets ni après une tabulat
 contient un caractère ni ASCII imprimable ni tabulation, un blanc invisible comme U+202F, est lue
 telle quelle, donc refusée), dit ce qui manque et sort en 3. Le CD
 (`infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`) refuse alors la release : Imladris
-garde sa version en cours, `#deploy` dit la clé qui manque et le geste (les étapes 1 à 3, ou
-`EREGION_ACTION_QUEUE=0` dans `host.env` le temps d'une release), et le refus est mémorisé comme
+garde sa version en cours, `#deploy` dit la clé qui manque et le geste (les étapes 1 à 3 ; sa phrase propose encore
+`EREGION_ACTION_QUEUE=0` « for one release » : depuis FS1e, ce « 0 » laisse passer la release sans
+aucun geste de la console ni du bot — les étapes 1 à 3 d'abord), et le refus est mémorisé comme
 les autres — `make imladris-cd-retry` une fois le geste fait. `host_env.py --check` lit les trois
 variables de la file par la même lecture (`dotenv_value`) : ce que l'un accepte, l'autre l'accepte.
 
 **Un premier Imladris** (`make imladris-env` sur un `host.env` neuf) : ses conteneurs n'existent pas
-encore, donc pas de clé à épingler ; `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit.
+encore, donc pas de clé à épingler ; `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit :
+d'ici les clés, aucun geste de la console ni du bot, la CLI de la watch sur Imladris
+(`docker compose exec watch glorfindel …`).
 Une fois ses services démarrés : `make imladris-queue-keys`, sa ligne dans `host.env`, la ligne
 `EREGION_ACTION_QUEUE=0` retirée, `make imladris-push` de nouveau, puis les services recréés
 (`docker compose --profile bot up -d watch war-room bot`).
@@ -3157,14 +3172,15 @@ une session.
    Puis sa levée (Release) par la file, et un Revert du bot sur une carte `verification_failed` : le
    bot dit le reçu dans le fil de la VM. Et une demande non signée déposée à la main dans
    `runs/console/queue/` : refusée (`unsigned`), une carte critique `queue_tampered`, rien sur Azure.
-4. **Le retour** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push`, puis les trois
-   services recréés (`docker compose --profile bot up -d watch war-room bot` sur Imladris) — la
-   console et le bot reprennent l'appel
-   direct, aucune file n'est lue ; `EREGION_QUEUE_KEYS` peut rester (retirer la ligne « 0 » suffira à
-   rallumer la file). Ce retour vaut le temps d'une release : FS1e retire l'appel direct.
+4. **L'arrêt, s'il le faut** : `EREGION_ACTION_QUEUE=0` dans `host.env`, `make imladris-push`, puis
+   les trois services recréés (`docker compose --profile bot up -d watch war-room bot` sur Imladris)
+   — aucune file n'est lue, et depuis FS1e plus d'appel direct : la console et le bot refusent chaque
+   geste et le disent, la CLI de la watch sur Imladris reste ; `EREGION_QUEUE_KEYS` peut rester
+   (retirer la ligne « 0 » suffira à rallumer la file).
 
 **La bascule du défaut** est faite (FSD1) : `action_queue.enabled` vrai sauf `EREGION_ACTION_QUEUE=0`.
-Viennent ensuite FS1d (les identités lectrices), puis FS1e (l'appel direct retiré).
+L'appel direct est retiré (FS1e, #1599 ; `tests/unit/test_action_boundary.py` tient la frontière) ;
+FS1d (les identités lectrices) est fait en partie, le retrait des rôles après la release.
 
 ### L'exécuteur de restore (FS1g, #1127)
 

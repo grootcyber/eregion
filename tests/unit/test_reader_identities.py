@@ -8,8 +8,9 @@ What the code says of it, before and after the maintainer's gesture (their write
 - under a reader console, the audit no longer advises granting it the response's role: not checked here;
 - a console or a bot without a principal of its own (Imladris: the VM's managed identity, the watch's) is
   no reader: nothing to remove — said, information;
-- the direct call (EREGION_ACTION_QUEUE=0) that meets a 403 says why, in the console and in the bot; the
-  queue on, never « turn it back on »; a restore's 403, its own sentence;
+- a restore the bot runs that meets a 403 says why, its own sentence; FS1e (#1599): no direct call is left
+  (EREGION_ACTION_QUEUE=0 refuses the gestures), so a console or a bot that still writes is said whatever the
+  queue;
 - the console's and the bot's ids are no longer Glorfindel's own callers (tests/unit/test_azure_roles.py),
   but still the defense's: never a target, marked in Entra's and the Activity Log's rows.
 
@@ -138,14 +139,24 @@ def test_a_console_that_still_writes_is_said_never_held(console_pair):
     assert not _still(_assess({"ok": True, "missing": [], "beyond": [], "held": []}))
 
 
-@pytest.mark.parametrize("pair, flag", [("", ""), ("watch", ""), ("console", "0"), ("bot", "0")])
-def test_the_watch_or_the_direct_call_kept_is_not_a_reader(monkeypatch, pair, flag):
-    """M9991: the watch writes — never said; with EREGION_ACTION_QUEUE=0 the direct call needs the writes, one
-    release (FSD1): not said either — even under a principal of its own."""
+@pytest.mark.parametrize("pair, flag", [("", ""), ("watch", ""), ("", "0"), ("watch", "0")])
+def test_the_watch_is_not_a_reader(monkeypatch, pair, flag):
+    """The watch writes — never said, whatever the queue."""
     monkeypatch.setenv("GLORFINDEL_AZURE_PAIR", pair)
     monkeypatch.setenv("EREGION_ACTION_QUEUE", flag)
     _own_pair(monkeypatch)
     assert not _still(_assess({"ok": True, "missing": [], "beyond": [], "held": [_RULES]}))
+
+
+@pytest.mark.parametrize("pair", ["console", "bot"])
+def test_the_queue_off_a_service_that_still_writes_is_said_all_the_same(monkeypatch, pair):
+    """M501 (FS1e, #1599; M9991 retired): EREGION_ACTION_QUEUE=0 keeps no direct call any more — the console or
+    the bot needs no write then either: one that still holds a write is said, as with the queue on."""
+    monkeypatch.setenv("GLORFINDEL_AZURE_PAIR", pair)
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")
+    _own_pair(monkeypatch, CONSOLE_APP if pair == "console" else BOT_APP)
+    said = _still(_assess({"ok": True, "missing": [], "beyond": [], "held": [_RULES]}))
+    assert said and said[0]["level"] == "info", said
 
 
 def test_the_bot_that_still_writes_is_said_with_its_own_variable(monkeypatch):
@@ -262,58 +273,23 @@ def test_the_watch_s_audit_still_asks_for_the_response_role(monkeypatch):
     assert check.status == "fail" and "Eregion Glorfindel Response" in check.fix
 
 
-def test_the_console_s_direct_call_says_its_403(monkeypatch):
-    """M9996: the 403 of the direct call says the console only reads and how the watch takes the action —
-    never a role to grant the console; never « the restore principal », false before TOT1 (C6)."""
-    pytest.importorskip("fastapi")
-    import eregion_console.api as api
-    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")
-    out = api._friendly_azure_error(RuntimeError(_403), "block_suspicious_ip")
-    assert out["capability_gap"] is True
-    assert "only reads" in out["error"] and "EREGION_ACTION_QUEUE" in out["error"]
-    assert "never grant it a write role" in out["error"] and "Grant the console" not in out["error"]
-    assert "restore principal" not in out["error"]
-    cli = api._subprocess_result(subprocess.CompletedProcess([], 1, stdout="", stderr=_403))
-    assert cli["capability_gap"] is True and cli["error"] == out["error"]
-
-
-def test_the_console_s_403_with_the_queue_on_never_asks_to_turn_it_on(monkeypatch):
-    """C6: the queue on (its default), a 403 met is not the direct call's — never « turn it back on »."""
-    pytest.importorskip("fastapi")
-    import eregion_console.api as api
-    monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
-    out = api._friendly_azure_error(RuntimeError(_403), "block_suspicious_ip")
-    assert out["capability_gap"] is True and "only reads" in out["error"]
-    assert "EREGION_ACTION_QUEUE" not in out["error"] and "turn it back on" not in out["error"]
-    cli = api._subprocess_result(subprocess.CompletedProcess([], 1, stdout="", stderr=_403))
-    assert cli["error"] == out["error"]
-
-
 def _cli_meets(monkeypatch, stderr: str) -> None:
     monkeypatch.setattr(subprocess, "run",
                         lambda *a, **k: subprocess.CompletedProcess(a, 1, stdout="", stderr=stderr))
 
 
-def test_the_bot_s_direct_call_says_its_403(monkeypatch):
-    """M9997: the CLI the bot runs meets a 403, the queue off (its direct call) — what it prints, then why."""
-    from glorfindel import bot
-    monkeypatch.setenv("EREGION_ACTION_QUEUE", "0")
-    _cli_meets(monkeypatch, _403)
-    code, out = bot._run_cli(["reset", _RID, "--yes"])
-    assert code == 1 and out.startswith("(AuthorizationFailed)") and out.endswith(bot.READER_403)
-    assert "only reads" in bot.READER_403 and "EREGION_ACTION_QUEUE" in bot.READER_403
-    assert "restore principal" not in bot.READER_403
-    _cli_meets(monkeypatch, "boom")
-    assert bot._run_cli(["reset", _RID, "--yes"]) == (1, "boom")
-
-
-def test_the_bot_s_403_with_the_queue_on_adds_nothing_and_a_restore_says_its_own(monkeypatch):
-    """M9013 (C6): the queue on (its default), « turn it back on » would be false — nothing added. A restore
-    stays out of the queue (Q2): its own sentence, whatever the queue — never « the restore principal »."""
+def test_the_bot_s_restore_says_its_403_and_nothing_else_does(monkeypatch):
+    """M9997, M502 (FS1e: M9013 retired with the bot's direct call): a restore stays out of the queue (Q2) —
+    its 403, its own sentence, whatever the queue, never « the restore principal »; any other command gets
+    nothing added — never « turn the queue back on », never a role to grant."""
     from glorfindel import bot
     monkeypatch.delenv("EREGION_ACTION_QUEUE", raising=False)
     _cli_meets(monkeypatch, _403)
     assert bot._run_cli(["reset", _RID, "--yes"]) == (1, _403)
+    assert not hasattr(bot, "READER_403")
+    _cli_meets(monkeypatch, "boom")
+    assert bot._run_cli(["restore", _RID, "--yes"]) == (1, "boom")
+    _cli_meets(monkeypatch, _403)
     for flag in ("", "0"):
         monkeypatch.setenv("EREGION_ACTION_QUEUE", flag)
         code, out = bot._run_cli(["restore", _RID, "--yes", "--before", "2026-11-05T10:00:00Z"])

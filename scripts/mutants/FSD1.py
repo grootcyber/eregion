@@ -1,5 +1,5 @@
 """FSD1 (#1597): the signed action queue, the default — EREGION_ACTION_QUEUE empty or unset reads « 1 », « 0 »
-alone keeps the direct call, for one release; the one reading every service takes (eregion_core/action_queue.py),
+alone turns it off (FS1e, #1599: no gesture of the console nor the bot then, the direct call gone); the one reading every service takes (eregion_core/action_queue.py),
 host_env.py --check and the CD's preflight holding the queue on to its keys, a first Imladris's host.env written
 with « 0 », said. M9842–M9845, then M9862–M9864 and M9884–M9885 after the reviews, M344, M429, M494, M495 and M497
 after the cross-review, measured by tests/unit/test_action_queue.py, test_action_queue_async.py,
@@ -19,7 +19,7 @@ _PROFILES = "tests/unit/test_profiles.py"
 _CHECK = '    queue = {k: dotenv_value(Path(dst), k) for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")}\n'
 
 MUTANTS = [
-    ("M9842", "the default stays the direct call: no setting, the console writes itself, the queue unread (FSD1)", AQ,
+    ("M9842", "the default stays off: no setting, the queue unread, no gesture of the console nor the bot (FSD1)", AQ,
      'FLAG_DEFAULT = "1"\n', 'FLAG_DEFAULT = "0"\n'),
     ("M9843", "the keys held to the flag « 1 » alone: the queue on by default pushed to Imladris without a key, "
               "every gesture of its console refused (FSD1)", AQ,
@@ -74,8 +74,8 @@ MUTANTS += [
      _CHECK, _CHECK.replace("dotenv_value(Path(dst), k)", 'model_value(env.get(k, ""))')),
     ("M494", "Restore greyed by a key of the action queue not pinned: a restore, which never goes through the queue, "
              "refused at the console (FSD1, XR)", JS,
-     "  if (q && q.on && !q.ok && action !== 'confirmRestore') return",
-     "  if (q && q.on && !q.ok) return"),
+     "  if (q && !q.ok && action !== 'confirmRestore') return",    # re-anchored by FS1e: the queue off, greyed too
+     "  if (q && !q.ok) return"),
     ("M495", "CFG5 on, the default-mode menu active while the watch refuses every gesture of the console: a change "
              "deposited to be refused (FSD1, XR)", JS,
      "  const why = _state?.queue?.config && !_state?.read_only ? _writesBlocked() : '';\n",

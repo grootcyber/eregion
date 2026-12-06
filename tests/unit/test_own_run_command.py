@@ -194,6 +194,11 @@ def test_outside_an_isolation_it_is_a_critical_card(law):
     assert any("runCommand" in s for s in d["suggested_steps"])
     # The generic sentence of AL1 gives way to the reason.
     assert "une opération qu'il ne fait pas" not in d["escalation_reason"]
+    # On Imladris the identity is still shared (FS1e removed their code, not their token): the card
+    # never clears the console and the bot, it names them as a possible origin.
+    assert "partagée par la watch, la console et le bot" in d["escalation_reason"]
+    assert "conteneur de l'hôte compromis" in d["escalation_reason"]
+    assert "ne la tiennent pas" not in d["escalation_reason"]
 
 
 def test_without_any_isolation_state_it_is_a_card():

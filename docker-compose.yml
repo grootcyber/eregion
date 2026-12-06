@@ -60,7 +60,8 @@ x-env: &env
   EREGION_ANALYSIS_TIMEOUT_S: ${EREGION_ANALYSIS_TIMEOUT_S:-}
   # FS1b (#563), FSD1 (#1597) : la file d'actions signée, le défaut — la console et le bot y déposent
   # leurs gestes signés, la watch les relève et les juge. Vide : le défaut, allumée ; « 0 » seulement
-  # garde l'appel direct, une release (docs/design/file-actions-signee.md). Passé tel quel : chaque
+  # l'éteint : aucun geste de la console ni du bot, la CLI de la watch seule (FS1e, #1599 ;
+  # docs/design/file-actions-signee.md). Passé tel quel : chaque
   # service lit le même défaut, eregion_core/action_queue.py (``enabled``).
   EREGION_ACTION_QUEUE: ${EREGION_ACTION_QUEUE:-}
   # FS1g (#1127) : le drapeau du restore, à lui — « 1 » seulement : la console et le bot déposent leur

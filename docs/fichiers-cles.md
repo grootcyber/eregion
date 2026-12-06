@@ -129,7 +129,7 @@ glorfindel/providers/azure/probation_rule.py  → LEV4 : la règle sur Azure (`g
                                    aura hors de la quarantaine, la pose et la relecture AVANT le retrait de la
                                    quarantaine, le retrait à la fin, sa lecture par la réaffirmation
 eregion_console/action_requests.py → FS1b : le côté console de la file (ask, answer) — les routes d'écriture, par défaut
-                                   (FSD1 ; l'appel direct avec EREGION_ACTION_QUEUE=0). FS1c : deposit, follow, withdraw, waiting, posture — la route
+                                   (FSD1) ; FS1e : le seul chemin, EREGION_ACTION_QUEUE=0 refuse le geste. FS1c : deposit, follow, withdraw, waiting, posture — la route
                                    rend l'id de sa demande, la page suit le reçu (GET /api/queue/<id>)
 eregion_core/runs_layout.py     → SEC18 (N-05) : runs/ un répertoire par écrivain — glorfindel/, console/, annatar/,
                                    gothmog/, orodruin/, verdicts/, bot/ (FS1b : ses demandes de la file, queue/ ; FS1c : ses gestes,
@@ -523,9 +523,6 @@ eregion_console/                → la console d'Eregion (`eregion console`, doc
   watch_fields.py       → SUBN1 (#1190) : les champs que la watch écrit pour /api/watch/status, sortis d'api.py
                           (son plafond, WCH1) — log_freshness (LOGF1) et subscriptions (SUBN1), chacun absent
                           quand son module lève ou que son fichier ne se lit pas
-  azure_errors.py       → FS1d (#1598) : ce que la console dit d'un 403 — son identité ne fait que lire, jamais
-                          un rôle d'écriture à lui accorder ; « rallumer la file » seulement file éteinte ;
-                          sorti d'api.py (son plafond, WCH1)
   catalog_view.py       → CTR4b (#1760) : le catalogue tel que la console le liste (/api/catalog, couverture,
                           exercices, plans), sorti d'api.py (son plafond, WCH1) ; un catalogue illisible ou d'un
                           autre majeur (catalog_refusal, CTR4) se lit vide, son `error` dit pourquoi

@@ -29,8 +29,9 @@ SEC2d se prépare maintenant, **derrière un interrupteur éteint par défaut**.
   le message envoyé est le même dans les deux positions.
 - **Où il joue** : la watch (sa variante de la règle, son RulePoller, ses cartes, ses lignes au démarrage)
   et tout processus qui l'a dans son environnement (la CLI lancée dans le conteneur de la watch). La
-  console et le bot ne l'ont pas, et la console fait l'appel direct d'une approbation quand la file
-  signée est éteinte (`EREGION_ACTION_QUEUE=0`, le temps d'une release ; elle est le défaut depuis FSD1). **Une origine attendue n'est pourtant
+  console et le bot ne l'ont pas, et n'écrivent plus sur Azure depuis FS1e (#1599) : une approbation est
+  une demande de la file signée, que la watch juge ; la file éteinte (`EREGION_ACTION_QUEUE=0`), la
+  console la refuse. **Une origine attendue n'est pourtant
   jamais bloquée, dans aucun processus** : elle est toujours du réseau du client (§3) — une plage privée,
   protégée partout par les plages livrées, ou un VNet ou un sous-réseau nommé, protégé partout comme le
   reste du réseau du client (et, comme lui, bloquable seulement le temps d'une liste illisible, hors des

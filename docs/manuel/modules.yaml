@@ -1402,7 +1402,7 @@ briques:
   - id: g-file-defaut
     composant: glorfindel
     poste: g-agir
-    nom: "The signed queue by default: EREGION_ACTION_QUEUE empty or absent is on, read from one place by the watch, the console, the bot and the Makefile; only an exact 0 keeps the direct call, for one release; a host without its keys never switches silently (a first Imladris starts at 0, the queue's preflight says what lacks and the gesture, make imladris-queue-keys), and locally the start and the watch say the missing key; mutants M9842-M9845, M9862-M9864 and M9884-M9885 caught"
+    nom: "The signed queue by default: EREGION_ACTION_QUEUE empty or absent is on, read from one place by the watch, the console, the bot and the Makefile; only an exact 0 turns it off (it kept the direct call until FS1e removed it, in the same release); a host without its keys never switches silently (a first Imladris starts at 0, the queue's preflight says what lacks and the gesture, make imladris-queue-keys), and locally the start and the watch say the missing key; mutants M9842-M9845, M9862-M9864 and M9884-M9885 caught"
     etat: main
     release: "0.7"
     lots: [FSD1]
@@ -1412,11 +1412,21 @@ briques:
   - id: g-identites-lectrices
     composant: glorfindel
     poste: g-agir
-    nom: "The console and the bot only read: check_permissions names the writes an identity holds; a console or a bot that still writes, the queue on, is said in its readiness (information, never a hold) and at the audit with the roles to remove, never one to grant; the 403 of the direct call says why, in the console and the bot; their ids out of the watch's own callers; removing their roles is a maintainer's gesture, Imladris's separation waits for answers; mutants M9989-M9998 caught"
+    nom: "The console and the bot only read: check_permissions names the writes an identity holds; a console or a bot that still writes, the queue on, is said in its readiness (information, never a hold) and at the audit with the roles to remove, never one to grant; the 403 of the direct call said why, in the console and the bot, until FS1e removed the direct call; their ids out of the watch's own callers; removing their roles is a maintainer's gesture, Imladris's separation waits for answers; mutants M9989-M9998 caught"
     etat: main
     release: "0.7"
     lots: [FS1d]
     issue: 1598
+    doc: docs/design/file-actions-signee.md
+
+  - id: g-retrait-appel-direct
+    composant: glorfindel
+    poste: g-agir
+    nom: "The console and the bot never write on Azure: a gesture is a request of the signed queue, the watch alone runs it; EREGION_ACTION_QUEUE=0 keeps no direct call, it refuses every gesture and says the way left, the watch's CLI on its host; a static test of the boundary fails when a write of the connector, a gesture of the watch or a process started comes back in the console or the bot, the restore alone excepted until it has a path of its own; the watch's Run Command card says Imladris' managed identity still shared by the three containers until it is separated, a command under it from the watch or a compromised container; a queue's line said on one line in the watch's terminal; mutants M498-M509, M866, M867 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1e]
+    issue: 1599
     doc: docs/design/file-actions-signee.md
 
   - id: g-executeur-restore

@@ -5,12 +5,11 @@ button (release, reset) before anything is done or queued, ``/api/state`` (the l
 probation), the hold's wait, and the page's own functions (lift_card.js) run as they are: a lift whose door reads
 open or unreadable is never one click, the confirmation says the state the server read.
 
-A throwaway HOME (the conftest), the CLI never run (``subprocess.run`` stubbed); no Azure, no network, no model.
+A throwaway HOME (the conftest), the queue never deposited (``_queued`` stubbed, FS1e); no Azure, no network, no model.
 """
 from __future__ import annotations
 
 import json
-import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -40,11 +39,15 @@ def _env(monkeypatch):
 
 @pytest.fixture
 def ran(monkeypatch):
-    """The CLI's commands the routes would run, never run."""
+    """The requests the routes would deposit in the queue, never deposited (FS1e: a gesture is a request of the
+    queue, never a command run by the console): ``(verb, resource_id, door)``."""
     out: list = []
-    monkeypatch.setattr(api.subprocess, "run", lambda args, **k: out.append((list(args), k)) or
-                        subprocess.CompletedProcess(args, 0, "ok", ""))
-    monkeypatch.setattr(api, "_queue_on", lambda: False)
+
+    async def _queued(verb, resource_id, *, door="", **k):
+        out.append((verb, resource_id, door))
+        return {"via": "queue", "request": "r", "pending": True}
+    monkeypatch.setattr(api, "_queue_on", lambda: True)
+    monkeypatch.setattr(api, "_queued", _queued)
     return out
 
 
@@ -102,7 +105,7 @@ def test_verify_writes_the_request_on_the_door_card_and_lifts_nothing(ran):
 
 # ── The gate of a lift by a button (Codex 9) ────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("route, verb", [("release", "release"), ("revert", "reset")])
+@pytest.mark.parametrize("route, verb", [("release", "release_isolation"), ("revert", "reset")])
 @pytest.mark.parametrize("door", ["open", "unreadable"])
 def test_a_lift_on_a_door_open_or_unreadable_runs_only_with_that_state(ran, route, verb, door):
     _isolated()
@@ -113,8 +116,7 @@ def test_a_lift_on_a_door_open_or_unreadable_runs_only_with_that_state(ran, rout
         assert d["door_refused"] is True and d["error"].startswith("Nothing lifted:"), asked
     assert ran == []
     assert c.post(f"/api/action/{route}/vm-l?door={door}", json={}).json().get("door_refused") is None
-    [(args, _)] = ran
-    assert args[1:3] == [verb, VM] and args[-2:] == ["--door", door]
+    assert ran == [(verb, VM, door)]
 
 
 @pytest.mark.parametrize("route", ["release", "revert"])
@@ -122,32 +124,34 @@ def test_a_lift_on_a_door_closed_runs_as_before(ran, route):
     _isolated()
     _read("closed", why=())
     assert console().post(f"/api/action/{route}/vm-l", json={}).json().get("door_refused") is None
-    [(args, _)] = ran
-    assert "--door" not in args
+    [(_, _, door)] = ran
+    assert door == ""
 
 
-def test_the_gate_comes_before_the_queue(monkeypatch, ran):
-    queued = []
-
-    async def _queued(action, rid, **k):
-        queued.append(action)
-        return {"ok": True}
-    monkeypatch.setattr(api, "_queue_on", lambda: True)
-    monkeypatch.setattr(api, "_queued", _queued)
+def test_the_gate_comes_before_the_queue(ran):
     _isolated()
     _read("open")
-    assert console().post("/api/action/release/vm-l", json={}).json()["door_refused"] is True and queued == []
+    assert console().post("/api/action/release/vm-l", json={}).json()["door_refused"] is True and ran == []
     console().post("/api/action/release/vm-l?door=open", json={})
-    assert queued == ["release_isolation"]
+    assert [verb for verb, _, _ in ran] == ["release_isolation"]
 
 
-def test_a_hold_waits_for_the_lock_as_long_as_a_gesture(ran, monkeypatch):
-    from glorfindel.response import locks
-    monkeypatch.setattr(locks, "writer_wait_s", lambda: 300.0)
+def test_a_hold_is_a_request_of_the_queue_its_lock_the_watchs(ran):
+    """FS1e: the hold deposited, never run by the console — the watch takes the VM's lock as long as a gesture
+    (tests/unit/test_lift.py::test_a_hold_waits_for_the_lock_a_gesture_holds)."""
     _isolated()
     console().post("/api/action/hold_lift/vm-l", json={})
-    [(args, k)] = ran
-    assert args[1:3] == ["lift-hold", "set"] and k["timeout"] == 360.0
+    assert ran == [("hold_lift", VM, "")]
+
+
+@pytest.mark.parametrize("route", ["release", "revert", "hold_lift"])
+def test_a_lift_with_the_queue_off_is_refused_and_runs_nothing(ran, monkeypatch, route):
+    """FS1e: the queue off, no lift by the console — the watch's CLI is the way left."""
+    monkeypatch.setattr(api, "_queue_on", lambda: False)
+    _isolated()
+    _read("closed", why=())
+    d = console().post(f"/api/action/{route}/vm-l", json={}).json()
+    assert d.get("queue_off") is True and ran == []
 
 
 # ── /api/state: the lift of an isolated VM, a VM in probation ───────────────────────────────────

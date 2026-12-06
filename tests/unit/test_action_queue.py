@@ -710,8 +710,9 @@ def test_fs1b_a_receipt_awaited_until_its_state_or_its_time(tmp_path):
 
 
 def test_fsd1_the_queue_is_the_default_and_zero_alone_keeps_the_direct_call(monkeypatch):
-    """FSD1 (#1597): unset or empty, the queue (FLAG_DEFAULT « 1 »); « 0 », and nothing else, the direct call —
-    a typo reads as on, never the direct call unseen (host_env.py --check refuses it before a push)."""
+    """FSD1 (#1597): unset or empty, the queue (FLAG_DEFAULT « 1 »); « 0 », and nothing else, the queue off (FS1e:
+    no gesture at all, no direct call left) — a typo reads as on, never off unseen (host_env.py --check refuses
+    it before a push)."""
     assert aq.FLAG_DEFAULT == aq.FLAG_ON == "1" and aq.FLAG_OFF == "0"
     for value, on in (("1", True), ("", True), ("0", False), ("true", True), ("off", True), ("1 ", True),
                       ("00", True), (" 0", True)):
@@ -737,7 +738,7 @@ def test_fsd1_env_problems_holds_the_queue_on_by_default_to_its_keys():
     assert aq.env_problems({aq.KEYS_ENV: pin_c, aq.BOT_RUNS_ENV: "fake-bot"}) != []
     assert aq.env_problems({aq.KEYS_ENV: f"{pin_c},{pin_b}", aq.BOT_RUNS_ENV: "fake-bot"}) == []
     said = aq.env_problems({aq.FLAG_ENV: "true", aq.KEYS_ENV: pin_c})
-    assert len(said) == 1 and "the queue reads “0” (the direct call) or “1”" in said[0]
+    assert len(said) == 1 and "the queue reads “0” (off: no gesture from the console nor the bot) or “1”" in said[0]
 
 
 def test_fsd1_preflight_refuses_with_its_own_code_and_says_the_gesture(monkeypatch, capsys):
@@ -752,7 +753,7 @@ def test_fsd1_preflight_refuses_with_its_own_code_and_says_the_gesture(monkeypat
     assert aq.main(["preflight"]) == 3
     out = capsys.readouterr().out
     assert "✗ action queue: no key pinned for the console" in out and "make imladris-queue-keys" in out
-    assert "EREGION_ACTION_QUEUE=0 keeps the direct call" in out
+    assert "EREGION_ACTION_QUEUE=0 turns the queue off" in out
     monkeypatch.setenv(aq.KEYS_ENV, f'"{pin_c}"')
     assert aq.main(["preflight"]) == 0 and "action queue: on — nothing to say" in capsys.readouterr().out
     monkeypatch.delenv(aq.KEYS_ENV)
@@ -778,7 +779,7 @@ def test_fsd1_preflight_cuts_a_comment_as_compose_does_never_inside_quotes():
     for kept in ('"0 # plus tard"', "0\t# plus tard", "0#x", '"0', '"0"x', "   # note"):
         said.clear()
         assert aq.preflight({aq.FLAG_ENV: kept}, say=said.append) == aq.PREFLIGHT_REFUSED, kept
-        assert "the queue reads “0” (the direct call) or “1”" in said[0], kept
+        assert "the queue reads “0” (off: no gesture from the console nor the bot) or “1”" in said[0], kept
     said.clear()
     assert aq.preflight({aq.KEYS_ENV: f'"{pin_c} #x"'}, say=said.append) == aq.PREFLIGHT_REFUSED
 
@@ -792,7 +793,7 @@ def test_fsd1_preflight_never_reads_0_behind_a_blank_compose_keeps(odd):
     off. Its comment may hold one: « posée le … » stays a comment."""
     said = []
     assert aq.preflight({aq.FLAG_ENV: odd}, say=said.append) == aq.PREFLIGHT_REFUSED, odd
-    assert "the queue reads “0” (the direct call) or “1”" in said[0], odd
+    assert "the queue reads “0” (off: no gesture from the console nor the bot) or “1”" in said[0], odd
     assert aq.env_file_value(odd) == odd
     assert aq.preflight({aq.FLAG_ENV: "0 # posée le 05/12 \u202f"}, say=lambda _: None) == 0
 
@@ -800,7 +801,7 @@ def test_fsd1_preflight_never_reads_0_behind_a_blank_compose_keeps(odd):
 def test_fsd1_preflight_exported_reads_the_shell_as_compose_does(monkeypatch, capsys):
     """FSD1, r1 (M9864): ``preflight --exported`` (``make glorfindel-start``) reads the values as this shell
     exports them, which compose hands over as they are — « 0 » with a blank, or in quotes, is on, refused
-    without its keys; « 0 » exact alone keeps the direct call. Without ``--exported``, a .env's line."""
+    without its keys; « 0 » exact alone turns it off. Without ``--exported``, a .env's line."""
     said = []
     for on in (" 0", "0 ", '"0"', "0 # plus tard"):
         said.clear()

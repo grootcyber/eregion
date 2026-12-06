@@ -188,7 +188,8 @@ export ORT_LOGGING_LEVEL_DEFAULT=3
 
 # ── La file d'actions signée (FS1b, le défaut depuis FSD1) ─────────────────────
 # La console et le bot déposent leurs gestes, signés par leur clé ; la watch les juge et les
-# exécute. Allumée par défaut ; « 0 » garde l'appel direct, une release. Les clés publiques des deux
+# exécute. Allumée par défaut ; « 0 » l'éteint : aucun geste de la console ni du bot, la CLI de la
+# watch seule (FS1e, plus d'appel direct). Les clés publiques des deux
 # services, épinglées chez la watch : la ligne que `make queue-keys` imprime, une fois la console
 # et le bot démarrés (docs/operations.md, « La file d'actions signée »). Sans elle, la console grise
 # ses boutons d'écriture et dit pourquoi.
