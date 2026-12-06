@@ -501,15 +501,19 @@ services:
   # du bot (runs/console/restore, runs/bot/restore, en lecture seule), les vérifie, rejoue les gardes et
   # restaure sous son principal ; ni isolement, ni blocage, ni configuration. La watch ne restaure
   # jamais (SEC7). Il refuse de démarrer sans EREGION_RESTORE_QUEUE=1, sans sa paire entière, ou quand
-  # IMDS répond à son conteneur (la règle DOCKER-USER qui coupe le réseau notoken sur Imladris est posée par
-  # l'hôte depuis IR1cj, #1502 ; FS1d l'y placera). Jusqu'à TOT1
-  # (#685), il refuse chaque demande : le code à usage unique de l'opérateur manque.
+  # IMDS répond à son conteneur. TOT1 (#685) le place sur le réseau `notoken`, que la règle DOCKER-USER de
+  # l'hôte coupe du point de jeton sur Imladris (IR1cj, #1502) : make imladris-restore-start ne le démarre
+  # qu'une fois la preuve de cette règle vue (deploy.sh --restore-start). Depuis TOT1, il vérifie seul le nom
+  # de la VM et le code à usage unique de l'opérateur que la demande porte ; sans secret posé (make
+  # restore-code, make imladris-restore-code), il refuse chaque demande et le dit.
   restore:
     image: eregion-glorfindel
     container_name: ${EREGION_INSTANCE:-eregion}-restore
     command: python -m glorfindel.restore_executor /app/runs
     restart: unless-stopped
     profiles: ["restore"]
+    # TOT1 : le réseau sans point de jeton (ci-dessous, `networks`), sa sortie vers ARM ouverte.
+    networks: [notoken]
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il n'écrit
     # que runs/restore (ses reçus, son statut), ~/.glorfindel (le job du restore, sa réclamation de la
     # VM, la date du restore), ~/.eregion/restore-executor (sa clé, son registre) et /tmp.
@@ -688,14 +692,14 @@ services:
 # à lui, son nom d'interface et son sous-réseau fixés, pour qu'une règle de l'hôte le vise et lui seul :
 #   iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
 # — le mécanisme du bac à sable d'Orodruin (infra/orodruin/main.tf, 172.30.250.0/24), écrit une fois :
-# FS1d y placera la console, le bot et restore. La sortie vers Graph, ARM et Log Analytics reste ouverte
+# TOT1 y place restore ; FS1d y placera la console et le bot. La sortie vers Graph, ARM et Log Analytics reste ouverte
 # (jamais `internal`). Sur Imladris, la règle est posée par l'hôte depuis IR1cj (#1502, sous le CODEOWNERS :
 # infra/glorfindel-host/cd/notoken.sh, eregion-notoken.service et son timer, installés par make
 # imladris-cd-install ; docs/operations.md, « L'exécuteur d'identité sur Imladris ») ; tant que sa preuve
 # manque ou que le point de jeton répond depuis ce réseau, make imladris-identity-start refuse de démarrer
-# identity (la preuve, puis une sonde ; IR1cf le refusera aussi). Créé seulement quand un service qui le joint démarre (aujourd'hui : identity, sous son
-# profil). D'une seule instance : son nom et son sous-réseau sont fixes, deux instances d'Eregion sur un même
-# hôte (make team-start) ne peuvent pas démarrer chacune son identity.
+# identity (la preuve, puis une sonde ; IR1cf le refusera aussi). Créé seulement quand un service qui le joint démarre (aujourd'hui : identity et, depuis TOT1,
+# restore, chacun sous son profil). D'une seule instance : son nom et son sous-réseau sont fixes, deux instances d'Eregion sur un même
+# hôte (make team-start) ne peuvent pas démarrer chacune son identity ni son restore.
 networks:
   notoken:
     name: eregion-notoken

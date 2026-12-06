@@ -201,6 +201,42 @@ identity_again() {
   fi
 }
 
+# TOT1 (#685): the restore executor (compose profile `restore`, FS1g), on the network without the token point
+# (`notoken`) — the host's rule seen laid first, by its proof (the root-owned copy of cd/notoken.sh, installed by
+# make imladris-cd-install; IR1cj), as identity_host.sh reads it. Its own guard probes the token point again at its
+# start and refuses it when the point answers (glorfindel/restore_executor.py, startup_refusal). The tests point
+# the proof at a fake under their explicit flag only (EREGION_NOTOKEN_TEST=1).
+NOTOKEN=/usr/local/libexec/eregion-notoken.sh
+[ "${EREGION_NOTOKEN_TEST:-}" != 1 ] || NOTOKEN="${EREGION_NOTOKEN_SH:-$NOTOKEN}"
+
+# Its container, running before the deployment — by its compose label. A listing that fails is said: nothing is
+# known of it then, neither stopped nor started here.
+restore_running() {
+  docker ps -q --filter label=com.docker.compose.service=restore --filter status=running \
+    || echo "⚠ restore's state is not known: docker ps failed before the deployment, and the restore executor is neither stopped nor started here — read it: docker ps --filter label=com.docker.compose.service=restore; then make imladris-restore-start (TOT1)" >&2
+}
+
+# Started (make imladris-restore-start, or again after a deployment): its key's directory made 0700 as the
+# operator (left to docker, root's: no key drawn), the host's rule seen laid, then compose — 1 on a refusal, said.
+restore_up() {
+  grep -q '^  restore:' docker-compose.yml || { echo "⚠ restore: this release holds no restore executor (FS1g): nothing started (TOT1)" >&2; return 1; }
+  mkdir -p -m 700 "$HOME/.eregion/restore-executor" runs/restore
+  [ -x "$NOTOKEN" ] || { echo "⚠ restore: the host's rule that cuts eregion-notoken from the token point is not installed ($NOTOKEN): make imladris-cd-install, then make imladris-restore-start (TOT1, IR1cj)" >&2; return 1; }
+  "$NOTOKEN" check || { echo "⚠ restore: the host's rule that cuts eregion-notoken from the token point is not seen laid: the restore executor is not started — make imladris-restore-start once it is (TOT1, IR1cj)" >&2; return 1; }
+  docker compose --profile restore up -d --no-deps restore || { echo "⚠ restore: compose did not start the restore executor (above) — make imladris-restore-start (TOT1)" >&2; return 1; }
+}
+
+# The restore executor, if it ran before, started again on the image just made the running one — never left on
+# the image before. A refusal stops it (the safe side), said, and the deployment goes on.
+restore_again() {
+  local ran=$1
+  [ -n "$ran" ] || return 0
+  restore_up && return 0
+  # shellcheck disable=SC2086  # container ids, one per word
+  docker stop $ran >/dev/null 2>&1 || true
+  echo "⚠ restore ran before the deployment and was not started again (above): it stays stopped (TOT1)" >&2
+}
+
 start() {
   # IR1cj (#1502): the watch is recreated below with its checks (identity_host.sh watch-check: the two key
   # directories apart, its mounts as Compose resolves them — the reader's ~/.eregion/dir-reader read-only, none
@@ -208,8 +244,9 @@ start() {
   if identity_has watch-check; then
     bash "$IDENTITY_HOST" watch-check || die "the watch's mounts are not the ones checked: nothing started (IR1ck, IR1cj)"
   fi
-  local identity_ran
+  local identity_ran restore_ran
   identity_ran=$(identity_running)
+  restore_ran=$(restore_running)
   # Created as the operator before compose mounts them: left to docker, they would be root's,
   # and the console could not write its requests (DG-b), nor the watch its index (IA0).
   mkdir -p "$HOME/.eregion/analysis" "$HOME/.eregion/console/requests"
@@ -266,6 +303,7 @@ start() {
   fi
   docker compose --profile bot up -d watch war-room bot
   identity_again "$identity_ran"
+  restore_again "$restore_ran"
 }
 
 # The three newest images by reference stay, and every one named (the running one, the one
@@ -331,6 +369,11 @@ case "${1:-}" in
     docker tag "$IMAGE:${pair% *}" "$IMAGE"
     start
     echo "✓ activated: ${pair% *} (${pair#* })" ;;
+  --restore-start)
+    # TOT1 (#685): make imladris-restore-start — the restore executor alone, on the image that runs.
+    lock
+    restore_up || die "the restore executor is not started (above)"
+    echo "✓ the restore executor runs on the network without the token point — docker compose logs restore: its key, the line to pin (EREGION_RESTORE_KEY), its second factor" ;;
   --prune)
     shift
     lock
