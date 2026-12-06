@@ -1753,7 +1753,37 @@ def test_a_release_whose_queue_would_refuse_every_gesture_is_refused(h0):
     said = _alerts(h0)[0]["embeds"][0]["description"]
     assert "no key pinned for the console" in said and "imladris-queue-keys" in said
     assert "EREGION_ACTION_QUEUE=0" in said
+    # FS1h (#1768): « 0 » said with its price, as #deploy shows it — never « for one release »
+    assert "until the line is removed" in said and "for one release" not in said
     assert h0.outcome("v0.4.0") == "refused"
+
+
+ZERO_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the watch's "
+              "CLI only), until the line is removed")
+
+
+def test_the_refusal_says_the_gesture_first_then_what_zero_costs(agent, monkeypatch):
+    """FS1h (#1768), M558, M559: since FS1e (#1599), « 0 » keeps no direct call — it turns off every gesture of the
+    console and the bot for as long as its line stays. The refusal says the right gesture first (the keys, their
+    line, the push, then the retry), and « 0 » after it with that price, never « for one release »."""
+    calls = []
+
+    def sh(*args, **kw):
+        calls.append(args)
+        return subprocess.CompletedProcess(list(args), 3, QUEUE_LACKS, "")
+    monkeypatch.setattr(agent, "sh", sh)
+    with pytest.raises(agent.Refused) as e:
+        agent.queue_preflight("v0.8.0", "eregion-glorfindel:v0.8.0", ["--env-file", "/vm/.env"])
+    said = str(e.value)
+    assert len(calls) == 1 and "--env-file" in calls[0] and "--network" in calls[0]
+    assert "no key pinned for the console." in said and "for the bot" not in said
+    assert ZERO_PRICE in said and "for one release" not in said and "one release" not in said
+    steps = ["make imladris-queue-keys", "its line in host.env", "make imladris-push", "make imladris-cd-retry",
+             "EREGION_ACTION_QUEUE=0"]
+    at = [said.find(step) for step in steps]
+    assert -1 not in at and at == sorted(at), (at, said)      # the gesture first, « 0 » last
+    assert said.count("EREGION_ACTION_QUEUE=0") == 1
+    assert "no key pinned for the console" in e.value.detail   # the preflight's words: the journal
 
 
 def test_a_queue_that_cannot_be_read_is_a_failed_preflight(h0):
