@@ -422,17 +422,66 @@ def test_the_watch_remembers_its_proposals_by_the_card_it_drew_never_by_the_sign
 
 
 def test_a_decision_folded_into_a_card_signs_its_own_port_never_the_cards(watch):
-    """M5429 (§2.4, « Une nuance »): a card another hand wrote that waits, with a port of its choosing;
-    the watch then decides the same block — folded into that card, the proposal signs the watch's
+    """M5429 (§2.4, « Une nuance »): the watch's card, its port rewritten in the store by another hand;
+    the watch then decides the same block — folded into its card, the proposal signs the watch's
     port, and the card says it: what runs is the watch's decision, its port included."""
-    cid = _forge(action="block_suspicious_ip", escalation_type="low_confidence",
-                 action_params={"ip": IP, "port": 3389})
+    cid = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
+                             escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
+    _rewrite(cid, lambda x: x.update(action_params={"ip": IP, "port": 3389}))
     same = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
                               escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
     assert same == cid
     card = _card(cid)
     assert (card["proposal"]["port"], card["action_params"]["port"]) == (22, 22)
     assert aq.proposal_refusal(card, _request(card, "block_ip", ip=IP), watch_public=WATCH.public) is None
+
+
+def test_a_decision_never_folds_into_a_card_another_hand_wrote(watch):
+    """FS1i (#1770, §2.4, « Une nuance », closed): a card another hand wrote that waits, with a port of its
+    choosing and its own text; the watch then decides the same block — it writes its own card beside it,
+    which carries its proposal; the other's carries none, and an approval of it is refused."""
+    cid = _forge(action="block_suspicious_ip", escalation_type="low_confidence",
+                 action_params={"ip": IP, "port": 3389})
+    own = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
+                             escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
+    assert own != cid
+    assert "proposal" not in _card(cid) and _card(cid)["reason"] == "forged"
+    assert _card(own)["proposal"]["port"] == 22
+    assert _refusal(_card(cid), _request(_card(cid), "block_ip", ip=IP)) == "proposal_missing"
+    again = escalations.record(signal_id="watch-rule-2", resource_id=VM, action="block_suspicious_ip",
+                               escalation_type="low_confidence", reason="held", action_params={"ip": IP, "port": 22})
+    assert again == own and _card(own)["occurrences"] == 2, "the watch's own card folds, as before"
+
+
+def test_the_register_of_the_watchs_cards_survives_its_restart(watch):
+    """A restart: the watch's card still folds what it decides again; the other hand's still never does."""
+    forged = _forge(resource_id=VM, reason="forged")
+    own = _record(etype="low_confidence")
+    _restart()
+    assert _record(etype="low_confidence") == own
+    assert _record() not in (forged, own)
+
+
+def test_the_registers_first_start_takes_the_stores_cards_as_the_watchs(watch, monkeypatch):
+    """The upgrade: the register absent, the cards written before FS1i taken as the watch's — nothing tells
+    them apart — and their detections fold as before, never a card twice."""
+    from glorfindel import own_cards
+    cid = _record()
+    (aq.queue_dir() / own_cards.NAME).unlink()
+    escalations.sign_proposals(None)                   # the watch stopped
+    _restart()
+    assert own_cards.owns(cid) and _record() == cid
+    (aq.queue_dir() / own_cards.NAME).write_text("not json")      # unreadable: the store again
+    _restart()
+    assert own_cards.owns(cid) and _record() == cid
+
+
+def test_outside_the_watch_every_card_folds_as_before():
+    """The CLI, the tests: no register — a card folds into whichever waits."""
+    cid = _forge(reason="forged")
+    escalations.sign_proposals(None)
+    assert escalations.record(signal_id="watch-rule-1", resource_id=VM, action="isolate_vm",
+                              escalation_type="mode_hold", reason="again") == cid
 
 
 def test_the_watch_never_signs_a_target_out_of_ascii(watch):

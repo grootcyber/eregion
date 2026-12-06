@@ -1,0 +1,81 @@
+"""FS1i (#1770, docs/design/file-actions-signee.md §2.4, §16): the register of the cards the watch wrote,
+kept across its restart.
+
+`record`'s dedup folds a detection into the card that waits for the same action on the same VM. A card
+another hand wrote there (the console and the bot until FS1i, a process that writes ``~/.glorfindel``
+since) took the watch's decision in, and with it the watch's signed proposal — the approval then ran
+the watch's decision on a card whose text was the other hand's (§2.4, « Une nuance »). In the watch's
+process, the dedup folds only into a card of this register: one another hand wrote stays as it is, and
+the watch writes its own beside it.
+
+Kept in the watch's own directory (``~/.eregion/watch-queue``, `action_queue.queue_dir`), which no other
+service mounts; written by the watch alone, read back at its start. Its first start with the register
+(the file absent): the cards of the store taken as its own — written before FS1i, nothing tells them
+apart — and the register written, once. Off outside the watch (`start` never called): every card folds,
+as before.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+NAME = "own_cards.json"
+KEPT = 8192                  # the latest written; an older one evicted: its next detection makes a card anew
+_IDS: dict[str, None] = {}
+_ON = False
+
+
+def _file() -> Path:
+    from eregion_core import action_queue
+    return action_queue.queue_dir() / NAME
+
+
+def _write() -> None:
+    """The register written whole (0600); a failure never stops a card being written."""
+    try:
+        from glorfindel.response.state import _atomic_write_text
+        _atomic_write_text(_file(), json.dumps(list(_IDS)))
+    except Exception:
+        pass
+
+
+def start(store_ids) -> None:
+    """The watch's start: its register read back — or, absent, `store_ids()` (the store's cards) taken as
+    its own and written. An unreadable register: the store's cards again, never every card refused."""
+    global _ON
+    _IDS.clear()
+    try:
+        raw = json.loads(_file().read_text(encoding="utf-8"))
+        ids = [str(i) for i in raw if isinstance(i, str) and i] if isinstance(raw, list) else None
+    except (OSError, ValueError):
+        ids = None
+    adopted = ids is None
+    for cid in (ids if ids is not None else [str(i) for i in store_ids() if i]):
+        _IDS[cid] = None
+    while len(_IDS) > KEPT:
+        _IDS.pop(next(iter(_IDS)))
+    _ON = True
+    if adopted:
+        _write()
+
+
+def stop() -> None:
+    """Outside the watch (its key withdrawn): every card folds, as before FS1i."""
+    global _ON
+    _ON = False
+    _IDS.clear()
+
+
+def owns(cid: object) -> bool:
+    """The watch wrote this card — always true outside the watch."""
+    return not _ON or str(cid or "") in _IDS
+
+
+def add(cid: str) -> None:
+    """A card the watch wrote: kept, the register written — only when it is new (a fold writes nothing)."""
+    if not _ON or not cid or cid in _IDS:
+        return
+    _IDS[cid] = None
+    while len(_IDS) > KEPT:
+        _IDS.pop(next(iter(_IDS)))
+    _write()

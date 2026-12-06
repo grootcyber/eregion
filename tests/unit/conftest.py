@@ -371,6 +371,10 @@ def isolated_escalations_store(tmp_path, monkeypatch):
     monkeypatch.setattr(esc_module, "_PROPOSER", None)
     # SEC-B: nor what it remembers having signed.
     monkeypatch.setattr(esc_module, "_SIGNED", {})
+    # FS1i: nor the register of the cards it wrote (off: every card folds, as outside the watch).
+    import glorfindel.own_cards as own_cards_module
+    monkeypatch.setattr(own_cards_module, "_ON", False)
+    monkeypatch.setattr(own_cards_module, "_IDS", {})
     # JUG2c: nor the queue it serves — a notice queued in a test starts no pass of its own.
     import glorfindel.vm_notices as notices_module
     monkeypatch.setattr(notices_module, "_SERVED", False)

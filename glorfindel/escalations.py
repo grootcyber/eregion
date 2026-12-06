@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from glorfindel import gate_exceptions, rule_title, verdict_cause
+from glorfindel import gate_exceptions, own_cards, rule_title, verdict_cause
 
 _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
 # ENQ6a (#1312; docs/design/enquete-raisonnee.md §3.4): the card of a lesson that relaxes, proper to one
@@ -74,6 +74,15 @@ def sign_proposals(signer_of) -> None:
     _PROPOSER = signer_of
     if signer_of is not None:
         _SIGNED.update(_signed_read())
+        own_cards.start(_store_ids)         # FS1i: the dedup folds into the watch's own cards alone
+    else:
+        own_cards.stop()
+
+
+def _store_ids() -> list[str]:
+    """The cards of the store, by id — the register's first start (glorfindel/own_cards.py)."""
+    lines = _read_lines() if _STORE.exists() else []
+    return [str(e.get("id") or "") for e in map(_card_of, lines) if isinstance(e, dict)]
 
 
 # FS1b (§7, « Ne re-signer qu'au-delà d'un âge »): a card seen again keeps the proposal it carries
@@ -660,7 +669,8 @@ def record(
     if action_key:
         for line in lines:
             e = _card_of(line)
-            if isinstance(e, dict) and action_key in _keys_of(e):
+            # FS1i: a card another hand wrote with the key never takes the watch's action in (own_cards).
+            if isinstance(e, dict) and action_key in _keys_of(e) and own_cards.owns(e.get("id")):
                 return str(e.get("id") or "")       # JUG1: one card per action, never a second
     if lines:
         for i, line in enumerate(lines):
@@ -668,11 +678,14 @@ def record(
             if e is None:
                 continue
             if escalation_type == ESSENTIAL_LOSS_TYPE and e.get("escalation_type") == escalation_type:
-                if e.get("signal_id") == signal_id:
+                if e.get("signal_id") == signal_id and own_cards.owns(e.get("id")):
                     return str(e["id"])  # Same transition retried after a failed state write.
                 continue
             if (
                 e.get("status") == "pending"
+                # FS1i (#1770, §2.4): never into a card another hand wrote — the watch writes its own beside
+                # it, and the other's never carries the watch's decision nor its proposal (own_cards).
+                and own_cards.owns(e.get("id"))
                 and str(e.get("resource_id") or "").lower() == rid_lower
                 and e.get("action") == action
                 and e.get("escalation_type") == escalation_type
@@ -854,6 +867,7 @@ def record(
     # made its last line unreadable (SEC3, V-10). The cards it replaces closed in it (L1A).
     lines = _followed(lines, replaces, now, esc["id"])     # HLD1: the cards it closed name it
     _write_lines([ln for ln in lines if ln.strip()] + [json.dumps(esc, default=str)])
+    own_cards.add(esc["id"])                        # FS1i: the watch's, kept across its restart
     _after_unlock(_notify, esc)
     return esc["id"]
 
