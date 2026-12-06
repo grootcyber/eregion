@@ -113,9 +113,9 @@ def caught_rounds(row) -> int:
 
 def judge(doc: dict, rows: list) -> tuple[list, list]:
     """(each floor mutant measured and caught in no round — a fall back —, each caught in some rounds
-    only — a draw, said)."""
+    only — a draw, said). A HUNG one (MTO1) is neither: no verdict, red on its own in the harness."""
     floor = set(doc["floor"]["mutants"])
-    measured = [r for r in rows if r[0] in floor and r[2] != "CAUGHT"]
+    measured = [r for r in rows if r[0] in floor and r[2] not in ("CAUGHT", "HUNG")]
     lost = [r for r in measured if caught_rounds(r) == 0]
     return lost, [r for r in measured if r not in lost]
 

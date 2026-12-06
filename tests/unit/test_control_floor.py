@@ -243,7 +243,7 @@ def _harness(monkeypatch, survives=("C1",)):
     monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text(
         "".join(m[3] for m in mc.CONTROL))))
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         if copy.name == "base":
             return False
         return not any(f"LINE {s[1:]}" in (copy / "code.py").read_text() for s in survives)
