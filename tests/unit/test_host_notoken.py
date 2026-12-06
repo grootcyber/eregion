@@ -20,6 +20,7 @@ import os
 import shutil
 import stat
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -399,6 +400,11 @@ if [ "$1" = ps ]; then
   esac
   exit 0
 fi
+# TOT1b: compose failing to stop the restore executor (FAKE_RESTORE_STOP_FAIL).
+if [ "$*" = "compose --profile restore stop restore" ] && [ -n "${FAKE_RESTORE_STOP_FAIL:-}" ]; then
+  echo "$*" >> "$FAKE_DOCKER_LOG"
+  exit 1
+fi
 exec "$(dirname "$0")/docker-base" "$@"
 """
 
@@ -424,7 +430,9 @@ class Deployed:
         (bin_dir / "docker").rename(bin_dir / "docker-base")
         (bin_dir / "docker").write_text(_DOCKER_PS)
         (bin_dir / "docker").chmod(0o755)
-        self.env = {**repo.env, **fake, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+        # TOT1b: never the restore's flag of this shell — compose would prefer it to the host's .env, deploy.sh too.
+        self.env = {**{k: v for k, v in repo.env.items() if k != "EREGION_RESTORE_QUEUE"}, **fake,
+                    "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
         self.home = Path(repo.env["HOME"])
 
     def deploy(self, ref="v0.12.0", commit=None, **extra):
@@ -696,3 +704,191 @@ def test_the_hosts_rule_never_comes_from_an_inherited_variable(deployed, tmp_pat
     assert res.returncode == 0, res.stderr
     assert "notoken check" not in deployed.calls() and RESTORE_UP not in deployed.calls()
     assert "is not installed (/usr/local/libexec/eregion-notoken.sh)" in res.stderr
+
+
+def test_compose_failing_to_stop_it_flag_off_stops_its_container_by_id(deployed, tmp_path):
+    """TOT1b: its flag off and compose failing to stop the executor while it ran — `docker stop` sent to its
+    container, as when its start is refused, and said; never left running, said stopped but not stopped."""
+    c, env = _with_restore(deployed, tmp_path, flag="EREGION_RESTORE_QUEUE=\n")
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_RAN="def456", FAKE_RESTORE_STOP_FAIL="1", **env)
+    assert res.returncode == 0 and "deployed: v0.13.0" in res.stdout, res.stderr
+    calls = deployed.calls()
+    assert RESTORE_STOP in calls and "stop def456" in calls and RESTORE_UP not in calls
+    assert calls.index(RESTORE_STOP) < calls.index("stop def456")
+    assert "compose did not stop the restore executor" in res.stderr
+    assert "docker stop was sent to its container" in res.stderr
+    # Not running before: nothing to stop by its id — compose's failure said, nothing else.
+    deployed.log.write_text("")
+    res = deployed.deploy("v0.13.0", c, FAKE_RESTORE_STOP_FAIL="1", **env)
+    assert res.returncode == 0, res.stderr
+    assert not [x for x in deployed.calls() if x.startswith("stop ")]
+    assert "compose did not stop the restore executor" in res.stderr and "docker stop was sent" not in res.stderr
+
+
+# ── TOT1b: the flag read as compose reads it ───────────────────────────────────────────────────────────────────
+# Measured on 06/12 with Docker Compose v5.5.1, `docker compose config --format json`, a service receiving
+# `EREGION_RESTORE_QUEUE: ${EREGION_RESTORE_QUEUE:-}` as docker-compose.yml passes it, the variable unset in the
+# shell, each .env below → the value compose hands the service (None: compose refuses the whole file):
+#
+#   KEY=1 → '1'               KEY="1" → '1'             KEY='1' → '1'               KEY=" 1" → ' 1'
+#   KEY="1 " → '1 '           KEY=' 1' → ' 1'           KEY=1" → '1"'               KEY=1' → "1'"
+#   KEY="1 → refused          KEY=1 # c → '1'           KEY=1#c → '1#c'             KEY=1\t# c → '1\t# c'
+#   KEY=1\t #c → '1'          KEY=1 # → '1'             KEY="1" # c → '1'           KEY="1"#c → '1'
+#   KEY='1' x → '1'           KEY="1"  x → '1'          ␠␠KEY=1 → '1'               \tKEY=1 → '1'
+#   export KEY=1 → '1'        export␠␠KEY=1 → '1'       ␠␠export KEY=1 → '1'        export\tKEY=1 → '1'
+#   KEY =1 → '1'              KEY\t=1 → '1'             KEY= 1 → '1'                KEY =  "1" → '1'
+#   KEY=1␠␠ → '1'             KEY=1\t → '1'             KEY=1\r\n → '1'             KEY="1"\r\n → '1'
+#   KEY=1 # c\r\n → '1'       KEY=1 \r\n → '1'          KEY=1\r1 → '1\r1'           KEY=1\rKEY= → '1\rKEY='
+#   KEY=1 then KEY= → ''      KEY= then KEY=1 → '1'     KEY=1 then ␠␠KEY= → ''      KEY= then ␠␠KEY=1 → '1'
+#   KEY=1 then export KEY=0 → '0'                       KEY=1 then KEY (no =) → '1' KEY=1 then export KEY → '1'
+#   KEY=1 then ␠␠# KEY= → '1' # KEY=1 → ''              KEY=01 → '01'               KEY=0 → '0'
+#   KEY=1  → '1'         KEY= 1 → '1'          KEY=1 → '1'           KEY=　1 → '　1'
+#   KEY=1\v → '1'             \vKEY=1 → '1'             KEY=1\f → '1'               BOM KEY=1 → '1'
+#   X=1, KEY=${X} → '1'       X=1, KEY=$X → '1'         X=1, KEY='$X' → '$X'        KEY (no =) → ''
+#   KEY: 1 → '1'              KEY:1 → '1'               KEY=1 (no newline) → '1'    KEY="1\n" → '1\n'
+#   KEY=1\ → '1\'             KEY='1\' → refused        KEY= → ''                   KEY='' → ''
+#   KEY="" → ''               KEY=   # note → '# note'
+#   the shell's variable first, even empty: 0 with KEY=1 → '0'; "" with KEY=1 → ''; 1 with KEY= → '1'.
+#
+# deploy.sh (restore_flag) says on only where compose hands « 1 » — never on where it hands anything else; where
+# compose hands « 1 » in a form deploy.sh does not follow, it says off (the safe side) and host_env.py --check
+# refuses the line before the push. Each row: (.env, compose's value, deploy.sh on, --check refuses).
+K = "EREGION_RESTORE_QUEUE"
+FLAG_READINGS = [
+    (f"{K}=1\n", "1", True, False),
+    (f'{K}="1"\n', "1", True, False),
+    (f"{K}='1'\n", "1", True, False),
+    (f'{K}=" 1"\n', " 1", False, True),
+    (f'{K}="1 "\n', "1 ", False, True),
+    (f"{K}=' 1'\n", " 1", False, True),
+    (f'{K}=1"\n', '1"', False, True),
+    (f"{K}=1'\n", "1'", False, True),
+    (f'{K}="1\n', None, False, True),
+    (f"{K}=1 # c\n", "1", True, False),
+    (f"{K}=1#c\n", "1#c", False, True),
+    (f"{K}=1\t# c\n", "1\t# c", False, True),
+    (f"{K}=1\t #c\n", "1", True, False),
+    (f"{K}=1 #\n", "1", True, False),
+    (f'{K}="1" # c\n', "1", True, False),
+    (f'{K}="1"#c\n', "1", True, False),
+    (f"{K}='1' x\n", "1", False, True),
+    (f'{K}="1"  x\n', "1", False, True),
+    (f"  {K}=1\n", "1", True, False),
+    (f"\t{K}=1\n", "1", True, False),
+    (f"export {K}=1\n", "1", True, False),
+    (f"export  {K}=1\n", "1", True, False),
+    (f"  export {K}=1\n", "1", True, False),
+    (f"export\t{K}=1\n", "1", True, False),
+    (f"{K} =1\n", "1", True, False),
+    (f"{K}\t=1\n", "1", True, False),
+    (f"{K}= 1\n", "1", True, False),
+    (f'{K} =  "1"\n', "1", True, False),
+    (f"{K}=1  \n", "1", True, False),
+    (f"{K}=1\t\n", "1", True, False),
+    (f"{K}=1\r\n", "1", True, False),
+    (f'{K}="1"\r\n', "1", True, False),
+    (f"{K}=1 # c\r\n", "1", True, False),
+    (f"{K}=1 \r\n", "1", True, False),
+    (f"{K}=1\r1\n", "1\r1", False, True),
+    (f"{K}=1\r{K}=\n", f"1\r{K}=", False, True),
+    (f"{K}=1\n{K}=\n", "", False, False),
+    (f"{K}=\n{K}=1\n", "1", True, False),
+    (f"{K}=1\n  {K}=\n", "", False, False),
+    (f"{K}=\n  {K}=1\n", "1", True, False),
+    (f"{K}=1\nexport {K}=0\n", "0", False, True),
+    (f"{K}=1\n{K}\n", "1", True, False),
+    (f"{K}=1\nexport {K}\n", "1", True, False),
+    (f"{K}=1\n  # {K}=\n", "1", True, False),
+    (f"# {K}=1\n", "", False, False),
+    (f"{K}=01\n", "01", False, True),
+    (f"{K}=0\n", "0", False, True),
+    (f"{K}=1 \n", "1", False, True),
+    (f"{K}= 1\n", "1", False, True),
+    (f" {K}=1\n", "1", False, True),
+    (f"{K}=　1\n", "　1", False, True),
+    (f"{K}=1\v\n", "1", False, True),
+    (f"\v{K}=1\n", "1", False, True),
+    (f"{K}=1\f\n", "1", False, True),
+    (f"﻿{K}=1\n", "1", False, True),
+    (f"X=1\n{K}=${{X}}\n", "1", False, True),
+    (f"X=1\n{K}=$X\n", "1", False, True),
+    (f"X=1\n{K}='$X'\n", "$X", False, True),
+    (f"{K}\n", "", False, False),
+    (f"{K}: 1\n", "1", False, True),
+    (f"{K}:1\n", "1", False, True),
+    (f"{K}=1", "1", True, False),
+    (f'{K}="1\\n"\n', "1\n", False, True),
+    (f"{K}=1\\\n", "1\\", False, True),
+    (f"{K}='1\\'\n", None, False, True),
+    (f"{K}=\n", "", False, False),
+    (f"{K}=''\n", "", False, False),
+    (f'{K}=""\n', "", False, False),
+    (f"{K}=   # note\n", "# note", False, True),
+    ("", "", False, False),
+]
+
+
+def _restore_flag_script() -> str:
+    """deploy.sh's RESTORE_ON and restore_flag, as written there, run alone: « on » or « off »."""
+    text = (HOST / "deploy.sh").read_text(encoding="utf-8")
+    on = next(line for line in text.splitlines() if line.startswith("RESTORE_ON="))
+    start = text.index("restore_flag() {\n")
+    body = text[start:text.index("\n}\n", start) + 3]
+    return f"set -euo pipefail\n{on}\n{body}if restore_flag; then echo on; else echo off; fi\n"
+
+
+def _deploy_reads(tmp_path, dotenv: str | None, shell: str | None = None) -> bool:
+    """deploy.sh's reading of the flag, in a directory of its own holding ``dotenv`` (None: no .env), the shell's
+    variable ``shell`` (None: unset)."""
+    d = Path(tempfile.mkdtemp(dir=tmp_path))
+    if dotenv is not None:
+        (d / ".env").write_bytes(dotenv.encode("utf-8"))
+    env = {k: v for k, v in os.environ.items() if k != K}
+    if shell is not None:
+        env[K] = shell
+    res = subprocess.run(["bash", "-c", _restore_flag_script()], cwd=d, env=env, capture_output=True, text=True,
+                         timeout=30)
+    assert res.returncode == 0 and res.stdout.strip() in ("on", "off"), res.stderr
+    return res.stdout.strip() == "on"
+
+
+def _host_env_mod():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("host_env_tot1b", HOST / "host_env.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize(("dotenv", "compose", "on", "refused"), FLAG_READINGS, ids=[repr(r[0]) for r in FLAG_READINGS])
+def test_the_flag_is_on_only_where_compose_hands_exactly_1(tmp_path, dotenv, compose, on, refused):
+    """TOT1b: deploy.sh on where compose hands « 1 », never elsewhere; a form it does not follow refused by --check
+    before the push — the measured table above. M1847, M1848."""
+    assert _deploy_reads(tmp_path, dotenv) is on
+    assert bool(_host_env_mod().restore_flag_problems(dotenv)) is refused
+    assert not on or compose == "1"                                  # never on where compose hands another value
+    assert on or refused or compose != "1"                           # off where compose hands « 1 »: refused
+
+
+def test_the_flag_of_the_shell_comes_first_as_compose_takes_it(tmp_path):
+    """Measured: compose prefers the shell's variable to .env, even empty — deploy.sh reads it so."""
+    assert _deploy_reads(tmp_path, f"{K}=1\n", shell="0") is False
+    assert _deploy_reads(tmp_path, f"{K}=1\n", shell="") is False
+    assert _deploy_reads(tmp_path, f"{K}=\n", shell="1") is True
+    assert _deploy_reads(tmp_path, None, shell="1") is True
+    assert _deploy_reads(tmp_path, None) is False                    # no .env, nothing in the shell: off
+
+
+def test_check_refuses_a_flag_line_deploy_reads_otherwise_and_names_its_lines_never_its_value(tmp_path):
+    """host_env.py --check: the lines named, the gesture said, the value never; an alike file passes."""
+    path = tmp_path / "host.env"
+    base = "EREGION_CONSOLE_TOKEN=fake-token\nEREGION_ACTION_QUEUE=0\nANTHROPIC_API_KEY=fake-key\n"
+    path.write_text(base + f"{K}=1\n{K}: 7zq\nexport {K}=1#zq\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        _host_env_mod().check(str(path))
+    said = str(e.value)
+    assert f"{K} on line 5, 6 is neither" in said and f"write {K}=1 (on) or {K}= (off)" in said
+    assert "7zq" not in said and "1#zq" not in said
+    assert "Allumer le restore depuis un bouton (TOT1)" in said
+    path.write_text(base + f'export {K}="1" # TOT1\r\n', encoding="utf-8")
+    assert _host_env_mod().check(str(path)) == 0

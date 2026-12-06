@@ -216,19 +216,30 @@ restore_running() {
     || echo "⚠ restore's state is not known: docker ps failed before the deployment, and the restore executor is neither stopped nor started here — read it: docker ps --filter label=com.docker.compose.service=restore; then make imladris-restore-start (TOT1)" >&2
 }
 
-# Its flag (TOT1 r1, #685): on only when the host's .env (host.env, make imladris-push) says EREGION_RESTORE_QUEUE=1,
-# its last line, as compose reads it; anything else — absent, empty, unreadable — is off. Off, the executor is never
-# started, and stopped when it runs: it refuses to start without its flag, and `restart: unless-stopped` would loop.
+# Its flag (TOT1 r1, #685; TOT1b): on if and only if compose hands the executor exactly « 1 », read as compose reads
+# it (measured with docker compose config: tests/unit/test_host_notoken.py) — a variable of this shell first
+# (compose prefers it to .env, even empty); else the last line of the host's .env (host.env, make imladris-push)
+# that sets it: its name after blanks or `export`, then `=` or `:`. That line is on only in a form compose and this
+# reading take alike: `1`, `"1"` or `'1'`, blanks around, a comment after (« #» unquoted, « # » after the quotes),
+# a CRLF end. Any other form is off, the safe side, whatever compose makes of it (`" 1"`, `1"`, `1#c`, a tab before
+# « # », `KEY: 1`, `$X`, a character beyond ASCII…): host_env.py --check refuses each before the push. Off, the
+# executor is never started, and stopped when it runs: it refuses to start without « 1 », and `restart:
+# unless-stopped` would loop.
+RESTORE_ON="^[[:blank:]]*(export[[:blank:]]+)?EREGION_RESTORE_QUEUE[[:blank:]]*=[[:blank:]]*(1[[:blank:]]*( #.*)?|(\"1\"|'1')[[:blank:]]*(#.*)?)\$"
 restore_flag() {
-  local v
+  local line
+  if [ -n "${EREGION_RESTORE_QUEUE+set}" ]; then [ "$EREGION_RESTORE_QUEUE" = 1 ]; return; fi
   [ -f .env ] || return 1
-  v=$(grep -E '^EREGION_RESTORE_QUEUE=' .env | tail -n 1 | cut -d= -f2- | sed -e 's/[[:space:]]#.*$//' | tr -d "\r\"' \t") || return 1
-  [ "$v" = 1 ]
+  line=$(LC_ALL=C grep -E '^[[:space:]]*(export[[:space:]]+)?EREGION_RESTORE_QUEUE[[:space:]]*[=:]' .env | tail -n 1) \
+    || return 1
+  printf '%s\n' "${line%$'\r'}" | LC_ALL=C grep -qE "$RESTORE_ON"
 }
 
+# Stopped by compose: 1 when compose failed, said.
 restore_stop() {
-  docker compose --profile restore stop restore >/dev/null 2>&1 \
-    || echo "⚠ restore: compose did not stop the restore executor — read it: docker ps --filter label=com.docker.compose.service=restore (TOT1)" >&2
+  docker compose --profile restore stop restore >/dev/null 2>&1 && return 0
+  echo "⚠ restore: compose did not stop the restore executor — read it: docker ps --filter label=com.docker.compose.service=restore (TOT1)" >&2
+  return 1
 }
 
 # Started (make imladris-restore-start, or again after a deployment): its flag on, its key's directory made 0700 as
@@ -245,13 +256,20 @@ restore_up() {
 
 # The restore executor, if it ran before, started again on the image just made the running one — never left on
 # the image before. A refusal stops it (the safe side), said, and the deployment goes on. Its flag off, it is
-# stopped whether it ran or not (a container looping on its refusal is not "running"), never started (TOT1 r1).
+# stopped whether it ran or not (a container looping on its refusal is not "running"), never started (TOT1 r1);
+# compose failing to stop it while it ran, stopped by its container's id, as when its start is refused (TOT1b).
 restore_again() {
   local ran=$1
   if ! restore_flag; then
     grep -q '^  restore:' docker-compose.yml 2>/dev/null || return 0
-    restore_stop
-    [ -z "$ran" ] || echo "⚠ restore ran before the deployment, but EREGION_RESTORE_QUEUE is not 1 in ~/eregion/.env: it is stopped, not started again (TOT1)" >&2
+    if restore_stop; then
+      [ -z "$ran" ] || echo "⚠ restore ran before the deployment, but EREGION_RESTORE_QUEUE is not 1 in ~/eregion/.env: it is stopped, not started again (TOT1)" >&2
+      return 0
+    fi
+    [ -n "$ran" ] || return 0
+    # shellcheck disable=SC2086  # container ids, one per word
+    docker stop $ran >/dev/null 2>&1 || true
+    echo "⚠ restore ran before the deployment, but EREGION_RESTORE_QUEUE is not 1 in ~/eregion/.env: compose did not stop it (above), docker stop was sent to its container — it stays stopped, not started again (TOT1b)" >&2
     return 0
   fi
   [ -n "$ran" ] || return 0

@@ -75,11 +75,15 @@ seul sur le banc, dans le mode de chaque VM.
     du compose (profil `restore`), sur le réseau `notoken` avec `identity`, que la règle `DOCKER-USER`
     d'IR1cj coupe du point de jeton ; il refuse encore de démarrer si ce point répond à son conteneur.
     `make imladris-restore-start` (`deploy.sh --restore-start`) ne le démarre qu'avec son drapeau
-    (`EREGION_RESTORE_QUEUE=1`, la dernière ligne du `.env` posé par `make imladris-push`) et la preuve de
+    (`EREGION_RESTORE_QUEUE=1`, la dernière ligne du `.env` posé par `make imladris-push`, lue comme
+    compose la lit : allumé seulement si compose passera exactement `1` ; une forme que `deploy.sh` ne
+    suit pas — `" 1"`, `1#c`, `KEY: 1`, `$X`… — est éteinte, et `host_env.py --check` la refuse avant le
+    push, TOT1b) et la preuve de
     la règle vue (`/run/eregion-notoken-rules`), crée `~/.eregion/restore-executor/` en 0700 ; drapeau
     éteint, il l'arrête et le dit (le geste qui l'éteint). Ensuite, chaque déploiement ne le relance que
     s'il tournait et que le drapeau est allumé ; drapeau éteint, il l'arrête, qu'il tourne ou qu'il boucle
-    sur son refus ; sans la règle, il le laisse arrêté et le dit. Il
+    sur son refus (compose en échec alors qu'il tournait : `docker stop` sur son conteneur, dit) ; sans la
+    règle, il le laisse arrêté et le dit. Il
     vérifie seul le nom de la VM et le code à usage unique de l'opérateur (TOT1) : le secret se tire au
     poste (`make imladris-restore-code` : montré une fois, confirmé par un code, posé dans son répertoire
     par un conteneur jetable sans réseau ; rotation et perte, la même cible), jamais dans `host.env`. Sa
