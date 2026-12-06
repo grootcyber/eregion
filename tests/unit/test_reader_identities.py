@@ -4,7 +4,7 @@ What the code says of it, before and after the maintainer's gesture (their write
 - `check_permissions` names the writes an identity holds (``held``): what it needs and what goes beyond;
 - the readiness of a console or a bot that still writes says so (``service_still_writes``, information,
   never a hold), and the audit too, with the roles to remove (Response, Session Drain) — never a role to
-  grant, never a restore's role before the restore has a path of its own (TOT1): those it keeps, said apart;
+  grant, never a restore's role before the restore executor is turned on (TOT1): those it keeps, said apart;
 - under a reader console, the audit no longer advises granting it the response's role: not checked here;
 - a console or a bot without a principal of its own (Imladris: the VM's managed identity, the watch's) is
   no reader: nothing to remove — said, information;
@@ -194,7 +194,7 @@ def test_the_audit_never_advises_a_write_role_to_a_reader_console(console_pair):
     assert check.status == "skip" and "only reads" in check.message and "Grant" not in check.fix
 
 
-# ── C3 (r1): the restore's roles stay until the restore has a path of its own (TOT1) ──────────────────
+# ── C3 (r1): the restore's roles stay until the restore executor is turned on (TOT1) ──────────────────
 
 @pytest.mark.parametrize("pair", ["console", "bot"])
 def test_the_advice_never_removes_a_restore_role_before_tot1(monkeypatch, pair):
@@ -207,7 +207,7 @@ def test_the_advice_never_removes_a_restore_role_before_tot1(monkeypatch, pair):
             "bot": {"Eregion Glorfindel Response"}}[pair]
     assert _removed(fix) == held
     assert not _removed(fix) & _RESTORE_ROLES
-    assert "stay until the restore has a path of its own (TOT1)" in fix
+    assert "stay until the restore executor is turned on (TOT1, EREGION_RESTORE_QUEUE=1)" in fix
 
 
 def test_a_reader_that_keeps_only_the_restore_s_rights_is_not_warned(console_pair):

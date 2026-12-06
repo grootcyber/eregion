@@ -1343,8 +1343,9 @@ def preflight(tag: str, name: str = "") -> None:
 QUEUE_REFUSED = 3       # eregion_core.action_queue.PREFLIGHT_REFUSED: its console would refuse every gesture
 # FS1h (#1768): « 0 » named with its price — since FS1e (#1599) no direct call stays behind it, and it lasts
 # as long as its line, never « for one release ».
-QUEUE_OFF_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the "
-                   "watch's CLI only), until the line is removed")
+QUEUE_OFF_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off the gestures of the console and the bot the "
+                   "watch runs (the watch's CLI only; the restore keeps its own flag, EREGION_RESTORE_QUEUE), until "
+                   "the line is removed — that line too then asks make imladris-push, then make imladris-cd-retry")
 
 
 def queue_preflight(tag: str, img: str, envfile: list[str]) -> None:

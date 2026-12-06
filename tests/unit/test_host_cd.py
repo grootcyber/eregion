@@ -1758,8 +1758,9 @@ def test_a_release_whose_queue_would_refuse_every_gesture_is_refused(h0):
     assert h0.outcome("v0.4.0") == "refused"
 
 
-ZERO_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off every gesture of the console and the bot (the watch's "
-              "CLI only), until the line is removed")
+ZERO_PRICE = ("EREGION_ACTION_QUEUE=0 in host.env turns off the gestures of the console and the bot the watch runs "
+              "(the watch's CLI only; the restore keeps its own flag, EREGION_RESTORE_QUEUE), until the line is "
+              "removed — that line too then asks make imladris-push, then make imladris-cd-retry")
 
 
 def test_the_refusal_says_the_gesture_first_then_what_zero_costs(agent, monkeypatch):
