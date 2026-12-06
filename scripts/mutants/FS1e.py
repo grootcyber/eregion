@@ -16,12 +16,18 @@ What FS1e retires elsewhere, inverted: M501 the readiness says a service that st
 (the inverse of FS1d's M9991, retired); M502 the bot's 403 on another command than the restore says « turn the
 queue back on » again (the inverse of FS1d's M9013, retired); M503 the row's Unblock deposits another verb than
 ``unblock_ip`` (in place of CON-K's M3465, retired); M509 a gesture of the queue no longer noted in runs/console,
-the feed and the indicators blind (``_note_queued``, what the direct call noted before)."""
+the feed and the indicators blind (``_note_queued``, what the direct call noted before).
+
+Correction 5: M866 a queue's line reaches the watch's terminal with its control characters (``Watch._say_queue``
+without ``one_line``: an ESC, an OSC, a line break obeyed); M867 SID1's card clears the console and the bot again
+(« they do not hold it »), though on Imladris the managed identity stays shared by the three containers."""
 API = "eregion_console/api.py"
 BOT = "glorfindel/bot.py"
 AQ = "eregion_core/action_queue.py"
 READINESS = "glorfindel/readiness.py"
 GJS = "eregion_console/static/glorfindel.js"
+LOOP = "glorfindel/watch/loop.py"
+ORC = "glorfindel/providers/azure/own_run_command.py"
 
 _BOUNDARY = "tests/unit/test_action_boundary.py"
 _ASYNC = "tests/unit/test_action_queue_async.py"
@@ -76,6 +82,15 @@ MUTANTS = [
      "    if receipt.get(\"state\") not in (\"done\", \"failed\") or receipt.get(\"verb\") in (\"snapshot\", "
      "\"config_request\"):\n        return\n",
      "    return\n"),
+    ("M866", "a queue's line reaches the watch's terminal with its control characters, obeyed (FS1e)", LOOP,
+     "            self.console.print(f\"[cyan]{_esc_markup(_one_line(text))}[/cyan]\")\n",
+     "            self.console.print(f\"[cyan]{_esc_markup(text)}[/cyan]\")\n"),
+    ("M867", "SID1's card clears the console and the bot, though Imladris' identity stays shared (FS1e)", ORC,
+     "            \"qui est en cause : l'hôte de Glorfindel l'est peut-être. Sur Imladris, cette identité reste \"\n"
+     "            \"partagée par la watch, la console et le bot tant qu'elle n'est pas séparée : la commande \"\n"
+     "            \"vient de la watch, ou d'un conteneur de l'hôte compromis (la console, le bot). \"\n",
+     "            \"qui est en cause : l'hôte de Glorfindel l'est peut-être (son identité est celle de la watch ; \"\n"
+     "            \"la console et le bot ne la tiennent pas). \"\n"),
 ]
 # Each mutant's tests — no method call: the night's guard reads this file (scripts/night_guard.py).
 TESTS = {
@@ -91,4 +106,6 @@ TESTS = {
     "M507": f"{_ASYNC} -k way_left",
     "M508": f"{_ASYNC} -k greys",
     "M509": f"{_ASYNC} -k noted",
+    "M866": "tests/unit/test_watch_loop.py -k queue_line",
+    "M867": "tests/unit/test_own_run_command.py -k outside_an_isolation",
 }

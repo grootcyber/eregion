@@ -131,6 +131,20 @@ def test_a_task_that_keeps_failing_never_skips_the_others():
     assert f"watch: _reassert failed: _reassert {EVIL}" in out
 
 
+def test_a_queue_line_reaches_the_terminal_on_one_line_its_controls_shown_never_obeyed():
+    """FS1e (Codex, r5): a failure's reason (`str(exc)` in queue_watch) or a text from a request is
+    said by `_say_queue`; an ESC, an OSC ended by BEL or a line break in it never reaches the
+    terminal raw — shown, on the one line, the markup still escaped. A clean line is unchanged."""
+    w, _, buf = _ticking()
+    w._say_queue("Action queue: console revert on web → failed (x\x1b[2Jy\x1b]0;pwned\x07z\nforged) "
+                 + EVIL)
+    raw = buf.getvalue()
+    assert "\x1b" not in raw and "\x07" not in raw and raw.count("\n") == 1, repr(raw)
+    assert "x\\x1b[2Jy\\x1b]0;pwned\\x07z\\nforged" in raw and EVIL in raw
+    w._say_queue("Action queue: console revert on web → done")
+    assert buf.getvalue().splitlines()[-1] == "Action queue: console revert on web → done"
+
+
 def test_a_bad_iteration_is_said_and_the_loop_goes_on_until_ctrl_c(monkeypatch):
     """The daemon outlives a bad iteration; Ctrl+C stops the rules' poller and removes the heartbeat."""
     w, calls, buf = _ticking()
