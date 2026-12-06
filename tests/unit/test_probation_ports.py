@@ -217,6 +217,46 @@ def test_a_rule_that_does_not_read_back_is_taken_off_again(monkeypatch, fault):
     assert probation.load(vm)["ports_rule"]["status"] == "held"
 
 
+@pytest.mark.parametrize("removal", ["done", "unread", "refused"])
+def test_a_write_that_landed_then_answered_429_is_taken_off_or_kept_named(removal):
+    """PRB1 (#1802): the rule's write lands, its answer a 429. The rollback took off only the writes that
+    answered: this one stayed on the NSG, its placement moved to « cancelled », then the state abandoned and
+    forgotten — a rule nothing named, on a live VM, never taken off (I7, the 0.8.0 gate's seed 954205983).
+    Now read not absent — present, or a read that fails too (`unread`) —, it is taken off with the others; its
+    removal refused, the state keeps it named and the held lift leaves the probation suspended, whose end
+    takes it off."""
+    f, c, vm = _world()
+    _prepared(vm)
+    put, read = c._put_probation_rule, c._rule_state
+    reads = []
+
+    def landed_then_429(p):
+        put(p)
+        raise RuntimeError("(TooManyRequests) rule.write: retry later")
+
+    def first_read_fails(*a):
+        reads.append(a)
+        return "unknown" if len(reads) == 1 else read(*a)
+    c._put_probation_rule = landed_then_429
+    if removal == "unread":
+        c._rule_state = first_read_fails
+    if removal == "refused":
+        c._delete_rule = lambda rg, nsg, name: f"{rg}/{nsg}/{name}: (TooManyRequests) retry later"
+    assert "cannot be written" in probation.place_ports(c, vm)
+    state = probation.load(vm)
+    if removal != "refused":
+        assert _ours(f) == {} and probation.placements(state) == []
+        (gone,) = state["cancelled"]                  # taken off indeed: still Glorfindel's for AL1's window
+        assert gone["names"][0].startswith("glorfindel-probation-web-web-nic-")
+        return
+    (name,) = _ours(f)
+    assert [n for p in probation.placements(state) for n in p["names"]] == [name]
+    probation.abandon(vm)
+    assert probation.load(vm)["status"] == "suspended"
+    del c._delete_rule
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
+
+
 def test_its_writes_are_glorfindels_own_for_al1():
     """§7.3: AL1 reads the rule as Glorfindel's — from the state on disk, and from the note of this process
     after the state is gone (OWN2)."""

@@ -124,13 +124,18 @@ class ProbationRuleMixin:
         if before_write is not None:
             before_write(placements)
         written: list[dict] = []
-        try:
-            for p in placements:
+        for p in placements:
+            try:
                 self._put_probation_rule(p)
-                written.append(p)
-        except Exception as exc:
-            return self._probation_rollback(written, f"the rule cannot be written ({_first_line(exc)[:_ERR_MAX]})",
-                                            plan)
+            except Exception as exc:
+                # PRB1: a write that raised may have landed all the same (a 429 after it, its answer lost):
+                # read not absent, it is taken off with the others — never left on the NSG, its placement
+                # then said « cancelled » by the state, that nothing would ever take off again.
+                if any(self._rule_state(p["nsg_rg"], p["nsg_name"], n) != "absent" for n in p["names"]):
+                    written.append(p)
+                return self._probation_rollback(written, f"the rule cannot be written ({_first_line(exc)[:_ERR_MAX]})",
+                                                plan)
+            written.append(p)
         cache: dict = {}
         for p in placements:
             rules = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])

@@ -7349,6 +7349,18 @@
    "issue": 1799
   },
   {
+   "id": "g-probation-regle-posee-sous-429",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A probation's ports rule whose write lands under a 429 is taken off by the lift's rollback with the writes that answered, read not absent: never left on the NSG while the state says it cancelled, nothing naming it any more once the held lift's state is forgotten; its removal refused, the state keeps it named, suspended, and its end takes it off; the 0.8.0 gate's sequence frozen; mutants M1976-M1977 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "PRB1"
+   ],
+   "issue": 1802
+  },
+  {
    "id": "c-flux-sans-utilisateur-local",
    "composant": "celebrimbor",
    "poste": "c-acces",
