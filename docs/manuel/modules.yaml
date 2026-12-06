@@ -6776,7 +6776,7 @@ briques:
   - id: s-mutant-borne
     composant: socle
     poste: s-prouver
-    nom: "A mutant that hangs no longer cuts a whole shard of the gate: each test run of a copy is bounded (--mutant-timeout, 1,800 s or 3 s a sequence, from the measured durations and the jobs' bounds), its process group killed whole past it; the mutant is HUNG, neither caught nor a survivor, the run and the total red and naming it with its seed and bound; no line the harness prints holds the runner's ##[ any more; mutants M1867-M1869 caught"
+    nom: "A mutant that hangs no longer cuts a whole shard of the gate: each test run of a copy is bounded (--mutant-timeout, 2,400 s or 4 s a sequence, from the measured durations and the jobs' bounds), its process group killed whole past it; the mutant is HUNG, neither caught nor a survivor, the run and the total red and naming it with its seed and bound, and the control floor never raised over it; no line the harness prints holds the runner's ##[ any more; mutants M1867-M1870 caught"
     etat: main
     release: "0.7"
     lots: [MTO1]
