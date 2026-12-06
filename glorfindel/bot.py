@@ -1076,11 +1076,13 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
                 await card_message.edit(view=card_view)
             return
         # FS1i: the watch acknowledges it — past the click's moment, its answer said here and the thread archived (r1).
-        _, said = await bot_state.ask("ack", {"card": esc["id"]}, None, later=bot_state.later_in(
+        acked, said = await bot_state.ask("ack", {"card": esc["id"]}, None, later=bot_state.later_in(
             channel, esc, lambda _r: "✓ Acknowledged by the watch", archive="All escalations acknowledged"))
         if said:
             await channel.send(discord_text(_masked(said, esc)))
             return
+        if noted := bot_state.unacked(acked, esc):          # FS1i r3: the watch's note, never left unsaid
+            await channel.send("✓ Acknowledged by the watch" + noted)
         await bot_state.archive_if_done(channel, esc, "All escalations acknowledged")   # nothing left pending in it
     except Exception as exc:
         await channel.send(f"✗ Error while running: {discord_text(_masked(exc, esc))} — the card stays open.")
@@ -1323,9 +1325,10 @@ class _ProposedButton(discord.ui.Button):
             await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
         if self.what == "refuse":
+            noted = bot_state.unacked(e, self.esc)                 # FS1i r3: the watch's note said beside it
             e = _current(self.esc["id"]) or self.esc
             await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-            await interaction.followup.send(done(e))
+            await interaction.followup.send(done(e) + noted)
             return
         # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.
         await _judged(self, interaction, done(e) + bot_state.unacked(e, self.esc))
@@ -1369,7 +1372,7 @@ class EscalationView(discord.ui.View):
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
         who = discord_text(interaction.user.display_name)
-        _, said = await bot_state.ask("ack", {"card": self.esc_id}, interaction.user, later=bot_state.later_in(
+        acked, said = await bot_state.ask("ack", {"card": self.esc_id}, interaction.user, later=bot_state.later_in(
             interaction.channel, self.esc, lambda _r: f"✓ Acknowledged by **{who}**",
             archive="All escalations acknowledged"))                                # FS1i: the watch writes
         if said:
@@ -1378,7 +1381,7 @@ class EscalationView(discord.ui.View):
         for item in self.children:
             item.disabled = True  # type: ignore[attr-defined]
         await interaction.response.edit_message(view=self)
-        await interaction.followup.send(f"✓ Acknowledged by **{who}**")
+        await interaction.followup.send(f"✓ Acknowledged by **{who}**" + bot_state.unacked(acked, self.esc))
         await bot_state.archive_if_done(interaction.channel, self.esc, "All escalations acknowledged")
 
     @discord.ui.button(

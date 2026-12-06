@@ -1398,7 +1398,15 @@ def _settle(request_id: str) -> dict:
     if not followed["final"]:
         return {"via": "queue", "request": followed["request"], "state": followed["state"], "pending": True}
     out = _queue_answer(followed)
-    if action_requests.withdraw(request_id, root=_RUNS) and "receipt" in followed:
+    # FS1i r3 (XR): the withdrawal is a cleaning apart — its failure said in the console's log, never the receipt
+    # kept from the page; not withdrawn, the gesture is not noted by this read (the read that withdraws notes it).
+    try:
+        withdrawn = action_requests.withdraw(request_id, root=_RUNS)
+    except Exception as exc:                         # noqa: BLE001 — the answer is said all the same
+        withdrawn = False
+        print(f"  ⚠ console: request {request_id[:8]} not withdrawn — {type(exc).__name__}: {str(exc)[:200]}",
+              flush=True)
+    if withdrawn and "receipt" in followed:
         _note_queued(followed["receipt"])
         _settle_identity(followed["receipt"])
     if followed["request"]:

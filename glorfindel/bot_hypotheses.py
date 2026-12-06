@@ -93,9 +93,10 @@ class HypothesisSelect(discord.ui.Select):
         if done is None:                    # FS1i: the watch writes — its refusal said, or the request on its way
             await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
+        noted = bot_state.unacked(done, self.esc)                   # FS1i r3: the watch's note said beside it
         e = _current(self.esc["id"]) or self.esc
         await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-        await interaction.followup.send(judged)
+        await interaction.followup.send(judged + noted)
 
 
 def select(esc: dict) -> HypothesisSelect | None:

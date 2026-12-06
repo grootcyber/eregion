@@ -1181,13 +1181,14 @@ function _renderEscGroup(group, tile) {
 async function doAckAll(ids) {
   if (typeof ids === 'string') ids = ids.split(',').filter(Boolean);
   try {
-    const said = [];
+    const said = [], noted = [];
     for (const id of ids) {
       const d = await _asked(`/api/action/ack/${_seg(id)}`);
       if (d.error) said.push(d);
+      else if (d.receipt_note) noted.push(d);
     }
     toast(said.length ? `⚠ ${ids.length - said.length} of ${ids.length} acknowledged — ${said[0].error}`
-                      : `✓ Acknowledged (${ids.length})`, said.length ? 8000 : 3000);
+                      : _stateSaid(`✓ Acknowledged (${ids.length})`, noted[0]), said.length || noted.length ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -2476,15 +2477,16 @@ const _BREAKER_ACK = 'An Ack closes the card, not the breaker: the model comes b
 async function ackWatchCards(idsCsv) {
   const wanted = String(idsCsv || '').split(',').filter(id => _watchCards().some(e => e.id === id));
   if (!wanted.length) { toast('Already closed'); await refreshState(); return; }
-  let ok = 0; const refused = [];
+  let ok = 0; const refused = [], noted = [];
   for (const id of wanted) {
     try {
       const d = await _asked(`/api/action/ack/${_seg(id)}`);
       if (d.error) refused.push(String(d.error));
-      else ok++;
+      else { ok++; if (d.receipt_note) noted.push(d); }
     } catch (e) { refused.push(String(e.message || e)); }
   }
-  toast(refused.length ? `⚠ ${ok} of ${wanted.length} acknowledged — ${refused[0]}` : `✓ Acknowledged (${ok})`);
+  toast(refused.length ? `⚠ ${ok} of ${wanted.length} acknowledged — ${refused[0]}`
+                       : _stateSaid(`✓ Acknowledged (${ok})`, noted[0]), refused.length || noted.length ? 8000 : 3000);
   await refreshState();               // the node's band, and the window, read again
 }
 
@@ -2985,8 +2987,9 @@ async function answerException(escId, answer) {
   try {
     const d = await _asked(`/api/escalations/${_seg(escId)}/exception`, { answer });
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast(answer === 'accept' ? '✓ Exception accepted — the watch takes it within a minute, for seven days'
-                              : 'Exception refused — proposed again only after three new false alarms');
+    toast(_stateSaid(answer === 'accept' ? '✓ Exception accepted — the watch takes it within a minute, for seven days'
+                                         : 'Exception refused — proposed again only after three new false alarms', d),
+          d.receipt_note ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -3547,7 +3550,7 @@ async function doApproveRule(proposalId, escId) {
       : d.ok ? `✓ Rule '${d.rule_name}' ${d.rule_write === 'same' ? 'already in' : d.rule_write === 'replaced' ? 'replaced in' : 'added to'} the client's layer${d.rules_file ? ' (' + d.rules_file + ')' : ''} — restart watch to activate`
       : 'Error: ' + (d.error || 'unknown');
     // Always ack the escalation — rule may already be approved via CLI
-    await doAck(escId, said, !d.ok || d.rule_bound === false);
+    await doAck(escId, _stateSaid(said, d), !d.ok || d.rule_bound === false || !!d.receipt_note);
     refreshState();
   } catch (e) { toast('Error: ' + e.message, 8000); }
 }
@@ -3557,7 +3560,7 @@ async function doRejectRule(proposalId, escId) {
     const d = await _asked(`/api/action/reject-rule/${_seg(proposalId)}`);
     const said = d.ok ? `✗ Rule '${d.rule_name}' rejected` : d.error ? '✗ ' + d.error : '';
     // Always ack the escalation — rule may already be rejected via CLI
-    await doAck(escId, said, !d.ok && !!d.error);
+    await doAck(escId, _stateSaid(said, d), (!d.ok && !!d.error) || !!d.receipt_note);
     refreshState();
   } catch (e) { toast('Error: ' + e.message, 8000); }
 }
@@ -4028,6 +4031,8 @@ function _batchPanel(where) {
         : `<div class="r-ok">✓ ${_attr(l.label)}: ${_attr(v)}${l.note ? ' · note kept' : ''} · acknowledged</div>`)
       : l.state === 'unacked'
       ? `<div class="r-warn">⚠ ${_attr(l.label)}: judged ${_attr(v)}, not acknowledged — ${_attr(l.why)} (Ack it on its tile)</div>`
+      : l.state === 'noted'
+      ? `<div class="r-warn">⚠ ${_attr(l.label)}: ${how === 'ack' ? 'acknowledged' : how === 'skip' ? 'skipped' : 'judged ' + _attr(v)} — the watch says: ${_attr(l.why)}</div>`
       : l.state === 'gone'
       ? `<div class="r-warn">↷ ${_attr(l.label)}: left as it was — no longer to judge (judged elsewhere since the summary?)</div>`
       : `<div class="r-bad">✗ ${_attr(l.label)}: not ${how === 'ack' ? 'acknowledged' : how === 'skip' ? 'skipped' : 'judged'} — ${_attr(l.why)} (still checked)</div>`).join('')}</div>`);
@@ -4074,6 +4079,7 @@ async function _judgeOne(id, verdict, note, cause) {
     const d = await _asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '', ack: true });
     if (d.error) return { state: 'fail', why: String(d.error) };
     if (d.unacked) return { state: 'unacked', why: String(d.unacked) };
+    if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
   return { state: 'ok' };
 }
@@ -4083,6 +4089,7 @@ async function _gestureOne(id, how, note, cause) {
   try {
     const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : await _asked(`/api/action/ack/${_seg(id)}`);
     if (d.error) return { state: 'fail', why: String(d.error) };
+    if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };
   } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
   return { state: 'ok' };
 }
@@ -4113,10 +4120,12 @@ async function _runBatch(where) {
   // The note goes with this batch only: kept for a retry of the failed ones, never for the next batch.
   if (!B.picked.size) B.note = '';
   const said = _batchSaid(verdict, cause), done = verdict === 'ack' || verdict === 'skip' ? said : 'judged ' + said;
-  if (where === 'group') for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') _escWin.given[l.id] = done;
+  if (where === 'group') for (const l of lines) if (['ok', 'unacked', 'noted'].includes(l.state)) _escWin.given[l.id] = done;
   _batchShow(where, { verdict, cause, lines });                  // JUG4: shown, then gone by itself
-  const ok = lines.filter(l => l.state === 'ok' || l.state === 'unacked').length;
-  toast(ok === lines.length ? `✓ ${ok} card${ok > 1 ? 's' : ''} ${done}` : `⚠ ${ok} of ${lines.length} ${done} — see the list`);
+  const ok = lines.filter(l => ['ok', 'unacked', 'noted'].includes(l.state)).length;
+  const warned = lines.some(l => l.state === 'noted');      // FS1i r3: the watch's note, never a ✓ alone
+  toast(ok === lines.length && !warned ? `✓ ${ok} card${ok > 1 ? 's' : ''} ${done}` : ok === lines.length
+        ? `⚠ ${ok} card${ok > 1 ? 's' : ''} ${done} — the watch says more: see the list` : `⚠ ${ok} of ${lines.length} ${done} — see the list`);
   _batchRender(where);
   await refreshState();                 // the verdicts given, on the tiles (and the window's lines)
   await refreshObservation();           // the list, and the window of the group redrawn on it
@@ -4154,7 +4163,8 @@ async function confirmProposed(escId, noteId) {
     // As any verdict: one click, the card acknowledged — in the same request (FS1i r1).
     const d = await _asked(`/api/escalations/${_seg(escId)}/proposed/confirm`, { note, ack: true });
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast(`✓ Proposed verdict confirmed (${d.verdict})` + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d.unacked ? 8000 : 3000);
+    toast(_stateSaid(`✓ Proposed verdict confirmed (${d.verdict})` + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d),
+          d.unacked || d.receipt_note ? 8000 : 3000);
     refreshObservation();
     refreshState();
   } catch (e) {
@@ -4166,7 +4176,7 @@ async function refuseProposed(escId) {
   try {
     const d = await _asked(`/api/escalations/${_seg(escId)}/proposed/refuse`, {});
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast('Proposed verdict refused — the card stays to judge');
+    toast(_stateSaid('Proposed verdict refused — the card stays to judge', d), d.receipt_note ? 8000 : 3000);
     refreshObservation();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -4192,8 +4202,8 @@ async function judgeCard(escId, verdict, cause, noteId) {
     // card to judge instead of piling onto this one (Jonathan, 16/10) — in the same request (FS1i r1).
     const d = await _asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '', ack: true });
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast(({ right: '✓ Marked right', wrong: '✗ Marked wrong', unsure: '? Marked unsure' }[verdict] || '✓') + (Object.hasOwn(_CAUSE_SAID, cause || '') ? ' · ' + _CAUSE_SAID[cause] : '')
-          + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d.unacked ? 8000 : 3000);
+    toast(_stateSaid(({ right: '✓ Marked right', wrong: '✗ Marked wrong', unsure: '? Marked unsure' }[verdict] || '✓') + (Object.hasOwn(_CAUSE_SAID, cause || '') ? ' · ' + _CAUSE_SAID[cause] : '')
+          + (d.unacked ? ` — ⚠ not acknowledged: ${d.unacked}` : ''), d), d.unacked || d.receipt_note ? 8000 : 3000);
     refreshObservation();
     refreshState();
   } catch (e) {
@@ -4207,8 +4217,10 @@ async function judgeCard(escId, verdict, cause, noteId) {
 async function doAck(escId, said = '', bad = false) {
   try {
     const d = await _asked(`/api/action/ack/${_seg(escId)}`);
-    const ack = d.error ? (said ? ` — ⚠ not acknowledged: ${d.error}` : '✗ ' + d.error) : (said ? '' : '✓ Acknowledged');
-    toast(said + ack, d.error || bad ? 8000 : 3000);
+    // FS1i r3 (XR): done with the watch's note on its receipt — a warning with its words, never ✓ alone.
+    const ack = d.error ? (said ? ` — ⚠ not acknowledged: ${d.error}` : '✗ ' + d.error)
+      : said ? (d.receipt_note ? ` — ⚠ acknowledged, the watch says: ${d.receipt_note}` : '') : _stateSaid('✓ Acknowledged', d);
+    toast(said + ack, d.error || bad || d.receipt_note ? 8000 : 3000);
     refreshState();
   } catch (e) {
     toast('✗ ' + e.message);
@@ -4261,6 +4273,14 @@ async function _settled(d, every = 1000, span = 750 * 1000) {
     const now = _QUEUE_SAID[f.state] || String(f.state || '');
     if (now && now !== said) { said = now; toast('⏳ Request ' + String(d.request).slice(0, 8) + ': ' + now, 4000); }
   }
+}
+
+// FS1i r3 (XR): a gesture of the local state done, with the watch's note on its receipt (`receipt_note`, what it
+// could not do once the change written — as FS1f's `_modeSaid`): a warning with the watch's words, never ✓ alone.
+// No note, or a refusal (its own words, said by the caller): the text as it is.
+function _stateSaid(text, d) {
+  const note = d && !d.error ? String(d.receipt_note || '') : '';
+  return note ? '⚠ ' + String(text).replace(/^[✓✗?⚠]\s*/u, '') + ' — the watch says: ' + note : text;
 }
 
 // FS1i (#1770): a gesture on the local state — a verdict, the ack, the Skip, a rule… — asked of the watch, which

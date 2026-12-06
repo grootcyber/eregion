@@ -44,13 +44,13 @@ def _verdict(a: dict) -> dict:
     from glorfindel import escalations, verdict_cause
     e = escalations.set_verdict(a["card"], a["verdict"], a["note"], cause=a["cause"] or None)
     return {"ok": True, "verdict": e["verdict"], **({"cause": c} if (c := verdict_cause.of(e)) else {}),
-            **_ack_after(a["card"], a["ack"])}
+            **_ack_after(e["id"], a["ack"])}
 
 
 def _confirm(a: dict) -> dict:
     from glorfindel import escalations
     e = escalations.confirm_proposed(a["card"], a["note"])
-    return {"ok": True, "verdict": e["verdict"], **_ack_after(a["card"], a["ack"])}
+    return {"ok": True, "verdict": e["verdict"], **_ack_after(e["id"], a["ack"])}
 
 
 def _refuse(a: dict) -> dict:
@@ -93,7 +93,11 @@ def _threshold(a: dict) -> dict:
 
 
 def _ack(a: dict) -> dict:
+    """FS1i r3 (XR): a card the store does not know is refused — ``escalations.resolve`` does nothing on it, in
+    silence, and the receipt said « done ». One resolved already stays a success (a second click, idempotent)."""
     from glorfindel import escalations
+    if not any(e.get("id") == a["card"] for e in escalations.all_escalations()):
+        raise Refusal(f"Escalation {a['card']} not found")
     escalations.resolve(a["card"])
     return {"ok": True}
 

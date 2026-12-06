@@ -76,7 +76,8 @@ class SkipButton(discord.ui.Button):
         if done is None:                    # FS1i: the watch writes
             await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
-        await _judged(self, interaction, skipped)    # the Skip acknowledges the card itself: no « not acknowledged »
+        # The Skip acknowledges the card itself: no « not acknowledged »; the watch's note said beside it (FS1i r3).
+        await _judged(self, interaction, skipped + bot_state.unacked(done, self.esc))
 
 
 def buttons(esc: dict, legacy: bool = False) -> list[discord.ui.Button]:

@@ -197,7 +197,7 @@ def test_the_vms_window_holds_its_cards_and_says_what_was_done_in_it():
     assert "select all ${Number(judgeable.length)}</label>" in win and "${_on('change', 'pickGroupAll')}" in win
     assert "${_attr(_escWin.given[c.id] || 'handled')}" in win
     assert "${_on('change', 'pickGroupOf', mine.join(','))}" in _fn("_escWindowGroup")
-    assert ("if (where === 'group') for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') "
+    assert ("if (where === 'group') for (const l of lines) if (['ok', 'unacked', 'noted'].includes(l.state)) "
             "_escWin.given[l.id] = done;") in _fn("_runBatch")
 
 
@@ -378,7 +378,7 @@ function _seg(s) { return s; }
 function refreshState() {}
 let answers = {};
 async function _asked(url) { return answers[url] || {}; }
-""" + js_engine.take(JS, "doAck", "doAckAll", "doApproveRule", "doRejectRule") + """
+""" + js_engine.take(JS, "_stateSaid", "doAck", "doAckAll", "doApproveRule", "doRejectRule") + """
 (async () => {
   answers = { '/api/action/ack/c1': { error: 'the watch does not take the gestures' } };
   await doAck('c1');
@@ -411,4 +411,39 @@ def test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_writt
         ["✗ gone — ⚠ not acknowledged: no card", 8000],
         ["✓ Rule 'r' added to the client's layer — restart watch to activate", 3000],
     ], calls
+
+
+_NOTED = _TOASTS.split("(async () => {")[0] + """
+(async () => {
+  const noted = { ok: true, via: 'queue', receipt_note: 'the store was read again' };
+  answers = { '/api/action/ack/c1': noted };
+  await doAck('c1');
+  answers = { '/api/action/ack/c1': { ok: true }, '/api/action/ack/c2': noted };
+  await doAckAll('c1,c2');
+  answers = { '/api/action/approve-rule/p1': { ...noted, rule_name: 'r', rule_bound: true }, '/api/action/ack/c1': noted };
+  await doApproveRule('p1', 'c1');
+  emit(JSON.stringify([calls, _stateSaid('✓ Marked right', { error: 'gone', receipt_note: 'x' }),
+                       _stateSaid('✓ Marked right', { ok: true, receipt_note: '' })]));
+})();
+"""
+
+
+def test_a_gesture_done_with_the_watchs_note_is_a_warning_never_a_check_mark_alone():
+    """FS1i r3 (XR): a receipt done with the watch's note (``receipt_note``, what it could not do once the change
+    written — FS1f's form, ``_modeSaid``) is said ⚠ with the watch's words, 8 s — the Ack, « Ack all », a rule's
+    answer and its card's Ack; every gesture of the local state the same (``_stateSaid``). A refusal keeps its own
+    words; no note, the text as it was."""
+    calls, refused, plain = json.loads(js_engine.run(_NOTED))
+    assert calls == [
+        ["⚠ Acknowledged — the watch says: the store was read again", 8000],
+        ["⚠ Acknowledged (2) — the watch says: the store was read again", 8000],
+        ["⚠ Rule 'r' added to the client's layer — restart watch to activate — the watch says: the store was read "
+         "again — ⚠ acknowledged, the watch says: the store was read again", 8000],
+    ], calls
+    assert (refused, plain) == ("✓ Marked right", "✓ Marked right")
+    for name in ("judgeCard", "confirmProposed", "refuseProposed", "answerException", "ackWatchCards"):
+        assert "_stateSaid(" in _fn(name), name
+    for name in ("_judgeOne", "_gestureOne"):
+        assert "if (d.receipt_note) return { state: 'noted', why: String(d.receipt_note) };" in _fn(name), name
+    assert "l.state === 'noted'" in _fn("_batchPanel")
 

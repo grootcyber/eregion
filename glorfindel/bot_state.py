@@ -28,14 +28,22 @@ def _by(user) -> dict:
             "name": str(getattr(user, "display_name", "") or "")[:100]}
 
 
+NOTE_FIELD = "watch_note"     # FS1i r3: the watch's note on a receipt done, carried in the result the bot says
+
+
 def _said(followed: dict) -> tuple[dict | None, str]:
-    """(result, "") once done; (None, what to say) otherwise — the watch's reason, never « done »."""
+    """(result, "") once done; (None, what to say) otherwise — the watch's reason, never « done ». FS1i r3 (XR): a
+    receipt done with the watch's note (what it could not do once the change written, the page's ``receipt_note``)
+    carries it in the result (``NOTE_FIELD``), said as a warning beside the button's words (``unacked``)."""
     r = followed.get("receipt")
     if not isinstance(r, dict):
         return None, f"✗ {followed.get('state', '?')} — {followed.get('error') or '?'}"
     if r.get("state") == "done":
         result = r.get("result")
-        return (result if isinstance(result, dict) else {"ok": True}), ""
+        result = dict(result) if isinstance(result, dict) else {"ok": True}
+        if note := str(r.get("reason") or "").strip():
+            result[NOTE_FIELD] = note[:300]
+        return result, ""
     return None, f"✗ {r.get('reason') or r.get('code') or r.get('state')}"
 
 
@@ -67,11 +75,23 @@ def later_in(channel, esc: dict, done_said, *, archive: str = ""):
 
 
 def unacked(result: dict | None, esc: dict) -> str:
-    """A judgement written whose acknowledgement failed (``state_requests._ack_after``): said, never told done."""
+    """What is said beside « done »: a judgement written whose acknowledgement failed (``state_requests._ack_after``),
+    and the watch's note on its receipt (FS1i r3, ``NOTE_FIELD``) — each a warning, never told done alone."""
     from glorfindel.bot import _masked
     from glorfindel.chat_text import discord_text
-    why = (result or {}).get("unacked")
-    return f" — ⚠ not acknowledged: {discord_text(_masked(why, esc))}" if why else ""
+    why, note = (result or {}).get("unacked"), (result or {}).get(NOTE_FIELD)
+    return ((f" — ⚠ not acknowledged: {discord_text(_masked(why, esc))}" if why else "")
+            + (f" — ⚠ the watch says: {discord_text(_masked(note, esc))}" if note else ""))
+
+
+def _withdraw(rid: str) -> None:
+    """The bot's request removed once its receipt is read — a cleaning apart (FS1i r3, XR): its failure (the
+    directory unwritable…) said in the bot's log, never the receipt kept from the click nor from the thread."""
+    from eregion_core import action_queue as aq
+    try:
+        aq.withdraw("bot", rid)
+    except Exception as exc:                     # noqa: BLE001 — the receipt is said all the same
+        print(f"Bot: request {rid[:8]} not withdrawn — {type(exc).__name__}: {str(exc)[:200]}")
 
 
 async def _follow_later(op: str, rid: str, public, later) -> None:
@@ -82,7 +102,7 @@ async def _follow_later(op: str, rid: str, public, later) -> None:
         while True:
             followed = aq.follow("bot", rid, watch_public=public)
             if followed.get("final"):
-                aq.withdraw("bot", rid)
+                _withdraw(rid)
                 result, said = _said(followed)
                 await later(result, said if result is not None
                             else f"✗ {op} not written by the watch ({rid[:8]}): {said.removeprefix('✗ ')} — "
@@ -114,7 +134,7 @@ async def ask(op: str, args: dict, user, *, wait_s: float | None = None, later=N
     while True:
         followed = aq.follow("bot", rid, watch_public=public)
         if followed.get("final"):
-            aq.withdraw("bot", rid)
+            _withdraw(rid)
             return _said(followed)
         if loop.time() - started >= wait_s:
             state = followed.get("state", "?")

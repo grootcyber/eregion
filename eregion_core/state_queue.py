@@ -140,6 +140,10 @@ def args_refusal(op: str, args: dict) -> str:
             return f"{name} is not a {kind.__name__}"
         if kind is str and len(value) > (NOTE_MAX if name == "note" else TEXT_MAX):
             return f"{name} is longer than it may be"
+        # FS1i r3 (XR): an id, a verdict, a cause… is said back in the watch's refusals, on its terminal and in
+        # Discord — never a control character (an escape sequence from a console taken). Refused, never quoted.
+        if kind is str and name != "note" and not value.isprintable():
+            return f"{name} holds a character that is not printable"
     for name in ("card", "proposal"):
         if name in spec and not args[name].strip():
             return f"{name} is empty"

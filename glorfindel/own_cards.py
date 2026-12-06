@@ -17,6 +17,7 @@ as before.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 NAME = "own_cards.json"
@@ -31,12 +32,15 @@ def _file() -> Path:
 
 
 def _write() -> None:
-    """The register written whole (0600); a failure never stops a card being written."""
+    """The register written whole (0600); a failure never stops a card being written. FS1i r3 (XR): said on the
+    watch's stderr, once a failure — unsaid, a card of the watch's is no longer its own after a restart, and the
+    next detection writes a second card beside it."""
     try:
         from glorfindel.response.state import _atomic_write_text
         _atomic_write_text(_file(), json.dumps(list(_IDS)))
-    except Exception:
-        pass
+    except Exception as exc:                     # noqa: BLE001 — the card is written all the same
+        print(f"⚠ own cards: the register of the watch's cards not written — {type(exc).__name__}: "
+              f"{str(exc)[:200]}; after a restart, a card it wrote may be folded into no more", file=sys.stderr)
 
 
 def start(store_ids) -> None:

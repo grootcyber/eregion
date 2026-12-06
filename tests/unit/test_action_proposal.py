@@ -476,6 +476,26 @@ def test_the_registers_first_start_takes_the_stores_cards_as_the_watchs(watch, m
     assert own_cards.owns(cid) and _record() == cid
 
 
+def test_a_register_not_written_is_said_and_the_card_written_all_the_same(watch, monkeypatch, capsys):
+    """FS1i r3 (XR): the register's write failing is said on the watch's stderr, once a failure — unsaid, a card of
+    the watch's would no longer be its own after a restart; the card itself is written all the same."""
+    from glorfindel import own_cards
+    from glorfindel.response import state
+    written = state._atomic_write_text
+
+    def _full(path, text, *a, **k):
+        if path.name == own_cards.NAME:
+            raise OSError("disk full")
+        return written(path, text, *a, **k)
+
+    monkeypatch.setattr(state, "_atomic_write_text", _full)
+    cid = _record(etype="low_confidence")
+    assert _card(cid)["status"] == "pending" and own_cards.owns(cid)
+    err = capsys.readouterr().err
+    assert err.count("⚠ own cards: the register of the watch's cards not written — OSError: disk full") == 1, err
+    assert _record(etype="low_confidence") == cid and "own cards" not in capsys.readouterr().err   # a fold: no write
+
+
 def test_outside_the_watch_every_card_folds_as_before():
     """The CLI, the tests: no register — a card folds into whichever waits."""
     cid = _forge(reason="forged")

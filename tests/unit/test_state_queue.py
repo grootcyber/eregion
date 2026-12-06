@@ -463,3 +463,101 @@ def test_a_receipt_that_never_turns_final_is_said_at_the_follows_bound(world, mo
                            archive="All escalations acknowledged", poll=False, take_s=-1, stuck=True)
     assert len(thread.sent) == 1 and thread.sent[0].startswith("⏳ ack \\(") and "its receipt will say" in thread.sent[0]
     assert thread.archived == "" and _of(cid)["status"] == "pending"
+
+
+# ── r3 (the cross-review): what the watch says back, an Ack that touches nothing, a withdrawal that fails ─────
+
+@pytest.mark.parametrize("op, args", [
+    ("ack", {"card": "c-1\x1b[2J"}),
+    ("verdict", {**ARGS, "cause": "\x1b]0;forged\x07"}),
+    ("hypothesis", {"card": "c-1", "hypothese": "H1‮", "verdict": "right", "note": ""}),
+    ("approve_rule", {"proposal": "p-1\nforged line"}),
+])
+def test_an_argument_that_is_not_printable_is_refused_never_quoted(op, args):
+    """M628 (FS1i r3, XR): a card, a cause, a hypothesis, a proposal is said back in the watch's refusals — on its
+    terminal (Rich lets ESC through) and in Discord. A console taken would write escape sequences there: such an
+    argument is refused ``malformed`` at the verification, the character never quoted; the free note alone may hold
+    a line break. The service never deposits one either (``deposit`` runs the same check)."""
+    with pytest.raises(aq.Refused) as r:
+        _verify(sq.new(CONSOLE, service="console", op=op, args=args, by=BY))
+    assert r.value.code == "malformed" and "not printable" in str(r.value), r.value
+    assert str(r.value).isprintable(), repr(str(r.value))
+    assert _verify(sq.new(CONSOLE, service="console", op="verdict", args={**ARGS, "note": "seen\nthen left"}, by=BY))
+
+
+def test_the_console_deposits_no_argument_that_is_not_printable(world, monkeypatch):
+    client = _console(world, monkeypatch)
+    out = client.post("/api/action/ack/c-1%1b%5b2J", json={}).json()
+    assert not out.get("pending") and "not printable" in out.get("error", ""), out
+    assert not list(aq.request_dir("console", world.root).glob("*.json")), "deposited"
+
+
+def test_an_ack_of_a_card_the_store_does_not_know_is_refused_never_done(world, monkeypatch):
+    """M646 (FS1i r3, XR): ``escalations.resolve`` does nothing, in silence, on a card it does not hold — the receipt
+    said « done ». The watch refuses it (``guard``), its words said; a card resolved already stays a success (a second
+    click)."""
+    client = _console(world, monkeypatch)
+    out = client.post("/api/action/ack/no-such-card", json={}).json()
+    world.q.poll()
+    got = client.get(out["follow"]).json()
+    assert not got.get("ok") and got["refused"] == "guard" and "no-such-card not found" in got["error"], got
+    cid = _card()
+    for _ in range(2):
+        out = client.post(f"/api/action/ack/{cid}", json={}).json()
+        world.q.poll()
+        assert client.get(out["follow"]).json()["ok"]
+    assert _of(cid)["status"] == "resolved"
+
+
+def test_a_judgement_asked_by_a_prefix_acknowledges_the_card_it_judged(world):
+    """M647 (FS1i r3, XR): the store judges a card by a prefix of its id; its acknowledgement goes to that card's own
+    id — never to the prefix, which resolves nothing (the card judged, left waiting, no « not acknowledged »)."""
+    cid = _card()
+    doc = sq.new(aq.load_service_key("console"), service="console", op="verdict",
+                 args={**ARGS, "card": cid[:8], "ack": True}, by=BY)
+    aq.deposit(doc, world.root)
+    world.q.poll()
+    r = aq.read_receipt("console", doc["id"], root=world.root, watch_public=WATCH.public)
+    assert r["state"] == "done" and "unacked" not in r["result"], r
+    assert _of(cid)["verdict"] == "right" and _of(cid)["status"] == "resolved"
+
+
+def test_a_withdrawal_that_fails_never_hides_the_watchs_answer(world, monkeypatch, capsys):
+    """M648 (FS1i r3, XR): the bot's request withdrawn once its receipt read is a cleaning apart — the directory
+    unwritable, the click still says the watch's answer (and the follow past it, in the thread); its failure in
+    the bot's log. The console's read of a receipt the same."""
+    def _denied(*_a, **_k):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(aq, "withdraw", _denied)
+    cid = _card()
+    assert _bot_ask(world, monkeypatch, "ack", {"card": cid}) == ({"ok": True}, "")
+    result, said = _bot_ask(world, monkeypatch, "skip", {"card": "no-such-card", "note": ""})
+    assert result is None and said.startswith("✗ ") and "no-such-card" in said, said
+    assert "not withdrawn — PermissionError: read-only" in capsys.readouterr().out
+    other = _card("decision")
+    _, _, thread = _follow(world, monkeypatch, "verdict", {**ARGS, "card": other, "ack": True}, _of(other),
+                           lambda r: f"judged {r['verdict']}")
+    assert thread.sent == ["judged right"], thread.sent
+    from eregion_console import action_requests
+    monkeypatch.setattr(action_requests, "withdraw", _denied)
+    client = _console(world, monkeypatch)
+    last = _card("low_confidence")
+    out = client.post(f"/api/escalations/{last}/verdict", json={"verdict": "right"}).json()
+    world.q.poll()
+    got = client.get(out["follow"])
+    assert got.status_code == 200 and got.json()["ok"] and got.json()["verdict"] == "right", got.text
+    assert "not withdrawn — PermissionError: read-only" in capsys.readouterr().out
+
+
+def test_a_receipt_done_with_the_watchs_note_is_said_as_a_warning_never_done_alone():
+    """FS1i r3 (XR): a receipt done with the watch's note (the page's ``receipt_note``) — the bot carries it in the
+    result and says it beside the button's words, a warning; none on a receipt without it."""
+    pytest.importorskip("discord")
+    from glorfindel import bot_state
+    result, said = bot_state._said({"final": True, "receipt": {"state": "done", "result": {"ok": True},
+                                                                "reason": "the card was resolved already"}})
+    assert said == "" and result == {"ok": True, bot_state.NOTE_FIELD: "the card was resolved already"}
+    assert bot_state.unacked(result, {"id": "c-1"}) == " — ⚠ the watch says: the card was resolved already"
+    plain, _ = bot_state._said({"final": True, "receipt": {"state": "done", "result": {"ok": True}, "reason": ""}})
+    assert plain == {"ok": True} and bot_state.unacked(plain, {"id": "c-1"}) == ""

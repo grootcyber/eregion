@@ -16,8 +16,12 @@ read-only, keep their own files in ``runs/``; the watch's register of its cards 
   left waiting — or two requests a card again);
 - the review, round 2: M624 the Ack's toast given a flag for its duration (the watch's refusal gone in 1 ms, unread);
   M625 the same for « Ack all »; M626 a rule's answer written over by « ✓ Acknowledged » (its refusal unread); M627
-  the Skip acknowledged a second time (a failure of that write says « not acknowledged » on a skipped card).
-M702–M709, M712, M717–M719, M624–M627."""
+  the Skip acknowledged a second time (a failure of that write says « not acknowledged » on a skipped card);
+- the review, round 3 (Codex's): M628 an argument holding a control character taken (said back on the watch's
+  terminal and in Discord); M646 the Ack of a card the store does not know said done; M647 a judgement asked by a
+  prefix acknowledges the prefix (the card judged, left waiting, unsaid); M648 the bot's withdrawal failing hides the
+  watch's answer.
+M702–M709, M712, M717–M719, M624–M628, M646–M648."""
 _SQ = "tests/unit/test_state_queue.py::"
 _RO = "tests/unit/test_state_read_only.py::"
 _AP = "tests/unit/test_action_proposal.py::"
@@ -59,7 +63,8 @@ MUTANTS = [
      "    return aq.Rate(10 ** 6, \"requests of the local state\")\n"),
     ("M718", "« Ack all » asks every card at once, past the console's gestures in flight (FS1i r1)",
      "eregion_console/static/glorfindel.js",
-     "    for (const id of ids) {\n      const d = await _asked(`/api/action/ack/${_seg(id)}`);\n      if (d.error) said.push(d);\n    }\n",
+     "    for (const id of ids) {\n      const d = await _asked(`/api/action/ack/${_seg(id)}`);\n      if (d.error) said.push(d);\n"
+     "      else if (d.receipt_note) noted.push(d);\n    }\n",
      "    said.push(...(await Promise.all(ids.map(id => _asked(`/api/action/ack/${_seg(id)}`)))).filter(d => d.error));\n"),
     ("M719", "the route drops the page's ack: a verdict judged, its card left waiting (FS1i r1)",
      "eregion_console/judging.py",
@@ -67,20 +72,35 @@ MUTANTS = [
      "    return False\n"),
     ("M624", "the Ack's toast given a flag for its duration: the watch's refusal gone before it is painted (FS1i r2)",
      "eregion_console/static/glorfindel.js",
-     "    toast(said + ack, d.error || bad ? 8000 : 3000);\n",
+     "    toast(said + ack, d.error || bad || d.receipt_note ? 8000 : 3000);\n",
      "    toast(said + ack, !!d.error);\n"),
     ("M625", "« Ack all »'s toast given a flag for its duration: its refusals gone unread (FS1i r2)",
      "eregion_console/static/glorfindel.js",
-     "                      : `✓ Acknowledged (${ids.length})`, said.length ? 8000 : 3000);\n",
-     "                      : `✓ Acknowledged (${ids.length})`, !!said.length);\n"),
+     "                      : _stateSaid(`✓ Acknowledged (${ids.length})`, noted[0]), "
+     "said.length || noted.length ? 8000 : 3000);\n",
+     "                      : _stateSaid(`✓ Acknowledged (${ids.length})`, noted[0]), !!said.length);\n"),
     ("M626", "a rule's answer written over by « ✓ Acknowledged »: its refusal unread (FS1i r2)",
      "eregion_console/static/glorfindel.js",
-     "    await doAck(escId, said, !d.ok || d.rule_bound === false);\n",
+     "    await doAck(escId, _stateSaid(said, d), !d.ok || d.rule_bound === false || !!d.receipt_note);\n",
      "    toast(said, 8000);\n    await doAck(escId);\n"),
     ("M627", "the Skip acknowledged a second time: « not acknowledged » said on a card it acknowledged (FS1i r2)",
      "glorfindel/state_requests.py",
      "    return {\"ok\": True, \"skipped\": e[escalations.SKIPPED_FIELD][\"at\"]}\n",
      "    return {\"ok\": True, \"skipped\": e[escalations.SKIPPED_FIELD][\"at\"], **_ack_after(a[\"card\"], True)}\n"),
+    ("M628", "an argument holding a control character taken, said back on the watch's terminal (FS1i r3)",
+     "eregion_core/state_queue.py",
+     "        if kind is str and name != \"note\" and not value.isprintable():\n",
+     "        if False:\n"),
+    ("M646", "the Ack of a card the store does not know said done (FS1i r3)", "glorfindel/state_requests.py",
+     "    if not any(e.get(\"id\") == a[\"card\"] for e in escalations.all_escalations()):\n",
+     "    if False:\n"),
+    ("M647", "a judgement asked by a prefix acknowledges the prefix: the card judged, left waiting (FS1i r3)",
+     "glorfindel/state_requests.py",
+     "            **_ack_after(e[\"id\"], a[\"ack\"])}\n",
+     "            **_ack_after(a[\"card\"], a[\"ack\"])}\n"),
+    ("M648", "the bot's withdrawal failing hides the watch's answer (FS1i r3)", "glorfindel/bot_state.py",
+     "            _withdraw(rid)\n            return _said(followed)\n",
+     "            aq.withdraw(\"bot\", rid)\n            return _said(followed)\n"),
 ]
 
 TESTS = {
@@ -100,4 +120,8 @@ TESTS = {
     "M625": f"{_JB}test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_written_over",
     "M626": f"{_JB}test_a_refused_ack_stays_long_enough_to_be_read_the_rules_answer_never_written_over",
     "M627": f"{_SQ}test_a_skip_acknowledges_its_card_itself_never_a_second_ack_to_fail",
+    "M628": f"{_SQ}test_an_argument_that_is_not_printable_is_refused_never_quoted",
+    "M646": f"{_SQ}test_an_ack_of_a_card_the_store_does_not_know_is_refused_never_done",
+    "M647": f"{_SQ}test_a_judgement_asked_by_a_prefix_acknowledges_the_card_it_judged",
+    "M648": f"{_SQ}test_a_withdrawal_that_fails_never_hides_the_watchs_answer",
 }
