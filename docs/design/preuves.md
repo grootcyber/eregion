@@ -7159,16 +7159,26 @@ ne trouvait plus rien à retirer, `ended`. La règle restait sur le NSG d'une VM
 la nommait. Elle fermait depuis Internet les ports d'administration de l'adresse d'api-nic, quelle que
 soit la carte qui la tiendrait ensuite. L'oracle a raison : I7 veut qu'aucune règle de probation ne
 survive à sa fin. **Correctif** : une écriture qui a levé est relue (`_rule_state`). Lue non absente,
-présente ou sa lecture en échec aussi, elle est retirée avec les autres ; son retrait refusé, elle reste
-dans `left`, l'état la garde nommée, la probation suspendue, et sa fin la retire. La sévérité d'I7
-ne change pas. Figées : `test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_is_taken_off`
-(`test_invariant_regressions.py`, la séquence de la porte et sa réduction, rouges sur 33e4a427), et
-`test_a_write_that_landed_then_answered_429_is_taken_off_or_kept_named` (`test_probation_ports.py` :
-retirée ; relue en échec, retirée ; retrait refusé, gardée nommée puis retirée à la fin). Le blob passe
-(DidNotReproduce) ; la machine, graine 954205983 à 500 exemples puis sans graine, passe. Mutants
-(`scripts/mutants/PRB1.py`) : **M1976** (seules les écritures qui ont répondu retirées : le défaut
-remis), **M1977** (une écriture qui a levé retirée seulement lue présente : une lecture en échec la
-laisse).
+présente ou sa lecture en échec aussi, elle est **laissée** sur le NSG et dite laissée (`left`) : l'état
+la garde nommée, la levée retenue laisse la probation `suspended`, et sa fin la retire. Les écritures qui
+ont répondu suivent le retrait habituel. La sévérité d'I7 ne change pas.
+**La relecture (r1) a écarté un premier correctif** qui retirait aussi l'écriture qui a levé. Il tenait
+I7, mais la même pose sert à la réaffirmation (`reassert_probation.py`) : une probation active, la VM
+hors de sa quarantaine, sa règle disparue (un `terraform apply`), la remise atterrit sous un 429. Retirée,
+la règle rouvrait depuis Internet les ports d'administration pendant la probation, alors que 33e4a427 la
+laissait, nommée. De même pour une probation suspendue dont la nouvelle levée échoue avant d'écrire : la
+règle relue présente est l'ancienne (§6.5 de `levee-probation.md`). Laissée, elle reste posée et nommée.
+Figées : `test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and_its_end_takes_it_off`
+(`test_invariant_regressions.py`, la séquence de la porte et sa réduction, rouges sur 33e4a427 : la règle
+debout, nommée par aucun état), et dans `test_probation_ports.py` :
+`test_a_write_that_answered_an_error_is_left_named_when_it_may_stand` (lue présente ; relue en échec ;
+jamais atterrie, dite `cancelled` comme avant),
+`test_a_rule_put_back_whose_write_answers_429_stays_placed_and_named` (la réaffirmation) et `test_a_suspended_probations_rule_stays_named_when_the_next_lifts_write_fails`. Le
+blob passe (DidNotReproduce) ; la machine, graine 954205983 à 500 exemples puis sans graine, passe.
+Mutants (`scripts/mutants/PRB1.py`) : **M1976** (l'écriture qui a levé jamais relue : le défaut
+remis), **M1977** (laissée seulement lue présente : une lecture en échec la dit `cancelled` debout),
+**M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
+**M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
