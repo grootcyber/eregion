@@ -181,9 +181,10 @@ def readiness_after(req: aq.ConfigRequest, ack: dict | None) -> str:
             readiness.acknowledge(ref, ack["codes"], f"{by['via']}:{by['session']}")
             readiness.check_again(ref)                # the watch's own verdict, never the console's
             readiness.resolve_card(ref)
-    except Exception as exc:
-        return (f"the readiness could not be noted ({type(exc).__name__}: {str(exc)[:160]}) — the VM stays in "
-                "human_only until the watch checks it again")
+    except Exception as exc:                          # never the path on the receipt: its reason alone (r1)
+        why = getattr(exc, "strerror", None) or type(exc).__name__
+        return (f"the readiness could not be noted ({str(why)[:80]}) — the VM stays in human_only until the watch "
+                "checks it again")
     return ""
 
 

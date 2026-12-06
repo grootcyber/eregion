@@ -4254,7 +4254,9 @@ async function _settled(d, every = 1000, span = 750 * 1000) {
     let f;
     try { f = await (await fetch(`/api/queue/${_seg(d.request)}`)).json(); }
     catch (e) { continue; }
-    if (!f.pending) return { ...d, ...f, pending: false };
+    // FS1f r1: the route's own note kept when the receipt says none (« Ready VMs act alone… »); the watch's,
+    // kept apart too (`receipt_note`): what it could not do once the change written, said as a warning.
+    if (!f.pending) return { ...d, ...f, pending: false, note: f.note || d.note || '', receipt_note: f.note || '' };
     const now = _QUEUE_SAID[f.state] || String(f.state || '');
     if (now && now !== said) { said = now; toast('⏳ Request ' + String(d.request).slice(0, 8) + ': ' + now, 4000); }
   }
@@ -4433,7 +4435,7 @@ function _defaultAskPaint() {
 
 function setAutonomyMode(vmName, mode) {
   return _askMode(vmName, mode, async () => (await _post(`/api/autonomy/${_seg(vmName)}`, { mode })).json(),
-                  d => [_modeSaid(d, `Mode ${mode} set for ${vmName}`)]);
+                  d => [_modeSaid(d, `Mode ${mode} set for ${vmName}`), d.receipt_note ? 9000 : undefined]);
 }
 
 // ── Activation (L6): no VM leaves human-only without its readiness being shown ──
@@ -4475,7 +4477,7 @@ async function openActivation(vmName) {
     closeModal();                                  // ACT1: at once — the tile says the rest
     _askMode(vmName, 'activation', async () => (await _post(`/api/activate/${_seg(vmName)}`,
                                                           { acknowledged: a.reserve_codes || [] })).json(),
-             d => [_modeSaid(d, `Autonomous response on for ${vmName}`)]);
+             d => [_modeSaid(d, `Autonomous response on for ${vmName}`), d.receipt_note ? 9000 : undefined]);
   };
   // Cancel or click outside: the selector re-renders from the real mode.
   document.getElementById('modal-cancel').onclick = () => { closeModal(); refreshState(); };

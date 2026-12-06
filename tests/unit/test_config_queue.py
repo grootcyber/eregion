@@ -1149,6 +1149,102 @@ def test_a_readiness_the_watch_cannot_note_is_said_and_never_opens(world, monkey
     assert readiness.effective_mode(RID_A, "non_disruptive")[0] == "human_only"
 
 
+def test_a_readiness_error_never_puts_a_path_on_the_receipt(world, monkeypatch):
+    """FS1f r1: the receipt says why the readiness could not be noted — its reason, never the file's path."""
+    from glorfindel import readiness
+
+    def broken(*a, **k):
+        raise OSError(13, "Permission denied", "/home/someone/.glorfindel/readiness.json")
+    monkeypatch.setattr(readiness, "acknowledge", broken)
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                                 "acknowledged": {"resource_id": RID_A, "codes": ["no_drain"]}})
+    assert r["state"] == "done" and "(Permission denied)" in r["reason"], r
+    assert "readiness.json" not in r["reason"] and "/home" not in r["reason"] and "OSError" not in r["reason"], r
+
+    def odd(*a, **k):
+        raise ValueError("/a/path")
+    monkeypatch.setattr(readiness, "acknowledge", odd)
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                                 "acknowledged": {"resource_id": RID_A, "codes": ["no_drain"]}})
+    assert "(ValueError)" in r["reason"] and "/a/path" not in r["reason"], r
+
+
+def test_an_activation_without_cfg5s_flag_is_written_and_its_reserves_noted(world, monkeypatch):
+    """FS1f r1 (the review's 8): CFG5's flag off, an activation with its reserves accepted is done — the mode written,
+    the reserves noted by the watch, checked again — never held behind the flag."""
+    from glorfindel import readiness
+    monkeypatch.delenv(aq.CONFIG_FLAG_ENV)
+    world["q"].environ = {aq.FLAG_ENV: "1"}
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive",
+                                 "acknowledged": {"resource_id": RID_A, "codes": ["no_drain"]}})
+    assert r["state"] == "done" and r["result"]["applied"] and not r["reason"], r
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    rec = readiness._raw(RID_A)
+    assert rec["acknowledged"] == ["no_drain"] and rec["recheck"] is True, rec
+
+
+_MODE_SAID = r"""
+const toasts = [];
+const toast = t => toasts.push(t);
+const _seg = s => s;
+let receipt = null;
+(async function (setTimeout, fetch) {
+  FNS
+  const out = {};
+  for (const [name, first, rec, what] of CASES) {
+    receipt = rec;
+    const d = await _settled(first, 0, 60000);
+    out[name] = { said: _modeSaid(d, what), note: d.note || '' };
+  }
+  emit(JSON.stringify(out));
+})(f => f(), async () => ({ json: async () => receipt }));
+"""
+
+
+def _mode_said(cases: list) -> dict:
+    from . import js_engine
+    static = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
+    fns = (js_engine.take((static / "glorfindel.js").read_text(encoding="utf-8"), "_QUEUE_SAID", "_settled")
+           + js_engine.take((static / "config_changes.js").read_text(encoding="utf-8"), "_modeSaid"))
+    return json.loads(js_engine.run(_MODE_SAID.replace("FNS", fns).replace("CASES", json.dumps(cases))))
+
+
+def test_the_page_says_a_readiness_the_watch_could_not_note_as_a_warning(world, console, monkeypatch):
+    """FS1f r1 (the review's 1): the mode written, the readiness not noted — the page says it with a ⚠ and the
+    server's reason (the VM stays in human_only), never « ✓ Autonomous response on »; the receipt read as the route
+    gives it (GET /api/queue/<id>)."""
+    from glorfindel import readiness
+    _assessed(monkeypatch)
+
+    def broken(*a, **k):
+        raise OSError(28, "No space left")
+    monkeypatch.setattr(readiness, "acknowledge", broken)
+    first = console.post("/api/activate/vm-a", json={"acknowledged": ["no_drain"]}).json()
+    world["q"].poll()
+    receipt = console.get(f"/api/queue/{first['request']}").json()
+    assert receipt["ok"] and "the readiness could not be noted" in receipt["note"], receipt
+    applied = {**receipt, "note": ""}
+    got = _mode_said([["not_noted", first, receipt, "Autonomous response on for vm-a"],
+                      ["noted", first, applied, "Autonomous response on for vm-a"]])
+    said = got["not_noted"]["said"]
+    assert said.startswith("⚠ Autonomous response on for vm-a") and "✓" not in said, said
+    assert "the readiness could not be noted (No space left)" in said and "stays in human_only" in said, said
+    assert got["noted"]["said"] == "✓ Autonomous response on for vm-a — applied by the watch", got
+
+
+def test_the_default_modes_note_outlives_an_empty_receipt_note():
+    """FS1f r1 (the review's 2): the route's note (« Ready VMs act alone… ») is kept when the receipt says none —
+    never wiped by its empty note; a note of the receipt said in its place."""
+    note = "Ready VMs act alone within a minute; VMs with reserves stay in human-only and ask for confirmation."
+    first = {"via": "queue", "request": "r1", "pending": True, "op": "set_default_mode", "note": note}
+    done = {"via": "queue", "request": "r1", "ok": True, "result": {"applied": True}, "note": ""}
+    held = {**done, "result": {"applied": False}, "note": "written, and held: default"}
+    got = _mode_said([["empty", first, done, "Default mode set to non_disruptive"],
+                      ["held", first, held, "Default mode set to non_disruptive"]])
+    assert got["empty"] == {"said": "✓ Default mode set to non_disruptive — applied by the watch", "note": note}, got
+    assert got["held"]["note"] == "written, and held: default" and got["held"]["said"].startswith("⏸"), got
+
+
 def test_the_default_mode_through_the_queue(world, console):
     d = console.patch("/api/config/autonomy/default", json={"mode": "human_only"}).json()
     assert d["pending"] and d["op"] == "set_default_mode", d

@@ -72,9 +72,12 @@ function _changesConfig() {
 }
 
 // The answer of a change of the mode, once its request settled (`_settled`, glorfindel.js): applied, held, or refused.
+// FS1f r1: the mode written, what the watch could not do after it (its receipt's note: the readiness not noted —
+// the VM stays in human_only) is a warning with the server's reason, never a « ✓ … on ».
 function _modeSaid(d, what) {
   if (d.error) return '✗ ' + d.error;
   const r = d.result || {};
   if (d.via === 'queue' && r.applied === false) return `⏸ ${what}: written, held until confirmed`;
+  if (d.via === 'queue' && d.receipt_note) return `⚠ ${what}: written by the watch, which says: ${d.receipt_note}`;
   return `✓ ${what}` + (d.via === 'queue' ? ' — applied by the watch' : '');
 }
