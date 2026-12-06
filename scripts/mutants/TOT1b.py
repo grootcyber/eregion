@@ -1,6 +1,6 @@
 """TOT1b (#685, the r2 review of TOT1): the restore's flag read on Imladris as compose reads it — deploy.sh's
-restore_flag on only where compose hands exactly « 1 » (measured form by form), host_env.py --check refusing a line
-compose reads as the flag in a form deploy.sh keeps off; at a deployment with the flag off, an executor compose fails
+restore_flag on only where the last uncommented line naming the flag is `=1` in a form compose reads alike (measured
+form by form), host_env.py --check refusing any other line that names it; at a deployment with the flag off, an executor compose fails
 to stop stopped by its container's id; --check reading host.env cut at « \\n » only — M1847–M1849,
 M1858, measured by tests/unit/test_host_notoken.py."""
 DEPLOY = "infra/glorfindel-host/deploy.sh"

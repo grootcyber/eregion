@@ -3417,14 +3417,19 @@ refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la
    prise par personne, et dite non prise.
 4. **Le secret du code** : `make imladris-restore-code`, le QR scanné dans l'application, un code tapé
    pour le confirmer.
-5. **L'exécuteur** : `make imladris-restore-start`. Il lit le drapeau dans le `.env` posé par le push (sa
-   dernière ligne `EREGION_RESTORE_QUEUE=` hors commentaire, quels que soient les blancs devant le nom,
-   `1` seulement), comme compose
-   le lit (TOT1b, mesuré) : allumé seulement si compose passera exactement `1` — `1`, `"1"` ou `'1'`, un
-   `export` ou des blancs devant, un commentaire après. Une autre forme (`" 1"`, `1"`, `1#c`, une
-   tabulation avant `#`, `KEY: 1`, `$X`, un caractère hors ASCII dans la valeur ou devant le nom) est
-   éteinte, et `host_env.py --check` la refuse avant le push : écrire
-   `EREGION_RESTORE_QUEUE=1`, ou `EREGION_RESTORE_QUEUE=` pour l'éteindre, seul sur sa ligne. Éteint, il
+5. **L'exécuteur** : `make imladris-restore-start`. Il lit le drapeau dans le `.env` posé par le push
+   (TOT1b, mesuré face à compose) : allumé seulement si la dernière ligne non commentée qui nomme le
+   drapeau est `=1` sous une forme lue pareil par compose — `1`, `"1"` ou `'1'`, un `export` ou des
+   blancs devant, un commentaire après ; toute autre ligne qui le nomme est refusée par
+   `host_env.py --check` avant le push, et tenue éteinte. Il la lit plus large que compose, du côté
+   sûr : le nom n'importe où sur la ligne, après la valeur entre guillemets d'une autre variable
+   (`FOO="x" EREGION_RESTORE_QUEUE=0`, que compose lit comme le drapeau) comme dans une valeur ou un
+   commentaire (`FOO=x EREGION_RESTORE_QUEUE=0`, que compose ignore). Sont ainsi refusées : `" 1"`,
+   `1"`, `1#c`, une tabulation avant `#`, `KEY: 1`, `$X`, un caractère hors ASCII dans la valeur ou
+   devant le nom. Écrire `EREGION_RESTORE_QUEUE=1`, ou `EREGION_RESTORE_QUEUE=` pour l'éteindre, seul
+   sur sa ligne. Limite connue : une ligne `EREGION_RESTORE_QUEUE=1` à l'intérieur d'une valeur entre
+   guillemets sur plusieurs lignes est dite allumée, alors que compose la prend pour cette valeur ;
+   `--check` refuse le guillemet resté ouvert sur sa ligne, avant le push. Éteint, il
    arrête l'exécuteur au lieu de le démarrer, et le dit. Allumé, son journal dit `the second factor (TOT1): set`, et la ligne
    `to pin at the watch — EREGION_RESTORE_KEY=…`. Un déploiement le relance s'il tournait et que le
    drapeau est allumé ; drapeau éteint, il l'arrête.
