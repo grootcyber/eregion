@@ -6369,6 +6369,16 @@ briques:
     issue: 1685
     doc: docs/design/registre-isolation.md
 
+  - id: s-doc-demarrer-file
+    composant: socle
+    poste: s-documenter
+    nom: "The starting guides say the 0.8.0 queue: the console's key pinned at install, even read-only, or no verdict passes; turning the queue off turns verdicts and acknowledgements off too; a first Imladris starts with the queue off, its keys the next step; the restore from a button off by default, not before TOT1c; restore --wait no longer lifts; five roles, every directory the start creates; no behaviour changes"
+    etat: main
+    release: "0.7"
+    lots: [DMR1]
+    issue: 1794
+    doc: docs/demarrer/bleu.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter

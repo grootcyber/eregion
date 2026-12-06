@@ -52,7 +52,7 @@ Rien de ce guide n'a été rejoué de zéro. Les mesures citées sont celles des
 |---|---|---|
 | 0 | `make doctor PROFILE=bench` sur un poste neuf | les outils verts ; les fichiers du banc absents, chacun avec sa commande |
 | 1 | `make celebrimbor-up`, puis `make celebrimbor-output` (un banc neuf : sur le banc qui tourne, un apply ciblé seulement, [banc.md](banc.md#1-celebrimbor-le-banc)) | le plan relu, ~5 min ; le fragment copié tel quel dans `glorfindel-config.yaml` est accepté par la watch |
-| 2 | les quatre rôles de `infra/identities/` | quatre définitions ; un second abonnement du même tenant refuse le nom (`docs/operations.md`) |
+| 2 | les cinq rôles de `infra/identities/` | cinq définitions ; un second abonnement du même tenant refuse le nom (`docs/operations.md`) |
 | 3 | `make imladris-up` | **sa durée** jusqu'à `~/.eregion-host-ready` (jamais notée) ; le dépôt cloné par la redirection de l'ancien nom (`eregion_repo`) |
 | 4 | `orodruin-up`, `-fingerprint`, `-lock` | l'empreinte lue par Run Command, puis `orodruin-ssh` accepté ; `orodruin-lock` referme la sortie |
 | 5 | `imladris-env` avec les deux canaux exportés, `-push`, `-start REF=<tag>` | `make imladris-logs` : `Return channel: https://…/watch`, `Watch signing key: SHA256:…` |
