@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from .test_host_deploy import Repo, _fake_bin, _git
-from .test_identity_place import HOST, _world, needs_host_tools
+from .test_identity_place import CID, HOST, _world, needs_host_tools
 
 CD = HOST / "cd"
 NOTOKEN = CD / "notoken.sh"
@@ -480,6 +480,59 @@ def test_identity_refused_at_its_start_stays_stopped_and_the_deployment_goes_on(
     assert "identity ran before the deployment and was not started again" in said
     assert lines.index(f"⚠ (identity_host.sh start) {says}") < lines.index(said)
     assert "deployed: v0.12.0" in res.stdout
+
+
+_REAL_START = """#!/bin/bash
+# IDS1: watch-check passes; start is the real identity_host.sh, run in the world of test_identity_place (its fake
+# docker, ssh, sleep and host rule; Imladris's home).
+case "${{1:-}}" in
+  watch-check) exit 0 ;;
+  start) exec env {env} bash {script} start ;;
+esac
+exit 2
+"""
+
+
+@needs_host_tools
+@pytest.mark.parametrize("fake, said", [
+    ({"FAKE_DIES_AFTER": "2"}, "identity started, then stopped"),
+    ({"FAKE_LOGS": "token point 169.254.169.254: silent — no answer within 3 s"}, "did not say it started within"),
+    ({}, None),
+], ids=["exits-after-its-probes", "silent", "said-it-started"])
+def test_deploy_says_the_refusal_of_the_real_start(deployed, tmp_path, fake, said):
+    """IDS1 (#1661), point 5: the real identity_host.sh start behind deploy.sh's identity_again (unchanged) — an
+    executor that exits after its probes, or never says it started, is a refusal: each of its lines marked
+    « ⚠ (identity_host.sh start) », its last ones among them, then « ⚠ identity ran before… », which the CD
+    sends to #deploy; one that said it started, its ✓ unmarked, no « ⚠ »."""
+    import shlex
+    w = _world(tmp_path / "place")
+    w.certs()
+    env = {"HOME": w.h0, "PATH": f"{tmp_path / 'place' / 'bin'}{os.pathsep}{os.environ['PATH']}",
+           "FAKE_LOG": w.log, "FAKE_DIR": w.fake, "FAKE_H0": w.h0, "FAKE_CID": CID,
+           "EREGION_NOTOKEN_SH": w.fake / "notoken", "EREGION_NOTOKEN_TEST": "1", **fake}
+    repo = deployed.repo
+    (repo.work / "infra" / "glorfindel-host" / "identity_host.sh").write_text(_REAL_START.format(
+        env=" ".join(shlex.quote(f"{k}={v}") for k, v in env.items()), script=shlex.quote(str(HOST / "identity_host.sh"))))
+    _git(repo.work, repo.env, "commit", "-q", "-am", "c5")
+    c5 = _git(repo.work, repo.env, "rev-parse", "HEAD")
+    _git(repo.work, repo.env, "tag", "v0.12.1", c5)
+    _git(repo.work, repo.env, "push", "-q", "origin", "main", "--tags")
+    res = deployed.deploy("v0.12.1", c5, FAKE_RAN="abc123")
+    assert res.returncode == 0 and "deployed: v0.12.1" in res.stdout, res.stderr
+    lines = res.stderr.splitlines()
+    warned = [ln for ln in lines if ln.startswith("⚠ identity ")]
+    if said is None:
+        assert any(ln.startswith("  ✓ identity runs") for ln in lines), res.stderr
+        assert warned == [] and not [ln for ln in lines if ln.startswith("⚠ (identity_host.sh start)")]
+        assert w.state() == "running"
+        return
+    (warn,) = warned
+    assert "identity ran before the deployment and was not started again" in warn
+    marked = [ln for ln in lines if ln.startswith("⚠ (identity_host.sh start) ")]
+    assert any(said in ln for ln in marked) and lines.index(marked[-1]) < lines.index(warn), res.stderr
+    assert any("identity's last lines" in ln for ln in marked)
+    assert not [ln for ln in lines if "✓ identity" in ln]
+    assert w.state() == "absent"
 
 
 def test_identity_started_again_says_its_gesture_unmarked(deployed):
