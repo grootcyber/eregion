@@ -71,7 +71,7 @@ def world(tmp_path, monkeypatch):
 @pytest.fixture
 def second_factor(monkeypatch):
     """TOT1 stood in for: the operator's code taken as given — to reach the restore behind it."""
-    monkeypatch.setattr(restore_executor, "second_factor_refusal", lambda req: "")
+    monkeypatch.setattr(restore_executor, "second_factor_refusal", lambda *a, **k: None)
 
 
 def _card(**kw) -> dict:
@@ -82,8 +82,8 @@ def _card(**kw) -> dict:
 
 
 def _ask(w, card, *, service="console", signer=None, resource_id=None, before=BEFORE, by=None, now=None,
-         lifetime_s=rq.MAX_LIFETIME_S, nonce=None) -> dict:
-    doc = rq.new_request(signer or SIGNERS[service], service=service,
+         lifetime_s=rq.MAX_LIFETIME_S, nonce=None, vm="", code="") -> dict:
+    doc = rq.new_request(signer or SIGNERS[service], service=service, vm=vm, code=code,
                          resource_id=resource_id if resource_id is not None else card["resource_id"],
                          card=card["id"], before=before, now=now, lifetime_s=lifetime_s, nonce=nonce,
                          by=by if by is not None else (DISCORD if service == "bot" else
@@ -130,15 +130,88 @@ def test_a_restore_signed_deposited_picked_up_and_started_once(world, second_fac
     assert len(world["conn"].calls) == 1
 
 
-def test_until_tot1_every_restore_from_a_button_is_refused_and_said(world):
-    """M7227: no second factor yet (TOT1, #685) — refused, the reason said, Azure never asked."""
-    doc = _ask(world, _card())
+def test_without_a_secret_every_restore_from_a_button_is_refused_and_said(world):
+    """M7227: no secret drawn (TOT1, #685) — refused whatever the request carries, the reason and the way to
+    draw it said, Azure never asked; the status says it absent."""
+    doc = _ask(world, _card(), vm="vm-example-01", code="123456")
     world["ex"].poll()
     assert _code(world, doc) == "second_factor"
-    assert "TOT1" in _receipt(world, doc)["reason"]
+    reason = _receipt(world, doc)["reason"]
+    assert "TOT1" in reason and "make imladris-restore-code" in reason and "otp.json absent" in reason
     assert world["conn"].calls == []
     status = json.loads((rq.receipts_dir(world["root"]) / rq.STATUS_NAME).read_text())
-    assert "TOT1" in status["second_factor"] and not rq.executor_refusal(status, "status", EXECUTOR.public)
+    assert status["second_factor"].startswith("absent") and not rq.executor_refusal(status, "status",
+                                                                                     EXECUTOR.public)
+
+
+KEY = bytes(range(1, 21))                         # the one-time code's secret, fixed: never a real one
+
+
+def _draw(key=KEY):
+    """A secret placed where the executor reads it (TOT1) — as `make restore-code` would, 0600."""
+    from glorfindel import restore_code
+    d = rq.executor_dir()
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = d / restore_code.SECRET_NAME
+    path.write_text(json.dumps({"v": 1, "id": "0123456789abcdef", "secret": restore_code.b32(key),
+                                "algorithm": "SHA1", "digits": 6, "period": 30, "drawn_at": BEFORE}))
+    path.chmod(0o600)
+
+
+def _otp(key=KEY) -> str:
+    import time
+    from glorfindel import restore_code
+    return restore_code.totp(key, time.time())
+
+
+def _not_otp(key=KEY) -> str:
+    import time
+    from glorfindel import restore_code
+    step = restore_code.step_of(time.time())
+    right = {restore_code.hotp(key, step + d) for d in (-1, 0, 1)}
+    return next(c for c in ("000000", "111111", "222222", "333333") if c not in right)
+
+
+def test_only_the_cards_vm_name_and_the_right_code_restore(world):
+    """M4695: with the secret, a wrong name, a wrong code, a code replayed — each refused before Azure; the
+    card's VM's name and the code of now restore, once. Neither the code nor the secret in a receipt, a line
+    said, the status."""
+    from glorfindel import restore_code
+    _draw()
+    card = _card()
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-02", code=_otp()), "name_mismatch")
+    _refused_before_azure(world, _ask(world, card, vm="VM-EXAMPLE-01", code=_otp()), "name_mismatch")
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_not_otp()), "code_wrong")
+    code = _otp()
+    doc = _ask(world, card, vm="vm-example-01", code=code)
+    world["ex"].poll()
+    assert _receipt(world, doc)["state"] == "done" and [c[0] for c in world["conn"].calls] == [VM]
+    other = VM.replace("vm-example-01", "vm-example-02")
+    again = _ask(world, _card(resource_id=other), resource_id=other, vm="vm-example-02", code=code)
+    world["ex"].poll()
+    assert _code(world, again) == "code_used" and len(world["conn"].calls) == 1
+    status = (rq.receipts_dir(world["root"]) / rq.STATUS_NAME).read_text()
+    assert json.loads(status)["second_factor"].startswith("set")
+    receipts = "".join(f.read_text() for f in rq.receipts_dir(world["root"]).rglob("*.json"))
+    for text in (receipts, "\n".join(world["said"]), json.dumps(escalations.all_escalations())):
+        assert code not in text and restore_code.b32(KEY) not in text
+
+
+def test_wrong_codes_lock_the_vm_said_on_a_critical_card(world):
+    """Too many wrong codes through a service: locked, said, and a critical card — someone may be guessing."""
+    from glorfindel import restore_code
+    _draw()
+    card = _card()
+    for _ in range(restore_code.VM_FAILS - 1):
+        _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_not_otp()), "code_wrong")
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_not_otp()), "code_locked")
+    _refused_before_azure(world, _ask(world, card, vm="vm-example-01", code=_otp()), "code_locked")
+    cards = [e for e in escalations.pending() if e["escalation_type"] == "queue_tampered"]
+    assert cards and "guessing the operator's one-time code" in cards[0]["reason"]
+    assert cards[0]["severity"] == "critical"
+    world["ex"].status(datetime.now(timezone.utc), force=True)
+    status = json.loads((rq.receipts_dir(world["root"]) / rq.STATUS_NAME).read_text())
+    assert "1 VM locked" in status["second_factor"] and "vm-example-01" in status["second_factor"]
 
 
 def test_the_receipt_is_signed_by_the_executor_under_its_own_domain(world):
