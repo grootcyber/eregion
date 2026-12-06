@@ -646,6 +646,42 @@ le plancher), M9217 (un relèvement qui prend un mutant attrapé à chaque tour 
 M9218 (un survivant sans raison accepté avant le push) — tous attrapés à chaque tour, par
 `tests/unit/test_control_floor.py`.
 
+### Un mutant qui pend ne coupe plus un shard (MTO1)
+
+Le 06/12, la porte de la 0.8.0 : son shard 6 annulé à la borne de son job (120 min), 877 mutants sur
+879 attrapés, aucun survivant, et rien ne disait lequel pendait (M3550, un verrou non réentrant pris
+deux fois). Le rerun aurait pendu de même (#1790).
+
+- **Une borne par run de test.** Chaque run d'une copie (le code non muté, chaque tour d'un mutant, sa
+  séquence figée, `--narrow`) a sa borne, `--mutant-timeout` en secondes. Défaut : 1 800 s, ou 3 s par
+  séquence quand c'est plus (1 800 s à la porte, 500 séquences ; 3 000 s la nuit, 1 000). D'où viennent
+  ces nombres : `scripts/mutants/durations.json` (500 séquences, deux tours) donne au plus ~1 020 s par
+  run sur une machine à invariants (M11, M25 ; ~2 s par séquence, d'où 3 s avec la marge) et 1 140 s
+  ailleurs (M1088, un seul tour), copie comprise ; un shard de la porte a 120 min (`release-gate.yml`),
+  un de la nuit 150 (`mutants.yml`). La borne tient le run le plus lent mesuré avec au moins la moitié
+  de marge, et reste sous la moitié du job : un mutant qui pend coûte une borne au shard, jamais le
+  shard. `tests/unit/test_mutant_timeout.py` relit ces durées et ces workflows : un mutant plus lent
+  mesuré, ou un job raccourci, le fait échouer.
+- **Tué entier.** pytest part dans un groupe de processus à lui (`start_new_session`). Passé la borne,
+  le groupe reçoit SIGTERM, puis SIGKILL 10 s après : ce que le test a lancé part avec lui, un enfant
+  qui ignore SIGTERM compris. Un run qui lève, Ctrl-C ou le SIGTERM du job qu'on annule tuent le
+  groupe de chaque run en cours, et plus rien ne démarre.
+- **HUNG, nommé.** Le mutant est `HUNG` : ni attrapé, ni survivant, hors du décompte (comme `STALE`),
+  et ses autres tours ne tournent pas. Les autres mutants du shard sont mesurés. Le run est rouge et le
+  nomme, avec son tour, sa graine (SEED1), la borne et la ligne qui le rejoue ; un shard (`--json`)
+  l'écrit, sort à 0 et laisse le total (`--total`) le dire en rouge, comme un survivant inconnu. Son
+  temps n'est pas une mesure : `durations.json` garde l'ancien. Un mutant du plancher (CTL1) `HUNG`
+  n'est ni un recul ni un tirage : le harnais le dit rouge à part. Le code non muté qui pend arrête le
+  shard et dit pourquoi.
+- **Aucune ligne ne porte `##[`.** Le runner de GitHub lit `##[` n'importe où dans une ligne comme une
+  commande : la ligne de M3510, dont le titre en contient une, disparaissait du journal du job. Tout ce
+  que le harnais écrit passe par `neutral()`, `##[` devient `## [` ; le titre du mutant, une ancre,
+  reste tel quel.
+
+**Mutants** (`scripts/mutants/MTO1.py`) : M1867 (un run sans borne), M1868 (pytest seul tué, ce qu'il
+a lancé lui survit), M1869 (une ligne écrite telle quelle, `##[` compris) — tous attrapés, par
+`tests/unit/test_mutant_timeout.py`. Qu'un `HUNG` compte pour attrapé, seuls les tests le tiennent.
+
 ### Les 17 survivants de la première porte sous CI6e (MUT3)
 
 La porte de la 0.5.7 (06/11, PR #596) a été la première release mesurée sous CI6e : 3285 mutants sur
