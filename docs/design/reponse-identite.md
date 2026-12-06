@@ -2374,13 +2374,13 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   certificat est tirée sur l'hôte. Passer de l'un à l'autre, avant de monter (`docs/operations.md`,
   « L'exécuteur de restore ») : la clé tirée sur l'hôte qui lance le service, privée par construction, et sa
   partie publique posée (un principal géré à la main la reçoit sur son application existante : même client
-  ID, mêmes droits) ; ses variables posées là où son compose les lit (pas encore Imladris, FS1d) ; le service
+  ID, mêmes droits) ; ses variables posées là où son compose les lit (sur Imladris, `host.env`, TOT1) ; le service
   recréé. Son démarrage prouve le fichier lu et bien formé, pas qu'Entra accepte le certificat : aucun jeton
-  n'est demandé au démarrage ; jusqu'à TOT1, aucun restore n'en demande non plus (`second_factor_refusal`
-  refuse chaque demande avant le job) : l'acceptation ne se voit aujourd'hui que par une demande de jeton
+  n'est demandé au démarrage ; sans le secret du code posé, aucun restore n'en demande non plus
+  (`second_factor_refusal` refuse chaque demande avant le job) : l'acceptation ne se voit que par une demande de jeton
   explicite, tapée depuis le dépôt du compose, sur l'hôte qui lance le service (le geste dit dans
-  `docs/operations.md`), et par un restore seulement après TOT1. L'ancien secret se révoque : l'exécuteur
-  ne le lit plus et, jusqu'à TOT1, refuse chaque demande. Sous le compose, un
+  `docs/operations.md`), et par un restore seulement avec le secret du code posé et un code juste (TOT1).
+  L'ancien secret se révoque : l'exécuteur ne le lit plus. Sous le compose, un
   `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses variables n'est plus transmis : le refus
   nomme le certificat manquant, sans la fin « no longer accepted », qui ne paraît que si
   `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants M9418–M9421,

@@ -19,7 +19,8 @@ raison._
 >    cycle suivant, sur une nouvelle détection, et sous la quarantaine cette détection ne vient pas
 >    (DRN1, #677). On ne touche ni au graphe ni au prompt. Le bot et la console d'Imladris ne
 >    peuvent pas restaurer sous son identité : il y faut FS1g, un exécuteur de restore, et TOT1
->    (#685). D'ici là, le restore part du terminal du poste (`make bench-restore`).
+>    (#685), livrés éteints (TOT1 le 06/12, dans la 0.8.0). Tant que Jonathan ne les allume pas, le
+>    restore part du terminal du poste (`make bench-restore`).
 > 3. **Le rapport est composé seul**, à partir de BNC1, là où les droits existent déjà ; publié
 >    masqué ; une session Banc ne lit que lui ; aucune identité nouvelle, aucun droit élargi (le
 >    corps de #684 ; la fiche, point 3).
@@ -597,13 +598,15 @@ Le restore est un consentement distinct, donné à chaque run, après l'attaque.
 créneau, ni une signature, ni `bench-run` ne le portent : `bench-run` s'arrête au rapport
 intermédiaire, et `bench-restore` est une autre commande, avec son propre nom tapé.
 
-### 4.2 Depuis la carte d'isolement, avec FS1g et TOT1
+### 4.2 Depuis la carte d'isolement, avec FS1g et TOT1 (livrés éteints)
 
 La décision 2 place le restore sur **la carte d'isolement** de la VM, sans carte séparée :
 - l'action « Restaurer » de la carte ouvre le formulaire du moment (SEC4c, `glorfindel/restore_plan.py`
   : le moment proposé, les points antérieurs) ;
-- le **nom de la VM tapé**, comme dans Dagorlad, puis le **code TOTP** (TOT1, #685), vérifié avant
-  tout restore ; sans secret configuré, le restore depuis le bouton est refusé, et la raison dite ;
+- le **nom de la VM tapé**, comme dans Dagorlad, puis le **code TOTP** (TOT1, #685), portés tels
+  quels dans la demande et vérifiés par l'exécuteur seul, avant tout restore (la console et le bot ne
+  voient jamais le secret) ; sans secret configuré, le restore depuis le bouton est refusé, et la
+  raison dite (`docs/design/file-actions-signee.md`, §17) ;
 - le clic dépose une **demande signée** dans la file d'actions (FS1, `docs/design/file-actions-signee.md`) ;
 - **FS1g**, un exécuteur de restore à identité propre, seul à tenir Restore et Restore Neutralize,
   vérifie la demande, rejoue les gardes (`glorfindel/approval.py`) et restaure. C'est l'option 2 du
@@ -611,7 +614,9 @@ La décision 2 place le restore sur **la carte d'isolement** de la VM, sans cart
 
 Pourquoi il le faut : la console et le bot de Glorfindel tournent **sur Imladris**. Un bouton y part
 sous l'identité d'Imladris, qui n'a pas Restore : Azure le refuse, et la carte le dit. FS1g et TOT1
-sont leurs propres lots, après la 0.6.0. BNC2 dit seulement où ils entrent dans le run.
+sont leurs propres lots, livrés éteints (TOT1 le 06/12) ; les allumer est un geste de Jonathan
+(`docs/operations.md`, « Allumer le restore depuis un bouton (TOT1) »), leur preuve depuis le téléphone
+se fait au banc (0.9.x). BNC2 dit seulement où ils entrent dans le run.
 
 ### 4.3 D'ici là : `make bench-restore`, depuis le terminal du poste
 
@@ -886,8 +891,8 @@ point propre demandé par `bench-run`, un message du bot, et une proposition de 
 - l'identité d'Orodruin peut supprimer le permis d'un créneau, ou en écrire un (`channel_writer`) :
   supprimé, Imladris y voit un désarmement, sans alarme d'absence ; écrit, il ne sert qu'avec un
   armement local, que root sur Orodruin tient déjà. Elle n'en a pas besoin pour attaquer ;
-- le restore depuis un bouton attend FS1g et TOT1 ; d'ici là, le second facteur est la clé matérielle
-  du SSH du téléphone ;
+- le restore depuis un bouton attend que FS1g et TOT1, livrés éteints, soient allumés ; d'ici là, le
+  second facteur est la clé matérielle du SSH du téléphone ;
 - une session `tmux` qui dure se pilote par tout processus du même utilisateur (frontière 9).
 
 ---
@@ -898,7 +903,7 @@ Ce document vient d'abord, relu. Le code vient après la 0.6.0.
 
 **Les préalables.** BNC1, MOB1, RST1, DRN1, REC1b et LEV2 sont livrés ; la règle de levée de LEV1 est à venir (LEV3 et suivants). Le créneau suppose DRL1a
 (`scheduled_drill`, le permis, le verrou, le registre, l'arrêt du service), DRL1b (le verdict, les
-alertes, l'alarme d'absence sur Imladris) et DRL1c (la Logic App, que le réveil prolonge). FS1g et TOT1 avancent à part, et portent le restore depuis la carte.
+alertes, l'alarme d'absence sur Imladris) et DRL1c (la Logic App, que le réveil prolonge). FS1g et TOT1, livrés éteints, portent le restore depuis la carte une fois allumés.
 
 | Ordre | Lot (proposé) | Session | Contenu | Ce qu'il prouve au banc |
 |---|---|---|---|---|
@@ -1049,8 +1054,8 @@ Le premier jet du 10/11 en proposait plusieurs, que le cadre du 10/11 exclut ; l
 - Rien n'est mesuré : le calme lu dans le journal d'activité, le point propre et son attente, la
   composition sur Imladris, le réveil et le créneau à l'heure, le coût réel sont des hypothèses, à
   prouver au banc.
-- Le restore depuis la carte d'isolement est à FS1g et TOT1 : leur file, leur exécuteur, leur code,
-  leur frontière.
+- Le restore depuis la carte d'isolement est à FS1g et TOT1 (livrés éteints) : leur file, leur
+  exécuteur, leur code, leur frontière ; sa preuve au banc reste à faire (0.9.x).
 - La levée d'un exercice suit la règle de LEV1 et ses lots de code (LEV3 et suivants) : BNC2 la lit,
   il ne la change pas.
 - Les noms exacts des cibles Make, des unités et des fichiers du créneau sont au lot BNC5, à la forme

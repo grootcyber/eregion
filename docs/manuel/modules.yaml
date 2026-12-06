@@ -1471,6 +1471,16 @@ briques:
     issue: 1513
     doc: docs/design/file-actions-signee.md
 
+  - id: g-executeur-code
+    composant: glorfindel
+    poste: g-agir
+    nom: "A restore from a button needs the VM's name typed and the operator's one-time code, carried as typed by the console and the bot and checked by the restore executor alone (RFC 6238, single use, bounded tries, refused without a secret); the secret drawn on the workstation, shown once, confirmed, placed beside the executor; on Imladris the executor joins the network cut from the token point, its writes in the Activity Log set aside only on the approved VM in its window; off by default, turned on by the operator's gestures; mutants M4686-M4695, M1840-M1843 caught"
+    etat: main
+    release: "0.7"
+    lots: [TOT1]
+    issue: 685
+    doc: docs/design/file-actions-signee.md
+
   - id: g-executeurs-autorite
     composant: glorfindel
     poste: g-agir
