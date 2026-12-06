@@ -3277,10 +3277,16 @@ pas) : la migration de `runs/` le crée, au nom de l'opérateur, jamais à trave
 dérive de `deploy.sh`, et `make imladris-cd-install` depuis `main` la règle, sans urgence
 (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », « Au quotidien »). Le reçu « received » ne vient
 qu'après la signature vérifiée ; un arrêt entre la réservation du nonce et ce reçu est dit, au démarrage
-suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécuté. **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
-moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ; et
+suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécuté. Un nonce que l'exécuteur
+en marche a réservé lui-même n'est jamais pris pour un tel arrêt : une copie sous un autre nom, jugée
+après la demande ou avant elle (un mtime antérieur), laisse l'autre `replayed`, sa carte critique levée.
+Un résidu, accepté : une copie sous un autre nom jugée avant un redémarrage, puis la demande après, dit la
+demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
+moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ;
 tant que la console et le bot tiennent les rôles du restore, le code ne garde que le bouton (« Avant
-tout », plus bas). Le code n'est lié à aucun run ni
+tout », plus bas) ; et le nonce est réservé avant que le nom du fichier lui soit comparé : une copie sous
+un autre nom consomme le nonce de la demande qu'elle copie, un déni de service, pas plus que supprimer le
+fichier, ce que peut déjà qui écrit dans la file (non corrigé). Le code n'est lié à aucun run ni
 planification. Sans le drapeau, rien ne change : le refus de FS1i, et le restore part du poste — `make
 bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
 

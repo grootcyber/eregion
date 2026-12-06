@@ -4,7 +4,8 @@ Makefile, infra/glorfindel-host/deploy.sh) — M1871–M1873 and M1878, measured
 A code already used refused and never counted, the locks whole beside it (glorfindel/restore_code.py) — M1874,
 M1875, measured by tests/unit/test_restore_code.py. The « received » receipt written once the signature holds,
 naming the VM (glorfindel/restore_executor.py) — M1876, M1877, measured by tests/unit/test_restore_executor.py;
-a stop between the nonce's claim and « received » said interrupted, never replayed — M1907, same tests. The points
+a stop between the nonce's claim and « received » said interrupted, never replayed — M1907, same tests; a nonce
+this process claimed itself stays replayed, its card raised — M1908, same tests. The points
 compose masks made by the migration of runs/, from the release's tree, so that an older installed deploy.sh (the
 CD of Imladris) still starts the release (eregion_core/runs_layout.py) — M1859, measured by
 tests/unit/test_runs_layout.py and tests/unit/test_host_deploy.py."""
@@ -59,7 +60,11 @@ MUTANTS = [
      "            cut = self._cut_before_received(service, request_id, data, now) if r.code == \"replayed\" "
      "else None\n",
      "            cut = None\n"),
+    ("M1908", "a copy under another name judged first, the request said interrupted: no card « someone replays » "
+              "(TOT1c)", EX,
+     "        if doc.get(\"id\") != request_id or request_id in self._claimed:\n",
+     "        if doc.get(\"id\") != request_id:\n"),
 ]
 TESTS = {"M1871": _MOUNTS, "M1872": _MOUNTS, "M1873": _MOUNTS, "M1878": _MOUNTS,
          "M1874": _RC, "M1875": _RC, "M1876": _EX, "M1877": _EX,
-         "M1859": _LAYOUT, "M1907": _EX}
+         "M1859": _LAYOUT, "M1907": _EX, "M1908": _EX}

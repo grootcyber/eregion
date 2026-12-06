@@ -306,8 +306,9 @@ def test_the_time_is_held(world, second_factor):
 
 def test_a_replayed_nonce_is_refused(world, second_factor):
     """M7234: the same signed request deposited again, under another name — refused ``replayed``, never restored
-    twice. Under its own name, its receipt gone, TOT1c says it cut before « received » (interrupted): never
-    restored twice either."""
+    twice. Under its own name, its receipt gone: in the process that claimed its nonce, ``replayed`` still
+    (TOT1c r2, M1908); after a restart, TOT1c says it cut before « received » (interrupted). Never restored
+    twice."""
     card = _card()
     doc = _ask(world, card)
     world["ex"].poll()
@@ -323,8 +324,33 @@ def test_a_replayed_nonce_is_refused(world, second_factor):
     rq.receipt_path("console", doc["id"], world["root"]).unlink()
     world["ex"]._judged.clear()
     world["ex"].poll()
+    assert _code(world, doc) == "replayed"
+    rq.receipt_path("console", doc["id"], world["root"]).unlink()
+    fresh = restore_executor.RestoreExecutor(EXECUTOR, world["conn"], root=world["root"], pins=PINS,
+                                             say=world["said"].append, inline=True, seen=world["ex"].seen)
+    fresh.poll()
     assert (_receipt(world, doc)["state"], _receipt(world, doc)["code"]) == ("failed", "interrupted")
     assert len(world["conn"].calls) == 1
+
+
+def test_a_copy_under_another_name_judged_first_leaves_the_request_replayed_and_a_card(world, second_factor):
+    """TOT1c, review r2 (M1908): a copy of a signed request under another name, an earlier mtime — judged first
+    in the same poll, it claims the nonce and is refused ``malformed`` (its name is not its nonce). The request,
+    judged next under its own name and without a receipt, is no cut: its nonce was claimed by this process.
+    Refused ``replayed``, the critical card raised, nothing restored."""
+    card = _card()
+    doc = _ask(world, card)
+    d = rq.request_dir("console", world["root"])
+    copy = d / f"{'0' * len(doc['id'])}.json"
+    copy.write_text(json.dumps(doc))
+    t = (d / f"{doc['id']}.json").stat().st_mtime_ns
+    os.utime(copy, ns=(t - 10**9, t - 10**9))
+    world["ex"].poll()
+    got, why = rq.receipt_said("console", copy.name[:-5], root=world["root"], public=EXECUTOR.public)
+    assert got is not None and (got["state"], got["code"]) == ("refused", "malformed"), why or got
+    assert _code(world, doc) == "replayed"
+    assert [e for e in escalations.pending() if e["escalation_type"] == "queue_tampered"]
+    assert world["ex"].refused["replayed"] == 1 and world["conn"].calls == []
 
 
 def test_the_rate_bounds_a_service(world):
