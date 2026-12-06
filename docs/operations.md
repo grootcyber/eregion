@@ -3269,8 +3269,15 @@ ses gardes passées et avant tout job, dans cet ordre :
 Un refus dit sa raison, jamais le secret, le code attendu ni le code tapé. Le registre
 (`otp-state.json`) survit à un redémarrage ; il est propre au secret. Les demandes ne sont lisibles que
 par leur écrivain et l'exécuteur (TOT1c) : la watch et la console montent `runs/console` ou `runs/bot`,
-et un tmpfs vide y masque `restore/` (`tests/unit/test_runs_mounts.py`) ; le reçu « received » ne vient
-qu'après la signature vérifiée. **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
+et un tmpfs vide y masque `restore/` (`tests/unit/test_runs_mounts.py`). Le point de ce tmpfs doit
+exister avant compose (docker ne le crée pas dans un montage en lecture seule, et le service ne démarrerait
+pas) : la migration de `runs/` le crée, au nom de l'opérateur, jamais à travers un lien
+(`runs_layout.MASKED`). Sur Imladris, elle tourne depuis l'arbre de la release, quel que soit le
+`deploy.sh` que le CD a installé : l'agent d'avant déploie la release qui porte TOT1c, puis `#deploy` dit la
+dérive de `deploy.sh`, et `make imladris-cd-install` depuis `main` la règle, sans urgence
+(`infra/glorfindel-host/README.md`, « Le CD d'Imladris », « Au quotidien »). Le reçu « received » ne vient
+qu'après la signature vérifiée ; un arrêt entre la réservation du nonce et ce reçu est dit, au démarrage
+suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécuté. **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
 moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ; et
 tant que la console et le bot tiennent les rôles du restore, le code ne garde que le bouton (« Avant
 tout », plus bas). Le code n'est lié à aucun run ni
