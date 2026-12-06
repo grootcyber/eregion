@@ -59,10 +59,12 @@ drain is Glorfindel's own on every Run Command rule.
 What it does not hold. The attachment reads the local isolation state, and every container
 that writes it — the watch, the console, the bot (each mounts ~/.glorfindel) — can write a
 drain, or a whole state; a drain seen is kept 2 h. Only the one that holds the identity can then
-run its command inside the window: the watch, or a console or a bot given the watch's own pair on a
-workstation (contrary to SEC11, said by the readiness: `service_identity_shared`). The rule catches
-a clumsy use of the identity, not an attacker who knows Eregion and holds the watch: the signed
-action queue (FS1, #413) took the identity away from the console and the bot (FS1d, FS1e).
+run its command inside the window: the watch, a container of Imladris taken over while its
+identity is not separated, or a console or a bot given the watch's own pair on a workstation
+(contrary to SEC11, said by the readiness: `service_identity_shared`). The rule catches a clumsy
+use of the identity, not an attacker who knows Eregion and holds the watch: the signed action
+queue (FS1, #413) took away the console's and the bot's code that wrote (FS1e), not Imladris'
+token.
 """
 from __future__ import annotations
 
