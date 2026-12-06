@@ -3209,7 +3209,9 @@ de la watch, de la console et du bot ; **le seul à restaurer depuis un bouton**
 jamais (SEC7). Avec son drapeau, `EREGION_RESTORE_QUEUE=1` (jamais celui de la file d'actions), le Restore de la console et celui du bot déposent une
 demande signée dans `runs/console/restore/` ou `runs/bot/restore/` ; l'exécuteur la vérifie, rejoue
 les gardes (la carte, le moment, un restore à la fois, l'humain du bot), puis lance le restore sous
-son principal. Sans le drapeau, rien ne change : la console et le bot lancent `glorfindel restore`.
+son principal. Sans le drapeau, la CLI que la console et le bot lançaient (`glorfindel restore`) est
+refusée depuis FS1i (« L'état local par la file », plus haut) : elle écrit `~/.glorfindel`, qu'ils
+montent en lecture seule ; le refus dit la voie qui reste, le restore part du poste de l'opérateur.
 
 **Aujourd'hui, il refuse chaque demande** : le code à usage unique de l'opérateur (TOT1, #685) n'est
 pas livré, et un restore depuis un bouton l'exige (`docs/design/banc-autonome.md`, §4.2). La carte le

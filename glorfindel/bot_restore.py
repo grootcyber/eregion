@@ -1,6 +1,7 @@
 """FS1g (#1127): the bot's Restore as a request for the restore executor — behind
-``EREGION_RESTORE_QUEUE=1`` only (``arun`` is None without it: the bot runs ``glorfindel restore``
-as before, glorfindel/bot.py).
+``EREGION_RESTORE_QUEUE=1`` only. Without it, the ``glorfindel restore`` the bot ran is refused since FS1i where
+``~/.glorfindel`` is read-only — it writes it: ``arun`` gives that refusal (``restore_queue.cli_refusal``), the
+restore starts from the operator's workstation; None only where the state is writable (the CLI, glorfindel/bot.py).
 
 With the flag, the confirmed restore is deposited in ``runs/bot/restore/``, signed by the bot's key,
 the human named by Discord (``by``: their id and their name — said, never proved; the executor reads
