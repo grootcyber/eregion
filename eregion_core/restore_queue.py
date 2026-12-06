@@ -65,6 +65,19 @@ def enabled(environ=None) -> bool:
     behind ``EREGION_RESTORE_QUEUE=1`` — false by default, whatever ``EREGION_ACTION_QUEUE`` says."""
     return (os.environ if environ is None else environ).get(FLAG_ENV, "") == "1"
 
+
+def cli_refusal(service: str, state_dir: Path | None = None) -> str:
+    """FS1i (#1770): the restore by the CLI — the flag off — writes Glorfindel's local state (the job, the card):
+    refused where that state is read-only (``~/.glorfindel``: the console and the bot mount it so since FS1i),
+    with the way that remains; "" where it is writable (the operator's own CLI), or absent."""
+    state = state_dir or Path.home() / ".glorfindel"
+    if not state.is_dir() or os.access(state, os.W_OK):
+        return ""
+    return (f"Refused: the {service} mounts ~/.glorfindel read-only (FS1i) — only the watch writes Glorfindel's "
+            f"local state, and the restore by the CLI writes it. The restore goes through the restore executor "
+            f"({FLAG_ENV}=1), or `glorfindel restore` run where the watch runs (docs/operations.md).")
+
+
 # The tests point it at their own tmp dir (tests/unit/conftest.py): never the operator's.
 EXECUTOR_DIR: Path | None = None
 

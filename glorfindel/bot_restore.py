@@ -25,9 +25,15 @@ _STATE_SAID = {"received": "📥 Restore ({rid}): received by the restore execut
 
 def arun(esc: dict, before: str, interaction):
     """The coroutine's maker ``_execute_and_report`` awaits in place of the CLI — None when the
-    queue is off (the CLI, as before)."""
+    queue is off (the CLI, as before), save where ~/.glorfindel is read-only (FS1i): the refusal, said."""
     if not rq.enabled():
-        return None
+        refusal = rq.cli_refusal("bot")
+        if not refusal:
+            return None
+
+        async def refused() -> tuple[int, str]:
+            return 1, refusal
+        return refused
     user, channel = interaction.user, interaction.channel
     return lambda: ask(esc, before, user, channel)
 

@@ -15,6 +15,9 @@ by those who read it (docs/fichiers-cles.md, « runs/ — qui écrit, qui lit, q
 - ``runs/glorfindel/queue/`` — the watch's receipts of those requests and its status, signed;
 - ``runs/console/restore/``, ``runs/bot/restore/`` — FS1g: their restore requests, signed by their
   key under the restore's own domain, for the restore executor (never the watch);
+- ``runs/console/state/``, ``runs/bot/state/`` — FS1i (#1770): their own files, once under
+  ``~/.glorfindel`` (the restores the console follows; the bot's beat, what it posted, its threads),
+  which they now mount read-only — the watch alone writes Glorfindel's local state;
 - ``runs/restore/`` — the restore executor (FS1g): its receipts of those requests and its status,
   signed by its own key;
 - ``runs/console/identity/`` — IR1ci: the console's requests for the identity executor (IR1cd), and the
@@ -99,12 +102,13 @@ _DIRS = {
     GLORFINDEL: ("campaigns", "exercises", "orodruin", "queue", "network", "config",   # network/: SEC2b, the client's
                  "model_calls"),                 # model_calls/: PRT3b, the watches' journal of their calls
     CONSOLE: ("queue", "restore",      # restore/: FS1g, its requests for the restore executor
-              "identity"),             # identity/: IR1ci, its requests for the identity executor
+              "identity",              # identity/: IR1ci, its requests for the identity executor
+              "state"),                # state/: FS1i, its own files (the restores it follows)
     ANNATAR: ("campaigns", "exercises", "model_spend"),   # model_spend/: PRT3b, its planner's calls
     GOTHMOG: ("exercises",),
     ORODRUIN: ("requests", "drills"),
     VERDICTS: ("detections",),
-    BOT: ("queue", "restore"),
+    BOT: ("queue", "restore", "state"),     # state/: FS1i, its own files (its beat, what it posted)
     RESTORE: (),
     IDENTITY: (),
 }

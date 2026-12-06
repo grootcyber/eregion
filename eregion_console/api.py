@@ -1511,17 +1511,15 @@ def _all_jobs() -> list[dict]:
 
 @app.get("/api/jobs/{vm_name}")
 async def get_job_status(vm_name: str, refresh: bool = False) -> dict:
-    """Return the active job for a VM. Pass ?refresh=true to poll Azure for status."""
-    from glorfindel.jobs import get_job, refresh_job, save_job
+    """Return the active job for a VM. Pass ?refresh=true to poll Azure for status — shown, never written:
+    the console mounts ~/.glorfindel read-only (FS1i, #1770), the job's file is the watch's and the CLI's."""
+    from glorfindel.jobs import get_job, refresh_job
     job = get_job(vm_name)
     if not job:
         return {}
     if refresh and job.get("status") == "InProgress":
         from glorfindel.actions import AzureConnector
-        before = job.get("status")
         await asyncio.to_thread(refresh_job, job, AzureConnector(dry_run=False))
-        if job.get("status") != before:
-            await asyncio.to_thread(save_job, vm_name, job)
     return job
 
 
@@ -1857,6 +1855,9 @@ async def action_restore(vm_name: str, body: dict) -> dict:
     if restore_requests.on():   # FS1g: EREGION_RESTORE_QUEUE=1 — signed for the restore executor, never the CLI
         return await _gesture(restore_requests.ask, vm_name, resource_id, esc_id, before, root=_RUNS,
                               by={"via": "console-token", "session": _SESSION_TAG.get()}, started=_restore_start)
+    from eregion_core.restore_queue import cli_refusal
+    if refusal := cli_refusal("console"):     # FS1i: the CLI's restore writes ~/.glorfindel, read-only here
+        return {"error": refusal}
     _restore_start(vm_name, resource_id)
     asyncio.create_task(_bg_restore(resource_id, vm_name, before, esc_id))
     return {"status": "started", "resource_id": resource_id, "before": before}
@@ -2105,7 +2106,8 @@ async def pending_rules() -> dict:
     return {"proposals": pending()}
 
 
-_RESTORE_TRACKING = Path.home() / ".glorfindel" / "restore_in_progress.json"
+# FS1i (#1770): the console's own files in its own directory of runs/ — it mounts ~/.glorfindel read-only.
+_RESTORE_TRACKING = Path("runs") / "console" / "state" / "restore_in_progress.json"
 
 
 def _restore_tracking_update(mutate) -> None:
@@ -2174,7 +2176,7 @@ def _active_restores() -> list[dict]:
 
 
 # A card's restore the command refused or failed (SEC4c): the card says why, never silence.
-_RESTORE_FAILURES = Path.home() / ".glorfindel" / "restore_failures.json"
+_RESTORE_FAILURES = Path("runs") / "console" / "state" / "restore_failures.json"      # FS1i, as above
 
 
 def _restore_failures() -> dict[str, dict]:
