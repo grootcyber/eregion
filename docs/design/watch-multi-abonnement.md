@@ -457,8 +457,8 @@ refus d'approuver de L19), et une VM d'un abonnement vu ou lu n'a aucun bouton q
 
 **À la file signée** (FS1) : la cible exécutée est celle de la proposition signée par la watch (SEC-B) ;
 la watch ne propose que sur une VM d'un abonnement en portée ; une demande sur une VM de B quand B n'est
-que vu ou lu est refusée par la garde, avant tout appel. Sans FS1 (`EREGION_ACTION_QUEUE` reste faux par
-défaut), la console et le bot écrivent eux-mêmes, dans B comme dans A (Q4). Quand la file s'allume, elle
+que vu ou lu est refusée par la garde, avant tout appel. Sans FS1 (`EREGION_ACTION_QUEUE=0`, le
+temps d'une release ; la file est le défaut depuis FSD1), la console et le bot écrivent eux-mêmes, dans B comme dans A (Q4). Quand la file s'allume, elle
 prend les gestes de tous les abonnements en portée à la fois, le restore compris quand FS1g s'allume
 (Q12) : aucun abonnement ne reste sur l'ancien chemin.
 

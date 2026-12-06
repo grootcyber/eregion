@@ -89,8 +89,8 @@ flowchart TB
     BOT <--> S
     CLI <--> S
     K --- W
-    WR -. "dépose, si EREGION_ACTION_QUEUE=1" .-> Q
-    BOT -. "dépose, si EREGION_ACTION_QUEUE=1" .-> Q
+    WR -. "dépose (défaut ; pas si EREGION_ACTION_QUEUE=0)" .-> Q
+    BOT -. "dépose (défaut ; pas si EREGION_ACTION_QUEUE=0)" .-> Q
     Q -. "relève, vérifie" .-> W
     W & WR & BOT & CLI -->|"un écrivain par VM<br/>verrou de fil + flock"| AZ["Azure<br/>NSG, cartes réseau, Compute, Backup"]
     W -->|"KQL"| LAW[("Log Analytics")]
@@ -111,10 +111,10 @@ flowchart TB
     style Host fill:#f4f7fb,stroke:#aab4c3,color:#18212b
 ```
 
-- **Aujourd'hui, la console et le bot écrivent sur Azure eux-mêmes**, sous leur identité (sur Imladris,
-  celle de la VM, partagée par les trois conteneurs). Avec `EREGION_ACTION_QUEUE=1` (faux par
-  défaut), ils ne font plus que déposer une demande signée, que la watch juge et exécute
-  ([plus bas](#la-clé-de-la-watch-et-la-file-dactions-signée)).
+- **La console et le bot déposent une demande signée, que la watch juge et exécute** (la file
+  d'actions, le défaut depuis FSD1 ; [plus bas](#la-clé-de-la-watch-et-la-file-dactions-signée)). Ils
+  gardent leur identité d'écriture jusqu'à FS1d (sur Imladris, celle de la VM, partagée par les trois
+  conteneurs) : avec `EREGION_ACTION_QUEUE=0`, le temps d'une release, ils écrivent sur Azure eux-mêmes.
 - **La watch lit Microsoft Graph, en lecture seule** (IR1a) : les paramètres du plan d'une carte
   d'identité, et sa vérification après le geste d'un humain. Sans droit sur Graph, elle dit
   « unreadable », jamais « held ». Elle n'écrit jamais sur Entra ID.
@@ -698,7 +698,7 @@ flowchart LR
 - **Les détections** (SEC21) : un injecteur ne compte une détection pour « vue » que signée par la
   clé épinglée, pour son run et son signal. Un `missed` ne se conclut que sur un battement signé ;
   sinon, le run est `unknown`. Détail : [`design/watch-key.md`](design/watch-key.md).
-- **La file d'actions signée** (FS1a à FS1c, derrière `EREGION_ACTION_QUEUE=1`, faux par défaut) :
+- **La file d'actions signée** (FS1a à FS1c ; le défaut depuis FSD1, `EREGION_ACTION_QUEUE=0` l'éteint, une release) :
   la console et le bot déposent une demande signée par la clé de leur service, chacun dans son
   répertoire de `runs/` ; la watch la vérifie avant tout appel au cloud (la clé épinglée de ce
   répertoire, `EREGION_QUEUE_KEYS`, dans son seul environnement ; la fraîcheur ; le nonce ; un verbe

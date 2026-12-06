@@ -189,28 +189,26 @@ ANALYSIS = "EREGION_ANALYSIS_MODEL"
 TOKEN = "EREGION_CONSOLE_TOKEN"
 LEGACY_TOKEN = "GLORFINDEL_WARROOM_TOKEN"
 # FS1c: the signed action queue — never copied from the operator's environment: its keys are this
-# workstation's, Imladris's are its own (`make imladris-queue-keys`). Written in host.env by hand,
-# keys and flag in one push; --check holds them together.
+# workstation's, Imladris's are its own (`make imladris-queue-keys`). Written in host.env by hand;
+# --check holds them together. FSD1 (#1597): the queue is the default — an empty flag is « 1 », and the
+# keys are asked of it; « 0 » keeps the direct call, for one release.
 QUEUE_FLAG = "EREGION_ACTION_QUEUE"
 QUEUE_KEYS = "EREGION_QUEUE_KEYS"
-QUEUE_GESTURE = ("make imladris-queue-keys, then its line and EREGION_ACTION_QUEUE=1 in host.env, "
-                 "then make imladris-push (docs/operations.md, “La file d'actions signée”)")
+QUEUE_OFF = "0"
+FIRST_QUEUE_GESTURE = (f"make imladris-queue-keys, its line in host.env, the line {QUEUE_FLAG}={QUEUE_OFF} removed, "
+                       "and make imladris-push again: the signed action queue, the default, takes the gestures")
+QUEUE_GESTURE = ("make imladris-queue-keys, then its line in host.env, then make imladris-push (docs/operations.md, "
+                 "“La file d'actions signée”) — or EREGION_ACTION_QUEUE=0 keeps the direct call, for one release")
 
 
 def queue_problems(env: dict) -> list[str]:
-    """FS1c: what keeps Imladris's queue from taking a gesture, said before the push — a flag the queue
-    does not read (« 1 » only), or the flag set without the console's key pinned at the watch, or
-    without the bot's while the bot runs (DISCORD_BOT_TOKEN): pushed, the console of Imladris would grey
-    every write and the watch refuse them all (no_key_pinned). Empty: nothing to say."""
-    from eregion_core.action_queue import parse_pins, pin_problems
-    flag = env.get(QUEUE_FLAG, "")
-    if flag not in ("", "1"):
-        return [f"{QUEUE_FLAG}={flag[:20]!r}: the queue reads “1” only — anything else leaves it off"]
-    if flag != "1":
-        return []
-    pins, wrong = parse_pins(env.get(QUEUE_KEYS, ""))
-    services = ("console", "bot") if env.get("DISCORD_BOT_TOKEN") else ("console",)
-    return pin_problems(pins, wrong, services)
+    """FS1c, FSD1: what keeps Imladris's queue from taking a gesture, said before the push — the queue's own
+    reading (eregion_core/action_queue.py, ``env_problems``): a flag other than empty, « 0 » or « 1 »; or the
+    queue on — its default, the flag empty — without the console's key pinned at the watch, or without the
+    bot's while the bot runs (DISCORD_BOT_TOKEN): pushed, the console of Imladris would grey every write and
+    the watch refuse them all (no_key_pinned). Empty: nothing to say."""
+    from eregion_core.action_queue import env_problems
+    return env_problems({k: env.get(k, "") for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")})
 
 
 # IR1ci (#1495): the identity executor's switch (Q9.5) and what it reads, held together by --check before the
@@ -323,7 +321,8 @@ CONFIG_MOUNTS = {"EREGION_CONFIG_WATCH_MOUNT": ("ro", "rw"), "EREGION_CONFIG_CON
 
 def config_queue_problems(env: dict) -> list[str]:
     """CFG5: what keeps the configuration's queue from holding together, said before the push — a flag it does
-    not read (« 1 » only), the flag without the action queue's, or the file's mounts not those of the flag
+    not read (« 1 » only), the flag with the action queue off (EREGION_ACTION_QUEUE=0; on by default since FSD1),
+    or the file's mounts not those of the flag
     (with it: the watch rw, the console ro; without it: the defaults, the watch ro, the console rw — an inverted
     mount without the flag would break the console's mode). Empty: nothing to say."""
     flag = env.get(CONFIG_FLAG, "")
@@ -331,8 +330,9 @@ def config_queue_problems(env: dict) -> list[str]:
         return [f"{CONFIG_FLAG}={flag[:20]!r}: it reads \"1\" only — anything else leaves it off"]
     on = flag == "1"
     out = []
-    if on and env.get(QUEUE_FLAG, "") != "1":
-        out.append(f"{CONFIG_FLAG}=1 without {QUEUE_FLAG}=1: no request of the configuration is ever taken")
+    from eregion_core.action_queue import enabled
+    if on and not enabled({QUEUE_FLAG: env.get(QUEUE_FLAG, "")}):
+        out.append(f"{CONFIG_FLAG}=1 with {QUEUE_FLAG}=0: no request of the configuration is ever taken")
     for name, (off_value, on_value) in CONFIG_MOUNTS.items():
         want = on_value if on else off_value
         if (env.get(name, "") or off_value) != want:
@@ -519,8 +519,14 @@ def read_env(path: Path) -> dict:
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.lstrip().startswith("#") and "=" in line:
             key, value = line.split("=", 1)
-            out[key.strip()] = re.sub(r"\s+#.*$", "", value.strip()).strip()
+            out[key.strip()] = env_value(value)
     return out
+
+
+def env_value(value: str) -> str:
+    """read_env's reading of a value: trimmed, then a « # … » after a blank cut, a tab too (compose keeps
+    the rest after a tab: a limit, said in docs/design/file-actions-signee.md §12)."""
+    return re.sub(r"\s+#.*$", "", value.strip()).strip()
 
 
 def model_value(value: str) -> str:
@@ -600,13 +606,19 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: {', '.join(lacking)} empty — the model's provider, {provider} "
                          f"({MODEL}), needs it: pushed, the watch could not decide.")
-    # FS1c: the queue's flag and its keys together, as the watch reads them.
-    lacking = queue_problems({k: model_value(env.get(k, "")) for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")})
+    # FS1c: the queue's flag and its keys together, as compose hands them over (FSD1: `KEY=" 0 "` is on, refused;
+    # only « 0 » exact turns it off). FSD1, XR: the three read as the CD's preflight reads them, one reading
+    # (``dotenv_value``): each on its raw line, cut at « \n » alone; a tab before « # » kept in the value; a
+    # character neither printable ASCII nor a tab (U+202F, U+3000, \x1f…) leaving it as it is — never « 0 ».
+    from eregion_core.action_queue import dotenv_value
+    queue = {k: dotenv_value(Path(dst), k) for k in (QUEUE_FLAG, QUEUE_KEYS, "DISCORD_BOT_TOKEN")}
+    lacking = queue_problems(queue)
     if lacking:
         raise SystemExit(f"{dst}: the signed action queue would refuse every gesture — " + "; ".join(lacking)
                          + f". The gesture: {QUEUE_GESTURE}.")
     # CFG5: the configuration's flag and the file's mounts together, as compose mounts them.
-    lacking = config_queue_problems({k: model_value(env.get(k, "")) for k in (CONFIG_FLAG, QUEUE_FLAG, *CONFIG_MOUNTS)})
+    lacking = config_queue_problems({k: model_value(env.get(k, "")) for k in (CONFIG_FLAG, *CONFIG_MOUNTS)}
+                                    | {QUEUE_FLAG: queue[QUEUE_FLAG]})
     if lacking:
         raise SystemExit(f"{dst}: the configuration's queue would not hold — " + "; ".join(lacking)
                          + " (docs/operations.md, CFG5).")
@@ -661,8 +673,11 @@ def main(dst: str) -> int:
         print("⚠ DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES are empty: the bot rejects all button clicks (fail closed). Add your Discord ID to host.env.", file=sys.stderr)
     if warning := analysis_warning(env):
         print(warning, file=sys.stderr)
-    if os.environ.get(QUEUE_FLAG) or os.environ.get(QUEUE_KEYS):
+    if os.environ.get(QUEUE_FLAG, "") not in ("", QUEUE_OFF) or os.environ.get(QUEUE_KEYS):
         print(f"ℹ {QUEUE_FLAG} / {QUEUE_KEYS} from your environment are omitted from host.env: they belong to the workstation. Imladris uses its own keys — {QUEUE_GESTURE}.", file=sys.stderr)
+    # FSD1: a first Imladris has no key of its console yet — drawn once its services run (make imladris-queue-keys).
+    # Its host.env starts on the direct call, said; the queue, the default, once the keys are pinned.
+    env[QUEUE_FLAG] = QUEUE_OFF
     for warning in never_target_warnings(never_target_read(env)):
         print(warning, file=sys.stderr)
     if warning := canary_warning(env.get(CANARY, "")):
@@ -670,6 +685,8 @@ def main(dst: str) -> int:
     path.touch(mode=0o600)
     path.write_text("".join(f"{k}={v}\n" for k, v in env.items()), encoding="utf-8")
     print(f"{dst}: " + ", ".join(env))
+    print(f"ℹ {QUEUE_FLAG}={QUEUE_OFF} written: a first Imladris has no queue key yet — make imladris-push, then "
+          f"{FIRST_QUEUE_GESTURE}.")
     return 0
 
 

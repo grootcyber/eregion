@@ -79,7 +79,10 @@ MUTANTS += [
      "    if expires <= now:\n        raise Refused(\"expired\")\n", "    if False:\n        raise Refused(\"expired\")\n"),
     ("M8546", "the file's mounts inverted with the configuration's flag alone: the console read-only, no queue to "
               "take its mode (CFG5 review)", MAKE,
-     "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)\n", "ifeq ($(EREGION_CONFIG_QUEUE),1)\n"),
+     # re-anchored by FSD1 (#1597): the action queue's condition its own line, « 0 » alone turning it off; each flag
+     # read as compose reads it since its cross-review (_compose_flag)
+     "ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)\nifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)\n",
+     "ifeq ($(call _compose_flag,EREGION_CONFIG_QUEUE),1)\nifneq (,0)\n"),
 ]
 
 # The review of the second round (30/11): M8581–M8584 — a confirmation at the CLI replayed after a tightening
@@ -93,9 +96,11 @@ MUTANTS += [
     ("M8582", "a confirmation dated ahead of the watch's clock taken, and valid for ever (CFG5 review, P17)", APPLIED,
      "        if at.tzinfo is not None and timedelta(0) <= now - at <= CONFIRM_MAX_AGE:\n",
      "        if at.tzinfo is not None and now - at <= CONFIRM_MAX_AGE:\n"),
-    ("M8583", "the Makefile takes one flag written 11 for both: the console read-only, no queue (CFG5 review)", MAKE,
-     "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)\n",
-     "ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)\n"),
+    # re-anchored by FSD1 (#1597): the one flag written 11 is gone with the « 1:1 » test; the Makefile that kept
+    # the action queue's old default
+    ("M8583", "the Makefile reads the action queue on at « 1 » alone: its default, empty, leaves the console "
+              "read-write and the watch's queue taking the mode (CFG5 review, FSD1)", MAKE,
+     "ifneq ($(call _compose_flag,EREGION_ACTION_QUEUE),0)\n", "ifeq ($(call _compose_flag,EREGION_ACTION_QUEUE),1)\n"),
     ("M8584", "the CLI's confirmation written without the applied digest: the gesture never applied (CFG5 review)",
      CLIC, "applied=(state.get(\"applied\") or {}).get(\"digest\", \"\")", "applied=\"\""),
 ]

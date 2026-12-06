@@ -8,8 +8,8 @@ queue, the routes without the flag, the bot out of ``runs/console``, the gesture
 
 On the in-memory Azure (tests/unit/fake_azure.py) through the world of test_action_queue_watch.py:
 a throwaway HOME, runs/ in tmp, keys from fixed seeds or drawn in tmp — never a real key, no Azure,
-no network, no model. The default of EREGION_ACTION_QUEUE stays off: nothing here sets it but a
-test, by monkeypatch. Mutants M4040–M4069 (scripts/mutants/FS1c.py).
+no network, no model. EREGION_ACTION_QUEUE « 0 » (conftest), the direct call: the queue — the default
+since FSD1 — turned on by a test, by monkeypatch; « 0 » set again where the direct call is the test's. Mutants M4040–M4069 (scripts/mutants/FS1c.py).
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ from eregion_core import runs_layout
 from glorfindel import escalations
 from glorfindel.actions import AzureConnector
 
+from . import js_engine
 from .fake_azure import ATTACKER
 from .test_action_queue_watch import (
     BOT, CONSOLE, STRANGER, WATCH, WEB, _ask, _card, _console, _flows, _followed, _Picker, _receipt, _Thread,
@@ -96,6 +97,22 @@ def test_the_receipt_followed_until_done_and_the_gesture_noted_once(world, queue
     noted = _lines(world)
     assert len(noted) == 1, "the gesture noted once"
     assert noted[0]["outcome"]["via"] == "queue" and noted[0]["outcome"]["approved_escalation"] == card["id"]
+
+
+def test_fsd1_without_any_setting_the_console_deposits_and_the_watch_alone_writes(world, queue_on, monkeypatch):
+    """FSD1 (#1597): no EREGION_ACTION_QUEUE at all — the console signs its request, the watch carries it out and
+    signs the receipt; « 0 » gives the direct call back (test_without_the_flag_each_route_calls_as_before…)."""
+    monkeypatch.delenv(aq.FLAG_ENV)
+    client = queue_on["client"]
+    card = _card()
+    out = client.post(f"/api/action/approve/{card['id']}", json={}).json()
+    assert out["pending"] is True and out["via"] == "queue", out
+    assert (aq.request_dir("console", world["root"]) / f"{out['request']}.json").exists()
+    assert _flows(world), "nothing written before the watch takes the request"
+    with _Picker(world["q"]):
+        got = _followed(client, out)
+    assert got["ok"] and got["state"] == "done" and got["action"] == "isolate_vm", got
+    assert not _flows(world), "isolated by the watch"
 
 
 def test_a_page_closed_before_its_receipt_has_its_gesture_noted_all_the_same(world, queue_on):
@@ -274,7 +291,7 @@ def test_a_status_of_another_key_is_not_believed_when_the_watchs_key_is_pinned(w
 def test_the_page_state_says_the_queue_off_or_what_the_watch_says(world, monkeypatch):
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     assert client.get("/api/state").json()["queue"] == {"on": False, "ok": True, "why": ""}
     monkeypatch.setenv(aq.FLAG_ENV, "1")
     key = aq.load_service_key("console")
@@ -289,14 +306,83 @@ def test_the_page_state_says_the_queue_off_or_what_the_watch_says(world, monkeyp
 
 def test_the_page_greys_its_write_buttons_by_the_queues_posture_and_follows_the_receipt():
     js = (ROOT / "eregion_console" / "static" / "glorfindel.js").read_text()
-    blocked = js.split("function _writesBlocked()", 1)[1].split("\n}\n", 1)[0]
+    blocked = js.split("function _writesBlocked(action)", 1)[1].split("\n}\n", 1)[0]
     assert "q.on && !q.ok" in blocked and "q.why" in blocked
     guards = js.split("function _applyReadOnlyGuards(root)", 1)[1].split("\n}\n", 1)[0]
-    assert "_writesBlocked()" in guards and "b.title = why" in guards
+    assert "_writesBlocked(action)" in guards and "b.title = why" in guards
     assert "/api/queue/${_seg(d.request)}" in js.split("async function _settled(d, ", 1)[1].split("\n}\n", 1)[0]
     for handler in ("doRelease", "doUnblockIp", "doBlockPromote", "doRevert", "doSnapshot", "doApproveAction"):
         body = js.split(f"async function {handler}(", 1)[1].split("\n}\n", 1)[0]
         assert "await _settled(await r.json())" in body, handler
+
+
+_RESTORE = r"""
+let _state = null;
+const toasts = [], posted = [];
+const toast = t => toasts.push(t);
+const _seg = s => s;
+const _post = async url => { posted.push(url); return { json: async () => ({ before: 'b' }) }; };
+const button = action => ({ action, disabled: false, title: '', getAttribute(n) { return n === 'data-on-click' ? action : null; } });
+const buttons = [button('confirmRestore'), button('confirmRelease')];
+const root = { querySelectorAll: () => buttons };
+FNS
+(async () => {
+  const out = {};
+  for (const [name, state] of [['queue', { read_only: false, queue: { on: true, ok: false, why: 'no key pinned' } }],
+                               ['ro', { read_only: true, queue: { on: true, ok: true, why: '' } }],
+                               ['ok', { read_only: false, queue: { on: true, ok: true, why: '' } }]]) {
+    _state = state;
+    buttons.forEach(b => { b.disabled = false; b.title = ''; });
+    _applyReadOnlyGuards(root);
+    const before = posted.length;
+    await doRestore('vm-1', 'e-1', 'b');
+    out[name] = { greyed: buttons.filter(b => b.disabled).map(b => b.action), posted: posted.length - before };
+  }
+  emit(JSON.stringify(out));
+})();
+"""
+
+
+def test_restore_follows_its_own_path_never_the_action_queues():
+    """FSD1, cross-review: the restore never goes through the action queue (the CLI, or FS1g its own executor) — a
+    console key not pinned at the watch greys the queue's writes, never Restore; read-only credentials grey both."""
+    js = (ROOT / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
+    fns = js_engine.take(js, "_writesBlocked", "_guardReadOnly", "_WRITE_HANDLERS", "_applyReadOnlyGuards", "doRestore")
+    got = json.loads(js_engine.run(_RESTORE.replace("FNS", fns)))
+    assert got["queue"] == {"greyed": ["confirmRelease"], "posted": 1}, got
+    assert got["ro"] == {"greyed": ["confirmRestore", "confirmRelease"], "posted": 0}, got
+    assert got["ok"] == {"greyed": [], "posted": 1}, got
+
+
+EVIL = "[/x] \x1b[31mred\x9b2J"
+
+
+def test_the_queues_diagnostics_at_the_start_are_said_literal(monkeypatch, capsys):
+    """FSD1, cross-review: what the console and the bot say of their key at their start — an exception that names a
+    directory, what the watch's status says — reaches the terminal as text: its controls shown, never obeyed."""
+    pytest.importorskip("fastapi")
+    pytest.importorskip("discord")
+    from types import SimpleNamespace
+
+    from eregion_console import action_requests, api
+    from glorfindel import bot
+    monkeypatch.setenv(aq.FLAG_ENV, "1")
+    real = aq.load_service_key
+
+    def unavailable(service):
+        raise watch_key.KeyUnavailable(EVIL)
+    monkeypatch.setattr(aq, "load_service_key", unavailable)
+    asyncio.run(api._have_a_queue_key())
+    printed: list = []
+    monkeypatch.setattr(bot, "_console", SimpleNamespace(print=printed.append))
+    bot._say_queue_key()
+    monkeypatch.setattr(aq, "load_service_key", real)
+    monkeypatch.setattr(action_requests, "posture", lambda root=None: {"ok": False, "why": EVIL})
+    asyncio.run(api._have_a_queue_key())
+    out = capsys.readouterr().out
+    assert out.count("\\x1b[31m") == 2 and "\x1b" not in out and "\x9b" not in out, repr(out)
+    (line,) = printed
+    assert "\\x1b[31m" in line and "\x1b" not in line and "\\[/x]" in line, repr(line)
 
 
 # ── What remains synchronous, bounded ─────────────────────────────────────────────────
@@ -322,7 +408,7 @@ def test_every_gesture_slot_taken_refuses_at_once_and_writes_nothing(world, monk
     slots, a gesture is refused (503), the direct call never made."""
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     if setup == "isolate":
         world["conn"].isolate_vm(WEB)
     elif setup == "block":
@@ -352,7 +438,7 @@ def test_with_the_flag_a_deposit_past_the_slots_is_refused_and_nothing_written(w
 def test_a_slot_is_given_back_after_each_gesture(world, monkeypatch):
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     world["conn"].isolate_vm(WEB)
     ran: list = []
     _no_subprocess(api, monkeypatch, ran)
@@ -373,7 +459,7 @@ def test_a_slot_is_given_back_after_each_gesture(world, monkeypatch):
 def test_without_the_flag_each_route_calls_as_before_and_deposits_nothing(world, monkeypatch, route, setup, want):
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     monkeypatch.setattr(aq, "deposit_request", lambda *a, **k: pytest.fail("deposited without the flag"))
     if setup == "isolate":
         world["conn"].isolate_vm(WEB)
@@ -573,11 +659,13 @@ def _host_env(tmp_path, *lines) -> str:
 def test_check_refuses_the_flag_without_the_keys_it_needs(tmp_path):
     console_pin = f"console={watch_key.public_text(CONSOLE.public)}"
     bot_pin = f"bot={watch_key.public_text(BOT.public)}"
-    assert host_env.check(_host_env(tmp_path)) == 0                                   # no flag: nothing
-    assert host_env.check(_host_env(tmp_path, f"EREGION_QUEUE_KEYS={console_pin}")) == 0   # keys first
-    with pytest.raises(SystemExit) as exc:
-        host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=1"))
-    assert "no key pinned for the console" in str(exc.value) and "imladris-queue-keys" in str(exc.value)
+    assert host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=0")) == 0         # « 0 »: nothing
+    assert host_env.check(_host_env(tmp_path, f"EREGION_QUEUE_KEYS={console_pin}")) == 0   # the default, keys
+    for flag in ("EREGION_ACTION_QUEUE=1", "EREGION_ACTION_QUEUE=", None):             # FSD1: empty is « 1 »
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(_host_env(tmp_path, *([flag] if flag else [])))
+        assert "no key pinned for the console" in str(exc.value) and "imladris-queue-keys" in str(exc.value)
+        assert "EREGION_ACTION_QUEUE=0 keeps the direct call" in str(exc.value)
     assert host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=1", f"EREGION_QUEUE_KEYS={console_pin}")) == 0
     with pytest.raises(SystemExit) as exc:
         host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=1", f"EREGION_QUEUE_KEYS={console_pin}",
@@ -585,9 +673,77 @@ def test_check_refuses_the_flag_without_the_keys_it_needs(tmp_path):
     assert "no key pinned for the bot" in str(exc.value) and "fake-bot" not in str(exc.value)
     assert host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=1", "DISCORD_BOT_TOKEN=fake-bot",
                                     f"EREGION_QUEUE_KEYS={console_pin},{bot_pin}")) == 0
+    for typo in ("true", "off", "no", "yes"):     # FSD1: never the direct call by a typo — refused, said
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(_host_env(tmp_path, f"EREGION_ACTION_QUEUE={typo}", f"EREGION_QUEUE_KEYS={console_pin}"))
+        assert "the queue reads “0” (the direct call) or “1”" in str(exc.value), typo
+
+
+@pytest.mark.parametrize("line", ['EREGION_ACTION_QUEUE=" 0 "', "EREGION_ACTION_QUEUE=' 0'",
+                                  "EREGION_ACTION_QUEUE=\u202f0", "EREGION_ACTION_QUEUE=\u30000",
+                                  "EREGION_ACTION_QUEUE=0\x1f", "EREGION_ACTION_QUEUE=0\x1f # plus tard",
+                                  "EREGION_ACTION_QUEUE=0\u2028", "EREGION_ACTION_QUEUE=0\rx"])
+def test_check_reads_the_flag_as_compose_hands_it_over(tmp_path, line):
+    """FSD1, r1 (M9863): compose hands `" 0 "` over with its blanks — not « 0 », the queue on: --check reads it
+    so, refused (a value neither « 0 » nor « 1 »), never off without its keys. Quotes alone, or a comment after
+    the value, compose takes off: « 0 », the direct call. FSD1, r2 (M9885): read on its raw line — a blank
+    Python takes off and compose keeps (U+202F, U+3000, \\x1f), or a line boundary compose does not cut at
+    (U+2028, a lone \\r), leaves it as it is: refused, never « 0 »."""
     with pytest.raises(SystemExit) as exc:
-        host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=true"))
-    assert "“1” only" in str(exc.value)
+        host_env.check(_host_env(tmp_path, line))
+    assert "the queue reads “0” (the direct call) or “1”" in str(exc.value)
+    for off in ('EREGION_ACTION_QUEUE="0"', "EREGION_ACTION_QUEUE=0   # plus tard",
+                "EREGION_ACTION_QUEUE=0 # posée le 05/12", "EREGION_ACTION_QUEUE=1\nEREGION_ACTION_QUEUE=0"):
+        assert host_env.check(_host_env(tmp_path, off)) == 0, off
+
+
+def test_check_reads_the_flag_on_compose_s_lines_never_python_s(tmp_path):
+    """FSD1, r2: a U+2028 inside another line is no line boundary for compose — the flag it hides is not set,
+    the queue on, its keys asked; an invisible blank before the name is no name of the flag either."""
+    for hidden in ("X=y\u2028EREGION_ACTION_QUEUE=0", "\u202fEREGION_ACTION_QUEUE=0"):
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(_host_env(tmp_path, hidden))
+        assert "no key pinned for the console" in str(exc.value), hidden
+
+
+def _docker_env_file(path: str) -> dict:
+    """What ``docker run --env-file`` hands over of a host.env — the CD's preflight runs the queue's so: its lines
+    cut at « \\n » alone (a « \\r » before it dropped), a comment line or a blank one skipped, the name trimmed of
+    its blanks before it, the value the raw text after « = », its quotes and its comment kept."""
+    out = {}
+    for line in Path(path).read_bytes().decode("utf-8").split("\n"):
+        line = line.removesuffix("\r").lstrip(" \t")
+        if line and not line.startswith("#") and "=" in line:
+            name, value = line.split("=", 1)
+            out[name] = value
+    return out
+
+
+@pytest.mark.parametrize("lines, refused", [
+    (["EREGION_ACTION_QUEUE=0\t# note"], True),                       # compose cuts a comment at a space only
+    (["EREGION_QUEUE_KEYS={console}\t# note"], True),
+    (["NOTE=x\u2028EREGION_QUEUE_KEYS={console}"], True),             # U+2028: no line of compose's
+    (['EREGION_QUEUE_KEYS="{console}" # posée le 05/12'], False),     # quoted, then a comment: compose's « 0 »
+    (['EREGION_ACTION_QUEUE="0" # posée le 05/12'], False),
+    (["EREGION_ACTION_QUEUE=0 # posée le 05/12"], False),
+    (["EREGION_QUEUE_KEYS={console}   # posée le 05/12"], False),
+    (["EREGION_QUEUE_KEYS={console}", "DISCORD_BOT_TOKEN=fake-bot\t# plus tard"], True),
+])
+def test_check_reads_the_queue_as_the_cds_preflight_does(tmp_path, lines, refused):
+    """FSD1, cross-review: --check (make imladris-push) and the CD's preflight read the three variables of the queue
+    one way — compose's lines, compose's values (``env_file_value``): a tab before « # », a pin followed by a tab
+    and a note, a U+2028 inside a line, never accepted by one and refused by the other."""
+    console = f"console={watch_key.public_text(CONSOLE.public)}"
+    path = _host_env(tmp_path, *(x.format(console=console) for x in lines))
+    said: list = []
+    assert (aq.preflight(_docker_env_file(path), say=said.append) == aq.PREFLIGHT_REFUSED) is refused, said
+    if refused:
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(path)
+        assert "the signed action queue would refuse every gesture" in str(exc.value)
+        assert "fake-bot" not in str(exc.value)
+    else:
+        assert host_env.check(path) == 0
 
 
 def test_host_env_never_copies_this_workstations_queue(monkeypatch):
@@ -598,9 +754,10 @@ def test_host_env_never_copies_this_workstations_queue(monkeypatch):
     assert "EREGION_ACTION_QUEUE" not in out and "EREGION_QUEUE_KEYS" not in out
 
 
-def test_the_default_of_the_flag_stays_off():
-    """FS1c prepares the switch, never makes it: the flag is « 1 » only, empty by default."""
-    assert aq.enabled({}) is False
+def test_fsd1_the_default_of_the_flag_is_on_and_handed_through_empty():
+    """FS1c prepared the switch, FSD1 makes it: empty is the queue; compose and host.env.example hand the value
+    through empty, so every service reads the one default, eregion_core/action_queue.py."""
+    assert aq.enabled({}) is True and aq.enabled({aq.FLAG_ENV: ""}) is True and aq.enabled({aq.FLAG_ENV: "0"}) is False
     compose = (ROOT / "docker-compose.yml").read_text()
     assert "EREGION_ACTION_QUEUE: ${EREGION_ACTION_QUEUE:-}" in compose
     assert "\nEREGION_ACTION_QUEUE=\n" in (ROOT / "infra" / "glorfindel-host" / "host.env.example").read_text()
@@ -616,7 +773,7 @@ def test_a_gesture_accepted_runs_to_its_end_whatever_fills_the_slots_meanwhile(w
     same; never « busy » after the isolation was made."""
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     if setup == "isolate":
         world["conn"].isolate_vm(WEB)
     ran: list = []
@@ -646,7 +803,7 @@ def test_a_gesture_accepted_runs_to_its_end_whatever_fills_the_slots_meanwhile(w
 def test_a_gesture_refused_at_its_entry_does_nothing(world, monkeypatch):
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     monkeypatch.setattr(AzureConnector, "isolate_vm", lambda self, rid: pytest.fail("acted while refused"))
     card = _card()
     _full(api, monkeypatch)
@@ -700,7 +857,7 @@ def test_each_step_of_a_gesture_runs_in_the_gestures_own_executor(world, monkeyp
     """Never the server's default threads, which serve every other route (FS1c)."""
     pytest.importorskip("fastapi")
     api, client = _console(world, monkeypatch)
-    monkeypatch.delenv(aq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(aq.FLAG_ENV, aq.FLAG_OFF)       # FSD1: the direct call, said
     if setup == "isolate":
         world["conn"].isolate_vm(WEB)
     elif setup == "block":

@@ -324,16 +324,22 @@ def test_each_image_keeps_its_checks():
 CD_ONLY = {
     "compose": "compose rendered with H0's .env: H0's own; the CI renders each profile "
                            "(make profiles-check, components.yml, tests/unit/test_profiles.py)",
+    # FSD1, XR: the candidate's queue read in H0's .env — its pins are H0's own, none in the CI's run of the
+    # image; the probe itself runs on this tree in tests/unit/test_host_cd.py (no key → 3, « 0 » → 0, before FSD1 → 0)
+    "run --env-file": "the action queue read with H0's .env (its pins): H0's own; the probe is tested on this "
+                      "tree (tests/unit/test_host_cd.py)",
 }
 
 
 def _cd_preflight_calls():
-    """Every sh("docker", …) of eregion_cd.py's preflight: (its words after `docker`, the command
-    in the image — the constants after the image's name — and its mount targets)."""
+    """Every sh("docker", …) of eregion_cd.py's preflight (and of queue_preflight, which it calls): (its words
+    after `docker` — ``run --env-file`` for a run handed H0's .env —, the command in the image — the constants
+    after the image's name — and its mount targets)."""
     tree = ast.parse(CD.read_text(encoding="utf-8"))
-    (fn,) = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "preflight"]
+    fns = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in ("preflight", "queue_preflight")]
+    assert len(fns) == 2
     calls = []
-    for node in ast.walk(fn):
+    for node in (n for fn in fns for n in ast.walk(fn)):
         if not (isinstance(node, ast.Call) and getattr(node.func, "id", "") == "sh"):
             continue
         args = node.args
@@ -341,6 +347,9 @@ def _cd_preflight_calls():
             continue
         words = tuple(a.value for a in args[1:3] if isinstance(a, ast.Constant))
         img = next((i for i, a in enumerate(args) if isinstance(a, ast.Name)), None)
+        if words[:1] == ("run",) and any(isinstance(a, ast.Starred) and ast.unparse(a) == "*envfile"
+                                         for a in args[:img or 0]):
+            words = ("run --env-file",)
         inside = tuple(a.value for a in args[img + 1:]) if img is not None else ()
         assert all(isinstance(a, ast.Constant) for a in args[img + 1:]) if img is not None else True
         mounts = tuple(ast.unparse(a).split(":")[-2] for a in args[:img or 0] if isinstance(a, ast.JoinedStr))
@@ -366,6 +375,9 @@ def test_every_docker_run_of_the_cds_preflight_has_its_check():
     for line, _, inside, mounts in runs:
         assert any(_covers(c, inside, mounts) for c in ic.IMAGES["glorfindel"].checks), (line, inside)
     assert sorted(c[1][0] for c in calls if c not in runs) == sorted(CD_ONLY)
+    # the queue's probe: its text a constant, never a value of H0 nor a mount
+    (probe,) = [c for c in calls if c[1] == ("run --env-file",)]
+    assert probe[2][:2] == ("python", "-c") and not probe[3]
 
 
 def test_what_the_preflight_reader_reads():

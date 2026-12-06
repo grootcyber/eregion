@@ -196,7 +196,7 @@ déclarée le refuse.
   redémarrage par la plateforme** (la maintenance de l'hôte, un événement de santé) ne passe par aucune
   de ces opérations, et ne se voit pas.
 - **Ce que l'historique d'Imladris ne voit pas** : sous la file d'actions (FS1,
-  `EREGION_ACTION_QUEUE=1`), une isolation ou une levée que la watch exécute pour une demande de la
+  le défaut depuis FSD1), une isolation ou une levée que la watch exécute pour une demande de la
   console ou du bot n'écrit ni cycle (`_debug.jsonl`) ni `manual_actions.jsonl` ; la console ne la note
   que quand une page lit le reçu final, le bot ne note que son Revert. Le filet : l'isolation lance
   toujours la coupure des sessions, une Run Command d'Imladris qu'aucun cycle vérifié n'explique, donc

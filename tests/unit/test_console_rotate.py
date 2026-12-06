@@ -54,6 +54,8 @@ HOST_ENV = (
     "GLORFINDEL_READ_ONLY=1\r\n"
     f"GLORFINDEL_WARROOM_TOKEN={OLD}\n"
     "DISCORD_ALLOWED_USERS=42  \n"
+    # FSD1: the queue on, its default — the console's key pinned (bytes 0..31: no one's key).
+    "EREGION_QUEUE_KEYS=console=ed25519:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     "GLORFINDEL_DISCOVERY_RETENTION_H=168")
 
 _FAKE_SSH = r'''#!PYTHON
@@ -264,19 +266,20 @@ def test_a_rotation_changes_the_token_s_line_alone_restarts_the_console_alone_an
 
 
 def test_the_token_under_its_new_name_beside_the_former_takes_the_new_and_the_former_goes(tmp_path):
-    text = (f"GLORFINDEL_WARROOM_TOKEN=older-one\nANTHROPIC_API_KEY=k\nEREGION_CONSOLE_TOKEN=first\n"
+    text = (f"GLORFINDEL_WARROOM_TOKEN=older-one\nANTHROPIC_API_KEY=k\nEREGION_ACTION_QUEUE=0\nEREGION_CONSOLE_TOKEN=first\n"
             f"# EREGION_CONSOLE_TOKEN=a-comment-stays\nEREGION_CONSOLE_TOKEN={OLD}   # posé le 01/11\nX=1\n")
     w = World(tmp_path, host_env=text)
     assert w.rotate() == 0, w.said
     after = w.host_env.read_text()
-    assert after == ("ANTHROPIC_API_KEY=k\n# EREGION_CONSOLE_TOKEN=a-comment-stays\n"
+    assert after == ("ANTHROPIC_API_KEY=k\nEREGION_ACTION_QUEUE=0\n# EREGION_CONSOLE_TOKEN=a-comment-stays\n"
                      f"EREGION_CONSOLE_TOKEN={w.token()}\nX=1\n")
 
 
 def test_an_empty_new_name_and_the_token_under_the_former_one(tmp_path):
-    w = World(tmp_path, host_env=f"EREGION_CONSOLE_TOKEN=\nANTHROPIC_API_KEY=k\nGLORFINDEL_WARROOM_TOKEN={OLD}\n")
+    w = World(tmp_path, host_env=f"EREGION_CONSOLE_TOKEN=\nANTHROPIC_API_KEY=k\nEREGION_ACTION_QUEUE=0\n"
+                                 f"GLORFINDEL_WARROOM_TOKEN={OLD}\n")
     assert w.rotate() == 0, w.said
-    assert w.host_env.read_text() == f"ANTHROPIC_API_KEY=k\nEREGION_CONSOLE_TOKEN={w.token()}\n"
+    assert w.host_env.read_text() == f"ANTHROPIC_API_KEY=k\nEREGION_ACTION_QUEUE=0\nEREGION_CONSOLE_TOKEN={w.token()}\n"
     assert any("former name GLORFINDEL_WARROOM_TOKEN removed" in s for s in w.said)
 
 
