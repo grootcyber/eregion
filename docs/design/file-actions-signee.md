@@ -1534,9 +1534,11 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   faite et le dit à part (`unacked`, `state_requests._ack_after`) : la page dit « jugé, pas acquitté »,
   jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Un reçu fait
   avec une note de la watch** (ce qu'elle n'a pas pu faire, le changement écrit) se dit ⚠ avec ses mots,
-  jamais ✓ seul (FS1i r3) : la page par `_stateSaid` (la forme de `_modeSaid` de FS1f) aux gestes qui
-  lisent `receipt_note` (l'Ack, « Ack all », les verdicts, la proposition, l'exception, les règles), 8 s,
-  et « noted » dans un lot ; le bot par `unacked` (`NOTE_FIELD`), à côté des mots du
+  jamais ✓ seul (FS1i r3) : la page, aux gestes qui lisent `receipt_note` — l'Ack, « Ack all », les
+  verdicts, la proposition, l'exception, les règles par `_stateSaid` (la forme de `_modeSaid` de FS1f),
+  8 s, et les lots, « noted » ; les six autres (le Skip, l'hypothèse, la leçon, le seuil, les
+  vérifications d'identité et de porte) ne lisent pas de note, aucune n'étant rendue sur un `done`
+  aujourd'hui (`state_requests.run`, limites ci-dessous) ; le bot par `unacked` (`NOTE_FIELD`), à côté des mots du
   bouton. **Le retrait de la demande, une fois son reçu lu, est un nettoyage à part** (FS1i r3) : s'il
   échoue (un répertoire en lecture seule), le journal du bot ou de la console le dit et la réponse de la
   watch est dite quand même ; la console ne note le geste qu'à la lecture qui retire. **Le bot**
