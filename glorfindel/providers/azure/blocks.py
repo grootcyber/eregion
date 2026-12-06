@@ -17,6 +17,7 @@ from glorfindel.providers.azure.nsg import (
     _takes_in,
 )
 from glorfindel.providers.azure.block_names import block_rule_prefix
+from glorfindel.providers.azure.landed import put_counted
 from glorfindel.providers.azure.nsg_lock import holding_one_nsg, OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.exposed_zone import mark as exposed_mark
@@ -112,7 +113,8 @@ class BlockMixin:
                                     outbound_src=vm_ips, outbound_dst=[ip], port=threat_port)
         return {"nsg_key": nsg_key, "priority": priority, "ip_scoped": ip_scoped,
                 "shadowed": shadowed, "certain": _bypass_certain(shadowed), "own": own, "left": left, "drop": drop,
-                "drop_to": drop_to, "bypassed": [x for x in shadowed if x.get("threat_port_open", True)]}
+                "drop_to": drop_to, "bypassed": [x for x in shadowed if x.get("threat_port_open", True)],
+                "existing": existing}
 
     def _left_on_others(self, rule, t: dict, shared: bool, nsg_key: str, holders: dict,
                         pairs: list[tuple[str, str]]) -> list[dict]:
@@ -275,19 +277,16 @@ class BlockMixin:
                             f"NIC {t['nic_short']} has no private IP — cannot scope the "
                             "block on its shared NSG"
                         )
-                    self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"],
-                                        src=ip, dsts=ips)
-                    applied.append(in_name)
-                    self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"],
-                                        srcs=ips, dst=ip)
-                    applied.append(out_name)
+                    # PRB2: counted once written — or, raised, read on the NSG (landed.py): its entry names it.
+                    put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"],
+                                src=ip, dsts=ips)
+                    put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"],
+                                srcs=ips, dst=ip)
                 else:
-                    self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"],
-                                        src=ip, dst="*")
-                    applied.append(in_name)
-                    self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"],
-                                        src="*", dst=ip)
-                    applied.append(out_name)
+                    put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"],
+                                src=ip, dst="*")
+                    put_counted(self, applied, plan["existing"], nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"],
+                                src="*", dst=ip)
                 unsure = _bypass_unsure(plan["shadowed"])     # a tag's membership unknown: never « bypassed » (ISO4b)
                 placement.update({"shadowed_by": [x for x in plan["shadowed"] if x not in unsure]},
                                  **({"maybe_shadowed_by": unsure} if unsure else {}))

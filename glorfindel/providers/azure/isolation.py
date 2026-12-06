@@ -10,6 +10,7 @@ import time
 
 from glorfindel.providers.azure import run_command
 from glorfindel.providers.azure.fallback_reach import kept_same_address, note_same_address, said_same_address
+from glorfindel.providers.azure.landed import put_counted
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime, plan_holding
 from glorfindel.providers.azure.noted import RulesSeen, disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
@@ -158,17 +159,16 @@ class IsolationMixin:
                             f"NIC {t['nic_short']} has no private IP — cannot scope isolation "
                             "on its shared NSG"
                         )
-                    self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dsts=ips)
-                    placement["applied"].append(in_name)
-                    self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"], srcs=ips, dst="*")
-                    placement["applied"].append(out_name)
+                    # PRB2: each deny counted once written — or, raised, read on the NSG (landed.py).
+                    put_counted(self, placement["applied"], plan["existing"], nsg_rg, nsg_name, in_name, "Inbound",
+                                priority["inbound"], src="*", dsts=ips)
+                    put_counted(self, placement["applied"], plan["existing"], nsg_rg, nsg_name, out_name, "Outbound",
+                                priority["outbound"], srcs=ips, dst="*")
                     note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after
                 else:
                     # NSG governing this VM only: any/any affects nobody else.
-                    self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dst="*")
-                    placement["applied"].append(in_name)
-                    self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"], src="*", dst="*")
-                    placement["applied"].append(out_name)
+                    put_counted(self, placement["applied"], plan["existing"], nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dst="*")
+                    put_counted(self, placement["applied"], plan["existing"], nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"], src="*", dst="*")
                 # Still recorded when no alternative was clean: verify escalates on it.
                 placement["shadowed_by"] = plan["shadowed"]
                 if plan["left"]:
