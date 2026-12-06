@@ -1495,11 +1495,19 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   hypothèse, la leçon et le seuil acceptés, la vérification d'une identité ou d'une porte demandée, la
   règle proposée approuvée ou rejetée. Le bot ne demande que ce que ses boutons offrent (l'ack, les
   verdicts, le verdict proposé, le Skip, l'hypothèse) ; autre chose est refusé (`op_not_allowed`).
+  **Un argument qui n'est pas imprimable est refusé** (FS1i r3, `args_refusal`, `malformed`), sauf la
+  note libre : un identifiant, un verdict, une cause sont redits dans les refus de la watch, sur son
+  terminal et dans Discord ; un caractère de contrôle (une séquence d'échappement d'une console prise)
+  n'y passe jamais, et le refus ne le cite pas. La page et le bot n'envoient que des identifiants, des
+  verdicts et des causes d'une liste fermée.
 - **La watch l'exécute seule** (`glorfindel/state_requests.py`, `glorfindel/queue_watch.py`,
   `_judge_state`) : la fonction même que la route de la console et le bouton du bot appelaient avant
   FS1i, dans son processus, sur son magasin, qui rejoue ses gardes (une carte partie ou réglée, déjà
   jugée, sans proposition, une hypothèse qu'elle ne tient pas, une leçon passée…) ; ce qu'elles refusent
-  est le refus de la demande (`guard`), avec leurs mots, dit à la console et dans Discord. Jamais Azure,
+  est le refus de la demande (`guard`), avec leurs mots, dit à la console et dans Discord. **L'acquittement
+  d'une carte que le magasin ne connaît pas est refusé** (FS1i r3, `_ack`, « Escalation … not found »),
+  jamais dit fait ; une carte déjà réglée reste un succès. Un jugement demandé par un préfixe de l'id
+  acquitte la carte jugée, par son id entier (`_ack_after(e["id"], …)`). Jamais Azure,
   jamais un modèle ; une watch en lecture seule (`GLORFINDEL_READ_ONLY`) les écrit aussi, son magasin est
   le sien.
 - **La console** (`eregion_console/judging.py`, `api.py`) dépose et répond `pending` avec l'id ; la page
@@ -1510,7 +1518,13 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   propre écriture (`escalations.skip`), sans second acquittement qui pourrait dire « pas acquitté » sur
   une carte déjà acquittée. Si l'acquittement échoue une fois le jugement écrit, la demande est
   faite et le dit à part (`unacked`, `state_requests._ack_after`) : la page dit « jugé, pas acquitté »,
-  jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Le bot**
+  jamais « pas jugé ». « Ack all » acquitte une carte après l'autre, chaque réponse lue. **Un reçu fait
+  avec une note de la watch** (ce qu'elle n'a pas pu faire, le changement écrit) se dit ⚠ avec ses mots,
+  jamais ✓ seul (FS1i r3) : la page par `_stateSaid` (la forme de `_modeSaid` de FS1f) à chaque geste de
+  l'état local, 8 s, et « noted » dans un lot ; le bot par `unacked` (`NOTE_FIELD`), à côté des mots du
+  bouton. **Le retrait de la demande, une fois son reçu lu, est un nettoyage à part** (FS1i r3) : s'il
+  échoue (un répertoire en lecture seule), le journal du bot ou de la console le dit et la réponse de la
+  watch est dite quand même ; la console ne note le geste qu'à la lecture qui retire. **Le bot**
   (`glorfindel/bot_state.py`) suit le reçu deux secondes au plus, dans les trois secondes de Discord :
   fait, il le dit ; refusé, il dit la raison de la watch, jamais « fait ». Pas encore pris, il dit
   « demandé » et suit le reçu en tâche de fond (FS1i r1, `later_in`, comme le Revert), jamais plus que la
@@ -1526,7 +1540,7 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
 | les acquittements, les verdicts, le Skip, les verdicts proposés, l'exception, l'hypothèse, la leçon, le seuil, les vérifications demandées (`escalations.jsonl`) ; les règles approuvées ou rejetées (`proposed_rules`, `client_rules.yaml`) | une demande de l'état local, la watch écrit |
 | le battement du bot, ce qu'il a posté, ses fils, ses messages, ses synchronisations, son résumé de la semaine, les notices et les verdicts du drill qu'il a dits | `runs/bot/state/` (`glorfindel/bot_beat.py`, `STATE_DIR`) ; repris de `~/.glorfindel` au démarrage du bot s'ils y manquent, jamais remplacés (`carry_legacy`), le battement jamais repris ; la watch les lit là, et là où ils étaient tant que le bot n'a pas redémarré (`glorfindel/vm_notices.py`, `_bot_read`) |
 | les restaurations que suit la console et leurs échecs | `runs/console/state/` |
-| le job d'une restauration, rafraîchi par `/api/jobs?refresh=true` | lu et montré, plus écrit |
+| le job d'une restauration, rafraîchi par `/api/jobs/{vm_name}?refresh=true` | lu et montré, plus écrit |
 | la préparation (`readiness.json`), la découverte (`discovered_assets.json`), les verdicts du drill, les cartes, les notices | lus seulement : la lecture seule suffit, la watch les écrit |
 | le restore par la CLI (le drapeau de l'exécuteur éteint), qui écrit le job et la carte | refusé là où `~/.glorfindel` est en lecture seule, avec la voie qui reste (`eregion_core/restore_queue.py`, `cli_refusal`) |
 
@@ -1538,7 +1552,8 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
   `record` ne fond une détection que dans une carte que la watch a écrite. Une carte d'une autre main
   reste ce qu'elle est, sans proposition (une approbation y est refusée, `proposal_missing`), et la watch
   écrit la sienne à côté. Le registre vit dans `~/.eregion/watch-queue/own_cards.json`, que seule la
-  watch monte, et survit à son redémarrage. **Ce que la watch a signé** (SEC-B, `_SIGNED`) y survit
+  watch monte, et survit à son redémarrage. Son écriture qui échoue se dit sur la sortie d'erreur de la
+  watch, une fois par échec (FS1i r3) ; la carte s'écrit quand même. **Ce que la watch a signé** (SEC-B, `_SIGNED`) y survit
   aussi (`signed_proposals.json`) : après un redémarrage, une carte qu'elle a signée se re-signe, une
   mémoire réécrite par une autre main ne signe que ce qu'elle dit de sa forme. Hors de la watch (la CLI,
   les tests), le registre est éteint : toute carte se fond, comme avant.
@@ -1563,17 +1578,23 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
     détection suivante — du bruit, jamais un silence ;
   - un bot pris écrit encore ses propres fichiers (`runs/bot/state/`) : il peut taire ses annonces, ce
     qu'il pouvait déjà en ne postant pas ; la console ne le peut plus ;
+  - un 200 de la console qui n'est pas du JSON (un proxy devant elle) se lit, à la page, comme une réponse
+    vide : ✓ (FS1i r3, relecture de Codex) ;
+  - le suivi de la page s'arrête à 60,5 s quand la demande vit 120 s (`aq.TAKE_S`) : il dit l'attente et
+    le chemin du reçu, jamais ✓ ; la réponse plus tardive se lit au reçu ;
   - les limites A et C de FS1f (§15) restent ce qu'elles étaient.
 - **Le geste de Jonathan** : redéployer Imladris par la release (le CD) ; `make` crée `runs/console/state`
   et `runs/bot/state`. Rien à poser dans `host.env`.
 - **Tests** : `tests/unit/test_state_queue.py` (la liste fermée, les arguments exacts, le bot borné à
   ses boutons, la watch qui écrit seule, le refus du magasin dit avec ses mots, la file éteinte, le rejeu,
   le clic du bot : fait, refusé, en route, suivi en tâche de fond et dit dans le fil ; le débit propre de
-  l'état local ; l'acquittement dans la demande du jugement, son échec dit à part),
+  l'état local ; l'acquittement dans la demande du jugement, son échec dit à part ; FS1i r3 : un argument
+  non imprimable refusé, l'acquittement d'une carte inconnue refusé, un jugement par préfixe acquitté sur
+  l'id entier, un retrait qui échoue ne cache rien, la note de la watch dite ⚠),
   `test_state_read_only.py` (la reprise des fichiers du bot,
   jamais un remplacement, la lecture seule, le battement jamais repris, le refus du restore par la CLI et
   sa voie), `test_action_proposal.py` (le registre, son premier démarrage, son redémarrage, la mémoire de
   ce qui est signé), `test_runs_mounts.py`, `test_profiles.py`, `test_home_sandbox.py`,
   `test_restore_executor.py`, `test_bot_fallback.py`, `test_console_judge_batch.py`. Mutants M702–M709,
-  M712, M717–M719 (`scripts/mutants/FS1i.py`) ; JUG3 M6736–M6738, JUG6 M8363, M8367, VRD1 M8291, M8295,
-  VP1b M6345, M6346 réancrés, leur sens gardé.
+  M712, M717–M719, M624–M628, M646–M648 (`scripts/mutants/FS1i.py`) ; JUG3 M6736–M6738, JUG6 M8363,
+  M8367, VRD1 M8291, M8295, VP1b M6345, M6346, FS1c M4058, MBV1 M7561 réancrés, leur sens gardé.
