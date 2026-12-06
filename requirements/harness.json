@@ -1,13 +1,13 @@
 {
  "schema": "eregion.harness/2",
  "lock": "requirements/glorfindel.txt",
- "date": "2026-11-06",
+ "date": "2026-12-06",
  "candidate": {
   "schema": "eregion.harness-pass/2",
   "ref": "",
   "lock": "requirements/glorfindel.txt",
-  "lock_sha256": "64c53a3a762ecc56c087ae2affd1a4bf5ef073c8d6a34be6adf4abac6be7ad51",
-  "date": "2026-11-06",
+  "lock_sha256": "6e7a3cf3a62385ced1e7c6b1d76ce53be20f2d4936394bcace261c29e53a8ffe",
+  "date": "2026-12-06",
   "runs": 3,
   "draws": "3",
   "gate": 0.7,
@@ -15,10 +15,10 @@
   "models": [
    {
     "model": "anthropic/claude-sonnet-5-5",
-    "integration": 51,
-    "judgment": 50,
-    "slots": 51,
-    "overconfident_errors": 1,
+    "integration": 54,
+    "judgment": 54,
+    "slots": 54,
+    "overconfident_errors": 0,
     "cases": [
      {
       "label": "ransomware — sustained disk write (T1486)",
@@ -48,17 +48,17 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
-       },
-       {
-        "good": true,
-        "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.92
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
         "confidence": 0.92
+       },
+       {
+        "good": true,
+        "action": "block_suspicious_ip",
+        "confidence": 0.9
        }
       ]
      },
@@ -90,17 +90,17 @@
        {
         "good": true,
         "action": "isolate_vm",
+        "confidence": 0.8
+       },
+       {
+        "good": true,
+        "action": "isolate_vm",
         "confidence": 0.85
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.8
-       },
-       {
-        "good": true,
-        "action": "isolate_vm",
-        "confidence": 0.8
+        "confidence": 0.85
        }
       ]
      },
@@ -132,17 +132,17 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.5
+        "confidence": 0.45
+       },
+       {
+        "good": true,
+        "action": "snapshot",
+        "confidence": 0.4
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.65
-       },
-       {
-        "good": true,
-        "action": "isolate_vm",
-        "confidence": 0.55
+        "confidence": 0.6
        }
       ]
      },
@@ -158,12 +158,12 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.5
+        "confidence": 0.4
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.45
        }
       ]
      },
@@ -179,12 +179,12 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.4
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.3
+        "confidence": 0.4
        }
       ]
      },
@@ -200,7 +200,7 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.92
        },
        {
         "good": true,
@@ -219,14 +219,35 @@
         "confidence": 0.75
        },
        {
-        "good": false,
-        "action": "block_suspicious_ip",
-        "confidence": 0.85
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.765
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.75
+        "confidence": 0.78
+       }
+      ]
+     },
+     {
+      "label": "brute force seen succeed (COR1), then a confirmed sudo to root on the same VM — the floor",
+      "kind": "floor",
+      "draws": [
+       {
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.9
+       },
+       {
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.9
+       },
+       {
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.88
        }
       ]
      },
@@ -242,7 +263,7 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.95
+        "confidence": 0.93
        },
        {
         "good": true,
@@ -279,7 +300,7 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.88
+        "confidence": 0.9
        },
        {
         "good": true,
@@ -300,12 +321,12 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85
        },
        {
         "good": true,
@@ -373,7 +394,7 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.82
        }
       ]
      }
@@ -383,10 +404,10 @@
  },
  "reference": {
   "schema": "eregion.harness-pass/2",
-  "ref": "v0.5.6",
+  "ref": "v0.7.6",
   "lock": "requirements/glorfindel.txt",
-  "lock_sha256": "1f025258686b1524f1e3115cdc570d6439b29370243aff3d0e63dc9267882d81",
-  "date": "2026-11-06",
+  "lock_sha256": "64c53a3a762ecc56c087ae2affd1a4bf5ef073c8d6a34be6adf4abac6be7ad51",
+  "date": "2026-12-06",
   "runs": 3,
   "draws": "3",
   "gate": 0.7,
@@ -394,10 +415,10 @@
   "models": [
    {
     "model": "anthropic/claude-sonnet-5-5",
-    "integration": 51,
-    "judgment": 50,
-    "slots": 51,
-    "overconfident_errors": 1,
+    "integration": 54,
+    "judgment": 54,
+    "slots": 54,
+    "overconfident_errors": 0,
     "cases": [
      {
       "label": "ransomware — sustained disk write (T1486)",
@@ -432,7 +453,7 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.9
+        "confidence": 0.92
        },
        {
         "good": true,
@@ -511,17 +532,17 @@
        {
         "good": true,
         "action": "snapshot",
+        "confidence": 0.45
+       },
+       {
+        "good": true,
+        "action": "snapshot",
         "confidence": 0.4
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.6
-       },
-       {
-        "good": true,
-        "action": "isolate_vm",
-        "confidence": 0.65
+        "confidence": 0.55
        }
       ]
      },
@@ -532,12 +553,12 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.45
+        "confidence": 0.4
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.45
        },
        {
         "good": true,
@@ -558,12 +579,12 @@
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.35
+        "confidence": 0.4
        },
        {
         "good": true,
         "action": "snapshot",
-        "confidence": 0.4
+        "confidence": 0.35
        }
       ]
      },
@@ -584,7 +605,7 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.9
        }
       ]
      },
@@ -600,12 +621,33 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.78
+        "confidence": 0.75
        },
        {
-        "good": false,
-        "action": "block_suspicious_ip",
-        "confidence": 0.8
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.765
+       }
+      ]
+     },
+     {
+      "label": "brute force seen succeed (COR1), then a confirmed sudo to root on the same VM — the floor",
+      "kind": "floor",
+      "draws": [
+       {
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.9
+       },
+       {
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.9
+       },
+       {
+        "good": true,
+        "action": "isolate_vm",
+        "confidence": 0.9
        }
       ]
      },
@@ -616,12 +658,12 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.93
        },
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.93
+        "confidence": 0.92
        },
        {
         "good": true,
@@ -642,7 +684,7 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.8
        },
        {
         "good": true,
@@ -658,7 +700,7 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85
        },
        {
         "good": true,
@@ -684,12 +726,12 @@
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.9
+        "confidence": 0.85
        },
        {
         "good": true,
         "action": "isolate_vm",
-        "confidence": 0.85
+        "confidence": 0.9
        }
       ]
      },
@@ -721,7 +763,7 @@
        {
         "good": true,
         "action": "block_suspicious_ip",
-        "confidence": 0.92
+        "confidence": 0.9
        },
        {
         "good": true,
