@@ -138,6 +138,8 @@ def pytest_configure(config):
     priority alone), it seeds nothing."""
     if config is not None:
         _seed_the_run(config)
+        config.addinivalue_line("markers", "real_state_queue: the local state's gestures through the signed queue "
+                                           "itself, not the loopback (FS1i, tests/unit/state_loopback.py)")
     if os.environ.get("CI") or not hasattr(os, "nice"):
         return
     try:
@@ -1010,6 +1012,25 @@ def isolated_bot_state(tmp_path, monkeypatch):
     monkeypatch.setattr(bot, "_WEEKLY_STORE", tmp_path / "bot_weekly.json")
     monkeypatch.setattr(bot, "_NOTICES_POSTED_STORE", tmp_path / "bot_notices_posted.json")   # DRN2
     monkeypatch.setattr(bot, "_DRILL_POSTED_STORE", tmp_path / "bot_drill_posted.json")   # DRL1b
+
+
+@pytest.fixture(autouse=True)
+def state_loopback(request, monkeypatch):
+    """FS1i: the console's and the bot's gestures on the local state run in line, as the watch runs them
+    (tests/unit/state_loopback.py) — unless the test marks ``real_state_queue``."""
+    if request.node.get_closest_marker("real_state_queue"):
+        return
+    from tests.unit import state_loopback as loop
+    try:
+        from eregion_console import judging
+        monkeypatch.setattr(judging, "ask", loop.console_ask)
+    except ImportError:  # war-room extra not installed
+        pass
+    try:
+        from glorfindel import bot_state
+        monkeypatch.setattr(bot_state, "ask", loop.bot_ask)
+    except ImportError:
+        pass
 
 
 @pytest.fixture(autouse=True)

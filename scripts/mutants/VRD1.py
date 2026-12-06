@@ -39,8 +39,9 @@ MUTANTS = [
      "        into[of(e) or UNSAID] += 1\n",
      "        into[FALSE_ALARM if of(e) else UNSAID] += 1\n"),
     ("M8291", "the bot writes another cause than the one clicked (VRD1)", BOT_VERDICT,
-     'esc_module.set_verdict(self.esc["id"], self.verdict, "", cause=self.cause or None)',
-     'esc_module.set_verdict(self.esc["id"], self.verdict, "", cause=(self.cause and verdict_cause.FALSE_ALARM) or None)'),
+     # re-anchored by FS1i (#1770): the bot asks the watch, the cause clicked in its request
+     '"cause": self.cause, "ack": True}, interaction.user)',
+     '"cause": (self.cause and verdict_cause.FALSE_ALARM) or "", "ack": True}, interaction.user)'),
     ("M8292", "a message of before VRD1 given back without its ✗ Wrong: « interaction failed » (VRD1)", BOT,
      "self.add_view(EscalationView(waiting[esc_id], legacy=True), message_id=message_id)",
      "self.add_view(EscalationView(waiting[esc_id]), message_id=message_id)"),
@@ -54,8 +55,8 @@ MUTANTS = [
      "    + (c.gesture ? a(' bad', '✗ Too strong'",
      "    + (true ? a(' bad', '✗ Too strong'"),
     ("M8295", "the page sends no cause: « too strong » clicked, a bare wrong written (VRD1)", GF_JS,
-     "_post(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' });",
-     "_post(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: '' });"),
+     "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' });",   # FS1i
+     "_asked(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: '' });"),
 ]
 TESTS = {
     "M8286": f"{_T}test_a_cause_is_written_beside_the_verdict_and_read_back",

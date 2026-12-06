@@ -63,7 +63,7 @@ function _thresholdNote(e) {
 
 async function acceptThreshold(escId) {
   try {
-    const d = await (await _post(`/api/escalations/${_seg(escId)}/threshold/accept`, {})).json();
+    const d = await _asked(`/api/escalations/${_seg(escId)}/threshold/accept`, {});
     if (d.error) { toast('✗ ' + d.error); return; }
     toast(`✓ ${d.action}: threshold ${_thresholdPct(d.vers)} accepted`);
     await _thresholdLoad();

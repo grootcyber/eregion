@@ -429,12 +429,14 @@ def test_the_switch_off_deposits_nothing(runs, monkeypatch):
 # ── A card resolved leaves no request ─────────────────────────────────────────────────
 
 def test_a_card_acknowledged_leaves_no_request_behind_it(runs):
-    """M9911: the acknowledgement withdraws the card's requests, and the operator's approval beside one."""
+    """The acknowledgement (FS1i: written by the watch — the queue's way and M9911 in test_state_queue.py) withdraws
+    the card's requests at the page's next read, and the operator's approval beside one."""
     cid, proposal = _card()
     other, other_p = _card()
     rid, keep = _ask(cid, proposal)["request"], _ask(other, other_p)["request"]
     (iq.request_dir("console", runs) / f"{rid}.operator.json").write_text("{}")
     assert console().post(f"/api/action/ack/{cid}", json={}).json() == {"ok": True}
+    assert console().get("/api/state").status_code == 200
     assert iq.waiting("console", runs) == [keep]
     assert not (iq.request_dir("console", runs) / f"{rid}.operator.json").exists()
     assert "waits" in _ask(cid, proposal)["error"]        # resolved: nothing more deposited

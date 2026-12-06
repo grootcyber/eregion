@@ -12,7 +12,8 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_verdict, masking, verdict_cause
+from glorfindel import (bot_beat, bot_hypotheses, bot_identity, bot_lift, bot_state, bot_verdict, masking,
+                        verdict_cause)
 from glorfindel import escalations as esc_module
 from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
     _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
@@ -1073,7 +1074,10 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
                     item.disabled = False  # type: ignore[attr-defined]
                 await card_message.edit(view=card_view)
             return
-        esc_module.resolve(esc["id"])
+        _, said = await bot_state.ask("ack", {"card": esc["id"]}, None)     # FS1i: the watch acknowledges it
+        if said:
+            await channel.send(discord_text(_masked(said, esc)))
+            return
         # Archive thread if no more pending escalations for this resource
         remaining = [
             e for e in esc_module.pending()
@@ -1288,9 +1292,8 @@ async def _judged(button: discord.ui.Button, interaction: discord.Interaction, s
     """A card judged from Discord — by a verdict's button, or by confirming its proposed verdict (VP1b,
     #917: one path for both). One click: the card also acknowledged (Jonathan, 16/10); its buttons
     greyed; who judged said (``said``, escaped by the caller); and the VM's thread archived when
-    nothing is left pending in it."""
+    nothing is left pending in it. FS1i: acknowledged by the watch, in the judgement's own request (``ack``)."""
     esc = button.esc  # type: ignore[attr-defined]
-    esc_module.resolve(esc["id"])
     for item in button.view.children:  # type: ignore[union-attr]
         item.disabled = True  # type: ignore[attr-defined]
     await interaction.response.edit_message(view=button.view)  # type: ignore[union-attr]
@@ -1316,15 +1319,14 @@ class _ProposedButton(discord.ui.Button):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         who = discord_text(interaction.user.display_name)
-        try:
-            if self.what == "confirm":
-                e = esc_module.confirm_proposed(self.esc["id"], "")
-            else:
-                e = esc_module.refuse_proposed(self.esc["id"], "")
-        except (KeyError, ValueError) as exc:
-            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+        args = {"card": self.esc["id"], "note": ""}          # FS1i: asked of the watch, which writes
+        e, said = await bot_state.ask(f"{self.what}_proposed", {**args, "ack": True} if self.what == "confirm"
+                                      else args, interaction.user)
+        if e is None:
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
         if self.what == "refuse":
+            e = _current(self.esc["id"]) or self.esc
             await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
             await interaction.followup.send(f"Proposed verdict refused by **{who}** — the card stays to judge")
             return
@@ -1370,7 +1372,10 @@ class EscalationView(discord.ui.View):
     async def ack_btn(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ):
-        esc_module.resolve(self.esc_id)
+        _, said = await bot_state.ask("ack", {"card": self.esc_id}, interaction.user)   # FS1i: the watch writes
+        if said:
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
+            return
         for item in self.children:
             item.disabled = True  # type: ignore[attr-defined]
         await interaction.response.edit_message(view=self)

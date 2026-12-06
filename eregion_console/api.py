@@ -1332,7 +1332,8 @@ _SETTLED_LOCK = _threading.Lock()      # the routes' threads and the state's rea
 def _note_queued(receipt: dict) -> None:
     """A gesture of the queue noted in runs/console for the feed and the indicators, from the
     receipt — as the direct call noted it before FS1e."""
-    if receipt.get("state") not in ("done", "failed") or receipt.get("verb") in ("snapshot", "config_request"):
+    if receipt.get("state") not in ("done", "failed") or receipt.get("verb") in ("snapshot", "config_request",
+                                                                                "state_request"):
         return
     try:
         from glorfindel.cli import _record_manual_action
@@ -1345,6 +1346,14 @@ def _note_queued(receipt: dict) -> None:
         pass
 
 
+def _settle_identity(receipt: dict) -> None:
+    """FS1i: a gesture on the local state done — a card the watch acknowledged at the console's request: its
+    identity requests withdrawn now, not at the page's next read (IR1ce). Never raises (``settle``)."""
+    if receipt.get("verb") != "state_request" or receipt.get("state") != "done":
+        return
+    identity_requests.settle(None, _RUNS)   # IR1ce: its identity requests withdrawn
+
+
 def _queue_answer(followed: dict) -> dict:
     """What a route used to answer, from its receipt (``action_requests.answer``), with what the
     page reads of each gesture: a promotion's « what it leaves out », an unblock that found no
@@ -1354,6 +1363,8 @@ def _queue_answer(followed: dict) -> dict:
     r = followed.get("receipt") or {}
     verb, result = r.get("verb"), (r.get("result") or {}) if isinstance(r.get("result"), dict) else {}
     out.update(state=followed.get("state", ""), verb=verb or "")
+    if verb == "state_request" and out.get("ok"):     # FS1i: what the route answered before, from the watch
+        out.update({k: v for k, v in result.items() if k not in out})
     if verb in action_requests.ACTION_OF_CARD_VERB and r.get("card"):
         out["action"] = action_requests.ACTION_OF_CARD_VERB[verb]
     if verb == "block_ip":
@@ -1389,6 +1400,7 @@ def _settle(request_id: str) -> dict:
     out = _queue_answer(followed)
     if action_requests.withdraw(request_id, root=_RUNS) and "receipt" in followed:
         _note_queued(followed["receipt"])
+        _settle_identity(followed["receipt"])
     if followed["request"]:
         with _SETTLED_LOCK:
             _SETTLED[request_id] = out
@@ -1850,34 +1862,10 @@ async def action_restore(vm_name: str, body: dict) -> dict:
     return {"status": "started", "resource_id": resource_id, "before": before}
 
 
-@app.post("/api/action/ack/{esc_id}")
-async def action_ack(esc_id: str) -> dict:
-    from glorfindel import escalations as esc_module
-    esc_module.resolve(esc_id)
-    await asyncio.to_thread(identity_requests.settle, None, _RUNS)   # IR1ce: its identity requests withdrawn
-    return {"ok": True}
-
-
-@app.post("/api/identity/verify/{esc_id}")
-async def identity_verify(esc_id: str) -> dict:
-    """« Verify » on an identity card (IR1a): the request written on the card, for the watch —
-    which reads Graph, read only, and notes held, not held or unreadable on the card's thread
-    (`identity_checks`). The console never reads Graph itself (it holds no right on Entra ID), and
-    writes nothing on Azure: a button the read-only mode leaves on."""
-    from glorfindel import escalations as esc_module
-    try:
-        at = esc_module.request_identity_check(esc_id)
-    except KeyError:
-        return {"error": f"Escalation {esc_id} not found or already resolved"}
-    except ValueError as exc:
-        return {"error": str(exc)}
-    return {"ok": True, "requested_at": at,
-            "said": "asked to the watch: it reads Graph at its next pass (~10 s) and notes the result on the card"}
-
-
-# Routers in modules of their own: the judging gestures — a verdict, a proposed one confirmed or refused, the Skip
-# (JUG6); IR1ce (#1652): the click on an identity card's proposal, deposited for identity; LEV5: the lift and the
-# probation as a human sees them — the door read by the server, Verify, the gate.
+# Routers in modules of their own: the gestures on the local state — a verdict, a proposed one confirmed or refused,
+# the Skip (JUG6), the ack, Verify, a rule approved (FS1i: requests of the queue, the watch writes); IR1ce (#1652): the
+# click on an identity card's proposal, deposited for identity; LEV5: the lift and the probation as a human sees them —
+# the door read by the server, Verify, the gate.
 from eregion_console import identity_requests, judging, lift_view  # noqa: E402
 for _router in (judging.router, identity_requests.router, lift_view.router):
     app.include_router(_router)
@@ -2115,34 +2103,6 @@ async def discovered_assets() -> dict:
 async def pending_rules() -> dict:
     from glorfindel.proposed_rules import pending
     return {"proposals": pending()}
-
-
-@app.post("/api/action/approve-rule/{proposal_id}")
-async def approve_rule(proposal_id: str) -> dict:
-    """Approve a proposed rule: written to the client's layer (P1, ~/.glorfindel/client_rules.yaml),
-    the shipped base read to resolve its asset. Says where it went, as the CLI does."""
-    rules_path = _base_rules_path()
-    if not rules_path:
-        return {"error": "detection_rules.yaml not found"}
-    try:
-        from glorfindel.proposed_rules import approve
-        proposal = approve(proposal_id, rules_path)
-        return {"ok": True, "rule_name": proposal["rule_name"],
-                **{k: proposal.get(k) for k in ("rules_file", "rule_write", "rule_bound",
-                                                 "rule_unbound_reason")}}
-    except ValueError as e:
-        return {"error": str(e)}
-
-
-@app.post("/api/action/reject-rule/{proposal_id}")
-async def action_reject_rule(proposal_id: str) -> dict:
-    """Reject a proposed detection rule without adding it to detection_rules.yaml."""
-    try:
-        from glorfindel.proposed_rules import reject
-        proposal = reject(proposal_id)
-        return {"ok": True, "rule_name": proposal["rule_name"]}
-    except ValueError as e:
-        return {"error": str(e)}
 
 
 _RESTORE_TRACKING = Path.home() / ".glorfindel" / "restore_in_progress.json"

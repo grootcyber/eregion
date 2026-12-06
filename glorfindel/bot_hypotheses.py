@@ -6,9 +6,9 @@ A card whose cycle had an enquiry (``GLORFINDEL_ENQUIRY=loop``) carries its hypo
   state, its verdict on this cycle and what settled it, what the base learned (the human's only), and the
   verdict given on it; every value escaped (`discord_text`), nothing of the card written raw;
 - **one menu** (`HypothesisSelect`, a row of its own: Discord allows five rows of five buttons, and a sheet has
-  up to nine hypotheses) — one choice per hypothesis and per word (right, wrong, unsure); a choice writes as the
-  console's button does (`hypothesis_verdict.set_hypothesis_verdict`, the bot's own store: the same path as a
-  card's verdict, never a write to Azure), then the message is drawn again;
+  up to nine hypotheses) — one choice per hypothesis and per word (right, wrong, unsure); a choice asks what the
+  console's button does (`hypothesis_verdict.set_hypothesis_verdict`): since FS1i (#1770) a request of the local
+  state, the watch writes it (glorfindel/bot_state.py; never a write to Azure), then the message is drawn again;
 - **the card's signature** (`signature`, read by `bot._card_signature`): the verdicts per hypothesis, so that the
   message is edited when one is given elsewhere (the console, another click) — added only when there is one, as
   VP1b's state: no message posted before is edited for ENQ6a alone.
@@ -83,13 +83,15 @@ class HypothesisSelect(discord.ui.Select):
         self.esc = esc
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        from glorfindel.bot import _build_embed, _build_view, _masked
+        from glorfindel import bot_state
+        from glorfindel.bot import _build_embed, _build_view, _current, _masked
         hid, _, verdict = str(self.values[0] if self.values else "").rpartition("|")
-        try:
-            e = hypothesis_verdict.set_hypothesis_verdict(self.esc["id"], hid, verdict, "")
-        except (KeyError, ValueError) as exc:
-            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+        done, said = await bot_state.ask("hypothesis", {"card": self.esc["id"], "hypothese": hid[:200],
+                                                        "verdict": verdict[:200], "note": ""}, interaction.user)
+        if done is None:                    # FS1i: the watch writes — its refusal said, or the request on its way
+            await interaction.response.send_message(discord_text(_masked(said, self.esc)), ephemeral=True)
             return
+        e = _current(self.esc["id"]) or self.esc
         await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
         await interaction.followup.send(discord_text(f"{hid}: {WORDS.get(verdict, verdict)} — judged by "
                                                      f"{interaction.user.display_name}"))

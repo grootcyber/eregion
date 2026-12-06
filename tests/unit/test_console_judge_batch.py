@@ -105,15 +105,19 @@ def test_cards_of_several_rules_in_one_selection_are_warned_of():
 
 def test_each_card_gets_its_verdict_then_its_acknowledgement_each_answer_read():
     one = _fn("_judgeOne")
-    verdict = one.index("_post(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' })")
-    ack = one.index("_post(`/api/action/ack/${_seg(id)}`)")
+    verdict = one.index("_asked(`/api/escalations/${_seg(id)}/verdict`, { verdict, note, cause: cause || '' })")
+    ack = one.index("_asked(`/api/action/ack/${_seg(id)}`)")
     assert verdict < ack
-    # A verdict refused: never acknowledged. An ack refused: said, never told done.
-    assert "if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
-    assert "if (!r.ok || d.error) return { state: 'unacked', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
+    # A verdict refused: never acknowledged. An ack refused: said, never told done. FS1i: each answer the watch's
+    # receipt (``_asked`` follows it), an HTTP error said as one.
+    assert "if (d.error) return { state: 'fail', why: String(d.error) };" in one
+    assert "if (d.error) return { state: 'unacked', why: String(d.error) };" in one
     assert one.rstrip().endswith("return { state: 'ok' };")
     # Nothing else: no action, no verdict proposed confirmed in the operator's place.
-    assert one.count("_post(") == 2
+    assert one.count("_asked(") == 2 and "_post(" not in one
+    asked = _fn("_asked")
+    assert "if (!r.ok && !d.error) d.error = String(d.detail || `HTTP ${r.status}`);" in asked
+    assert "return _settled(d, 500, 60 * 1000);" in asked
     batch = _fn("_runBatch") + _fn("_batchPanel")
     for never in ("/api/action/approve", "confirm-proposed", "confirmProposed", "/execute"):
         assert never not in batch, never
@@ -268,9 +272,9 @@ def test_ack_and_skip_for_all_never_a_verdict():
     a verdict goes as its own button sends it (_judgeOne)."""
     one = _fn("_gestureOne")
     assert "if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);" in one
-    assert ("const r = how === 'skip' ? await _post(`/api/escalations/${_seg(id)}/skip`, { note }) : "
-            "await _post(`/api/action/ack/${_seg(id)}`);") in one
-    assert "if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
+    assert ("const d = how === 'skip' ? await _asked(`/api/escalations/${_seg(id)}/skip`, { note }) : "
+            "await _asked(`/api/action/ack/${_seg(id)}`);") in one
+    assert "if (d.error) return { state: 'fail', why: String(d.error) };" in one
     panel = _fn("_batchPanel")
     assert "${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>" in panel and "${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>" in panel
     assert "Acknowledge ${cards}? Seen, never judged: they stay to judge." in panel
