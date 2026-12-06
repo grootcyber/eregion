@@ -3119,10 +3119,12 @@ après une valeur sans guillemets, jamais entre guillemets ni après une tabulat
 contient un caractère ni ASCII imprimable ni tabulation, un blanc invisible comme U+202F, est lue
 telle quelle, donc refusée), dit ce qui manque et sort en 3. Le CD
 (`infra/glorfindel-host/cd/eregion_cd.py`, `queue_preflight`) refuse alors la release : Imladris
-garde sa version en cours, `#deploy` dit la clé qui manque et le geste (les étapes 1 à 3 ; sa phrase propose encore
-`EREGION_ACTION_QUEUE=0` « for one release » : depuis FS1e, ce « 0 » laisse passer la release sans
-aucun geste de la console ni du bot — les étapes 1 à 3 d'abord), et le refus est mémorisé comme
-les autres — `make imladris-cd-retry` une fois le geste fait. `host_env.py --check` lit les trois
+garde sa version en cours, `#deploy` dit la clé qui manque et le geste juste d'abord (les étapes 1
+à 3, puis `make imladris-cd-retry`), puis le « 0 » avec son prix (FS1h, #1768) : « EREGION_ACTION_QUEUE=0
+in host.env turns off every gesture of the console and the bot (the watch's CLI only), until the line
+is removed » — ce « 0 » laisse passer la release sans aucun geste de la console ni du bot, et le reste
+tant que sa ligne est dans `host.env`, jamais « pour une release ». Le refus est mémorisé comme les
+autres — `make imladris-cd-retry` une fois le geste fait. `host_env.py --check` lit les trois
 variables de la file par la même lecture (`dotenv_value`) : ce que l'un accepte, l'autre l'accepte.
 
 **Un premier Imladris** (`make imladris-env` sur un `host.env` neuf) : ses conteneurs n'existent pas
