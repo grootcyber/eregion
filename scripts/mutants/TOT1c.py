@@ -3,15 +3,21 @@ executor only — the watch and the console mask restore/ with an empty tmpfs, m
 Makefile, infra/glorfindel-host/deploy.sh) — M1871–M1873 and M1878, measured by tests/unit/test_runs_mounts.py.
 A code already used refused and never counted, the locks whole beside it (glorfindel/restore_code.py) — M1874,
 M1875, measured by tests/unit/test_restore_code.py. The « received » receipt written once the signature holds,
-naming the VM (glorfindel/restore_executor.py) — M1876, M1877, measured by tests/unit/test_restore_executor.py."""
+naming the VM (glorfindel/restore_executor.py) — M1876, M1877, measured by tests/unit/test_restore_executor.py;
+a stop between the nonce's claim and « received » said interrupted, never replayed — M1907, same tests. The points
+compose masks made by the migration of runs/, from the release's tree, so that an older installed deploy.sh (the
+CD of Imladris) still starts the release (eregion_core/runs_layout.py) — M1859, measured by
+tests/unit/test_runs_layout.py and tests/unit/test_host_deploy.py."""
 COMPOSE = "docker-compose.yml"
 MAKEFILE = "Makefile"
 DEPLOY = "infra/glorfindel-host/deploy.sh"
 RC = "glorfindel/restore_code.py"
 EX = "glorfindel/restore_executor.py"
+LAYOUT = "eregion_core/runs_layout.py"
 _MOUNTS = "tests/unit/test_runs_mounts.py"
 _RC = "tests/unit/test_restore_code.py"
 _EX = "tests/unit/test_restore_executor.py"
+_LAYOUT = "tests/unit/test_runs_layout.py tests/unit/test_host_deploy.py"
 
 MUTANTS = [
     ("M1871", "the console sees the bot's restore requests: a code typed in the bot read by another service "
@@ -34,8 +40,8 @@ MUTANTS = [
      "            return rq.Refused(\"code_used\")   # TOT1c"),
     ("M1876", "« received » written before the request is read: a file nobody signed leaves a receipt (TOT1c)",
      EX,
-     "        req = None\n        try:\n            try:\n                data = aq.read_request(path)\n",
-     "        req = None\n        self._receipt(service, request_id, \"received\", now=now)\n"
+     "        req = data = None\n        try:\n            try:\n                data = aq.read_request(path)\n",
+     "        req = data = None\n        self._receipt(service, request_id, \"received\", now=now)\n"
      "        try:\n            try:\n                data = aq.read_request(path)\n"),
     ("M1877", "« received » names no VM nor card: a stop after it says a restore of nothing (TOT1c)", EX,
      "            self._receipt(service, request_id, \"received\", request=req, now=now)\n",
@@ -44,6 +50,16 @@ MUTANTS = [
      MAKEFILE,
      "$(GLORFINDEL_VOLS) --tmpfs /app/runs/console/restore:mode=0500 $(GLORFINDEL_STATE)",
      "$(GLORFINDEL_VOLS) $(GLORFINDEL_STATE)"),
+    ("M1859", "the migration never makes the points compose masks: an older installed deploy.sh starts no "
+              "watch (TOT1c)", LAYOUT,
+     "    for w, sub in MASKED:   # TOT1c: the points masked at another service, made before compose (never on "
+     "Orodruin)\n        if w in writers and not os.path.lexists(dir_of(w, root) / sub):\n"
+     "            (dir_of(w, root) / sub).mkdir()\n", ""),
+    ("M1907", "a stop between the nonce's claim and « received » said replayed, a critical card (TOT1c)", EX,
+     "            cut = self._cut_before_received(service, request_id, data, now) if r.code == \"replayed\" "
+     "else None\n",
+     "            cut = None\n"),
 ]
 TESTS = {"M1871": _MOUNTS, "M1872": _MOUNTS, "M1873": _MOUNTS, "M1878": _MOUNTS,
-         "M1874": _RC, "M1875": _RC, "M1876": _EX, "M1877": _EX}
+         "M1874": _RC, "M1875": _RC, "M1876": _EX, "M1877": _EX,
+         "M1859": _LAYOUT, "M1907": _EX}

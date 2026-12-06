@@ -25,7 +25,9 @@ Imladris, until both are there, the executor refuses to start, and says why. One
   never judged twice across a restart), ASCII;
 - then, its signature holding (TOT1c), a receipt ``received`` naming its VM; a stop between it and the
   end leaves that receipt, and the next start says it ``failed`` (``interrupted``), never runs it again
-  (``recover``). A file nobody signed gets its refusal alone;
+  (``recover``). A file nobody signed gets its refusal alone. A stop between the nonce's claim and
+  ``received`` leaves no receipt: judged again at the next start, its nonce found claimed, it is said
+  ``failed`` (``interrupted``) too, never ``replayed`` (``_cut_before_received``);
 - the card (``approval.restore_refusal``): pending, a restore, on this VM, never an anchored one — the
   request names the card's VM at the byte (``card_mismatch``);
 - the guards: a VM's id, the moment with its zone and never ahead (``restore_plan.parse_moment``,
@@ -304,9 +306,12 @@ class RestoreExecutor:
         return out
 
     def judge(self, service: str, path: Path, now: datetime) -> dict:
+        """One request, from the cheapest check to the dearest (the module's docstring). A stop anywhere leaves
+        it never run again: after « received », ``recover`` says it interrupted; between the nonce's claim and
+        « received », the next start does (``_cut_before_received``)."""
         request_id = path.name[:-5]
         self._judged[(service, request_id)] = time.time()
-        req = None
+        req = data = None
         try:
             try:
                 data = aq.read_request(path)
@@ -318,7 +323,8 @@ class RestoreExecutor:
             if req.id != request_id:
                 raise rq.Refused("malformed", "its name is not its nonce")
             # TOT1c: « received » once its signature holds, never before — a file nobody signed gets its
-            # refusal alone. Cut after this, recover says it failed (interrupted), its VM named.
+            # refusal alone. Cut after this, recover says it failed (interrupted), its VM named; cut before it
+            # (the nonce claimed, no receipt), the next start says the same (_cut_before_received).
             self._receipt(service, request_id, "received", request=req, now=now)
             card = self._attach(req)
             ctx = self._guards(req, card)
@@ -329,7 +335,8 @@ class RestoreExecutor:
             if why:
                 raise why
         except rq.Refused as r:
-            return self._refuse(service, request_id, req, r, now)
+            cut = self._cut_before_received(service, request_id, data, now) if r.code == "replayed" else None
+            return cut or self._refuse(service, request_id, req, r, now)
         except _Guard as g:
             return self._refuse(service, request_id, req, rq.Refused("guard", str(g)), now)
         except Exception as exc:     # a store that does not read, a bug: said failed, never left « received »
@@ -344,6 +351,26 @@ class RestoreExecutor:
         self._backlog.put_nowait((service, req, ctx))
         self._serve()
         return accepted
+
+    def _cut_before_received(self, service: str, request_id: str, data, now: datetime) -> dict | None:
+        """TOT1c (review r1): a request refused ``replayed`` — signed by its service's pinned key, its nonce
+        already in this executor's register — named by its own nonce and with no receipt: its own judging was
+        cut between the claim (``verify``) and « received », by a stop. A replay is never that: under its own
+        name it finds its receipt (kept 2 h, its nonce 2 min and a half) and is never judged again; under another
+        name it stays ``replayed``. Said ``failed`` (``interrupted``), its VM named, as ``recover`` does — never
+        run, never a card. None otherwise: the refusal stands."""
+        try:
+            doc = aq._parse(data)
+        except aq.Refused:
+            return None
+        if doc.get("id") != request_id or rq.receipt_path(service, request_id, self.root).exists():
+            return None
+        said = rq.Request(id=request_id, service=service, by={}, resource_id=str(doc.get("resource_id") or ""),
+                          card_id=str(doc.get("card") or ""), before=str(doc.get("before") or ""),
+                          issued_at=now, expires_at=now, key="")
+        self.say(f"restore queue: {service} {request_id[:8]} was cut before 'received': said interrupted")
+        return self._receipt(service, request_id, "failed", request=said, code="interrupted",
+                             reason=rq.REFUSALS["interrupted"], now=now)
 
     def _attach(self, req: rq.Request) -> dict:
         """The card a restore answers: pending, a restore, on this VM, never anchored — the request
