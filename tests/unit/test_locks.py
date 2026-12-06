@@ -626,8 +626,8 @@ _RECOVERY_WRITER = textwrap.dedent("""
     rw.RECOVERIES_FILE = path
     real = rw._load
 
-    def slow():
-        got = real()
+    def slow(*args, **kwargs):          # ISO8c: consume reads strictly (_load(strict=True))
+        got = real(*args, **kwargs)
         time.sleep(0.02)
         return got
     rw._load = slow
