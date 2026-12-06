@@ -605,11 +605,13 @@ Le lot qui ferme FS1 (FS1e) écrit ces changements dans `docs/design/modele-de-m
   1. la file par défaut, mesurée ;
   2. le plan d'Imladris relu, sans `YES` ;
   3. la séparation d'Imladris appliquée (Q3) ;
-  4. sur un poste, `az role assignment delete` de **Response**, **Session Drain**, **Restore** et
-     **Restore Neutralize** pour la console et le bot ; `session_drain_principals` vidé ;
-     `restore_principals` selon le Q2 ;
+  4. sur un poste, `az role assignment delete` de **Response** pour la console et le bot, et de
+     **Session Drain** pour la console seule (le bot ne l'a jamais tenu) ; `session_drain_principals`
+     vidé ; **Restore**, **Restore Neutralize** et **Restore Staging** (et `restore_principals`) :
+     avec TOT1 (§13, Q-D) — d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
   5. `az role assignment list --assignee <principal> --all` ne montre plus que `Reader` (et
-     `Log Analytics Reader` pour la console).
+     `Log Analytics Reader` pour la console), plus les trois rôles du restore tant que l'étape 4
+     attend TOT1 (`docs/operations.md`, « Le retrait des rôles d'écriture de la console et du bot »).
 - **Une release** : la release de FS1c doit être publiée avant FS1d.
 
 ### 4.3 Les tests
@@ -1279,13 +1281,14 @@ jamais la file sans qu'on le voie.
   ses écritures nommées (`held_writes`) et le retrait — jamais « Grant ». Lectrice, elle n'est plus
   jugée sur les droits de la réponse (`skip`, « Not checked from the console ») : c'est la watch qui les
   lit, les siens, à son démarrage et à sa préparation.
-- **Le 403 de l'appel direct, dit** (FS1e retire l'appel direct, et avec lui `azure_errors.py`,
-  `_IAM_GAP_MSG` et `READER_403` ; reste `RESTORE_403`, §14) : la console (`_IAM_GAP_MSG`, `eregion_console/azure_errors.py`) et le bot (`READER_403`, ajouté
-  sous la sortie de la CLI) disent que leur identité ne fait que lire, qu'il ne faut jamais lui
-  accorder un rôle d'écriture, et comment la watch prend l'action (la file rallumée) — seulement la
-  file éteinte : allumée, la console dit qu'elle ne fait que lire (`_IAM_GAP_QUEUED_MSG`), le bot
-  n'ajoute rien. Un restore a sa phrase (`RESTORE_403`) : jusqu'à TOT1, il part du bot, sous sa paire
-  et les rôles du restore qu'elle garde (r1, C6).
+- **Le 403 de l'appel direct, dit, puis parti avec lui** : FS1d faisait dire à la console (`_IAM_GAP_MSG`,
+  dans `azure_errors.py`) et au bot (`READER_403`, ajouté sous la sortie de la CLI) que leur identité ne
+  fait que lire, qu'il ne faut jamais lui accorder un rôle d'écriture, et comment la watch prend l'action
+  (la file rallumée) — seulement la file éteinte ; allumée, la console disait qu'elle ne fait que lire
+  (`_IAM_GAP_QUEUED_MSG`), le bot n'ajoutait rien. FS1e retire l'appel direct, et avec lui
+  `azure_errors.py` et ces phrases (§14). Reste celle du restore, `RESTORE_403` (`glorfindel/bot.py`),
+  que la console n'a pas : jusqu'à TOT1, un restore lancé du bot part sous sa paire et les rôles du
+  restore qu'elle garde (r1, C6).
 - **`GLORFINDEL_OWN_CALLERS`** : le compose n'y ajoute plus les ids de la console et du bot. Une
   écriture sous leur identité est celle d'un autre, une carte du plan de contrôle (M1577 retiré,
   M9989 le remplace).
@@ -1335,7 +1338,10 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
   `QUEUE_OFF_WHY`). Chaque route d'écriture de la console (`release`, `hold_lift`, `clear_lift_hold`,
   `revert`, `approve`, `block-promote`, `unblock`, `snapshot` ; `eregion_console/api.py`, `_queue_off`)
   répond un refus qui dit la voie qui reste : la CLI de la watch sur son hôte
-  (`docker compose exec watch glorfindel …`), ou la file rallumée (vide ou « 1 », son défaut). La page
+  (`docker compose exec watch glorfindel …`), ou la file rallumée (vide ou « 1 », son défaut). Cette
+  consigne vient après les contrôles propres du geste : une route dont un contrôle échoue d'abord (la VM
+  introuvable, le coffre absent d'un instantané…) refuse avec cette raison-là, vraie, sans rien déposer
+  non plus ; le refus reste entier, seule sa raison change. La page
   grise ses boutons d'écriture la file éteinte comme une watch qui ne prend pas les gestes
   (`/api/state`, `queue` : `on` faux, `ok` faux, la raison ; `glorfindel.js`, `_writesBlocked`). Le bot ne
   dessine aucun Revert la file éteinte (`_make_action_button`), un bouton dessiné avant refuse au clic
@@ -1369,11 +1375,17 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
   écrit encore est dit **la file éteinte aussi** (`service_still_writes`) — aucun appel direct n'a plus
   besoin de ses rôles.
 - **SID1 resserré** (`glorfindel/providers/azure/own_run_command.py`, `docs/glorfindel.md`, « Notre propre
-  identité surveillée ») : l'identité qui lance Run Command est celle de la watch ; la console et le bot
-  ne la tiennent plus (FS1d, FS1e), sauf sur un poste qui leur donne la même paire (contraire à SEC11,
-  `service_identity_shared`). Un Run Command sous leur identité à eux est celui d'un autre appelant
-  (`run-command-by-external-caller`), jamais écarté comme une coupure de Glorfindel. La carte critique
-  ne dit plus « son identité est partagée par la watch, la console et le bot ».
+  identité surveillée ») : FS1e retire le code d'écriture de la console et du bot
+  (`tests/unit/test_action_boundary.py`), pas leur accès à l'identité. Sur Imladris, l'identité managée
+  reste partagée par les trois conteneurs tant qu'elle n'est pas séparée : un conteneur pris peut encore
+  y lire le jeton (`docs/operations.md`, « Imladris » ; le modèle de menace, l'identité unique d'Imladris,
+  ouverte), et couper son point de jeton à la console et au bot est une condition de la séparation, pas
+  un fait d'aujourd'hui. Une commande sous cette identité vient donc de la watch, ou d'un conteneur
+  d'Imladris compromis (la console, le bot) : la carte critique le dit. Sur un poste où la console et le
+  bot ont leur propre principal (FS1d), un Run Command sous leur identité est celui d'un autre appelant
+  (`run-command-by-external-caller`, AL3), jamais écarté comme une coupure de Glorfindel ; sur un poste
+  qui leur donne la paire de la watch (contraire à SEC11), la préparation le dit
+  (`service_identity_shared`).
 - **Le modèle de menace** (§3.3, fait) : §1, une ligne « E » de la console compromise, tenue, et le
   choix assumé lu « tous les verbes de la file » ; §2, la ligne de la file au « tenu » ; §3, la ligne
   « E » d'un bouton ; §5, la ligne « E » de l'identité de réponse (« seule la watch tient l'écriture »,
@@ -1395,9 +1407,11 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
 - **Tests** : `tests/unit/test_action_boundary.py` (neuf), `test_action_queue_async.py`,
   `test_action_queue_watch.py`, `test_api.py`, `test_console_blocks.py`, `test_reader_identities.py`,
   `test_bot.py`, `test_bot_masking.py`, `test_bot_fallback.py`, `test_lift_view.py`, `test_lift_door.py`,
-  `test_action_breaker.py`, `test_rule_ceiling.py`, `test_console_rule_titles.py`, `test_bench_snapshot.py`
-  — un test d'un geste allume la file, et sa route est suivie jusqu'à la demande déposée. Mutants
-  M498–M509 (`scripts/mutants/FS1e.py`) ; les mutants d'avant qui réinjectaient un bug de l'appel direct
+  `test_action_breaker.py`, `test_rule_ceiling.py`, `test_console_rule_titles.py`, `test_bench_snapshot.py`,
+  `test_own_run_command.py`, `test_watch_loop.py` — un test d'un geste allume la file, et sa route est
+  suivie jusqu'à la demande déposée. Mutants M498–M509, M866 (une ligne de la file dite au terminal de la
+  watch avec ses caractères de contrôle) et M867 (la carte de SID1 qui écarte la console et le bot)
+  (`scripts/mutants/FS1e.py`) ; les mutants d'avant qui réinjectaient un bug de l'appel direct
   sont retirés ou réancrés sur la file (FS1b, FS1c, FS1d, FSD1, SNP1, `scripts/mutation_check.py`).
 
 ## 15. FS1f, le mode par la file, fait en partie (06/12, #1600)
