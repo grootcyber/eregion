@@ -3295,8 +3295,9 @@ liront au journal d'activité comme un changement d'un autre. À trancher avant 
 seulement, éteint par défaut), avec la file d'actions allumée — son défaut depuis FSD1 ;
 `EREGION_ACTION_QUEUE=0` les éteint toutes deux.
 
-**Sans le drapeau, rien ne change** : la console écrit le mode elle-même (`set_asset_mode`, le fichier
-monté en écriture chez elle), le fichier s'applique à sa relecture. Une chose de plus, sans effet sur la
+**Sans le drapeau** : le mode passe quand même par la file (FS1f, ci-dessous) — la console ne l'écrit
+plus, le fichier est monté en lecture seule chez elle ; le reste du fichier s'applique à sa relecture,
+rien n'est retenu. Une chose de plus, sans effet sur la
 défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a noté et le dit
 (« glorfindel-config.yaml changed outside the console »), dans son journal et dans l'historique, auteur
 `outside` ; la CLI (`glorfindel activate`, `glorfindel config migrate`) écrit sa ligne.
@@ -3353,14 +3354,21 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
 passage suivant de la watch, une minute au plus. Le champ `confirm` d'une demande est signé mais jamais lu
 en CFG5 : la confirmation depuis la console vient avec CFG6, avec son délai et son annonce.
 
-**Les montages s'inversent avec le drapeau** (`docker-compose.yml`) : la watch monte
-`glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT=rw`, `ro` par défaut), la console en
-lecture seule (`EREGION_CONFIG_CONSOLE_MOUNT=ro`, `rw` par défaut). Sur un poste, `make glorfindel-start`
-les pose quand compose lira `EREGION_CONFIG_QUEUE=1` et pas `EREGION_ACTION_QUEUE=0` : chacun pris dans le shell
-s'il l'y pose (même vide), sinon dans `.env`, lu comme compose le lit (FSD1, relecture croisée). Le bot monte
-`runs/glorfindel/config/` en lecture seule (le Makefile et `deploy.sh` créent le répertoire avant
-compose). Une watch qui ne peut pas écrire le fichier le dit en rouge à son démarrage et refuse chaque
-demande de configuration ; une console qui le monte encore en écriture le dit au sien.
+**Le mode passe par la file dès qu'elle est allumée, drapeau ou non** (FS1f, #1600) : le mode d'une VM
+et le défaut (`/api/activate`, `/api/autonomy`, `/api/autonomy/default`) sont toujours une demande signée
+que la watch écrit ; la file éteinte (`EREGION_ACTION_QUEUE=0`), la console les refuse avec la raison de
+FS1e (la CLI de la watch sur son hôte, `glorfindel activate`). Les réserves de préparation que l'opérateur
+accepte voyagent dans la demande, et la watch les note (`readiness.json`), puis revérifie la VM elle-même :
+la console n'écrit plus ni le fichier ni la préparation. Le drapeau ne décide plus que du reste de la
+configuration (les exclusions, ce qui relâche, CFG6).
+
+**Les montages, ceux de compose, quel que soit le drapeau** (`docker-compose.yml`, FS1f) : la watch monte
+`glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT`, `rw` par défaut), la console en lecture
+seule (`EREGION_CONFIG_CONSOLE_MOUNT`, `ro` par défaut). Le Makefile n'en pose plus aucun ; les deux
+variables restent vides. Le bot monte `runs/glorfindel/config/` en lecture seule (le Makefile et
+`deploy.sh` créent le répertoire avant compose). Une watch qui ne peut pas écrire le fichier le dit en
+rouge à son démarrage et refuse chaque demande de mode ; une console qui le monte encore en écriture le
+dit au sien.
 
 **L'historique** : `runs/glorfindel/config/history.jsonl` (borné à 2 Mo, une génération gardée,
 `history.1.jsonl`), écrit par la watch et par la CLI dans son conteneur ; `glorfindel config history
@@ -3379,16 +3387,18 @@ d'elle-même. Cinq VM ou plus passées en `human_only` par la console en dix min
 
 **Le geste de Jonathan, pour allumer sur Imladris** (rien ne presse : CFG5 hérite du statut de prérequis
 de FS1f avant toute VM hors du banc) : la file d'actions allumée d'abord (« La mesure au banc (FS1c) »,
-ci-dessus), puis dans `host.env`, d'un seul push :
+ci-dessus), puis dans `host.env`, d'un seul push, les deux montages laissés vides (FS1f) :
 
 ```
 EREGION_CONFIG_QUEUE=1
-EREGION_CONFIG_WATCH_MOUNT=rw
-EREGION_CONFIG_CONSOLE_MOUNT=ro
+EREGION_CONFIG_WATCH_MOUNT=
+EREGION_CONFIG_CONSOLE_MOUNT=
 ```
 
-`host_env.py --check` refuse le drapeau sans la file d'actions, et un montage qui ne suit pas le drapeau
-(dans un sens comme dans l'autre). Puis `make imladris-push` ; au démarrage, la watch dit « Configuration:
+`host_env.py --check` refuse le drapeau sans la file d'actions, et un montage posé à autre chose que son
+défaut (`rw` pour la watch, `ro` pour la console) : un `host.env` d'avant FS1f qui garde
+`EREGION_CONFIG_WATCH_MOUNT=ro` ou `EREGION_CONFIG_CONSOLE_MOUNT=rw` est refusé, les lignes à vider. Puis
+`make imladris-push` ; au démarrage, la watch dit « Configuration:
 asked through the signed queue… », la console « configuration: asked through the signed queue, written by
 the watch ». Le mesurer au banc : un mode changé depuis la carte d'une VM (le reçu `done`, la ligne dans
 « Changes »), une édition à la main qui relâche (retenue, `glorfindel config held`), sa confirmation.

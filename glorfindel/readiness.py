@@ -591,6 +591,13 @@ def acknowledge(vm: str, codes: list[str], by: str) -> dict:
     return _update(vm, acknowledged=merged, acknowledged_at=_now(), acknowledged_by=by)
 
 
+def check_again(ref: str) -> dict:
+    """FS1f (#1600): the watch's next pass checks this VM again (``ReadinessTracker._due``) — after an activation
+    the console asked, whose verdict the watch never takes: its own, within a minute; until then the last one it
+    recorded, or none (the gate checks it on demand, ``ReadinessGate``)."""
+    return _update(ref, recheck=True)
+
+
 def revoke(ref: str) -> None:
     """The VM was put back in human_only: a later activation shows the reserves again.
     By name, EVERY VM of that name — `set_asset_mode` applies to all of them by name too
@@ -618,7 +625,10 @@ def hold_for(vm: str, configured: str) -> dict:
     {"reason": not_checked | not_ready | unconfirmed_reserves, "codes", "message"}."""
     if configured == "human_only":
         return {}
-    rec = get(vm)
+    return _hold_of(get(vm))
+
+
+def _hold_of(rec: dict | None) -> dict:
     # The agent copies this message to escalation_reason, then to the cycle outcome.
     if rec is None:
         return {"reason": "not_checked", "codes": [],
@@ -657,12 +667,22 @@ class ReadinessGate:
 
     def __call__(self, vm: str, resource_id: str, configured: str) -> tuple[str, dict]:
         ref = resource_id or vm
-        if configured != "human_only" and get(ref) is None and resource_id:
-            try:
-                record_assessment(
-                    assess(resource_id, self._connector, _quarantine_enabled()), resource_id)
-            except Exception as exc:
-                log.warning("readiness: %s not checked (%s) — held in human_only", vm, exc)
+        if configured == "human_only":
+            return effective_mode(ref, configured)
+        rec = get(ref)
+        # FS1f r1: a VM not acting yet whose record is marked to check again (``check_again``: an activation the
+        # console asked, over an older verdict of the watch's) is never taken as it is — checked now, or held in
+        # human_only: never more open. An active VM marked by the tracker (a read error to confirm) keeps its pass.
+        if rec is None or (rec.get("recheck") and not rec.get("active_since")):
+            if resource_id:
+                try:
+                    record_assessment(
+                        assess(resource_id, self._connector, _quarantine_enabled()), resource_id)
+                    return effective_mode(ref, configured)
+                except Exception as exc:
+                    log.warning("readiness: %s not checked (%s) — held in human_only", vm, exc)
+            if rec is not None:
+                return "human_only", {**_hold_of(None), "configured": configured}
         return effective_mode(ref, configured)
 
 

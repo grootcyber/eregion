@@ -109,7 +109,7 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
   `GLORFINDEL_ISOLATION_TTL_H`, `GLORFINDEL_LLM_MODEL`…). La page Config le dit déjà pour le modèle :
   « Not a setting of this page ». Proposé : elles le restent ;
 - les règles du client (`~/.glorfindel/client_rules.yaml`, P1). La console les écrit déjà par
-  `approve-rule`. FS1f prévoit de les faire passer par la file.
+  `approve-rule`. FS1i (#1770) les fera passer par la file.
 
 ### 1.2 La découverte
 
@@ -118,7 +118,7 @@ Lu dans le code le 23/11 : `glorfindel/config.py` (la lecture stricte A3, `_pars
   parent. Le registre vit dans `~/.glorfindel/discovered_assets.json`, **que la console monte en
   écriture**. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
   `auto_apply` au démarrage : il est lu au démarrage (`discovery.py:73`), et ces règles surveillent les
-  VM qu'il nomme (`detection_rules.py:1890-1896`). FS1f le ferme.
+  VM qu'il nomme (`detection_rules.py:1890-1896`). FS1i (#1770) le ferme.
 - **Une VM exclue reste dans le registre.** L'exclusion s'applique plus tard, règle par règle
   (`RulePoller._targets`). La console voit donc encore la VM, et la montre sur la carte de l'infra.
 - Avec SEC2b : les espaces d'adresses des VNet et de leurs sous-réseaux, et les IP publiques du client
@@ -527,7 +527,7 @@ FS1 est prêt, mais éteint par défaut (`EREGION_ACTION_QUEUE=1`) — le défau
 ### 4.3 L'état de la configuration : un répertoire que seule la watch écrit
 
 **C'est le point le plus grave.** La console monte `~/.glorfindel` en écriture
-(`docker-compose.yml:335`), jusqu'à FS1f. Si l'historique, l'attente d'un relâchement ou l'annonce y
+(`docker-compose.yml:335`), jusqu'à FS1i (#1770). Si l'historique, l'attente d'un relâchement ou l'annonce y
 vivaient, une console compromise pourrait :
 - forger l'historique (un auteur, une raison, une date) ;
 - écrire d'avance la clé de l'annonce, pour que le bot la croie déjà dite et se taise ;
@@ -554,11 +554,14 @@ annonce notée par le bot** (§4.4). Trois règles (L1, CFG6) :
 - il ne prend pas sa destination dans `bot_threads.json` (`~/.glorfindel`), qu'une console pourrait
   détourner vers un fil que personne ne lit.
 
-Ce qui reste dans `~/.glorfindel`, donc à la portée d'une console compromise jusqu'à FS1f : le registre
-de la découverte et l'état de la préparation (`readiness.json`). Le premier ne décide pas de la classe
-(§5.3), mais il décide de la couverture des règles `auto_apply` au démarrage : une console compromise
-peut y retirer une VM, que ces règles ne surveilleraient plus. FS1f le ferme. Le second reste la garde L6 d'aujourd'hui : un mode hardi passe
-déjà par elle, et FS1f la ferme.
+Ce qui reste dans `~/.glorfindel`, donc à la portée d'une console compromise jusqu'à FS1i (#1770) : le registre
+de la découverte. Il ne décide pas de la classe (§5.3), mais il décide de la couverture des règles
+`auto_apply` au démarrage : une console compromise peut y retirer une VM, que ces règles ne
+surveilleraient plus. FS1i (#1770) le ferme. L'état de la préparation (`readiness.json`), la garde L6, n'est
+plus écrit par la console depuis FS1f (#1600) : les réserves acceptées voyagent dans la demande signée
+du mode, et la watch les note, puis revérifie la VM elle-même (`file-actions-signee.md`, §15). Le
+fichier reste monté en écriture chez la console avec le reste de `~/.glorfindel` : une console
+compromise peut encore l'écrire directement, jusqu'au montage en lecture seule (FS1i, #1770).
 
 ### 4.4 La vie d'un relâchement en attente
 
@@ -641,9 +644,13 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
   section:monitoring_backends`).
 - **Les montages** : la watch `rw` et la console `ro` avec le drapeau (`EREGION_CONFIG_WATCH_MOUNT`,
   `EREGION_CONFIG_CONSOLE_MOUNT`, posés par le Makefile quand les deux drapeaux sont là ; trois lignes dans `host.env`, tenues ensemble par
-  `host_env.py --check`) ; `tests/unit/test_profiles.py` tient les deux formes.
+  `host_env.py --check`) ; `tests/unit/test_profiles.py` tient les deux formes. **Depuis FS1f (#1600)** : ce
+  sont les défauts de compose, quel que soit le drapeau ; le Makefile n'en pose plus, et `--check` refuse un
+  montage posé à autre chose que son défaut.
 - **La console** (`eregion_console/config_routes.py`, sorti d'`api.py`) : les trois routes du mode déposent une
-  demande derrière le drapeau, la préparation (L6) d'abord ; sans lui, elles écrivent comme avant (Q5). La page
+  demande derrière le drapeau, la préparation (L6) d'abord ; sans lui, elles écrivent comme avant (Q5).
+  **Depuis FS1f** : elles déposent dès que la file est allumée, drapeau ou non, et refusent la file éteinte
+  (`QUEUE_OFF`) ; l'activation porte les réserves acceptées (`acknowledged`), que la watch note. La page
   Config a sa section « Changes » (`GET /api/config/history`, `static/config_changes.js`) : la file allumée ou
   non, ce qui est appliqué et depuis quand, ce qui est retenu et comment le confirmer, le fichier changé et pas
   encore appliqué, les derniers changements (l'auteur, la classe, le diff). Le changement de mode est suivi
@@ -674,8 +681,9 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
 - **la confirmation depuis la console**, son délai, l'annonce prouvée par le bot, l'attente signée (`pending/`)
   et l'annulation : CFG6. D'ici là, un relâchement retenu se confirme sur l'hôte seulement ;
 - **une demande de mode plus hardi** passe la file sur la foi de la préparation que la console a montrée
-  (`~/.glorfindel/readiness.json`, que la console écrit encore jusqu'à FS1f) ; la garde L6 de la watch retient
-  la VM en `human_only` tant qu'elle n'est pas prête ;
+  (`~/.glorfindel/readiness.json`, que la console écrivait encore ; **fermé par FS1f** : les réserves
+  voyagent dans la demande, la watch les note et revérifie la VM) ; la garde L6 de la watch retient la VM en
+  `human_only` tant qu'elle n'est pas prête ;
 - **CFG5 hérite du statut de prérequis de FS1f** avant toute VM hors du banc (L4).
 
 ---
@@ -991,12 +999,13 @@ ne passe la file : le délai, la confirmation depuis la console et l'annonce pro
 - **Une console compromise signe comme la console** (FS1, §3.2). Sans second facteur, le délai et
   l'annonce prouvée par le bot sont ce qui la tient. Avec TOT1, il lui faut aussi le téléphone de
   l'opérateur.
-- **Jusqu'à FS1f**, la console écrit encore `~/.glorfindel` : la découverte (sans effet sur la classe,
+- **Jusqu'à FS1i (#1770)**, la console écrit encore `~/.glorfindel` : la découverte (sans effet sur la classe,
   mais elle compte les VM de l'annonce forte, CFG4b, et elle décide de la couverture des règles
-  `auto_apply` au démarrage) et la préparation (la garde L6 d'aujourd'hui).
-- **Drapeau éteint, ce qui est le défaut** (L5), la console monte encore le fichier en écriture. Seule la
-  détection d'une édition hors de la console (Q9) la voit : une écriture de la console sans la file
-  apparaît « outside ».
+  `auto_apply` au démarrage). La préparation (la garde L6), la watch seule l'écrit depuis FS1f (#1600),
+  mais le répertoire reste monté en écriture chez la console.
+- **Drapeau éteint, ce qui est le défaut** (L5) : depuis FS1f, la console monte le fichier en lecture
+  seule et demande le mode par la file ; seule la watch l'écrit. Une édition à la main sur l'hôte reste
+  vue par la détection d'une édition hors de la console (Q9) : elle apparaît « outside ».
 - **Sans le bot** (L6), un profil facultatif, tout relâchement est refusé, `not_announced` : c'est fermé
   par défaut, et c'est assumé. Un resserrement passe toujours.
 - **Root sur Imladris** édite le fichier : c'est le même périmètre qu'aujourd'hui. La différence : la
@@ -1148,7 +1157,9 @@ file mesurée au banc (FS1c).
 
 **FS1f se resserre** (proposé) : le mode passe à CFG5 ; FS1f garde les règles approuvées, les
 acquittements, les verdicts et `~/.glorfindel` en lecture seule (la découverte, la préparation, les
-fils du bot compris).
+fils du bot compris). **Fait en partie (06/12, #1600)** : le mode passe par la file dès qu'elle est
+allumée, quel que soit le drapeau de CFG5, la console monte le fichier en lecture seule, et la watch
+écrit la préparation ; le reste attend (`file-actions-signee.md`, §15).
 
 **Les limites connues**, chacune tenue par un lot ou assumée :
 - **L1** (CFG6) : le bot n'écrit `config_said` qu'après un envoi réussi à Discord, dédoublonne depuis

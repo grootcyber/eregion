@@ -1234,20 +1234,25 @@ def test_empty_vars_no_longer_break_the_credential_chain(monkeypatch):
 
 
 def test_check_holds_the_configurations_flag_and_the_files_mounts_together():
-    """CFG5 (#1319): with EREGION_CONFIG_QUEUE=1, the action queue's flag too and the file's mounts inverted (the
-    watch rw, the console ro); without it, the defaults — an inverted mount alone would break the console's mode."""
-    on = {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1", "EREGION_CONFIG_WATCH_MOUNT": "rw",
-          "EREGION_CONFIG_CONSOLE_MOUNT": "ro"}
+    """CFG5 (#1319), FS1f (#1600): the configuration's flag reads « 1 » only, never with the action queue off; the
+    file's mounts are compose's defaults whatever the flag (the watch rw, the console ro) — the old ones set by
+    hand (the watch ro: every mode refused; the console rw: a writer left) said before the push."""
+    on = {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}
     assert host_env.config_queue_problems({}) == []
     assert host_env.config_queue_problems(on) == []
-    assert host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "ro", "EREGION_CONFIG_CONSOLE_MOUNT": "rw"}) == []
+    assert host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "rw", "EREGION_CONFIG_CONSOLE_MOUNT": "ro"}) == []
     assert host_env.config_queue_problems({**on, "EREGION_ACTION_QUEUE": ""}) == []     # FSD1: the queue's default
     assert len(host_env.config_queue_problems({**on, "EREGION_ACTION_QUEUE": "0"})) == 1
-    assert len(host_env.config_queue_problems({**on, "EREGION_CONFIG_CONSOLE_MOUNT": ""})) == 1
-    assert len(host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "rw"})) == 1
+    old = {"EREGION_CONFIG_WATCH_MOUNT": "ro", "EREGION_CONFIG_CONSOLE_MOUNT": "rw"}    # CFG5's defaults
+    assert len(host_env.config_queue_problems(old)) == 2
+    for env in ({}, on):
+        said = host_env.config_queue_problems({**env, "EREGION_CONFIG_CONSOLE_MOUNT": "rw"})
+        assert len(said) == 1 and said[0].startswith("EREGION_CONFIG_CONSOLE_MOUNT='rw': ro"), said
+        said = host_env.config_queue_problems({**env, "EREGION_CONFIG_WATCH_MOUNT": "ro"})
+        assert len(said) == 1 and said[0].startswith("EREGION_CONFIG_WATCH_MOUNT='ro': rw"), said
     assert host_env.config_queue_problems({"EREGION_CONFIG_QUEUE": "yes"})[0].startswith("EREGION_CONFIG_QUEUE=")
     example = (HOST / "host.env.example").read_text(encoding="utf-8")
-    for var in on:
+    for var in (*on, *host_env.CONFIG_MOUNTS):
         assert f"\n{var}=\n" in example, var
 
 

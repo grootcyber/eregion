@@ -978,7 +978,7 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 repliée sur le webhook, le bot muet ; JUG2b : la clôture aussi, et `tries`, les
                                 envois qui ont peut-être livré, 3 au plus ; JUG2c : `outbox` et `queued`, une
                                 notice mise en file pour le webhook, sans bot — `card:<id>` pour une carte) ; ne dit que « dite ou non »,
-                                jamais une issue (la console et le bot l'écrivent aussi, jusqu'à FS1f)
+                                jamais une issue (la console et le bot l'écrivent aussi, jusqu'à FS1i, #1770)
   rule_status.json            → état de polling des règles (last_poll, last_match, match_count, last_error ;
                                 `expected_sudo` : count, last, origin_count, origin_confirmed — ADM1, COR1, COR2 ;
                                 `correlation` : queries, origin, card, unknown, compromised, unchecked, confirmed,
@@ -999,7 +999,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 récente gardée. Lu par `glorfindel report`
   readiness.json              → verrou L6 par VM, clé `nom--hash(ID)` (quatrième passe Q3 : un homonyme héritait du
                                 verdict « prête ») ; un nom seul ambigu ne résout rien → VM retenue : dernier contrôle de préparation + réserves acceptées
-                                (active_since, alerted) — écrit par le watch (tracker) et la console
+                                (active_since, alerted) — écrit par la watch seule (tracker, et les réserves
+                                qu'une activation de la console porte dans sa demande signée : FS1f)
   discovered_assets.json      → cache assets découverts (AssetRegistry) — survit aux redémarrages
   gate_exceptions.json        → PRT3 (#1308) : les exceptions de la porte, écrites par la watch seule
                                 (`glorfindel/gate_exceptions.py`) — les propositions qu'elle a posées (VM, règle,

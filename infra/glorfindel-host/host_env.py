@@ -315,30 +315,28 @@ def receipts_key_warning(env: dict) -> str:
     return ""
 
 
-# CFG5 (#1319): the configuration asked through the queue, and the file's mounts that go with it
-# (docker-compose.yml): the watch writes it, the console reads it. Held together by --check.
+# CFG5 (#1319): the configuration asked through the queue. FS1f (#1600): the file's mounts no longer follow the
+# flag — the watch writes it (rw), the console reads it (ro), whatever the flag (docker-compose.yml's defaults).
 CONFIG_FLAG = "EREGION_CONFIG_QUEUE"
-CONFIG_MOUNTS = {"EREGION_CONFIG_WATCH_MOUNT": ("ro", "rw"), "EREGION_CONFIG_CONSOLE_MOUNT": ("rw", "ro")}
+CONFIG_MOUNTS = {"EREGION_CONFIG_WATCH_MOUNT": "rw", "EREGION_CONFIG_CONSOLE_MOUNT": "ro"}
 
 
 def config_queue_problems(env: dict) -> list[str]:
-    """CFG5: what keeps the configuration's queue from holding together, said before the push — a flag it does
-    not read (« 1 » only), the flag with the action queue off (EREGION_ACTION_QUEUE=0; on by default since FSD1),
-    or the file's mounts not those of the flag
-    (with it: the watch rw, the console ro; without it: the defaults, the watch ro, the console rw — an inverted
-    mount without the flag would break the console's mode). Empty: nothing to say."""
+    """CFG5, FS1f: what keeps the configuration's queue from holding together, said before the push — a flag it
+    does not read (« 1 » only), the flag with the action queue off (EREGION_ACTION_QUEUE=0; on by default since
+    FSD1), or a mount of the file set to anything but its FS1f default (the watch rw, the console ro: the watch
+    alone writes the mode; the old defaults, the watch ro or the console rw, would refuse every mode asked or
+    leave the console a writer). Empty: nothing to say."""
     flag = env.get(CONFIG_FLAG, "")
     if flag not in ("", "1"):
         return [f"{CONFIG_FLAG}={flag[:20]!r}: it reads \"1\" only — anything else leaves it off"]
-    on = flag == "1"
     out = []
     from eregion_core.action_queue import enabled
-    if on and not enabled({QUEUE_FLAG: env.get(QUEUE_FLAG, "")}):
+    if flag == "1" and not enabled({QUEUE_FLAG: env.get(QUEUE_FLAG, "")}):
         out.append(f"{CONFIG_FLAG}=1 with {QUEUE_FLAG}=0: no request of the configuration is ever taken")
-    for name, (off_value, on_value) in CONFIG_MOUNTS.items():
-        want = on_value if on else off_value
-        if (env.get(name, "") or off_value) != want:
-            out.append(f"{name}={env.get(name, '')[:10]!r}: {want} " + ("with" if on else "without") + f" {CONFIG_FLAG}=1")
+    for name, want in CONFIG_MOUNTS.items():
+        if (env.get(name, "") or want) != want:
+            out.append(f"{name}={env.get(name, '')[:10]!r}: {want}, its default since FS1f — leave the line empty")
     return out
 
 

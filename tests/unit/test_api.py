@@ -181,23 +181,30 @@ def test_approved_release_is_verified_after_the_rules_are_removed():
 
 def test_activation_refuses_reserves_that_were_not_shown(client, monkeypatch):
     """L6: no VM leaves human_only without its reserves having been shown — enforced
-    by the server, also on the older /api/autonomy route."""
+    by the server, also on the older /api/autonomy route. FS1f (#1600): the console then asks it through the
+    queue, the reserves accepted in the request — it writes neither the file nor the readiness (the watch does:
+    tests/unit/test_config_queue.py)."""
+    from eregion_core import action_queue as aq
     from glorfindel import readiness
+    monkeypatch.setenv("EREGION_ACTION_QUEUE", "1")
     assessment = readiness._verdict("vm", [readiness._reason("no_drain", "reserve", "sessions survive")])
     monkeypatch.setattr(api, "_assess_vm", lambda vm: assessment)
-    switched = []
+    monkeypatch.setattr(api, "_resolve_vm", lambda vm: "")
+    switched, asked = [], []
     monkeypatch.setattr("glorfindel.config.set_asset_mode", lambda vm, mode: switched.append((vm, mode)) or "cfg.yaml")
+    monkeypatch.setattr(aq, "deposit_config_request", lambda *a, **k: asked.append((k["op"], k["args"])) or {"request": "r1"})
 
     assert "no_drain" in client.post("/api/activate/vm", json={"acknowledged": []}).json()["error"]
     assert "error" in client.post("/api/autonomy/vm", json={"mode": "non_disruptive"}).json()
-    assert switched == []
+    assert asked == []
     r = client.post("/api/activate/vm", json={"acknowledged": ["no_drain"]}).json()
-    assert r["ok"] and switched == [("vm", "non_disruptive")]
-    # What was shown and accepted is what the watch's gate reads.
-    assert readiness.effective_mode("vm", "non_disruptive")[0] == "non_disruptive"
-    client.post("/api/autonomy/vm", json={"mode": "human_only"})          # back: no check
-    assert switched[-1] == ("vm", "human_only")
-    assert readiness.effective_mode("vm", "non_disruptive")[0] == "human_only"   # shown again next time
+    assert r["pending"] and r["acknowledged"] == ["no_drain"], r
+    assert asked == [("set_mode", {"vm": "vm", "mode": "non_disruptive",
+                                   "acknowledged": {"resource_id": "", "codes": ["no_drain"]}})]
+    assert readiness._raw("vm") == {}                                     # the watch notes it, once written
+    assert client.post("/api/autonomy/vm", json={"mode": "human_only"}).json()["pending"]
+    assert asked[-1] == ("set_mode", {"vm": "vm", "mode": "human_only"})
+    assert switched == []
 
 
 def test_state_shows_a_vm_held_by_its_readiness(client, monkeypatch):

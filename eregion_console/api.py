@@ -1513,8 +1513,6 @@ async def get_job_status(vm_name: str, refresh: bool = False) -> dict:
     return job
 
 
-_CFG_READONLY_MSG = "Config file is read-only — edit glorfindel-config.yaml directly (or remount without :ro)"
-
 
 def _resolve_vm(vm_name: str) -> str | None:
     """resource_id of a VM by name: detection rules first, then discovered assets."""

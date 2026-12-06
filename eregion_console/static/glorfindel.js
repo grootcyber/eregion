@@ -4254,7 +4254,9 @@ async function _settled(d, every = 1000, span = 750 * 1000) {
     let f;
     try { f = await (await fetch(`/api/queue/${_seg(d.request)}`)).json(); }
     catch (e) { continue; }
-    if (!f.pending) return { ...d, ...f, pending: false };
+    // FS1f r1: the route's own note kept when the receipt says none (« Ready VMs act alone… »); the watch's,
+    // kept apart too (`receipt_note`): what it could not do once the change written, said as a warning.
+    if (!f.pending) return { ...d, ...f, pending: false, note: f.note || d.note || '', receipt_note: f.note || '' };
     const now = _QUEUE_SAID[f.state] || String(f.state || '');
     if (now && now !== said) { said = now; toast('⏳ Request ' + String(d.request).slice(0, 8) + ': ' + now, 4000); }
   }
@@ -4419,12 +4421,12 @@ function _askRowMark(vm) {
   return `<span class="mode-refused-mark" title="${_attr(`✗ ${_askWords(a.what)[2]} (${fmtTime(a.at)}): ${a.why} — open the row`)}">✗ ${_attr(_askWords(a.what)[2].toUpperCase())}</span>`;
 }
 // The default mode, in Config: its menu locked while its request goes, back to the real default after; its line.
-// FSD1, XR: CFG5 on (`queue.config`), the default is asked through the queue — locked too while the watch does not
-// take the console's gestures, the server's reason in its title; CFG5 off, the console writes it: as before.
+// FS1f (#1600): the default is asked through the queue whatever CFG5 — locked too while the watch does not take the
+// console's gestures, or the queue off (FS1e), the server's reason in its title; the console never writes it.
 function _defaultAskPaint() {
   const sel = document.getElementById('default-mode'), out = document.getElementById('default-ask');
   if (!sel || !out) return;
-  const why = _state?.queue?.config && !_state?.read_only ? _writesBlocked() : '';
+  const why = !_state?.read_only ? _writesBlocked() : '';
   sel.disabled = !!_state?.read_only || _askPending('') || !!why;
   if (!_state?.read_only) sel.title = why;          // read-only: its own title, from the page
   if (!_askPending('') && _state) sel.value = _state.autonomy_default || 'human_only';   // never the one not applied
@@ -4433,7 +4435,7 @@ function _defaultAskPaint() {
 
 function setAutonomyMode(vmName, mode) {
   return _askMode(vmName, mode, async () => (await _post(`/api/autonomy/${_seg(vmName)}`, { mode })).json(),
-                  d => [_modeSaid(d, `Mode ${mode} set for ${vmName}`)]);
+                  d => [_modeSaid(d, `Mode ${mode} set for ${vmName}`), d.receipt_note ? 9000 : undefined]);
 }
 
 // ── Activation (L6): no VM leaves human-only without its readiness being shown ──
@@ -4475,7 +4477,7 @@ async function openActivation(vmName) {
     closeModal();                                  // ACT1: at once — the tile says the rest
     _askMode(vmName, 'activation', async () => (await _post(`/api/activate/${_seg(vmName)}`,
                                                           { acknowledged: a.reserve_codes || [] })).json(),
-             d => [_modeSaid(d, `Autonomous response on for ${vmName}`)]);
+             d => [_modeSaid(d, `Autonomous response on for ${vmName}`), d.receipt_note ? 9000 : undefined]);
   };
   // Cancel or click outside: the selector re-renders from the real mode.
   document.getElementById('modal-cancel').onclick = () => { closeModal(); refreshState(); };

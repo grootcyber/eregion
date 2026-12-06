@@ -160,7 +160,7 @@ emit(JSON.stringify(out));
 
 def test_the_default_mode_locked_while_it_goes_then_back_to_the_real_one():
     """M8812: the default's menu left on the mode not applied — the page said a default the watch never took."""
-    paint = js_engine.take(JS, "_defaultAskPaint")
+    paint = js_engine.take(JS, "_writesBlocked", "_defaultAskPaint")
     going, refused = json.loads(js_engine.run(_DEFAULT.replace("FNS", _FNS).replace("PAINT", paint)))
     assert going == [True, "non_disruptive", True]                              # locked, as the operator chose it
     assert refused == [False, "human_only", True]                               # the real default, the line said

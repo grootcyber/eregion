@@ -1,14 +1,16 @@
 """The console's routes of the configuration — out of api.py (its ceiling, WCH1): a VM's mode, the default
 mode, and since CFG5 (#1319, docs/design/configuration-console.md §4) the history and what the watch applies.
 
-**The mode, two ways.** Behind ``EREGION_CONFIG_QUEUE=1`` (and the queue on, its default), the
-console never writes glorfindel-config.yaml (it mounts it read-only): it reads the file, notes its digest
-(``base``), and deposits a request of the configuration signed by its key (``runs/console/queue/``); the
-watch checks it, writes the file, keeps the history, and its receipt is followed by ``GET /api/queue/<id>``
-(the page's ``_settled``). Off, the console writes the mode itself, as before CFG5 (Q5) — the watch sees that
-write and says it in the history, as an edit from outside (L5).
+**The mode, one way** (FS1f, #1600): the console never writes glorfindel-config.yaml (it mounts it read-only,
+``EREGION_CONFIG_CONSOLE_MOUNT=ro`` by default), nor ``readiness.json``: it reads the file, notes its digest
+(``base``), and deposits a request of the configuration signed by its key (``runs/console/queue/``); the watch
+checks it, writes the file, keeps the history, notes the reserves acknowledged (``acknowledged``, in the
+request) and its receipt is followed by ``GET /api/queue/<id>`` (the page's ``_settled``). Whatever CFG5's flag
+(``EREGION_CONFIG_QUEUE``): the flag holds what relaxes until confirmed, the mode goes through the queue
+whenever the queue is on. The queue off (``EREGION_ACTION_QUEUE=0``), the mode is refused, as every gesture
+(FS1e, ``QUEUE_OFF``): the watch's CLI on its host alone (``glorfindel activate``).
 
-The readiness (L6) runs here first, whatever the way: no VM leaves human_only without its reserves shown.
+The readiness (L6) runs here first: no VM leaves human_only without its reserves shown.
 """
 from __future__ import annotations
 
@@ -17,6 +19,7 @@ import asyncio
 from fastapi import APIRouter
 
 router = APIRouter()
+MODES = ("human_only", "non_disruptive")
 
 
 def _api():
@@ -25,8 +28,8 @@ def _api():
 
 
 def _queue_on() -> bool:
-    from eregion_core.action_queue import config_queue_enabled
-    return config_queue_enabled()
+    """FS1f: the mode asked through the queue whenever it is on — never written here."""
+    return _api()._queue_on()
 
 
 def _file_base() -> tuple[str, str]:
@@ -60,10 +63,21 @@ async def _ask(op: str, args: dict, **extra) -> dict:
             "follow": f"/api/queue/{asked['request']}", "op": op, **extra}
 
 
+def _refused(api, mode) -> dict | None:
+    """What every mode route refuses first: read-only credentials, the queue off (FS1e), a mode not of MODES."""
+    if api._read_only():
+        return {"error": api._READ_ONLY_MODE}
+    if not _queue_on():
+        return api._queue_off()
+    if mode not in MODES:
+        return {"error": f"mode: human_only or non_disruptive, not {str(mode)[:40]!r}"}
+    return None
+
+
 @router.on_event("startup")
 async def _say_the_config_mount() -> None:
-    """CFG5: with the flag, the console says at its start whether it still mounts the file writable — it
-    should not (the watch alone writes it: EREGION_CONFIG_CONSOLE_MOUNT=ro)."""
+    """FS1f: the queue on, the console says at its start whether it still mounts the file writable — it
+    should not (the watch alone writes it: EREGION_CONFIG_CONSOLE_MOUNT=ro, its default)."""
     if not _queue_on():
         return
     from eregion_console import config_view
@@ -76,10 +90,12 @@ async def _say_the_config_mount() -> None:
 async def activate(vm_name: str, body: dict | None = None) -> dict:
     """Switch a VM to autonomous response (non_disruptive). Recomputes the readiness
     verdict and refuses a VM that isn't ready, or one whose reserves were not all
-    acknowledged (`acknowledged`: the reserve codes the operator was shown)."""
+    acknowledged (`acknowledged`: the reserve codes the operator was shown). FS1f: the reserves accepted travel
+    in the signed request; the watch notes them once the mode written, and checks the VM again itself."""
     api = _api()
-    if api._read_only():
-        return {"error": api._READ_ONLY_MODE}
+    refused = _refused(api, "non_disruptive")
+    if refused:
+        return refused
     from glorfindel.readiness import activation_refusal
     assessment = await asyncio.to_thread(api._assess_vm, vm_name)
     if "error" in assessment:
@@ -87,98 +103,50 @@ async def activate(vm_name: str, body: dict | None = None) -> dict:
     refusal = activation_refusal(assessment, (body or {}).get("acknowledged"))
     if refusal:
         return {"error": refusal, "readiness": assessment}
-    if _queue_on():
-        out = await _ask("set_mode", {"vm": vm_name, "mode": "non_disruptive"}, vm=vm_name, mode="non_disruptive")
-        if out.get("error"):
-            return out
-        path = "runs/console/queue"
-    else:
-        try:
-            from glorfindel.config import set_asset_mode
-            path = await asyncio.to_thread(set_asset_mode, vm_name, "non_disruptive")
-        except OSError:
-            return {"error": api._CFG_READONLY_MSG}
-        except Exception as e:
-            return {"error": str(e)}
-        out = {"ok": True, "vm": vm_name, "mode": "non_disruptive", "path": str(path)}
-    # What the operator was shown and accepted: the watch's gate reads it (a reserve
-    # that appears later puts the VM back in human_only).
-    from glorfindel import readiness as _rd
-    rid = api._resolve_vm(vm_name) or ""
-    await asyncio.to_thread(_rd.record_assessment, assessment, rid)
-    await asyncio.to_thread(_rd.acknowledge, rid or assessment["vm"], assessment["reserve_codes"], "war-room")
-    await asyncio.to_thread(_rd.resolve_card, rid or assessment["vm"])
-    return {**out, "acknowledged": assessment["reserve_codes"]}
+    rid = await asyncio.to_thread(api._resolve_vm, vm_name) or ""
+    codes = list(assessment["reserve_codes"])
+    out = await _ask("set_mode", {"vm": vm_name, "mode": "non_disruptive",
+                                  "acknowledged": {"resource_id": rid, "codes": codes}},
+                     vm=vm_name, mode="non_disruptive")
+    if out.get("error"):
+        return out
+    return {**out, "acknowledged": codes}
 
 
 @router.post("/api/autonomy/{vm_name}")
 async def set_autonomy_mode(vm_name: str, body: dict) -> dict:
-    """Set the autonomy mode for an asset and persist to glorfindel-config.yaml.
+    """Ask the autonomy mode of an asset — the watch writes glorfindel-config.yaml (FS1f).
 
     Switching TO autonomous response goes through the readiness check, like
-    /api/activate: no VM leaves human_only without its reserves having been shown."""
+    /api/activate: no VM leaves human_only without its reserves having been shown. Back to human_only, the
+    watch revokes the reserves acknowledged: a later activation shows them again."""
     api = _api()
-    if api._read_only():
-        return {"error": api._READ_ONLY_MODE}
     mode = body.get("mode", "")
+    refused = _refused(api, mode)
+    if refused:
+        return refused
     if mode == "non_disruptive":
         return await activate(vm_name, body)
-    try:
-        if _queue_on():
-            if mode != "human_only":
-                return {"error": f"mode: human_only or non_disruptive, not {str(mode)[:40]!r}"}
-            out = await _ask("set_mode", {"vm": vm_name, "mode": mode}, vm=vm_name, mode=mode)
-            if out.get("error"):
-                return out
-        else:
-            from glorfindel.config import set_asset_mode
-            path = await asyncio.to_thread(set_asset_mode, vm_name, mode)
-            out = {"ok": True, "vm": vm_name, "mode": mode, "path": str(path)}
-        if mode == "human_only":
-            # Back to observation: a later activation shows the reserves again.
-            from glorfindel import readiness as _rd
-            await asyncio.to_thread(_rd.revoke, vm_name)
-            await asyncio.to_thread(_rd.resolve_card, vm_name)
-        return out
-    except ValueError as e:
-        return {"error": str(e)}
-    except OSError:
-        return {"error": api._CFG_READONLY_MSG}
-    except Exception as e:
-        return {"error": str(e)}
+    return await _ask("set_mode", {"vm": vm_name, "mode": mode}, vm=vm_name, mode=mode)
 
 
 @router.patch("/api/config/autonomy/default")
 async def set_autonomy_default(body: dict) -> dict:
-    """Set the global default autonomy mode and persist to glorfindel-config.yaml.
+    """Ask the global default autonomy mode — the watch writes glorfindel-config.yaml (FS1f).
 
     Autonomous by default is safe for VMs created later: the watch checks each VM it
     discovers, and only a ready one acts alone (L6 gate); the others stay in human_only
     with a card asking to confirm their reserves."""
     api = _api()
-    if api._read_only():
-        return {"error": api._READ_ONLY_MODE}
     mode = body.get("mode", "")
-    note = ("Ready VMs act alone within a minute; VMs with reserves stay "
-            "in human-only and ask for confirmation.") if mode == "non_disruptive" else ""
-    try:
-        if _queue_on():
-            if mode not in ("human_only", "non_disruptive"):
-                return {"error": f"mode: human_only or non_disruptive, not {str(mode)[:40]!r}"}
-            out = await _ask("set_default_mode", {"mode": mode}, mode=mode)
-        else:
-            from glorfindel.config import set_default_mode
-            path = await asyncio.to_thread(set_default_mode, mode)
-            out = {"ok": True, "mode": mode, "path": str(path)}
-        if note and not out.get("error"):
-            out["note"] = note
-        return out
-    except ValueError as e:
-        return {"error": str(e)}
-    except OSError:
-        return {"error": api._CFG_READONLY_MSG}
-    except Exception as e:
-        return {"error": str(e)}
+    refused = _refused(api, mode)
+    if refused:
+        return refused
+    out = await _ask("set_default_mode", {"mode": mode}, mode=mode)
+    if mode == "non_disruptive" and not out.get("error"):
+        out["note"] = ("Ready VMs act alone within a minute; VMs with reserves stay "
+                       "in human-only and ask for confirmation.")
+    return out
 
 
 @router.get("/api/config/history")

@@ -213,6 +213,28 @@ def test_decide_gate_checks_an_unseen_vm_on_demand():
     assert mode == "human_only" and hold["reason"] == "not_checked"
 
 
+def test_decide_gate_never_takes_a_record_marked_to_check_again_as_it_is():
+    """FS1f r1 (the review's 3): an activation the watch noted (``check_again``) over an older verdict of its own —
+    the gate checks the VM now, never acts on the older one; the check failing, the VM held in human_only."""
+    readiness.record_assessment(readiness._verdict("vm", [readiness._reason("no_drain", "reserve", "x")]), _RID)
+    readiness.acknowledge(_RID, ["no_drain"], by="console-token:s")
+    readiness.check_again(_RID)
+    assert readiness.effective_mode(_RID, "non_disruptive")[0] == "non_disruptive"   # the older verdict, as it is
+    broken = MagicMock(read_only=False)
+    broken.check_permissions.side_effect = RuntimeError("boom")
+    mode, hold = readiness.ReadinessGate(broken)("vm", _RID, "non_disruptive")
+    assert mode == "human_only" and hold["reason"] == "not_checked", hold
+    assert readiness.ReadinessGate(broken)("vm", "", "non_disruptive")[0] == "human_only"    # no id to check: held
+    mode, hold = readiness.ReadinessGate(_conn(read_only=True))("vm", _RID, "non_disruptive")
+    assert mode == "human_only" and hold["reason"] == "not_ready", hold             # checked now: not ready
+    assert not readiness._raw(_RID).get("recheck")
+    readiness.check_again(_RID)
+    assert readiness.ReadinessGate(_conn())("vm", _RID, "non_disruptive") == ("non_disruptive", {})
+    assert readiness.ReadinessGate(broken)("vm", _RID, "human_only")[0] == "human_only"
+    readiness._update(_RID, active_since="t", recheck=True)          # an active VM, a read error to confirm:
+    assert readiness.ReadinessGate(broken)("vm", _RID, "non_disruptive")[0] == "non_disruptive"   # its pass, as before
+
+
 # ── Quatrième passe (Q3) : un homonyme n'hérite pas du verdict de l'autre ─────────────
 
 def test_a_homonym_does_not_inherit_ready_or_acknowledged_reserves():

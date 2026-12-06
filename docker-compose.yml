@@ -68,11 +68,11 @@ x-env: &env
   # Restore pour l'exécuteur de restore, qui ne démarre qu'avec lui. Vide (le défaut) : le Restore lance
   # la CLI, comme avant, que la file d'actions soit allumée ou non.
   EREGION_RESTORE_QUEUE: ${EREGION_RESTORE_QUEUE:-}
-  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, la file d'actions allumée : la console
-  # dépose une demande signée, la watch seule écrit glorfindel-config.yaml et son état (runs/glorfindel/config/),
-  # et ce qui relâche est retenu jusqu'à confirmation. Avec lui, les montages du fichier s'inversent :
-  # EREGION_CONFIG_WATCH_MOUNT=rw et EREGION_CONFIG_CONSOLE_MOUNT=ro (le Makefile les pose avec le drapeau ; sur
-  # Imladris, les trois lignes dans host.env). Vide (le défaut) : rien ne change, la console écrit le mode.
+  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, la file d'actions allumée : toutes ses
+  # opérations par la file, et ce qui relâche retenu jusqu'à confirmation. FS1f (#1600) : le mode passe par la
+  # file dès qu'elle est allumée, drapeau ou non — la watch seule écrit glorfindel-config.yaml (monté en écriture
+  # chez elle, en lecture seule chez la console et le bot, par défaut : EREGION_CONFIG_WATCH_MOUNT et
+  # EREGION_CONFIG_CONSOLE_MOUNT vides). Vide (le défaut) : ce que dit le fichier s'applique à sa lecture.
   EREGION_CONFIG_QUEUE: ${EREGION_CONFIG_QUEUE:-}
   ORT_LOGGING_LEVEL_DEFAULT: "3"
 
@@ -319,9 +319,9 @@ services:
       # make imladris-identity-certs, jamais ramenée), en lecture seule — monté ici seulement : ni la
       # console, ni le bot, ni identity, ni les injecteurs.
       - ${HOME}/.eregion/dir-reader:/root/.eregion/dir-reader:ro
-      # CFG5 : en lecture seule par défaut ; en écriture avec EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_WATCH_MOUNT=rw) —
-      # la watch seule l'écrit alors, sur place sous verrou (le fichier est monté seul : EBUSY).
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-ro}
+      # CFG5, FS1f (#1600) : en écriture par défaut — la watch seule l'écrit, le mode que la console demande par la
+      # file compris, sur place sous verrou (le fichier est monté seul : EBUSY).
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-rw}
       - ./technique_catalog.yaml:/app/technique_catalog.yaml:ro
     develop:
       watch:
@@ -459,9 +459,9 @@ services:
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       - ${HOME}/.cache/chroma:/root/.cache/chroma
-      # Optional: mount glorfindel-config.yaml if it exists. CFG5: writable by default (the console writes the
-      # mode); read-only with EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_CONSOLE_MOUNT=ro) — the watch alone writes it.
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-rw}
+      # Optional: mount glorfindel-config.yaml if it exists. FS1f (#1600): read-only by default — the console asks
+      # the mode through the signed queue, the watch alone writes it.
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-ro}
       # DG-b : le répertoire propre de la console — les demandes pour Orodruin (requests/), qu'elle
       # seule écrit, et son jeton tiré (token, SEC10). Aucun autre service ne le monte, ni ~/.eregion entier : une demande porte le
       # plan rouge, que la décision ne lit jamais (docs/design/console.md, §7, « Glorfindel reste

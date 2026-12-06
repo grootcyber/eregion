@@ -18,15 +18,27 @@ In order, nothing written before the last step:
    touches confirmed by it — the RulePoller reloads its exclusions and ``expected_sudo`` without a restart.
 6. **To human_only en masse over time** (Jonathan, 24/11): five VMs or more turned human_only by the console
    within ten minutes, over several requests, said loud (``loud``) — the banner and Discord are CFG6's.
+7. **The readiness (L6), noted by the watch** (FS1f, #1600): the reserves the operator was shown and accepted
+   travel in the request (``acknowledged``, on a ``set_mode`` to non_disruptive only), checked here and taken off
+   before the operation is read; the mode written, the watch notes them (``readiness.acknowledge``), has its
+   next pass check the VM again — its own verdict, never the console's — and closes its card. Back to
+   human_only, the reserves are shown again at the next activation (``revoke``). The console no longer writes
+   ``readiness.json``.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from eregion_core import action_queue as aq
 
-MODE_OPS = frozenset({"set_mode", "unset_mode", "set_default_mode"})
+MODE_OPS = aq.MODE_OPS
+# FS1f: the readiness acknowledged, carried by a set_mode to non_disruptive — its exact fields, bounded.
+ACK = "acknowledged"
+ACK_FIELDS = frozenset({"resource_id", "codes"})
+ACK_CODES = 32
+_ACK_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 # The author of a line: the service the queue verified (its key, its directory), never what the request says
 # of itself; of the request, only the human it names (its session, its user, its name).
 VIA = {"console": "console-token", "bot": "discord"}
@@ -53,13 +65,42 @@ def _base_text(cfg_path: Path, base: str) -> str:
     return text
 
 
+def _bad_ack(why: str) -> aq.Refused:
+    return aq.Refused("config_refused", f"{ACK}: {why}")
+
+
+def split(req: aq.ConfigRequest) -> tuple[dict, dict | None]:
+    """(the operation as glorfindel/config_edit.py reads it, the readiness acknowledged it carries or None) —
+    FS1f: ``acknowledged`` on a set_mode to non_disruptive only, exactly ``resource_id`` (this VM's, or "") and
+    ``codes`` (its reserves, at most ACK_CODES) — else Refused, nothing written."""
+    args = dict(req.args)
+    if ACK not in args:
+        return {"op": req.op, "args": args}, None
+    ack = args.pop(ACK)
+    if req.op != "set_mode" or args.get("mode") != "non_disruptive":
+        raise _bad_ack("only with set_mode to non_disruptive")
+    if not isinstance(ack, dict) or set(ack) != ACK_FIELDS:
+        raise _bad_ack("not exactly resource_id, codes")
+    codes, rid, vm = ack["codes"], ack["resource_id"], args.get("vm")
+    if (not isinstance(codes, list) or len(codes) > ACK_CODES
+            or not all(isinstance(c, str) and _ACK_CODE.fullmatch(c) for c in codes)):
+        raise _bad_ack(f"codes: at most {ACK_CODES} reserve codes")
+    if not isinstance(rid, str) or len(rid) > 512 or not isinstance(vm, str):
+        raise _bad_ack("resource_id: a string")
+    if rid and (not rid.lower().startswith("/subscriptions/")
+                or rid.rstrip("/").rsplit("/", 1)[-1].lower() != vm.lower()):
+        raise _bad_ack("resource_id: not this VM's")
+    return {"op": req.op, "args": args}, {"resource_id": rid.rstrip("/"), "codes": sorted(set(codes))}
+
+
 def judge(req: aq.ConfigRequest, cfg_path: Path) -> dict:
     """Steps 1 to 3: the class of what the request asks, from the file it read — or Refused."""
     from glorfindel.config_class import classify
     from glorfindel.config_edit import EditRefused, apply_change
+    op, _ = split(req)
     text = _base_text(cfg_path, req.base)
     try:
-        new = apply_change(text, {"op": req.op, "args": req.args})
+        new = apply_change(text, op)
         said = classify(text, new)
     except EditRefused as exc:
         raise _refused(exc) from None
@@ -73,7 +114,9 @@ def judge(req: aq.ConfigRequest, cfg_path: Path) -> dict:
 
 def config_path() -> Path:
     from glorfindel import config
-    return next((p for p in config._DEFAULT_PATHS if p.exists()), config._DEFAULT_PATHS[0])
+    # FS1f: read at every start of a watch whose queue is on — never an IndexError on an empty list of paths
+    return next((p for p in config._DEFAULT_PATHS if p.exists()),
+                (config._DEFAULT_PATHS or [Path("glorfindel-config.yaml")])[0])
 
 
 def writable(cfg_path: Path) -> bool:
@@ -92,11 +135,11 @@ def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | 
     cfg_path = cfg_path or config_path()
     if not writable(cfg_path):
         raise aq.Refused("guard", "the watch cannot write glorfindel-config.yaml (mounted read-only?): "
-                                  "EREGION_CONFIG_WATCH_MOUNT=rw with EREGION_CONFIG_QUEUE=1 (docs/operations.md)")
+                                  "EREGION_CONFIG_WATCH_MOUNT=rw, its default since FS1f (docs/operations.md)")
     # An edit from outside since the watch's last pass is said on its own line first, never folded into this one.
     config_applied.reconcile(now, cfg_path, say=say)
     judge(req, cfg_path)
-    op = {"op": req.op, "args": req.args}
+    op, ack = split(req)
     try:
         out = edit_config(cfg_path, op, base=req.base, by=author(req), request=req.id)
     except EditRefused as exc:
@@ -117,7 +160,32 @@ def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | 
               "held": [h["object"] for h in state.get("held", [])][:20]}
     reason = "" if applied else (("written, and held: " + "; ".join(h["object"] for h in held)) if held
                                  else "written; the file changed meanwhile: merged as any change")
+    noted = readiness_after(req, ack)
+    if noted:
+        reason = f"{reason}; {noted}" if reason else noted
     return "done", result, None, reason
+
+
+def readiness_after(req: aq.ConfigRequest, ack: dict | None) -> str:
+    """Step 7, the mode written: the readiness the watch notes (FS1f) — ``""``, or what it could not note, said
+    on the receipt. Never more open: a failure leaves the VM held in human_only by the gate until checked."""
+    from glorfindel import readiness
+    vm = str(req.args.get("vm", ""))
+    try:
+        if req.op == "set_mode" and req.args.get("mode") == "human_only":
+            readiness.revoke(vm)                      # a later activation shows the reserves again
+            readiness.resolve_card(vm)
+        elif ack is not None:
+            ref = ack["resource_id"] or vm
+            by = author(req)
+            readiness.acknowledge(ref, ack["codes"], f"{by['via']}:{by['session']}")
+            readiness.check_again(ref)                # the watch's own verdict, never the console's
+            readiness.resolve_card(ref)
+    except Exception as exc:                          # never the path on the receipt: its reason alone (r1)
+        why = getattr(exc, "strerror", None) or type(exc).__name__
+        return (f"the readiness could not be noted ({str(why)[:80]}) — the VM stays in human_only until the watch "
+                "checks it again")
+    return ""
 
 
 def author(req: aq.ConfigRequest) -> dict:

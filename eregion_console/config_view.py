@@ -2,7 +2,8 @@
 directory (runs/glorfindel/config/, mounted read-only here), never computed nor written by the console.
 
 - ``queue``: is the configuration asked through the signed queue (``EREGION_CONFIG_QUEUE=1``), and does this
-  console still mount the file writable (it should not, then);
+  console still mount the file writable (it should not, whenever the queue is on: the mode goes through it
+  since FS1f);
 - ``applied``: what the watch applies — since when, the file it last read, what it holds until confirmed
   (``held``), the applied configuration lost (``lost``); ``file_changed``: the file read here is not the one
   the watch last read (« changed in the file, not applied yet »: it reads it again within a minute);
@@ -65,8 +66,11 @@ def history(limit: int = 50) -> dict:
     except OSError as exc:            # turned by a writer at each read (HST2): said, never a 500 nor a start failed
         lines = []                    # a fixed text: never the journal's path, which the error carries
         said.append(f"the history could not be read ({config_history.unreadable_why(exc)}): reload in a moment")
+    # FS1f (#1600): the mode asked through the queue whenever it is on, CFG5's flag or not — the console that
+    # still mounts the file writable is said then.
     return {"queue": {"on": on, "console_writes_file": writable,
-                      "said": ("the console still mounts glorfindel-config.yaml writable: with the queue, the watch "
-                               "alone writes it (EREGION_CONFIG_CONSOLE_MOUNT=ro)") if on and writable else ""},
+                      "said": ("the console still mounts glorfindel-config.yaml writable: the watch alone writes it "
+                               "(EREGION_CONFIG_CONSOLE_MOUNT=ro, its default since FS1f)")
+                      if aq.enabled() and writable else ""},
             "applied": applied, "file_changed": bool(digest and seen and digest != seen),
             "said": "; ".join(said), "lines": lines}
