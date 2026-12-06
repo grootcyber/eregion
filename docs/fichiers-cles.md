@@ -999,7 +999,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 récente gardée. Lu par `glorfindel report`
   readiness.json              → verrou L6 par VM, clé `nom--hash(ID)` (quatrième passe Q3 : un homonyme héritait du
                                 verdict « prête ») ; un nom seul ambigu ne résout rien → VM retenue : dernier contrôle de préparation + réserves acceptées
-                                (active_since, alerted) — écrit par le watch (tracker) et la console
+                                (active_since, alerted) — écrit par la watch seule (tracker, et les réserves
+                                qu'une activation de la console porte dans sa demande signée : FS1f)
   discovered_assets.json      → cache assets découverts (AssetRegistry) — survit aux redémarrages
   gate_exceptions.json        → PRT3 (#1308) : les exceptions de la porte, écrites par la watch seule
                                 (`glorfindel/gate_exceptions.py`) — les propositions qu'elle a posées (VM, règle,

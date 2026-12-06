@@ -1,6 +1,6 @@
 """FS1f (#1600): the watch alone writes the mode — the console asks it through the signed queue whatever CFG5's flag,
 mounts glorfindel-config.yaml read-only, and writes no readiness: the reserves the operator accepted travel in the
-signed request, the watch notes them once the mode written (docs/design/file-actions-signee.md §14,
+signed request, the watch notes them once the mode written (docs/design/file-actions-signee.md §15,
 docs/design/configuration-console.md §4.2.5).
 
 The watch (glorfindel/config_requests.py, eregion_core/action_queue.py): M1443 the mode taken behind CFG5's flag

@@ -9,7 +9,11 @@
 > `EREGION_ACTION_QUEUE` vide ou absent vaut « 1 », « 0 » seul garde l'appel direct, le temps d'une
 > release. FS1e fait le 06/12 (#1599, §14) : plus aucun appel direct — « 0 » éteint la file et refuse
 > chaque geste de la console et du bot, la CLI de la watch reste la seule voie ; un test statique tient
-> la frontière ; le modèle de menace dit « tenu ».** FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
+> la frontière ; le modèle de menace dit « tenu ».** FS1f fait en partie le 06/12 (#1600, §15) : le mode
+> passe par la file dès qu'elle est allumée, quel que soit le drapeau de CFG5, et la watch note la
+> préparation ; la console monte `glorfindel-config.yaml` en lecture seule. Restent les règles
+> approuvées, les acquittements et les verdicts, `~/.glorfindel` en lecture seule et le registre des
+> cartes. FS1g fait en partie le 24/11 (#1127, §11) : l'exécuteur de restore à part, sa file, son
 > refus de démarrer quand IMDS lui répond — il refuse chaque demande jusqu'à TOT1. Ce document
 > prépare FS1, le dernier prérequis de sûreté avant toute VM hors du banc (ROADMAP, « Critères de
 > la 1.0 »).
@@ -527,7 +531,12 @@ qui tombe, la console ne la remplace plus.
   quarantaine, que la levée réassocie, une coupure enregistrée, un mode d'autonomie, une règle
   approuvée, un acquittement. Une console compromise s'en sert pour faire agir la watch.
   **FS1f le ferme** (Q5) : ces écritures passent par la file, et la console et le bot montent
-  `~/.glorfindel` en lecture seule.
+  `~/.glorfindel` en lecture seule. **Fait pour le mode** (FS1f, #1600, §15) : la console le demande par
+  la file, la watch seule écrit `glorfindel-config.yaml` (monté en lecture seule chez la console), et la
+  console n'écrit plus la préparation (`readiness.json`). **Reste ouvert** : les règles approuvées, les
+  acquittements et les verdicts, que la console écrit encore dans `~/.glorfindel`, monté en écriture chez
+  elle et chez le bot — `readiness.json` compris : une console compromise peut encore y forger des
+  réserves acceptées.
   - **`vm_notices.jsonl`** (DRN2, #754) : ce que la watch dit d'une VM hors d'une carte (la clôture
     d'une coupure des sessions), que le bot poste dans le fil de la VM. Il ne décide de rien : la
     watch n'y lit que « cette clôture a-t-elle été dite ? », jamais une issue — l'issue d'une
@@ -645,7 +654,7 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP.
 | **FSD1** ✅ 05/12 | La file par défaut (§12) : une seule lecture du drapeau, « 0 » seul pour l'appel direct ; `host_env.py --check` et le préflight du CD tiennent la file à ses clés ; un premier Imladris écrit « 0 », dit. | Glorfindel, Console, Imladris | 1 j + geste |
 | **FS1d** | Les identités lectrices : le compose, `docs/operations.md` « Identités Azure », le Terraform d'Imladris selon le Q3, les rôles de la console et du bot, `GLORFINDEL_OWN_CALLERS`, la préparation (`check_permissions`) qui dit une console qui écrit encore. Les gestes de Jonathan. | Imladris (Infra), Glorfindel | 2–3 j + gestes |
 | **FS1e** ✅ 06/12 | Le retrait de l'appel direct (§14), le test de frontière du code, le modèle de menace (§3.3), SID1 resserré. | Glorfindel, Console | 1–2 j |
-| **FS1f** | Selon le Q5 : le mode, les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule. | Glorfindel, Console, bot | 3–4 j |
+| **FS1f** (en partie, 06/12, §15) | Selon le Q5 : le mode (fait), les règles approuvées, les acquittements et les verdicts passent par la file ; la console et le bot montent `~/.glorfindel` en lecture seule. | Glorfindel, Console, bot | 3–4 j |
 | **FS1g** ✅ 24/11 (en partie, §11) | Le Q2 a retenu l'option 2 : un exécuteur de restore à part. | Glorfindel, Imladris | 3–4 j |
 
 **Total** : de 11 à 16 j pour FS1a–e. Avec FS1f, de 14 à 20 j. FS1g en sus.
@@ -1181,12 +1190,11 @@ jamais la file sans qu'on le voie.
   pour la watch, la console et le bot ; `env_problems` pour `host_env.py --check` et le préflight ;
   `dotenv_value` pour lire une ligne d'un `.env` comme compose la lit. `docker-compose.yml` passe la
   valeur, vide quand elle n'est pas posée. La configuration par la file (CFG5) suit :
-  `EREGION_CONFIG_QUEUE=1` suffit, sauf « 0 ». Le Makefile, lui, décide des montages de CFG5 (la
-  watch en écriture, la console en lecture) : il les décide sur la valeur que compose lira, celle du
-  shell s'il la pose (même vide), sinon la dernière ligne du `.env` lue par `dotenv_value`
-  (`python -m eregion_core.action_queue dotenv .env <nom>`) — jamais sur celle du shell seule : le
-  drapeau dans le `.env` seul laissait la console monter le fichier en écriture et la watch en
-  lecture, chaque changement de la configuration refusé (relecture croisée).
+  `EREGION_CONFIG_QUEUE=1` suffit, sauf « 0 ». Le Makefile décidait alors des montages de CFG5 sur la
+  valeur que compose lirait (relecture croisée) ; **depuis FS1f (§15), il n'en décide plus** : les
+  défauts de compose tiennent la watch en écriture et la console en lecture, quel que soit le drapeau,
+  et la sous-commande `dotenv` de `eregion_core.action_queue` est retirée (`dotenv_value` reste, la
+  lecture de `host_env.py --check` et du préflight).
 - **Jamais une bascule muette sur un hôte sans clés.** `host_env.py --check` (`make imladris-push`)
   refuse la file allumée — vide compris — sans la clé de la console, ou sans celle du bot quand
   `DISCORD_BOT_TOKEN` est posé, et une valeur autre que vide, « 0 » ou « 1 » ; il dit le geste.
@@ -1390,3 +1398,59 @@ de Jonathan (04/12) : FSD1 et FS1e sortent ensemble, dans la 0.8.0 — « 0 » n
   — un test d'un geste allume la file, et sa route est suivie jusqu'à la demande déposée. Mutants
   M498–M509 (`scripts/mutants/FS1e.py`) ; les mutants d'avant qui réinjectaient un bug de l'appel direct
   sont retirés ou réancrés sur la file (FS1b, FS1c, FS1d, FSD1, SNP1, `scripts/mutation_check.py`).
+
+## 15. FS1f, le mode par la file, fait en partie (06/12, #1600)
+
+**La watch seule écrit le mode.** La console ne touche plus `glorfindel-config.yaml` ni
+`readiness.json` : elle demande le mode par la file signée, et la watch l'écrit, la préparation avec
+lui. C'est le repli que la fiche du lot prévoyait (le mode seul, les points 1 et 2) ; le reste du Q5
+attend (ci-dessous).
+
+- **Le mode par la file, quel que soit le drapeau de CFG5** (`eregion_core/action_queue.py`,
+  `MODE_OPS`, `config_op_enabled`). `set_mode`, `unset_mode` et `set_default_mode` sont pris par la
+  watch dès que la file est allumée (vide ou « 1 », son défaut depuis FSD1), `EREGION_CONFIG_QUEUE`
+  posé ou non ; les autres opérations de la configuration (les exclusions, CFG6) attendent toujours le
+  drapeau (`glorfindel/queue_watch.py`, `_judge_config` : `guard` sinon). Les routes du mode
+  (`/api/activate`, `/api/autonomy`, `/api/autonomy/default` ; `eregion_console/config_routes.py`,
+  `_refused`) refusent dans cet ordre : la console en lecture seule, puis la file éteinte (le refus de
+  FS1e, `QUEUE_OFF`, qui dit la CLI de la watch sur son hôte), puis un mode inconnu. Elles ne font
+  plus que déposer ; la page suit le reçu comme pour un autre geste. Le menu du défaut est grisé la
+  file éteinte comme les autres (`glorfindel.js`, `_defaultAskPaint`).
+- **La préparation (L6) notée par la watch** (`glorfindel/config_requests.py`, `split`,
+  `readiness_after` ; `glorfindel/readiness.py`, `check_again`). Les réserves que l'opérateur a vues et
+  acceptées voyagent dans la demande signée : `acknowledged`, sur un `set_mode` vers `non_disruptive`
+  seulement, exactement `resource_id` (celui de cette VM, sa feuille comparée au nom, ou vide) et
+  `codes` (32 au plus, des codes de réserve). Autre chose est refusé (`config_refused`), rien d'écrit.
+  La watch les retire avant de lire l'opération, écrit le mode, puis note les réserves
+  (`acknowledge`, sous l'auteur que la file a vérifié), fait revérifier la VM par sa propre passe
+  (`check_again` : son verdict à elle, jamais celui de la console) et ferme la carte de préparation.
+  Retour à `human_only` : les réserves sont oubliées (`revoke`), et remontrées à la prochaine
+  activation. Si la préparation ne peut pas être notée, le reçu le dit, et la garde L6 retient la VM en
+  `human_only` jusqu'à la vérification suivante : jamais plus ouvert.
+- **Les montages du fichier, ceux de compose** (`docker-compose.yml`) : la watch en écriture
+  (`${EREGION_CONFIG_WATCH_MOUNT:-rw}`), la console en lecture seule
+  (`${EREGION_CONFIG_CONSOLE_MOUNT:-ro}`), quel que soit le drapeau. Le Makefile n'en pose plus aucun.
+  `host_env.py --check` refuse une valeur posée qui n'est pas ce défaut (« laisser la ligne vide ») :
+  un `host.env` qui garde `EREGION_CONFIG_WATCH_MOUNT=ro` refuserait chaque mode. La watch qui ne peut
+  pas écrire le fichier le dit à son démarrage, et refuse chaque demande avec la variable à poser.
+- **La compatibilité** : une watch d'avant FS1f refuse une demande qui porte `acknowledged` (le
+  champ n'est pas de l'opération), et une console d'avant FS1f écrivait le fichier sous un montage que
+  compose met désormais en lecture seule. Les deux sortent ensemble, dans la 0.8.0.
+- **Ce qui reste du Q5** (FS1f, à reprendre) :
+  - les règles approuvées (`approve-rule`, la couche du client), les acquittements et les verdicts des
+    cartes (`escalations.jsonl`), que la console écrit encore ;
+  - `~/.glorfindel` en lecture seule chez la console et le bot : ils y écrivent encore les cartes, les
+    notices (`vm_notices.jsonl`), le battement du bot, ses fils (`bot_threads.json`), les verdicts du
+    drill (`drill_verdicts.json`) ;
+  - le registre des cartes de la watch qui survit à un redémarrage (§2.4), qui fermerait la carte
+    forgée où se fond une décision de la watch.
+- **Le modèle de menace** : le mode écrit par la console passe au « tenu » (§1, la ligne de la
+  configuration) ; `readiness.json` et les autres lignes de `~/.glorfindel` restent « ouvert jusqu'à
+  FS1f » — le répertoire est encore monté en écriture chez la console : elle y peut forger des réserves
+  acceptées, jamais écrire le mode.
+- **Tests** : `tests/unit/test_config_queue.py` (le mode pris file allumée, jamais éteinte ; la
+  console sans drapeau qui dépose ; les réserves portées et notées par la watch ; onze formes de
+  `acknowledged` refusées ; la préparation qui ne se note pas, dite), `test_api.py`, `test_console.py`,
+  `test_console_oor.py`, `test_console_mode_ask.py`, `test_profiles.py` (la watch seule écrit le
+  fichier, quel que soit le drapeau ; Make ne pose aucun montage), `test_glorfindel_host.py`. Mutants
+  M1443–M1448 (`scripts/mutants/FS1f.py`) ; M8471, M8546, M8583 (CFG5), M495 et M497 (FSD1) réancrés.
