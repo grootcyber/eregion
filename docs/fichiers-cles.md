@@ -523,6 +523,9 @@ eregion_console/                → la console d'Eregion (`eregion console`, doc
   watch_fields.py       → SUBN1 (#1190) : les champs que la watch écrit pour /api/watch/status, sortis d'api.py
                           (son plafond, WCH1) — log_freshness (LOGF1) et subscriptions (SUBN1), chacun absent
                           quand son module lève ou que son fichier ne se lit pas
+  azure_errors.py       → FS1d (#1598) : ce que la console dit d'un 403 — son identité ne fait que lire, jamais
+                          un rôle d'écriture à lui accorder ; « rallumer la file » seulement file éteinte ;
+                          sorti d'api.py (son plafond, WCH1)
   catalog_view.py       → CTR4b (#1760) : le catalogue tel que la console le liste (/api/catalog, couverture,
                           exercices, plans), sorti d'api.py (son plafond, WCH1) ; un catalogue illisible ou d'un
                           autre majeur (catalog_refusal, CTR4) se lit vide, son `error` dit pourquoi

@@ -58,6 +58,7 @@ import time
 from glorfindel.providers.azure.capabilities import CAPABILITIES
 from glorfindel.providers.azure.monitor import AzureMonitorDetector
 from glorfindel.providers.azure import own_removal, own_run_command
+from eregion_core.never_target import service_principals as service_identities  # FS1d: marked, never set aside
 from glorfindel.providers.azure.quarantine import QUARANTINE_NSG_PREFIX
 
 logger = logging.getLogger("glorfindel.providers.azure.activity")
@@ -267,9 +268,9 @@ def is_own_removal(row: dict, own: set[str], removed) -> bool:
             and own_removal.taken_off(operation(row), target_resource(row), own_run_command.started(row), removed))
 
 
-def _keep(row: dict, own: set[str], recorded, book, removed=None) -> dict | None:
+def _keep(row: dict, own: set[str], recorded, book, removed=None, service=None) -> dict | None:
     """The row as kept, marked — or None when it is Glorfindel's own: a write it does on what
-    is its own, or the session drain of an isolation it recorded (own_run_command)."""
+    is its own, or the session drain of an isolation it recorded (own_run_command). `service`: FS1d."""
     ids = caller_ids(row)
     mine = bool(own) and bool(ids & own)
     info: dict = {}
@@ -281,16 +282,16 @@ def _keep(row: dict, own: set[str], recorded, book, removed=None) -> dict | None
         return None
     return {**row,
             "GlorfindelManaged": glorfindel_managed(row),
-            "GlorfindelIdentity": mine,
+            "GlorfindelIdentity": mine or bool(ids & set(service_identities() if service is None else service)),
             **({own_run_command.MARK: why, **info} if why else {})}
 
 
 def prepare_rows(rows: list[dict], own: set[str],
-                 recorded: frozenset[str] | set[str] = frozenset(), book=None, removed=None) -> list[dict]:
+                 recorded: frozenset[str] | set[str] = frozenset(), book=None, removed=None, service=None) -> list[dict]:
     """Drop Glorfindel's own writes; mark what is left. Each kept row gains
     `GlorfindelManaged` (its target is Glorfindel's) and `GlorfindelIdentity` (Glorfindel's
-    identity, outside what it does or on what is not its own); a Run Command not attached to
-    one of its drains, `GlorfindelRunCommand` (its reason). `book`: the drains (a DrainBook,
+    identity, outside what it does or on what is not its own; FS1d: the console's or the bot's, `service`, kept); a
+    Run Command not attached to one of its drains, `GlorfindelRunCommand` (its reason). `book`: the drains (a DrainBook,
     or a function that returns one); read from the isolation states when needed, if not
     given. `removed`: the orphan rules this process took off (ISO20, own_removal.noted), read now if not
     given. The oldest operations first: one drain goes to the first Run Command after it."""
@@ -304,7 +305,7 @@ def prepare_rows(rows: list[dict], own: set[str],
 
     out = []
     for row in sorted(rows, key=lambda r: own_run_command.started(r) or 0.0):
-        if (kept := _keep(row, own, recorded, once, removed)) is not None:
+        if (kept := _keep(row, own, recorded, once, removed, service)) is not None:
             out.append(kept)
     return out
 
@@ -429,12 +430,12 @@ class AzureActivityDetector(AzureMonitorDetector):
         configured ids. Under a user's token (`az login`) the token's `oid` is the
         operator's, not Glorfindel's: in Entra ID's logs every action of that
         administrator would read as Glorfindel's credential used elsewhere — it is left
-        out. The Activity Log (AL1) keeps `own_identities`, the oid included."""
+        out. The Activity Log (AL1) keeps `own_identities`, the oid included. FS1d: + `service_identities`."""
         ids = self.own_identities()          # reads the token, once
         with self._id_lock:
             if self._token_is_app:
-                return ids
-        return configured_identities()
+                return ids | service_identities()
+        return configured_identities() | service_identities()
 
     def recorded(self) -> frozenset[str]:
         """`recorded_targets()` now, plus what was recorded within the last RECORDED_TTL_S: seen on disk by a

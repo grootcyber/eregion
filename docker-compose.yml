@@ -79,8 +79,14 @@ x-env: &env
 #   la watch    GLORFINDEL_AZURE_CLIENT_*       lecture + le rôle de la réponse (isoler, lever,
 #                                               bloquer, instantané) et la coupure des sessions,
 #                                               VM par VM (SEC11) — jamais le restore ;
-#   la console  EREGION_CONSOLE_AZURE_CLIENT_*  lecture + réponse + restore (ce qu'un humain approuve) ;
-#   le bot      GLORFINDEL_BOT_AZURE_CLIENT_*   lecture + réponse + restore (Restore, Revert).
+#   la console  EREGION_CONSOLE_AZURE_CLIENT_*  lecture seule (FS1d, #1598) : Reader et Log Analytics
+#                                               Reader ; ses gestes sont des demandes signées que la
+#                                               watch exécute (la file d'actions, son défaut) ;
+#   le bot      GLORFINDEL_BOT_AZURE_CLIENT_*   lecture seule (FS1d) : Reader ; son Revert, une demande
+#                                               signée. Leurs anciens rôles (Response, Session Drain,
+#                                               Restore…) se retirent par un geste (docs/operations.md,
+#                                               « Identités Azure ») ; tant qu'ils restent, l'audit et la
+#                                               préparation de la console le disent (service_still_writes).
 # Aucun repli (SEC11) : vide, un service n'a pas de principal de service — l'identité managée de la
 # VM s'il y en a une (Imladris), sinon aucune —, jamais AZURE_CLIENT_*, l'ancien principal partagé
 # (Contributor sur l'abonnement, là où il traîne encore). make glorfindel-start (check-azure-env) dit
@@ -92,10 +98,13 @@ x-azure: &azure
   AZURE_CLIENT_ID: ${GLORFINDEL_AZURE_CLIENT_ID:-}
   AZURE_CLIENT_SECRET: ${GLORFINDEL_AZURE_CLIENT_SECRET:-}
   AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
-  # Les identités de la console et du bot (leurs ids, aucun secret), ajoutées à celles que
-  # l'opérateur liste : leurs écritures approuvées dans le journal d'activité sont celles de
-  # Glorfindel (AL1), pas une carte du plan de contrôle chacune. Les vides sont ignorés.
-  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}
+  # Les identités de Glorfindel que l'opérateur liste (AL1) ; la console et le bot n'y sont plus depuis
+  # FS1d (#1598) : lectrices, elles n'écrivent plus ; une écriture sous leur identité est celle d'un
+  # autre, une carte du plan de contrôle, jamais écartée comme celle de Glorfindel.
+  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-}
+  # FS1d : la console et le bot restent des identités de la défense — jamais une cible (never_target),
+  # marquées dans les lignes d'Entra et du journal d'activité (GlorfindelIdentity) —, jamais écartées.
+  GLORFINDEL_SERVICE_PRINCIPALS: ${GLORFINDEL_SERVICE_PRINCIPALS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}
 
 # GLORFINDEL_AZURE_PAIR (RST1) : le nom de la paire que porte ce conteneur, une constante — ni un
 # id ni un secret. `glorfindel restore`, lancé par la console ou le bot, dit sous quelle paire il

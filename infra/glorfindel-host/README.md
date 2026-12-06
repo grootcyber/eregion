@@ -73,7 +73,9 @@ seul sur le banc, dans le mode de chaque VM.
     test du module la tient (`tests/restore_staging.tftest.hcl`).
   - **L'exécuteur de restore** (FS1g, #1127) **ne tourne pas ici** : un quatrième service du compose
     (profil `restore`), qui refuse de démarrer tant qu'IMDS répond à son conteneur — la règle
-    `DOCKER-USER` qui le lui coupe est FS1d, et `deploy.sh` ne démarre que la watch, la console et le
+    `DOCKER-USER` d'IR1cj ne coupe que le réseau `notoken` (`identity`) ; y mettre la console, le bot
+    et l'exécuteur est la séparation de FS1d (Q3), qui attend deux réponses de Jonathan
+    (`docs/design/file-actions-signee.md` §13), et `deploy.sh` ne démarre que la watch, la console et le
     bot. `deploy.sh` tient seulement `runs/restore` (ses reçus, que la console et le bot montent en
     lecture seule) comme le répertoire d'un écrivain. `docs/operations.md`, « L'exécuteur de restore ».
   - **L'application de l'exécuteur de restore** (FS1g, décision de Jonathan du 24/11), **désactivée

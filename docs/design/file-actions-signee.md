@@ -1105,8 +1105,9 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **Tests** : `tests/unit/test_restore_executor.py` ; mutants M7226–M7245 (`scripts/mutants/FS1g.py`).
 
 **Ce qui reste, et pourquoi.**
-- **La coupure d'IMDS** (la règle `DOCKER-USER` de `deploy.sh`) est FS1d : sur Imladris,
-  l'exécuteur refuserait de démarrer, et `deploy.sh` ne le démarre pas. Il tourne sur un poste.
+- **La coupure d'IMDS** est FS1d : IR1cj a posé la règle `DOCKER-USER` (par les unités du CD, sur le
+  seul réseau `notoken`) ; y mettre l'exécuteur attend les réponses de §13. Sur Imladris, il
+  refuserait de démarrer, et `deploy.sh` ne le démarre pas. Il tourne sur un poste.
 - **Le principal de restore** est déclaré (ci-dessous), pas appliqué : le plan et l'apply sont à
   Jonathan, puis la clé tirée sur l'hôte.
 - **Le restore de l'exécuteur n'est pas dans le journal des gestes** (`manual_actions.jsonl`) : il
@@ -1231,3 +1232,76 @@ jamais à l'appel direct sans qu'on le voie.
   `test_image_check.py`. Mutants M9842–M9845, M9862–M9864 (la relecture r1), M9884–M9885, puis
   M344, M429, M494, M495 et M497 (la relecture croisée) ; M4005, M4050, M4068, M8546 et M8583
   réancrés.
+
+## 13. FS1d, les identités lectrices, fait en partie (05/12, #1598)
+
+**Ce qui est fait, dans le code.**
+- **Ce qu'une identité tient, nommé** : `check_permissions` rend `held`, les écritures de la réponse
+  qu'elle tient et celles qui vont au-delà (`deallocate`, le restore du coffre, Run Command sur le
+  groupe) (`glorfindel/providers/azure/readers.py`).
+- **Une console ou un bot qui écrit encore, dit** (`glorfindel/readiness.py`) : sous la paire
+  `console` ou `bot` (`GLORFINDEL_AZURE_PAIR`, posée par le compose), la file allumée, **sous un
+  principal à lui** (une paire complète dans son conteneur, `own_principal`), la préparation ajoute
+  `service_still_writes` — information, jamais une retenue : la watch écrit, pas elle —, avec les
+  rôles à retirer (Response, et Session Drain pour la console seule : le bot ne l'a jamais tenu, `removed_roles`) et la commande qui les liste ;
+  `identity_beyond_response`, qui dit à la watch de ne garder que Response, ne s'y ajoute pas. Avec
+  `EREGION_ACTION_QUEUE=0`, l'appel direct a encore besoin de ses rôles : rien n'est dit.
+- **Les droits du restore, à part** (r1, C3) : `deallocate`, le restore du coffre et Run Command
+  (`RESTORE_ACTIONS`) ne font pas « still writes » : ils restent jusqu'à TOT1 (Q-D), dits en
+  information (`service_keeps_restore`, et une phrase de l'audit). Le conseil ne nomme jamais Restore,
+  Restore Neutralize ni Restore Staging parmi les rôles à retirer (`KEPT_ROLES`).
+- **L'identité partagée d'Imladris, réglée** (r1, (a), C2) : sans paire à lui, le service descend la
+  chaîne de `DefaultAzureCredential` jusqu'à l'identité managée de la VM, celle de la watch. Il n'est
+  pas lecteur : la préparation dit `service_identity_shared` (information), l'audit juge ses droits
+  comme ceux de la watch et ajoute une ligne « Identity of the console … remove nothing from it »
+  — jamais un conseil de retrait. Reste un cas que le conteneur ne voit pas : sur un poste, la même
+  paire donnée à la watch et à la console (contraire à SEC11) ; le conseil dit « If the watch runs
+  under this same principal, remove nothing ».
+- **L'audit** (`glorfindel/audit.py`) : la même console reçoit un avertissement « … still writes »,
+  ses écritures nommées (`held_writes`) et le retrait — jamais « Grant ». Lectrice, elle n'est plus
+  jugée sur les droits de la réponse (`skip`, « Not checked from the console ») : c'est la watch qui les
+  lit, les siens, à son démarrage et à sa préparation.
+- **Le 403 de l'appel direct, dit** : la console (`_IAM_GAP_MSG`, `eregion_console/azure_errors.py`) et le bot (`READER_403`, ajouté
+  sous la sortie de la CLI) disent que leur identité ne fait que lire, qu'il ne faut jamais lui
+  accorder un rôle d'écriture, et comment la watch prend l'action (la file rallumée) — seulement la
+  file éteinte : allumée, la console dit qu'elle ne fait que lire (`_IAM_GAP_QUEUED_MSG`), le bot
+  n'ajoute rien. Un restore a sa phrase (`RESTORE_403`) : jusqu'à TOT1, il part du bot, sous sa paire
+  et les rôles du restore qu'elle garde (r1, C6).
+- **`GLORFINDEL_OWN_CALLERS`** : le compose n'y ajoute plus les ids de la console et du bot. Une
+  écriture sous leur identité est celle d'un autre, une carte du plan de contrôle (M1577 retiré,
+  M9989 le remplace).
+- **Toujours celles de la défense, réglé** (r1, (b), C1) : sorties d'AL1, la console et le bot
+  restent protégés. Le compose met leurs ids dans `GLORFINDEL_SERVICE_PRINCIPALS` (la watch seule) ;
+  `eregion_core/never_target.py` la lit (jamais une cible de la réponse d'identité), les marques des
+  journaux aussi (`activity.service_identities` : `GlorfindelIdentity` dans les lignes d'Entra ID et
+  sur les cartes de l'Activity Log). La mise à l'écart d'AL1, la porte et le dossier ne la lisent
+  pas : une écriture sous ces identités reste vue.
+- **Tests** : `tests/unit/test_reader_identities.py`, `tests/unit/test_azure_roles.py` ; mutants
+  M9989–M9998 et M9008–M9013 (`scripts/mutants/FS1d.py`).
+
+**Ce qui reste, et pourquoi** (des questions à Jonathan, une à la fois, la recommandation d'abord).
+- **La préparation et l'activation de la console** (Q-A, bloque le retrait des rôles) : `/api/readiness`
+  et `/api/activate` lisent les droits de **l'identité de la console**. Lectrice, elle y lirait
+  `cannot_isolate` partout, et refuserait d'activer une VM. Recommandé : la watch évalue avec sa propre
+  identité et écrit le résultat, que la console montre (comme son statut signé). Autres réponses : sous
+  une paire lectrice, les droits deviennent une réserve « non vérifiable » et la porte de la watch
+  décide ; ou la console lit les attributions du principal de la watch (un droit de lecture de plus).
+- **Le lecteur d'Imladris** (Q-B, bloque le Terraform) : le Q3 dit « secret ou certificat dans
+  `host.env` » ; `host_env.py` dit « jamais un secret Azure ». Recommandé : un certificat, comme
+  l'exécuteur de restore (CERT3) — l'application et sa partie publique dans le Terraform d'Imladris, la
+  clé tirée sur l'hôte, montée dans les seuls conteneurs de la console et du bot. Autres réponses : un
+  secret client dans `host.env` (`host_env.py` à étendre) ; les paires de poste de la console et du
+  bot, une fois lectrices.
+- **Le réseau** (Q-C) : mettre la console, le bot et l'exécuteur sur `notoken` sans leur lecteur les
+  rend aveugles ; le nom et le sous-réseau fixes de `notoken` cassent deux instances (`make
+  team-start`) ; une garde au démarrage par `token_point` refuserait sur un poste. Recommandé : un
+  réseau choisi par une variable (`EREGION_READER_NETWORK`, `notoken` sur Imladris par `host.env`), et
+  la garde seulement quand elle est posée. Autres réponses : un override de compose propre à Imladris,
+  passé par `deploy.sh` (sous CODEOWNERS) ; des noms et des sous-réseaux par instance.
+- **Le restore de la console et du bot** (Q-D) : retirer Restore, Restore Neutralize et Restore Staging
+  arrête leur restore tant que l'exécuteur refuse tout (TOT1). Recommandé : les retirer avec TOT1 ;
+  d'ici là, ils restent (le conseil de retrait ne les nomme pas, l'audit les dit à part). `glorfindel/cli.py`
+  (`_RESTORE_PAIRS`, et `_PAIR_MARKS` juste à côté, qui nomme la paire d'un conteneur de la console ou
+  du bot comme celle qui restaure) dit encore que ces paires restaurent : à revoir avec la réponse.
+- **Les gestes de Jonathan** : l'ordre de §4.2 ; la commande exacte dans `docs/operations.md`,
+  « Le retrait des rôles d'écriture de la console et du bot ».

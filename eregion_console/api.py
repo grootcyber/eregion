@@ -1229,12 +1229,8 @@ async def feed_ws(ws: WebSocket) -> None:
         pass
 
 
-_IAM_GAP_MSG = (
-    "Permission denied — the service principal lacks the Azure role to perform this "
-    "action (IAM gap, not the read-only flag). Grant the console's principal the role it "
-    "needs on the resource group — \"Eregion Glorfindel Response\", or \"Eregion Glorfindel "
-    "Restore\" for a restore (docs/operations.md, « Identités Azure ») — or run the action via the CLI."
-)
+# FS1d (#1598): the console's identity only reads — what its 403 says, in a module of its own (WCH1).
+from eregion_console.azure_errors import _iam_gap_msg  # noqa: E402
 
 
 def _is_auth_gap(text: str) -> bool:
@@ -1252,7 +1248,7 @@ def _friendly_azure_error(exc: Exception, action: str = "") -> dict:
     """
     raw = str(exc)
     if _is_auth_gap(raw):
-        return {"error": _IAM_GAP_MSG, "capability_gap": True}
+        return {"error": _iam_gap_msg(), "capability_gap": True}
     first = raw.split(" Code:")[0].split("\n")[0].strip()
     return {"error": (first or raw)[:300]}
 
@@ -1270,7 +1266,7 @@ def _subprocess_result(result: "subprocess.CompletedProcess[str]") -> dict:
     if permission_denied:
         out.update({"permission_denied": True, "error": stderr.strip()})
     elif auth_gap:
-        out.update({"capability_gap": True, "error": _IAM_GAP_MSG})
+        out.update({"capability_gap": True, "error": _iam_gap_msg()})
     return out
 
 

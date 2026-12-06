@@ -1409,6 +1409,16 @@ briques:
     issue: 1597
     doc: docs/design/file-actions-signee.md
 
+  - id: g-identites-lectrices
+    composant: glorfindel
+    poste: g-agir
+    nom: "The console and the bot only read: check_permissions names the writes an identity holds; a console or a bot that still writes, the queue on, is said in its readiness (information, never a hold) and at the audit with the roles to remove, never one to grant; the 403 of the direct call says why, in the console and the bot; their ids out of the watch's own callers; removing their roles is a maintainer's gesture, Imladris's separation waits for answers; mutants M9989-M9998 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1d]
+    issue: 1598
+    doc: docs/design/file-actions-signee.md
+
   - id: g-executeur-restore
     composant: glorfindel
     poste: g-agir

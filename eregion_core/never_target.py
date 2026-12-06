@@ -5,6 +5,8 @@ is being able to act as it. Here, in the shared core, so that both read the same
         never a target                         how it is known
         Glorfindel                             GLORFINDEL_OWN_CALLERS, GLORFINDEL_AZURE_CLIENT_ID,
                                                AZURE_CLIENT_ID; the watches' identities, listed
+        Glorfindel's console and bot           GLORFINDEL_SERVICE_PRINCIPALS (FS1d): readers since
+                                               FS1d, out of GLORFINDEL_OWN_CALLERS, still protected
         Orodruin                               the reader's own token (oid, appid); listed
         Annatar                                ANNATAR_AZURE_CLIENT_ID; on Orodruin, Orodruin's own
         the identity executor (IR1b)           EREGION_IDENTITY_EXECUTOR_CLIENT_ID: never its own
@@ -48,9 +50,13 @@ PROTECTED_ENV = "EREGION_PROTECTED_IDENTITIES"
 # Each a list of object ids or client ids, read strictly: an entry that is no id refuses all.
 STRICT_ENVS = (OPERATOR_ENV, PROTECTED_ENV, "ANNATAR_AZURE_CLIENT_ID", "GLORFINDEL_AZURE_CLIENT_ID",
                "EREGION_IDENTITY_EXECUTOR_CLIENT_ID")
-# Glorfindel's own callers (glorfindel/providers/azure/activity.py): a name may sit among the ids
-# there, read loosely — only its ids count.
-LOOSE_ENVS = ("GLORFINDEL_OWN_CALLERS", "AZURE_CLIENT_ID")
+# FS1d (#1598): the console's and the bot's principals, set by docker-compose.yml for the watch. Readers
+# since FS1d, they left GLORFINDEL_OWN_CALLERS (a write under them is never set aside as Glorfindel's, AL1);
+# never a target still, and marked as Glorfindel's identities in Entra's and the Activity Log's rows.
+SERVICE_PRINCIPALS_ENV = "GLORFINDEL_SERVICE_PRINCIPALS"
+# Glorfindel's own callers (glorfindel/providers/azure/activity.py) and its services' principals: a name
+# may sit among the ids there, read loosely — only its ids count.
+LOOSE_ENVS = ("GLORFINDEL_OWN_CALLERS", "AZURE_CLIENT_ID", SERVICE_PRINCIPALS_ENV)
 APPLICATION_PRINCIPAL = "Application"
 _GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
@@ -59,6 +65,14 @@ def guid(value) -> str:
     """``value`` in lower case if it is an object id (a GUID), else ""."""
     v = str(value or "").strip().lower()
     return v if _GUID.fullmatch(v) else ""
+
+
+def service_principals(env=None) -> frozenset[str]:
+    """FS1d (#1598): the console's and the bot's principals (SERVICE_PRINCIPALS_ENV), lowercase. Readers: never
+    Glorfindel's own callers — a write under them is never set aside (AL1) —, yet its identities for the
+    logs' marks (glorfindel/providers/azure/activity.py, `GlorfindelIdentity`) and never a target."""
+    raw = (os.environ if env is None else env).get(SERVICE_PRINCIPALS_ENV) or ""
+    return frozenset(v.strip().lower() for v in raw.split(",") if v.strip())
 
 
 def ids(raw: str) -> tuple[set[str], list[str]]:

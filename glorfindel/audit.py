@@ -436,6 +436,30 @@ def _check_permissions(resource_id: str, connector) -> AuditCheck | list:
         return AuditCheck(action, name, "warn",
                           f"Cannot verify permissions: {res.get('error', '?')}",
                           fix="Grant at least Reader on the resource group to read permissions.")
+    from glorfindel.readiness import (SHARED_SAID, kept_for_restore, kept_said, remove_roles_fix, shared_pair,
+                                      still_writes)
+    pair, held = still_writes(res)
+    kept = kept_for_restore(res)[1]
+    if held:                # FS1d: a console or a bot that still writes, said — never a role to grant it
+        return AuditCheck(action, name, "warn",
+                          f"The {pair}'s own identity still writes — {', '.join(held)}. Since FS1d it only reads: "
+                          "the watch runs its gestures, from the signed queue, with its own identity.",
+                          fix=remove_roles_fix(pair), data={"held_writes": held, "kept_until_tot1": kept})
+    if pair:
+        return AuditCheck(action, name, "skip",
+                          f"Not checked from the {pair}: its identity only reads (FS1d). The watch reads its own "
+                          "rights — its audit at start, its readiness pass."
+                          + (" " + kept_said(pair, kept) if kept else ""),
+                          data={"kept_until_tot1": kept} if kept else {})
+    check = _watch_permissions(action, name, res, connector)
+    shared = shared_pair()
+    if shared:              # FS1d (C2): the watch's identity, checked as the watch's — nothing to remove from it
+        return [check, AuditCheck(action, f"Identity of the {shared}", "skip", SHARED_SAID.format(pair=shared))]
+    return check
+
+
+def _watch_permissions(action: str, name: str, res: dict, connector) -> AuditCheck:
+    """The rights read under the watch's identity (its own process, or a service that shares it)."""
     missing = res.get("missing") or []
     if not missing:
         return AuditCheck(action, name, "ok",

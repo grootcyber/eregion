@@ -71,6 +71,119 @@ def _reason(code: str, level: str, message: str, fix: str = "") -> dict:
     return {"code": code, "level": level, "message": message, "fix": fix}
 
 
+# FS1d (#1598): the console and the bot only read — they deposit signed requests, the watch writes
+# (docs/design/file-actions-signee.md). Their containers name their pair (GLORFINDEL_AZURE_PAIR, a
+# constant of docker-compose.yml). The roles they held before: two to remove now, three kept while the
+# restore has no path of its own (TOT1; §13, Q-D) — without them neither the console nor the bot restores
+# (docs/operations.md, « Identités Azure », steps 3 and 4).
+READER_PAIRS = ("console", "bot")
+REMOVE_ROLES = ("Eregion Glorfindel Response", "Eregion Glorfindel Session Drain")
+KEPT_ROLES = ("Eregion Glorfindel Restore", "Eregion Glorfindel Restore Neutralize",
+              "Eregion Glorfindel Restore Staging")
+# What those kept roles give among what check_permissions reads (``held``): Restore's deallocate and restore,
+# and Run Command — Restore Neutralize's on a VM the restore defends, Session Drain's elsewhere: the rights
+# API does not say which role gives an action, so a Run Command held is said apart, never as a write to remove.
+RESTORE_ACTIONS = frozenset({
+    "Microsoft.Compute/virtualMachines/deallocate/action",
+    "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems/recoveryPoints/restore/action",
+    "Microsoft.Compute/virtualMachines/runCommand/action",
+})
+
+
+def own_principal() -> bool:
+    """FS1d (C2): does this process sign in under a principal of its own? Only with a complete pair in its
+    environment — AZURE_CLIENT_ID, a secret or a certificate, AZURE_TENANT_ID —, which DefaultAzureCredential
+    takes first (the rule `_restore_identity` reads, glorfindel/cli.py). Otherwise it goes down its chain: on
+    Imladris the VM's managed identity, the watch's own (host.env sets no AZURE_CLIENT_*); on a workstation
+    without the service's pair, whatever comes next — never the service's own principal."""
+    import os
+
+    def env(name: str) -> str:
+        return os.environ.get(name, "").strip()
+    secret = env("AZURE_CLIENT_SECRET") or env("AZURE_CLIENT_CERTIFICATE_PATH")
+    return bool(env("AZURE_CLIENT_ID") and secret and env("AZURE_TENANT_ID"))
+
+
+def _queued_pair() -> str:
+    """« console » or « bot » when this process runs as that service with the signed queue on (its default);
+    "" for the watch, a workstation's CLI, or the direct call that EREGION_ACTION_QUEUE=0 keeps one release."""
+    import os
+    from eregion_core.action_queue import enabled
+    pair = os.environ.get("GLORFINDEL_AZURE_PAIR", "").strip()
+    return pair if pair in READER_PAIRS and enabled() else ""
+
+
+def reader_pair() -> str:
+    """FS1d: « console » or « bot » when this process runs as that service, the signed queue on (its default),
+    under a principal of its own (`own_principal`) — an identity that should only read; "" otherwise: the
+    watch, a workstation's CLI, the direct call that EREGION_ACTION_QUEUE=0 keeps for one release, or a
+    service that shares the watch's identity (`shared_pair`): what it holds is the watch's."""
+    pair = _queued_pair()
+    return pair if pair and own_principal() else ""
+
+
+def shared_pair() -> str:
+    """FS1d (C2): « console » or « bot » when that service, the queue on, has no principal of its own — the
+    VM's managed identity on Imladris, shared with the watch; nothing to remove from it (§13, Q-B, Q-C)."""
+    pair = _queued_pair()
+    return pair if pair and not own_principal() else ""
+
+
+SHARED_SAID = ("The {pair} has no principal of its own: its identity is shared with the watch (the VM's managed "
+               "identity on Imladris), and what it holds is the watch's. Separation pending (FS1d, "
+               "docs/design/file-actions-signee.md §13): remove nothing from it.")
+
+
+def _reader_held(perms) -> tuple[str, list[str]]:
+    pair = reader_pair()
+    if not pair or not isinstance(perms, dict) or not perms.get("ok"):
+        return "", []
+    return pair, list(perms.get("held") or [])
+
+
+def still_writes(perms) -> tuple[str, list[str]]:
+    """FS1d: (the reader service, the writes its identity still holds that are not the restore's), read from
+    check_permissions (``held``); ("", []) for any other process, or when the read failed."""
+    pair, held = _reader_held(perms)
+    return pair, [a for a in held if a not in RESTORE_ACTIONS]
+
+
+def kept_for_restore(perms) -> tuple[str, list[str]]:
+    """FS1d (C3): (the reader service, the restore's rights its identity holds — kept until TOT1)."""
+    pair, held = _reader_held(perms)
+    return pair, [a for a in held if a in RESTORE_ACTIONS]
+
+
+def kept_said(pair: str, kept: list[str]) -> str:
+    """FS1d (C3): what a reader keeps for the restore, said — information, never a role to remove yet."""
+    return (f"The {pair}'s own identity keeps the restore's rights — " + ", ".join(kept) + ": "
+            "“Eregion Glorfindel Restore” (deallocate, restore) and, on a VM the restore defends, "
+            "“Eregion Glorfindel Restore Neutralize” (Run Command; on another VM, Run Command is "
+            "“Eregion Glorfindel Session Drain”'s, to remove). Kept until the restore has a path of its own "
+            "(TOT1): without them neither the console nor the bot restores.")
+
+
+def removed_roles(pair: str) -> tuple[str, ...]:
+    """FS1d (r2): the write roles this reader held before. The bot never held Session Drain — it isolates
+    nothing (infra/glorfindel-host/main.tf, `session_drain_principals`: the console's) —, Response alone."""
+    return REMOVE_ROLES if pair == "console" else tuple(r for r in REMOVE_ROLES if "Session Drain" not in r)
+
+
+def remove_roles_fix(pair: str) -> str:
+    """FS1d: what to do about a console or a bot that still writes — its write roles removed, never one granted,
+    never a restore's role before the restore has a path of its own (TOT1)."""
+    var = "EREGION_CONSOLE_AZURE_CLIENT_ID" if pair == "console" else "GLORFINDEL_BOT_AZURE_CLIENT_ID"
+    roles = removed_roles(pair)
+    them = "those roles" if len(roles) > 1 else "that role"
+    return (f"Remove the {pair}'s write {'roles' if len(roles) > 1 else 'role'} ({', '.join(roles)}): "
+            f'from a workstation, az role assignment list --assignee "${var}" --all, then az role assignment '
+            f"delete --ids <id> for each assignment of {them}. {', '.join(KEPT_ROLES)} stay until the restore "
+            "has a path of its "
+            "own (TOT1); besides them, only Reader (and Log Analytics Reader for the console) stays. If the watch "
+            f"runs under this same principal, remove nothing: give the {pair} a pair of its own first. "
+            "See docs/operations.md, “Identités Azure”.")
+
+
 def provider_gaps(connector) -> list[dict]:
     """What the connector's adapter leaves to the provider interface's defaults (CTR5, Q9.1), each a
     reserve: the checks it does not verify (« not verifiable », never « ready ») and the hooks it does
@@ -290,7 +403,7 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
 
     # SEC7 (V-17): more than the response needs, on the VM's group — said, never held for it.
     beyond = (perms.get("beyond") or []) if isinstance(perms, dict) and perms.get("ok") else []
-    if beyond:
+    if beyond and not reader_pair():     # FS1d: a reader service's writes, said below (service_still_writes)
         reasons.append(_reason(
             "identity_beyond_response", "info",
             "The identity checking permissions also holds " + ", ".join(sorted(beyond)) + " on the VM's "
@@ -299,6 +412,18 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             "the group and “Eregion Glorfindel Session Drain” on each VM it defends (`session_drain_vms`).",
             "Keep only “Eregion Glorfindel Response”, per-VM “Eregion Glorfindel Session Drain” and "
             "read permissions for the watch. See docs/operations.md, “Identités Azure”."))
+    pair, held = still_writes(perms)
+    if held:            # FS1d: said, never held for it — the watch writes, the console no longer does
+        reasons.append(_reason(
+            "service_still_writes", "info",
+            f"The {pair}'s own identity still holds " + ", ".join(held) + ". Since FS1d it only reads: "
+            "its gestures are signed requests, which the watch judges and runs with its own identity.",
+            remove_roles_fix(pair)))
+    kept = kept_for_restore(perms)[1]
+    if kept:            # FS1d (C3): the restore's rights, kept until TOT1 — said apart, nothing to remove yet
+        reasons.append(_reason("service_keeps_restore", "info", kept_said(pair, kept), ""))
+    if shared_pair() and isinstance(perms, dict) and perms.get("ok"):   # FS1d (C2): the watch's identity
+        reasons.append(_reason("service_identity_shared", "info", SHARED_SAID.format(pair=shared_pair()), ""))
     reasons.append(_reason(
         "unverified_layers", "info",
         "Unchecked: AVNM admin rules (“Always Allow”), Azure Policy that would refuse an NSG swap "

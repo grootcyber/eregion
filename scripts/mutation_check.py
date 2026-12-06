@@ -5611,11 +5611,8 @@ MUTANTS += [
      "                    beyond = []\n"),
     ("M1576", "a principal's id without its secret said nothing: two principals mixed (SEC7, V-17)", MAKE,
      '\t  if [ "$$id" != "$$se" ]; then echo', "\t  if false; then echo"),   # re-anchored (SEC11)
-    ("M1577", "the console's and the bot's ids out of OWN_CALLERS: each approved write a card (SEC7, V-17)",
-     "docker-compose.yml",
-     "  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-},${EREGION_CONSOLE_AZURE_CLIENT_ID:-},"
-     "${GLORFINDEL_BOT_AZURE_CLIENT_ID:-}\n",
-     "  GLORFINDEL_OWN_CALLERS: ${GLORFINDEL_OWN_CALLERS:-}\n"),
+    # M1577 retired by FS1d (#1598): the console and the bot read only, out of OWN_CALLERS on purpose —
+    # the mutant that puts them back is M9989 (scripts/mutants/FS1d.py).
     ("M1578", "NO_WATCH=0 bypasses Orodruin's guard (SEC7)", MAKE,
      '\t@if [ "$(NO_WATCH)" != 1 ] &&', '\t@if [ -z "$(NO_WATCH)" ] &&'),
     ("M1579", "the audit run in the watch advises it the restore's role (SEC7, V-17)", "glorfindel/audit.py",
@@ -5628,7 +5625,7 @@ TESTS["M1570"] = "tests/unit/test_makefile_secrets.py"
 TESTS.update({mid: "tests/unit/test_bot.py" for mid in ("M1571", "M1572")})
 TESTS.update({mid: "tests/unit/test_host_cd.py" for mid in ("M1573", "M1574")})
 TESTS["M1575"] = "tests/unit/test_glorfindel.py"
-TESTS.update({mid: "tests/unit/test_azure_roles.py" for mid in ("M1576", "M1577", "M1579")})
+TESTS.update({mid: "tests/unit/test_azure_roles.py" for mid in ("M1576", "M1579")})
 TESTS["M1578"] = "tests/unit/test_makefile_bench.py"
 
 # I5Q (#327): the orphan sweep took off a deleted VM's deny that was the last thing keeping the

@@ -110,7 +110,7 @@ class ReadersMixin:
         group where it applies (NICs, VNet, quarantine NSG, customer NSG, rule NSGs,
         VM) — read from `Microsoft.Authorization/permissions` (all pages), nothing
         written. Deny assignments, locks and PIM are not evaluated (the API doesn't
-        return them)."""
+        return them). ``held``: the writes this identity holds of them and beyond (FS1d)."""
         if self.dry_run:
             return {"ok": True, "missing": [], "dry_run": True}
         import fnmatch
@@ -121,8 +121,7 @@ class ReadersMixin:
             scopes = self._permission_scopes(rg, vm_name)
             scopes.setdefault(rg.lower(), (rg, set()))   # the group itself, for what goes beyond
             token = self._credential.get_token("https://management.azure.com/.default").token
-            missing: list[dict] = []
-            beyond: list[str] = []
+            missing, beyond, held = [], [], set()
             for scope_rg, needed in scopes.values():
                 url = (f"https://management.azure.com/subscriptions/{self._subscription_id}"
                        f"/resourceGroups/{scope_rg}/providers/Microsoft.Authorization/permissions")
@@ -150,13 +149,14 @@ class ReadersMixin:
                         and not any(fnmatch.fnmatch(a, x.lower()) for x in (p.get("notActions") or []))
                         for p in perms
                     )
+                held |= {action for _, action in needed if allowed(action)}
                 for used_by, action in sorted(needed):
                     if not allowed(action):
                         missing.append({"scope": scope_rg, "action": action, "used_by": used_by})
                 if scope_rg.lower() == rg.lower():
                     beyond = [a for a in self.BEYOND_RESPONSE if allowed(a)]
             return {"ok": True, "missing": missing, "scopes": [g for g, _ in scopes.values()],
-                    "beyond": beyond}
+                    "beyond": beyond, "held": sorted(held | set(beyond))}
         except Exception as e:
             return {"ok": False, "error": _first_line(e)[:_ERR_MAX]}
 

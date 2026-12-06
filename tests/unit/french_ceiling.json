@@ -171,9 +171,9 @@
    }
   },
   "SC": {
-   "ceiling": 16,
+   "ceiling": 15,
    "files": {
-    "eregion_console/api.py": 3,
+    "eregion_console/api.py": 2,
     "eregion_console/runs_reader.py": 3,
     "eregion_console/static/dagorlad.js": 6,
     "eregion_console/static/glorfindel.js": 3,
