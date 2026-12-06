@@ -353,12 +353,14 @@ def restore_key_warning(env: dict) -> str:
     return ""
 
 
-# TOT1b: a line compose reads as setting the restore's flag — blanks (any, a BOM) or `export` before its name, then
-# `=` or `:` (measured: docker compose config, tests/unit/test_host_notoken.py) — and the forms of it that compose
-# and deploy.sh (restore_flag, RESTORE_ON) read alike: « 1 » (`1`, `"1"`, `'1'`, blanks around, a comment after) or
-# empty (`KEY=`, `KEY=""`, `KEY=''`). Any other line is refused: deploy.sh would keep the executor stopped while
-# compose hands the services another value — « 1 » for some (`KEY: 1`, `$X`, a blank beyond ASCII).
-_RESTORE_LINE = re.compile(r"[\s\ufeff]*(?:export\s+)?" + RESTORE_FLAG + r"\s*[=:]")
+# TOT1b: a line deploy.sh (restore_flag) takes as setting the restore's flag, as its grep does — its name, then `=`
+# or `:` after anything but a letter of a name; before the name anything (blanks of any kind, a BOM, `export`) but a
+# `=`, a `:`, a `#` or a letter of a longer name: every line compose reads as setting it (measured: docker compose
+# config, tests/unit/test_host_notoken.py), and a few it does not, refused alike — and the forms of it that compose
+# and deploy.sh (RESTORE_ON) read alike: « 1 » (`1`, `"1"`, `'1'`, blanks around, a comment after) or empty (`KEY=`,
+# `KEY=""`, `KEY=''`). Any other line is refused: deploy.sh would keep the executor stopped while compose hands the
+# services another value — « 1 » for some (`KEY: 1`, `$X`, a blank beyond ASCII).
+_RESTORE_LINE = re.compile(r"(?:[^=:#]*[^A-Za-z0-9_=:#])?" + RESTORE_FLAG + r"[^A-Za-z0-9_]*[=:]")
 _RESTORE_ALIKE = re.compile(r"[ \t]*(?:export[ \t]+)?" + RESTORE_FLAG + r"[ \t]*=[ \t]*"
                             r"(?:1[ \t]*(?: #.*)?|(?:\"1\"|'1'|\"\"|'')[ \t]*(?:#.*)?|)", re.ASCII)
 
@@ -697,12 +699,12 @@ def check(dst: str) -> int:
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
     if unread := receipts_key_warning(receipts):                       # IR1ce: said, never refused
         print(f"{dst}: {unread}", file=sys.stderr)
-    # TOT1b: the restore's flag, in a form compose and deploy.sh read alike — refused otherwise.
-    if lacking := restore_flag_problems(Path(dst).read_text(encoding="utf-8")):
+    # TOT1b: the restore's flag, in a form compose and deploy.sh read alike — refused otherwise; a CR ends no line.
+    if lacking := restore_flag_problems(Path(dst).read_bytes().decode("utf-8")):
         raise SystemExit(f"{dst}: " + "; ".join(lacking)
                          + " (docs/operations.md, “Allumer le restore depuis un bouton (TOT1)”).")
     # TOT1, AL1: the restore executor's public key, as the watch reads it — refused, or said.
-    restore ={k: compose_value(env.get(k, "")) for k in (RESTORE_FLAG, RESTORE_KEY)}
+    restore = {k: compose_value(env.get(k, "")) for k in (RESTORE_FLAG, RESTORE_KEY)}
     if lacking := restore_key_problems(restore):
         raise SystemExit(f"{dst}: the restore executor's receipts would be believed by no reader — "
                          + "; ".join(lacking) + " (docs/operations.md, “L'exécuteur de restore”).")

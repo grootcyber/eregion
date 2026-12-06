@@ -219,18 +219,20 @@ restore_running() {
 # Its flag (TOT1 r1, #685; TOT1b): on if and only if compose hands the executor exactly « 1 », read as compose reads
 # it (measured with docker compose config: tests/unit/test_host_notoken.py) — a variable of this shell first
 # (compose prefers it to .env, even empty); else the last line of the host's .env (host.env, make imladris-push)
-# that sets it: its name after blanks or `export`, then `=` or `:`. That line is on only in a form compose and this
+# that holds its name, then `=` or `:` after anything but a letter of a name — whatever stands before the name
+# (blanks, `export`, a blank beyond ASCII that compose takes as one…) but a `=`, a `:`, a `#` (a comment, or
+# another variable's value) or a letter of a longer name. That line is on only in a form compose and this
 # reading take alike: `1`, `"1"` or `'1'`, blanks around, a comment after (« #» unquoted, « # » after the quotes),
 # a CRLF end. Any other form is off, the safe side, whatever compose makes of it (`" 1"`, `1"`, `1#c`, a tab before
-# « # », `KEY: 1`, `$X`, a character beyond ASCII…): host_env.py --check refuses each before the push. Off, the
-# executor is never started, and stopped when it runs: it refuses to start without « 1 », and `restart:
-# unless-stopped` would loop.
+# « # », `KEY: 1`, `$X`, a character beyond ASCII in the value or before the name…): host_env.py --check refuses
+# each before the push. Off, the executor is never started, and stopped when it runs: it refuses to start without
+# « 1 », and `restart: unless-stopped` would loop.
 RESTORE_ON="^[[:blank:]]*(export[[:blank:]]+)?EREGION_RESTORE_QUEUE[[:blank:]]*=[[:blank:]]*(1[[:blank:]]*( #.*)?|(\"1\"|'1')[[:blank:]]*(#.*)?)\$"
 restore_flag() {
   local line
   if [ -n "${EREGION_RESTORE_QUEUE+set}" ]; then [ "$EREGION_RESTORE_QUEUE" = 1 ]; return; fi
   [ -f .env ] || return 1
-  line=$(LC_ALL=C grep -E '^[[:space:]]*(export[[:space:]]+)?EREGION_RESTORE_QUEUE[[:space:]]*[=:]' .env | tail -n 1) \
+  line=$(LC_ALL=C grep -E '^([^=:#]*[^A-Za-z0-9_=:#])?EREGION_RESTORE_QUEUE[^A-Za-z0-9_]*[=:]' .env | tail -n 1) \
     || return 1
   printf '%s\n' "${line%$'\r'}" | LC_ALL=C grep -qE "$RESTORE_ON"
 }

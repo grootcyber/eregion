@@ -748,9 +748,16 @@ def test_compose_failing_to_stop_it_flag_off_stops_its_container_by_id(deployed,
 #   KEY: 1 → '1'              KEY:1 → '1'               KEY=1 (no newline) → '1'    KEY="1\n" → '1\n'
 #   KEY=1\ → '1\'             KEY='1\' → refused        KEY= → ''                   KEY='' → ''
 #   KEY="" → ''               KEY=   # note → '# note'
+#   KEY=1 then \u3000KEY=0 → '0'   KEY=1 then \u00a0KEY=0 → '0'   KEY=1 then \u0085KEY=0 → '0'   \u3000KEY=1 → '1'
+#   KEY=1 then KEY\u00a0=0 → '0'   KEY=1 then KEY\u00a0:0 → '0'   KEY=1 then \u3000KEY=1 → '1'   KEY=1\r\r\n → '1'
+#   KEY=1 then FOO=KEY=0 → '1'     KEY=1 then FOO=x KEY=0 → '1'   KEY=1 then FOO=bar # KEY=0 → '1'
+#   KEY=1 then FOO='KEY=0' → '1'   KEY=1 then \u00a0# KEY=0 → '1' KEY=1 then X_KEY=0 → '1'     KEY=1 then KEYx=0 → '1'
+#   KEY=1 # café → '1'
 #   the shell's variable first, even empty: 0 with KEY=1 → '0'; "" with KEY=1 → ''; 1 with KEY= → '1'.
 #
-# deploy.sh (restore_flag) says on only where compose hands « 1 » — never on where it hands anything else; where
+# deploy.sh (restore_flag) keeps the last line holding the name then `=` or `:`, whatever stands before the name but
+# a `=`, a `:`, a `#` or a letter of a longer name (TOT1b r1: a blank beyond ASCII before it, measured above), and
+# says on only where compose hands « 1 » — never on where it hands anything else; where
 # compose hands « 1 » in a form deploy.sh does not follow, it says off (the safe side) and host_env.py --check
 # refuses the line before the push. Each row: (.env, compose's value, deploy.sh on, --check refuses).
 K = "EREGION_RESTORE_QUEUE"
@@ -824,6 +831,25 @@ FLAG_READINGS = [
     (f"{K}=''\n", "", False, False),
     (f'{K}=""\n', "", False, False),
     (f"{K}=   # note\n", "# note", False, True),
+    # TOT1b r1: a later line whose name stands after a blank beyond ASCII, or before one — compose reads it, so
+    # does deploy.sh (off) and --check refuses it; a name inside another line's value or comment, or in a longer
+    # name, is not the flag for compose, nor for deploy.sh.
+    (f"{K}=1\n\u3000{K}=0\n", "0", False, True),
+    (f"{K}=1\n\u00a0{K}=0\n", "0", False, True),
+    (f"{K}=1\n\u0085{K}=0\n", "0", False, True),
+    (f"{K}=1\n{K}\u00a0=0\n", "0", False, True),
+    (f"{K}=1\n{K}\u00a0:0\n", "0", False, True),
+    (f"{K}=1\n\u3000{K}=1\n", "1", False, True),
+    (f"\u3000{K}=1\n", "1", False, True),
+    (f"{K}=1\nFOO={K}=0\n", "1", True, False),
+    (f"{K}=1\nFOO=x {K}=0\n", "1", True, False),
+    (f"{K}=1\nFOO=bar # {K}=0\n", "1", True, False),
+    (f"{K}=1\nFOO='{K}=0'\n", "1", True, False),
+    (f"{K}=1\n\u00a0# {K}=0\n", "1", True, False),
+    (f"{K}=1\nX_{K}=0\n", "1", True, False),
+    (f"{K}=1\n{K}x=0\n", "1", True, False),
+    (f"{K}=1 # café\n", "1", True, False),
+    (f"{K}=1\r\r\n", "1", False, True),
     ("", "", False, False),
 ]
 
@@ -891,4 +917,19 @@ def test_check_refuses_a_flag_line_deploy_reads_otherwise_and_names_its_lines_ne
     assert "7zq" not in said and "1#zq" not in said
     assert "Allumer le restore depuis un bouton (TOT1)" in said
     path.write_text(base + f'export {K}="1" # TOT1\r\n', encoding="utf-8")
+    assert _host_env_mod().check(str(path)) == 0
+
+
+@pytest.mark.parametrize("line", [f"{K}=1\r\r\n", f"{K}=1\r1\n", f"{K}=1\r{K}=\n"],
+                         ids=["two CR", "CR inside", "CR then KEY="])
+def test_check_cuts_host_env_at_newlines_only_as_compose_does(tmp_path, line):
+    """TOT1b r1: check() itself reads host.env cut at « \\n » only, as compose cuts it — a flag line holding a CR
+    refused (deploy.sh keeps it off), never split into lines that pass; a CRLF host.env still passes. M1858."""
+    path = tmp_path / "host.env"
+    base = "EREGION_CONSOLE_TOKEN=fake-token\r\nEREGION_ACTION_QUEUE=0\r\nANTHROPIC_API_KEY=fake-key\r\n"
+    path.write_bytes((base + line).encode("utf-8"))
+    with pytest.raises(SystemExit) as e:
+        _host_env_mod().check(str(path))
+    assert f"{K} on line 4 is neither" in str(e.value)
+    path.write_bytes((base + f"{K}=1\r\n").encode("utf-8"))
     assert _host_env_mod().check(str(path)) == 0

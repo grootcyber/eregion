@@ -3418,10 +3418,12 @@ refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la
 4. **Le secret du code** : `make imladris-restore-code`, le QR scanné dans l'application, un code tapé
    pour le confirmer.
 5. **L'exécuteur** : `make imladris-restore-start`. Il lit le drapeau dans le `.env` posé par le push (sa
-   dernière ligne `EREGION_RESTORE_QUEUE=`, `1` seulement), comme compose le lit (TOT1b, mesuré) : allumé
-   seulement si compose passera exactement `1` — `1`, `"1"` ou `'1'`, un `export` ou des blancs devant, un
-   commentaire après. Une autre forme (`" 1"`, `1"`, `1#c`, une tabulation avant `#`, `KEY: 1`, `$X`, un
-   caractère hors ASCII) est éteinte, et `host_env.py --check` la refuse avant le push : écrire
+   dernière ligne `EREGION_RESTORE_QUEUE=` hors commentaire, quels que soient les blancs devant le nom,
+   `1` seulement), comme compose
+   le lit (TOT1b, mesuré) : allumé seulement si compose passera exactement `1` — `1`, `"1"` ou `'1'`, un
+   `export` ou des blancs devant, un commentaire après. Une autre forme (`" 1"`, `1"`, `1#c`, une
+   tabulation avant `#`, `KEY: 1`, `$X`, un caractère hors ASCII dans la valeur ou devant le nom) est
+   éteinte, et `host_env.py --check` la refuse avant le push : écrire
    `EREGION_RESTORE_QUEUE=1`, ou `EREGION_RESTORE_QUEUE=` pour l'éteindre, seul sur sa ligne. Éteint, il
    arrête l'exécuteur au lieu de le démarrer, et le dit. Allumé, son journal dit `the second factor (TOT1): set`, et la ligne
    `to pin at the watch — EREGION_RESTORE_KEY=…`. Un déploiement le relance s'il tournait et que le
