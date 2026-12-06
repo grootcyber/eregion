@@ -102,7 +102,7 @@
    }
   },
   "S13": {
-   "ceiling": 314,
+   "ceiling": 313,
    "files": {
     "glorfindel/masking.py": 1,
     "glorfindel/providers/aws/blocks.py": 7,
@@ -112,9 +112,9 @@
     "glorfindel/providers/aws/network.py": 3,
     "glorfindel/providers/aws/quarantine.py": 6,
     "glorfindel/providers/azure/activity.py": 2,
-    "glorfindel/providers/azure/away.py": 10,
+    "glorfindel/providers/azure/away.py": 11,
     "glorfindel/providers/azure/backup.py": 4,
-    "glorfindel/providers/azure/blocks.py": 15,
+    "glorfindel/providers/azure/blocks.py": 9,
     "glorfindel/providers/azure/client_network.py": 3,
     "glorfindel/providers/azure/connector.py": 3,
     "glorfindel/providers/azure/gone.py": 12,
@@ -122,7 +122,7 @@
     "glorfindel/providers/azure/narrow.py": 3,
     "glorfindel/providers/azure/network.py": 2,
     "glorfindel/providers/azure/noted.py": 1,
-    "glorfindel/providers/azure/nsg.py": 7,
+    "glorfindel/providers/azure/nsg.py": 13,
     "glorfindel/providers/azure/older.py": 1,
     "glorfindel/providers/azure/older_names.py": 4,
     "glorfindel/providers/azure/own_run_command.py": 14,
@@ -137,9 +137,9 @@
     "glorfindel/providers/azure/restore_rights.py": 13,
     "glorfindel/providers/azure/run_command.py": 6,
     "glorfindel/providers/azure/sdk.py": 3,
-    "glorfindel/providers/azure/sweep.py": 16,
+    "glorfindel/providers/azure/sweep.py": 15,
     "glorfindel/providers/azure/turned.py": 10,
-    "glorfindel/providers/azure/unblock.py": 17,
+    "glorfindel/providers/azure/unblock.py": 16,
     "glorfindel/providers/azure/verify.py": 19,
     "glorfindel/providers/azure/verify_block.py": 17
    }

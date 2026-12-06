@@ -30,6 +30,9 @@ from glorfindel.response.state import (
     _update_block_entry,
 )
 
+# What a rule under an older name left in place adds, on every path of the unblock: one text.
+_UNVERIFIED = "déblocage non vérifié"
+
 
 def _entry_ip(entries: list[dict], ip: str) -> str:
     """The address an unblock works on: the entry's own text when one names the same address (an IPv4
@@ -132,7 +135,7 @@ class UnblockMixin:
             said = {nm: why for nm in (rule, f"{rule}-out")
                     if (why := older_undo_refusal(self._network, p_rg, p_name, nm, nic_id,
                                                   nic_id.rstrip("/").rsplit("/", 1)[-1] or vm_name, placed,
-                                                  "déblocage non vérifié"))}
+                                                  _UNVERIFIED))}
             for nm in (rule, f"{rule}-out"):
                 err = (_held_by_turned(self._network, guard, p_rg, p_name, nm, nic_id, mates)
                        or self._delete_rule(p_rg, p_name, nm)) if nm not in said else said[nm]
@@ -310,7 +313,7 @@ class UnblockMixin:
                     if not mine and name.lower() in older:
                         seen.add((t["nsg_rg"].lower(), t["nsg_name"].lower(), name.lower()))     # said once
                         failed.append(older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"],
-                                                 "déblocage non vérifié", recorded))
+                                                 _UNVERIFIED, recorded))
                         continue
                     if mine:
                         seen.add((t["nsg_rg"].lower(), t["nsg_name"].lower(), name.lower()))
@@ -373,7 +376,7 @@ class UnblockMixin:
                 if (n_rg.lower(), n_name.lower(), name.lower()) in seen:
                     continue
                 if name.lower() in older:
-                    failed.append(older_left(n_rg, n_name, r, older[name.lower()], "déblocage non vérifié", recorded))
+                    failed.append(older_left(n_rg, n_name, r, older[name.lower()], _UNVERIFIED, recorded))
                     continue
                 if name.lower() not in owner:
                     continue
