@@ -152,18 +152,22 @@ def _fold(value) -> str:
 
 def _deallocations(events: list[dict], resource_id: str) -> list[dict]:
     """ISO8 (R-E10): each deallocation event of this VM in the activity log already read — who, when, its
-    status, its operation (`operationId`, folded; "" when absent): [{"at", "callers", "status", "op_id"}],
-    oldest first. The watch ties the neutralization to the restore by it
+    status, its operation (`operationId`, folded; "" when absent): [{"at", "callers", "caller", "status",
+    "op_id"}], oldest first. The watch ties the neutralization to the restore by it
     (recovery_watch.neutralized_by_the_control_plane): an operation one of whose events failed ties
-    nothing (r1, 3); no new read, no new right."""
+    nothing (r1, 3); no new read, no new right. ISO8c (B2): an event without a readable date is kept, its
+    `at` "" (first in the order) — it ties its operation to nothing, never dropped from it; `caller` is the
+    event's raw requester, folded (a UPN, an object id), read only to untie: an operation whose events name
+    another requester is not the restore's. The proof stays `callers` (SEC-H)."""
     want = resource_id.rstrip("/").lower()
     out = []
     for e in events:
         op = str((e.get("operationName") or {}).get("value") or "").lower()
         rid = str(e.get("resourceId") or e.get("resourceUri") or want).rstrip("/").lower()
         at = _utc(e.get("eventTimestamp"))
-        if op == DEALLOCATE_OP and rid == want and at is not None:
-            out.append({"at": at.isoformat(), "callers": _callers(e),
+        if op == DEALLOCATE_OP and rid == want:
+            out.append({"at": at.isoformat() if at is not None else "", "callers": _callers(e),
+                        "caller": _fold(e.get("caller")),
                         "status": str((e.get("status") or {}).get("value") or ""),
                         "op_id": _fold(e.get("operationId"))})
     return sorted(out, key=lambda d: d["at"])
