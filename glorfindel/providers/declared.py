@@ -7,7 +7,8 @@ Two kinds, both inherited by `CloudConnector` (glorfindel/providers/interface.py
   verifiable » (``ok`` False, with the reason), a sweep or a removal says it did nothing, a read raises
   `NotProvided`: never « ready », never « nothing there ».
 - `Hooks`: what the reassertion follows when the adapter can — the session cut after an isolation, the
-  orphan rules, an altered quarantine, an older version's isolation. The core reads each through
+  orphan rules, an altered quarantine, an older version's isolation —, and the isolation that withdraws the
+  signal's forensic source from its forensic access (ISO10b: without it, a plain `isolate_vm`, said). The core reads each through
   `provided(connector, name)` (interface.py): the interface's default is no hook, so the pass that would
   use it does nothing, and the readiness and the console say what is not followed (`unprovided`).
   Called anyway, a default raises `NotProvided`, which says what it does not do.
@@ -58,6 +59,7 @@ FOLLOWS = {
     "find_altered_quarantines": "a quarantine group altered by someone else",
     "read_quarantine": "a quarantine group read again when the listing missed it",
     "outside_subscription": "a quarantine group outside the account it reads",
+    "isolate_withholding": "the signal's forensic source withdrawn from its isolation (ISO10b)",
 }
 
 
@@ -236,3 +238,10 @@ class Hooks:
     def outside_subscription(self, resource_id: str) -> str | None:
         """The account a resource is in, when it is not the one the adapter reads; None otherwise."""
         raise NotProvided(not_done(self, "outside_subscription"))
+
+    def isolate_withholding(self, resource_id: str, addresses: list[str]) -> dict:
+        """`isolate_vm`, the given addresses — the signal's own, declared forensic sources — withdrawn from
+        the forensic access of this isolation only, and their sessions not spared by its drain (ISO10b): the
+        outcome of `isolate_vm`, with `forensic_withheld` saying what was withdrawn, where, and what was not.
+        The release gives them back."""
+        raise NotProvided(not_done(self, "isolate_withholding"))

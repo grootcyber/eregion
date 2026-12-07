@@ -89,6 +89,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.landed",
     "glorfindel.providers.azure.run_command",
     "glorfindel.providers.azure.noted",
+    "glorfindel.providers.azure.forensic_withhold",
     "glorfindel.providers.azure.isolation",
     "glorfindel.providers.azure.gone_left",
     "glorfindel.providers.azure.release",

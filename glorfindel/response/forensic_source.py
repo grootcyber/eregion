@@ -1,20 +1,26 @@
-"""ISO10a (R-A10, #1691): a source of the signal that is a declared forensic source, said when its VM is
-isolated.
+"""ISO10a (R-A10, #1691), ISO10b (#1829): a source of the signal that is a declared forensic source,
+withdrawn from its isolation and said.
 
 The isolation lets the declared forensic sources in (`isolation.forensic_sources` on
 `isolation.forensic_ports`: the quarantine's allow before its deny), and its session drain spares their
-sessions to those ports. When the incident comes from one of them, the isolation does not hold against
-it: said in the isolation's outcome (`forensic_signal_sources`, `forensic_note`), the watch's journal and
-the card — nothing else changes, no rule nor session (what the isolation does with such a source is a
-question open to the maintainer, docs/design/registre-isolation.md, R-A10). A forensic source that cannot be
-read, or a comparison that fails, counts as « perhaps », the prudent side — never an isolation said failed. The comparison is made here, beside the call of `isolate_vm`,
-from the configuration the providers read (Azure and AWS): the provider interface is unchanged.
+sessions to those ports. When the incident comes from one of them (the maintainer's decision of 07/12,
+Q14 B): the address is withdrawn from the forensic access of THIS isolation only, through the provider's
+`isolate_withholding` (`isolate`) — the other forensic sources stay open, the release gives it back —, and
+the drain no longer spares its sessions. Said in the isolation's outcome (`forensic_signal_sources`,
+`forensic_note`), the watch's journal and the card: where it was withdrawn, how to give it back before the
+release, where it was not (there the isolation does not hold against it), and what the drain cut and does
+not see (R-A11). Only an exact address the configuration surely names is withdrawn: a forensic source
+that cannot be read, or a comparison that fails, counts as « perhaps », said, nothing withdrawn on a guess
+— never an isolation said failed. A provider without the hook isolates as before, the note says the
+isolation does not hold against the address.
 """
 from __future__ import annotations
 
 import ipaddress
 
 from glorfindel.action_target import IP_COLUMNS
+from glorfindel.providers.interface import provided
+from glorfindel.response.policy import DRAIN_CUT, drain_case
 
 NOT_HELD = "the signal's address {ip} is a declared forensic source: the isolation does not hold against it"
 PERHAPS = ("the forensic sources could not be read ({why}): the signal's address {ips} may be one, and the "
@@ -24,7 +30,17 @@ UNCOMPARED = ("the signal's addresses could not be compared to the forensic sour
               "the isolation may not hold against it")
 # ISO10c (#1698): the card that proposes the isolation to a human says it before the click — the same comparison,
 # said of an isolation not done yet.
-CARD_NOT_HELD = "the signal's source {ip} is a declared forensic source: isolating will not hold against it"
+CARD_NOT_HELD = ("the signal's source {ip} is a declared forensic source: isolating withdraws it from the forensic "
+                 "access of this isolation only, and its drain does not spare its sessions — host TCP only: "
+                 "containers, kernel tunnels and UDP not seen; the release gives it back. A provider that cannot "
+                 "withdraw it says so: there the isolation does not hold against it")
+# ISO10b (#1829): the isolation done, what was withdrawn where, how to give it back, what the drain did.
+WITHDRAWN = ("withdrawn from the forensic access of this isolation only, the other forensic sources still let in "
+             "({rules}); the release gives it back — or delete that rule to give it back while the VM stays isolated")
+BY_RULES = "isolated by deny rules on {nics}: no forensic access to withdraw there"
+NOT_WITHDRAWN = "not withdrawn on {nics}: there the isolation does not hold against it"
+DRAIN_SAID = "its sessions not spared by the drain: {said}"
+WITHHELD = "forensic_withheld"
 CARD_PERHAPS = ("the forensic sources could not be read ({why}): the signal's source {ips} may be one, and "
                 "isolating may not hold against it")
 CARD_UNCOMPARED = ("the signal's addresses could not be compared to the forensic sources ({why}): one may be, and "
@@ -106,6 +122,71 @@ def _compared(signal: dict, not_held: str, perhaps: str, uncompared: str) -> dic
     return {SOURCES: found, NOTE: note, **({UNREAD: why} if why else {})}
 
 
+def withheld_of(signal: dict) -> list[str]:
+    """ISO10b: the signal's addresses the configuration surely names as forensic sources — withdrawn from its
+    isolation. Unread, or uncompared: none, never a guess (the note then says « perhaps »)."""
+    try:
+        found, why = forensic_among(signal_addresses(signal))
+    except Exception:                            # noqa: BLE001 — uncompared: nothing withdrawn, said by `said`
+        return []
+    return [] if why else list(found)
+
+
+def withheld_of_card(card) -> list[str]:
+    """ISO10b: the same, read on the card a human approves (ISO10c's fields): none when it said « perhaps »."""
+    if not isinstance(card, dict) or card.get(UNREAD):
+        return []
+    return [a for a in (str(v) for v in card.get(SOURCES) or []) if _address(a) == a]
+
+
+def isolate(connector, resource_id: str, withheld) -> dict:
+    """ISO10b: `isolate_vm`, the given addresses withdrawn from this isolation's forensic access through the
+    provider's `isolate_withholding` when it has one; a plain `isolate_vm` otherwise (or with none to withhold)."""
+    hook = provided(connector, "isolate_withholding") if withheld else None
+    outcome = hook(resource_id, list(withheld)) if hook is not None else connector.isolate_vm(resource_id)
+    if not withheld or not isinstance(outcome, dict) or outcome.get("status") != "isolated":
+        return outcome
+    # Said on the outcome itself, for an approval's receipt (the file, the replay) as for the cycle's card.
+    return {**outcome, SOURCES: list(withheld), NOTE: _noted(list(withheld), outcome)}
+
+
+def _noted(ips: list[str], outcome: dict) -> str:
+    """The note of the isolation done for each forensic source of the signal: what was withdrawn, where, how to
+    give it back, what the drain did — or, withheld nowhere (a provider without the hook), that the isolation
+    does not hold against it."""
+    return "; ".join(NOT_HELD.format(ip=ip) if not (w := _withdrawal(ip, outcome))
+                     else f"the signal's address {ip} is a declared forensic source: {w}" for ip in ips)
+
+
+def _withdrawal(ip: str, outcome: dict) -> str:
+    """What the isolation did with the forensic source `ip` it withheld (ISO10b); "" when it withheld none."""
+    w = outcome.get(WITHHELD)
+    if not isinstance(w, dict) or ip not in (w.get("addresses") or []):
+        return ""
+    rules = [r for r in w.get("rules") or [] if isinstance(r, dict) and ip in (r.get("addresses") or [])]
+    parts = [WITHDRAWN.format(rules=", ".join(f"rule {r.get('rule')} on {r.get('nsg_rg')}/{r.get('nsg_name')}"
+                                             for r in rules))] if rules else []
+    if w.get("by_rules"):
+        parts.append(BY_RULES.format(nics=", ".join(str(n) for n in w["by_rules"])))
+    if w.get("not_withdrawn"):
+        parts.append(NOT_WITHDRAWN.format(nics="; ".join(str(n) for n in w["not_withdrawn"])))
+    if not parts:
+        parts.append(NOT_WITHDRAWN.format(nics="every NIC"))
+    return "; ".join(parts + [DRAIN_SAID.format(said=_drain(outcome.get("drain")))])
+
+
+def _drain(drain) -> str:
+    """What the drain cut and what it does not see (R-A11), said of the drain as it ended."""
+    status = drain.get("status") if isinstance(drain, dict) else None
+    if status == "drained":
+        return DRAIN_CUT
+    if drain_case(drain) == "pending":
+        return f"the cut still runs on Azure ({DRAIN_CUT}, once done)"
+    if not status or status == "dry_run":
+        return "no cut ran"
+    return f"the cut did not end ({status}): its sessions may stay open (containers, kernel tunnels and UDP not seen)"
+
+
 def said(signal: dict, outcome, say=None):
     """The isolation's outcome with the signal's forensic sources said (`forensic_signal_sources`,
     `forensic_note`, and `forensic_sources_unread` when the sources could not be read or compared), the note
@@ -116,6 +197,8 @@ def said(signal: dict, outcome, say=None):
     fields = _compared(signal, NOT_HELD, PERHAPS, UNCOMPARED)
     if not fields:
         return outcome
+    if not fields.get(UNREAD):                   # ISO10b: what was withdrawn, said in its place
+        fields[NOTE] = _noted(fields[SOURCES], outcome)
     if say is not None:
         try:
             say(f"isolate_vm: {fields[NOTE]}")

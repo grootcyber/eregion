@@ -123,6 +123,8 @@ CALLS = {
     "find_altered_quarantines": {"nsgs": []},
     "read_quarantine": {"nsg_id": _NSG},
     "outside_subscription": {"resource_id": _NSG},
+    # ISO10b: the isolation that withdraws the signal's forensic source — by default, not provided.
+    "isolate_withholding": {"resource_id": _VM, "addresses": ["203.0.113.9"]},
     # LEV4: the probation's ports rule — by default, held and never « placed » nor « present ».
     "plan_probation_rule": {"resource_id": _VM},
     "place_probation_rule": {"resource_id": _VM},
@@ -156,6 +158,7 @@ DEFAULTS = {
         "observed_rights": {"raises": 'NotImplementedError: SampleConnector: no rights to observe'},
         "door_excused": {"returns": "{'verdict': 'none', 'actors': []}"},
         "outside_subscription": {"raises": 'NotProvided: SampleConnector: outside_subscription not provided — a quarantine group outside the account it reads: not followed'},
+        "isolate_withholding": {"raises": "NotProvided: SampleConnector: isolate_withholding not provided — the signal's forensic source withdrawn from its isolation (ISO10b): not followed"},
         "permission_mode": {"returns": "'unknown'"},
         "place_probation_rule": {"returns": '{\'status\': \'held\', \'placements\': [], \'why\': "SampleConnector: place_probation_rule not provided — the probation\'s ports rule, placed and read back (LEV4): not verifiable"}'},
         "plan_probation_rule": {"returns": '{\'needed\': True, \'placed\': False, \'why\': "SampleConnector: plan_probation_rule not provided — where a probation\'s ports rule goes (LEV4): not verifiable", \'placements\': []}'},

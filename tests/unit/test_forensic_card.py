@@ -29,7 +29,10 @@ from .test_judge_card import _cards, _ransomware, _respond
 
 hermetic, posts = _jug1.hermetic, _jug1.posts
 
-SAID = f"the signal's source {FORENSIC} is a declared forensic source: isolating will not hold against it"
+SAID = (f"the signal's source {FORENSIC} is a declared forensic source: isolating withdraws it from the forensic "
+        "access of this isolation only, and its drain does not spare its sessions — host TCP only: containers, "
+        "kernel tunnels and UDP not seen; the release gives it back. A provider that cannot withdraw it says so: "
+        "there the isolation does not hold against it")
 FIELDS = ("forensic_signal_sources", "forensic_note", "forensic_sources_unread")
 
 
@@ -88,7 +91,7 @@ _RUN = {"id", "timestamp", "first_seen", "last_seen", "run_id", "corroboration"}
 
 def test_another_action_held_for_a_human_says_nothing_of_it(tmp_path, monkeypatch, posts):
     """M355 (review r1, P1): the card of a block held for a human, its signal from a forensic source, says nothing of
-    it — « isolating will not hold » is said of an isolation, never of another action: the card of before, key for
+    it — « isolating withdraws » is said of an isolation, never of another action: the card of before, key for
     key with the same block from a source outside."""
     seen = []
     for n, ip in enumerate((FORENSIC, OUTSIDE)):
@@ -106,15 +109,15 @@ def test_another_action_held_for_a_human_says_nothing_of_it(tmp_path, monkeypatc
             escalations.resolve(e["id"], note="next run")
     (said, said_posts), (before, _) = seen
     assert not [k for k in said if k.startswith("forensic")], said
-    assert "forensic" not in said_posts and "will not hold" not in said_posts, said_posts
+    assert "forensic" not in said_posts and "isolating withdraws" not in said_posts, said_posts
     assert _differ(said, before) - {"action_params"} <= _RUN, _differ(said, before)
 
 
 def test_an_isolation_done_whose_check_failed_says_it_once(tmp_path, monkeypatch, posts):
     """M356 (review r1, P2): the isolation done, its check failed — its card says the forensic source in its reason
-    already (ISO10a, « does not hold »), never a second time apart, in the future (« isolating will not hold »), of an
+    already (ISO10a, ISO10b), never a second time apart, in the future (« isolating withdraws »), of an
     isolation already made."""
-    from .test_forensic_signal_source import NOT_HELD
+    from .test_forensic_signal_source import BY_RULES as NOT_HELD
     f, c, _ = _azure(tmp_path, monkeypatch, DECLARED)
     monkeypatch.setattr(c, "verify_isolation", lambda rid: {"verified": False, "error": "a rule of the isolation "
                                                                                          "removed"})
@@ -124,7 +127,7 @@ def test_an_isolation_done_whose_check_failed_says_it_once(tmp_path, monkeypatch
     assert card["reason"].count(NOT_HELD) == 1, card["reason"]
     assert not [k for k in card if k.startswith("forensic")], card
     said = json.dumps([card, posts], ensure_ascii=False)
-    assert "isolating will not hold" not in said, said
+    assert "isolating withdraws" not in said, said
 
 
 def test_said_or_not_it_is_the_same_card(tmp_path, monkeypatch, posts):
