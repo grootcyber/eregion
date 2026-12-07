@@ -418,7 +418,8 @@ avant d'allumer.
 - **Pourquoi une variable, pas une clé de la configuration** : la configuration est lue strictement
   (A3) — une valeur inconnue y refuse tout le fichier, et la watch décide alors chaque VM en
   `human_only` ; un interrupteur illisible ferait donc plus que garder la mémoire d'aujourd'hui. Et la
-  console réécrit `glorfindel-config.yaml` (le mode d'un asset) : l'interrupteur serait à sa portée.
+  console réécrivait `glorfindel-config.yaml` (le mode d'un asset ; jusqu'à FS1f, #1600) :
+  l'interrupteur aurait été à sa portée.
   La variable est à l'opérateur seul, posée là où la watch démarre (`host.env` sur Imladris), et
   donnée à la watch seule (`docker-compose.yml`) ; la console et le bot ne la voient pas.
 - **Ce qui est dit** : `glorfindel memory-stats` dit quelle mémoire l'interrupteur ouvre, et où ; la
