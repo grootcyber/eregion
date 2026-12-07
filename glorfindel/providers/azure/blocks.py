@@ -368,6 +368,10 @@ class BlockMixin:
             # I4P: said as the unblock says it (I4B), the status the VM's: the perimeter cuts
             # the attacker off it whatever the rule kept behind it lets through elsewhere.
             out["kept_rules"] = guarded
+            if foreign := [g.address for g in guarded if getattr(g, "address", "")]:
+                out["foreign"] = foreign          # BLK2-Q3: said as the grouped block says it, on its card
+                from glorfindel.response.grouped_cards import say_foreign
+                say_foreign(resource_id, vm_name, foreign)
             out["note"] += (" Kept by the promotion, its placement left in the state for the unblock: "
                             + " ; ".join(guarded) + ".")
         # Each said when it is, both on one block (I3Q, #771): one key, the unread went unsaid.

@@ -77,6 +77,7 @@ class GroupedBlockMixin:
         placements: list[dict] = []
         assigned: dict[str, set] = {}
         said: dict[str, list] = {"dropped": [], "foreign": []}
+        self._away_check(targets, ip, vm_name, resource_id, said)     # BLK2-Q5: before any write
         for t in targets:
             try:
                 placement = self._grouped_on_nic(t, ip, vm_name, resource_id, holders, assigned, threat_port,
@@ -109,6 +110,9 @@ class GroupedBlockMixin:
             "nsg": f'{first["nsg_rg"]}/{first["nsg_name"]}', "nsg_scope": first["scope"], "rule": first["rule"]}),
             placements=[p for p in now.get("placements") or [] if _placement_key(p) not in gone])
         done_placing(vm_name, ip, resource_id)
+        if said["foreign"]:                       # BLK2-Q3: said on its card, once per set
+            from glorfindel.response.grouped_cards import say_foreign
+            say_foreign(resource_id, vm_name, said["foreign"])
         return self._grouped_said(ip, resource_id, placements, said)
 
     @staticmethod
@@ -131,13 +135,13 @@ class GroupedBlockMixin:
         held = OneNsgAtATime()                    # ISO17: one NSG's lock at a time, as the block per address
         try:
             held.take(nsg_rg, nsg_name)
-            plan = self._grouped_plan(t, ip, nsg_rg, nsg_name, _scope_to_nic(t), assigned, threat_port, pairs,
-                                      holders, _ip_scoped(t))
+            plan = self._grouped_plan_turned(t, ip, nsg_rg, nsg_name, _scope_to_nic(t), assigned, threat_port,
+                                             pairs, holders, _ip_scoped(t), said, resource_id)
             alt = t.get("alt_nsg")
             if plan["bypassed"] and alt:
                 held.take(alt["nsg_rg"], alt["nsg_name"])
-                alt_plan = self._grouped_plan(t, ip, alt["nsg_rg"], alt["nsg_name"], True, assigned, threat_port,
-                                              pairs, holders, True)
+                alt_plan = self._grouped_plan_turned(t, ip, alt["nsg_rg"], alt["nsg_name"], True, assigned,
+                                                     threat_port, pairs, holders, True, said, resource_id)
                 if not alt_plan["certain"] and (plan["certain"] or not alt_plan["bypassed"]):   # ISO4b
                     placement.update({"nsg_rg": alt["nsg_rg"], "nsg_name": alt["nsg_name"], "scope": "subnet",
                                       "shared_nsg": False, "moved_from": {"nsg": plan["nsg_key"],
@@ -145,8 +149,8 @@ class GroupedBlockMixin:
                     nsg_rg, nsg_name, plan = alt["nsg_rg"], alt["nsg_name"], alt_plan
                 else:
                     held.take(nsg_rg, nsg_name)
-                    plan = self._grouped_plan(t, ip, nsg_rg, nsg_name, _scope_to_nic(t), assigned, threat_port,
-                                              pairs, holders, _ip_scoped(t))
+                    plan = self._grouped_plan_turned(t, ip, nsg_rg, nsg_name, _scope_to_nic(t), assigned,
+                                                 threat_port, pairs, holders, _ip_scoped(t), said, resource_id)
             self._write_grouped(t, ip, vm_name, resource_id, nsg_rg, nsg_name, plan, placement, holders,
                                 threat_port, exposed, said)
         finally:
@@ -173,6 +177,7 @@ class GroupedBlockMixin:
         said["dropped"] += [d for d in dropped if d not in said["dropped"]]
         existing = {_rule_name(r).lower(): r for r in plan["existing"]}
         on_azure = set().union(*(listed(existing.get(n.lower())) for n in (in_name, out_name)))
+        members = self._rejudge(members, on_azure, ip, key, vm_name, resource_id, said)   # BLK2-Q6
         kept, refused = judge_foreign(on_azure - set(members), ips)     # BLK2-Q3: kept and said, if the guards
         said["foreign"] += [k for k in kept if k not in said["foreign"]]     # leave it; else not written again
         said["dropped"] += [r for r in refused if r not in said["dropped"]]
@@ -270,6 +275,17 @@ class GroupedBlockMixin:
             notes.append("read on Azure in the grouped list with no entry of the state, kept (BLK2-Q3: "
                          "`glorfindel unblock` to take it off, `glorfindel block` to adopt it): "
                          + ", ".join(said["foreign"]))
+        for k, words in (("turned", "a grouped pair turned into an allow by someone, its addresses let through: "
+                                    f"{ip} written under its second name, alone — only the reassertion puts the "
+                                    "pair back to a deny (BLK2-Q2): "),
+                         ("merged", "read on Azure with no entry of this host's state, written with it "
+                                    "(--merge-azure-list, BLK2-Q5): "),
+                         ("abandoned", "no longer on Azure and refused by the guard at the write now, not written "
+                                       "again, its entry closed there (BLK2-Q6): ")):
+            if said.get(k):
+                out[k] = said[k]
+                notes.append(words + ", ".join(x if isinstance(x, str) else f'{x["nsg"]}/{x["rule"]} '
+                                               f'({", ".join(x["addresses"]) or "-"})' for x in said[k]))
         left = [x for p in placements for x in p.get("left", [])]
         if left:
             out["left_rules"] = left

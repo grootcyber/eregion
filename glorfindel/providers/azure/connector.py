@@ -37,6 +37,7 @@ from glorfindel.providers.azure.sweep import SweepMixin
 from glorfindel.providers.azure.unblock import UnblockMixin
 from glorfindel.providers.azure.unblock_away import UnblockAwayMixin
 from glorfindel.providers.azure.grouped_block import GroupedBlockMixin
+from glorfindel.providers.azure.grouped_guards import GroupedGuardsMixin
 from glorfindel.providers.azure.grouped_lift import GroupedLiftMixin
 from glorfindel.providers.azure.verify import VerifyMixin
 from glorfindel.providers.azure.verify_block import VerifyBlockMixin
@@ -65,6 +66,7 @@ class AzureConnector(
     UnblockAwayMixin,
     GroupedBlockMixin,
     GroupedLiftMixin,
+    GroupedGuardsMixin,
     PerimeterMixin,
     BackupMixin,
     RestoreMixin,

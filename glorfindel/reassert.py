@@ -29,7 +29,9 @@ from glorfindel.reassert_cards import (
     drift_baseline, drift_meet, drift_over, drift_said, episode, narrow_drift, new_pass, same_sid, say_bypass,
     say_left, say_unreadable_states, say_unverified, unrecorded, unverified_over, unverified_released,
 )
+from glorfindel.reassert_grouped import pair_spent, pair_words, resume_placing   # BLK2b2: the pair's right
 from glorfindel.reassert_perimeters import put_back_perimeters
+from glorfindel.response.block_intent import putting_back
 from glorfindel import reassert_protected   # ISO9 (R-B06): a block held, its address protected since
 from glorfindel.reassert_quarantine import _report_altered_quarantines
 from glorfindel.reassert_said import _block_drift, _situation, _worse, still_said
@@ -424,6 +426,12 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         _update_block_entry(ref or vm, ip, stale_alerted_at=now)
         report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "escalated", "detail": reason})
         return
+    # A grouped placement cut off (BLK2b2): taken up before the marks of an operation stop the pass.
+    if b.get("placing_at") and resume_placing(
+            connector, b, vm, rid, ip, report, ref, _mode(autonomy, vm, ref) == "human_only",
+            lambda r: _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip", reason=r,
+                             action_params={"ip": ip})):
+        return
     # Its `partial` mark written by the first time's own write of its pair (RW1): finished here, said.
     if _held_by_an_operation({**b, "partial": False} if (pair or {}).get("partial") else b,
                              "unblock_failed", "unblocking_at"):
@@ -501,8 +509,11 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         # better is the baseline before the card is written — its write refused (a full disk),
         # the next return to what was said still reads worse, and is said (L1, after SEC13).
         return
+    spent = pair_spent(ref or vm, b)              # a grouped pair's right is the pair's (BLK2b2, M2589)
+    autonomy = None if spent else autonomy        # spent: said as in human_only, never written again
     if b.get("reasserted_at") or _mode(autonomy, vm, ref) == "human_only":
         reason = (_block_drift(ip, vm, verification, again=bool(b.get("reasserted_at")))
+                  + pair_words(ref or vm, b, ip, vm, spent)
                   + f" Glorfindel does not put it back: `glorfindel unblock {ip} {group_and_name(rid)} --yes` if this is wanted, "
                   "else block again.")
         _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
@@ -552,7 +563,8 @@ def _rewrite_block(connector, b: dict, vm: str, rid: str, ip: str, report: list[
     for scope in scopes[1:] if pair is not None else scopes:
         try:
             refused_elsewhere(connector, b, scope)     # never a perimeter on an NSG its entry doesn't name (RSM3)
-            put = connector.block_suspicious_ip(ip, rid, scope=scope, threat_port=b.get("threat_port"))
+            with putting_back():               # BLK2-Q2: a grouped pair turned, put back by the reassertion alone
+                put = connector.block_suspicious_ip(ip, rid, scope=scope, threat_port=b.get("threat_port"))
         except Exception as exc:
             failed(scope, exc)
             deferred = deferred or isinstance(exc, PairUnread)

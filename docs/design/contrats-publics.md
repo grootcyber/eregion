@@ -184,10 +184,11 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
 | attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
+| attribut posé | `grouped_host` (BLK2b2, 07/12 : ajouté avant le gel, hors contrat, la ligne 1.0 de la table réécrite ; qui fait autorité sur une paire groupée, BLK2-Q5) | posé par `glorfindel/grouped_host.py` (`mark`), sur l'`AzureConnector` que la CLI construit | lu par l'adaptateur, `azure/grouped_guards.py` (`_away_check`) |
 
 **En tout** : quinze méthodes appelées directement par Glorfindel (seize avec `list_nsgs`, de la console
-seule), un argument hors d'une signature déclarée, seize crochets lus par `getattr` ou `provided` (quatorze à l'inventaire, `drain_blocked_ip` ajouté par ISO6b, `isolate_withholding` par ISO10b), et quatre
-attributs. `vm_gone`, lu aussi par `getattr` (`glorfindel/reassert_gone.py:43`), est dans l'interface.
+seule), un argument hors d'une signature déclarée, seize crochets lus par `getattr` ou `provided` (quatorze à l'inventaire, `drain_blocked_ip` ajouté par ISO6b, `isolate_withholding` par ISO10b), et cinq
+attributs (`grouped_host` ajouté par BLK2b2, hors contrat). `vm_gone`, lu aussi par `getattr` (`glorfindel/reassert_gone.py:43`), est dans l'interface.
 
 **Ce que l'inventaire montre** :
 - **Un adaptateur qui n'implémente que `CloudConnector` ne passe pas la préparation** : `check_permissions`
@@ -340,7 +341,7 @@ Question de périmètre, Q1.
 
 | | Proposé (Q9) |
 |---|---|
-| **Ce qui est figé** | ce qu'un adaptateur doit tenir pour que Glorfindel tourne : les signatures de `CloudConnector` et de `DetectionConnector` ; **les onze méthodes que le cœur appelle déjà** (§2.4), déclarées avec un défaut qui ne prétend rien (`NotImplementedError` ou « ne sait pas » : la préparation dit alors « non vérifiable », jamais « prêt ») ; l'argument `rules_at_isolation` d'`observed_actors` ; `dry_run` et `read_only`, déclarés ; `_subscription_id` remplacé par un nom public ; les noms des capacités ; la forme de `Capability`. **Les quatorze crochets** : déclarés aussi, chacun avec un défaut qui dit ce qu'il ne fait pas (Q9.1), ou dits hors contrat dans une liste fermée (Q9.2). Un quinzième depuis, `drain_blocked_ip` (ISO6b, 07/12) : la coupure des sessions d'une adresse bloquée vue se connecter, une capacité facultative du contrat, jamais propre à Azure ; sans elle, le cœur ne coupe rien, la coupure se dit « unsupported », le blocage n'est pas vérifié, et la préparation dit ce que l'adaptateur ne suit pas. Un seizième, `isolate_withholding` (ISO10b, 07/12) : l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; sans lui, l'isolement de toujours, et la note dit qu'il ne tient pas contre l'adresse. `explicit_credential` et `list_nsgs` (la console) restent propres à Azure, hors contrat. |
+| **Ce qui est figé** | ce qu'un adaptateur doit tenir pour que Glorfindel tourne : les signatures de `CloudConnector` et de `DetectionConnector` ; **les onze méthodes que le cœur appelle déjà** (§2.4), déclarées avec un défaut qui ne prétend rien (`NotImplementedError` ou « ne sait pas » : la préparation dit alors « non vérifiable », jamais « prêt ») ; l'argument `rules_at_isolation` d'`observed_actors` ; `dry_run` et `read_only`, déclarés ; `_subscription_id` remplacé par un nom public ; les noms des capacités ; la forme de `Capability`. **Les quatorze crochets** : déclarés aussi, chacun avec un défaut qui dit ce qu'il ne fait pas (Q9.1), ou dits hors contrat dans une liste fermée (Q9.2). Un quinzième depuis, `drain_blocked_ip` (ISO6b, 07/12) : la coupure des sessions d'une adresse bloquée vue se connecter, une capacité facultative du contrat, jamais propre à Azure ; sans elle, le cœur ne coupe rien, la coupure se dit « unsupported », le blocage n'est pas vérifié, et la préparation dit ce que l'adaptateur ne suit pas. Un seizième, `isolate_withholding` (ISO10b, 07/12) : l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; sans lui, l'isolement de toujours, et la note dit qu'il ne tient pas contre l'adresse. `explicit_credential`, `list_nsgs` (la console) et `grouped_host` (BLK2b2, la CLI loin de la watch) restent propres à Azure, hors contrat. |
 | **Le numéro** | `INTERFACE_VERSION = (1, 0)` dans `interface.py` ; chaque adaptateur déclare le majeur qu'il tient, dans sa déclaration de capacités (`ProviderCapabilities`) ; `capabilities_of` refuse un adaptateur d'un autre majeur. |
 | **Un ajout** | une méthode avec un défaut fermé, une capacité nouvelle, un argument facultatif. Les sept ajouts du §2.4 en étaient. |
 | **Une casse** | une méthode abstraite de plus, un argument requis, une capacité renommée, un sens resserré, même pour la sûreté (SEC4c : un restore sans `before_attack_time` refusé). La classe de sûreté de Q3.1 ne vaut pas ici (§3.1, 2). |
@@ -744,7 +745,8 @@ Ce qui a changé :
 - **`observed_actors`** déclare `rules_at_isolation`. **Les trois attributs** sont déclarés sans
   valeur, posés par l'instance de l'adaptateur : `dry_run`, `read_only` et `account_id`, le nom
   public du compte où il agit (l'abonnement d'Azure ; le cœur ne lit plus `_subscription_id`).
-  `explicit_credential` et `list_nsgs` restent à Azure, dans une liste fermée (`OUT_OF_CONTRACT`).
+  `explicit_credential`, `list_nsgs` et `grouped_host` (BLK2b2) restent à Azure, dans une liste fermée
+  (`OUT_OF_CONTRACT`).
 - **Le majeur** : `ProviderCapabilities.interface_major`, requis ; Azure et AWS déclarent `1`.
   `capabilities_of` refuse un autre majeur (`InterfaceRefused`), donc la préparation aussi.
 - **Les tests** (`tests/unit/test_provider_interface.py`) : l'un relit le cœur (`glorfindel/` hors

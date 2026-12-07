@@ -256,9 +256,10 @@ def test_a_name_read_without_the_interface_is_seen(line):
 
 def test_out_of_contract_is_closed_and_azures_own():
     from glorfindel.actions import AzureConnector
-    assert itf.OUT_OF_CONTRACT == {"explicit_credential", "list_nsgs"}
+    assert itf.OUT_OF_CONTRACT == {"explicit_credential", "list_nsgs", "grouped_host"}   # BLK2b2: grouped_host
     assert not itf.OUT_OF_CONTRACT & set(ct.declared_shape(itf.CloudConnector))
     assert hasattr(AzureConnector, "list_nsgs")
+    assert hasattr(AzureConnector, "grouped_host")
 
 
 # ── the docs' examples hold the signatures ───────────────────────────────────────────────────────

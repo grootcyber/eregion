@@ -42,8 +42,12 @@ def _placement_key(p: dict) -> tuple[str, str, str]:
     return (str(p.get("nsg_rg", "")).lower(), str(p.get("nsg_name", "")).lower(), str(p.get("rule", "")).lower())
 
 
-def _said_foreign(said: dict) -> dict:
-    """What a grouped pair's lift kept or left out that no entry names (BLK2-Q3), said; nothing else adds."""
+def _said_foreign(said: dict, resource_id: str = "", vm_name: str = "") -> dict:
+    """What a grouped pair's lift kept or left out that no entry names (BLK2-Q3), said — the kept ones on their
+    card too, with both gestures (BLK2b2); nothing else adds."""
+    if said["foreign"] and resource_id:
+        from glorfindel.response.grouped_cards import say_foreign
+        say_foreign(resource_id, vm_name, said["foreign"])
     return {**({"foreign": said["foreign"]} if said["foreign"] else {}),
             **({"members_dropped": said["dropped"]} if said["dropped"] else {})}
 
@@ -188,13 +192,13 @@ class UnblockMixin:
                 "deleted_rules": deleted, "failed": failed,
                 # ISO26: the lines of `failed` the guard keeps on purpose (I4B, I5Q), each with its rule, its
                 # NSG and why — the others are failures. Read by the lift by expiry, the queue.
-                "kept": guard.kept(failed), **_said_foreign(said),
+                "kept": guard.kept(failed), **_said_foreign(said, resource_id, vm_name),
             }
         _clear_block_state(resource_id, ip)
         return {
             "status": "unblocked" if deleted else "not_found",
             "ip": ip,
-            "deleted_rules": deleted, **_said_foreign(said),
+            "deleted_rules": deleted, **_said_foreign(said, resource_id, vm_name),
         }
 
     def lift_unreadable(self, ip: str, resource_id: str) -> str:
@@ -312,8 +316,9 @@ class UnblockMixin:
                                                                    t["nic_short"], t["nic_id"])
                          for n in (b, f"{b}-out")} - hashed
                 judge = older_judge(t["nsg_rg"], t["nsg_name"], t["nic_id"], t.get("private_ips"), recorded)
-                took, held = self._sweep_grouped(t, t0, rules, ip, guard, mates)   # BLK2b1: by its content, a pair
-                deleted += took                                                      # whole, never a name, a half
+                # BLK2b1: by its content, a pair whole, never a name, a half
+                took, held = self._sweep_grouped(t, {**t0, "resource_id": resource_id}, rules, ip, guard, mates)
+                deleted += took
                 failed += [w for w in held if w not in failed]
                 for r in rules:
                     name = _rule_name(r)
