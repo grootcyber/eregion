@@ -117,7 +117,7 @@ class ForensicWithholdMixin:
     def _withheld_cuts(self, q: dict, ip: str, cache: dict, t, resource_id: str) -> bool:
         """Does this VM's isolation withhold the forensic source `ip` (r1, 2)? Its state names the address,
         and the NIC's deny reads on the quarantine NSG as it is: Deny inbound, before the forensic allow, every
-        protocol and port, the address among its sources, every current address of the NIC among its
+        protocol, source and destination port, the address among its sources, every current address of the NIC among its
         destinations. Anything else, or unread: False — the forensic allow lets it in."""
         from glorfindel.response.state import _load_isolation_state
         try:
@@ -128,9 +128,11 @@ class ForensicWithholdMixin:
             name = (WITHHELD_PREFIX + _nic_mark(t["nic_id"])).lower()
             r = next(x for x in self._list_rules(cache, q["nsg_rg"], q["nsg_name"]) if _rule_name(x).lower() == name)
             f = {k: getattr(r, k, None) for k in ("access", "direction", "priority", "protocol",
+                                                  "source_port_range", "source_port_ranges",
                                                   "destination_port_range", "destination_port_ranges")}
             return (_enum_text(f["access"]) == "deny" and _enum_text(f["direction"]) == "inbound"
                     and int(f["priority"]) < QUARANTINE_FORENSIC_PRIORITY and _enum_text(f["protocol"]) == "*"
+                    and str(f["source_port_range"] or "") == "*" and not f["source_port_ranges"]
                     and str(f["destination_port_range"] or "") == "*" and not f["destination_port_ranges"]
                     and addr in _exact(list(_prefixes(r, "source"))) and set(own) <= set(_prefixes(r, "destination")))
         except Exception:                            # noqa: BLE001 — unread, absent or of another form: not withheld

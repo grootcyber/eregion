@@ -290,6 +290,26 @@ def test_the_quarantine_blocks_the_address_withheld(world):
     assert c._quarantine_blocks(web["quarantine"], FORENSIC, {}, web, WEB) == "open"
 
 
+@pytest.mark.parametrize("weakened", [
+    {"source_port_range": "80"},
+    {"source_port_range": None, "source_port_ranges": ["80", "443"]},
+    {"protocol": "Tcp"},
+    {"priority": 95},                                   # after the forensic allow (90): Azure meets the allow first
+    {"destination_address_prefixes": ["10.0.0.99"]},   # web's own address no longer among its destinations
+])
+def test_a_withheld_deny_weakened_by_hand_reads_open(world, weakened):
+    """r2, 1: the deny withheld from web's isolation, narrowed by hand (a source port, a protocol, a place after
+    the forensic allow, a destination address gone). The forensic allow lets the address in by what the deny no
+    longer covers: « open », never « blocks » on a deny that no longer holds as it was written."""
+    f, c, _ = world
+    c.isolate_withholding(WEB, [FORENSIC])
+    web = _target(c, "web")
+    assert c._quarantine_blocks(web["quarantine"], FORENSIC, {}, web, WEB) == "blocks"
+    [rule] = [r for n, r in _quarantine(f)["rules"].items() if n.startswith("glorfindel-quarantine-withheld-")]
+    rule.update(weakened)
+    assert c._quarantine_blocks(web["quarantine"], FORENSIC, {}, web, WEB) == "open"
+
+
 def test_a_block_of_the_address_withheld_reads_held_by_the_quarantine(world):
     """r1, 2, through the verification itself: ops, on its own NSG, blocks the forensic host, then its isolation
     withdraws it (its NSG off the NIC, in quarantine). The quarantine cuts the address off: the block reads held,

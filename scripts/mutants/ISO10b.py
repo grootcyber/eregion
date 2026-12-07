@@ -39,8 +39,14 @@ MUTANTS = [
      "glorfindel/providers/azure/quarantine.py",
      "return \"blocks\" if self._withheld_cuts(q, ip, cache, t, resource_id) else \"open\"",
      "return \"open\""),
+    ("M3836", "the verification of a block reads « blocks » on a withheld deny narrowed by hand to one source port: "
+              "the forensic allow lets the address in from every other source port, the NIC counted proven "
+              "(ISO10b, r2)", FW,
+     "str(f[\"source_port_range\"] or \"\") == \"*\" and not f[\"source_port_ranges\"]",
+     "True"),
 ]
 TESTS = {"M2545": f"{_WITHHELD} -k drain", "M2546": f"{_WITHHELD} -k this_vm_only",
          "M2547": f"{_WITHHELD} -k release", "M2548": f"{_WITHHELD} -k reisolation",
          "M2549": "tests/unit/test_forensic_signal_source.py -k drain_spares_it_no_longer",
-         "M3834": f"{_WITHHELD} -k partial_isolation", "M3835": f"{_WITHHELD} -k address_withheld"}
+         "M3834": f"{_WITHHELD} -k partial_isolation", "M3835": f"{_WITHHELD} -k address_withheld",
+         "M3836": f"{_WITHHELD} -k weakened_by_hand"}
