@@ -167,11 +167,15 @@ def test_a_refused_run_command_is_said_and_the_block_stays(world):
     assert world["conn"].verify_block_ip(IP, WEB)["verified"] is True
 
 
-def test_sessions_left_windows_and_a_cut_still_running_are_said(world, monkeypatch):
+def test_sessions_left_after_the_cut_are_said(world, monkeypatch):
     _blocked(world)
     _scripts(world, monkeypatch, "Enable succeeded:\n[stdout]\nglorfindel-drain-remaining=2\n[stderr]\n")
     assert world["conn"].drain_blocked_ip(WEB, IP)["status"] == "partial"
-    monkeypatch.undo()
+
+
+def test_a_cut_still_running_and_a_windows_vm_are_said(world):
+    # Never `monkeypatch.undo()`: it would undo the conftest's redirection of ~/.glorfindel too.
+    _blocked(world)
     world["fake"].hold_run_commands = True
     out = world["conn"].drain_blocked_ip(WEB, IP)
     assert out["status"] == "pending" and run_command._FOLLOWED == {}
@@ -233,6 +237,22 @@ def test_a_block_that_did_not_land_cuts_nothing():
     conn = SimpleNamespace(dry_run=False, drain_blocked_ip=lambda *a: calls.append(a))
     out = block_cut.after_block(conn, WEB, IP, {"status": "failed"}, {"status": "seen", "logins": []})
     assert out == {"status": "failed"} and calls == []
+
+
+def test_a_provider_without_the_cut_cuts_nothing_and_its_readiness_says_it():
+    # The cut is an optional hook of the provider contract (docs/design/contrats-publics.md, §3.5), never Azure's
+    # own: an adapter that leaves it to the interface's default is said not to follow it, its cut `unsupported`.
+    from glorfindel.providers.aws.connector import AwsConnector
+    from glorfindel.providers.interface import OUT_OF_CONTRACT, provided, unprovided
+    from glorfindel.readiness import provider_gaps
+    aws = AwsConnector(account="111122223333", region="eu-west-1", read_only=False)
+    assert provided(aws, "drain_blocked_ip") is None and "drain_blocked_ip" not in OUT_OF_CONTRACT
+    assert "drain_blocked_ip" in unprovided(aws)["follows"]
+    said = " ".join(r["message"] for r in provider_gaps(aws))
+    assert "the cut of the sessions a blocked address holds open, after a login seen from it (`drain_blocked_ip`)" \
+        in said
+    out = block_cut.after_block(aws, WEB, IP, {"status": "blocked", "ip": IP}, block_cut.proof(_signal(), IP))
+    assert out["session_cut"]["status"] == "unsupported" and out["session_cut"]["ip"] == IP
 
 
 def test_a_dry_run_cuts_nothing_and_says_what_it_would_do():
