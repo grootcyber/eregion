@@ -95,7 +95,9 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
                    again=lambda: plan(connector, resource_id), connector=connector)
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
-        leftovers += r.get("failed", [])
+        # ISO23c: a deleted VM's rules its release could not take off (`left`) are still in place too — never
+        # a clean reset on them, released or partial
+        leftovers += r.get("failed", []) + [str(w) for w in r.get("left") or []]
         if r.get("status") == "released":
             released(resource_id)            # SEC-E: B3a's facts forgotten
             line = after(resource_id, lift, r, by="reset")

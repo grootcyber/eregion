@@ -39,7 +39,8 @@ class GoneVmMixin:
         not found — `ResourceNotFound`, or its group gone (`ResourceGroupNotFound`); a NIC deleted under a
         VM still there is not the VM gone —, False when it is read, None otherwise: a 429, a right removed,
         and any other 404 (`SubscriptionNotFound`: the identity's subscription, not the VM; the review of
-        RSM3) — never gone on a guess (A0)."""
+        RSM3) — never gone on a guess (A0). A VM of another subscription is refused before any read
+        (``_same_subscription``, ISO23c): the clients would read a homonym of this subscription."""
         if self.dry_run:
             return False
         from glorfindel.response.ids import _parse_vm_resource_id

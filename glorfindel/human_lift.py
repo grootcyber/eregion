@@ -18,7 +18,8 @@ waits for the watch's verdict. Then:
     isolation): no probation — a false positive lifted by a human;
   - the VM PROVEN deleted, read first (ISO23b, Q33 B of 07/12: its own read answers not found, ISO23's
     proof — never a NIC's 404, a 429, a read refused): no probation, « VM deleted: no probation ». A VM
-    created again under the same id inherits none.
+    created again under the same id inherits none — unless the deleted VM's probation was suspended: that one
+    stays, and applies to a VM created again under the id until `glorfindel probation end` (ISO23c).
 
 The probation is PREPARED before the first network gesture (``prepare``: written « pending »; it can't be
 written, the lift does not run), its ports rule placed and read back (LEV4, §7.5: the plan read it first —
@@ -215,11 +216,23 @@ def plan(connector, resource_id: str, now: float | None = None) -> dict:
     return out
 
 
+def recreated_said(resource_id: str, suspended: str | None = None) -> str:
+    """ISO23c (review r1 of ISO23b, finding 3): what a VM created again under a deleted VM's id inherits —
+    none, unless the deleted VM's probation was suspended (``_suspended``, read here when not given): that one
+    stays on the id, and a VM created again under it takes it up at its next lift (§6.5), until it is ended."""
+    from glorfindel.vm_command import group_and_name
+    if not (_suspended(resource_id) if suspended is None else suspended):
+        return "a VM created again under the same id starts without one"
+    return ("the suspended probation applies to any VM created again under this id, until `glorfindel probation "
+            f"end {group_and_name(resource_id)}`")
+
+
 def _gone(resource_id: str) -> dict:
     """ISO23b (Q33, B, 07/12): the VM PROVEN deleted — its own read answers not found (ISO23's proof,
     ``reassert_gone._is_gone``): lifted without probation. Nothing is left to watch, and a VM created again
-    under the same id inherits no probation (the price chosen). A probation the VM already had stays as it
-    is, said with its way out. Its original disks, said as everywhere."""
+    under the same id inherits no probation (the price chosen) — unless the VM had one suspended: that one
+    stays as it is, said with its way out, and applies to a VM created again under the id (ISO23c,
+    ``recreated_said``). Its original disks, said as everywhere."""
     from glorfindel.actions import _load_isolation_state
     from glorfindel.vm_command import group_and_name
     try:
@@ -227,11 +240,11 @@ def _gone(resource_id: str) -> dict:
     except Exception:                    # noqa: BLE001 — the release says the state it can't read
         iso = {}
     disks = list(((iso.get("disks_at_isolation") or {}).get("ids")) or [])
-    said = [f"{GONE_SAID} (its own read answers not found): a VM created again under the same id starts "
-            "without one"]
+    why = _suspended(resource_id)
+    said = [f"{GONE_SAID} (its own read answers not found): {recreated_said(resource_id, why)}"]
     if disks:
         said.append(f"original disks, evidence — do not delete: {', '.join(disks)}")
-    if why := _suspended(resource_id):
+    if why:
         said.append(f"{why}: that probation stays as it is — `glorfindel probation end "
                     f"{group_and_name(resource_id)}` takes it and its ports rule off")
     return {"restore": "gone", "probation": False, "verdict": None, "warn": False,

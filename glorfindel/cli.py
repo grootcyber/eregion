@@ -1610,7 +1610,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
             raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
     try:
         result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same,
-                        connector=connector)
+                        connector=connector, again=(lambda: plan(connector, resource_id)) if lifts else None)
     except NotPrepared as exc:
         raise click.ClickException(str(exc))
     if result["failed"]:
@@ -1624,7 +1624,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
     console.print(f"[dim]{result['note']}[/dim]")
     if said := after(resource_id, lift, {"status": "released"}, by="reset --from-azure"):
         console.print(f"  [cyan]{_esc_markup(said)}[/cyan]")
-    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+    if (left := _probation_left(resource_id)) and (lift or {}).get("restore") != "gone":   # LEV4 r1; ISO23c: said
         console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
@@ -1688,7 +1688,7 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
                                                          "failed": leftovers})
         sys.exit(2)
     console.print(f"\n[green]✓ Reset complete — {vm_short} is clean.[/green]")
-    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+    if (left := _probation_left(resource_id)) and (lift or {}).get("restore") != "gone":   # LEV4 r1; ISO23c: said
         console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     if not dry_run:
         _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short})

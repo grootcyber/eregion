@@ -328,7 +328,9 @@ class CloudConnector(Verifications, Hooks, ABC):
 
     def vm_gone(self, resource_id: str) -> bool | None:
         """The VM no longer exists on the provider (its own read answers « not found »): True;
-        read: False; can't tell: None — never gone on a guess (A0). The reassertion says a VM gone on
+        read: False; can't tell: None — never gone on a guess (A0); a VM outside the account or
+        subscription the connector reads in is never gone: refused, or can't tell (ISO23c). The reassertion
+        says a VM gone on
         a card of its own, and writes nothing for it (Q6, RSM3). Default: can't tell."""
         return None
 
