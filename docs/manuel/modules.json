@@ -1910,6 +1910,19 @@
    "doc": "docs/design/file-actions-signee.md"
   },
   {
+   "id": "g-cache-du-modele-suites",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The cross review of FS1j followed: the hardened containers' paragraph says the watch alone rewrites the configuration, the console asking it through the signed queue; the refusal of the CLI restore names --before where the VM's card is not on the operator's workstation",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FS1k"
+   ],
+   "issue": 1812,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-executeur-restore",
    "composant": "glorfindel",
    "poste": "g-agir",

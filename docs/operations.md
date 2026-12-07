@@ -2787,8 +2787,9 @@ Chaque service du compose tourne sans capacité (`cap_drop: [ALL]`), sans gain d
 il n'écrit que dans ses montages (son répertoire de `runs/` — SEC18, ci-dessous —, `~/.glorfindel`, `~/.cache/chroma`,
 `~/.eregion/analysis` pour la watch — `~/.cache/chroma`, le modèle d'embedding qu'elle charge, n'est monté que
 chez elle : ni la console ni le bot, FS1j ; pour un injecteur, son répertoire de `runs/` et celui d'Orodruin
-— jamais ce que l'opérateur lance : ses scénarios et ses scripts en lecture seule, SEC20), et la config que la console
-réécrit l'est sur place, sous verrou (`glorfindel/config.py`). `tests/unit/test_profiles.py`
+— jamais ce que l'opérateur lance : ses scénarios et ses scripts en lecture seule, SEC20). La config, seule la watch
+la réécrit, sur place, sous verrou (`glorfindel/config.py`) : la console la monte en lecture seule et la demande
+par la file signée (FS1f, #1600 ; corrigé par FS1k, #1812). `tests/unit/test_profiles.py`
 exige les quatre clés sur chaque service. Mesuré le 29/10 sur Docker (compose 5.5) : les
 écritures de chaque service (escalades, état, découverte, ChromaDB, l'index d'analyse, la
 config, `/tmp`) passent, l'image et `/root` refusent, `CapEff` à zéro, `NoNewPrivs` à 1. Les

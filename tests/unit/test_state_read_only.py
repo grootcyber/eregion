@@ -112,6 +112,8 @@ def test_the_restore_by_the_cli_is_refused_where_the_state_is_read_only(read_onl
     # watch's container (its pair lacks the Restore role), never the executor offered as a way (TOT1).
     assert "from the operator's workstation" in said and "EREGION_CONSOLE_AZURE_CLIENT_*" in said
     assert "only once it is turned on" in said and "TOT1" in said and "REC1" in said
+    # FS1k (#1812): the workstation without the VM's card — the CLI then requires --before (with its time zone).
+    assert "--before <ISO 8601 with time zone>" in said and "card is not on that workstation" in said
     assert "exec watch" not in said and "where the watch runs" not in said and f"{rq.FLAG_ENV}=1" not in said
 
 
@@ -139,7 +141,8 @@ def test_a_hand_without_its_state_mount_refuses_the_restore_by_the_cli(home, mon
     said = rq.cli_refusal(service)
     assert said.startswith(f"Refused: the {service} has no ~/.glorfindel (its read-only mount is missing, FS1j)")
     assert "nothing is restored" in said and "from the operator's workstation" in said and "TOT1" in said
-    assert not (home / ".glorfindel").exists()                        # nothing made by the refusal
+    assert "--before <ISO 8601 with time zone>" in said                # FS1k: the same way, said whole
+    assert not (home / ".glorfindel").exists()                       # nothing made by the refusal
     # The same, named by the caller's environment rather than the process's.
     monkeypatch.delenv(runs_layout.WRITER_ENV)
     assert rq.cli_refusal(service, home / ".glorfindel", environ={runs_layout.WRITER_ENV: service}).startswith(
