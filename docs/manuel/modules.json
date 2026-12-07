@@ -3991,6 +3991,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-blocage-coupe-si-vu",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A block also cuts the sessions already open from its address, only when the watch saw that address log in (a sshd Accepted line the correlation marked): ss -K on that address alone, by Run Command, then counted, in the block's own mode (autonomous with it, announced on the card and run at its approval); else the card says new connections only, isolating the VM cuts them; a cut refused, left or still running brings the block's check down, said; its Run Command known to the watch of its own identity; mutants M2520-M2524 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO6b"
+   ],
+   "issue": 1824,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-levee-gardee-zone-exposee",
    "composant": "glorfindel",
    "poste": "g-agir",
