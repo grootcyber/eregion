@@ -3570,6 +3570,21 @@ async function doRejectRule(proposalId, escId) {
 // LEV5: the confirmation tied to the door the server read (lift_card.js, Codex 9).
 function confirmRelease(vmName) { liftAsk(vmName, 'release'); }
 
+// ISO23c: what the watch's receipt of a lift says (the server's `said`: the plan — « VM deleted: no
+// probation » —, the rules a deleted VM's release took off or left, what stays in place, the probation), one
+// line each under the toast's head — text only (the toast writes textContent, #254); a failure's head is
+// its reason's first part, its lines said below it.
+function _liftSaid(d) {
+  const lines = Array.isArray(d && d.said) ? d.said.filter(x => typeof x === 'string' && x) : [];
+  return lines.length ? '\n' + lines.map(x => '• ' + x).join('\n') : '';
+}
+
+function _liftFailed(d) {
+  const said = _liftSaid(d);
+  const why = String(d.error || _cliTail(d.stdout) || d.stderr || '?');
+  return (said ? why.split(' — ')[0] : why) + said;
+}
+
 async function doRelease(vmName, door = '') {
   if (_guardReadOnly()) return;
   toast('↩️ Releasing isolation on ' + vmName + '…');
@@ -3577,9 +3592,11 @@ async function doRelease(vmName, door = '') {
   try {
     const r = await _post(`/api/action/release/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
-    if (d.ok) toast('✓ Isolation released — ' + vmName + ' is back online');
+    if (d.ok) toast((d.gone ? '✓ Isolation lifted — ' + vmName + ' is deleted'
+                            : '✓ Isolation released — ' + vmName + ' is back online') + _liftSaid(d),
+                    d.said ? 12000 : 3000);
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
-    else toast('✗ Release failed: ' + (d.error || _cliTail(d.stdout) || d.stderr || '?'), 10000);
+    else toast('✗ Release failed: ' + _liftFailed(d), d.said ? 15000 : 10000);
   } catch (e) { toast('✗ ' + e.message); }
   finally { _pendingActions.delete(vmName); refreshState(); }
 }
@@ -3830,9 +3847,10 @@ async function doRevert(vmName, door = '') {
   try {
     const r = await _post(`/api/action/revert/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
-    if (d.ok) toast('✓ Revert complete — ' + vmName + ' is clean');
+    if (d.ok) toast('✓ Revert complete — ' + vmName + (d.gone ? ' (VM deleted)' : ' is clean') + _liftSaid(d),
+                    d.said ? 12000 : 3000);
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
-    else toast('✗ Revert failed: ' + (d.error || _cliTail(d.stdout) || d.stderr || '?'), 10000);
+    else toast('✗ Revert failed: ' + _liftFailed(d), d.said ? 15000 : 10000);
   } catch (e) { toast('✗ ' + e.message); }
   finally { _pendingActions.delete(vmName); refreshState(); }
 }
