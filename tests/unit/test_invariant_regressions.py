@@ -11503,6 +11503,49 @@ def test_inv6_a_probation_whose_nic_moved_ends_with_its_rule_off_though_nobody_t
         m.teardown()
 
 
+
+def test_inv6b_the_card_of_a_probation_whose_nic_moved_names_the_old_address_and_the_vm_that_takes_it(monkeypatch):
+    """INV6b (#1828), on INV6's U1a. api in probation, its NIC moved to 10.1.0.20: the reassertion's card names
+    the address the rule stayed on, 10.1.0.4, and nobody read holding it; its line no longer says « closed ».
+    batch takes 10.1.0.4 under nsg-api-nic: the next pass says it, once, on a card that replaces the first —
+    batch cut by the rule until the probation ends. Nothing written on the cloud by either pass."""
+    from glorfindel import escalations, probation
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        _inv6_world(m, ("customer_changes_ip", _nic("rg-edge", "api-nic"), 0, 20))
+        writes = len(m.fake.journal)
+        _inv6_world_step(m, ("reassert", "non_disruptive", None))
+        assert len(m.fake.journal) == writes, m.fake.journal[writes:]
+        cards = [e for e in escalations.pending() if e["signal_id"].startswith("reassert-probation-api-")]
+        assert len(cards) == 1 and "api-nic left 10.1.0.4" in cards[0]["reason"] \
+            and "No VM is read holding 10.1.0.4" in cards[0]["reason"], cards
+        said = probation.ports_said(probation.load(API))
+        assert "admin ports closed" not in said and "the rule stayed on the old address 10.1.0.4" in said, said
+        for step in (_INV6_BATCH, ("reassert", "non_disruptive", None)):
+            _inv6_world_step(m, step)
+        cards = [e for e in escalations.pending() if e["signal_id"].startswith("reassert-probation-api-")]
+        assert len(cards) == 1 and "10.1.0.4 is now held by batch" in cards[0]["reason"], cards
+        assert "held by batch" in probation.ports_said(probation.load(API))
+        writes = len(m.fake.journal)
+        _inv6_world_step(m, ("reassert", "non_disruptive", None))
+        assert len(m.fake.journal) == writes and len(
+            [e for e in escalations.pending() if e["signal_id"].startswith("reassert-probation-api-")]) == 1
+    finally:
+        m.teardown()
+
+
+def _inv6_world_step(m: IsolationMachine, step) -> None:
+    """One more step on INV6's world, checked as `_inv6_world` checks its own."""
+    rule, *draws = step
+    s = Script(*draws)
+    getattr(m, rule)(data=s)
+    assert not s.values, (rule, s.values)
+    m.never_more_open_than_designed()
+    m.customer_configuration_untouched()
+    m.one_vm_one_state_file()
+    m.orphans_are_reported()
+
 # ── ISO25 (#1730): I7 at the night's deep pass of 05/12 (run 47517442484, scheduled on ce62ecd6), 416 lines shrunk
 # by hand to four steps; green on v0.7.5, red from LEV4 e7020319 on — an oracle's. api, bare behind nsg-edge (its
 # subnet's NSG), isolated in our quarantine then lifted by the CLI: into probation, its ports rule on nsg-edge aimed

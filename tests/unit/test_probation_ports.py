@@ -623,7 +623,9 @@ def test_a_rule_that_cannot_be_read_is_said_and_nothing_is_written():
     assert len([e for e in f.journal if e["op"] == "rule.write"]) == writes and not _cards(vm)
 
 
-def test_a_dry_run_or_a_suspended_probation_is_not_read():
+def test_a_dry_run_reads_nothing_and_a_suspended_probations_rule_gone_is_never_put_back():
+    """A suspended probation is read since INV6b (its rule displaced said, tests/unit/test_probation_displaced.py),
+    never written: its rule gone, its next lift places it (§6.5)."""
     f, c, vm, autonomy = _placed()
     _gone(f)
     c.dry_run = True

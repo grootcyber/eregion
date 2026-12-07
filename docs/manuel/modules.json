@@ -3171,6 +3171,19 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-probation-displaced",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A probation's ports rule left on its card's old address said as it is: its line never says closed once displaced (the console's lift card, glorfindel list, the bot, glorfindel probation status); a suspended probation read too, never written; the card names the old address and the VM that holds it now, read again each pass, said again only for a new fact; nothing more placed nor moved; mutants M2540-M2543 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV6b"
+   ],
+   "issue": 1828,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-levee-identite-orodruin",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -3280,6 +3293,19 @@
     "LEV5b"
    ],
    "issue": 1662,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
+   "id": "g-levee-porte-retenue",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A VM held before the door (the neutralization not proven, a detection after the restore, a lift hold or lift_human) has its door read all the same, by the watch at its pass and by a human's lift at its gesture: the hold kept (it says who lifts), the door says whether in one click — open or unreadable, its confirmation asked by the CLI and the queue; no autonomous lift changes (Q5 of 07/12); mutants M2530-M2533 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "LEV5c"
+   ],
+   "issue": 1826,
    "doc": "docs/design/levee-probation.md"
   },
   {
@@ -3805,6 +3831,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-perimetre-contourne-unverified",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A merged block whose check concludes nothing for the VM, its perimeter pair read bypassed for sure: one sentence more on the 'unverified' card already written, the NSG named, the subnet's other VMs reached (the maintainer's choice of 07/12); never on a 'may be'; a waiting card follows the perimeter as it comes or goes; no card more, nothing written; mutants M2550-M2552 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO12b"
+   ],
+   "issue": 1830,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-etiquettes-service",
    "composant": "glorfindel",
    "poste": "g-verifier",
@@ -4069,6 +4108,19 @@
     "ISO22"
    ],
    "issue": 1725,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-levee-supprimee-retire",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The release of a deleted VM with no state takes off the rules its mark proves for its NICs (a homonym's never), the way a known NIC's go: the NIC read first (kept on a VM of the same name, or unreadable: left), the guard of turned rules (kept, said), then the delete; what went said under taken_off, what could not go under left with why and the gesture; status released; a state of the VM's that cannot be read: nothing taken off before its repair; mutants M2560-M2564 caught; to measure on the bench",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO22b"
+   ],
+   "issue": 1832,
    "doc": "docs/design/registre-isolation.md"
   },
   {
