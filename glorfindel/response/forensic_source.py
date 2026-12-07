@@ -36,7 +36,7 @@ CARD_NOT_HELD = ("the signal's source {ip} is a declared forensic source: isolat
                  "withdraw it says so: there the isolation does not hold against it")
 # ISO10b (#1829): the isolation done, what was withdrawn where, how to give it back, what the drain did.
 WITHDRAWN = ("withdrawn from the forensic access of this isolation only, the other forensic sources still let in "
-             "({rules}); the release gives it back — or delete that rule to give it back while the VM stays isolated")
+             "({rules}); the release gives it back — or delete that rule to give it back while the VM stays isolated, until a re-isolation writes it again")
 BY_RULES = "isolated by deny rules on {nics}: no forensic access to withdraw there"
 NOT_WITHDRAWN = "not withdrawn on {nics}: there the isolation does not hold against it"
 DRAIN_SAID = "its sessions not spared by the drain: {said}"

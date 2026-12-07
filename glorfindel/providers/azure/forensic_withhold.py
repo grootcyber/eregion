@@ -5,10 +5,13 @@ The quarantine NSG is one per region, shared by every NIC isolated there: its fo
 (`glorfindel-quarantine-forensic-in`) is not rewritten. A deny of that address to this NIC's own addresses
 (`glorfindel-quarantine-withheld-<NIC mark>`), evaluated before the allow, takes it out for this VM alone —
 a write that tightens; the other forensic sources stay open, and so does the address for the other VMs in
-quarantine. The rules fallback carries no forensic allow: nothing to withdraw there, its deny pair holds
+quarantine — but for one in another VNet that carries one of the same addresses: an NSG compares addresses
+without their VNet, the deny cuts the address from it too, unsaid (R-A08's mechanism, written as a limit). The
+rules fallback carries no forensic allow: nothing to withdraw there, its deny pair holds
 against the address. The drain no longer spares the address's sessions (`drain_filter`). Recorded in the
 isolation's state (`forensic_withheld`) and carried by every re-isolation of the VM (the reassertion's
-put-back, an isolation asked again) until its release, which takes the deny off: the address back with the
+put-back, an isolation asked again — a partial one included: its state names the addresses asked) until its
+release, which takes the deny off: the address back with the
 other forensic sources (`put_back_withheld`). Nothing withdrawn on a NIC (no address to aim the deny at, no
 free priority before the allow, a refused write): said, never hidden — there the isolation does not hold
 against the address.
@@ -16,12 +19,13 @@ against the address.
 from __future__ import annotations
 
 import ipaddress
+import logging
 
 from glorfindel.providers.azure.nsg import _nic_mark, _prefixes, _rule_name
 from glorfindel.providers.azure.quarantine import QUARANTINE_FORENSIC_PRIORITY
 from glorfindel.providers.azure.sdk import _enum_text, _finished
 from glorfindel.response.locks import _quarantine_lock
-from glorfindel.response.policy import _ERR_MAX, _first_line
+from glorfindel.response.policy import _ERR_MAX, PartialActionError, _first_line
 
 KEY = "forensic_withheld"
 WITHHELD_PREFIX = "glorfindel-quarantine-withheld-"
@@ -47,6 +51,21 @@ def carried(prior, asked) -> list[str]:
     re-isolation of the same VM keeps them until the release)."""
     kept = (prior or {}).get(KEY) if isinstance(prior, dict) else None
     return _exact(list(asked or ()) + list((kept or {}).get("addresses") or [] if isinstance(kept, dict) else []))
+
+
+def asked_noted(resource_id: str, asked) -> None:
+    """A partial isolation (r1, 3): the addresses it was asked to withhold, named in the state it wrote — the next
+    whole isolation of the VM (`isolate_vm` with none asked) carries them and writes their deny. Never raises:
+    the partial isolation's own error is the one said."""
+    from glorfindel.response.state import _load_isolation_state, _save_isolation_state
+    try:
+        state = _load_isolation_state(resource_id)
+        if isinstance(state, dict) and state.get("partial") and (addresses := carried(state, asked)):
+            kept = state.get(KEY) if isinstance(state.get(KEY), dict) else {}
+            _save_isolation_state(resource_id, {**state, KEY: {**kept, "addresses": addresses}})
+    except Exception as exc:                     # noqa: BLE001 — said in the log, the partial error raised
+        logging.getLogger(__name__).warning("isolate_vm %s: the forensic source asked not noted in its partial "
+                                            "state (%s)", resource_id, _first_line(exc)[:_ERR_MAX])
 
 
 def kept_withheld(state) -> dict:
@@ -86,8 +105,36 @@ class ForensicWithholdMixin:
 
     def isolate_withholding(self, resource_id: str, addresses) -> dict:
         """`isolate_vm`, the given addresses — the signal's, declared forensic sources — withdrawn from the
-        forensic access of this isolation and left out of its drain's spared sessions."""
-        return self.isolate_vm(resource_id, withheld=list(addresses or ()))
+        forensic access of this isolation and left out of its drain's spared sessions. Partial (a NIC failed,
+        nothing withdrawn yet): its state names the addresses asked, the next whole isolation writes their deny."""
+        asked = list(addresses or ())
+        try:
+            return self.isolate_vm(resource_id, withheld=asked)
+        except PartialActionError:
+            asked_noted(resource_id, asked)
+            raise
+
+    def _withheld_cuts(self, q: dict, ip: str, cache: dict, t, resource_id: str) -> bool:
+        """Does this VM's isolation withhold the forensic source `ip` (r1, 2)? Its state names the address,
+        and the NIC's deny reads on the quarantine NSG as it is: Deny inbound, before the forensic allow, every
+        protocol and port, the address among its sources, every current address of the NIC among its
+        destinations. Anything else, or unread: False — the forensic allow lets it in."""
+        from glorfindel.response.state import _load_isolation_state
+        try:
+            addr = str(ipaddress.ip_address(ip))
+            own = [str(a).lower() for a in (t or {}).get("private_ips") or []]
+            if not own or addr not in carried(_load_isolation_state(resource_id), ()):
+                return False
+            name = (WITHHELD_PREFIX + _nic_mark(t["nic_id"])).lower()
+            r = next(x for x in self._list_rules(cache, q["nsg_rg"], q["nsg_name"]) if _rule_name(x).lower() == name)
+            f = {k: getattr(r, k, None) for k in ("access", "direction", "priority", "protocol",
+                                                  "destination_port_range", "destination_port_ranges")}
+            return (_enum_text(f["access"]) == "deny" and _enum_text(f["direction"]) == "inbound"
+                    and int(f["priority"]) < QUARANTINE_FORENSIC_PRIORITY and _enum_text(f["protocol"]) == "*"
+                    and str(f["destination_port_range"] or "") == "*" and not f["destination_port_ranges"]
+                    and addr in _exact(list(_prefixes(r, "source"))) and set(own) <= set(_prefixes(r, "destination")))
+        except Exception:                            # noqa: BLE001 — unread, absent or of another form: not withheld
+            return False
 
     def _withhold_forensic(self, placements: list[dict], addresses: list[str]) -> dict:
         """{"forensic_withheld": {"addresses", "rules" (the denies written), "by_rules" (NICs isolated by the

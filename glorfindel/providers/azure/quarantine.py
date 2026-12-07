@@ -390,9 +390,10 @@ class QuarantineMixin(OriginMixin):
                 description="Glorfindel — quarantine: investigation access (isolation.forensic_sources)")
         return wanted
 
-    def _quarantine_blocks(self, q: dict, ip: str, cache: dict) -> str:
+    def _quarantine_blocks(self, q: dict, ip: str, cache: dict, t=None, resource_id: str = "") -> str:
         """'blocks' | 'open' | 'unknown': does our quarantine NSG, intact, cut `ip` off
-        from the NIC? It denies everything but the operator's forensic sources."""
+        from the NIC `t` of `resource_id`? It denies everything but the operator's forensic sources —
+        and a forensic source this VM's isolation withholds, its deny read on the NSG (ISO10b)."""
         import ipaddress
         try:
             st, _ = self._quarantine_state(q, cache)
@@ -400,7 +401,7 @@ class QuarantineMixin(OriginMixin):
                 return "unknown" if st == "unknown" else "open"
             addr = ipaddress.ip_address(ip)
             if any(addr in ipaddress.ip_network(s, strict=False) for s in self._forensic_sources()):
-                return "open"
+                return "blocks" if self._withheld_cuts(q, ip, cache, t, resource_id) else "open"
             return "blocks"
         except Exception:
             return "unknown"

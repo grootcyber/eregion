@@ -1,7 +1,9 @@
 """ISO10b (R-A10, #1829; the maintainer's decision of 07/12, Q14 B): the signal's address, a declared forensic
 source, withdrawn from the forensic access of its isolation only — a deny before the quarantine's allow, aimed at
 the VM's own addresses —, its sessions no longer spared by the drain, kept by a re-isolation, given back by the
-release. M2545–M2549, measured by tests/unit/test_forensic_withheld.py and test_forensic_signal_source.py."""
+release. M2545–M2549, measured by tests/unit/test_forensic_withheld.py and test_forensic_signal_source.py; M3834
+and M3835 (the first review's findings 3 and 2: a partial isolation names the withdrawal asked, the verification
+of a block reads the quarantine's withheld deny)."""
 FW = "glorfindel/providers/azure/forensic_withhold.py"
 _WITHHELD = "tests/unit/test_forensic_withheld.py"
 
@@ -27,7 +29,18 @@ MUTANTS = [
               "its sessions spared (ISO10b)", "glorfindel/agent.py",
      "forensic_source.withheld_of(state[\"signal\"]))",
      "forensic_source.withheld_of({}))"),
+    ("M3834", "a partial isolation forgets the address it was asked to withdraw: the next whole isolation (the "
+              "partial card's gesture) never writes its deny, the incident's forensic host still let in, unsaid "
+              "(ISO10b, r1)", FW,
+     "(addresses := carried(state, asked))",
+     "(addresses := carried(state, ()))"),
+    ("M3835", "the verification of a block reads the quarantine « open » for the forensic source the VM's isolation "
+              "withholds: the block's rules, off the NIC, read lost while its deny cuts the address (ISO10b, r1)",
+     "glorfindel/providers/azure/quarantine.py",
+     "return \"blocks\" if self._withheld_cuts(q, ip, cache, t, resource_id) else \"open\"",
+     "return \"open\""),
 ]
 TESTS = {"M2545": f"{_WITHHELD} -k drain", "M2546": f"{_WITHHELD} -k this_vm_only",
          "M2547": f"{_WITHHELD} -k release", "M2548": f"{_WITHHELD} -k reisolation",
-         "M2549": "tests/unit/test_forensic_signal_source.py -k drain_spares_it_no_longer"}
+         "M2549": "tests/unit/test_forensic_signal_source.py -k drain_spares_it_no_longer",
+         "M3834": f"{_WITHHELD} -k partial_isolation", "M3835": f"{_WITHHELD} -k address_withheld"}

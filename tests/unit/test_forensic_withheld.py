@@ -228,3 +228,79 @@ def test_an_approval_withdraws_what_its_card_said(tmp_path, monkeypatch):
     assert not _in(f, FORENSIC, "10.0.0.4") and _in(f, OTHER, "10.0.0.4")
     note = fs1._receipt(w, doc)["result"]["forensic_note"]
     assert "withdrawn from the forensic access of this isolation only" in note, note
+
+
+APP = vm_id("rg-app", "app")
+APP_IPS = ("10.0.0.6", "10.0.0.7")
+
+
+def test_a_partial_isolation_names_the_withdrawal_asked_and_the_next_whole_one_writes_it(world):
+    """r1, 3: the isolation that withdraws the address fails on its second NIC (403): partial, nothing withdrawn
+    yet. Its state names the address asked; the next whole isolation (the gesture the partial card asks for:
+    `isolate_vm` with none asked, as the reassertion calls it) carries it — the deny written, the address no
+    longer let in."""
+    from azure.core.exceptions import HttpResponseError
+
+    from glorfindel.response.policy import PartialActionError
+
+    from .fake_azure import _error
+    f, c, _ = world
+    subnet = next(iter(f.subnets.values()))["id"]
+    f.add_vm("rg-app", "app", [{"rg": "rg-app", "name": f"app-nic{i}", "ips": [ip], "subnet": subnet, "nsg": None}
+                               for i, ip in enumerate(APP_IPS)])
+    writes = []
+
+    def chaos(op, phase, write):
+        if op == "nic.write" and phase == "before":
+            writes.append(1)
+            if len(writes) == 2:                     # the second NIC put in quarantine: refused
+                raise _error(HttpResponseError, 403, "(AuthorizationFailed) nic.write: refused")
+    f.chaos = chaos
+    with pytest.raises(PartialActionError):
+        c.isolate_withholding(APP, [FORENSIC])
+    state = _load_isolation_state(APP)
+    assert state.get("partial") and state["forensic_withheld"]["addresses"] == [FORENSIC], state
+    assert _in(f, FORENSIC, APP_IPS[0])                  # nothing withdrawn yet: the isolation is partial
+    f.chaos = lambda *a: None
+    assert c.isolate_vm(APP)["status"] == "isolated"
+    assert not any(_in(f, FORENSIC, ip) for ip in APP_IPS) and _in(f, OTHER, APP_IPS[0])
+    assert _load_isolation_state(APP)["forensic_withheld"]["addresses"] == [FORENSIC]
+
+
+def _target(c, vm: str) -> dict:
+    (t,) = c._get_vm_nic_targets("rg-app", vm, allow_no_nsg=True)
+    return t
+
+
+def test_the_quarantine_blocks_the_address_withheld(world):
+    """r1, 2: the verification of a block reads whether the quarantine cuts the address off the NIC. The
+    forensic source withheld from web's isolation: « blocks » there, its deny read on the NSG — still « open »
+    for another forensic host, for db in quarantine without it, and once that deny is deleted."""
+    f, c, _ = world
+    c.isolate_withholding(WEB, [FORENSIC])
+    c.isolate_vm(DB)
+    web, db = _target(c, "web"), _target(c, "db")
+    assert c._quarantine_blocks(web["quarantine"], FORENSIC, {}, web, WEB) == "blocks"
+    assert c._quarantine_blocks(web["quarantine"], OTHER, {}, web, WEB) == "open"
+    assert c._quarantine_blocks(db["quarantine"], FORENSIC, {}, db, DB) == "open"
+    assert c._quarantine_blocks(web["quarantine"], "203.0.113.9", {}, web, WEB) == "blocks"
+    for name in [n for n in _quarantine(f)["rules"] if n.startswith("glorfindel-quarantine-withheld-")]:
+        del _quarantine(f)["rules"][name]
+    assert _in(f, FORENSIC, WEB_IP)
+    assert c._quarantine_blocks(web["quarantine"], FORENSIC, {}, web, WEB) == "open"
+
+
+def test_a_block_of_the_address_withheld_reads_held_by_the_quarantine(world):
+    """r1, 2, through the verification itself: ops, on its own NSG, blocks the forensic host, then its isolation
+    withdraws it (its NSG off the NIC, in quarantine). The quarantine cuts the address off: the block reads held,
+    never « open » nor its rules lost behind the quarantine."""
+    f, c, _ = world
+    subnet = next(iter(f.subnets.values()))["id"]
+    nsg = f.add_nsg("rg-app", "nsg-ops")
+    ops = vm_id("rg-app", "ops")
+    f.add_vm("rg-app", "ops", [{"rg": "rg-app", "name": "ops-nic", "ips": ["10.0.0.8"], "subnet": subnet, "nsg": nsg}])
+    assert c.block_suspicious_ip(FORENSIC, ops, scope="vm")["status"] == "blocked"
+    assert c.isolate_withholding(ops, [FORENSIC])["status"] == "isolated"
+    assert not _in(f, FORENSIC, "10.0.0.8")
+    check = c.verify_block_ip(FORENSIC, ops)
+    assert check["verified"] is True, check
