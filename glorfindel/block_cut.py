@@ -18,13 +18,16 @@ proposed on the card where the block is (human_only: the card announces it, the 
 (the CLI's `contain`, the reassertion's put-back). A signed proposal carries no proof (eregion_core/
 action_queue.PROPOSED_FIELDS), and a card of the store is not to be trusted (the console and the bot can write
 it, SEC-B): the proof a card announced is held here, in the watch's memory, by the card's id (`note`, `held`).
-A watch restarted since the card no longer holds it: the approval blocks, cuts nothing, and the check says so
-(`lost`: not verified — a card).
+A proof this watch no longer holds at the approval — whatever the cause: a watch restarted since the card, a note
+past its week (`KEEP_S`), or dropped as the oldest of `KEPT_MAX` — is `lost`: the approval blocks, cuts nothing, and
+the check says so (not verified — a card).
 
 Checked as L7's drain (policy.isolation_verdict): sessions left, a cut refused, unsupported or still running
 past its first wait (it is not followed: never replaces the isolation's followed drain) — the block in place,
 not verified, said (`verdict`). Outside the outcome when nothing was cut nor asked: the memory (the model reads
-`outcome`) gains `session_cut` only when the proof was seen or could not be read (docs/raisonnement.md).
+`outcome`) gains `session_cut` only when the proof was seen or could not be read (docs/raisonnement.md) — and of
+the logins seen, their number and the time of the last alone (`_seen_said`): an account is a syslog line's text,
+written by whoever writes to the VM's syslog (SEC-A3a); it is said on the card, never in the memory.
 """
 from __future__ import annotations
 
@@ -37,7 +40,7 @@ NEW_ONLY = "Blocked: new connections only; a session already open is not cut. Is
 # How a card announces the cut: the approval of a card that says it, without the proof held here, is `lost`.
 ANNOUNCED = "Approving the block also cuts the sessions already open from"
 SCOPE = "host TCP sessions of that address only; containers, kernel tunnels and UDP not seen"
-KEEP_S = 7 * 24 * 3600.0          # a card announced is approved within the week, or its proof is said lost
+KEEP_S = 7 * 24 * 3600.0          # a proof is held a week: approved later, it is said lost
 KEPT_MAX = 500                    # the notes held, the oldest dropped first
 LOGINS_SAID = 3
 
@@ -68,7 +71,7 @@ def proof(signal: dict, ip: str) -> dict:
         return {"status": NOT_SEEN}
     if row.get("Correlation") == COMPROMISED:
         logins = [x for x in (row.get("SuccessfulLogins") or []) if isinstance(x, dict)]
-        return {"status": SEEN, "logins": logins[-LOGINS_SAID:]}
+        return {"status": SEEN, "logins": logins[-LOGINS_SAID:], "count": len(logins)}
     check = row.get("LoginCheck")
     if isinstance(check, dict) and check.get("status") == "unchecked":
         return {"status": UNREADABLE, "why": str(check.get("why") or "?")[:200]}
@@ -88,9 +91,9 @@ def after_block(connector, resource_id: str, ip: str, outcome, seen: dict | None
         return {**outcome, "session_cut": {"status": "not_run", "proof": LOST, "ip": ip}}
     if status != SEEN:
         return outcome
-    logins = (seen or {}).get("logins") or []
+    logins = _seen_said(seen)
     if outcome.get("status") == "dry_run" or getattr(connector, "dry_run", True) is not False:
-        return {**outcome, "session_cut": {"status": "dry_run", "ip": ip, "logins": logins}}
+        return {**outcome, "session_cut": {"status": "dry_run", "ip": ip, **logins}}
     from glorfindel.providers.interface import provided
     cut = provided(connector, "drain_blocked_ip")
     if cut is None:
@@ -102,7 +105,19 @@ def after_block(connector, resource_id: str, ip: str, outcome, seen: dict | None
             res = {"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
     if not isinstance(res, dict):
         res = {"status": "failed", "error": "the cut's answer could not be read"}
-    return {**outcome, "session_cut": {**res, "ip": ip, "logins": logins}}
+    return {**outcome, "session_cut": {**res, "ip": ip, **logins}}
+
+
+def _seen_said(seen) -> dict:
+    """What the outcome keeps of the logins seen: their number and the time of the last, never an account — the
+    outcome goes to the memory the model reads again (memory._cycle_to_text), and an account is a syslog line's
+    text (SEC-A3a). The accounts are said on the card alone (`on_card`)."""
+    from glorfindel.correlation import instant
+    logins = [x for x in (seen or {}).get("logins") or [] if isinstance(x, dict)]
+    count = (seen or {}).get("count")
+    times = [t for t in (instant(x.get("at")) for x in logins) if t is not None]
+    return {"logins_seen": count if type(count) is int and count >= len(logins) else len(logins),
+            "last_login_at": max(times).isoformat() if times else ""}
 
 
 def case(cut) -> str:
@@ -120,8 +135,9 @@ def said(cut: dict) -> str:
     ip = cut.get("ip") or "the address"
     which = case(cut)
     if which == LOST:
-        return (f"block in place, but the sessions already open from {ip} were not cut: the login its card "
-                "announced was seen before the watch restarted, and is no longer held — isolate the VM to cut them")
+        return (f"block in place, but the sessions already open from {ip} were not cut: the proof of the login "
+                "its card announced is no longer held by this watch (a restart, or a proof expired or dropped "
+                "since the card) — isolate the VM to cut them")
     if which == "pending":
         return (f"block in place, but the cut of the sessions already open from {ip} was still running on Azure "
                 "after its first wait, and is not followed — an attacker logged in from it may keep the hand: "

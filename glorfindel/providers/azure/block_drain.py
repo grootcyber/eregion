@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 from glorfindel.providers.azure import run_command
 from glorfindel.providers.azure.sdk import _enum_text, _is_iam_error
 from glorfindel.response.ids import _parse_vm_resource_id
-from glorfindel.response.policy import _ERR_MAX, _first_line, drain_scope
+from glorfindel.response.policy import _ERR_MAX, _first_line, drain_scope, single_host_ip
 
 # The refusal of the Run Command, said as the isolation's (SEC11, R-03): the role is given VM by VM.
 CUT_REFUSED = ("Run Command refused on this VM: the role \"Eregion Glorfindel Session Drain\" is not there "
@@ -40,9 +40,12 @@ CUT_REFUSED = ("Run Command refused on this VM: the role \"Eregion Glorfindel Se
 
 def address_filter(ip: str) -> str:
     """The `ss` filter of one address, quoted for the shell: the address, and an IPv4 in its IPv6 form too.
-    Raises ValueError when `ip` is not one host's address (nothing else ever reaches the shell)."""
-    addr = ipaddress.ip_address(str(ip).strip())
-    addr = getattr(addr, "ipv4_mapped", None) or addr
+    Raises ValueError when `ip` is not one host's address (nothing else ever reaches the shell, nor `ss`'s
+    grammar): the approval's judge (`policy.single_host_ip`: no range, nor an unspecified, loopback, multicast
+    or link-local address), and never an IPv6 zone (`%<scope>`: its text would be written inside the filter)."""
+    if "%" in str(ip):
+        raise ValueError(f"an IPv6 zone is refused: {str(ip)[:60]!r}")
+    addr = ipaddress.ip_address(single_host_ip(str(ip)))
     if addr.version == 4:
         flt = f"( dst {addr} or dst [::ffff:{addr}] )"
     else:
