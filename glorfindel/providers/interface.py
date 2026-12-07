@@ -117,10 +117,15 @@ def _held(declared: ProviderCapabilities) -> ProviderCapabilities:
     return declared
 
 
-def provided(connector, name: str):
+def provided(connector, name: str, *, on_class: bool = False):
     """The connector's own `name`, bound, or None when it leaves it to the interface's default (CTR5):
     the way the core reads a hook — a pass whose hook is not provided does nothing, and the readiness
-    says it. A member the connector does not have at all (a plain test double): None too."""
+    says it. A member the connector does not have at all (a plain test double): None too.
+    `on_class`: provided only when the connector's class carries its own — a double that answers every name (a
+    `MagicMock`, with a spec or not) or holds it on the instance alone provides nothing. How the reassertion
+    asks `perimeter_nsg_now` (RSM3, CTR5b): a connector that can't say is asked nothing, never refused."""
+    if on_class and getattr(type(connector), name, None) in (None, getattr(CloudConnector, name, None)):
+        return None
     found = getattr(connector, name, None)
     if found is None or name in getattr(connector, "__dict__", {}):
         return found

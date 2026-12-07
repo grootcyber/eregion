@@ -380,7 +380,7 @@ quels droits, ce qui le prouve, et si une main la fait.
 | 7 | **La détection, l'isolement autonome et sa vérification** | la watch d'Imladris : `Reader` et `Log Analytics Reader` sur le banc, « Response », « Session Drain » sur gondolin ; `isolate_vm` en `non_disruptive` ; la coupure des sessions suivie sur Azure (DRN1) | le cycle `isolate_vm` relu `verified=True` ; la carte d'isolement | non |
 | 8 | **Le rapport intermédiaire** | `bench-run` compose `make bench-report RUN=<run_id>` à sa sortie, sur le poste (BNC1), une fois le cycle du run écrit sur Imladris, relu 10 min au plus (BNC3a) | `runs/bench/<run_id>.json` et son Markdown, sur le poste | non |
 | 9 | **L'attente**, en quarantaine | personne : la VM reste isolée, réaffirmée chaque minute (§3.3) | l'état d'isolement d'Imladris, la carte | — |
-| 10 | **Le geste 2 : le restore** (§4) | aujourd'hui `make bench-restore TARGET=gondolin RUN=<run_id>` sur le poste, sous la paire de la console ; demain, la carte d'isolement (FS1g, TOT1) | le job du coffre `Completed` ; la neutralisation (SEC17) dans le journal d'activité | **oui** |
+| 10 | **Le geste 2 : le restore** (§4) | aujourd'hui `make bench-restore TARGET=gondolin RUN=<run_id>` sur le poste, sous la paire du poste (TOT1e, jamais celle de la console : `docs/operations.md`, « La paire du poste (TOT1e) ») ; demain, la carte d'isolement (FS1g, TOT1) | le job du coffre `Completed` ; la neutralisation (SEC17) dans le journal d'activité | **oui** |
 | 11 | **La levée, par Imladris** | la watch lit la reprise sur Azure chaque minute (REC1) : le job fini, sur place, le point antérieur, la VM qui tourne, la neutralisation par le seul journal (REC1b) ; aujourd'hui la levée suit le mode de gondolin (`non_disruptive` : seule) ; à venir, LEV1 (LEV3 et suivants) en fait la règle d'un exercice prouvé par le plan de contrôle ; son seul `Reader` | le cycle de son `recovery_complete`, `release_isolation` vérifié ; ou une carte « levée retenue » qui dit pourquoi | non (une carte, si retenue) |
 | 12 | **Le rapport final** (§5) | composé seul : sur le poste à la fin de `bench-restore` (BNC3a), puis sur Imladris en fin de run (BNC4) | `runs/bench/<run_id>.json` ; le message du bot de Glorfindel | non |
 | 13 | **La remise en état** (§6) | les lectures dans le rapport ; les gestes à froid à l'opérateur | la section « état du banc à la fin » du rapport | les gestes à froid |
@@ -621,8 +621,12 @@ se fait au banc (0.9.x). BNC2 dit seulement où ils entrent dans le run.
 ### 4.3 D'ici là : `make bench-restore`, depuis le terminal du poste
 
 Le restore part du poste, au clavier ou depuis le téléphone par le terminal du poste (MOB1), sous la
-paire de la console pour cette seule commande. `scripts/bench_restore.py`, dans l'ordre : le garde
-de session et le terminal ; la paire présente (ses noms dits, jamais ses valeurs) ; le moment, le T0
+paire du poste pour cette seule commande (TOT1e : `EREGION_WORKSTATION_RESTORE_CLIENT_ID` et
+`…_CERTIFICATE_PATH`, un certificat dont la clé reste sur le poste ; jamais celle de la console, qui
+ne la remplace pas : `docs/operations.md`, « La paire du poste (TOT1e) »). `scripts/bench_restore.py`,
+dans l'ordre : le garde de session, et la paire du poste lue avec lui, avant l'état d'Imladris et tout
+appel au cloud ; le terminal ; la paire présente (ses noms dits, jamais ses valeurs ; sans elle, le
+geste qui la pose) ; le moment, le T0
 du rapport du run (`RUN=`) ; la VM, une seule de ce nom ; le nom tapé ; le dry-run ; « [o/N] » ; puis
 `glorfindel restore … --wait --yes --keep-isolated`. `--keep-isolated` toujours : la levée est celle
 d'Imladris. La clé matérielle du SSH du téléphone tient lieu de second facteur
