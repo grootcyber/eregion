@@ -495,3 +495,123 @@ def test_the_check_reads_the_pairs_content(grouped):
     assert c.verify_block_ip(A, WEB).get("verified") is not True
     assert c.verify_block_ip(B, WEB).get("verified") is True
     assert _c_of(f).verify_block_ip(B, WEB).get("verified") is True
+
+
+# ── r1 of BLK2b2's review: the lift waits, the watch's authority on `respond`, the lift judges again ─────────
+
+def test_a_failed_lift_is_never_undone_by_the_reprise_of_a_cut_placement(grouped):
+    """BLK2-Q2 (« the lift waits », M5533): a placement of B cut off, then the operator's lift of B fails — the next
+    pass of the reassertion never finishes the placement: nothing written, the lift's marks left as they are."""
+    from glorfindel.reassert import _reassert_block
+    from .fake_azure import throttled
+    f, c, nsg, _, chaos = _w()
+    c.block_suspicious_ip(A, WEB)
+    _cut(c, chaos)
+    chaos.arm("rule.write", "before", chaos.seen.get(("rule.write", "before"), 0) + 1, throttled("rule.write"))
+    out = c.unblock_ip(B, WEB)
+    assert out["status"] == "unblock_partial", out
+    assert _entries()[B].get("unblock_failed") and _entries()[B].get("placing_at")
+    before = copy.deepcopy(_rules(f, nsg))
+    report: list[dict] = []
+    _reassert_block(c, _act(), "web", B, report, ref=WEB)
+    assert report == [] and _rules(f, nsg) == before, report
+    assert not _entries()[B].get("reasserted_at")
+
+
+def test_a_lift_running_holds_the_reprise_of_a_cut_placement_too(grouped):
+    """The same, a lift still running (`unblocking_at`, fresh): the reprise waits for it."""
+    from glorfindel.reassert import _reassert_block
+    from glorfindel.response.state import _update_block_entry
+    f, c, nsg, _, chaos = _w()
+    c.block_suspicious_ip(A, WEB)
+    _cut(c, chaos)
+    _update_block_entry(WEB, B, unblocking_at=NOW)
+    before = copy.deepcopy(_rules(f, nsg))
+    report: list[dict] = []
+    _reassert_block(c, _act(), "web", B, report, ref=WEB)
+    assert report == [] and _rules(f, nsg) == before, report
+
+
+@pytest.mark.parametrize("watched", [False, True], ids=["away", "the-watchs-host"])
+def test_respond_marks_its_connector_as_the_cli_gestures(monkeypatch, tmp_path, watched):
+    """BLK2-Q5 (M5587): `glorfindel respond` writes the pair through its agent's connector — marked as block,
+    unblock and reset are: away from a live watch, `away` (refused before any write), never merged."""
+    import json
+
+    from click.testing import CliRunner
+
+    from glorfindel import cli, grouped_host
+    seen: list = []
+
+    class _Agent:
+        def __init__(self, **kw):
+            seen.append(kw.get("connector"))
+
+        def respond(self, data):
+            return {"action": "none", "escalate": False, "confidence": 0.0, "outcome": {}}
+
+    monkeypatch.setattr("glorfindel.agent.GlorfindelAgent", _Agent)
+    monkeypatch.setattr(cli, "_render_decision", lambda *a, **k: None)
+    monkeypatch.setattr(grouped_host, "watch_here", lambda: watched)
+    path = tmp_path / "mine_signals.jsonl"
+    path.write_text(json.dumps({"signal_id": "s1", "event": "detection", "timestamp": NOW, "provider": "azure",
+                                "resource_type": "vm", "resource_id": WEB}) + "\n")
+    result = CliRunner().invoke(cli.cli, ["respond", str(path), "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert len(seen) == 1 and seen[0] is not None and seen[0].grouped_host == ("" if watched else "away")
+
+
+def test_the_lift_judges_the_members_again_before_it_writes(grouped):
+    """BLK2-Q6 at a lift (M5599): a member whose deny Azure no longer holds, refused now by the guard at the write,
+    is never written again by another address's lift — abandoned, its card, said; one Azure holds stays."""
+    from glorfindel.response.state import _save_block_state
+    f, c, nsg, _, _ = _w()
+    c.block_suspicious_ip(A, WEB)
+    c.block_suspicious_ip(C, WEB)
+    placed = [dict(p) for p in _entries()[A]["placements"]]
+    _save_block_state("web", PRIVATE, WEB, nsg="rg-app/nsg-web", nsg_scope="nic", rule=_names()[0], scoped=True,
+                      placements=placed)
+    out = c.unblock_ip(A, WEB)
+    assert out["status"] == "unblocked" and out["abandoned"] == [PRIVATE], out
+    assert _sides(_pair(f, nsg)[0], "source") == {C} and _sides(_pair(f, nsg)[1], "destination") == {C}
+    assert PRIVATE not in _entries() and C in _entries()
+    cards = _cards("protected_block")
+    assert len(cards) == 1 and cards[0]["action_params"] == {"ip": PRIVATE} and "BLK2-Q6" in cards[0]["reason"]
+
+
+def test_the_mirror_lift_never_writes_a_pair_whose_nic_is_another_vms_now(grouped):
+    """Finding 4 of r1: the entry's mirror (`nsg`/`rule`) lifted alone, no placement naming it — its NIC read from
+    a placement whose NIC bears the mirror's mark: a NIC now another VM's keeps the pair, said (M2590's guard)."""
+    from glorfindel.providers.azure.unblock import _mirror_nic
+    from glorfindel.response.state import _update_block_entry
+    f, c, nsg, _, _ = _w()
+    c.block_suspicious_ip(A, WEB)
+    c.block_suspicious_ip(B, WEB)
+    other = {"nic_id": WEB_NIC, "nsg_rg": "rg-net", "nsg_name": "nsg-subnet", "scope": "subnet",
+             "rule": "glorfindel-block-elsewhere"}          # the NIC's placement elsewhere, per address, already gone
+    _update_block_entry(WEB, A, placements=[other])
+    assert _mirror_nic(_entries()[A]) == WEB_NIC
+    _moved(f)
+    out = c.unblock_ip(A, WEB)
+    assert out["status"] == "unblock_partial", out
+    assert any("now attached to batch" in w for w in out["failed"]), out
+    assert _sides(_pair(f, nsg)[0], "source") == {A, B}
+
+
+def test_the_put_back_of_a_turned_pair_says_what_it_does_not_carry(grouped):
+    """BLK2-Q3 (« kept and said »), finding 5 of r1: a pair turned into an allow that names X with no entry, put
+    back to a deny by the reassertion — X is not carried over, and its card and report say so."""
+    from glorfindel.reassert import _reassert_block
+    f, c, nsg, _, _ = _w()
+    c.block_suspicious_ip(A, WEB)
+    c.block_suspicious_ip(B, WEB)
+    _turn(f, nsg)
+    _pair(f, nsg)[0]["source_address_prefixes"] = [A, B, X]
+    report: list[dict] = []
+    _reassert_block(c, _act(), "web", A, report, ref=WEB)
+    assert [r["outcome"] for r in report] == ["reapplied"], report
+    inb, _ = _pair(f, nsg)
+    assert inb["access"] == "Deny" and _sides(inb, "source") == {A, B}
+    assert f"Not carried into the grouped deny put back: {X}" in report[0]["detail"]
+    card = next(e for e in escalations.pending() if e.get("action") == "block_suspicious_ip")
+    assert X in card["reason"]

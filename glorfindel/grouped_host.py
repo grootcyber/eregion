@@ -39,3 +39,10 @@ def mark(connector, merge: bool = False, watched: bool | None = None):
     here = watch_here() if watched is None else watched
     connector.grouped_host = "" if here else ("merge" if merge else "away")
     return connector
+
+
+def connector_here(dry_run: bool):
+    """The connector of `glorfindel respond` (BLK2-Q5): its autonomous gestures write the pair as the CLI's do —
+    marked as block, unblock and reset are; never merged (no flag), as the reset."""
+    from glorfindel.actions import AzureConnector
+    return mark(AzureConnector(dry_run=dry_run))

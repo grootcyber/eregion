@@ -4776,9 +4776,10 @@ class IsolationMachine(RuleBasedStateMachine):
     def _grouped_turned_put_back(self, vm: str, out: dict, marks: set) -> set:
         """BLK2-Q2 (Jonathan's decision of 07/12, the grouped switch on): a lift never rewrites a grouped pair
         someone turned into an allow — it waits, `kept`. The test's journal (`tampered`, the naming, A0) finds
-        each of the VM's grouped rules turned; each is said « kept: » by its name — else I3 —; the operator
-        puts it back as it was, as the card asks (the reassertion would), and the lift runs again. Both halves
-        of such a pair count as kept for this try, nothing else. (NSG key, rule name) pairs."""
+        each of the VM's grouped rules turned; each is said « kept: » by its name — else I3 —; then the rule
+        is restored here as it was before it was turned (what the operator does, as the card asks, or the
+        reassertion would) — nothing more: the teardown's loop tries the lift again. Both halves of such a pair
+        count as kept for this try, nothing else. (NSG key, rule name) pairs."""
         import re
         from glorfindel.providers.azure.grouped_names import is_grouped_name
         texts = [str(s).lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]

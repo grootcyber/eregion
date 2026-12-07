@@ -200,9 +200,13 @@ class GroupedLiftMixin:
             return False
         inb = rules[names[0]]
         nic_ips = p["ips"] if "ips" in p else [a for a in (_prefixes(inb, "destination") if inb else ()) if a != "*"]
-        members, _ = grouped_members(_load_block_entries(resource_id), (rg.lower(), nsg.lower(), base.lower()),
-                                     nic_ips, lift=ip)
+        key = (rg.lower(), nsg.lower(), base.lower())
+        members, _ = grouped_members(_load_block_entries(resource_id), key, nic_ips, lift=ip)
         read = set().union(*(listed(r) for r in rules.values()))
+        # BLK2-Q6, as a placement: a member whose deny Azure no longer holds judged again before it is written —
+        # refused, abandoned (its entry's placement off, its card), said; one Azure holds stays (ISO9).
+        members = self._rejudge(members, read, ip, key, resource_id.rstrip("/").rsplit("/", 1)[-1], resource_id,
+                                said if said is not None else {})
         kept, refused = judge_foreign(read - set(members) - {_host(ip)}, nic_ips)
         _said_into(said, kept, refused)
         written = sorted(set(members) | set(kept))

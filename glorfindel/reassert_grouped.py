@@ -32,7 +32,11 @@ def mates(ref: str, entry: dict) -> list[dict]:
 
 
 def pair_spent(ref: str, entry: dict) -> list[str]:
-    """The addresses of the grouped pair when another of them was put back already (M2589), else []."""
+    """The addresses of the grouped pair when another of them was put back already (M2589), else [].
+
+    Counted for the whole pair, on purpose: a mate's `reasserted_at` is written on its own entry (another state
+    key), yet the put-back rewrote the one list both hold. Conservative: it can only refuse a second put-back
+    (said, the addresses named), never allow one the per-address rule would refuse."""
     others = mates(ref, entry)
     if not any(e.get("reasserted_at") for e in others):
         return []
@@ -54,6 +58,15 @@ def pair_words(ref: str, entry: dict, ip: str, vm: str, spent: list[str]) -> str
         return ""
     held = sorted({ip} | {str(e.get("ip")) for e in others})
     return f" Its grouped pair holds {', '.join(held)}: what is done to the pair reaches each of them (§4)."
+
+
+def not_carried_words(addresses) -> str:
+    """One line of the card of a put-back (BLK2-Q3, « kept and said »): a grouped pair someone turned into an allow,
+    put back to a deny — what the allow named past the state's list is not carried over, said by its addresses."""
+    if not addresses:
+        return ""
+    return (f" Not carried into the grouped deny put back: {', '.join(sorted(set(addresses)))}, named by the allow it "
+            "had been turned into, with no entry here (BLK2-Q3) — `glorfindel block` adopts one.")
 
 
 def resume_placing(connector, b: dict, vm: str, rid: str, ip: str, report: list[dict], ref: str,
@@ -87,12 +100,13 @@ def resume_placing(connector, b: dict, vm: str, rid: str, ip: str, report: list[
         return True
     try:
         with putting_back():
-            connector.block_suspicious_ip(ip, rid, scope="vm", threat_port=b.get("threat_port"))
+            put = connector.block_suspicious_ip(ip, rid, scope="vm", threat_port=b.get("threat_port"))
     except Exception as exc:
         report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "failed",
                        "detail": f"{ip}: its placement cut off, not finished ({' '.join(str(exc).split())[:200]})"})
         return True
     _update_block_entry(ref or vm, ip, reasserted_at=datetime.now(timezone.utc).isoformat())
     report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "reapplied",
-                   "detail": f"The block of {ip} on {vm}, cut off while its grouped pair was written: finished once."})
+                   "detail": f"The block of {ip} on {vm}, cut off while its grouped pair was written: finished once."
+                   + not_carried_words(put.get("not_carried") if isinstance(put, dict) else None)})
     return True

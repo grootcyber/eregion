@@ -1086,10 +1086,25 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
     politique la refuse ; la vérification lit le contenu de la paire ; la préparation juge au numéro de
     la paire (`_grouped_number`, `readers.py`) ;
   - **le reset et la levée** : une paire dont la carte est maintenant celle d'une autre VM n'est jamais
-    réécrite ni supprimée (M2590) ; une levée ne réécrit jamais une moitié seule (M5566).
-  **Mutants : 8**, M2573, M2574, M2575, M2589, M2590, M2593, M2594 (les définitions ci-dessous) et M5566
-  (la moitié seule réécrite par la levée), dans `scripts/mutants/BLK2b2.py`, mesurés par
-  `tests/unit/test_grouped_guards.py`. Réserve inemployée : M5567–M5569.
+    réécrite ni supprimée (M2590) ; une levée ne réécrit jamais une moitié seule (M5566) ; le balayage du
+    reset ne prend jamais la paire groupée d'une autre carte pour un blocage de périmètre (M5567) ; une
+    moitié seule qui ne tient que l'adresse levée est supprimée (M5568, M5569) ;
+  - **la relecture r1 (07/12)** : la reprise d'une pose coupée n'écrit jamais par-dessus une levée humaine
+    en échec ou en cours (`unblock_failed`, `unblocking_at` : la levée attend, la reprise aussi, M5533) ;
+    `glorfindel respond` écrit par un connecteur marqué comme ceux de `block`, `unblock` et `reset`, jamais
+    fusionné (`grouped_host.connector_here`, M5587) ; la levée d'une adresse rejuge les autres membres
+    avant d'écrire, comme l'ajout, et dit les abandonnés (`abandoned`, M5599) ; la levée du miroir d'une
+    entrée (`nsg`/`rule`) passe la carte d'un placement qui porte sa marque, pour la garde de M2590 ; la
+    remise d'une paire retournée dit, sur sa carte et au rapport, les adresses que l'allow nommait sans
+    entrée ici, non reportées dans le refus (`not_carried`, BLK2-Q3).
+  **Mutants : 14**, M2573, M2574, M2575, M2589, M2590, M2593, M2594 (les définitions ci-dessous), M5566
+  (la moitié seule réécrite par la levée), M5567 à M5569 (le balayage, la moitié seule) et, de la relecture
+  r1, M5533, M5587, M5599, dans `scripts/mutants/BLK2b2.py`, mesurés par `tests/unit/test_grouped_guards.py`.
+  **Limites dites** : à la promotion, un membre abandonné par le rejugement a sa carte `protected_block`
+  mais ne figure pas dans le résultat de la promotion ; le miroir d'une entrée sans placement qui porte sa
+  marque se lève sans carte connue (la garde de M2590 ne juge alors rien, comme avant) ; un membre dont la
+  levée n'a pas abouti reste dans la liste (§2) : la remise d'un autre membre l'y réécrit, le statu quo des
+  règles, pas une reprise.
   **Ce qu'il renvoie** : le second nom et I4D (le défaut d'origine de M2516), la migration, la promotion
   avec sa preuve de couverture, l'admission, le faux Azure réglé sur les limites : BLK2b4 ; les deux tests
   d'entrelacement (un seul processus) : restent une limite, le verrou prouvé par `_one_writer` ; le verrou
@@ -1186,10 +1201,16 @@ d'origine, M2516 n'a pas de code dans BLK2b1 (reporté), les trois définitions 
 - La watch fait autorité : sur son hôte, la CLI écrit sous son verrou, dans son état ; ailleurs, elle relit
   la paire (deux sens, deux noms, la liste de périmètre du NSG) et refuse le geste groupé si une adresse
   manque à l'état de cet hôte, en nommant `docker exec -it eregion-watch glorfindel …` et
-  `--merge-azure-list` : une restriction de CMD1, dite comme telle (BLK2-Q5).
+  `--merge-azure-list` : une restriction de CMD1, dite comme telle (BLK2-Q5). `glorfindel respond` aussi :
+  son connecteur est marqué comme celui des gestes, jamais fusionné (r1 de BLK2b2).
 - Une adresse dont le refus n'est pas effectif est rejugée par `blockable_ip` avant d'être écrite ;
   refusée, elle part et c'est dit ; un refus ISO9 encore effectif reste, un refus ISO9 disparu n'est pas
-  recréé, l'entrée close, la carte `protected_block` (BLK2-Q6).
+  recréé, l'entrée close, la carte `protected_block` (BLK2-Q6). La levée d'une adresse rejuge de même les
+  autres membres avant d'écrire, et dit ceux qu'elle abandonne (r1 de BLK2b2).
+- Une levée humaine en échec ou en cours n'est jamais défaite par la reprise d'une pose coupée : la
+  reprise attend la levée (BLK2-Q2, r1 de BLK2b2).
+- La remise d'une paire retournée en refus dit les adresses que l'allow nommait sans entrée ici : elles ne
+  sont pas reportées dans le refus, `glorfindel block` en adopte une (BLK2-Q3, r1 de BLK2b2).
 - La promotion ne réécrit la paire de la VM qu'après la preuve que le périmètre couvre ce qu'elle
   refusait.
 - Le pas passe à 1 de 200 à 999, refusé et dit au-delà : un changement de convention ; 800 places au plus,
@@ -1200,7 +1221,7 @@ d'origine, M2516 n'a pas de code dans BLK2b1 (reporté), les trois définitions 
 - La limite de règles compte encore ; les 6,000 adresses se comptent de chaque côté ; une admission par
   NSG et par direction ; avant M1, 200 adresses au plus par paire, une borne du produit.
 - La machine à trois attaquants, et une propriété tirée du journal, pas « à tout moment ».
-- Cinq lots : BLK2b1 (30 mutants) et BLK2b2 (8, les gardes et les reprises) derrière un interrupteur
+- Cinq lots : BLK2b1 (30 mutants) et BLK2b2 (14, les gardes et les reprises) derrière un interrupteur
   éteint ; BLK2b4, la migration et les limites, éteint ; BLK2b3, le périmètre en liste par NSG (BLK2-Q4) ;
   BLK2b5 l'allume, après la mesure au banc (le découpage de l'Orchestre, 07/12).
 

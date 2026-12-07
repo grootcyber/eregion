@@ -3,9 +3,10 @@ verify_block_ip in verify_block.py since I4B).
 """
 from __future__ import annotations
 
-from glorfindel.providers.azure.grouped_names import is_grouped_name
+from glorfindel.providers.azure.grouped_names import grouped_mark, is_grouped_name
 from glorfindel.providers.azure.nsg import (
     _ip_scoped,
+    _nic_mark,
     _nic_owns,
     _rule_name,
 )
@@ -42,14 +43,26 @@ def _placement_key(p: dict) -> tuple[str, str, str]:
     return (str(p.get("nsg_rg", "")).lower(), str(p.get("nsg_name", "")).lower(), str(p.get("rule", "")).lower())
 
 
+def _mirror_nic(entry: dict) -> str:
+    """The NIC of an entry's grouped mirror (`nsg`/`rule`): the entry's own `nic_id` when it has one, else that of a
+    placement whose NIC bears the mark the mirror's name ends with — "" when none does (nothing to guard by)."""
+    if entry.get("nic_id"):
+        return str(entry["nic_id"])
+    mark = grouped_mark(str(entry.get("rule") or ""))
+    return next((str(p["nic_id"]) for p in entry.get("placements") or [] if isinstance(p, dict) and p.get("nic_id")
+                 and _nic_mark(str(p["nic_id"])) == mark), "")
+
+
 def _said_foreign(said: dict, resource_id: str = "", vm_name: str = "") -> dict:
     """What a grouped pair's lift kept or left out that no entry names (BLK2-Q3), said — the kept ones on their
-    card too, with both gestures (BLK2b2); nothing else adds."""
+    card too, with both gestures (BLK2b2) —, and the members it abandoned, refused now (BLK2-Q6, their card
+    written by `_abandon`); nothing else adds."""
     if said["foreign"] and resource_id:
         from glorfindel.response.grouped_cards import say_foreign
         say_foreign(resource_id, vm_name, said["foreign"])
     return {**({"foreign": said["foreign"]} if said["foreign"] else {}),
-            **({"members_dropped": said["dropped"]} if said["dropped"] else {})}
+            **({"members_dropped": said["dropped"]} if said["dropped"] else {}),
+            **({"abandoned": said["abandoned"]} if said.get("abandoned") else {})}
 
 
 class _KeptGuard(dict):
@@ -163,8 +176,9 @@ class UnblockMixin:
             done = {(p["nsg_rg"], p["nsg_name"], p["rule"]) for p in entry.get("placements", [])}
             if is_grouped_name(entry["rule"]):   # BLK2b1: a grouped pair by its content, never by its name
                 if (r_rg, r_name, entry["rule"]) not in done:
-                    self._lift_grouped({"nsg_rg": r_rg, "nsg_name": r_name, "rule": entry["rule"]}, ip, resource_id,
-                                       guard, mates, failed, deleted, said)
+                    self._lift_grouped({"nsg_rg": r_rg, "nsg_name": r_name, "rule": entry["rule"],
+                                        "nic_id": _mirror_nic(entry)}, ip, resource_id, guard, mates, failed, deleted,
+                                       said)          # its NIC known: never a pair now another VM's (M2590)
                 done.add((r_rg, r_name, entry["rule"]))
             if (r_rg, r_name, entry["rule"]) not in done:
                 _del(r_rg, r_name, entry["rule"])

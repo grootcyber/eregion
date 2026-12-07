@@ -233,8 +233,8 @@ glorfindel unblock <ip> <resource_id> --yes  # supprimer une règle block IP
 #   jusqu'à BLK2b5) : sur un hôte sans watch vivante, la paire groupée qui porte une adresse inconnue de l'état
 #   de cet hôte refuse le geste (« the watch … is the authority », rien n'est écrit) — le lancer dans le conteneur
 #   de la watch (docker exec -it eregion-watch glorfindel …), ou avec ce drapeau, qui écrit l'union de l'état et
-#   d'Azure, dite. Une dérogation à CMD1 (dit, jamais refusé), pour la voie groupée seule ; le reset ne fusionne
-#   jamais (docs/design/blocage-groupe.md, §16, BLK2-Q5)
+#   d'Azure, dite. Une dérogation à CMD1 (dit, jamais refusé), pour la voie groupée seule ; le reset et
+#   glorfindel respond ne fusionnent jamais (docs/design/blocage-groupe.md, §16, BLK2-Q5)
 glorfindel isolate <groupe>/<nom> --yes      # CMD1 : contenir de sa main — approuver une carte tenue quand la
                                              # console est fermée (le poste, Termius : MOB1), ou sans carte
 glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloquer une adresse de sa main ;

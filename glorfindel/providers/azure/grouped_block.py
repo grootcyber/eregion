@@ -35,7 +35,7 @@ from glorfindel.providers.azure.nsg import (
     _shadowing_rules,
 )
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
-from glorfindel.providers.azure.grouped_lift import grouped_members, judge_foreign, listed
+from glorfindel.providers.azure.grouped_lift import _named, grouped_members, judge_foreign, listed
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.providers.azure.unblock import _placement_key
 from glorfindel.response.block_intent import done_placing, note_placing
@@ -182,6 +182,10 @@ class GroupedBlockMixin:
         said["foreign"] += [k for k in kept if k not in said["foreign"]]     # leave it; else not written again
         said["dropped"] += [r for r in refused if r not in said["dropped"]]
         members = sorted(set(members) | set(kept))
+        # BLK2-Q3, a pair someone turned put back to a deny by the reassertion alone (BLK2-Q2): what its allow names
+        # past the list written is not carried over — an allow lets through, it never takes in —, said.
+        if past := sorted(set().union(*map(_named, self._turned_half(plan))) - set(members) - {ip, "*", "any", ""}):
+            said["not_carried"] = sorted({*said.get("not_carried", []), *past})
         note_placing(vm_name, ip, resource_id, [{"nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": in_name}],
                      threat_port, exposed)           # E2: before the first PUT
         self._put_grouped(nsg_rg, nsg_name, in_name, "Inbound", prio["inbound"], members, nic_side)
@@ -281,7 +285,9 @@ class GroupedBlockMixin:
                          ("merged", "read on Azure with no entry of this host's state, written with it "
                                     "(--merge-azure-list, BLK2-Q5): "),
                          ("abandoned", "no longer on Azure and refused by the guard at the write now, not written "
-                                       "again, its entry closed there (BLK2-Q6): ")):
+                                       "again, its entry closed there (BLK2-Q6): "),
+                         ("not_carried", "named by the allow someone turned the grouped pair into, not carried into "
+                                         "the deny put back (BLK2-Q3, `glorfindel block` to adopt it): ")):
             if said.get(k):
                 out[k] = said[k]
                 notes.append(words + ", ".join(x if isinstance(x, str) else f'{x["nsg"]}/{x["rule"]} '

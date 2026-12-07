@@ -247,7 +247,8 @@ def respond(signals_file: str, dry_run: bool, model: str, memory_path: str | Non
         console.print("[yellow]No signals found in file.[/yellow]")
         return
 
-    agent = GlorfindelAgent(dry_run=dry_run, model=model, memory_path=memory_path)
+    from glorfindel.grouped_host import connector_here       # BLK2-Q5: away from the watch, refused
+    agent = GlorfindelAgent(dry_run=dry_run, model=model, memory_path=memory_path, connector=connector_here(dry_run))
     # SEC3: a recovery_complete lifts an isolation alone only from where the defender alone
     # writes it (`glorfindel restore`, glorfindel/signal_origin.py) — not from runs/.
     from glorfindel import signal_origin

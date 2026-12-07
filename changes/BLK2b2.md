@@ -14,10 +14,15 @@
   (`readers.py`). A pair whose card is now another VM's is never rewritten nor deleted; a lift never
   rewrites one half alone. Nothing turns on: the switch (`grouped_names.GROUPED`) stays off until BLK2b5,
   after the measure on the bench; the migration, the second name's I4D and the fake Azure's limits are
-  BLK2b4's; the perimeter as a list per NSG and its lock, BLK2b3's.
+  BLK2b4's; the perimeter as a list per NSG and its lock, BLK2b3's. From the review's first round: a
+  placement cut off is never resumed over a human lift that failed or still runs (the lift waits); a lift
+  judges the pair's other members again before it writes, as a block does, and says those it drops
+  (`abandoned`); the lift of an entry's mirror passes the NIC of a placement bearing its mark, for the
+  guard of a NIC now another VM's; a turned pair put back to a deny names, on its card and in the report,
+  the addresses its allow held with no entry here, not carried over (`not_carried`).
   - Tests: `tests/unit/test_grouped_guards.py`, `tests/unit/test_invariants.py`
-    (`test_isolation_invariants_grouped`); mutants M2573, M2574, M2575, M2589, M2590, M2593, M2594 and
-    M5566 to M5569 (`scripts/mutants/BLK2b2.py`).
+    (`test_isolation_invariants_grouped`); mutants M2573, M2574, M2575, M2589, M2590, M2593, M2594,
+    M5566 to M5569, M5533, M5587 and M5599 (`scripts/mutants/BLK2b2.py`).
 
 ### Fixed
 - **A reset no longer takes another NIC's grouped pair for a perimeter block** (BLK2b2, ref. #1822;
@@ -43,6 +48,8 @@
   `--merge-azure-list` flag of `glorfindel block` and `glorfindel unblock`, which writes the union of the
   state and Azure, said (`merged`). The lift and the reset keep such a pair and say it; the reset never
   merges. A derogation from CMD1 (said, never refused) for the grouped path alone; off, nothing changes.
+  `glorfindel respond` builds its connector marked the same way, never merged
+  (`grouped_host.connector_here`).
   - Tests: `tests/unit/test_grouped_guards.py`.
 - **Contract `fournisseur` 1.0 (rewritten before the freeze): the attribute `grouped_host` out of the
   contract** (BLK2b2, ref. #1822; `docs/design/contrats-publics.md`). The Azure connector's mark of the
