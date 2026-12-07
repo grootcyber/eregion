@@ -6,10 +6,15 @@
   its source and destination prefixes listing the blocked addresses), and goes through what changes for
   each part of the code: the rule's name (`glorfindel-block-vm-<vm>-<mark>`, read by no address
   pattern), the list written from the local state under the VM's lock with the intent noted before the
-  write, the lift as a rewrite and the empty pair deleted, a turned rule now opening every address of its
-  pair, the shadowing still judged per address, the priority step brought to 1 between 200 and 999 and
-  refused beyond (the bound of Q29), the readers of both forms during the migration, the perimeter, the
-  guard judging every address of every write, Azure's limits quoted from their sources (with a gap: 1000
-  rules per NSG in the code, 2,000 on the limits page read on 07/12), the invariant machine with three
-  attackers, nine bench measures, and the split of BLK2b into two lots. It asks four questions of the
-  maintainer. No code changes.
+  write, every address whose lift has not gone through (held back, partial) kept in the list, the lift as
+  a rewrite and the empty pair deleted, BLK1's cap and expiry still counting and lifting per address (a
+  grouped pair is not a shared one), a turned rule now opening every address of its pair (left open
+  until a human acts in `human_only`), the shadowing still judged per address and I4D per old rule
+  replaced, the priority step brought to 1 between 200 and 999 as a change of convention and refused
+  beyond (the bound of Q29), the readers of both forms during the migration, the perimeter, a form guard
+  on every address of every write while an address protected since its block stays blocked and said
+  (ISO9 kept), the operator's CLI on a second host overwriting the list (said, a question), Azure's
+  limits quoted from their sources (with a gap: 1000 rules per NSG in the code, 2,000 on the limits page
+  read on 07/12), the invariant machine with three attackers on its twelve ways, nine bench measures,
+  and the split of BLK2b into two lots (13 and 8 mutants). It asks five questions of the maintainer. No
+  code changes.

@@ -1299,7 +1299,7 @@ briques:
   - id: g-blocage-groupe
     composant: glorfindel
     poste: g-agir
-    nom: "Design: one pair of block rules per network interface, every blocked address in it, its priority kept within 100-999; the migration, Azure's limits quoted, the bench measures and four questions for the maintainer"
+    nom: "Design: one pair of block rules per network interface, every blocked address in it, its priority kept within 100-999; the migration, Azure's limits quoted, the bench measures and five questions for the maintainer"
     etat: main
     release: "0.7"
     lots: [BLK2a]
