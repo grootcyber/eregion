@@ -413,8 +413,10 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   La preuve se lit dans ce que la watch tient déjà (la ligne du signal), aucune requête de plus ; une
   lecture des connexions illisible (`LoginCheck` « unchecked ») n'est pas une preuve : pas de coupure, et
   la carte le dit. La preuve qu'annonce une carte est tenue en mémoire par la watch, par l'id de la carte,
-  jamais lue sur la carte du magasin (SEC-B) ; une watch redémarrée depuis ne la tient plus : l'approbation
-  bloque sans couper, et le blocage est dit non vérifié (`lost`). La coupure se vérifie comme celle de
+  jamais lue sur la carte du magasin (SEC-B) ; une preuve que la watch ne tient plus (redémarrée depuis, ou
+  la preuve expirée ou écartée) : l'approbation bloque sans couper, et le blocage est dit non vérifié
+  (`lost`). Une coupure `pending` occupe encore la Run Command de la VM : un isolement décidé ensuite
+  pourrait voir sa coupure refusée en conflit (à mesurer avec ISO6). La coupure se vérifie comme celle de
   l'isolement (L7) : des sessions restantes, un Run Command refusé (le rôle « Session Drain »), Windows,
   une coupure encore en cours après sa première attente (jamais suivie : elle ne remplace pas celle de
   l'isolement) — le blocage reste, non vérifié, dit sur la carte. L'heure de la coupure s'écrit sur

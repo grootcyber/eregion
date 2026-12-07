@@ -255,7 +255,10 @@ Deux messages (`agent.py:1917-1934`) :
     traduira, avec un run de bout en bout de la main de Jonathan.
     Depuis ISO6b (#1824), l'`outcome` d'un blocage porte aussi `session_cut` quand la watch a vu
     l'adresse se connecter (la coupure de ses sessions, ou pourquoi elle n'a pas tourné) : le modèle le
-    lit par la mémoire, au cycle suivant ; un blocage sans connexion vue garde son `outcome` d'avant
+    lit par la mémoire, au cycle suivant. Des connexions vues, il ne garde que leur nombre et l'heure de
+    la dernière (`logins_seen`, `last_login_at`), **jamais un compte** : le nom d'un compte est le texte
+    d'une ligne syslog, que tout utilisateur de la VM peut écrire (SEC-A3a) ; la carte qui propose le
+    blocage le dit, la mémoire non (relecture r1, M3820). Un blocage sans connexion vue garde son `outcome` d'avant
     (`glorfindel/block_cut.py`, `docs/glorfindel.md`, « Le blocage et les sessions déjà ouvertes »).
 
 Ce que le modèle ne voit jamais : les requêtes en échec ou non lancées (`telemetry_gaps`, gardées hors

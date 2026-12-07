@@ -1004,8 +1004,13 @@ continue (R-B17, `docs/design/registre-isolation.md`). **La décision de Jonatha
   sur la ligne du brute force, COR1, `Correlation` et `SuccessfulLogins`) : le blocage coupe aussi les
   sessions de cette adresse sur la VM — `ss -K`, par Run Command, **l'adresse seule** (et sa forme
   IPv4-dans-IPv6, `::ffff:a.b.c.d`), validée comme une adresse d'hôte avant le shell
-  (`providers/azure/block_drain.py`, `drain_blocked_ip`). Le reste de la VM n'est pas touché. La sortie
-  du blocage porte `session_cut` (son statut, l'adresse, les connexions vues) ; la notification de
+  (`providers/azure/block_drain.py`, `drain_blocked_ip` : le juge de l'approbation, `single_host_ip`, et
+  jamais une zone IPv6 `%<scope>`, dont le texte s'écrirait dans le filtre de `ss`). Le reste de la VM
+  n'est pas touché. La sortie du blocage porte `session_cut` : son statut, l'adresse, **le nombre de
+  connexions vues et l'heure de la dernière** (`logins_seen`, `last_login_at`), **jamais un compte** — le
+  nom d'un compte est le texte d'une ligne syslog, que tout utilisateur de la VM peut écrire (SEC-A3a), et
+  la sortie entre dans la mémoire que le modèle relit (`docs/raisonnement.md`) ; les comptes sont sur la
+  carte qui propose le blocage, seulement. La notification de
   l'action et sa carte exécutée disent « The sessions already open from <ip> were cut too: a login from it
   was seen (host TCP sessions of that address only; containers, kernel tunnels and UDP not seen) ».
 - **Rien de vu** : le blocage seul, et la carte, le fil et la notification le disent : **« Blocked: new
@@ -1016,15 +1021,18 @@ continue (R-B17, `docs/design/registre-isolation.md`). **La décision de Jonatha
   tient déjà.
 
 **Le mode est celui du blocage.** Autonome là où le blocage l'est (`agent.execute_action`, juste après
-le blocage, dans le même verrou de la VM) ; en `human_only`, la carte qui propose le blocage **annonce** la
+le blocage ; chacun prend le verrou de la VM pour lui seul, l'un après l'autre : un autre écrivain de la VM,
+la réaffirmation par exemple, peut passer entre les deux — la coupure ne vise toujours que l'adresse ;
+seule la reprise du disjoncteur les tient sous un même verrou) ; en `human_only`, la carte qui propose le blocage **annonce** la
 coupure (« Approving the block also cuts the sessions already open from <ip> … ») et son approbation la
 lance (la file signée, `queue_watch._do_block_ip` ; la reprise du disjoncteur, `action_breaker._replay_one`) ;
 jamais par un autre geste (`glorfindel contain`, la repose de la réaffirmation). Une proposition signée ne
 porte pas la preuve, et une carte du magasin n'est pas une source de confiance (la console et le bot
 peuvent l'écrire, SEC-B) : **la preuve annoncée est tenue en mémoire par la watch**, par l'id de la carte,
-la VM et l'adresse (`block_cut.note`, `held` ; une semaine, 500 au plus). Une watch redémarrée depuis la
-carte ne la tient plus : l'approbation bloque, ne coupe rien, et la vérification le dit (`lost`, non
-vérifiée : une carte `verification_failed`, « isolate the VM to cut them »).
+la VM et l'adresse (`block_cut.note`, `held` ; une semaine, 500 au plus). Une preuve que la watch ne tient
+plus à l'approbation — quelle qu'en soit la cause : une watch redémarrée depuis la carte, une preuve de plus
+d'une semaine, ou écartée comme la plus ancienne des 500 — est `lost` : l'approbation bloque, ne coupe rien,
+et la vérification le dit (non vérifiée : une carte `verification_failed`, « isolate the VM to cut them »).
 
 **Vérifiée comme la coupure de L7** (`block_cut.verdict`, sur le modèle de `policy.isolation_verdict`) :
 des sessions restantes (`partial`), un Run Command refusé (le rôle « Eregion Glorfindel Session Drain »
@@ -1036,10 +1044,20 @@ ci-dessous, un poller par VM) ; le blocage est dit non vérifié, « not followe
 
 **Pour SID1** : l'heure de la coupure s'écrit sur l'entrée du blocage (`drains_at`, juste avant son Run
 Command) ; la garde des Run Command de Glorfindel la lit comme une coupure de la VM (ci-dessous, « Notre
-propre identité surveillée »), sans compter la VM comme isolée. Tests : `tests/unit/test_block_cut.py` ;
-mutants M2520–M2524. **La preuve au banc reste à ISO6** (#1535) : une session après un brute force réussi,
-coupée ; une session sans connexion vue, laissée, et la carte qui le dit ; la forme qu'écrit `ss` d'une
-adresse IPv4 sur une socket double pile.
+propre identité surveillée »), sans compter la VM comme isolée ; la porte de la levée (LEV3,
+`door_excuse.py`) la lit de même, les coupures des blocages de la même VM avec celles de son isolement
+(`block_drains`) — un blocage levé depuis oublie ses coupures, et sa Run Command redevient le geste d'un
+tiers. Tests : `tests/unit/test_block_cut.py` ; mutants M2520–M2524, M3820–M3823 (relecture r1).
+
+**Limites, dites.** Une coupure `pending` (encore en cours après 300 s) n'est pas suivie ; elle **occupe
+encore la Run Command de la VM** (Azure documente une seule Run Command à la fois par VM) : un isolement décidé
+ensuite sur cette VM pourrait voir sa propre coupure refusée en conflit (l'isolement dit alors sa coupure
+en échec ; à mesurer au banc avec ISO6). AWS : `unsupported`. Conteneurs, tunnels du noyau et UDP ne sont
+pas vus ; Windows n'est pas géré. **La preuve au banc reste à ISO6** (#1535) : une session après un brute
+force réussi, coupée ; une session sans connexion vue, laissée, et la carte qui le dit ; la forme qu'écrit
+`ss` d'une adresse IPv4 sur une socket double pile ; la Run Command de la coupure absente des cartes de
+SID1 ; le refus du rôle Session Drain qui laisse le blocage non vérifié ; une coupure `pending` suivie d'un
+isolement de la même VM.
 
 ### La coupure suivie sur Azure (DRN1, #677, 10/11)
 
