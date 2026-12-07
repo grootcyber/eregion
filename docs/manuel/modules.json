@@ -4158,7 +4158,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ISO22b"
+    "ISO22b",
+    "ISO22c"
    ],
    "issue": 1832,
    "doc": "docs/design/registre-isolation.md"

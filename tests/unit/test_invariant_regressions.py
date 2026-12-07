@@ -1659,7 +1659,9 @@ def test_a_failed_release_of_a_deleted_vm_keeps_its_nics_for_the_retry(monkeypat
     said, never `released`, a state kept that names the NIC (`known_nics`). Then the block's state
     is lost too: the retry knows the NIC from that kept state alone, finds the rules named for it
     and takes them off. Without it, the retry looked for nothing and said `released`, the rules
-    left on the tier NSG, aimed at an address Azure hands to the next VM."""
+    left on the tier NSG, aimed at an address Azure hands to the next VM. Since ISO22b, the mark of
+    a NIC in its VM's group finds them too: the kept NIC is told apart for a NIC in another group
+    (ISO22c, the test below)."""
     import shutil
 
     from glorfindel import actions
@@ -1691,6 +1693,70 @@ def test_a_failed_release_of_a_deleted_vm_keeps_its_nics_for_the_retry(monkeypat
             "the retry looked for nothing: the rules named for the deleted VM's NIC stayed", f.nsgs[key(tier)]["rules"])
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
+
+
+def test_a_failed_release_of_a_deleted_vm_keeps_a_nic_of_another_group_for_the_retry(monkeypatch):
+    """ISO22c (#1869, M1552), I7S: since ISO22b the release also finds a deleted VM's rules by their
+    mark, the NIC's id rebuilt in the VM's group — the sequence above passes with or without the kept
+    NICs. web's NIC here lives in the network's group (rg-net), not its VM's: Azure allows it. web
+    blocked, then isolated by the pair on the subnet's NSG, its isolation's state lost (a crash): only
+    its block's state names the NIC. web is deleted with its NIC; its release can't list the NSGs:
+    `release_partial`, a state kept that names the NIC (`known_nics`). The block is lifted since, its
+    state gone with it. The retry knows the NIC from that kept state alone and takes the pair off. Its
+    mark proves nothing here (rebuilt in rg-app1, the NIC's id is another): without the kept NIC, the
+    retry found nothing, said `released`, the pair left aimed at the address Azure hands to the next
+    VM, unsaid."""
+    import hashlib
+
+    from azure.core.exceptions import HttpResponseError
+
+    from glorfindel import actions
+
+    from .fake_azure import _error, nic_id
+
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    listing = {"fails": False}
+
+    def chaos(op, phase, write):
+        if op == "nsg.list" and listing["fails"]:
+            raise _error(HttpResponseError, 429, "(TooManyRequests) nsg.list: too many requests")
+
+    f = FakeAzure(chaos)
+    subnet_nsg = f.add_nsg("rg-net", "nsg-subnet")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", subnet_nsg)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-net", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": None}])
+    f.add_vm("rg-app2", "app", [{"rg": "rg-app2", "name": "app-nic", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": None}])
+    c = actions.AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    g = f.nsgs[key(subnet_nsg)]
+    mark = hashlib.sha256(nic_id("rg-net", "web-nic").lower().encode()).hexdigest()[:32]
+
+    assert c.block_suspicious_ip(ATTACKER, WEB1, scope="vm", threat_port=22)["status"] == "blocked"
+    assert c.isolate_vm(WEB1)["status"] == "isolated"
+    pair = sorted(n for n in g["rules"] if n.startswith("glorfindel-iso-"))
+    assert len(pair) == 2 and all(n.removesuffix("-out").endswith(mark) for n in pair), pair
+    actions._clear_isolation_state(WEB1)                                  # the isolation's state lost
+    for n in f.vms.pop(key(WEB1))["nics"]:                                # deleted with its NIC
+        f.nics.pop(key(n))
+    listing["fails"] = True
+    try:
+        out = c.release_isolation(WEB1)
+    finally:
+        listing["fails"] = False
+    assert out["status"] == "release_partial", out
+    assert sorted(n for n in g["rules"] if n.startswith("glorfindel-iso-")) == pair, "the pair went unlisted"
+    lifted = c.unblock_ip(ATTACKER, WEB1)
+    assert lifted["status"] == "unblocked", lifted
+    assert not list(actions._BLOCK_STATE_DIR.glob("*.json")), "the block's state still names the NIC"
+    out = c.release_isolation(WEB1)
+    assert out["status"] == "released", out
+    assert not [n for n in g["rules"] if n in pair], (
+        "the retry looked for nothing: the pair named for the deleted VM's NIC stayed", sorted(g["rules"]))
+    assert actions._load_isolation_state(WEB1) is None
 
 
 @pytest.mark.parametrize("nic_is", ["detached", "on another name", "on a namesake", "unreadable"])
