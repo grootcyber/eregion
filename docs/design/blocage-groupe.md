@@ -304,7 +304,7 @@ adresses. Ce qui est tranché ici :
   une demande signée que la watch exécute ([`file-actions-signee.md`](file-actions-signee.md)). Mais la
   CLI de l'opérateur garde l'appel direct, « l'issue de secours » (§2.12 de la même note) : `glorfindel
   block`, `unblock` et `reset` écrivent sur le NSG avec les droits de l'hôte où elle tourne, dans l'état de
-  cet hôte. Lancée sur un poste pendant que la watch tourne sur Imladris, elle tient un second état ; pour
+  cet hôte. Lancée sur un poste pendant que la watch tourne sur Imladris (anciennement H0), elle tient un second état ; pour
   `block`, c'est **dit, pas empêché** (`_state_here_said`, `cli.py:443` ;
   [`modele-de-menace.md`](modele-de-menace.md), « Deux écrivains d'une même VM sur deux hôtes » : aucun
   verrou commun, assumé). Aujourd'hui, deux hôtes qui ajoutent des adresses différentes posent des paires
