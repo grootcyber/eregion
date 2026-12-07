@@ -10,7 +10,9 @@ ceiling, WCH1). docs/design/levee-probation.md §3, §4.4, §4.6, §6.
   written on Azure: a button the read-only mode leaves on (as IR1a's Verify);
 - the gate of every lift by a button (release, reset): a door that reads open or unreadable, and a lift that
   does not carry that very state, is refused before anything is done or queued (Codex 9);
-- the probation's state, and the lift's, in ``/api/state`` (``add_probations``, ``lift_of``).
+- the probation's state, and the lift's, in ``/api/state`` (``add_probations``, ``lift_of``);
+- a lift's receipt said for the page (``receipt_said``, ISO23c): the plan, the rules a deleted VM's release took
+  off or left, what stays in place, the probation's line.
 
 Every text from the cloud reaches the page as data; the page escapes it (#254).
 """
@@ -80,6 +82,50 @@ def add_probations(resources: list[dict]) -> None:
             resources.append(entry)
             by_id[rid.lower()] = entry
         entry["states"].append(view)
+
+
+# ISO23c: what a lift's receipt says, bounded — the page shows it in a toast, a line each.
+SAID_LINES, SAID_CHARS = 12, 300
+_GESTURE = "(az network nsg rule delete"     # a rule left's gesture (gone_left._left): never cut
+
+
+def _bounded(line: str) -> str:
+    """A line of the receipt, on one line, at most ``SAID_CHARS`` — a line cut says it (« … ») —, save a rule
+    `left` whose gesture is longer (never cut): it keeps its gesture whole, the command that takes it off; its
+    middle (the why) is cut, never its end; its head (where) keeps at least 60 characters (the review r1 of
+    ISO23c, finding 2; r2, finding 3: Azure's longest names make such a line run past the bound)."""
+    line = " ".join(line.split())
+    if len(line) <= SAID_CHARS:
+        return line
+    at = line.rfind(_GESTURE)
+    if at > 0:
+        tail = line[at:]
+        return line[:max(SAID_CHARS - len(tail) - 3, 60)].rstrip() + " … " + tail
+    return line[:SAID_CHARS - 1].rstrip() + "…"
+
+
+def receipt_said(result: dict) -> dict:
+    """ISO23c (the review of ISO23b): a lift's receipt (release, reset) said for the page, done or failed —
+    the plan's lines (`lift`: « VM deleted: no probation », a suspended probation's way out), the rules a deleted
+    VM's release took off and those it left (``gestures.release_said``: `taken_off`, `left`, a partial one's too),
+    what the release or the reset could not take off (`failed`), another NIC's older names (`older_left`), the
+    probation's line. Text only — the page writes it as text (#254); bounded. {"said": [...], "gone": bool,
+    "left": bool — rules the release left, the page never says « clean » (r2, finding 2)}, or {} when the
+    receipt says nothing of it."""
+    from glorfindel.gestures import release_said
+    from glorfindel.human_lift import GONE_SAID
+    if not isinstance(result, dict):
+        return {}
+    plan = [str(x) for x in result.get("lift") or [] if isinstance(x, str)]
+    _, rules = release_said(result)
+    lines = plan + rules + [str(x) for x in (result.get("failed") or []) + (result.get("older_left") or [])]
+    if isinstance(result.get("probation"), str) and result["probation"]:
+        lines.append(result["probation"])
+    lines = [_bounded(x) for x in lines if x and x.strip()]
+    if len(lines) > SAID_LINES:
+        lines = lines[:SAID_LINES - 1] + [f"… and {len(lines) - SAID_LINES + 1} more"]
+    return {"said": lines, "gone": any(x.startswith(GONE_SAID) for x in plan), "left": bool(result.get("left"))} \
+        if lines else {}
 
 
 def door_refusal(resource_id: str, door: str) -> str:
