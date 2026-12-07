@@ -507,8 +507,18 @@ Après I1F, AL1, C2 et A3 (27/10) :
     redémarrée) se montre, mais ne tient plus la carte ; un clic ne mène, là encore, qu'au refus
     d'`identity` (son registre, `claim` sous verrou).
 - Sans `EREGION_IDENTITY_KEY`, la carte dit qu'elle ne lit pas les reçus ; l'interrupteur éteint, qu'aucun
-  verbe ne se demande d'ici. Le mode lecture seule ne grise pas ce bouton : il n'écrit rien sur Azure, et
-  `identity` a ses propres droits, derrière son propre interrupteur.
+  verbe ne se demande d'ici.
+- **Dans un déploiement en lecture seule** (`GLORFINDEL_READ_ONLY`, lu comme le lit le connecteur et le
+  bandeau ; IR1cp, #1825) : **le bouton est grisé**, l'aller comme le retour, « read-only deployment: nothing is
+  executed » au survol, et la file le dit au-dessus des boutons, sans survol ni clic (« Identity queue —
+  read-only deployment: nothing is executed: no verb asked from here ») ; le bouton grisé ne nomme aucune
+  action. **Le serveur refuse aussi la demande**, avant de lire la carte et avant tout dépôt, et dit sa raison
+  (« read-only deployment: nothing is executed — no verb of identity is asked from here »). Tranché A par
+  Jonathan le 07/12 (Q4) : sous « nothing is executed », aucun clic ne mène à une écriture dans Entra ID. Avant,
+  IR1ce laissait le bouton actif (la console n'écrit rien sur Azure, `identity` a ses propres droits, derrière son
+  propre interrupteur). Hors lecture seule, rien ne change. 🔎 Verify reste actif : il n'écrit que sur la carte.
+  Tests : `tests/unit/test_console_identity_requests.py` (`-k read_only`) ; mutants M2525–M2528
+  (`scripts/mutants/IR1cp.py`).
 - Une carte acquittée, fermée ou remplacée ne laisse aucune demande (à l'Ack, à chaque lecture de
   `/api/state`, toutes les 10 s).
 - Tests : `tests/unit/test_console_identity_requests.py` (les reçus `received` et `interrupted` produits

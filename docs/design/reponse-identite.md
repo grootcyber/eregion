@@ -2193,8 +2193,18 @@ l'opérateur et n'attend rien.
 - **Le retour.** Une fois le reçu d'`identity` « done » pour l'aller, la carte offre « ↩ Ask
   entra_enable_principal », qui dépose `verb="entra_enable_principal"` sur la même proposition, sans geste
   de l'opérateur.
+- **Un déploiement en lecture seule** (IR1cp, #1825 ; tranché A par Jonathan le 07/12, Q4). Le bandeau y dit
+  « Glorfindel detects and recommends; nothing is executed » ; IR1ce laissait pourtant le bouton actif (la
+  console n'écrit rien sur Azure, `identity` a ses propres droits, derrière son propre interrupteur). Depuis
+  IR1cp, sous `GLORFINDEL_READ_ONLY` (lu comme le connecteur et le bandeau le lisent), aucun clic ne mène à
+  une écriture dans Entra ID : la vue de la carte porte `read_only` (« read-only deployment: nothing is
+  executed »), la page grise l'aller et le retour, cette raison au survol, et la dit au-dessus des boutons ; le
+  serveur refuse la demande en premier, avant de lire la carte et avant tout dépôt. Hors lecture seule, rien
+  ne change. **Limite** : `identity`, lui, ne lit pas ce drapeau (il n'est pas dans son environnement,
+  `docker-compose.yml`) ; c'est la console, seule à déposer, qui ne dépose plus. Une demande déposée avant le
+  passage en lecture seule vit encore sa vie (15 min) et peut être prise.
 - **Les refus de la console**, tout de suite, la raison dite par le serveur et montrée telle quelle :
-  l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
+  la lecture seule, l'interrupteur éteint, une carte qui n'attend pas (ou pas d'identité), une proposition que la carte ne
   porte pas, un verbe qu'elle ne propose pas, **une demande de la carte qui attend déjà, quels que soient sa
   proposition et son verbe** (son reçu d'abord), un verbe déjà pris sur la carte (`card_rate`), un retour
   sans reçu lu de son aller fait sur la carte (quand les reçus se lisent : « no receipt of identity read saying
