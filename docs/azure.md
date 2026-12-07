@@ -542,28 +542,44 @@ La découverte du réseau du client (SEC2b, `providers/azure/client_network.py` 
 « Le réseau du client ») lit aussi ce que l'abonnement déclare des réseaux du client hors d'Azure : leurs
 adresses sont le réseau du client, jamais bloquées (R-B16, `docs/design/registre-isolation.md`). **Rien
 que des `GET` paginés, sous le Reader** : `Microsoft.Network/localNetworkGateways/read`, `vpnSites/read`,
-`expressRouteCircuits/read`, tous sous `*/read` ; aucun droit nouveau.
+`expressRouteCircuits/read`, et (ISO15c) `Microsoft.Resources/subscriptions/resources/read` pour la liste
+des ressources par type, tous sous `*/read` ; aucun droit nouveau.
 
 | La lecture | L'appel (SDK épinglé, `azure-mgmt-network` 33.1) | Ce qui en est gardé |
 |---|---|---|
-| les passerelles de réseau local | `local_network_gateways.list(<groupe>)`, **par groupe de ressources** : le SDK n'en a pas de liste par abonnement, et la watch ne porte aucun client des groupes | l'adresse de l'équipement VPN (`gateway_ip_address`), l'espace d'adresses du site (`local_network_address_space`), l'adresse du pair BGP (`bgp_settings.bgp_peering_address`) |
+| les groupes qui portent une passerelle de réseau local (ISO15c, #1831) | `resources.list(filter="resourceType eq 'Microsoft.Network/localNetworkGateways'")` (`azure-mgmt-resource` 26.0), **sur tout l'abonnement**, toutes ses pages | le groupe de chaque passerelle, rien d'autre (la liste générique ne rend pas leurs propriétés) |
+| les passerelles de réseau local | `local_network_gateways.list(<groupe>)`, **par groupe de ressources** : le SDK réseau n'en a pas de liste par abonnement | l'adresse de l'équipement VPN (`gateway_ip_address`), l'espace d'adresses du site (`local_network_address_space`), l'adresse du pair BGP (`bgp_settings.bgp_peering_address`) |
 | les sites VPN d'un Virtual WAN | `vpn_sites.list()` | l'adresse du site, son espace d'adresses, son pair BGP, l'adresse de chaque lien et de son pair BGP |
 | les circuits ExpressRoute | `express_route_circuits.list_all()` | les préfixes publics qu'annonce un peering Microsoft (`microsoft_peering_config.advertised_public_prefixes`, IPv4 et IPv6) |
 
-- **Les groupes lus** sont ceux de toutes les ressources que les autres listes tiennent (VNet, IP
-  publiques, préfixes, équilibreurs, cartes et leurs VM). Un groupe refusé est dit (« local network
-  gateways (group …) », son code) ; une liste d'avant non lue laisse des groupes inconnus, dit aussi
-  (« groups unknown »). Une passerelle dans un groupe où rien d'autre n'est lu **n'est pas vue** : son
-  adresse reste bloquable, rien ne le dit (une lecture par groupe ne sait pas qu'un groupe lui manque). La
-  déclarer dans `never_block` ou un réseau nommé. Ce qui la fermerait : une lecture ARM de l'abonnement par
-  type de ressource (`GET /subscriptions/{id}/resources?$filter=resourceType eq
-  'Microsoft.Network/localNetworkGateways'`, sous le Reader, par `requests` comme SUBN1, aucune
-  dépendance neuve), qui donne les groupes qui portent une passerelle ; elle attend la décision du
-  mainteneur (Q23, ISO15b #1715).
+- **Les groupes lus** (ISO15c, #1831, décision du mainteneur du 07/12, Q23 : C) : ceux que nomme la
+  liste des ressources de l'abonnement filtrée sur le type `Microsoft.Network/localNetworkGateways`
+  (`azure-mgmt-resource`, `resources.list`), **plus** ceux de toutes les ressources que les autres listes
+  tiennent (VNet, IP publiques, préfixes, équilibreurs, cartes et leurs VM), chacun une fois. Une
+  passerelle seule dans son groupe est donc vue, et son adresse protégée. Avant ISO15c, elle n'était pas
+  lue, et son adresse restait bloquable sans un mot.
+  - **La liste par type refusée (403), limitée au-delà des reprises (429) ou en erreur** : la lecture est
+    partielle, dite (« local network gateways (the subscription's listing by type) », son code), la carte
+    `client_network_unreadable` ouverte, et les passerelles de la lecture d'avant gardées (`kept`) : une
+    passerelle seule dans son groupe, vue une fois, reste tenue. Les groupes que nomment les autres listes
+    sont lus quand même. Une liste d'avant non lue laisse alors des groupes inconnus, dit aussi (« groups
+    unknown ») ; la liste par type lue, aucun groupe n'est inconnu.
+  - **Un groupe refusé** est dit (« local network gateways (group …) », son code).
+  - **Sans le paquet** `azure-mgmt-resource` (une image qui ne l'aurait pas), la liste par type est dite
+    non lue, jamais une lecture entière.
+  - **Une dépendance neuve** de Glorfindel : `azure-mgmt-resource` dans l'extra `glorfindel` de
+    `pyproject.toml` (la même borne que l'extra `annatar`), verrouillé par `make lock` dans
+    `requirements/glorfindel.txt` (26.0.0, la version de `dev.txt` et d'`annatar.txt`). Le SDK n'est importé
+    que dans `glorfindel/providers/azure/` (MC0). La montée demande le harnais de Jonathan avant de
+    redéployer Imladris (`docs/operations.md`, « Dépendances verrouillées »).
+  - **Ce qui reste** : une passerelle créée depuis peu peut manquer à la liste par type un moment (la liste
+    générique d'ARM suit les ressources avec un décalage). Si elle est dans un groupe que les autres listes
+    nomment, elle est lue quand même ; sinon, à la lecture suivante (10 min). Ce décalage n'est pas mesuré.
 - **Le coût de chaque lecture** (toutes les 10 min, `READ_INTERVAL_S`) : en plus des cinq listes de
-  SEC2b, **un `GET` par groupe de ressources** que ces listes nomment (une page de plus par lot de
+  SEC2b, **un `GET` pour la liste par type** (une page de plus par lot au-delà de la première), **un `GET`
+  par groupe de ressources** que cette liste ou les autres listes nomment (une page de plus par lot de
   passerelles au-delà de la première page), un pour les sites VPN, un pour les circuits ExpressRoute
-  — G + 2 appels, G le nombre de groupes. Un 429 que les reprises du SDK absorbent coûte un appel de
+  — G + 3 appels, G le nombre de groupes. Un 429 que les reprises du SDK absorbent coûte un appel de
   plus, sans rien changer. **Un groupe refusé (403), disparu entre deux listes (404) ou limité au-delà
   des reprises** rend la lecture partielle, dite (« local network gateways (group …) », son code) : la
   zone exposée inactive et la carte `client_network_unreadable` ouverte jusqu'à la lecture entière
@@ -578,7 +594,7 @@ que des `GET` paginés, sous le Reader** : `Microsoft.Network/localNetworkGatewa
   l'abonnement de la watch est entière). La déclarer dans `never_block` ou un réseau nommé ; ce qui le
   fermerait : ajouter l'abonnement de connectivité à la watch (MSUB1, en conception : un abonnement
   ajouté est lu comme le sien).
-- **Une lecture en partie** (un groupe refusé) garde les passerelles de la lecture d'avant, avec leur
+- **Une lecture en partie** (un groupe refusé, la liste par type non lue) garde les passerelles de la lecture d'avant, avec leur
   heure (`kept`), et y ajoute celles qu'elle a lues : jamais moins d'adresses tenues.
 - **Pas les routes apprises par BGP** : celles d'un peering privé d'ExpressRoute ou d'une passerelle
   VPN (`listRoutesTable`, `getLearnedRoutes`) sont des opérations POST longues, hors du Reader ; elles ne
