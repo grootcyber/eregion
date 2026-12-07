@@ -406,30 +406,52 @@ def _unverified_id(vm: str, rid: str, ip: str = "") -> str:
     return (f"{_UNVERIFIED_PREFIX}{'block' if ip else 'iso'}-{vm}-{_rid_hash(rid)}" + (f"-{ip}" if ip else "")).lower()
 
 
+def _perimeter_said_unverified(verification: dict | None, ip: str) -> str:
+    """The sentence a block's « unverified » card adds when its check concluded nothing for the VM (`verified:
+    None`) but read for sure that the merged entry's perimeter pair is bypassed (`perimeter_bypassed`, ISO12b,
+    Q16 A, 07/12): the other VMs of the subnet reached, said on the card that exists — no card more, nothing
+    written. Only a certain bypass: a « may be » (`perimeter_precedence_unknown`) adds nothing; "" else."""
+    from glorfindel.terminal import one_line
+    if not ip or not verification or verification.get("verified") is not None:
+        return ""
+    if not any(isinstance(f, dict) for f in verification.get("perimeter_bypassed") or []):
+        return ""
+    return (f" The perimeter pair on {one_line(verification.get('perimeter_nsg') or 'the subnet NSG')} is "
+            "bypassed: the other VMs of the subnet are reached.")
+
+
 @_card_write_may_fail
-def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "") -> None:
+def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "", verification: dict | None = None) -> None:
     """The check of `vm`'s isolation (or, with `ip`, its block) raised — a right removed, the
     API down — or answered « can't tell » (`verified: None`, its error): logged, and said on
     one card while it lasts, not at every pass, its text kept to the last error; closed by
     the operator, silent until the check passes (SEC13, V-16). Nothing is written to Azure:
-    what isn't checked is neither put back nor lifted."""
+    what isn't checked is neither put back nor lifted. Its perimeter pair read bypassed for sure
+    (`verification`, ISO12b): one sentence more on that card, its text refreshed as it comes or goes."""
     from glorfindel import escalations
     what = f"the block of {ip} on {vm}" if ip else f"the isolation of {vm}"
     log.warning("reassert: %s not checked (%s)", what, exc)
     sid = _unverified_id(vm, rid, ip)
     error = (str(exc).strip().splitlines() or [type(exc).__name__])[0][:300]
+    perimeter = _perimeter_said_unverified(verification, ip)
     cards = [e for e in _history() if same_sid(e.get("signal_id"), sid)]       # this card's, any case
     waiting = next((e for e in cards if e.get("status") == "pending"), None)
     if waiting is not None:                     # said: its text kept to the last error
         if not _same_error(waiting.get("unverified_last", error), error):
             first = waiting.get("unverified_first") or waiting["unverified_last"]
-            escalations.refresh(waiting["id"], _unverified_reason(what, first, error), unverified_last=error)
+            escalations.refresh(waiting["id"], _unverified_reason(what, first, error) + perimeter,
+                                unverified_last=error, unverified_perimeter=perimeter)
+            new_pass()
+        elif (waiting.get("unverified_perimeter") or "") != perimeter:     # the perimeter alone came or went (ISO12b)
+            kept = waiting.get("unverified_last", error)
+            escalations.refresh(waiting["id"], _unverified_reason(what, waiting.get("unverified_first") or kept, kept)
+                                + perimeter, unverified_perimeter=perimeter)
             new_pass()
         return
     last = cards[-1] if cards else None
     if sid in _UNVERIFIED_OPEN and last is not None and last.get("status") == "resolved" and not last.get("resolution"):
         return                                  # acknowledged by the operator, still failing
-    reason = _unverified_reason(what, error, error)
+    reason = _unverified_reason(what, error, error) + perimeter
     steps = ["Read the error: a read right taken from Glorfindel's identity (the NSG, the NIC, "
              "the subnet), an API unavailable, a resource deleted.",
              "The card closes by itself when the check passes again; acknowledged, it comes back only at "
@@ -437,7 +459,7 @@ def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "") -> 
     card = escalations.record(signal_id=sid, resource_id=rid, action=_UNVERIFIED_ACTION,
                               escalation_type=UNVERIFIED_TYPE, reason=reason, severity="high",
                               suggested_steps=steps, action_params={"ip": ip} if ip else None)
-    escalations.refresh(card, reason, unverified_first=error, unverified_last=error)
+    escalations.refresh(card, reason, unverified_first=error, unverified_last=error, unverified_perimeter=perimeter)
     new_pass()
     _UNVERIFIED_OPEN.add(sid)
     report.append({"kind": "block" if ip else "isolation", "vm": vm, **({"ip": ip} if ip else {}),

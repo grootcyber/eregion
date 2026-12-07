@@ -142,8 +142,9 @@ def test_nothing_turned_nothing_kept_nothing_said(monkeypatch):
 #
 # web isolated on its subnet's NSG (shared with app), then deleted with its NIC, its state lost (a
 # crash, a home wiped). Its release knew no NIC to look for (`_known_nics`: the state's), said
-# `released` and nothing of the pair named for web-nic left on the subnet's NSG. It now names them,
-# with their NSG, and says it does not take them off — nothing more is removed (ISO22).
+# `released` and nothing of the pair named for web-nic left on the subnet's NSG. ISO22 named them;
+# since ISO22b (Jonathan's decision of 07/12, Q30 B) it takes them off, `released` kept (Q31 A), and
+# `left` says only what could not go (tests/unit/test_gone_rules_taken_off.py: the guards).
 
 APP = vm_id("rg-app2", "app")
 
@@ -174,11 +175,10 @@ def _ours(g: dict) -> dict:
     return {n: dict(r) for n, r in g["rules"].items() if n.startswith("glorfindel-")}
 
 
-def test_a_deleted_vm_without_state_names_the_rules_left_for_its_nic(monkeypatch):
+def test_a_deleted_vm_without_state_takes_off_the_rules_left_for_its_nic(monkeypatch):
     """The fact (R-C07): web gone, its state lost, the pair named for web-nic stays on the subnet's
-    NSG. The release still says `released` — no NIC of its is known to look for, nothing is removed
-    beyond what it removed before — and names each rule left, with its NSG, saying it does not take
-    them off."""
+    NSG. The release still says `released`, takes the pair off (ISO22b) and names it under `taken_off`;
+    nothing is `left`, app's flows unchanged."""
     f, c, g = _shared(monkeypatch)
     assert c.isolate_vm(WEB)["status"] == "isolated"
     left = _ours(g)
@@ -187,17 +187,15 @@ def test_a_deleted_vm_without_state_names_the_rules_left_for_its_nic(monkeypatch
     flows = _flows(f, APP)
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
-    assert _ours(g) == left, "the release took a rule off, or changed one"
+    assert _ours(g) == {}, "a rule of web's stayed"
     assert _flows(f, APP) == flows, "app's flows changed"
-    said = " ".join(out.get("left") or [])
-    for name in left:
-        assert f"rg-net/nsg-subnet/{name} left" in said, said
-    assert "not taken off" in said and "web-nic" in said, said
+    assert "left" not in out, out
+    assert sorted(out.get("taken_off") or []) == sorted(f"rg-net/nsg-subnet/{n}" for n in left), out
 
 
 def test_a_homonyms_rules_are_never_said_the_deleted_vms(monkeypatch):
     """web in another group, web-2 in web's: both isolated on the same NSG, alive. Their names start
-    like the deleted web's; their mark is their own NIC's — never said as web's, never touched."""
+    like the deleted web's; their mark is their own NIC's — never taken as web's, never touched."""
     f, c, g = _shared(monkeypatch)
     subnet = next(iter(f.subnets.values()))["id"]
     other = f.add_vm("rg-b", "web", [{"rg": "rg-b", "name": "web-nic", "ips": ["10.0.0.6"], "subnet": subnet,
@@ -213,23 +211,22 @@ def test_a_homonyms_rules_are_never_said_the_deleted_vms(monkeypatch):
     before = _ours(g)
     out = c.release_isolation(WEB)
     assert out["status"] == "released", out
-    assert _ours(g) == before, "the release took a rule off, or changed one"
-    said = out.get("left") or []
     assert len(mine) == 2 and len(before) == 6, sorted(before)
-    assert sorted(x.split(" left")[0].rsplit("/", 1)[-1] for x in said) == sorted(mine), said
+    assert _ours(g) == {n: r for n, r in before.items() if n not in mine}, "a homonym's rule taken off, or changed"
+    assert sorted(x.rsplit("/", 1)[-1] for x in out.get("taken_off") or []) == sorted(mine), out
+    assert "left" not in out, out
 
 
-def test_a_nic_kept_on_no_vm_is_said_so(monkeypatch):
-    """`az vm delete` keeps the NIC by default: the rules named for it are said, its NIC kept on no VM."""
+def test_a_nic_kept_on_no_vm_has_its_rules_taken_off(monkeypatch):
+    """`az vm delete` keeps the NIC by default, detached: no VM holds it, its rules go as I7S takes a
+    known NIC's (ISO22b) — nothing left."""
     f, c, g = _shared(monkeypatch)
     assert c.isolate_vm(WEB)["status"] == "isolated"
     f.vms.pop(key(WEB))
     actions._clear_isolation_state(WEB)
-    before = _ours(g)
     out = c.release_isolation(WEB)
-    assert out["status"] == "released" and _ours(g) == before, out
-    said = " ".join(out.get("left") or [])
-    assert said.count("its NIC is kept, on no VM") == 2, said
+    assert out["status"] == "released" and _ours(g) == {}, out
+    assert len(out.get("taken_off") or []) == 2 and "left" not in out, out
 
 
 def test_an_unreadable_nsg_listing_is_said(monkeypatch):

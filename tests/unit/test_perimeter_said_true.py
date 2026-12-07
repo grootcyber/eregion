@@ -21,12 +21,14 @@ from types import SimpleNamespace
 import pytest
 
 from .fake_azure import ATTACKER, FakeAzure, _rule_record, key, subnet_id, throttled
-from .test_invariant_regressions import DB, WEB1, Script, _net
+from .test_invariant_regressions import _NSG, DB, WEB1, Script, _net
 from .test_invariants import _rule
 # Its fixture, by its own name (`machine`: the machine's world, built for one test, torn down after it).
 from .test_perimeter_precedence import machine as _machine_fixture  # noqa: F401
-from .test_perimeter_precedence import _SUBNET_NSG, _VERDICT_KEYS, _bypass_cards, _merged, _reached, _world
-from .test_reassert_gone import _pass
+from .test_perimeter_precedence import (
+    _ALLOW, _SUBNET_NSG, _VERDICT_KEYS, _bypass_cards, _merged, _reached, _world,
+)
+from .test_reassert_gone import _cards, _pass
 
 
 @pytest.fixture
@@ -442,3 +444,82 @@ def test_the_out_priority_unread_keeps_the_perimeter_on_a_card_that_says_both(ma
     _, writes = _pass(m)
     assert not writes, writes
     _card_kept(card)
+
+
+# ── 4. the VM unread, the perimeter bypassed for sure (ISO12b, #1830, Q16 A) ──────────────────────────────────────
+
+_DB_NSG = key(_NSG.format(rg="rg-app1", name="nsg-db-nic-0"))
+_SAID_UNVERIFIED = "The perimeter pair on nsg-subnet is bypassed: the other VMs of the subnet are reached."
+
+
+def _vm_unknown(m) -> None:
+    """An allow by service tag on 22 before Db--01's own block, on its NIC's NSG: its membership unread, the VM's
+    side unknown (`verified: None`) — the world's, never a marker of the code."""
+    rec = _rule_record(_rule("allow-storage-101", 101, dict(
+        access="Allow", direction="Inbound", source_address_prefix="Storage", destination_address_prefix="*",
+        destination_port_range="22")))
+    FakeAzure._put_rule(m.fake.nsgs[_DB_NSG], rec)
+    m._both(_DB_NSG)[1]["allow-storage-101"] = dict(rec)
+
+
+def _unverified_cards(vm: str) -> list[dict]:
+    return _cards(vm, escalation_type="unverified")
+
+
+def test_the_perimeter_bypassed_under_an_unverified_vm_is_said_on_its_card(machine):
+    """Q16 A (07/12): the VM's check concludes nothing (an allow by tag before its own block), the perimeter pair
+    read bypassed for sure (the customer's allow on 22 before it, the subnet's other VM reached). Before ISO12b:
+    the « unverified » card said the check inconclusive, nothing of the perimeter — a fact said nowhere. Now: one
+    sentence more on that card, the NSG named; no card more, nothing written; said once while it lasts; the allow
+    removed, the sentence goes, the same card."""
+    m = machine(_world())
+    _merged(m)
+    _vm_unknown(m)
+    _, writes = _pass(m)
+    (card,) = _unverified_cards(DB)
+    assert _SAID_UNVERIFIED not in card["reason"] and not writes, card["reason"]
+    _put(m, _ALLOW, 101, **_SSH)
+    assert _reached(m, WEB1), "the world: the subnet's other VM reached"
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check["verified"] is None and [f["rule"] for f in check.get("perimeter_bypassed") or []] == [_ALLOW]
+    report, writes = _pass(m)
+    (now,) = _unverified_cards(DB)
+    assert now["id"] == card["id"] and not writes, (now, writes)
+    assert now["reason"].endswith(_SAID_UNVERIFIED) and now["reason"].startswith(card["reason"]), now["reason"]
+    assert not _bypass_cards(DB), "no card more (Q16 A)"
+    report, writes = _pass(m)
+    assert not report and not writes and _unverified_cards(DB) == [now], "said once while it lasts"
+    m._customer_removes_rule(Script(_SUBNET_NSG, _ALLOW))
+    _, writes = _pass(m)
+    (back,) = _unverified_cards(DB)
+    assert back["id"] == card["id"] and back["reason"] == card["reason"] and not writes, back["reason"]
+
+
+def test_the_perimeter_bypassed_is_said_on_a_new_unverified_card(machine):
+    """The card born with it: the VM unread and the perimeter bypassed at the first pass — the sentence from the
+    start, in the pass's report too."""
+    m = machine(_world())
+    _merged(m)
+    _vm_unknown(m)
+    _put(m, _ALLOW, 101, **_SSH)
+    report, writes = _pass(m)
+    (card,) = _unverified_cards(DB)
+    assert card["reason"].endswith(_SAID_UNVERIFIED) and not writes, card["reason"]
+    assert [r["detail"] for r in report if r["outcome"] == "unverified"] == [card["reason"]], report
+
+
+@pytest.mark.parametrize("tag", [None, "AzureCloud"], ids=["held", "maybe"])
+def test_a_perimeter_held_or_maybe_bypassed_adds_nothing_to_the_unverified_card(machine, tag):
+    """The witness: the perimeter held (no allow before it), or maybe bypassed (an allow by tag before it:
+    `perimeter_precedence_unknown`) — the card says the check inconclusive and nothing of the perimeter: never a
+    « may be » said as a certainty."""
+    m = machine(_world())
+    _merged(m)
+    _vm_unknown(m)
+    if tag:
+        _put(m, "allow-tag-101", 101, **{**_SSH, "source_address_prefix": tag})
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check["verified"] is None and "perimeter_bypassed" not in check, check
+    _pass(m)
+    (card,) = _unverified_cards(DB)
+    assert "perimeter" not in card["reason"], card["reason"]

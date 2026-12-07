@@ -287,14 +287,19 @@ def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: 
                     "not be read yet, and an exercise is never proven now")
     if verdict.kind == "hold":
         said.append(f"the rule would hold this lift (case {verdict.case}): {verdict.reason}")
+    if verdict.kind == "hold" and verdict.case <= 3 and read["door"] and not cfg[2]:
+        # LEV5c (Q5 of 07/12): the hold says who lifts (a human), the door read past it whether in one click
+        why = "; ".join(read["door_why"])[:300]
+        said.append(f"the door, read past the hold, reads {read['door']}" + (f": {why}" if why else ""))
     return {"restore": "read", "probation": True, "verdict": v, "warn": verdict.kind == "hold" or early,
             "incident": incident, "disks": disks, "said": said, **read}
 
 
 def door_of(lift: dict, resource_id: str) -> tuple[str, list, bool]:
     """LEV5 r1: the door that counts for a lift — the one its plan read at the gesture (anything but its three
-    verdicts read unreadable; the rule or its configuration unread there: unreadable, LEV5 r2 and LEV5b); none
-    read there (WAIT, a hold of cases 1 to 3 read whole, a restore unread), the server's
+    verdicts read unreadable; the rule or its configuration unread there: unreadable, LEV5 r2 and LEV5b; a hold
+    of cases 1 to 3 read whole: the door read past it, LEV5c); none read there (no restore, one running or
+    unread), the server's
     (``lift_door.state``: the watch's last reading, or a pending card ``lift_door_open``, else ``not_read``).
     (door, its reasons, read at the gesture)."""
     from glorfindel import lift_door

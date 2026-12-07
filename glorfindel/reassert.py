@@ -448,7 +448,8 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
     if verification.get("verified") is not None:
         unverified_over(vm, rid, ip)
     elif verification.get("method") != "dry_run":
-        say_unverified(vm, rid, verification.get("error") or "check inconclusive", report, ip=ip)
+        say_unverified(vm, rid, verification.get("error") or "check inconclusive", report, ip=ip,
+                       verification=verification)      # its perimeter bypassed for sure, said on it (ISO12b)
     if b.get("drift_alerted_at") and _unknown_in_place(verification):
         episode(ref or vm, ip, over=True)        # back, its precedence unknown: over all the same (ISO4b)
     if b.get("drift_alerted_at") and verification.get("verified") is not None and not _missing(verification):
