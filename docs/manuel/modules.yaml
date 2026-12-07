@@ -3169,6 +3169,16 @@ briques:
     issue: 1824
     doc: docs/glorfindel.md
 
+  - id: g-blocage-zone-ipv6-refusee
+    composant: glorfindel
+    poste: g-agir
+    nom: "The judge of one host address refuses an IPv6 zone (%<scope>), read on the address as typed: the approval (console, CLI) and every block refuse 2001:db8::7%eth0 as a value whose text would reach a rule and the cut's filter, an IPv4 written as IPv6 with a zone too; an address without a zone judged as before, the cut's filter keeping its own refusal; mutants M3825-M3828 caught"
+    etat: main
+    release: "0.7"
+    lots: [IPZ1]
+    issue: 1840
+    doc: docs/glorfindel.md
+
   - id: g-levee-gardee-zone-exposee
     composant: glorfindel
     poste: g-agir
