@@ -427,14 +427,18 @@ def said(state: dict | None) -> str:
 
 
 def ports_said(state: dict | None) -> str:
-    """The ports rule in a few words: placed, not needed, not placed and why."""
+    """The ports rule in a few words: placed, not needed, not placed and why. Said displaced by the
+    reassertion: never « closed » — where it stayed instead (INV6b, glorfindel/probation_displaced.py)."""
     rule = (state or {}).get("ports_rule")
     if not isinstance(rule, dict):
         return "ports rule: not placed"
     status = rule.get("status")
     if status == "placed":
-        return "admin ports closed from the Internet (" + ", ".join(
-            f"{p.get('nsg_name')}@{p.get('priority')}" for p in placements(state)) + ")"
+        where = ", ".join(f"{p.get('nsg_name')}@{p.get('priority')}" for p in placements(state))
+        if rule.get("displaced_at"):
+            from glorfindel.probation_displaced import ports_said as displaced_said
+            return displaced_said(rule, where)
+        return f"admin ports closed from the Internet ({where})"
     if status == "not_needed":
         return "no administration port exposed from the Internet"
     if status == "open_accepted":
