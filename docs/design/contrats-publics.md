@@ -179,6 +179,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | crochet `getattr` | `nsg_listing` | `reassert.py:223` | `sweep.py:234` |
 | crochet `getattr` | `find_altered_quarantines` | `glorfindel/reassert_quarantine.py:67` | `azure/quarantine.py:431` |
 | crochet `getattr` | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:100` | `sweep.py:256`, `:243` |
+| crochet `provided` | `drain_blocked_ip` (ISO6b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut `NotProvided`, la coupure `unsupported`, le blocage non vérifié) | `glorfindel/block_cut.py:98` (`provided`) | `azure/block_drain.py:86` |
 | attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
 | attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
