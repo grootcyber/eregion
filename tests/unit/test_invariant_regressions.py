@@ -8905,6 +8905,14 @@ _LOCK_RACES = {
     "Db--01 block, unblock, order 12": _two_at_once("shared", DB, "block", "unblock", 12),
     **{f"Db--01 block, unblock, own NSGs, order {s}": _two_at_once("own", DB, "block", "unblock", s)
        for s in (3, 5, 13, 15)},
+    # SRV1 (#1808): since ISO17 (49ba2c29c) a block takes the NSG's lock — driven by the scheduler, each try a
+    # turn — and every interleaving above moved: none of them met M5362 (the unblock left out) any more, the gate
+    # of the 0.8.0 saw it survive. Searched again with M5362 applied, red there, green on the code.
+    **{f"Db--01 block, unblock, order {s}, again": _two_at_once("shared", DB, "block", "unblock", s)
+       for s in (1, 41, 43)},
+    **{f"Db--01 held, block, unblock, order {s}": _held_race("shared", DB, "block", "unblock", s) for s in (3, 8, 17)},
+    **{f"Db--01 block, unblock, own NSGs, order {s}": _two_at_once("own", DB, "block", "unblock", s)
+       for s in (104, 129, 149)},
 }
 
 

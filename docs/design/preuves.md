@@ -1620,6 +1620,49 @@ entre 4 et 36 s). Après MUT15, aucun mutant AWS de la liste de MUT13 ne dépend
 - `tests/unit/test_release_away.py` (le test de M2343, MUT14) calcule aussi l'ancien nom avec
   `_older_rule_bases`.
 
+### Trois survivants de la porte de la 0.8.0 (SRV1)
+
+La porte de la PR de version 0.8.0 (#1787, run 47714841869, job « mutants (every shard, the count) ») a
+mesuré 8 410 mutants attrapés sur 8 413. Les trois survivants, M3551, M5362 et M6234, ne sont dans aucune
+liste de survivants connus. La porte précédente ne les avait pas mesurés : un shard en code 2 (FLK10), un
+autre coupé par M3550 (RLK1). Chacun survit aux graines de la porte, rejoué sur le poste. Aucun ne révèle
+un défaut du produit : à chaque fois, un lot récent a fait passer son test à côté de la ligne mutée.
+Aucun mutant n'est retiré, aucun oracle relâché, aucune liste de survivants élargie.
+
+**M6234** (SEC-H : le déblocage tait une règle sous un ancien nom). Rendu aveugle par INV9 (59e3d0407,
+06/12), mesuré de part et d'autre : attrapé sur son parent, survivant sur lui. Son test lit une carte sans
+NSG à elle, un blocage sous les anciens noms, l'état perdu. INV9 y cherche désormais le blocage sur tous
+les NSG de l'abonnement (`_unplaced_blocks`) et dit aussi l'ancienne paire (`older_left`). La branche
+mutée n'est plus seule à la dire. Le cas où elle l'est : la carte garde son NSG à elle, `_unplaced_blocks`
+ne tourne pas. Sous M6234, le déblocage dit `not_found`, la paire en place
+(`test_a_block_under_the_older_names_on_the_nics_own_nsg_its_state_lost_is_left_and_said`, ajouté à sa
+cible).
+
+**M3551** (I11g : `_update` de readiness sans le verrou). Rendu aveugle par ISO36 (60e23b1a8, 05/12),
+mesuré de même. Ses deux cibles passent par `record_quarantine_refusal`, qui prend depuis ISO36 le verrou
+de readiness autour de `_update` : celui de `_update` n'y sert plus. Il sert aux autres écrivains, qui
+n'ont que lui : le « re-vérifier » de la console (`check_again`, FS1f), l'évaluation du tracker
+(`record_assessment`), l'acquittement. Le mutant n'est donc pas équivalent. Le test neuf
+(`test_a_console_check_again_beside_a_watchs_write_loses_neither_record`, `tests/unit/test_locks.py`,
+déjà dans sa cible) retient l'écriture de la watch entre sa lecture et son écriture, une demi-seconde au
+plus, jusqu'à ce que la console ait lu. Sous le verrou, la console ne lit jamais avant ; sans lui, les deux
+lisent un fichier vide et l'un des deux enregistrements est écrasé. Rouge sous M3551 dans les deux cas
+(l'évaluation, le refus de quarantaine), vert sur le code, sans tirage.
+
+**M5362** (MUT11 : le déblocage hors du verrou de la VM). Rendu aveugle par ISO17 (49ba2c29c, 05/12),
+trouvé par bissection sur les courses figées de MUT11. ISO17 fait prendre au blocage le verrou du NSG
+(`_nsg_lock`) pour choisir sa priorité. L'ordonnanceur pilote ce verrou, chaque essai compte un tour : le
+même ordre tire un autre entrelacement. Aucune des cinq courses « bloc, débloc » figées pour M5362 ne le
+voyait plus, M5366 (le blocage hors du verrou) restant attrapé par les ordres 12, 6 et 14. Ce n'est pas le
+verrou du NSG qui protège : le déblocage ne le prend pas. Cherchées de nouveau, M5362 appliqué : sur le NSG
+de sous-réseau partagé, 8 ordres rouges sur 80 (deux écrivains à la fois) et 10 sur 80 (la VM tenue) ; sur
+un NSG par carte en quarantaine, 5 sur 400. Toutes vertes sur le code. Neuf sont figées, trois par forme
+(`test_two_writers_on_one_vm_at_once_end_as_one_after_the_other`). Comme MUT11 le disait, un changement du
+nombre d'appels au faux Azure peut encore les déplacer : la porte le redira.
+
+**Mesure** : `--only M3551,M5362 --seed 685882700 --examples 500 --rounds 2` et `--only M6234 --seed
+41533585 --examples 500 --rounds 2`, les graines de la porte : 3/3 attrapés à chaque tour.
+
 ### Trois mutants que la machine ne voyait plus qu'au hasard (MUT4)
 
 La porte de la 0.5.8 (run 42575826306) a rendu trois mutants `FIXED-ONLY`, 0/2 chacun : M19 (un blocage
@@ -7179,6 +7222,49 @@ Mutants (`scripts/mutants/PRB1.py`) : **M1976** (l'écriture qui a levé jamais 
 remis), **M1977** (laissée seulement lue présente : une lecture en échec la dit `cancelled` debout),
 **M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
 **M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
+
+**ACK1 (07/12, #1810) : l'acquittement fusionné sous le verrou de readiness.** Trouvé à la relecture de
+SRV1. `readiness.acknowledge` lisait les réserves déjà acquittées hors du verrou, puis écrivait leur
+fusion par `_update`, qui prend le verrou pour sa seule lecture-écriture. Deux activations à la fois
+fusionnaient chacune dans un ensemble vide : un ensemble perdu. Surtout, un `revoke` (la watch remet la
+VM en `human_only`, `config_requests.py`) passé entre la lecture et l'écriture d'un `glorfindel activate`
+était écrasé : les codes révoqués réécrits, fusionnés aux nouveaux sous la date et l'auteur de cette
+écriture, une VM revenue en `human_only` gardant des réserves acceptées. **Correctif** : la lecture et
+l'écriture de la fusion sous `with _locked():`, réentrant (RLK1), comme `record_quarantine_refusal` (ISO36).
+**La preuve** : deux courses entre vrais processus dans `tests/unit/test_locks.py`, le premier retenu après
+sa première lecture jusqu'au retour du second (`second-done`), une demi-seconde au plus : deux acquittements
+de codes différents (`test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves`, les deux
+restent) ; un acquittement contre un `revoke`
+(`test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_before_it` : révoqué, ou
+acquitté après le `revoke` en entier, jamais les codes lus avant lui). Rouges toutes deux sans le verrou,
+10 fois sur 10, vertes 10 fois sur 10 avec, en `-n 4`. Mutant (`scripts/mutants/ACK1.py`) : **M2050**
+(le `with _locked():` d'`acknowledge` en `contextlib.nullcontext()`), attrapé 3/3 ; M3550 et M3551
+toujours attrapés.
+
+**ACK1 r2 (07/12, relecture croisée) : la course de bout en bout, et les effacements.** Le verrou
+d'`acknowledge` ne tient que sa propre fusion. **B1** : la liste d'attente de la watch exécute jusqu'à quatre
+demandes à la fois sans verrou par VM, et `glorfindel activate` aussi écrit le mode puis note les réserves en
+deux temps. Une activation (A : le mode écrit, puis ses réserves notées) et un désarmement de la même VM
+(B : `human_only` écrit, puis `revoke`) : B entier entre les deux temps d'A laissait l'acquittement sous un
+fichier qui dit `human_only` — une activation suivante sans acquittement passait la porte, les réserves
+jamais remontrées. **Correctif** : `readiness.acknowledge_while_autonomous`, partagé par les deux chemins,
+relit le mode du fichier écrit (`AutonomyConfig.resolve`, comme la watch) sous le verrou de readiness et ne
+note rien si la VM y est `human_only` (le reçu ou la CLI le disent). Tous les entrelacements tiennent : B
+écrit avant la relecture d'A → rien n'est noté ; après → la note d'A précède le `revoke` de B, qui attend le
+verrou. Le fichier de configuration est relu sous un verrou partagé ; rien ne prend le verrou de readiness
+sous celui du fichier : aucun ordre de verrous inversé. **P1** : `clear_quarantine_refusal` et `revoke` par
+id lisaient hors du verrou avant d'effacer : une fiche ancienne (`web`, sans id, d'avant Q3) migrée
+entre-temps vers un homonyme d'un autre groupe faisait créer une fiche vide, le nom devenu ambigu ; leur
+lecture et leur effacement sous le même verrou. **La preuve** : `test_a_disarm_beside_an_activation_never_leaves_its_reserves_acknowledged`
+(`tests/unit/test_config_queue.py`, deux fils sur de vrais fichiers, A retenue avant sa note jusqu'au retour
+de B, ou dedans, le mode lu et le verrou pris, une demi-seconde au plus ; puis une troisième activation sans
+acquittement reste retenue par la porte), `test_a_disarm_beside_an_activate_never_leaves_its_reserves_acknowledged`
+(`tests/unit/test_cli.py`, le désarmement entre les deux temps d'`activate`), et
+`test_an_erase_beside_an_old_records_migration_never_leaves_an_empty_record` (`tests/unit/test_locks.py`,
+deux processus) : rouges sur la tête d'avant, vertes 10 fois sur 10 en `-n 4`. Mutants : **M2051**
+(`clear_quarantine_refusal` hors verrou), **M2052** (`revoke` par id hors verrou), **M2053** (le mode pas
+relu), **M2054** (relu hors verrou), attrapés 3/3. **Limite gardée** : le suivi (`ReadinessTracker` :
+`_transition`, `_stand_down`, `_store`) décide encore sur une lecture faite hors du verrou.
 
 **PRB3 (07/12, #1806) : la remise par la réaffirmation retirait la règle qu'elle venait de poser.** Les
 limites de la relecture r2 de PRB1. Une probation active, la VM hors de sa quarantaine, deux cartes

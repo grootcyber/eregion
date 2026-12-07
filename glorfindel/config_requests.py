@@ -160,15 +160,18 @@ def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | 
               "held": [h["object"] for h in state.get("held", [])][:20]}
     reason = "" if applied else (("written, and held: " + "; ".join(h["object"] for h in held)) if held
                                  else "written; the file changed meanwhile: merged as any change")
-    noted = readiness_after(req, ack)
+    noted = readiness_after(req, ack, cfg_path)
     if noted:
         reason = f"{reason}; {noted}" if reason else noted
     return "done", result, None, reason
 
 
-def readiness_after(req: aq.ConfigRequest, ack: dict | None) -> str:
+def readiness_after(req: aq.ConfigRequest, ack: dict | None, cfg_path: Path | None = None) -> str:
     """Step 7, the mode written: the readiness the watch notes (FS1f) — ``""``, or what it could not note, said
-    on the receipt. Never more open: a failure leaves the VM held in human_only by the gate until checked."""
+    on the receipt. Never more open: a failure leaves the VM held in human_only by the gate until checked.
+    ACK1 r2 (B1): the queue's workers run two requests of one VM at once — the reserves noted only while the
+    file still says the VM autonomous, read again under the readiness lock (``acknowledge_while_autonomous``):
+    a disarm written meanwhile is never followed by this older acknowledgment."""
     from glorfindel import readiness
     vm = str(req.args.get("vm", ""))
     try:
@@ -178,7 +181,9 @@ def readiness_after(req: aq.ConfigRequest, ack: dict | None) -> str:
         elif ack is not None:
             ref = ack["resource_id"] or vm
             by = author(req)
-            readiness.acknowledge(ref, ack["codes"], f"{by['via']}:{by['session']}")
+            if not readiness.acknowledge_while_autonomous(ref, ack["codes"], f"{by['via']}:{by['session']}",
+                                                          cfg_path or config_path()):
+                return readiness.PUT_BACK
             readiness.check_again(ref)                # the watch's own verdict, never the console's
             readiness.resolve_card(ref)
     except Exception as exc:                          # never the path on the receipt: its reason alone (r1)
