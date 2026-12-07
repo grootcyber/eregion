@@ -5,12 +5,13 @@ on a host with no live watch, an address unknown here refuses the grouped gestur
 gone judged again, refused and abandoned (BLK2-Q6); the pair's right is the pair's (§4); a NIC now another VM's
 never written; a lift never rewrites a half alone; the sweep keeps the pair's other addresses.
 
-M2573–M2575, M2589, M2590, M2593, M2594 (the range of §14; the others pass to BLK2b4, M2592 to BLK2b3) and M5566.
+M2573–M2575, M2589, M2590, M2593, M2594 (the range of §14; the others pass to BLK2b4, M2592 to BLK2b3), M5566 to M5569.
 Measured by tests/unit/test_grouped_guards.py."""
 GROUPED = "glorfindel/providers/azure/grouped_block.py"
 GUARDS = "glorfindel/providers/azure/grouped_guards.py"
 LIFT = "glorfindel/providers/azure/grouped_lift.py"
 REASSERT = "glorfindel/reassert.py"
+SWEEP = "glorfindel/providers/azure/sweep.py"
 _G = "tests/unit/test_grouped_guards.py"
 
 MUTANTS = [
@@ -47,6 +48,17 @@ MUTANTS = [
      "        if sum(rules[n] is None for n in names) == 1:   # a half alone: nothing rewritten, as the sweep "
      "(BLK2b2)\n",
      "        if False:\n"),
+    ("M5567", "a reset reading another NIC's grouped pair as a perimeter block: marked seen, its own NIC's pass "
+     "skips it, the pair left on Azure behind a reset said swept (BLK2b2)", SWEEP,
+     '                elif prefix is None and name.startswith("glorfindel-block-") and not is_grouped_name(name):\n',
+     '                elif prefix is None and name.startswith("glorfindel-block-"):\n'),
+    ("M5568", "a half alone that holds only the lifted address kept by its lift: a crash between the halves of a "
+     "first block leaves it on Azure for ever, the address cut one way behind an unblock (BLK2b2)", LIFT,
+     "            if listed(rules[alone]) <= {_host(ip)}:     # `ip` all of it (a crash between the halves): deleted\n",
+     "            if False:\n"),
+    ("M5569", "the same half alone kept by the unblock's sweep, its state lost: never taken off (BLK2b2)", LIFT,
+     "            if len(halves) < 2 and set().union(*map(listed, halves.values())) <= {host}:\n",
+     "            if False:\n"),
 ]
 
 TESTS = {
@@ -58,4 +70,7 @@ TESTS = {
     "M2593": f"{_G}::test_a_member_whose_deny_is_gone_and_now_refused_is_abandoned_with_its_card",
     "M2594": f"{_G}::test_the_sweep_keeps_the_pairs_other_addresses",
     "M5566": f"{_G}::test_a_lift_never_rewrites_a_half_alone",
+    "M5567": f"{_G}::test_the_reset_never_takes_another_nics_grouped_pair_for_a_perimeter_block",
+    "M5568": f"{_G}::test_a_half_alone_that_holds_only_the_address_is_deleted_by_its_lift",
+    "M5569": f"{_G}::test_the_sweep_deletes_a_half_alone_that_holds_only_the_address",
 }

@@ -629,6 +629,10 @@ def _said(reason: str, words: tuple[str, ...]) -> str:
     return next((w for w in words if w in reason), "")
 
 
+# What an operation keeps is said « gardée » by the pair per address, « kept: » by the grouped pair (BLK2b2, the
+# switch on in test_isolation_invariants_grouped): the oracles accept either, the rule named before it.
+_KEPT = r"(?:gardée|kept:)"
+
 _LIFTS = {"unblock": (("unblocked", "not_found"), ("glorfindel-block-",)),
           "reset": (("swept",), ("glorfindel-block-", "glorfindel-iso-")),
           "release": (("released",), ("glorfindel-iso-",))}
@@ -2614,7 +2618,7 @@ class IsolationMachine(RuleBasedStateMachine):
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
 
         def ours(name: str, deny: dict, holds) -> bool:
-            return (name.startswith(bare) and name not in (bare, f"{bare}-out")
+            return ((name.startswith(bare) and name not in (bare, f"{bare}-out") or _grouped_holds(name, deny))
                     and deny["access"].lower() == "deny" and holds(deny))
         return _tag_before(self.fake, n, port, [n["nsg"], self._subnet_nsg_of(vm, nic)], ours)
 
@@ -4518,6 +4522,7 @@ class IsolationMachine(RuleBasedStateMachine):
                     self._kept_said(vm, unblocked, None, "the teardown's unblock", *_LIFTS["unblock"])
                     kept = {(k, n.lower()) for k, n in self._kept(vm, _LIFTS["unblock"][1])}
                     marks = {m for n in self.fake.vms[key(vm)]["nics"] for m in _nic_marks(n)}
+                    kept |= self._grouped_turned_put_back(vm, unblocked, marks)
                     extra = sorted(f'{g["id"].rsplit("/", 1)[-1]}/{r["name"]}' for k, g in self.fake.nsgs.items()
                                    for r in g["rules"].values() if r["name"].lower().startswith("glorfindel-block-")
                                    and any(m in r["name"].lower() for m in marks)
@@ -4768,6 +4773,28 @@ class IsolationMachine(RuleBasedStateMachine):
                     out.add((k, name))
         return out
 
+    def _grouped_turned_put_back(self, vm: str, out: dict, marks: set) -> set:
+        """BLK2-Q2 (Jonathan's decision of 07/12, the grouped switch on): a lift never rewrites a grouped pair
+        someone turned into an allow — it waits, `kept`. The test's journal (`tampered`, the naming, A0) finds
+        each of the VM's grouped rules turned; each is said « kept: » by its name — else I3 —; the operator
+        puts it back as it was, as the card asks (the reassertion would), and the lift runs again. Both halves
+        of such a pair count as kept for this try, nothing else. (NSG key, rule name) pairs."""
+        import re
+        from glorfindel.providers.azure.grouped_names import is_grouped_name
+        texts = [str(s).lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
+        turned = sorted((k, n) for (k, n), (before, _) in self.tampered.items()
+                        if before is not None and is_grouped_name(n) and any(m in n.lower() for m in marks)
+                        and (self.fake.nsgs.get(k, {}).get("rules", {}).get(n) or {}).get("access", "").lower()
+                        == "allow")
+        kept = set()
+        for k, n in turned:
+            assert any(re.search(re.escape(n.lower()) + r"(?![\w-])", t) and "kept:" in t for t in texts), (
+                f"I3 (said): the lift of {vm} kept the turned grouped rule {n} without saying so: {out}")
+            base = n.lower().removesuffix("-out")
+            kept |= {(k, base), (k, f"{base}-out")}
+            self.fake.nsgs[k]["rules"][n] = dict(self.tampered[(k, n)][0])
+        return kept
+
     def _operator_puts_turned_back(self):
         """I5Q: the rules turned into an allow that a deny of ours holds back — a deleted
         VM's, or a live VM's aimed at the old address another VM took (an IP changed:
@@ -4821,7 +4848,7 @@ class IsolationMachine(RuleBasedStateMachine):
             texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
             named: set = set()
             for (k, n), names in sorted(held.items()):
-                says = [s for s in texts if re.search(word(n) + ".*gardée", s)]
+                says = [s for s in texts if re.search(word(n) + ".*" + _KEPT, s)]
                 assert says, (f"I3 (said): the teardown's release of {vm} said {out['status']}, its deny kept "
                               f"behind a turned rule without saying so: {n}")
                 why = {tn for tn in names if any(re.search(word(tn), s) for s in says)}
@@ -4871,7 +4898,7 @@ class IsolationMachine(RuleBasedStateMachine):
                                f"other VM's flows hang on: {extra}")
             texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
             for k, n in aimed:
-                assert any(re.search(word(n) + ".*gardée", s) for s in texts), (
+                assert any(re.search(word(n) + ".*" + _KEPT, s) for s in texts), (
                     f"I3 (said): the teardown's release of {vm} said {out['status']}, its turned rule kept "
                     f"for another VM's flows without saying so: {n}")
             _note("the teardown's release: kept its turned rule another VM's flows hang on")
@@ -5009,7 +5036,7 @@ class IsolationMachine(RuleBasedStateMachine):
             texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
             named: set = set()
             for k, n in sorted(left):
-                says = [s for s in texts if re.search(word(n) + ".*gardée", s)]
+                says = [s for s in texts if re.search(word(n) + ".*" + _KEPT, s)]
                 assert says, (f"I3 (said): the teardown's release of {vm} said {out['status']}, an older "
                               f"version's rule kept without saying so: {n}")
                 why = {(tk, tn) for tk, tn in held[(k, n)] if any(re.search(word(tn), s) for s in says)}
@@ -5094,7 +5121,7 @@ class IsolationMachine(RuleBasedStateMachine):
             failed = [s.lower() for s in out.get("failed") or [] if isinstance(s, str)]
             itself = self._held_for_itself(vm) if nics is None else set()
             unsaid = sorted({n for k, n in kept if (reach is None or k in reach)
-                             and not (any(_named(n, s) and "gardée" in s for s in texts)
+                             and not (any(_named(n, s) and re.search(_KEPT, s) for s in texts)
                                       or ((k, n) in itself and any(_named(n, s) for s in failed))
                                       or (_older.search(n) and any(
                                           _named(n, s) and "laissée" in s and "version antérieure" in s
@@ -5430,6 +5457,31 @@ def test_isolation_invariants(monkeypatch):
         for what, n in sorted(_SEEN.items()):
             print(f"{n:7d}  {what}")
         print(f"{_LONGEST_IDLE[0]:7d}  longest run of turns only on taken locks (limit {_IDLE_TURNS})")
+
+
+def test_isolation_invariants_grouped(monkeypatch):
+    """The same machine, the grouped pair's switch on (BLK2b2, docs/design/blocage-groupe.md §11): every block is
+    the card's pair, on the fake Azure as it is (its limits are BLK2b4's)."""
+    from glorfindel.providers.azure import grouped_names
+    monkeypatch.setattr(grouped_names, "GROUPED", True)
+    test_isolation_invariants(monkeypatch)
+
+
+def _grouped_holds(name: str, rule: dict) -> bool:
+    """A rule under a grouped pair's name (BLK2b2's switch on, `test_isolation_invariants_grouped`) whose far side
+    holds the attacker: its name carries no address, its prefixes say whom it denies — read on the fake (A0)."""
+    import ipaddress
+    from glorfindel.providers.azure.grouped_names import is_grouped_name
+    if not is_grouped_name(name):
+        return False
+    side = "source" if str(rule.get("direction", "")).lower() == "inbound" else "destination"
+    for p in [rule.get(f"{side}_address_prefix"), *(rule.get(f"{side}_address_prefixes") or [])]:
+        try:
+            if ipaddress.ip_address(ATTACKER) in ipaddress.ip_network(str(p or "").strip(), strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def _tag_before(fake, n: dict, port: int | None, nsgs, ours) -> bool:

@@ -1666,12 +1666,13 @@
    "id": "g-blocage-groupe",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "One pair of block rules per network interface, every blocked address in it, its priority kept within 200-999 by 1: designed (BLK2a), then written behind a switch that is off (BLK2b1) - the list from the state, the intent before the write, the exact content read back, a lift that rewrites the list, BLK1 counting each address as its own; the maintainer's six answers in the note; BLK2b2 turns it on",
+   "nom": "One pair of block rules per network interface, every blocked address in it, its priority kept within 200-999 by 1: designed (BLK2a), then written behind a switch that is off (BLK2b1) - the list from the state, the intent before the write, the exact content read back, a lift that rewrites the list, BLK1 counting each address as its own; the maintainer's six answers in the note; then its guards and resumptions, still off (BLK2b2) - a turned pair never rewritten, an unknown address kept and said, the watch as the authority, a member judged again; BLK2b4 migrates, BLK2b5 turns it on after the bench",
    "etat": "main",
    "release": "0.7",
    "lots": [
     "BLK2a",
-    "BLK2b1"
+    "BLK2b1",
+    "BLK2b2"
    ],
    "issue": 1822,
    "doc": "docs/design/blocage-groupe.md"

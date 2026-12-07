@@ -30,7 +30,7 @@ from glorfindel.providers.azure import grouped_names
 from glorfindel.providers.azure.grouped_guards import AwayFromTheWatch
 
 from . import test_grouped_block as _g
-from .fake_azure import Crash, key
+from .fake_azure import Crash, key, nic_id
 from .test_grouped_block import (A, B, C, NIC_IP, WEB, WEB_NIC, X, _c_of, _entries, _names, _pair, _put, _rule,
                                  _rules, _sides, _world)
 
@@ -425,6 +425,19 @@ def test_the_reset_never_takes_a_pair_whose_nic_is_another_vms_now(grouped):
     assert _sides(_pair(f, nsg)[0], "source") == {A, B}
 
 
+def test_the_reset_never_takes_another_nics_grouped_pair_for_a_perimeter_block(grouped):
+    """A grouped pair is never a perimeter block (the machine, BLK2b2): read in one NIC's pass, another NIC's
+    pair was said `kept_perimeter` and marked seen — its own NIC's pass, on the same NSG, then skipped it, the
+    pair left on Azure behind a reset said `swept`. Another NIC's pair is left for that NIC's pass, unsaid."""
+    f, c, _, s_nsg, _ = _w()
+    other = grouped_names.grouped_bases("batch", nic_id("rg-app", "batch-nic"))[0]
+    _put(f, "rg-net", "nsg-subnet", other, _rule(300, "Deny", A, "10.0.0.5"))
+    c.block_suspicious_ip(A, WEB)
+    out = c.sweep_vm_rules(WEB)
+    assert not any(other in k for k in out["kept_perimeter"]), out
+    assert other in _rules(f, s_nsg)
+
+
 def test_a_lift_never_rewrites_a_half_alone(grouped):
     f, c, nsg, _, _ = _w()
     c.block_suspicious_ip(A, WEB)
@@ -433,6 +446,29 @@ def test_a_lift_never_rewrites_a_half_alone(grouped):
     out = c.unblock_ip(A, WEB)
     assert out["status"] == "unblock_partial" and any("missing" in w for w in out["failed"]), out
     assert _sides(_pair(f, nsg)[0], "source") == {A, B} and _pair(f, nsg)[1] is None
+
+
+def test_a_half_alone_that_holds_only_the_address_is_deleted_by_its_lift(grouped):
+    """A crash between the two halves of a first block leaves a half alone that holds the address and nothing
+    else (the machine, BLK2b2): its lift deletes it — nothing else in it to take off — never kept for ever."""
+    f, c, nsg, _, _ = _w()
+    c.block_suspicious_ip(A, WEB)
+    _rules(f, nsg).pop(f"{_names()[0]}-out")
+    out = c.unblock_ip(A, WEB)
+    assert out["status"] == "unblocked", out
+    assert _pair(f, nsg) == (None, None)
+
+
+def test_the_sweep_deletes_a_half_alone_that_holds_only_the_address(grouped):
+    """The same half alone, its state lost: the unblock's sweep reads it by its content and deletes it."""
+    f, c, nsg, _, _ = _w()
+    c.block_suspicious_ip(A, WEB)
+    from glorfindel.response.state import _clear_block_state
+    _rules(f, nsg).pop(f"{_names()[0]}-out".lower())
+    _clear_block_state(WEB, A)
+    out = c.unblock_ip(A, WEB)
+    assert out["status"] == "unblocked", out
+    assert _pair(f, nsg) == (None, None)
 
 
 # ── The readers: the pair's own number, its content ───────────────────────────────────────────────────

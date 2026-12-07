@@ -186,6 +186,11 @@ class GroupedLiftMixin:
             failed.extend(w for w in turned if w not in failed)
             return False
         if sum(rules[n] is None for n in names) == 1:   # a half alone: nothing rewritten, as the sweep (BLK2b2)
+            alone = next(n for n in names if rules[n] is not None)
+            if listed(rules[alone]) <= {_host(ip)}:     # `ip` all of it (a crash between the halves): deleted
+                err = self._delete_rule(rg, nsg, alone)
+                (failed if err else done).append(err or alone)
+                return not err
             gone = next(n for n in names if rules[n] is None)
             failed.append(f"{rg}/{nsg}/{gone}: missing, the other half of its grouped pair holds {ip} — nothing is "
                           "rewritten, to examine")
@@ -248,6 +253,10 @@ class GroupedLiftMixin:
                 continue
             if away := self._away_refusal(rg, nsg, halves.values(), names, ip, t0.get("resource_id", "")):
                 failed.append(away)
+                continue
+            if len(halves) < 2 and set().union(*map(listed, halves.values())) <= {host}:
+                err = self._delete_rule(rg, nsg, names[0])   # `ip` all of the half alone: deleted, as the lift
+                (failed if err else deleted).append(err or names[0])
                 continue
             if len(halves) < 2:
                 failed.append(f"{rg}/{nsg}/{names[0]}: the only half of its grouped pair, which holds {ip} — nothing "
