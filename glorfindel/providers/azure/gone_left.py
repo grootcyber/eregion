@@ -9,7 +9,7 @@ each rule named `glorfindel-iso-<vm>-<nic>-<mark>` whose mark proves it that VM'
 the NIC's id, `_nic_mark`, the id rebuilt in the VM's resource group) goes the way I7S takes a known
 NIC's: the NIC read first (`_gone_nic_check`: kept on a VM of the same name, or unreadable, its rules
 stay), then the guard of turned rules (`_turned_guard`, I5Q, I4B: a deny a turned rule of ours waits
-behind, one turned into an allow that opens another live NIC, stays — « gardée »), then the delete. A
+behind, one turned into an allow that opens another live NIC, stays — « kept »), then the delete. A
 homonym's (another group, `web-2` beside `web`) never meets the mark: never touched.
 
 What could not go is said under `left` (its NSG, why, the command that takes it off): the release stays
@@ -49,10 +49,15 @@ def _nic_of(name: str, vm_name: str, base: str) -> str | None:
 
 
 def _left(where: str, cid: str, vm_name: str, why: str) -> str:
-    """A rule this release could not take off, said: where it is, whose, why, and the gesture."""
+    """A rule this release could not take off, said: where it is, whose, why, and the gesture — once: a
+    reason that already gives it (`_gone_nic_check`'s, a NIC on a VM of the same name) is not followed by
+    it again."""
     rg, nsg, name = where.split("/", 2)
-    return (f"{where} left: named for NIC {cid.rsplit('/', 1)[-1]} of {vm_name}, deleted, which no local record "
-            f"names — not taken off by this release: {why}; take it off by hand if it is no longer wanted "
+    said = (f"{where} left: named for NIC {cid.rsplit('/', 1)[-1]} of {vm_name}, deleted, which no local record "
+            f"names — not taken off by this release: {why}")
+    if "az network nsg rule delete" in why:
+        return said
+    return (f"{said}; take it off by hand if it is no longer wanted "
             f"(az network nsg rule delete -g {rg} --nsg-name {nsg} -n {name}), or run the release again")
 
 
@@ -103,7 +108,7 @@ def _take_off(conn, resource_id: str, vm_name: str, known: list[str], out: dict,
             out["left"].append(_left(where, cid, vm_name, guard))
             continue
         if held := guard(nsg, r):            # ISO26's guard: taking it off would change another VM's flows
-            out["left"].append(_left(where, cid, vm_name, f"gardée : {held}"))
+            out["left"].append(_left(where, cid, vm_name, f"kept by the guard of turned rules: {held}"))
             continue
         err = conn._delete_rule(*where.split("/", 2))
         if err:                              # Azure refused: said, the release stays `released` (Q31 A)

@@ -71,12 +71,12 @@ def test_a_nic_now_on_a_vm_of_the_same_name_keeps_its_rules_said(monkeypatch):
     assert "taken_off" not in out, out
     said = out.get("left") or []
     assert sorted(x.split(" left:")[0] for x in said) == sorted(f"rg-net/nsg-subnet/{n}" for n in pair), said
-    assert all("rg-b/web" in x and "az network nsg rule delete" in x for x in said), said
+    assert all("rg-b/web" in x and x.count("az network nsg rule delete") == 1 for x in said), said
 
 
 def test_a_rule_turned_into_an_allow_for_a_live_vm_is_kept_said(monkeypatch):
     """Someone turned web's inbound deny into an allow, and the address went to `next` since: taking it
-    off would cut what it lets in to next — kept by the guard (I4B), said « gardée » under `left`; the
+    off would cut what it lets in to next — kept by the guard (I4B), said « kept » under `left`; the
     outbound deny, which holds nothing back, goes. `released`."""
     f, c, g, pair = _isolated_then_gone(monkeypatch)
     inbound = next(n for n in pair if not n.endswith("-out"))
@@ -91,7 +91,7 @@ def test_a_rule_turned_into_an_allow_for_a_live_vm_is_kept_said(monkeypatch):
     assert out.get("taken_off") == [f"rg-net/nsg-subnet/{inbound}-out"], out
     said = out.get("left") or []
     assert len(said) == 1 and said[0].startswith(f"rg-net/nsg-subnet/{inbound} left:"), said
-    assert "gardée" in said[0], said
+    assert "kept by the guard of turned rules: " in said[0], said
     assert _flows(f, nxt) >= flows, "what the turned rule lets in to next was cut"
 
 
@@ -148,7 +148,6 @@ def test_a_state_still_held_is_left_to_the_known_path(monkeypatch):
     assert out["status"] == "released" and _ours(g) == {}, out
     assert "taken_off" not in out and "left" not in out, out
     assert _load_isolation_state(WEB) is None
-
 
 
 def test_a_state_that_cannot_be_read_keeps_them_said(monkeypatch):
