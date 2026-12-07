@@ -113,9 +113,9 @@ def test_the_restore_by_the_cli_is_refused_where_the_state_is_read_only(read_onl
     assert "from the operator's workstation" in said and "EREGION_CONSOLE_AZURE_CLIENT_*" in said
     assert "only once it is turned on" in said and "TOT1" in said and "REC1" in said
     # FS1k (#1812): no card of the VM on the workstation gives the moment — the CLI then requires --before (with
-    # its time zone), BEFORE= for make bench-restore.
+    # its time zone); make bench-restore reads no card: the run's T0 first, BEFORE= only without it (r2).
     assert "--before <ISO 8601 with time zone>" in said and "no card of the VM on that workstation gives the moment" in said
-    assert "`BEFORE=` for `make bench-restore`" in said
+    assert "`make bench-restore` with the run's T0 (runs/bench/, `RUN=`), else `BEFORE=`" in said
     assert "exec watch" not in said and "where the watch runs" not in said and f"{rq.FLAG_ENV}=1" not in said
 
 

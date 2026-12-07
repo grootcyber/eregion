@@ -72,9 +72,10 @@ def enabled(environ=None) -> bool:
 # FS1i: the way a restore remains, said with each refusal of the restore by the CLI.
 _CLI_WAY = ("A restore from a button goes through the restore executor only once it is turned on, with the VM's name "
             "and the operator's one-time code (TOT1, #685) — off here. The way left: `glorfindel restore <vm> --yes` "
-            "(or `make bench-restore`) from the operator's workstation, out of any container — with "
-            "`--before <ISO 8601 with time zone>` (`BEFORE=` for `make bench-restore`) where no card of the VM on "
-            "that workstation gives the moment (FS1k) —, under the pair that "
+            "(or `make bench-restore`) from the operator's workstation, out of any container — the CLI with "
+            "`--before <ISO 8601 with time zone>` where no card of the VM on that workstation gives the moment, "
+            "`make bench-restore` with the run's T0 (runs/bench/, `RUN=`), else `BEFORE=` (FS1k) —, under the pair "
+            "that "
             "holds the Restore role (EREGION_CONSOLE_AZURE_CLIENT_*) — never the watch's, which lacks it; the watch "
             "then reads the restore on Azure and lifts the isolation (REC1) (docs/operations.md).")
 

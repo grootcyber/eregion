@@ -2792,7 +2792,9 @@ la réécrit, sur place, sous verrou (`glorfindel/config.py`) : la console la mo
 par la file signée (FS1f, #1600 ; corrigé par FS1k, #1812). `tests/unit/test_profiles.py`
 exige les quatre clés sur chaque service. Mesuré le 29/10 sur Docker (compose 5.5) : les
 écritures de chaque service (escalades, état, découverte, ChromaDB, l'index d'analyse, la
-config — chez la watch seule depuis FS1f, comme ChromaDB depuis FS1j —, `/tmp`) passent, l'image et `/root` refusent, `CapEff` à zéro, `NoNewPrivs` à 1. Les
+config, `/tmp`) passent, l'image et `/root` refusent, `CapEff` à zéro, `NoNewPrivs` à 1. Depuis,
+la watch seule écrit l'état local (escalades, état, découverte, le magasin ChromaDB : FS1i), la
+config (FS1f) et le cache du modèle d'embedding (FS1j). Les
 `docker run` de `make glorfindel-shell` / `annatar-shell` et du préflight du CD ne passent pas par
 le compose. Les `docker run` des injecteurs sur Orodruin (`ORO_RUN`, `ORO_RUN_REQUEST` du Makefile :
 `orodruin-check`, `orodruin-exercise`, `gothmog-*`, `orodruin-campaign-*`) portent les mêmes quatre
