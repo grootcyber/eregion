@@ -1023,7 +1023,7 @@ continue (R-B17, `docs/design/registre-isolation.md`). **La décision de Jonatha
 **Le mode est celui du blocage.** Autonome là où le blocage l'est (`agent.execute_action`, juste après
 le blocage ; chacun prend le verrou de la VM pour lui seul, l'un après l'autre : un autre écrivain de la VM,
 la réaffirmation par exemple, peut passer entre les deux — la coupure ne vise toujours que l'adresse ;
-seule la reprise du disjoncteur les tient sous un même verrou) ; en `human_only`, la carte qui propose le blocage **annonce** la
+la file signée et la reprise du disjoncteur les tiennent sous un même verrou : `queue_watch._run` prend `_vm_lock` autour de `_do_block_ip`) ; en `human_only`, la carte qui propose le blocage **annonce** la
 coupure (« Approving the block also cuts the sessions already open from <ip> … ») et son approbation la
 lance (la file signée, `queue_watch._do_block_ip` ; la reprise du disjoncteur, `action_breaker._replay_one`) ;
 jamais par un autre geste (`glorfindel contain`, la repose de la réaffirmation). Une proposition signée ne
