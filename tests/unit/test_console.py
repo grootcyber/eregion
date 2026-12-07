@@ -892,6 +892,21 @@ def test_the_restore_route_takes_its_card_only(client, restores):
     assert restores == [vm]
 
 
+def test_the_restore_route_refuses_in_the_consoles_container_without_its_state_mount(client, restores, monkeypatch,
+                                                                                    tmp_path):
+    """FS1j (#1793): compose names the console's hand (``EREGION_RUNS_WRITER=console``); its ~/.glorfindel absent — the
+    read-only mount missing — the restore by the CLI is refused, never started (closed by default)."""
+    from glorfindel import escalations
+    from eregion_core import runs_layout
+    vm = "/subscriptions/s/resourcegroups/rg/providers/microsoft.compute/virtualmachines/vm-a"
+    held = escalations.record("s1", vm, "restore_from_backup", "destructive_action", "r")
+    monkeypatch.delenv("EREGION_RESTORE_QUEUE", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "bare"))
+    monkeypatch.setenv(runs_layout.WRITER_ENV, runs_layout.CONSOLE)
+    r = client.post("/api/action/restore/vm-a", json={"escalation": held, "before": "2026-10-29T08:00:00Z"}).json()
+    assert r["error"].startswith("Refused: the console has no ~/.glorfindel") and restores == []
+
+
 def test_the_consoles_anchored_types_are_the_bots():
     import ast
     from pathlib import Path

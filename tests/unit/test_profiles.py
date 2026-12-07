@@ -301,8 +301,9 @@ WRITES = {   # SEC18: of runs/, each writer's own directory only (tests/unit/tes
     "watch": {"/app/runs/glorfindel", "/app/runs/verdicts", "/root/.glorfindel", "/root/.cache/chroma",
               "/root/.eregion/analysis", "/app/glorfindel-config.yaml"},
     # FS1i (#1770): ~/.glorfindel no more — the console and the bot ask the watch, which writes Glorfindel's state.
-    "war-room": {"/app/runs/console", "/root/.cache/chroma", "/root/.eregion/console"},
-    "bot": {"/app/runs/bot", "/root/.cache/chroma", "/root/.eregion/bot"},   # FS1c
+    # FS1j (#1793): ~/.cache/chroma no more — the embedding model the watch loads is the watch's alone.
+    "war-room": {"/app/runs/console", "/root/.eregion/console"},
+    "bot": {"/app/runs/bot", "/root/.eregion/bot"},   # FS1c
     "annatar": {"/app/runs/annatar", "/app/runs/orodruin"},   # SEC20: not ~/.annatar, its .bashrc the shell runs
     "gothmog": {"/app/runs/gothmog", "/app/runs/orodruin"},
     # FS1g: its receipts, the restore's job and claim, its key and register.
@@ -350,6 +351,64 @@ def test_glorfindels_local_state_is_written_by_the_watch_alone():
     assert _modes("war-room")[target] is True and _modes("bot")[target] is True
     for name in ("war-room", "bot"):
         assert "${HOME}/.glorfindel:/root/.glorfindel:ro" in SERVICES[name]["volumes"], name
+
+
+CHROMA_CACHE = "/root/.cache/chroma"
+# FS1j: what opens the memory of cycles (ChromaDB, its embedding model) — glorfindel/memory.py, memory_keys.py.
+MEMORY_OPENERS = re.compile(r"\b(chromadb|CycleMemory|DistanceMemory|memory_keys|age_census|opened_or_refused|"
+                            r"GlorfindelAgent|memory_import|index_import)\b")
+
+
+def test_the_embedding_models_cache_is_mounted_by_the_watch_alone():
+    """FS1j (#1793): the watch loads ChromaDB's embedding model from ~/.cache/chroma, and ChromaDB checks the archive it
+    downloads, never the files it extracted: a service that writes there chooses what the watch embeds, so which
+    precedents its decision reads. The watch alone mounts it — in writing, it fetches the model once; the console and
+    the bot not at all, not even read-only (they never open the memory, the next test). On Imladris, the same compose."""
+    mounters = {n for n in SERVICES if CHROMA_CACHE in _modes(n)}
+    assert mounters == {"watch"}
+    assert _modes("watch")[CHROMA_CACHE] is False
+    for name, s in SERVICES.items():
+        assert not any(".cache/chroma" in str(v) for v in s.get("volumes") or []) or name == "watch", name
+
+
+def test_neither_the_console_nor_the_bot_opens_the_memory_nor_its_model(tmp_path):
+    """FS1j: the measure behind the mount taken away. The console's and the bot's code never names what opens the
+    memory (ChromaDB, the memory of cycles, the agent that holds it), and the CLI they run — the restore alone
+    (tests/unit/test_action_boundary.py) — neither: its command never opens it. Imported with ChromaDB unimportable,
+    they load: the memory is opened in the watch alone (its loop, ``respond``, ``report``, ``memory-stats``)."""
+    import ast
+    import inspect
+    import sys
+    from glorfindel import cli
+    root = Path(__file__).resolve().parents[2]
+    sources = sorted((root / "eregion_console").glob("*.py")) + sorted((root / "glorfindel").glob("bot*.py"))
+    assert len(sources) > 10
+    for path in sources:
+        names = set()
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.Name):
+                names.add(n.id)
+            elif isinstance(n, ast.Attribute):
+                names.add(n.attr)
+            elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                names |= {a.name for a in n.names} | {getattr(n, "module", None) or ""}
+        hit = sorted(x for x in names if MEMORY_OPENERS.search(x))
+        assert not hit, (path.name, hit)
+    assert not MEMORY_OPENERS.search(inspect.getsource(cli.restore.callback))
+    code = ("import sys; sys.modules['chromadb'] = None\n"
+            "import eregion_console.api, glorfindel.bot, glorfindel.bot_restore, glorfindel.restore_plan\n"
+            "print('loaded', 'chromadb' in sys.modules and sys.modules['chromadb'] is not None)")
+    env = {**os.environ, "PYTHONPATH": str(root), "HOME": str(tmp_path)}
+    res = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0 and res.stdout.split() == ["loaded", "False"], res.stderr[-2000:]
+
+
+def test_the_console_and_the_bot_name_their_hand():
+    """FS1j: compose names the hand of each container (``EREGION_RUNS_WRITER``): a ~/.glorfindel absent there refuses
+    the restore by the CLI (eregion_core/restore_queue.py, ``cli_refusal``) — closed by default."""
+    assert SERVICES["war-room"]["environment"]["EREGION_RUNS_WRITER"] == "console"
+    assert SERVICES["bot"]["environment"]["EREGION_RUNS_WRITER"] == "bot"
+    assert "EREGION_RUNS_WRITER" not in (SERVICES["watch"].get("environment") or {})
 
 
 # CFG5 (#1319): the configuration asked through the queue. FS1f (#1600): the file's mounts no longer follow the flag.

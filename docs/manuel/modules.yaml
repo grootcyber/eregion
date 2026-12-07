@@ -1478,6 +1478,16 @@ briques:
     issue: 1798
     doc: docs/design/file-actions-signee.md
 
+  - id: g-cache-du-modele
+    composant: glorfindel
+    poste: g-agir
+    nom: "What the watch loads, the watch alone holds: the embedding model cache mounted by the watch only, neither the console nor the bot mounting it, not even read-only, as they never open the memory nor its model; the console and the bot name their hand, and where their state is missing the CLI restore is refused with the way left; mutants M1954-M1958 caught"
+    etat: main
+    release: "0.7"
+    lots: [FS1j]
+    issue: 1793
+    doc: docs/design/file-actions-signee.md
+
   - id: g-executeur-restore
     composant: glorfindel
     poste: g-agir

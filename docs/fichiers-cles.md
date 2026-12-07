@@ -1133,7 +1133,7 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 jamais un fichier de ChromaDB, chroma.sqlite3, MEM3b)
   chroma/                     → l'ancien index ChromaDB (avant MEM3) : plus lu ; tant qu'il n'est pas importé
                                 (python -m analysis.index_import, docs/analysis.md), chaque rapport le dit
-~/.cache/chroma/              → modèle ONNX ChromaDB (79MB, téléchargé une seule fois)
+~/.cache/chroma/              → modèle ONNX ChromaDB (79MB, téléchargé une seule fois) — monté par la watch seule (FS1j)
 ```
 
 ## `runs/` — qui écrit, qui lit, qui monte (SEC18, N-05)

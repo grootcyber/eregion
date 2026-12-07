@@ -544,7 +544,8 @@ qui tombe, la console ne la remplace plus.
   les verdicts sont des demandes de l'état local ; `~/.glorfindel` est en lecture seule chez la console
   et le bot, `readiness.json` compris : une console compromise n'y forge plus de réserves acceptées.
   **Reste ouvert** : l'exécuteur de restore et la CLI de l'opérateur l'écrivent encore, hors de la
-  console et du bot ; `~/.cache/chroma`, hors du Q5, reste en écriture chez eux (§16).
+  console et du bot. `~/.cache/chroma` (le modèle d'embedding que la watch charge) n'est plus monté chez eux
+  depuis FS1j (#1793, §16).
   - **`vm_notices.jsonl`** (DRN2, #754) : ce que la watch dit d'une VM hors d'une carte (la clôture
     d'une coupure des sessions), que le bot poste dans le fil de la VM. Il ne décide de rien : la
     watch n'y lit que « cette clôture a-t-elle été dite ? », jamais une issue — l'issue d'une
@@ -1605,8 +1606,25 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
     (`infra/glorfindel-host/main.tf`, `glorfindel/cli.py`). Aucune échappatoire n'est ajoutée : jamais
     plus ouvert. Jonathan a tranché (Q40, 06/12) : TOT1 dans la 0.8.0, éteint
     par défaut, l'allumer est son geste (§17) ;
-  - `~/.cache/chroma` reste en écriture chez la console et le bot : la mémoire des précédents, hors du
-    Q5, qui nommait `~/.glorfindel` ;
+  - **fermé par FS1j (#1793)** : `~/.cache/chroma` n'est plus monté chez la console ni chez le bot. Ce
+    répertoire ne tient pas la mémoire des précédents, qui vit dans `~/.glorfindel/cycles` (en lecture seule
+    chez eux) : il tient le modèle d'embedding de ChromaDB (all-MiniLM-L6-v2, ONNX, et son tokenizer) et
+    son cache de téléchargement. La watch charge ce modèle à chaque `store` et `retrieve_similar`, et
+    ChromaDB ne vérifie l'empreinte que de l'archive qu'il télécharge, jamais des fichiers qu'il a
+    extraits : qui écrit là choisit ce que la watch encode, donc les précédents que `decide` reçoit. FS1i
+    l'avait laissé en écriture chez la console et chez le bot (le CHANGELOG de la 0.8.0 ne nomme que la
+    console). Mesuré : ni la console, ni le bot, ni la CLI qu'ils lancent (le restore seul,
+    `tests/unit/test_action_boundary.py`) n'ouvrent la mémoire ni le modèle ; ils se chargent avec
+    ChromaDB rendu inimportable. Seule la watch monte désormais `~/.cache/chroma`, en écriture (elle tire
+    le modèle une fois, s'il manque) ; Imladris prend le même compose (`tests/unit/test_profiles.py`). Reste
+    ouvert : la watch ne vérifie pas l'empreinte des fichiers extraits avant de les charger (MEM4 retire
+    ChromaDB, et ce cache avec lui) ; `~/.cache/chroma` n'est plus écrit que par la watch et par l'opérateur
+    sur son hôte ;
+  - **fermé par défaut, FS1j** : le restore par la CLI était laissé passer quand `~/.glorfindel` manquait
+    (un montage oublié). Dans le conteneur de la console ou du bot (`EREGION_RUNS_WRITER`, posé par le
+    compose : `console`, `bot`), un dossier absent le refuse aussi, avec la voie qui reste : sinon la CLI
+    restaurait sur Azure, puis écrivait son job où la watch ne lit jamais. Sur le poste de l'opérateur
+    (la variable absente), rien ne change : la CLI crée le dossier ;
   - le registre adopte, à son premier démarrage, les cartes du magasin (écrites avant FS1i, rien ne les
     distingue) ; il garde les 8 192 dernières : une carte qui en sort fait une carte neuve à sa
     détection suivante — du bruit, jamais un silence ;
