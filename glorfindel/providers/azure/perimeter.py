@@ -345,6 +345,9 @@ class PerimeterMixin:
         for pl in (prev or {}).get("placements", []):
             if off_ids is None or (pl.get("nic_id") or "").rstrip("/").lower() in off_ids:
                 kept.append(pl)               # not behind the perimeter (or unknown): kept
+            elif pl.get("grouped"):           # BLK2b1: the list written again without it (§8), never deleted
+                (dropped.append(pl["rule"]) if self._lift_grouped(pl, prev["ip"], resource_id, guard, mates,
+                                                                  guarded, []) else kept.append(pl))
             elif drops(pl["nsg_rg"], pl["nsg_name"], pl["rule"], pl.get("nic_id", ""), mates):
                 dropped.append(pl["rule"])
             else:

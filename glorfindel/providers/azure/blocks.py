@@ -16,6 +16,7 @@ from glorfindel.providers.azure.nsg import (
     _shadowing_rules,
 )
 from glorfindel.providers.azure.block_names import block_rule_prefix
+from glorfindel.providers.azure.grouped_names import block_step, grouped_on
 from glorfindel.providers.azure.landed import named_already, put_counted
 from glorfindel.providers.azure.nsg_lock import holding_one_nsg, OneNsgAtATime
 from glorfindel.exposed_zone import mark as exposed_mark
@@ -62,11 +63,13 @@ class BlockMixin:
 
         if scope == "subnet":
             return self._block_ip_subnet(ip, resource_id, rg, vm_name, replace, threat_port, exposed)
+        if grouped_on():                       # BLK2b1: off — the grouped pair, behind its switch (§14)
+            return self._block_ip_grouped(ip, resource_id, rg, vm_name, threat_port, exposed)
         return self._block_ip_vm(ip, resource_id, rg, vm_name, threat_port, exposed)
 
     def _plan_block(self, t: dict, ip: str, nsg_rg: str, nsg_name: str, ip_scoped: bool,
                     assigned: dict, threat_port: int | None, pairs: list[tuple[str, str]],
-                    holders: dict, shared: bool) -> dict:
+                    holders: dict, shared: bool, step: int = 10, keep_others: bool = False) -> dict:
         """Priorities a block deny pair would take on this NSG (`own`: its two names — a
         rewrite keeps their place or moves them up, see _pair_priorities), and the allows
         before it. The pair is the first of `pairs` none of whose rules aims at another
@@ -74,7 +77,8 @@ class BlockMixin:
         pairs' rules present, taken off once the deny is written — but a deny of theirs before
         an allow the new one comes after, kept and said (`before_allow`, I4D: taken off, the
         attacker went through that allow). `shared`: the NSG governs
-        other NICs (a subnet's, or a NIC's NSG another NIC joined)."""
+        other NICs (a subnet's, or a NIC's NSG another NIC joined). `step`: 1 for a grouped pair (BLK2b1,
+        §6), 10 as today; `keep_others`: a grouped pair's other one is never dropped (its own list)."""
         nsg_key = f"{nsg_rg}/{nsg_name}"
         existing = list(self._network.security_rules.list(nsg_rg, nsg_name))
         by_name = {_rule_name(r).lower(): r for r in existing}
@@ -92,10 +96,11 @@ class BlockMixin:
                 "qui visent d'autres VM — rien n'est écrit par-dessus. "
                 + _describe_left(left))
         taken = {x["rule"].lower() for x in left}
-        drop = [n for pair in pairs if pair != own for n in pair if n.lower() in by_name and n.lower() not in taken]
+        drop = [n for pair in pairs if pair != own and not keep_others for n in pair
+                if n.lower() in by_name and n.lower() not in taken]
         drop_to = {n: [a for d in ("destination", "source") for a in _prefixes(by_name[n.lower()], d)
                        if a not in ("*", ip.lower())] for n in drop}
-        priority = _pair_priorities(existing, *own, 200, 10, assigned.get(nsg_key, set()))
+        priority = _pair_priorities(existing, *own, 200, step, assigned.get(nsg_key, set()))
         # I4D: a deny of the other pair before an allow its replacement comes after stays.
         for n in list(drop):
             if passed := _allows_passed_by_its_replacement(existing, by_name[n.lower()], priority,
@@ -291,7 +296,7 @@ class BlockMixin:
         held.take(nsg_rg, nsg_name)           # ISO17 (R-A13): let go once its pair is written, or at the end
         existing = list(self._network.security_rules.list(nsg_rg, nsg_name))
         # Put back by the reassertion, it keeps its place (see _pair_priorities).
-        priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, 10)
+        priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, block_step())
         # Noted before it is written (L1W, #492): the pair every entry of this IP and subnet names —
         # another VM's acknowledged drift is over once it is written again, even gone again before a pass.
         note_pair_write(f"{nsg_rg}/{nsg_name}", rule_name)

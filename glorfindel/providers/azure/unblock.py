@@ -139,8 +139,9 @@ class UnblockMixin:
 
         # 1) Every per-NIC placement recorded at block time (multi-NIC VM block).
         for p in (entry or {}).get("placements", []):
-            if _del(p["nsg_rg"], p["nsg_name"], p["rule"], p.get("nic_id", "")):
-                gone.add(_placement_key(p))
+            if (self._lift_grouped(p, ip, resource_id, guard, mates, failed, deleted) if p.get("grouped")
+                    else _del(p["nsg_rg"], p["nsg_name"], p["rule"], p.get("nic_id", ""))):
+                gone.add(_placement_key(p))          # BLK2b1: a grouped pair rewritten without `ip` (§2)
 
         # 2) The recorded single rule (perimeter / legacy entry). A VM-scoped entry also
         # mirrors its first placement in nsg/rule: skip it then (deleted in step 1 — the
@@ -300,6 +301,11 @@ class UnblockMixin:
                 judge = older_judge(t["nsg_rg"], t["nsg_name"], t["nic_id"], t.get("private_ips"), recorded)
                 for r in rules:
                     name = _rule_name(r)
+                    if self._grouped_of(t0, name):          # BLK2b1: by its content, never by its name
+                        took, err = self._sweep_grouped(t, r, ip)
+                        failed += [err] if err else []
+                        deleted += [took] if took else []
+                        continue
                     mine = _nic_owns(r, hashed, names, t.get("private_ips") or None, older, judge)
                     if not mine and name.lower() in older:
                         seen.add((t["nsg_rg"].lower(), t["nsg_name"].lower(), name.lower()))     # said once
