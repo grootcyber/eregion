@@ -2230,19 +2230,35 @@ l'opérateur et n'attend rien.
   `failed` sans code (une exception pendant le jugement, « nothing done »). La console le dit plus tôt,
   d'après les reçus ; sans eux, l'exécutant le refuse. **Où elle diffère encore** : l'exécutant efface un
   reçu deux heures après sa dernière écriture, sa demande partie (`RECEIPT_KEEP_S` ; la demande, balayée au
-  bout d'une heure), quand son registre garde le verbe pris 30 jours (`KEEP_DAYS`). Passé ce délai, **ni
+  bout d'une heure) ; un reçu `done`, depuis IR1cq (ci-dessous), 30 jours, autant que son registre garde le
+  verbe pris (`KEEP_DAYS`). Passé ce délai, **ni
   l'aller ni le retour ne sont plus offerts d'ici pour ce qui est fait** : la carte (sa proposition vit 24 h,
   `PROPOSAL_MAX_AGE_S`) rend l'aller, et ce clic ne mène qu'à un refus d'`identity` (`card_rate` ou
   `proposal_consumed`, son reçu dit sur la carte) ; le retour n'est plus offert, et demandé, la console le
   refuse avec une raison vraie : « no receipt of identity read saying entra_disable_principal done on this
-  card: the way back is not asked from here — if identity disabled the principal (a receipt goes two hours
-  after its last writing, once its request is gone, its register keeps the verb), a human checks it and
-  enables it again by hand in the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
+  card: the way back is not asked from here — if identity disabled the principal (its receipt done goes 30
+  days after its writing, as its register forgets the verb; any other, two hours after, once its request is
+  gone), a human checks it and enables it again by hand in the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
   relecture r4 d'IR1ce). Le retour
   est alors un **geste humain** : aucune commande du poste ne le dépose (`make identity-act` signe
   l'approbation d'un aller lourd). L'exécutant, lui, l'accepterait (son registre, `PROPOSAL_MAX_AGE_S` ne
   bornant que l'aller) : garder les reçus `done` aussi longtemps que l'entrée du registre est une suite
-  possible, côté exécutant. Un `received` resté passé la vie de la demande (`identity` coupée pendant le
+  possible, côté exécutant. **C'est fait par IR1cq** (#1827, tranché A par Jonathan le 07/12, Q6) : le
+  balayage d'`identity` garde un reçu `done` 30 jours (`DONE_KEEP_S`, tiré de `KEEP_DAYS` du registre : une
+  seule constante), sa demande partie, et le reste deux heures (`refused`, `failed` — `interrupted` et
+  `write_failed` compris —, `received`) ; il lit l'état du reçu sous la clé d'`identity` (`identity_receipts.said`,
+  une fois par version du fichier) : un reçu illisible ou d'une autre clé part à deux heures. La console lit
+  autant de reçus que la watch, les plus récents d'abord (`identity_receipts.READ_MAX`, 2000) : le retour reste
+  offert tant qu'`identity` l'accepterait, et passé 30 jours, la console le dit (ci-dessus). **La borne** :
+  aux débits d'`identity`, un verbe par heure pour tout le tenant, retour compris (`PER_HOUR`), font au plus
+  721 reçus `done` en 30 jours ; six demandes par minute (`RATE_PER_MIN`) du seul service qui demande un verbe
+  (la console ; le bot n'en demande aucun), un reçu chacune gardé deux heures, 720 : 1441, sous les 2000 que
+  lit la watch d'IR1d (au-delà, toute écriture d'`identity` devient une carte, le sens du doute). Un test le
+  tient, compté comme la watch compte (`tests/unit/test_identity_executor.py`). **Limite** : une demande
+  refusée pour le débit (`rate_limited`) reçoit aussi son reçu ; une console qui déposerait au-delà de six par
+  minute pendant deux heures dépasserait la borne, comme avant IR1cq (la marge est passée d'environ 1280 à 560
+  reçus) : les écritures d'`identity` deviendraient alors des cartes, jamais l'inverse. Mutants M2535–M2537
+  (`scripts/mutants/IR1cq.py`). Un `received` resté passé la vie de la demande (`identity` coupée pendant le
   jugement, pas encore redémarrée) se montre sans tenir la carte : un clic ne mène qu'au refus d'`identity`
   (`claim` sous verrou). L'exécutant reste l'autorité.
   **Le débit du tenant** (un verbe par heure, retour compris) reste à `identity` : un second clic
@@ -2251,8 +2267,9 @@ l'opérateur et n'attend rien.
   l'exécuteur (l'heure du dépôt n'est pas celle de l'exécution, et une demande refusée pour un geste absent
   ne compte pas).
 - **Les reçus**, lus en lecture seule (`runs/identity/`, monté dans la console par `docker-compose.yml`) et
-  crus seulement sous la clé publique d'`identity` épinglée, `EREGION_IDENTITY_KEY` (les 256 plus récents,
-  chaque version vérifiée une fois). Vide : la carte dit qu'elle ne lit aucun reçu. Une demande passée sa vie
+  crus seulement sous la clé publique d'`identity` épinglée, `EREGION_IDENTITY_KEY` (les 2000 plus récents,
+  `identity_receipts.READ_MAX`, autant que la watch en lit — 256 avant IR1cq —, chaque version vérifiée une
+  fois). Vide : la carte dit qu'elle ne lit aucun reçu. Une demande passée sa vie
   sans reçu est dite « not_taken ». La même clé, la même lecture (`identity_receipts.pinned_key`) : la watch
   l'épingle aussi depuis IR1d (§9.17), pour tenir chaque écriture d'`identity` face à son reçu. `host_env.py
   --check` refuse une clé que ni la watch ni la console ne liraient (« identity's receipts would be believed
@@ -2476,8 +2493,9 @@ la ligne (sans casse) ; son verbe est celui que dit la nouvelle valeur d'`Accoun
 l'écriture est journalisée au plus 5 minutes avant la signature du reçu et au plus 2 minutes après
 (`BEFORE_S`, `AFTER_S` : l'écriture, sa relecture et la signature, puis deux horloges, celle d'Entra et celle
 d'Imladris) ; et il ne couvre aucune autre écriture. **Un reçu pour une écriture** : la liaison
-(reçu → ligne) est gardée 6 h dans le statut de la règle (`bound`), au-delà de la fenêtre de la règle (1 h) et
-de la vie du reçu (2 h, balayé ensuite).
+(reçu → ligne) est gardée 6 h dans le statut de la règle (`bound`), au-delà de la fenêtre de la règle (1 h). Un
+reçu `done` vit plus longtemps depuis IR1cq (30 jours) : passé sa fenêtre (`BEFORE_S`, `AFTER_S`), il ne couvre
+de toute façon aucune écriture journalisée plus tard.
 
 **Où se lisent les reçus** : sous le `runs_dir` de la watch (`runs/identity/`, monté en lecture seule), comme
 `runs_channel` et le démarrage, jamais sous le répertoire courant (r1 : `Rules` le passe au RulePoller, qui le

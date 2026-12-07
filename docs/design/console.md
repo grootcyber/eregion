@@ -480,15 +480,20 @@ Après I1F, AL1, C2 et A3 (27/10) :
   sa proposition : un par carte, décision du 04/12 ; un retour sans reçu lu de son aller fait) est dit en
   toast, la raison du serveur telle quelle. Le débit du tenant (un verbe par heure) se lit dans le reçu, sur
   la carte. **Où la console diffère encore** :
-  - Elle compte d'après les reçus, que l'exécutant efface deux heures après leur dernière écriture, une fois
-    leur demande partie (`RECEIPT_KEEP_S` ; la demande est balayée au bout d'une heure), quand son registre
-    garde un verbe pris 30 jours. Passé ce délai, **ni l'aller ni le retour ne sont plus offerts d'ici pour
-    ce qui est fait** : la carte (sa proposition vit 24 h) rend l'aller, et ce clic ne mène qu'à un refus
-    d'`identity` (`card_rate` ou `proposal_consumed`), son reçu dit sur la carte ; le retour n'est plus
-    offert, et demandé, la console le refuse : « no receipt of identity read saying entra_disable_principal
-    done on this card: the way back is not asked from here — if identity disabled the principal (a receipt
-    goes two hours after its last writing, once its request is gone, its register keeps the verb), a human
-    checks it and enables it again by hand in the test tenant ». La même raison vaut quand un reçu de l'aller se lit sans dire `done`
+  - Elle compte d'après les reçus. L'exécutant garde un reçu `done` 30 jours, autant que son registre garde
+    le verbe pris (`DONE_KEEP_S`, tiré de `KEEP_DAYS` : une seule constante ; IR1cq, #1827, tranché A par
+    Jonathan le 07/12, Q6) : **le retour reste offert d'ici tant qu'`identity` l'accepterait** (son registre
+    dit l'aller fait, la carte attend encore), sa demande balayée depuis longtemps. La console lit pour cela
+    autant de reçus que la watch, les plus récents d'abord (`identity_receipts.READ_MAX`, 2000 ; 256 avant
+    IR1cq). Tout autre reçu (`refused`, `failed`, `received`) part deux heures après sa dernière écriture, une
+    fois sa demande partie (`RECEIPT_KEEP_S` ; la demande est balayée au bout d'une heure). Passé 30 jours,
+    **ni l'aller ni le retour ne sont plus offerts d'ici pour ce qui est fait** : la carte (sa proposition vit
+    24 h) rend l'aller, et ce clic ne mène qu'à un refus d'`identity` (`card_rate` ou `proposal_consumed`),
+    son reçu dit sur la carte ; le retour n'est plus offert, et demandé, la console le refuse : « no receipt
+    of identity read saying entra_disable_principal done on this card: the way back is not asked from here —
+    if identity disabled the principal (its receipt done goes 30 days after its writing, as its register
+    forgets the verb; any other, two hours after, once its request is gone), a human checks it and enables it
+    again by hand in the test tenant ». La même raison vaut quand un reçu de l'aller se lit sans dire `done`
     (`refused`, `failed`) : elle ne dit pas le reçu parti (constat 1 de la relecture r4). Le retour est alors
     un geste humain (aucune commande du poste ne le dépose : `make
     identity-act` signe l'approbation d'un aller lourd, jamais un retour).
@@ -533,7 +538,7 @@ l'écrire. Chacun dit la carte, le verbe et la cible de sa demande une fois cell
 registre d'`identity` ou dans le reçu `received`, même quand la demande est partie ; jamais la carte d'un
 autre jugement du même id : l'entrée du registre n'est prise que du même service et de la même heure). Un reçu
 reste sans carte quand la demande est refusée ou coupée avant d'être vérifiée, ou quand un `identity` d'avant
-IR1cn l'a laissé (encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S`) : la console le rattache alors
+IR1cn l'a laissé (encore là jusqu'à 2 h après un déploiement, `RECEIPT_KEEP_S` ; un `done`, 30 jours depuis IR1cq) : la console le rattache alors
 par l'id de sa demande. Un reçu qui nomme sa carte n'est dit que sur elle, sa demande partie ou non ; un
 `interrupted` écrit après le balayage de sa demande y compte l'aller pris (tests :
 `tests/unit/test_console_identity_requests.py`). Détail : `docs/design/reponse-identite.md`, §9.14.

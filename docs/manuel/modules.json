@@ -2303,6 +2303,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-recus-fait-30-jours",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "Identity's receipts done kept 30 days, as long as its register keeps the verb, the rest two hours; the console reads the 2,000 receipts the watch reads and offers the way back as long as identity would accept it (Jonathan's option A of 07/12); bound tested at the highest rates (1,441 under 2,000); mutants M2535-M2537 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cq"
+   ],
+   "issue": 1827,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-tenant-test-declare",
    "composant": "glorfindel",
    "poste": "g-agir",
