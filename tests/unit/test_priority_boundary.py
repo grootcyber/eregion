@@ -51,6 +51,7 @@ FIELD_ELSEWHERE = {
     ("glorfindel/providers/azure/readers.py", ".priority"): _NSG,
     ("glorfindel/providers/azure/probation_ports.py", ".priority"): _NSG,    # LEV4: the ports rule placed by it
     ("glorfindel/providers/azure/grouped_lift.py", ".priority"): _NSG,    # BLK2b1: a grouped pair rewritten in place
+    ("glorfindel/providers/azure/grouped_guards.py", ".priority"): _NSG,  # BLK2b2: the grouped pair's own number
     ("glorfindel/queue_watch.py", ".critical"): "`refused.critical`: a refusal of the signed queue said loud",
     ("glorfindel/restore_executor.py", ".critical"): "`refused.critical`: the same refusal, by the restore's executor",
 }

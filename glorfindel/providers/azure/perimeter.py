@@ -366,7 +366,8 @@ class PerimeterMixin:
                              "scope": prev.get("nsg_scope") or "nic", "shared_nsg": False, "ips": [],
                              "rule": prev["rule"]})
         kept = [{**k, "grouped": True} if is_grouped_name(k.get("rule") or "") else k for k in kept]
-        guarded += [f"{x}: kept in the grouped list, with no state entry (BLK2-Q3)" for x in q3["foreign"]]
+        from glorfindel.providers.azure.grouped_lift import foreign_line
+        guarded += [foreign_line(x) for x in q3["foreign"]]      # said `foreign` by the block (BLK2b2)
         return dropped, kept, guarded
 
     @staticmethod

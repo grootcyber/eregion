@@ -247,7 +247,7 @@ def test_an_address_whose_lift_did_not_end_stays_in_the_list(grouped, marks):
 
 def test_each_member_passes_the_forms_guard_the_protection_judges_only_the_address_added(grouped):
     """§9: one host, never the NIC's own address — left out, said. ISO9: an address protected since (a
-    private range here) stays in the list, never lifted alone."""
+    private range here) whose deny Azure still holds stays in the list, never lifted alone (BLK2-Q6)."""
     from glorfindel.response.state import _save_block_state
     f, c, nsg, _, _ = _world()
     c.block_suspicious_ip(A, WEB)
@@ -255,6 +255,10 @@ def test_each_member_passes_the_forms_guard_the_protection_judges_only_the_addre
     for ip in ("10.1.2.3", NIC_IP, "10.0.0.0/24"):
         _save_block_state("web", ip, WEB, nsg="rg-app/nsg-web", nsg_scope="nic", rule=_names()[0], scoped=True,
                           placements=placed)
+    inb, outb = _pair(f, nsg)
+    first = _names()[0]
+    c._put_grouped("rg-app", "nsg-web", first, "Inbound", inb["priority"], [A, "10.1.2.3"], [NIC_IP])
+    c._put_grouped("rg-app", "nsg-web", f"{first}-out", "Outbound", outb["priority"], [NIC_IP], [A, "10.1.2.3"])
     out = c.block_suspicious_ip(B, WEB)
     assert _sides(_pair(f, nsg)[0], "source") == {A, B, "10.1.2.3"}
     assert _sides(_pair(f, nsg)[1], "destination") == {A, B, "10.1.2.3"}

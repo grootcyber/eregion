@@ -759,6 +759,18 @@ n'applique ni limite de règles par NSG, ni limite de préfixes, ni plage 100–
 `glorfindel-block-`. 37 fichiers `test_*.py` de `tests/unit` citent ce préfixe (40 avec les trois corps
 du SDK de `tests/unit/sdk_bodies/`).
 
+**La voie groupée allumée (BLK2b2).** La même machine, l'interrupteur allumé du premier pas à la fin de
+sa remise en état (I7) : `tests/unit/test_invariants_grouped.py`, sa propre fabrique
+(`GroupedIsolationMachine`, sa propre clé dans la base d'Hypothesis), ses oracles ceux de
+`test_invariants.py`, qui acceptent « gardée » comme « kept: » (`_KEPT`). Un fichier à part : celui de la
+machine Azure ne tient qu'un test (CI10b, CI12, `tests/unit/test_workflows.py`). Elle tourne avec le
+reste de la suite, pas la nuit (§14, BLK2b2). Elle coûte ce que coûte la machine Azure, que CI12 a
+mesurée, parmi quatre processus à 500 séquences, au-delà des 480 s de faulthandler (des workers tués) :
+dans un worker de xdist (`PYTEST_XDIST_WORKER` posé), son budget est plafonné à 200 séquences
+(`XDIST_CAP`, `grouped_settings()`), quoi que demande `GLORFINDEL_INVARIANT_EXAMPLES` ; seule, hors
+xdist, elle prend le budget entier. Le budget entier en CI attend une étape de workflow, un geste de
+Jonathan (§14).
+
 **Avec une paire par carte (tranché ici, pour BLK2b).**
 
 - **Au moins trois attaquants** : `ATTACKERS`, trois adresses (une IPv4, une seconde IPv4, une IPv6),
@@ -923,7 +935,16 @@ la lit, `glorfindel-config.yaml` refuse `block_grouped` comme toute clé inconnu
 l'allument). Éteint, le code écrit la paire par adresse d'aujourd'hui ; ses chemins de levée (la levée, son
 balayage, le reset, la promotion, BLK1) lisent les deux formes, et rien d'autre : la vérification, la
 réaffirmation et les lecteurs de la console (`readers.py`) ne lisent que la paire par adresse (BLK2b2).
-BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
+**Décision de l'Orchestre (07/12) : ce que la note donnait à BLK2b2 se coupe en trois lots**, pour
+qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au dernier :
+- **BLK2b2** : les gardes qui décident et les reprises (BLK2-Q2, Q3, Q5, Q6, E1, la réaffirmation sur le
+  contenu groupé) ; **il n'allume rien** ;
+- **BLK2b4** : la migration (BLK2-Q1), I4D par ancienne paire et au second nom, la promotion avec sa
+  preuve de couverture, l'admission par NSG et par direction, le faux Azure réglé sur les limites ;
+  toujours éteint ;
+- **BLK2b5** : l'activation, après la mesure M1 à M9 au banc (§12, un geste de Jonathan), puis le retrait
+  de l'interrupteur ;
+- **BLK2b3** : le périmètre en liste par NSG (BLK2-Q4), qui reprend M2592.
 
 - **BLK2b1, l'écriture groupée, éteinte.** Ce qui est livré : le nom et la clé (§1) ; la liste depuis
   l'état, sous le verrou, l'intention persistée avant, les levées retenues (`unblock_failed`, ou
@@ -1006,8 +1027,11 @@ BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
   Aucun mutant propre au garde de la règle retournée dans le reset (`_grouped_reset_hold`, `sweep.py`) :
   il est tenu par les tests du reset.
 
-  **Limites connues de BLK2b1** (rien n'est actif : l'interrupteur est éteint ; chacune est à lever par
-  BLK2b2 avant d'allumer) :
+  **Limites connues de BLK2b1** (rien n'est actif : l'interrupteur est éteint ; chacune est à lever avant
+  d'allumer). **Levées par BLK2b2** : la moitié de paire coupée (la reprise de `placing_at`), l'adresse
+  étrangère de la promotion dite sous `foreign`, la paire retournée réécrite par l'ajout (M2573), la moitié
+  absente à la levée (M5566). Restent : l'audit des numéros, une lecture instantanée (BLK2b4, avec
+  l'admission) ; les placements `_gone` de la branche partielle ; le pas de 1 du périmètre (BLK2b3, BLK2b5) :
   - un 429 (ou un crash) avant le PUT de la règle sortante laisse une moitié de paire sur Azure, la
     nouvelle adresse dans le refus entrant seul : l'intention persistée la retrouve, l'adresse n'est pas
     placée (M2515), mais rien ne reprend l'écriture seul ;
@@ -1029,7 +1053,7 @@ BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
     l'adresse levée pour `ip`, réécrit l'autre moitié sans elle et ne dit rien de la moitié manquante ;
     le balayage, lui, retient une demi-paire (rien n'est écrit, `unblock_partial`).
 
-  **Reporté à BLK2b2** (avant d'allumer) :
+  **Reporté à BLK2b2** (avant d'allumer) ; ce que BLK2b2 en a fait est dit plus bas, sous son lot :
   - la reprise automatique d'une écriture groupée coupée (un 429 avant le PUT sortant, une intention sans
     placement), et la réaffirmation qui la voit ;
   - le numéro de la paire groupée dans les lecteurs de la console (`readers.py`) ;
@@ -1050,20 +1074,141 @@ BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
     par la réaffirmation ; la mesure IPv6 (M5) ; la carte rattachée à une autre VM (M2590) ; un périmètre
     `partial` terminé par la réaffirmation ; la relecture après un 429 sans exception.
 
-- **BLK2b2, les gardes, la migration, les limites, l'activation.** La réponse de BLK2-Q5 et E6 ;
-  BLK2-Q2 (§4), BLK2-Q3 et E1 (§2), BLK2-Q4 (§8), BLK2-Q6 (§2, §9) ; E3 ; la promotion avec sa preuve de
-  couverture (§8) ; la migration selon BLK2-Q1, écrite avant de retirer, par étapes reprises, sous le
-  verrou, I4D par ancienne paire (§7) ; l'admission par NSG et par direction (§10) ; le faux Azure réglé
-  sur la mesure (§11), avec les chiffres de M1 à M5 ; le texte de `CAP_PER_NSG` et de R-B07 repris ;
-  l'interrupteur allumé, puis retiré. **Mutants : 16, M2570–M2577 et M2588–M2595** (aucune place libre :
-  un mutant de plus demande une plage à l'Orchestre) :
+- **BLK2b2, les gardes et les reprises, éteint** (#1822). Ce qui est livré, derrière l'interrupteur :
+  - **BLK2-Q2** : l'ajout lit l'`access` des deux règles avant d'écrire ; une paire retournée en allow
+    n'est jamais réécrite, l'adresse va sous le second nom, seule, jugée pour l'ombre, et c'est dit
+    (`turned`) ; les deux noms retournés : rien n'est écrit, dit ; la carte d'escalade nomme les adresses
+    de la paire ; seule la réaffirmation remet la paire en refus (`glorfindel/reassert_grouped.py`) ;
+  - **BLK2-Q3 et E1** : une adresse lue sans entrée d'état, gardée à l'ajout (dans les deux règles), à la
+    levée, au balayage (les autres adresses de la paire restent, sans être dites : une limite, ci-dessous)
+    et à la promotion (`foreign`) ; une carte par ensemble, qui porte `unblock` et `block` pour chacune
+    (`glorfindel/response/grouped_cards.py`) ;
+  - **BLK2-Q5** : la CLI marque son connecteur (`glorfindel/grouped_host.py`) : sur l'hôte d'une watch
+    vivante, rien ne change ; ailleurs, la paire est relue (les deux sens, les deux noms) avant toute
+    écriture, et une adresse inconnue de l'état de cet hôte refuse le geste groupé
+    (`AwayFromTheWatch`, rien n'est écrit), avec `docker exec -it eregion-watch glorfindel …` et
+    `--merge-azure-list` ; ce drapeau écrit l'union, dite (`merged`). La levée et le reset gardent une paire
+    qui porte une adresse inconnue ici, et le disent ; le reset ne fusionne jamais. La liste de périmètre
+    du NSG est à BLK2b3 ;
+  - **BLK2-Q6** : un membre dont le refus n'est pas sur Azure est rejugé par `blockable_ip` avant
+    d'être écrit ; refusé, il est abandonné, son entrée close, sa carte `protected_block` ; un refus ISO9
+    encore effectif reste ;
+  - **la réaffirmation et la vérification sur le contenu groupé** : le droit de remise est celui de la
+    paire (une remise consommée par une adresse la rend « dite », pas réécrite, pour les autres) ; une
+    pose coupée sans placement (`placing_at`) est reprise une fois, dite en `human_only`, abandonnée si la
+    politique la refuse ; la vérification lit le contenu de la paire ; la préparation juge au numéro de
+    la paire (`_grouped_number`, `readers.py`) ;
+  - **le reset et la levée** : une paire dont la carte est maintenant celle d'une autre VM n'est jamais
+    réécrite ni supprimée (M2590) ; une levée ne réécrit jamais une moitié seule (M5566) ; le balayage du
+    reset ne prend jamais la paire groupée d'une autre carte pour un blocage de périmètre (M5567) ; une
+    moitié seule qui ne tient que l'adresse levée est supprimée (M5568, M5569) ;
+  - **la relecture r1 (07/12)** : la reprise d'une pose coupée n'écrit jamais par-dessus une levée humaine
+    en échec ou en cours (`unblock_failed`, `unblocking_at` : la levée attend, la reprise aussi, M5533) ;
+    `glorfindel respond` écrit par un connecteur marqué comme ceux de `block`, `unblock` et `reset`, jamais
+    fusionné (`grouped_host.connector_here`, M5587) ; la levée d'une adresse rejuge les autres membres
+    avant d'écrire, comme l'ajout, et dit les abandonnés (`abandoned`, M5599) ; la levée du miroir d'une
+    entrée (`nsg`/`rule`) passe la carte d'un placement qui porte sa marque, pour la garde de M2590 ; la
+    remise d'une paire retournée dit, sur sa carte et au rapport, les adresses que l'allow nommait sans
+    entrée ici, non reportées dans le refus (`not_carried`, BLK2-Q3).
+  **Mutants : 14**, M2573, M2574, M2575, M2589, M2590, M2593, M2594 (les définitions ci-dessous), M5566
+  (la moitié seule réécrite par la levée), M5567 à M5569 (le balayage, la moitié seule) et, de la relecture
+  r1, M5533, M5587, M5599, dans `scripts/mutants/BLK2b2.py`, mesurés par `tests/unit/test_grouped_guards.py`.
+  **La machine allumée** : `tests/unit/test_invariants_grouped.py`, la machine de `test_invariants.py`
+  telle quelle (ses oracles, tirés du journal, A0), l'interrupteur allumé par sa propre fabrique
+  (`GroupedIsolationMachine`) : sa propre clé dans la base d'Hypothesis, et `test_invariants.py` ne tient
+  que la machine Azure (CI10b, CI12). Elle tourne avec le reste de la suite, sous xdist à quatre
+  processus (`ci.yml`, `invariants-rest` de la porte) : là, son budget est plafonné à 200 séquences
+  (`XDIST_CAP`, figé par `test_its_budget_is_capped_under_xdist_and_whole_alone`), car elle coûte ce que
+  coûte la machine Azure et CI12 a mesuré celle-ci, parmi quatre processus à 500, au-delà des 480 s de
+  faulthandler. Seule, hors xdist, elle prend le budget de l'environnement. L'étape Azure de la nuit
+  (`invariants.yml`) ne lance que `test_invariants.py` (une autre étape lance `test_invariants_aws.py`).
+  **Le budget entier en CI attend une étape de workflow, un geste de Jonathan** (l'App des sessions n'a
+  pas la permission Workflows) : ce fichier seul, après le reste, comme CI12, avec un
+  `--ignore=tests/unit/test_invariants_grouped.py` dans l'étape du reste (`ci.yml`, et
+  `invariants-rest` de la porte) ; en option, une étape de nuit.
+  **Limites connues de BLK2b2** (rien n'est actif : l'interrupteur est éteint ; relevées par la relecture
+  r2, chacune portée par le lot qui la lève) :
+  - **à BLK2b4** (la promotion) : à la promotion, un membre abandonné par le rejugement a sa carte
+    `protected_block` et son entrée close, mais ne figure pas dans le résultat de la promotion
+    (`perimeter.py`, `q3`) ;
+  - **à BLK2b4** (la migration, les résidus d'avant) : le miroir d'une entrée sans placement qui porte sa
+    marque (un résidu ancien ou U7D) se lève sans carte connue : `_mirror_nic` rend `""`, et la garde de
+    M2590 ne juge alors rien, comme avant la r1 ;
+  - **à BLK2b5** (la liste de contrôle de l'activation) : un membre dont la levée n'a pas abouti reste
+    dans la liste (§2) : la remise d'un autre membre l'y réécrit. C'est le statu quo de l'état (son entrée
+    dit encore bloqué, sa carte `unblock_failed` redemande la levée, `pair_words` le nomme), pas une
+    reprise ; mais la voie par adresse, elle, ne remet pas la paire de ce membre. À cocher avant
+    d'allumer : dans `_rejudge`, laisser de côté un membre marqué `unblock_failed` ou `unblocking_at` dont
+    Azure ne tient plus le refus.
+  **Relevées par une relecture croisée (07/12)**, chacune portée par le lot qui la lève ; l'interrupteur
+  éteint, aucune ne se produit, sauf sur un nom groupé forgé par un tiers qui écrit déjà le NSG (le
+  balayage, ci-dessous, comme sur main) :
+  - **à BLK2b5** : la reprise d'une pose coupée (`resume_placing`, appelée par `reassert.py`) ne lit pas
+    l'interrupteur : une intention groupée (`placing_at`) persistée voie allumée, puis l'interrupteur
+    éteint (un retour arrière, une release antérieure), est finie par une pose par adresse, et
+    `placing_at` reste dans l'entrée : une escalade de trop. `placing_at` ne naît que voie allumée.
+    Correction prévue : ne reprendre que voie allumée (`grouped_on()`), ou effacer l'intention après une
+    finition par adresse ; un test, éteint, sur une intention persistée ;
+  - **à BLK2b5** (une précision de BLK2-Q5) : loin de la watch, la levée relit la paire qu'elle écrit, pas
+    les deux noms comme l'ajout : A levée alors qu'une adresse inconnue de cet hôte occupe le second nom,
+    la paire de A est supprimée, et rien d'inconnu n'est ôté (le second nom n'est pas écrit). Correction
+    prévue : le dire au §16 ;
+  - **à BLK2b4 s'il retouche `grouped_block.py` et `grouped_lift.py`, sinon à BLK2b5** : le rejugement de
+    BLK2-Q6 (`_rejudge`, à l'ajout et à la levée) se fait sur l'union des deux sens, et la même liste est
+    écrite dans les deux règles : un membre dont le refus ne manque que dans un sens, devenu protégé, est
+    écrit de nouveau dans le sens où il manquait, et sa reprise ferme son entrée et dit « plus bloqué »
+    quand une moitié le refuse encore. Correction prévue : la présence sur Azure et la protection jugées
+    sens par sens, un refus ISO9 déjà en place gardé, l'entrée gardée tant qu'une moitié tient ;
+  - **à BLK2b4 s'il retouche `grouped_lift.py`, sinon à BLK2b5** : le balayage de la levée, sans état
+    (`_sweep_grouped`), choisit la paire par la marque de la carte, sans lire à qui la carte est
+    rattachée ni les adresses que la paire vise : sur un NSG de sous-réseau partagé, une paire à la marque
+    d'une carte qui vise l'adresse privée d'une autre VM est supprimée par l'unblock de la première. Seul
+    un tiers qui écrit déjà le NSG forge ce nom ; le code est celui de main, et la voie par adresse a le
+    même défaut. Correction prévue : avant tout PUT ou DELETE du balayage, moitié seule comprise, la garde
+    de la carte rattachée ailleurs (`_nic_elsewhere`) et un contrôle « vise hors des adresses de la VM »,
+    comme `_grouped_reset_hold` au reset ;
+  - **à BLK2b5** : la remise consommée de la paire (`pair_spent`, `reassert_grouped.py`) vaut aussi pour
+    finir une pose coupée : A déjà remise, une pose de B coupée après son PUT entrant n'est pas finie, B
+    reste sans refus sortant, et c'est dit (une escalade, jamais le silence). Correction prévue : distinguer
+    finir une intention récente sur une paire encore en refus de remettre une paire disparue ou
+    retournée, les gardes de mode, de levée et de protection gardées ;
+  - **à BLK2b5, avant l'allumage** : l'oracle de BLK2-Q2 de la machine allumée
+    (`_grouped_turned_put_back`, `test_invariants.py`) choisit ses cas après l'appel qu'il juge (une
+    règle encore en allow après) et reconnaît un nom groupé par le code (`is_grouped_name`), contre A0 :
+    une levée fautive peut faire sortir son propre cas du contrôle. Aucun oracle d'avant n'est affaibli,
+    et BLK2-Q2 à la levée est tenu hors de la machine (M5536). Correction prévue : l'ensemble attendu formé
+    avant l'appel, depuis le journal du test et une expression propre au test ; après, chaque règle
+    encore en allow, identique, et dite `kept` ;
+  - **à BLK2b5** : le balayage de l'unblock garde une adresse étrangère de la paire (BLK2-Q3), mais ne la
+    dit pas : ni `foreign`, ni carte (le code est celui de BLK2b1). Correction prévue : les adresses
+    gardées par le balayage remontées à `_said_foreign` (`unblock.py`), et le test de M2594 étendu à la
+    carte.
+  **Ce qu'il renvoie** : le second nom et I4D (le défaut d'origine de M2516), la migration, la promotion
+  avec sa preuve de couverture, l'admission, le faux Azure réglé sur les limites : BLK2b4 ; les deux tests
+  d'entrelacement (un seul processus) : restent une limite, le verrou prouvé par `_one_writer` ; le verrou
+  par NSG à la levée : BLK2b3, avec la liste de périmètre ; la mesure IPv6 (M5) : le banc, avant BLK2b5.
+  Le contrat `fournisseur` 1.0 est réécrit avant le gel : `grouped_host` hors contrat
+  ([`contrats-publics.md`](contrats-publics.md)).
+
+- **BLK2b4, la migration, les limites, toujours éteint.** BLK2-Q1 (« Watch partout », sa dérogation à I5
+  dite) ; la migration écrite avant de retirer, par étapes reprises, sous le verrou, I4D par ancienne paire
+  (§7) ; la promotion avec sa preuve de couverture (§8) ; l'admission par NSG et par direction (§10) ; le
+  faux Azure réglé sur la mesure (§11), avec les chiffres de M1 à M5 ; le texte de `CAP_PER_NSG` et de
+  R-B07 repris.
+- **BLK2b5, l'activation**, après M1 à M9 au banc (§12) : l'interrupteur allumé, puis retiré.
+
+  **Les mutants de la note, rangés par lot** (la plage d'origine, M2570–M2577 et M2588–M2595, aucune place
+  libre : un mutant de plus demande une plage à l'Orchestre). BLK2b2 : M2573, M2574, M2575, M2589, M2590,
+  M2593, M2594 ; BLK2b4 : M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595 ; BLK2b3 : M2592 :
   1. M2570 : la migration qui retire avant d'écrire (vu par un crash ou par le journal des écritures) ;
   2. M2571 : la migration qui retire une ancienne paire qu'une allow du client sépare de la paire
      groupée (I4D) ;
   3. M2572 : la migration hors du verrou (une expiration concurrente ressuscitée, rendue déterministe) ;
   4. M2573 : la réponse de BLK2-Q2 renversée (paire retournée : levée, ajout) ;
   5. M2574 : celle de BLK2-Q3 (un ajout d'un tiers et un état perdu, chacun) ;
-  6. M2575 : celle de BLK2-Q5 (deux écrivains, simultanés et l'un après l'autre, watch et CLI) ;
+  6. M2575 : celle de BLK2-Q5 : un ajout loin de la watch sur une paire qui porte une adresse inconnue de
+     cet hôte est refusé, rien n'est écrit ; deux écrivains simultanés restent hors de portée (§16,
+     option 1 ; `If-Match` selon M4) ;
   7. M2576 : la promotion qui réécrit la paire de la VM avant le périmètre, ou sans preuve de couverture
      (une allow entre les deux, une carte hors du sous-réseau) ;
   8. M2577 : une limite du faux Azure relâchée, vue par un oracle indépendant qui atteint la limite
@@ -1127,13 +1272,25 @@ d'origine, M2516 n'a pas de code dans BLK2b1 (reporté), les trois définitions 
   nommée à I5, la forme seule, jamais un blocage, dite au journal et sur la carte (BLK2-Q1).
 - Une paire groupée retournée : la levée attend (`kept`, ISO26), un ajout va sous le second nom (I4A),
   seule la réaffirmation la remet en refus (BLK2-Q2).
+- Le balayage de `reset --from-azure` ne prend jamais une paire groupée pour un blocage de périmètre :
+  sur un NSG que deux cartes lisent, la passe de l'une la laisse à la passe de l'autre (trouvé par la
+  machine allumée, BLK2b2, `sweep.py`).
+- Une moitié seule qui ne tient que l'adresse levée (un crash entre les deux moitiés d'un premier blocage)
+  est supprimée par la levée et par le balayage : rien d'autre n'y est ; une moitié seule qui tient d'autres
+  adresses n'est jamais réécrite, et c'est dit (BLK2b2, `grouped_lift.py`).
 - La watch fait autorité : sur son hôte, la CLI écrit sous son verrou, dans son état ; ailleurs, elle relit
   la paire (deux sens, deux noms, la liste de périmètre du NSG) et refuse le geste groupé si une adresse
   manque à l'état de cet hôte, en nommant `docker exec -it eregion-watch glorfindel …` et
-  `--merge-azure-list` : une restriction de CMD1, dite comme telle (BLK2-Q5).
+  `--merge-azure-list` : une restriction de CMD1, dite comme telle (BLK2-Q5). `glorfindel respond` aussi :
+  son connecteur est marqué comme celui des gestes, jamais fusionné (r1 de BLK2b2).
 - Une adresse dont le refus n'est pas effectif est rejugée par `blockable_ip` avant d'être écrite ;
   refusée, elle part et c'est dit ; un refus ISO9 encore effectif reste, un refus ISO9 disparu n'est pas
-  recréé, l'entrée close, la carte `protected_block` (BLK2-Q6).
+  recréé, l'entrée close, la carte `protected_block` (BLK2-Q6). La levée d'une adresse rejuge de même les
+  autres membres avant d'écrire, et dit ceux qu'elle abandonne (r1 de BLK2b2).
+- Une levée humaine en échec ou en cours n'est jamais défaite par la reprise d'une pose coupée : la
+  reprise attend la levée (BLK2-Q2, r1 de BLK2b2).
+- La remise d'une paire retournée en refus dit les adresses que l'allow nommait sans entrée ici : elles ne
+  sont pas reportées dans le refus, `glorfindel block` en adopte une (BLK2-Q3, r1 de BLK2b2).
 - La promotion ne réécrit la paire de la VM qu'après la preuve que le périmètre couvre ce qu'elle
   refusait.
 - Le pas passe à 1 de 200 à 999, refusé et dit au-delà : un changement de convention ; 800 places au plus,
@@ -1144,8 +1301,9 @@ d'origine, M2516 n'a pas de code dans BLK2b1 (reporté), les trois définitions 
 - La limite de règles compte encore ; les 6,000 adresses se comptent de chaque côté ; une admission par
   NSG et par direction ; avant M1, 200 adresses au plus par paire, une borne du produit.
 - La machine à trois attaquants, et une propriété tirée du journal, pas « à tout moment ».
-- Trois lots : BLK2b1 (30 mutants) derrière un interrupteur éteint ; BLK2b2 (16) l'allume une fois E1 à
-  E6 tenues ; BLK2b3, le périmètre en liste par NSG (BLK2-Q4).
+- Cinq lots : BLK2b1 (30 mutants) et BLK2b2 (14, les gardes et les reprises) derrière un interrupteur
+  éteint ; BLK2b4, la migration et les limites, éteint ; BLK2b3, le périmètre en liste par NSG (BLK2-Q4) ;
+  BLK2b5 l'allume, après la mesure au banc (le découpage de l'Orchestre, 07/12).
 
 ## 16. Questions au mainteneur
 
@@ -1200,7 +1358,7 @@ crash (E2).
 `human_only` compris. Ce n'est pas l'option recommandée ; son coût est accepté et dit : une **dérogation
 nommée à I5 et au contrat de `human_only`** — Glorfindel y écrit la forme, jamais un blocage —, dite dans
 le journal et sur la carte de la VM ; I5 et sa machine sont repris pour cette exception ; I4D tenu (une
-ancienne paire qu'une allow sépare de la nouvelle reste). Réalisée par BLK2b2 (M2591, à redécrire).
+ancienne paire qu'une allow sépare de la nouvelle reste). Réalisée par BLK2b4 (M2591, à redécrire).
 
 **BLK2-Q2. Écrire sur une paire groupée qu'un tiers a retournée (`Allow`) : la levée d'une adresse, et
 l'ajout d'une autre ?**
@@ -1243,7 +1401,9 @@ attend (`kept`, ISO26) ; un ajout va sous le second nom (I4A) ; seule la réaffi
 refus. Dans BLK2b1, derrière l'interrupteur, la levée et son balayage ne réécrivent jamais une règle lue
 autre qu'un refus : ils gardent la paire et le disent (`kept`, ISO26). L'ajout, lui, ne lit pas encore le
 sens de la paire : il la réécrit en refus, sans le dire (§14, limites) ; l'ajout sous le second nom et la
-carte d'escalade sont à BLK2b2 (M2573).
+carte d'escalade sont à BLK2b2 (M2573). **Réalisée par BLK2b2**, derrière l'interrupteur : l'ajout lit
+le sens des deux règles ; une paire retournée n'est jamais réécrite, l'adresse va sous le second nom, seule,
+dit (`turned`) ; la carte nomme les adresses de la paire ; la réaffirmation seule la remet en refus.
 
 **BLK2-Q3. Une adresse lue dans notre paire groupée, qu'aucune entrée d'état ne nomme ?**
 
@@ -1276,7 +1436,9 @@ sans entrée d'état est gardée et dite si les gardes la laissent (forme et `pr
 n'est pas réécrite. Sa carte porte `unblock` et `block`. BLK2b1, derrière l'interrupteur, la garde et la
 dit (`foreign`) à l'ajout et à la levée, la garde à la promotion (dite dans `guarded`) ; refusée par un
 garde, elle n'est pas réécrite et c'est dit (`members_dropped`). La carte qui la nomme avec ses deux gestes
-est à BLK2b2 (M2574, M2594).
+est à BLK2b2 (M2574, M2594). **Réalisée par BLK2b2** : gardée à l'ajout dans les deux règles, au
+balayage avec les autres adresses de la paire, dite sous `foreign` à la promotion aussi ; une carte par
+ensemble, qui porte `unblock` et `block` pour chacune.
 
 **BLK2-Q4. Le périmètre du sous-réseau : une paire par adresse, ou une liste par NSG ?**
 
@@ -1347,7 +1509,12 @@ watch vivante, la CLI écrit sous son verrou, dans son état. Ailleurs, la CLI r
 les deux sens, les deux noms, et la liste de périmètre du NSG (BLK2-Q4). Une adresse inconnue de l'état de
 cet hôte refuse le geste groupé ; le refus nomme les adresses, le chemin
 `docker exec -it eregion-watch glorfindel …` et `--merge-azure-list`. Cela **restreint CMD1**
-(`cli.py:443-445`, `_state_here_said`) : une dérogation, dite comme telle. Réalisée par BLK2b2 (M2575).
+(`_state_here_said`, maintenant `glorfindel/grouped_host.py`) : une dérogation, dite comme telle.
+**Réalisée par BLK2b2** (M2575) : la CLI marque son connecteur (`grouped_host`) ; ailleurs que sur l'hôte
+d'une watch vivante, une adresse inconnue refuse le geste groupé (`AwayFromTheWatch`, rien n'est écrit) ;
+`--merge-azure-list` écrit l'union, dite (`merged`) ; la levée et le reset gardent la paire et le disent,
+le reset ne fusionne jamais. La liste de périmètre relue est à BLK2b3. Hors de la voie groupée (éteinte),
+CMD1 ne change pas : le geste par adresse reste dit, jamais refusé.
 
 **BLK2-Q6. Une pose interrompue, ou un refus ISO9 qui a disparu : rejuger avant d'écrire un refus ?**
 
@@ -1377,7 +1544,8 @@ disparu n'est pas reposé.
 **Décision de Jonathan (07/12) :** option 1, « Rejuger avant d'écrire », la recommandée. Une
 adresse dont le refus n'est pas effectif est rejugée par `blockable_ip` : refusée, elle est abandonnée,
 son entrée retirée, et c'est dit. Un refus ISO9 encore effectif reste ; un refus ISO9 disparu n'est pas
-recréé : l'entrée est close, la carte `protected_block`. Réalisée par BLK2b2 (M2593).
+recréé : l'entrée est close, la carte `protected_block`. **Réalisée par BLK2b2** (M2593), derrière
+l'interrupteur : à l'ajout d'une autre adresse comme à la reprise d'une pose coupée.
 
 ---
 

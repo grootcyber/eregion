@@ -13,7 +13,7 @@ Everything the core reads of a connector is declared here (CTR5, Q9.1): the acti
 checks and reads it calls (`Verifications`), the hooks the reassertion follows when the adapter
 can (`Hooks`, read through `provided`), and three attributes. What an adapter leaves to the
 interface's defaults is said by the readiness (`unprovided`): « not verifiable », « not
-followed », never « ready ». Two members stay Azure's own, out of the contract (`OUT_OF_CONTRACT`).
+followed », never « ready ». Three members stay Azure's own, out of the contract (`OUT_OF_CONTRACT`).
 """
 from __future__ import annotations
 
@@ -35,8 +35,10 @@ __all__ = ["INTERFACE_VERSION", "OUT_OF_CONTRACT", "Capability", "CloudConnector
 INTERFACE_VERSION = (1, 0)
 
 # Read by the core, Azure's own, out of the contract (Q9): the restore executor's own principal, set on
-# the AzureConnector it builds (glorfindel/restore_executor.py), and the console's NSG inventory.
-OUT_OF_CONTRACT = frozenset({"explicit_credential", "list_nsgs"})
+# the AzureConnector it builds (glorfindel/restore_executor.py), the console's NSG inventory, and who is the
+# authority on a grouped pair, set by the CLI on the AzureConnector it builds (glorfindel/grouped_host.py,
+# BLK2-Q5).
+OUT_OF_CONTRACT = frozenset({"explicit_credential", "list_nsgs", "grouped_host"})
 
 
 class InterfaceRefused(TypeError):

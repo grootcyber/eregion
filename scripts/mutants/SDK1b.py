@@ -125,8 +125,8 @@ MUTANTS = [
      '                ("glorfindel-iso", "glorfindel-quarantine"))]\n'),
     ("M1835", "the precedence check places the next block at 200 whatever is taken: the bench's next is "
      "800, an allow at 795 unsaid (SDK1b, measured)", f"{_AZ}/readers.py",
-     "            blk = next((p for p in self._block_numbers() if p not in used), None)   # BLK2b1: by 1 once "
-     "grouped\n",
+     "            blk = self._grouped_number(rules, t) or next((p for p in self._block_numbers() if p not in "
+     "used), None)\n",
      "            blk = 200\n"),
     ("M1836", "a backup's job looked for without its VM: the other VM's, a minute later the same night, "
      "taken (SDK1b, measured)", f"{_AZ}/backup.py",

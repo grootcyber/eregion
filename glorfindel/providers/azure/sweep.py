@@ -5,6 +5,7 @@ The NSG listing the watch's pass shares, and one quarantine NSG read by its id (
 from __future__ import annotations
 
 from glorfindel.providers.azure.block_names import vm_block_prefix
+from glorfindel.providers.azure.grouped_names import is_grouped_name
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
 from glorfindel.providers.azure import own_removal
@@ -176,7 +177,8 @@ class SweepMixin:
                         unreadable.append(why)
                         continue
                     to_delete.append((t["nsg_rg"], t["nsg_name"], name))
-                elif prefix is None and name.startswith("glorfindel-block-"):
+                elif prefix is None and name.startswith("glorfindel-block-") and not is_grouped_name(name):
+                    # A grouped pair of another NIC is no perimeter block: left unseen for its NIC's pass (BLK2b2)
                     seen.add((nsg_key, name.lower()))
                     kept.append(f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}')   # perimeter block
             if t.get("leaving"):   # ISO24: its NIC's own, only once it is out of it

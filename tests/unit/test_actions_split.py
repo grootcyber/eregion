@@ -73,6 +73,8 @@ def test_every_module_of_the_split_is_in_the_facade():
     # The same address in another VNet kept in the isolation state and said from it (ISO28): the sentence and its
     # reading, for the isolation, the approval, the reassertion and the console — no action of the façade.
     on_disk.discard("glorfindel.response.same_address")
+    # The grouped pair's cards (BLK2b2): written beside its block — no action of the façade.
+    on_disk.discard("glorfindel.response.grouped_cards")
     assert on_disk == set(SPLIT)
 
 

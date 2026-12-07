@@ -1317,6 +1317,16 @@ briques:
     issue: 1822
     doc: docs/design/blocage-groupe.md
 
+  - id: g-blocage-groupe-gardes
+    composant: glorfindel
+    poste: g-agir
+    nom: "The grouped block's guards and resumptions, still behind the switch that is off (BLK2b2): a turned pair never rewritten, an unknown address kept and said, the watch as the authority, a member judged again before a stale write; BLK2b4 migrates, BLK2b5 turns it on after the bench"
+    etat: main
+    release: "0.7"
+    lots: [BLK2b2]
+    issue: 1822
+    doc: docs/design/blocage-groupe.md
+
   - id: g-mouvement-lateral
     composant: glorfindel
     poste: g-garder

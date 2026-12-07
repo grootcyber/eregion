@@ -113,6 +113,17 @@ def judge_foreign(hosts, nic_ips) -> tuple[list[str], list[str]]:
     return sorted(set(kept)), refused
 
 
+class ForeignLine(str):
+    """A line of the promotion's `kept_rules` that says an address kept with no entry (BLK2-Q3): `address`."""
+    address: str = ""
+
+
+def foreign_line(address: str) -> ForeignLine:
+    line = ForeignLine(f"{address}: kept in the grouped list, with no state entry (BLK2-Q3)")
+    line.address = address
+    return line
+
+
 def _base(name: str) -> str:
     return name[:-4] if name.lower().endswith("-out") else name
 
@@ -157,6 +168,9 @@ class GroupedLiftMixin:
         rg, nsg = p["nsg_rg"], p["nsg_name"]
         base = _base(p["rule"])
         names = (base, f"{base}-out")
+        if elsewhere := self._nic_elsewhere(p.get("nic_id", ""), resource_id, f"{rg}/{nsg}/{base}"):
+            failed.extend([elsewhere] if elsewhere not in failed else [])     # M2590: another VM's NIC now
+            return False
         held = [w for n in names if (w := _held_by_turned(self._network, guard, rg, nsg, n, p.get("nic_id", ""),
                                                           mates))]
         if held:
@@ -171,11 +185,28 @@ class GroupedLiftMixin:
         if turned:
             failed.extend(w for w in turned if w not in failed)
             return False
+        if sum(rules[n] is None for n in names) == 1:   # a half alone: nothing rewritten, as the sweep (BLK2b2)
+            alone = next(n for n in names if rules[n] is not None)
+            if listed(rules[alone]) <= {_host(ip)}:     # `ip` all of it (a crash between the halves): deleted
+                err = self._delete_rule(rg, nsg, alone)
+                (failed if err else done).append(err or alone)
+                return not err
+            gone = next(n for n in names if rules[n] is None)
+            failed.append(f"{rg}/{nsg}/{gone}: missing, the other half of its grouped pair holds {ip} — nothing is "
+                          "rewritten, to examine")
+            return False
+        if away := self._away_refusal(rg, nsg, rules.values(), names, ip, resource_id):
+            failed.append(away)                   # BLK2-Q5: a host with no live watch
+            return False
         inb = rules[names[0]]
         nic_ips = p["ips"] if "ips" in p else [a for a in (_prefixes(inb, "destination") if inb else ()) if a != "*"]
-        members, _ = grouped_members(_load_block_entries(resource_id), (rg.lower(), nsg.lower(), base.lower()),
-                                     nic_ips, lift=ip)
+        key = (rg.lower(), nsg.lower(), base.lower())
+        members, _ = grouped_members(_load_block_entries(resource_id), key, nic_ips, lift=ip)
         read = set().union(*(listed(r) for r in rules.values()))
+        # BLK2-Q6, as a placement: a member whose deny Azure no longer holds judged again before it is written —
+        # refused, abandoned (its entry's placement off, its card), said; one Azure holds stays (ISO9).
+        members = self._rejudge(members, read, ip, key, resource_id.rstrip("/").rsplit("/", 1)[-1], resource_id,
+                                said if said is not None else {})
         kept, refused = judge_foreign(read - set(members) - {_host(ip)}, nic_ips)
         _said_into(said, kept, refused)
         written = sorted(set(members) | set(kept))
@@ -224,6 +255,13 @@ class GroupedLiftMixin:
             if held:
                 failed += [w for w in held if w not in failed]
                 continue
+            if away := self._away_refusal(rg, nsg, halves.values(), names, ip, t0.get("resource_id", "")):
+                failed.append(away)
+                continue
+            if len(halves) < 2 and set().union(*map(listed, halves.values())) <= {host}:
+                err = self._delete_rule(rg, nsg, names[0])   # `ip` all of the half alone: deleted, as the lift
+                (failed if err else deleted).append(err or names[0])
+                continue
             if len(halves) < 2:
                 failed.append(f"{rg}/{nsg}/{names[0]}: the only half of its grouped pair, which holds {ip} — nothing "
                               f"is rewritten, to examine")
@@ -252,6 +290,13 @@ class GroupedLiftMixin:
         own = {_host(a) for a in own_ips or []}
         away = sorted({_host(v) for r in halves for v in _side_values(r)} - own - {"*", "any"})
         where = f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}'
+        if elsewhere := self._nic_elsewhere(t.get("nic_id", ""), resource_id, where):
+            return elsewhere                      # M2590: the NIC is another VM's now
+        if self.grouped_host == "away":           # BLK2-Q5: what this host's state doesn't know is the watch's
+            from glorfindel.providers.azure.grouped_guards import _known, unknown_in
+            if unknown := unknown_in(halves, (base, f"{base}-out"), _known(resource_id, ""), "*"):
+                return (f"{where} kept: {', '.join(sorted(unknown))}, which no entry of this host's state names — "
+                        "no live watch on this host, the watch is the authority (BLK2-Q5)")
         if away:
             return (f"{where} kept: the grouped pair aims at {', '.join(away)}, outside the VM's NICs — another "
                     f"NIC may depend on it, to examine")
