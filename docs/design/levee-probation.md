@@ -1304,8 +1304,10 @@ aucune garde.
   probation passe à `suspended`.
 - **Une levée sans restore d'une VM `suspended`** (le signal jugé à tort, levé par un humain) :
   **la probation reprend**, pour une durée entière depuis la levée. La règle des ports, restée posée,
-  est relue avant de retirer la quarantaine (§7.5). Une VM suspendue ne quitte jamais la quarantaine
-  sans probation, sauf par le geste `glorfindel probation end` (§6.4), tracé.
+  est relue avant de retirer la quarantaine (§7.5). Si l'écriture de cette levée lève une erreur, la
+  règle relue présente, l'ancienne, du même nom, reste posée et nommée : la levée est retenue, la VM
+  reste en quarantaine, la probation repasse `suspended` (PRB1). Une VM suspendue ne quitte jamais la
+  quarantaine sans probation, sauf par le geste `glorfindel probation end` (§6.4), tracé.
 
 ---
 
@@ -1448,7 +1450,15 @@ plus à personne.
   Sans cet ordre, la levée ouvrirait une fenêtre où les ports d'administration sont joignables depuis
   Internet, entre la quarantaine retirée et la règle posée. **Un échec à la pose ou à la relecture**
   arrête avant la levée : la quarantaine reste, et c'est la retenue du cas 7 (§3.1), relue à la passe
-  suivante. Une levée qui échoue après la pose laisse la règle (sans danger) et l'état, qui le dit.
+  suivante. Les règles déjà écrites, dont l'écriture a répondu, sont retirées. **Une écriture qui a levé
+  une erreur** est relue : elle a pu atterrir (un 429 après elle, sa réponse perdue), ou une règle du
+  même nom s'y trouver déjà, celle d'une probation suspendue (§6.5). Lue présente, ou sa lecture en
+  échec aussi, elle est **laissée** sur le NSG, jamais retirée, et dite laissée : l'état la garde nommée
+  (PRB1). À la levée retenue, la probation repasse `suspended` et sa fin la retire ; à la remise par la
+  réaffirmation (`docs/design/reaffirmation.md` §3.7), la règle reste posée, et l'alerte le dit. Lue
+  absente, rien n'est laissé. Jamais une règle sur le NSG que l'état dirait retirée, ni une protection
+  jetée sur une relecture. Une levée qui échoue après la pose laisse la règle (sans danger) et l'état,
+  qui le dit.
 - **À la fin de la probation**, ou par `glorfindel probation end` : le même chemin qu'un déblocage. Sous
   le verrou de la VM, l'intention est notée d'abord (`ending_at`), puis la règle est retirée de chaque
   placement et relue. L'état se vide une fois la règle relue absente. Un retrait en échec garde l'état
