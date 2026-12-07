@@ -1566,6 +1566,8 @@ class IsolationMachine(RuleBasedStateMachine):
             if out and out.get("status") == "released":
                 left = [r for r in self._named_leftovers(self.deleted[vm]) if r.split("/")[-1] in recorded]
                 assert not left, f"I3: release of the deleted {vm} said released, rules left: {left}"
+                if fault is None:
+                    self._gone_marked_said(vm, out, writes)
         else:
             if out and out.get("status") == "released":
                 assert self._released(vm, own=True), f"I3: release said released, {vm} is not back to its design"
@@ -1577,6 +1579,37 @@ class IsolationMachine(RuleBasedStateMachine):
                         recorded if vm in self.deleted else None)
         self._others_unchanged(vm, flows, states)
         return out, err
+
+    def _gone_marked_said(self, vm: str, out: dict, writes: int) -> None:
+        """I3 (ISO22b, R-C07): a deleted VM's release that says `released` took off, or named under
+        `left`, every rule still on a readable NSG named for one of its NICs by the convention — its
+        name, the NIC's, the 128-bit mark (`_nic_hash`), `-b` or not, `-out` or not —, whatever its
+        state recorded (lost, it knew none). What it says it took off is gone; what it took off by
+        such a mark is a NIC of its own (never a homonym's: another group, `web-2`). The test's
+        convention and journal (A0), never the code's records."""
+        import re
+
+        def where(n: dict, r: dict) -> str:
+            return f'{n["id"].split("/")[4]}/{n["id"].rsplit("/", 1)[-1]}/{r["name"]}'.lower()
+        name = vm.rsplit("/", 1)[-1].lower()
+        mine = {_nic_hash(n) for n in self.deleted[vm]}
+        names = {f"glorfindel-iso-{name}-{n.rsplit('/', 1)[-1].lower()}{b}-{_nic_hash(n)}{o}"
+                 for n in self.deleted[vm] for b in ("", "-b") for o in ("", "-out")}
+        here = {where(n, r) for k, n in self.fake.nsgs.items() if k not in self.fake.unreadable
+                for r in n["rules"].values() if r["name"].lower() in names}
+        if out.get("taken_off"):
+            _note("release of a deleted VM: rules no record named, taken off by their mark (ISO22b)")
+        said = " ".join(out.get("left") or []).lower()
+        missed = sorted(w for w in here if f"{w} left" not in said)
+        assert not missed, f"I3: the deleted {vm}'s release said released, its rules neither taken off nor said: {missed}"
+        now = {where(n, r) for n in self.fake.nsgs.values() for r in n["rules"].values()}
+        gone = [w for w in out.get("taken_off") or [] if w.lower() in now]
+        assert not gone, f"I3: the deleted {vm}'s release said taken off, still on Azure: {gone}"
+        foreign = [e["rule"] for e in self.fake.journal[writes:]
+                   if e.get("op") == "rule.delete" and e["rule"].startswith("glorfindel-iso-")
+                   and re.fullmatch(r"[0-9a-f]{32}", e["rule"].removesuffix("-out").rsplit("-", 1)[-1])
+                   and e["rule"].removesuffix("-out").rsplit("-", 1)[-1] not in mine]
+        assert not foreign, f"I3: the deleted {vm}'s release took off rules another NIC's mark proves: {foreign}"
 
     @rule(data=st.data())
     def interrupted_release(self, data):
@@ -2956,6 +2989,20 @@ class IsolationMachine(RuleBasedStateMachine):
         self._create_vm(data, nic["location"], reuse_nsg=nic["design_nsg"])
         if data.draw(st.booleans(), label="posture pass"):
             self.orphan_sweep(data)
+
+    @rule(data=st.data())
+    def deleted_unknown_then_released(self, data):
+        """R-C07 made common (ISO22b; never met in 500 sequences before): a VM isolated, its state lost
+        (a crash, a home wiped), deleted with its NICs, then released — the rules its isolation left
+        on an NSG another VM shares, no record naming its NICs: taken off by their mark, or said
+        (_gone_marked_said)."""
+        if len(self.live) <= 2:
+            return
+        vm, rid, fault = self._draw(data)
+        self._isolate(vm, rid, fault)
+        self._lose_state(vm)
+        self._delete_vm(vm)
+        self._release(vm, rid, data.draw(_FAULTS, label="release fault"))
 
     def _create_vm(self, data, loc: str, reuse_nsg: str | None = None, subnet: str | None = None):
         """reuse_nsg: the NSG of a deleted VM's NIC, offered too — a VM recreated by its
