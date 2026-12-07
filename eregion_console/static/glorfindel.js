@@ -3970,12 +3970,17 @@ function renderToJudge() {
   // JUG3: a card checked and gone from the list (judged elsewhere, older than 7 days) is let go.
   for (const id of [..._batch.list.picked]) if (!shown.some(c => c.id === id)) _batch.list.picked.delete(id);
   const allPicked = _batch.list.picked.size === shown.length;
-  list.innerHTML = _judgeFilterChip(shown.length) + `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + shown.map(c => {
-    // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
-    // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
-    return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
-      focus: c.id === _focusCard, vmName: _ownTile(c) || String(c.resource_id || '').split('/').pop() });
-  }).join('') + _batchPanel('list');
+  // JUG7: the repeated cards on one line (judge_group.js) — a group where its first card is, its cards under it if
+  // unfolded, a card alone as it is; ?card= unfolds its group.
+  _judgeGroupFocus(shown, _focusCard);
+  list.innerHTML = _judgeFilterChip(shown.length) + `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>`
+    + _judgeGroups(shown).map(([k, cs]) => _judgeGroupHead(k, cs, _batch.list.picked) + _judgeGroupIn(k, cs.length, cs.map(c => {
+      // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
+      // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
+      return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
+        focus: c.id === _focusCard, vmName: _ownTile(c) || String(c.resource_id || '').split('/').pop() });
+    }).join(''))).join('') + _batchPanel('list');
+  list.querySelectorAll('input[data-some]').forEach(i => { i.indeterminate = true; });   // a group's box, half checked
   _retype(list, typed);
   // ?card=<id>: scrolled to once, the first time it is in the list.
   if (_focusCard && document.getElementById('judge-' + _focusCard)) {
@@ -5892,6 +5897,10 @@ const ACTIONS = {
   setGroupBy,                                     // the tiles grouped, this browser's choice (GRP1)
   setInfraView, toggleRow, setTableFilter, clearTableFilter, tableAll,   // the map as a table (TBL1)
   // JUG3: several cards judged at once — a box read only from the page's own checkbox.
+  // JUG7: a group of To judge unfolded or folded — in the sky, the lists placed again at once (its height changed);
+  // its box checks or lets go its cards among those shown.
+  foldJudgeGroup(k) { const fromFold = !!_target?.classList?.contains('grp-fold'); _judgeGroupOpen.has(k) ? _judgeGroupOpen.delete(k) : _judgeGroupOpen.add(k); renderToJudge(); if (_skyFull()) { _skyLists(); _skyPlaceAll(); } if (fromFold) _judgeGroupRefocus(document.getElementById('judge-list'), k); },
+  pickJudgeGroup(k) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { for (const c of _judgeGroupCards(_judgeShown(), k)) _target.checked ? _batch.list.picked.add(c.id) : _batch.list.picked.delete(c.id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickJudge(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.list.picked.add(id) : _batch.list.picked.delete(id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _judgeShown().map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   // JUG6: in a VM's window — a card, a group's cards to judge, all of them; only cards still to judge.
