@@ -7,7 +7,8 @@ Two kinds, both inherited by `CloudConnector` (glorfindel/providers/interface.py
   verifiable » (``ok`` False, with the reason), a sweep or a removal says it did nothing, a read raises
   `NotProvided`: never « ready », never « nothing there ».
 - `Hooks`: what the reassertion follows when the adapter can — the session cut after an isolation, the
-  orphan rules, an altered quarantine, an older version's isolation. The core reads each through
+  orphan rules, an altered quarantine, an older version's isolation —, and the cut of a blocked address's
+  sessions after a login seen from it (ISO6b, glorfindel/block_cut.py). The core reads each through
   `provided(connector, name)` (interface.py): the interface's default is no hook, so the pass that would
   use it does nothing, and the readiness and the console say what is not followed (`unprovided`).
   Called anyway, a default raises `NotProvided`, which says what it does not do.
@@ -58,6 +59,7 @@ FOLLOWS = {
     "find_altered_quarantines": "a quarantine group altered by someone else",
     "read_quarantine": "a quarantine group read again when the listing missed it",
     "outside_subscription": "a quarantine group outside the account it reads",
+    "drain_blocked_ip": "the cut of the sessions a blocked address holds open, after a login seen from it",
 }
 
 
@@ -236,3 +238,9 @@ class Hooks:
     def outside_subscription(self, resource_id: str) -> str | None:
         """The account a resource is in, when it is not the one the adapter reads; None otherwise."""
         raise NotProvided(not_done(self, "outside_subscription"))
+
+    def drain_blocked_ip(self, resource_id: str, ip: str) -> dict:
+        """The sessions `ip` holds open on the VM cut, that address alone, after a block whose address the watch
+        saw log in (ISO6b, glorfindel/block_cut.py): {"status": "drained" | "partial" | "pending" | "failed" |
+        "unsupported", …}. Not provided: the block's outcome says « unsupported », the block not verified."""
+        raise NotProvided(not_done(self, "drain_blocked_ip"))

@@ -24,12 +24,16 @@ from __future__ import annotations
 import ipaddress
 import re
 
+from eregion_core import identity_queue as iq
+
 ARM = "https://management.azure.com"
 ARM_SCOPE = f"{ARM}/.default"
 LOGS = "https://api.loganalytics.io"
 LOGS_SCOPE = f"{LOGS}/.default"
 WORKSPACES_API = "2022-10-01"
-EVIDENCE_DAYS = 3            # a proposal is acted on within a day of its signature; its finding, before it
+# A proposal is acted on within a day of its signature; its finding, before it. The way back is read over the same
+# days: one constant, the console's offer of it bounded by it too (eregion_core/identity_queue.py, IR1cq).
+EVIDENCE_DAYS = iq.EVIDENCE_DAYS
 TIMEOUT_S = (5, 30)
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
