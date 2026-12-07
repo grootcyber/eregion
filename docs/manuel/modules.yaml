@@ -397,8 +397,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "The watch's own removal of an orphan rule is its own when its row lands: noted before the call to Azure, dropped only under Glorfindel's identity, for the delete of that exact rule and nothing else, within the removal's window and the two hours of the exclusion's memory; another rule, another operation, another caller, a row out of the window or a note that can't be read keep their card; an alert's wait reads the watch's writes as it judges each row, not once before; no write to Azure more; mutants M395-M399 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO20]
     issue: 1720
     doc: docs/glorfindel.md
@@ -954,8 +955,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [SEC-A2b]
     issue: 644
 
@@ -1029,8 +1031,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The model budget holds the day counted full until midnight UTC, whatever reserve is read later, the graves keeping theirs; a count without its day, of a day unreadable or to come is a count lost, said in English, rebuilt or counted full; a bound of 0 refuses any call; the provider's limit said by its status and kind, never its body, with its own steps; a refusal of the day counted full bounded by the counted; mutants M9951-M9962 and M9969 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [MBC2c]
     issue: 1657
     doc: docs/operations.md
@@ -1253,8 +1256,9 @@ briques:
     composant: glorfindel
     poste: g-garder
     nom: "The client's sites never blocked: the read lists its local network gateways, VPN sites and ExpressRoute circuits, read-only, each address and prefix protected, a group or a listing refused said, the gateways read before kept; the watch's start names each site's device and ExpressRoute prefix in the exposed zone and counts the sites, the read's cost and limits said; mutants M358-M362, M376-M378 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO15, ISO15b]
     issue: 1709
     doc: docs/azure.md
@@ -1413,8 +1417,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The signed queue by default: EREGION_ACTION_QUEUE empty or absent is on, read from one place by the watch, the console, the bot and the Makefile; only an exact 0 turns it off (it kept the direct call until FS1e removed it, in the same release); a host without its keys never switches silently (a first Imladris starts at 0, the queue's preflight says what lacks and the gesture, make imladris-queue-keys), and locally the start and the watch say the missing key; mutants M9842-M9845, M9862-M9864 and M9884-M9885 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FSD1]
     issue: 1597
     doc: docs/design/file-actions-signee.md
@@ -1423,8 +1428,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The console and the bot only read: check_permissions names the writes an identity holds; a console or a bot that still writes, the queue on, is said in its readiness (information, never a hold) and at the audit with the roles to remove, never one to grant; the 403 of the direct call said why, in the console and the bot, until FS1e removed the direct call; their ids out of the watch's own callers; removing their roles is a maintainer's gesture, Imladris's separation waits for answers; mutants M9989-M9998 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FS1d]
     issue: 1598
     doc: docs/design/file-actions-signee.md
@@ -1433,8 +1439,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The console and the bot never write on Azure: a gesture is a request of the signed queue, the watch alone runs it; EREGION_ACTION_QUEUE=0 keeps no direct call, it refuses every gesture and says the way left, the watch's CLI on its host; a static test of the boundary fails when a write of the connector, a gesture of the watch or a process started comes back in the console or the bot, the restore alone excepted until it has a path of its own; the watch's Run Command card says Imladris' managed identity still shared by the three containers until it is separated, a command under it from the watch or a compromised container; a queue's line said on one line in the watch's terminal; mutants M498-M509, M866, M867 caught; the CD's refusal says the right gesture first, then what EREGION_ACTION_QUEUE=0 costs, until its line is removed (FS1h), mutants M558-M559 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FS1e, FS1h]
     issue: 1599
     doc: docs/design/file-actions-signee.md
@@ -1443,8 +1450,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The watch alone writes the mode: the console asks it through the signed queue whatever CFG5's flag and mounts the configuration read-only (compose's defaults, the Makefile sets none, --check refuses another mount); the queue off, a change of mode refused with the way left; the reserves accepted travel in the request, the watch notes them and checks the VM again itself, never the console's verdict, and the gate checks again a VM so marked before it acts; a readiness not noted is said as a warning; the approved rules, acknowledgments, verdicts and ~/.glorfindel read-only taken by FS1i (#1770); mutants M1443-M1449, M710, M711 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FS1f]
     issue: 1600
     doc: docs/design/file-actions-signee.md
@@ -1453,8 +1461,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The watch alone writes the local state: the console and the bot mount ~/.glorfindel read-only; an acknowledgment, a verdict, a Skip, a hypothesis, a lesson, a threshold, an exception, a check, an approved or rejected rule are signed requests the watch replays against its store's guards, the bot asking only what its buttons do; a refusal said with the watch's words, never told done before the receipt; their own files in runs/console/state and runs/bot/state; the CLI restore refused where the state is read-only, with the way left; the watch's card registry and what it signed survive its restart, a detection never folded into another hand's card; mutants M702-M709 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FS1i]
     issue: 1770
     doc: docs/design/file-actions-signee.md
@@ -1485,8 +1494,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A restore from a button needs the VM's name typed and the operator's one-time code, carried as typed by the console and the bot and checked by the restore executor alone (RFC 6238, single use, bounded tries, refused without a secret); the secret drawn on the workstation, shown once, confirmed, placed beside the executor; on Imladris the executor joins the network cut from the token point, its writes in the Activity Log set aside only on the approved VM in its window; off by default — the executor started only with its flag on, stopped at a deployment when it is off — turned on by the operator's gestures, the watch reading its receipts read-only; mutants M4686-M4695, M1840-M1843, M1850-M1852 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [TOT1]
     issue: 685
     doc: docs/design/file-actions-signee.md
@@ -1648,8 +1658,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The identity executor: the service identity disables a service principal of an application enrolled in the test tenant, and enables it again, nothing else; each request judged, the cheapest guard first (the request and its nonce, the card read again, the watch's proposal at most a day old, the operator's approval on that proposal, never_target, the contract, the enrolment, the evidence read again, the principal's name unique and typed); a critical refusal makes a card and never calls Graph; its register takes the verb before Graph (never replayed), its way back enables only what it disabled, one verb per card and one an hour for the test tenant, judged after the critical guards; a forged request carded at once, the card read again just before the claim, a verb whose outcome is not known carded; signed receipts; mutants M9752-M9763, M9808-M9813 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IR1cf]
     issue: 1603
     doc: docs/design/reponse-identite.md
@@ -1658,8 +1669,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A directory write made under the identity executor's identity with no signed receipt of its own opens a critical card, decided by the code and never by the model: the bench rule reads every successful write of an application in the test tenant, no operation filtered, its actor said by its appId or its principal; the code sets aside another application's write, and makes a card of a write naming no appId and of another application's write a receipt of identity's would account for (the client id configured wrong); each write of identity's held against its receipts, read under the watch's runs through their one verification (the same verb, the same principal, done, in its window, one receipt per write); in doubt (no receipt, another key, tampered, another verb or principal, out of its window, the key or the client id unset, the receipts unreadable) the card opens; a write with its right receipt says nothing; what the query never returns said as a limit; make imladris-identity-key prints identity's public key for the watch to pin; mutants M9901-M9906, M9941-M9946 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IR1d]
     issue: 1651
     doc: docs/design/reponse-identite.md
@@ -1668,8 +1680,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The identity executor's receipts received and interrupted say the card and the verb of their request: received written again once the request is verified, interrupted read at the restart in the register's entry of the verb its own judgement took (the same request, service and time: never another judgement's card of the same id), else in the receipt received identity signed; neither, no card, the reader ties it by the request's id; the console says a receipt naming its card on that card alone, and its refusal of a way back says no receipt read saying the verb done; no verb more, the claim, the rate and the ages unchanged; the watch's check of identity's writes still opens its card on an interrupted receipt; mutants M9867, M9868, M9871, M9872, M9876, M9668, M9669 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IR1cn]
     issue: 1666
     doc: docs/design/reponse-identite.md
@@ -1678,8 +1691,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "What the console says of identity's receipts says what the code does: the refusal of a way back says a receipt goes two hours after its last writing, once its request is gone; the button kept hidden by an interrupted receipt naming its card comes back two hours after identity's restart, once its request is gone; no behaviour changes; mutant M9970 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IR1co]
     issue: 1673
     doc: docs/design/console.md
@@ -1688,8 +1702,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The identity card's button deposits the request: the console signs a request for identity bound to the card and to the watch's proposal, never an approval, and shows the workstation's command for a heavy verb (make identity-act REQUEST=<id>); the way back deposits entra_enable_principal once the verb is done; a click while any request of the card waits, a verb taken on the card (done, or failed once claimed: counted per card, as identity does; a receipt naming its card said on it alone, one naming none bound to its request by its id), a way back with no receipt of its verb done read refused at once with a true reason (past identity's two hours of receipts, a human's gesture), identity's own refusals (its rate among them) said on the card from its signed receipts; a card acknowledged, closed or replaced leaves no request; every word of the outside escaped; mutants M9907-M9914, M9947-M9950, M9983-M9984, M9999, M9970 and M9865-M9866 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IR1ce]
     issue: 1652
     doc: docs/design/reponse-identite.md
@@ -2410,8 +2425,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "An exercise lifted as a real incident: a box per wire in Dagorlad's plan, carried by the request as a strict boolean (a string or a number refused, nothing written), shown by make orodruin-exercise, handed by Orodruin to that wire's injector alone, written in its window beside the request's id and never without it, frozen at the window's first read; the lift then goes through the door and the probation; the injector stays excused in its window, any other caller is a third party; the cycle stays an exercise and the model's message unchanged to the byte; the follow says the request's box and its window's; mutants M9716-M9720, M9857, M9891 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [LEV6]
     issue: 1668
     doc: docs/design/levee-probation.md
@@ -2420,8 +2436,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "After the box as a real incident: Dagorlad's follow says the lift's path when a ticked request's window does not carry the box (without probation only if the exercise's proof holds), never an outcome, both disagreements drawn by the page's own code under test; the same pair twice at the target's case aside refused before the plan, a 400 that says why, nothing written; the window's box alone leaves the model's message unchanged to the byte; mutants M9251, M9670 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [LEV6b]
     issue: 1677
     doc: docs/design/levee-probation.md
@@ -2440,8 +2457,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "What a human sees of the lift and the probation: the door as the server reads it, never one click on a door open or unreadable (its state typed, in the console, the CLI and the bot), Verify reads it again and lifts nothing, Keep in quarantine and Release hold, the probation's tile and line, probation_started; mutants M9927-M9940 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [LEV5]
     issue: 1655
     doc: docs/design/levee-probation.md
@@ -2450,8 +2468,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A lift's configuration that can't be read at the gesture is a door unreadable, never the watch's older reading lifted in one click (the CLI and the queue); the text of a door not read says when it is read; a refusal whose door was read again, confirmed or not, says the way out (the state read confirmed by the CLI, the configuration repaired, Verify only on a card lift_door_open); mutants M9977-M9982, M9985-M9986 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [LEV5b]
     issue: 1662
     doc: docs/design/levee-probation.md
@@ -2460,8 +2479,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A recovery_complete lifts the isolation it names, once: its job started after the isolation in place, the signal marked acted on at its lift under the VM's lock, a replay held at the decision and at the gesture, said in the log and on a card; the neutralization tied to the restore (the restoring identity's command followed by its deallocation of the VM), any later call of that identity judged again; mutants M302-M306 caught. ISO8b: a record that can't be read is never 'no verdict' (the watch judges the job again), the watch's own reason on the card, the lift closing the cards that held it, the deallocation read as a whole operation as the bench measured it; M335-M341. ISO8c: the rejudges kept (a record that does not read keeps the request, case 1 and the gesture's last read say why, a malformed mark 'acted on' is a record that does not read), a deallocation naming another requester or without a date ties nothing, the holds closed by the head of their reason; M554-M557"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO8, ISO8b, ISO8c]
     issue: 1681
     doc: docs/design/registre-isolation.md
@@ -2470,8 +2490,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "On a shared NSG, a rule of the door's facts is judged on what it covered before a gesture: a deny re-aimed away from the VM counts, a deletion is judged on the rule's content last known before it (the latest content known before it wins: its latest earlier operation in the window, or the isolation's list read inside the window and before it, newer; a list that says it did not cover takes no gesture off), never a stale snapshot; unknown counts, the card says why; no read nor write to Azure more; mutants M351-M354, M363-M365 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO14]
     issue: 1707
     doc: docs/design/levee-probation.md
@@ -2841,8 +2862,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A merged block (the VM's own and a subnet perimeter of the same address) reads its perimeter pair by its precedence too, by the one reading the perimeter block alone uses, on the listing already read (no extra call): a customer's allow before the pair is said apart from the VM's verdict, which stays its own (perimeter_bypassed, the allow named; perimeter_precedence_unknown when its order is unread, never held), and the reassertion's bypass card says the subnet's other VMs reached, once while it lasts, closed when the pair holds again, nothing written; mutants M315-M318 caught. Said as the flows go (ISO12c): an allow a customer's deny already drops, or aimed at no address of the subnet protected, never bypasses; its ranges or the outbound deny's priority unread, unknown, never held; the card follows both sides, one card, its text refreshed, nothing written; mutants M253-M257 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO12, ISO12c]
     issue: 1686
     doc: docs/design/registre-isolation.md
@@ -2884,8 +2906,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The isolation by rules says what it doesn't cover, never verified: a VirtualNetwork allow before its deny holds the VM's addresses in any range, a bypass; a NIC that forwards traffic, or whose ip-configurations sit in two subnets behind a subnet's NSG, said partial; a NIC of another VNet with the same address behind the same NSG, cut too, said with both VMs named (the placement unchanged); behind a subnet's NSG, a NIC missing from the listing keeps the rule the orphan sweep would take off; no new write to Azure; mutants M321, M322, M195-M199 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO7a]
     issue: 1690
     doc: docs/design/registre-isolation.md
@@ -2894,8 +2917,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The VM of another VNet that the fallback's deny cuts too, at the same address, is kept in the isolation state (both VMs, the address, the NSG, its VNet; not known when the listing is refused): a state from before reads as before, a field of another form reads not known, never nobody, the lift erases it with the state; the approval says it in its answer and on the card that follows, the reassertion's put-back says it again once, the console's tile shows it escaped; the placement unchanged, no new write to Azure; mutants M441-M445 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO28]
     issue: 1738
     doc: docs/design/registre-isolation.md
@@ -2904,8 +2928,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A block has one proof of its address, its flows: a verdict on a table a VM cannot write, or corroborated by no flow source, is a card approvable in one click, the isolation on such a table alone as before and the brute force blocked on its flows alone as before; the breaker's replay asks the same, about the card's address; a block held whose address became protected since (never_block, the client's network) is judged again at each reassertion by the guard's own rule and said once on a card with no button, the lift by hand, never lifted by the protection (a block of the exposed zone keeps its expiry, its card saying its deadline and closed by the lift); mutants M290-M295, M329-M334 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO9, ISO9b]
     issue: 1678
     doc: docs/design/registre-isolation.md
@@ -2914,8 +2939,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The original NSG goes back on a NIC left bare only while it is still bare, at the release by the state, the stateless sweep and the reset from Azure: an NSG not ours put on it since is kept, the original forgotten (the reset says it left it), ours back writes nothing and is said, the placement kept; no new write to Azure; the window between the read and the NIC's PUT said (no If-Match on a NIC); an infinite isolation TTL refused like a negative one, by check-ttl and said by the watch, which keeps 4 h; mutants M347-M350 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO13]
     issue: 1706
     doc: docs/design/registre-isolation.md
@@ -2924,8 +2950,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "An IPv6 address blocked under a rule name Azure takes: a token of the whole address (base32hex, no colon), the NIC's mark beside it and no VM name, its second name shifted past 2^128; never one name for two addresses, an IPv4 name the same to the byte, ::ffff:a.b.c.d verified as its IPv4; every path that reads a block reads that form, BLK1 counts it as an IPv4; Azure's naming rule still to measure at the bench; mutants M386-M389, M394 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO19]
     issue: 1717
     doc: docs/azure.md
@@ -2933,8 +2960,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The release looks for a NIC's isolation rules on an NSG its placements name that it left (another NSG put in its place), read by its id: its proven rules taken off with the sweep's guards, a turned one kept and said, another's never touched, an unreadable listing release_partial naming the NSG and kept for the retry (nsgs_left), a 404 nothing there; verify_release and the reset read it too; a NIC still in our quarantine does not; a state without placements names none; mutants M366-M370 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO16]
     issue: 1712
     doc: docs/design/registre-isolation.md
@@ -2942,8 +2970,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "reset --from-azure looks away from a NIC it takes out of our quarantine itself: one lifted to none searched like a bare NIC (D80), the preview says it; its pairs on the quarantine NSG it leaves taken off once out, a mate's still in that quarantine never taken, whichever NIC reads it; a turned rule kept and said, a homonym's or another's never touched, an unreadable listing never swept, an unreadable original kept in quarantine; old names (R-C06) open; mutants M422-M425, M430 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO24]
     issue: 392
     doc: docs/azure.md
@@ -2952,8 +2981,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The isolation register read again against the merged code: the lift after a restore of a real incident closed by LEV3 and LEV4 (a door not read closed holds it with a card, otherwise a probation whose ports rule is placed first), the bench and the vocabulary keeping #690 open; the expiry and the cap of 200 blocks per NSG closed by BLK1 and BLK1c, the priority range still crossed from the 81st block of an NSG; another NIC's pair at the reset closed by INV2, the quarantine it leaves (#392) and the older names still open; the tally counted again by script, one high finding open; no code changes"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO21]
     issue: 1724
     doc: docs/design/registre-isolation.md
@@ -2962,8 +2992,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A partial release's keys for its retry (quarantines_left, nsgs_left) of another shape than Glorfindel writes make the isolation state unreadable, said, kept as it is: never dropped in silence, verified and released with the pair left on the NSG the NIC left; absent or as written, a state reads and lifts as before; no write to Azure more; mutants M381-M385 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO18]
     issue: 1719
     doc: docs/azure.md
@@ -2972,8 +3003,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "Two isolations or two blocks by rules on one shared NSG at once both hold: its rules read, the priority chosen and the pair written under that NSG's lock (a thread lock and a flock), taken after the VM's, one NSG at a time, the wait bounded and the NSG named past it, nothing written; an id that is no standalone VM's (a scale set's instance, a NIC, a disk, an extension) refused by the isolation, the release, the block, the unblock, the drain and the sweep before any read, write or lock, a VM's id passing in any case and with its trailing slash; a record kept under such an id named with the gesture that lifts it; no new write to Azure; mutants M371-M375 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO17]
     issue: 1713
     doc: docs/design/registre-isolation.md
@@ -2982,8 +3014,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The gesture the card of a VM gone gives works: glorfindel release <rg>/<vm> --yes and the queue's release reach the release of a VM proven gone (its own GET answers 404), its rules taken off the NSGs it left, its state cleared, the card closed at the next pass; a 403, a 429 or a VM created again under its name take the path of before; the door of the lift unchanged, an unreadable state kept; the queue's check says the VM no longer exists, its card stays; the unblock already lifted, pinned; no new write to Azure; mutants M417-M421 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO23]
     issue: 1728
     doc: docs/design/registre-isolation.md
@@ -2992,8 +3025,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A rule the unblock's guard keeps on purpose (I4B, I5Q, LEV4) has a card of its own: BLK1's expiry says the lift kept, never failed, once per set of rules kept, with the rule, why and the gesture (never put it back to a refusal); the block rests, tried after 5 minutes then less often, every hour at most, the subscription's NSGs no longer listed at each pass; the rule taken off by hand, lifted within the hour; the expiry and the cap pass over a block that rests; nothing more taken off, a real failure still failed; the action queue's receipt names the rule kept and the gesture; mutants M431-M435 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO26]
     issue: 1735
     doc: docs/glorfindel.md
@@ -3002,8 +3036,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "In the exposed zone too, a rule the unblock's guard keeps on purpose (I4B, I5Q, a deleted VM) has a card of its own: the 24-hour expiry says the lift kept, never failed, once per set of rules kept, and rests as BLK1's (5 min, doubled, an hour at most); a real failure stays failed, tried at each pass"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO27]
     issue: 1737
     doc: docs/glorfindel.md
@@ -3012,8 +3047,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Another NIC's older names (before the 128-bit mark, before L24) on an NSG the release or reset --from-azure reads for one NIC and that no longer governs the other: said once per gesture (the NSG, the rule, the NIC it names, not proven this VM's, the command by hand) in the result (older_left), once in the log and on the CLI, and by a release that finds nothing else to lift (its verification reads them, the CLI and the queue receipt say them), the verdict unchanged; a rule another view of the same release took off never said; never taken off; a name under the 128-bit mark still taken, never said; an NSG still governing the other NIC left to its own pass; no new read or write to Azure; whether to say them failed is put to Jonathan; mutants M465-M469 and M480 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO30]
     issue: 1741
     doc: docs/azure.md
@@ -3022,8 +3058,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The release says what it keeps: a deny on every address kept for a turned rule says it stays, denies the address on every port of its side (or the ports it names) as long as no rule before it allows, for every NIC its NSG governs, the VM holding that address now or that it could not be read, and the gesture that takes it off; the release of a deleted VM with no state names the rules left for its NICs, proven by their mark (a homonym's never), with their NSG, and does not take them off, status released, said in the release's result only (the CLI, the queue and the reset: ISO23); no new write; mutants M412-M416 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO22]
     issue: 1725
     doc: docs/design/registre-isolation.md
@@ -3032,8 +3069,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "An orphan rule said whose card the escalation store no longer holds at all (emptied or deleted by the operator) is said again, once: a new card of the same type and level, the same words and why it comes back; recognised by the card's id, never its words, an id that does not read counted held; a card resolved or pending never said again nor doubled; a store that does not read whole never taken for an emptied one, said once in the log; no new read nor write to Azure; mutants M446-M449, M464 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO29]
     issue: 1740
     doc: docs/glorfindel.md
@@ -3042,8 +3080,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The orphan sweep after ISO29: a rule whose card left the store, skipped by a busy pass, is said again at the next one, with why and the VM unproven gone still named, once; a card the watch takes off itself never says it is said again; a card id of another shape in orphan_alerts.json (a list, an object) or a card without an id in the store never takes the whole pass down, held as said, written back as read, said once in the log; no new read nor write to Azure; mutants M470-M474 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO31]
     issue: 1745
     doc: docs/glorfindel.md
@@ -3052,8 +3091,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "An orphan rule whose card is to be replaced (U1O, I5Q), skipped by a busy pass, keeps the state it had at the start of the pass: its card stays pending while no card of the pass takes its place, what it said the rule cut is kept, the next pass replaces it still naming the VM unproven gone, once; never held on a card another write of the pass closed; no new read nor write to Azure; mutants M475-M479 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO32]
     issue: 1746
     doc: docs/glorfindel.md
@@ -3062,8 +3102,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The put-back of an isolation refused its quarantine (an Azure Policy) keeps its rules, as placed, the refusal still said: the region's quarantine NSG is neither read nor rewritten for a VM it never holds, never written for a deleted VM that sat in it (E8, R-D20); a policy lifted is tried again at an isolation after the release, its state gone, and by an isolation a release or a cut holds, isolated again, never by a put-back nor by an isolation asked again while it stands; mutants M484-M488 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO34]
     issue: 1751
     doc: docs/design/reaffirmation.md
@@ -3072,8 +3113,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A quarantine refusal only read again, at a put-back or an isolation asked again while one stands, is said not tried again while the isolation holds, never as refused anew: the readiness reserve keeps the date of the last try, the isolation's answer and the put-back's card say it; a try after the release, refused again, is dated again; so is a real try after a refusal read again; the reserve's fix no push to release a VM perhaps compromised; the refusal's code in a module of its own (quarantine_refusal.py), no ceiling raised; mutants M489-M493 and M496 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO36]
     issue: 1758
     doc: docs/design/reaffirmation.md
@@ -3082,8 +3124,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The orphan sweep split, nothing of its behaviour changed: the cards a pass replaces (U1O, I5Q) decided in glorfindel/orphan_replaced.py, each a function a test calls alone, the pass's end in a function of its own; orphans.py from 498 lines to 426, its _sweep from 239 to 139; orphans.py under a ceiling that only comes down, the new module under 300 lines and its functions under 50 (test_file_sizes.py); the mutants on the moved lines re-anchored, three on the seams (M481-M483), all caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO33]
     issue: 1749
     doc: docs/glorfindel.md
@@ -3092,8 +3135,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The orphan sweep's follow-ups, nothing of its behaviour changed: the card's anchors in reaffirmation.md exact (where it is written, where it closes), orphan_replaced.py's docstring says what its functions write (no card, nothing to Azure), _sweep under a ceiling of its own that only comes down (139 lines, test_file_sizes.py)"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO35]
     issue: 1754
     doc: docs/design/reaffirmation.md
@@ -3201,8 +3245,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [SEC-Fb]
     issue: 855
 
@@ -3242,8 +3287,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Both images start from the Debian 13.8 base, which carries the zlib1g and libc fixes (their two layers removed), and install openssl, libssl3t64 and openssl-provider-legacy at their exact fixed version: the one exception written and dated, the release gate unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [OSSL1]
     issue: 1784
     doc: docs/operations.md
@@ -3337,8 +3383,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [SEC-A3e]
     issue: 1699
     doc: SECURITY.md
@@ -5182,8 +5229,9 @@ briques:
     composant: socle
     poste: s-heberger
     nom: "The identity executor's network cut from Imladris's token point by a host rule, first in DOCKER-USER, laid as root at the host's start and every minute, its proof read before every start of identity; a redeployment runs the watch's checks before recreating it and starts identity again by its own gesture; the pinned known_hosts holds Imladris's key alone, and every SSH toward Imladris starts from -F none; a switch that succeeds copies the deployment's warnings to the CD's journal, identity's line to #deploy; mutants M9712-M9715, M9721-M9726 and M9780-M9783 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IR1cj]
     issue: 1502
     doc: docs/operations.md
@@ -5192,8 +5240,9 @@ briques:
     composant: socle
     poste: s-heberger
     nom: "The start of the identity executor on Imladris judged by what it says, not by a fixed delay: a tick only once the executor wrote its start line (its contract read and armed), its container still running; an exit or 86 seconds of silence refused (its two probes, the 60 s it gives its contract's reads, a 20 s margin), its last 50 lines shown, its container removed, a redeployment's warning said; the bound tied to the two probes and to the contract's read budget, the line to the executor, its logs read before its state, by tests; mutants M9973-M9976, M9987-M9988 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [IDS1]
     issue: 1661
     doc: docs/operations.md
@@ -5212,8 +5261,9 @@ briques:
     composant: socle
     poste: s-heberger
     nom: "A deployment by hand of Imladris no longer refused as in progress when none runs: the automatic maintenance a fetch leaves running never keeps the deployment lock, which the script still holds from its start to its end; every refusal unchanged; the deployment tests say the script's exit code and stderr when they fail; mutants M9925-M9926 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [HDT1]
     issue: 1654
     doc: infra/glorfindel-host/README.md
@@ -5472,8 +5522,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "Azure's invariant machine a third faster, testing exactly what it tested: the in-memory Azure remembers what it read (addresses, an NSG's sorted rules, a world's flows), each memory keyed by all it reads, and the machine's configuration is parsed once per text; at the same seed and budget the same sequences byte for byte and the same mutants caught; nothing of Glorfindel changed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CI16]
     issue: 1757
     doc: docs/operations.md
@@ -5482,8 +5533,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The fake Azure remembers its flows only when the text of its inputs captures their values"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CI17]
     issue: 1764
     doc: docs/operations.md
@@ -5525,8 +5577,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The nightly invariants job reads colored logs again and strips terminal controls before classifying failures"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CI15]
     issue: 1732
     doc: docs/operations.md
@@ -5568,8 +5621,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The ten Azure Resource Manager operations and the protected item tested on bodies measured at the bench, read-only and anonymized: a NIC behind its subnet's NSG alone, sixty blocks left on it, a backup job and a protected item whose container is written without its prefix, recovery points listed newest first and named out of order; the hypotheses kept for the anonymization's tests; mutants M1830-M1839 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [SDK1b]
     issue: 1017
     doc: docs/azure.md
@@ -5670,17 +5724,30 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The mutant of the readiness file's own thread lock is re-entrant, as the shared lock it stands for: since a refusal is recorded under that lock, a plain lock hung the main thread on itself and cut the version's gate at its time limit; caught in seconds now, as a race that never came back; nothing of Glorfindel changed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [RLK1]
     issue: 1788
+
+  - id: s-survivants-porte-080
+    composant: socle
+    poste: s-prouver
+    nom: "The three mutants the 0.8.0 gate saw survive caught again, each by a test that reaches its line: an unblock that leaves an older-named rule unsaid, on a NIC that keeps its NSG; a readiness record rewritten without its lock, the console's check again beside the watch's write; the unblock out of the VM's lock, its block and unblock races searched again since the NSG lock moved them; nothing of Glorfindel changed"
+    etat: livree
+    release: "0.7"
+    version: "0.8.0"
+    lots: [SRV1]
+    issue: 1808
+    doc: docs/design/preuves.md
 
   - id: s-tests-post-detache
     composant: socle
     poste: s-prouver
     nom: "The tests of a webhook post bounded by its deadline wait for the post's own thread to begin, never read it at once: a caller back at the deadline no longer finds it not yet started under load; a held post begun before the test lets it go, its late answer asserted; nothing of Glorfindel changed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FLK2]
     issue: 1781
 
@@ -5688,8 +5755,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The tests of a block placed and lifted while a wait of the activity detector is under way run on a clock of the test that moves only by the wait's own sleeps: however long the block takes under load, the second reply always comes; the wait that ends with nothing stays short; nothing of Glorfindel changed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [FLK10]
     issue: 1799
 
@@ -5697,8 +5765,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A probation's ports rule whose write raised is read: not absent, it is left on the NSG and said left, never taken off, never said cancelled while it stands; the state keeps it named, the held lift's probation suspended, its end takes it off; the reassertion's rule put back under a 429 stays placed; the 0.8.0 gate's sequence frozen; mutants M1976-M1979 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [PRB1]
     issue: 1802
 
@@ -5716,8 +5785,9 @@ briques:
     composant: celebrimbor
     poste: c-construire
     nom: "An apply of the bench no longer removes Glorfindel's blocks and isolations from the subnet's NSG: the bench's rules laid at its creation, the list of rules then left to Glorfindel; proven by a Terraform test over an NSG Glorfindel wrote in, mutants M9728-M9731 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [NSGB1]
     issue: 1484
     doc: docs/azure.md
@@ -5818,8 +5888,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "Three counter-examples of the nights of 04/12 and 05/12, replayed, dated and frozen: a block rule narrowed on the NSG a release puts back, behind a quarantine whose verdict is unknown, now said even when another rule of the block governs the NIC; the machine's oracles read the probation's ports rule put back once by the pass, and an isolation deny made a group, as the product reads them; mutants M9878, M9879, M9880, M9883, M9887 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [INV5]
     issue: 1667
     doc: docs/design/preuves.md
@@ -5828,8 +5899,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Behind a quarantine whose verdict is unknown, a block pair gone or bypassed on an NSG that governs the NIC leaves the NIC unknown (its quarantine unread), never said open; the rules gone still named, the bypass still said; mutants M9026, M9027, M9033 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [INV5b]
     issue: 1676
     doc: docs/design/preuves.md
@@ -5838,8 +5910,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The forensic access and the session drain say what they leave: a source of the signal within a declared forensic source said at the isolation (its outcome, the watch's journal, the card executed, the announcement and the card of a check that fails; perhaps, when the sources cannot be read or compared, never an isolation said failed), the drain's reach said (host TCP; containers, kernel tunnels and UDP not seen) in its outcome, its closure, the dossier (a cut said only of a drain that cut), the console and the bot; nothing else changes; mutants M313, M314, M247-M249, M219, M250 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO10a]
     issue: 1691
     doc: docs/design/registre-isolation.md
@@ -5848,8 +5921,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The card that proposes an isolation to a human says, before the click, that the signal's source is (or may be) a declared forensic source: its own fields and one sentence, said on the console's tile and its window, in the bot, the webhook and `glorfindel pending`, kept when the card folds or turns uncorroborated; a card without one the card of before; the same card, key and approval; the drain's label then its status read 'host TCP cut: <status>'; mutants M258, M259, M323, M324 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO10c]
     issue: 1698
     doc: docs/design/registre-isolation.md
@@ -5858,8 +5932,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The invariant machine knows the probation's ports rule: its orphan sweep oracles count a deleted VM's probation rule as an orphan to report and take off, and its teardown ends each live VM's probation, as its clock does or, suspended, the operator's gesture (`glorfindel probation end`), reads no probation rule left by its name, before judging every VM against its whole design; the two sequences INV5's shrinking found and a third where nobody took the old address, frozen, and two mutants caught (M9024, M9025); the product unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [INV6]
     issue: 1672
     doc: docs/design/preuves.md
@@ -5868,8 +5943,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The invariant machine knows the probation's ports rule among our rules turned into an allow: a deny of ours kept in front of it for the VM given its address since, said with the rule named and taken off by hand, never put back as a deny, is no longer read by I7 as kept without a reason; the night's counter-example of 05/12 (I7 at the teardown, red from LEV4 on) shrunk to four steps and frozen, the night's example passing; mutants M426-M428 caught; the product unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [ISO25]
     issue: 1730
     doc: docs/design/preuves.md
@@ -5878,8 +5954,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The unblock of a NIC with no NSG of its own, whose block no entry places, looks for it on every NSG of the subscription under its older names too (6 or 8 hex, before the 128-bit names): never proven there, the pair is left and said with the command that takes it off by hand, the unblock partial, never not_found; said once where the NIC's own view says it too; its 128-bit names still taken off; the invariants' oracle of I3 allows a verified check under an unknown precedence where each NIC is cut off by our intact quarantine or has no allow by tag before our deny; the night's two counter-examples of 06/12 shrunk and frozen, their examples passing; mutants M1844-M1846 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [INV9]
     issue: 1777
     doc: docs/design/preuves.md
@@ -5933,8 +6010,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "filelock 4.2.4 to 4.3.3 alone in the four locks, its public advisories fixed (make audit green again on filelock): its line, its two hashes and the header's admitted date only, no other package moved; the image's lock changes, so Imladris's CD waits for the harness's attestation, replayed and signed on this lock by Jonathan"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [DEP5]
     issue: 1750
     doc: docs/operations.md
@@ -6006,8 +6084,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [SEC-A1c]
     issue: 1695
 
@@ -6391,8 +6470,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The five doc gaps the isolation register found, closed: the invariant machine's 17 properties counted right; the threat model's delivered #275 and #849 moved out of its open lists to what holds; the IaC module's status and its block-scope decision as they stand; a quarantine detached from a NIC with no state written as the limit nothing says; the night's mutation red on a survivor with no reason or a control set fall back, no longer under 14 caught; no behaviour changes"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [DOC20]
     issue: 1685
     doc: docs/design/registre-isolation.md
@@ -6591,8 +6671,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The experiment and catalogue contracts read: every experiment says its schema_version, and Annatar and Gothmog apply the schema at the run, refusing with the reason, never played unvalidated; never at the plan, by choice; the injectors' image carries schemas/ and its build proves it; proven in both schemas; the catalogue says its major, and each of its readers refuses another, saying it; mutants M9788–M9797 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR4]
     issue: 1604
     doc: docs/design/contrats-publics.md
@@ -6601,8 +6682,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The signal contract published: its page on the site (what is frozen, its number, its versions) and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR6]
     issue: 1653
     doc: docs/contrats/signaux.html
@@ -6611,8 +6693,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The experiment contract published: its page on the site and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there; its line 1.0 rewritten before the freeze"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR6]
     issue: 1653
     doc: docs/contrats/experience.html
@@ -6621,8 +6704,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The catalogue contract published: its page on the site (its form and ready statuses, never its entries) and its JSON Schema, a byte-for-byte copy of schemas/, its $id its address there"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR6]
     issue: 1653
     doc: docs/contrats/catalogue.html
@@ -6631,8 +6715,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The provider interface contract published: its page on the site, what the core reads of a cloud adapter, its number and its versions"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR6]
     issue: 1653
     doc: docs/contrats/fournisseur.html
@@ -6641,8 +6726,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The release says the public contracts: each table compared to the tag before, read in Git; a contract changed said before the freeze, refused from 1.0.0 on without its CHANGELOG line, named; the contracts' numbers at the end of the version's pull request and of the release notes"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR6]
     issue: 1653
     doc: docs/contrats/index.html
@@ -6651,8 +6737,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "The console's catalogue in a module of its own, nothing of its behaviour changed: eregion_console/catalog_view.py lists the techniques and faults for /api/catalog, the coverage, the exercises and the plans, the same keys, the same refusal of another major (M9795 re-anchored there, caught); api.py from 3821 lines to 3792, its ceiling lowered to that (test_file_sizes.py green again on main)"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.0"
     lots: [CTR4b]
     issue: 1760
     doc: docs/fichiers-cles.md

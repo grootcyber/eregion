@@ -1620,6 +1620,49 @@ entre 4 et 36 s). Après MUT15, aucun mutant AWS de la liste de MUT13 ne dépend
 - `tests/unit/test_release_away.py` (le test de M2343, MUT14) calcule aussi l'ancien nom avec
   `_older_rule_bases`.
 
+### Trois survivants de la porte de la 0.8.0 (SRV1)
+
+La porte de la PR de version 0.8.0 (#1787, run 47714841869, job « mutants (every shard, the count) ») a
+mesuré 8 410 mutants attrapés sur 8 413. Les trois survivants, M3551, M5362 et M6234, ne sont dans aucune
+liste de survivants connus. La porte précédente ne les avait pas mesurés : un shard en code 2 (FLK10), un
+autre coupé par M3550 (RLK1). Chacun survit aux graines de la porte, rejoué sur le poste. Aucun ne révèle
+un défaut du produit : à chaque fois, un lot récent a fait passer son test à côté de la ligne mutée.
+Aucun mutant n'est retiré, aucun oracle relâché, aucune liste de survivants élargie.
+
+**M6234** (SEC-H : le déblocage tait une règle sous un ancien nom). Rendu aveugle par INV9 (59e3d0407,
+06/12), mesuré de part et d'autre : attrapé sur son parent, survivant sur lui. Son test lit une carte sans
+NSG à elle, un blocage sous les anciens noms, l'état perdu. INV9 y cherche désormais le blocage sur tous
+les NSG de l'abonnement (`_unplaced_blocks`) et dit aussi l'ancienne paire (`older_left`). La branche
+mutée n'est plus seule à la dire. Le cas où elle l'est : la carte garde son NSG à elle, `_unplaced_blocks`
+ne tourne pas. Sous M6234, le déblocage dit `not_found`, la paire en place
+(`test_a_block_under_the_older_names_on_the_nics_own_nsg_its_state_lost_is_left_and_said`, ajouté à sa
+cible).
+
+**M3551** (I11g : `_update` de readiness sans le verrou). Rendu aveugle par ISO36 (60e23b1a8, 05/12),
+mesuré de même. Ses deux cibles passent par `record_quarantine_refusal`, qui prend depuis ISO36 le verrou
+de readiness autour de `_update` : celui de `_update` n'y sert plus. Il sert aux autres écrivains, qui
+n'ont que lui : le « re-vérifier » de la console (`check_again`, FS1f), l'évaluation du tracker
+(`record_assessment`), l'acquittement. Le mutant n'est donc pas équivalent. Le test neuf
+(`test_a_console_check_again_beside_a_watchs_write_loses_neither_record`, `tests/unit/test_locks.py`,
+déjà dans sa cible) retient l'écriture de la watch entre sa lecture et son écriture, une demi-seconde au
+plus, jusqu'à ce que la console ait lu. Sous le verrou, la console ne lit jamais avant ; sans lui, les deux
+lisent un fichier vide et l'un des deux enregistrements est écrasé. Rouge sous M3551 dans les deux cas
+(l'évaluation, le refus de quarantaine), vert sur le code, sans tirage.
+
+**M5362** (MUT11 : le déblocage hors du verrou de la VM). Rendu aveugle par ISO17 (49ba2c29c, 05/12),
+trouvé par bissection sur les courses figées de MUT11. ISO17 fait prendre au blocage le verrou du NSG
+(`_nsg_lock`) pour choisir sa priorité. L'ordonnanceur pilote ce verrou, chaque essai compte un tour : le
+même ordre tire un autre entrelacement. Aucune des cinq courses « bloc, débloc » figées pour M5362 ne le
+voyait plus, M5366 (le blocage hors du verrou) restant attrapé par les ordres 12, 6 et 14. Ce n'est pas le
+verrou du NSG qui protège : le déblocage ne le prend pas. Cherchées de nouveau, M5362 appliqué : sur le NSG
+de sous-réseau partagé, 8 ordres rouges sur 80 (deux écrivains à la fois) et 10 sur 80 (la VM tenue) ; sur
+un NSG par carte en quarantaine, 5 sur 400. Toutes vertes sur le code. Neuf sont figées, trois par forme
+(`test_two_writers_on_one_vm_at_once_end_as_one_after_the_other`). Comme MUT11 le disait, un changement du
+nombre d'appels au faux Azure peut encore les déplacer : la porte le redira.
+
+**Mesure** : `--only M3551,M5362 --seed 685882700 --examples 500 --rounds 2` et `--only M6234 --seed
+41533585 --examples 500 --rounds 2`, les graines de la porte : 3/3 attrapés à chaque tour.
+
 ### Trois mutants que la machine ne voyait plus qu'au hasard (MUT4)
 
 La porte de la 0.5.8 (run 42575826306) a rendu trois mutants `FIXED-ONLY`, 0/2 chacun : M19 (un blocage
