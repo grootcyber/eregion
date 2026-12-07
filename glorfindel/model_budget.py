@@ -37,7 +37,13 @@ HRN1's meter). Checked before each call (`before`, the guard of eregion_core/llm
 never made (`Refused`). A cost unknown (a model LiteLLM cannot price, a call that failed) is charged
 `UNKNOWN_USD` (0.05 $: about five calls as measured on 24/11, `GLORFINDEL_MODEL_UNKNOWN_CALL_USD`, never
 0) — a possible overrun, never 0; a call the provider refused for its limit (a 429) is charged 0: it was not
-served.
+served. **A price of 0** (MBC3, #1863, glorfindel/model_price.py) is a price for a local model alone (`ollama/…`,
+`ollama_chat/…`, `GLORFINDEL_LLM_BASE_URL` at a local address: `eregion_core.models.is_local`) — bounded then by the
+ceiling per minute alone; anywhere else it counts `UNKNOWN_USD`: LiteLLM's shipped map prices 0 a model it lists
+without a price, and LiteLLM falls back on it without a word. **The option « local model »**
+(`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`): every call counted `REAL_USD / N` (an unknown one too, and each call of a
+share), whatever the price read — N calls a day for the real, each bound below so many calls; malformed, 0 or less:
+off, said. The watch says its model, the price read and its source at its start (`price_said`).
 
 **The overrun is bounded by the share of a decision admitted.** A decision is admitted (`judge`) only when
 its share — the calls it may make (`DecisionGate.share`), each priced `UNKNOWN_USD` — fits in every bucket it
@@ -95,7 +101,8 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from glorfindel import model_journal
+from eregion_core import models
+from glorfindel import model_journal, model_price
 
 log = logging.getLogger(__name__)
 
@@ -234,13 +241,17 @@ def _used(response) -> bool:
     return isinstance(inp, int) and not isinstance(inp, bool) and inp > 0
 
 
-def price(litellm, response, model: str) -> float | None:
-    """What LiteLLM prices this call, in dollars; None when it cannot — an unknown cost, never 0."""
+def price(litellm, response, model: str, base_url: str | None = None) -> float | None:
+    """What LiteLLM prices this call, in dollars; None when it cannot — an unknown cost, never 0. MBC3 (#1863): a 0
+    is a price for a local model alone (`models.is_local`, at `base_url`, None: the watch's GLORFINDEL_LLM_BASE_URL);
+    anywhere else it is unknown — LiteLLM's shipped map prices 0 a model it lists without a price."""
     try:
         cost = litellm.completion_cost(completion_response=response, model=model)
     except Exception:
         return None
     if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
+        return None
+    if cost == 0 and not models.is_local(model, model_price.base_url() if base_url is None else base_url):
         return None
     return float(cost)
 
@@ -349,6 +360,15 @@ class Ledger:
         self.campaign_usd = _usd(_ENV["campaign"], CAMPAIGN_USD)
         self.vm_usd = _usd(_ENV["vm"], VM_USD)
         self.unknown_usd = _usd(_ENV["unknown"], UNKNOWN_USD, positive=True)
+        # MBC3: the option « local model » — N calls a day, each counted the real's day / N (an unknown call too),
+        # whatever the price read; off (unset, malformed, 0 or less), said at the start (`price_said`).
+        self.local_calls, self.local_off = model_price.local_calls()
+        if self.local_calls and self.real_usd <= 0:
+            self.local_calls, self.local_off = None, (f"the real budget at $0 (every call refused): the option « local "
+                                                      f"model » ({model_price.LOCAL_CALLS_ENV}) is off")
+        self.per_call = self.real_usd / self.local_calls if self.local_calls else None
+        if self.per_call is not None:
+            self.unknown_usd = self.per_call
         self._lock = threading.Lock()
         self._flight: set[_Decision] = set()
         # A call outside any decision: the real's, checked call by call (no share).
@@ -733,6 +753,8 @@ class Ledger:
             decision, model = token
             limited = provider_limited(exc)
             cost = 0.0 if limited else (price(litellm, response, model) if _used(response) else None)
+            if self.per_call is not None and not limited:      # MBC3: the option « local model »: a call is a call
+                cost = self.per_call
             charged = self.unknown_usd if cost is None else cost
             alerts: list = []
             with self._lock:
@@ -814,6 +836,19 @@ class Ledger:
                     + (f" ; {self.note}" if self.note else "")
                     + ("; no count and no journal of calls: counted from 0 (a first start, or both deleted "
                        "together)" if self._first else ""))
+
+    def price_said(self, model: str | None = None, litellm=None) -> tuple[str, bool]:
+        """MBC3: the line at the watch's start — its model, local or not, the price read and its source, how a call
+        is counted (glorfindel/model_price.py) —, and whether it is said loud. Never raises: the watch starts."""
+        try:
+            if litellm is None:
+                import litellm
+            model = model or models.glorfindel_model()
+            return model_price.said(model, litellm, base=model_price.base_url(), calls=self.local_calls,
+                                    off=self.local_off, per_call=self.per_call, real_usd=self.real_usd,
+                                    unknown_usd=self.unknown_usd)
+        except Exception as exc:
+            return f"model price: not said ({type(exc).__name__})", True
 
 
 def _word(key: str) -> str:

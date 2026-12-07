@@ -14,7 +14,9 @@ tool choice — eregion_core/llm_call.py falls back to "auto".
 """
 from __future__ import annotations
 
+import ipaddress
 import os
+from urllib.parse import urlsplit
 
 DEFAULT_LLM_MODEL = "anthropic/claude-sonnet-5-5"
 # Annatar's campaign planner keeps its own: claude-sonnet-5-5 declines the red-team planning
@@ -94,3 +96,43 @@ def required_env(model: str, base_url: str = "") -> tuple[str, ...]:
 def missing_env(model: str, environ) -> list[str]:
     """The names of the variables `model` needs that `environ` leaves empty — never a value."""
     return [k for k in required_env(model, environ.get(BASE_URL) or "") if not environ.get(k)]
+
+
+# ── A local model: where a price of 0 $ is a price (MBC3, #1863) ─────────────────────────────
+# LiteLLM prices a call 0 $ for a model it serves at no cost (ollama/…), and — since its 1.100 — for a model its
+# shipped map lists without a price (anthropic/claude-sonnet-5-5 on 07/12: 0.0, where the 1.86 raised). A 0 is
+# believed for a local model alone; anywhere else it counts as a price unknown (glorfindel/model_budget.py,
+# eregion_core/model_spend.py, scripts/harness_meter.py). Decided here, once, on the name and the address as
+# written: never a DNS lookup (a name other than these is not local).
+LOCAL_HOSTS = ("localhost", "host.docker.internal")
+_PRIVATE = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+
+
+def local_address(base_url: str) -> bool:
+    """The address of `base_url` is local: `localhost`, `host.docker.internal`, or an IP written as such — loopback,
+    private (RFC 1918, ULA fc00::/7) or link-local. Anything else, or an address that does not read: not local."""
+    raw = str(base_url or "").strip()
+    if not raw:
+        return False
+    try:
+        host = urlsplit(raw if "://" in raw else "//" + raw).hostname
+    except ValueError:
+        return False
+    host = (host or "").rstrip(".")
+    if host in LOCAL_HOSTS:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback or ip.is_link_local or any(ip in net for net in _PRIVATE if net.version == ip.version)
+
+
+def is_local(model: str, base_url: str = "") -> bool:
+    """MBC3: the model runs where no provider bills it — named `ollama/…` or `ollama_chat/…`, or served at a local
+    address (`local_address`). Pure: the caller passes the address its call is sent to."""
+    name = str(model or "").strip()
+    if name.startswith(tuple(f"{p}/" for p in LOCAL_PROVIDERS)):
+        return True
+    return local_address(base_url)
