@@ -1,0 +1,8 @@
+# TOT1e (#1820) : la paire du poste — à copier en workstation_restore.auto.tfvars (ignoré par git), sur
+# le poste de l'opérateur seulement, puis `make imladris-plan`, relu (workstation_restore.tf,
+# docs/operations.md, « La paire du poste »), puis `make imladris-up` sans YES.
+workstation_restore_enabled = true
+
+# La partie publique du certificat (cert.pem, tiré par `make bench-restore-key`), sa clé restée sur le
+# poste — jamais la clé ici, jamais un secret. Exigée : vide, le plan s'arrête.
+workstation_restore_certificate = ""

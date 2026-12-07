@@ -1589,6 +1589,16 @@ briques:
     issue: 1819
     doc: docs/operations.md
 
+  - id: g-paire-du-poste
+    composant: glorfindel
+    poste: g-agir
+    nom: "The workstation's own restore pair: make bench-restore restores under it, never the console's, so the console's restore roles can come off with TOT1; its principal declared in Imladris's Terraform, off by default, the three restore roles and Reader at the narrowest scope; a certificate drawn on the workstation (make bench-restore-key), never a secret in the state, never on Imladris; make bench-restore-check signs in once and says a thumbprint; without the pair, refused before any cloud call, the gesture said; nothing bound for Imladris names it; mutants M2583-M2587 caught"
+    etat: main
+    release: "0.7"
+    lots: [TOT1e]
+    issue: 1820
+    doc: docs/operations.md
+
   - id: g-executeur-code-drapeau
     composant: glorfindel
     poste: g-agir

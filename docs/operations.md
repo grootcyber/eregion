@@ -1015,6 +1015,7 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
 | la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) : leur retrait est l'étape bloquante de l'allumage de TOT1 (« Allumer le restore depuis un bouton (TOT1) »), car tant qu'ils restent, une console prise restaure sur Azure sans code (TOT1c) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
+| le poste (`make bench-restore`, TOT1e) | restaure une VM du banc depuis le poste de l'opérateur, sous sa paire à lui (« La paire du poste (TOT1e) ») — jamais celle de la console | **Eregion Glorfindel Restore** et `Reader` sur le groupe du banc (et celui du coffre s'il est distinct), **Restore Neutralize** sur chaque VM de `restore_vms`, **Restore Staging** sur le seul compte de transit ; un certificat, sa clé sur le poste seul ; éteint par défaut (`workstation_restore_enabled`) |
 | le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1 : retirés à son allumage, étape bloquante) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
@@ -1087,7 +1088,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   demander `Reader` sur l'abonnement, jamais plus.
 - **Les variables** : `GLORFINDEL_AZURE_CLIENT_ID` / `…_SECRET` (la watch),
   `EREGION_CONSOLE_AZURE_CLIENT_ID` / `…_SECRET` (la console), `GLORFINDEL_BOT_AZURE_CLIENT_ID` /
-  `…_SECRET` (le bot). **Aucun repli** (SEC11) : vide, un service n'a pas de principal de
+  `…_SECRET` (le bot) ; `EREGION_WORKSTATION_RESTORE_CLIENT_ID` /
+  `…_CERTIFICATE_PATH` (la paire du poste, TOT1e : un certificat, le `.envrc` du poste seul, jamais
+  `host.env`). **Aucun repli** (SEC11) : vide, un service n'a pas de principal de
   service — l'identité managée de la VM s'il y en a une (Imladris), sinon aucune —, jamais
   `AZURE_CLIENT_*`, le principal unique d'avant, `Contributor` sur l'abonnement là où il traîne
   encore. `make glorfindel-start` (`check-azure-env`) dit chaque service sans paire, et la watch
@@ -1099,15 +1102,17 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   - **`AZURE_CLIENT_*`, le venv seulement** : la watch lancée depuis le venv
     (`DefaultAzureCredential`) ; aucun conteneur, ni du compose ni des cibles `make glorfindel-*`
     (`GLORFINDEL_AZURE_PICK`). Y mettre le principal de la watch (`.envrc.example`), jamais celui
-    de la console : il restaure. Un restore depuis la CLI du poste prend la paire de la console
-    pour cette commande seulement
-    (`AZURE_CLIENT_ID=$EREGION_CONSOLE_AZURE_CLIENT_ID AZURE_CLIENT_SECRET=… glorfindel restore …`).
+    de la console : il restaure. Un restore depuis la CLI du poste prend la paire du poste (TOT1e)
+    pour cette commande seulement, le secret de la watch retiré (`env -u AZURE_CLIENT_SECRET
+    AZURE_CLIENT_ID=$EREGION_WORKSTATION_RESTORE_CLIENT_ID
+    AZURE_CLIENT_CERTIFICATE_PATH=$EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH glorfindel restore …`,
+    `.envrc.example`) — ce que `make bench-restore` fait seul.
     **Une paire vide ne fait pas échouer** (RST1, mesuré au banc le 09/11) : si
     `EREGION_CONSOLE_AZURE_CLIENT_*` n'est pas chargée, la commande reçoit des valeurs vides et
     `DefaultAzureCredential` passe à la suite de sa chaîne — l'identité managée, l'`az login` de
     l'opérateur —, sans le dire. `glorfindel restore` affiche donc son identité (`Identity :` : la
     paire de la console, celle du bot, celle de la watch, une autre, ou aucune paire complète),
-    jamais un id ; elle doit dire « la paire de la console ».
+    jamais un id ; elle doit dire « la paire du poste » (« the workstation's restore pair »).
   - **Une instance d'équipe** (`team.env.example`) : la paire de sa watch et celle de sa console,
     le même principal `Reader` pouvant servir aux deux.
   - **Les injecteurs ne prennent jamais `AZURE_CLIENT_*`** : `x-injector` dans le compose, et
@@ -1526,7 +1531,7 @@ app credential list`) : le préflight du banc disait « aucun secret » d'une pa
 | Paire | Ses variables (`.envrc`) | Ce que la commande relance | Ce qui prend la nouvelle valeur à son prochain départ |
 |---|---|---|---|
 | `watch` | `GLORFINDEL_AZURE_CLIENT_*` (et `AZURE_CLIENT_*`, la copie du venv) | `watch`, du compose, s'il tourne | `make glorfindel-shell`, la CLI du venv ; une watch lancée depuis le venv, à relancer à la main |
-| `console` | `EREGION_CONSOLE_AZURE_CLIENT_*` | `war-room`, du compose, s'il tourne | un restore lancé du poste (`make bench-restore`, la CLI pour cette commande) |
+| `console` | `EREGION_CONSOLE_AZURE_CLIENT_*` | `war-room`, du compose, s'il tourne | — (le restore du poste a sa paire à lui depuis TOT1e : un certificat, hors de cette commande, « La paire du poste (TOT1e) ») |
 | `bot` | `GLORFINDEL_BOT_AZURE_CLIENT_*` | `bot`, du compose (profil `bot`), s'il tourne | — |
 
 Sur Imladris, aucune paire : ses conteneurs prennent l'identité managée de la VM (`host_env.py`
@@ -3244,7 +3249,7 @@ gestes sont refusés comme les autres (FS1e).
   et le code à usage unique de l'opérateur (« Allumer le restore depuis un bouton (TOT1) »).
   **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
   --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
-  paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
+  paire du poste, qui porte les rôles du restore (TOT1e, « La paire du poste (TOT1e) »). Jamais
   `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (la watch ne
   restaure jamais, `infra/glorfindel-host/README.md`), le restore y prend un 403 ; sur Imladris, seul
   l'exécuteur de restore, allumé, restaure. La watch lit ensuite le restore sur Azure et lève l'isolement
@@ -3468,10 +3473,84 @@ banc** : si les écritures d'Azure Backup sur la VM et ses disques pendant le jo
 l'identité du coffre (H4) ou sous l'appelant ; d'ici là, une écriture de la VM ou d'un disque sous
 l'identité de l'exécuteur est critique.
 
+### La paire du poste (TOT1e)
+
+`make bench-restore` restaure sous **une paire à lui** (décision de Jonathan, 07/12), jamais celle de la
+console : les rôles du restore de la console partent à l'allumage de TOT1 (plus bas), le restore du poste
+reste. Son principal, `eregion-workstation-restore`, est déclaré dans
+`infra/glorfindel-host/workstation_restore.tf` (éteint par défaut, `workstation_restore_enabled`) : **les
+trois rôles du restore et `Reader`, à la portée la plus étroite** — Eregion Glorfindel Restore et `Reader`
+sur le groupe du banc (et celui du coffre, s'il est distinct : `restore_vault_resource_group`), Restore
+Neutralize sur chaque VM de `restore_vms`, Restore Staging sur le seul compte de transit. `Reader` : le
+restore lit avant d'écrire (le coffre, la VM, ses disques), comme l'exécuteur. Jamais Response, Session
+Drain, ni rien sur l'abonnement. Il vit dans l'état d'Imladris, où `azuread` est déjà verrouillé (aucun
+fournisseur ajouté, le verrou inchangé) : `make imladris-down` le détruit, et une reconstruction en donne
+un nouveau client id (l'étape 4 à refaire).
+
+**Un certificat, jamais un secret** : un secret client vivrait dans l'état Terraform. La clé est tirée
+sur le poste de l'opérateur, et n'en sort pas : jamais sur Imladris, jamais dans une image, jamais dans
+le dépôt. Rien de ce qui part sur Imladris ne nomme la paire (`infra/glorfindel-host/`, le compose, les
+`Dockerfile`, `host_env.py` : `tests/unit/test_restore_pair.py`).
+
+**Le geste, à la main de Jonathan :**
+1. **La clé, sur le poste** : `make bench-restore-key`. Elle écrit
+   `~/eregion-secrets/workstation-restore/restore.pem` (la clé et son certificat, `0600`, le répertoire
+   créé `0700`) et `cert.pem` (la partie publique seule), puis dit l'empreinte et la date d'expiration (un an).
+   Un `restore.pem` déjà là n'est jamais écrasé. Un répertoire déjà là (`--dir`) garde ses droits : s'il
+   n'est pas en `0700`, rien n'est tiré, la raison dite.
+2. **La partie publique dans le Terraform** : `cp infra/glorfindel-host/workstation_restore.auto.tfvars.example
+   infra/glorfindel-host/workstation_restore.auto.tfvars` (ignoré par git), puis `cert.pem` collé entier
+   dans `workstation_restore_certificate` (une chaîne sur plusieurs lignes : `<<-EOT … EOT`). Sans lui, le
+   plan s'arrête ; une clé privée collée par erreur, il la refuse.
+3. **Le plan, relu, puis l'apply** : `make imladris-plan`. Il ne doit montrer que des créations :
+   `azuread_application.workstation_restore[0]`, son principal, son certificat, deux attributions sur le
+   groupe du banc (`workstation_restore_reader["bench"]`, `workstation_restore_restore["bench"]`, plus
+   `["vault"]` si le coffre est ailleurs), `restore_neutralize["workstation/<vm>"]` par VM de
+   `restore_vms`, `restore_staging["workstation"]` — aucune destruction, aucun autre rôle. Puis
+   `make imladris-up`, sans `YES`.
+4. **Les variables, dans le `.envrc` du poste** (jamais dans `host.env`) :
+   `export EREGION_WORKSTATION_RESTORE_CLIENT_ID=<terraform -chdir=infra/glorfindel-host output -raw
+   workstation_restore_client_id>` et `export
+   EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH=$HOME/eregion-secrets/workstation-restore/restore.pem`
+   (`.envrc.example`), avec `AZURE_TENANT_ID`, puis `direnv allow`. Et pour que la watch lise la
+   neutralisation d'un restore du poste (REC1) : `terraform -chdir=infra/glorfindel-host output -raw
+   workstation_restore_object_id` ajouté à `GLORFINDEL_RESTORE_PRINCIPALS` **dans le `.envrc`** : c'est
+   de lui que `host_env.py` recopie la variable, et un `host.env` réécrit (`make imladris-env`, un Imladris
+   reconstruit) la reprend de là — ajoutée dans `host.env` seul, elle s'y perdrait, et la neutralisation
+   d'un restore du poste redeviendrait le geste d'un tiers. Sur un Imladris en place, `make imladris-env`
+   refuse d'écraser `host.env` (le jeton de la console changerait) et `--add` n'écrit que
+   `GLORFINDEL_INJECTOR_PRINCIPALS` : la même valeur se reporte alors aussi sur la ligne
+   `GLORFINDEL_RESTORE_PRINCIPALS` de `host.env`, les deux identiques. Puis `make imladris-push` et la watch
+   recréée (`make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`).
+5. **La vérification, sans montrer la clé** : `make bench-restore-check`. Elle doit dire trois ✓ : les
+   deux variables posées et le fichier à l'opérateur seul, hors du dépôt ; `Certificate <empreinte>, valid
+   until <date>` — la même empreinte qu'Entra montre sous les certificats de l'application
+   `eregion-workstation-restore` (le portail : l'application, « Certificats et secrets », colonne
+   « Empreinte ») ; `The pair signs in to the tenant`. Elle ne dit jamais le client id,
+   la clé ni le jeton. Ses droits, le restore les lit lui-même : l'essai à blanc de `make bench-restore`.
+
+**Sans la paire, `make bench-restore` refuse** avant tout appel au cloud — c'est son premier garde, avant
+même de lire l'état d'Imladris —, en nommant la variable qui manque (ou le fichier : absent, un lien,
+un second nom de la clé — un lien dur —, lisible par d'autres, dans le dépôt, sans clé ou sans certificat), le geste et où écrire les variables.
+La paire de la console, même posée, ne la remplace jamais. Le restore reçoit `AZURE_CLIENT_ID` et
+`AZURE_CLIENT_CERTIFICATE_PATH`, tout `AZURE_CLIENT_SECRET` retiré de son environnement (azure-identity
+préfère un secret posé au certificat), pour cette commande seulement ; `glorfindel restore` dit
+« Identity: the workstation's restore pair ».
+
+**Le renouveler** (un an, ou la clé perdue) : `restore.pem` et `cert.pem` retirés à la main, puis les
+étapes 1, 2, 3 et 5 ; le client id ne change pas. **Le retirer** : `workstation_restore_enabled = false`,
+le plan relu (des destructions seules), l'apply, puis les deux variables ôtées du `.envrc` et l'object id
+de `GLORFINDEL_RESTORE_PRINCIPALS` (du `.envrc` et de `host.env`).
+
 ### Allumer le restore depuis un bouton (TOT1)
 
 TOT1 sort **éteint** dans la 0.8.0 (décision de Jonathan, Q40) : sans `EREGION_RESTORE_QUEUE=1`, le
 refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la release, dans cet ordre :
+
+**D'abord, pour garder le restore du poste : la paire du poste** (TOT1e, « La paire du poste (TOT1e) »,
+plus haut), posée et vérifiée (`make bench-restore-check`) avant le retrait qui suit. `make bench-restore`
+ne prend plus la paire de la console : sans la paire du poste, il refuse, qu'on retire les rôles de la
+console ou non.
 
 **Avant tout, bloquant (TOT1c) : retirer les rôles du restore de la console et du bot.** Tant qu'ils les
 tiennent, une console ou un bot pris restaure directement sur Azure, sans demande ni code : le code ne
@@ -3486,10 +3565,10 @@ qui ne dépend pas de ce geste.
   `restore_staging` de la console et du bot, jamais celles de l'exécuteur ; puis l'apply ; une ligne posée
   à la main ailleurs, par `az role assignment delete --ids <id>` ;
 - la relecture : la même liste ne montre plus que `Reader` (et `Log Analytics Reader` pour la console).
-  Dès lors, le restore ne part plus que de l'exécuteur. **Le restore du poste tombe avec** : `make
-  bench-restore` restaure sous la paire de la console (`EREGION_CONSOLE_AZURE_CLIENT_ID`,
-  `scripts/bench_restore.py`), qu'Azure refuse alors. Garder un restore du poste à côté demande une paire
-  à lui, distincte de celle de la console : une décision à prendre (TOT1c), d'ici là l'exécuteur seul.
+  Dès lors, la console et le bot ne restaurent plus. **Le restore du poste reste** : `make
+  bench-restore` restaure sous la paire du poste (TOT1e, décision de Jonathan du 07/12 : « une paire à
+  lui »), que ce retrait ne touche pas — ses attributions sont sous la clé `workstation`, comme celles de
+  l'exécuteur sous `executor`, et `restore_principals = {}` les laisse.
 
 1. **La règle de l'hôte** : `make imladris-cd-install` depuis `main`, si `identity` ne l'a pas déjà posée —
    `/run/eregion-notoken-rules`, la preuve que lit `deploy.sh`.
@@ -8942,7 +9021,8 @@ la frontière : `docs/design/modele-de-menace.md`, frontière 9.
 
 ```zsh
 make bench-run TARGET=<vm> SCENARIO=<id> [DRY_RUN=1]           # préflight, demande, nom tapé, Orodruin, rapport
-make bench-restore TARGET=<vm> RUN=<run_id> [BEFORE=…] [DRY_RUN=1]  # le restore du poste, paire de la console
+make bench-restore TARGET=<vm> RUN=<run_id> [BEFORE=…] [DRY_RUN=1]  # le restore du poste, sa paire à lui (TOT1e)
+make bench-restore-key / make bench-restore-check              # TOT1e : tire la paire du poste / la vérifie
 make imladris-tunnel-install [DRY_RUN=1]                       # MOB2 : pose l'unité du tunnel vers la console d'Imladris
 make imladris-tunnel-on / make imladris-tunnel-off             # MOB2 : l'arme pour 12 h au plus / l'arrête
 make imladris-url                                              # l'URL de la console d'Imladris (console-url aussi, le tunnel armé)
@@ -8963,8 +9043,9 @@ sudo -v && make imladris-tunnel-check                          # le poste ouvert
   run, ses cartes et son rapport, si). `make orodruin-exercise` exige aussi un terminal, dès son premier
   prérequis (`orodruin-exercise-guard`), avant de lire la demande sur Imladris ou les VM d'un drill — avec un
   make sans `-j`, qui construit les prérequis dans leur ordre.
-- **`bench-restore`** (`scripts/bench_restore.py`) : un terminal ; la paire de la console exigée
-  (RST1) ; `--before` le T0 du run, son `attack_started` (SEC4c), lu dans `runs/bench/<run_id>.json` —
+- **`bench-restore`** (`scripts/bench_restore.py`) : un terminal ; la paire du poste exigée (TOT1e,
+  `scripts/restore_pair.py`), jamais celle de la console : sans elle, refusé avant tout appel au cloud,
+  le geste dit (« La paire du poste (TOT1e) ») ; `--before` le T0 du run, son `attack_started` (SEC4c), lu dans `runs/bench/<run_id>.json` —
   celui de `RUN=`, sinon le seul rapport de `TARGET` ; plusieurs : refusé, leurs runs listés —, sauf
   `BEFORE=` ; le coffre et le compte de transit du poste ; le nom de la VM tapé ; l'essai à blanc, puis
   « [y/N] », puis `.venv/bin/glorfindel restore … --keep-isolated --wait --yes` sous la paire.

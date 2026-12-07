@@ -255,16 +255,19 @@ dans le conteneur de la console d'Imladris, comme ses boutons (SEC18 : il écrit
 Le poste le peut aussi, sous le principal de la console. Mais Imladris suffit, sans secret sur la ligne de
 commande. Le point à la demande est gardé 30 jours (`glorfindel/providers/azure/backup.py:45`).
 
-### La restauration : sur le poste, sous le principal de la console
+### La restauration : sur le poste, sous la paire du poste
 
 - **Imladris ne restaure jamais.** Son identité n'a pas le rôle Restore, et son Terraform refuse de le
   lui donner (`infra/glorfindel-host/README.md`, « Ce que la VM est »). Les boutons 🔄 Restore de sa
   console et de son bot partent sous cette identité : Azure les refuse, et la carte le dit.
-- **Le restore part donc du poste**, par la CLI, avec la paire de la console pour cette commande
-  seulement (`docs/operations.md`, « Identités Azure ») :
-  `AZURE_CLIENT_ID=$EREGION_CONSOLE_AZURE_CLIENT_ID AZURE_CLIENT_SECRET=$EREGION_CONSOLE_AZURE_CLIENT_SECRET`.
-  Ce principal tient `Reader`, Response et Restore sur le groupe du banc, et la neutralisation sur
-  gondolin.
+- **Le restore part donc du poste**, par `make bench-restore`, sous **la paire du poste** pour cette
+  commande seulement (TOT1e : `EREGION_WORKSTATION_RESTORE_CLIENT_ID` et
+  `EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH`, un certificat dont la clé reste sur le poste ; le geste
+  qui la pose : `docs/operations.md`, « La paire du poste (TOT1e) »). Jamais la paire de la console :
+  sans la paire du poste, `make bench-restore` refuse avant tout appel au cloud, même la console posée.
+  Ce principal (`eregion-workstation-restore`) tient Restore et `Reader` sur le groupe du banc, la
+  neutralisation (Restore Neutralize) sur gondolin et Restore Staging sur le seul compte de transit ;
+  jamais Response.
 - **`--before` est obligatoire sur le poste.** Sans lui, la commande prend le moment de la carte en
   attente de la VM ; mais les cartes sont sur Imladris, pas sur le poste. Elle refuse alors, avant tout
   appel à Azure (`glorfindel/cli.py:2287-2312`). *Vérifié à blanc* : « Unknown attack time for
@@ -339,13 +342,14 @@ git fetch -q origin && git cat-file -e ${SHA}:glorfindel/recovery_watch.py && pr
     Command v1 (mesuré le 09/11), et la watch ne l'attend pas. Si elle était là et disait une autre
     commande que l'inoffensive, la levée serait retenue.
 
-  Ce principal, `GLORFINDEL_RESTORE_PRINCIPALS`, est l'object id de la console, celui de
-  `restore_principals`. Le lire, `.envrc` chargé :
-  `az ad sp show --id "$EREGION_CONSOLE_AZURE_CLIENT_ID" --query id -o tsv`. Le poser sur le poste :
+  Ce principal, dans `GLORFINDEL_RESTORE_PRINCIPALS`, est l'object id de la paire du poste (TOT1e) :
+  `terraform -chdir=infra/glorfindel-host output -raw workstation_restore_object_id` (celui de la
+  console, `restore_principals`, s'y garde tant qu'elle restaure : `az ad sp show --id
+  "$EREGION_CONSOLE_AZURE_CLIENT_ID" --query id -o tsv`, `.envrc` chargé). Le poser sur le poste :
   dans le `.envrc`, et, Imladris étant en place, à la main dans `infra/glorfindel-host/host.env` (le
   `host.env` existant n'est jamais réécrit : son jeton changerait), puis `make imladris-push`.
   Il est pris au démarrage de la watch qui porte REC1. Sans lui, chaque levée est une carte. Le
-  journal d'activité nomme la console par son object id dans `caller` et dans `claims.oid`, son
+  journal d'activité nomme le principal qui restaure (mesuré le 09/11 sur la console) par son object id dans `caller` et dans `claims.oid`, son
   appId dans `claims.appid` (mesuré le 09/11, la même forme que pour Imladris et Orodruin).
 
   Elle émet alors son propre `recovery_complete`, et la levée suit : seule en `non_disruptive`, une
@@ -433,7 +437,8 @@ ne bloque pas. Ses contrôles (`scripts/bench_preflight.py`) :
   armé et son plafond. Désallouée, c'est un ⚠ : son contrat se lit après `make orodruin-start`. Sans
   `ORO_SSH_FINGERPRINT`, rien ne part vers Orodruin, ni vers Imladris sans `HOST_SSH_FINGERPRINT` ;
 - **les paires** : celles de `make azure-pairs-expiry` (RST1). Celle de la console est exigée : absente
-  ou incomplète, c'est un ✗. Chaque secret se lit sur l'application et sur le principal de service,
+  ou incomplète, c'est un ✗. La paire du poste, celle du restore depuis TOT1e, ne s'y lit pas :
+  `make bench-restore-check` (Annexe A). Chaque secret se lit sur l'application et sur le principal de service,
   et se dit là où il vit (PAIR1 : le 12/11, celui de la console était sur son principal de service,
   dit « aucun secret » jusque-là) ; aucun secret sur les deux, ou un objet illisible, c'est un ✗ ;
 - **la cible** : une seule VM de ce nom, son groupe, son état ; sur Imladris, son mode (configuré et
@@ -631,7 +636,7 @@ seule (`occurrences`). Compter les instantanés pris pendant le run.
 ### 6. La restauration, depuis le poste (15 à 30 min)
 
 **En une commande (MOB1)** : `make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id> [DRY_RUN=1]`, dans un terminal, fait ce qui suit — la
-paire de la console exigée, `--before` le T0 du run (`runs/bench/<run_id>.json`, que `make bench-report` écrit ;
+paire du poste exigée (TOT1e, « La paire du poste (TOT1e) » de `docs/operations.md` ; jamais celle de la console), `--before` le T0 du run (`runs/bench/<run_id>.json`, que `make bench-report` écrit ;
 `BEFORE=${AVANT}` pour le point de l'étape 2), `--keep-isolated`, le nom de la VM tapé, l'essai à blanc, puis « [y/N] »
 (`scripts/bench_restore.py`, [le guide](demarrer/mobile.md)). Le restore fini, il suit la levée d'Imladris (étape 7),
 en lecture, 30 min au plus, puis compose le rapport du run (étape 8, BNC3a). Avec `BEFORE=` sans `RUN=`, aucun run
@@ -656,15 +661,19 @@ pendant une sauvegarde :
 az backup job list -g rg-celebrimbor -v rsv-celebrimbor-erebor -o table     # aucun InProgress sur gondolin
 ```
 
-Puis le restore, à blanc d'abord :
+Puis le restore, par `make bench-restore`, sous la paire du poste : à blanc d'abord, puis le vrai
+(la même commande fait l'essai à blanc, puis demande « [o/N] » avant le restore `--wait --yes`) :
 
 ```zsh
-AZURE_CLIENT_ID=${EREGION_CONSOLE_AZURE_CLIENT_ID} AZURE_CLIENT_SECRET=${EREGION_CONSOLE_AZURE_CLIENT_SECRET} GLORFINDEL_READ_ONLY=0 \
-  .venv/bin/glorfindel restore ${RID} --before ${AVANT} --keep-isolated --dry-run
-AZURE_CLIENT_ID=${EREGION_CONSOLE_AZURE_CLIENT_ID} AZURE_CLIENT_SECRET=${EREGION_CONSOLE_AZURE_CLIENT_SECRET} GLORFINDEL_READ_ONLY=0 \
-  .venv/bin/glorfindel restore ${RID} --before ${AVANT} --keep-isolated --wait --yes
+make bench-restore-check           # trois ✓ : la paire posée, la clé à l'opérateur seul, la connexion au tenant
+make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id> DRY_RUN=1    # ou BEFORE=${AVANT} : l'essai à blanc seul
+make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id>              # tape vm-celebrimbor-gondolin, puis o
 date -u +%H:%M:%S                  # la fin du restore
 ```
+
+Le restore reçoit `AZURE_CLIENT_ID` et `AZURE_CLIENT_CERTIFICATE_PATH` de la paire du poste, tout
+`AZURE_CLIENT_SECRET` retiré de son environnement, pour cette commande seulement : jamais un
+`glorfindel restore` sous la paire de la console.
 
 La sortie nomme la VM par son nom et son groupe (`Resource : <vm> (groupe <rg>)`) et le coffre par
 son nom, jamais l'id de l'abonnement (IML1c), ni dans le texte d'une erreur d'Azure, le refus d'un nom
@@ -672,11 +681,12 @@ ambigu ou, avec `--wait` sans `--keep-isolated`, la décision rendue (MSK2). Ce 
 de coller : les noms eux-mêmes (VM, groupe, coffre) et, dans un message d'Azure, l'object id d'un
 principal ou l'id d'un tenant, que rien ne masque.
 
-*Vérifié à blanc*, dans un `HOME` jetable : la première commande dit le coffre, `Before : <AVANT>
-(--before)`, puis « DRY RUN — no changes made. ». Elle dit aussi son identité (RST1) : `Identity :
-la paire de la console (AZURE_CLIENT_ID = EREGION_CONSOLE_AZURE_CLIENT_ID)` ; toute autre ligne
-(aucune paire, une paire incomplète, celle de la watch), arrêter et relire l'étape 0. La seconde, sur
-Azure (**non vérifiée**) :
+*Vérifié à blanc*, dans un `HOME` jetable : l'essai à blanc dit le coffre, `Before : <AVANT>
+(--before)`, puis « DRY RUN — no changes made. ». Il dit aussi son identité (RST1) ; sous la paire du
+poste, la ligne attendue (TOT1e, pas encore lue au banc) : `Identity : the workstation's restore pair
+(TOT1e) (AZURE_CLIENT_ID = EREGION_WORKSTATION_RESTORE_CLIENT_ID)` ; toute autre ligne (aucune paire,
+une paire incomplète, celle de la console, celle de la watch), arrêter et relire l'étape 0 et la paire
+du poste (Annexe A). Le vrai restore, après « o », sur Azure (**non vérifié**) :
 - avant tout geste sur la VM, la lecture de ses droits (RST1) : un droit qui manque arrête le restore
   en le nommant, avec son rôle, la VM ni neutralisée ni désallouée ; « Droits du restore illisibles »
   dit qu'elle n'a pas pu les lire, et le restore continue (**à mesurer** : la lecture sous `Reader`) ;
@@ -862,10 +872,10 @@ make imladris-cd-enable            # seulement s'il a été mis en pause à l'é
 | `isolated_now`, ou le fil sauté `isolated` | gondolin isolée d'avant : un fil attend 20 min sa levée, puis est sauté, sans jamais la lever | l'étape 7, puis une nouvelle demande |
 | gondolin isolée avant l'attaque | une écriture forte dans les 10 min avant le fil, vue comme réelle | la lever, juger la carte ✗ Wrong, attendre 10 min (l'étape 1) |
 | une nouvelle isolation juste après la levée | **non vérifié** : la VM, isolée depuis son redémarrage, rattrape apt et snap à la levée ; une écriture forte serait une détection réelle | la juger ✗ Wrong, lever de nouveau ; la noter dans l'issue |
-| des cartes `control_plane_change` après le restore | **non vérifié** (hypothèse A3, `docs/operations.md`) : le restore, sous le principal de la console, peut écrire des opérations que les règles du journal d'activité lisent | les noter avec la sortie de la requête A2 ; ne pas changer la règle à la main |
+| des cartes `control_plane_change` après le restore | **non vérifié** (hypothèse A3, `docs/operations.md`) : le restore, sous la paire du poste (TOT1e), peut écrire des opérations que les règles du journal d'activité lisent | les noter avec la sortie de la requête A2 ; ne pas changer la règle à la main |
 | la neutralisation refusée ou en échec | le rôle manque sur gondolin, ou Run Command ne répond pas sur une VM isolée (**non vérifié**) | l'étape 7, avant toute levée |
 | « Restore refusé » sur le poste | un autre restore de gondolin réclamé ou en cours, ou un job de sauvegarde | `az backup job list …` ; attendre |
-| « Restore refusé avant de toucher la VM : il manque … » | un droit du restore manque au principal de la console, lu avant tout geste (RST1) : le rôle nommé | poser ce rôle (`docs/operations.md`, « Identités Azure ») ; la VM n'a pas été touchée |
+| « Restore refusé avant de toucher la VM : il manque … » | un droit du restore manque à la paire du poste (TOT1e), lu avant tout geste (RST1) : le rôle nommé | le module de la paire du poste, relu et appliqué par Jonathan (`docs/operations.md`, « La paire du poste (TOT1e) ») ; la VM n'a pas été touchée |
 | « Restore trigger failed — 403 … » et « la VM … reste désallouée » | Azure a refusé le déclenchement après la désallocation (un refus explicite que l'API des droits ne rend pas). Il ne laisse **aucune trace** au journal d'activité : seule la sortie le garde | la garder ; `az vm start -g rg-celebrimbor -n vm-celebrimbor-gondolin` ; poser le droit nommé, relancer |
 | « Restore job … Failed : code … » ou « not found after trigger » | le job a échoué tout de suite (son erreur est dite), ou n'est pas apparu en 2 min | lire les jobs du coffre (`az backup job list …`) **avant** de relancer ; la VM est désallouée : la redémarrer une fois sûr qu'aucun restore ne tourne |
 | quelque chose part de travers sur Orodruin | — | `make orodruin-kill` : il révoque l'identité d'Orodruin, annule le chaos, désalloue sa VM et ferme les fenêtres. Il ne lève rien sur gondolin. Ensuite, `make orodruin-lock` (plan relu) lui rend ses droits (`infra/orodruin/README.md`, « Urgence ») |
@@ -918,6 +928,7 @@ docker ps --no-trunc --format '{{.Names}}\t{{.Image}}\t{{.Label "com.docker.comp
                                    # aucun "glorfindel watch …" ni service watch d'eregion-glorfindel :
                                    # une watch du poste répondrait aussi
 az role assignment list --assignee ${EREGION_CONSOLE_AZURE_CLIENT_ID} --all -o table
+az role assignment list --assignee ${EREGION_WORKSTATION_RESTORE_CLIENT_ID} --all -o table   # la paire du poste (TOT1e), à la main : le préflight ne la lit pas
 terraform -chdir=infra/glorfindel-host output restore_neutralize
 terraform -chdir=infra/glorfindel-host output restore_staging
 ```
@@ -928,12 +939,28 @@ Ce qu'on doit voir :
   « Eregion Glorfindel Restore Neutralize » et « Eregion Glorfindel Session Drain » à la portée de
   gondolin ; « Eregion Glorfindel Restore Staging » à la portée du seul compte de transit
   (`stcelebrimborstaging`), jamais du groupe (`docs/operations.md`, « Identités Azure ») ;
-- **dans la sortie Terraform** : la console et le bot, sur gondolin et bree ; puis `bot`, `console`
-  pour le compte de transit.
+- **pour la paire du poste** (TOT1e) : `Reader` et « Eregion Glorfindel Restore » sur `rg-celebrimbor`
+  (et le groupe du coffre, s'il est distinct) ; « Eregion Glorfindel Restore Neutralize » à la portée
+  de gondolin ; « Eregion Glorfindel Restore Staging » à la portée du seul compte de transit ; rien
+  d'autre (`docs/operations.md`, « La paire du poste (TOT1e) ») ;
+- **dans la sortie Terraform** : la console et le bot, sur gondolin et bree, et `workstation/<vm>` pour
+  la paire du poste ; puis `bot`, `console` et `workstation` pour le compte de transit.
 
-**La paire de la console, sur ce poste** (RST1) : le restore de l'étape 6 la prend pour sa seule
-commande. Vide, il ne fait pas échouer : il prend une autre identité, sans le dire (le 09/11, elle
-était restée commentée dans `.envrc`). Trois vérifications, en lecture seule :
+**La paire du poste, sur ce poste** (RST1, TOT1e) : le restore de l'étape 6 la prend pour sa seule
+commande ; sans elle, `make bench-restore` refuse avant tout appel au cloud et dit le geste qui la pose.
+La vérifier, sans montrer la clé :
+
+```zsh
+make bench-restore-check           # trois ✓ : les deux variables et le fichier, « Certificate <empreinte>, valid until <date> », « The pair signs in to the tenant »
+```
+
+Elle ne dit jamais le client id, la clé ni le jeton (`docs/operations.md`, « La paire du poste
+(TOT1e) »).
+
+**La paire de la console, sur ce poste** (RST1) : le restore ne la prend plus (TOT1e) ; la console et
+le préflight, si. Vide, une commande qui la prend ne fait pas échouer : elle prend une autre identité,
+sans le dire (le 09/11, elle était restée commentée dans `.envrc`). Trois vérifications, en lecture
+seule :
 
 ```zsh
 echo ${#EREGION_CONSOLE_AZURE_CLIENT_ID} ${#EREGION_CONSOLE_AZURE_CLIENT_SECRET}   # deux longueurs non nulles, jamais les valeurs
@@ -948,7 +975,8 @@ Ce qu'on doit voir :
 - **la date de fin** : une seule, à plus de 14 jours (un avertissement en dessous ; plusieurs
   secrets sur l'application : la cible le dit, un seul est attendu) ;
 - **l'audit** : il répond sans erreur d'authentification. Le droit qui manque à un restore, lui, se
-  lit à l'étape 6 : le restore lit ses droits avant de toucher la VM et nomme celui qui manque.
+  lit à l'étape 6, sous la paire du poste : le restore lit ses droits avant de toucher la VM et nomme
+  celui qui manque.
 
 ## Annexe B — la mesure de l'étape 8 à la main (dépannage)
 
