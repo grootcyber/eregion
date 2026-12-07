@@ -88,6 +88,7 @@ tourne.
 | Les cartes d'un annuaire dédié (SKY12, #1456, 02/12, sur maquette) | **une tuile à elles**, « Entra ID — dir_tenant », dans le secteur TENANT, son fil depuis son backend : les cartes d'identité d'une règle qui lit un backend dédié (TEN3, l'annuaire d'un autre tenant) ; « Entra ID — identities » ne dit que l'annuaire de la watch | la même tuile (avant : les deux annuaires mêlés, le fil depuis le workspace de la watch) ; TO JUDGE seule |
 | Une carte acquittée sans verdict (SKY12, #1456, 02/12, sur maquette) | **dans le ciel jusqu'à son verdict**, en bleu (« a verdict waits ») : une seule définition de « à juger » partout — les couleurs, les lignes, le tableau, TO JUDGE ; jamais « to approve » (son Ack l'a fermé) | l'Ack la retire du ciel (avant : TO JUDGE la listait, le ciel n'en montrait rien) |
 | To judge sur un grand écran (SKY14, #1815, 07/12, sur un 34" puis sur maquette) | **jusqu'à GUARDRAILS** : dans la disposition « sides », GUARDRAILS prend d'abord sa propre hauteur, To judge le reste de la colonne, l'écart gardé ; jamais sous 45 % du ciel (GUARDRAILS ouvert plus haut, To judge garde ce qu'il avait, GUARDRAILS défile ; une ligne ouverte ou fermée au clic replace les listes aussitôt, pas au rafraîchissement suivant). Mesuré avec 14 cartes : 14 vues sur un 34" et en 1 920 × 1 080 (11 et 9 avant), 12 en 1 600 × 900 (7 avant) | 45 % du ciel quoi qu'il reste dessous (avant : la liste défilait au-dessus de 450 px vides sur un 34") |
+| Le texte des listes sur un grand écran (SKY15, #1846, 07/12, sur un 34" puis sur maquette) | **un facteur, ×1,5 au plus, qui suit la fenêtre** : dans la disposition « sides », le texte des quatre listes (To judge, le fil, GUARDRAILS, la légende) grandit avec la place à côté du cercle — 1 sous 440 px, puis la place ÷ 440, au plus ×1,5 ; leurs colonnes suivent le texte (440 px de leur texte, 660 px à ×1,5). La fenêtre du navigateur décide, jamais l'écran | ×1,25 ou ×1,75 ; des colonnes plus larges au texte inchangé (avant : texte de 11 px, 667 px vides entre To judge et le cercle sur un 34") ; le Ctrl + du navigateur (il rapetisse aussi le cercle et grossit l'en-tête) |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
@@ -2050,6 +2051,32 @@ assigned » acquittée sur le groupe) : le bandeau nommé, la tuile « Entra ID 
 soleil de rg-celebrimbor bleu (« the group: 1 to judge ») ; aucune erreur JS. Tests :
 `tests/unit/test_console_sky_judged.py` ; mutants M9104–M9113, M9136 et M9137 (`scripts/mutants/SKY12.py`) ; M7912 et M7980
 réancrés.
+
+**Le texte des listes à la taille de l'écran (SKY15, #1846, 07/12).** Jonathan, sur un 34" (une fenêtre de 3 423 × 1 260) :
+le texte des listes restait à 11 px, dans des colonnes de 440 px, avec 667 px de ciel vide entre To judge et le cercle.
+Sur une maquette qui comparait des largeurs et des facteurs dans Chromium, il a retenu un lot, ×1,5 au plus, et des
+colonnes qui suivent le texte (les options recommandées). Dans la disposition « sides » seulement, `InfraSky.listZoom`
+donne un facteur à partir de la place à côté du cercle : 1 sous 440 px, puis la place ÷ 440, au centième, au plus
+×1,5. La page le pose en `zoom` CSS sur les quatre listes (To judge, le fil, GUARDRAILS, la légende) ;
+`InfraSky.skyLists` donne leurs largeurs à cette échelle (440 px, 1 100 px pour la légende, × le facteur, la place
+restant leur borne ; GUARDRAILS garde la largeur de la colonne, son coin ne le rogne jamais : à côté du cercle, la place
+dépasse toujours la colonne). Les places restent comptées en pixels de la boîte du ciel : la
+page écrit largeurs et positions dans les pixels propres de la liste (÷ le facteur), lit les hauteurs telles que dessinées
+(`getBoundingClientRect`), mesure les largeurs du fil à l'échelle (`_skyFeedWidths`), puis écrit la place de chaque ligne
+et la découpe de l'arc dans les pixels de la liste (`_skyFeedLines`). La carte et la bulle évitent les listes telles que
+dessinées, comme avant. Le facteur suit la fenêtre du navigateur, jamais l'écran : une fenêtre réduite revient à 1, puis
+reprend son facteur quand on l'élargit. Le cercle à droite (SKY7), le dessous du cercle, le tableau et le téléphone
+restent à 1 ; quitter le ciel lâche le zoom avec les places.
+
+Mesuré dans Chromium, sur le jeu d'exemple et ses 14 cartes : un 34" (3 423 × 1 260, la boîte 3 399 × 1 158) à ×1,5,
+les colonnes à 660 px, le texte de To judge et du fil à 16,5 px (15,3 pour les noms du cercle), 447 px entre To judge
+et le cercle ; repliées, les six lignes vues ; le groupe de 8 déplié, 12 cartes sur 14 vues (14 avant, en 11 px) ; la
+légende à 1 300 px, une ligne par rangée. En QHD (2 560 × 1 305) : ×1,3, les colonnes à 572 px, les 14 cartes vues, les
+lignes du fil hors de l'arc. En 1 920 × 1 080 et 1 600 × 900 : 1, rien ne change. Une moitié de 34", le cercle à
+droite : 1 ; élargie de nouveau, ×1,5. Aucune erreur JS. Limites : la bulle et la fenêtre details gardent leur taille
+(à décider une fois SKY15 vu sur le 34") ; le Ctrl + du navigateur s'ajoute au facteur. Tests :
+`tests/unit/test_console_sky_lists.py`, `tests/unit/test_console_sky_feed.py` ; mutants M5526–M5532
+(`scripts/mutants/SKY15.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets

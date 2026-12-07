@@ -1526,10 +1526,18 @@ function _skyLists() {
   // Measured without their maxHeight, the lists would scroll back to their top (the relecture: To judge, 300 → 0 at
   // each refresh): where each was read, given back.
   const kept = ['judge-list', 'feed-list', 'guard-list'].map(id => document.getElementById(id)).filter(Boolean).map(e => [e, e.scrollTop]);
-  const heightOf = (name, width) => { const e = els[name]; e.style.maxHeight = ''; e.style.width = width + 'px'; return e.offsetHeight; };
-  const L = InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(), arc: InfraSky.arcR() });   // the arc the sky draws (SKY8: one)
+  // SKY15 (Jonathan 07/12, on the mockup): the four lists' text at one zoom, as the room beside the circle grows (×1.5
+  // at most, 1 under 440 px of it: InfraSky.listZoom). Their places read and written in the box's px: a width or a
+  // place written in their own (÷ z), a height read as drawn (getBoundingClientRect, the zoom in it).
+  const z = InfraSky.listZoom(box), zs = z === 1 ? '' : String(z);
+  for (const e of Object.values(els)) if (e.style.zoom !== zs) e.style.zoom = zs;
+  const heightOf = (name, width) => {
+    const e = els[name]; e.style.maxHeight = ''; e.style.width = width / z + 'px';
+    return z === 1 ? e.offsetHeight : e.getBoundingClientRect().height;
+  };
+  const L = InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(z), arc: InfraSky.arcR() });   // the arc the sky draws (SKY8: one)
   _skyLayout = L;
-  const px = v => (v == null ? '' : Math.round(v) + 'px');
+  const px = v => (v == null ? '' : (z === 1 ? Math.round(v) : Math.round(v / z * 10) / 10) + 'px');
   for (const [name, e] of Object.entries(els)) {
     const r = L[name] || {};
     e.style.left = px(r.left); e.style.right = px(r.right); e.style.top = px(r.top); e.style.bottom = px(r.bottom);
@@ -1547,7 +1555,7 @@ let _skyLayout = null, _skyFeedRaf = 0, _skyFeedAll = false, _skyFeedClip = '';
 // Its widest line drawn whole (natural): each line's spans at their own width (a name's ellipsis undone: its
 // scrollWidth), their gaps, the line's paddings, and the list's either side of it; and the most a line needs, from the
 // list's left, without its name (least: its time, its action, its share). NaN without a line.
-function _skyFeedWidths() {
+function _skyFeedWidths(z = 1) {
   const feed = document.getElementById('sky-feed'), rows = [...document.querySelectorAll('#feed-list .feed-entry')];
   if (!feed || !rows.length) return { natural: NaN, least: NaN };
   const cs = getComputedStyle(rows[0]), gap = parseFloat(cs.columnGap) || 0, pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
@@ -1558,6 +1566,7 @@ function _skyFeedWidths() {
     most = Math.max(most, kids.reduce((a, k) => a + k.scrollWidth, 0) + gaps);
     least = Math.max(least, kids.reduce((a, k) => a + (k.classList.contains('feed-meta') ? 0 : k.scrollWidth), 0) + gaps);
   }
+  most *= z; least *= z;                                                        // SKY15: its spans in the box's px
   return { natural: most + 2 * inset + 2, least: least + inset + 2 };          // 2: the spans' widths rounded down
 }
 // The labels the sky draws, in its box's px: what a line of the feed keeps off.
@@ -1577,18 +1586,20 @@ function _skyFeedLines() {
   const feed = document.getElementById('sky-feed');
   const on = _skyFull() && !!wrap && !!L && !!L.feed && Number.isFinite(L.feed.arc);
   const wr = on ? wrap.getBoundingClientRect() : null, keep = on ? _skyLabelRects(wr) : [];
+  const z = (L && L.zoom) || 1;                    // SKY15: read in the box's px, written in the list's own (÷ z)
   rows.forEach(r => {
     let v = '';
     if (on) {
       const o = r.getBoundingClientRect(), line = { top: o.top - wr.top, bottom: o.bottom - wr.top, left: o.left - wr.left };
       const right = InfraSky.lineRight(L.c, L.feed.arc, line, keep);
-      if (Number.isFinite(right)) v = Math.max(0, Math.floor(right - line.left)) + 'px';
+      if (Number.isFinite(right)) v = Math.max(0, Math.floor((right - line.left) / z)) + 'px';
     }
     if (r.style.maxWidth !== v) r.style.maxWidth = v;
   });
   if (!feed) return;
   const f = on ? feed.getBoundingClientRect() : null;
-  const clip = on ? InfraSky.arcClip(L.c, L.feed.arc, { left: f.left - wr.left, top: f.top - wr.top, width: f.width, height: f.height }) : '';
+  const clip = on ? InfraSky.arcClip({ x: L.c.x / z, y: L.c.y / z }, L.feed.arc / z,
+    { left: (f.left - wr.left) / z, top: (f.top - wr.top) / z, width: f.width / z, height: f.height / z }) : '';
   if (clip !== _skyFeedClip) { feed.style.clipPath = clip; _skyFeedClip = clip; }
 }
 // At the next frame: the lists placed again (a line added: the feed's width may change), or its lines alone (scrolled).

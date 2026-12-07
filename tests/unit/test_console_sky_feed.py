@@ -176,7 +176,7 @@ def test_the_sky_s_arc_is_the_one_drawn():
     assert got[0] == got[1] + 88                              # beyond the satellites' ring, in the three views (SKY8)
     assert "const r = S.arcR(), big" in DRAW                  # the very arc the sky draws around its sectors
     lists = js_engine.take(JS, "_skyLists")
-    assert "InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(), arc: InfraSky.arcR() });" in lists
+    assert "InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(z), arc: InfraSky.arcR() });" in lists
 
 
 # The sky drawn as it is (test_console_sky_lines.py's fake DOM): the labels around a sun, the planets' own.
@@ -280,6 +280,27 @@ def test_each_line_is_written_as_wide_as_its_room_and_only_when_it_changes():
     assert got["writes"] == [1, 1, 1] and got["again"] == [1, 1, 1]
     assert got["clip"].startswith('path(evenodd, "M0 0H404V300H0Z') and got["clipWrites"] == 1 and got["clipAgain"] == 1
     assert got["label"][1] == f"{200 - 8 - 22}px" and got["label"][0] == got["first"][0]   # the line beside the label
+    assert got["out"] == ["", "", ""] and got["clipOut"] == ""
+
+
+def test_at_the_lists_zoom_the_feed_is_measured_and_its_lines_written_in_the_right_px():
+    """SKY15: the lists' text at a zoom — the feed's spans (their own px) and its gaps × z, its inset read as drawn;
+    a line's room read in the box's px, written in its own (÷ z); its clip in the list's own px, the circle with it."""
+    widths = json.loads(js_engine.run(_WIDTHS.replace("FNS", js_engine.take(JS, "_skyFeedWidths")).replace(
+        "emit(JSON.stringify({ got: _skyFeedWidths(), none }));", "emit(JSON.stringify({ got: _skyFeedWidths(1.5), none }));")))
+    gaps = 3 * 8 + 4
+    assert widths["got"]["natural"] == (max(85 + 120 + 120 + 30, 85 + 150 + 60 + 30) + gaps) * 1.5 + 2 * 12 + 2
+    assert widths["got"]["least"] == (max(85 + 120 + 30, 85 + 150 + 30) + gaps) * 1.5 + 12 + 2
+    zoomed = _FEED_LINES.replace("feed: { arc: 470 } }", "feed: { arc: 470 }, zoom: 1.5 }").replace(
+        "Math.floor(InfraSky.lineRight(_skyLayout.c, 470, { top: o.top, bottom: o.bottom, left: 22 }, []) - 22)",
+        "Math.floor((InfraSky.lineRight(_skyLayout.c, 470, { top: o.top, bottom: o.bottom, left: 22 }, []) - 22) / 1.5)").replace(
+        "  emit(JSON.stringify(out));",
+        "  out.clipExpect = InfraSky.arcClip({ x: 700 / 1.5, y: 500 / 1.5 }, 470 / 1.5, { left: 10 / 1.5, top: 10 / 1.5, width: 404 / 1.5, height: 300 / 1.5 });\n"
+        "  emit(JSON.stringify(out));")
+    got = json.loads(js_engine.run(zoomed.replace("SKY_SRC", SKY).replace("FNS", js_engine.take(JS, "_skyLabelRects", "_skyFeedLines"))))
+    assert got["first"] == got["expect"]                      # each its room, in its own px
+    assert got["label"][1] == f"{int((200 - 8 - 22) / 1.5)}px"   # beside a label: the label's left, ÷ z
+    assert got["clip"] == got["clipExpect"] and got["clip"].startswith('path(evenodd, "M0 0H269V200H0Z')
     assert got["out"] == ["", "", ""] and got["clipOut"] == ""
 
 
