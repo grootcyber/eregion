@@ -1743,6 +1743,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-sequence-i11-rendue-apres-prb2",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "Proof: the frozen sequence of an unblock that leaves an older version's rule, said, reaches its state again since a deny written under a 429 is counted — the earlier version stopped after its write, the end state checked, the 429's path said by a second sequence; the product and the oracle unchanged; mutant M8320 caught again",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "I11b"
+   ],
+   "issue": 1818,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "g-fournisseurs",
    "composant": "glorfindel",
    "poste": "g-agir",
