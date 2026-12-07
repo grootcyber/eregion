@@ -6104,6 +6104,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-judge-to-guardrails",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "On a wide screen, To judge goes down to GUARDRAILS: GUARDRAILS' own height read first, To judge the rest of the column, never under 45 % of the sky; no more scrolling over an empty sky",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY14"
+   ],
+   "issue": 1815,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-console-shots-glorfindel",
    "composant": "console",
    "poste": "k-voir",
@@ -8509,6 +8522,19 @@
    ],
    "issue": 1794,
    "doc": "docs/demarrer/bleu.md"
+  },
+  {
+   "id": "s-doc-reponses-0712",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The docs say the maintainer's answers of 07/12 where they still said an open question: a block approved on a card expires like the watch's; the fallback keeps its placement and says the other VM at the same address; the restore's neutralisation tied by its sequence, a limit accepted; a rewritten rule with an unknown past counts; another NIC's older names a note, not a failure; ASG membership not read, the guard kept and said; identity reading the card store read-only (to build); the console's reader identity, network and readiness settled for FS1d (to build); the bench measures still to make named; no behaviour changes",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOC21"
+   ],
+   "issue": 1834,
+   "doc": "docs/design/registre-isolation.md"
   },
   {
    "id": "s-manuel-flux",

@@ -1326,30 +1326,34 @@ jamais la file sans qu'on le voie.
 - **Tests** : `tests/unit/test_reader_identities.py`, `tests/unit/test_azure_roles.py` ; mutants
   M9989–M9998 et M9008–M9013 (`scripts/mutants/FS1d.py`).
 
-**Ce qui reste, et pourquoi** (des questions à Jonathan, une à la fois, la recommandation d'abord).
+**Ce qui reste, et pourquoi.** Les quatre questions (Q-A à Q-D, les Q7 à Q10 de la série du 07/12) sont
+tranchées par Jonathan le 07/12, chacune sur la recommandation. Les réponses à Q-A, Q-B et Q-C ne sont
+pas encore codées (FS1d, #1598) ; celle à Q-D dit ce qui tient déjà (les rôles de restore restent jusqu'à
+TOT1). Le retrait des rôles reste son geste, après ce code.
 - **La préparation et l'activation de la console** (Q-A, bloque le retrait des rôles) : `/api/readiness`
   et `/api/activate` lisent les droits de **l'identité de la console**. Lectrice, elle y lirait
-  `cannot_isolate` partout, et refuserait d'activer une VM. Recommandé : la watch évalue avec sa propre
-  identité et écrit le résultat, que la console montre (comme son statut signé). Autres réponses : sous
-  une paire lectrice, les droits deviennent une réserve « non vérifiable » et la porte de la watch
-  décide ; ou la console lit les attributions du principal de la watch (un droit de lecture de plus).
+  `cannot_isolate` partout, et refuserait d'activer une VM. Tranché 1 par Jonathan le 07/12 : la watch
+  évalue avec sa propre identité et écrit le résultat, que la console montre (comme son statut signé) ;
+  un lot Console et Glorfindel, à faire. Écartées : une réserve « non vérifiable » sous une paire
+  lectrice, et la lecture par la console des attributions du principal de la watch.
 - **Le lecteur d'Imladris** (Q-B, bloque le Terraform) : le Q3 dit « secret ou certificat dans
-  `host.env` » ; `host_env.py` dit « jamais un secret Azure ». Recommandé : un certificat, comme
-  l'exécuteur de restore (CERT3) — l'application et sa partie publique dans le Terraform d'Imladris, la
-  clé tirée sur l'hôte, montée dans les seuls conteneurs de la console et du bot. Autres réponses : un
-  secret client dans `host.env` (`host_env.py` à étendre) ; les paires de poste de la console et du
-  bot, une fois lectrices.
+  `host.env` » ; `host_env.py` dit « jamais un secret Azure ». Tranché 1 par Jonathan le 07/12 : un
+  certificat, comme l'exécuteur de restore (CERT3) — l'application et sa partie publique dans le
+  Terraform d'Imladris, la clé tirée sur l'hôte, montée dans les seuls conteneurs de la console et du
+  bot ; à faire. Écartés : un secret client dans `host.env`, et les paires de poste de la console et du
+  bot.
 - **Le réseau** (Q-C) : mettre la console, le bot et l'exécuteur sur `notoken` sans leur lecteur les
   rend aveugles ; le nom et le sous-réseau fixes de `notoken` cassent deux instances (`make
-  team-start`) ; une garde au démarrage par `token_point` refuserait sur un poste. Recommandé : un
-  réseau choisi par une variable (`EREGION_READER_NETWORK`, `notoken` sur Imladris par `host.env`), et
-  la garde seulement quand elle est posée. Autres réponses : un override de compose propre à Imladris,
-  passé par `deploy.sh` (sous CODEOWNERS) ; des noms et des sous-réseaux par instance.
+  team-start`) ; une garde au démarrage par `token_point` refuserait sur un poste. Tranché 1 par Jonathan le 07/12 :
+  un réseau choisi par une variable (`EREGION_READER_NETWORK`, `notoken` sur Imladris par `host.env`),
+  et la garde seulement quand elle est posée ; la variable n'existe pas encore dans le code. Écartés :
+  un override de compose propre à Imladris, et des noms et des sous-réseaux par instance.
 - **Le restore de la console et du bot** (Q-D) : retirer Restore, Restore Neutralize et Restore Staging
-  arrête leur restore tant que l'exécuteur est éteint (TOT1). Recommandé : les retirer une fois TOT1 allumé ;
-  d'ici là, ils restent (le conseil de retrait ne les nomme pas, l'audit les dit à part). `glorfindel/cli.py`
-  (`_RESTORE_PAIRS`, et `_PAIR_MARKS` juste à côté, qui nomme la paire d'un conteneur de la console ou
-  du bot comme celle qui restaure) dit encore que ces paires restaurent : à revoir avec la réponse.
+  arrête leur restore tant que l'exécuteur est éteint (TOT1). Tranché A par Jonathan le 07/12 : les retirer
+  une fois TOT1 allumé ; d'ici là, ils restent (le conseil de retrait ne les nomme pas, l'audit les dit à
+  part). `glorfindel/cli.py` (`_RESTORE_PAIRS`, et `_PAIR_MARKS` juste à côté, qui nomme la paire d'un
+  conteneur de la console ou du bot comme celle qui restaure) dit encore que ces paires restaurent : à
+  revoir avec TOT1.
 - **Les gestes de Jonathan** : l'ordre de §4.2 ; la commande exacte dans `docs/operations.md`,
   « Le retrait des rôles d'écriture de la console et du bot ».
 
