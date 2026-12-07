@@ -28,7 +28,7 @@ MUTANTS = [
      "take=True))\n"),
     ("M3829", "the gesture said twice: a NIC on a VM of the same name, whose reason already gives the command, "
               "followed by it again (ISO22b, review r1)", LFT,
-     "    if \"az network nsg rule delete\" in why:\n",
+     "    if \"(az network nsg rule delete)\" in why:\n",
      "    if False:\n"),
 ]
 TESTS = {m[0]: _T for m in MUTANTS}

@@ -49,16 +49,16 @@ def _nic_of(name: str, vm_name: str, base: str) -> str | None:
 
 
 def _left(where: str, cid: str, vm_name: str, why: str) -> str:
-    """A rule this release could not take off, said: where it is, whose, why, and the gesture — once: a
-    reason that already gives it (`_gone_nic_check`'s, a NIC on a VM of the same name) is not followed by
-    it again."""
+    """A rule this release could not take off, said: where it is, whose, why, and the gesture, in full —
+    once: a reason that already names it bare (`_gone_nic_check`'s, a NIC on a VM of the same name) has it
+    completed in place, never followed by it again (ISO23b, the r2 of ISO22b)."""
     rg, nsg, name = where.split("/", 2)
+    command = f"az network nsg rule delete -g {rg} --nsg-name {nsg} -n {name}"
     said = (f"{where} left: named for NIC {cid.rsplit('/', 1)[-1]} of {vm_name}, deleted, which no local record "
-            f"names — not taken off by this release: {why}")
-    if "az network nsg rule delete" in why:
-        return said
-    return (f"{said}; take it off by hand if it is no longer wanted "
-            f"(az network nsg rule delete -g {rg} --nsg-name {nsg} -n {name}), or run the release again")
+            f"names — not taken off by this release: ")
+    if "(az network nsg rule delete)" in why:
+        return said + why.replace("(az network nsg rule delete)", f"({command})")
+    return f"{said}{why}; take it off by hand if it is no longer wanted ({command}), or run the release again"
 
 
 def _proven(nsgs: list, vm_name: str, base: str, seen: set) -> list[tuple]:

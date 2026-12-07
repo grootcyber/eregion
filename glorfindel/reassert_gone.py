@@ -197,8 +197,11 @@ def say_vm_gone(vm: str, rid: str, report: list[dict], ip: str = "") -> None:
         what, lift = (f"the block of {ip}", f"glorfindel unblock {ip} {target} --yes")
         tail = "Lift it: `" + lift + "`; the card closes at the unblock."
     else:
+        from glorfindel.human_lift import GONE_SAID
         what, lift = ("its isolation", f"glorfindel release {target} --yes")
-        tail = "Lift it: `" + lift + "`; the card closes at the release."
+        # ISO23b: the lift reads the deletion again — still proven, it opens no probation
+        tail = ("Lift it: `" + lift + f"`; the card closes at the release. {GONE_SAID}: the lift reads the "
+                "deletion again, and a VM created again under the same id starts without one.")
     reason = (f"{vm} no longer exists on Azure (VM deleted): {what}, which Glorfindel's local state still "
               f"holds, can no longer be checked nor put back — nothing is written. {tail}")
     _record(signal_id=sid, resource_id=rid, action=_GONE_ACTION, escalation_type=GONE_TYPE, reason=reason,

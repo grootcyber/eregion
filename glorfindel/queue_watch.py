@@ -699,7 +699,7 @@ class QueueWatch:
                       "probation": after(req.resource_id, lift, result, by=f"queue:{req.service}")}
         if result.get("status") == "release_partial":
             return "failed", result, None, "released in part: rules still in place — " + "; ".join(
-                str(x) for x in result.get("failed", []))[:600]
+                str(x) for x in result.get("failed", []) + result.get("left", []))[:600]     # ISO23b: `left` said too
         self._settle(card)
         if result.get("status") == "released":
             from glorfindel.gestures import released
@@ -720,8 +720,8 @@ class QueueWatch:
         if leftovers:
             return "failed", {"status": "partial", "failed": leftovers}, None, "reset incomplete — " + "; ".join(
                 str(x) for x in leftovers)[:600]
-        self._settle(card)
-        return "done", {"status": "clean"}, None, ""
+        self._settle(card)       # ISO23b: the lift's plan on the receipt, as the release's (« VM deleted: no probation »)
+        return "done", {"status": "clean", **({"lift": lift["said"][:4]} if lift else {})}, None, ""
 
     def _do_hold_lift(self, req, card, ctx):
         """LEV3 (Q12): the console's « Keep in quarantine », written by the watch — a guard only."""
