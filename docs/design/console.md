@@ -88,6 +88,9 @@ tourne.
 | Les cartes d'un annuaire dédié (SKY12, #1456, 02/12, sur maquette) | **une tuile à elles**, « Entra ID — dir_tenant », dans le secteur TENANT, son fil depuis son backend : les cartes d'identité d'une règle qui lit un backend dédié (TEN3, l'annuaire d'un autre tenant) ; « Entra ID — identities » ne dit que l'annuaire de la watch | la même tuile (avant : les deux annuaires mêlés, le fil depuis le workspace de la watch) ; TO JUDGE seule |
 | Une carte acquittée sans verdict (SKY12, #1456, 02/12, sur maquette) | **dans le ciel jusqu'à son verdict**, en bleu (« a verdict waits ») : une seule définition de « à juger » partout — les couleurs, les lignes, le tableau, TO JUDGE ; jamais « to approve » (son Ack l'a fermé) | l'Ack la retire du ciel (avant : TO JUDGE la listait, le ciel n'en montrait rien) |
 | To judge sur un grand écran (SKY14, #1815, 07/12, sur un 34" puis sur maquette) | **jusqu'à GUARDRAILS** : dans la disposition « sides », GUARDRAILS prend d'abord sa propre hauteur, To judge le reste de la colonne, l'écart gardé ; jamais sous 45 % du ciel (GUARDRAILS ouvert plus haut, To judge garde ce qu'il avait, GUARDRAILS défile ; une ligne ouverte ou fermée au clic replace les listes aussitôt, pas au rafraîchissement suivant). Mesuré avec 14 cartes : 14 vues sur un 34" et en 1 920 × 1 080 (11 et 9 avant), 12 en 1 600 × 900 (7 avant) | 45 % du ciel quoi qu'il reste dessous (avant : la liste défilait au-dessus de 450 px vides sur un 34") |
+| Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
+| Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
+| Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
 | GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
@@ -905,6 +908,46 @@ règles ; le reste sur deux autres), à 1440 × 900 et à 390 × 844 avec le tou
 
 Tests : `tests/unit/test_console_judge_batch.py` ; mutants M6734–M6748, M6765–M6767 et M6780–M6787
 (`scripts/mutants/JUG3.py`).
+
+### Les cartes répétées de To judge (JUG7, #1817, 07/12)
+
+To judge montrait chaque carte sur sa ligne, même quand plusieurs disaient la même chose : huit blocages
+d'adresse d'un même brute force SSH faisaient huit lignes, et ce qui était neuf passait sous le
+défilement. Jonathan a tranché sur une maquette, une question à la fois (les trois lignes « JUG7 » des
+décisions) ; le code est dans `eregion_console/static/judge_group.js`.
+- **Ce qui se groupe** : les cartes d'une même action, d'un même `escalation_type` et d'une même
+  `rule_name`, le réel et les exercices à part, dès deux cartes ; une carte seule est dessinée comme
+  avant. **Une carte sans règle ne se groupe jamais** : deux décisions du modèle sans règle (deux
+  « Isolate VM » sur deux VM) restent deux lignes. C'est une lecture de « même règle », que Jonathan
+  peut contester.
+- **La ligne du groupe** : l'action et le nombre de cartes (« Block suspicious IP · 8 cards », jamais
+  « ×8 », qui se lirait comme les occurrences d'une carte), puis ce qu'elles couvrent (« 4 addresses ·
+  2 VMs · rule ssh-bruteforce · T1110 ») ; « critical » si une de ses cartes l'est ; « ⚠ N time
+  unreadable » si une heure ne se lit pas ; au survol, chaque VM et son adresse. Son heure est celle de
+  sa première carte.
+- **Sa place** : celle de sa première carte, dans l'ordre de `/api/to-judge` (la plus récente d'abord,
+  les heures illisibles en tête). Une carte plus ancienne d'une autre règle entre deux cartes du groupe
+  vient après lui.
+- **Replié à l'ouverture** ; un clic sur la ligne le déplie, ses cartes en retrait sous elle, dessinées
+  par `judge_card.js` comme une carte seule : leur clic ouvre la fenêtre de leur VM (`openJudgeLine`),
+  leur case les coche. Ce qui est déplié le reste aux rafraîchissements, en mémoire de la page (jamais
+  `localStorage`). `?card=` déplie le groupe qui tient la carte, puis la fait défiler. Dans le ciel,
+  déplier ou replier replace les listes aussitôt (`_skyLists()`, `_skyPlaceAll()`), comme une ligne de
+  GUARDRAILS (SKY14).
+- **Sa case** coche ses cartes pour la barre de jugement en lot (JUG3), parmi celles que montre la liste
+  (le filtre « held by the action breaker », GRD1, s'applique) ; à demi cochée, avec « N checked »,
+  quand seules quelques-unes le sont. Son clic ne déplie pas le groupe. « select all » coche toujours
+  toutes les cartes.
+- **Affichage seulement** : rien n'est écrit, chaque carte garde son verdict (la précision, le taux
+  « isoler/bloquer à tort » et la mémoire restent justes), le compteur de To judge compte les cartes.
+  La fenêtre « details » d'une VM ne change pas.
+
+Mesuré sur la maquette avec 14 cartes (8 blocages d'un brute force SSH sur 4 adresses et 2 VM, 2
+attributions de rôle, 4 cartes seules) : 6 lignes au lieu de 14 ; dans le ciel, 277 px au lieu de 621 ;
+dans la colonne de la vue tableau, 865 px au lieu de 2 556 ; aucune erreur JS.
+
+Tests : `tests/unit/test_console_judge_group.py` (judge_group.js et `renderToJudge` exécutés) ; mutants
+M2138–M2145 (`scripts/mutants/JUG7.py`).
 
 ### Les cartes de la watch : le disjoncteur du modèle (MBV1, #1175, 25/11)
 
