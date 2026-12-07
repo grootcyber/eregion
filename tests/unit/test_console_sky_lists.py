@@ -108,6 +108,29 @@ emit(JSON.stringify({ low: low.legend, arr: low.arr, left: left.legend, feed: le
     assert legend["left"]["maxH"] == 754 // 3 and legend["feed"]["maxH"] >= 754 - legend["feed"]["top"] - 754 // 3 - 24 - int(754 * 0.22) - 14
 
 
+def test_a_wide_window_to_judge_goes_down_to_guardrails_never_under_its_45_percent():
+    """SKY14 (#1815; Jonathan 07/12, on a 34″ screen, then on the mockup): To judge scrolled at 45 % of the sky, the room
+    under it empty. GUARDRAILS' own height first, To judge the rest of the column, their gap kept; never under 45 %:
+    GUARDRAILS opened taller, To judge keeps what it had and GUARDRAILS scrolls."""
+    def run(w, h, judge, guard):
+        return json.loads(js_engine.run(SKY + f"""
+const heightOf = (name, w) => name === 'judge' ? {judge} : name === 'guard' ? {guard} : name === 'legend' ? 64 : 120;
+const L = InfraSky.skyLists({{ w: {w}, h: {h} }}, heightOf);
+emit(JSON.stringify({{ arr: L.arr, judge: L.judge, guard: L.guard }}));
+"""))
+    # The skies of 07/12, measured in Chromium: a 34″ (3423 × 1260), a desktop (1920 × 1080), a laptop (1600 × 900);
+    # 14 cards to judge (621 px), GUARDRAILS folded (156 px).
+    for w, h in ((3400, 1158), (1900, 978), (1584, 798)):
+        got = run(w, h, 621, 156)
+        j, g = got["judge"], got["guard"]
+        assert got["arr"] == "sides", (w, h)
+        assert j["maxH"] == h - 16 - 156 - 14 - 32 > int(h * 0.45), (w, h, j)    # down to GUARDRAILS, the gap kept
+        assert g["maxH"] >= 156, (w, h, g)                                       # GUARDRAILS whole, never squeezed
+        assert 16 + min(621, j["maxH"]) + 32 <= h - 14 - 156, (w, h)             # To judge ends above it
+    opened = run(3400, 1158, 621, 900)                       # GUARDRAILS opened (« what is this? »), taller than half
+    assert opened["judge"]["maxH"] == int(1158 * 0.45)       # To judge keeps its 45 %
+
+
 def test_a_tall_box_the_circle_at_its_top_the_three_under_it():
     got = _lists(1056, 1714)                                 # a vertical screen
     assert got["arr"] == "below" and got["align"] == "xMidYMin"
