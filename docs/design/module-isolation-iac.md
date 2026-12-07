@@ -119,7 +119,8 @@ module n'étant pas construit._
    jamais autonome : `glorfindel block --scope subnet`, ou « Extend to subnet » dans la console sur un
    blocage existant (depuis le 16/06). Les deux blocages d'une même VM partagent une entrée d'état, lue
    et reposée carte par carte depuis RB1 (#321, 29/10). Une liste de blocage par NSG (L8) devra s'accorder avec cette
-   portée.
+   portée. Le blocage groupé par carte (BLK2, [`blocage-groupe.md`](blocage-groupe.md)) s'y accorde :
+   une paire par carte, pas une liste par NSG ; le périmètre en liste par NSG y est la question BLK2-Q4.
 2. **NSG à règles en ligne.** `ignore_changes` ne peut pas viser une seule règle en ligne. Options :
    migrer le NSG vers des règles séparées (une fois, avec des blocs `import`), ou un repli où Glorfindel
    repose le blocage et alerte quand un apply le retire. Le repli est en place (L5) ; la migration reste
