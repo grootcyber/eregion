@@ -11924,7 +11924,8 @@ def test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and
 # configuration changes (L2Q); db-nic-1 isolated by rules (a policy refuses the quarantine there). The test takes
 # db-nic-1's rules off: the reassertion says it (human_only), the operator acknowledges it; the rules put back
 # during a full disk, held again as before — db-nic-0 still read uncovered, the episode stayed open; taken off
-# again, the disappearance read « already said », in silence. The gate's 29 steps; then shrunk to three.
+# again, the disappearance read « already said », in silence. The gate's 29 steps; then shrunk to five, by
+# removing steps while the base code stayed red with this L1 (no single step of the five can go).
 _INV10_WEB_BLOCK = (_NSG.format(rg="rg-app1", name="nsg-web-nic"),
                     "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459")
 _INV10_API1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
@@ -11976,8 +11977,10 @@ _INV10_FOUND = {
         ("said_then_back_after_a_full_disk", "bypass", WEB2, key(WEB2), ("vm.get", "always-429"), True),
         ("said_then_back_after_a_full_disk", "gone", DB, DB, None, True, (5, "from-full"))),
     "shrunk": (
-        ("isolate", DB, DB, None),
-        ("config_changes", {"quarantine": True, "rg": "", "forensic": ["10.9.0.0/16"], "readable": True}, True),
+        ("interrupted_release", WEB1, WEB1, None, 5, "before-crash", False),
+        ("block_then_isolate", DB, DB, None, 22, (11, "after-crash"), False, False),
+        ("config_changes", {"readable": True, "forensic": ["10.9.9.9"], "quarantine": False, "rg": ""}, True),
+        ("access_changes", True),
         ("said_then_back_after_a_full_disk", "gone", DB, DB, None, True, (5, "from-full"))),
 }
 
@@ -11986,9 +11989,10 @@ _INV10_FOUND = {
 def test_inv10_an_isolation_half_back_then_gone_again_is_said_again(monkeypatch, found):
     """INV10 (#1861), L1: an isolation read gone on two NICs, said, acknowledged; one NIC's rules back, the other's
     quarantine still read altered — the episode open; the first NIC's rules gone again is worse than what still
-    holds of the card: said again, as a block's (L1Q). `_gone_comes_back` asserts it. Red on `origin/main`
-    5aa4fc423: « L1: the isolation of …/Db--01 vanished from Azure; the reassertion neither put it back nor said
-    so ». Red under M5588 (the isolation's episode never narrowed)."""
+    holds of the card: said again, as a block's (L1Q). `_gone_comes_back` asserts it. Both variants (the gate's
+    sequence and its shrinking) red on `origin/main` 5aa4fc423: « L1: the isolation of …/Db--01 vanished from
+    Azure; the reassertion neither put it back nor said so ». Red under M5588 (the isolation's episode never
+    narrowed)."""
     invariant_env(monkeypatch)
     m = IsolationMachine()
     try:
