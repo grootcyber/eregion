@@ -658,7 +658,8 @@ class QueueWatch:
                                         signal_id=f"queue-{req.service}-{req.id}")
 
     def _do_isolate_vm(self, req, card, ctx):
-        result = self.connector.isolate_vm(req.resource_id)
+        from glorfindel.response.forensic_source import isolate, withheld_of_card
+        result = isolate(self.connector, req.resource_id, withheld_of_card(card))     # ISO10b: as the card said
         from glorfindel.probation_decision import isolated
         isolated({"signal": {"resource_id": req.resource_id}}, result)     # LEV4 (§6.5): its probation suspended
         self._settle(card)

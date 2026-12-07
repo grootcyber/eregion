@@ -31,6 +31,7 @@ QUARANTINE_PLATFORM_RULES = (
     ("glorfindel-quarantine-deny-imds", 111, "AzurePlatformIMDS"),
 )
 QUARANTINE_FORENSIC_RULE = "glorfindel-quarantine-forensic-in"
+QUARANTINE_FORENSIC_PRIORITY = 90      # a source withheld from one isolation is denied before it (ISO10b)
 # `_set_nic_nsg(..., expect=BARE_NIC)`: only on a NIC that carries no NSG — never `expect=None`, no condition (R-C16).
 BARE_NIC = ""
 # The rules fallback can't deny them for one VM: Azure refuses a rule to these service
@@ -383,15 +384,16 @@ class QuarantineMixin(OriginMixin):
         forensic, ports = self._forensic_sources(), self._forensic_ports()
         if forensic and ports:
             wanted[QUARANTINE_FORENSIC_RULE] = SecurityRule(
-                name=QUARANTINE_FORENSIC_RULE, priority=90, direction="Inbound", access="Allow",
+                name=QUARANTINE_FORENSIC_RULE, priority=QUARANTINE_FORENSIC_PRIORITY, direction="Inbound", access="Allow",
                 protocol="Tcp", source_address_prefixes=forensic, destination_address_prefix="*",
                 source_port_range="*", destination_port_ranges=[str(p) for p in ports],
                 description="Glorfindel — quarantine: investigation access (isolation.forensic_sources)")
         return wanted
 
-    def _quarantine_blocks(self, q: dict, ip: str, cache: dict) -> str:
+    def _quarantine_blocks(self, q: dict, ip: str, cache: dict, t=None, resource_id: str = "") -> str:
         """'blocks' | 'open' | 'unknown': does our quarantine NSG, intact, cut `ip` off
-        from the NIC? It denies everything but the operator's forensic sources."""
+        from the NIC `t` of `resource_id`? It denies everything but the operator's forensic sources —
+        and a forensic source this VM's isolation withholds, its deny read on the NSG (ISO10b)."""
         import ipaddress
         try:
             st, _ = self._quarantine_state(q, cache)
@@ -399,7 +401,7 @@ class QuarantineMixin(OriginMixin):
                 return "unknown" if st == "unknown" else "open"
             addr = ipaddress.ip_address(ip)
             if any(addr in ipaddress.ip_network(s, strict=False) for s in self._forensic_sources()):
-                return "open"
+                return "blocks" if self._withheld_cuts(q, ip, cache, t, resource_id) else "open"
             return "blocks"
         except Exception:
             return "unknown"
