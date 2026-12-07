@@ -6056,6 +6056,16 @@ briques:
     issue: 1698
     doc: docs/design/registre-isolation.md
 
+  - id: g-forensique-source-retiree
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The signal's address, a declared forensic source, withdrawn from the forensic access of its own isolation only: a deny of the exact address to the VM's own addresses before the quarantine's allow (the other sources and the other VMs in quarantine untouched), the drain no longer sparing its sessions, every re-isolation keeping it, the release giving it back (partial and retried while its deny stays); a NIC where nothing was withdrawn said; a provider without the hook isolates as before and says it does not hold; the cards say the withdrawal, how to undo it and what the drain cut and does not see; mutants M2545-M2549 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO10b]
+    issue: 1829
+    doc: docs/design/registre-isolation.md
+
   - id: s-machine-regle-de-probation
     composant: socle
     poste: s-prouver
