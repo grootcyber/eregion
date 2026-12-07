@@ -4729,6 +4729,16 @@ briques:
     issue: 1483
     doc: docs/design/console.md
 
+  - id: k-sky-judge-to-guardrails
+    composant: console
+    poste: k-voir
+    nom: "On a wide screen, To judge goes down to GUARDRAILS: GUARDRAILS' own height read first, To judge the rest of the column, never under 45 % of the sky; no more scrolling over an empty sky"
+    etat: main
+    release: "0.7"
+    lots: [SKY14]
+    issue: 1815
+    doc: docs/design/console.md
+
   - id: k-console-shots-glorfindel
     composant: console
     poste: k-voir
