@@ -334,8 +334,9 @@ def test_reset_yes_on_a_door_open_lifts_nothing_without_its_state(monkeypatch, v
 
 
 def test_release_yes_held_by_a_rule_reads_the_servers_door(monkeypatch):
-    """LEV5 r1 (blocking 2, case 3): « Keep in quarantine » held, the plan reads no door — the server's door
-    (open) counts: --yes lifts nothing, ``--door open`` lifts."""
+    """LEV5 r1 (blocking 2, case 3): « Keep in quarantine » held, a plan that read no door (stubbed here; since
+    LEV5c the real plan reads it past the hold: tests/unit/test_lift_door_held.py) — the server's door (open)
+    counts: --yes lifts nothing, ``--door open`` lifts."""
     from glorfindel import cli, gestures, human_lift
     ran = []
     _isolated()

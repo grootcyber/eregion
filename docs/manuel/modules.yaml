@@ -2542,6 +2542,16 @@ briques:
     issue: 1662
     doc: docs/design/levee-probation.md
 
+  - id: g-levee-porte-retenue
+    composant: glorfindel
+    poste: g-agir
+    nom: "A VM held before the door (the neutralization not proven, a detection after the restore, a lift hold or lift_human) has its door read all the same, by the watch at its pass and by a human's lift at its gesture: the hold kept (it says who lifts), the door says whether in one click — open or unreadable, its confirmation asked by the CLI and the queue; no autonomous lift changes (Q5 of 07/12); mutants M2530-M2533 caught"
+    etat: main
+    release: "0.7"
+    lots: [LEV5c]
+    issue: 1826
+    doc: docs/design/levee-probation.md
+
   - id: g-levee-restore-liee
     composant: glorfindel
     poste: g-agir
