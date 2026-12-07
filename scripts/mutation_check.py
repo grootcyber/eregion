@@ -34,6 +34,13 @@ command exit 1, said with its id and its title: kill it by a test, or write why 
 known survivor caught in every round is said, never red: take its reason off by hand. A shard
 (--json) writes and says, the total (--total) holds it.
 
+MTO1 (#1790): each test run of a copy has a bound (--mutant-timeout SECONDS; by default 2 400 s, or
+4 s a sequence when that is more — measured on scripts/mutants/durations.json, see mutant_timeout).
+Past it, the run and every process it started (a group of their own) are killed, and the mutant is
+HUNG, said with its id, its seed and the bound: never caught, never a survivor — the run is red (a
+shard's --json: its total), the other mutants measured. An unmutated run past it stops the shard,
+said. No line printed holds `##[` (the runner reads it anywhere in a line): `## [`.
+
 CTL1 (#1516): the control set never falls back. Its floor, scripts/mutants/control.json, holds the
 mutants caught in every round of the measures that raised it; a floor mutant caught in no round, at
 the floor's budget or above, is red in the total and in a run of its own (`--control`). The floor
@@ -58,10 +65,12 @@ import re
 import runpy
 import secrets
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -10941,25 +10950,181 @@ def replay_of(mid: str, seed, examples: int, rounds: int) -> str:
     return f"python scripts/mutation_check.py --only {mid} --seed {seed} --examples {examples} --rounds {rounds}"
 
 
-def _pytest(copy: Path, examples: int, target: str, *more: str, seed: int | None = None) -> subprocess.CompletedProcess:
+# MTO1 (#1790): a test run bounded, never a whole shard. The release gate of the 0.8.0 (06/12, run
+# 47679853533): its shard 6 was cancelled at its job's bound (120 min) after 877 of 879 mutants caught
+# and no survivor — M3550 hung (a lock taken twice by one thread), and the shard said nothing. Each
+# test run of a copy (the unmutated runs, each round of each mutant, its fixed sequences) now has a
+# bound, `--mutant-timeout SECONDS`; by default MUTANT_TIMEOUT_FLOOR seconds, or MUTANT_TIMEOUT_PER_SEQUENCE
+# seconds a sequence (--examples) when that is more — the invariant machines' runs grow with the
+# sequences, the other tests' do not. Where the values come from: scripts/mutants/durations.json
+# (06/12, the gate's budget, 500 sequences and 2 rounds), a run is at most its mutant's measure
+# divided by its rounds, its copy included — the slowest run of a machine about 1 020 s (M11, M25),
+# the slowest run elsewhere 1 140 s (M1088, tests/unit/test_console_escaping.py, one round). One
+# measure each, the lowest update_durations kept: a slower runner must not make a sound mutant HUNG.
+# The floor, 2 400 s, holds the latter 2.1 times and the machine's 2.4 times at the gate's 500
+# sequences; 4 s a sequence holds the machine's about 2 039 s at 1 000 sequences (the night's measure,
+# .github/workflows/mutants.yml) 1.96 times — 4 000 s. Each stays under half of its shard's job: at
+# the gate 2 400 s under 3 600 (mutants, 120 min) and 2 700 (control, 90); at night 4 000 s under
+# 4 500 (150 min). A hang costs a shard one bound, its other workers going on — never the shard.
+# tests/unit/test_mutant_timeout.py reads those files and holds both, a margin of 1.5 at least. The run is killed whole —
+# pytest and every process it started (tests/unit/test_locks.py starts real ones) are in a process
+# group of their own, SIGTERM then, KILL_GRACE seconds on, SIGKILL to the group: none is left. A
+# mutant whose run hangs is HUNG, said with its id, its seed and the bound: never caught, never a
+# survivor — the run is red, names it, and measures the others (a shard's --json: its total).
+HUNG = "HUNG"
+MUTANT_TIMEOUT_FLOOR = 2400          # s
+MUTANT_TIMEOUT_PER_SEQUENCE = 4      # s a sequence (--examples), the invariant machines' runs
+KILL_GRACE = 10.0                    # s between SIGTERM and SIGKILL to a run's group
+
+
+def mutant_timeout(examples: int) -> float:
+    """The bound of one test run of a copy at this budget, when none is given (MTO1)."""
+    return float(max(MUTANT_TIMEOUT_FLOOR, MUTANT_TIMEOUT_PER_SEQUENCE * max(0, examples)))
+
+
+def _bound_arg(text: str) -> float:
+    """`--mutant-timeout SECONDS`: more than nothing."""
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = 0.0
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r}: a number of seconds, more than 0")
+    return seconds
+
+
+class Hung(Exception):
+    """A test run of a copy that did not end within its bound: its whole group killed (MTO1)."""
+
+    def __init__(self, seconds: float):
+        super().__init__(f"no verdict within {seconds:g}s")
+        self.seconds = seconds
+
+
+_LIVE: set = set()                   # the runs going on, each its group's leader
+_LIVE_LOCK = threading.Lock()
+_STOPPING = threading.Event()        # interrupted: nothing more is started
+
+
+def _signal_group(proc: subprocess.Popen, sig: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(proc.pid, sig)
+
+
+def _group_alive(proc: subprocess.Popen) -> bool:
+    """Whether the run's group still has a process — read, never reaped: its thread reaps it."""
+    try:
+        os.killpg(proc.pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+def _kill_group(proc: subprocess.Popen, grace: float | None = None) -> None:
+    """The run and every process it started, in its group: SIGTERM, then SIGKILL — to the group
+    even when the run itself has ended, for a child that kept on (a SIGTERM ignored)."""
+    grace = KILL_GRACE if grace is None else grace
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        _signal_group(proc, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.communicate(timeout=grace)
+
+
+def _stop_all(grace: float = 1.0) -> None:
+    """Interrupted (Ctrl-C, SIGTERM, a run that raised): every live run's group killed. The runs
+    are in groups of their own (start_new_session), out of reach of the terminal's Ctrl-C."""
+    _STOPPING.set()
+    with _LIVE_LOCK:
+        live = list(_LIVE)
+    for proc in live:
+        _signal_group(proc, signal.SIGTERM)
+    deadline = time.monotonic() + grace
+    while any(_group_alive(p) for p in live) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    for proc in live:
+        _signal_group(proc, signal.SIGKILL)
+
+
+def _spawn(cmd: list[str], *, cwd: Path, env: dict, timeout: float | None = None) -> subprocess.CompletedProcess:
+    """`cmd` in a process group of its own, its output read; past `timeout` seconds, the group
+    killed whole and Hung raised (MTO1). Ended, what it left in its group is killed too. Stopped
+    (_stop_all), KeyboardInterrupt — never a run killed by the stop read as a verdict (a code -15
+    would read caught)."""
+    if _STOPPING.is_set():
+        raise KeyboardInterrupt("mutation_check: stopped, no run started")
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
+    try:
+        with _LIVE_LOCK:
+            _LIVE.add(proc)
+            # A stop between the test above and the add saw no such run: tested again under the
+            # lock _stop_all reads _LIVE under — one or the other kills it.
+            if _STOPPING.is_set():
+                raise KeyboardInterrupt("mutation_check: stopped, its run killed")
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
+        raise Hung(timeout) from None
+    except BaseException:
+        _kill_group(proc, grace=1.0)
+        raise
+    finally:
+        with _LIVE_LOCK:
+            _LIVE.discard(proc)
+    _signal_group(proc, signal.SIGKILL)         # a process the run left behind, in its group
+    if _STOPPING.is_set():
+        raise KeyboardInterrupt("mutation_check: stopped, its run killed")
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
+def _mapped(fn, items: list, jobs: int):
+    """pool.map, in the items' order; interrupted, or a run that raised, every live run's group is
+    killed and nothing more is started — never a run left behind its harness (MTO1). A run that
+    raised stops all at once, never once the runs before it are done (pool.map would wait for them)."""
+    _STOPPING.clear()
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs))
+    try:
+        futures = [pool.submit(fn, item) for item in items]
+        pending = set(futures)
+        for future in futures:
+            while not future.done():
+                done, pending = concurrent.futures.wait(pending, return_when=concurrent.futures.FIRST_COMPLETED)
+                for finished in done:
+                    finished.result()           # raises the first run's error, now
+            yield future.result()
+    except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
+        _stop_all()
+        raise
+    finally:
+        pool.shutdown(wait=True)
+        _STOPPING.clear()                       # its runs all ended: a later run (mutation_night.py's) starts
+
+
+def _pytest(copy: Path, examples: int, target: str, *more: str, seed: int | None = None,
+            timeout: float | None = None) -> subprocess.CompletedProcess:
     """pytest on `target` (test paths, space-separated) in this copy, as the harness runs it; its
-    Hypothesis tests on `seed` when one is given (SEED1) — never on one this process inherited."""
+    Hypothesis tests on `seed` when one is given (SEED1) — never on one this process inherited.
+    Past `timeout` seconds (MTO1), its group killed whole and Hung raised; None, no bound."""
     env = {**os.environ, "GLORFINDEL_INVARIANT_EXAMPLES": str(examples), "GLORFINDEL_INVARIANT_NO_SHRINK": "1",
            "PYTHONPATH": str(copy), "PYTHONDONTWRITEBYTECODE": "1"}
     env[MUTANT_RUN] = "1"
     env.pop(SEED_VAR, None)
     if seed is not None:
         env[SEED_VAR] = str(seed)
-    return subprocess.run([sys.executable, "-m", "pytest", *target.split(), "-q", *more, "-p", "no:cacheprovider"],
-                          cwd=copy, env=env, capture_output=True, text=True)
+    return _spawn([sys.executable, "-m", "pytest", *target.split(), "-q", *more, "-p", "no:cacheprovider"],
+                  cwd=copy, env=env, timeout=timeout)
 
 
-def _run(copy: Path, examples: int, show: bool = False, target: str = INVARIANTS, seed: int | None = None) -> bool:
-    """True if `target` (test paths, space-separated) FAILS on this copy (the mutant is caught)."""
-    proc = _pytest(copy, examples, target, "-x", seed=seed)
+def _run(copy: Path, examples: int, show: bool = False, target: str = INVARIANTS, seed: int | None = None,
+         timeout: float | None = None) -> bool:
+    """True if `target` (test paths, space-separated) FAILS on this copy (the mutant is caught);
+    Hung past `timeout` seconds (MTO1)."""
+    proc = _pytest(copy, examples, target, "-x", seed=seed, timeout=timeout)
     missing = unmeasurable(proc.stdout)
     if missing:
-        raise RuntimeError(f"{missing}\n{proc.stdout[-2000:]}")
+        # pytest's output, carried by a traceback past main()'s streams: `##[` broken here (MTO1).
+        raise RuntimeError(neutral(f"{missing}\n{proc.stdout[-2000:]}"))
     if show and proc.returncode != 0:
         print("\n".join(line for line in proc.stdout.splitlines() if line.startswith("E ")) or proc.stdout[-3000:])
     return proc.returncode != 0
@@ -11018,7 +11183,8 @@ SHARD = re.compile(r"([1-9]\d*)/([1-9]\d*)")
 # mutant is no known survivor.
 UNCOUNTED_MARKS = ("EQUIVALENT", "MULTI-HOST")
 KNOWN_MARKS = (*UNCOUNTED_MARKS, "TIMING")
-UNCOUNTED = (*UNCOUNTED_MARKS, "STALE")
+# MTO1: a HUNG mutant is neither caught nor a survivor — not counted, and red on its own (hung).
+UNCOUNTED = (*UNCOUNTED_MARKS, "STALE", HUNG)
 DURATIONS = LOTS_DIR / "durations.json"
 # The budget the durations are measured at, and the shards cut for: the release gate's.
 DURATIONS_BUDGET = (500, 2)
@@ -11472,6 +11638,27 @@ def say_never(rows: list, mutants: list, say=print) -> None:
             f"reason names a race test that catches it at times — check that it still does")
 
 
+def hung_detail(round_: int, rounds: int, seed, seconds: float) -> str:
+    """A HUNG row's detail (MTO1): the round (0: the fixed sequences' run, after the rounds), its
+    seed, the bound — never "N/M" first, which the readers of rounds caught would take for a count."""
+    where = f"round {round_} of {rounds}" if round_ else f"the fixed sequences after {rounds} rounds"
+    return f"{where}, seed {seed}, past {seconds:g}s"
+
+
+def hung(rows: list, examples: int, rounds: int, seed_of: dict, control: bool = False, say=print) -> list[str]:
+    """Each HUNG row (MTO1) said, with its id, its seed and the bound, and the command that measures
+    it again: what makes the run red — never caught, never a survivor."""
+    out = []
+    for mid, title, _verdict, detail in sorted(r for r in rows if r[2] == HUNG):
+        say(f"  ✗ {mid}  HUNG ({detail}): {title} — no verdict within the bound, its run killed: neither "
+            f"caught nor a survivor; find what hangs (a lock taken twice, a wait without end)")
+        if seed_of.get(mid) is not None:
+            say(f"    replay {mid}: {replay_of(mid, seed_of[mid], examples, rounds)}"
+                .replace(" --only ", " --control --only " if control else " --only "))
+        out.append(f"{mid}: HUNG ({detail})")
+    return out
+
+
 # CTL1 (#1516): the control set never falls back. Its floor (scripts/mutants/control.json: the
 # mutants caught in every round of the measures that raised it, their count, the lowest budget of
 # those measures) only rises, by `--raise-control-floor DIR…`, never by a run alone; a floor mutant
@@ -11644,6 +11831,8 @@ def total(where: Path, shards: int, control_shards: int, examples: int, rounds: 
     say_judged(unknown, no_more, MUTANTS)
     say_replays(unknown, seed_of, examples, rounds)
     say_never(mutant_rows, MUTANTS)
+    problems += hung(mutant_rows, examples, rounds, seed_of)          # MTO1: neither caught nor survived
+    problems += hung(control_rows, examples, rounds, control_seed_of, control=True)
     for p in problems:
         print(f"  ✗ {p}")
     return 1 if problems or unknown else 0
@@ -11670,11 +11859,12 @@ def failures_of(xml: Path, file: str) -> list[tuple[float, str]]:
 
 
 def narrow(file: str, todo: list, examples: int, rounds: int, jobs: int, path: Path | None = None,
-           say=print, seed: int | None = None) -> int:
+           say=print, seed: int | None = None, timeout: float | None = None) -> int:
     """`--narrow FILE` (CI10a): each mutant of `todo` (its target, whole, is FILE) on a copy, FILE
     run whole without -x; the fastest NARROW tests that catch it become its target if they catch it
     in each of `rounds` rounds — else it keeps FILE whole. narrowed.json keeps the others' entries.
-    The whole runs on the seed (drawn when none is given), each round on its own (SEED1)."""
+    The whole runs on the seed (drawn when none is given), each round on its own (SEED1). A run past
+    `timeout` seconds is killed whole (MTO1): the unmutated one stops all, a mutant's keeps FILE whole."""
     path = NARROWED if path is None else path
     seed = draw_seed() if seed is None else seed
     seeds = round_seeds(seed, rounds)
@@ -11685,8 +11875,13 @@ def narrow(file: str, todo: list, examples: int, rounds: int, jobs: int, path: P
         pristine, base = Path(tmp) / "pristine", Path(tmp) / "base"
         _copy_repo(pristine)
         shutil.copytree(pristine, base)
-        if _pytest(base, examples, file, seed=seed).returncode != 0:
-            say(f"{file} fails on the UNMUTATED code — fix that first")
+        try:
+            if _pytest(base, examples, file, seed=seed, timeout=timeout).returncode != 0:
+                say(f"{file} fails on the UNMUTATED code — fix that first")
+                return 2
+        except Hung as stuck:
+            say(f"{file} HUNG on the UNMUTATED code: no verdict within {stuck.seconds:g}s (seed {seed}) — "
+                f"find what hangs")
             return 2
 
         def one(mutant):
@@ -11697,22 +11892,23 @@ def narrow(file: str, todo: list, examples: int, rounds: int, jobs: int, path: P
                 if (stale := apply_mutant(mutant, copy)) is not None:
                     return mid, None, f"STALE ({stale}): keeps {file} whole"
                 xml = copy / "narrow.xml"
-                _pytest(copy, examples, file, f"--junitxml={xml}", seed=seed)
+                _pytest(copy, examples, file, f"--junitxml={xml}", seed=seed, timeout=timeout)
                 found = failures_of(xml, file) if xml.exists() else []
                 if not found:
                     return mid, None, f"caught by no test of {file}: keeps it whole"
                 tests = " ".join(node for _s, node in found[:NARROW])
-                caught = sum(_run(copy, examples, target=tests, seed=s) for s in seeds)
+                caught = sum(_run(copy, examples, target=tests, seed=s, timeout=timeout) for s in seeds)
                 if caught != rounds:
                     return mid, None, f"{len(found)} tests catch it, the fastest {caught}/{rounds}: keeps {file} whole"
                 return mid, tests, f"{len(found)} tests catch it: {tests}"
+            except Hung as stuck:
+                return mid, None, f"HUNG (seed {seed}, past {stuck.seconds:g}s): keeps {file} whole"
             finally:
                 shutil.rmtree(copy, ignore_errors=True)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-            results = []
-            for mid, tests, said in pool.map(one, todo):
-                say(f"{mid}  {said}", flush=True)
-                results.append((mid, tests))
+        results = []
+        for mid, tests, said in _mapped(one, todo, jobs):
+            say(f"{mid}  {said}", flush=True)
+            results.append((mid, tests))
     try:
         entries = dict(json.loads(path.read_text(encoding="utf-8"))["mutants"])
     except (OSError, ValueError, KeyError, TypeError):
@@ -11796,7 +11992,44 @@ def _positive(text: str) -> int:
     return int(text)
 
 
+# MTO1, after RLK1's review: the gate of the 0.8.0, its shard 6 recounted — 879 mutants, 877 lines in
+# its log: M3550 hung, and M3510's line, caught in 2 s, was swallowed by the GitHub runner, its title
+# holding `##[add-mask]` — the runner reads the historical `##[name]` commands anywhere in a line
+# (CAN1). Every line this harness prints (a mutant's title, its row, a STALE or HUNG reason, a test's
+# failure shown) goes through one stream, `##[` broken there: `## [`, which reads the same and no
+# command. A mutant's own text is never rewritten — it is its anchor.
+RUNNER_COMMAND = "##["
+RUNNER_COMMAND_SAID = "## ["
+
+
+def neutral(text: str) -> str:
+    """A line as the runner must read it: no `##[` left in it (MTO1)."""
+    return text.replace(RUNNER_COMMAND, RUNNER_COMMAND_SAID)
+
+
+class _Neutral:
+    """The harness's stdout or stderr — the runner reads both —, each write through neutral()."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text: str) -> int:
+        return self._stream.write(neutral(text))
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
 def main(argv: list[str] | None = None) -> int:
+    """The harness, every line it prints through neutral() (MTO1). From the command line (no argv),
+    a job cancelled (SIGTERM) stops it as Ctrl-C does: every run's group killed (_mapped)."""
+    if argv is None and threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    with contextlib.redirect_stdout(_Neutral(sys.stdout)), contextlib.redirect_stderr(_Neutral(sys.stderr)):
+        return _main(argv)
+
+
+def _main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--examples", type=int, default=60)
     ap.add_argument("--rounds", type=int, default=3)
@@ -11830,7 +12063,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=_seed_arg, default=None, metavar="S",
                     help="the run's Hypothesis seed, round r on S + r - 1 (SEED1): given, a replay; "
                          "drawn when none is given, and said")
+    ap.add_argument("--mutant-timeout", type=_bound_arg, default=None, metavar="SECONDS",
+                    help=f"the bound of each test run of a copy (MTO1): past it, the run and every process "
+                         f"it started are killed, the mutant is HUNG — never caught, never a survivor — and "
+                         f"the run is red. Default: {MUTANT_TIMEOUT_FLOOR} s, or {MUTANT_TIMEOUT_PER_SEQUENCE} s "
+                         f"a sequence when that is more (scripts/mutants/durations.json)")
     args = ap.parse_args(argv)
+    bound = mutant_timeout(args.examples) if args.mutant_timeout is None else args.mutant_timeout
     if args.total:
         return total(Path(args.total), args.shards, args.control_shards, args.examples, args.rounds,
                      machines=args.machines)
@@ -11841,7 +12080,7 @@ def main(argv: list[str] | None = None) -> int:
     only = {m.strip() for m in args.only.split(",") if m.strip()}
     if args.narrow:
         todo = [m for m in MUTANTS if WHOLE.get(m[0], TESTS.get(m[0])) == args.narrow and (not only or m[0] in only)]
-        return narrow(args.narrow, todo, args.examples, args.rounds, args.jobs, seed=args.seed)
+        return narrow(args.narrow, todo, args.examples, args.rounds, args.jobs, seed=args.seed, timeout=bound)
     durations = load_durations()
     skip = args.skip_machine_baseline
     todo = [m for m in selected(CONTROL if args.control else MUTANTS, args.control, args.machines)
@@ -11855,6 +12094,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Hypothesis seed {seed} ({'given' if args.seed is not None else 'drawn'}): the unmutated runs on "
           f"{seed}, round r of each mutant on {seed} + r - 1 ({', '.join(map(str, seeds))}) — "
           f"--seed {seed} replays them (SEED1)", flush=True)
+    print(f"each test run bounded at {bound:g}s ({'given' if args.mutant_timeout is not None else 'the default'}, "
+          f"--mutant-timeout): past it, HUNG (MTO1)", flush=True)
 
     with tempfile.TemporaryDirectory(prefix="glorfindel-mutants-") as tmp:
         pristine = Path(tmp) / "pristine"        # each mutant's copy is made of it, never run in
@@ -11880,7 +12121,11 @@ def main(argv: list[str] | None = None) -> int:
 
         def unmutated(run):
             started = time.monotonic()
-            return _run(unmutated_copy, args.examples, show=True, target=run, seed=seed), time.monotonic() - started
+            try:
+                failed = _run(unmutated_copy, args.examples, show=True, target=run, seed=seed, timeout=bound)
+            except Hung:
+                failed = HUNG           # MTO1: no measure either, said apart
+            return failed, time.monotonic() - started
 
         def measure(mutant):
             mid, title = mutant[:2]
@@ -11891,10 +12136,20 @@ def main(argv: list[str] | None = None) -> int:
             started = time.monotonic()
             target = TESTS.get(mid, INVARIANTS)
             rounds = rounds_of(mutant, target, args.rounds, args.control)
-            caught = sum(_run(copy, args.examples, target=target, seed=s) for s in seeds[:rounds])
-            # Caught by a fixed sequence only (tests/unit/test_invariant_regressions.py)?
-            fixed = (caught == 0 and target == INVARIANTS
-                     and _run(copy, 0, target="tests/unit/test_invariant_regressions.py", seed=seed))
+            caught, at, s = 0, 0, seed
+            try:
+                for at, s in enumerate(seeds[:rounds], 1):
+                    caught += _run(copy, args.examples, target=target, seed=s, timeout=bound)
+                # Caught by a fixed sequence only (tests/unit/test_invariant_regressions.py)?
+                at, s = 0, seed             # said as the fixed sequences' run, never a round
+                fixed = (caught == 0 and target == INVARIANTS
+                         and _run(copy, 0, target="tests/unit/test_invariant_regressions.py", seed=seed, timeout=bound))
+            except Hung as stuck:
+                # MTO1: its run killed whole; no other round — neither caught nor a survivor.
+                shutil.rmtree(copy, ignore_errors=True)
+                row = (mid, title, HUNG, hung_detail(at, rounds, s, stuck.seconds))
+                print(f"{mid} {HUNG:8} {row[3]} {title}", flush=True)
+                return row
             shutil.rmtree(copy, ignore_errors=True)
             verdict = "CAUGHT" if caught == rounds else ("flaky" if caught else ("FIXED-ONLY" if fixed else "SURVIVES"))
             if verdict != "CAUGHT" and mark(mutant):
@@ -11911,18 +12166,23 @@ def main(argv: list[str] | None = None) -> int:
         cost = {("run", runs[t]): target_cost[t] for t in targets if runs[t]}
         cost |= {("mutant", mid): mutant_cost[mid] for mid in by_id}
         work = heaviest_first([("run", r) for r in baselines] + [("mutant", m[0]) for m in todo], cost)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            done = list(pool.map(lambda w: unmutated(w[1]) if w[0] == "run" else timed(by_id[w[1]]), work))
+        # MTO1: interrupted, or a run that raised, every live run's group killed (_mapped).
+        done = list(_mapped(lambda w: unmutated(w[1]) if w[0] == "run" else timed(by_id[w[1]]), work, args.jobs))
         results = dict(zip(work, done))
         ran = {r: results[("run", r)] for r in baselines}
         failing = [r for r in sorted(ran) if ran[r][0]]
         for run in failing:
-            print(f"{run} fails on the UNMUTATED code — fix that first: this shard measured nothing")
+            if ran[run][0] == HUNG:
+                print(f"{run} HUNG on the UNMUTATED code: no verdict within {bound:g}s (--mutant-timeout, seed "
+                      f"{seed}), its run killed — find what hangs: this shard measured nothing")
+            else:
+                print(f"{run} fails on the UNMUTATED code — fix that first: this shard measured nothing")
         if failing:
             return 2
         measured = [results[("mutant", m[0])] for m in todo]
         rows = sorted(row for row, _ in measured)
-        seconds = {row[0]: s for row, s in measured}
+        # A HUNG mutant's time is its bound, no measure: durations.json keeps what it had (MTO1).
+        seconds = {row[0]: s for row, s in measured if row[2] != HUNG}
     print(f"\nbudget {args.examples} sequences, {args.rounds} rounds, Hypothesis seed {seed}"
           + (f", shard {k}/{n}:" if n > 1 else ":"))
     for mid, title, verdict, detail in rows:
@@ -11933,6 +12193,9 @@ def main(argv: list[str] | None = None) -> int:
     # CI6e: a counted mutant that survived a round, no known survivor, is red — here, or, for a
     # shard (--json), in the total that reads it. The control set: its floor (CTL1), alike.
     unknown, fell = [], []
+    stuck = hung(rows, args.examples, args.rounds, {r[0]: seed for r in rows}, control=args.control)
+    if stuck and args.json:
+        print(f"{len(stuck)} HUNG — neither caught nor a survivor: the total (--total) holds it")
     if args.control:
         fell = hold_floor(rows, args.examples, args.rounds, {r[0]: seed for r in rows})
         if fell and args.json:
@@ -11960,6 +12223,8 @@ def main(argv: list[str] | None = None) -> int:
         }, indent=1) + "\n", encoding="utf-8")
     if fell and not args.json:
         return 1                    # the control set fell back under its floor (CTL1)
+    if stuck and not args.json:
+        return 1                    # a run hung: no verdict (MTO1)
     return 1 if unknown and not args.json else 0
 
 
