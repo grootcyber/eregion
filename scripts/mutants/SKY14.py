@@ -9,6 +9,8 @@ GF_JS = "eregion_console/static/glorfindel.js"
 _T = "tests/unit/test_console_sky_lists.py::test_a_wide_window_to_judge_goes_down_to_guardrails_never_under_its_45_percent"
 _FIX = "maxH: Math.max(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14 - 2 * EDGE)) };"
 
+_TOGGLE = "list.addEventListener('toggle', () => { if (_skyFull()) { _skyLists(); _skyPlaceAll(); } }, true); }"
+
 MUTANTS = [
     ("M2055", "To judge held at 45 % of the sky on a wide screen, the room under it empty (SKY14)", SK_JS,
      _FIX, "maxH: Math.floor(box.h * 0.45) };"),
@@ -18,10 +20,8 @@ MUTANTS = [
      _FIX, "maxH: Math.max(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14)) };"),
     ("M2058", "the smaller of the two kept: To judge at 45 % again (SKY14)", SK_JS,
      _FIX, "maxH: Math.min(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14 - 2 * EDGE)) };"),
-]
-_TOGGLE = "list.addEventListener('toggle', () => { if (_skyFull()) { _skyLists(); _skyPlaceAll(); } }, true); }"
-MUTANTS.append(
     ("M2059", "a GUARDRAILS row opened at a click: the lists placed again only at the next refresh (SKY14)", GF_JS,
-     _TOGGLE, "list.addEventListener('toggle', () => {}, true); }"))
-TESTS = {m[0]: _T for m in MUTANTS}
-TESTS["M2059"] = "tests/unit/test_console_sky_lists.py::test_a_guardrails_row_opened_at_a_click_places_the_lists_again_at_once"
+     _TOGGLE, "list.addEventListener('toggle', () => {}, true); }"),
+]
+_T2 = "tests/unit/test_console_sky_lists.py::test_a_guardrails_row_opened_at_a_click_places_the_lists_again_at_once"
+TESTS = {"M2055": _T, "M2056": _T, "M2057": _T, "M2058": _T, "M2059": _T2}
