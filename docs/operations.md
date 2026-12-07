@@ -7132,7 +7132,8 @@ mesurait en entier le commit publié.
 - `invariants-azure` et `invariants-rest` : toute la suite, 2 000 séquences par machine d'invariants
   (Azure, AWS), sur Linux, la base Hypothesis de la nuit rejouée d'abord. En deux jobs côte à côte depuis
   CI10b (#581) : la machine Azure seule (un test, environ 22 min), et tout le reste en quatre processus
-  (`-n 4 --dist load`, la machine AWS comprise, `--ignore=tests/unit/test_invariants.py`). Chaque test
+  (`-n 4 --dist load`, la machine AWS comprise, et celle de la paire groupée allumée,
+  `test_invariants_grouped.py`, BLK2b2 ; `--ignore=tests/unit/test_invariants.py`). Chaque test
   tourne dans un seul des deux (`tests/unit/test_workflows.py`) ;
 - `mutants` (10 tranches, 14 avant CI10b) et `control` (2 tranches) : toute la mutation, `--examples 500
   --rounds 2 --jobs 4 --skip-machine-baseline`, jeu de contrôle compris. `--skip-machine-baseline`

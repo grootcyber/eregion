@@ -759,6 +759,13 @@ n'applique ni limite de règles par NSG, ni limite de préfixes, ni plage 100–
 `glorfindel-block-`. 37 fichiers `test_*.py` de `tests/unit` citent ce préfixe (40 avec les trois corps
 du SDK de `tests/unit/sdk_bodies/`).
 
+**La voie groupée allumée (BLK2b2).** La même machine, l'interrupteur allumé du premier pas à la fin de
+sa remise en état (I7) : `tests/unit/test_invariants_grouped.py`, sa propre fabrique
+(`GroupedIsolationMachine`, sa propre clé dans la base d'Hypothesis), ses oracles ceux de
+`test_invariants.py`, qui acceptent « gardée » comme « kept: » (`_KEPT`). Un fichier à part : celui de la
+machine Azure ne tient qu'un test (CI10b, CI12, `tests/unit/test_workflows.py`). Elle tourne avec le
+reste de la suite, pas la nuit (§14, BLK2b2).
+
 **Avec une paire par carte (tranché ici, pour BLK2b).**
 
 - **Au moins trois attaquants** : `ATTACKERS`, trois adresses (une IPv4, une seconde IPv4, une IPv6),
@@ -1100,11 +1107,26 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
   **Mutants : 14**, M2573, M2574, M2575, M2589, M2590, M2593, M2594 (les définitions ci-dessous), M5566
   (la moitié seule réécrite par la levée), M5567 à M5569 (le balayage, la moitié seule) et, de la relecture
   r1, M5533, M5587, M5599, dans `scripts/mutants/BLK2b2.py`, mesurés par `tests/unit/test_grouped_guards.py`.
-  **Limites dites** : à la promotion, un membre abandonné par le rejugement a sa carte `protected_block`
-  mais ne figure pas dans le résultat de la promotion ; le miroir d'une entrée sans placement qui porte sa
-  marque se lève sans carte connue (la garde de M2590 ne juge alors rien, comme avant) ; un membre dont la
-  levée n'a pas abouti reste dans la liste (§2) : la remise d'un autre membre l'y réécrit, le statu quo des
-  règles, pas une reprise.
+  **La machine allumée** : `tests/unit/test_invariants_grouped.py`, la machine de `test_invariants.py`
+  telle quelle (ses oracles, tirés du journal, A0), l'interrupteur allumé par sa propre fabrique
+  (`GroupedIsolationMachine`) : sa propre clé dans la base d'Hypothesis, et `test_invariants.py` ne tient
+  que la machine Azure (CI10b, CI12). Elle tourne avec le reste de la suite (`ci.yml` au budget d'une PR
+  ou d'un push, `invariants-rest` de la porte à 2 000) ; la nuit (`invariants.yml`) ne lance que
+  `test_invariants.py` : l'y faire tourner demande une étape de workflow, un geste de Jonathan.
+  **Limites connues de BLK2b2** (rien n'est actif : l'interrupteur est éteint ; relevées par la relecture
+  r2, chacune portée par le lot qui la lève) :
+  - **à BLK2b4** (la promotion) : à la promotion, un membre abandonné par le rejugement a sa carte
+    `protected_block` et son entrée close, mais ne figure pas dans le résultat de la promotion
+    (`perimeter.py`, `q3`) ;
+  - **à BLK2b4** (la migration, les résidus d'avant) : le miroir d'une entrée sans placement qui porte sa
+    marque (un résidu ancien ou U7D) se lève sans carte connue : `_mirror_nic` rend `""`, et la garde de
+    M2590 ne juge alors rien, comme avant la r1 ;
+  - **à BLK2b5** (la liste de contrôle de l'activation) : un membre dont la levée n'a pas abouti reste
+    dans la liste (§2) : la remise d'un autre membre l'y réécrit. C'est le statu quo de l'état (son entrée
+    dit encore bloqué, sa carte `unblock_failed` redemande la levée, `pair_words` le nomme), pas une
+    reprise ; mais la voie par adresse, elle, ne remet pas la paire de ce membre. À cocher avant
+    d'allumer : dans `_rejudge`, laisser de côté un membre marqué `unblock_failed` ou `unblocking_at` dont
+    Azure ne tient plus le refus.
   **Ce qu'il renvoie** : le second nom et I4D (le défaut d'origine de M2516), la migration, la promotion
   avec sa preuve de couverture, l'admission, le faux Azure réglé sur les limites : BLK2b4 ; les deux tests
   d'entrelacement (un seul processus) : restent une limite, le verrou prouvé par `_one_writer` ; le verrou

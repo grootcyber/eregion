@@ -630,7 +630,7 @@ def _said(reason: str, words: tuple[str, ...]) -> str:
 
 
 # What an operation keeps is said « gardée » by the pair per address, « kept: » by the grouped pair (BLK2b2, the
-# switch on in test_isolation_invariants_grouped): the oracles accept either, the rule named before it.
+# switch on in test_invariants_grouped.py): the oracles accept either, the rule named before it.
 _KEPT = r"(?:gardée|kept:)"
 
 _LIFTS = {"unblock": (("unblocked", "not_found"), ("glorfindel-block-",)),
@@ -5444,32 +5444,37 @@ def invariant_env(monkeypatch) -> None:
 INVARIANT_WATCHDOG_MINUTES = 115
 
 
-def test_isolation_invariants(monkeypatch):
-    invariant_env(monkeypatch)
+def invariant_settings() -> settings:
+    """The machine's run, from the environment (EXAMPLES, STEPS, DB, NO_SHRINK): this file's and the grouped
+    pair's (test_invariants_grouped.py, BLK2b2), each machine under its own key in the database."""
     db = os.environ.get("GLORFINDEL_INVARIANT_DB")
-    run_state_machine_as_test(IsolationMachine, settings=settings(
+    return settings(
         max_examples=int(os.environ.get("GLORFINDEL_INVARIANT_EXAMPLES", "60")),
         stateful_step_count=int(os.environ.get("GLORFINDEL_INVARIANT_STEPS", "30")),
         deadline=None, database=DirectoryBasedExampleDatabase(db) if db else None,
         phases=[Phase.explicit, Phase.reuse, Phase.generate] if os.environ.get("GLORFINDEL_INVARIANT_NO_SHRINK")
         else list(Phase),
-        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much]))
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
+
+
+def invariant_stats() -> None:
+    """GLORFINDEL_INVARIANT_STATS=1 -s: what the run drew, and its longest wait on taken locks."""
     if os.environ.get("GLORFINDEL_INVARIANT_STATS"):
         for what, n in sorted(_SEEN.items()):
             print(f"{n:7d}  {what}")
         print(f"{_LONGEST_IDLE[0]:7d}  longest run of turns only on taken locks (limit {_IDLE_TURNS})")
 
 
-def test_isolation_invariants_grouped(monkeypatch):
-    """The same machine, the grouped pair's switch on (BLK2b2, docs/design/blocage-groupe.md §11): every block is
-    the card's pair, on the fake Azure as it is (its limits are BLK2b4's)."""
-    from glorfindel.providers.azure import grouped_names
-    monkeypatch.setattr(grouped_names, "GROUPED", True)
-    test_isolation_invariants(monkeypatch)
+# The file holds this one test (CI10b, CI12: tests/unit/test_workflows.py): the grouped pair's machine, the
+# switch on, is in tests/unit/test_invariants_grouped.py (BLK2b2).
+def test_isolation_invariants(monkeypatch):
+    invariant_env(monkeypatch)
+    run_state_machine_as_test(IsolationMachine, settings=invariant_settings())
+    invariant_stats()
 
 
 def _grouped_holds(name: str, rule: dict) -> bool:
-    """A rule under a grouped pair's name (BLK2b2's switch on, `test_isolation_invariants_grouped`) whose far side
+    """A rule under a grouped pair's name (BLK2b2's switch on, test_invariants_grouped.py) whose far side
     holds the attacker: its name carries no address, its prefixes say whom it denies — read on the fake (A0)."""
     import ipaddress
     from glorfindel.providers.azure.grouped_names import is_grouped_name

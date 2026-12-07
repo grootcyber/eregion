@@ -44,10 +44,8 @@ def _placement_key(p: dict) -> tuple[str, str, str]:
 
 
 def _mirror_nic(entry: dict) -> str:
-    """The NIC of an entry's grouped mirror (`nsg`/`rule`): the entry's own `nic_id` when it has one, else that of a
-    placement whose NIC bears the mark the mirror's name ends with — "" when none does (nothing to guard by)."""
-    if entry.get("nic_id"):
-        return str(entry["nic_id"])
+    """The NIC of an entry's grouped mirror (`nsg`/`rule`): that of a placement whose NIC bears the mark the mirror's
+    name ends with — an entry names no NIC of its own —, "" when none does (nothing to guard by)."""
     mark = grouped_mark(str(entry.get("rule") or ""))
     return next((str(p["nic_id"]) for p in entry.get("placements") or [] if isinstance(p, dict) and p.get("nic_id")
                  and _nic_mark(str(p["nic_id"])) == mark), "")
