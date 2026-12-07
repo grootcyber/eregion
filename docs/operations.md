@@ -198,8 +198,9 @@ glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le r
                                              # sinon) ; un exercice prouvé ou aucun restore : sans probation.
                                              # LEV5 (Codex 9) : avec --yes, une porte lue ouverte ou illisible au
                                              # geste refuse sans --door <open|unreadable> (l'état lu, dit) ;
-                                             # sans --yes, la question dit la porte. Sans porte lue au geste
-                                             # (retenue, WAIT, pas de restore jugé), celle que la watch a lue
+                                             # sans --yes, la question dit la porte. Une VM retenue (cas 1 à 3,
+                                             # LEV5c) : la porte lue au-delà de la retenue, même règle. Sans
+                                             # porte lue au geste (pas de restore jugé), celle que la watch a lue
                                              # compte (not_read : un clic) ; une règle illisible au geste, ou
                                              # sa configuration (LEV5b), se lit unreadable. Une porte relue au
                                              # geste autre que --door, ou que celle du serveur sans --door :
