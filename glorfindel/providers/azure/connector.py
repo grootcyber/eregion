@@ -17,6 +17,7 @@ from glorfindel.providers.azure.door import DoorMixin
 from glorfindel.providers.azure.door_rights import DoorRightsMixin
 from glorfindel.providers.azure.dormant import DormantMixin
 from glorfindel.providers.azure.dossier_reads import DossierReadsMixin
+from glorfindel.providers.azure.forensic_withhold import ForensicWithholdMixin
 from glorfindel.providers.azure.gone import GoneVmMixin
 from glorfindel.providers.azure.isolation import IsolationMixin
 from glorfindel.providers.azure.network import NetworkMixin
@@ -45,6 +46,7 @@ class AzureConnector(
     NetworkMixin,
     QuarantineMixin,
     IsolationMixin,
+    ForensicWithholdMixin,
     DrainFollowMixin,
     ReleaseMixin,
     GoneVmMixin,

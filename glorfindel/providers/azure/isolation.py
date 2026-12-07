@@ -9,6 +9,7 @@ import threading
 import time
 
 from glorfindel.providers.azure import run_command
+from glorfindel.providers.azure.forensic_withhold import carried, kept_withheld
 from glorfindel.providers.azure.fallback_reach import kept_same_address, note_same_address, said_same_address
 from glorfindel.providers.azure.landed import named_already, put_counted
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime, plan_holding
@@ -39,7 +40,7 @@ from glorfindel.response.state import (
 class IsolationMixin:
     """isolate_vm and the session drain (part of AzureConnector)."""
 
-    def isolate_vm(self, resource_id: str) -> dict:
+    def isolate_vm(self, resource_id: str, withheld=()) -> dict:
         """Deny all traffic on EVERY NIC of the VM (fully reversible).
 
         A VM can have several NICs, each behind its own NSG (or its subnet's NSG).
@@ -52,7 +53,8 @@ class IsolationMixin:
         Partial failure: if a later NIC fails, the denies already in place stay (partial
         containment beats none), are recorded in state with `partial: true`, and a
         PartialActionError is raised. A failure before anything landed raises the
-        original error and writes no state (nothing to undo).
+        original error and writes no state (nothing to undo). `withheld`: the signal's addresses that are
+        declared forensic sources, withdrawn from this isolation's forensic access (ISO10b).
         """
         if self.dry_run:
             return {"status": "dry_run", "action": "isolate_vm", "resource_id": resource_id}
@@ -191,6 +193,7 @@ class IsolationMixin:
             assigned.setdefault(nsg_key, set()).update(priority.values())
             placements.append(placement)
 
+        held_out = self._withhold_forensic(placements, carried(prior, withheld))    # ISO10b, before the drain
         # Persist state ONLY after every deny rule is confirmed on Azure (a 403 mid-way
         # must not leave an orphan "ISOLATED" state). placements[] drives release/verify;
         # the flat nsg/nsg_scope/rule_names fields keep /api/state + legacy paths working.
@@ -210,6 +213,7 @@ class IsolationMixin:
             "rule_names": [p["rule_in"] for p in placements] + [p["rule_out"] for p in placements],
             **({"original_unknown": unknown} if unknown else {}),
             **kept_same_address(guard),             # R-A08 kept (ISO28): read back by the approval, the reassertion
+            **held_out,                             # ISO10b: the signal's forensic source withheld, its denies
             "disks_at_isolation": {k: v for k, v in disks.items() if k != "zone"},
             "zone_at_isolation": disks["zone"],
             "nsg_rules_at_isolation": nsg_rules_at_isolation(rules_seen, prior, resource_id),
@@ -232,6 +236,7 @@ class IsolationMixin:
             "nsg": f'{first["nsg_rg"]}/{first["nsg_name"]}',
             "nsg_scope": first["scope"],
             "rule": first["rule_in"],
+            **held_out,
             **({"original_unknown": unknown,
                 "original_note": "NSG d'origine inconnu pour " + ", ".join(unknown) + " : la levée "
                 "demandera le tag glorfindel-orig-<hash> sur le NSG de quarantaine (=<id du NSG> ou "
@@ -330,17 +335,8 @@ class IsolationMixin:
             # The count must fail loudly: `ss … | wc -l` printed 0 when `ss` was missing
             # or refused -H — "nothing left" on an unknown.
             import shlex
-            flt = self._DRAIN_FILTER
-            # Investigation sessions survive — only what the forensic allow lets in: TCP
-            # from the source to a forensic port of the VM, i.e. the session's LOCAL port
-            # (sixth review, S8). Any other session with that host — another port, or one the
-            # VM opened towards it — is cut like the rest. Validated networks and ports only
-            # (Q5): the raw value went into this shell command as is.
-            ports = self._forensic_ports()
-            local = " or ".join(f"sport = :{int(port)}" for port in ports)
-            for cidr in (self._forensic_sources() if ports else []):
-                flt = flt[:-1] + f"and not ( dst {cidr} and ( {local} ) ) )"
-            flt = shlex.quote(flt)
+            # Investigation sessions spared, never those of a source withheld (forensic_withhold.drain_filter).
+            flt = shlex.quote(self._drain_filter(resource_id, self._DRAIN_FILTER))
             script = [
                 f"ss -K state established {flt} >/dev/null 2>&1",
                 f"if out=$(ss -Htn state established {flt} 2>/dev/null); "
@@ -408,6 +404,7 @@ class IsolationMixin:
                 "zone_at_isolation": disks.get("zone", "")} if disks else {}),
             **({"nsg_rules_at_isolation": rules} if rules else {}),
             **_kept_legacy(_load_isolation_state(resource_id), _parse_vm_resource_id(resource_id)[0]),
+            **kept_withheld(_load_isolation_state(resource_id)),     # ISO10b: its denies stay named
         }, isolating=True)
         return PartialActionError(
             f"Isolation partielle de {vm_name} : {len(done)}/{total} NIC(s) couverte(s), "
