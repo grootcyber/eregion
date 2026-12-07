@@ -3,9 +3,12 @@ inherits — its suspended probation, if it has one (LEV4 §6.5), never « start
 a deletion is read in the watch's subscription only (another subscription's id is refused, never « gone »);
 `reset --from-azure` reads its plan again under the lock. M5542 (the receipt deaf to the suspension), M5543
 (the lift's plan deaf to it), M5544 (the plan of a deleted VM resuming its suspended probation), M5545 (`vm_gone`
-outside the subscription guard), M5546 (`reset --from-azure` without `again`)."""
+outside the subscription guard), M5546 (`reset --from-azure` without `again`). The review r1: M5560 (the reset's
+verdict no longer the release's: `left` counted on a `released`), M5561 (a rule left's gesture cut off the
+console's line), M5562 (a held lift's reason cut at its own « — » on the page)."""
 HL = "glorfindel/human_lift.py"
 _T = "tests/unit/test_gone_vm_recreated.py"
+_C = "tests/unit/test_lift_receipt_console.py"
 
 MUTANTS = [
     ("M5542", "a VM created again under a deleted VM's id said to start without probation even when the deleted "
@@ -21,7 +24,8 @@ MUTANTS = [
      "    return {\"restore\": \"gone\", \"probation\": False,",
      "    return {\"restore\": \"gone\", \"probation\": bool(why),"),
     ("M5545", "`vm_gone` outside the subscription guard: a VM of another subscription, its homonym missing in "
-              "the watch's, « proven deleted » — lifted without probation (ISO23c)",
+              "the watch's, read « deleted » — the plan and the receipt said « VM deleted: no probation » (the "
+              "lift itself was refused), and the reassertion could open a `vm_gone` card for it (ISO23c)",
      "glorfindel/providers/azure/connector.py",
      "AzureConnector.vm_gone = _same_subscription(AzureConnector.vm_gone)",
      "AzureConnector.vm_gone = AzureConnector.vm_gone"),
@@ -29,7 +33,22 @@ MUTANTS = [
               "lifted on the plan of a deleted one, without probation (ISO23c)", "glorfindel/cli.py",
      "again=(lambda: plan(connector, resource_id)) if lifts else None)",
      "again=None)"),
+    ("M5560", "the reset of a deleted VM released with rules left (Azure's refusal) counts them as leftovers: "
+              "« Reset incomplete », the queue's card never settled, while its state is cleared and a reset run "
+              "again says « Nothing to reset » — the reset's verdict no longer the release's (Q31 A, ISO23c r1)",
+     "glorfindel/gestures.py",
+     "        leftovers += r.get(\"failed\", []) + (rules if r.get(\"status\") != \"released\" else [])\n",
+     "        leftovers += r.get(\"failed\", []) + rules\n"),
+    ("M5561", "a rule left said on the console cut at its end: the command that takes it off lost (ISO23c r1)",
+     "eregion_console/lift_view.py",
+     "    at = line.rfind(_GESTURE)\n",
+     "    at = -1\n"),
+    ("M5562", "the page cuts any failed lift's reason at its first « — » when lines follow: a held lift's "
+              "reason loses its end, the gesture (ISO23c r1)", "eregion_console/static/glorfindel.js",
+     "/^(?:released in part|reset incomplete)[^—]*(?= — )/",
+     "/^[^—]*(?= — )/"),
 ]
 TESTS = {"M5542": f"{_T} -k suspended", "M5543": f"{_T} -k suspended",
          "M5544": f"{_T} -k never_resumes", "M5545": f"{_T} -k another_subscription",
-         "M5546": f"{_T} -k reset_from_azure"}
+         "M5546": f"{_T} -k reset_from_azure", "M5560": f"{_T} -k released_with_rules_left",
+         "M5561": f"{_C} -k gesture_whole", "M5562": f"{_C} -k held"}

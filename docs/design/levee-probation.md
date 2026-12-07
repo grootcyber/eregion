@@ -744,28 +744,44 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     reste et qu'une VM recréée sous l'id la reprend à sa prochaine levée (§6.5) : « the suspended
     probation applies to any VM created again under this id, until `glorfindel probation end <rg>/<vm>` ».
     Le reçu de la CLI, celui de la file et la carte `vm_gone` lisent la même phrase
-    (`human_lift.recreated_said`), et le geste de sortie n'est dit qu'une fois.
+    (`human_lift.recreated_said`). Le plan dit le geste de sortie une fois, dans cette phrase : la
+    ligne de la probation suspendue renvoie au geste du dessus, et la fin du reset ne le redit plus.
     **La preuve se lit dans l'abonnement de la watch seulement** (ISO23c) : `vm_gone` passe par la
     garde d'abonnement du connecteur (`_same_subscription`). L'id d'une VM d'un autre abonnement, dont
-    l'homonyme manque dans celui de la watch, est refusé avant toute lecture : jamais « supprimée », la
-    levée garde sa probation (`_is_gone` répond False sur le refus). AWS n'a pas de `vm_gone` : le
-    défaut de l'interface répond « on ne sait pas », jamais supprimée.
+    l'homonyme manque dans celui de la watch, est refusé avant toute lecture : jamais « supprimée »
+    (`_is_gone` répond False sur le refus). Avant, la levée elle-même était déjà refusée
+    (`WrongSubscriptionError`, rien de levé), mais le plan et le reçu disaient « VM deleted: no
+    probation », et la réaffirmation (`reassert_gone.checked`, après le refus de la vérification)
+    pouvait ouvrir pour elle une carte `vm_gone` « VM deleted » ; elle relève désormais l'erreur
+    d'origine. AWS n'a pas de `vm_gone` : le défaut de l'interface répond « on ne sait pas », jamais
+    supprimée.
     **`reset --from-azure`** relit son plan sous le verrou (`again`, comme la levée et le reset) : une
     VM recréée entre le plan et le geste n'est pas levée sur le plan d'une VM supprimée ; rien n'est
     retiré, le geste dit « changed since the plan », et relancé, il la met en probation (ISO23c).
-    **Le reset d'une VM supprimée** compte les règles que sa levée a laissées (`left`, un état illisible
-    ne retire rien sur une supposition) : il n'est plus « clean », il est incomplet et les liste, dans
-    la CLI comme dans le reçu de la file, qui porte aussi les lignes du plan (ISO23c).
+    **Le reset d'une VM supprimée** liste les règles que sa levée a laissées (`left`), et son verdict
+    reste celui de la levée (Q31 A ; décision de l'Orchestre sur la relecture r1 d'ISO23c). Une levée
+    `released` avec des règles laissées (le refus d'Azure, la garde des règles retournées, une carte
+    sur une VM du même nom) est un reset fait : code 0 en CLI (« Reset complete », jamais « is
+    clean »), `done` dans la file, chaque règle dite avec son geste, dans la CLI et sous `left` dans
+    le reçu. L'état est effacé par la levée : un reset relancé dit « Nothing to reset », une carte
+    laissée en échec ne se réglerait jamais. Une levée partielle (`release_partial`, un état illisible
+    qui ne retire rien sur une supposition) reste incomplète, comme avant ISO23c, ses règles `left`
+    listées avec ce qui a échoué ; le reçu de la file porte aussi les lignes du plan (ISO23c).
     **La console dit le reçu** (ISO23c) : le toast d'une levée ou d'un reset par un bouton liste les
     lignes du plan, les règles retirées (`taken_off`), celles laissées (`left`, sur un résultat partiel
     aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes de 300 caractères
-    (`eregion_console/lift_view.receipt_said`). Une VM supprimée dit « Isolation lifted — <vm> is
-    deleted », jamais « back online ».
-    **Limite, la course de la levée par la file** : la file lit son plan une fois, sous son propre
-    ordre (elle traite une demande à la fois), sans le relire sous le verrou de la VM comme la CLI. Une
-    VM recréée entre ce plan et la levée serait levée sur le plan d'une VM supprimée, sans probation.
-    La fenêtre va du plan aux écritures de la levée, et un `engage` dans la file doublerait les
-    lectures de chaque levée : la limite est écrite, pas fermée. **La mesure au banc reste à faire** : une VM
+    (`eregion_console/lift_view.receipt_said`). Une ligne coupée le dit (« … ») ; une règle `left`
+    garde son geste entier (la commande `az network nsg rule delete` qui la retire) : c'est son milieu,
+    le pourquoi, qui est coupé, jamais sa fin. Une VM supprimée dit « Isolation lifted — <vm> is
+    deleted », jamais « back online ». La tête d'un échec n'est coupée au premier « — » que pour les
+    deux raisons que les lignes reprennent (« released in part — », « reset incomplete — ») ; toute
+    autre, celle d'une levée retenue avant le geste (`held`) par exemple, est dite entière.
+    **Limite, la course de la levée par la file** : seule la levée de la file lit son plan une fois,
+    sous son propre ordre (elle traite une demande à la fois), sans le relire sous le verrou de la VM
+    comme la CLI ; le reset de la file le relit déjà (`reset_apply`, `engage(again=plan)`). Une VM
+    recréée entre ce plan et la levée serait levée sur le plan d'une VM supprimée, sans probation. La
+    fenêtre va du plan aux écritures de la levée, et un `engage` dans la levée de la file doublerait
+    ses lectures, comme celles du reset : la limite est écrite, pas fermée. **La mesure au banc reste à faire** : une VM
     réellement supprimée pendant sa quarantaine, puis levée par la CLI et par un bouton, sa réponse
     « not found » lue sur Azure (pas sur le faux) ;
   - le bouton dit « Lift into probation ». Sur une carte `lift_door_open`, il demande de confirmer :
