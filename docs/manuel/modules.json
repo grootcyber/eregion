@@ -1747,8 +1747,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "Proof: the frozen sequence of an unblock that leaves an older version's rule, said, reaches its state again since a deny written under a 429 is counted — the earlier version stopped after its write, the end state checked, the 429's path said by a second sequence; the product and the oracle unchanged; mutant M8320 caught again",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.1",
    "lots": [
     "I11b"
    ],
