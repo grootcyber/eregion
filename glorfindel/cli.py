@@ -1377,7 +1377,7 @@ def activate(vm: str, yes: bool):
     """
     from glorfindel import readiness
     from glorfindel.actions import AzureConnector
-    from glorfindel.config import activated_said, load_glorfindel_config, set_asset_mode
+    from glorfindel.config import activated_said, set_asset_mode
 
     rid = _resolve_resource_id(vm)
     if "/" not in rid:
@@ -1385,12 +1385,8 @@ def activate(vm: str, yes: bool):
             f"{vm}: resource id unknown — pass the full id, or start `glorfindel watch` so discovery finds the VM.")
     _say_vm(rid)                                # read back before anything, --yes too (MSK3)
 
-    try:
-        quarantine = load_glorfindel_config().isolation.quarantine_nsg
-    except Exception:
-        quarantine = True
     connector = AzureConnector(dry_run=False)
-    a = readiness.assess(rid, connector, quarantine_nsg=quarantine)
+    a = readiness.assess(rid, connector, quarantine_nsg=readiness._quarantine_enabled())
     # « VM dans l'abonnement <target>, Glorfindel agit dans <mine> » (other_subscription): both said without their ids (MSK2).
     from glorfindel.actions import _subscription_of
     subs = [s for s in (getattr(connector, "account_id", None), _subscription_of(rid))
@@ -1412,11 +1408,12 @@ def activate(vm: str, yes: bool):
         console.print("Aborted.")
         return
     try:
-        set_asset_mode(a["vm"], "non_disruptive", by="cli")
+        written = set_asset_mode(a["vm"], "non_disruptive", by="cli")
     except ValueError as exc:                # CFG4: EditRefused — the file refused, or not an exact name
         raise click.ClickException(str(exc)) from exc
     readiness.record_assessment(a, rid)
-    readiness.acknowledge(rid, a["reserve_codes"], by="cli")
+    if not readiness.acknowledge_while_autonomous(rid, a["reserve_codes"], "cli", written):   # ACK1 r2 (B1)
+        raise click.ClickException(f"{a['vm']}: {readiness.PUT_BACK} — run `glorfindel activate` again")
     readiness.resolve_card(rid)
     console.print(activated_said(a["vm"]))
 

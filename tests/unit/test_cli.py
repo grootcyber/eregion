@@ -214,7 +214,12 @@ def test_list_shows_exposure_apart_from_a_bypass():
 
 # ── activate (L6) ──────────────────────────────────────────────────────────────
 
-def _activate_env(monkeypatch, missing=(), read_only=False):
+def _mode_file(path, vm: str, mode: str) -> str:
+    path.write_text(f"assets:\n  default_mode: human_only\n  list:\n    - match: {vm}\n      mode: {mode}\n")
+    return str(path)
+
+
+def _activate_env(monkeypatch, tmp_path, missing=(), read_only=False):
     from unittest.mock import MagicMock
     conn = MagicMock(read_only=read_only)
     conn.check_permissions.return_value = {"ok": True, "missing": [
@@ -223,27 +228,55 @@ def _activate_env(monkeypatch, missing=(), read_only=False):
     conn.vm_os.return_value = "linux"
     monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
     switched = []
-    monkeypatch.setattr("glorfindel.config.set_asset_mode",
-                        lambda vm, mode, by=None: switched.append((vm, mode)) or None if by == "cli" else 1 / 0)
+    cfg = tmp_path / "glorfindel-config.yaml"            # the file written, read again before the reserves are noted
+
+    def switch(vm, mode, by=None):
+        assert by == "cli"
+        switched.append((vm, mode))
+        return _mode_file(cfg, vm, mode)
+    monkeypatch.setattr("glorfindel.config.set_asset_mode", switch)
     return switched
 
 
-def test_activate_refuses_a_vm_that_is_not_ready(monkeypatch):
+def test_activate_refuses_a_vm_that_is_not_ready(monkeypatch, tmp_path):
     from glorfindel.cli import cli
-    switched = _activate_env(monkeypatch, read_only=True)
+    switched = _activate_env(monkeypatch, tmp_path, read_only=True)
     res = CliRunner().invoke(cli, ["activate", _FULL, "--yes"])
     assert res.exit_code != 0 and switched == []
 
 
-def test_activate_records_the_reserves_accepted(monkeypatch):
+def test_activate_records_the_reserves_accepted(monkeypatch, tmp_path):
     from glorfindel import readiness
     from glorfindel.cli import cli
-    switched = _activate_env(monkeypatch, missing=["Microsoft.Compute/virtualMachines/runCommand/action"])
+    switched = _activate_env(monkeypatch, tmp_path, missing=["Microsoft.Compute/virtualMachines/runCommand/action"])
     res = CliRunner().invoke(cli, ["activate", _FULL], input="n\n")
     assert switched == [] and "Aborted" in res.output             # reserves shown, refused
     res = CliRunner().invoke(cli, ["activate", _FULL, "--yes"])
     assert res.exit_code == 0 and switched == [("vm-x", "non_disruptive")]
     assert readiness.effective_mode("vm-x", "non_disruptive")[0] == "non_disruptive"
+
+
+def test_a_disarm_beside_an_activate_never_leaves_its_reserves_acknowledged(monkeypatch, tmp_path):
+    """ACK1 r2 (B1): `activate` writes the mode, then records the assessment and the reserves accepted — in two
+    steps. The watch putting the VM back in human_only between the two (a signed request: the file written, then
+    `revoke`) left the reserves acknowledged under a file that says human_only: a later activation without them
+    passed the gate, the reserves never shown again. The mode read again under the readiness lock: not noted, and
+    said."""
+    from glorfindel import readiness
+    from glorfindel.cli import cli
+    _activate_env(monkeypatch, tmp_path, missing=["Microsoft.Compute/virtualMachines/runCommand/action"])
+    real = readiness.record_assessment
+
+    def then_put_back(a, rid=""):
+        rec = real(a, rid)
+        _mode_file(tmp_path / "glorfindel-config.yaml", "vm-x", "human_only")      # the watch, meanwhile
+        readiness.revoke(rid)
+        return rec
+    monkeypatch.setattr(readiness, "record_assessment", then_put_back)
+    res = CliRunner().invoke(cli, ["activate", _FULL, "--yes"])
+    assert res.exit_code != 0 and "put back in human_only meanwhile" in " ".join(res.output.split()), res.output
+    assert "acknowledged" not in readiness._raw(_FULL), readiness._raw(_FULL)
+    assert readiness.effective_mode(_FULL, "non_disruptive")[0] == "human_only"     # its reserves shown again
 
 
 def test_reset_from_azure_says_what_it_could_not_settle(monkeypatch):

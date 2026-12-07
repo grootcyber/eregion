@@ -7223,6 +7223,49 @@ remis), **M1977** (laissée seulement lue présente : une lecture en échec la d
 **M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
 **M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
 
+**ACK1 (07/12, #1810) : l'acquittement fusionné sous le verrou de readiness.** Trouvé à la relecture de
+SRV1. `readiness.acknowledge` lisait les réserves déjà acquittées hors du verrou, puis écrivait leur
+fusion par `_update`, qui prend le verrou pour sa seule lecture-écriture. Deux activations à la fois
+fusionnaient chacune dans un ensemble vide : un ensemble perdu. Surtout, un `revoke` (la watch remet la
+VM en `human_only`, `config_requests.py`) passé entre la lecture et l'écriture d'un `glorfindel activate`
+était écrasé : les codes révoqués réécrits, fusionnés aux nouveaux sous la date et l'auteur de cette
+écriture, une VM revenue en `human_only` gardant des réserves acceptées. **Correctif** : la lecture et
+l'écriture de la fusion sous `with _locked():`, réentrant (RLK1), comme `record_quarantine_refusal` (ISO36).
+**La preuve** : deux courses entre vrais processus dans `tests/unit/test_locks.py`, le premier retenu après
+sa première lecture jusqu'au retour du second (`second-done`), une demi-seconde au plus : deux acquittements
+de codes différents (`test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves`, les deux
+restent) ; un acquittement contre un `revoke`
+(`test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_before_it` : révoqué, ou
+acquitté après le `revoke` en entier, jamais les codes lus avant lui). Rouges toutes deux sans le verrou,
+10 fois sur 10, vertes 10 fois sur 10 avec, en `-n 4`. Mutant (`scripts/mutants/ACK1.py`) : **M2050**
+(le `with _locked():` d'`acknowledge` en `contextlib.nullcontext()`), attrapé 3/3 ; M3550 et M3551
+toujours attrapés.
+
+**ACK1 r2 (07/12, relecture croisée) : la course de bout en bout, et les effacements.** Le verrou
+d'`acknowledge` ne tient que sa propre fusion. **B1** : la liste d'attente de la watch exécute jusqu'à quatre
+demandes à la fois sans verrou par VM, et `glorfindel activate` aussi écrit le mode puis note les réserves en
+deux temps. Une activation (A : le mode écrit, puis ses réserves notées) et un désarmement de la même VM
+(B : `human_only` écrit, puis `revoke`) : B entier entre les deux temps d'A laissait l'acquittement sous un
+fichier qui dit `human_only` — une activation suivante sans acquittement passait la porte, les réserves
+jamais remontrées. **Correctif** : `readiness.acknowledge_while_autonomous`, partagé par les deux chemins,
+relit le mode du fichier écrit (`AutonomyConfig.resolve`, comme la watch) sous le verrou de readiness et ne
+note rien si la VM y est `human_only` (le reçu ou la CLI le disent). Tous les entrelacements tiennent : B
+écrit avant la relecture d'A → rien n'est noté ; après → la note d'A précède le `revoke` de B, qui attend le
+verrou. Le fichier de configuration est relu sous un verrou partagé ; rien ne prend le verrou de readiness
+sous celui du fichier : aucun ordre de verrous inversé. **P1** : `clear_quarantine_refusal` et `revoke` par
+id lisaient hors du verrou avant d'effacer : une fiche ancienne (`web`, sans id, d'avant Q3) migrée
+entre-temps vers un homonyme d'un autre groupe faisait créer une fiche vide, le nom devenu ambigu ; leur
+lecture et leur effacement sous le même verrou. **La preuve** : `test_a_disarm_beside_an_activation_never_leaves_its_reserves_acknowledged`
+(`tests/unit/test_config_queue.py`, deux fils sur de vrais fichiers, A retenue avant sa note jusqu'au retour
+de B, ou dedans, le mode lu et le verrou pris, une demi-seconde au plus ; puis une troisième activation sans
+acquittement reste retenue par la porte), `test_a_disarm_beside_an_activate_never_leaves_its_reserves_acknowledged`
+(`tests/unit/test_cli.py`, le désarmement entre les deux temps d'`activate`), et
+`test_an_erase_beside_an_old_records_migration_never_leaves_an_empty_record` (`tests/unit/test_locks.py`,
+deux processus) : rouges sur la tête d'avant, vertes 10 fois sur 10 en `-n 4`. Mutants : **M2051**
+(`clear_quarantine_refusal` hors verrou), **M2052** (`revoke` par id hors verrou), **M2053** (le mode pas
+relu), **M2054** (relu hors verrou), attrapés 3/3. **Limite gardée** : le suivi (`ReadinessTracker` :
+`_transition`, `_stand_down`, `_store`) décide encore sur une lecture faite hors du verrou.
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre
