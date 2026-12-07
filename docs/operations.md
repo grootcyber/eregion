@@ -3098,7 +3098,8 @@ n'épingle pas la clé de la console. **En lecture seule** (`GLORFINDEL_READ_ONL
 restent grisées, mais les verdicts, les acquittements et Skip passent si la clé de la console est
 épinglée : le démarrage de la console le dit sans ✗ (« action queue: the watch is read-only …: actions
 are not taken; verdicts, acknowledgements and Skip still pass »). Clé absente ou une autre : le ✗ de la
-clé au démarrage et une ligne dans le bandeau d'observation de la page — `make queue-keys` (ou
+clé au démarrage et une ligne dans le bandeau d'observation de la page (le bandeau quand la console
+est elle aussi en lecture seule, sinon le titre des boutons grisés) — `make queue-keys` (ou
 `make imladris-queue-keys`), même en lecture seule. « signed by … the watch's key pinned here is … » : la clé de la
 watch tirée de nouveau — épingler la nouvelle (`EREGION_WATCH_KEY`, `make imladris-watch-key`).
 Plus de 4 gestes à la fois dans une console : le cinquième est refusé (503), à refaire — avec ou

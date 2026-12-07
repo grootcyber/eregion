@@ -988,7 +988,8 @@ signée », l'ordre des gestes de Jonathan).
   démarrage de la console le dit sans ✗. Une clé non épinglée, une autre, ou aucune tirée se dit
   comme hors lecture seule, avec le geste (`make queue-keys`, ou `make imladris-queue-keys`) :
   `state_ok: false`, le ✗ au démarrage, et une ligne du bandeau d'observation de la page (« verdicts,
-  acknowledgements and Skip do not pass until then ») — avant, la lecture seule cachait la clé, et
+  acknowledgements and Skip do not pass until then » ; le bandeau ne s'affiche que si la console est
+  elle aussi en lecture seule, sinon la clé se lit dans le titre des boutons grisés) — avant, la lecture seule cachait la clé, et
   le premier verdict était refusé (`no_key_pinned`) sans qu'on l'ait dit. Rien ne s'élargit : la
   watch refuse toujours une action en lecture seule (§2.8, 12), `ok` garde son sens. Le bot ne lit
   pas cette posture.
