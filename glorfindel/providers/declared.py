@@ -7,10 +7,11 @@ Two kinds, both inherited by `CloudConnector` (glorfindel/providers/interface.py
   verifiable » (``ok`` False, with the reason), a sweep or a removal says it did nothing, a read raises
   `NotProvided`: never « ready », never « nothing there ».
 - `Hooks`: what the reassertion follows when the adapter can — the session cut after an isolation, the
-  orphan rules, an altered quarantine, an older version's isolation —, and the cut of a blocked address's
-  sessions after a login seen from it (ISO6b, glorfindel/block_cut.py). The core reads each through
-  `provided(connector, name)` (interface.py): the interface's default is no hook, so the pass that would
-  use it does nothing, and the readiness and the console say what is not followed (`unprovided`).
+  orphan rules, an altered quarantine, an older version's isolation —, the cut of a blocked address's
+  sessions after a login seen from it (ISO6b, glorfindel/block_cut.py), and the isolation that withdraws the
+  signal's forensic source from its forensic access (ISO10b: without it, a plain `isolate_vm`, said). The core
+  reads each through `provided(connector, name)` (interface.py): the interface's default is no hook, so the
+  pass that would use it does nothing, and the readiness and the console say what is not followed (`unprovided`).
   Called anyway, a default raises `NotProvided`, which says what it does not do.
 
 `VERIFIES` and `FOLLOWS` are what the readiness says of an adapter that lacks a member (the product's
@@ -60,6 +61,7 @@ FOLLOWS = {
     "read_quarantine": "a quarantine group read again when the listing missed it",
     "outside_subscription": "a quarantine group outside the account it reads",
     "drain_blocked_ip": "the cut of the sessions a blocked address holds open, after a login seen from it",
+    "isolate_withholding": "the signal's forensic source withdrawn from its isolation (ISO10b)",
 }
 
 
@@ -244,3 +246,10 @@ class Hooks:
         saw log in (ISO6b, glorfindel/block_cut.py): {"status": "drained" | "partial" | "pending" | "failed" |
         "unsupported", …}. Not provided: the block's outcome says « unsupported », the block not verified."""
         raise NotProvided(not_done(self, "drain_blocked_ip"))
+
+    def isolate_withholding(self, resource_id: str, addresses: list[str]) -> dict:
+        """`isolate_vm`, the given addresses — the signal's own, declared forensic sources — withdrawn from
+        the forensic access of this isolation only, and their sessions not spared by its drain (ISO10b): the
+        outcome of `isolate_vm`, with `forensic_withheld` saying what was withdrawn, where, and what was not.
+        The release gives them back."""
+        raise NotProvided(not_done(self, "isolate_withholding"))

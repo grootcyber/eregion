@@ -328,8 +328,10 @@ MUTANTS = [
     ("M49", "a docs/ file the index points to is renamed (DX1)", "docs/azure.md",
      RENAME, "docs/azure-renamed.md"),
     # Sixth review, S8: the drain spared every session with the forensic host.
-    ("M50", "the drain spares any session with a forensic source (S8)", ISO,
-     'flt = flt[:-1] + f"and not ( dst {cidr} and ( {local} ) ) )"',
+    # Re-anchored by ISO10b: the drain's filter written in forensic_withhold.py (`drain_filter`).
+    ("M50", "the drain spares any session with a forensic source (S8)",
+     "glorfindel/providers/azure/forensic_withhold.py",
+     'flt = flt[:-1] + f"and not ( dst {cidr} and ( {local} ){out} ) )"',
      'flt = flt[:-1] + f"and not dst {cidr} )"'),
     # Sixth review, S9: a verification that raised left the graph (cycle_failed, no Revert).
     ("M51", "a verification that raises leaves the graph (S9)", "glorfindel/agent.py",

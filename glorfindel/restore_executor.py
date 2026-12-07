@@ -32,8 +32,12 @@ Imladris, until both are there, the executor refuses to start, and says why. One
 - the card (``approval.restore_refusal``): pending, a restore, on this VM, never an anchored one — the
   request names the card's VM at the byte (``card_mismatch``);
 - the guards: a VM's id, the moment with its zone and never ahead (``restore_plan.parse_moment``,
-  SEC4c, RTZ1), the vault configured, no other restore of the VM running (SEC4c), the bot's human
-  read against the executor's own copy of DISCORD_ALLOWED_* (``approval.discord_refusal``);
+  SEC4c, RTZ1), then within its bounds (``restore_window.refusal``, TOT1d #1819): never after the proposal
+  the executor computes itself from the card and the VM's state — never the request's —, never more than
+  its window before it (``EREGION_RESTORE_WINDOW_DAYS``, 7 days by default; a value that is not one refuses
+  the start), the vault configured, no other restore of the VM running (SEC4c), the bot's human
+  read against the executor's own copy of DISCORD_ALLOWED_* (``approval.discord_refusal``) — all before the
+  second factor: a moment refused never burns the operator's code;
 - one restore at a time: the short wait list full, ``busy`` — before the code, which it would burn;
 - the second factor (``second_factor_refusal``, TOT1 #685, glorfindel/restore_code.py): the VM's name typed,
   the card's at the byte, and the operator's one-time code, checked here alone against the secret drawn on
@@ -139,7 +143,8 @@ def pair_problem(environ) -> str:
 
 def startup_refusal(environ=None, reach=None) -> str:
     """Why the executor refuses to start — "" when it may: the queue's flag, its own pair, no regional setting
-    present, even empty (CERT2: AZURE_REGIONAL_AUTHORITY_NAME, MSAL_FORCE_REGION), IMDS cut."""
+    present, even empty (CERT2: AZURE_REGIONAL_AUTHORITY_NAME, MSAL_FORCE_REGION), the moment's window a value
+    (TOT1d), IMDS cut."""
     environ = os.environ if environ is None else environ
     if not rq.enabled(environ):
         return (f"{rq.FLAG_ENV} is not `1`: the restore queue is off — nothing is picked up, the restore "
@@ -149,6 +154,10 @@ def startup_refusal(environ=None, reach=None) -> str:
         return why
     from glorfindel.providers.azure.authority import regional_refusal
     why = regional_refusal(environ)
+    if why:
+        return why
+    from glorfindel import restore_window
+    why = restore_window.window_refusal(environ)          # TOT1d: its window, a value or refused here
     if why:
         return why
     if (reach or imds_reachable)():
@@ -411,7 +420,7 @@ class RestoreExecutor:
         return card
 
     def _guards(self, req: rq.Request, card: dict) -> dict:
-        from glorfindel import approval, jobs, restore_plan
+        from glorfindel import approval, jobs, restore_plan, restore_window
         from glorfindel.config import NO_VAULT_MSG, resolve_backup_vault
         if not approval.is_vm_id(req.resource_id):
             raise _Guard(f"{_vm(req.resource_id)[:64]!r} is not a VM's id")
@@ -419,6 +428,9 @@ class RestoreExecutor:
             before = restore_plan.parse_moment(req.before)
         except ValueError as exc:
             raise _Guard(f"the moment to restore before: {exc}") from None
+        why = restore_window.refusal(before, card, self.environ)     # TOT1d: from the card read here
+        if why:
+            raise _Guard(why)
         if req.service == "bot":
             why = approval.discord_refusal(req.by, self.environ)
             if why:
@@ -655,8 +667,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"restore executor: {line}", flush=True)
     executor = RestoreExecutor(signer, connector, root=root, pins=pins, pin_errors=wrong,
                                say=lambda m: print(m, flush=True))
+    from glorfindel.restore_window import window_days
     print(f"restore executor: runs/console/restore, runs/bot/restore → runs/restore (key "
-          f"{signer.fingerprint}) — the second factor (TOT1): {_second_factor_said()}", flush=True)
+          f"{signer.fingerprint}) — the second factor (TOT1): {_second_factor_said()} — the moment's window "
+          f"(TOT1d): {window_days()} days before the start of the incident", flush=True)
     # AL1 (TOT1): the public half alone, the line the watch pins (make imladris-restore-key prints the same).
     print(f"restore executor: to pin at the watch — {rq.KEY_ENV}={watch_key.public_text(signer.public)}", flush=True)
     executor.run_forever()

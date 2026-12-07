@@ -2011,6 +2011,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-executeur-moment-borne",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The moment of a restore from a button bounded by the restore executor itself: never after the proposal it reads from the card and the VM's state, never from the request, never more than its own window before it (EREGION_RESTORE_WINDOW_DAYS, 7 days by default, the bench's daily retention); an earlier point inside it allowed; out of bounds or a proposal that can't be told refused before Azure and before the one-time code, which stays good, the reason in the receipt and on the card; a window that is not one refuses the start; the console says the bounds as a help, never the guard; mutants M2578-M2582 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "TOT1d"
+   ],
+   "issue": 1819,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-executeur-code-drapeau",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -7888,6 +7901,19 @@
     "ISO10c"
    ],
    "issue": 1698,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-forensique-source-retiree",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The signal's address, a declared forensic source, withdrawn from the forensic access of its own isolation only: a deny of the exact address to the VM's own addresses before the quarantine's allow (the other sources and the other VMs in quarantine untouched), the drain no longer sparing its sessions, every re-isolation keeping it, the release giving it back (partial and retried while its deny stays); a NIC where nothing was withdrawn said; a provider without the hook isolates as before and says it does not hold; the cards say the withdrawal, how to undo it and what the drain cut and does not see; mutants M2545-M2549 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO10b"
+   ],
+   "issue": 1829,
    "doc": "docs/design/registre-isolation.md"
   },
   {

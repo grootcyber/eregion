@@ -3305,14 +3305,40 @@ suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécut�
 en marche a réservé lui-même n'est jamais pris pour un tel arrêt : une copie sous un autre nom, jugée
 après la demande ou avant elle (un mtime antérieur), laisse l'autre `replayed`, sa carte critique levée.
 Un résidu, accepté : une copie sous un autre nom jugée avant un redémarrage, puis la demande après, dit la
-demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
-moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ;
+demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ;
+le moment reste choisi dans la fenêtre de la console, et le code ne le couvre pas, mais l'exécuteur le
+borne lui-même (TOT1d, ci-dessous) : changé, il ne peut que reculer dans la fenêtre de l'exécuteur ;
 tant que la console et le bot tiennent les rôles du restore, le code ne garde que le bouton (« Avant
 tout », plus bas) ; et le nonce est réservé avant que le nom du fichier lui soit comparé : une copie sous
 un autre nom consomme le nonce de la demande qu'elle copie, un déni de service, pas plus que supprimer le
 fichier, ce que peut déjà qui écrit dans la file (non corrigé). Le code n'est lié à aucun run ni
 planification. Sans le drapeau, rien ne change : le refus de FS1i, et le restore part du poste — `make
 bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
+
+**Le moment, borné par l'exécuteur** (TOT1d, #1819 ; décision de Jonathan du 07/12, « B, borné »). La
+fenêtre de la console laisse le moment modifiable, et le code ne le couvre pas : l'exécuteur ne prend
+donc jamais le moment tel que la demande le porte. Il le juge après la carte et avant le code :
+- **jamais après la proposition**, qu'il calcule lui-même depuis la carte qu'il lit et l'état de la VM
+  (le début de l'incident, ISO3 ; la plus ancienne de ses cartes en attente ; `runs/` non lu, SEC8),
+  jamais depuis la demande. C'est la règle de `command_before` : ce que la console ou le bot proposent
+  est à cette borne ou avant ;
+- **jamais plus de `EREGION_RESTORE_WINDOW_DAYS` jours avant elle** : la configuration de l'exécuteur, un
+  nombre entier de jours de 1 à 3650, **7 par défaut** (vide) — la rétention quotidienne des points du
+  banc (`backup_retention_days: 7`, `infra/terraform/config.yaml`) : un point plus ancien n'existe pas
+  quand l'incident est frais, et une intrusion commencée avant sa détection garde sa semaine. Un parc dont
+  le coffre garde plus longtemps la relève. Une valeur qui n'en est pas une : l'exécuteur refuse de
+  démarrer, et le dit. La fenêtre part de la proposition, jamais de maintenant : la proposition reste
+  dans les bornes, quel que soit le temps que la carte a attendu ;
+- entre les deux, tout moment est accepté, un point plus ancien aussi. Hors des bornes, ou quand la
+  proposition ne se dit pas (une heure sans fuseau, un début inconnu ou illisible) : refusé, avant tout
+  appel à Azure, la raison dite dans le reçu (`guard`) et sur la carte (la console la note) ; jamais le
+  moment de la demande pris à la place.
+
+Un moment refusé ne brûle pas le code : les bornes passent avant le second facteur, le même code reste
+bon pour la demande corrigée. La console dit les bornes sous le champ (`restore_plan_view`, `bounds`),
+lues dans sa propre configuration : une aide, jamais la garde — l'exécuteur juge avec la sienne. Le
+modal du bot ne les dit pas (`glorfindel/bot.py` est à son plafond de taille) : son refus revient par le
+reçu. L'exécuteur juge les bornes à la réception de la demande, pas de nouveau quand il lance le restore.
 
 **Le secret du code** se tire sur le poste, se montre une fois, et ne passe jamais par Discord, un journal,
 un argument ni un fichier du poste :
@@ -3472,7 +3498,8 @@ qui ne dépend pas de ce geste.
    `make imladris-ssh`, sa partie publique reposée, `make imladris-up` de nouveau).
 3. **`host.env`** : `EREGION_RESTORE_QUEUE=1`, `EREGION_RESTORE_AZURE_CLIENT_ID` (`terraform output
    restore_executor_client_id`), `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`,
-   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; puis `make imladris-push`. Le push ne fait que poser
+   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; `EREGION_RESTORE_WINDOW_DAYS` seulement si le coffre
+   garde les points plus de 7 jours (la fenêtre du moment, TOT1d, plus haut ; vide : 7) ; puis `make imladris-push`. Le push ne fait que poser
    `.env` sur Imladris : aucun conteneur ne le relit seul. **Recréer la watch, la console et le bot** :
    `make imladris-ssh`, puis sur Imladris `cd eregion && docker compose --profile bot up -d watch war-room bot`
    (le geste de FS1d, plus haut : un `restart` ne relit pas `.env`, et sans `--profile bot` le bot n'est pas
@@ -3509,7 +3536,7 @@ qui ne dépend pas de ce geste.
    critique, sa raison dite.
 7. **La preuve au banc** (0.9.x, #685 reste ouverte jusque-là) : depuis le téléphone, un restore par la
    carte d'isolement avec le bon nom et le bon code ; puis un nom faux, un code faux, un code rejoué,
-   chacun refusé et dit ; ses écritures au journal d'activité écartées, aucune carte critique.
+   un moment après la proposition ou hors de la fenêtre (TOT1d), chacun refusé et dit ; ses écritures au journal d'activité écartées, aucune carte critique.
 
 L'éteindre : `EREGION_RESTORE_QUEUE` vidé dans `host.env`, `make imladris-push`, puis
 `make imladris-restore-start` — drapeau éteint, il **arrête** l'exécuteur et dit `the restore executor is

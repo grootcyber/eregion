@@ -456,6 +456,9 @@ services:
       # CAN2 : comme la watch, pour montrer ses règles telles qu'elle les charge (la copie du banc
       # de nsg-change-outside-glorfindel, sinon montrée « base »). Un id, aucun secret.
       EREGION_RULE_CANARY_APPID: ${EREGION_RULE_CANARY_APPID:-}
+      # TOT1d (#1819) : la fenêtre du moment de restore de l'exécuteur (en jours, vide : 7), lue ici pour la
+      # dire à côté du champ seulement — l'exécuteur seul la tient, avec sa propre copie (service restore).
+      EREGION_RESTORE_WINDOW_DAYS: ${EREGION_RESTORE_WINDOW_DAYS:-}
       # IR1cd (#1505) : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement,
       # éteint par défaut (Q9.5) : la console dépose alors un clic sur une proposition d'identité dans
       # runs/console/identity, pour identity. Ici et chez identity seulement — jamais dans x-env, que le bot
@@ -549,6 +552,9 @@ services:
       EREGION_QUEUE_KEYS: ${EREGION_QUEUE_KEYS:-}
       DISCORD_ALLOWED_USERS: ${DISCORD_ALLOWED_USERS:-}
       DISCORD_ALLOWED_ROLES: ${DISCORD_ALLOWED_ROLES:-}
+      # TOT1d (#1819) : sa fenêtre — le moment d'un restore jamais plus de N jours avant le début de
+      # l'incident qu'il lit lui-même (vide : 7, la rétention quotidienne du banc) ; invalide, il refuse de démarrer.
+      EREGION_RESTORE_WINDOW_DAYS: ${EREGION_RESTORE_WINDOW_DAYS:-}
     volumes:
       - ${EREGION_RUNS:-./runs}/console/restore:/app/runs/console/restore:ro
       - ${EREGION_RUNS:-./runs}/bot/restore:/app/runs/bot/restore:ro
