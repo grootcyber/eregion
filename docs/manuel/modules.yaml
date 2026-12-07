@@ -1353,8 +1353,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A deny of an isolation or a block whose write raised is read: landed (a 429 after the write) or unreadable, it is counted, the state or the block's entry written partial and naming it, PartialActionError raised; a block of the Internet left that way now expires, the console sees it; only what nothing names yet is counted: a rule already on the NSG when the plan read it, or already named by the state on that NSG (the reassertion's put-back landed under a 429), leaves the hold whole and reasserted; a failure on a later network interface still writes it partial, as on main; release, unblock and reset still find it by its name; mutants M1927-M1929, M1909 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [PRB2]
     issue: 1804
     doc: docs/azure.md
@@ -1363,8 +1364,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Proof: the frozen sequence of an unblock that leaves an older version's rule, said, reaches its state again since a deny written under a 429 is counted — the earlier version stopped after its write, the end state checked, the 429's path said by a second sequence; the product and the oracle unchanged; mutant M8320 caught again"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [I11b]
     issue: 1818
     doc: docs/design/preuves.md
@@ -1482,8 +1484,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "Read-only, the queue's posture says what still passes and checks the console's key all the same: the key pinned, verdicts, acknowledgements and Skip pass and the console's start says it without a cross, the actions still refused and greyed; a key not pinned or another said with make queue-keys, at the start and in the observe banner; nothing widens"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [PST1]
     issue: 1798
     doc: docs/design/file-actions-signee.md
@@ -1492,8 +1495,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "What the watch loads, the watch alone holds: the embedding model cache mounted by the watch only, neither the console nor the bot mounting it, not even read-only, as they never open the memory nor its model; the console and the bot name their hand, and where their state is missing the CLI restore is refused with the way left; mutants M1954-M1958 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [FS1j]
     issue: 1793
     doc: docs/design/file-actions-signee.md
@@ -1502,8 +1506,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The cross review of FS1j followed: the hardened containers' paragraph says the watch alone rewrites the configuration, the console asking it through the signed queue; the refusal of the CLI restore names --before where the VM's card is not on the operator's workstation"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [FS1k]
     issue: 1812
     doc: docs/operations.md
@@ -1545,8 +1550,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The restore from a button hardened before it is turned on: a restore request, which carries the operator's one-time code, is read by its writer and the restore executor only (the watch and the console mask it with an empty tmpfs, made before compose); a code already used is refused and never counted, the locks whole beside it; the receipt that says received written once the signature holds, naming the VM; removing the console's and the bot's restore roles written as the blocking step of turning it on; mutants M1871-M1878 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [TOT1c]
     issue: 1792
     doc: docs/operations.md
@@ -1555,8 +1561,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The restore executor's flag read on Imladris as Docker Compose reads it, measured form by form: the shell's variable first, then on only where the last uncommented line naming it is 1 in a form Compose reads alike; any other line naming it kept off and refused before the push; at a deployment with the flag off, an executor Compose fails to stop stopped by its container; the warning of an empty key says that the watch, the console and the bot read the flag and the key only once recreated; mutants M1847-M1849 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [TOT1b]
     issue: 685
     doc: docs/operations.md
@@ -5835,8 +5842,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "An activation's acknowledged reserves merged under the readiness lock that writes them: two activations at once keep both sets, and a revoke is never written over by the codes read before it; a race between two processes in the test, the first held after its read until the second has returned, half a second at most; mutant M2050 caught. r2: a VM put back in human_only by the queue or the CLI (the mode written, then revoke) is never given an older acknowledgment — the reserves noted only while the file still says the VM autonomous, read again under that lock; an erase read under the lock that erases; mutants M2051–M2054 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [ACK1]
     issue: 1810
     doc: docs/design/preuves.md
@@ -5845,8 +5853,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The reassertion's put-back of a probation's ports rule never takes off a rule it placed: a later placement's write raising or reading back wrong, the VM out of its quarantine, what landed stays placed and named (held), the alert names the placement missing, once; only a lift known as one (pending) keeps its rollback, a state unreadable or gone read as a put-back; a held rule is read again like a placed one, its loss said; mutants M2006-M2009, M2048, M2049 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [PRB3]
     issue: 1806
 
@@ -6560,8 +6569,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The starting guides say the 0.8.0 queue: the console's key pinned at install, even read-only, or no verdict passes; turning the queue off turns verdicts and acknowledgements off too; a first Imladris starts with the queue off, its keys the next step; the restore from a button off by default, not before TOT1c; restore --wait no longer lifts; five roles, every directory the start creates; no behaviour changes"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [DMR1]
     issue: 1794
     doc: docs/demarrer/bleu.md
@@ -6990,8 +7000,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "A mutant that hangs no longer cuts a whole shard of the gate: each test run of a copy is bounded (--mutant-timeout, 2,400 s or 4 s a sequence, from the measured durations and the jobs' bounds), its process group killed whole past it; the mutant is HUNG, neither caught nor a survivor, the run and the total red and naming it with its seed and bound, and the control floor never raised over it; no line the harness prints holds the runner's ##[ any more; mutants M1867-M1870 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.1"
     lots: [MTO1]
     issue: 1790
     doc: docs/design/preuves.md
