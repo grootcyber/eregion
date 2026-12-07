@@ -24,7 +24,6 @@ MUTANTS = [
      _KEPT, _KEPT + "                written += [p] if kept else []\n"),
     ("M1979", "the rules left on purpose not said left: the state says « cancelled » a rule that stands (PRB1)",
      RULE,
-     '        left = (self.remove_probation_rule("", written).get("failed") or []) + list(kept or [])\n',
-     '        left = self.remove_probation_rule("", written).get("failed") or []\n'),
+     '        left += list(kept or [])\n', '        left += []\n'),       # PRB3: the anchor moved
 ]
 TESTS = {"M1976": f"{_P} {_R}", "M1977": _P, "M1978": _P, "M1979": f"{_P} {_R}"}
