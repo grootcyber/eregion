@@ -708,6 +708,7 @@ class IsolationMachine(RuleBasedStateMachine):
         # configured, so every such lift goes into probation, and its ports rule may close the administration
         # ports from the Internet for good here (the machine never ends a probation). By the journal (A0).
         self.probation_lifts: set[str] = set()
+        self.cli_said = ""                              # the CLI's last output (_cli_release)
         self.unblocking: set[str] = set()
         # RSM2b (E3, Q3 — Jonathan, 21/11): the VMs (their keys) whose isolation (`iso_held`) or block
         # (`block_held`) an operation the test saw cut off or partial holds — every call of the connector's
@@ -1519,11 +1520,43 @@ class IsolationMachine(RuleBasedStateMachine):
         cleared » (I3V, #450). Judged as the release: exit 0 says released, exit 2 partial."""
         vm, rid, fault = self._draw(data)
         self.probation_lifts.add(key(vm))         # LEV4: into probation, its ports rule (§7)
-        self._release(vm, rid, fault, lambda: self._cli_release(rid))
+        out, _ = self._release(vm, rid, fault, lambda: self._cli_release(rid))
+        if fault is None and (out or {}).get("status") == "released" and "Isolation released" in self.cli_said:
+            # ISO23b, the other side: a VM there (its own read finds it) lifted by a human goes into probation as
+            # before — the machine configures no vault, so no restore is ever read absent (LEV3)
+            assert probation.load(rid) is not None, f"LV2: {vm}, there, lifted by the CLI without probation"
+
+    @rule(data=st.data())
+    def deleted_released_by_the_cli(self, data):
+        """ISO23b (Q33 B, 07/12): `glorfindel release <vm> --yes` on a VM deleted with its NICs — the card
+        vm_gone's gesture. Its own read answers not found: lifted WITHOUT probation — none written, none
+        changed, no ports rule of a probation written on Azure (the test's journal, A0). A fault drawn may
+        hide the proof (a 429 on its read): then nothing is asserted of the probation, the release judged as
+        any other (I3, `_gone_marked_said` through what the CLI lists)."""
+        if len(self.live) > 2 and (not self.deleted or data.draw(st.booleans(), label="delete one now")):
+            vm, rid, fault = self._draw(data)    # made common: isolated (or not), then deleted with its NICs
+            if data.draw(st.booleans(), label="isolated first"):
+                self._isolate(vm, rid, fault)
+            self._delete_vm(vm)
+        if not self.deleted:
+            return
+        vm = data.draw(st.sampled_from(sorted(self.deleted)), label="deleted vm")
+        rid = data.draw(st.sampled_from([vm, vm.lower()]), label="rid")
+        fault = data.draw(_FAULTS, label="fault")
+        before, writes = probation.load(vm), len(self.fake.journal)
+        out, _ = self._release(vm, rid, fault, lambda: self._cli_release(rid))
+        if fault is None:
+            made = [e["rule"] for e in self.fake.journal[writes:]
+                    if e.get("op") == "rule.write" and e["rule"].startswith("glorfindel-probation-")]
+            assert not made, f"ISO23b: the release of the deleted {vm} wrote a probation's rule: {made}"
+            assert probation.load(vm) == before, (
+                f"ISO23b: the release of the deleted {vm} opened or changed a probation: {probation.load(vm)}")
+            _note("release of a deleted VM by the CLI: no probation (ISO23b)")
 
     def _cli_release(self, rid: str) -> dict:
         """The CLI's release, on the machine's connector: its exit code read as the release's
-        status, the lines it lists as what failed."""
+        status, the lines it lists as what failed — on a release, what it took off (« <rg/nsg/rule>
+        taken off ») and what it left (« … left: … », ISO23b) — its output kept (`cli_said`)."""
         from click.testing import CliRunner
         from rich.console import Console
 
@@ -1536,11 +1569,13 @@ class IsolationMachine(RuleBasedStateMachine):
             res = CliRunner().invoke(cli.cli, ["release", rid, "--yes"])
         finally:
             actions.AzureConnector, cli._record_manual_action, cli.console = real
+        self.cli_said = res.output
+        listed = [line.strip()[2:] for line in res.output.splitlines() if line.strip().startswith("• ")]
         if res.exit_code == 0:
-            return {"status": "released"}
+            return {"status": "released", "taken_off": [x[:-len(" taken off")] for x in listed if x.endswith(" taken off")],
+                    "left": [x for x in listed if not x.endswith(" taken off")]}
         if res.exit_code == 2:
-            return {"status": "release_partial",
-                    "failed": [line.strip()[2:] for line in res.output.splitlines() if line.strip().startswith("• ")]}
+            return {"status": "release_partial", "failed": listed}
         raise res.exception if res.exception and not isinstance(res.exception, SystemExit) else RuntimeError(res.output)
 
     def _release(self, vm, rid, fault, call=None):
