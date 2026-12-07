@@ -8,11 +8,11 @@ _T = "tests/unit/test_unblock_unplaced_older.py"
 
 MUTANTS = [
     ("M1844", "the unblock's search on every NSG no longer looks for a bare NIC's older names: the pair it left on the "
-              "NSG the NIC carried stays, unsaid, `not_found` (I7, INV9)", UNB,
+              "NSG the NIC carried stays, unsaid, `not_found` (I7, INV9)", "glorfindel/providers/azure/unblock_away.py",
      "                if name.lower() in older:\n",
      "                if False:\n"),
     ("M1845", "a bare NIC's older name found by the search on every NSG taken off on its name alone instead of said: "
-              "a rule not proven the VM's removed (SEC-H, INV9)", UNB,
+              "a rule not proven the VM's removed (SEC-H, INV9)", "glorfindel/providers/azure/unblock_away.py",
      "                if name.lower() in older:\n",
      "                if name.lower() in older and not self._delete_rule(n_rg, n_name, name):\n"
      "                    deleted.append(name)\n"

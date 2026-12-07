@@ -134,12 +134,18 @@ def due(entry: dict, seen: dict, now: datetime) -> str:
 
 
 def _pairs(entry: dict) -> set[tuple[str, str]]:
-    """The pairs of rules the entry places: (its NSG, the pair's inbound name), lower-cased."""
-    out = {(f"{p.get('nsg_rg')}/{p.get('nsg_name')}".lower(), str(p.get("rule")).lower())
-           for p in entry.get("placements") or [] if isinstance(p, dict) and p.get("nsg_name") and p.get("rule")}
+    """The pairs of rules the entry places: (its NSG, the pair's inbound name), lower-cased. A grouped pair
+    (BLK2b1, `grouped` on its placement) holds every address its VM blocks there: each counts as its own pair
+    (§10, `@<the VM>|<the address>`) — never one for all, never lifted with the others: lifting one address
+    rewrites the list without it, it takes no other address off."""
+    own = f"@{entry.get('resource_id') or ''}|{entry.get('ip') or ''}".lower()
+    placed = [p for p in entry.get("placements") or [] if isinstance(p, dict) and p.get("nsg_name") and p.get("rule")]
+    grouped = {(f"{p.get('nsg_rg')}/{p.get('nsg_name')}".lower(), str(p["rule"]).lower())
+               for p in placed if p.get("grouped")}
+    pairs = {(f"{p.get('nsg_rg')}/{p.get('nsg_name')}".lower(), str(p.get("rule")).lower()) for p in placed}
     if entry.get("nsg") and entry.get("rule"):
-        out.add((str(entry["nsg"]).lower(), str(entry["rule"]).lower()))
-    return out
+        pairs.add((str(entry["nsg"]).lower(), str(entry["rule"]).lower()))
+    return {(nsg, own) if (nsg, rule) in grouped else (nsg, rule) for nsg, rule in pairs}
 
 
 def _age(entry: dict, seen: dict | None, now: datetime) -> datetime:

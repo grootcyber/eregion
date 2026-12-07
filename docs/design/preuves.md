@@ -3057,6 +3057,32 @@ recherche indexée (bissection) qui remplace la lecture de tous les cycles.
 | M1888 | deux runs de la même seconde dans l'ordre de lecture | l'état dépend du système de fichiers |
 | M1889 | le démarrage échoué d'une panne non lu dans ses `checks` | idem M1880, côté lecteur |
 
+### La paire groupée, derrière son interrupteur (BLK2b1)
+
+Une paire de refus par carte et par NSG, toutes les adresses que la VM bloque
+([`blocage-groupe.md`](blocage-groupe.md), §14 ; `glorfindel/providers/azure/grouped_block.py`). Écrite
+seulement derrière un interrupteur éteint (`grouped_names.GROUPED`), qu'aucune configuration ne lit :
+seuls ses tests l'allument. Ce qui la prouve : `tests/unit/test_grouped_block.py` et
+`tests/unit/test_grouped_lift.py`, sur le faux Azure, l'oracle tiré des règles du faux et de l'état sur
+disque, jamais d'une marque du code ; 30 mutants, M2500–M2519 sans M2516, M3837–M3839 et M5534–M5541
+(`scripts/mutants/BLK2b1.py`), tous pris. Ils visent la liste écrite depuis l'état (jamais depuis Azure),
+une adresse lue sur Azure sans entrée gardée et dite à l'ajout et à la levée (BLK2-Q3), l'intention avant
+le PUT et la relecture du contenu exact des deux règles avant le placement (même après une exception), la
+garde de forme sur chaque membre et la protection sur l'adresse ajoutée seule (ISO9), le pas de 1, chaque
+sens à son numéro (I5R) et le refus au-delà de 999, l'ombre jugée pour l'adresse ajoutée, I4D au retrait
+de la paire par adresse, la levée qui lit les deux règles d'abord et réécrit la liste (la dernière adresse
+supprime la paire, une règle retournée gardée et dite), un nom groupé lu par son contenu à l'étape 2 de la
+levée et à la promotion, le balayage par le contenu (`A/32` lu comme A, une moitié manquante retenue), le
+reset jamais sur la marque seule, et BLK1 qui compte et lève chaque adresse comme sa paire (oracles de
+scénario). Le §14 de la note dit chaque mutant et son écart avec le cahier d'origine.
+
+**Pas encore couvert** (BLK2b2, avant d'allumer) : la machine à invariants n'écrit jamais de paire
+groupée (l'interrupteur éteint) ; la machine à trois attaquants et sa propriété (§11), les deux tests
+d'entrelacement (le faux Azure vit dans un seul processus), la vérification et la réaffirmation du contenu
+groupé, la reprise d'une écriture coupée avant le PUT sortant, et I4D au second nom ou à l'`alt_nsg`
+(le défaut d'origine de M2516) restent à faire. Le verrou de la VM pendant la levée est prouvé par un test
+(`holds_vm_lock`), pas par un mutant ; le garde du reset sur une règle retournée, par les tests du reset.
+
 ## Ce que les invariants ont trouvé
 
 Aucun de ces défauts n'avait été vu en revue. Chacun a son test et sa séquence figée.
