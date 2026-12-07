@@ -3,8 +3,8 @@
 Behind the switch `grouped_names.GROUPED`, off: nothing here runs unless a test turns it on (§14). Its rules, from
 docs/design/blocage-groupe.md:
 - the list written comes from the state, under the VM's lock (`_one_writer`, connector.py) — never from the rule
-  read on Azure (§2): an address a third party added is not taken in (said, `foreign`; BLK2-Q3 is BLK2b2's), one
-  the state places is never lost;
+  read on Azure alone (§2): one the state places is never lost; an address read in the pair that no entry names
+  is kept if the guards leave it, never adopted, and said (`foreign`, BLK2-Q3) — grouped_lift.py;
 - an address being added, or whose lift did not end (`unblocking_at`, `unblock_failed`), stays in the list: only
   the address lifted leaves it (§2);
 - every member passes the form's guard, in both directions: one host (`single_host_ip`), never one of the NIC's
@@ -17,8 +17,7 @@ docs/design/blocage-groupe.md:
 - the shadow judged for the address added, at the number written (§5); the address's own pair per address on
   that NSG taken off once the grouped pair holds it, unless an allow lies between (I4D);
 - the NIC's side its private addresses; the joker only for a NIC without one, on an NSG it doesn't share (L24).
-A lift rewrites the list without the address, from the state — never an empty list: the last address out, the
-pair is deleted (§2); a pair someone turned stays, said (I4B), as every removal of ours.
+The lift, the unblock's sweep and the reset on a grouped pair: grouped_lift.py.
 """
 from __future__ import annotations
 
@@ -36,46 +35,16 @@ from glorfindel.providers.azure.nsg import (
     _shadowing_rules,
 )
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
-from glorfindel.providers.azure.sdk import _enum_text, _is_not_found
-from glorfindel.providers.azure.turned import _held_by_turned
+from glorfindel.providers.azure.grouped_lift import grouped_members, judge_foreign, listed
+from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.providers.azure.unblock import _placement_key
-from glorfindel.response.block_intent import done_placing, note_placing, placing_names
-from glorfindel.response.policy import _ERR_MAX, _first_line, blockable_ip, PartialActionError, single_host_ip
+from glorfindel.response.block_intent import done_placing, note_placing
+from glorfindel.response.policy import _first_line, blockable_ip, PartialActionError
 from glorfindel.response.state import _load_block_entries, _save_block_state, _update_block_entry
 
 
 class PriorityRangeFull(RuntimeError):
     """No number left from 200 to 999 for a grouped pair on an NSG (§6): refused, nothing written."""
-
-
-def grouped_members(entries: list[dict], key: tuple[str, str, str], nic_ips, add: str | None = None,
-                    lift: str | None = None) -> tuple[list[str], list[str]]:
-    """(the addresses a grouped pair `key` — its resource group, NSG and inbound name — holds, from the state;
-    the members left out by the form's guard, said). An entry is a member when a placement names the pair, or
-    its intention does (`placing_on`); `lift` leaves, `add` joins. An entry marked by a lift that did not end
-    stays (§2): only the address lifted leaves."""
-    mine = {str(a).lower() for a in nic_ips or []}
-    out: list[str] = []
-    dropped: list[str] = []
-    for e in entries:
-        ip = e.get("ip")
-        if ip == lift:
-            continue
-        named = any(_placement_key(p) == key for p in e.get("placements") or [] if isinstance(p, dict))
-        if not (named or key in placing_names(e)):
-            continue
-        try:
-            addr = single_host_ip(str(ip))         # the form only (§9): the protection never lifts (ISO9)
-        except ValueError as exc:
-            dropped.append(f"{ip} ({_first_line(exc)})")
-            continue
-        if addr.lower() in mine:
-            dropped.append(f"{ip} (une adresse de la carte)")
-            continue
-        out.append(addr)
-    if add and add not in out:
-        out.append(add)
-    return sorted(set(out)), dropped
 
 
 def _one_or_list(which: str, values) -> dict:
@@ -203,8 +172,11 @@ class GroupedBlockMixin:
         members, dropped = grouped_members(_load_block_entries(resource_id or vm_name), key, ips, add=ip)
         said["dropped"] += [d for d in dropped if d not in said["dropped"]]
         existing = {_rule_name(r).lower(): r for r in plan["existing"]}
-        on_azure = set(_prefixes(existing[in_name.lower()], "source")) if in_name.lower() in existing else set()
-        said["foreign"] += sorted(on_azure - {m.lower() for m in members} - {"*"} - set(said["foreign"]))
+        on_azure = set().union(*(listed(existing.get(n.lower())) for n in (in_name, out_name)))
+        kept, refused = judge_foreign(on_azure - set(members), ips)     # BLK2-Q3: kept and said, if the guards
+        said["foreign"] += [k for k in kept if k not in said["foreign"]]     # leave it; else not written again
+        said["dropped"] += [r for r in refused if r not in said["dropped"]]
+        members = sorted(set(members) | set(kept))
         note_placing(vm_name, ip, resource_id, [{"nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": in_name}],
                      threat_port, exposed)           # E2: before the first PUT
         self._put_grouped(nsg_rg, nsg_name, in_name, "Inbound", prio["inbound"], members, nic_side)
@@ -281,72 +253,6 @@ class GroupedBlockMixin:
                 and set(_prefixes(r, "source")) == {s.lower() for s in srcs}
                 and set(_prefixes(r, "destination")) == {d.lower() for d in dsts})
 
-    def _lift_grouped(self, p: dict, ip: str, resource_id: str, guard: dict, mates, failed: list,
-                      done: list) -> bool:
-        """`ip` out of the grouped pair `p` (a placement of its entry): the list written again from the state
-        without it, each rule at its number, its NIC's side as it stands — the last address out, the pair
-        deleted, never written empty (§2). A rule someone turned stays, said (I4B). True: `ip` is out."""
-        rg, nsg, base = p["nsg_rg"], p["nsg_name"], p["rule"]
-        names = (base, f"{base}-out")
-        held = [w for n in names if (w := _held_by_turned(self._network, guard, rg, nsg, n, p.get("nic_id", ""),
-                                                          mates))]
-        if held:
-            failed.extend(w for w in held if w not in failed)
-            return False
-        members, _ = grouped_members(_load_block_entries(resource_id), _placement_key(p), p.get("ips"), lift=ip)
-        if not members:                           # the last address out: the pair goes, never an empty list
-            errs = [e for n in names if (e := self._delete_rule(rg, nsg, n))]
-            failed.extend(errs)
-            done.extend(n for n in names if not errs)
-            return not errs
-        ok = True
-        for n, direction in ((names[0], "Inbound"), (names[1], "Outbound")):
-            try:
-                r = self._network.security_rules.get(rg, nsg, n)
-            except Exception as exc:
-                if _is_not_found(exc):
-                    continue                      # gone already: nothing of `ip` left there
-                failed.append(f"{rg}/{nsg}/{n} : illisible, levée non vérifiée ({_first_line(exc)[:_ERR_MAX]})")
-                ok = False
-                continue
-            if _enum_text(getattr(r, "access", "")) != "deny":    # turned by someone: kept, never rewritten a deny
-                failed.append(f"{rg}/{nsg}/{n} : tournée en allow par quelqu'un, gardée — la liste n'est pas "
-                              f"réécrite sans {ip} (BLK2-Q2)")
-                ok = False
-                continue
-            nic_side = _prefixes(r, "destination" if direction == "Inbound" else "source") or ("*",)
-            try:
-                if direction == "Inbound":
-                    self._put_grouped(rg, nsg, n, direction, r.priority, members, nic_side)
-                else:
-                    self._put_grouped(rg, nsg, n, direction, r.priority, nic_side, members)
-                done.append(n)
-            except Exception as exc:
-                failed.append(f"{rg}/{nsg}/{n} : réécriture sans {ip} refusée ({_first_line(exc)[:_ERR_MAX]})")
-                ok = False
-        return ok
-
-    def _sweep_grouped(self, t: dict, rule, ip: str) -> tuple[str | None, str | None]:
-        """The unblock's sweep on a grouped rule of the NIC (`_grouped_of`): one whose content holds `ip` —
-        written by a block whose state was lost — is rewritten without it, deleted if `ip` was all of it. Only a
-        deny (a turned one, I4B's guard spoke). (the name taken off or rewritten, the failure)."""
-        name = _rule_name(rule)
-        inbound = _enum_text(getattr(rule, "direction", "")) == "inbound"
-        listed = _prefixes(rule, "source" if inbound else "destination")
-        if _enum_text(getattr(rule, "access", "")) != "deny" or ip.lower() not in listed:
-            return None, None
-        rest = [a for a in listed if a != ip.lower()]
-        if not rest:
-            err = self._delete_rule(t["nsg_rg"], t["nsg_name"], name)
-            return (None, err) if err else (name, None)
-        nic_side = _prefixes(rule, "destination" if inbound else "source") or ("*",)
-        try:
-            self._put_grouped(t["nsg_rg"], t["nsg_name"], name, "Inbound" if inbound else "Outbound",
-                              rule.priority, *((rest, nic_side) if inbound else (nic_side, rest)))
-        except Exception as exc:
-            return None, f'{t["nsg_rg"]}/{t["nsg_name"]}/{name} : réécriture sans {ip} refusée ({_first_line(exc)})'
-        return name, None
-
     def _grouped_said(self, ip: str, resource_id: str, placements: list[dict], said: dict) -> dict:
         first = placements[0]
         out = {"status": "blocked", "ip": ip, "scoped": True, "resource_id": resource_id, "grouped": True,
@@ -361,8 +267,9 @@ class GroupedBlockMixin:
             notes.append("left out of the grouped list by the form's guard: " + ", ".join(said["dropped"]))
         if said["foreign"]:
             out["foreign"] = said["foreign"]
-            notes.append("read on Azure in the grouped list with no entry of the state, not written again "
-                         "(BLK2-Q3, BLK2b2): " + ", ".join(said["foreign"]))
+            notes.append("read on Azure in the grouped list with no entry of the state, kept (BLK2-Q3: "
+                         "`glorfindel unblock` to take it off, `glorfindel block` to adopt it): "
+                         + ", ".join(said["foreign"]))
         left = [x for p in placements for x in p.get("left", [])]
         if left:
             out["left_rules"] = left

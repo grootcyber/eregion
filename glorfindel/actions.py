@@ -108,6 +108,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.verify_block",
     "glorfindel.providers.azure.unblock",
     "glorfindel.providers.azure.unblock_away",
+    "glorfindel.providers.azure.grouped_lift",
     "glorfindel.providers.azure.grouped_block",
     "glorfindel.providers.azure.perimeter",
     "glorfindel.providers.azure.restore_rights",

@@ -6,6 +6,7 @@ VM's entry records may have been the gone VM's.
 from __future__ import annotations
 
 from glorfindel.providers.azure.client_network import _space_prefixes
+from glorfindel.providers.azure.grouped_names import is_grouped_name
 from glorfindel.providers.azure.nsg import _bypass_certain, _bypass_unsure, _dropped_first, _rule_name
 from glorfindel.providers.azure.nsg_addresses import _side_in_subnet
 from glorfindel.providers.azure.sdk import _is_not_found
@@ -324,6 +325,7 @@ class PerimeterMixin:
         kept: list[dict] = []
         guarded: list[str] = []
         guard: dict = {}
+        q3: dict = {"foreign": [], "dropped": []}       # BLK2-Q3: what a grouped pair holds that no entry names
         mates = [x.get("nic_id", "") for x in (prev or {}).get("placements", [])]
 
         from glorfindel.providers.azure.older_names import older_undo_refusal, recorded_names
@@ -331,6 +333,9 @@ class PerimeterMixin:
         placed = recorded_names({}, _load_block_entries(resource_id) if resource_id else [], resource_id)
 
         def drops(nsg_rg: str, nsg_name: str, rule: str, nic: str, mates) -> bool:
+            if is_grouped_name(rule):         # BLK2b1: a grouped pair by its content, never both names
+                return self._lift_grouped({"nic_id": nic, "nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": rule},
+                                          prev["ip"], resource_id, guard, mates, guarded, [], q3)
             names = (rule, f"{rule}-out")
             short = nic.rstrip("/").rsplit("/", 1)[-1]
             said = [w for n in names if (w := older_undo_refusal(self._network, nsg_rg, nsg_name, n, nic, short,
@@ -347,7 +352,7 @@ class PerimeterMixin:
                 kept.append(pl)               # not behind the perimeter (or unknown): kept
             elif pl.get("grouped"):           # BLK2b1: the list written again without it (§8), never deleted
                 (dropped.append(pl["rule"]) if self._lift_grouped(pl, prev["ip"], resource_id, guard, mates,
-                                                                  guarded, []) else kept.append(pl))
+                                                                  guarded, [], q3) else kept.append(pl))
             elif drops(pl["nsg_rg"], pl["nsg_name"], pl["rule"], pl.get("nic_id", ""), mates):
                 dropped.append(pl["rule"])
             else:
@@ -360,6 +365,8 @@ class PerimeterMixin:
                 kept.append({"nic_id": nic_id, "nsg_rg": old_rg, "nsg_name": old_name,
                              "scope": prev.get("nsg_scope") or "nic", "shared_nsg": False, "ips": [],
                              "rule": prev["rule"]})
+        kept = [{**k, "grouped": True} if is_grouped_name(k.get("rule") or "") else k for k in kept]
+        guarded += [f"{x} : gardée dans la liste groupée, sans entrée d'état (BLK2-Q3)" for x in q3["foreign"]]
         return dropped, kept, guarded
 
     @staticmethod

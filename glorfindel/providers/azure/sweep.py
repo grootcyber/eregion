@@ -167,6 +167,10 @@ class SweepMixin:
                     continue
                 if mine:
                     seen.add((nsg_key, name.lower()))
+                    why = self._grouped_of(t, name) and self._grouped_reset_hold(t, rules, name, own_ips, resource_id)
+                    if why:                              # BLK2b1: its mark alone is no proof (Codex, X4)
+                        unreadable += [why]
+                        continue
                     if _aims_elsewhere(r, own_ips) and (why := _held_by_turned(
                             self._network, guard, t["nsg_rg"], t["nsg_name"], name, t["nic_id"], mates)):
                         unreadable.append(why)

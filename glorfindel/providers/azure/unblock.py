@@ -3,6 +3,7 @@ verify_block_ip in verify_block.py since I4B).
 """
 from __future__ import annotations
 
+from glorfindel.providers.azure.grouped_names import is_grouped_name
 from glorfindel.providers.azure.nsg import (
     _ip_scoped,
     _nic_owns,
@@ -39,6 +40,12 @@ def _entry_ip(entries: list[dict], ip: str) -> str:
 def _placement_key(p: dict) -> tuple[str, str, str]:
     """A block placement's (resource group, NSG, rule), case-insensitive as ARM names are."""
     return (str(p.get("nsg_rg", "")).lower(), str(p.get("nsg_name", "")).lower(), str(p.get("rule", "")).lower())
+
+
+def _said_foreign(said: dict) -> dict:
+    """What a grouped pair's lift kept or left out that no entry names (BLK2-Q3), said; nothing else adds."""
+    return {**({"foreign": said["foreign"]} if said["foreign"] else {}),
+            **({"members_dropped": said["dropped"]} if said["dropped"] else {})}
 
 
 class _KeptGuard(dict):
@@ -117,6 +124,7 @@ class UnblockMixin:
         mates = [x.get("nic_id", "") for x in (entry or {}).get("placements", [])]
         gone: set = set()          # the placements whose two rules are off Azure now (U7D)
 
+        said: dict = {"foreign": [], "dropped": []}   # BLK2-Q3: what a grouped pair holds that no entry names
         placed = recorded_names(_load_isolation_state(resource_id) or {}, _load_block_entries(resource_id),
                                 resource_id)
 
@@ -139,7 +147,7 @@ class UnblockMixin:
 
         # 1) Every per-NIC placement recorded at block time (multi-NIC VM block).
         for p in (entry or {}).get("placements", []):
-            if (self._lift_grouped(p, ip, resource_id, guard, mates, failed, deleted) if p.get("grouped")
+            if (self._lift_grouped(p, ip, resource_id, guard, mates, failed, deleted, said) if p.get("grouped")
                     else _del(p["nsg_rg"], p["nsg_name"], p["rule"], p.get("nic_id", ""))):
                 gone.add(_placement_key(p))          # BLK2b1: a grouped pair rewritten without `ip` (§2)
 
@@ -149,6 +157,11 @@ class UnblockMixin:
         if entry and entry.get("nsg") and entry.get("rule"):
             r_rg, r_name = entry["nsg"].split("/", 1)
             done = {(p["nsg_rg"], p["nsg_name"], p["rule"]) for p in entry.get("placements", [])}
+            if is_grouped_name(entry["rule"]):   # BLK2b1: a grouped pair by its content, never by its name
+                if (r_rg, r_name, entry["rule"]) not in done:
+                    self._lift_grouped({"nsg_rg": r_rg, "nsg_name": r_name, "rule": entry["rule"]}, ip, resource_id,
+                                       guard, mates, failed, deleted, said)
+                done.add((r_rg, r_name, entry["rule"]))
             if (r_rg, r_name, entry["rule"]) not in done:
                 _del(r_rg, r_name, entry["rule"])
 
@@ -175,13 +188,13 @@ class UnblockMixin:
                 "deleted_rules": deleted, "failed": failed,
                 # ISO26: the lines of `failed` the guard keeps on purpose (I4B, I5Q), each with its rule, its
                 # NSG and why — the others are failures. Read by the lift by expiry, the queue.
-                "kept": guard.kept(failed),
+                "kept": guard.kept(failed), **_said_foreign(said),
             }
         _clear_block_state(resource_id, ip)
         return {
             "status": "unblocked" if deleted else "not_found",
             "ip": ip,
-            "deleted_rules": deleted,
+            "deleted_rules": deleted, **_said_foreign(said),
         }
 
     def lift_unreadable(self, ip: str, resource_id: str) -> str:
@@ -299,12 +312,12 @@ class UnblockMixin:
                                                                    t["nic_short"], t["nic_id"])
                          for n in (b, f"{b}-out")} - hashed
                 judge = older_judge(t["nsg_rg"], t["nsg_name"], t["nic_id"], t.get("private_ips"), recorded)
+                took, held = self._sweep_grouped(t, t0, rules, ip, guard, mates)   # BLK2b1: by its content, a pair
+                deleted += took                                                      # whole, never a name, a half
+                failed += [w for w in held if w not in failed]
                 for r in rules:
                     name = _rule_name(r)
-                    if self._grouped_of(t0, name):          # BLK2b1: by its content, never by its name
-                        took, err = self._sweep_grouped(t, r, ip)
-                        failed += [err] if err else []
-                        deleted += [took] if took else []
+                    if self._grouped_of(t0, name):
                         continue
                     mine = _nic_owns(r, hashed, names, t.get("private_ips") or None, older, judge)
                     if not mine and name.lower() in older:

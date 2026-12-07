@@ -193,32 +193,52 @@ def test_two_addresses_one_pair_written_from_the_state(grouped):
     assert e[B]["rule"] == _names()[0] and e[B]["partial"] is False
 
 
-def test_a_third_partys_address_on_azure_is_not_taken_in_and_is_said(grouped):
-    """§2: the list from the state, never from Azure (Q3, kept and said, is BLK2b2's)."""
+def test_a_third_partys_address_on_azure_is_kept_said_never_adopted(grouped):
+    """BLK2-Q3, option 1: read in the pair with no entry, it passes the guards — kept in both rules, said, no
+    entry made for it."""
     f, c, nsg, _, _ = _world()
     c.block_suspicious_ip(A, WEB)
     inb, _ = _pair(f, nsg)
     inb["source_address_prefixes"] = [A, X]
     out = c.block_suspicious_ip(B, WEB)
+    assert _sides(_pair(f, nsg)[0], "source") == {A, B, X} and _sides(_pair(f, nsg)[1], "destination") == {A, B, X}
+    assert out["foreign"] == [X] and X in out["note"] and X not in _entries()
+
+
+def test_a_foreign_address_the_guards_refuse_is_not_written_again(grouped):
+    """BLK2-Q3: one the protection holds (a private range, SEC2) is not written again, said."""
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    _pair(f, nsg)[0]["source_address_prefixes"] = [A, "10.7.7.7"]
+    out = c.block_suspicious_ip(B, WEB)
     assert _sides(_pair(f, nsg)[0], "source") == {A, B}
-    assert out["foreign"] == [X] and X in out["note"]
+    assert any("10.7.7.7" in d for d in out["members_dropped"]) and "foreign" not in out
 
 
 def test_an_address_the_state_places_comes_back_in_the_list(grouped):
+    """§2: the list from the state — one Azure lost comes back; what Azure holds alone is kept, not adopted."""
     f, c, nsg, _, _ = _world()
     c.block_suspicious_ip(A, WEB)
-    _pair(f, nsg)[0]["source_address_prefixes"] = ["198.51.100.250"]     # someone wrote over it
-    c.block_suspicious_ip(B, WEB)
-    assert _sides(_pair(f, nsg)[0], "source") == {A, B}
+    inb, outb = _pair(f, nsg)                                             # someone wrote over both
+    inb["source_address_prefix"], inb["source_address_prefixes"] = None, ["198.51.100.250"]
+    outb["destination_address_prefix"], outb["destination_address_prefixes"] = None, ["198.51.100.250"]
+    out = c.block_suspicious_ip(B, WEB)
+    assert _sides(_pair(f, nsg)[0], "source") == {A, B, "198.51.100.250"}
+    assert _sides(_pair(f, nsg)[1], "destination") == {A, B, "198.51.100.250"}
+    assert "198.51.100.250" not in _entries() and out["foreign"] == ["198.51.100.250"]
 
 
-def test_an_address_whose_lift_did_not_end_stays_in_the_list(grouped):
+@pytest.mark.parametrize("marks", [{"unblock_failed": ["x"], "unblocking_at": "2026-12-07T10:00:00+00:00"},
+                                   {"unblocking_at": "2026-12-07T10:00:00+00:00"}, {"unblock_failed": ["x"]}],
+                         ids=["both", "unblocking-alone", "failed-alone"])
+def test_an_address_whose_lift_did_not_end_stays_in_the_list(grouped, marks):
     from glorfindel.response.state import _update_block_entry
     f, c, nsg, _, _ = _world()
     c.block_suspicious_ip(A, WEB)
-    _update_block_entry(WEB, A, unblock_failed=["x"], unblocking_at="2026-12-07T10:00:00+00:00")
-    c.block_suspicious_ip(B, WEB)
+    _update_block_entry(WEB, A, **marks)
+    out = c.block_suspicious_ip(B, WEB)
     assert _sides(_pair(f, nsg)[0], "source") == {A, B}
+    assert "foreign" not in out, out                  # a member by its entry, never read as a third party's
     c.block_suspicious_ip(C, WEB)
     c.unblock_ip(C, WEB)
     assert _sides(_pair(f, nsg)[0], "source") == {A, B}
@@ -277,9 +297,10 @@ def test_an_address_being_placed_stays_in_the_next_list(grouped):
     chaos.arm("rule.write", "after", chaos.seen.get(("rule.write", "after"), 0) + 1, Crash("cut"))
     with pytest.raises(Crash):
         c.block_suspicious_ip(B, WEB)
-    c.block_suspicious_ip(C, WEB)
+    out = c.block_suspicious_ip(C, WEB)
     assert _sides(_pair(f, nsg)[0], "source") == {A, B, C}
     assert _sides(_pair(f, nsg)[1], "destination") == {A, B, C}
+    assert "foreign" not in out, out                  # a member by its intention, never read as a third party's
 
 
 def test_a_put_refused_before_it_lands_is_never_confirmed_by_the_rules_name(grouped):
@@ -396,6 +417,20 @@ def test_a_lift_on_a_turned_pair_waits(grouped):
     out = c.unblock_ip(A, WEB)
     assert out["status"] == "unblock_partial", out
     assert _pair(f, nsg)[0]["access"] == "Allow" and _sides(_pair(f, nsg)[0], "source") == {A, B}
+    assert _sides(_pair(f, nsg)[1], "destination") == {A, B}                 # the pair whole, its deny too
+    # BLK2-Q2, through the guard's notes (ISO26): kept on purpose, never a failure
+    assert [(k["nsg"], k["rule"], k["why"]) for k in out["kept"]] == [
+        ("rg-app/nsg-web", _names()[0], "tournée en allow par quelqu'un")], out
+
+
+def test_the_last_address_out_of_a_turned_pair_waits_too(grouped):
+    """Codex (X5): the last member's path deleted a turned pair — kept, said, as every lift."""
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    _pair(f, nsg)[1]["access"] = "Allow"
+    out = c.unblock_ip(A, WEB)
+    assert out["status"] == "unblock_partial" and out["kept"], out
+    assert _pair(f, nsg)[0] is not None and _pair(f, nsg)[1]["access"] == "Allow"
 
 
 def test_the_unblock_holds_the_vms_lock_while_it_rewrites(grouped, monkeypatch):
