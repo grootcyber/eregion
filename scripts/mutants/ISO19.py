@@ -21,7 +21,7 @@ MUTANTS = [
      "        ip = _entry_ip(_load_block_entries(resource_id), ip)\n",
      ""),
     ("M389", "a gone VM's IPv6 block, its entry lost, read as nobody's: `not_found`, the rule unsaid (ISO19)",
-     "glorfindel/providers/azure/unblock.py",
+     "glorfindel/providers/azure/unblock_away.py",
      "        v6 = v6_base(prefix, \"\") is not None     # an IPv6's on a NIC names no VM: the address and the mark "
      "(ISO19)\n",
      "        v6 = False\n"),

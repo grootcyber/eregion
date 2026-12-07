@@ -10,6 +10,7 @@ import threading
 from glorfindel.providers.azure.away import AwayRulesMixin
 from glorfindel.providers.azure.backup import BackupMixin
 from glorfindel.providers.azure.block_drain import BlockDrainMixin
+from glorfindel.providers.azure.block_holders import BlockHoldersMixin
 from glorfindel.providers.azure.blocks import BlockMixin
 from glorfindel.providers.azure.capabilities import CAPABILITIES as AZURE_CAPABILITIES
 from glorfindel.providers.azure.client_network import ClientNetworkMixin
@@ -34,6 +35,9 @@ from glorfindel.providers.azure.restore import RestoreMixin
 from glorfindel.providers.azure.run_command import DrainFollowMixin
 from glorfindel.providers.azure.sweep import SweepMixin
 from glorfindel.providers.azure.unblock import UnblockMixin
+from glorfindel.providers.azure.unblock_away import UnblockAwayMixin
+from glorfindel.providers.azure.grouped_block import GroupedBlockMixin
+from glorfindel.providers.azure.grouped_lift import GroupedLiftMixin
 from glorfindel.providers.azure.verify import VerifyMixin
 from glorfindel.providers.azure.verify_block import VerifyBlockMixin
 from glorfindel.providers.interface import CloudConnector
@@ -54,9 +58,13 @@ class AzureConnector(
     OlderIsolationMixin,
     VerifyMixin,
     BlockMixin,
+    BlockHoldersMixin,
     BlockDrainMixin,
     VerifyBlockMixin,
     UnblockMixin,
+    UnblockAwayMixin,
+    GroupedBlockMixin,
+    GroupedLiftMixin,
     PerimeterMixin,
     BackupMixin,
     RestoreMixin,

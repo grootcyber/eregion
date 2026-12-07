@@ -324,7 +324,7 @@ class ReadersMixin:
                 issues += [{**s, **where, "action": "isolate_vm"} for s in _shadowing_rules(
                     rules, iso, inbound_src=None, inbound_dst=ips,
                     outbound_src=ips, outbound_dst=None)]
-            blk = next((p for p in range(200, 4000, 10) if p not in used), None)
+            blk = next((p for p in self._block_numbers() if p not in used), None)   # BLK2b1: by 1 once grouped
             if blk is not None:
                 issues += [{**s, **where, "action": "block_suspicious_ip"} for s in _shadowing_rules(
                     rules, blk, inbound_src="public", inbound_dst=ips,

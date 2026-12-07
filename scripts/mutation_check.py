@@ -237,7 +237,7 @@ MUTANTS = [
      # Re-anchored by I4E: the older version's record read by `_older_record`, undone in older.py.
      '        older = _older_record(state)\n        if older and not _is_quarantine_nsg(older["nsg_name"]):\n',
      '        older = _older_record({k: v for k, v in state.items() if k != "placements"})\n        if older:\n'),
-    ("M23", "an unblock doesn't look behind the quarantine (L27)", UNB,
+    ("M23", "an unblock doesn't look behind the quarantine (L27)", "glorfindel/providers/azure/unblock_away.py",
      # Followed into _original_away (U3F), which looks behind a bare NIC too.
      '        if not q and t0.get("own_nsg_id"):\n            return None',
      '        if q or t0.get("own_nsg_id"):\n            return None'),
@@ -2613,11 +2613,11 @@ TESTS.update({f"M{n}": "tests/unit/test_reassert.py" for n in (1022, 1024, 1025)
 # NIC's NSG that is its subnet's too may be a perimeter block. Range M1100–M1119.
 MUTANTS += [
     ("M1100", "the unblock behind the quarantine follows the state's 'none' over a tag naming X: "
-              "`not_found`, the IP still blocked on X (ISU)", UNB,
+              "`not_found`, the IP still blocked on X (ISU)", "glorfindel/providers/azure/unblock_away.py",
      "            return self._original_from_tags(q, nic_id) if original is _UNKNOWN else self._tag_over_none(q, nic_id)\n",
      "            return self._original_from_tags(q, nic_id) if original is _UNKNOWN else None\n"),
     ("M1101", "a tag that can't be read behind the state's 'none' reads as 'none' at the unblock: "
-              "`not_found` on a guess (ISU)", UNB,
+              "`not_found` on a guess (ISU)", "glorfindel/providers/azure/unblock_away.py",
      # Since U3F the unblock reads it in _original_away.
      "            return self._original_from_tags(q, nic_id) if original is _UNKNOWN else self._tag_over_none(q, nic_id)\n",
      "            if original is _UNKNOWN:\n"
@@ -2658,7 +2658,7 @@ MUTANTS += [
      SWP, '        return None if target and target.lower() == (self._subscription_id or "").lower() '
           'else (target or "?")\n', "        return None\n"),
     ("M1113", "a plain-named block on a NIC's NSG that is its subnet's too: said an older version's "
-              "only, never a perimeter block (ISU)", UNB,
+              "only, never a perimeter block (ISU)", "glorfindel/providers/azure/unblock_away.py",
      'if t.get("subnet_nsg_too") else', "if False else"),
     ("M1114", "a NIC's own NSG that is its subnet's too not marked: the perimeter block unsaid (ISU)", NET,
      '**({"subnet_nsg_too": True} if own_id and subnet_nsg and tuple(',
@@ -3432,12 +3432,12 @@ TESTS.update({"M1395": "tests/unit/test_invariant_regressions.py -k escalations_
 # our quarantine, or the NIC left bare; never `not_found` on a NIC whose original is unknown.
 _U3F = "tests/unit/test_invariant_regressions.py -k an_unblock"
 MUTANTS += [
-    ("M1343", "the unblock looks behind a quarantine only: a bare NIC's own NSG unread (U3F)", UNB,
+    ("M1343", "the unblock looks behind a quarantine only: a bare NIC's own NSG unread (U3F)", "glorfindel/providers/azure/unblock_away.py",
      '        if not q and t0.get("own_nsg_id"):\n            return None', "        if not q:\n            return None"),
     ("M1344", "a bare NIC held in quarantine, its original unknown: nothing away, `not_found` (U3F)",
-     UNB, "        if original is _UNKNOWN and _held_in_quarantine(nic_id):\n", "        if False:\n"),
+     "glorfindel/providers/azure/unblock_away.py", "        if original is _UNKNOWN and _held_in_quarantine(nic_id):\n", "        if False:\n"),
     ("M1345", "a bare NIC's own NSG read from the state only: our tag ignored, the state lost (U3F)",
-     UNB, "        if q_bare is not None:\n            return tagged\n", ""),
+     "glorfindel/providers/azure/unblock_away.py", "        if q_bare is not None:\n            return tagged\n", ""),
 ]
 TESTS.update({"M1343": f"{_U3F} {INVARIANTS}", "M1344": _U3F, "M1345": _U3F})
 # I4B: the search on every NSG (_unplaced_blocks) stands in for M1345's NIC when the subscription's NSGs
@@ -4932,27 +4932,27 @@ MUTANTS += [
     ("M1591", "a rewrite counts its own numbers as taken: moved to the first free one, under an allow (I5R)",
      NSG, '    own = {in_name.lower(): "inbound", out_name.lower(): "outbound"}\n', "    own = {}\n"),
     ("M1592", "a perimeter block written again moves down (I5R)", "glorfindel/providers/azure/blocks.py",
-     '        priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, 10)\n',
-     '        priority = _pair_priorities(existing, "", "", 200, 10)\n'),
+     '        priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, block_step())\n',
+     '        priority = _pair_priorities(existing, "", "", 200, block_step())\n'),
     ("M1593", "a VM's block written again moves down (I5R)", "glorfindel/providers/azure/blocks.py",
-     "        priority = _pair_priorities(existing, *own, 200, 10, assigned.get(nsg_key, set()))\n",
-     '        priority = _pair_priorities(existing, "", "", 200, 10, assigned.get(nsg_key, set()))\n'),
+     "        priority = _pair_priorities(existing, *own, 200, step, assigned.get(nsg_key, set()))\n",
+     '        priority = _pair_priorities(existing, "", "", 200, step, assigned.get(nsg_key, set()))\n'),
     ("M1594", "an isolation by rules written again moves down (I5R)", ISO,
      "        priority = _pair_priorities(existing, *own, self.ISOLATION_PRIORITY, 1, assigned.get(nsg_key, set()))\n",
      '        priority = _pair_priorities(existing, "", "", self.ISOLATION_PRIORITY, 1, assigned.get(nsg_key, set()))\n'),
     ("M1595", "the unblock of a deleted VM looks nowhere: `not_found`, the block left (I5R, I7S's cause)", UNB,
      "                return self._gone_vm_blocks(resource_id, vm_name, ip)\n",
      "                return [], []\n"),
-    ("M1596", "the unblock of a deleted VM forgets the NICs its isolation's state names (I5R)", UNB,
+    ("M1596", "the unblock of a deleted VM forgets the NICs its isolation's state names (I5R)", "glorfindel/providers/azure/unblock_away.py",
      "        known = self._known_nics(resource_id, _load_isolation_state(resource_id) or {})\n",
      "        known = self._known_nics(resource_id, {})\n"),
     ("M1597", "the unblock of a deleted VM looks for its isolation's names: the isolation off, the block left (I5R)",
-     UNB, "                                      self._block_rule_prefix(ip), deleted)\n",
+     "glorfindel/providers/azure/unblock_away.py", "                                      self._block_rule_prefix(ip), deleted)\n",
      '                                      "glorfindel-iso", deleted)\n'),
-    ("M1598", "the unblock of a deleted VM reads an unreadable state as nothing (I5R, SEC4b)", UNB,
+    ("M1598", "the unblock of a deleted VM reads an unreadable state as nothing (I5R, SEC4b)", "glorfindel/providers/azure/unblock_away.py",
      '        failed = self._gone_vm_unknown(resource_id or vm_name, vm_name, "block")\n',
      "        failed = []\n"),
-    ("M1599", "the unblock of a deleted VM leaves in silence the rules nothing names (I5R)", UNB,
+    ("M1599", "the unblock of a deleted VM leaves in silence the rules nothing names (I5R)", "glorfindel/providers/azure/unblock_away.py",
      "        failed += self._unnamed_blocks(vm_name, ip, known, resource_id if lost else None)\n", ""),
 ]
 TESTS.update({mid: f"{_I5R_KEEP} {INVARIANTS}" for mid in ("M1590", "M1591", "M1592", "M1593", "M1594")})
@@ -5013,15 +5013,15 @@ MUTANTS += [
     ("M1628", "our rule turned to the other direction frees its number: the rewrite collides (RB1)", NSG,
      '            if own.get(_rule_name(r).lower()) != _enum_text(getattr(r, "direction", ""))} | set(taken)\n',
      '            if _rule_name(r).lower() not in own} | set(taken)\n'),
-    ("M1629", "the unblock of a deleted VM leaves a rule without saying how to take it off (RB1)", UNB,
+    ("M1629", "the unblock of a deleted VM leaves a rule without saying how to take it off (RB1)", "glorfindel/providers/azure/unblock_away.py",
      '                                "rien ne nomme plus)" + how.format(" si aucune VM vivante de ce nom ne bloque "\n'
      '                                                                   f"{ip} (glorfindel list)"))\n',
      '                                "rien ne nomme plus) : laissée")\n'),
-    ("M1630", "the unblock of a deleted VM, its entry lost, never looks for its perimeter block (RB1)", UNB,
+    ("M1630", "the unblock of a deleted VM, its entry lost, never looks for its perimeter block (RB1)", "glorfindel/providers/azure/unblock_away.py",
      '                elif lost and name.removesuffix("-out") == prefix', '                elif False and name.removesuffix("-out") == prefix'),
-    ("M1631", "another VM's recorded perimeter said as the deleted VM's (RB1)", UNB,
+    ("M1631", "another VM's recorded perimeter said as the deleted VM's (RB1)", "glorfindel/providers/azure/unblock_away.py",
      '        tied = self._perimeters_recorded(ip, lost) if lost else set()\n', "        tied = set()\n"),
-    ("M1632", "a perimeter block said for a deleted VM whose entry is kept (RB1)", UNB,
+    ("M1632", "a perimeter block said for a deleted VM whose entry is kept (RB1)", "glorfindel/providers/azure/unblock_away.py",
      "        failed += self._unnamed_blocks(vm_name, ip, known, resource_id if lost else None)\n",
      "        failed += self._unnamed_blocks(vm_name, ip, known, resource_id)\n"),
     ("M1633", "a merged entry read as a VM block: its own perimeter never recognised, nor checked (RB1)", PER,
@@ -5118,12 +5118,12 @@ _I4A_TESTS = " ".join(f"{_I5R}{t}" for t in (
     "the_verification_without_state_reads_the_pair_that_blocks_the_nic_now"))
 _I4A = f"{_I4A_TESTS} {INVARIANTS}"
 MUTANTS += [
-    ("M1755", "a turned rule aimed at another VM's address written again by name: that VM cut off (I4A)", BLK,
+    ("M1755", "a turned rule aimed at another VM's address written again by name: that VM cut off (I4A)", "glorfindel/providers/azure/block_holders.py",
      "            if addr in mine or (deny and not self._turned_behind(t, direction, addr, holders, pairs)):\n",
      "            if addr in mine or not deny or not self._turned_behind(t, direction, addr, holders, pairs):\n"),
-    ("M1756", "who holds the old address unknown read as nobody: the turned rule written over (I4A, A0)", BLK,
+    ("M1756", "who holds the old address unknown read as nobody: the turned rule written over (I4A, A0)", "glorfindel/providers/azure/block_holders.py",
      "            return f\"inconnu (cartes illisibles : {holders['error']})\"\n", "            return None\n"),
-    ("M1757", "an allow widened to any, on an NSG others share, written over (I4A)", BLK,
+    ("M1757", "an allow widened to any, on an NSG others share, written over (I4A)", "glorfindel/providers/azure/block_holders.py",
      '                on = "toutes les cartes derrière ce NSG" if shared else None\n', "                on = None\n"),
     ("M1758", "the first pair taken whatever it holds: the turned rule written over (I4A)", BLK,
      "            if not kept:\n                own = own or pair\n", "            own = own or pair\n"),
@@ -5147,15 +5147,15 @@ MUTANTS += [
     ("M1765", "what the block left said again once acknowledged (I4A)", RCA,
      '    if same_sid(entry.get("left_said"), sid) and not stale and (cards or _last_word(prefix, sid)):\n',
      "    if False:\n"),
-    ("M1766", "a range read as an address: nobody holds it, the turned rule written over (I4A, A0)", BLK,
+    ("M1766", "a range read as an address: nobody holds it, the turned rule written over (I4A, A0)", "glorfindel/providers/azure/block_holders.py",
      '        if "/" in addr or not addr[:1].isdigit():\n', "        if False:\n"),
     ("M1767", "the second name without the NIC's mark: the block no longer the NIC's (I4A)", NET,
      '        return base, f"{head[:80 - 4 - 3 - len(mark)]}-b-{mark}"\n', '        return base, f"{head}-b"\n'),
     ("M1768", "our deny on another VM's address lifted while a turned rule of ours waits behind it: "
-              "that VM opened (I4A, seed 42)", BLK,
+              "that VM opened (I4A, seed 42)", "glorfindel/providers/azure/block_holders.py",
      "            if addr in mine or (deny and not self._turned_behind(t, direction, addr, holders, pairs)):\n",
      "            if addr in mine or deny:\n"),
-    ("M1769", "whether a turned rule waits behind our deny unknown, read as no: the deny lifted (I4A, A0)", BLK,
+    ("M1769", "whether a turned rule waits behind our deny unknown, read as no: the deny lifted (I4A, A0)", "glorfindel/providers/azure/block_holders.py",
      "        if found is None:\n            return True\n", "        if found is None:\n            return False\n"),
 ]
 TESTS.update({f"M{n}": _I4A for n in range(1755, 1770)})
@@ -5244,7 +5244,7 @@ MUTANTS += [
     ("M1901", "a NIC with no NSG it knows: its block looked for nowhere else, `not_found` (I4B, macOS run)", UNB,
      "        if unplaced:\n", "        if False:\n"),
     ("M1902", "the block's guard reads only the NIC's own block rules: a turned isolation rule behind our "
-              "deny not seen, the new VM opened (I4B, the lot's fourth point)", BLK,
+              "deny not seen, the new VM opened (I4B, the lot's fourth point)", "glorfindel/providers/azure/block_holders.py",
      '                or _waits_for(self._network, holders.setdefault("world", {}),\n',
      '                or False and _waits_for(self._network, holders.setdefault("world", {}),\n'),
     ("M1903", "the NSGs or NICs unreadable read as no turned rule behind our deny: lifted (I4B, A0)", "glorfindel/providers/azure/turned.py",
@@ -5262,7 +5262,7 @@ TESTS.update({f"M{n}": _I4B for n in range(1890, 1906)})
 # VM that took the address and its NSG, stays. M1906.
 MUTANTS += [
     ("M1906", "the search on every NSG takes off a turned allow aimed at the VM that took the address: "
-              "cut off (I4B, review)", UNB,
+              "cut off (I4B, review)", "glorfindel/providers/azure/unblock_away.py",
      "                err = (_held_by_turned(self._network, guard, n_rg, n_name, name, owner[name.lower()], mates)\n"
      "                       or self._delete_rule(n_rg, n_name, name))\n",
      "                err = self._delete_rule(n_rg, n_name, name)\n"),
@@ -5458,8 +5458,9 @@ MUTANTS += [
 TESTS.update({f"M{n}": f"{_I4D} {INVARIANTS}" for n in (2067, 2068)})
 # I4D's review: the kept deny says the other VM it cuts off (the addresses no longer the NIC's).
 MUTANTS += [
-    ("M2069", "a kept deny never says the VM it cuts off (I4D, review)", BLK,
-     '        return " ; ".join(said)\n\n    def _block_ip_vm(', '        return ""\n\n    def _block_ip_vm('),
+    ("M2069", "a kept deny never says the VM it cuts off (I4D, review)", "glorfindel/providers/azure/block_holders.py",
+     # Moved with _also_cuts into block_holders.py (BLK2b1): its last line.
+     '        return " ; ".join(said)\n', '        return ""\n'),
     ("M2070", "the reassertion's card leaves out the VM a kept deny cuts off (I4D, review)", RCA,
      """f"removing it would open {vm}" + (f"; it also covers {x['also']}" if x.get("also") else "")""",
      """f"removing it would open {vm}" + "\""""),
@@ -5484,7 +5485,7 @@ MUTANTS += [
     ("M2073", "the block's guard reads this NIC's addresses only (I4D, second review)", BLK,
      "                                                           list(holders.get(\"vm_nics\") or {})):\n",
      "                                                           t[\"private_ips\"]):\n"),
-    ("M2074", "a kept deny says another NIC of the same VM as another VM (I4D, second review)", BLK,
+    ("M2074", "a kept deny says another NIC of the same VM as another VM (I4D, second review)", "glorfindel/providers/azure/block_holders.py",
      "            if addr in vm_nics:\n                said.append(",
      "            if False:\n                said.append("),
 ]
