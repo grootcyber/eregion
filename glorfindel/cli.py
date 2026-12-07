@@ -766,8 +766,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     console.print(f"  Resource : {_esc_markup(_vm_said(resource_id))}")
     console.print(f"  Vault    : {_esc_markup(_short_name(vault))}")
     identity, restores = _restore_identity()
-    console.print(f"  Identity : {'' if restores else '[yellow]'}{_esc_markup(identity)}"
-                  f"{'' if restores else '[/yellow]'}")
+    console.print(f"  Identity : {'' if restores else '[yellow]'}{_esc_markup(identity)}{'' if restores else '[/yellow]'}")
     before, why_before = _restore_before(resource_id, before)
     if before:
         console.print(f"  Before   : {before}  [dim]({_esc_markup(why_before)})[/dim]")
@@ -1901,9 +1900,7 @@ def _restore_identity() -> tuple[str, bool]:
     workstation restored as someone else (bench, 09/11)."""
     def env(name: str) -> str:
         return os.environ.get(name, "").strip()
-    # A certificate (AZURE_CLIENT_CERTIFICATE_PATH) stands for the secret: the workstation's pair (TOT1e).
-    cid, secret, tenant = (env("AZURE_CLIENT_ID"), env("AZURE_CLIENT_SECRET") or env("AZURE_CLIENT_CERTIFICATE_PATH"),
-                           env("AZURE_TENANT_ID"))
+    cid, tenant, secret = env("AZURE_CLIENT_ID"), env("AZURE_TENANT_ID"), env("AZURE_CLIENT_SECRET") or env("AZURE_CLIENT_CERTIFICATE_PATH")  # a certificate stands for the secret (TOT1e)
     other = ("DefaultAzureCredential silently falls back to another identity (for example, a managed identity "
              "or the operator's az login). This may differ from the console identity")
     if not (cid or secret):
