@@ -640,9 +640,11 @@ def test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves(tmp_pat
 def test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_before_it(tmp_path, monkeypatch):
     """ACK1 (#1810), the case that counts: the watch puts the VM back in human_only (`revoke`) while an
     activation acknowledges more reserves. Out of the lock, the activation's read came before the revoke and
-    its write after: the acknowledgment revoked written back, with its date and its author — a VM back in
-    human_only keeping reserves accepted. Under the lock, after both, either the VM is revoked (nothing
-    acknowledged), or the acknowledgment came after the revoke whole (its new codes alone), never the old set."""
+    its write after: the codes revoked written back, merged with the new ones under this write's date and author
+    (`first`) — a VM back in human_only keeping reserves accepted. Under the lock, after both, either the VM is
+    revoked (nothing acknowledged), or the acknowledgment came after the revoke whole (its new codes alone),
+    never the codes read before it. The whole disarm (the mode written, then `revoke`) beside an activation's two
+    steps: `test_a_disarm_beside_an_activation_never_leaves_its_reserves_acknowledged` (B1, test_config_queue.py)."""
     from glorfindel import readiness
     monkeypatch.setattr(readiness, "_STATE_FILE", tmp_path / "readiness.json")
     readiness.record_assessment({"vm": "web", "verdict": "reserve", "reserve_codes": ["c1", "c2"], "reasons": []},

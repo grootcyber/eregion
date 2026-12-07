@@ -5705,7 +5705,7 @@ briques:
   - id: g-acquittement-sous-verrou
     composant: glorfindel
     poste: g-agir
-    nom: "An activation's acknowledged reserves merged under the readiness lock that writes them: two activations at once keep both sets, and a VM put back in human_only is never given back the reserves acknowledged before; a race between two writers in the test, held until the other has read; mutant M2050 caught"
+    nom: "An activation's acknowledged reserves merged under the readiness lock that writes them: two activations at once keep both sets, and a revoke is never written over by the codes read before it; a race between two processes in the test, the first held after its read until the second has returned, half a second at most; mutant M2050 caught. r2: a VM put back in human_only by the queue or the CLI (the mode written, then revoke) is never given an older acknowledgment — the reserves noted only while the file still says the VM autonomous, read again under that lock; an erase read under the lock that erases; mutants M2051–M2054 caught"
     etat: main
     release: "0.7"
     lots: [ACK1]
