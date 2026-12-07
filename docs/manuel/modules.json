@@ -1334,6 +1334,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-budget-modele-local",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A price of $0 believed for a local model alone (ollama/, ollama_chat/, a local GLORFINDEL_LLM_BASE_URL read as written, no DNS), and a price LiteLLM cannot read counted $0 for a local model too; anywhere else a $0 counts the unknown price, in the watch's breaker, Annatar's planner journal and the harness meter; the option local model (GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY) counts each of the watch's calls the real's day / N, off and said when malformed or above a billion, never above the ceiling per minute, the planner's unknown lines at the configured price; the watch says its model, local or not, the price read and its source at its start, no request; mutants M5591-M5594, M5598 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MBC3"
+   ],
+   "issue": 1863,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-disjoncteur-dollars",
    "composant": "glorfindel",
    "poste": "g-porte",
