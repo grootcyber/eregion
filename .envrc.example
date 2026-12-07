@@ -56,11 +56,11 @@ export ANTHROPIC_API_KEY=sk-ant-...
 #
 export GLORFINDEL_AZURE_CLIENT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 export GLORFINDEL_AZURE_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-# ⚠ Le poste qui restaure (glorfindel restore, docs/banc-t1486.md, étape 6) a besoin de la paire de
-# la console : décommenter et remplir ces deux lignes. Vide, le restore ne fait pas échouer, il prend
-# une autre identité sans le dire (RST1) ; make azure-pairs-expiry lit la date de fin de son secret.
-# Une ligne par variable, la valeur écrite (pas une référence) : make pair-rotate PAIR=<paire> la
-# réécrit en place à chaque rotation (ROT1, docs/operations.md, « Faire tourner un secret »).
+# La paire de la console et celle du bot : décommenter et remplir ces lignes pour lancer la console ou le
+# bot depuis ce poste ; make azure-pairs-expiry lit la date de fin de leur secret. Une ligne par
+# variable, la valeur écrite (pas une référence) : make pair-rotate PAIR=<paire> la réécrit en place à
+# chaque rotation (ROT1, docs/operations.md, « Faire tourner un secret »). Le restore du poste ne la
+# prend plus (TOT1e) : il a sa paire à lui, plus bas.
 # export EREGION_CONSOLE_AZURE_CLIENT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 # export EREGION_CONSOLE_AZURE_CLIENT_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 # export GLORFINDEL_BOT_AZURE_CLIENT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -81,10 +81,19 @@ export AZURE_TENANT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 # restaure). Les injecteurs ne le prennent jamais (ANNATAR_AZURE_CLIENT_* seulement).
 export AZURE_CLIENT_ID=$GLORFINDEL_AZURE_CLIENT_ID
 export AZURE_CLIENT_SECRET=$GLORFINDEL_AZURE_CLIENT_SECRET
-# Un restore depuis la CLI de ce poste, le chemin d'un humain comme la console : sa paire, pour
-# cette commande seulement —
-#   AZURE_CLIENT_ID=$EREGION_CONSOLE_AZURE_CLIENT_ID AZURE_CLIENT_SECRET=$EREGION_CONSOLE_AZURE_CLIENT_SECRET \
-#     glorfindel restore <resource_id> --before <ISO8601> --yes
+# ⚠ Le poste qui restaure (make bench-restore, docs/banc-t1486.md, étape 6) a sa paire à lui, jamais
+# celle de la console (TOT1e, #1820 ; docs/operations.md, « La paire du poste ») : un certificat, sa
+# clé tirée ici par make bench-restore-key (~/eregion-secrets/workstation-restore/restore.pem, 0600,
+# jamais dans le dépôt, jamais sur Imladris), son principal posé par workstation_restore.tf. Vides,
+# make bench-restore refuse et dit le geste ; make bench-restore-check les relit sans rien afficher.
+# Jamais dans host.env : Imladris ne restaure pas.
+# export EREGION_WORKSTATION_RESTORE_CLIENT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx   # terraform -chdir=infra/glorfindel-host output -raw workstation_restore_client_id
+# export EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH=$HOME/eregion-secrets/workstation-restore/restore.pem
+# Un restore depuis la CLI de ce poste sans make bench-restore : la même paire, pour cette commande
+# seulement, le secret de la watch retiré (azure-identity le préfère au certificat) —
+#   env -u AZURE_CLIENT_SECRET AZURE_CLIENT_ID=$EREGION_WORKSTATION_RESTORE_CLIENT_ID \
+#     AZURE_CLIENT_CERTIFICATE_PATH=$EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH GLORFINDEL_READ_ONLY=0 \
+#     glorfindel restore <resource_id> --before <ISO8601> --keep-isolated --yes
 # Une paire va ensemble : un …_CLIENT_ID posé sans son …_SECRET ne fait pas un principal —
 # make glorfindel-start le dit (check-azure-env).
 
