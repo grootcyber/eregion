@@ -323,13 +323,16 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
     elif result.get("status") == "release_partial":
         console.print("[red]✗ Isolation partially released — rules still in place:[/red]")
-        for item in result.get("failed", []) + result.get("older_left", []):      # ISO30: another NIC's older names
+        for item in result.get("failed", []) + result.get("older_left", []) + result.get("left", []):   # ISO30, ISO23b
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         console.print("[dim]State kept: retry `glorfindel release` after fixing the issue.[/dim]")
         _record_manual_action("release_isolation", resource_id, result)
         sys.exit(2)
     else:
-        console.print(f"[green]✓ Isolation released.[/green]  ({_esc_markup(_ids_masked(result))})")
+        from glorfindel.gestures import release_said      # ISO23b: taken_off and left, one line each
+        shown, lines = release_said(result)
+        console.print(f"[green]✓ Isolation released.[/green]  ({_esc_markup(_ids_masked(shown))})\n" + "".join(
+            f"  • {_esc_markup(_ids_masked(line))}\n" for line in lines).rstrip("\n"))
         _record_manual_action("release_isolation", resource_id, result)
         if result.get("status") == "released":
             from glorfindel.gestures import released

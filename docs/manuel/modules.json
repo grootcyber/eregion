@@ -4150,6 +4150,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-levee-supprimee-sans-probation",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The lift of a VM proven deleted (its own read answers not found, ISO23's proof) opens no probation, by the one lift rule (the release and reset of the CLI and of the queue): VM deleted, no probation, said on the receipt, the card and the CLI; a VM created again under the same id inherits none; a 403, a 429, a NIC's 404 keep the probation; a suspended probation it had stays, its way out said; the CLI says taken_off and left one per line, left on a partial release too; mutants M2565-M2569 caught; to measure on the bench",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO23b"
+   ],
+   "issue": 1833,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-orpheline-redite",
    "composant": "glorfindel",
    "poste": "g-agir",

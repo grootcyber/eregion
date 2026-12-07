@@ -72,6 +72,9 @@ def test_a_nic_now_on_a_vm_of_the_same_name_keeps_its_rules_said(monkeypatch):
     said = out.get("left") or []
     assert sorted(x.split(" left:")[0] for x in said) == sorted(f"rg-net/nsg-subnet/{n}" for n in pair), said
     assert all("rg-b/web" in x and x.count("az network nsg rule delete") == 1 for x in said), said
+    # ISO23b (the r2 of ISO22b): the gesture in full, its NSG and its rule named — never the bare command
+    assert all(f"(az network nsg rule delete -g rg-net --nsg-name nsg-subnet -n {x.split(' left:')[0].rsplit('/', 1)[-1]})"
+               in x for x in said), said
 
 
 def test_a_rule_turned_into_an_allow_for_a_live_vm_is_kept_said(monkeypatch):
