@@ -3764,6 +3764,7 @@ async function confirmRestore(vmName, escId) {
       style="width:100%;font-family:var(--font);background:var(--bg2);color:var(--text);border:1px solid var(--border);padding:4px 6px">
     <div id="restore-why" style="color:var(--dim);font-size:11px;margin-top:4px">${_attr(d.why)}</div>
     <div id="restore-warning" style="color:var(--orange);font-size:11px;margin-top:4px">${d.warning ? '⚠ ' + _attr(d.warning) : ''}</div>
+    ${d.bounds ? `<div id="restore-bounds" style="color:var(--dim);font-size:11px;margin-top:4px">${_attr(d.bounds)}</div>` : ''}
     <div style="margin-top:6px"><button class="action" ${_on('click', 'restorePoints', vmName, escId)} style="font-size:10px;padding:2px 7px">↺ Points before this moment</button></div>
     <div id="restore-points" style="margin-top:8px;font-size:11px"></div>
     <div style="color:var(--dim);font-size:11px;margin-top:8px">~20 min, the VM offline meanwhile. Glorfindel releases the isolation once the restore is done.</div>

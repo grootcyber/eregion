@@ -1842,6 +1842,9 @@ async def restore_plan_view(vm_name: str, escalation: str = "", before: str = ""
     out = {**proposed, "resource_id": resource_id, "moment": moment, "points": [], "points_error": "",
            "warning": restore_plan.moment_warning(resource_id, moment) if moment else "",
            "code_asked": restore_requests.on()}
+    if out["code_asked"]:        # TOT1d: the executor's bounds said beside the field — it judges, not the page
+        from glorfindel import restore_window
+        out["bounds"] = restore_window.said(esc or {"resource_id": resource_id})
     if not moment:
         return out
     try:
