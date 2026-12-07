@@ -108,8 +108,9 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   moment de la levée. Borné : le restore reste un geste humain, et la neutralisation est prouvée par le
   plan de contrôle.
 - **État.** **Fermé par LEV3 (PR #1547) et LEV4 (PR #1583)**, relu dans le code de `main` à `30408818`
-  (ISO21, 05/12) ; LEV5 (#1655), LEV5b (#1662), LEV6 (#1668) et LEV6b (#1677) l'entourent (ce que voit
-  l'humain, la porte illisible au geste, l'exercice levé comme un incident réel). #690 reste ouverte pour
+  (ISO21, 05/12) ; LEV5 (#1655), LEV5b (#1662), LEV5c (#1826), LEV6 (#1668) et LEV6b (#1677) l'entourent
+  (ce que voit l'humain, la porte illisible au geste, la porte lue au-delà d'une retenue — Q5 tranchée A le
+  07/12 —, l'exercice levé comme un incident réel). #690 reste ouverte pour
   LEV7 (l'exercice au banc, avec Jonathan) et LEV8 (le vocabulaire). Écartées le 02/12 : une carte
   humaine provisoire pour la 1.0, et l'acceptation de la levée d'avant LEV3 au banc. Fermé sur le code,
   la mesure au banc restant dans #690 : tranché A par Jonathan le 07/12 (la règle de R-B01), plutôt que

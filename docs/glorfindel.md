@@ -1095,10 +1095,15 @@ La règle de la levée (LEV3) décide ; LEV5 la montre, et ne lève rien de plus
   relit la porte à son geste, ou prend celle du serveur si son plan n'en a pas lu (`human_lift.door_refused`,
   une fonction pour la CLI et la file) ; une règle qui n'a pas pu être lue au geste, ou sa configuration
   (LEV5b, #1662 : la règle tiendrait toute levée, cas 3, sans atteindre la porte), est une porte
-  `unreadable`, jamais un repli sur une lecture plus ancienne. Sans restore jugé, ou sur une retenue lisible
-  des cas 1 à 3, la levée suit la dernière lecture de la watch : `not_read` se lève en un clic (un faux
-  positif sans restore reste levable) ; son texte dit quand la porte se lit (un restore terminé, rien ne
-  tenant la VM, la marge du journal passée). Une porte relue au geste qui diffère de celle du serveur,
+  `unreadable`, jamais un repli sur une lecture plus ancienne. **Une VM retenue avant la porte** (cas 1 à
+  3 : la neutralisation non prouvée, une détection après le restore, une retenue posée ou `lift_human`) a sa
+  porte lue quand même (LEV5c, #1826, Q5 tranchée A par Jonathan le 07/12) : la watch la lit à chaque passe
+  et la note (la console et le bot la montrent), la levée d'un humain la relit à son geste ; la retenue
+  reste (elle dit qui lève), la porte dit si c'est en un clic — `open` ou `unreadable`, sa confirmation
+  exigée. Aucune levée autonome ne change. Sans restore jugé (aucun, en cours ou illisible), la levée suit
+  la dernière lecture de la watch : `not_read` se lève en un clic (un faux positif sans restore reste
+  levable) ; son texte dit quand la porte se lit (un restore terminé jugé, la marge du journal passée, la
+  configuration de la levée lue). Une porte relue au geste qui diffère de celle du serveur,
   confirmée ou non (la console n'envoie aucune porte sur `closed` ni `not_read`), refuse en disant l'issue :
   l'état relu confirmé par la CLI (`--door`) ; la configuration illisible, ou bien la réparer (seules issues :
   la watch, sur la même configuration, retient avant la porte et ne la relit pas) ; ailleurs, Verify aussi,

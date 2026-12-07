@@ -26,13 +26,13 @@ NOT_ONE_CLICK = (OPEN, UNREADABLE)                  # Codex 9: never a lift in o
 CARD_TYPE = "lift_door_open"
 # The words of Verify (§4.4, the plan of IR1a): the third party's rights held, not held, or unreadable.
 WORDS = {OPEN: "held", CLOSED: "not held", UNREADABLE: "unreadable", NOT_READ: "not read"}
-# LEV5b: what « not read » means, true in each of its cases — no restore, one running or unreadable, a VM held
-# (lift_human, a lift hold, a detection after the restore): the watch reaches the door only past those and past the
-# log's margin (lift.log_settle_s, r1), and a lift reads it at its gesture only after a restore read and ended, the
-# VM not held (else it follows this).
-NOT_READ_SAID = ("the door is not read: the watch reads it once a restore has ended, its log's margin past, and "
-                 "nothing holds the VM; until then a lift reads it only after a restore read and ended, the VM not "
-                 "held")
+# LEV5b: what « not read » means, true in each of its cases — no restore, one running or unreadable, a restore the
+# watch does not judge (not in place, a point not before the incident, a VM stopped), the log's margin not past
+# (lift.log_settle_s, r1), the lift's configuration unread. LEV5c (Q5 of 07/12): a hold (cases 1 to 3) no longer
+# keeps the door unread — the watch and a lift read it past the hold.
+NOT_READ_SAID = ("the door is not read: the watch reads it when it judges a restore of the VM that has ended, its "
+                 "log's margin past and the lift's configuration read; until then a lift reads it only after a "
+                 "restore read and ended")
 
 
 def _parse(text) -> datetime | None:

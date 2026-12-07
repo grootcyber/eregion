@@ -89,13 +89,21 @@ def test_a_configuration_unread_at_the_gesture_is_a_door_unreadable_never_the_se
     assert human_lift.door_refused(p, server, VM) and human_lift.door_refused(p, "unreadable", VM) == ""
 
 
-def test_a_configuration_read_whole_and_a_readable_hold_keep_the_servers_door(monkeypatch):
-    """Out of the lot (Q5): a VM held by a readable hold (case 3) — the door not read, the server's counts."""
+@pytest.mark.parametrize("hold", ["a hold", "lift_human"])
+def test_a_configuration_read_whole_and_a_readable_hold_read_the_door_past_it(monkeypatch, hold):
+    """LEV5c (Q5 of 07/12): a VM held by a readable hold (case 3) — the door read past it, the hold kept; here the
+    cloud answers no actors, so the door reads unreadable and one click is refused (before LEV5c: the server's
+    ``not_read``, one click). Mutant M2530 (scripts/mutants/LEV5c.py)."""
     _server("not_read")
-    lift_holds.set_hold(VM, by="test", why="kept")
+    if hold == "a hold":
+        lift_holds.set_hold(VM, by="test", why="kept")
+    else:
+        real = lift_facts.config
+        monkeypatch.setattr(lift_facts, "config", lambda: (real()[0], ["vm-*"], ""))
     p = human_lift.plan(_Conn(), VM)
-    assert p["restore"] == "read" and not p.get("door") and (p["verdict"] or {}).get("case") == 3
-    assert human_lift.door_refused(p, None, VM) == ""
+    assert p["restore"] == "read" and p["door"] == "unreadable" and (p["verdict"] or {}).get("case") == 3, p
+    assert human_lift.door_refused(p, None, VM).startswith("the door reads unreadable now")
+    assert human_lift.door_refused(p, "unreadable", VM) == ""
 
 
 def test_the_rule_judges_with_the_configuration_the_plan_read_once(monkeypatch):
@@ -174,26 +182,21 @@ def test_the_queue_refuses_a_configuration_unread_unless_the_request_carries_unr
 
 # ── 2. The text of a door not read, true in each of its cases ───────────────────────────────────────────
 
-@pytest.mark.parametrize("case", ["no restore", "a restore running", "a restore unreadable", "a hold",
-                                  "lift_human"])
+@pytest.mark.parametrize("case", ["no restore", "a restore running", "a restore unreadable"])
 def test_the_text_of_a_door_not_read_is_true_in_each_of_its_cases(monkeypatch, case):
     """In each case the lift reads no door at its gesture and follows the server's ``not_read``: the text says
-    when the door is read (a restore ended, nothing holding the VM), never that this lift reads it."""
+    when the door is read (a restore ended and judged), never that this lift reads it; a hold no longer keeps
+    the door unread (LEV5c)."""
     _server("not_read")
     restore = {"no restore": NONE, "a restore running": RUNNING, "a restore unreadable": {"dry_run": True}}.get(
         case, ENDED)
-    if case == "a hold":
-        lift_holds.set_hold(VM, by="test", why="kept")
-    if case == "lift_human":
-        real = lift_facts.config
-        monkeypatch.setattr(lift_facts, "config", lambda: (real()[0], ["vm-*"], ""))
     p = human_lift.plan(_Conn(restore), VM)
     assert not p.get("door") and human_lift.door_of(p, VM) == ("not_read", [], False), (case, p)
     said = lift_door.said(lift_door.state(VM))
     assert said == lift_door.NOT_READ_SAID
     assert "reads it at its gesture" not in said
-    assert "once a restore has ended, its log's margin past, and nothing holds the VM" in said
-    assert "only after a restore read and ended, the VM not held" in said
+    assert "when it judges a restore of the VM that has ended, its log's margin past" in said
+    assert "only after a restore read and ended" in said and "held" not in said
 
 
 def test_the_console_and_the_bot_show_the_text_of_a_door_not_read():
@@ -204,7 +207,7 @@ def test_the_console_and_the_bot_show_the_text_of_a_door_not_read():
     assert lift_view.lift_of(VM)["said"] == lift_door.NOT_READ_SAID
     card = {"escalation_type": next(iter(CARDS.values())), "resource_id": VM}
     name, value = bot_lift.field(card)
-    assert name == "Lift" and "the door is not read: the watch reads it once a restore has ended" in value
+    assert name == "Lift" and "the door is not read: the watch reads it when it judges a restore" in value
     assert lift_door.NOT_READ_SAID.isascii()
 
 
