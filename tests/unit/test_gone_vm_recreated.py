@@ -221,17 +221,42 @@ def test_the_reset_of_a_deleted_vm_released_with_rules_left_is_done_and_lists_th
     assert "Nothing to reset" in _reset(w).output
 
 
+def test_the_reset_of_a_deleted_vm_released_with_rules_left_is_noted_with_them_never_clean(tmp_path, monkeypatch):
+    """The review r2 of ISO23c, finding 1: the CLI's note (manual_actions.jsonl, read by the feed) says the rules
+    left, never « clean »."""
+    import glorfindel.actions as actions
+    w = _world(tmp_path, monkeypatch)
+    names = _refused(w)
+    noted = []
+    monkeypatch.setattr(actions, "AzureConnector", lambda **_k: w["conn"])
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: noted.append(a))
+    res = CliRunner().invoke(cli.cli, ["reset", WEB, "--yes"])
+    assert res.exit_code == 0, (res.output, res.exception)
+    (action, rid, outcome), = noted
+    assert action == "reset" and outcome["status"] != "clean", outcome
+    assert names and sorted(x.split(" left:")[0].rsplit("/", 1)[-1] for x in outcome["left"]) == names, outcome
+
+
 def test_the_queue_reset_of_a_deleted_vm_released_with_rules_left_is_done_and_says_them(tmp_path, monkeypatch):
+    """Done (Q31 A), never « clean » (the review r2 of ISO23c, finding 1): the receipt's status says rules were
+    left, each listed — and the bot's words of that receipt name them, never « clean »."""
+    from glorfindel import bot
     w = _world(tmp_path, monkeypatch)
     names = _refused(w)
     doc = _ask(w, "reset")
     w["q"].poll()
     r = _receipt(w, doc)
-    assert r["state"] == "done" and r["result"]["status"] == "clean", r
+    assert r["state"] == "done" and r["result"]["status"] == "released_left", r
     left = r["result"]["left"]
     assert names and sorted(x.split(" left:")[0].rsplit("/", 1)[-1] for x in left) == names, left
     assert all("Azure refused the delete" in x for x in left), left
     assert "failed" not in r["result"] and any(NO_PROBATION in s for s in r["result"]["lift"]), r["result"]
+    code, said = bot._receipt_text(doc["id"], {"receipt": r})
+    assert code == 0 and "clean" not in said, said
+    assert f"{len(names)} rule(s) left in place" in said and "console or the CLI" in said, said
+    for n in names[:3]:
+        assert any(ln.startswith(f"• rg-app1/nsg-web-nic/{n} left: ") and "Azure refused the delete" in ln
+                   for ln in said.splitlines()), said
 
 
 def test_the_reset_of_a_deleted_vm_says_the_rules_its_release_left(tmp_path, monkeypatch):

@@ -723,8 +723,8 @@ class QueueWatch:
                 None, "reset incomplete — " + "; ".join(
                 str(x) for x in leftovers)[:600]
         self._settle(card)       # ISO23b: the lift's plan on the receipt, as the release's (« VM deleted: no probation »)
-        if left:                 # ISO23c, Q31 A: a deleted VM's rules its release left, said — the reset done
-            return "done", {"status": "clean", **({"lift": lift["said"][:4]} if lift else {}), "left": left}, None, ""
+        if left:                 # ISO23c, Q31 A: a deleted VM's rules its release left, said — done, never « clean »
+            return "done", {"status": "released_left", **({"lift": lift["said"][:4]} if lift else {}), "left": left}, None, ""
         return "done", {"status": "clean", **({"lift": lift["said"][:4]} if lift else {})}, None, ""
 
     def _do_hold_lift(self, req, card, ctx):

@@ -203,3 +203,16 @@ def test_the_page_says_a_reset_line_by_line():
     toasts = _toasts({"error": "reset incomplete — rg/nsg/a left: why", "said": ["rg/nsg/a left: why"]},
                      gesture="doRevert")
     assert toasts[-1][0] == "✗ Revert failed: reset incomplete\n• rg/nsg/a left: why", toasts
+
+
+def test_the_page_never_says_clean_of_a_reset_that_left_rules(tmp_path, monkeypatch):
+    """The review r2 of ISO23c, finding 2: rules left, the VM not read deleted by the plan (its read unreadable, or
+    deleted after it) — the toast never says « is clean ». The answer is the server's, out of the watch's receipt."""
+    w = _world(tmp_path, monkeypatch)
+    names = _refused(w)
+    got = _answered(w, "reset")
+    assert names and got.get("ok") and got["left"] is True, got
+    text = _toasts({**got, "gone": False}, gesture="doRevert")[-1][0]
+    assert "is clean" not in text and text.startswith("✓ Revert complete — vm-l: the rules said stay in place"), text
+    assert _toasts({"ok": True, "said": [NO_PROBATION], "left": False}, gesture="doRevert")[-1][0].startswith(
+        "✓ Revert complete — vm-l is clean"), "no rule left: clean, as before"

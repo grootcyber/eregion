@@ -82,7 +82,8 @@ def reset_targets(resource_id: str) -> tuple[list[dict], list[dict]]:
 def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: list[dict],
                 say=None, lift: dict | None = None, left: list | None = None) -> list[str]:
     """Lift what ``reset_targets`` found: the isolation released, each block removed. What is
-    still in place (each rule a removal could not take off) is returned — empty: the VM is clean.
+    still in place (each rule a removal could not take off) is returned — empty: nothing left to retry (clean,
+    unless ``left`` holds the rules a deleted VM's release left, below).
     ``say``: each step's outcome, as the CLI prints it.
 
     ISO23c (the Orchestra's decision on the review r1, Q31 A): a deleted VM's release that stays `released`

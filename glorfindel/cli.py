@@ -1691,7 +1691,7 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
     if (left := _probation_left(resource_id)) and (lift or {}).get("restore") != "gone":   # LEV4 r1; ISO23c: said
         console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     if not dry_run:
-        _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short})
+        _record_manual_action("reset", resource_id, {"status": "released_left" if gone else "clean", "vm": vm_short, "left": gone})
 
 
 @cli.command("reset")

@@ -5,7 +5,8 @@ a deletion is read in the watch's subscription only (another subscription's id i
 (the lift's plan deaf to it), M5544 (the plan of a deleted VM resuming its suspended probation), M5545 (`vm_gone`
 outside the subscription guard), M5546 (`reset --from-azure` without `again`). The review r1: M5560 (the reset's
 verdict no longer the release's: `left` counted on a `released`), M5561 (a rule left's gesture cut off the
-console's line), M5562 (a held lift's reason cut at its own « — » on the page)."""
+console's line), M5562 (a held lift's reason cut at its own « — » on the page). The review r2: M5585 (the
+queue's reset with rules left said « clean » again)."""
 HL = "glorfindel/human_lift.py"
 _T = "tests/unit/test_gone_vm_recreated.py"
 _C = "tests/unit/test_lift_receipt_console.py"
@@ -47,8 +48,13 @@ MUTANTS = [
               "reason loses its end, the gesture (ISO23c r1)", "eregion_console/static/glorfindel.js",
      "/^(?:released in part|reset incomplete)[^—]*(?= — )/",
      "/^[^—]*(?= — )/"),
+    ("M5585", "the queue's reset of a deleted VM released with rules left says « clean » again: the receipt, the "
+              "bot's Revert and the feed say clean while rules stay on the NSG (ISO23c r2, finding 1)",
+     "glorfindel/queue_watch.py",
+     "            return \"done\", {\"status\": \"released_left\", **",
+     "            return \"done\", {\"status\": \"clean\", **"),
 ]
 TESTS = {"M5542": f"{_T} -k suspended", "M5543": f"{_T} -k suspended",
          "M5544": f"{_T} -k never_resumes", "M5545": f"{_T} -k another_subscription",
          "M5546": f"{_T} -k reset_from_azure", "M5560": f"{_T} -k released_with_rules_left",
-         "M5561": f"{_C} -k gesture_whole", "M5562": f"{_C} -k held"}
+         "M5561": f"{_C} -k gesture_whole", "M5562": f"{_C} -k held", "M5585": f"{_T} -k released_with_rules_left"}

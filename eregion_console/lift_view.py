@@ -90,9 +90,10 @@ _GESTURE = "(az network nsg rule delete"     # a rule left's gesture (gone_left.
 
 
 def _bounded(line: str) -> str:
-    """A line of the receipt, on one line, at most ``SAID_CHARS`` — a line cut says it (« … »). A rule `left`
-    keeps its gesture whole, the command that takes it off: its middle (the why) is cut, never its end; its
-    head (where) keeps at least 60 characters (the review r1 of ISO23c, finding 2)."""
+    """A line of the receipt, on one line, at most ``SAID_CHARS`` — a line cut says it (« … ») —, save a rule
+    `left` whose gesture is longer (never cut): it keeps its gesture whole, the command that takes it off; its
+    middle (the why) is cut, never its end; its head (where) keeps at least 60 characters (the review r1 of
+    ISO23c, finding 2; r2, finding 3: Azure's longest names make such a line run past the bound)."""
     line = " ".join(line.split())
     if len(line) <= SAID_CHARS:
         return line
@@ -108,8 +109,9 @@ def receipt_said(result: dict) -> dict:
     the plan's lines (`lift`: « VM deleted: no probation », a suspended probation's way out), the rules a deleted
     VM's release took off and those it left (``gestures.release_said``: `taken_off`, `left`, a partial one's too),
     what the release or the reset could not take off (`failed`), another NIC's older names (`older_left`), the
-    probation's line. Text only — the page writes it as text (#254); bounded. {"said": [...], "gone": bool}, or
-    {} when the receipt says nothing of it."""
+    probation's line. Text only — the page writes it as text (#254); bounded. {"said": [...], "gone": bool,
+    "left": bool — rules the release left, the page never says « clean » (r2, finding 2)}, or {} when the
+    receipt says nothing of it."""
     from glorfindel.gestures import release_said
     from glorfindel.human_lift import GONE_SAID
     if not isinstance(result, dict):
@@ -122,7 +124,8 @@ def receipt_said(result: dict) -> dict:
     lines = [_bounded(x) for x in lines if x and x.strip()]
     if len(lines) > SAID_LINES:
         lines = lines[:SAID_LINES - 1] + [f"… and {len(lines) - SAID_LINES + 1} more"]
-    return {"said": lines, "gone": any(x.startswith(GONE_SAID) for x in plan)} if lines else {}
+    return {"said": lines, "gone": any(x.startswith(GONE_SAID) for x in plan), "left": bool(result.get("left"))} \
+        if lines else {}
 
 
 def door_refusal(resource_id: str, door: str) -> str:

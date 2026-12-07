@@ -3847,7 +3847,7 @@ async function doRevert(vmName, door = '') {
   try {
     const r = await _post(`/api/action/revert/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
-    if (d.ok) toast('✓ Revert complete — ' + vmName + (d.gone ? ' (VM deleted)' : ' is clean') + _liftSaid(d),
+    if (d.ok) toast('✓ Revert complete — ' + vmName + (d.gone ? ' (VM deleted)' : d.left ?': the rules said stay in place' : ' is clean') + _liftSaid(d),
                     d.said ? 12000 : 3000);
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
     else toast('✗ Revert failed: ' + _liftFailed(d), d.said ? 15000 : 10000);
