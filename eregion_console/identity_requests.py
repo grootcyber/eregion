@@ -19,7 +19,10 @@ switch off, a card that does not wait or is not an identity card, a proposal the
 not propose, any request of this card that waits already (whatever its proposal and its verb), a verb
 ``identity`` took already on this card (``card_rate``: its way back alone remains), a way back with no receipt
 of ``identity`` read for its verb done (before it, or past ``DONE_KEEP_S``, 30 days — as long as identity's register
-keeps the verb, IR1cq —: a human's gesture then). *Taken*
+keeps the verb, IR1cq —: a human's gesture then), and a way back identity would refuse (IR1cq r1): its receipt
+``done`` never saying Graph held the verb (``NOT_HELD``), or its evidence older than identity reads it again
+(``identity_queue.EVIDENCE_DAYS``, 3 days, less ``EVIDENCE_MARGIN_S``: ``EVIDENCE_GONE``) — the card says it in
+place of the button. *Taken*
 as ``identity``'s register counts it (``TAKEN_FAILED``): done, or failed once claimed. A receipt says the card
 and the verb of its request once ``identity`` verified it (IR1cn): bound to that card alone. A receipt naming no
 card — ``received`` as ``judge`` writes it first, ``interrupted`` of a request cut before it was verified, or left
@@ -66,6 +69,14 @@ _WAY_BACK = frozenset(iq.UNDO.values())
 # refusal (the rates, the switch, the register unreadable…: no entry written) and a failure while judged (no
 # code: nothing done) take nothing.
 TAKEN_FAILED = frozenset({"write_failed", "interrupted"})
+# IR1cq r1 (#1827): why the way back of a verb done is not offered — said on the card in place of its button, and
+# by the server's refusal. identity's register refuses it unless Graph said the verb held (``undone_by_me``); and
+# identity reads the evidence again for it, over ``EVIDENCE_DAYS`` days (``evidence_mismatch`` past them, critical).
+NOT_HELD = ("Graph never said the principal disabled after identity's verb: a human checks it and enables it again "
+            "by hand in the test tenant")
+EVIDENCE_GONE = (f"the evidence is no longer read by identity (its line older than {iq.EVIDENCE_DAYS} days, less "
+                 f"{iq.EVIDENCE_MARGIN_S // 60} minutes): enabling the principal again is a human's gesture, by "
+                 "hand in the test tenant")
 
 
 def read_only() -> str:
@@ -188,7 +199,8 @@ def view(card: dict, *, root=None, mine=None, read=None, now: float | None = Non
                       "weight": str(p.get("weight") or ""), "target_id": str(target.get("id") or ""),
                       "target_name": str(target.get("name") or ""),
                       "done": _done(mine_p, verb), "taken": held["verb"] if held else "",
-                      "undone": _taken(mine_p, iq.UNDO.get(verb, "-")) is not None})
+                      "undone": _taken(mine_p, iq.UNDO.get(verb, "-")) is not None,
+                      "undo_why": _way_back_why(card, p, mine_p, verb, now) if verb in iq.UNDO else ""})
     # Any request of the card still able to be taken holds every button of the card: its receipt comes first.
     # Read-only (IR1cp): the page greys every button, this reason on hover — the server refuses the click too.
     return {"on": iq.enabled(), "receipts": read is not None, "proposals": shown, "requests": requests,
@@ -197,6 +209,44 @@ def view(card: dict, *, root=None, mine=None, read=None, now: float | None = Non
 
 def _done(requests: list[dict], verb: str) -> bool:
     return any(q["verb"] == verb and q.get("state") == "done" for q in requests)
+
+
+def _instant(value) -> float | None:
+    """An ISO instant as epoch seconds (naive: UTC, as Log Analytics writes it) — None when it is none."""
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.fromisoformat(str(value or "").strip().replace(" ", "T", 1).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def evidence_until(card: dict, proposal: dict) -> float | None:
+    """IR1cq r1: until when the way back of ``proposal`` may be asked — identity reads its evidence again over
+    ``EVIDENCE_DAYS`` days, less ``EVIDENCE_MARGIN_S``. From the earliest instant read: the line's own time on the
+    card (``identity_plan.event_at``, the ``TimeGenerated`` the workspace's window counts — the tightest), and the
+    proposal's ``issued_at``, signed by the watch (the line precedes it: a card's field later than it never widens
+    the offer). The line's time not read: ``issued_at`` less the rule's window (``EVIDENCE_LEAD_S``). None when
+    nothing is read: never offered."""
+    plan = card.get("identity_plan") if isinstance(card.get("identity_plan"), dict) else {}
+    issued, line = _instant(proposal.get("issued_at")), _instant(plan.get("event_at"))
+    if issued is None:
+        return None
+    start = min(line, issued) if line is not None else issued - iq.EVIDENCE_LEAD_S
+    return start + iq.EVIDENCE_DAYS * 86400 - iq.EVIDENCE_MARGIN_S
+
+
+def _way_back_why(card: dict, proposal: dict, requests: list[dict], verb: str, now: float) -> str:
+    """'' when the way back of ``verb`` may be asked from here, as identity would take it — else why not (IR1cq
+    r1): its receipt ``done`` never said Graph held it (``NOT_HELD``, as ``identity_register.undone_by_me``
+    counts), or its evidence past what identity reads again (``EVIDENCE_GONE``)."""
+    done = [q for q in requests if q["verb"] == verb and q.get("state") == "done"]
+    if done and not any(q.get("held") is True for q in done):
+        return NOT_HELD
+    until = evidence_until(card, proposal)
+    if until is None or now >= until:
+        return EVIDENCE_GONE
+    return ""
 
 
 def _taken(requests: list[dict], verb: str = "", *, forward: bool = False) -> dict | None:
@@ -269,6 +319,11 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
                          "from here — if identity disabled the principal (its receipt done goes 30 days after its "
                          "writing, as its register forgets the verb; any other, two hours after, once its request "
                          "is gone), a human checks it and enables it again by hand in the test tenant"}
+    # IR1cq r1: a way back identity would refuse — not held, or its evidence no longer read (``evidence_mismatch``,
+    # a critical card): refused here, its reason said.
+    if verb != said and (why := _way_back_why(card, proposal, [q for q in seen["requests"]
+                                                              if q["proposal"] in (digest, "")], said, now)):
+        return {"error": f"{why} — the way back is not asked from here"}
     asked = iq.deposit(SERVICE, card_id=card_id, proposal=proposal, by=by, verb=verb, root=root)
     if "error" in asked:
         return {"error": asked["error"]}

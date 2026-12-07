@@ -641,8 +641,9 @@ class IdentityExecutor:
 
     def _done(self, name: str, st: os.stat_result, done: dict) -> bool:
         """IR1cq: whether the receipt says ``done``, read by ``identity_receipts.said`` under identity's own key —
-        once per version of its file (``done``, this sweep's). Unreadable, of another key: not done, swept."""
-        version = (st.st_mtime_ns, st.st_size)
+        once per version of its file (its inode, mtime, ctime and size; ``done``, this sweep's). Unreadable, of
+        another key: not done, swept."""
+        version = (st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
         held = self._done_read.get(name)
         if held is None or held[0] != version:
             service, _, rest = name.partition("-")

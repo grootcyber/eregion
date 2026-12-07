@@ -71,19 +71,22 @@ def runs(tmp_path, monkeypatch):
 _SIGNALS = itertools.count(1)
 
 
-def _card(name="app-target") -> tuple[str, dict]:
-    """An identity card of the store, the watch's proposal joined to it."""
+def _card(name="app-target", event_at=None) -> tuple[str, dict]:
+    """An identity card of the store, the watch's proposal joined to it — ``event_at``: its plan's line's time."""
     from glorfindel import escalations
     cid = escalations.record(signal_id=f"s-{next(_SIGNALS)}", resource_id=VM, action="", escalation_type="identity_change",
                              reason="a credential added")
     proposal = _proposal(cid, name)
-    assert escalations.refresh(cid, "a credential added", **{iq.CARD_FIELD: [proposal]})
+    plan = {} if event_at is None else {"identity_plan": {"event_at": event_at}}
+    assert escalations.refresh(cid, "a credential added", **{iq.CARD_FIELD: [proposal]}, **plan)
     return cid, proposal
 
 
-def _receipt(root, rid: str, card_id: str, verb: str, state: str, code="", reason="", signer=EXECUTOR):
+def _receipt(root, rid: str, card_id: str, verb: str, state: str, code="", reason="", signer=EXECUTOR, result=None):
+    """identity's receipt; ``done`` says Graph held the verb, as identity writes it (``_run``), unless ``result``."""
+    result = ({"held": True, "before": True, "after": False} if state == "done" else {}) if result is None else result
     body = {"request": rid, "service": "console", "card": card_id, "verb": verb, "target": SP, "state": state,
-            "code": code, "from": "", "reason": reason, "result": {}, "at": "2026-12-05T10:00:00+00:00"}
+            "code": code, "from": "", "reason": reason, "result": result, "at": "2026-12-05T10:00:00+00:00"}
     path = ir.receipt_path("console", rid, root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(ir.sign("receipt", body, signer)), encoding="utf-8")
@@ -418,7 +421,8 @@ def test_a_done_receipt_behind_many_newer_ones_still_offers_the_way_back(runs, m
     """M2537 (IR1cq, #1827): identity keeps a receipt ``done`` 30 days, its request swept — behind it, the newer
     receipts of other requests (up to 1,440 at identity's rates: tests/unit/test_identity_executor.py). The console
     reads as many as the watch (``identity_receipts.READ_MAX``), the newest first: the way back stays offered, and
-    asked, it is deposited — as long as identity would accept it."""
+    asked, it is deposited — its evidence still read by identity (the proposal young here; past it, the test
+    below)."""
     import os
     import shutil
     import eregion_console.identity_requests as idr
@@ -436,6 +440,68 @@ def test_a_done_receipt_behind_many_newer_ones_still_offers_the_way_back(runs, m
     assert p["done"] and not p["undone"]
     back = _ask(cid, proposal, "entra_enable_principal")
     assert back["verb"] == "entra_enable_principal" and "error" not in back
+
+
+def _epoch(text: str) -> float:
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+
+
+@pytest.mark.parametrize("line", ["before", "unread", "after"])
+def test_the_way_back_is_offered_while_identity_reads_its_evidence_and_said_past_it(runs, line):
+    """M3831 (IR1cq r1, #1827, finding 1): identity reads the evidence again for the way back too, over
+    ``EVIDENCE_DAYS`` days (identity_evidence.py's ``timespan``) — past them, refused ``evidence_mismatch``, a
+    critical card. The console offers the way back until the line is that old, less ``EVIDENCE_MARGIN_S``: just
+    under, the button and the deposit; just past, no button, the reason said in its place and the server's
+    refusal, nothing deposited. The line's time is the card's (``identity_plan.event_at``) when it is read and not
+    after the proposal's signature; else the signature, less the rule's window."""
+    import eregion_console.identity_requests as idr
+    from glorfindel import escalations
+    issued = _epoch(_proposal("c-0")["issued_at"])
+    event_at = {"before": datetime.fromtimestamp(issued - 1800, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "unread": "", "after": datetime.fromtimestamp(issued + 7200, timezone.utc).isoformat()}[line]
+    cid, proposal = _card(event_at=event_at)
+    start = {"before": _epoch(event_at) if line == "before" else 0.0,
+             "unread": _epoch(proposal["issued_at"]) - iq.EVIDENCE_LEAD_S,
+             "after": _epoch(proposal["issued_at"])}[line]
+    until = start + iq.EVIDENCE_DAYS * 86400 - iq.EVIDENCE_MARGIN_S
+    card = escalations.card_of(cid)
+    assert idr.evidence_until(card, proposal) == pytest.approx(until, abs=1)
+    rid = _ask(cid, proposal)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", "done")
+    late = idr.view(card, root=runs, now=until + 2)["proposals"][0]
+    assert late["done"] and late["undo_why"] == idr.EVIDENCE_GONE
+    assert "no longer read by identity" in late["undo_why"] and "a human's gesture" in late["undo_why"]
+    refused = idr.ask(cid, aq.digest(proposal), "entra_enable_principal", root=runs, by={}, now=until + 2)
+    assert refused["error"] == f"{idr.EVIDENCE_GONE} — the way back is not asked from here"
+    assert iq.waiting("console", runs) == [rid]       # the verb's own request alone: no way back deposited
+    html = _page(cid, idr.view(card, root=runs, now=until + 2))
+    assert "askIdentity" not in html and "Ask entra_enable_principal" not in html
+    assert "the evidence is no longer read by identity" in html
+    early = idr.view(card, root=runs, now=until - 60)["proposals"][0]
+    assert early["undo_why"] == ""
+    assert 'data-on-click="askIdentity"' in _page(cid, idr.view(card, root=runs, now=until - 60))
+    back = idr.ask(cid, aq.digest(proposal), "entra_enable_principal", root=runs, by={}, now=until - 60)
+    assert back["verb"] == "entra_enable_principal" and "error" not in back
+
+
+@pytest.mark.parametrize("result", [{}, {"held": False}, {"held": None}, {"held": "true"}])
+def test_a_verb_done_graph_never_said_held_offers_no_way_back(runs, result):
+    """M3832 (IR1cq r1, finding 2): identity's register enables only what Graph said disabled after its verb
+    (``identity_register.undone_by_me``: ``held is True``) — else ``nothing_to_undo``. The console offers the way
+    back on the same condition: a receipt ``done`` not held says why in place of the button, and the server
+    refuses it; nothing deposited."""
+    import eregion_console.identity_requests as idr
+    cid, proposal = _card()
+    rid = _ask(cid, proposal)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", "done", result=result)
+    qv = _view(cid)
+    (p,) = qv["proposals"]
+    assert p["done"] and p["undo_why"] == idr.NOT_HELD
+    html = _page(cid, qv)
+    assert "askIdentity" not in html and "Graph never said the principal disabled" in html
+    refused = _ask(cid, proposal, "entra_enable_principal")["error"]
+    assert refused.startswith("Graph never said the principal disabled after identity's verb: a human checks it")
+    assert iq.waiting("console", runs) == [rid]       # the verb's own request alone: no way back deposited
 
 
 def test_no_verb_the_card_does_not_propose(runs):

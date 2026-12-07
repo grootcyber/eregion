@@ -1277,6 +1277,20 @@ def test_the_evidence_reader_reads_the_one_workspace_then_its_line():
     assert ev.EvidenceReader(_Credential(), _tenant(), session=_Session()).holds({"evidence": {}}) is False
 
 
+def test_the_evidence_is_read_over_identitys_own_window_the_one_the_console_bounds_by():
+    """M3833 (IR1cq r1, #1827): one constant — the days identity reads the evidence over (its ``timespan``, for the
+    verb and for its way back) are the ones the console bounds the way back by (eregion_core/identity_queue.py,
+    eregion_console/identity_requests.py ``evidence_until``): 3 days, the timespan unchanged; the margin an hour."""
+    cid = "00000000-0000-0000-0000-00000000c0c0"
+    s = _Session(_Response(200, {"value": [{"properties": {"customerId": "00000000-0000-0000-0000-00000000aaaa"}}]}),
+                 _Response(200, {"tables": [{"rows": []}]}))
+    ev.EvidenceReader(_Credential(), _tenant(), session=s).holds(
+        {"evidence": {"correlation_id": cid, "event_id": cid}, "target": {"id": SP}})
+    assert s.calls[1][2]["json"]["timespan"] == f"P{iq.EVIDENCE_DAYS}D" == "P3D"
+    assert ev.EVIDENCE_DAYS == iq.EVIDENCE_DAYS
+    assert iq.EVIDENCE_MARGIN_S == iq.EVIDENCE_LEAD_S == 3600
+
+
 @pytest.mark.parametrize("answer", [_Response(200, {"value": []}), _Response(403),
                                     _Response(200, {"value": [{}, {}]}),
                                     _Response(200, {"value": [{"properties": {"customerId": "x"}}]}),
