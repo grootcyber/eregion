@@ -1592,6 +1592,27 @@ def test_an_acknowledged_disappearance_still_there_at_start_is_said_once(kind):
     assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2
 
 
+def test_an_isolation_half_back_then_gone_again_is_said_again():
+    """INV10 (#1861), L1: gone from two NICs, said, acknowledged; one NIC held back, the other still gone (the
+    episode open); the first gone again — worse than what still holds of the card: a new card, once. A NIC the
+    card could not read, read gone after, is no worse: the card said the VM no longer isolated."""
+    _isolated()
+    both = {"verified": False, "uncovered_nics": ["nic-a"], "unreadable_nics": ["nic-b"]}
+    c = _connector(both)
+    reassert_active(c, _HUMAN)
+    escalations.resolve(_drift_cards("pending")[0]["id"])     # the operator
+    c.verify_isolation.return_value = {"verified": False, "uncovered_nics": ["nic-a", "nic-b"]}
+    reassert_active(c, _HUMAN)
+    assert not _drift_cards("pending"), "nic-b unread at the card, read gone: no worse"
+    c.verify_isolation.return_value = {"verified": False, "uncovered_nics": ["nic-a"]}     # nic-b held back
+    reassert_active(c, _HUMAN)
+    assert not _drift_cards("pending")
+    c.verify_isolation.return_value = {"verified": False, "uncovered_nics": ["nic-a", "nic-b"]}     # gone again
+    for _ in range(3):
+        reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2
+
+
 def test_after_a_restart_a_failed_reapplication_is_said_and_tried_once_more():
     """Decided 30/10 (Jonathan): outside human_only, the first pass after a restart says
     again, and tries once more, a putting back that had failed — a write that closes, which
