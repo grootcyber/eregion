@@ -80,10 +80,17 @@ def reset_targets(resource_id: str) -> tuple[list[dict], list[dict]]:
 
 
 def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: list[dict],
-                say=None, lift: dict | None = None) -> list[str]:
+                say=None, lift: dict | None = None, left: list | None = None) -> list[str]:
     """Lift what ``reset_targets`` found: the isolation released, each block removed. What is
     still in place (each rule a removal could not take off) is returned — empty: the VM is clean.
-    ``say``: each step's outcome, as the CLI prints it."""
+    ``say``: each step's outcome, as the CLI prints it.
+
+    ISO23c (the Orchestra's decision on the review r1, Q31 A): a deleted VM's release that stays `released`
+    with rules it could not take off (`left`: Azure's refusal, the guard of turned rules, a NIC on a VM of the
+    same name) is a reset done, as `glorfindel release` says it released — its state is cleared, a reset run
+    again would say « Nothing to reset ». Those rules are said (``say``) and handed in ``left``, for the
+    receipt, never counted as leftovers. A partial release (`release_partial`, a state unreadable) stays
+    incomplete, its `left` counted, as before."""
     leftovers: list[str] = []
     if isolations:
         from glorfindel.human_lift import after, plan
@@ -95,9 +102,16 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
                    again=lambda: plan(connector, resource_id), connector=connector)
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
-        # ISO23c: a deleted VM's rules its release could not take off (`left`) are still in place too — never
-        # a clean reset on them, released or partial
-        leftovers += r.get("failed", []) + [str(w) for w in r.get("left") or []]
+        rules = [str(w) for w in r.get("left") or []]
+        leftovers += r.get("failed", []) + (rules if r.get("status") != "released" else [])
+        if r.get("status") == "released" and rules:      # ISO23c, Q31 A: said, never a leftover
+            from rich.markup import escape
+
+            from glorfindel.masking import ids_masked
+            if left is not None:
+                left += rules
+            for line in rules if say is not None else []:
+                say(f"  [yellow]• {escape(ids_masked(line))}[/yellow]")
         if r.get("status") == "released":
             released(resource_id)            # SEC-E: B3a's facts forgotten
             line = after(resource_id, lift, r, by="reset")

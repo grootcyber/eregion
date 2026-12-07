@@ -9,12 +9,17 @@ id, the proof of a deletion read in the right subscription, the reset's race and
   never gone.
 - `reset --from-azure` read the plan once: a VM created again between the plan and the gesture was lifted on
   the plan of a deleted one. Now the plan is read anew under the lock (`again`), as the release's and the reset's.
-- The reset of a deleted VM said « clean » with the rules its release left (`left`) still in place.
+- The reset of a deleted VM never listed the rules its release left (`left`). Its verdict stays the release's
+  (Q31 A, the Orchestra's decision on the review r1): `released` with rules left is a reset done, each rule said
+  (its state is cleared, a reset run again says « Nothing to reset »); a partial release (a state unreadable)
+  stays incomplete, as before, each rule `left` listed with what `failed`.
 
 On the in-memory Azure (fake_azure.py) or a stand-in connector: no Azure call, no model. Oracles: the probation
 on disk, the writes, what the gesture says (exit code, output, receipt) — never a marker of the code (A0).
 """
 from __future__ import annotations
+
+import json
 
 import pytest
 from click.testing import CliRunner
@@ -186,11 +191,53 @@ def test_reset_from_azure_of_a_vm_created_again_after_its_plan_lifts_nothing(mon
     assert probation.load(vm) is None
 
 
-# ── The reset of a deleted VM never « clean » on what its release left ────────────────────────────────
+# ── The reset of a deleted VM lists what its release left, its verdict the release's (Q31 A) ──────────
+
+def _refused(w) -> list[str]:
+    """web's state names none of its NICs (only its id): the release finds its rules by their mark (ISO22b),
+    and Azure refuses each delete (a lock, the role removed) — `released`, each rule said under `left`."""
+    st._state_file(st._ISOLATION_STATE_DIR, WEB).write_text(json.dumps({"resource_id": WEB}))
+    w["fake"].write_denied = True
+    return _ours(w)
+
+
+def test_the_reset_of_a_deleted_vm_released_with_rules_left_is_done_and_lists_them(tmp_path, monkeypatch):
+    """As `glorfindel release` says « released » (Q31 A): the reset is complete (code 0), never « clean » — each
+    rule Azure would not take off listed, its gesture whole; they stay on the NSG. Its state is cleared: a reset
+    left failed would never be settled (run again: « Nothing to reset »)."""
+    w = _world(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli, "console", Console(width=1000))
+    names = _refused(w)
+    res = _reset(w)
+    assert res.exit_code == 0 and "Reset complete" in res.output, (res.output, res.exception)
+    assert "Reset incomplete" not in res.output and "is clean" not in res.output, res.output
+    listed = [ln.strip() for ln in res.output.splitlines() if " left: " in ln]
+    assert names and len(listed) == len(names), (names, res.output)
+    for n in names:
+        line = next(x for x in listed if x.startswith(f"• rg-app1/nsg-web-nic/{n} left: "))
+        assert "Azure refused the delete" in line and f"(az network nsg rule delete -g rg-app1 --nsg-name " \
+            f"nsg-web-nic -n {n})" in line, line
+    assert _ours(w) == names, "Azure refused: the rules stay"
+    assert "Nothing to reset" in _reset(w).output
+
+
+def test_the_queue_reset_of_a_deleted_vm_released_with_rules_left_is_done_and_says_them(tmp_path, monkeypatch):
+    w = _world(tmp_path, monkeypatch)
+    names = _refused(w)
+    doc = _ask(w, "reset")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    assert r["state"] == "done" and r["result"]["status"] == "clean", r
+    left = r["result"]["left"]
+    assert names and sorted(x.split(" left:")[0].rsplit("/", 1)[-1] for x in left) == names, left
+    assert all("Azure refused the delete" in x for x in left), left
+    assert "failed" not in r["result"] and any(NO_PROBATION in s for s in r["result"]["lift"]), r["result"]
+
 
 def test_the_reset_of_a_deleted_vm_says_the_rules_its_release_left(tmp_path, monkeypatch):
-    """Its state unreadable: the release takes nothing off on a guess, each rule said under `left` — still in
-    place. The reset said « clean » (it counted `failed` only): now incomplete, each rule listed."""
+    """Its state unreadable: the release takes nothing off on a guess (`release_partial`), each rule said under
+    `left` — still in place. The reset was already incomplete (the release's `failed`); now it lists each rule
+    too."""
     w = _world(tmp_path, monkeypatch)
     monkeypatch.setattr(cli, "console", Console(width=1000))
     names = sorted(_ours(w))
@@ -216,9 +263,10 @@ def test_the_queue_reset_of_a_deleted_vm_fails_on_the_rules_its_release_left(tmp
 
 
 def test_the_reset_of_a_deleted_vm_says_its_suspended_probation_once(tmp_path, monkeypatch):
-    """The plan says the suspended probation and its way out; the end of the reset no longer says it again."""
+    """The plan says the suspended probation and its way out, once — its other line points to it; the end of the
+    reset no longer says it again."""
     w = _world(tmp_path, monkeypatch)
     _suspend()
     res = _reset(w)
     assert res.exit_code == 0 and "Reset complete" in res.output, (res.output, res.exception)
-    assert _flat(res.output).count("glorfindel probation end rg-app1/web") == 2, res.output   # its line, the plan's
+    assert _flat(res.output).count("glorfindel probation end rg-app1/web") == 1, res.output

@@ -234,7 +234,6 @@ def _gone(resource_id: str) -> dict:
     stays as it is, said with its way out, and applies to a VM created again under the id (ISO23c,
     ``recreated_said``). Its original disks, said as everywhere."""
     from glorfindel.actions import _load_isolation_state
-    from glorfindel.vm_command import group_and_name
     try:
         iso = _load_isolation_state(resource_id) or {}
     except Exception:                    # noqa: BLE001 — the release says the state it can't read
@@ -244,9 +243,8 @@ def _gone(resource_id: str) -> dict:
     said = [f"{GONE_SAID} (its own read answers not found): {recreated_said(resource_id, why)}"]
     if disks:
         said.append(f"original disks, evidence — do not delete: {', '.join(disks)}")
-    if why:
-        said.append(f"{why}: that probation stays as it is — `glorfindel probation end "
-                    f"{group_and_name(resource_id)}` takes it and its ports rule off")
+    if why:                              # ISO23c: its way out said once, in the line above
+        said.append(f"{why}: that probation stays as it is — the gesture above takes it and its ports rule off")
     return {"restore": "gone", "probation": False, "verdict": None, "warn": False,
             "incident": {"isolated_at": iso.get("isolated_at", "")}, "disks": disks, "said": said}
 
