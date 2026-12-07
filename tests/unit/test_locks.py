@@ -515,8 +515,9 @@ _RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMa
 @pytest.mark.parametrize("watch", ["assessment", "refusal"])
 def test_a_console_check_again_beside_a_watchs_write_loses_neither_record(tmp_path, monkeypatch, watch):
     """SRV1 (#1808): since ISO36 (60e23b1a8) a quarantine refusal is recorded under the readiness lock it takes
-    itself, around `_update`: the two tests above, both through `record_quarantine_refusal`, no longer see the
-    lock of `_update` (M3551 survived the gate of the 0.8.0). The other writers rely on it alone: the console's
+    itself, around `_update`: the two races of I11g (`_I11G_RACES`, `tests/unit/test_invariant_regressions.py`),
+    both through `record_quarantine_refusal`, no longer see the lock of `_update` (M3551 survived the gate of
+    the 0.8.0). The other writers rely on it alone: the console's
     « check again » (FS1f), the tracker's assessment. The watch's write held between its read and its write
     until the console has read too, half a second at most: under the lock the console never reads before it,
     and both records stay — without it, both read an empty file and one record is written over (a VM checked
@@ -560,6 +561,94 @@ def test_a_console_check_again_beside_a_watchs_write_loses_neither_record(tmp_pa
     assert set(got) == {"web", "db"}, got
     assert got["db"].get("recheck") is True
     assert got["web"].get("verdict" if watch == "assessment" else "quarantine_refused"), got
+
+
+# ACK1 (#1810): an activation's acknowledgment (`glorfindel activate`, or the watch noting the reserves a signed
+# request carries) beside another writer of the same VM's record, in another process. The first holds after its
+# first read of the file until the second is done, half a second at most: under the lock, the second waits for
+# the first's write; without it, the second runs whole between the first's read and its write.
+_ACK_RACER = textwrap.dedent("""
+    import sys, time
+    from pathlib import Path
+    import glorfindel.actions  # noqa: F401  (revoke's import, done before the race)
+    from glorfindel import readiness
+    state, me, op, codes, sync = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
+    readiness._STATE_FILE = state
+    rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/web"
+
+    def until(f, limit):
+        deadline = time.monotonic() + limit
+        while not f.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return f.exists()
+    if me == "first":
+        real, held = readiness._read, []
+
+        def read():
+            data = real()
+            if not held:
+                held.append(True)
+                (sync / "first-read").touch()
+                until(sync / "second-done", 0.5)
+            return data
+        readiness._read = read
+    else:
+        (sync / "second-ready").touch()
+        assert until(sync / "first-read", 120), "the first never read"
+    if op == "acknowledge":
+        readiness.acknowledge(rid, codes.split(","), me)
+    else:
+        readiness.revoke(rid)
+    (sync / f"{me}-done").touch()
+""")
+
+
+def _ack_race(tmp_path: Path, first: list[str], second: list[str]) -> dict:
+    """`first` and `second` (an operation, its codes) in two processes on the same VM's record; the record
+    after both."""
+    sync = tmp_path / "sync"
+    sync.mkdir()
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+
+    def start(me, op):
+        return subprocess.Popen([sys.executable, "-c", _ACK_RACER, str(tmp_path / "readiness.json"), me,
+                                 op[0], ",".join(op[1:]) or "-", str(sync)], env=env)
+    procs = [start("second", second)]
+    deadline = time.monotonic() + 120
+    while not (sync / "second-ready").exists():
+        assert time.monotonic() < deadline and procs[0].poll() is None, "the second never got ready"
+        time.sleep(0.02)
+    procs.insert(0, start("first", first))
+    assert [p.wait(timeout=180) for p in procs] == [0, 0]
+    (rec,) = json.loads((tmp_path / "readiness.json").read_text()).values()
+    return rec
+
+
+def test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves(tmp_path):
+    """ACK1 (#1810): `acknowledge` read the codes acknowledged out of the lock, then wrote their merge under
+    `_update`'s: two activations at once each merged into an empty set, and the last one written dropped the
+    other's codes. Read under the lock that writes the merge, both sets stay."""
+    rec = _ack_race(tmp_path, ["acknowledge", "c1"], ["acknowledge", "c2"])
+    assert rec.get("acknowledged") == ["c1", "c2"], rec
+
+
+def test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_before_it(tmp_path, monkeypatch):
+    """ACK1 (#1810), the case that counts: the watch puts the VM back in human_only (`revoke`) while an
+    activation acknowledges more reserves. Out of the lock, the activation's read came before the revoke and
+    its write after: the acknowledgment revoked written back, with its date and its author — a VM back in
+    human_only keeping reserves accepted. Under the lock, after both, either the VM is revoked (nothing
+    acknowledged), or the acknowledgment came after the revoke whole (its new codes alone), never the old set."""
+    from glorfindel import readiness
+    monkeypatch.setattr(readiness, "_STATE_FILE", tmp_path / "readiness.json")
+    readiness.record_assessment({"vm": "web", "verdict": "reserve", "reserve_codes": ["c1", "c2"], "reasons": []},
+                                _RID.format("web"))
+    readiness.acknowledge(_RID.format("web"), ["c1"], "before")
+    rec = _ack_race(tmp_path, ["acknowledge", "c2"], ["revoke"])
+    if "acknowledged" not in rec:
+        assert not {"acknowledged_at", "acknowledged_by"} & set(rec), rec
+    else:
+        assert rec["acknowledged"] == ["c2"] and rec["acknowledged_by"] == "first", rec
+    assert rec.get("verdict") == "reserve", rec
 
 
 def test_the_readiness_lock_is_the_file_every_version_took(tmp_path, monkeypatch):

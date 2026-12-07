@@ -586,9 +586,12 @@ def clear_quarantine_refusal(resource_id: str) -> None:
 
 
 def acknowledge(vm: str, codes: list[str], by: str) -> dict:
-    """The operator was shown these reserves and accepted them for this VM."""
-    merged = sorted(set(_raw(vm).get("acknowledged") or []) | set(codes or []))
-    return _update(vm, acknowledged=merged, acknowledged_at=_now(), acknowledged_by=by)
+    """The operator was shown these reserves and accepted them for this VM. ACK1 (#1810): the codes acknowledged
+    read under the lock that writes their merge (re-entrant): two activations at once keep both sets, and a
+    `revoke` (the VM put back in human_only) is never written over by the set read before it."""
+    with _locked():
+        merged = sorted(set(_raw(vm).get("acknowledged") or []) | set(codes or []))
+        return _update(vm, acknowledged=merged, acknowledged_at=_now(), acknowledged_by=by)
 
 
 def check_again(ref: str) -> dict:
