@@ -305,7 +305,10 @@ def test_the_time_is_held(world, second_factor):
 
 
 def test_a_replayed_nonce_is_refused(world, second_factor):
-    """M7234: the same request deposited twice (after its first receipt was swept)."""
+    """M7234: the same signed request deposited again, under another name — refused ``replayed``, never restored
+    twice. Under its own name, its receipt gone: in the process that claimed its nonce, ``replayed`` still
+    (TOT1c r2, M1908); after a restart, TOT1c says it cut before « received » (interrupted). Never restored
+    twice."""
     card = _card()
     doc = _ask(world, card)
     world["ex"].poll()
@@ -313,11 +316,41 @@ def test_a_replayed_nonce_is_refused(world, second_factor):
     jobs.save_job(VM, {**jobs.get_job(VM), "status": "Completed"})
     for claim in jobs._JOBS_DIR.glob("*.restore-claim"):
         claim.unlink()
+    copy = rq.request_dir("console", world["root"]) / f"{'f' * len(doc['id'])}.json"
+    copy.write_text(json.dumps(doc))
+    world["ex"].poll()
+    got, why = rq.receipt_said("console", copy.name[:-5], root=world["root"], public=EXECUTOR.public)
+    assert got is not None and (got["state"], got["code"]) == ("refused", "replayed"), why or got
     rq.receipt_path("console", doc["id"], world["root"]).unlink()
     world["ex"]._judged.clear()
     world["ex"].poll()
     assert _code(world, doc) == "replayed"
+    rq.receipt_path("console", doc["id"], world["root"]).unlink()
+    fresh = restore_executor.RestoreExecutor(EXECUTOR, world["conn"], root=world["root"], pins=PINS,
+                                             say=world["said"].append, inline=True, seen=world["ex"].seen)
+    fresh.poll()
+    assert (_receipt(world, doc)["state"], _receipt(world, doc)["code"]) == ("failed", "interrupted")
     assert len(world["conn"].calls) == 1
+
+
+def test_a_copy_under_another_name_judged_first_leaves_the_request_replayed_and_a_card(world, second_factor):
+    """TOT1c, review r2 (M1908): a copy of a signed request under another name, an earlier mtime — judged first
+    in the same poll, it claims the nonce and is refused ``malformed`` (its name is not its nonce). The request,
+    judged next under its own name and without a receipt, is no cut: its nonce was claimed by this process.
+    Refused ``replayed``, the critical card raised, nothing restored."""
+    card = _card()
+    doc = _ask(world, card)
+    d = rq.request_dir("console", world["root"])
+    copy = d / f"{'0' * len(doc['id'])}.json"
+    copy.write_text(json.dumps(doc))
+    t = (d / f"{doc['id']}.json").stat().st_mtime_ns
+    os.utime(copy, ns=(t - 10**9, t - 10**9))
+    world["ex"].poll()
+    got, why = rq.receipt_said("console", copy.name[:-5], root=world["root"], public=EXECUTOR.public)
+    assert got is not None and (got["state"], got["code"]) == ("refused", "malformed"), why or got
+    assert _code(world, doc) == "replayed"
+    assert [e for e in escalations.pending() if e["escalation_type"] == "queue_tampered"]
+    assert world["ex"].refused["replayed"] == 1 and world["conn"].calls == []
 
 
 def test_the_rate_bounds_a_service(world):
@@ -439,6 +472,100 @@ def test_a_stop_between_the_claim_and_the_end_is_said_failed_never_run_again(wor
     assert (r["state"], r["code"]) == ("failed", "interrupted")
     fresh.poll()
     assert world["conn"].calls == []
+
+
+def _states(world, monkeypatch) -> list[tuple[str, str]]:
+    """Every receipt the executor signs, as it signs it: (request, state)."""
+    written: list[tuple[str, str]] = []
+    sign = world["ex"]._receipt
+
+    def recording(service, request_id, state, **kw):
+        written.append((request_id, state))
+        return sign(service, request_id, state, **kw)
+    monkeypatch.setattr(world["ex"], "_receipt", recording)
+    return written
+
+
+@pytest.mark.parametrize("spoil", ["unsigned", "another_key", "not_json", "empty"])
+def test_a_file_nobody_signed_gets_its_refusal_alone_never_received(world, second_factor, monkeypatch, spoil):
+    """TOT1c (M1876): « received » only once the signature holds — a file the pinned key did not sign, or no
+    request at all, gets one receipt, its refusal; nothing reaches Azure."""
+    written = _states(world, monkeypatch)
+    card = _card()
+    doc = _ask(world, card, signer=STRANGER if spoil == "another_key" else None)
+    path = rq.request_dir("console", world["root"]) / f"{doc['id']}.json"
+    if spoil == "unsigned":
+        doc.pop("sig")
+        _write(world, "console", doc)
+    elif spoil in ("not_json", "empty"):
+        path.write_text("" if spoil == "empty" else "{ not json")
+    world["ex"].poll()
+    assert written == [(doc["id"], "refused")]
+    assert _receipt(world, doc)["state"] == "refused" and world["conn"].calls == []
+
+
+def test_received_follows_the_signature_and_names_the_vm_a_stop_then_says(world, second_factor, monkeypatch):
+    """TOT1c (M1877): a request signed — « received » (its VM and its card named) before « accepted »; cut after
+    it, the next start says it failed (interrupted), the VM still named, and never restores it."""
+    written = _states(world, monkeypatch)
+    card = _card()
+    world["ex"].inline = False
+    world["ex"]._serve = lambda: None
+    seen = {}
+    accept = world["ex"]._attach
+
+    def attach(req):      # the receipt on disk when the card is read: written before, never after
+        seen["receipt"] = _receipt(world, doc)
+        return accept(req)
+    monkeypatch.setattr(world["ex"], "_attach", attach)
+    doc = _ask(world, card)
+    world["ex"].poll()
+    assert written == [(doc["id"], "received"), (doc["id"], "accepted")]
+    r = seen["receipt"]
+    assert (r["state"], r["resource_id"], r["card"]) == ("received", VM, card["id"])
+    # Cut while received (a stop, here as the card is read): the receipt the judge wrote is left « received »;
+    # a fresh executor says it failed, its VM named, and nothing reaches Azure.
+    def stop(req):
+        raise SystemExit("stopped")
+    monkeypatch.setattr(world["ex"], "_attach", stop)
+    cut = _ask(world, _card())
+    with pytest.raises(SystemExit):
+        world["ex"].poll()
+    assert _receipt(world, cut)["state"] == "received"
+    fresh = restore_executor.RestoreExecutor(EXECUTOR, world["conn"], root=world["root"], pins=PINS,
+                                             say=world["said"].append, inline=True, seen=aq.MemorySeen())
+    assert fresh.recover() == 2                       # the one left accepted above, and this one
+    r = _receipt(world, cut)
+    assert (r["state"], r["code"], r["resource_id"]) == ("failed", "interrupted", VM)
+    fresh.poll()
+    assert world["conn"].calls == []
+
+
+def test_a_stop_between_the_nonce_and_received_is_said_interrupted_never_replayed(world, second_factor,
+                                                                                  monkeypatch):
+    """TOT1c, review r1 (M1907): cut after its nonce is claimed and before « received » — no receipt left —, the
+    request is judged again at the next start, its nonce found in the register: said failed (interrupted), its
+    VM named, never ``replayed`` (no card « someone replays »), never restored."""
+    sign = world["ex"]._receipt
+
+    def stop(service, request_id, state, **kw):
+        if state == "received":
+            raise SystemExit("stopped")
+        return sign(service, request_id, state, **kw)
+    monkeypatch.setattr(world["ex"], "_receipt", stop)
+    card = _card()
+    doc = _ask(world, card)
+    with pytest.raises(SystemExit):
+        world["ex"].poll()
+    assert not rq.receipt_path("console", doc["id"], world["root"]).exists()
+    fresh = restore_executor.RestoreExecutor(EXECUTOR, world["conn"], root=world["root"], pins=PINS,
+                                             say=world["said"].append, inline=True, seen=world["ex"].seen)
+    assert fresh.recover() == 0                       # nothing to recover: no receipt was written
+    fresh.poll()
+    r = _receipt(world, doc)
+    assert (r["state"], r["code"], r["resource_id"], r["card"]) == ("failed", "interrupted", VM, card["id"])
+    assert not [e for e in escalations.pending() if e["escalation_type"] == "queue_tampered"]
+    assert fresh.refused["replayed"] == 0 and world["conn"].calls == []
 
 
 def test_a_failed_restore_says_it_masked(world, second_factor):

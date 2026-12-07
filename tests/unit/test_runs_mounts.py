@@ -194,6 +194,61 @@ def test_the_watch_reads_the_restore_executors_receipts_read_only():
     assert "WORKDIR /app\n" in (ROOT / "glorfindel" / "Dockerfile").read_text(encoding="utf-8")
 
 
+def _sees_restore_requests(service: dict, writer: str) -> tuple[bool, bool] | None:
+    """TOT1c: whether a compose service sees runs/<writer>/restore — (seen, read-only) — or None: a mount of
+    the writer's directory whole, or of its restore/, unless an empty tmpfs masks that very target."""
+    masked = {str(t).split(":", 1)[0] for t in service.get("tmpfs") or []}
+    for v in service.get("volumes") or []:
+        m = _MOUNT.search(v) if "/app/runs" in v else None
+        if m and m["sw"] == writer and (m["ssub"] or "/restore") == "/restore":
+            if f"/app/runs/{writer}/restore" in masked:
+                return None
+            return True, bool(m["ro"])
+    return None
+
+
+@pytest.mark.parametrize("writer", ["console", "bot"])
+def test_a_restore_request_is_read_by_its_writer_and_the_executor_only(writer):
+    """TOT1c (M1871, M1872): a restore request carries the operator's one-time code until the executor uses it —
+    of the compose services, only its writer sees it (read-write) and the restore executor (read-only); the
+    watch, and the console for the bot's, mount the writer's directory whole and mask its restore/ with an empty
+    tmpfs. ``${EREGION_RUNS:-./runs}`` included: the YAML read as it is, every service."""
+    seen = {name: _sees_restore_requests(s, writer) for name, s in COMPOSE.items()}
+    writers = {"console": "war-room", "bot": "bot"}
+    assert {n: s for n, s in seen.items() if s} == {writers[writer]: (True, False), "restore": (True, True)}
+    # The watch reads the rest of the writer's directory (its queue, its gestures), the mask aside.
+    assert (writer, True) in {(w, ro) for w, _, ro in _mounts()["watch"]}
+    # The watch by hand (the workstation's): the console's restore requests masked the same way.
+    assert "--tmpfs /app/runs/console/restore:mode=0500" in _variable("DOCKER_GLORFINDEL_WATCH")
+
+
+def test_the_masked_restore_directories_are_made_before_compose():
+    """TOT1c (M1873): an empty tmpfs on a read-only mount needs its point there — docker cannot make it, and the
+    watch would not start. The workstation (RUNS_DIRS, before each compose up of the watch or the console), a
+    team and Imladris make runs/console/restore and runs/bot/restore first, as the operator, never through a
+    link."""
+    runs = _variable("RUNS_DIRS")
+    assert "runs/console/restore runs/bot/restore" in runs.split("mkdir -p runs/glorfindel/queue", 1)[1]
+    for target in ("glorfindel-start", "glorfindel-restart", "glorfindel-dev", "glorfindel-ui"):
+        body = MAKEFILE.split(f"\n{target}:", 1)[1].split("\n\n", 1)[0]
+        assert body.index("$(RUNS_DIRS)") < body.index("docker compose up"), target
+    team = MAKEFILE.split("\nteam-start:", 1)[1].split("\n\n", 1)[0]
+    made = team.index('mkdir -p "$(TEAM_DIR)/runs/console/restore" "$(TEAM_DIR)/runs/bot/restore"')
+    assert team.index('test ! -L "$$d"', team.index("TOT1c")) < made < team.index("up -d watch war-room")
+    start = DEPLOY.split("\nstart() {", 1)[1].split("\n}", 1)[0]
+    made = start.index("mkdir -p runs/console/restore runs/bot/restore")
+    assert start.index('[ ! -L "$d" ] || die "$d is a link: nothing started (TOT1c)"') < made
+    assert made < start.index("docker compose --profile bot up")
+    # Review r1: Imladris's CD runs the deploy.sh it installed, not the release's — the points come from the
+    # release's tree too: the migration (runs_layout.MASKED, tests/unit/test_runs_layout.py) makes every point
+    # compose masks under runs/, and deploy.sh's start runs it from that tree before compose — since SEC18.
+    masked = {str(t).split(":", 1)[0] for s in COMPOSE.values() for t in s.get("tmpfs") or []
+              if str(t).startswith("/app/runs/")}
+    assert masked == {f"/app/runs/{w}/{sub}" for w, sub in runs_layout.MASKED}
+    migrate = start.index("python3 -m eregion_core.runs_layout migrate runs")
+    assert start.index("if [ -f eregion_core/runs_layout.py ]") < migrate < start.index("docker compose --profile bot up")
+
+
 def test_the_only_whole_mount_is_the_migration_at_a_deployment():
     """The migration of the former layout mounts ~/runs whole, once: at the deployment of the
     injectors' image (orodruin-push, orodruin-push-dev), nowhere else."""

@@ -324,6 +324,38 @@ def test_a_link_among_the_blues_known_subdirectories_stops_everything(root, tmp_
     assert list(elsewhere.iterdir()) == []
 
 
+def test_the_migration_makes_the_points_compose_masks_as_the_operator(root):
+    """TOT1c, review r1 (M1859): the console's and the bot's restore/, which an empty tmpfs masks at the watch
+    and the console — made by the migration, which Imladris runs from the release's tree before compose
+    whatever deploy.sh its CD installed: real directories, the operator's; again, nothing more. Never on
+    Orodruin's host, which holds no console."""
+    assert L.main(["migrate", str(root)]) == 0
+    for w, sub in L.MASKED:
+        point = root / w / sub
+        assert point.is_dir() and not point.is_symlink() and os.stat(point).st_uid == os.getuid(), point
+    assert L.migrate(root, say=lambda m: None) == (0, [])
+    assert {(w, s) for w, s in L.MASKED} == {("console", "restore"), ("bot", "restore")}
+    elsewhere = root.parent / "orodruin-host"
+    L.migrate(elsewhere, say=lambda m: None, writers=L.ORODRUIN_HOST)
+    assert sorted(p.name for p in elsewhere.iterdir()) == sorted(L.ORODRUIN_HOST)
+
+
+@pytest.mark.parametrize("hand", ["console", "bot"])
+def test_a_masked_point_that_is_a_link_stops_the_migration(root, tmp_path, hand):
+    """TOT1c, review r1: runs/<hand>/restore a link — never made through, nothing moves, the command fails
+    (deploy.sh starts nothing), as for a writer's directory (SEC18)."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (root / hand).mkdir(parents=True)
+    (root / hand / "restore").symlink_to(elsewhere)
+    (root / "x_signals.jsonl").write_text("{}\n")
+    assert L.unsafe(root) == [root / hand / "restore"]
+    with pytest.raises(L.Unsafe):
+        L.migrate(root, say=lambda m: None)
+    assert L.main(["migrate", str(root)]) == 3
+    assert list(elsewhere.iterdir()) == [] and (root / "x_signals.jsonl").is_file()
+
+
 def test_a_link_deep_in_the_former_layout_is_left_and_said(root, tmp_path):
     """M3339: below the top too, what is no regular file is never followed nor moved."""
     target = tmp_path / "secret"

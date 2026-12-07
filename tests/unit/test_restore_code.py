@@ -180,11 +180,28 @@ def test_twenty_wrong_codes_lock_until_a_new_secret(where):
     assert rc.check(VM, _code(later, bytes(range(30, 50))), VM, later, where) is None
 
 
-def test_a_code_used_counts_as_a_wrong_one(where):
+def test_a_code_used_is_refused_and_never_counted(where):
+    """TOT1c (M1874): a code taken, replayed as often as a lock would need — refused each time, nothing counted,
+    nothing locked; the operator's next code holds. A replay could only lock the operator out."""
     code = _code()
     assert rc.check(VM, code, VM, AT, where) is None
-    for i in range(rc.VM_FAILS):
-        rc.check(VM, code, VM, AT + 1 + i, where)
+    for i in range(rc.HARD_FAILS + 1):
+        got = rc.check(VM, code, VM, AT + 1 + i % 25, where)
+        assert got.code == "code_used" and "nothing is counted" in got.reason and code not in got.reason
+    assert _state(where)["fails"] == [] and not _state(where)["hard_locked"]
+    assert rc.check(VM, _code(AT + 30), VM, AT + 30, where) is None
+
+
+def test_the_locks_still_count_every_wrong_code_beside_a_used_one(where):
+    """TOT1c (M1875): the 3/5/20 locks whole — wrong codes counted between replays of a used one, which counts
+    none: the third wrong code locks the VM, never earlier."""
+    code = _code()
+    assert rc.check(VM, code, VM, AT, where) is None
+    for i in range(rc.VM_FAILS - 1):
+        assert rc.check(VM, code, VM, AT + 1 + 2 * i, where).code == "code_used"
+        assert rc.check(VM, _wrong(), VM, AT + 2 + 2 * i, where).code == "code_wrong"
+    assert len(_state(where)["fails"]) == rc.VM_FAILS - 1
+    assert rc.check(VM, _wrong(), VM, AT + 10, where).code == "code_locked"
     assert rc.check(VM, _code(AT + 30), VM, AT + 30, where).code == "code_locked"
 
 

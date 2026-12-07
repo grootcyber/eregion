@@ -522,15 +522,23 @@ class Unsafe(OSError):
 # The known subdirectories of the blue's directories: a link there would make the watch (the pull,
 # the campaign report, the local verdicts) write where it points.
 BLUE_SUBDIRS = {GLORFINDEL: ("exercises", "campaigns", "orodruin"), CONSOLE: (), VERDICTS: ("detections",)}
+# TOT1c (#1792): the points an empty tmpfs masks where a hand's directory is mounted whole by another service —
+# the console's and the bot's restore requests, at the watch and the console (docker-compose.yml). On a
+# read-only mount docker cannot make such a point, and the service would not start: ``migrate`` makes them, as
+# the operator, never through a link. It runs from the release's own tree on Imladris (deploy.sh's ``start``,
+# whatever deploy.sh the CD has installed), so a release brings what its compose needs.
+MASKED = ((CONSOLE, RESTORE), (BOT, RESTORE))
 
 
 def unsafe(root=None) -> list[Path]:
     """The writers' directories under ``root`` — and the known subdirectories of the blue's
-    (``BLUE_SUBDIRS``) — that exist and are no real directory, by lstat, a link to one included
+    (``BLUE_SUBDIRS``), and the points compose masks (``MASKED``) — that exist and are no real
+    directory, by lstat, a link to one included
     (SEC18): what a mount, or the watch's own writes, would resolve elsewhere."""
     root = Path(ROOT if root is None else root)
     paths = [dir_of(w, root) for w in WRITERS]
     paths += [dir_of(w, root) / sub for w, subs in BLUE_SUBDIRS.items() for sub in subs]
+    paths += [dir_of(w, root) / sub for w, sub in MASKED]
     return [p for p in paths if os.path.lexists(p) and not _real_dir(p)]
 
 
@@ -549,10 +557,10 @@ def pending(root=None) -> bool:
 
 def migrate(root=None, say=print, writers=WRITERS) -> tuple[int, list[tuple[Path, str]]]:
     """Move the former layout under ``root`` to its writers' directories, creating ``writers``'
-    (on Orodruin, ``ORODRUIN_HOST`` only); returns (entries moved, entries left aside and why),
-    each left said with the gesture to make. Nothing deleted; run again, nothing more moves. A
-    writer's directory that is no real directory (a link) raises ``Unsafe`` before anything
-    moves."""
+    (on Orodruin, ``ORODRUIN_HOST`` only) and the points their compose masks (``MASKED``, TOT1c);
+    returns (entries moved, entries left aside and why), each left said with the gesture to make.
+    Nothing deleted; run again, nothing more moves. A writer's directory, or a masked point, that is
+    no real directory (a link) raises ``Unsafe`` before anything moves."""
     root = Path(ROOT if root is None else root)
     root.mkdir(parents=True, exist_ok=True)
     bad = unsafe(root)
@@ -574,6 +582,9 @@ def migrate(root=None, say=print, writers=WRITERS) -> tuple[int, list[tuple[Path
     for w in writers:   # runs/orodruin/ moved away on Imladris: every writer keeps a directory
         if not os.path.lexists(dir_of(w, root)):
             dir_of(w, root).mkdir()
+    for w, sub in MASKED:   # TOT1c: the points masked at another service, made before compose (never on Orodruin)
+        if w in writers and not os.path.lexists(dir_of(w, root) / sub):
+            (dir_of(w, root) / sub).mkdir()
     for path, why in left:
         say(literal(f"  left: {path} — {why}; never read. Move it by hand to runs/<writer>/ "
                     "if its writer is known, else keep it aside (nothing is deleted)"))

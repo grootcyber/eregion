@@ -1952,6 +1952,19 @@
    "doc": "docs/design/file-actions-signee.md"
   },
   {
+   "id": "g-executeur-code-durci",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The restore from a button hardened before it is turned on: a restore request, which carries the operator's one-time code, is read by its writer and the restore executor only (the watch and the console mask it with an empty tmpfs, made before compose); a code already used is refused and never counted, the locks whole beside it; the receipt that says received written once the signature holds, naming the VM; removing the console's and the bot's restore roles written as the blocking step of turning it on; mutants M1871-M1878 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "TOT1c"
+   ],
+   "issue": 1792,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-executeurs-autorite",
    "composant": "glorfindel",
    "poste": "g-agir",

@@ -1013,8 +1013,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 | Service | Ce qu'il appelle sur Azure | Rôles, portée : les groupes inscrits |
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
-| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
-| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
+| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) : leur retrait est l'étape bloquante de l'allumage de TOT1 (« Allumer le restore depuis un bouton (TOT1) »), car tant qu'ils restent, une console prise restaure sur Azure sans code (TOT1c) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
+| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1 : retirés à son allumage, étape bloquante) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
   de la réponse, rien d'autre — les droits que l'adaptateur déclare
@@ -1191,7 +1191,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
      l'apply ; une ligne posée à la main ailleurs, par `az role assignment delete --ids <id>` ;
   4. **Restore**, **Restore Neutralize** et **Restore Staging** : seulement quand le restore a un autre
      chemin (l'exécuteur de restore armé, TOT1, ou la réponse de Jonathan à la question du restore) ;
-     d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
+     d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent. Allumer TOT1 les retire, et
+     c'est son étape bloquante (« Allumer le restore depuis un bouton (TOT1) », « Avant tout ») : tant
+     qu'ils restent, une console ou un bot pris restaure sur Azure sans code (TOT1c) ;
   5. la relecture : `az role assignment list --assignee <principal> --all -o table` ne montre plus que
      `Reader` (et `Log Analytics Reader` pour la console) — Restore et ses deux rôles en plus tant que
      l'étape 4 attend ; l'audit de la console ne dit plus « still writes », seulement, tant que
@@ -3274,11 +3276,31 @@ ses gardes passées et avant tout job, dans cet ordre :
 - le code, contre le pas courant de son horloge et le précédent (un code tapé jusqu'à 30 s après la fin de
   son pas), comparés à temps constant, jamais un pas à venir ;
 - l'usage unique : un pas déjà pris, ou plus ancien qu'un pris, est refusé (`code_used`) — un code rejoué.
-  Un code faux ou rejoué est compté avant le refus ; un code juste est inscrit (fsync, renommage, puis le
+  Un code faux est compté avant le refus ; un code rejoué ne l'est pas (TOT1c) : il a été juste une fois, et
+  le rejouer ne servirait qu'à verrouiller l'opérateur. Un code juste est inscrit (fsync, renommage, puis le
   répertoire) avant que le restore soit accepté.
 
 Un refus dit sa raison, jamais le secret, le code attendu ni le code tapé. Le registre
-(`otp-state.json`) survit à un redémarrage ; il est propre au secret. Le code n'est lié à aucun run ni
+(`otp-state.json`) survit à un redémarrage ; il est propre au secret. Les demandes ne sont lisibles que
+par leur écrivain et l'exécuteur (TOT1c) : la watch et la console montent `runs/console` ou `runs/bot`,
+et un tmpfs vide y masque `restore/` (`tests/unit/test_runs_mounts.py`). Le point de ce tmpfs doit
+exister avant compose (docker ne le crée pas dans un montage en lecture seule, et le service ne démarrerait
+pas) : la migration de `runs/` le crée, au nom de l'opérateur, jamais à travers un lien
+(`runs_layout.MASKED`). Sur Imladris, elle tourne depuis l'arbre de la release, quel que soit le
+`deploy.sh` que le CD a installé : l'agent d'avant déploie la release qui porte TOT1c, puis `#deploy` dit la
+dérive de `deploy.sh`, et `make imladris-cd-install` depuis `main` la règle, sans urgence
+(`infra/glorfindel-host/README.md`, « Le CD d'Imladris », « Au quotidien »). Le reçu « received » ne vient
+qu'après la signature vérifiée ; un arrêt entre la réservation du nonce et ce reçu est dit, au démarrage
+suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécuté. Un nonce que l'exécuteur
+en marche a réservé lui-même n'est jamais pris pour un tel arrêt : une copie sous un autre nom, jugée
+après la demande ou avant elle (un mtime antérieur), laisse l'autre `replayed`, sa carte critique levée.
+Un résidu, accepté : une copie sous un autre nom jugée avant un redémarrage, puis la demande après, dit la
+demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
+moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ;
+tant que la console et le bot tiennent les rôles du restore, le code ne garde que le bouton (« Avant
+tout », plus bas) ; et le nonce est réservé avant que le nom du fichier lui soit comparé : une copie sous
+un autre nom consomme le nonce de la demande qu'elle copie, un déni de service, pas plus que supprimer le
+fichier, ce que peut déjà qui écrit dans la file (non corrigé). Le code n'est lié à aucun run ni
 planification. Sans le drapeau, rien ne change : le refus de FS1i, et le restore part du poste — `make
 bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
 
@@ -3414,6 +3436,24 @@ l'identité de l'exécuteur est critique.
 
 TOT1 sort **éteint** dans la 0.8.0 (décision de Jonathan, Q40) : sans `EREGION_RESTORE_QUEUE=1`, le
 refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la release, dans cet ordre :
+
+**Avant tout, bloquant (TOT1c) : retirer les rôles du restore de la console et du bot.** Tant qu'ils les
+tiennent, une console ou un bot pris restaure directement sur Azure, sans demande ni code : le code ne
+garde que le bouton. L'exécuteur, lui, tient les siens sous sa clé `executor` (`restore_executor.tf`),
+qui ne dépend pas de ce geste.
+- **Eregion Glorfindel Restore**, posé à la main : la liste par `az role assignment list --assignee
+  <principal> --all -o table` (l'object id de la console, puis du bot), puis `az role assignment delete
+  --ids <id>` pour chaque ligne de ce rôle (l'id : `-o json`, champ `id`) ;
+- **Restore Neutralize** et **Restore Staging**, venus du Terraform d'Imladris : `restore_principals = {}`
+  dans `infra/glorfindel-host/principals.auto.tfvars`, puis `make imladris-plan`, relu sans `YES` : il ne
+  montre que la destruction des attributions `azurerm_role_assignment.restore_neutralize` et
+  `restore_staging` de la console et du bot, jamais celles de l'exécuteur ; puis l'apply ; une ligne posée
+  à la main ailleurs, par `az role assignment delete --ids <id>` ;
+- la relecture : la même liste ne montre plus que `Reader` (et `Log Analytics Reader` pour la console).
+  Dès lors, le restore ne part plus que de l'exécuteur. **Le restore du poste tombe avec** : `make
+  bench-restore` restaure sous la paire de la console (`EREGION_CONSOLE_AZURE_CLIENT_ID`,
+  `scripts/bench_restore.py`), qu'Azure refuse alors. Garder un restore du poste à côté demande une paire
+  à lui, distincte de celle de la console : une décision à prendre (TOT1c), d'ici là l'exécuteur seul.
 
 1. **La règle de l'hôte** : `make imladris-cd-install` depuis `main`, si `identity` ne l'a pas déjà posée —
    `/run/eregion-notoken-rules`, la preuve que lit `deploy.sh`.
