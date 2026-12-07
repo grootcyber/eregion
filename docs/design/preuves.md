@@ -7223,6 +7223,27 @@ remis), **M1977** (laissée seulement lue présente : une lecture en échec la d
 **M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
 **M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
 
+**ACK1 (07/12, #1810) : l'acquittement fusionné sous le verrou de readiness.** Trouvé à la relecture de
+SRV1. `readiness.acknowledge` lisait les réserves déjà acquittées hors du verrou, puis écrivait leur
+fusion par `_update`, qui prend le verrou pour sa seule lecture-écriture. Deux activations à la fois
+fusionnaient chacune dans un ensemble vide : un ensemble perdu. Surtout, un `revoke` (la watch remet la
+VM en `human_only`, `config_requests.py`) passé entre la lecture et l'écriture d'un `glorfindel activate`
+était écrasé : l'acquittement révoqué réécrit, avec sa date et son auteur, une VM revenue en
+`human_only` gardant des réserves acceptées. **Correctif** : la lecture et l'écriture de la fusion sous
+`with _locked():`, réentrant (RLK1), comme `record_quarantine_refusal` (ISO36). `clear_quarantine_refusal`
+et la branche par ressource de `revoke` (une lecture hors verrou, puis `_update`) restent telles quelles :
+leur lecture ne décide que d'écrire ou non des champs à `None`, sans rien recopier de ce qu'elle a lu ;
+une écriture concurrente entre les deux est rangée avant ou après, sans perte. **La preuve** : deux
+courses entre vrais processus dans `tests/unit/test_locks.py`, le premier retenu après sa première
+lecture jusqu'à ce que le second ait fini, une demi-seconde au plus : deux acquittements de codes
+différents (`test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves`, les deux restent) ;
+un acquittement contre un `revoke`
+(`test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_before_it` : révoqué, ou
+acquitté après le `revoke` en entier, jamais l'ancien ensemble). Rouges toutes deux sans le verrou,
+10 fois sur 10, vertes 10 fois sur 10 avec, en `-n 4`. Mutant (`scripts/mutants/ACK1.py`) : **M2050**
+(le `with _locked():` d'`acknowledge` en `contextlib.nullcontext()`), attrapé 3/3 ; M3550 et M3551
+toujours attrapés.
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre

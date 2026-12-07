@@ -5702,6 +5702,16 @@ briques:
     lots: [PRB1]
     issue: 1802
 
+  - id: g-acquittement-sous-verrou
+    composant: glorfindel
+    poste: g-agir
+    nom: "An activation's acknowledged reserves merged under the readiness lock that writes them: two activations at once keep both sets, and a VM put back in human_only is never given back the reserves acknowledged before; a race between two writers in the test, held until the other has read; mutant M2050 caught"
+    etat: main
+    release: "0.7"
+    lots: [ACK1]
+    issue: 1810
+    doc: docs/design/preuves.md
+
   - id: c-flux-sans-utilisateur-local
     composant: celebrimbor
     poste: c-acces

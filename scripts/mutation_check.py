@@ -10523,7 +10523,7 @@ MUTANTS += [
       "_STATE_FILE = Path.home() / \".glorfindel\" / \"readiness.json\"\n"
       "import threading  # noqa: E402\n_own_lock = threading.RLock()\n_own_held = threading.local()\n")),
     ("M3551", "a readiness record rewritten without the lock: two writers read before either writes, "
-              "one refusal lost (I11g)", RDY,
+              "one record lost (I11g)", RDY,
      "    with _locked():\n        data = _read()\n        found = _find(data, ref)\n",
      "    with contextlib.nullcontext():\n        data = _read()\n        found = _find(data, ref)\n"),
     ("M3552", "the readiness lock on readiness.json.lock: an older console on readiness.lock writes "
