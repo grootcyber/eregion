@@ -6234,6 +6234,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-labels-clear",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "The sky's satellites' words keep clear of what it draws, at the first of four places, measured at each draw; the details window at the lists' zoom, the bubble at ×1; the 'Signal not processed' cards on one line in To judge; an identity card's directory read from its plan first",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY17"
+   ],
+   "issue": 1857,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-console-shots-glorfindel",
    "composant": "console",
    "poste": "k-voir",

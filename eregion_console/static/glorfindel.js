@@ -429,7 +429,16 @@ function _isIdentityId(rid) { return /^entra:/.test(rid || ''); }
 // SKY12 (#1456; Jonathan 02/12, on a mockup): the dedicated backend (TEN3: another tenant's directory) whose rule
 // wrote a card, or ''. Its identity cards are on a tile of their own, « Entra ID — dir_tenant », drawn from it; the
 // watch's « Entra ID — identities » says its own directory only.
+// SKY17 (#1857): its plan says it first (IR1ca: `identity_plan.tenant`, the dedicated backend it was read in, "" the
+// watch's own) — with or without its rule in the config, before /api/config is loaded. Its rule's backend only for a
+// card written before IR1ca, whose plan says no tenant. The plan says it in lower case (a dedicated backend is read
+// by its name, case and blanks ignored): named as the config writes it, its tile and its satellite are one name.
 function _dedicatedOf(e) {
+  const tenant = e && e.identity_plan ? e.identity_plan.tenant : undefined;
+  if (typeof tenant === 'string') {
+    const b = tenant && (_cfgData?.monitoring_backends || []).find(x => String(x.name || '').trim().toLowerCase() === tenant);
+    return b ? String(b.name) : tenant;
+  }
   const name = String((e && e.rule_name) || '');
   const rule = name ? (_cfgData?.detection?.rules || []).find(r => r.name === name) : null;
   const b = rule && rule.monitoring_backend_name ? (_cfgData?.monitoring_backends || []).find(x => x.name === rule.monitoring_backend_name) : null;
@@ -936,6 +945,7 @@ function toast(msg, ms = 3000) {
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
   document.querySelector('.modal').classList.remove('wide');
+  Object.assign(document.querySelector('.modal').style, { zoom: '', maxHeight: '' });   // SKY17: the details' zoom
   document.getElementById('modal-confirm').style.display = '';  // restore (block-scope modal hides it)
   document.getElementById('modal-confirm').disabled = false;    // the restore's, while it reads
   document.getElementById('modal').dataset.owner = '';           // the restore's window token
@@ -5511,6 +5521,14 @@ function _renderEscWindow() {
   if (_isOor(tile)) _dropWrites(body);   // GRP1: its cards judged, nothing written in Azure
   _applyReadOnlyGuards(body);
 }
+// SKY17 (#1857; Jonathan 07/12, on a mockup): in the sky, the details window at the lists' zoom (SKY15: up to ×1.5 on
+// a wide screen, 1 in FHD), its bound on the screen the wide window's own (92vh). The bubble stays at ×1: larger, it
+// goes under its VM and scrolls (measured at 34″). Any other window as it is; closed, at ×1 again (closeModal).
+function _detailsZoom(m) {
+  const z = _skyFull() && _skyLayout ? _skyLayout.zoom || 1 : 1;
+  m.style.zoom = z === 1 ? '' : String(z);
+  m.style.maxHeight = z === 1 ? '' : 92 / z + 'vh';
+}
 // `focusId`: the card it opens on — unfolded, scrolled to.
 function showEscModal(key, focusId) {
   const tile = key ? _tiles.get(key) : null, B = _batch.group;
@@ -5535,6 +5553,7 @@ function showEscModal(key, focusId) {
   btn.className = 'action';
   btn.onclick = () => { closeModal(); document.getElementById('modal-cancel').style.display = ''; };
   document.querySelector('.modal').classList.add('wide');
+  _detailsZoom(document.querySelector('.modal'));
   m.classList.add('open');
   _renderEscWindow();
   const at = focusId && document.getElementById('jc-' + focusId);

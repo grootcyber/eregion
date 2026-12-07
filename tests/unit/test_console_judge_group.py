@@ -107,6 +107,51 @@ emit(JSON.stringify({ groups: _judgeGroups(_toJudge).map(([k, cs]) => [k, cs.len
     assert got["body"] == '<card id="judge-a" pick="pickJudge" line="true"><card id="judge-b" pick="pickJudge" line="true">'
 
 
+# SKY17 (#1857; Jonathan 07/12, on a mockup, « « Not processed » seul »): a signal not processed (cycle_failed, no
+# action, no rule) says the same thing on each VM — one line; the other cards without a rule stay alone.
+_NOT_PROCESSED = r"""
+const NP = (id, o) => C(id, Object.assign({ action: null, rule_name: '', escalation_type: 'cycle_failed' }, o || {}));
+"""
+
+
+def test_the_signals_not_processed_hold_one_line_the_real_and_the_exercises_apart():
+    got = _run(_NOT_PROCESSED + r"""
+const shown = [NP('a', { target: { kind: 'vm', name: 'vm1' } }), NP('b', { action: '', rule_name: undefined, target: { kind: 'vm', name: 'vm2' } }),
+  NP('c', { exercise: true }), NP('d', { source: 'exercise' }),              // the exercises: their own line
+  NP('e', { escalation_type: 'detection_only' }),                            // without a rule, another kind: alone
+  NP('f', { action: 'isolate_vm' }), NP('f2', { action: 'isolate_vm' }),     // a decision of the model: alone, each
+  NP('g', { rule_name: 'ssh-bruteforce' }), NP('h', { rule_name: 'ssh-bruteforce' })];   // with a rule: by its rule
+emit(JSON.stringify(_judgeGroups(shown).map(([k, cs]) => cs.map(c => c.id))));
+""")
+    assert got == [["a", "b"], ["c", "d"], ["e"], ["f"], ["f2"], ["g", "h"]]
+
+
+def test_the_line_of_the_signals_not_processed_says_no_rule_its_vms_and_their_techniques():
+    got = _run(_NOT_PROCESSED + r"""
+const shown = [NP('a', { target: { kind: 'vm', name: 'vm1' }, ttp: 'T1110' }),
+  NP('b', { target: { kind: 'vm', name: 'vm2' }, ttp: 'T1486' }), NP('c', { target: { kind: 'vm', name: 'vm1' }, ttp: 'T1110' })];
+const ruled = [NP('d', { rule_name: 'ssh-bruteforce' }), NP('e', { rule_name: 'ssh-bruteforce' })];
+emit(JSON.stringify({ head: _judgeGroupHead(_judgeGroupKey(shown[0]), shown, new Set()),
+  ruled: _judgeGroupHead(_judgeGroupKey(ruled[0]), ruled, new Set()) }));
+""")
+    head, first, second = _parts(got["head"])
+    assert ">Escalation cycle_failed<" in first and '<span class="grp-n">3 cards</span>' in first   # escTitle's, not an action's
+    assert "color:var(--orange)" in first                    # not disruptive
+    assert second == "2 VMs · no rule · T1110, T1486"
+    assert _parts(got["ruled"])[2].endswith("rule ssh-bruteforce · T1110")
+
+
+def test_the_signals_not_processed_titled_as_the_page_titles_them():
+    """The page's own escTitle: the group says what its cards say, « Signal not processed — triage by hand »."""
+    fns = js_engine.take(JS, "_ESC_TITLES", "escTitle")
+    assert "_looseTitle" in fns and "_heldTitle" in fns
+    got = json.loads(js_engine.run(
+        "const _looseTitle = () => '', _heldTitle = () => '', _ruleTitle = () => '', escLabel = t => t;\n"
+        "const _DETECTION_ONLY = new Set(['detection_only']), ACTION_LABELS = {};\n" + fns
+        + "emit(JSON.stringify(escTitle({ escalation_type: 'cycle_failed', action: null, rule_name: '' })));"))
+    assert got == "Signal not processed — triage by hand"
+
+
 def test_a_card_alone_is_drawn_as_it_is():
     got = _render(r"""
 _toJudge = [C('a'), C('b', { rule_name: 'other' })];
