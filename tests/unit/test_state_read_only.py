@@ -112,8 +112,10 @@ def test_the_restore_by_the_cli_is_refused_where_the_state_is_read_only(read_onl
     # watch's container (its pair lacks the Restore role), never the executor offered as a way (TOT1).
     assert "from the operator's workstation" in said and "EREGION_CONSOLE_AZURE_CLIENT_*" in said
     assert "only once it is turned on" in said and "TOT1" in said and "REC1" in said
-    # FS1k (#1812): the workstation without the VM's card — the CLI then requires --before (with its time zone).
-    assert "--before <ISO 8601 with time zone>" in said and "card is not on that workstation" in said
+    # FS1k (#1812): no card of the VM on the workstation gives the moment — the CLI then requires --before (with
+    # its time zone), BEFORE= for make bench-restore.
+    assert "--before <ISO 8601 with time zone>" in said and "no card of the VM on that workstation gives the moment" in said
+    assert "`BEFORE=` for `make bench-restore`" in said
     assert "exec watch" not in said and "where the watch runs" not in said and f"{rq.FLAG_ENV}=1" not in said
 
 
