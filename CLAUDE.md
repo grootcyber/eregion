@@ -39,6 +39,7 @@ L'atelier autour : **Celebrimbor** (`infra/terraform/`) construit et inscrit le 
 | Modèle de menace : une page par frontière, ce qui la tient, ce qui reste ouvert ; signaler une faille (`SECURITY.md`) | [docs/design/modele-de-menace.md](docs/design/modele-de-menace.md) |
 | La file d'actions signée (FS1, conception) : seule la watch écrit, la console et le bot déposent une demande signée | [docs/design/file-actions-signee.md](docs/design/file-actions-signee.md) |
 | La configuration dans la console (CFG1, conception) : la console demande, la watch écrit ; relâcher se confirme | [docs/design/configuration-console.md](docs/design/configuration-console.md) |
+| Le blocage groupé (BLK2, conception) : une paire par carte, toutes ses adresses ; migration, limites d'Azure | [docs/design/blocage-groupe.md](docs/design/blocage-groupe.md) |
 | Classification des VM (PRI1) : coût et ordre des files, jamais la détection | [docs/design/classification.md](docs/design/classification.md) |
 | Isolation compatible IaC | [docs/design/module-isolation-iac.md](docs/design/module-isolation-iac.md) |
 | La corrélation, brique du produit : sessions SSH derrière un shell root, brute force qui réussit ; ce qu'elle lit, ses limites | [docs/design/correlation.md](docs/design/correlation.md) |
@@ -95,9 +96,6 @@ pytest                    # ~10 700 tests (~3 min en -n 4 ; 60 séquences d'inva
                           # vers tmp, et le glorfindel-config.yaml local ignoré (avant : avec une config locale,
                           # les tests de graphe lançaient de vraies requêtes KQL via `investigate`, suite 5× plus lente).
                           # CI : .github/workflows/ci.yml — ruff + pytest, Python 3.11 et 3.12.
-                          # ruff figé (0.15.14, extra dev) + règles explicites dans pyproject
-                          # ([tool.ruff.lint] select E4/E7/E9/F) : un ruff plus récent aux règles par
-                          # défaut plus larges avait fait 450 constats de style au 1er run CI.
 pytest tests/unit/test_agent_nodes.py        # LangGraph nodes (incl. investigate + confidence gate)
 pytest tests/unit/test_glorfindel.py         # actions/routing/signals
 pytest tests/unit/test_detection_rules.py    # RulePoller + load_rules + status + recently_matched

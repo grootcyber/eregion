@@ -211,6 +211,19 @@
                     border-radius: 4px; color: var(--dim); cursor: pointer; }
   .judge-result-x:hover { color: var(--text); border-color: var(--blue); }
   .judge-item.picked { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+  /* JUG7: the repeated cards of To judge on one line (judge_group.js) — its count, its fold; its cards, unfolded, in a margin. */
+  .judge-grp { cursor: pointer; }
+  .grp-fold { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--text); width: 12px; flex-shrink: 0; cursor: pointer; }
+  .grp-fold:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  /* A narrow corner of the sky: the action gives way, then its time, never its count nor « critical » (review,
+     JUG7: measured down to the corner's 200 px). */
+  .judge-grp .judge-head { gap: 6px; }
+  .judge-grp .judge-what { flex-shrink: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .judge-grp .judge-ts { flex-shrink: 0.01; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .grp-crit { font-weight: 700; color: var(--red); border: 1px solid var(--red); border-radius: 8px; padding: 0 5px; flex-shrink: 0; font-size: 10px; }
+  .grp-n { font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--text) 12%, transparent); border-radius: 8px; padding: 0 6px; flex-shrink: 0; font-size: 10px; }
+  .judge-grp.open { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .judge-grp-in { margin-left: 14px; border-left: 1px dashed color-mix(in srgb, var(--text) 25%, transparent); padding-left: 4px; }
   /* JUG6: a card to judge, drawn one way (judge_card.js) — what is known, ranged; its question; its answers in one
      row, each saying under its name what it means for this card; past the rule, what does not judge now (Ack, Skip). */
   .jc .judge-head { flex-wrap: wrap; } .jc .judge-what { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1111,6 +1124,7 @@
 <script src="/static/dossier_card.js"></script>
 <script src="/static/vm_card.js"></script>
 <script src="/static/judge_card.js"></script>
+<script src="/static/judge_group.js"></script>
 <script src="/static/guardrails.js"></script>
 <script src="/static/glorfindel.js"></script>
 </body>

@@ -1296,6 +1296,16 @@ briques:
     issue: 1623
     doc: docs/glorfindel.md
 
+  - id: g-blocage-groupe
+    composant: glorfindel
+    poste: g-agir
+    nom: "Design: one pair of block rules per network interface, every blocked address in it, its priority kept within 100-999; the migration, Azure's limits quoted, the bench measures, the requirements before any grouped write and six questions for the maintainer"
+    etat: main
+    release: "0.7"
+    lots: [BLK2a]
+    issue: 1822
+    doc: docs/design/blocage-groupe.md
+
   - id: g-mouvement-lateral
     composant: glorfindel
     poste: g-garder
@@ -1774,6 +1784,16 @@ briques:
     version: "0.8.0"
     lots: [IR1ce]
     issue: 1652
+    doc: docs/design/reponse-identite.md
+
+  - id: g-identite-bouton-lecture-seule
+    composant: glorfindel
+    poste: g-agir
+    nom: "In a read-only deployment, the identity card's button greyed: the verb and its way back greyed, 'read-only deployment: nothing is executed' on hover and said above the buttons, and the request refused by the server before anything is read or deposited (Jonathan's option A of 07/12); outside read-only, unchanged; mutants M2525-M2528 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cp]
+    issue: 1825
     doc: docs/design/reponse-identite.md
 
   - id: g-identite-tenant-test-declare
@@ -4747,6 +4767,16 @@ briques:
     release: "0.7"
     lots: [SKY14]
     issue: 1815
+    doc: docs/design/console.md
+
+  - id: k-judge-groups
+    composant: console
+    poste: k-voir
+    nom: "To judge's repeated cards on one line: one action, one kind, one rule, the real and the exercises apart, from 2 cards; folded at the opening, what is unfolded kept; its box checks its cards for the batch bar; display only, each card keeps its verdict"
+    etat: main
+    release: "0.7"
+    lots: [JUG7]
+    issue: 1817
     doc: docs/design/console.md
 
   - id: k-console-shots-glorfindel

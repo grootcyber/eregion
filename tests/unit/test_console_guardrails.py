@@ -252,7 +252,8 @@ def test_to_judge_on_the_cards_the_breaker_held():
     show = JS.split("function showHeld(envelope) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (envelope !== 'real' && envelope !== 'exercise') return;" in show and "mobileTab('judge');" in show
     render = JS.split("function renderToJudge() {", 1)[1].split("\n}\n", 1)[0]
-    assert "const shown = _judgeShown();" in render and "+ shown.map(c => {" in render and "_toJudge.map(c => {" not in render
+    # JUG7: the shown cards, grouped (judge_group.js), each drawn as before.
+    assert "const shown = _judgeShown();" in render and "+ _judgeGroups(shown).map(" in render and "_toJudge.map(c => {" not in render
     assert "_judgeFilterChip(shown.length) + `<label class=\"judge-all\"" in render
     assert "_batch.list.picked = new Set(_target.checked ? _judgeShown().map(c => c.id) : []);" in JS
     actions = JS.split("const ACTIONS = {", 1)[1].split("\n};\n", 1)[0]

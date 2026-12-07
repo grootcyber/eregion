@@ -3970,12 +3970,17 @@ function renderToJudge() {
   // JUG3: a card checked and gone from the list (judged elsewhere, older than 7 days) is let go.
   for (const id of [..._batch.list.picked]) if (!shown.some(c => c.id === id)) _batch.list.picked.delete(id);
   const allPicked = _batch.list.picked.size === shown.length;
-  list.innerHTML = _judgeFilterChip(shown.length) + `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + shown.map(c => {
-    // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
-    // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
-    return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
-      focus: c.id === _focusCard, vmName: _ownTile(c) || String(c.resource_id || '').split('/').pop() });
-  }).join('') + _batchPanel('list');
+  // JUG7: the repeated cards on one line (judge_group.js) — a group where its first card is, its cards under it if
+  // unfolded, a card alone as it is; ?card= unfolds its group.
+  _judgeGroupFocus(shown, _focusCard);
+  list.innerHTML = _judgeFilterChip(shown.length) + `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>`
+    + _judgeGroups(shown).map(([k, cs]) => _judgeGroupHead(k, cs, _batch.list.picked) + _judgeGroupIn(k, cs.length, cs.map(c => {
+      // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
+      // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
+      return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
+        focus: c.id === _focusCard, vmName: _ownTile(c) || String(c.resource_id || '').split('/').pop() });
+    }).join(''))).join('') + _batchPanel('list');
+  list.querySelectorAll('input[data-some]').forEach(i => { i.indeterminate = true; });   // a group's box, half checked
   _retype(list, typed);
   // ?card=<id>: scrolled to once, the first time it is in the list.
   if (_focusCard && document.getElementById('judge-' + _focusCard)) {
@@ -5171,7 +5176,9 @@ function _identityPlan(e) {
   return `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
       <div style="display:flex;align-items:center;gap:6px">
         <span style="font-weight:700;font-size:11px">Plan</span>
-        <span style="color:var(--dim);font-size:10px">written by the code, never the model · ${(e.identity_queue || {}).on
+        <span style="color:var(--dim);font-size:10px">written by the code, never the model · ${(e.identity_queue || {}).read_only
+          ? 'read-only deployment: every item by hand, with your account'
+          : (e.identity_queue || {}).on
           ? 'a verb asked below, identity executes it; every step by hand, with your account'
           : 'identity queue off: every item by hand, with your account'}</span>
         ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
@@ -5208,6 +5215,12 @@ function _identityQueue(e) {
   if (!qv || typeof qv !== 'object' || !Array.isArray(qv.proposals) || !qv.proposals.length) return '';
   if (!qv.on) return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue off (EREGION_IDENTITY_QUEUE): no verb asked from here</div>`;
   const requests = Array.isArray(qv.requests) ? qv.requests : [];
+  // IR1cp (#1825): a read-only deployment executes nothing — every button greyed, the server's reason on hover
+  // (it refuses the click too); a button that names no action.
+  const ro = qv.read_only ? String(qv.read_only) : '';
+  const button = (digest, verb, label) => ro
+    ? `<button class="action" disabled title="${_attr(ro)}">${label}</button>`
+    : `<button class="action" ${_on('click', 'askIdentity', e.id, digest, verb)}>${label}</button>`;
   const rows = qv.proposals.map(p => {
     const id = String(p.target_id || '');
     const who = `${p.target_name ? _attr(p.target_name) + ' ' : ''}<code title="${_attr(id)}">${_attr(id.slice(0, 8))}</code>`;
@@ -5216,11 +5229,10 @@ function _identityQueue(e) {
     // taken on the card (done, or failed once claimed: p.taken) holds its verb, the way back apart.
     const waits = !!qv.waits;
     const ask = p.done
-      ? (p.undo && !p.undone && !waits
-        ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, p.undo)}>↩ Ask ${_attr(p.undo)}</button>` : '')
+      ? (p.undo && !p.undone && !waits ? button(p.digest, p.undo, `↩ Ask ${_attr(p.undo)}`) : '')
       : p.taken
         ? `<span style="color:var(--dim);font-size:10px">${_attr(p.taken)} taken on this card — one verb per card</span>`
-        : (!waits ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, '')}>Ask ${_attr(p.verb)}</button>` : '');
+        : (!waits ? button(p.digest, '', `Ask ${_attr(p.verb)}`) : '');
     return `<div style="padding:3px 0 3px 8px;border-left:1px solid var(--border);margin:4px 0">
         <div style="font-size:11px;display:flex;align-items:center;gap:6px">
           <code style="color:var(--cyan)">${_attr(p.verb)}</code> ${who}
@@ -5230,7 +5242,10 @@ function _identityQueue(e) {
   }).join('');
   const blind = qv.receipts ? ''
     : `<div style="color:var(--yellow);font-size:10px">identity's receipts not read here (EREGION_IDENTITY_KEY empty): what came of a request is not said</div>`;
-  return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue — the console deposits, identity executes</div>${blind}${rows}`;
+  // Said above the buttons too, seen without a hover nor a click (IR1cp).
+  const head = ro ? `<span style="color:var(--blue)">${_attr(ro)}: no verb asked from here</span>`
+    : 'the console deposits, identity executes';
+  return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue — ${head}</div>${blind}${rows}`;
 }
 // The click: the request deposited, never awaited; refused, the server's reason as it is. A heavy verb: the
 // command to type on the workstation, said and left on the card.
@@ -5892,6 +5907,10 @@ const ACTIONS = {
   setGroupBy,                                     // the tiles grouped, this browser's choice (GRP1)
   setInfraView, toggleRow, setTableFilter, clearTableFilter, tableAll,   // the map as a table (TBL1)
   // JUG3: several cards judged at once — a box read only from the page's own checkbox.
+  // JUG7: a group of To judge unfolded or folded — in the sky, the lists placed again at once (its height changed);
+  // its box checks or lets go its cards among those shown.
+  foldJudgeGroup(k) { const fromFold = !!_target?.classList?.contains('grp-fold'); _judgeGroupOpen.has(k) ? _judgeGroupOpen.delete(k) : _judgeGroupOpen.add(k); renderToJudge(); if (_skyFull()) { _skyLists(); _skyPlaceAll(); } if (fromFold) _judgeGroupRefocus(document.getElementById('judge-list'), k); },
+  pickJudgeGroup(k) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { for (const c of _judgeGroupCards(_judgeShown(), k)) _target.checked ? _batch.list.picked.add(c.id) : _batch.list.picked.delete(c.id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickJudge(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.list.picked.add(id) : _batch.list.picked.delete(id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _judgeShown().map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   // JUG6: in a VM's window — a card, a group's cards to judge, all of them; only cards still to judge.
