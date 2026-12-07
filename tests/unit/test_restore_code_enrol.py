@@ -318,3 +318,20 @@ def test_check_refuses_a_restore_key_the_watch_would_not_read_and_says_an_empty_
     assert "EREGION_RESTORE_QUEUE=1 with EREGION_RESTORE_KEY empty" in err and "make imladris-restore-key" in err
     assert _check(tmp_path, {}) == (0, "")
     assert "EREGION_RESTORE_KEY" not in capsys.readouterr().err
+
+
+def test_the_keys_warning_says_the_gestures_that_recreate_the_containers_as_the_doc_writes_them():
+    """TOT1b: make imladris-push only lays .env on Imladris — the warning says the gestures that make the watch, the
+    console and the bot read the flag, and the watch its key, each word for word as docs/operations.md writes them
+    (« Allumer le restore depuis un bouton (TOT1) », steps 3 and 6), never one of its own."""
+    said = _host_env().restore_key_warning({"EREGION_RESTORE_QUEUE": "1"})
+    doc = (ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
+    section = doc.split("### Allumer le restore depuis un bouton (TOT1)", 1)[1].split("\n### ", 1)[0]
+    gestures = ("make imladris-ssh", "cd eregion && docker compose --profile bot up -d watch war-room bot",
+                "cd eregion && docker compose up -d --no-deps watch")
+    for gesture in gestures:
+        assert gesture in said and gesture in section, gesture
+    assert said.index("make imladris-push") < said.index(gestures[0]) < said.index(gestures[1]) < said.index(gestures[2])
+    assert "the watch, the console and the bot read the flag once recreated" in said
+    assert "“Allumer le restore depuis un bouton (TOT1)”" in said
+    assert _host_env().restore_key_warning({"EREGION_RESTORE_QUEUE": "1", "EREGION_RESTORE_KEY": "x"}) == ""
