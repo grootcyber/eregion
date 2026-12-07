@@ -9,12 +9,13 @@ the three restore roles and Reader, at the narrowest scope — and applied by Jo
 The pair is a certificate, never a client secret (it would live in Terraform's state):
 
   draw    a key and its self-signed certificate, drawn here, on the operator's workstation: one PEM
-          holding both (restore.pem, 0600, its directory 0700 — the file azure-identity reads through
+          holding both (restore.pem, 0600, its directory created 0700, or an existing one already 0700 —
+          never chmod-ed here; the file azure-identity reads through
           AZURE_CLIENT_CERTIFICATE_PATH), and the public part alone (cert.pem) to paste into
           workstation_restore.auto.tfvars. Never on Imladris, never in an image, never in the
           repository; an existing restore.pem is never overwritten.
-  check   the two variables, the file (regular, the operator's, nobody else's to read, outside the
-          repository), its key matching its certificate, its validity; then one sign-in to the tenant
+  check   the two variables, the file (regular, one name — no hard link —, the operator's, nobody else's
+          to read, outside the repository), its key matching its certificate, its validity; then one sign-in to the tenant
           under the pair (a token asked, never printed). It prints a thumbprint and a date, never the
           client id, the key or the token.
 
@@ -79,6 +80,8 @@ def pair_problem(env: dict, repo: Path = bs.REPO) -> str:
         return f"no file at {CERT_PATH}"
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         return f"{CERT_PATH} is not a regular file (a link, or else)"
+    if info.st_nlink != 1:
+        return f"{CERT_PATH} has another name (a hard link): the key has one name, outside the repository"
     if info.st_uid != os.getuid():
         return f"{CERT_PATH} is not the operator's file"
     if info.st_mode & 0o077:
@@ -158,8 +161,18 @@ def draw(where: Path, *, now: datetime | None = None, say=print) -> int:
         say(f"✗ {key_path} already exists: nothing drawn, nothing overwritten. To draw a new pair, remove it "
             f"yourself, then paste the new cert.pem and have the plan applied again.")
         return 1
-    where.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(where, 0o700)
+    if where.is_symlink() or (where.exists() and not where.is_dir()):
+        say(f"✗ {where} is not a directory (a link, or else): nothing drawn.")
+        return 1
+    if where.exists():
+        # A directory the operator chose: its rights are never changed here, only read.
+        if stat.S_IMODE(where.stat().st_mode) != 0o700:
+            say(f"✗ {where} already exists and is not 0700: nothing drawn, its rights left as they are. "
+                f"Choose a new directory (drawn 0700), or chmod 700 it yourself.")
+            return 1
+    else:
+        where.mkdir(mode=0o700, parents=True)
+        os.chmod(where, 0o700)  # drawn here: the umask may have taken bits off mkdir's mode
     now = now or datetime.now(timezone.utc)
     key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, CN)])

@@ -83,6 +83,16 @@ def test_a_link_is_refused(pem, tmp_path):
     assert "regular file" in rp.pair_problem(_env(link))
 
 
+def test_a_hard_link_is_refused(pem, tmp_path):
+    """A second name of the key (in the repository, a shared directory) escapes resolve(): one name only."""
+    other = tmp_path / "second-name.pem"
+    os.link(pem, other)
+    assert "hard link" in rp.pair_problem(_env(pem))
+    assert "hard link" in rp.pair_problem(_env(other))
+    other.unlink()
+    assert rp.pair_problem(_env(pem)) == ""
+
+
 @pytest.mark.parametrize("mode", [0o640, 0o604, 0o644])
 def test_a_file_others_can_read_is_refused(pem, mode):
     pem.chmod(mode)
@@ -156,6 +166,54 @@ def test_draw_never_overwrites_a_key(tmp_path):
     lines: list[str] = []
     assert rp.draw(where, say=lines.append) == 1
     assert (where / rp.KEY_FILE).read_bytes() == before and "already exists" in lines[0]
+
+
+@pytest.mark.parametrize("mode", [0o755, 0o750, 0o711, 0o500])
+def test_draw_never_changes_the_rights_of_a_directory_it_did_not_create(tmp_path, mode):
+    """--dir ~ (or any directory chosen): its rights are read, never changed — not 0700, refused, nothing drawn."""
+    where = tmp_path / "chosen"
+    where.mkdir()
+    where.chmod(mode)
+    lines: list[str] = []
+    try:
+        assert rp.draw(where, say=lines.append) == 1
+        assert oct(where.stat().st_mode & 0o777) == oct(mode)
+        assert list(where.iterdir()) == [] and "not 0700" in lines[0] and "chmod 700" in lines[0]
+    finally:
+        where.chmod(0o700)
+
+
+def test_draw_uses_an_existing_directory_already_0700(tmp_path):
+    where = tmp_path / "chosen"
+    where.mkdir()
+    where.chmod(0o700)
+    lines: list[str] = []
+    assert rp.draw(where, say=lines.append) == 0
+    assert (where / rp.KEY_FILE).exists() and oct(where.stat().st_mode & 0o777) == "0o700"
+
+
+def test_draw_creates_its_directory_0700_whatever_the_umask(tmp_path):
+    """The directory drawn here: 0700 even when the umask takes the owner's write off mkdir's mode."""
+    where = tmp_path / "drawn"
+    old = os.umask(0o277)
+    try:
+        code = rp.draw(where, say=lambda _: None)
+    finally:
+        os.umask(old)
+    assert code == 0 and oct(where.stat().st_mode & 0o777) == "0o700"
+
+
+def test_draw_refuses_a_link_or_a_file_for_a_directory(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    afile = tmp_path / "afile"
+    afile.write_text("")
+    for where in (link, afile):
+        lines: list[str] = []
+        assert rp.draw(where, say=lines.append) == 1 and "not a directory" in lines[0]
+    assert list(real.iterdir()) == []
 
 
 def test_draw_never_writes_in_the_repository(tmp_path):

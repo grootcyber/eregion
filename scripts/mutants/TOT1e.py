@@ -1,7 +1,8 @@
 """TOT1e (#1820): the workstation's restore pair, its own, never the console's — `make bench-restore` reads it
 (scripts/restore_pair.py), refuses without it before any call to the cloud (scripts/bench_restore.py), its
 principal holds the restore roles and Reader alone (infra/glorfindel-host/workstation_restore.tf), and its
-names never reach Imladris (infra/glorfindel-host/host_env.py) — M2583–M2587, measured by
+names never reach Imladris (infra/glorfindel-host/host_env.py) — M2583–M2587; the key keeps one name and a
+directory chosen for it keeps its rights (scripts/restore_pair.py) — M5563–M5564; measured by
 tests/unit/test_restore_pair.py and tests/unit/test_bench_restore.py."""
 PAIR = "scripts/restore_pair.py"
 BENCH = "scripts/bench_restore.py"
@@ -37,5 +38,14 @@ MUTANTS = [
               "workstation's certificate (TOT1e)", PAIR,
      '    for name in DROPPED:\n        out.pop(name, None)\n',
      ''),
+    ("M5563", "a hard link to the key accepted: a second name of it, in the repository or a shared directory, "
+              "escapes resolve() (TOT1e)", PAIR,
+     '    if info.st_nlink != 1:\n',
+     '    if False:\n'),
+    ("M5564", "draw --dir changes the rights of an existing directory the operator chose (--dir ~) instead of "
+              "refusing it (TOT1e)", PAIR,
+     '        if stat.S_IMODE(where.stat().st_mode) != 0o700:\n',
+     '        os.chmod(where, 0o700)\n        if False:\n'),
 ]
-TESTS = {"M2583": _BOTH, "M2584": _BOTH, "M2585": _PAIR, "M2586": _PAIR, "M2587": _BOTH}
+TESTS = {"M2583": _BOTH, "M2584": _BOTH, "M2585": _PAIR, "M2586": _PAIR, "M2587": _BOTH,
+         "M5563": _PAIR, "M5564": _PAIR}
