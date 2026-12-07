@@ -169,25 +169,33 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `lift_unreadable` (BLK1c, 05/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; ce qu'une levée par Glorfindel seul ne lit pas avant de retirer, en lecture seule ; défaut : non vérifiable, la levée retenue, ses règles gardées) | `glorfindel/internet_lift.py` (`_judged_again`) | `azure/unblock.py` (`lift_unreadable`) |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
 | appel direct | `enquiry_reads` | `glorfindel/enquiry/lecteur.py:151` | `azure/dossier_reads.py:95` |
-| appel direct (et `getattr`) | `private_ip_owners` | `glorfindel/watch/rules.py:27` ; par `getattr`, `glorfindel/agent.py:3270` | `readers.py:160` |
+| appel direct (et `getattr`, et `provided`) | `private_ip_owners` | `glorfindel/watch/rules.py:28` ; par `getattr`, `glorfindel/agent.py:3259` ; par `provided`, `glorfindel/probation_displaced.py:43` | `readers.py:160` |
 | appel direct, console seule | `list_nsgs` | `eregion_console/api.py:2205` | `readers.py:331` |
 | argument hors signature | `observed_actors(…, rules_at_isolation=…)` | `glorfindel/door_facts.py:87-88`, `glorfindel/lift_cli.py` (`glorfindel door`), `glorfindel/lift_facts.py` (`read_door`) ; déclaré `observed_actors(self, resource_id, since, until="", disks=())` (`interface.py:222`) | `azure/door.py:250` |
-| crochet `getattr` | `find_dormant_isolations` | `glorfindel/dormant_isolations.py:132` | `azure/dormant.py:74` |
-| crochet `getattr` | `followed_drains`, `superseded_drains`, `forget_superseded`, `drop_drain`, `drain_asked_at`, `follow_drain` (six) | `glorfindel/drain_watch.py:125`, `:147`, `:148`, `:164`, `:189`, `:196`, `:247` | `azure/run_command.py:111-163` |
-| crochet `getattr` | `nic_left_addresses`, `vm_left_addresses` | `orphans.py:142`, `:144` | `readers.py:472`, `:488` |
-| crochet `getattr` | `find_orphan_rules` | `orphans.py:248` | `sweep.py:280` |
-| crochet `getattr` | `nsg_listing` | `reassert.py:223` | `sweep.py:234` |
-| crochet `getattr` | `find_altered_quarantines` | `glorfindel/reassert_quarantine.py:67` | `azure/quarantine.py:431` |
-| crochet `getattr` | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:100` | `sweep.py:256`, `:243` |
+| crochet `provided` (`getattr` au relevé) | `find_dormant_isolations` | `glorfindel/dormant_isolations.py:134` | `azure/dormant.py:74` |
+| crochet `provided` (`getattr` au relevé) | `followed_drains`, `superseded_drains`, `forget_superseded`, `drop_drain`, `drain_asked_at`, `follow_drain` (six) | `glorfindel/drain_watch.py:132`, `:154`, `:155`, `:171`, `:196`, `:203`, `:254` | `azure/run_command.py:111-163` |
+| crochet `provided` (`getattr` au relevé) | `nic_left_addresses`, `vm_left_addresses` | `orphans.py:142`, `:144` ; `nic_left_addresses` aussi à `glorfindel/probation_displaced.py:65` | `readers.py:472`, `:488` |
+| crochet `provided` (`getattr` au relevé) | `find_orphan_rules` | `orphans.py:248` | `sweep.py:280` |
+| crochet `provided` (`getattr` au relevé) | `nsg_listing` | `reassert.py:248` | `sweep.py:234` |
+| crochet `provided` (`getattr` au relevé) | `find_altered_quarantines` | `glorfindel/reassert_quarantine.py:69` | `azure/quarantine.py:431` |
+| crochet `provided` (`getattr` au relevé) | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:102` | `sweep.py:256`, `:243` |
 | crochet `provided` | `drain_blocked_ip` (ISO6b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut `NotProvided`, la coupure `unsupported`, le blocage non vérifié) | `glorfindel/block_cut.py:98` (`provided`) | `azure/block_drain.py:86` |
 | crochet `provided` | `isolate_withholding` (ISO10b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; défaut : non suivi, l'isolement de toujours, la note dit qu'il ne tient pas contre l'adresse) | `glorfindel/response/forensic_source.py` (`isolate`), lu par `agent.py` (`execute_action`), `queue_watch.py` et `action_breaker.py` | `azure/forensic_withhold.py` (`isolate_withholding`) |
 | attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
 | attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
 
-**En tout** : quinze méthodes appelées directement par Glorfindel (seize avec `list_nsgs`, de la console
-seule), un argument hors d'une signature déclarée, seize crochets lus par `getattr` ou `provided` (quatorze à l'inventaire, `drain_blocked_ip` ajouté par ISO6b, `isolate_withholding` par ISO10b), et quatre
-attributs. `vm_gone`, lu aussi par `getattr` (`glorfindel/reassert_gone.py:43`), est dans l'interface.
+**En tout** (recompté le 07/12 sur `glorfindel/providers/declared.py`) : dix-sept méthodes de la table
+appelées directement par Glorfindel (dix-huit avec `list_nsgs`, de la console seule), un argument hors
+d'une signature déclarée, seize crochets et quatre attributs. Les vérifications et lectures déclarées
+(`Verifications`) sont vingt : ces dix-sept, et `control_topology`, `client_network`, `permission_mode`
+(CTR5, ci-dessous). Les seize crochets (`Hooks`) : les quatorze de l'inventaire, `drain_blocked_ip`
+(ISO6b) et `isolate_withholding` (ISO10b). Depuis CTR5, le cœur les lit tous par `provided(connector,
+nom)` (`glorfindel/providers/interface.py:118`), plus aucun par `getattr` : `provided` rend `None`
+quand l'adaptateur garde le défaut de l'interface (celui qui lève `NotProvided`), et la passe qui le
+lirait ne fait rien. Restent lus par `getattr`, avec un repli : `private_ip_owners` (`agent.py:3259`),
+`permission_mode` (`glorfindel/watch/startup.py:187`) et `vm_gone` (`glorfindel/reassert_gone.py:43`),
+tous trois déclarés dans l'interface.
 
 **Ce que l'inventaire montre** :
 - **Un adaptateur qui n'implémente que `CloudConnector` ne passe pas la préparation** : `check_permissions`
@@ -731,7 +739,8 @@ CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
 Ce qui a changé :
 - **Les vérifications et les lectures** que le cœur appelle (`glorfindel/providers/declared.py`,
   `Verifications`) : les onze du §2.4, et trois que le cœur lit depuis l'inventaire du 30/11
-  (`control_topology`, `client_network`, `permission_mode`). Chacune a un défaut qui ne prétend rien :
+  (`control_topology`, `client_network`, `permission_mode`) ; vingt au 07/12, avec `vm_power` (DET1),
+  les quatre de la probation (LEV4) et `lift_unreadable` (BLK1c). Chacune a un défaut qui ne prétend rien :
   une vérification rend `ok` faux avec sa raison (« not verifiable »), un balayage ou un retrait ne
   fait rien et le dit, une lecture lève `NotProvided`, le régime des identifiants vaut `unknown`.
   Jamais « prêt », jamais « rien ».
