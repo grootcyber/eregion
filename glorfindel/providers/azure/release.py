@@ -345,11 +345,11 @@ class ReleaseMixin:
         keep: dict = {}                      # the quarantine NSGs left unswept, for the retry (I3R)
         keep_away: dict = {}                 # and the others the NICs left (ISO16)
         found: dict = {}                     # another NIC's older names, on an NSG that no longer governs it (ISO30)
-        told: list = []                      # a deleted VM's rules no record names: said, left (ISO22)
+        told: dict = {}                      # a deleted VM's rules no record names: taken off, or said (ISO22b)
         failed += self._sweep_isolation(rg, vm_name, remaining, known, resource_id, found=found, told=told,
                                         left=self._quarantines_left(state),
                                         keep=keep, away=self._nsgs_left(state), keep_away=keep_away)
-        said = {**({"left": told} if told else {}),                                  # said, the verdict unchanged
+        said = {**told,                                                              # said, the verdict unchanged
                 **({"older_left": s} if (s := mates_said(found, gesture=True)) else {})}
 
         if _isolation_unreadable(resource_id):
@@ -385,7 +385,7 @@ class ReleaseMixin:
                          known_nics: list[str] = (), resource_id: str = "", guard: dict | None = None,
                          left: dict | None = None, keep: dict | None = None, away: dict | None = None,
                          keep_away: dict | None = None, found: dict | None = None,
-                         told: list | None = None) -> list[str]:
+                         told: dict | None = None) -> list[str]:
         """Remove every isolation of this VM still on Azure: our quarantine NSG on its
         NICs (original from the state, else from our tag), and on each NSG that governs
         a NIC, the rules of THAT NIC — named for it and applying to its addresses, so a
@@ -394,7 +394,8 @@ class ReleaseMixin:
         for everywhere once the VM is gone. Returns the failures; an unreadable NIC or
         rule list is one — nothing found is not nothing there. A rule aimed elsewhere than
         the VM's addresses asks the guard first (I4B, `guard`: its cache). `found`: another NIC's older names on an
-        NSG read that no longer governs it, never taken, the rules a view judges None there (ISO30, mates_seen)."""
+        NSG read that no longer governs it, never taken, the rules a view judges None there (ISO30, mates_seen).
+        `told`: the VM gone, the rules its mark proves for NICs no record names — `taken_off`, or `left` (ISO22b)."""
         found = {} if found is None else found
         stuck = {(p["nsg_rg"].lower(), p["nsg_name"].lower(), n.lower())
                  for p in remaining if p.get("kind") != "quarantine"
@@ -404,12 +405,9 @@ class ReleaseMixin:
         except Exception as exc:
             if _is_not_found(exc):
                 # The VM is gone, and its NICs with it: their NSGs can't be asked for.
-                if told is not None:         # ISO22 (R-C07): the rules of NICs no record names, said
-                    try:                     # a reading that breaks never breaks the release: said
-                        told += gone_left(self._network, resource_id, vm_name, list(known_nics))
-                    except Exception as exc:
-                        told.append(f"{vm_name} deleted: the rules named for NICs no local record names were "
-                                    f"not looked for ({_first_line(exc)[:_ERR_MAX]})")
+                if told is not None:         # ISO22 (R-C07), ISO22b: the rules of NICs no record names, taken off —
+                    told.update(gone_left(self, resource_id, vm_name, list(known_nics),    # or said, a state unread
+                                          take=not self._gone_vm_unknown(resource_id or vm_name, vm_name)))
                 return (self._gone_vm_unknown(resource_id or vm_name, vm_name)
                         + self._gone_vm_rules(resource_id, vm_name, list(known_nics), stuck))
             return [f"cartes de {vm_name} illisibles, levée non vérifiée : {_first_line(exc)[:_ERR_MAX]}"]

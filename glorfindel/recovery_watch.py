@@ -34,6 +34,9 @@ workstation's), vouched for in this process, NOTES THE VERDICT BESIDE IT (here, 
 signal's id: never in the signal, which the model reads whole) and hands it to the graph. The release
 precondition (glorfindel/release_precondition.py) reads the verdict back: absent or a hold, no
 release. The neutralization not proven (case 1) is emitted as before, the precondition holding it.
+LEV5c (#1826): past a hold of cases 1 to 3 the door is read all the same (cases 2 and 3 at each pass, case 1 at
+the pass that emits it) and noted (the console and the bot show it, a human's lift confirms it); the hold's
+verdict does not change.
 The door's card (case 5) is read again at each pass: read closed, the watch waits `lift.settle_s`
 (600 s, §4.6) then lifts, into probation. A job that failed, not in place, of no named container, a
 point not before the incident or unreadable: one card that says why (`release_hold`, nothing to
@@ -648,6 +651,7 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
             return
         verdict = Verdict(HOLD, 1, f"neutralization not proven: {cp_why or '?'}", "release_hold",
                           disks=tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ()))
+        _held_door(connector, iso, rid, name, now, isolated, start, end, point["time"], verdict.reason)
         return _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
     verdict, _read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point["time"])
     if isinstance(_read.get("door"), dict):        # LEV5: the door as a human is shown it, and Verify answered
@@ -684,6 +688,23 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "the door read closed: lift.settle_s"})
             return
     _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
+
+
+def _held_door(connector, iso: dict, rid: str, job: str, now: float, isolated: set[str], start, end: float,
+               point_time: str, why: str) -> None:
+    """LEV5c (#1826, Q5 of 07/12): the neutralization not proven (case 1) holds the lift — its verdict the watch's
+    own, as before —, and the door is read past it all the same, noted as at any pass (``_note_door``): what the
+    console and the bot show of it, and confirm a human's lift with. The rule unreadable here: nothing noted, the
+    hold emitted as before (said in the log)."""
+    from glorfindel import lift_facts
+    try:
+        _v, read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point_time,
+                                    recovery_why=why)
+    except Exception as exc:                   # noqa: BLE001 — the hold stands; its door stays as last read
+        log.warning("the door of %s not read past its hold (%s)", rid, type(exc).__name__)
+        return
+    if isinstance(read.get("door"), dict):
+        _note_door(rid, job, now, isolated, read["door"])
 
 
 def _note_door(rid: str, job: str, now: float, isolated: set[str], door: dict) -> None:

@@ -2,11 +2,13 @@
 §3.3): the same gathering for every path — the watch (glorfindel/recovery_watch.py), and a human's lift
 (`glorfindel release`, the console, a request of the queue: glorfindel/human_lift.py).
 
-``judge`` reads in the rule's order and no further than it needs: the margin, then the watch's own files
-(the detections after the restore, the holds, ``lift_human``) — no call to the cloud —, and only when no
-case before the door applies, the door (who acted on the VM by the control plane, and their rights,
-read through the adapter) and the proof of an exercise (its window, its zone). Every read that fails is
-unreadable, never empty: the rule then holds (case 5), and an exercise is never proven.
+``judge`` reads in the rule's order: the margin, then the watch's own files (the detections after the
+restore, the holds, ``lift_human``) — no call to the cloud —, then the door (who acted on the VM by the control
+plane, and their rights, read through the adapter) and the proof of an exercise (its window, its zone). Every
+read that fails is unreadable, never empty: the rule then holds (case 5), and an exercise is never proven.
+LEV5c (#1826, Q5 of 07/12): a hold of cases 1 to 3 keeps its verdict (it says who lifts: a human), and the door
+is read past it all the same (it says whether that human lifts in one click) — the configuration unreadable
+alone reads no door (LEV5b: the gesture says it unreadable).
 """
 from __future__ import annotations
 
@@ -138,9 +140,10 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
           point_time: str = "", recovery_why: str = "", margin: float | None = None,
           cfg: tuple | None = None) -> tuple[Verdict, dict]:
     """The verdict of the rule on this VM's lift, and what was read (for the card and the journal):
-    {"door", "exercise", "settle_s"}. `margin`: a human's lift reads the door before the log's margin is
-    past (it says so, and never proves an exercise then: glorfindel/human_lift.py). `cfg`: ``config()`` as the
-    caller read it (LEV5b: a human's lift reads the configuration once, and the rule judges with that read)."""
+    {"door", "exercise", "settle_s"} — the door read past a hold of cases 1 to 3 too, the hold kept (LEV5c).
+    `margin`: a human's lift reads the door before the log's margin is past (it says so, and never proves an
+    exercise then: glorfindel/human_lift.py). `cfg`: ``config()`` as the caller read it (LEV5b: a human's lift
+    reads the configuration once, and the rule judges with that read)."""
     from eregion_core.exercise import zone_of
     from glorfindel import lift_holds, lift_signals
     from glorfindel.config_lift import lift_human
@@ -155,7 +158,8 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
                 hold=lift_holds.held(rid) or ({"by": "config", "at": "", "why": cfg_why} if cfg_why else None))
     first = lift_verdict(LiftFacts(**base), lift_human=human)
     seen: dict = {"settle_s": margin}
-    if first.kind == WAIT or (first.kind == HOLD and first.case <= 3):
+    held = first.kind == HOLD and first.case <= 3
+    if first.kind == WAIT or (held and cfg_why):
         return first, seen
     point = _epoch(point_time) or _epoch(iso.get("isolated_at")) or now
     days = _env_or("GLORFINDEL_LIFT_LOOKBACK_DAYS", getattr(lift_cfg, "lookback_days", DEFAULT_LOOKBACK_DAYS))
@@ -174,6 +178,8 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
                         span=span[0] if span else None)
     door = door_verdict(read)
     seen.update(door=door, exercise=ex)
+    if held:         # LEV5c: the hold stays — who lifts; the door read past it says whether in one click
+        return first, seen
     closed = door.get("verdict") == "closed"
     ports = ports_plan(connector, rid) if closed else None       # LEV4, case 7: read live, read only
     seen.update(ports=ports)
