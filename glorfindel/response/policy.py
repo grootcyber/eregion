@@ -217,10 +217,15 @@ def single_host_ip(ip: str) -> str:
     """The address itself when `ip` is ONE host address, else ValueError. An approval
     passed `ip=*&scope=subnet` straight to a subnet-wide deny (fourth review, Q4). An IPv4
     written as IPv6 (`::ffff:a.b.c.d`) is judged, and returned, as that IPv4 (SEC2b):
-    `::ffff:169.254.169.254` is the link-local address it writes."""
+    `::ffff:169.254.169.254` is the link-local address it writes. An IPv6 zone (`%<scope>`) is
+    refused (IPZ1): Python reads `2001:db8::7%<anything>` as one address and writes it back whole —
+    its text would reach every block, a rule's prefix and the cut's filter; read on the entry, as
+    `::ffff:a.b.c.d%x` loses its zone in the IPv4 it is judged as."""
     addr = _as_address(ip)
     if addr is None:
         raise ValueError(f"adresse IP invalide : {ip!r} (une seule adresse attendue, pas de plage ni de tag)")
+    if "%" in str(ip):
+        raise ValueError(f"IP address refused: {str(ip)[:60]!r} (an IPv6 zone, %<scope>, names no host to block)")
     if addr.is_unspecified or addr.is_loopback or addr.is_multicast or addr.is_link_local:
         raise ValueError(f"adresse IP refusée : {ip} (non routable ou réservée)")
     return str(addr)
