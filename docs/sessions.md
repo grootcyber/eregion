@@ -136,6 +136,12 @@ lire le contenu.
      sections publiées restent intactes. Un fragment ne bouge jamais à la fusion : c'est son intérêt.
    - Puis lance :
      - `ruff check .` ;
+       Pourquoi ruff est figé (la note quitte `CLAUDE.md`, BLK2a, pour tenir son budget) :
+       ```
+       # ruff figé (0.15.14, extra dev) + règles explicites dans pyproject
+       # ([tool.ruff.lint] select E4/E7/E9/F) : un ruff plus récent aux règles par
+       # défaut plus larges avait fait 450 constats de style au 1er run CI.
+       ```
      - **jamais la suite complète en local** (CHG1, plus bas, « La charge du poste ») : les tests des
        fichiers touchés et ceux qui les lisent (`pytest -n 4` au plus), puis les contrôles rapides
        (`scripts/manuel.py check`, `tests/unit/test_components.py`, `test_file_sizes.py`,
