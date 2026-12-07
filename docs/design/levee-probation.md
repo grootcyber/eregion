@@ -851,10 +851,10 @@ dans `lift.expected_callers`. **Ce « une fois » suppose que le journal d'activ
 requête de chaque écriture** (`properties.requestbody`) : ce n'est pas mesuré ([`banc-lev2.md`](../banc-lev2.md),
 geste 11). Sans corps, ce que chaque écriture a laissé est inconnu : **chaque écriture du pipeline
 compte**, aussi après l'isolement (la liste qui dit « ne couvrait pas » ne retire pas une opération
-inconnue plus ancienne), sauf `lift.expected_callers`. Question posée à Jonathan, pas tranchée : (A, codé) l'inconnu compte ;
-(B) l'inconnu d'avant l'isolement ne compte pas, au prix d'un refus redirigé ailleurs dont le contenu
-couvrant précède la fenêtre ; (C) relire plus loin pour cette règle, une lecture de plus qui peut
-rester inconnue. Un état d'isolement d'avant ISO14 (sans `@listed_at`) rend l'avant inconnu.
+inconnue plus ancienne), sauf `lift.expected_callers`. Tranché A par Jonathan le 07/12 : l'inconnu compte, ce qui est codé (le
+sens prudent : une levée retenue de trop, jamais une de moins ; le pipeline se déclare une fois dans
+`lift.expected_callers`, par opération) ; l'inconnu d'avant l'isolement qui ne compterait pas (B) et la
+relecture plus loin (C) sont écartés. La présence du corps de requête reste à mesurer au banc (geste 11). Un état d'isolement d'avant ISO14 (sans `@listed_at`) rend l'avant inconnu.
 
 **L'écart dit sur la carte** (la persistance possible) : le point restauré, la première activité
 suspecte connue (la première détection, le premier geste d'un tiers) et l'écart entre les deux. Un geste
