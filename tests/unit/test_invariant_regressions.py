@@ -8905,6 +8905,14 @@ _LOCK_RACES = {
     "Db--01 block, unblock, order 12": _two_at_once("shared", DB, "block", "unblock", 12),
     **{f"Db--01 block, unblock, own NSGs, order {s}": _two_at_once("own", DB, "block", "unblock", s)
        for s in (3, 5, 13, 15)},
+    # SRV1 (#1808): since ISO17 (49ba2c29c) a block takes the NSG's lock — driven by the scheduler, each try a
+    # turn — and every interleaving above moved: none of them met M5362 (the unblock left out) any more, the gate
+    # of the 0.8.0 saw it survive. Searched again with M5362 applied, red there, green on the code.
+    **{f"Db--01 block, unblock, order {s}, again": _two_at_once("shared", DB, "block", "unblock", s)
+       for s in (1, 41, 43)},
+    **{f"Db--01 held, block, unblock, order {s}": _held_race("shared", DB, "block", "unblock", s) for s in (3, 8, 17)},
+    **{f"Db--01 block, unblock, own NSGs, order {s}": _two_at_once("own", DB, "block", "unblock", s)
+       for s in (104, 129, 149)},
 }
 
 
@@ -11748,3 +11756,76 @@ def test_inv9_an_older_block_on_the_nsg_a_bare_nic_left_is_said_at_the_unblock(m
         assert m._in_quarantine(WEB2), "the world: rg-app2/web in our quarantine"
     finally:
         m.teardown()        # I7: released bare, the older pair said, taken off by the operator, the unblock done
+
+
+# PRB1 (#1802), a product's: the 0.8.0 release gate (seed 954205983, the night's base, 2 000 sequences), on
+# 33e4a427f. rg-edge/api behind its own NSG, SSH open from anywhere on it: isolated, then lifted by the CLI into
+# probation — its ports rule's write lands on nsg-api-nic, its answer a 429 (`(3, "after-429")`). The rollback
+# took off only the writes that had answered: the rule stayed, its placement moved to « cancelled » (taken off),
+# the lift held, the state abandoned — then its end found nothing to take off, said `ended`, and the rule stood
+# on a live VM's NSG that nothing named any more (I7). The night's 14 steps; then shrunk to two.
+_PRB1_NSG = _NSG.format(rg="rg-edge", name="nsg-api-nic")
+_PRB1_ASG = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/applicationSecurityGroups/asg-nobody"
+_PRB1_BLOCK = (_PRB1_NSG, "glorfindel-block-192-31-196-7-api-api-nic-52b92bd666d22061a692e8a8d952ab5e-out")
+_PRB1_NET = {
+    **_net(tier_rules=[_s1618("allow-ssh", 100, "Allow", "22")],
+           db_nic_1={"policy": True, "rules": [_s1618("allow-https", 100, "Allow", "443", source="Internet"),
+                                               _s1618("deny-lateral-in", 130, "Deny", "*", source="VirtualNetwork")]},
+           api_nic={"own": "dedicated", "policy": True,
+                    "rules": [_s1618("allow-ssh", 150, "Allow", "22"),
+                              _s1618("deny-lateral-in", 130, "Deny", "*", source="VirtualNetwork")]}),
+    "data_primary": True, "data_shared": False, "tag_allow": None}
+_PRB1_FOUND = {
+    "night": (
+        ("customer_adds_rule", _PRB1_NSG, "allow-https", 100),
+        ("delete_vm", WEB1),
+        ("blocked_again_after_an_acknowledged_drift", WEB2, WEB2, None, 22, DB, True, WEB2, 22, "human_only"),
+        ("a_deny_made_a_group", API, API, None, "block", 22, _PRB1_BLOCK, "source", _PRB1_ASG, "non_disruptive"),
+        ("redeploy_nic", _nic("rg-app1", "db-nic-0")),
+        ("reassert", "human_only", None),
+        ("block_then_isolate", WEB2, WEB2, None, 22, None, False, False),
+        ("a_hold_moved_under_it", WEB2, WEB2, None, "gone", 22),
+        ("a_deny_made_a_group", WEB2, WEB2, None, "isolate",
+         (_NSG.format(rg="rg-app2", name="nsg-glorfindel-quarantine-westeurope"), "glorfindel-quarantine-deny-out"),
+         "source", _PRB1_ASG, "non_disruptive"),
+        ("a_deny_made_a_group", WEB2, WEB2, None, "block", 22, _PRB1_BLOCK, "source", _PRB1_ASG, "non_disruptive"),
+        ("interrupted_release", API, API, None, 2, "before-crash", False),
+        ("customer_adds_rule", _PRB1_NSG, "allow-https", 100),
+        ("release_by_the_cli", API, API, (3, "after-429")),
+        ("customer_edits_rule", _PRB1_NSG, "allow-https-100", ("source_address_prefix", "10.9.0.0/16"))),
+    "shrunk": (
+        ("isolate", API, API, None),
+        ("release_by_the_cli", API, API, (3, "after-429"))),
+}
+
+
+@pytest.mark.parametrize("found", sorted(_PRB1_FOUND))
+def test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and_its_end_takes_it_off(
+        monkeypatch, found):
+    """PRB1 (#1802), I7: the lift by the CLI whose ports rule's write lands under a 429. The rollback reads it
+    not absent and leaves it, said left (r1: never taken off, the reassertion's rule would go too): the lift
+    held, every rule of the probation's on the NSG named by api's state, never « cancelled » while it stands.
+    The teardown ends every probation and finds no rule of its prefix named for api's NIC. Red on
+    `origin/main` 33e4a427f: « I7: probation rules of …/rg-edge/…/api left after its end:
+    ['nsg-api-nic/glorfindel-probation-api-api-nic-52b92bd666d22061a692e8a8d952ab5e'] ». Red under M1976
+    (the write that raised never read)."""
+    from glorfindel import probation
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_PRB1_NET)
+        for rule, *draws in _PRB1_FOUND[found]:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+        state = probation.load(API) or {}
+        named = {n for p in probation.placements(state) for n in p["names"]}
+        left = m._named_leftovers(m.fake.vms[key(API)]["nics"], "glorfindel-probation-")
+        assert {x.split("/", 1)[1] for x in left} <= named, f"the lift held: {left} left, named by none of {named}"
+        assert not named & {n for p in probation.cancelled(state) for n in p["names"]}, \
+            "a rule standing on the NSG said cancelled"
+    finally:
+        m.teardown()        # I7: every probation ended, no rule of its prefix left for api's NIC

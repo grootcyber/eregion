@@ -10519,13 +10519,18 @@ _I11G_LOCK = ("    from glorfindel.response.locks import _file_lock\n"
               "    with _file_lock(_STATE_FILE.with_suffix(\".lock\")):\n        yield\n")
 MUTANTS += [
     ("M3550", "the readiness file's own thread lock again, out of the scheduler's sight: two isolations "
-              "that record a quarantine refusal at once, one never comes back (I11g)", RDY,
+              "that record a quarantine refusal at once, one never comes back (I11g); re-entrant within a "
+              "thread, its flock taken once, as the shared lock it stands for: since ISO36 a refusal is "
+              "recorded inside it, and a plain Lock hung the main thread on itself, out of any race (RLK1)", RDY,
      (_I11G_LOCK, "_STATE_FILE = Path.home() / \".glorfindel\" / \"readiness.json\"\n"),
      ("    import fcntl\n    _STATE_FILE.parent.mkdir(parents=True, exist_ok=True)\n"
-      "    with _own_lock, open(_STATE_FILE.with_suffix(\".lock\"), \"a\") as fh:\n"
-      "        fcntl.flock(fh, fcntl.LOCK_EX)\n        yield\n",
+      "    with _own_lock:\n"
+      "        if getattr(_own_held, \"on\", False):\n            yield\n            return\n"
+      "        with open(_STATE_FILE.with_suffix(\".lock\"), \"a\") as fh:\n"
+      "            fcntl.flock(fh, fcntl.LOCK_EX)\n            _own_held.on = True\n"
+      "            try:\n                yield\n            finally:\n                _own_held.on = False\n",
       "_STATE_FILE = Path.home() / \".glorfindel\" / \"readiness.json\"\n"
-      "import threading  # noqa: E402\n_own_lock = threading.Lock()\n")),
+      "import threading  # noqa: E402\n_own_lock = threading.RLock()\n_own_held = threading.local()\n")),
     ("M3551", "a readiness record rewritten without the lock: two writers read before either writes, "
               "one refusal lost (I11g)", RDY,
      "    with _locked():\n        data = _read()\n        found = _find(data, ref)\n",
