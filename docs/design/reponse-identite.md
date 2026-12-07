@@ -2241,15 +2241,33 @@ l'opérateur et n'attend rien.
   gone), a human checks it and enables it again by hand in the test tenant » — vraie aussi quand un reçu de l'aller se lit sans dire `done` (constat 1 de la
   relecture r4 d'IR1ce). Le retour
   est alors un **geste humain** : aucune commande du poste ne le dépose (`make identity-act` signe
-  l'approbation d'un aller lourd). L'exécutant, lui, l'accepterait (son registre, `PROPOSAL_MAX_AGE_S` ne
-  bornant que l'aller) : garder les reçus `done` aussi longtemps que l'entrée du registre est une suite
-  possible, côté exécutant. **C'est fait par IR1cq** (#1827, tranché A par Jonathan le 07/12, Q6) : le
+  l'approbation d'un aller lourd). Avant IR1cq, cette section disait que l'exécutant, lui, l'accepterait (son
+  registre, `PROPOSAL_MAX_AGE_S` ne bornant que l'aller) : **c'était faux** (relecture r1 d'IR1cq, constat 1).
+  L'exécutant relit la preuve pour le retour comme pour l'aller (`_guards`, garde 6), sur
+  `identity_queue.EVIDENCE_DAYS` jours (3, le `timespan` `P3D` de `identity_evidence.py`, qui lit cette
+  constante) ; au-delà, il refuse `evidence_mismatch`, dans `CRITICAL`, et ouvre une carte « queue_tampered »
+  fausse. Il exige aussi, par son registre, que Graph ait dit l'aller tenu (`undone_by_me` : `held is True`,
+  sinon `nothing_to_undo`). L'idée retenue reste de garder les reçus `done` tant que l'entrée du registre est
+  une suite possible. **C'est fait par IR1cq** (#1827, tranché A par Jonathan le 07/12, Q6) : le
   balayage d'`identity` garde un reçu `done` 30 jours (`DONE_KEEP_S`, tiré de `KEEP_DAYS` du registre : une
   seule constante), sa demande partie, et le reste deux heures (`refused`, `failed` — `interrupted` et
   `write_failed` compris —, `received`) ; il lit l'état du reçu sous la clé d'`identity` (`identity_receipts.said`,
   une fois par version du fichier) : un reçu illisible ou d'une autre clé part à deux heures. La console lit
-  autant de reçus que la watch, les plus récents d'abord (`identity_receipts.READ_MAX`, 2000) : le retour reste
-  offert tant qu'`identity` l'accepterait, et passé 30 jours, la console le dit (ci-dessus). **La borne** :
+  autant de reçus que la watch, les plus récents d'abord (`identity_receipts.READ_MAX`, 2000). **Le retour n'est
+  offert que tant qu'`identity` relit la preuve** (relecture r1, constats 1 et 2) : la console borne l'offre à
+  l'heure de la ligne que nomme la proposition plus `EVIDENCE_DAYS` jours, moins une heure
+  (`EVIDENCE_MARGIN_S` : la vie d'une demande, 15 min, puis la lecture d'`identity` ; les horloges). L'heure de
+  la ligne est celle de la carte (`identity_plan.event_at`, son `TimeGenerated`, ce que compte la fenêtre de
+  l'espace de travail : la plus juste), jamais plus tard que l'`issued_at` signé de la proposition (la ligne le
+  précède : un champ de la carte ne rallonge pas l'offre) ; illisible, l'`issued_at` moins la fenêtre de la
+  règle (une heure, `EVIDENCE_LEAD_S`). Au-delà, la carte le dit à la place du bouton, et le serveur refuse avec
+  la même raison : « the evidence is no longer read by identity (its line older than 3 days, less 60 minutes):
+  enabling the principal again is a human's gesture, by hand in the test tenant ». Un reçu `done` qui ne dit
+  pas `held: true` n'offre pas le retour non plus : « Graph never said the principal disabled after identity's
+  verb: a human checks it and enables it again by hand in the test tenant ». Le reçu gardé 30 jours sert donc
+  au compte de la carte (l'aller pris, un par carte) et à la raison dite ; le retour lui-même s'offre 3 jours au
+  plus. Ne plus relire la preuve au retour, ou élargir le `timespan`, sont des décisions de sûreté qui ne sont
+  pas prises. Mutants M3831–M3833. Le reçu parti (30 jours), la console le dit (ci-dessus). **La borne** :
   aux débits d'`identity`, un verbe par heure pour tout le tenant, retour compris (`PER_HOUR`), font au plus
   721 reçus `done` en 30 jours ; six demandes par minute (`RATE_PER_MIN`) du seul service qui demande un verbe
   (la console ; le bot n'en demande aucun), un reçu chacune gardé deux heures, 720 : 1441, sous les 2000 que
@@ -2257,7 +2275,10 @@ l'opérateur et n'attend rien.
   tient, compté comme la watch compte (`tests/unit/test_identity_executor.py`). **Limite** : une demande
   refusée pour le débit (`rate_limited`) reçoit aussi son reçu ; une console qui déposerait au-delà de six par
   minute pendant deux heures dépasserait la borne, comme avant IR1cq (la marge est passée d'environ 1280 à 560
-  reçus) : les écritures d'`identity` deviendraient alors des cartes, jamais l'inverse. Mutants M2535–M2537
+  reçus) : les écritures d'`identity` deviendraient alors des cartes, jamais l'inverse. Le registre élague ses
+  entrées par l'heure de leur `claim`, le balayage un reçu par sa dernière écriture (après l'écriture dans Graph
+  et sa relecture) : le registre peut oublier le verbe avant que le reçu `done` ne parte, jusqu'aux délais de
+  Graph (constat 3) — sans effet sur le retour, borné bien avant par la preuve. Mutants M2535–M2537
   (`scripts/mutants/IR1cq.py`). Un `received` resté passé la vie de la demande (`identity` coupée pendant le
   jugement, pas encore redémarrée) se montre sans tenir la carte : un clic ne mène qu'au refus d'`identity`
   (`claim` sous verrou). L'exécutant reste l'autorité.
