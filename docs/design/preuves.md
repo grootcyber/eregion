@@ -7202,7 +7202,7 @@ et 5986 depuis Internet, rien d'ouvert. Mais :
   `probation_end.py` le dit, « only by the human's gesture ». La règle reste sur l'ancienne adresse jusqu'à
   `glorfindel probation end`, ou jusqu'à une nouvelle levée, humaine (§6.5, cas 6), dont la probation
   garde les placements de la précédente. ~~Suspendue, la probation n'est pas non plus relue par la
-  réaffirmation~~ : **fait par INV6b** (ci-dessous), la probation suspendue est relue, jamais écrite.
+  réaffirmation~~ : **fait par INV6b** (ci-dessous), la probation suspendue est relue, jamais écrite sur le cloud.
 - **La carte.** ~~Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
   reprend~~ : **fait par INV6b**, la carte nomme l'ancienne adresse et la VM qui la tient, relue à chaque
   passe, redite pour un fait nouveau seulement.
