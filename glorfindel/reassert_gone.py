@@ -142,15 +142,18 @@ def refused_elsewhere(connector, b: dict, scope: str) -> None:
     (`b["nsg"]`): the provider asked which NSG the VM's subnet carries now (`perimeter_nsg_now`), another
     one, none, or unread — RAISES, said by the card of the put-back (« refusé »). Defence in depth behind
     `_pair_not_home` (the review of RSM3): the write itself reads the subnet's NSG of the moment. A
-    provider that can't say (no such method): asked nothing, as before."""
+    provider that can't say — the interface's default kept, or a test double: asked nothing, as before. Read
+    as a hook of the interface, on the class (`provided(…, on_class=True)`, CTR5b): a `MagicMock` that answers
+    every name is no provider that says another NSG."""
     if scope != "subnet" or b.get("scoped") is not False:
         return
-    read = getattr(type(connector), "perimeter_nsg_now", None)
+    from glorfindel.providers.interface import provided
+    read = provided(connector, "perimeter_nsg_now", on_class=True)
     if read is None:
         return
     recorded = str(b.get("nsg") or "")
     try:
-        now = read(connector, b.get("resource_id") or "")
+        now = read(b.get("resource_id") or "")
     except Exception as exc:
         raise PairUnread(f"refused: the subnet's NSG cannot be read ({exc}) — nothing is placed") from exc
     if (now or "").lower() != recorded.lower():

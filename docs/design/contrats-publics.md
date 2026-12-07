@@ -181,31 +181,35 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | crochet `provided` (`getattr` au relevé) | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:102` | `sweep.py:256`, `:243` |
 | crochet `provided` | `drain_blocked_ip` (ISO6b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut `NotProvided`, la coupure `unsupported`, le blocage non vérifié) | `glorfindel/block_cut.py:98` (`provided`) | `azure/block_drain.py:86` |
 | crochet `provided` | `isolate_withholding` (ISO10b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; défaut : non suivi, l'isolement de toujours, la note dit qu'il ne tient pas contre l'adresse) | `glorfindel/response/forensic_source.py` (`isolate`), lu par `agent.py` (`execute_action`), `queue_watch.py` et `action_breaker.py` | `azure/forensic_withhold.py` (`isolate_withholding`) |
+| crochet `provided`, lu sur la classe | `perimeter_nsg_now` (RSM3 ; déclaré par CTR5b, 07/12, avant le gel, la ligne 1.0 de la table réécrite ; le NSG que porte maintenant le sous-réseau de la carte primaire, demandé avant qu'une repose écrive une paire du périmètre ; défaut : non suivi, la repose ne demande rien, comme avant — jamais « aucun NSG », qui ferait refuser chaque repose, ni le NSG enregistré, une vérification qui n'en serait pas une) | `glorfindel/reassert_gone.py:151` (`refused_elsewhere`, `provided(connector, "perimeter_nsg_now", on_class=True)`) | `azure/perimeter.py:265` |
 | attribut | `dry_run`, `read_only` (déclarés, `glorfindel/providers/interface.py:203-204`) | `agent.py:2074`, `audit.py:80`, `:92`, `:429`, `:634`, `glorfindel/block_cut.py:95`, `cli.py:406`, `dormant_isolations.py:135`, `drain_watch.py:97`, `glorfindel/gestures.py:194`, `orphans.py:249`, `:270`, `posture.py:124`, `glorfindel/probation.py:365`, `glorfindel/probation_end.py:63`, `glorfindel/queue_watch.py:226`, `readiness.py:242`, `reassert.py:249`, `glorfindel/reassert_probation.py:41`, `glorfindel/release_precondition.py:259` ; `read_only` aussi par `glorfindel/watch/` (`breaker_tasks.py:29`, `housekeeping.py:114`, `internet_expiry_tasks.py:28`, `probation_tasks.py:25`) | l'adaptateur |
-| lecture par `getattr` sur la classe, non déclarée | `perimeter_nsg_now` (RSM3 ; ni déclarée ni dans `OUT_OF_CONTRACT`, la relecture de CTR5 ne voit pas `type(connector)` ; absente, la remise ne demande rien, comme avant) | `glorfindel/reassert_gone.py:148` | `azure/perimeter.py:265` |
 | attribut | `account_id` (le nom public qui remplace `_subscription_id`, CTR5 ; déclaré, `interface.py:205`) | `cli.py:1395`, `readiness.py:234` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
 
 **En tout** (recompté le 07/12 sur `glorfindel/providers/declared.py`) : dix-sept méthodes de la table
 appelées directement par Glorfindel (dix-huit avec `list_nsgs`, de la console seule), un argument hors
-d'une signature déclarée, seize crochets, quatre attributs, et une lecture que l'interface ne déclare
-pas (`perimeter_nsg_now`, ci-dessous). Les vérifications et lectures déclarées
+d'une signature déclarée, dix-sept crochets et quatre attributs ; plus aucune lecture que l'interface ne
+déclare pas (`perimeter_nsg_now` l'est depuis CTR5b, ci-dessous). Les vérifications et lectures déclarées
 (`Verifications`) sont vingt : ces dix-sept, et `control_topology`, `client_network`, `permission_mode`
-(CTR5, ci-dessous). Les seize crochets (`Hooks`) : les quatorze de l'inventaire, `drain_blocked_ip`
-(ISO6b) et `isolate_withholding` (ISO10b). Depuis CTR5, le cœur les lit tous par `provided(connector,
-nom)` (`glorfindel/providers/interface.py:118`), plus aucun par `getattr` : `provided` rend `None`
-quand l'adaptateur garde le défaut de l'interface (celui qui lève `NotProvided`), et la passe qui le
-lirait ne fait rien. Restent lus par `getattr`, avec un repli, cinq membres. Quatre sont déclarés dans
-l'interface, chacun avec un défaut : `private_ip_owners` (`agent.py:3259`), `permission_mode`
-(`glorfindel/watch/startup.py:187`), `vm_gone` (`glorfindel/reassert_gone.py:43`) et `door_excused`
-(`glorfindel/lift_facts.py:116` ; défaut : `interface.py:305`, LEV3). Le cinquième ne l'est pas :
-`perimeter_nsg_now` (RSM3), lu sur la classe, `getattr(type(connector), "perimeter_nsg_now", None)`
-(`glorfindel/reassert_gone.py:148`), défini seulement par Azure (`azure/perimeter.py:265`), ni déclaré
-(`interface.py`, `declared.py`) ni dans `OUT_OF_CONTRACT` (`interface.py:39`). La relecture de CTR5 ne le
-voit pas : elle ne prend pas `type(connector)` pour un connecteur. Pour un adaptateur qui ne l'a pas, la
-remise d'une paire du périmètre ne demande rien, comme avant : elle perd ce second contrôle du NSG du
-sous-réseau, la défense en profondeur derrière `_pair_not_home`. Le
-déclarer, et élargir la relecture, est un lot de code. `probation_rule_state` est gardé par un `hasattr`
+(CTR5, ci-dessous). Les dix-sept crochets (`Hooks`) : les quatorze de l'inventaire, `drain_blocked_ip`
+(ISO6b), `isolate_withholding` (ISO10b) et `perimeter_nsg_now` (RSM3, déclaré par CTR5b). Depuis CTR5, le
+cœur les lit tous par `provided(connector, nom)` (`glorfindel/providers/interface.py:118`), plus aucun par
+`getattr` : `provided` rend `None` quand l'adaptateur garde le défaut de l'interface (celui qui lève
+`NotProvided`), et la passe qui le lirait ne fait rien. Restent lus par `getattr`, avec un repli, quatre
+membres, tous déclarés dans l'interface, chacun avec un défaut : `private_ip_owners` (`agent.py:3259`),
+`permission_mode` (`glorfindel/watch/startup.py:187`), `vm_gone` (`glorfindel/reassert_gone.py:43`) et
+`door_excused` (`glorfindel/lift_facts.py:116` ; défaut : `interface.py:305`, LEV3).
+**`perimeter_nsg_now`** (RSM3) se lit **sur la classe** : `provided(connector, "perimeter_nsg_now",
+on_class=True)` (`glorfindel/reassert_gone.py:151`, `refused_elsewhere`). Avant CTR5b, la remise le lisait
+par `getattr(type(connector), "perimeter_nsg_now", None)`, ni déclaré ni dans `OUT_OF_CONTRACT`, et la
+relecture de CTR5 ne le voyait pas. `on_class` garde ce que la lecture sur la classe faisait : seule la
+classe d'un adaptateur qui a le sien le fournit. Un double qui répond à tout nom (un `MagicMock`, avec ou
+sans `spec`), ou qui ne le porte que sur l'instance, ne le fournit pas, et n'est pas interrogé, comme
+avant. Un adaptateur qui garde le défaut (AWS, l'échantillon) : la remise d'une paire du périmètre ne
+demande rien, comme avant ; elle perd ce second contrôle du NSG du sous-réseau, la défense en profondeur
+derrière `_pair_not_home`, et la préparation le dit (« does not follow », `provider_unfollowed`). Azure :
+inchangé. La relecture de CTR5 prend désormais `type(<connecteur>)` pour un connecteur.
+`probation_rule_state` est gardé par un `hasattr`
 (`reassert_probation.py:41`), toujours vrai pour un adaptateur qui hérite de l'interface (le défaut
 rend « unknown »).
 
@@ -747,8 +751,8 @@ CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
   borne (absent, `1`, `1.0` admis ; `2`, `0`, `true`, `"1"`, `null` refusés). Ceux de 0.6.14, sans le
   champ, restent : ils doivent toujours passer. Le numéro reste `1.0` (Q12).
 
-**CTR5, en place (#1375).** L'interface de fournisseur dit ce que le cœur lit d'un connecteur (Q9.1) ; un
-membre lu sur la classe lui échappe encore (`perimeter_nsg_now`, §2.4).
+**CTR5, en place (#1375).** L'interface de fournisseur dit ce que le cœur lit d'un connecteur (Q9.1) ; le
+membre lu sur la classe qui lui échappait, `perimeter_nsg_now`, est déclaré depuis CTR5b (#1864, §2.4).
 Ce qui a changé :
 - **Les vérifications et les lectures** que le cœur appelle (`glorfindel/providers/declared.py`,
   `Verifications`) : les onze du §2.4, et trois que le cœur lit depuis l'inventaire du 30/11
@@ -757,9 +761,11 @@ Ce qui a changé :
   une vérification rend `ok` faux avec sa raison (« not verifiable »), un balayage ou un retrait ne
   fait rien et le dit, une lecture lève `NotProvided`, le régime des identifiants vaut `unknown`.
   Jamais « prêt », jamais « rien ».
-- **Les seize crochets** (`Hooks` ; le quinzième, `drain_blocked_ip`, ajouté par ISO6b, le seizième, `isolate_withholding`, par ISO10b, avant le gel), chacun avec un défaut qui lève `NotProvided` en disant ce
+- **Les dix-sept crochets** (`Hooks` ; le quinzième, `drain_blocked_ip`, ajouté par ISO6b, le seizième, `isolate_withholding`, par ISO10b, le dix-septième, `perimeter_nsg_now`, par CTR5b, avant le gel), chacun avec un défaut qui lève `NotProvided` en disant ce
   qu'il ne suit pas. Le cœur les lit par `provided(connector, nom)` (`interface.py`) : le défaut de
-  l'interface n'est pas un crochet, la passe qui le lirait ne fait rien, comme avant.
+  l'interface n'est pas un crochet, la passe qui le lirait ne fait rien, comme avant. `perimeter_nsg_now`
+  se lit sur la classe (`provided(…, on_class=True)`) : un double qui répond à tout nom n'est pas
+  interrogé, comme quand la remise le lisait par `getattr(type(connector), …)`.
 - **La préparation le dit** (`readiness.provider_gaps`) : deux réserves, `provider_unverified` et
   `provider_unfollowed`, qui nomment chaque membre laissé au défaut. La console les montre dans la
   fenêtre d'activation, comme les autres réserves. Azure ne laisse rien : sa préparation ne change pas.
@@ -772,8 +778,10 @@ Ce qui a changé :
 - **Les tests** (`tests/unit/test_provider_interface.py`) : l'un relit le cœur (`glorfindel/` hors
   des adaptateurs, et la console) et échoue sur un `connector.<nom>`, un `getattr`, un `hasattr` ou un
   `provided` d'un nom que l'interface ne déclare pas. Un connecteur se tient dans un nom qui finit par
-  `connector` (`self._connector`, `ttl_connector`) ou se construit sur place (`AzureConnector(…).x`) :
-  c'est la limite de la relecture (elle ne voit pas `type(connector)`, d'où `perimeter_nsg_now`, §2.4), et deux lectures ont reçu ce nom (`enquiry/lecteur.py`,
+  `connector` (`self._connector`, `ttl_connector`), se construit sur place (`AzureConnector(…).x`), ou
+  se lit sur sa classe (`type(connector)`, `getattr(type(connector), …)` : depuis CTR5b, qui a déclaré
+  `perimeter_nsg_now`, lu ainsi et jusque-là invisible) : c'est la limite de la relecture, et deux
+  lectures ont reçu ce nom (`enquiry/lecteur.py`,
   `watch/rules.py`). L'autre compare les exemples de `CONTRIBUTING.md` et du README aux signatures
   (les paramètres, leurs défauts, leurs annotations, le retour) ; le registre des sources est devenu
   public (`DETECTORS`), fermé : une source s'y ajoute par une PR.

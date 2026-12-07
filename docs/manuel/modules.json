@@ -8992,6 +8992,19 @@
    "doc": "docs/design/contrats-publics.md"
   },
   {
+   "id": "s-contrats-fournisseur-perimetre",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The last member the core read past the provider interface declared: the subnet's NSG a put-back of a perimeter pair asks first is a hook, read on the adapter's class, its default claiming nothing (an adapter without it is asked nothing, as before, and the readiness says so); the test that reads the core sees a read on a connector's class",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CTR5b"
+   ],
+   "issue": 1864,
+   "doc": "docs/design/contrats-publics.md"
+  },
+  {
    "id": "s-contrats-experience",
    "composant": "socle",
    "poste": "s-prouver",
