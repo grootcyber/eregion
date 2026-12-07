@@ -3145,6 +3145,19 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-probation-displaced",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A probation's ports rule left on its card's old address said as it is: its line never says closed once displaced (the console's lift card, glorfindel list, the bot, glorfindel probation status); a suspended probation read too, never written; the card names the old address and the VM that holds it now, read again each pass, said again only for a new fact; nothing more placed nor moved; mutants M2540-M2543 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INV6b"
+   ],
+   "issue": 1828,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-levee-identite-orodruin",
    "composant": "glorfindel",
    "poste": "g-agir",

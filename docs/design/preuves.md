@@ -7151,20 +7151,42 @@ et 5986 depuis Internet, rien d'ouvert. Mais :
   réisolée, §6.5) n'est jamais finie par son horloge : `due()` l'écarte (`glorfindel/probation.py`), et
   `probation_end.py` le dit, « only by the human's gesture ». La règle reste sur l'ancienne adresse jusqu'à
   `glorfindel probation end`, ou jusqu'à une nouvelle levée, humaine (§6.5, cas 6), dont la probation
-  garde les placements de la précédente. Suspendue, la probation n'est pas non plus relue par la
-  réaffirmation (`reassert_probation.py` ne lit que les `active`) : un déplacement pendant la suspension
-  n'est pas dit.
-- **La carte.** La carte `displaced` (`reassert_probation.py`, `_one`) est sur api et n'est dite qu'une
-  fois (`displaced_at` ; effacé si la règle revient à sa place). Elle vient en général avant qu'une autre
-  VM prenne l'adresse. Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
-  reprend. L'adresse n'est qu'au journal (`probation_rule.py`, `_displaced`, un avertissement).
-- **L'autre face.** Le même déplacement laisse la nouvelle adresse d'api sans règle : ses ports
-  d'administration sont plus ouverts depuis Internet qu'au placement. La carte le dit (« may be open from
-  the Internet again during the probation »). Mais l'état garde `ports_rule.status` à `placed` :
-  `ports_said` (`glorfindel/probation.py`) affiche toujours « admin ports closed from the Internet
-  (nsg-api-nic@…) ». Le lisent la carte de levée de la console (`probation_view.view`, clés `said` et
-  `ports`), `glorfindel list`, `glorfindel probation status` et le bot (`probation_view.line`). Rien hors
-  de la réaffirmation ne lit `displaced_at`.
+  garde les placements de la précédente. ~~Suspendue, la probation n'est pas non plus relue par la
+  réaffirmation~~ : **fait par INV6b** (ci-dessous), la probation suspendue est relue, jamais écrite.
+- **La carte.** ~~Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
+  reprend~~ : **fait par INV6b**, la carte nomme l'ancienne adresse et la VM qui la tient, relue à chaque
+  passe, redite pour un fait nouveau seulement.
+- **L'autre face.** ~~`ports_said` affiche toujours « admin ports closed from the Internet »~~ : **fait
+  par INV6b**, la ligne dit « ports not known closed: the rule stayed on the old address … » sur les
+  quatre surfaces.
+
+**INV6b (07/12, #1828) : dire vrai sur la règle déplacée.** Décision de Jonathan du 07/12 (Q12, A « Dire
+vrai ») : les trois faits d'INV6 corrigés, aucune règle posée ni déplacée de plus (LEV4 r2 tient).
+- **La ligne** (`probation.ports_said`) : la règle dite `displaced`, jamais « closed ». « ports not known
+  closed: the rule stayed on the old address 10.1.0.4 (nsg-api-nic@…, held by batch) », ou, sans carte
+  prouvée partie de son adresse (un allow large ajouté devant, une carte ajoutée), « the rule is no longer
+  in its place ». La lisent la carte de levée de la console, `glorfindel list`, le bot et `glorfindel
+  probation status`.
+- **La suspendue** (`reassert_probation.py`) : une probation `suspended`, ou `active` dont la VM a été
+  réisolée (`probation.reisolated`), est relue ; déplacée, sa règle est dite comme celle d'une active
+  (« said now, before its next lift ») ; partie, elle reste à la prochaine levée, qui la pose et la relit :
+  rien d'écrit sur le cloud, la remise unique gardée pour l'active.
+- **La carte** (`glorfindel/probation_displaced.py`) : par les lectures déclarées de l'adaptateur
+  seulement (`nic_left_addresses`, `private_ip_owners`, CTR5 : le contrat public ne change pas), chaque
+  carte prouvée partie d'une adresse de la règle, cette adresse, et la VM qui la tient. Personne lu seul :
+  « No VM is read holding … alone now (nobody, or VMs of several networks) » ; la liste illisible : « not
+  known (pourquoi) », jamais « personne ». La carte vient en général avant que batch prenne l'adresse :
+  relue à chaque passe, une nouvelle carte (qui remplace la première) pour un fait pas encore dit
+  (`displaced_said`), avec le geste `glorfindel probation end <groupe>/<vm>`.
+
+Figés sur le faux Azure (`tests/unit/test_probation_displaced.py`, chaque test compte les écritures) et
+sur la séquence d'INV6 (`test_inv6b_the_card_of_a_probation_whose_nic_moved_names_the_old_address_and_the_vm_that_takes_it` :
+api déplacée, une carte « No VM is read holding 10.1.0.4 », puis batch créée, une carte « 10.1.0.4 is now
+held by batch », aucune écriture des passes). Mutants (`scripts/mutants/INV6b.py`) : **M2540** (la ligne
+lit le seul `placed`), **M2541** (la réaffirmation lit les seules actives), **M2542** (la VM qui tient
+l'adresse jamais nommée), **M2543** (la règle d'une suspendue remise). **La limite** : « not known closed »
+vaut aussi pour un déplacement par un allow devant la règle, où les ports peuvent rester fermés par
+ailleurs ; la ligne ne le distingue pas.
 
 **ISO25 (05/12, #1730) : un refus gardé devant notre règle de probation retournée, l'oracle d'I7.** La
 passe profonde de la nuit du 05/12 (run 47517442484, sur ce62ecd6) a fait tomber I7 au démontage, rejoué
