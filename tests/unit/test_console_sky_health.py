@@ -133,7 +133,7 @@ def test_an_arc_without_a_fault_clicked_is_no_e_prime():
 _PAGE = r"""
 let _cfgData = CFG, _auditStale = STALE, _auditData = AUDIT, _auditLastRun = '2026-11-30T09:00:00.000Z';
 let _moduleBlocks = { d: '<div class="topo-module">DETECT block</div>' }, _skyRest = '<div>modules</div>';
-const _tiles = new Map(), _skyCtx = {};
+const _tiles = new Map(), _skyCtx = {}, _state = null;              // SKY16: no card of the watch here
 const Console = { watchStatus: () => null, watchSaid: () => ({ text: 'watch · 4s ago' }) };
 FNS
 const m = { tiles: [{ key: 'a' }, { key: 'b' }, { key: 'c' }], lanes: [], backends: { d: BACKENDS, p: [], r: [] } };
@@ -144,7 +144,7 @@ emit(JSON.stringify({ faults: first, same_since: first.map(f => f.since).join() 
                       d: _skyPanelHtml({ m: 'd' }, m), p: _skyPanelHtml({ m: 'p' }, m), g: _skyPanelHtml({ g: 1 }, m) }));
 """
 _FNS = js_engine.take(JS, "_attr", "fmtTime", "_faultSeen", "_INERT_WHY", "_glorfindelFaults", "_faultBlock", "_hmOf",
-                      "_detectFacts", "_skyPanelHtml")
+                      "_detectFacts", "_isWatchCard", "_watchCards", "_watchNameList", "_skyPanelHtml")
 
 
 def _page(cfg=None, stale=None, audit=None, backends=()) -> dict:

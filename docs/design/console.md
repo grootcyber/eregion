@@ -95,6 +95,7 @@ tourne.
 | Les mots des satellites (SKY17, #1857, 07/12, sur maquette) | **ils s'évitent** : le nom et la ligne d'un satellite prennent la première de quatre places (la leur, l'autre côté de l'anneau, dessous, dessus) où ils ne touchent rien de ce que dessine le ciel, ni les mots d'un autre satellite ; si aucune n'est libre, ils restent où ils sont | les laisser tels quels (avant : la ligne du NSG passait sous « vm-sentinel », au 34" comme en FHD) |
 | Les signaux non traités dans To judge (SKY17, 07/12, sur maquette) | **« Not processed » seul** : les cartes « Signal not processed » (`cycle_failed`, sans action ni règle) tiennent sur une ligne qui dit « no rule » ; les autres cartes sans règle restent seules | toutes les cartes sans règle, groupées par action et par type (probation et drain compris) ; jamais (avant : une ligne par VM, donc 30 lignes pour 30 VM) |
 | La fenêtre details et la bulle sur un grand écran (SKY17, 07/12, sur maquette) | **details à ×1,5, la bulle à ×1** : details prend le facteur des listes (SKY15) ; la bulle reste un coup d'œil qui montre tout | les deux à ×1,5, ou les deux à ×1,25 (la bulle passe alors sous la VM et défile) |
+| Les cartes de la watch depuis le ciel (SKY16, #1854, 07/12) | **le libellé et le cœur** : les mots de la watch au-dessus du centre (« ⚠ the watch: logs silent ») sont un bouton qui ouvre ses cartes ; la fiche du cœur les nomme et les ouvre ; le cœur d'une tuile surveillée (Entra ID, le plan de contrôle) dit sa santé avant tout, comme le point du tableau | les mots seuls, à lire sans pouvoir les ouvrir (avant : il fallait passer par le nœud GLORFINDEL du tableau) ; une tuile surveillée verte tant qu'aucune carte ne la touche |
 | GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
@@ -1405,7 +1406,8 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
 - **Glorfindel au centre, en un seul nœud** : son cercle en trois arcs — DETECT en haut, PROTECT à droite, RECOVER à
   gauche —, chacun nommé le long de son arc (lettre par lettre : aucun lien dans la page), le point blanc au milieu.
   Les cartes de la watch : des ondes rouges du point blanc jusqu'au bord du cercle, deux pour une carte, trois pour
-  plus, et la phrase « ⚠ N cards of the watch » au-dessus (depuis SKY12, elle les nomme : « ⚠ the watch: logs silent »).
+  plus, et la phrase « ⚠ N cards of the watch » au-dessus (depuis SKY12, elle les nomme : « ⚠ the watch: logs silent » ;
+  depuis SKY16, un bouton qui ouvre la fenêtre des cartes de la watch).
 - **Les backends en satellites**, tirés de leur arc : les sources de journaux (`monitoring_backends`, en rouge un
   injoignable), **les NSG eux-mêmes** (`/api/nsgs` : ceux qui gouvernent une VM, nommés sans leur groupe ; la tuile d'un
   NSG rattachée par son identifiant — depuis SKY13, elle est ce satellite, plus une planète), les coffres. Leur taille suit ce
@@ -2117,6 +2119,25 @@ Mesuré sur la maquette : 1 chevauchement avant, 0 après, au 34" comme en FHD, 
 étiquette peut changer de côté quand le ciel change. Tests : `tests/unit/test_console_sky_labels.py` (le dessin
 exécuté sur un DOM qui mesure), `tests/unit/test_console_judge_group.py`, `tests/unit/test_console_sky_judged.py` ;
 mutants M5552–M5559 (`scripts/mutants/SKY17.py`).
+
+**Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
+la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du
+ciel restait verte. L'erreur venait de la page : le ciel tirait la couleur d'une tuile de ses cartes seules, sans
+jamais lire la santé qu'IDT1 donne au point du tableau. Jonathan a retenu « le libellé et le cœur » (l'option
+recommandée).
+- **Les mots de la watch sont un bouton.** « ⚠ the watch: logs silent », au-dessus du centre, ouvre la fenêtre des
+  cartes de la watch (`openWatchCards`, celle de MBV1) au clic, à Entrée ou à Espace, sans jamais épingler ; il porte
+  `role="button"` et une `aria-label`. Sans carte, ni mots ni cible. Les mots d'un satellite les évitent
+  (`KEEP_CLEAR`, SKY17).
+- **La fiche du cœur nomme les cartes de la watch** : « the watch: N card(s) » sur sa ligne, puis chacune par son nom
+  sous « the watch's cards », et un bouton qui ouvre leur fenêtre.
+- **Le cœur d'une tuile surveillée dit sa santé d'abord** (Entra ID, le plan de contrôle) : gris des journaux muets,
+  rouge une lecture en erreur, puis la couleur de ses cartes. Le ciel et le point du tableau lisent la même santé
+  (`_tileHealth`, qui rend celle d'IDT1, `_watchedHealth`). La bulle d'une telle tuile dit sa raison (« ⚠ » muette,
+  « ✗ » en erreur), jamais « nothing waits here ». Une tuile fraîche ne change pas.
+
+Tests : `tests/unit/test_console_sky_watch.py` (le dessin et la page exécutés) ; mutants M5547–M5551
+(`scripts/mutants/SKY16.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets

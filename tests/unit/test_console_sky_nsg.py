@@ -50,7 +50,7 @@ const _nsgItems = { nsgs: [{ nsg: 'rg-web/nsg-web', id: NSG('nsg-web').toUpperCa
                            { nsg: 'rg-far/nsg-web', id: FAR, vms: [FAR.replace('Network/networkSecurityGroups/nsg-web', 'Compute/virtualMachines/far-1')] }] };
 const _isOor = r => /11111111/.test(r.resource_id || '');
 const _vmProtected = () => null;
-const _watchCards = () => [];
+const _watchCards = () => [], _tileHealth = () => null;     // SKY16: no watched tile here
 const _onTile = (e, r) => e.resource_id.toLowerCase() === String(r.resource_id || '').toLowerCase();
 const tile = (rid, more = {}) => ({ key: rid.toLowerCase(), resource_id: rid, vm_name: rid.split('/').pop(), states: [], ...more });
 const TILES = [tile(VM('web-1')), tile(VM('web-2')), tile(NSG('nsg-web'), { is_nsg: true }), tile(NSG('nsg-idle'), { is_nsg: true }),

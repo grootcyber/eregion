@@ -383,6 +383,12 @@ function _watchedHealth(kind) {
   const more = silent.length > 1 ? ` (and ${silent.length - 1} more table${silent.length > 2 ? 's' : ''})` : '';
   return { state: 'silent', short: `${s.name}: ${since}`, said: `${s.name} silent: ${since}${more} — does ${w.setting} still send it?`, logs, readAt };
 }
+// A tile's health, if the watch watches it (IDT1): its own tile (Entra ID, the control plane), the watch's rules bound
+// on it, not a dedicated directory (SKY12) — else null. SKY16 (#1854): one reading, the table's dot and the sky's core.
+function _tileHealth(r) {
+  const watched = Object.hasOwn(_WATCHED, (r && r.kind) || '') && _isWatched(r.kind) && !r.backend;
+  return watched ? _watchedHealth(r.kind) : null;
+}
 // The folded line of a watched tile: its rules, its last match, its oldest log's age — or what is wrong.
 function _watchedLine(kind, health) {
   // Short on the folded tile, whole on its hover and in its unfolded block.
@@ -1389,7 +1395,10 @@ function _skyModel(tiles) {
   const sky = tiles.map(r => {
     const p = InfraGroups.place(r, watch), own = r.kind && !r.is_nsg ? r.kind : '', oor = _isOor(r);
     const d = own ? null : disc.find(x => _sameAsset(r, x.resource_id, x.name));
+    // SKY16 (#1854): its health, as its dot in the table (IDT1) — a tile of Entra ID whose logs are silent is never green.
+    const h = _tileHealth(r);
     return { key: r.key, name: r.label || r.vm_name || r.key, own, sub: p.sub, tenant: p.tenant, out: oor, vm: !r.kind && !r.is_nsg,
+             health: h && h.state !== 'ok' ? h.state : '',
              law: r.backend ? 'nb-' + r.backend                                // SKY12: a dedicated directory, from its backend
                : d && d.monitoring_backend ? 'nb-' + d.monitoring_backend : dets.length ? 'nb-' + dets[0].name : '',
              // Out of reach: no NSG, no vault of the watch's — a namesake in another subscription is never the watch's VM.
@@ -1428,6 +1437,7 @@ function _skyModel(tiles) {
     faults: _glorfindelFaults().map(f => ({ key: f.key, mods: f.mods, word: f.word })),   // GRD2: at the centre
     // SKY2: the watch's beat at the heart — read when drawn, so that its age goes on between two renders.
     heartOf: () => Console.watchSaid(Console.watchStatus(), Date.now()),
+    watchOpen: () => openWatchCards(),                                // SKY16: the watch's words open its cards
     reduced: !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   };
 }
@@ -1653,13 +1663,17 @@ function _skyBubbleHtml(r) {
   // window, on the first; never verdicts of the bubble's own (one card, drawn one way, judge_card.js).
   const judge = (_toJudge || []).filter(c => _onTile(c, r));
   const judgeLink = judge.length ? `<button type="button" class="sky-bubble-judge-link" ${_on('click', 'showEscModal', r.key, judge[0].id)}>⚖ ${Number(judge.length)} to judge · details ▸</button>` : '';
+  // SKY16 (#1854): a watched tile's health, its table named — never « nothing waits here » over silent logs.
+  const h = _tileHealth(r), ill = h && h.state !== 'ok' ? h : null;
+  const health = ill ? `<div class="sky-bubble-health t-${ill.state === 'error' ? 'red' : 'yellow'}">${ill.state === 'error' ? '✗' : '⚠'} ${_attr(ill.said)}</div>` : '';
   return `<div class="sky-bubble-head"><span class="sky-bubble-name">${_attr(r.label || r.vm_name || r.key)}</span>`
     + `<button type="button" class="sky-bubble-open" ${_on('click', 'skyOpenCard')}>open its card ▸</button>`
     + `<button type="button" class="sky-card-x" ${_on('click', 'skyBubbleClose')} title="Close (Esc)" aria-label="Close the bubble">✕</button></div>`
     + (state ? `<div class="sky-bubble-state t-${state[1]}">${state[0]}</div>` : '')
+    + health
     + (mine.length ? `<div class="sky-bubble-cards">${_groupEscs(mine).map(g => _renderEscGroup(g, r)).join('')}</div>` : '')
     + judgeLink
-    + (mine.length || judgeLink ? '' : '<div class="sky-bubble-calm">nothing waits here</div>');
+    + (mine.length || judgeLink || health ? '' : '<div class="sky-bubble-calm">nothing waits here</div>');
 }
 function _skyBubble() {
   const el = document.getElementById('sky-bubble');
@@ -2018,9 +2032,15 @@ function _skyPanelHtml(f, m) {
   if (f && f.g === 1) {
     // GRD2: the centre's card — Glorfindel's faults, each; its heart's beat said as the heart says it.
     const h = Console.watchSaid(Console.watchStatus(), Date.now()), faults = _glorfindelFaults();
+    // SKY16 (#1854; Jonathan 07/12, « le libellé et le cœur »): the watch's cards listed under its faults, each named,
+    // and one way to them — counted apart, never in « to look at » (none of them is a fault of the drawing's centre).
+    const cards = _watchCards(), names = _watchNameList(cards);
     return head('Glorfindel') + `<div class="sky-panel-name">GLORFINDEL</div>`
-      + `<div class="sky-panel-dim">${_attr(h.text)} · ${faults.length ? `${Number(faults.length)} to look at` : 'nothing wrong with Glorfindel itself'}</div>`
-      + faults.map(_faultBlock).join('');
+      + `<div class="sky-panel-dim">${_attr(h.text)} · ${faults.length ? `${Number(faults.length)} to look at` : 'nothing wrong with Glorfindel itself'}`
+      + `${cards.length ? ` · the watch: ${Number(cards.length)} card${cards.length > 1 ? 's' : ''}` : ''}</div>`
+      + faults.map(_faultBlock).join('')
+      + (cards.length ? head("the watch's cards") + names.map(n => `<div class="sky-panel-row"><span>⚠ ${_attr(n)}</span></div>`).join('')
+        + `<button type="button" class="action sky-panel-watch" ${_on('click', 'openWatchCards')}>the watch's cards ▸</button>` : '');
   }
   return head('Glorfindel') + _skyRest;
 }
@@ -2438,11 +2458,12 @@ function _watchCards() { return (_state?.escalations || []).filter(_isWatchCard)
 // SKY12 (#1456; Jonathan 02/12, on a mockup): the band names the watch's cards, never only counts them — a count beside
 // To judge read as one to compare with it, though none of them is ever to judge. Each by its title's head (« logs
 // silent », « model breaker tripped »), the same ones once with ×N; a card without a title, by its type.
-function _watchNames(cards) {
+function _watchNameList(cards) {
   const names = cards.map(e => { const t = String(escTitle(e) || e.escalation_type || 'card').split(/ — | \(/)[0].trim();
                                  return t.charAt(0).toLowerCase() + t.slice(1); });
-  return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; }).join(' · ');
+  return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; });
 }
+function _watchNames(cards) { return _watchNameList(cards).join(' · '); }
 function _watchBand() {
   const cards = _watchCards();
   if (!cards.length) return '';
@@ -3037,8 +3058,7 @@ function _renderNsgNode(resource, vmEscs) {
   // DETECT; any other card, purple.
   const judgeOnly = myEscs.length > 0 && myEscs.every(e => _DETECTION_ONLY.has(e.escalation_type));
   // IDT1: a watched tile says its health first on its dot — red a poll in error, grey its logs silent.
-  const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind) && !resource.backend;   // SKY12: the watch's
-  const health = watched ? _watchedHealth(resource.kind) : null;
+  const health = _tileHealth(resource), watched = !!health;                       // SKY12: the watch's; SKY16: one reading
   const dotColor = health && health.state === 'error' ? 'var(--red)' : health && health.state === 'silent' ? 'var(--dim)'
     : judgeOnly ? 'var(--blue)' : myEscs.length ? 'var(--purple)' : 'var(--green)';
   const dot = `<span style="color:${dotColor};font-size:10px"${health && health.said ? ` title="${_attr(health.said)}"` : ''}>●</span>`;
