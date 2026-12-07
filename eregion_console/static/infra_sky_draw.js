@@ -118,7 +118,7 @@ const InfraSkyDraw = (() => {
       Object.entries(M.sectors || {}).map(([k, v]) => [k, v.label, !!v.out]), MODS.map(([m]) => (M.backends[m] || []).map(b => [b.id, b.name, !!b.err]))]);
     if (key !== shape) { shape = key; build(); }
     if (focusNow()?.a && !tileBy.has(focusNow().a)) { hover = pin = null; }
-    paint(); place(); lines(); onPlace();
+    paint(); place(); keepClear(); lines(); onPlace();
     if (!raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
   }
 
@@ -148,7 +148,7 @@ const InfraSkyDraw = (() => {
     const mods = Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)]));
     sats = S.placeSatellites(mods);
     laneIx = {}; Object.keys(sats).forEach((id, i) => { laneIx[id] = i; });
-    L.bsub = {}; L.bcore = {};
+    L.bsub = {}; L.bcore = {}; L.bname = {}; L.bring = {}; L.bplaces = {};
     for (const [id, b] of Object.entries(sats)) {
       const [x, y] = b.at, a = Math.atan2(y - G.cy, x - G.cx), [sx, sy] = S.polar(a, G.RG + 4), col = C(S.COLOR[b.mod]);
       el('line', { x1: sx, y1: sy, x2: x, y2: y, stroke: col, 'stroke-width': 1.4, opacity: 0.55 }, L.figure);
@@ -156,7 +156,7 @@ const InfraSkyDraw = (() => {
       el('title', {}, g).textContent = b.more ? `${b.more.length} more` : b.name;
       el('circle', { cx: x, cy: y, r: b.r + 8, fill: 'transparent' }, g);
       el('circle', { cx: x, cy: y, r: b.r + 4, fill: col, opacity: 0.12 }, g);
-      el('circle', { cx: x, cy: y, r: b.r, fill: C('bg'), stroke: b.err ? C('red') : col, 'stroke-width': 2.4, 'data-ring': 1 }, g);
+      L.bring[id] = el('circle', { cx: x, cy: y, r: b.r, fill: C('bg'), stroke: b.err ? C('red') : col, 'stroke-width': 2.4, 'data-ring': 1 }, g);
       // SKY13: its core, painted — the NSG's own card in the tone of any body; its module's colour at rest.
       L.bcore[id] = el('circle', { cx: x, cy: y, r: b.r * 0.42, fill: col, 'data-core': 1 }, g);
       const ux = (x - G.cx) / G.RB, uy = (y - G.cy) / G.RB, o = b.r + 8, ly = y + uy * o + 4 + (uy < -0.5 ? -4 : uy > 0.5 ? 6 : 0);
@@ -165,10 +165,12 @@ const InfraSkyDraw = (() => {
       // name as the line under it (SKY11, #1435: the names were centred, and touched), a lone one at the top centred.
       const side = anchor !== 'middle' ? anchor : ux < -0.02 ? 'end' : ux > 0.02 ? 'start' : 'middle';
       const sx2 = x + ux * o + (side === anchor ? 0 : side === 'start' ? -6 : 6);
-      label(sx2, ly, b.name, col, 11, 700, side, g);
+      L.bname[id] = label(sx2, ly, b.name, col, 11, 700, side, g);
       // SKY4: what its module's block says of it, under its name (above, for a satellite over the ring): the card is
       // closed at rest.
-      L.bsub[id] = label(sx2, uy < -0.5 ? ly - 13 : ly + 12, '', C('dim'), 9, 600, side, g);
+      const sy2 = uy < -0.5 ? ly - 13 : ly + 12;
+      L.bsub[id] = label(sx2, sy2, '', C('dim'), 9, 600, side, g);
+      L.bplaces[id] = S.labelPlaces({ nx: sx2, ny: ly, sx: sx2, sy: sy2, an: side }, { cx: x, cy: y, r: b.r });   // SKY17
     }
     el('circle', { cx: G.cx, cy: G.cy, r: G.RG, fill: C('bg') }, L.figure);
     L.alarm = el('g', {}, L.figure);
@@ -210,8 +212,8 @@ const InfraSkyDraw = (() => {
       el('circle', { cx: x, cy: y, r: b.pr, fill: 'none', stroke: C('border'), 'stroke-dasharray': b.out ? '3 5' : '2 4', opacity: 0.9 }, g);
       const glow = el('circle', { cx: x, cy: y, r: b.rs * 2.5 }, g);
       const heart = el('circle', { cx: x, cy: y, r: b.rs, 'fill-opacity': b.out ? 0.35 : 1, 'data-core': 1 }, g);
-      label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
-      L.sun[b.id] = { g, glow, heart, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
+      const name = label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
+      L.sun[b.id] = { g, glow, heart, name, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
     }
     // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, the
     // NSG that is its satellite (SKY13), none.
@@ -343,6 +345,31 @@ const InfraSkyDraw = (() => {
       lab.setAttribute('x', right ? 17 : -17); lab.setAttribute('text-anchor', right ? 'start' : 'end');
       lab.setAttribute('font-size', (10 / sc).toFixed(2)); lab.setAttribute('stroke-width', (3.5 / sc).toFixed(2));
       lab.setAttribute('opacity', planet ? Math.max(gr, S.RANK(t.s) ? 1 : 0).toFixed(2) : '1');
+    }
+  }
+  // SKY17 (#1857; Jonathan 07/12, on a mockup): each satellite's name and line at the first of their places
+  // (S.labelPlaces) where they touch nothing the sky draws, nor another's already placed; none free, as drawn. Measured
+  // on the screen, at each draw, after place(): a sky that changes may turn a label to another side. What they keep
+  // clear of, a list — a text to keep clear of is one more entry (SKY16: the watch's label).
+  const KEEP_CLEAR = [() => Object.values(L.sun || {}).flatMap(s => [s.name, s.sub]),   // a sun's words
+                      () => Object.values(L.star || {}),                                // a star and its name
+                      () => Object.values(L.bring || {})];                              // the satellites' rings
+  const boxOf = e => {
+    if (!e || (e.tagName === 'text' && !e.textContent)) return null;
+    const r = e.getBoundingClientRect();
+    return r && r.width ? r : null;                 // not drawn (a hidden sky): nothing measured, nothing moves
+  };
+  function keepClear() {
+    const taken = KEEP_CLEAR.flatMap(f => f()).map(boxOf).filter(Boolean);
+    for (const [id, places] of Object.entries(L.bplaces || {})) {
+      const name = L.bname[id], sub = L.bsub[id];
+      const at = p => {
+        for (const [e, x, y] of [[name, p.nx, p.ny], [sub, p.sx, p.sy]]) {
+          e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('text-anchor', p.an);
+        }
+        return [boxOf(name), boxOf(sub)].filter(Boolean);
+      };
+      taken.push(...at(S.freePlace(places, at, taken)));
     }
   }
   function from(id, mod) {
