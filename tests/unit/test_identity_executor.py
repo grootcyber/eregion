@@ -995,6 +995,81 @@ def test_old_receipts_whose_request_is_gone_are_swept(tmp_path):
     assert not ir.receipt_path("console", gone, w.root).exists()
 
 
+# ── IR1cq (#1827; Jonathan's option A of 07/12, Q6): a receipt « done » kept 30 days ─────────
+
+def _aged(w, state: str, age_s: float, *, code: str = "", signer=None) -> str:
+    """A receipt of ``state`` last written ``age_s`` ago, its request gone (never deposited): its id. ``signer``:
+    signed by another key than identity's."""
+    rid = os.urandom(16).hex()
+    if signer is None:
+        w.executor._receipt("console", rid, state, code=code)
+    else:
+        doc = ir.sign("receipt", {"request": rid, "service": "console", "state": state, "code": code}, signer)
+        ir.receipts_dir(w.root).mkdir(parents=True, exist_ok=True)
+        ir.receipt_path("console", rid, w.root).write_text(json.dumps(doc))
+    then = time.time() - age_s
+    os.utime(ir.receipt_path("console", rid, w.root), (then, then))
+    return rid
+
+
+def test_a_done_receipt_is_kept_as_long_as_the_register_keeps_its_verb_the_rest_two_hours(tmp_path):
+    """M2535, M2536: past two hours, its request gone, a receipt ``done`` stays — 30 days, the register's own
+    ``KEEP_DAYS`` (one constant), not one more; ``refused``, ``failed`` (``interrupted`` among them) and a
+    ``received`` left go at two hours, as before IR1cq."""
+    w = World(tmp_path)
+    assert ie.DONE_KEEP_S == reg.KEEP_DAYS * 24 * 3600 == 30 * 24 * 3600
+    three_hours = ie.RECEIPT_KEEP_S + 3600
+    done = _aged(w, "done", three_hours)
+    almost = _aged(w, "done", ie.DONE_KEEP_S - 3600)
+    past = _aged(w, "done", ie.DONE_KEEP_S + 60)
+    others = [_aged(w, "refused", three_hours, code="tenant_rate"), _aged(w, "failed", three_hours, code="interrupted"),
+              _aged(w, "failed", three_hours, code="write_failed"), _aged(w, "received", three_hours)]
+    young = _aged(w, "refused", ie.RECEIPT_KEEP_S - 60, code="tenant_rate")
+    w.executor._sweep(time.time())
+    left = {rid for rid in (done, almost, past, young, *others) if ir.receipt_path("console", rid, w.root).exists()}
+    assert left == {done, almost, young}
+    w.executor._sweep(time.time())             # read once per version of its file: the same answer
+    assert {rid for rid in (done, almost) if ir.receipt_path("console", rid, w.root).exists()} == {done, almost}
+
+
+def test_a_done_receipt_identity_did_not_sign_goes_at_two_hours(tmp_path):
+    """A receipt saying ``done`` under another key, or unreadable, is not believed: swept at two hours."""
+    w = World(tmp_path)
+    forged = _aged(w, "done", ie.RECEIPT_KEEP_S + 60, signer=STRANGER)
+    broken = os.urandom(16).hex()
+    path = ir.receipt_path("console", broken, w.root)
+    path.write_text('{"state": "done"')
+    then = time.time() - ie.RECEIPT_KEEP_S - 60
+    os.utime(path, (then, then))
+    w.executor._sweep(time.time())
+    assert not ir.receipt_path("console", forged, w.root).exists() and not path.exists()
+
+
+def test_at_the_highest_rates_the_receipts_kept_stay_under_what_the_watch_reads(tmp_path):
+    """M2536: identity's rates bound what its sweep keeps under the 2,000 receipts the watch reads (IR1d:
+    past them, every write of identity's a card) — one verb an hour for the whole test tenant, the way back
+    included (``PER_HOUR``): at most 721 receipts ``done`` in 30 days; six requests a minute (``RATE_PER_MIN``)
+    of the one service that may ask a verb (the console: the bot asks none), each one receipt kept two hours:
+    720. Then, past their keep, a month more of both: swept. Counted as the watch counts them, and read."""
+    from glorfindel.providers.azure import entra_receipts as er
+    assert [s for s in iq.SERVICES if iq.SERVICE_VERBS.get(s)] == ["console"]
+    assert er.MAX_RECEIPTS == ir.READ_MAX == 2000
+    bound = (reg.PER_HOUR * ie.DONE_KEEP_S // int(reg.HOUR.total_seconds()) + 1
+             + iq.RATE_PER_MIN * ie.RECEIPT_KEEP_S // 60)
+    assert bound == 1441 < er.MAX_RECEIPTS
+    w = World(tmp_path)
+    hour = int(reg.HOUR.total_seconds()) // reg.PER_HOUR
+    for age in range(30, 2 * ie.DONE_KEEP_S, hour):
+        _aged(w, "done", age)
+    for age in range(5, 2 * ie.RECEIPT_KEEP_S, 60 // iq.RATE_PER_MIN):
+        _aged(w, "refused", age, code="rate_limited")
+    w.executor._sweep(time.time())
+    names = [p.name for p in ir.receipts_dir(w.root).iterdir()]
+    assert len(names) == 720 + 720 <= bound
+    believed, refused = er.receipts(IDENTITY.public, w.root)
+    assert len(believed) == len(names) and refused == []
+
+
 def test_the_requests_of_a_service_are_swept_past_the_hour_regular_files_alone(tmp_path):
     directory = iq.request_dir("console", tmp_path)
     directory.mkdir(parents=True)

@@ -406,11 +406,36 @@ def test_past_the_receipts_keep_the_way_back_is_a_humans_gesture_said_true(runs)
     back = _ask(cid, proposal, "entra_enable_principal")["error"]
     assert back.startswith(_NO_RECEIPT) and "never ran" not in back
     assert "a human checks it and enables it again by hand in the test tenant" in back
-    # IR1co: when a receipt goes, as ``_sweep`` does it — two hours after its last writing (its mtime), and only
-    # once its request is gone; never « two hours once its request is gone », read two hours after the sweep.
-    assert ("(a receipt goes two hours after its last writing, once its request is gone, its register keeps "
-            "the verb)") in back
+    # IR1co, IR1cq: when a receipt goes, as ``_sweep`` does it — ``done``, 30 days after its writing, as identity's
+    # register forgets the verb (``KEEP_DAYS``); any other two hours after its last writing, once its request is gone.
+    from glorfindel import identity_register as reg
+    assert (f"(its receipt done goes {reg.KEEP_DAYS} days after its writing, as its register forgets the verb; any "
+            "other, two hours after, once its request is gone)") in back
     assert not iq.request_dir("console", runs).exists()
+
+
+def test_a_done_receipt_behind_many_newer_ones_still_offers_the_way_back(runs, monkeypatch):
+    """M2537 (IR1cq, #1827): identity keeps a receipt ``done`` 30 days, its request swept — behind it, the newer
+    receipts of other requests (up to 1,440 at identity's rates: tests/unit/test_identity_executor.py). The console
+    reads as many as the watch (``identity_receipts.READ_MAX``), the newest first: the way back stays offered, and
+    asked, it is deposited — as long as identity would accept it."""
+    import os
+    import shutil
+    import eregion_console.identity_requests as idr
+    assert idr.RECEIPTS_SEEN == ir.READ_MAX
+    cid, proposal = _card()
+    rid = _ask(cid, proposal)["request"]
+    _receipt(runs, rid, cid, "entra_disable_principal", "done")
+    shutil.rmtree(iq.request_dir("console", runs))
+    then = time.time() - 20 * 24 * 3600
+    os.utime(ir.receipt_path("console", rid, runs), (then, then))
+    for n in range(300):
+        other = f"{n:032x}"
+        _receipt(runs, other, "card-elsewhere", "entra_disable_principal", "refused", code="tenant_rate")
+    p = _view(cid)["proposals"][0]
+    assert p["done"] and not p["undone"]
+    back = _ask(cid, proposal, "entra_enable_principal")
+    assert back["verb"] == "entra_enable_principal" and "error" not in back
 
 
 def test_no_verb_the_card_does_not_propose(runs):

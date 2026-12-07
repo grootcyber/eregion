@@ -58,6 +58,9 @@ from glorfindel import identity_register as reg
 POLL_S = 2.0
 PER_POLL = 8                   # requests looked at per service and per poll (``waiting(after=…)`` goes on)
 RECEIPT_KEEP_S = 2 * 3600
+# IR1cq (#1827; Jonathan's option A of 07/12, Q6): a receipt ``done`` kept as long as the register keeps its verb
+# (``KEEP_DAYS``) — the console asks the way back while identity would accept it; every other, RECEIPT_KEEP_S.
+DONE_KEEP_S = reg.KEEP_DAYS * 24 * 3600
 CARD_EVERY_S = 3600
 STATUS_EVERY_S = 10
 REASON_CHARS = 1200
@@ -193,6 +196,7 @@ class IdentityExecutor:
         self.refused: collections.Counter = collections.Counter()
         self._card_at: dict[str, float] = {}
         self._judged: dict[tuple[str, str], float] = {}
+        self._done_read: dict[str, tuple[tuple, bool]] = {}    # IR1cq: a receipt's name → (its version, done)
         self._after: dict[str, str] = {}
         self._last_status = 0.0
 
@@ -608,25 +612,44 @@ class IdentityExecutor:
         return doc
 
     def _sweep(self, at: float) -> None:
-        """Receipts older than RECEIPT_KEEP_S whose request is gone, removed; the judged forgotten with them."""
+        """Receipts whose request is gone removed RECEIPT_KEEP_S after their last writing — a receipt ``done``,
+        DONE_KEEP_S (IR1cq): its way back stays asked while the register keeps the verb. The judged forgotten
+        with them."""
         try:
             entries = list(os.scandir(ir.receipts_dir(self.root)))
         except OSError:
             return
+        done: dict[str, tuple[tuple, bool]] = {}
         for e in entries:
             service, _, rest = e.name.partition("-")
             if service not in iq.SERVICES or not e.name.endswith(".json"):
                 continue
             try:
-                if at - e.stat(follow_symlinks=False).st_mtime < RECEIPT_KEEP_S:
+                st = e.stat(follow_symlinks=False)
+                if at - st.st_mtime < RECEIPT_KEEP_S:
                     continue
                 if (iq.request_dir(service, self.root) / rest).exists():
+                    continue
+                if at - st.st_mtime < DONE_KEEP_S and self._done(e.name, st, done):
                     continue
                 os.unlink(e.path)
             except OSError:
                 continue
+        self._done_read = done
         cutoff = at - RECEIPT_KEEP_S
         self._judged = {k: v for k, v in self._judged.items() if v > cutoff}
+
+    def _done(self, name: str, st: os.stat_result, done: dict) -> bool:
+        """IR1cq: whether the receipt says ``done``, read by ``identity_receipts.said`` under identity's own key —
+        once per version of its file (``done``, this sweep's). Unreadable, of another key: not done, swept."""
+        version = (st.st_mtime_ns, st.st_size)
+        held = self._done_read.get(name)
+        if held is None or held[0] != version:
+            service, _, rest = name.partition("-")
+            doc, _why = ir.said(service, rest[:-5], public=self.signer.public, root=self.root)
+            held = (version, doc is not None and doc["state"] == "done")
+        done[name] = held
+        return held[1]
 
     def run_forever(self) -> None:
         self.recover()

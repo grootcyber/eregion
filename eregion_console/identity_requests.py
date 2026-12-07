@@ -18,7 +18,8 @@ the card's view says it (``read_only``): the page greys the buttons, the reason 
 switch off, a card that does not wait or is not an identity card, a proposal the card does not carry, a verb it does
 not propose, any request of this card that waits already (whatever its proposal and its verb), a verb
 ``identity`` took already on this card (``card_rate``: its way back alone remains), a way back with no receipt
-of ``identity`` read for its verb done (before it, or past ``RECEIPT_KEEP_S``: a human's gesture then). *Taken*
+of ``identity`` read for its verb done (before it, or past ``DONE_KEEP_S``, 30 days — as long as identity's register
+keeps the verb, IR1cq —: a human's gesture then). *Taken*
 as ``identity``'s register counts it (``TAKEN_FAILED``): done, or failed once claimed. A receipt says the card
 and the verb of its request once ``identity`` verified it (IR1cn): bound to that card alone. A receipt naming no
 card — ``received`` as ``judge`` writes it first, ``interrupted`` of a request cut before it was verified, or left
@@ -49,7 +50,9 @@ SETTLE_EVERY_S = 10
 COMMAND = "make identity-act REQUEST={id}"
 # IR1cp (#1825): the reason of a read-only deployment, the server's — on the refusal and on the card.
 READ_ONLY = "read-only deployment: nothing is executed"
-RECEIPTS_SEEN = 256            # the receipts kept read (their signature checked once), the newest first
+# The receipts kept read (their signature checked once), the newest first — as many as the watch reads (IR1cq):
+# a receipt ``done`` stays 30 days, and the way back with it, behind every newer receipt.
+RECEIPTS_SEEN = ir.READ_MAX
 _WAY_BACK = frozenset(iq.UNDO.values())
 # A verb identity took, as its register counts it (glorfindel/identity_register.py, glorfindel/identity_executor.py
 # ``_run`` and ``recover``): its receipt says ``done``, or ``failed`` once the verb was claimed — the write in Graph
@@ -259,13 +262,13 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
         how = ran["state"] + (f", {ran['code']}" if ran.get("code") else "")
         return {"error": f"{iq.REFUSALS['card_rate']} — {ran['verb']} is taken on this card ({how})"}
     # The way back once a receipt of identity says its verb done here. None read — never asked, or its receipt
-    # gone (``RECEIPT_KEEP_S``, two hours) while identity's register keeps the verb 30 days: not asked from here.
+    # gone (``DONE_KEEP_S``: 30 days, as long as identity's register keeps the verb; IR1cq): not asked from here.
     # ``said`` is a verb of ``UNDO`` (the way back, its value): nothing of the outside in the reason.
     if verb != said and seen["receipts"] and not _done(seen["requests"], said):
         return {"error": f"no receipt of identity read saying {said} done on this card: the way back is not asked "
-                         "from here — if identity disabled the principal (a receipt goes two hours after its last "
-                         "writing, once its request is gone, its register keeps the verb), a human checks it and "
-                         "enables it again by hand in the test tenant"}
+                         "from here — if identity disabled the principal (its receipt done goes 30 days after its "
+                         "writing, as its register forgets the verb; any other, two hours after, once its request "
+                         "is gone), a human checks it and enables it again by hand in the test tenant"}
     asked = iq.deposit(SERVICE, card_id=card_id, proposal=proposal, by=by, verb=verb, root=root)
     if "error" in asked:
         return {"error": asked["error"]}
