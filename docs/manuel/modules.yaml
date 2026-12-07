@@ -3189,6 +3189,16 @@ briques:
     issue: 1824
     doc: docs/glorfindel.md
 
+  - id: g-blocage-zone-ipv6-refusee
+    composant: glorfindel
+    poste: g-agir
+    nom: "The judge of one host address refuses an IPv6 zone (%<scope>), read on the address as typed: the approval (console, CLI) and every block refuse 2001:db8::7%eth0 as a value whose text would reach a rule and the cut's filter, an IPv4 written as IPv6 with a zone too; an address without a zone judged as before, the cut's filter keeping its own refusal; mutants M3825-M3828 caught"
+    etat: main
+    release: "0.7"
+    lots: [IPZ1]
+    issue: 1840
+    doc: docs/glorfindel.md
+
   - id: g-levee-gardee-zone-exposee
     composant: glorfindel
     poste: g-agir
@@ -3231,6 +3241,16 @@ briques:
     lots: [ISO22b]
     issue: 1832
     doc: docs/design/registre-isolation.md
+
+  - id: g-levee-supprimee-sans-probation
+    composant: glorfindel
+    poste: g-agir
+    nom: "The lift of a VM proven deleted (its own read answers not found, ISO23's proof) opens no probation, by the one lift rule (the release and reset of the CLI and of the queue): VM deleted, no probation, said on the receipt, the card and the CLI; a VM created again under the same id inherits none; a 403, a 429, a NIC's 404 keep the probation; a suspended probation it had stays, its way out said; the CLI says taken_off and left one per line, left on a partial release too; mutants M2565-M2569 caught; to measure on the bench"
+    etat: main
+    release: "0.7"
+    lots: [ISO23b]
+    issue: 1833
+    doc: docs/design/levee-probation.md
 
   - id: g-orpheline-redite
     composant: glorfindel
