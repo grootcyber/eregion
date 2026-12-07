@@ -4914,6 +4914,10 @@ let _guardBad = 0;
 function renderGuardrails() {
   const list = document.getElementById('guard-list'), word = document.getElementById('guard-word');
   if (!list || !word) return;
+  // SKY14 (the relecture): GUARDRAILS' own height places To judge (InfraSky.skyLists) — a row opened or closed at a click
+  // places the lists again at once, never at the next refresh (5 s, never while /api/state fails). `toggle` does not
+  // bubble: caught on its way down, set once (the list is moved, never made again).
+  if (!list.dataset.skyToggle) { list.dataset.skyToggle = '1'; list.addEventListener('toggle', () => { if (_skyFull()) { _skyLists(); _skyPlaceAll(); } }, true); }
   const g = _grSection(_state || {});
   _guardBad = Number(g.bad) || 0;
   if (word.textContent !== `· ${g.word}`) word.textContent = `· ${g.word}`;

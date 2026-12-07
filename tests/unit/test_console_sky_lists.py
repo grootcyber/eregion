@@ -128,7 +128,38 @@ emit(JSON.stringify({{ arr: L.arr, judge: L.judge, guard: L.guard }}));
         assert g["maxH"] >= 156, (w, h, g)                                       # GUARDRAILS whole, never squeezed
         assert 16 + min(621, j["maxH"]) + 32 <= h - 14 - 156, (w, h)             # To judge ends above it
     opened = run(3400, 1158, 621, 900)                       # GUARDRAILS opened (« what is this? »), taller than half
-    assert opened["judge"]["maxH"] == int(1158 * 0.45)       # To judge keeps its 45 %
+    j, g = opened["judge"], opened["guard"]
+    assert j["maxH"] == int(1158 * 0.45)                     # To judge keeps its 45 %
+    assert 16 + min(621, j["maxH"]) + 32 <= 1158 - 14 - min(900, g["maxH"])   # GUARDRAILS under it, the gap kept
+    for guard in (156, 900):                                 # a To judge of 2000 px: it scrolls, GUARDRAILS under it
+        j, g = (got := run(3400, 1158, 2000, guard))["judge"], got["guard"]
+        assert j["maxH"] < 2000 and 16 + j["maxH"] + 32 <= 1158 - 14 - min(guard, g["maxH"]), (guard, j, g)
+
+
+_TOGGLE = r"""
+const calls = [], heard = [];
+const list = { dataset: {}, addEventListener: (type, fn, capture) => heard.push({ type, fn, capture }),
+               querySelector: () => null, querySelectorAll: () => [] };
+const word = { textContent: '', className: '' };
+const doc = { getElementById: id => (id === 'guard-list' ? list : id === 'guard-word' ? word : null) };
+let _state = {}, full = true;
+const _grSection = () => ({ bad: 0, word: 'all held', cls: '', html: '' }), _skyWrite = () => {}, _showMobileTab = () => {};
+const _skyFull = () => full, _skyLists = () => calls.push('lists'), _skyPlaceAll = () => calls.push('place');
+FNS
+renderGuardrails(); renderGuardrails(); calls.splice(0);
+heard.forEach(h => h.fn()); const opened = calls.splice(0);
+full = false; heard.forEach(h => h.fn()); const table = calls.splice(0);
+emit(JSON.stringify({ heard: heard.map(h => [h.type, h.capture]), opened, table }));
+"""
+
+
+def test_a_guardrails_row_opened_at_a_click_places_the_lists_again_at_once():
+    """SKY14 (the relecture): GUARDRAILS' own height places To judge — a row opened at a click (`toggle`, which does not
+    bubble: heard on its way down) places the lists again at once, not at the next refresh; set once."""
+    got = json.loads(js_engine.run(_TOGGLE.replace("FNS", js_engine.take(JS, "renderGuardrails").replace("document.", "doc."))))
+    assert got["heard"] == [["toggle", True]]                # once, across renders, on its way down
+    assert got["opened"] == ["lists", "place"]               # placed again, the cards after
+    assert got["table"] == []                                # the table or a phone: nothing to place
 
 
 def test_a_tall_box_the_circle_at_its_top_the_three_under_it():

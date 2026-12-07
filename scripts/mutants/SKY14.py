@@ -2,9 +2,10 @@
 down to GUARDRAILS — GUARDRAILS' own height read first, To judge the rest of the column, never under 45 % of the sky.
 Each mutant takes a piece back: To judge held at 45 % again, the room under it empty (M2055); no floor, GUARDRAILS
 opened taking To judge's room (M2056); the gap between them forgotten, GUARDRAILS squeezed under To judge (M2057); the
-smaller of the two kept, To judge at 45 % again (M2058). M2055–M2058, measured by
-tests/unit/test_console_sky_lists.py."""
+smaller of the two kept, To judge at 45 % again (M2058); a GUARDRAILS row opened at a click, the lists placed again only
+at the next refresh (M2059, the relecture). M2055–M2059, measured by tests/unit/test_console_sky_lists.py."""
 SK_JS = "eregion_console/static/infra_sky.js"
+GF_JS = "eregion_console/static/glorfindel.js"
 _T = "tests/unit/test_console_sky_lists.py::test_a_wide_window_to_judge_goes_down_to_guardrails_never_under_its_45_percent"
 _FIX = "maxH: Math.max(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14 - 2 * EDGE)) };"
 
@@ -18,4 +19,9 @@ MUTANTS = [
     ("M2058", "the smaller of the two kept: To judge at 45 % again (SKY14)", SK_JS,
      _FIX, "maxH: Math.min(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14 - 2 * EDGE)) };"),
 ]
+_TOGGLE = "list.addEventListener('toggle', () => { if (_skyFull()) { _skyLists(); _skyPlaceAll(); } }, true); }"
+MUTANTS.append(
+    ("M2059", "a GUARDRAILS row opened at a click: the lists placed again only at the next refresh (SKY14)", GF_JS,
+     _TOGGLE, "list.addEventListener('toggle', () => {}, true); }"))
 TESTS = {m[0]: _T for m in MUTANTS}
+TESTS["M2059"] = "tests/unit/test_console_sky_lists.py::test_a_guardrails_row_opened_at_a_click_places_the_lists_again_at_once"
