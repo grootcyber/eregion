@@ -509,6 +509,59 @@ def test_two_processes_lose_no_readiness_record(tmp_path):
     assert got == {f"w{k}-{i}" for k in range(2) for i in range(40)}, sorted(got)
 
 
+_RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/{}"
+
+
+@pytest.mark.parametrize("watch", ["assessment", "refusal"])
+def test_a_console_check_again_beside_a_watchs_write_loses_neither_record(tmp_path, monkeypatch, watch):
+    """SRV1 (#1808): since ISO36 (60e23b1a8) a quarantine refusal is recorded under the readiness lock it takes
+    itself, around `_update`: the two tests above, both through `record_quarantine_refusal`, no longer see the
+    lock of `_update` (M3551 survived the gate of the 0.8.0). The other writers rely on it alone: the console's
+    « check again » (FS1f), the tracker's assessment. The watch's write held between its read and its write
+    until the console has read too, half a second at most: under the lock the console never reads before it,
+    and both records stay — without it, both read an empty file and one record is written over (a VM checked
+    again never checked, or its verdict gone)."""
+    import threading
+
+    from glorfindel import readiness
+    monkeypatch.setattr(readiness, "_STATE_FILE", tmp_path / "readiness.json")
+    real_read, real_write = readiness._read, readiness._write
+    writing, console_read = threading.Event(), threading.Event()
+
+    def read():
+        data = real_read()
+        if threading.current_thread().name == "console":
+            console_read.set()
+        return data
+
+    def write(data):
+        if threading.current_thread().name == "watch":
+            writing.set()
+            console_read.wait(timeout=0.5)
+        real_write(data)
+    monkeypatch.setattr(readiness, "_read", read)
+    monkeypatch.setattr(readiness, "_write", write)
+
+    def by_the_watch():
+        if watch == "refusal":
+            readiness.record_quarantine_refusal(_RID.format("web"), ["policy"])
+        else:
+            readiness.record_assessment({"vm": "web", "verdict": "ready", "reserve_codes": [], "reasons": []},
+                                        _RID.format("web"))
+    first = threading.Thread(target=by_the_watch, name="watch", daemon=True)
+    first.start()
+    assert writing.wait(timeout=10), "the watch never wrote"
+    second = threading.Thread(target=readiness.check_again, args=(_RID.format("db"),), name="console", daemon=True)
+    second.start()
+    first.join(timeout=10)
+    second.join(timeout=10)
+    assert not first.is_alive() and not second.is_alive()
+    got = {k.rsplit("--", 1)[0]: rec for k, rec in json.loads((tmp_path / "readiness.json").read_text()).items()}
+    assert set(got) == {"web", "db"}, got
+    assert got["db"].get("recheck") is True
+    assert got["web"].get("verdict" if watch == "assessment" else "quarantine_refused"), got
+
+
 def test_the_readiness_lock_is_the_file_every_version_took(tmp_path, monkeypatch):
     """`readiness.lock` beside `readiness.json`, as before I11g: a console of the version before,
     holding it, keeps a newer watch's write waiting until it lets go — never two writers at once

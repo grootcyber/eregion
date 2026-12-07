@@ -27,7 +27,7 @@ from types import SimpleNamespace
 import pytest
 
 from glorfindel.detectors import AzureActivityDetector
-from glorfindel.providers.azure import activity, own_removal
+from glorfindel.providers.azure import activity, monitor, own_removal
 from glorfindel.providers.azure.monitor import AzureMonitorDetector
 from glorfindel.response import state
 
@@ -208,7 +208,13 @@ class _Reply:
 def wait(tmp_path, monkeypatch):
     """The queue's world (one NSG on web's NIC, one on its subnet) and the workspace's replies played: the
     first reply runs `during` (the block placed and lifted while the wait is under way) and has no row yet;
-    every later one has `rows` — the replies of a `poll_alert` that waits for its row."""
+    every later one has `rows` — the replies of a `poll_alert` that waits for its row.
+
+    The wait's clock is the test's (FLK10, #1799): `poll_alert` reads `time.time()` and `time.sleep()` of
+    monitor.py, here a clock that moves only by the wait's own sleeps. However long `during` takes (a loaded
+    runner took it past the 0.3 s of the wait: the loop ended on its delay with one reply), the second reply
+    always comes, and the wait that ends with nothing still ends after its 0.3 s of sleeps — never longer.
+    Everything else (the notes' times, the exclusion's memory) reads the real clock."""
     monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
     monkeypatch.delenv("GLORFINDEL_OWN_CALLERS", raising=False)
     w = make_world(tmp_path, monkeypatch)
@@ -223,6 +229,11 @@ def wait(tmp_path, monkeypatch):
         return _Reply(box["rows"](w["fake"].journal) if callable(box["rows"]) else box["rows"])
     client = SimpleNamespace(query_workspace=query_workspace)
     monkeypatch.setattr(AzureMonitorDetector, "_logs_client", lambda self: client)
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += seconds
+    monkeypatch.setattr(monitor, "time", SimpleNamespace(time=lambda: clock[0], sleep=sleep))
     w["box"], w["det"] = box, AzureActivityDetector("ws-test", credential=_Token())
     return w
 

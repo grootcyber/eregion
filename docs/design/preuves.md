@@ -1620,6 +1620,49 @@ entre 4 et 36 s). Après MUT15, aucun mutant AWS de la liste de MUT13 ne dépend
 - `tests/unit/test_release_away.py` (le test de M2343, MUT14) calcule aussi l'ancien nom avec
   `_older_rule_bases`.
 
+### Trois survivants de la porte de la 0.8.0 (SRV1)
+
+La porte de la PR de version 0.8.0 (#1787, run 47714841869, job « mutants (every shard, the count) ») a
+mesuré 8 410 mutants attrapés sur 8 413. Les trois survivants, M3551, M5362 et M6234, ne sont dans aucune
+liste de survivants connus. La porte précédente ne les avait pas mesurés : un shard en code 2 (FLK10), un
+autre coupé par M3550 (RLK1). Chacun survit aux graines de la porte, rejoué sur le poste. Aucun ne révèle
+un défaut du produit : à chaque fois, un lot récent a fait passer son test à côté de la ligne mutée.
+Aucun mutant n'est retiré, aucun oracle relâché, aucune liste de survivants élargie.
+
+**M6234** (SEC-H : le déblocage tait une règle sous un ancien nom). Rendu aveugle par INV9 (59e3d0407,
+06/12), mesuré de part et d'autre : attrapé sur son parent, survivant sur lui. Son test lit une carte sans
+NSG à elle, un blocage sous les anciens noms, l'état perdu. INV9 y cherche désormais le blocage sur tous
+les NSG de l'abonnement (`_unplaced_blocks`) et dit aussi l'ancienne paire (`older_left`). La branche
+mutée n'est plus seule à la dire. Le cas où elle l'est : la carte garde son NSG à elle, `_unplaced_blocks`
+ne tourne pas. Sous M6234, le déblocage dit `not_found`, la paire en place
+(`test_a_block_under_the_older_names_on_the_nics_own_nsg_its_state_lost_is_left_and_said`, ajouté à sa
+cible).
+
+**M3551** (I11g : `_update` de readiness sans le verrou). Rendu aveugle par ISO36 (60e23b1a8, 05/12),
+mesuré de même. Ses deux cibles passent par `record_quarantine_refusal`, qui prend depuis ISO36 le verrou
+de readiness autour de `_update` : celui de `_update` n'y sert plus. Il sert aux autres écrivains, qui
+n'ont que lui : le « re-vérifier » de la console (`check_again`, FS1f), l'évaluation du tracker
+(`record_assessment`), l'acquittement. Le mutant n'est donc pas équivalent. Le test neuf
+(`test_a_console_check_again_beside_a_watchs_write_loses_neither_record`, `tests/unit/test_locks.py`,
+déjà dans sa cible) retient l'écriture de la watch entre sa lecture et son écriture, une demi-seconde au
+plus, jusqu'à ce que la console ait lu. Sous le verrou, la console ne lit jamais avant ; sans lui, les deux
+lisent un fichier vide et l'un des deux enregistrements est écrasé. Rouge sous M3551 dans les deux cas
+(l'évaluation, le refus de quarantaine), vert sur le code, sans tirage.
+
+**M5362** (MUT11 : le déblocage hors du verrou de la VM). Rendu aveugle par ISO17 (49ba2c29c, 05/12),
+trouvé par bissection sur les courses figées de MUT11. ISO17 fait prendre au blocage le verrou du NSG
+(`_nsg_lock`) pour choisir sa priorité. L'ordonnanceur pilote ce verrou, chaque essai compte un tour : le
+même ordre tire un autre entrelacement. Aucune des cinq courses « bloc, débloc » figées pour M5362 ne le
+voyait plus, M5366 (le blocage hors du verrou) restant attrapé par les ordres 12, 6 et 14. Ce n'est pas le
+verrou du NSG qui protège : le déblocage ne le prend pas. Cherchées de nouveau, M5362 appliqué : sur le NSG
+de sous-réseau partagé, 8 ordres rouges sur 80 (deux écrivains à la fois) et 10 sur 80 (la VM tenue) ; sur
+un NSG par carte en quarantaine, 5 sur 400. Toutes vertes sur le code. Neuf sont figées, trois par forme
+(`test_two_writers_on_one_vm_at_once_end_as_one_after_the_other`). Comme MUT11 le disait, un changement du
+nombre d'appels au faux Azure peut encore les déplacer : la porte le redira.
+
+**Mesure** : `--only M3551,M5362 --seed 685882700 --examples 500 --rounds 2` et `--only M6234 --seed
+41533585 --examples 500 --rounds 2`, les graines de la porte : 3/3 attrapés à chaque tour.
+
 ### Trois mutants que la machine ne voyait plus qu'au hasard (MUT4)
 
 La porte de la 0.5.8 (run 42575826306) a rendu trois mutants `FIXED-ONLY`, 0/2 chacun : M19 (un blocage
@@ -7142,6 +7185,43 @@ toujours retirés), et les deux séquences figées dans `test_invariant_regressi
 message de la nuit. Les deux blobs passent (DidNotReproduce). Mutants (`scripts/mutants/INV9.py`) :
 **M1844** (les anciens noms plus cherchés sur tous les NSG), **M1845** (un ancien nom retiré sur son nom
 seul), **M1846** (une règle dite par la vue de la carte redite).
+
+**PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
+la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
+graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
+['nsg-api-nic/glorfindel-probation-api-api-nic-…'] ». Rejouée par son blob sur `origin/main` 33e4a427,
+quatorze pas, réduits à la main à deux : api derrière son NSG à elle, nsg-api-nic (une autorisation SSH
+du client depuis `*`), isolée dans notre quarantaine ; puis levée par la CLI, la faute `after-429` sur
+la troisième écriture : la règle des ports de la probation atterrit sur nsg-api-nic, et l'appel lève un
+429.
+**C'était le produit.** `place_probation_rule` (`providers/azure/probation_rule.py`) ne comptait parmi
+les écritures à défaire que celles qui avaient répondu. Le retrait de la pose (`_probation_rollback`)
+n'enlevait rien et disait `left: []` ; l'état de la probation passait alors le placement dans
+`cancelled` (« retirée »), faux ; la levée retenue abandonnait la probation (`abandoned`), et sa fin
+ne trouvait plus rien à retirer, `ended`. La règle restait sur le NSG d'une VM vivante, et plus rien ne
+la nommait. Elle fermait depuis Internet les ports d'administration de l'adresse d'api-nic, quelle que
+soit la carte qui la tiendrait ensuite. L'oracle a raison : I7 veut qu'aucune règle de probation ne
+survive à sa fin. **Correctif** : une écriture qui a levé est relue (`_rule_state`). Lue non absente,
+présente ou sa lecture en échec aussi, elle est **laissée** sur le NSG et dite laissée (`left`) : l'état
+la garde nommée, la levée retenue laisse la probation `suspended`, et sa fin la retire. Les écritures qui
+ont répondu suivent le retrait habituel. La sévérité d'I7 ne change pas.
+**La relecture (r1) a écarté un premier correctif** qui retirait aussi l'écriture qui a levé. Il tenait
+I7, mais la même pose sert à la réaffirmation (`reassert_probation.py`) : une probation active, la VM
+hors de sa quarantaine, sa règle disparue (un `terraform apply`), la remise atterrit sous un 429. Retirée,
+la règle rouvrait depuis Internet les ports d'administration pendant la probation, alors que 33e4a427 la
+laissait, nommée. De même pour une probation suspendue dont la nouvelle levée échoue avant d'écrire : la
+règle relue présente est l'ancienne (§6.5 de `levee-probation.md`). Laissée, elle reste posée et nommée.
+Figées : `test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and_its_end_takes_it_off`
+(`test_invariant_regressions.py`, la séquence de la porte et sa réduction, rouges sur 33e4a427 : la règle
+debout, nommée par aucun état), et dans `test_probation_ports.py` :
+`test_a_write_that_answered_an_error_is_left_named_when_it_may_stand` (lue présente ; relue en échec ;
+jamais atterrie, dite `cancelled` comme avant),
+`test_a_rule_put_back_whose_write_answers_429_stays_placed_and_named` (la réaffirmation) et `test_a_suspended_probations_rule_stays_named_when_the_next_lifts_write_fails`. Le
+blob passe (DidNotReproduce) ; la machine, graine 954205983 à 500 exemples puis sans graine, passe.
+Mutants (`scripts/mutants/PRB1.py`) : **M1976** (l'écriture qui a levé jamais relue : le défaut
+remis), **M1977** (laissée seulement lue présente : une lecture en échec la dit `cancelled` debout),
+**M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
+**M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
 
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
