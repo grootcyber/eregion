@@ -1886,6 +1886,7 @@ def _restore_before(resource_id: str, before: str | None) -> tuple[str, str]:
 _PAIR_MARKS = {"console": "the console's credential pair", "bot": "the bot's credential pair"}
 _RESTORE_PAIRS = (("EREGION_CONSOLE_AZURE_CLIENT_ID", "the console's credential pair", True),
                   ("GLORFINDEL_BOT_AZURE_CLIENT_ID", "the bot's credential pair", True),
+                  ("EREGION_WORKSTATION_RESTORE_CLIENT_ID", "the workstation's restore pair (TOT1e)", True),
                   ("GLORFINDEL_AZURE_CLIENT_ID", "the watch's credential pair lacks the Restore role: expect a refusal", False))
 
 
@@ -1897,7 +1898,9 @@ def _restore_identity() -> tuple[str, bool]:
     workstation restored as someone else (bench, 09/11)."""
     def env(name: str) -> str:
         return os.environ.get(name, "").strip()
-    cid, secret, tenant = env("AZURE_CLIENT_ID"), env("AZURE_CLIENT_SECRET"), env("AZURE_TENANT_ID")
+    # A certificate (AZURE_CLIENT_CERTIFICATE_PATH) stands for the secret: the workstation's pair (TOT1e).
+    cid, secret, tenant = (env("AZURE_CLIENT_ID"), env("AZURE_CLIENT_SECRET") or env("AZURE_CLIENT_CERTIFICATE_PATH"),
+                           env("AZURE_TENANT_ID"))
     other = ("DefaultAzureCredential silently falls back to another identity (for example, a managed identity "
              "or the operator's az login). This may differ from the console identity")
     if not (cid or secret):

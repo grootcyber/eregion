@@ -147,7 +147,8 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 
 .PHONY: help enquete-capture build build-annatar build-glorfindel fix-state-ownership check-azure-env azure-pairs-expiry runs-migrate runs-survey \
 	pair-rotate pair-rotate-go pair-expiry-note pair-expiry-note-go \
-	bench-preflight bench-report bench-run bench-run-go bench-restore bench-restore-go imladris-tunnel-check \
+	bench-preflight bench-report bench-run bench-run-go bench-restore bench-restore-go bench-restore-key bench-restore-check \
+	imladris-tunnel-check \
 	imladris-tunnel-install imladris-tunnel-remove imladris-tunnel-on imladris-tunnel-off \
 	imladris-tunnel-install-go imladris-tunnel-remove-go imladris-tunnel-on-go imladris-tunnel-off-go \
 	console-url-local imladris-tunnel-go \
@@ -368,8 +369,10 @@ help:
 	@echo "  make bench-preflight [TARGET=<vm>] [POINT_MAX_H=24]  L'étape 0 en un verdict ✓/⚠/✗, code 1 sur un ✗"
 	@echo "  make bench-report RUN=<run_id> [TARGET=<vm>] [OUT=…]  La chronologie d'un run, en Markdown et en JSON (runs/bench/)"
 	@echo "  make bench-run TARGET=<vm> SCENARIO=<id> [DRY_RUN=1]  MOB1 : préflight, demande, nom tapé, lancement par Orodruin, rapport"
-	@echo "  make bench-restore TARGET=<vm> [BEFORE=…] [RUN=…] [DRY_RUN=1]  MOB1 : le restore du poste, paire de la console, nom tapé,"
+	@echo "  make bench-restore TARGET=<vm> [BEFORE=…] [RUN=…] [DRY_RUN=1]  MOB1 : le restore du poste, sa paire à lui (TOT1e), nom tapé,"
 	@echo "                                               --before le T0 du run, --keep-isolated (la levée est celle d'Imladris)"
+	@echo "  make bench-restore-key                     TOT1e: draw the workstation's restore pair, on this workstation (never on Imladris)"
+	@echo "  make bench-restore-check                   TOT1e: read the workstation's restore pair, then sign in under it once (nothing shown)"
 	@echo "    Le poste ouvert au téléphone, la console d'Imladris : plus haut (make imladris-tunnel-check)"
 	@echo ""
 	@echo "The operator's gesture for a heavy verb of identity (IR1ch) — docs/design/reponse-identite.md, §9.13:"
@@ -2139,12 +2142,13 @@ bench-report: imladris-known
 # sur Azure), le nom de la cible tapé dans un terminal, destructif ou non, puis la demande portée sur
 # Orodruin, qui la rejuge et la lance (comme orodruin-exercise), puis bench-report pour chaque run, une fois
 # son cycle écrit sur Imladris (relu, 10 min au plus : BNC3a) (scripts/bench_run.py). bench-restore : le
-# restore du poste, sous la paire de la console, le nom de la VM
+# restore du poste, sous la paire du poste (TOT1e : la sienne, jamais celle de la console), le nom de la VM
 # tapé dans un terminal, --before le T0 du run (son attack_started, SEC4c : runs/bench/<run_id>.json, RUN=,
 # ou le seul rapport de TARGET) sauf BEFORE=, toujours --keep-isolated (la levée est celle d'Imladris), à blanc
 # d'abord, puis le rapport du run, qui suit la levée par Imladris, en lecture, 30 min au plus (BNC3a)
 # (scripts/bench_restore.py). DRY_RUN=1 : rien n'est envoyé ni restauré.
-# Le garde : tous deux refusent dans une session d'agent (EREGION_AGENT_SESSION, le worktree d'un lot).
+# Le garde : tous deux refusent dans une session d'agent (EREGION_AGENT_SESSION, le worktree d'un lot) ;
+# bench-restore refuse aussi sans la paire du poste, au même garde, avant tout le reste (TOT1e).
 # bench-run et bench-restore ne développent avant lui que $(origin …) et $(PYTHON) : le garde tourne seul,
 # puis une sous-make lance la cible -go. Les cibles -go sont internes : appelées directement, make y
 # développe d'abord leurs export — HOST_IP et ORO_IP, lus par terraform output dans l'état local d'Imladris et
@@ -2187,6 +2191,18 @@ bench-restore-go:
 	@$(PYTHON) scripts/$(subst -,_,$(@:-go=)).py --guard-only
 	@$(HOST_KNOWN_CHECK)
 	@$(PYTHON) scripts/$(subst -,_,$(@:-go=)).py
+
+# TOT1e (#1820) : la paire du poste, sous laquelle bench-restore restaure — jamais celle de la console
+# (scripts/restore_pair.py, infra/glorfindel-host/workstation_restore.tf). bench-restore-key : la clé et son
+# certificat tirés sur le poste (~/eregion-secrets/workstation-restore/), jamais sur Imladris,
+# jamais dans une image, jamais dans le dépôt ; un restore.pem existant n'est jamais écrasé. bench-restore-check :
+# les deux variables, le fichier, la clé qui va au certificat, sa validité, puis une connexion sous la paire — un
+# jeton demandé, jamais affiché. Tous deux refusent dans une session d'agent.
+bench-restore-key:
+	@$(PYTHON) scripts/restore_pair.py draw
+
+bench-restore-check:
+	@$(PYTHON) scripts/restore_pair.py check
 
 # IR1ch (#1503, docs/design/reponse-identite.md, §9.13) : le geste de l'opérateur pour un verbe lourd
 # d'identité (scripts/identity_act.py). operator-key : sa clé Ed25519, tirée une fois sur le poste — jamais sur
