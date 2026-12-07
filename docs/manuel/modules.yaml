@@ -6726,6 +6726,16 @@ briques:
     issue: 1834
     doc: docs/design/registre-isolation.md
 
+  - id: s-doc-suites-0712
+    composant: socle
+    poste: s-documenter
+    nom: "The docs take up the reviews' notes of 07/12: the provider contract recounted (sixteen hooks, all read through provided); an IPv6 zone finds no lateral source VM; the door of a held case 1 read once, at the pass that emits; a suspended probation never written on the cloud; the withheld forensic deny unseen by the reassertion, said; no behaviour changes"
+    etat: main
+    release: "0.7"
+    lots: [DOC22]
+    issue: 1859
+    doc: docs/design/contrats-publics.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
