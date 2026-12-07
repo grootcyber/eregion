@@ -367,8 +367,8 @@ class Ledger:
         # whatever the price read; off (unset, malformed, 0 or less, above 10**9), said at the start (`price_said`).
         self.local_calls, self.local_off = model_price.local_calls()
         if self.local_calls and self.real_usd <= 0:
-            self.local_calls, self.local_off = None, (f"the real budget at $0 (every call refused): the option « local "
-                                                      f"model » ({model_price.LOCAL_CALLS_ENV}) is off")
+            self.local_calls, self.local_off = None, (f"the real budget at $0 (every call refused): the option 'local "
+                                                      f"model' ({model_price.LOCAL_CALLS_ENV}) is off")
         self.per_call = self.real_usd / self.local_calls if self.local_calls else None
         # r1: the price of the unknown configured, for the lines `_merge` reads that the option does not count —
         # Annatar's planner's (another model, billed); `unknown_usd` is this watch's own calls' and their shares'.

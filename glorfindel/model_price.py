@@ -53,13 +53,13 @@ def local_calls(environ=None) -> tuple[int | None, str]:
         n = int(raw)
     except ValueError:
         return None, (f"{LOCAL_CALLS_ENV} unreadable (a whole number of calls above 0 expected): the option "
-                      "« local model » is off")
+                      "'local model' is off")
     if n <= 0:
-        return None, (f"{LOCAL_CALLS_ENV} at {n} (a whole number of calls above 0 expected): the option « local "
-                      "model » is off")
+        return None, (f"{LOCAL_CALLS_ENV} at {n} (a whole number of calls above 0 expected): the option 'local "
+                      "model' is off")
     if n > LOCAL_CALLS_MAX:
-        return None, (f"{LOCAL_CALLS_ENV} above {LOCAL_CALLS_MAX:,} calls a day (no bound at all): the option « local "
-                      "model » is off")
+        return None, (f"{LOCAL_CALLS_ENV} above {LOCAL_CALLS_MAX:,} calls a day (no bound at all): the option 'local "
+                      "model' is off")
     return n, ""
 
 

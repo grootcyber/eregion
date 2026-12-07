@@ -5826,7 +5826,7 @@ model price: openai/served (not local) — no price LiteLLM knows: local model: 
 ```
 
 Une ligne en jaune est un prix inconnu, l'option éteinte avec sa raison (« GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY
-unreadable … the option « local model » is off »), ou l'option posée sur un modèle facturé (« calls stand in for
+unreadable … the option 'local model' is off »), ou l'option posée sur un modèle facturé (« calls stand in for
 dollars really spent ») : à corriger avant de compter sur le disjoncteur. Le journal
 (`runs/glorfindel/model_calls/<jour>.jsonl`) garde le prix compté de chaque appel : `usd` à `null` pour un prix
 inconnu (le lecteur le compte au prix d'un appel inconnu), le réel ÷ N sous l'option. Le planificateur
