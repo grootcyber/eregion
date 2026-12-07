@@ -1776,6 +1776,16 @@ briques:
     issue: 1652
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-bouton-lecture-seule
+    composant: glorfindel
+    poste: g-agir
+    nom: "In a read-only deployment, the identity card's button greyed: the verb and its way back greyed, 'read-only deployment: nothing is executed' on hover and said above the buttons, and the request refused by the server before anything is read or deposited (Jonathan's option A of 07/12); outside read-only, unchanged; mutants M2525-M2528 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cp]
+    issue: 1825
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-tenant-test-declare
     composant: glorfindel
     poste: g-agir
