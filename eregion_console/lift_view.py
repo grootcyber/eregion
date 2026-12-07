@@ -86,6 +86,21 @@ def add_probations(resources: list[dict]) -> None:
 
 # ISO23c: what a lift's receipt says, bounded — the page shows it in a toast, a line each.
 SAID_LINES, SAID_CHARS = 12, 300
+_GESTURE = "(az network nsg rule delete"     # a rule left's gesture (gone_left._left): never cut
+
+
+def _bounded(line: str) -> str:
+    """A line of the receipt, on one line, at most ``SAID_CHARS`` — a line cut says it (« … »). A rule `left`
+    keeps its gesture whole, the command that takes it off: its middle (the why) is cut, never its end; its
+    head (where) keeps at least 60 characters (the review r1 of ISO23c, finding 2)."""
+    line = " ".join(line.split())
+    if len(line) <= SAID_CHARS:
+        return line
+    at = line.rfind(_GESTURE)
+    if at > 0:
+        tail = line[at:]
+        return line[:max(SAID_CHARS - len(tail) - 3, 60)].rstrip() + " … " + tail
+    return line[:SAID_CHARS - 1].rstrip() + "…"
 
 
 def receipt_said(result: dict) -> dict:
@@ -104,7 +119,7 @@ def receipt_said(result: dict) -> dict:
     lines = plan + rules + [str(x) for x in (result.get("failed") or []) + (result.get("older_left") or [])]
     if isinstance(result.get("probation"), str) and result["probation"]:
         lines.append(result["probation"])
-    lines = [" ".join(x.split())[:SAID_CHARS] for x in lines if x and x.strip()]
+    lines = [_bounded(x) for x in lines if x and x.strip()]
     if len(lines) > SAID_LINES:
         lines = lines[:SAID_LINES - 1] + [f"… and {len(lines) - SAID_LINES + 1} more"]
     return {"said": lines, "gone": any(x.startswith(GONE_SAID) for x in plan)} if lines else {}

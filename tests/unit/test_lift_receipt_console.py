@@ -24,6 +24,7 @@ from glorfindel.response import state as st  # noqa: E402
 from . import js_engine  # noqa: E402
 from .test_action_queue_watch import WEB, _ask, _receipt  # noqa: E402
 from .test_gone_vm_no_probation import NO_PROBATION  # noqa: E402
+from .test_gone_vm_recreated import _refused  # noqa: E402
 from .test_gone_vm_release import _ours, _world  # noqa: E402
 
 JS = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
@@ -85,6 +86,39 @@ def test_a_deleted_vms_partial_reset_says_what_stays_and_its_plan(tmp_path, monk
     assert all(any(f"{n} left:" in s for s in got["said"]) for n in names), got["said"]
 
 
+def _gesture(rule: str) -> str:
+    return f"(az network nsg rule delete -g rg-app1 --nsg-name nsg-web-nic -n {rule})"
+
+
+def test_a_deleted_vms_reset_with_rules_left_says_each_with_its_gesture_whole(tmp_path, monkeypatch):
+    """Released, Azure refusing the deletes (Q31 A: the reset done): each rule left said — its lines run past
+    the toast's bound, cut in the middle (the why, « … »), never at the end: the command that takes it off whole
+    (the review r1 of ISO23c, finding 2). The lines are the watch's own, out of the in-memory Azure."""
+    w = _world(tmp_path, monkeypatch)
+    names = _refused(w)
+    doc = _ask(w, "reset")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    raw = r["result"]["left"]
+    assert names and all(len(" ".join(x.split())) > lift_view.SAID_CHARS for x in raw), raw   # the bound bites
+    got = api._queue_answer({"request": doc["id"], "state": r["state"], "receipt": r})
+    assert got.get("ok") and got["gone"] is True, got
+    for n in names:
+        line = next(s for s in got["said"] if s.startswith(f"rg-app1/nsg-web-nic/{n} left: "))
+        assert " … " in line and line.endswith(_gesture(n) + ", or run the release again"), line
+        assert len(line) <= lift_view.SAID_CHARS, line
+
+
+def test_a_deleted_vms_partial_reset_keeps_each_rules_gesture_whole(tmp_path, monkeypatch):
+    w = _world(tmp_path, monkeypatch)
+    names = sorted(_ours(w))
+    st._state_file(st._ISOLATION_STATE_DIR, WEB).write_text("{ not json")
+    got = _answered(w, "reset")
+    for n in names:
+        line = next(s for s in got["said"] if s.startswith(f"rg-app1/nsg-web-nic/{n} left: "))
+        assert _gesture(n) in line, line
+
+
 def test_receipt_said_is_bounded_and_takes_text_only():
     lines = lift_view.receipt_said({"lift": ["a", 3, None], "taken_off": [f"rg/nsg/r{i}" for i in range(20)],
                                     "left": ["x" * 1000], "probation": {"not": "text"}})
@@ -93,7 +127,8 @@ def test_receipt_said_is_bounded_and_takes_text_only():
     assert said[0] == "a" and lines["gone"] is False
     assert lift_view.receipt_said({"status": "released"}) == {} and lift_view.receipt_said(None) == {}
     long = lift_view.receipt_said({"left": ["y" * 1000]})["said"][0]
-    assert len(long) == lift_view.SAID_CHARS
+    assert len(long) == lift_view.SAID_CHARS and long.endswith("…"), long     # a line cut says it
+    assert lift_view.receipt_said({"left": ["z" * 300]})["said"][0] == "z" * 300   # whole: never marked
 
 
 # ── The page: doRelease and doRevert run as they are ────────────────────────────────────────────────
@@ -137,6 +172,24 @@ def test_the_page_says_a_partial_release_its_reason_head_and_each_rule_left():
     text, _ = toasts[-1]
     assert text.split("\n") == ["✗ Release failed: released in part: rules still in place",
                                 "• rg/nsg/a left: why", "• rg/nsg/b left: why"], text
+
+
+def test_the_page_keeps_a_held_lifts_reason_whole(monkeypatch):
+    """A lift held before the gesture (`prepare`'s NotPrepared, the queue's `held`: its `said` is the plan): its
+    reason carries a « — » of its own, and its end is the gesture — never cut there (finding 5)."""
+    from glorfindel import probation
+
+    class Conn:
+        dry_run = False
+    lift = {"probation": True, "verdict": None, "incident": {}, "said": ["Lift into probation: a restore read"]}
+    monkeypatch.setattr(probation, "place_ports", lambda *a, **k: "the ports rule could not be placed (refused)")
+    with pytest.raises(human_lift.NotPrepared) as exc:
+        human_lift.prepare(WEB, lift, "queue:test", Conn())
+    why = str(exc.value)
+    assert " — " in why and why.endswith("run it again to read it anew)"), why
+    for gesture in ("doRelease", "doRevert"):
+        text = _toasts({"error": why, "said": lift["said"]}, gesture=gesture)[-1][0]
+        assert text.split("\n")[0].endswith(why) and text.split("\n")[1:] == ["• Lift into probation: a restore read"], text
 
 
 def test_the_page_says_a_release_without_lines_as_before():

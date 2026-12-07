@@ -3572,8 +3572,8 @@ function confirmRelease(vmName) { liftAsk(vmName, 'release'); }
 
 // ISO23c: what the watch's receipt of a lift says (the server's `said`: the plan — « VM deleted: no
 // probation » —, the rules a deleted VM's release took off or left, what stays in place, the probation), one
-// line each under the toast's head — text only (the toast writes textContent, #254); a failure's head is
-// its reason's first part, its lines said below it.
+// line each under the toast's head — text only (the toast writes textContent, #254). A failure whose reason
+// the lines repeat (« released in part — », « reset incomplete — ») keeps its head; any other, whole.
 function _liftSaid(d) {
   const lines = Array.isArray(d && d.said) ? d.said.filter(x => typeof x === 'string' && x) : [];
   return lines.length ? '\n' + lines.map(x => '• ' + x).join('\n') : '';
@@ -3582,7 +3582,7 @@ function _liftSaid(d) {
 function _liftFailed(d) {
   const said = _liftSaid(d);
   const why = String(d.error || _cliTail(d.stdout) || d.stderr || '?');
-  return (said ? why.split(' — ')[0] : why) + said;
+  return (said && /^(?:released in part|reset incomplete)[^—]*(?= — )/.exec(why) || [why])[0] + said;
 }
 
 async function doRelease(vmName, door = '') {
