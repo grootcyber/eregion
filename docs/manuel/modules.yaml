@@ -5720,6 +5720,16 @@ briques:
     lots: [RLK1]
     issue: 1788
 
+  - id: s-survivants-porte-080
+    composant: socle
+    poste: s-prouver
+    nom: "The three mutants the 0.8.0 gate saw survive caught again, each by a test that reaches its line: an unblock that leaves an older-named rule unsaid, on a NIC that keeps its NSG; a readiness record rewritten without its lock, the console's check again beside the watch's write; the unblock out of the VM's lock, its block and unblock races searched again since the NSG lock moved them; nothing of Glorfindel changed"
+    etat: main
+    release: "0.7"
+    lots: [SRV1]
+    issue: 1808
+    doc: docs/design/preuves.md
+
   - id: s-tests-post-detache
     composant: socle
     poste: s-prouver

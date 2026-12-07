@@ -210,7 +210,10 @@ TESTS = {
     "M6231": f"{_W}::test_an_older_name_left_is_never_read_released",
     "M6232": f"{_W}::test_an_isolation_under_the_older_names_its_state_lost_is_left_and_said",
     "M6233": f"{_W}::test_a_rule_rewritten_under_its_older_name_at_other_addresses_stays",
-    "M6234": f"{_W}::test_a_block_under_the_older_names_its_state_lost_is_left_and_said",
+    # SRV1 (#1808): since INV9 (59e3d0407) the bare NIC's older pair is said by `_unplaced_blocks` too — the
+    # view's own branch, alone, on a NIC that keeps its NSG.
+    "M6234": f"{_W}::test_a_block_under_the_older_names_its_state_lost_is_left_and_said "
+             f"{_W}::test_a_block_under_the_older_names_on_the_nics_own_nsg_its_state_lost_is_left_and_said",
     "M6235": f"{_W}::test_a_gone_vms_older_pair_its_record_rewritten_is_left_and_said",
     "M6256": f"{_W}::test_a_promotion_never_drops_a_homonyms_pair_written_over_its_own",
     "M6257": f"{_W}::test_another_vms_unreadable_state_keeps_every_older_name",
