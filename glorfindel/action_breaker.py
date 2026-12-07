@@ -655,7 +655,8 @@ def _replay_one(connector, card: dict, say, now: float) -> dict:
         return {"card": cid, "outcome": "refused", "why": why}
     try:
         with _vm_lock(vm, timeout=writer_wait_s()):
-            result = (connector.isolate_vm(rid) if action == "isolate_vm" else
+            from glorfindel.response.forensic_source import isolate, withheld_of_card     # ISO10b: as the card said
+            result = (isolate(connector, rid, withheld_of_card(card)) if action == "isolate_vm" else
                       connector.block_suspicious_ip(ip, rid, "vm", False, params.get("port")))
             if action == "block_suspicious_ip":       # ISO6b: the cut its card announced, on the proof held here
                 from glorfindel import block_cut

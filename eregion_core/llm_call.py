@@ -87,13 +87,13 @@ def completion_with_tool(litellm, tool_name: str, *, temperature: float | None =
 
 
 def _journaled(litellm, tool_name: str, *, temperature: float | None = None, **kwargs):
-    model = str(kwargs.get("model", ""))
+    model, base = str(kwargs.get("model", "")), str(kwargs.get("base_url") or "")     # MBC3: where it was sent
     try:
         response = _completion(litellm, tool_name, temperature=temperature, **kwargs)
     except BaseException as exc:
-        model_spend.record_unguarded(litellm, tool_name, model, None, exc)
+        model_spend.record_unguarded(litellm, tool_name, model, None, exc, base_url=base)
         raise
-    model_spend.record_unguarded(litellm, tool_name, model, response, None)
+    model_spend.record_unguarded(litellm, tool_name, model, response, None, base_url=base)
     return response
 
 

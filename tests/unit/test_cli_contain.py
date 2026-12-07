@@ -370,6 +370,8 @@ def test_block_on_the_subnet_is_the_human_s_choice(world):
     ("Internet", "adresse IP invalide"),                # a service tag
     ("0.0.0.0", "non routable"),
     ("127.0.0.1", "non routable"),
+    ("2001:db8::7%eth0", "IPv6 zone"),                 # IPZ1: an address with a zone
+    ("2001:db8::7%x] or dst any or dst [::1", "IPv6 zone"),
     ("10.0.0.9", ""),                                   # private: never blocked (SEC2)
     ("168.63.129.16", ""),                              # Azure's platform
 ])

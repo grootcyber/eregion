@@ -323,13 +323,16 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
     elif result.get("status") == "release_partial":
         console.print("[red]✗ Isolation partially released — rules still in place:[/red]")
-        for item in result.get("failed", []) + result.get("older_left", []):      # ISO30: another NIC's older names
+        for item in result.get("failed", []) + result.get("older_left", []) + result.get("left", []):   # ISO30, ISO23b
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         console.print("[dim]State kept: retry `glorfindel release` after fixing the issue.[/dim]")
         _record_manual_action("release_isolation", resource_id, result)
         sys.exit(2)
     else:
-        console.print(f"[green]✓ Isolation released.[/green]  ({_esc_markup(_ids_masked(result))})")
+        from glorfindel.gestures import release_said      # ISO23b: taken_off and left, one line each
+        shown, lines = release_said(result)
+        console.print(f"[green]✓ Isolation released.[/green]  ({_esc_markup(_ids_masked(shown))})\n" + "".join(
+            f"  • {_esc_markup(_ids_masked(line))}\n" for line in lines).rstrip("\n"))
         _record_manual_action("release_isolation", resource_id, result)
         if result.get("status") == "released":
             from glorfindel.gestures import released
@@ -763,8 +766,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     console.print(f"  Resource : {_esc_markup(_vm_said(resource_id))}")
     console.print(f"  Vault    : {_esc_markup(_short_name(vault))}")
     identity, restores = _restore_identity()
-    console.print(f"  Identity : {'' if restores else '[yellow]'}{_esc_markup(identity)}"
-                  f"{'' if restores else '[/yellow]'}")
+    console.print(f"  Identity : {'' if restores else '[yellow]'}{_esc_markup(identity)}{'' if restores else '[/yellow]'}")
     before, why_before = _restore_before(resource_id, before)
     if before:
         console.print(f"  Before   : {before}  [dim]({_esc_markup(why_before)})[/dim]")
@@ -1886,6 +1888,7 @@ def _restore_before(resource_id: str, before: str | None) -> tuple[str, str]:
 _PAIR_MARKS = {"console": "the console's credential pair", "bot": "the bot's credential pair"}
 _RESTORE_PAIRS = (("EREGION_CONSOLE_AZURE_CLIENT_ID", "the console's credential pair", True),
                   ("GLORFINDEL_BOT_AZURE_CLIENT_ID", "the bot's credential pair", True),
+                  ("EREGION_WORKSTATION_RESTORE_CLIENT_ID", "the workstation's restore pair (TOT1e)", True),
                   ("GLORFINDEL_AZURE_CLIENT_ID", "the watch's credential pair lacks the Restore role: expect a refusal", False))
 
 
@@ -1897,7 +1900,7 @@ def _restore_identity() -> tuple[str, bool]:
     workstation restored as someone else (bench, 09/11)."""
     def env(name: str) -> str:
         return os.environ.get(name, "").strip()
-    cid, secret, tenant = env("AZURE_CLIENT_ID"), env("AZURE_CLIENT_SECRET"), env("AZURE_TENANT_ID")
+    cid, tenant, secret = env("AZURE_CLIENT_ID"), env("AZURE_TENANT_ID"), env("AZURE_CLIENT_SECRET") or env("AZURE_CLIENT_CERTIFICATE_PATH")  # a certificate stands for the secret (TOT1e)
     other = ("DefaultAzureCredential silently falls back to another identity (for example, a managed identity "
              "or the operator's az login). This may differ from the console identity")
     if not (cid or secret):

@@ -2,16 +2,20 @@
 """bench_restore — the bench's restore from the workstation: `make bench-restore TARGET=<vm> [BEFORE=…] [RUN=…] [DRY_RUN=1]` (MOB1, #686).
 
 Imladris never restores (its identity has no Restore role): the restore leaves from the workstation, under
-the console's pair for this one command (docs/banc-t1486.md, step 6; docs/operations.md, « Identités
-Azure »). Until FS1g and TOT1, the phone reaches it through the workstation's terminal
+the workstation's own restore pair for this one command — never the console's (TOT1e, #1820; Jonathan,
+07/12: « une paire à lui »; scripts/restore_pair.py; docs/banc-t1486.md, step 6; docs/operations.md,
+« La paire du poste »). Until FS1g and TOT1, the phone reaches it through the workstation's terminal
 (docs/demarrer/mobile.md): the hardware key of the SSH stands as the second factor. In order:
 
   0  the guard     never in a code session (EREGION_AGENT_SESSION, a lot's worktree); a terminal on
                    stdin, or nothing is read (a name through a pipe is no name typed)
-  1  the pair      EREGION_CONSOLE_AZURE_CLIENT_ID and EREGION_CONSOLE_AZURE_CLIENT_SECRET both set
-                   (RST1: an empty pair silently takes another identity) — their names said, never
-                   their values; the restore runs with AZURE_CLIENT_ID / AZURE_CLIENT_SECRET set to
-                   them, and nothing else changed
+  1  the pair      EREGION_WORKSTATION_RESTORE_CLIENT_ID and EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH
+                   set, the PEM the operator's alone (RST1: an empty pair silently takes another
+                   identity) — their names said, never their values; without them, refused before any
+                   call to the cloud, the gesture that sets them said. The console's pair is never
+                   read, never a fallback. The restore runs with AZURE_CLIENT_ID /
+                   AZURE_CLIENT_CERTIFICATE_PATH set to them, every client secret taken out, and
+                   nothing else changed
   2  the moment    BEFORE= wins; else the run's T0 — its attack_started, the rule of SEC4c — as
                    `make bench-report` wrote it in runs/bench/<run_id>.json: RUN= (what `make bench-run`
                    prints), else the one report of TARGET there — two or more, refused, their runs
@@ -54,7 +58,9 @@ for _p in (str(_HERE.parent), str(_HERE)):
 
 import bench_shared as bs  # noqa: E402
 
-PAIR = ("EREGION_CONSOLE_AZURE_CLIENT_ID", "EREGION_CONSOLE_AZURE_CLIENT_SECRET")
+import restore_pair as rp  # noqa: E402
+
+PAIR = rp.NAMES                     # the workstation's restore pair (TOT1e), never the console's
 YES = ("o", "oui", "y", "yes")
 MAX_REPORT_BYTES = 4 * 1024 * 1024
 REPORT_INTERRUPTED = 130            # bench_report.INTERRUPTED: a Ctrl-C before anything was read
@@ -75,7 +81,7 @@ class Steps:
     def report(self, run_id: str, target: str, since: str) -> int:
         """The run's report, once this restore's lift is read on Imladris (bounded:
         bench_report.LIFT_WAIT_S; `since`, the restore's start), under the operator's environment —
-        never the console's pair, which is the restore's alone."""
+        never the workstation's restore pair, which is the restore's alone."""
         import bench_report
         return bench_report.main(["--run", run_id, "--target", target, "--wait", "lift", "--since", since],
                                  self.env)
@@ -87,13 +93,9 @@ class Steps:
 
 
 def pair_env(env: dict) -> dict:
-    """The environment of the restore: the console's pair as AZURE_CLIENT_ID / AZURE_CLIENT_SECRET,
-    writes allowed for this one command (GLORFINDEL_READ_ONLY=0) — nothing else changed."""
-    out = dict(env)
-    out["AZURE_CLIENT_ID"] = env[PAIR[0]]
-    out["AZURE_CLIENT_SECRET"] = env[PAIR[1]]
-    out["GLORFINDEL_READ_ONLY"] = "0"
-    return out
+    """The environment of the restore: the workstation's restore pair (scripts/restore_pair.py) —
+    never the console's."""
+    return rp.pair_env(env)
 
 
 def restore_argv(resource_id: str, moment: str, *, dry: bool) -> list[str]:
@@ -174,8 +176,12 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
     if refusal:
         say(f"✗ make bench-restore refused: {refusal}. Nothing read or restored.")
         return 1
+    problem = rp.pair_problem(env)
     if args.guard_only:
-        return 0
+        # TOT1e: the pair read with the guard too — make runs it first, before Imladris's state is read.
+        if problem:
+            say(f"✗ {rp.refusal(problem)}. Nothing read or restored.")
+        return 1 if problem else 0
     if not (sys.stdin.isatty() if tty is None else tty):
         say("✗ No terminal: type the VM name at the keyboard. Nothing read or restored.")
         return 1
@@ -189,12 +195,8 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
     if (env.get("BENCH_DRY_RUN") or "") not in ("", "1"):
         say("✗ Set DRY_RUN=1 or leave it empty")
         return 2
-    missing = [n for n in PAIR if not (env.get(n) or "").strip()]
-    if missing:
-        say((
-            f"✗ Missing console credential pair ({', '.join(missing)} empty): restore would silently use another identity "
-            f"(RST1). Set .envrc and retry. Nothing restored."
-        ))
+    if problem:
+        say(f"✗ {rp.refusal(problem)}. Nothing restored.")
         return 1
 
     from glorfindel import restore_plan
@@ -237,7 +239,7 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
 
     say(f"Restore {name} (group {hits[0]['rg']}):")
     say(f"  Point: latest before {moment} ({source})")
-    say("  Identity: console credential pair for this command only")
+    say("  Identity: the workstation's restore pair for this command only (never the console's)")
     say("  --keep-isolated: the VM remains isolated until Imladris lifts isolation")
     try:
         got = ask("Type the VM name to restore: ").strip()

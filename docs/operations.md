@@ -1015,6 +1015,7 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
 | la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) : leur retrait est l'étape bloquante de l'allumage de TOT1 (« Allumer le restore depuis un bouton (TOT1) »), car tant qu'ils restent, une console prise restaure sur Azure sans code (TOT1c) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
+| le poste (`make bench-restore`, TOT1e) | restaure une VM du banc depuis le poste de l'opérateur, sous sa paire à lui (« La paire du poste (TOT1e) ») — jamais celle de la console | **Eregion Glorfindel Restore** et `Reader` sur le groupe du banc (et celui du coffre s'il est distinct), **Restore Neutralize** sur chaque VM de `restore_vms`, **Restore Staging** sur le seul compte de transit ; un certificat, sa clé sur le poste seul ; éteint par défaut (`workstation_restore_enabled`) |
 | le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1 : retirés à son allumage, étape bloquante) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
@@ -1087,7 +1088,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   demander `Reader` sur l'abonnement, jamais plus.
 - **Les variables** : `GLORFINDEL_AZURE_CLIENT_ID` / `…_SECRET` (la watch),
   `EREGION_CONSOLE_AZURE_CLIENT_ID` / `…_SECRET` (la console), `GLORFINDEL_BOT_AZURE_CLIENT_ID` /
-  `…_SECRET` (le bot). **Aucun repli** (SEC11) : vide, un service n'a pas de principal de
+  `…_SECRET` (le bot) ; `EREGION_WORKSTATION_RESTORE_CLIENT_ID` /
+  `…_CERTIFICATE_PATH` (la paire du poste, TOT1e : un certificat, le `.envrc` du poste seul, jamais
+  `host.env`). **Aucun repli** (SEC11) : vide, un service n'a pas de principal de
   service — l'identité managée de la VM s'il y en a une (Imladris), sinon aucune —, jamais
   `AZURE_CLIENT_*`, le principal unique d'avant, `Contributor` sur l'abonnement là où il traîne
   encore. `make glorfindel-start` (`check-azure-env`) dit chaque service sans paire, et la watch
@@ -1099,15 +1102,17 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   - **`AZURE_CLIENT_*`, le venv seulement** : la watch lancée depuis le venv
     (`DefaultAzureCredential`) ; aucun conteneur, ni du compose ni des cibles `make glorfindel-*`
     (`GLORFINDEL_AZURE_PICK`). Y mettre le principal de la watch (`.envrc.example`), jamais celui
-    de la console : il restaure. Un restore depuis la CLI du poste prend la paire de la console
-    pour cette commande seulement
-    (`AZURE_CLIENT_ID=$EREGION_CONSOLE_AZURE_CLIENT_ID AZURE_CLIENT_SECRET=… glorfindel restore …`).
+    de la console : il restaure. Un restore depuis la CLI du poste prend la paire du poste (TOT1e)
+    pour cette commande seulement, le secret de la watch retiré (`env -u AZURE_CLIENT_SECRET
+    AZURE_CLIENT_ID=$EREGION_WORKSTATION_RESTORE_CLIENT_ID
+    AZURE_CLIENT_CERTIFICATE_PATH=$EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH glorfindel restore …`,
+    `.envrc.example`) — ce que `make bench-restore` fait seul.
     **Une paire vide ne fait pas échouer** (RST1, mesuré au banc le 09/11) : si
     `EREGION_CONSOLE_AZURE_CLIENT_*` n'est pas chargée, la commande reçoit des valeurs vides et
     `DefaultAzureCredential` passe à la suite de sa chaîne — l'identité managée, l'`az login` de
     l'opérateur —, sans le dire. `glorfindel restore` affiche donc son identité (`Identity :` : la
     paire de la console, celle du bot, celle de la watch, une autre, ou aucune paire complète),
-    jamais un id ; elle doit dire « la paire de la console ».
+    jamais un id ; elle doit dire « la paire du poste » (« the workstation's restore pair »).
   - **Une instance d'équipe** (`team.env.example`) : la paire de sa watch et celle de sa console,
     le même principal `Reader` pouvant servir aux deux.
   - **Les injecteurs ne prennent jamais `AZURE_CLIENT_*`** : `x-injector` dans le compose, et
@@ -1526,7 +1531,7 @@ app credential list`) : le préflight du banc disait « aucun secret » d'une pa
 | Paire | Ses variables (`.envrc`) | Ce que la commande relance | Ce qui prend la nouvelle valeur à son prochain départ |
 |---|---|---|---|
 | `watch` | `GLORFINDEL_AZURE_CLIENT_*` (et `AZURE_CLIENT_*`, la copie du venv) | `watch`, du compose, s'il tourne | `make glorfindel-shell`, la CLI du venv ; une watch lancée depuis le venv, à relancer à la main |
-| `console` | `EREGION_CONSOLE_AZURE_CLIENT_*` | `war-room`, du compose, s'il tourne | un restore lancé du poste (`make bench-restore`, la CLI pour cette commande) |
+| `console` | `EREGION_CONSOLE_AZURE_CLIENT_*` | `war-room`, du compose, s'il tourne | — (le restore du poste a sa paire à lui depuis TOT1e : un certificat, hors de cette commande, « La paire du poste (TOT1e) ») |
 | `bot` | `GLORFINDEL_BOT_AZURE_CLIENT_*` | `bot`, du compose (profil `bot`), s'il tourne | — |
 
 Sur Imladris, aucune paire : ses conteneurs prennent l'identité managée de la VM (`host_env.py`
@@ -3244,7 +3249,7 @@ gestes sont refusés comme les autres (FS1e).
   et le code à usage unique de l'opérateur (« Allumer le restore depuis un bouton (TOT1) »).
   **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
   --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
-  paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
+  paire du poste, qui porte les rôles du restore (TOT1e, « La paire du poste (TOT1e) »). Jamais
   `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (la watch ne
   restaure jamais, `infra/glorfindel-host/README.md`), le restore y prend un 403 ; sur Imladris, seul
   l'exécuteur de restore, allumé, restaure. La watch lit ensuite le restore sur Azure et lève l'isolement
@@ -3305,14 +3310,40 @@ suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécut�
 en marche a réservé lui-même n'est jamais pris pour un tel arrêt : une copie sous un autre nom, jugée
 après la demande ou avant elle (un mtime antérieur), laisse l'autre `replayed`, sa carte critique levée.
 Un résidu, accepté : une copie sous un autre nom jugée avant un redémarrage, puis la demande après, dit la
-demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
-moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ;
+demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ;
+le moment reste choisi dans la fenêtre de la console, et le code ne le couvre pas, mais l'exécuteur le
+borne lui-même (TOT1d, ci-dessous) : changé, il ne peut que reculer dans la fenêtre de l'exécuteur ;
 tant que la console et le bot tiennent les rôles du restore, le code ne garde que le bouton (« Avant
 tout », plus bas) ; et le nonce est réservé avant que le nom du fichier lui soit comparé : une copie sous
 un autre nom consomme le nonce de la demande qu'elle copie, un déni de service, pas plus que supprimer le
 fichier, ce que peut déjà qui écrit dans la file (non corrigé). Le code n'est lié à aucun run ni
 planification. Sans le drapeau, rien ne change : le refus de FS1i, et le restore part du poste — `make
 bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
+
+**Le moment, borné par l'exécuteur** (TOT1d, #1819 ; décision de Jonathan du 07/12, « B, borné »). La
+fenêtre de la console laisse le moment modifiable, et le code ne le couvre pas : l'exécuteur ne prend
+donc jamais le moment tel que la demande le porte. Il le juge après la carte et avant le code :
+- **jamais après la proposition**, qu'il calcule lui-même depuis la carte qu'il lit et l'état de la VM
+  (le début de l'incident, ISO3 ; la plus ancienne de ses cartes en attente ; `runs/` non lu, SEC8),
+  jamais depuis la demande. C'est la règle de `command_before` : ce que la console ou le bot proposent
+  est à cette borne ou avant ;
+- **jamais plus de `EREGION_RESTORE_WINDOW_DAYS` jours avant elle** : la configuration de l'exécuteur, un
+  nombre entier de jours de 1 à 3650, **7 par défaut** (vide) — la rétention quotidienne des points du
+  banc (`backup_retention_days: 7`, `infra/terraform/config.yaml`) : un point plus ancien n'existe pas
+  quand l'incident est frais, et une intrusion commencée avant sa détection garde sa semaine. Un parc dont
+  le coffre garde plus longtemps la relève. Une valeur qui n'en est pas une : l'exécuteur refuse de
+  démarrer, et le dit. La fenêtre part de la proposition, jamais de maintenant : la proposition reste
+  dans les bornes, quel que soit le temps que la carte a attendu ;
+- entre les deux, tout moment est accepté, un point plus ancien aussi. Hors des bornes, ou quand la
+  proposition ne se dit pas (une heure sans fuseau, un début inconnu ou illisible) : refusé, avant tout
+  appel à Azure, la raison dite dans le reçu (`guard`) et sur la carte (la console la note) ; jamais le
+  moment de la demande pris à la place.
+
+Un moment refusé ne brûle pas le code : les bornes passent avant le second facteur, le même code reste
+bon pour la demande corrigée. La console dit les bornes sous le champ (`restore_plan_view`, `bounds`),
+lues dans sa propre configuration : une aide, jamais la garde — l'exécuteur juge avec la sienne. Le
+modal du bot ne les dit pas (`glorfindel/bot.py` est à son plafond de taille) : son refus revient par le
+reçu. L'exécuteur juge les bornes à la réception de la demande, pas de nouveau quand il lance le restore.
 
 **Le secret du code** se tire sur le poste, se montre une fois, et ne passe jamais par Discord, un journal,
 un argument ni un fichier du poste :
@@ -3442,10 +3473,84 @@ banc** : si les écritures d'Azure Backup sur la VM et ses disques pendant le jo
 l'identité du coffre (H4) ou sous l'appelant ; d'ici là, une écriture de la VM ou d'un disque sous
 l'identité de l'exécuteur est critique.
 
+### La paire du poste (TOT1e)
+
+`make bench-restore` restaure sous **une paire à lui** (décision de Jonathan, 07/12), jamais celle de la
+console : les rôles du restore de la console partent à l'allumage de TOT1 (plus bas), le restore du poste
+reste. Son principal, `eregion-workstation-restore`, est déclaré dans
+`infra/glorfindel-host/workstation_restore.tf` (éteint par défaut, `workstation_restore_enabled`) : **les
+trois rôles du restore et `Reader`, à la portée la plus étroite** — Eregion Glorfindel Restore et `Reader`
+sur le groupe du banc (et celui du coffre, s'il est distinct : `restore_vault_resource_group`), Restore
+Neutralize sur chaque VM de `restore_vms`, Restore Staging sur le seul compte de transit. `Reader` : le
+restore lit avant d'écrire (le coffre, la VM, ses disques), comme l'exécuteur. Jamais Response, Session
+Drain, ni rien sur l'abonnement. Il vit dans l'état d'Imladris, où `azuread` est déjà verrouillé (aucun
+fournisseur ajouté, le verrou inchangé) : `make imladris-down` le détruit, et une reconstruction en donne
+un nouveau client id (l'étape 4 à refaire).
+
+**Un certificat, jamais un secret** : un secret client vivrait dans l'état Terraform. La clé est tirée
+sur le poste de l'opérateur, et n'en sort pas : jamais sur Imladris, jamais dans une image, jamais dans
+le dépôt. Rien de ce qui part sur Imladris ne nomme la paire (`infra/glorfindel-host/`, le compose, les
+`Dockerfile`, `host_env.py` : `tests/unit/test_restore_pair.py`).
+
+**Le geste, à la main de Jonathan :**
+1. **La clé, sur le poste** : `make bench-restore-key`. Elle écrit
+   `~/eregion-secrets/workstation-restore/restore.pem` (la clé et son certificat, `0600`, le répertoire
+   créé `0700`) et `cert.pem` (la partie publique seule), puis dit l'empreinte et la date d'expiration (un an).
+   Un `restore.pem` déjà là n'est jamais écrasé. Un répertoire déjà là (`--dir`) garde ses droits : s'il
+   n'est pas en `0700`, rien n'est tiré, la raison dite.
+2. **La partie publique dans le Terraform** : `cp infra/glorfindel-host/workstation_restore.auto.tfvars.example
+   infra/glorfindel-host/workstation_restore.auto.tfvars` (ignoré par git), puis `cert.pem` collé entier
+   dans `workstation_restore_certificate` (une chaîne sur plusieurs lignes : `<<-EOT … EOT`). Sans lui, le
+   plan s'arrête ; une clé privée collée par erreur, il la refuse.
+3. **Le plan, relu, puis l'apply** : `make imladris-plan`. Il ne doit montrer que des créations :
+   `azuread_application.workstation_restore[0]`, son principal, son certificat, deux attributions sur le
+   groupe du banc (`workstation_restore_reader["bench"]`, `workstation_restore_restore["bench"]`, plus
+   `["vault"]` si le coffre est ailleurs), `restore_neutralize["workstation/<vm>"]` par VM de
+   `restore_vms`, `restore_staging["workstation"]` — aucune destruction, aucun autre rôle. Puis
+   `make imladris-up`, sans `YES`.
+4. **Les variables, dans le `.envrc` du poste** (jamais dans `host.env`) :
+   `export EREGION_WORKSTATION_RESTORE_CLIENT_ID=<terraform -chdir=infra/glorfindel-host output -raw
+   workstation_restore_client_id>` et `export
+   EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH=$HOME/eregion-secrets/workstation-restore/restore.pem`
+   (`.envrc.example`), avec `AZURE_TENANT_ID`, puis `direnv allow`. Et pour que la watch lise la
+   neutralisation d'un restore du poste (REC1) : `terraform -chdir=infra/glorfindel-host output -raw
+   workstation_restore_object_id` ajouté à `GLORFINDEL_RESTORE_PRINCIPALS` **dans le `.envrc`** : c'est
+   de lui que `host_env.py` recopie la variable, et un `host.env` réécrit (`make imladris-env`, un Imladris
+   reconstruit) la reprend de là — ajoutée dans `host.env` seul, elle s'y perdrait, et la neutralisation
+   d'un restore du poste redeviendrait le geste d'un tiers. Sur un Imladris en place, `make imladris-env`
+   refuse d'écraser `host.env` (le jeton de la console changerait) et `--add` n'écrit que
+   `GLORFINDEL_INJECTOR_PRINCIPALS` : la même valeur se reporte alors aussi sur la ligne
+   `GLORFINDEL_RESTORE_PRINCIPALS` de `host.env`, les deux identiques. Puis `make imladris-push` et la watch
+   recréée (`make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`).
+5. **La vérification, sans montrer la clé** : `make bench-restore-check`. Elle doit dire trois ✓ : les
+   deux variables posées et le fichier à l'opérateur seul, hors du dépôt ; `Certificate <empreinte>, valid
+   until <date>` — la même empreinte qu'Entra montre sous les certificats de l'application
+   `eregion-workstation-restore` (le portail : l'application, « Certificats et secrets », colonne
+   « Empreinte ») ; `The pair signs in to the tenant`. Elle ne dit jamais le client id,
+   la clé ni le jeton. Ses droits, le restore les lit lui-même : l'essai à blanc de `make bench-restore`.
+
+**Sans la paire, `make bench-restore` refuse** avant tout appel au cloud — c'est son premier garde, avant
+même de lire l'état d'Imladris —, en nommant la variable qui manque (ou le fichier : absent, un lien,
+un second nom de la clé — un lien dur —, lisible par d'autres, dans le dépôt, sans clé ou sans certificat), le geste et où écrire les variables.
+La paire de la console, même posée, ne la remplace jamais. Le restore reçoit `AZURE_CLIENT_ID` et
+`AZURE_CLIENT_CERTIFICATE_PATH`, tout `AZURE_CLIENT_SECRET` retiré de son environnement (azure-identity
+préfère un secret posé au certificat), pour cette commande seulement ; `glorfindel restore` dit
+« Identity: the workstation's restore pair ».
+
+**Le renouveler** (un an, ou la clé perdue) : `restore.pem` et `cert.pem` retirés à la main, puis les
+étapes 1, 2, 3 et 5 ; le client id ne change pas. **Le retirer** : `workstation_restore_enabled = false`,
+le plan relu (des destructions seules), l'apply, puis les deux variables ôtées du `.envrc` et l'object id
+de `GLORFINDEL_RESTORE_PRINCIPALS` (du `.envrc` et de `host.env`).
+
 ### Allumer le restore depuis un bouton (TOT1)
 
 TOT1 sort **éteint** dans la 0.8.0 (décision de Jonathan, Q40) : sans `EREGION_RESTORE_QUEUE=1`, le
 refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la release, dans cet ordre :
+
+**D'abord, pour garder le restore du poste : la paire du poste** (TOT1e, « La paire du poste (TOT1e) »,
+plus haut), posée et vérifiée (`make bench-restore-check`) avant le retrait qui suit. `make bench-restore`
+ne prend plus la paire de la console : sans la paire du poste, il refuse, qu'on retire les rôles de la
+console ou non.
 
 **Avant tout, bloquant (TOT1c) : retirer les rôles du restore de la console et du bot.** Tant qu'ils les
 tiennent, une console ou un bot pris restaure directement sur Azure, sans demande ni code : le code ne
@@ -3460,10 +3565,10 @@ qui ne dépend pas de ce geste.
   `restore_staging` de la console et du bot, jamais celles de l'exécuteur ; puis l'apply ; une ligne posée
   à la main ailleurs, par `az role assignment delete --ids <id>` ;
 - la relecture : la même liste ne montre plus que `Reader` (et `Log Analytics Reader` pour la console).
-  Dès lors, le restore ne part plus que de l'exécuteur. **Le restore du poste tombe avec** : `make
-  bench-restore` restaure sous la paire de la console (`EREGION_CONSOLE_AZURE_CLIENT_ID`,
-  `scripts/bench_restore.py`), qu'Azure refuse alors. Garder un restore du poste à côté demande une paire
-  à lui, distincte de celle de la console : une décision à prendre (TOT1c), d'ici là l'exécuteur seul.
+  Dès lors, la console et le bot ne restaurent plus. **Le restore du poste reste** : `make
+  bench-restore` restaure sous la paire du poste (TOT1e, décision de Jonathan du 07/12 : « une paire à
+  lui »), que ce retrait ne touche pas — ses attributions sont sous la clé `workstation`, comme celles de
+  l'exécuteur sous `executor`, et `restore_principals = {}` les laisse.
 
 1. **La règle de l'hôte** : `make imladris-cd-install` depuis `main`, si `identity` ne l'a pas déjà posée —
    `/run/eregion-notoken-rules`, la preuve que lit `deploy.sh`.
@@ -3472,7 +3577,8 @@ qui ne dépend pas de ce geste.
    `make imladris-ssh`, sa partie publique reposée, `make imladris-up` de nouveau).
 3. **`host.env`** : `EREGION_RESTORE_QUEUE=1`, `EREGION_RESTORE_AZURE_CLIENT_ID` (`terraform output
    restore_executor_client_id`), `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`,
-   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; puis `make imladris-push`. Le push ne fait que poser
+   l'object id dans `GLORFINDEL_RESTORE_PRINCIPALS` ; `EREGION_RESTORE_WINDOW_DAYS` seulement si le coffre
+   garde les points plus de 7 jours (la fenêtre du moment, TOT1d, plus haut ; vide : 7) ; puis `make imladris-push`. Le push ne fait que poser
    `.env` sur Imladris : aucun conteneur ne le relit seul. **Recréer la watch, la console et le bot** :
    `make imladris-ssh`, puis sur Imladris `cd eregion && docker compose --profile bot up -d watch war-room bot`
    (le geste de FS1d, plus haut : un `restart` ne relit pas `.env`, et sans `--profile bot` le bot n'est pas
@@ -3509,7 +3615,7 @@ qui ne dépend pas de ce geste.
    critique, sa raison dite.
 7. **La preuve au banc** (0.9.x, #685 reste ouverte jusque-là) : depuis le téléphone, un restore par la
    carte d'isolement avec le bon nom et le bon code ; puis un nom faux, un code faux, un code rejoué,
-   chacun refusé et dit ; ses écritures au journal d'activité écartées, aucune carte critique.
+   un moment après la proposition ou hors de la fenêtre (TOT1d), chacun refusé et dit ; ses écritures au journal d'activité écartées, aucune carte critique.
 
 L'éteindre : `EREGION_RESTORE_QUEUE` vidé dans `host.env`, `make imladris-push`, puis
 `make imladris-restore-start` — drapeau éteint, il **arrête** l'exécuteur et dit `the restore executor is
@@ -5343,10 +5449,14 @@ cache. Il rend quelques centaines de jetons, plus le raisonnement du modèle, fa
 tarif de `claude-sonnet-5-5` (2 $ par million de jetons en entrée, 10 $ en sortie, 0,10 $ en lecture
 de cache), cela fait environ 1 à 3 centimes l'appel, **de l'ordre de 2 à 5 $ pour le run**.
 
-LiteLLM 1.86.1 ne chiffre pas `claude-sonnet-5-5` dans sa table locale (« This model isn't mapped
-yet », mesuré le 23/11). Celle du verrou, 1.100.4, n'a pas été lue. LiteLLM charge sa table à jour
-au démarrage, sauf si `LITELLM_LOCAL_MODEL_COST_MAP=True`. Si le rapport dit « unknown », le coût
-se calcule à la main : les jetons moyens, multipliés par le tarif du fournisseur.
+LiteLLM 1.86.1 ne chiffrait pas `claude-sonnet-5-5` dans sa table livrée (« This model isn't mapped
+yet », mesuré le 23/11). Celle du verrou, 1.100.4, le liste **sans prix** et le chiffre 0 $ (mesuré le
+07/12, hors ligne). LiteLLM charge sa table en ligne à son import, et retombe sur la table livrée sans
+le dire si elle ne charge pas (ou si `LITELLM_LOCAL_MODEL_COST_MAP=True`). Depuis MBC3 (#1863), le
+harnais ne croit un 0 $ que d'un modèle local (`ollama/…`, `ollama_chat/…`, ou
+`GLORFINDEL_LLM_BASE_URL` à une adresse locale) : ailleurs, le coût est dit « unknown », jamais 0, et
+le plafond du run (`--max-usd`, HRN2) le compte au prix d'un appel inconnu. Si le rapport dit
+« unknown », le coût se calcule à la main : les jetons moyens, multipliés par le tarif du fournisseur.
 
 ### Le harnais de l'enquête (ENQ4, #1085)
 
@@ -5713,6 +5823,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 3 $ par jour (MBC2 ; 1 $ avant) | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
+| L'option « modèle local » : N appels par jour au lieu de dollars (MBC3) | éteinte | `GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY` | — (chaque appel compte le réel ÷ N, quel que soit le prix lu ; mal formée, 0 ou moins, pas un entier, au-delà d'un milliard : éteinte, et dit au démarrage ; ne relève jamais le plafond par minute) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
 | Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4 ; 12 en service à la 1.0, en `loop`, ENQ7) |
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
@@ -5731,6 +5842,88 @@ critique, les ordinaires de toutes les VM s'arrêtent à 4 $. Le planificateur d
 (`annatar campaign plan --llm`) tourne dans son propre processus, sans garde : la watch ne refuse jamais
 son appel, mais le compte dans l'enveloppe des exercices quand il tourne sur le même hôte (PRT3b,
 ci-dessous, « Le compte partagé »).
+
+**Le prix lu, et le modèle local (MBC3, #1863).** Le disjoncteur compte chaque appel au prix que LiteLLM lui donne
+(`litellm.completion_cost`). Trois cas, mesurés le 07/12 avec LiteLLM 1.100.4 :
+- **un prix au-dessus de 0** : compté à ce prix, que le modèle soit local ou non ;
+- **un modèle local** — `ollama/…`, `ollama_chat/…`, ou `GLORFINDEL_LLM_BASE_URL` à une adresse locale
+  (`localhost`, `host.docker.internal`, une IP de boucle locale, privée RFC 1918, ULA `fc00::/7` ou lien-local ;
+  l'adresse est lue telle qu'écrite, jamais résolue par DNS : un nom interne n'est pas local) : un prix de 0 $
+  lu, **ou un prix que LiteLLM ne sait pas lire** (il lève : `ollama_chat/llama3`, que la table ne liste que sous
+  `ollama/`, ou `openai/<modèle>` à `http://localhost:8000`, servi par vLLM, LM Studio, llama.cpp), compte 0 $.
+  Ce modèle-là n'est borné que par le plafond par minute (PRT1) ; pour une borne par jour, l'option
+  « modèle local », ci-dessous ;
+- **un modèle qui n'est pas local** : un 0 $ est un prix inconnu, compté `GLORFINDEL_MODEL_UNKNOWN_CALL_USD`
+  (0,05 $) — la table livrée de LiteLLM liste `anthropic/claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM
+  retombe sur elle sans le dire quand sa table en ligne ne charge pas : avant MBC3, le disjoncteur était aveugle.
+  Un modèle que LiteLLM ne sait pas chiffrer (`openai/<modèle>` à un nom interne, `hosted_vllm/…`) est inconnu
+  aussi : environ cent appels par jour aux défauts, puis le disjoncteur saute sur une dépense qui n'a peut-être
+  jamais eu lieu — l'option « modèle local » en est le remède.
+
+```mermaid
+flowchart LR
+    C["un appel servi"] --> O{"l'option<br/>« modèle local »<br/>posée ?"}
+    O -->|"oui (N)"| N["le réel ÷ N<br/>quel que soit le prix"]
+    O -->|"non"| P{"le prix<br/>de LiteLLM"}
+    P -->|"> 0 $"| K["compté à ce prix"]
+    P -->|"0 $, ou pas de prix<br/>(LiteLLM lève)"| L{"modèle local ?<br/>ollama/, ollama_chat/,<br/>adresse locale"}
+    L -->|"oui"| Z["0 $, borné par<br/>le plafond par minute"]
+    L -->|"non"| U["inconnu : 0,05 $"]
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    class C blue
+    class O,P,L guard
+    class U warn
+```
+
+**L'option « modèle local »** (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) sert un modèle servi à une adresse que
+la watch ne lit pas comme locale (un nom interne) et que LiteLLM ne chiffre pas, et un modèle local qu'on veut
+borner par jour : N appels par jour au lieu de dollars, quel que soit le prix lu. Chaque appel compte le réel du jour divisé par N (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` ÷ N), un
+appel inconnu aussi : toute la mécanique reste entière — les enveloppes, la part d'une VM, la réserve des graves,
+les exercices —, chaque borne vaut désormais tant d'appels (la part d'une VM, 3 $ sur 5 $ : 3/5 de N). Le choix :
+un compteur d'appels à part aurait doublé le disjoncteur ; diviser le réel garde un seul compte, et les dollars
+affichés par la console restent exacts dans leur unité. Absente, l'option est éteinte. Mal formée, à 0 ou moins,
+pas un entier (`2.5`, `inf`), au-delà d'un milliard d'appels par jour, ou avec un réel à 0 $ : éteinte, et la
+watch le dit à son démarrage, en jaune — jamais une borne de 0 en silence, jamais aucune borne, jamais un
+démarrage qui tombe. Elle ne relève jamais le plafond par minute (PRT1). Elle ne compte que les appels de cette
+watch : une ligne du planificateur d'Annatar au prix inconnu (`usd: null`, un autre modèle, facturé) garde le prix
+d'un appel inconnu configuré (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`). Posée sur un modèle qui n'est pas local et
+que LiteLLM chiffre au-dessus de 0, des appels remplacent des dollars réellement dépensés : la ligne de
+démarrage le dit en jaune.
+
+**La ligne de démarrage.** La watch dit son modèle, s'il est local, le prix lu pour un million de jetons en entrée
+et en sortie, sa source, et comment le disjoncteur le compte — sans requête réseau ni appel au modèle (la source
+est ce que LiteLLM a noté à son import, `get_model_cost_map_source_info`) :
+
+```
+model price: anthropic/claude-sonnet-5-5 (not local) — $2.00/M in, $10.00/M out (LiteLLM's online map): counted at this price
+model price: anthropic/claude-sonnet-5-5 (not local) — $0.00/M in, $0.00/M out (LiteLLM's shipped map): unknown — $0 for a model that is not local: each call counted $0.05 (the shipped map lists it without a price; LiteLLM did not load its online map)
+model price: ollama/llama3 (local) — $0.00/M in, $0.00/M out (LiteLLM's online map): local ($0, bounded by the ceiling per minute) — for a bound a day: GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N
+model price: ollama_chat/llama3 (local) — no price LiteLLM knows: local ($0, bounded by the ceiling per minute) — for a bound a day: GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N
+model price: openai/served (not local) — no price LiteLLM knows: local model: 400 calls a day — each counted $0.0125 (the real's $5.00 / 400), whatever the price read
+```
+
+Une ligne en jaune est un prix inconnu, l'option éteinte avec sa raison (« GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY
+unreadable … the option 'local model' is off »), ou l'option posée sur un modèle facturé (« calls stand in for
+dollars really spent ») : à corriger avant de compter sur le disjoncteur. Le journal
+(`runs/glorfindel/model_calls/<jour>.jsonl`) garde le prix compté de chaque appel : `usd` à `null` pour un prix
+inconnu (le lecteur le compte au prix d'un appel inconnu), le réel ÷ N sous l'option. Le planificateur
+d'Annatar (`eregion_core/model_spend.py`, à son adresse `ANNATAR_LLM_BASE_URL`) suit la même règle, un modèle
+local sans prix lisible compris. Le harnais (`scripts/harness_meter.py`) ne fait que mesurer : il suit la règle du
+0 $, mais dit « unknown » un modèle local que LiteLLM ne sait pas chiffrer — son plafond (HRN2) borne aussi le
+nombre d'appels.
+
+**Limites connues.**
+- Un modèle d'un fournisseur payant envoyé par un relais local — `anthropic/…` derrière un proxy LiteLLM à
+  `http://localhost:4000` — compte comme local, puisque l'adresse l'est : un 0 $ de la table livrée y serait cru,
+  et le disjoncteur redeviendrait aveugle. Avec un tel relais, posez l'option « modèle local », ou bornez la
+  dépense au relais lui-même.
+- La ligne dit « LiteLLM's shipped map » : la table en ligne n'a pas chargé à l'import (pas d'accès sortant, ou
+  `LITELLM_LOCAL_MODEL_COST_MAP=True`), et un modèle récent peut y manquer ou y valoir 0. Le remède : ouvrir à la
+  watch l'accès sortant vers la table en ligne de LiteLLM (`model_prices_and_context_window.json`, lu à l'import
+  sur `raw.githubusercontent.com`, ou à l'adresse que donne `LITELLM_MODEL_COST_MAP_URL`), retirer
+  `LITELLM_LOCAL_MODEL_COST_MAP` s'il est posé, puis redémarrer la watch ; ou poser l'option « modèle local ».
 
 **La part du réel dans le plafond par minute (PRT3b, #1316).** Le plafond de PRT1 (10 appels par minute,
 dont 6 au plus pour les basses) est celui de toute la watch. Au run du 29/11, l'exercice l'a pris en
@@ -5905,8 +6098,9 @@ recommandée contre les abus). Il borne les appels de cette watch, dans son proc
   journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (ses
   appels au prix inconnu, 0,15 $ ou plus chacune : trois tirages, et les tours de son enquête) ; sur deux
   hôtes, ou deux journaux, elles dépensent chacune tout leur budget ;
-- un prix que LiteLLM ne connaît pas : il compte 0,05 $ par appel (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`),
-  qui peut être moins que le vrai prix ;
+- un prix que LiteLLM ne connaît pas, ou un 0 $ hors d'un modèle local (MBC3) : il compte 0,05 $ par appel
+  (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`), qui peut être moins que le vrai prix ; un modèle local (0 $ lu, ou pas
+  de prix lisible) n'est borné que par le plafond par minute, sauf sous l'option « modèle local » ;
 - le compte et son journal effacés ensemble : la journée repart à 0, comme un premier démarrage ; la
   ligne de démarrage de la watch le dit (« no count and no journal of calls »). Un seul des deux
   perdu, la journée est reconstruite, ou comptée pleine (ci-dessus, « Le compte perdu ») ;
@@ -8827,7 +9021,8 @@ la frontière : `docs/design/modele-de-menace.md`, frontière 9.
 
 ```zsh
 make bench-run TARGET=<vm> SCENARIO=<id> [DRY_RUN=1]           # préflight, demande, nom tapé, Orodruin, rapport
-make bench-restore TARGET=<vm> RUN=<run_id> [BEFORE=…] [DRY_RUN=1]  # le restore du poste, paire de la console
+make bench-restore TARGET=<vm> RUN=<run_id> [BEFORE=…] [DRY_RUN=1]  # le restore du poste, sa paire à lui (TOT1e)
+make bench-restore-key / make bench-restore-check              # TOT1e : tire la paire du poste / la vérifie
 make imladris-tunnel-install [DRY_RUN=1]                       # MOB2 : pose l'unité du tunnel vers la console d'Imladris
 make imladris-tunnel-on / make imladris-tunnel-off             # MOB2 : l'arme pour 12 h au plus / l'arrête
 make imladris-url                                              # l'URL de la console d'Imladris (console-url aussi, le tunnel armé)
@@ -8848,8 +9043,9 @@ sudo -v && make imladris-tunnel-check                          # le poste ouvert
   run, ses cartes et son rapport, si). `make orodruin-exercise` exige aussi un terminal, dès son premier
   prérequis (`orodruin-exercise-guard`), avant de lire la demande sur Imladris ou les VM d'un drill — avec un
   make sans `-j`, qui construit les prérequis dans leur ordre.
-- **`bench-restore`** (`scripts/bench_restore.py`) : un terminal ; la paire de la console exigée
-  (RST1) ; `--before` le T0 du run, son `attack_started` (SEC4c), lu dans `runs/bench/<run_id>.json` —
+- **`bench-restore`** (`scripts/bench_restore.py`) : un terminal ; la paire du poste exigée (TOT1e,
+  `scripts/restore_pair.py`), jamais celle de la console : sans elle, refusé avant tout appel au cloud,
+  le geste dit (« La paire du poste (TOT1e) ») ; `--before` le T0 du run, son `attack_started` (SEC4c), lu dans `runs/bench/<run_id>.json` —
   celui de `RUN=`, sinon le seul rapport de `TARGET` ; plusieurs : refusé, leurs runs listés —, sauf
   `BEFORE=` ; le coffre et le compte de transit du poste ; le nom de la VM tapé ; l'essai à blanc, puis
   « [y/N] », puis `.venv/bin/glorfindel restore … --keep-isolated --wait --yes` sous la paire.

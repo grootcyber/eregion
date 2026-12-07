@@ -62,6 +62,16 @@ output "restore_executor_object_id" {
   value       = var.restore_executor_enabled ? azuread_service_principal.restore_executor[0].object_id : ""
 }
 
+output "workstation_restore_client_id" {
+  description = "TOT1e : le client id de la paire du poste (vide : désactivée) — à écrire dans le .envrc du poste, jamais dans host.env (docs/operations.md, « La paire du poste »)."
+  value       = var.workstation_restore_enabled ? azuread_application.workstation_restore[0].client_id : ""
+}
+
+output "workstation_restore_object_id" {
+  description = "TOT1e : l'object id du principal de la paire du poste (vide : désactivée) — à ajouter à GLORFINDEL_RESTORE_PRINCIPALS de la watch (REC1), qui y lit la neutralisation d'un restore du poste."
+  value       = var.workstation_restore_enabled ? azuread_service_principal.workstation_restore[0].object_id : ""
+}
+
 output "identity_executor_object_id" {
   description = "IR1b : l'object id du principal de l'exécuteur d'identité (vide : désactivé) — celui à qui IDI1 donne la propriété des applications inscrites, et IDI1b ses rôles d'annuaire bornés."
   value       = var.identity_executor_enabled ? azuread_service_principal.identity_executor[0].object_id : ""

@@ -132,6 +132,17 @@ def test_nothing_but_one_hosts_address_reaches_the_shell(bad):
         address_filter(bad)
 
 
+@pytest.mark.parametrize("zoned", ["2001:db8::7%x] or dst any or dst [::1", "2001:db8::7%eth0"])
+def test_the_filter_refuses_a_zone_on_its_own(zoned, monkeypatch):
+    """IPZ1 (#1840): the judge refuses a zone now (`single_host_ip`); the filter's own refusal is kept, defence
+    in depth — a judge that let one through again (as before IPZ1: the address returned whole) never writes it
+    into `ss`'s grammar (M3823)."""
+    from glorfindel.providers.azure import block_drain
+    monkeypatch.setattr(block_drain, "single_host_ip", lambda ip: str(ip).strip())
+    with pytest.raises(ValueError, match="IPv6 zone"):
+        address_filter(zoned)
+
+
 # ── the cut on the VM: the connector ────────────────────────────────────────────────────────
 
 def test_the_cut_runs_on_the_vm_for_that_address_and_is_noted_for_sid1(world, monkeypatch):

@@ -184,6 +184,17 @@ seul sur le banc, dans le mode de chaque VM.
        `az backup restore restore-disks` (ce qu'elle crée dans le groupe cible, la VM laissée telle
        quelle) ; et si `--restore-mode OriginalLocation` est l'équivalent en place. D'ici là, le refus
        dit qu'aucun des deux n'est mesuré.
+  - **La paire du poste** (TOT1e, #1820, décision de Jonathan du 07/12), **désactivée par défaut**
+    (`workstation_restore.tf`, `workstation_restore_enabled`) : le principal sous lequel `make
+    bench-restore` restaure depuis le poste de l'opérateur, distinct de la console — Restore et `Reader`
+    sur le groupe du banc (et celui du coffre s'il est distinct), Restore Neutralize par VM de
+    `restore_vms`, Restore Staging sur le compte de transit, sous la clé `workstation` des principaux qui
+    restaurent. Un certificat, dont la clé reste sur le poste : **rien sur cet hôte ne le nomme ni ne le
+    porte** (ni ce module, ni le compose, ni `host_env.py`), seule sa partie publique passe dans l'état.
+    Il vit ici parce qu'`azuread`, le banc, le coffre et le compte de transit y sont déjà ; `make
+    imladris-down` le détruit, une reconstruction donne un nouveau client id. Le geste :
+    `docs/operations.md`, « La paire du poste (TOT1e) » ; le test du module :
+    `tests/workstation_restore.tftest.hcl`.
   - **L'application de l'exécuteur d'identité** (IR1b, #572), **désactivée par défaut** : son
     principal à lui, jamais l'identité de la VM (celle de la watch), avec deux permissions
     d'application de Microsoft Graph, `Application.ReadWrite.OwnedBy` et `User.RevokeSessions.All`,

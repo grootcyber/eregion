@@ -1334,6 +1334,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-budget-modele-local",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "A price of $0 believed for a local model alone (ollama/, ollama_chat/, a local GLORFINDEL_LLM_BASE_URL read as written, no DNS), and a price LiteLLM cannot read counted $0 for a local model too; anywhere else a $0 counts the unknown price, in the watch's breaker, Annatar's planner journal and the harness meter; the option local model (GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY) counts each of the watch's calls the real's day / N, off and said when malformed or above a billion, never above the ceiling per minute, the planner's unknown lines at the configured price; the watch says its model, local or not, the price read and its source at its start, no request; mutants M5591-M5594, M5598 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MBC3"
+   ],
+   "issue": 1863,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-disjoncteur-dollars",
    "composant": "glorfindel",
    "poste": "g-porte",
@@ -1666,11 +1679,13 @@
    "id": "g-blocage-groupe",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "Design: one pair of block rules per network interface, every blocked address in it, its priority kept within 100-999; the migration, Azure's limits quoted, the bench measures, the requirements before any grouped write and six questions for the maintainer",
-   "etat": "main",
+   "nom": "One pair of block rules per network interface, every blocked address in it, its priority kept within 200-999 by 1: designed (BLK2a), then written behind a switch that is off (BLK2b1) - the list from the state, the intent before the write, the exact content read back, a lift that rewrites the list, BLK1 counting each address as its own; the maintainer's six answers in the note; BLK2b2 turns it on",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
-    "BLK2a"
+    "BLK2a",
+    "BLK2b1"
    ],
    "issue": 1822,
    "doc": "docs/design/blocage-groupe.md"
@@ -2010,6 +2025,33 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-executeur-moment-borne",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The moment of a restore from a button bounded by the restore executor itself: never after the proposal it reads from the card and the VM's state, never from the request, never more than its own window before it (EREGION_RESTORE_WINDOW_DAYS, 7 days by default, the bench's daily retention); an earlier point inside it allowed; out of bounds or a proposal that can't be told refused before Azure and before the one-time code, which stays good, the reason in the receipt and on the card; a window that is not one refuses the start; the console says the bounds as a help, never the guard; mutants M2578-M2582 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.2",
+   "lots": [
+    "TOT1d"
+   ],
+   "issue": 1819,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "g-paire-du-poste",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The workstation's own restore pair: make bench-restore restores under it, never the console's, so the console's restore roles can come off with TOT1; its principal declared in Imladris's Terraform, off by default, the three restore roles and Reader at the narrowest scope; a certificate drawn on the workstation (make bench-restore-key), never a secret in the state, never on Imladris; make bench-restore-check signs in once and says a thumbprint; without the pair, refused before any cloud call, the gesture said; nothing bound for Imladris names it; mutants M2583-M2587 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "TOT1e"
+   ],
+   "issue": 1820,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-executeur-code-drapeau",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -2294,8 +2336,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "In a read-only deployment, the identity card's button greyed: the verb and its way back greyed, 'read-only deployment: nothing is executed' on hover and said above the buttons, and the request refused by the server before anything is read or deposited (Jonathan's option A of 07/12); outside read-only, unchanged; mutants M2525-M2528 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "IR1cp"
    ],
@@ -2307,8 +2350,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "Identity's receipts done kept 30 days, as long as its register keeps the verb, the rest two hours; the console reads the 2,000 receipts the watch reads (Jonathan's option A of 07/12); the way back offered only while identity reads the evidence again (3 days from the line, less an hour, one constant) and Graph said the verb held, else said on the card; bound tested at the highest rates (1,441 under 2,000); mutants M2535-M2537, M3831-M3833 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "IR1cq"
    ],
@@ -3188,8 +3232,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A probation's ports rule left on its card's old address said as it is: its line never says closed once displaced (the console's lift card, glorfindel list, the bot, glorfindel probation status); a suspended probation read too, never written; the card names the old address and the VM that holds it now, read again each pass, said again only for a new fact; nothing more placed nor moved; mutants M2540-M2543 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "INV6b"
    ],
@@ -3313,8 +3358,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A VM held before the door (the neutralization not proven, a detection after the restore, a lift hold or lift_human) has its door read all the same, by the watch at its pass and by a human's lift at its gesture: the hold kept (it says who lifts), the door says whether in one click — open or unreadable, its confirmation asked by the CLI and the queue; no autonomous lift changes (Q5 of 07/12); mutants M2530-M2533 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "LEV5c"
    ],
@@ -3848,8 +3894,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A merged block whose check concludes nothing for the VM, its perimeter pair read bypassed for sure: one sentence more on the 'unverified' card already written, the NSG named, the subnet's other VMs reached (the maintainer's choice of 07/12); never on a 'may be'; a waiting card follows the perimeter as it comes or goes; no card more, nothing written; mutants M2550-M2552 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "ISO12b"
    ],
@@ -4073,12 +4120,27 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A block also cuts the sessions already open from its address, only when the watch saw that address log in (a sshd Accepted line the correlation marked): ss -K on that address alone, by Run Command, then counted, in the block's own mode (autonomous with it, announced on the card and run at its approval); else the card says new connections only, isolating the VM cuts them; a cut refused, left or still running brings the block's check down, said; its Run Command known to the watch of its own identity; mutants M2520-M2524 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "ISO6b"
    ],
    "issue": 1824,
+   "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-blocage-zone-ipv6-refusee",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The judge of one host address refuses an IPv6 zone (%<scope>), read on the address as typed: the approval (console, CLI) and every block refuse 2001:db8::7%eth0 as a value whose text would reach a rule and the cut's filter, an IPv4 written as IPv6 with a zone too; an address without a zone judged as before, the cut's filter keeping its own refusal; mutants M3825-M3828 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.2",
+   "lots": [
+    "IPZ1"
+   ],
+   "issue": 1840,
    "doc": "docs/glorfindel.md"
   },
   {
@@ -4128,13 +4190,29 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The release of a deleted VM with no state takes off the rules its mark proves for its NICs (a homonym's never), the way a known NIC's go: the NIC read first (kept on a VM of the same name, or unreadable: left), the guard of turned rules (kept, said), then the delete; what went said under taken_off, what could not go under left with why and the gesture; status released; a state of the VM's that cannot be read: nothing taken off before its repair; mutants M2560-M2564 caught; to measure on the bench",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
-    "ISO22b"
+    "ISO22b",
+    "ISO22c"
    ],
    "issue": 1832,
    "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "g-levee-supprimee-sans-probation",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The lift of a VM proven deleted (its own read answers not found, ISO23's proof) opens no probation, by the one lift rule (the release and reset of the CLI and of the queue): VM deleted, no probation, said on the receipt, the card and the CLI; a VM created again under the same id inherits none; a 403, a 429, a NIC's 404 keep the probation; a suspended probation it had stays, its way out said; the CLI says taken_off and left one per line, left on a partial release too; mutants M2565-M2569 caught; to measure on the bench",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.2",
+   "lots": [
+    "ISO23b"
+   ],
+   "issue": 1833,
+   "doc": "docs/design/levee-probation.md"
   },
   {
    "id": "g-orpheline-redite",
@@ -6199,8 +6277,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "On a wide screen, To judge goes down to GUARDRAILS: GUARDRAILS' own height read first, To judge the rest of the column, never under 45 % of the sky; no more scrolling over an empty sky",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "SKY14"
    ],
@@ -6225,8 +6304,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "To judge's repeated cards on one line: one action, one kind, one rule, the real and the exercises apart, from 2 cards; folded at the opening, what is unfolded kept; its box checks its cards for the batch bar; display only, each card keeps its verdict",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "JUG7"
    ],
@@ -7916,6 +7996,20 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-forensique-source-retiree",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The signal's address, a declared forensic source, withdrawn from the forensic access of its own isolation only: a deny of the exact address to the VM's own addresses before the quarantine's allow (the other sources and the other VMs in quarantine untouched), the drain no longer sparing its sessions, every re-isolation keeping it, the release giving it back (partial and retried while its deny stays); a NIC where nothing was withdrawn said; a provider without the hook isolates as before and says it does not hold; the cards say the withdrawal, how to undo it and what the drain cut and does not see; mutants M2545-M2549 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.2",
+   "lots": [
+    "ISO10b"
+   ],
+   "issue": 1829,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "s-machine-regle-de-probation",
    "composant": "socle",
    "poste": "s-prouver",
@@ -7955,6 +8049,20 @@
     "INV9"
    ],
    "issue": 1777,
+   "doc": "docs/design/preuves.md"
+  },
+  {
+   "id": "g-reaffirmation-isolement-retrecie",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "An isolation's drift episode narrows like a block's: its card records what it said gone or unread, each pass keeps only what still holds of it, and a NIC held back since, then gone again, is worse and said again, once; one card per episode otherwise; the same for a put-back that failed or held in part; the 0.8.2 gate's L1 sequence frozen (the gate's 29 steps and a shrinking to five, both red on 5aa4fc423); mutants M5588-M5590 and M5597 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.2",
+   "lots": [
+    "INV10"
+   ],
+   "issue": 1861,
    "doc": "docs/design/preuves.md"
   },
   {
@@ -8658,13 +8766,28 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The docs say the maintainer's answers of 07/12 where they still said an open question: a block approved on a card expires like the watch's; the fallback keeps its placement and says the other VM at the same address; the restore's neutralisation tied by its sequence, a limit accepted; a rewritten rule with an unknown past counts; another NIC's older names a note, not a failure; ASG membership not read, the guard kept and said; identity reading the card store read-only (to build); the console's reader identity, network and readiness settled for FS1d (to build); the bench measures still to make named; no behaviour changes",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.2",
    "lots": [
     "DOC21"
    ],
    "issue": 1834,
    "doc": "docs/design/registre-isolation.md"
+  },
+  {
+   "id": "s-doc-suites-0712",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The docs take up the reviews' notes of 07/12: the provider contract recounted (sixteen hooks, all read through provided); an IPv6 zone finds no lateral source VM; the door of a held case 1 read once, at the pass that emits; a suspended probation never written on the cloud; the withheld forensic deny unseen by the reassertion, said; no behaviour changes",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.2",
+   "lots": [
+    "DOC22"
+   ],
+   "issue": 1859,
+   "doc": "docs/design/contrats-publics.md"
   },
   {
    "id": "s-manuel-flux",
@@ -8905,6 +9028,19 @@
    ],
    "issue": 1375,
    "pr": 1376,
+   "doc": "docs/design/contrats-publics.md"
+  },
+  {
+   "id": "s-contrats-fournisseur-perimetre",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The last member the core read past the provider interface declared: the subnet's NSG a put-back of a perimeter pair asks first is a hook, read on the adapter's class, its default claiming nothing (an adapter without it is asked nothing, as before, and the readiness says so); the test that reads the core sees a read on a connector's class",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CTR5b"
+   ],
+   "issue": 1864,
    "doc": "docs/design/contrats-publics.md"
   },
   {
