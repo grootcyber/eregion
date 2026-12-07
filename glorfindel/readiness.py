@@ -580,9 +580,12 @@ def record_quarantine_refusal(resource_id: str, errors: list, tried: bool = True
 
 
 def clear_quarantine_refusal(resource_id: str) -> None:
-    """A later isolation put the quarantine on every NIC: the refusal is no longer true."""
-    if _raw(resource_id).get("quarantine_refused"):
-        _update(resource_id, quarantine_refused=None)
+    """A later isolation put the quarantine on every NIC: the refusal is no longer true. ACK1 r2 (P1): read under
+    the lock that erases it (re-entrant) — an old record by name, migrated meanwhile to a homonym, is never
+    followed by an empty record of this VM's (`get` by name then ambiguous)."""
+    with _locked():
+        if _raw(resource_id).get("quarantine_refused"):
+            _update(resource_id, quarantine_refused=None)
 
 
 def acknowledge(vm: str, codes: list[str], by: str) -> dict:
@@ -592,6 +595,32 @@ def acknowledge(vm: str, codes: list[str], by: str) -> dict:
     with _locked():
         merged = sorted(set(_raw(vm).get("acknowledged") or []) | set(codes or []))
         return _update(vm, acknowledged=merged, acknowledged_at=_now(), acknowledged_by=by)
+
+
+PUT_BACK = "the VM was put back in human_only meanwhile: its reserves are not noted"
+
+
+def acknowledge_while_autonomous(ref: str, codes: list[str], by: str, cfg_path) -> bool:
+    """ACK1 r2 (B1): the reserves accepted noted only while the file the mode was written in (``cfg_path``) still
+    says the VM autonomous, read again under the readiness lock — the watch's queue (``config_requests``) and
+    `glorfindel activate` write the mode, then note the reserves, in two steps. A disarm between the two (the
+    file written human_only, then `revoke`, which waits for this lock) is never followed by an older
+    acknowledgment: written before, the mode read here says human_only and nothing is noted (False, the caller
+    says PUT_BACK); written after, this note comes before its `revoke`. The file read as the watch reads it
+    (`AutonomyConfig.resolve`), a shared read lock under ours — nothing takes ours under the file's lock;
+    unreadable → not noted, the VM held by the gate (never more open)."""
+    from glorfindel.actions import _vm_ref
+    from glorfindel.config import load_glorfindel_config
+    with _locked():
+        try:
+            configured = load_glorfindel_config(cfg_path).autonomy.resolve(_vm_ref(ref or "")[0])
+        except Exception as exc:
+            log.warning("readiness: %s — the mode could not be read again (%s): reserves not noted", ref, exc)
+            configured = "human_only"
+        if configured == "human_only":
+            return False
+        acknowledge(ref, codes, by)
+        return True
 
 
 def check_again(ref: str) -> dict:
@@ -608,9 +637,10 @@ def revoke(ref: str) -> None:
     from glorfindel.actions import _vm_ref
     name, rid = _vm_ref(ref or "")
     if rid:
-        if _raw(ref):
-            _update(ref, acknowledged=None, acknowledged_at=None, acknowledged_by=None,
-                    active_since=None, alerted=None)
+        with _locked():                # ACK1 r2 (P1): read under the lock that erases, as clear_quarantine_refusal
+            if _raw(ref):
+                _update(ref, acknowledged=None, acknowledged_at=None, acknowledged_by=None,
+                        active_since=None, alerted=None)
         return
     with _locked():
         data = _read()

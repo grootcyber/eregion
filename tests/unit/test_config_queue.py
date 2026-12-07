@@ -1183,6 +1183,70 @@ def test_an_activation_without_cfg5s_flag_is_written_and_its_reserves_noted(worl
     assert rec["acknowledged"] == ["no_drain"] and rec["recheck"] is True, rec
 
 
+def _config_req(world, args: dict) -> aq.ConfigRequest:
+    """A request of the configuration as the queue verified it, on the file as it is now."""
+    from datetime import timedelta
+    now = datetime.now(timezone.utc)
+    return aq.ConfigRequest(id=os.urandom(16).hex(), service="console", by=BY, base=digest(world["cfg"].read_bytes()),
+                            op="set_mode", args=args, confirm={}, issued_at=now, expires_at=now + timedelta(minutes=5),
+                            key="")
+
+
+@pytest.mark.parametrize("held", ["before", "inside"])
+def test_a_disarm_beside_an_activation_never_leaves_its_reserves_acknowledged(world, monkeypatch, held):
+    """ACK1 r2 (B1): the queue's workers run requests of the configuration at once, with no lock by VM. An activation
+    (A: its mode written, then its reserves noted) and a disarm of the same VM (B: human_only written, then
+    `revoke`): B whole between A's write and A's note left the reserves acknowledged under a file that says
+    human_only — a later activation without them passed the gate, never shown again. A's note is taken only while
+    the file still says the VM autonomous, read again under the readiness lock that `revoke` waits for: A held
+    `before` its note until B is done → not noted, said on its receipt; held `inside` it, the mode read and the lock
+    taken, until B is done (half a second at most: B's `revoke` waits for A's lock) → A's note before B's revoke.
+    After both, nothing acknowledged; a third activation without the reserves stays held by the gate."""
+    import threading
+    from glorfindel import config_requests, readiness
+    readiness.record_assessment(readiness._verdict("vm-a", [readiness._reason("no_drain", "reserve", "shown")]), RID_A)
+    a = _config_req(world, {"vm": "vm-a", "mode": "non_disruptive",
+                            "acknowledged": {"resource_id": RID_A, "codes": ["no_drain"]}})
+    entered, at_hold, b_done, mine, out = threading.Event(), threading.Event(), threading.Event(), [], {}
+
+    def hold():
+        if threading.current_thread() is mine[0] and not at_hold.is_set():
+            at_hold.set()
+            b_done.wait(10 if held == "before" else 0.5)     # before: A holds no lock, nothing waits for it
+    real_after, real_load = config_requests.readiness_after, config.load_glorfindel_config
+
+    def after(req, ack, *path):
+        if threading.current_thread() is mine[0]:
+            entered.set()
+            if held == "before":
+                hold()
+        return real_after(req, ack, *path)
+
+    def load(*args, **kw):
+        cfg = real_load(*args, **kw)
+        if held == "inside" and entered.is_set():
+            hold()
+        return cfg
+    monkeypatch.setattr(config_requests, "readiness_after", after)
+    monkeypatch.setattr(config, "load_glorfindel_config", load)
+    mine.append(threading.Thread(target=lambda: out.setdefault("a", config_requests.run(a, cfg_path=world["cfg"]))))
+    mine[0].start()
+    try:
+        assert at_hold.wait(10), "the activation never reached its hold"
+        out["b"] = config_requests.run(_config_req(world, {"vm": "vm-a", "mode": "human_only"}), cfg_path=world["cfg"])
+    finally:
+        b_done.set()
+        mine[0].join(30)
+    assert out["a"][0] == out["b"][0] == "done", out
+    assert real_load(world["cfg"]).autonomy.resolve("vm-a") == "human_only"
+    assert "acknowledged" not in readiness._raw(RID_A), readiness._raw(RID_A)
+    if held == "before":
+        assert "put back in human_only meanwhile" in out["a"][3], out["a"]
+    c = config_requests.run(_config_req(world, {"vm": "vm-a", "mode": "non_disruptive"}), cfg_path=world["cfg"])
+    assert c[0] == "done", c
+    assert readiness.effective_mode(RID_A, "non_disruptive")[0] == "human_only"    # its reserves shown again
+
+
 _MODE_SAID = r"""
 const toasts = [];
 const toast = t => toasts.push(t);

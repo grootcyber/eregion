@@ -564,9 +564,10 @@ def test_a_console_check_again_beside_a_watchs_write_loses_neither_record(tmp_pa
 
 
 # ACK1 (#1810): an activation's acknowledgment (`glorfindel activate`, or the watch noting the reserves a signed
-# request carries) beside another writer of the same VM's record, in another process. The first holds after its
-# first read of the file until the second is done, half a second at most: under the lock, the second waits for
-# the first's write; without it, the second runs whole between the first's read and its write.
+# request carries) beside another writer of the same VM's record, in another process — and (r2, P1) an erase
+# that reads before it writes beside an old record's migration. The first holds after its first read of the file
+# until the second has returned (`second-done`), half a second at most: under the lock, the second waits for the
+# first's write; without it, the second runs whole between the first's read and its write.
 _ACK_RACER = textwrap.dedent("""
     import sys, time
     from pathlib import Path
@@ -597,14 +598,19 @@ _ACK_RACER = textwrap.dedent("""
         assert until(sync / "first-read", 120), "the first never read"
     if op == "acknowledge":
         readiness.acknowledge(rid, codes.split(","), me)
-    else:
+    elif op == "revoke":
         readiness.revoke(rid)
+    elif op == "clear":
+        readiness.clear_quarantine_refusal(rid)
+    else:                   # "assess-other": a homonym in another group checked, an old record by name migrated
+        readiness.record_assessment({"vm": "web", "verdict": "ready", "reserve_codes": [], "reasons": []},
+                                    rid.replace("/rg/", "/rg2/"))
     (sync / f"{me}-done").touch()
 """)
 
 
 def _ack_race(tmp_path: Path, first: list[str], second: list[str]) -> dict:
-    """`first` and `second` (an operation, its codes) in two processes on the same VM's record; the record
+    """`first` and `second` (an operation, its codes) in two processes on the same VM's record; the file
     after both."""
     sync = tmp_path / "sync"
     sync.mkdir()
@@ -620,15 +626,14 @@ def _ack_race(tmp_path: Path, first: list[str], second: list[str]) -> dict:
         time.sleep(0.02)
     procs.insert(0, start("first", first))
     assert [p.wait(timeout=180) for p in procs] == [0, 0]
-    (rec,) = json.loads((tmp_path / "readiness.json").read_text()).values()
-    return rec
+    return json.loads((tmp_path / "readiness.json").read_text())
 
 
 def test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves(tmp_path):
     """ACK1 (#1810): `acknowledge` read the codes acknowledged out of the lock, then wrote their merge under
     `_update`'s: two activations at once each merged into an empty set, and the last one written dropped the
     other's codes. Read under the lock that writes the merge, both sets stay."""
-    rec = _ack_race(tmp_path, ["acknowledge", "c1"], ["acknowledge", "c2"])
+    (rec,) = _ack_race(tmp_path, ["acknowledge", "c1"], ["acknowledge", "c2"]).values()
     assert rec.get("acknowledged") == ["c1", "c2"], rec
 
 
@@ -643,12 +648,30 @@ def test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_bef
     readiness.record_assessment({"vm": "web", "verdict": "reserve", "reserve_codes": ["c1", "c2"], "reasons": []},
                                 _RID.format("web"))
     readiness.acknowledge(_RID.format("web"), ["c1"], "before")
-    rec = _ack_race(tmp_path, ["acknowledge", "c2"], ["revoke"])
+    (rec,) = _ack_race(tmp_path, ["acknowledge", "c2"], ["revoke"]).values()
     if "acknowledged" not in rec:
         assert not {"acknowledged_at", "acknowledged_by"} & set(rec), rec
     else:
         assert rec["acknowledged"] == ["c2"] and rec["acknowledged_by"] == "first", rec
     assert rec.get("verdict") == "reserve", rec
+
+
+@pytest.mark.parametrize("first", ["clear", "revoke"])
+def test_an_erase_beside_an_old_records_migration_never_leaves_an_empty_record(tmp_path, first):
+    """ACK1 r2 (P1): `clear_quarantine_refusal` and `revoke` by id read the record out of the lock (« is there
+    anything to erase? »), then erase under `_update`'s. An old record keyed by name alone (`web`, no resource id,
+    before Q3) belongs to the first id that writes it: migrated meanwhile to a homonym in another group (its
+    assessment, in the other process), the erase found no record of its own any more and created one, empty —
+    `web` now two records, its name ambiguous, `get("web")` None. Read under the lock that erases, either the
+    erase took the old record (its fields kept, the one erased gone) or it finds nothing and writes nothing."""
+    old = {"vm": "web", "verdict": "reserve", "reserve_codes": ["c1"], "reasons": [], "checked_at": "t",
+           "acknowledged": ["c1"], "quarantine_refused": {"at": "t", "errors": ["denied"]}}
+    (tmp_path / "readiness.json").write_text(json.dumps({"web": old}))
+    data = _ack_race(tmp_path, [first], ["assess-other"])
+    assert all(data.values()), data                                   # never a record created empty
+    erased = "quarantine_refused" if first == "clear" else "acknowledged"
+    mine = [r for r in data.values() if "resource_id" not in r]       # the old record, taken by the erase
+    assert all(r.get("verdict") == "reserve" and erased not in r for r in mine), data
 
 
 def test_the_readiness_lock_is_the_file_every_version_took(tmp_path, monkeypatch):
