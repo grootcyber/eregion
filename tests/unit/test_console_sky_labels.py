@@ -4,7 +4,8 @@ the details window at the lists' zoom.
 - « S'évitent »: each satellite's name and line at the first of their places — as drawn, mirrored, under its ring,
   over it — where they touch nothing the sky draws (a sun's words, a star and its name, a satellite's ring) nor
   another satellite's already placed; none free, as drawn. Measured on the screen, at each draw: a label that touches
-  nothing stays where it is drawn; a sky not drawn (hidden: nothing measured) moves nothing.
+  nothing stays where it is drawn; a sky not drawn (hidden: nothing measured) moves nothing. A crowd (r1: several
+  satellites to a module) holds the rings and the satellites' words between them.
 - « details ×1,5, bulle ×1 »: in the sky, the details window at the lists' zoom (SKY15), its bound on the screen its
   own (92vh); any other window as it is, the bubble at ×1; closed, at ×1 again.
 
@@ -112,37 +113,51 @@ const root = new El('div');
   const fresh = () => { DRAW_SRC
     return InfraSkyDraw; };
   const S = InfraSky;
-  const T = key => ({ key, name: key, own: '', sub: 's', tenant: false, out: false, law: 'nb-law', nsg: 'nsg:web', vault: 'nb-rsv',
-                      s: { d: 'watched', p: 'ready', a: false, r: 'protected', w: [] } });
+  const T = (key, law = 'nb-law', nsg = 'nsg:web', vault = 'nb-rsv') => ({ key, name: key, own: '', sub: 's', tenant: false, out: false,
+                      law, nsg, vault, s: { d: 'watched', p: 'ready', a: false, r: 'protected', w: [] } });
   const NSG = '2 VMs · the NSG: 2 to judge';
-  // Drawn (once, or again on the same sky), then read back: each satellite's words — where, and what they touch of
-  // what the sky draws (always measured: the test's own eye).
-  const sky = (n, mode, subs) => {
+  const vms = n => Array.from({ length: n }, (_, i) => T('vm-sentinel-' + i));
+  const one = sub => ({ d: [{ id: 'nb-law', name: 'law', sub: sub.d }], p: [{ id: 'nsg:web', name: 'nsg-web', sub: sub.p }],
+                        r: [{ id: 'nb-rsv', name: 'rsv', sub: sub.r }] });
+  // Drawn (once, or again on the same sky), then read back: each satellite's words — where, what they touch of what
+  // the sky draws (`hits`), which satellites' words touch each other's (`mutual`) — and its ring (always measured: the
+  // test's own eye).
+  const sky = (tiles, mode, backends = one) => {
     const D = fresh(), slot = new El('div'); root.appendChild(slot);
-    const tiles = Array.from({ length: n }, (_, i) => T('vm-sentinel-' + i));
     const lanes = mode === 'none' ? null : [{ key: 's', label: 's', own: false, tiles }];
     const look = sub => {
-      D.mount(slot, { mode, tiles, lanes, sectors: {}, watch: 0, reduced: true, heartOf: () => null, backends: {
-        d: [{ id: 'nb-law', name: 'law', sub: sub.d }], p: [{ id: 'nsg:web', name: 'nsg-web', sub: sub.p }], r: [{ id: 'nb-rsv', name: 'rsv', sub: sub.r }] } });
+      D.mount(slot, { mode, tiles, lanes, sectors: {}, watch: 0, reduced: true, heartOf: () => null, backends: backends(sub) });
       const svg = slot.children[0], was = MEASURE; MEASURE = true;
       const box = e => e.getBoundingClientRect(), touch = (a, b) => a.left < b.right + 3 && b.left < a.right + 3 && a.top < b.bottom + 1 && b.top < a.bottom + 1;
       const clear = [...svg.all().filter(e => e.dataset.s).flatMap(g => g.children.filter(x => x.tagName === 'text' && x.textContent)),
                      ...svg.all().filter(e => e.dataset.a), ...svg.all().filter(e => e.dataset.ring)].map(box).filter(r => r.width);
       const sats = svg.all().filter(e => e.dataset.b).map(g => [g.dataset.b, g.children.filter(x => x.tagName === 'text')]);
+      const words = sats.map(([id, ts]) => [id, ts.filter(t => t.textContent).map(box)]);
+      const ring = g => g.children.find(x => x.dataset.ring);
       const out = { hits: sats.flatMap(([id, ts]) => ts.filter(t => t.textContent && clear.some(c => touch(box(t), c))).map(t => id + ': ' + t.textContent)),
-                    at: Object.fromEntries(sats.map(([id, ts]) => [id, ts.map(t => [Math.round(+t.attrs.x), Math.round(+t.attrs.y), t.attrs['text-anchor']])])) };
+                    mutual: words.flatMap(([a, wa], i) => words.slice(i + 1).filter(([, wb]) => wa.some(x => wb.some(y => touch(x, y)))).map(([b]) => a + '|' + b)),
+                    at: Object.fromEntries(sats.map(([id, ts]) => [id, ts.map(t => [Math.round(+t.attrs.x), Math.round(+t.attrs.y), t.attrs['text-anchor']])])),
+                    ring: Object.fromEntries(svg.all().filter(e => e.dataset.b).map(g => [g.dataset.b, ['cx', 'cy', 'r'].map(k => Math.round(+ring(g).attrs[k]))])) };
       MEASURE = was;
       return out;
     };
     return { look, done: () => slot.remove() };
   };
   const subs = { d: '3 watched', p: NSG, r: '2 protected' }, quiet = { d: '3 watched', p: '', r: '2 protected' };
-  const once = (n, mode, sub) => { const s = sky(n, mode, sub), o = s.look(sub); s.done(); return o; };
-  const out = { eight: once(8, 'none', subs), twelve: once(12, 'subscription', subs), three: once(3, 'none', subs) };
+  const once = (tiles, mode, sub, backends) => { const s = sky(tiles, mode, backends), o = s.look(sub); s.done(); return o; };
+  const out = { eight: once(vms(8), 'none', subs), twelve: once(vms(12), 'subscription', subs), three: once(vms(3), 'none', subs) };
+  // Several satellites to a module (r1 of SKY17): three VMs, each its workspace, its NSG, its vault — the words of any
+  // length (what matters is their width), the satellites placed in their order (DETECT's, PROTECT's, RECOVER's).
+  const B = (m, list) => list.map(([name, sub], i) => ({ id: 'nb-' + m + i, name, sub }));
+  const crowd = () => ({ d: B('d', [['workspace-0', '12 watched · logs silent 3h'], ['workspace-1', ''], ['law', '1 watched'], ['ops', '12 watched · logs silent 3h']]),
+                         p: B('p', [['nsg-prod-eu', NSG], ['nsg-backend-01', NSG]]),
+                         r: B('r', [['rsv', ''], ['rsv-prod-eu', '1 restore'], ['vault-backup-1', '12 protected · 1 to restore'], ['bkp', '1 restore']]) });
+  const served = [['d0', 'p0', 'r0'], ['d3', 'p1', 'r3'], ['d3', 'p1', 'r2']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
+  out.crowd = once(served, 'none', {}, crowd);
   // At each draw: the same sky, its NSG's line written, then cleared, then written again.
-  const s = sky(8, 'none', quiet);
+  const s = sky(vms(8), 'none');
   out.redrawn = [s.look(quiet), s.look(subs), s.look(quiet)]; s.done();
-  MEASURE = false; out.hidden = once(8, 'none', subs); MEASURE = true;
+  MEASURE = false; out.hidden = once(vms(8), 'none', subs); MEASURE = true;
   emit(JSON.stringify(out));
 })({ createElementNS: (ns, tag) => new El(tag), documentElement: root }, () => ({ getPropertyValue: n => n.slice(2) }), () => 1);
 """
@@ -164,10 +179,13 @@ def drawn() -> dict:
 
 
 def test_the_scenes_touch_as_drawn(drawn):
-    """The mockup's: the NSG's line on a star (eight VMs); the workspace's over a star (twelve, by subscription)."""
+    """The mockup's: the NSG's line on a star (eight VMs); the workspace's over a star (twelve, by subscription). The
+    crowd (three VMs, several satellites to a module): an NSG's line and a vault's on a star, nothing on each other."""
     assert drawn["eight"]["hits"] == ["nsg:web: 2 VMs · the NSG: 2 to judge"]
     assert drawn["twelve"]["hits"] == ["nb-law: 3 watched"]
     assert drawn["three"]["hits"] == []
+    assert drawn["crowd"]["hits"] == ["nb-p0: 2 VMs · the NSG: 2 to judge", "nb-r2: 12 protected · 1 to restore"]
+    assert [drawn[k]["mutual"] for k in ("eight", "twelve", "three", "crowd")] == [[], [], [], []]
 
 
 def test_a_satellite_s_words_touch_nothing_at_their_first_free_place(kept, drawn):
@@ -184,9 +202,9 @@ def test_a_satellite_s_words_touch_nothing_at_their_first_free_place(kept, drawn
 
 def test_a_label_that_touches_nothing_stays_where_it_is_drawn(kept, drawn):
     assert kept["three"]["at"] == drawn["three"]["at"]
-    for scene, moved in (("eight", "nsg:web"), ("twelve", "nb-law")):
-        others = {k: v for k, v in kept[scene]["at"].items() if k != moved}
-        assert others == {k: v for k, v in drawn[scene]["at"].items() if k != moved}
+    for scene, moved in (("eight", {"nsg:web"}), ("twelve", {"nb-law"}), ("crowd", {"nb-p0", "nb-r2"})):
+        others = {k: v for k, v in kept[scene]["at"].items() if k not in moved}
+        assert others == {k: v for k, v in drawn[scene]["at"].items() if k not in moved}
 
 
 def test_measured_at_each_draw(kept, drawn):
@@ -200,6 +218,33 @@ def test_measured_at_each_draw(kept, drawn):
 def test_a_sky_not_drawn_moves_nothing(kept, drawn):
     """Hidden (the list view, a phone): nothing measured — its words where the build draws them."""
     assert kept["hidden"]["at"] == drawn["eight"]["at"]
+
+
+def test_a_satellite_s_words_keep_clear_of_another_s_ring(kept):
+    """The crowd: vault-backup-1's line on a star as drawn, on nsg-prod-eu's words mirrored (placed before it), on the
+    ring of rsv, its neighbour below, under its own ring: over its ring, it touches nothing — nor anything else does."""
+    crowd = kept["crowd"]
+    assert crowd["hits"] == []                                 # a sun's words, a star, a ring: any satellite's
+    cx, cy, r = crowd["ring"]["nb-r2"]
+    (nx, ny, nan), (sx, sy, san) = crowd["at"]["nb-r2"]
+    assert (nx, sx, nan, san) == (cx, cx, "middle", "middle")
+    assert ny < sy < cy - r                                    # over its ring, its line under its name
+    rx, ry, rr = crowd["ring"]["nb-r0"]
+    assert abs(rx - cx) < 60 and ry - rr < cy + r + 30        # under its ring, its line would be on rsv's ring
+
+
+def test_the_satellites_words_keep_clear_of_each_other_in_their_order(kept, drawn):
+    """The crowd: nsg-prod-eu's words placed first (PROTECT's before RECOVER's), mirrored off a star, keep that
+    place; vault-backup-1's, mirrored too, would touch them: they go further. No two satellites' words touch."""
+    crowd, before = kept["crowd"], drawn["crowd"]
+    assert crowd["mutual"] == []
+    (pnx, pny, pan), (psx, psy, _) = crowd["at"]["nb-p0"]
+    (dnx, dny, dan), (dsx, dsy, _) = before["at"]["nb-p0"]
+    cx = crowd["ring"]["nb-p0"][0]
+    assert (dan, pan) == ("start", "end") and (pny, psy) == (dny, dsy)
+    assert abs(pnx - (2 * cx - dnx)) <= 1                     # mirrored (each rounded to the pixel)
+    vault_name, _ = crowd["at"]["nb-r2"]
+    assert vault_name[2] == "middle" and vault_name[1] < before["at"]["nb-r2"][0][1]       # neither drawn nor mirrored
 
 
 # ── The details window at the lists' zoom ─────────────────────────────────────────────────────────────────────────

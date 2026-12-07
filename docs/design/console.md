@@ -2107,16 +2107,26 @@ quatrième, le tenant d'une carte (ci-dessus, SKY12), a suivi IR1ca sans questio
   bouge.
 - **La fenêtre details au facteur des listes.** Dans le ciel, la fenêtre details d'une VM prend le zoom des listes
   (SKY15 : jusqu'à ×1,5 sur un grand écran, 1 en FHD). Sa hauteur reste bornée à 92vh de l'écran : la borne est
-  divisée par le facteur (`_detailsZoom`). Les autres fenêtres ne changent pas. À la fermeture, la fenêtre revient
+  divisée par le facteur (`_detailsZoom`). Les autres fenêtres ne changent pas, sauf celles qu'on ouvre depuis
+  details (voir les limites ci-dessous). À la fermeture, la fenêtre revient
   à ×1 (`closeModal`), pour que la fenêtre suivante, une confirmation par exemple, ne garde pas ce zoom. La bulle
   reste à ×1 : mesuré sur la maquette, à ×1,25 ou ×1,5 elle ne tient plus à droite de la VM, passe dessous et ne montre
   que 1,5 à 2 de ses 4 entrées.
 - **Les signaux non traités sur une ligne** dans To judge (voir JUG7 ci-dessus).
 
-Mesuré sur la maquette : 1 chevauchement avant, 0 après, au 34" comme en FHD, et rien d'autre ne bouge. Limite : une
-étiquette peut changer de côté quand le ciel change. Tests : `tests/unit/test_console_sky_labels.py` (le dessin
-exécuté sur un DOM qui mesure), `tests/unit/test_console_judge_group.py`, `tests/unit/test_console_sky_judged.py` ;
-mutants M5552–M5559 (`scripts/mutants/SKY17.py`).
+Mesuré sur la maquette : 1 chevauchement avant, 0 après, au 34" comme en FHD, et rien d'autre ne bouge. Limites :
+- Une étiquette peut changer de côté quand le ciel change.
+- La mesure voit ce que l'œil ne voit pas. Une étoile compte avec tout son groupe, y compris le nom d'une planète, à
+  opacité 0 au repos. Et la mesure ne se refait qu'à chaque dessin (toutes les 5 s), pas pendant que les planètes
+  tournent (90 s). Une sonde de la relecture (36 rafraîchissements sur 180 s, 12 VM par abonnement, mouvement actif)
+  n'a trouvé ni chevauchement ni changement de côté.
+- Une fenêtre ouverte depuis details (« 📋 Cmd », « ⚡ Review & turn on ») reprend la même `.modal` sans la fermer.
+  Elle garde ×1,5 et la borne de 92vh jusqu'à sa fermeture. Avant SKY17, elle héritait déjà de sa largeur.
+
+Tests : `tests/unit/test_console_sky_labels.py` (le dessin exécuté sur un DOM qui mesure ; une foule de trois VM,
+plusieurs satellites par module, tient les anneaux et les mots des satellites entre eux),
+`tests/unit/test_console_judge_group.py`, `tests/unit/test_console_sky_judged.py` ; mutants M5552–M5559 et
+M5603–M5604 (`scripts/mutants/SKY17.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets
