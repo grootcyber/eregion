@@ -1178,44 +1178,55 @@ def service_fingerprint(service: str) -> str:
         return ""
 
 
+# PST1 (#1798): the gestures that pin a service's key — said with every refusal of the key.
+PIN_MAKE = "make queue-keys, or make imladris-queue-keys"
+# PST1: read-only, what still passes — the gestures of the local state (verdicts, acknowledgements, Skip: FS1i's),
+# never an action. Said by the posture once the service's key is pinned: at the console's start, on the page.
+READ_ONLY_PASSES = REFUSALS["read_only"] + ": actions are not taken; verdicts, acknowledgements and Skip still pass"
+
+
 def posture(service: str, *, root=None, watch_public: bytes | None = None, fingerprint: str | None = None,
             now: datetime | None = None) -> dict:
     """FS1c: may this service ask the watch now — read from the status the watch signs, never from
-    the service's own environment. ``{"ok": bool, "why": …, "status": …}``: refused when the status
-    is missing, not one to believe, older than STATUS_STALE_S, says the watch read-only, or pins
-    no key — or another key — for this service. ``fingerprint``: the service's own key's (read
-    by default, never drawn)."""
+    the service's own environment. ``{"ok": bool, "state_ok": bool, "read_only": bool, "why": …, "status": …}``.
+    ``ok``, its actions pass: refused when the status is missing, not one to believe, older than STATUS_STALE_S,
+    pins no key — or another key — for this service, or says the watch read-only. PST1 (#1798): ``state_ok``, its
+    gestures of the local state (verdicts, acknowledgements, Skip) pass — the same, read-only aside; ``read_only``,
+    the status says it. The key is checked before read-only: a key not pinned is said in read-only too, never hidden
+    behind it. ``fingerprint``: the service's own key's (read by default, never drawn)."""
     doc, why = status_said(root=root, watch_public=watch_public)
     if doc is None:
         return {"ok": False, "why": why or (f"the watch publishes no status of the queue (runs/glorfindel/queue/"
-                                            f"{STATUS_NAME}): is it running, without {FLAG_ENV}={FLAG_OFF}?"), "status": None}
+                                            f"{STATUS_NAME}): is it running, without {FLAG_ENV}={FLAG_OFF}?"),
+                "state_ok": False, "read_only": False, "status": None}
     said = {k: doc.get(k) for k in ("posture", "since", "at")}
+    read_only = doc.get("posture") != "write"
+    held = {"state_ok": False, "read_only": read_only, "status": said}       # refused: nothing passes
     try:
         at = datetime.fromisoformat(doc.get("at"))
         if at.tzinfo is None:
             raise ValueError
     except (TypeError, ValueError):
-        return {"ok": False, "why": "the watch's status of the queue carries no readable time", "status": said}
+        return {"ok": False, "why": "the watch's status of the queue carries no readable time", **held}
     age = ((now or datetime.now(timezone.utc)) - at).total_seconds()
     if age > STATUS_STALE_S:
         return {"ok": False, "why": (f"the watch's status of the queue is {age:.0f} s old: the watch is stopped, "
-                                     "or no longer picks the queue up"), "status": said}
-    if doc.get("posture") != "write":
-        return {"ok": False, "why": REFUSALS["read_only"] + ": no gesture is taken", "status": said}
+                                     "or no longer picks the queue up"), **held}
     pins = doc.get("pins") if isinstance(doc.get("pins"), dict) else {}
     pinned = pins.get(service) if isinstance(pins.get(service), str) else ""
     if not pinned:
-        return {"ok": False, "why": f"the watch pins no key for the {service}: {PIN_GESTURE}", "status": said}
+        return {"ok": False, "why": f"the watch pins no key for the {service}: {PIN_GESTURE} ({PIN_MAKE})", **held}
     own = service_fingerprint(service) if fingerprint is None else fingerprint
     if not own:
         return {"ok": False, "why": (f"the {service}'s key of the queue is not drawn yet (~/.eregion/{service}/"
-                                     f"{watch_key.SERVICE_KEY_FILE}): restart it without {FLAG_ENV}={FLAG_OFF}"), "status": said}
+                                     f"{watch_key.SERVICE_KEY_FILE}): restart it without {FLAG_ENV}={FLAG_OFF}"), **held}
     if pinned != own:
         return {"ok": False, "why": (f"the watch pins another key for the {service} ({watch_key._short(pinned)}) "
                                      f"than its own ({watch_key._short(own)}): a key drawn again — pin this one "
-                                     f"({KEYS_ENV}, make queue-keys or make imladris-queue-keys)"),
-                "status": said}
-    return {"ok": True, "why": "", "status": said}
+                                     f"({KEYS_ENV}, {PIN_MAKE})"), **held}
+    if read_only:                       # PST1: the key good — the state's gestures pass, never an action
+        return {"ok": False, "why": READ_ONLY_PASSES, **held, "state_ok": True}
+    return {"ok": True, "why": "", "state_ok": True, "read_only": False, "status": said}
 
 
 def pin_problems(pins: Mapping[str, bytes], wrong=(), services=SERVICES) -> list[str]:

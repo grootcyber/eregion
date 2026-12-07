@@ -2348,7 +2348,11 @@ plus (ci-dessous).
   jamais dans l'environnement de la console. Les boutons de `_WRITE_HANDLERS` sont grisés, la raison
   en titre (`_writesBlocked`), quand ce statut manque, n'est pas à croire, a plus de 60 s, dit la
   watch en lecture seule, ou n'épingle pas la clé de la console (ou une autre). Le démarrage de la
-  console le dit aussi.
+  console le dit aussi. En lecture seule (PST1, #1798), la clé est regardée quand même : épinglée,
+  `queue` dit `state_ok: true` (verdicts, acquittements, Skip passent) et le démarrage le dit sans ✗,
+  les actions restant grisées ; non épinglée ou une autre, `state_ok: false`, le ✗ au démarrage et
+  une ligne dans le bandeau d'observation (`#observe-queue`, `_queueStateSaid`) avec le geste
+  (`make queue-keys`). Détail : [file-actions-signee.md](file-actions-signee.md), §9.
 - **L'attente bornée** : ce qui reste synchrone d'un geste — le dépôt (l'appel direct, jusqu'à
   FS1e, #1599, qui l'a retiré) — passe par un exécuteur à la console (`_gesture`, `GESTURES_IN_FLIGHT = 4`). Au-delà, refusé
   aussitôt (503, `busy`), jamais en file : une rafale de clics n'occupe plus les fils des autres routes.
