@@ -1173,8 +1173,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     seule chez eux, et elle est refusée avec la voie qui reste (« L'état local par la file ») ;
   - **ce qui ne change pas encore** : la préparation que la console affiche et son activation lisent
     les droits de **son** identité (`/api/readiness`, `/api/activate`) ; lectrice, elle y verrait
-    `cannot_isolate`. Une question ouverte à Jonathan (FS1d, « Ce qui reste ») : le geste de retrait
-    attend sa réponse. Le restore, lui, reste hors de la file (Q2) : tant que l'exécuteur de restore
+    `cannot_isolate`. Tranché 1 par Jonathan le 07/12 (FS1d, « Ce qui reste ») : la watch jugera avec
+    sa propre identité et écrira le résultat, que la console montrera ; pas encore codé, le geste de
+    retrait attend ce code. Le restore, lui, reste hors de la file (Q2) : tant que l'exécuteur de restore
     refuse tout (TOT1), un restore se lance du poste, sous un principal qui tient **Restore**.
 - **Le retrait des rôles d'écriture de la console et du bot** (FS1d, un geste de Jonathan, depuis un
   poste, dans l'ordre de [`design/file-actions-signee.md`](design/file-actions-signee.md) §4.2) :
@@ -1190,7 +1191,7 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
      montre que la destruction des attributions `azurerm_role_assignment.session_drain_principals`, puis
      l'apply ; une ligne posée à la main ailleurs, par `az role assignment delete --ids <id>` ;
   4. **Restore**, **Restore Neutralize** et **Restore Staging** : seulement quand le restore a un autre
-     chemin (l'exécuteur de restore armé, TOT1, ou la réponse de Jonathan à la question du restore) ;
+     chemin (l'exécuteur de restore armé, TOT1 : tranché A par Jonathan le 07/12, Q-D de FS1d) ;
      d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent. Allumer TOT1 les retire, et
      c'est son étape bloquante (« Allumer le restore depuis un bouton (TOT1) », « Avant tout ») : tant
      qu'ils restent, une console ou un bot pris restaure sur Azure sans code (TOT1c) ;
@@ -1219,8 +1220,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   La watch, la console et le bot écrivent donc avec la même identité, sur le banc seulement : ce
   que ça ouvre et ce qui le borne, au modèle de menace. **La séparation (Q3, FS1d)** : couper le point
   de jeton à la console et au bot (la règle `DOCKER-USER` d'IR1cj, sur le réseau `notoken`) et leur
-  donner un principal lecteur — elle attend deux réponses de Jonathan (comment ce lecteur s'authentifie
-  sur Imladris ; comment le réseau se choisit sans casser un poste ni `make team-start`) ; d'ici là,
+  donner un principal lecteur — ses deux questions sont tranchées par Jonathan le 07/12 (le lecteur
+  s'authentifie par un certificat, comme l'exécuteur de restore ; le réseau se choisit par une variable,
+  `EREGION_READER_NETWORK`), sans être encore codées (FS1d, #1598) ; d'ici là,
   la console et le bot d'Imladris lisent et écrivent avec l'identité de la VM, et leurs gestes passent
   quand même par la file
   ([`design/modele-de-menace.md`](design/modele-de-menace.md), §5).
@@ -2301,8 +2303,10 @@ quand le verbe suivant peut partir ; redemander depuis la console après cette h
   approbation qui ne tient pas, une cible de `never_target`, une preuve absente) ou un registre illisible.
 
 **Ce qui reste avant son premier démarrage sur Imladris** : le magasin des cartes (`~/.glorfindel/`) n'est pas
-monté dans son conteneur (IR1ci : « ni `~/.glorfindel` ») ; `identity` refuse donc de démarrer tant que ce
-montage n'est pas décidé, dans le compose et `identity_host.sh` (sous le CODEOWNERS).
+monté dans son conteneur (IR1ci : « ni `~/.glorfindel` ») ; `identity` refuse donc de démarrer. Le montage est
+tranché A par Jonathan le 07/12 : le magasin en lecture seule, les cartes d'`identity` déposées signées dans
+`runs/identity/` et ouvertes par la watch (FS1). Un lot de suite le code avant le premier vrai verbe, dans le
+compose et `identity_host.sh` (sous le CODEOWNERS) ; d'ici là, `identity` écrit encore ses cartes lui-même.
 
 ### La watch accorde chaque écriture d'identity à son reçu (IR1d, #1651)
 
