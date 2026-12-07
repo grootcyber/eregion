@@ -42,8 +42,9 @@ served. **A price of 0** (MBC3, #1863, glorfindel/model_price.py) is a price for
 ceiling per minute alone; anywhere else it counts `UNKNOWN_USD`: LiteLLM's shipped map prices 0 a model it lists
 without a price, and LiteLLM falls back on it without a word. **The option « local model »**
 (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`): every call counted `REAL_USD / N` (an unknown one too, and each call of a
-share), whatever the price read — N calls a day for the real, each bound below so many calls; malformed, 0 or less:
-off, said. The watch says its model, the price read and its source at its start (`price_said`).
+share), whatever the price read — N calls a day for the real, each bound below so many calls; malformed, 0 or less,
+above 10**9: off, said. A line of Annatar's planner of a price unknown keeps `UNKNOWN_USD` configured. A local
+model LiteLLM cannot price (it raises) counts 0, as a 0 read. The watch says its model, the price read and its source at its start (`price_said`).
 
 **The overrun is bounded by the share of a decision admitted.** A decision is admitted (`judge`) only when
 its share — the calls it may make (`DecisionGate.share`), each priced `UNKNOWN_USD` — fits in every bucket it
@@ -244,14 +245,16 @@ def _used(response) -> bool:
 def price(litellm, response, model: str, base_url: str | None = None) -> float | None:
     """What LiteLLM prices this call, in dollars; None when it cannot — an unknown cost, never 0. MBC3 (#1863): a 0
     is a price for a local model alone (`models.is_local`, at `base_url`, None: the watch's GLORFINDEL_LLM_BASE_URL);
-    anywhere else it is unknown — LiteLLM's shipped map prices 0 a model it lists without a price."""
+    anywhere else it is unknown — LiteLLM's shipped map prices 0 a model it lists without a price. For a local
+    model, a price LiteLLM cannot read (it raises: ollama_chat/llama3, a vLLM at localhost) counts 0 too (r1)."""
+    local = models.is_local(model, model_price.base_url() if base_url is None else base_url)
     try:
         cost = litellm.completion_cost(completion_response=response, model=model)
     except Exception:
-        return None
+        return 0.0 if local else None
     if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
         return None
-    if cost == 0 and not models.is_local(model, model_price.base_url() if base_url is None else base_url):
+    if cost == 0 and not local:
         return None
     return float(cost)
 
@@ -361,12 +364,15 @@ class Ledger:
         self.vm_usd = _usd(_ENV["vm"], VM_USD)
         self.unknown_usd = _usd(_ENV["unknown"], UNKNOWN_USD, positive=True)
         # MBC3: the option « local model » — N calls a day, each counted the real's day / N (an unknown call too),
-        # whatever the price read; off (unset, malformed, 0 or less), said at the start (`price_said`).
+        # whatever the price read; off (unset, malformed, 0 or less, above 10**9), said at the start (`price_said`).
         self.local_calls, self.local_off = model_price.local_calls()
         if self.local_calls and self.real_usd <= 0:
             self.local_calls, self.local_off = None, (f"the real budget at $0 (every call refused): the option « local "
                                                       f"model » ({model_price.LOCAL_CALLS_ENV}) is off")
         self.per_call = self.real_usd / self.local_calls if self.local_calls else None
+        # r1: the price of the unknown configured, for the lines `_merge` reads that the option does not count —
+        # Annatar's planner's (another model, billed); `unknown_usd` is this watch's own calls' and their shares'.
+        self._unknown_dollars = self.unknown_usd
         if self.per_call is not None:
             self.unknown_usd = self.per_call
         self._lock = threading.Lock()
@@ -440,7 +446,7 @@ class Ledger:
         self._read_well = not lost              # LIM1: read as it was written, or a day of before
         if read.bad:
             self.note = (f"{read.bad} line(s) unreadable in the day's journal of calls, each counted at the "
-                         f"unknown price ({self.unknown_usd:.2f} $)")
+                         f"unknown price ({self._unknown_dollars:.2f} $)")
         if not lost:
             return state
         if read.present:
@@ -488,12 +494,13 @@ class Ledger:
         state["filled"] = datetime.fromtimestamp(self._clock(), timezone.utc).isoformat()
 
     def _merge(self, state: dict, read: model_journal.Read, *, larger: bool = False) -> None:
-        """The calls a read brought, each at its price (unknown: `UNKNOWN_USD`), into ``state``: added, or —
-        ``larger``, the count of the file beside the journal — the larger of the two by bucket."""
+        """The calls a read brought, each at its price (unknown: `UNKNOWN_USD` — the price configured, never the
+        option's `per_call`: a line of Annatar's planner is another model's, billed, MBC3 r1), into ``state``: added,
+        or — ``larger``, the count of the file beside the journal — the larger of the two by bucket."""
         tally: dict = {"spent": {}, "calls": {}, "unknown": {}}
         for keys, usd in read.calls:
             for key in keys:
-                tally["spent"][key] = tally["spent"].get(key, 0.0) + (self.unknown_usd if usd is None else usd)
+                tally["spent"][key] = tally["spent"].get(key, 0.0) + (self._unknown_dollars if usd is None else usd)
                 tally["calls"][key] = tally["calls"].get(key, 0) + 1
                 if usd is None:
                     tally["unknown"][key] = tally["unknown"].get(key, 0) + 1

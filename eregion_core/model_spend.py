@@ -177,7 +177,8 @@ def cost(litellm, response, model: str, exc=None, base_url: str = "") -> float |
     None when it cannot be priced — a failed call, a response that says no tokens read. MBC3 (#1863): a price of 0
     for a model that is not local (`models.is_local`, at the call's `base_url`) is unknown too — LiteLLM's shipped
     map prices 0 a model it lists without a price; the planner's line then pauses the exercises sooner, never
-    later."""
+    later. For a local model, a price LiteLLM cannot read (it raises: ollama_chat/llama3) counts 0, as the watch's
+    breaker counts it (glorfindel/model_budget.py, `price`)."""
     if exc is not None:
         limited = getattr(exc, "status_code", None) == 429 or type(exc).__name__ == "RateLimitError"
         return 0.0 if limited else None
@@ -188,7 +189,7 @@ def cost(litellm, response, model: str, exc=None, base_url: str = "") -> float |
     try:
         usd = litellm.completion_cost(completion_response=response, model=model)
     except Exception:
-        return None
+        return 0.0 if models.is_local(model, base_url) else None
     if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not math.isfinite(usd) or usd < 0:
         return None
     if usd == 0 and not models.is_local(model, base_url):

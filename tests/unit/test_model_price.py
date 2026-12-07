@@ -101,6 +101,35 @@ def test_a_zero_of_a_local_model_stays_zero(monkeypatch):
     assert mb.price(_LiteLLM(cost=0.02), {}, "anthropic/claude-sonnet-5-5") == pytest.approx(0.02)
 
 
+def test_a_local_model_litellm_cannot_price_counts_zero(monkeypatch):
+    """r1 (measured on LiteLLM 1.100.4): `completion_cost` raises for ollama_chat/llama3 and for openai/<x> at
+    http://localhost:8000 — for a local model, 0 as a 0 read; for any other, unknown. A price above 0 read for a
+    local model stays that price."""
+    raising = _LiteLLM(cost=None)
+    assert mb.price(raising, {}, "ollama_chat/llama3") == 0.0
+    assert mb.price(raising, {}, "openai/served", base_url="http://localhost:8000") == 0.0
+    monkeypatch.setenv(models.BASE_URL, "http://localhost:8000/v1")
+    assert mb.price(raising, {}, "openai/served") == 0.0
+    assert mb.price(raising, {}, "openai/served", base_url="https://api.example.com") is None
+    assert mb.price(raising, {}, "hosted_vllm/served", base_url="") is None
+    assert mb.price(_LiteLLM(cost=0.004), {}, "ollama_chat/llama3") == pytest.approx(0.004)
+    response = {"usage": {"prompt_tokens": 10, "completion_tokens": 2}}
+    assert model_spend.cost(raising, response, "ollama_chat/llama3") == 0.0
+    assert model_spend.cost(raising, response, "openai/served", base_url="http://localhost:8000") == 0.0
+    assert model_spend.cost(raising, response, "anthropic/claude-opus-5-5") is None
+
+
+def test_the_ledger_keeps_a_local_model_litellm_cannot_price_at_zero(tmp_path, monkeypatch):
+    """r1: a hundred calls of a vLLM at localhost that LiteLLM cannot price — never a breaker tripped at ~100 calls
+    on a spend that never was (the ceiling per minute bounds them)."""
+    monkeypatch.setenv("GLORFINDEL_MODEL_REAL_USD_PER_DAY", "0.10")
+    monkeypatch.setenv(models.BASE_URL, "http://localhost:8000/v1")
+    ledger = _ledger(tmp_path)
+    for _ in range(5):
+        _call(_LiteLLM(cost=None))
+    assert ledger._state["spent"]["real"] == 0.0 and not ledger._state["unknown"].get("real")
+
+
 def test_the_ledger_counts_a_zero_outside_a_local_model_at_the_unknown(tmp_path, monkeypatch):
     """M5591: two calls priced 0 by a model that is not local exhaust a real of 0.10 $ — the breaker is not blind."""
     monkeypatch.setenv("GLORFINDEL_MODEL_REAL_USD_PER_DAY", "0.10")
@@ -151,7 +180,7 @@ def test_the_planner_s_line_reads_the_call_s_address(tmp_path):
 
 # ── the option « local model »: N calls a day (M5593) ─────────────────────────────────────────
 
-@pytest.mark.parametrize("raw", ["abc", "0", "-3", "inf", "nan", "2.5", "1e3", "four"])
+@pytest.mark.parametrize("raw", ["abc", "0", "-3", "inf", "nan", "2.5", "1e3", "four", "1000000001", "1" + "0" * 309])
 def test_a_malformed_option_is_off_and_said(raw):
     """M5593: malformed, 0 or less, not a whole number — off, with a reason; never a bound of 0, never none."""
     calls, why = model_price.local_calls({_OPTION: raw})
@@ -162,6 +191,7 @@ def test_the_option_unset_is_off_in_silence():
     assert model_price.local_calls({}) == (None, "")
     assert model_price.local_calls({_OPTION: "  "}) == (None, "")
     assert model_price.local_calls({_OPTION: " 40 "}) == (40, "")
+    assert model_price.local_calls({_OPTION: str(model_price.LOCAL_CALLS_MAX)}) == (model_price.LOCAL_CALLS_MAX, "")
 
 
 def test_the_option_bounds_the_calls_a_day(tmp_path, monkeypatch):
@@ -181,8 +211,10 @@ def test_the_option_bounds_the_calls_a_day(tmp_path, monkeypatch):
     assert "local model: 4 calls a day" in line and "$0.1000" in line and not loud
 
 
-@pytest.mark.parametrize("raw", ["abc", "0", "-3", "inf"])
+@pytest.mark.parametrize("raw", ["abc", "0", "-3", "inf", "1" + "0" * 309])
 def test_a_malformed_option_leaves_the_dollars_and_is_said_at_the_start(tmp_path, monkeypatch, raw):
+    """r1: a whole number past a float's range (309 digits) — off, said; the start never falls (it raised an
+    OverflowError in Ledger.__init__)."""
     monkeypatch.setenv(_OPTION, raw)
     ledger = _ledger(tmp_path)
     assert ledger.local_calls is None and ledger.per_call is None and ledger.unknown_usd == mb.UNKNOWN_USD
@@ -195,6 +227,19 @@ def test_the_option_with_a_real_budget_of_nothing_is_off(tmp_path, monkeypatch):
     monkeypatch.setenv(_OPTION, "40")
     ledger = _ledger(tmp_path)
     assert ledger.local_calls is None and ledger.per_call is None and "the real budget at $0" in ledger.local_off
+
+
+def test_the_option_leaves_the_planner_s_unknown_at_its_price(tmp_path, monkeypatch):
+    """M5598 (r1): under the option, the watch's own calls count the real / N; a line of Annatar's planner of a price
+    unknown (`usd: null` — another model, billed) keeps the price of the unknown configured, never $0.0005."""
+    monkeypatch.setenv(_OPTION, "10000")
+    ledger = _ledger(tmp_path)
+    assert ledger.per_call == pytest.approx(0.0005) and ledger._unknown_dollars == pytest.approx(mb.UNKNOWN_USD)
+    path = model_spend.day_file(tmp_path / "planner", ledger._state["day"])
+    model_spend.append(path, model_spend.entry(model_spend.PLANNER, ("exercise",), None, ledger._clock()))
+    _call(_LiteLLM(cost=None))
+    spent = ledger._state["spent"]
+    assert spent["exercise"] == pytest.approx(mb.UNKNOWN_USD) and spent["real"] == pytest.approx(0.0005)
 
 
 def test_the_option_never_raises_the_ceiling_per_minute(tmp_path, monkeypatch):
@@ -239,6 +284,16 @@ def test_the_start_says_a_local_model():
     assert "(local)" in line and not loud
 
 
+def test_the_start_says_a_local_model_litellm_cannot_price():
+    """r1: no price LiteLLM knows for a local model — local, $0, and the option named for a bound a day; not loud."""
+    for model, base in (("ollama_chat/llama3", ""), ("openai/served", "http://localhost:8000")):
+        line, loud = _said(model, {}, base=base)
+        assert "(local)" in line and "no price LiteLLM knows" in line and not loud
+        assert f"local ($0, bounded by the ceiling per minute) — for a bound a day: {_OPTION}=N" in line
+    line, loud = _said("ollama/llama3", {"ollama/llama3": (0.5, 1.0)})
+    assert "counted at this price" in line and not loud
+
+
 def test_the_start_says_a_model_without_a_price():
     line, loud = _said("hosted_vllm/served", {})
     assert loud and "no price LiteLLM knows" in line and "unknown — each call counted $0.05" in line
@@ -247,6 +302,17 @@ def test_the_start_says_a_model_without_a_price():
 def test_the_start_says_the_option():
     line, loud = _said("openai/served", {}, calls=40, per_call=0.125)
     assert "local model: 40 calls a day — each counted $0.1250 (the real's $5.00 / 40)" in line and not loud
+
+
+def test_the_start_says_the_option_on_a_model_priced_loud():
+    """r1: the option on a model that is not local and that LiteLLM prices above 0 — calls stand in for dollars
+    really spent: said loud. On a local model, or a model without a price, it is not."""
+    line, loud = _said(_SONNET, {_SONNET: (2.0, 10.0)}, calls=40, per_call=0.125)
+    assert loud and "local model: 40 calls a day" in line and "calls stand in for dollars really spent" in line
+    line, loud = _said("ollama/llama3", {"ollama/llama3": (2.0, 10.0)}, calls=40, per_call=0.125)
+    assert not loud and "stand in" not in line
+    line, loud = _said(_SONNET, {_SONNET: (0.0, 0.0)}, calls=40, per_call=0.125)
+    assert not loud
 
 
 def test_the_map_s_source_is_read_from_litellm_s_record(monkeypatch):
