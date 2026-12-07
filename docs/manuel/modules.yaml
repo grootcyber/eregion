@@ -6189,6 +6189,16 @@ briques:
     issue: 1777
     doc: docs/design/preuves.md
 
+  - id: g-reaffirmation-isolement-retrecie
+    composant: glorfindel
+    poste: g-verifier
+    nom: "An isolation's drift episode narrows like a block's: its card records what it said gone or unread, each pass keeps only what still holds of it, and a NIC held back since, then gone again, is worse and said again, once; one card per episode otherwise; the same for a put-back that failed or held in part; the 0.8.2 gate's L1 sequence frozen (the gate's 29 steps and a shrinking to five, both red on 5aa4fc423); mutants M5588-M5590 and M5597 caught"
+    etat: main
+    release: "0.7"
+    lots: [INV10]
+    issue: 1861
+    doc: docs/design/preuves.md
+
   - id: s-mutants-restore-iso3
     composant: socle
     poste: s-prouver

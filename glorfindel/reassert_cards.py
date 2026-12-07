@@ -166,8 +166,9 @@ def episode(key: str, ip: str, over: bool) -> None:
 # episode (L1Q, second review). Known limit, wanted: under a pending card, a drift that comes
 # and goes makes a card at each return — a card too many rather than a disappearance unsaid.
 # In memory only, as the episode it narrows: after a restart the disappearance is said again
-# anyway (`drift_said`), and no write is refused.
-_NARROWED: dict[tuple[str, str], dict] = {}
+# anyway (`drift_said`), and no write is refused. An isolation's (its ip "") is the set of what
+# its card read gone or unread (`iso_said`, `iso_worse`, INV10).
+_NARROWED: dict[tuple[str, str], dict | frozenset] = {}
 
 
 def drift_baseline(key: str, ip: str, said):
@@ -178,6 +179,33 @@ def drift_baseline(key: str, ip: str, said):
 def narrow_drift(key: str, ip: str, now: dict) -> None:
     """Not worse than the card: what holds now is the new baseline, the card pending or not."""
     _NARROWED[(key.lower(), ip)] = now
+
+
+def _iso_gone(v: dict) -> set[str]:
+    """What an isolation's check reads gone: its NICs no deny of ours covers, its rules missing."""
+    return {str(x) for f in ("uncovered_nics", "missing_rules", "held_missing") for x in v.get(f) or []}
+
+
+def iso_said(key: str, v: dict) -> None:
+    """An isolation's drift card marked: what it read gone, or could not read, is what it said (INV10).
+    In memory, as the episode it belongs to (`episode`, which clears it): after a restart, said again."""
+    _NARROWED[(key.lower(), "")] = frozenset(_iso_gone(v) | {str(x) for x in v.get("unreadable_nics") or []})
+
+
+def iso_worse(key: str, v: dict) -> bool:
+    """An isolation's episode open: worse than what still holds of its card — a NIC or a rule read gone that the
+    card neither said gone nor could read, or that was read back since. And what holds now narrows it, before
+    any write of the pass, worse or not (the block's L1Q, `drift_meet`): one NIC of a VM held back (its rules
+    put back) while another stayed gone (our quarantine NSG read altered) left the episode open, the card
+    acknowledged — and the first NIC's rules gone again read « said », in silence (L1, INV10, the 0.8.2 gate's
+    machine). No record (a card from before this process, or marked by an older version): as before."""
+    k = (key.lower(), "")
+    said = _NARROWED.get(k)
+    if not isinstance(said, frozenset):
+        return False
+    gone = _iso_gone(v)
+    _NARROWED[k] = said & (gone | {str(x) for x in v.get("unreadable_nics") or []})
+    return bool(gone - said)
 
 
 def drift_meet(said, now: dict):
