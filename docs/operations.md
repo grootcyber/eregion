@@ -3495,8 +3495,9 @@ le dépôt. Rien de ce qui part sur Imladris ne nomme la paire (`infra/glorfinde
 **Le geste, à la main de Jonathan :**
 1. **La clé, sur le poste** : `make bench-restore-key`. Elle écrit
    `~/eregion-secrets/workstation-restore/restore.pem` (la clé et son certificat, `0600`, le répertoire
-   `0700`) et `cert.pem` (la partie publique seule), puis dit l'empreinte et la date d'expiration (un an).
-   Un `restore.pem` déjà là n'est jamais écrasé.
+   créé `0700`) et `cert.pem` (la partie publique seule), puis dit l'empreinte et la date d'expiration (un an).
+   Un `restore.pem` déjà là n'est jamais écrasé. Un répertoire déjà là (`--dir`) garde ses droits : s'il
+   n'est pas en `0700`, rien n'est tiré, la raison dite.
 2. **La partie publique dans le Terraform** : `cp infra/glorfindel-host/workstation_restore.auto.tfvars.example
    infra/glorfindel-host/workstation_restore.auto.tfvars` (ignoré par git), puis `cert.pem` collé entier
    dans `workstation_restore_certificate` (une chaîne sur plusieurs lignes : `<<-EOT … EOT`). Sans lui, le
@@ -3513,9 +3514,14 @@ le dépôt. Rien de ce qui part sur Imladris ne nomme la paire (`infra/glorfinde
    EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH=$HOME/eregion-secrets/workstation-restore/restore.pem`
    (`.envrc.example`), avec `AZURE_TENANT_ID`, puis `direnv allow`. Et pour que la watch lise la
    neutralisation d'un restore du poste (REC1) : `terraform -chdir=infra/glorfindel-host output -raw
-   workstation_restore_object_id` ajouté à `GLORFINDEL_RESTORE_PRINCIPALS` dans `host.env`, puis
-   `make imladris-push` et la watch recréée (`make imladris-ssh`, puis `cd eregion && docker compose up -d
-   --no-deps watch`).
+   workstation_restore_object_id` ajouté à `GLORFINDEL_RESTORE_PRINCIPALS` **dans le `.envrc`** : c'est
+   de lui que `host_env.py` recopie la variable, et un `host.env` réécrit (`make imladris-env`, un Imladris
+   reconstruit) la reprend de là — ajoutée dans `host.env` seul, elle s'y perdrait, et la neutralisation
+   d'un restore du poste redeviendrait le geste d'un tiers. Sur un Imladris en place, `make imladris-env`
+   refuse d'écraser `host.env` (le jeton de la console changerait) et `--add` n'écrit que
+   `GLORFINDEL_INJECTOR_PRINCIPALS` : la même valeur se reporte alors aussi sur la ligne
+   `GLORFINDEL_RESTORE_PRINCIPALS` de `host.env`, les deux identiques. Puis `make imladris-push` et la watch
+   recréée (`make imladris-ssh`, puis `cd eregion && docker compose up -d --no-deps watch`).
 5. **La vérification, sans montrer la clé** : `make bench-restore-check`. Elle doit dire trois ✓ : les
    deux variables posées et le fichier à l'opérateur seul, hors du dépôt ; `Certificate <empreinte>, valid
    until <date>` — la même empreinte qu'Entra montre sous les certificats de l'application
@@ -3525,7 +3531,7 @@ le dépôt. Rien de ce qui part sur Imladris ne nomme la paire (`infra/glorfinde
 
 **Sans la paire, `make bench-restore` refuse** avant tout appel au cloud — c'est son premier garde, avant
 même de lire l'état d'Imladris —, en nommant la variable qui manque (ou le fichier : absent, un lien,
-lisible par d'autres, dans le dépôt, sans clé ou sans certificat), le geste et où écrire les variables.
+un second nom de la clé — un lien dur —, lisible par d'autres, dans le dépôt, sans clé ou sans certificat), le geste et où écrire les variables.
 La paire de la console, même posée, ne la remplace jamais. Le restore reçoit `AZURE_CLIENT_ID` et
 `AZURE_CLIENT_CERTIFICATE_PATH`, tout `AZURE_CLIENT_SECRET` retiré de son environnement (azure-identity
 préfère un secret posé au certificat), pour cette commande seulement ; `glorfindel restore` dit
@@ -3534,7 +3540,7 @@ préfère un secret posé au certificat), pour cette commande seulement ; `glorf
 **Le renouveler** (un an, ou la clé perdue) : `restore.pem` et `cert.pem` retirés à la main, puis les
 étapes 1, 2, 3 et 5 ; le client id ne change pas. **Le retirer** : `workstation_restore_enabled = false`,
 le plan relu (des destructions seules), l'apply, puis les deux variables ôtées du `.envrc` et l'object id
-de `GLORFINDEL_RESTORE_PRINCIPALS`.
+de `GLORFINDEL_RESTORE_PRINCIPALS` (du `.envrc` et de `host.env`).
 
 ### Allumer le restore depuis un bouton (TOT1)
 
