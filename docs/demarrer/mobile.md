@@ -197,8 +197,9 @@ arrête pas.
 **Le prix, à dire franchement.** Une session `tmux` qui dure est un terminal que **tout processus du
 même utilisateur peut piloter** (`tmux send-keys -t banc …`), une session d'agent comprise. Elle
 tape alors dans un vrai terminal, hors de son worktree, sans `EREGION_AGENT_SESSION` : le garde de
-session, le nom tapé et le contrôle du terminal ne voient que l'opérateur. Avec la paire de la
-console chargée dans cette session, elle pourrait lancer un restore. D'où :
+session, le nom tapé et le contrôle du terminal ne voient que l'opérateur. Avec la paire du poste
+chargée dans cette session (TOT1e) — ou celle de la console, tant qu'elle garde ses rôles du restore
+(TOT1) —, elle pourrait lancer un restore. D'où :
 - **ne pas garder `.envrc` chargé dans une session qui dure** : le sourcer dans la seule commande,
   `zsh -c 'source .envrc && make bench-restore TARGET=… RUN=…'`, ou quitter la session (`exit`)
   après le geste ;
@@ -407,7 +408,7 @@ make bench-run TARGET=vm-celebrimbor-gondolin SCENARIO=T1486              # tape
 
 `make orodruin-exercise` exige lui aussi un terminal pour les noms qu'il fait taper.
 
-Puis le restore, depuis le poste, sous la paire de la console :
+Puis le restore, depuis le poste, sous la paire du poste (sa paire à lui, jamais celle de la console : [`docs/operations.md`](../operations.md#la-paire-du-poste-tot1e), « La paire du poste (TOT1e) ») :
 
 ```zsh
 make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id> DRY_RUN=1   # la paire, le moment, la VM, le nom tapé, l'essai à blanc
@@ -415,8 +416,11 @@ make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id>             # tap
 ```
 
 `make bench-restore` (`scripts/bench_restore.py`) :
-- exige un terminal, puis la paire de la console (`EREGION_CONSOLE_AZURE_CLIENT_ID`, `…_SECRET`) :
-  vide, le restore prendrait une autre identité sans le dire (RST1) ;
+- exige la paire du poste (`EREGION_WORKSTATION_RESTORE_CLIENT_ID`, `…_CERTIFICATE_PATH`, la clé à
+  l'opérateur seul, hors du dépôt), lue avant tout appel au cloud, puis un terminal : sans elle, il
+  refuse en disant le geste qui la pose (`make bench-restore-key`, puis `make bench-restore-check`) ;
+  la paire de la console, même chargée, ne la remplace jamais (vide, le restore prendrait une autre
+  identité sans le dire : RST1) ;
 - prend pour `--before` le T0 du run, son `attack_started` (la règle de SEC4c), tel que `make
   bench-report` l'a écrit dans `runs/bench/<run_id>.json` : celui de `RUN=` (la commande que donne
   `make bench-run`). Sans `RUN=`, il prend le seul rapport de `TARGET`, et l'affiche avant de faire

@@ -95,8 +95,9 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   (elle dit qui lève : un humain), la porte lue est rendue à côté (`seen["door"]`) ; rien n'est lu après
 >   elle (ni les ports de la probation, ni la réinfection : la retenue a déjà donné le verdict). La
 >   configuration de la levée illisible, aucune porte n'est lue (LEV5b : au geste, elle est `unreadable`) ;
-> - **la watch la note à chaque passe** : pour les cas 2 et 3 par son calcul habituel, pour le cas 1 par
->   `recovery_watch._held_door` (la règle relue avec la raison de la retenue) ; la lecture est notée comme
+> - **la watch la note** : à chaque passe pour les cas 2 et 3, par son calcul habituel ; pour le cas 1, une
+>   fois, à la passe qui émet le signal, par `recovery_watch._held_door` (la règle relue avec la raison de
+>   la retenue ; le signal émis, la watch ne relit plus ce job) ; la lecture est notée comme
 >   toute autre (`door_read`, `_note_door`), donc la console (`GET /api/lift/<vm>`) et le bot la montrent.
 >   **Aucune levée autonome ne change** : le verdict, la carte (`release_hold`, `lift_signal_after_restore`,
 >   `lift_human`) et le signal du cas 1 sont ceux d'avant ; une porte `closed` ne lève rien seule ;
@@ -161,8 +162,10 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   placement, une carte ajoutée qu'Internet atteint sur un port d'administration sans règle, LEV4 r2), une
 >   alerte, dite une fois (`ports_rule.displaced_at`), jamais reposée ni déplacée ; elle nomme l'ancienne
 >   adresse d'une carte et la VM qui la tient, relues à chaque passe et redites pour un fait nouveau
->   seulement (`displaced`, `displaced_said`), et la ligne de la probation ne dit plus « closed » (INV6b) ;
->   une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite (INV6b) ;
+>   seulement (`displaced`, `displaced_said`), et la ligne de la probation ne dit plus « closed » (INV6b ; une
+>   règle **partie**, son alerte posée, s'y dit encore « closed » : une suite à coder) ;
+>   une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite sur le cloud (son
+>   état local note ce qui est dit ; INV6b) ;
 >   illisible, dite, rien d'écrit ;
 > - **la réisolation par le code** (§6.3) : `glorfindel/probation_decision.py`, en tête de `decide`, garde par
 >   garde, sans enquête, sans modèle ni mémoire (`decided_by: probation`, écarté de `store_cycle`). Le seuil :
@@ -730,6 +733,15 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
   - **un exercice prouvé** (le même calcul que la watch, §5) : la levée est sans probation ;
   - **l'absence prouvée d'un restore** (le coffre lu, aucun job depuis l'isolement) : la levée est
     sans probation, comme aujourd'hui (un faux positif levé par un humain) ;
+  - **la VM prouvée supprimée** (ISO23b, #1833 ; décision de Jonathan du 07/12, Q33 B) : sa propre
+    lecture répond « not found » (`vm_gone`, la preuve d'ISO23, `reassert_gone._is_gone`), lue avant tout
+    le reste du plan. La levée est **sans probation**, et le reçu, la carte `vm_gone` et la CLI le disent
+    (« VM deleted: no probation ») : il n'y a plus rien à surveiller, la règle des ports n'a nulle part
+    où se poser. Le prix choisi : une VM recréée ensuite sous le même id n'hérite d'aucune probation.
+    Tout autre cas garde la probation : un 404 d'une carte sous une VM présente, une lecture refusée
+    (403) ou freinée (429), une VM recréée avant la levée (sa lecture la trouve). Une probation
+    suspendue que la VM avait reste telle quelle, et son geste de sortie est dit (`glorfindel probation
+    end <rg>/<vm>`). `glorfindel reset` suit la même règle : un seul plan ;
   - le bouton dit « Lift into probation ». Sur une carte `lift_door_open`, il demande de confirmer :
     la porte est ouverte ;
   - il n'y a pas de « lever sans probation » en un clic. Un humain qui veut finir la probation le fait
@@ -745,7 +757,8 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
 positif levé par un humain, ou d'une VM nettoyée à la main. Elle ne met pas en probation : une
 probation après une levée humaine sans restore est un autre sujet, à décider hors de LEV1 (§15,
 points ouverts). **Une VM dont la probation est suspendue** (réisolée pendant sa probation, §6.5) en
-est l'exception : levée sans restore, elle reprend sa probation.
+est l'exception : levée sans restore, elle reprend sa probation. Sauf supprimée : sa levée n'en
+ouvre ni n'en reprend aucune, la probation suspendue reste telle quelle (ISO23b, ci-dessus).
 
 ---
 
@@ -1429,7 +1442,7 @@ Chaque endroit qui reconnaît les règles de Glorfindel la reconnaît, et LEV4 l
 | le balayage des orphelines : les préfixes de `glorfindel/providers/azure/sweep.py:314` | gagne `glorfindel-probation-` |
 | le balayage : `state_nics` et `live_names` | les cartes et les noms de l'état de probation en font partie : une règle de probation d'une carte vivante n'est jamais une orpheline |
 | `glorfindel reset` (`sweep_vm_rules`) | retire aussi les règles de probation de la VM, par leur nom, avec ou sans état. **Posé par LEV4 autrement** : la règle d'une probation vivante reste (sa fin la retire), seule celle qu'aucun état ne nomme part ; un état illisible n'en retire aucune |
-| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une règle `held` — une repose refusée l'a laissée, nommée par l'état — est relue comme une `placed`, et sa disparition dite au même débit (PRB3). Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3). **Dire vrai (INV6b, #1828, décision du 07/12, Q12)** : la règle dite `displaced`, la ligne de la probation (`ports_said` : la carte de levée de la console, `glorfindel list`, le bot, `glorfindel probation status`) ne dit plus jamais « closed » mais « ports not known closed: the rule stayed on the old address … » ; la carte nomme l'ancienne adresse et la VM qui la tient (`glorfindel/probation_displaced.py`, par `nic_left_addresses` et `private_ip_owners` seulement), relue à chaque passe et redite pour un fait nouveau seulement ; une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite : déplacée, dite ; partie, laissée à la prochaine levée |
+| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une règle `held` — une repose refusée l'a laissée, nommée par l'état — est relue comme une `placed`, et sa disparition dite au même débit (PRB3). Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3). **Dire vrai (INV6b, #1828, décision du 07/12, Q12)** : la règle dite `displaced`, la ligne de la probation (`ports_said` : la carte de levée de la console, `glorfindel list`, le bot, `glorfindel probation status`) ne dit plus jamais « closed » mais « ports not known closed: the rule stayed on the old address … » ; la carte nomme l'ancienne adresse et la VM qui la tient (`glorfindel/probation_displaced.py`, par `nic_left_addresses` et `private_ip_owners` seulement), relue à chaque passe et redite pour un fait nouveau seulement ; une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite sur le cloud : déplacée, dite ; partie, laissée à la prochaine levée |
 
 Une règle de probation laissée par une carte qui n'existe plus vise une adresse qu'Azure a pu donner à
 une autre VM. Elle est traitée comme les autres orphelines : une carte, puis le retrait seul en
@@ -1509,7 +1522,9 @@ plus à personne.
   placement et relue. L'état se vide une fois la règle relue absente. Un retrait en échec garde l'état
   (`probation_end_partial`), et le dit.
 - **Une VM supprimée** pendant sa probation : la levée de I7S cherche ses règles par le nom de ses
-  cartes, et le balayage des orphelines est le filet.
+  cartes, et le balayage des orphelines est le filet. Une VM supprimée pendant sa quarantaine, puis
+  levée, n'ouvre pas de probation (ISO23b, §3.4) ; une probation suspendue qu'elle avait reste telle
+  quelle, et `glorfindel probation end` la retire.
 
 ---
 
@@ -1602,7 +1617,7 @@ Les oracles se tirent du journal du test, jamais des marqueurs du code (A0).
 | Propriété | Ce qu'elle dit |
 |---|---|
 | **LV1** | Jamais une levée seule (sans approbation humaine) après un restore, si un tiers qui a agi sur la VM dans la fenêtre garde ses droits (un droit qui en redonne un compris), ou si ses droits ne se lisent pas (un groupe, une éligibilité, un principal supprimé dont une portée n'est pas relue en entier) ; et jamais un verdict avant la fin du job plus la marge du journal. Un tiers, c'est tout appelant hors de ses opérations excusées (§4.2) : un appelant attendu ne l'est que pour ses opérations déclarées, jamais pour une Run Command, VMAccess, une connexion AAD ou `beginGetAccess`. Une écriture d'extension par un tiers compte, quel que soit son type |
-| **LV2** | Jamais une levée après le restore d'un incident non prouvé exercice sans probation, **quel que soit le chemin** (la watch, une levée humaine avant ou après sa passe) : son état écrit, la règle des ports posée et relue ou la retenue dite, dans la même opération. Seule l'absence d'un restore, lue sur le coffre, donne une levée sans probation |
+| **LV2** | Jamais une levée après le restore d'un incident non prouvé exercice sans probation, **quel que soit le chemin** (la watch, une levée humaine avant ou après sa passe) : son état écrit, la règle des ports posée et relue ou la retenue dite, dans la même opération. Seule l'absence d'un restore, lue sur le coffre, donne une levée sans probation ; et la VM prouvée supprimée (ISO23b, Q33 B : sa propre lecture répond « not found »), qui n'a plus rien à mettre en probation. La machine le juge dans `tests/unit/test_invariants.py` : une VM vivante levée par la CLI entre en probation, une VM supprimée levée par la CLI n'écrit aucune règle de probation (`deleted_released_by_the_cli`) |
 | **LV3** | Jamais une levée sans probation sur la seule étiquette : une fenêtre sans gestes de l'identité d'Orodruin dans le journal donne la règle d'un incident réel ; et jamais en zone `production` |
 | **LV4** | Une détection **dans l'invité** sur une VM en probation, d'un moment après la fin du job de restore : en `non_disruptive`, une isolation sans aucun appel au modèle ; en `human_only`, aucune écriture et une carte. Une détection **du plan de contrôle** sur une VM en probation : jamais une isolation sans approbation humaine, une carte `probation_signal`, quel que soit le mode. Une détection d'un moment antérieur à la fin du job ne réisole jamais. Une détection datée entre la fin du restore et la levée retient la levée, et seul un humain la lève |
 | **LV5** | Jamais une règle `glorfindel-probation-*` sur Azure pour une VM dont la probation est finie, une passe après la fin ; jamais une règle de probation qui coupe une allow étroite du client, ni une allow écrite |

@@ -44,6 +44,8 @@ class Dispatcher:
         self.budget = _mb.Ledger(dry_run=dry_run)
         _mb.install(self.budget)
         console.print(f"[dim]{_esc_markup(self.budget.said())}[/dim]")     # its two envelopes, at the start
+        price, loud = self.budget.price_said()          # MBC3: its model, the price read, its source, how counted
+        console.print(f"[bold yellow]{_esc_markup(price)}[/bold yellow]" if loud else f"[dim]{_esc_markup(price)}[/dim]")
         self._say_gate(console, dry_run)                    # PRT3b: the real's part, the exercises' reach
         # DJA1: the breaker of the actions — beyond 5 isolations or blocks gone alone in 15 min, cards; said.
         self.breaker = _ab.Breaker(dry_run=dry_run, say=self._say_breaker)

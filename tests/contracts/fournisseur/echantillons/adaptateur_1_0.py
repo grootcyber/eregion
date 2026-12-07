@@ -125,6 +125,11 @@ CALLS = {
     "outside_subscription": {"resource_id": _NSG},
     # ISO6b: the cut of a blocked address's sessions — by default, never « drained ».
     "drain_blocked_ip": {"resource_id": _VM, "ip": "203.0.113.9"},
+    # ISO10b: the isolation that withdraws the signal's forensic source — by default, not provided.
+    "isolate_withholding": {"resource_id": _VM, "addresses": ["203.0.113.9"]},
+    # CTR5b: the subnet's NSG read again before a perimeter pair is put back — by default, not provided: the
+    # put-back asks nothing, never « no NSG » nor the NSG its entry records.
+    "perimeter_nsg_now": {"resource_id": _VM},
     # LEV4: the probation's ports rule — by default, held and never « placed » nor « present ».
     "plan_probation_rule": {"resource_id": _VM},
     "place_probation_rule": {"resource_id": _VM},
@@ -159,6 +164,8 @@ DEFAULTS = {
         "door_excused": {"returns": "{'verdict': 'none', 'actors': []}"},
         "outside_subscription": {"raises": 'NotProvided: SampleConnector: outside_subscription not provided — a quarantine group outside the account it reads: not followed'},
         "drain_blocked_ip": {"raises": 'NotProvided: SampleConnector: drain_blocked_ip not provided — the cut of the sessions a blocked address holds open, after a login seen from it: not followed'},
+        "isolate_withholding": {"raises": "NotProvided: SampleConnector: isolate_withholding not provided — the signal's forensic source withdrawn from its isolation (ISO10b): not followed"},
+        "perimeter_nsg_now": {"raises": "NotProvided: SampleConnector: perimeter_nsg_now not provided — the subnet's NSG read again before a perimeter pair is put back (RSM3): not followed"},
         "permission_mode": {"returns": "'unknown'"},
         "place_probation_rule": {"returns": '{\'status\': \'held\', \'placements\': [], \'why\': "SampleConnector: place_probation_rule not provided — the probation\'s ports rule, placed and read back (LEV4): not verifiable"}'},
         "plan_probation_rule": {"returns": '{\'needed\': True, \'placed\': False, \'why\': "SampleConnector: plan_probation_rule not provided — where a probation\'s ports rule goes (LEV4): not verifiable", \'placements\': []}'},

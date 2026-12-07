@@ -57,6 +57,15 @@ def release_needed(connector, resource_id: str, said: list | None = None) -> boo
     return True
 
 
+def release_said(result: dict) -> tuple[dict, list[str]]:
+    """ISO23b (the reviews of ISO22b): a release's words for a human — the rules a deleted VM's release took
+    off (`taken_off`, each `rg/nsg/name`) and those it left (`left`: each with where, why and the command
+    that takes it off), one line each, out of the raw result; (the result without them, the lines)."""
+    rest = {k: v for k, v in result.items() if k not in ("taken_off", "left")}
+    lines = [f"{w} taken off" for w in result.get("taken_off") or []]
+    return rest, lines + [str(w) for w in result.get("left") or []]
+
+
 def reset_targets(resource_id: str) -> tuple[list[dict], list[dict]]:
     """(the isolations, the blocks) the local state holds on this VM — what a reset lifts.
     Case-insensitive: Azure ARM ids are, Python's == is not (an orphan isolation state was left,

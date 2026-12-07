@@ -120,7 +120,7 @@ else echo "SUB n'est pas un GUID : source .envrc, puis relancer le bloc"; fi
   - `GLORFINDEL_READ_ONLY=0` dans `host.env` ;
   - gondolin passée en `non_disruptive` dans la console, **la file d'actions allumée** : la console le demande, la watch l'écrit (l'étape 5, « La file d'actions »).
 - **Un principal par service** (la watch, la console, le bot) ne sert qu'à un Glorfindel lancé sur un poste : [`docs/operations.md`](../operations.md), « Identités Azure ».
-- **Un restore part du poste**, par la CLI (`glorfindel restore`, `make bench-restore`), sous la paire de la console. La watch d'Imladris ne restaure jamais. Le restore depuis un bouton de la console ou du bot est éteint par défaut : il s'allume par l'exécuteur de restore d'Imladris et `EREGION_RESTORE_QUEUE=1`, avec le nom de la VM et le code à usage unique ([`docs/operations.md`](../operations.md#allumer-le-restore-depuis-un-bouton-tot1), « Allumer le restore depuis un bouton (TOT1) »), pas avant TOT1c (#1792).
+- **Un restore part du poste**, par la CLI (`make bench-restore`), sous la paire du poste, à lui (`EREGION_WORKSTATION_RESTORE_CLIENT_ID`, `…_CERTIFICATE_PATH` ; jamais celle de la console : [`docs/operations.md`](../operations.md#la-paire-du-poste-tot1e), « La paire du poste (TOT1e) »). La watch d'Imladris ne restaure jamais. Le restore depuis un bouton de la console ou du bot est éteint par défaut : il s'allume par l'exécuteur de restore d'Imladris et `EREGION_RESTORE_QUEUE=1`, avec le nom de la VM et le code à usage unique ([`docs/operations.md`](../operations.md#allumer-le-restore-depuis-un-bouton-tot1), « Allumer le restore depuis un bouton (TOT1) »), pas avant TOT1c (#1792).
 
 ## 3. Glorfindel : la VM d'Imladris
 

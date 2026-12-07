@@ -206,10 +206,10 @@ class ReleaseMixin:
     def release_isolation(self, resource_id: str) -> dict:
         """Remove every isolation rule of the VM and restore bumped customer rules.
 
-        Failures are no longer swallowed: a rule that could not be deleted keeps the VM
-        cut off, so the state is kept for those placements, and the status says
-        `release_partial` with the failing rules. `released` means every delete succeeded
-        (or the rule was already gone).
+        Failures are no longer swallowed: a rule that could not be deleted keeps the VM cut off, so the
+        state is kept for those placements, and the status says `release_partial` with the failing rules.
+        `released` means every delete succeeded (or the rule was already gone). A forensic source withheld
+        from this isolation is given back last, once the rest is released (ISO10b).
 
         The recorded placements are undone first, then every current NIC is swept for
         what the state doesn't know (_sweep_isolation) — with no state at all (lost,
@@ -236,8 +236,7 @@ class ReleaseMixin:
         if state.get("placements"):
             from glorfindel.response.state import _load_block_entries
             placed = recorded_names(state, _load_block_entries(resource_id), resource_id)   # SEC-H
-            # Its other NICs are no other VM (I4D's review, seed 9001): the live ones, not the
-            # placements' — a partial release keeps only those that failed.
+            # Its other NICs are no other VM (I4D's review, seed 9001): the live ones, not the placements'
             mates = self._own_nics(rg, vm_name)
             # Multi-NIC: undo each placement on its own NSG. Delete our denies first —
             # a customer rule can only go back to priority 100 once ours is gone.
@@ -352,6 +351,7 @@ class ReleaseMixin:
         said = {**told,                                                              # said, the verdict unchanged
                 **({"older_left": s} if (s := mates_said(found, gesture=True)) else {})}
 
+        failed += [] if failed else self.put_back_withheld(state)      # ISO10b: its denies, kept for a retry
         if _isolation_unreadable(resource_id):
             # Its state kept as it is, never `released` (I3U, #440): cleared, the quarantine NSG
             # a partial release left rules on (I3R) was known from nowhere; written over, the

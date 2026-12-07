@@ -613,7 +613,8 @@ def test_a_job_s_errors_are_masked():
 # ── (h) the identity the CLI restores under ─────────────────────────────────────
 
 _PAIRS = ("AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID", "EREGION_CONSOLE_AZURE_CLIENT_ID",
-          "GLORFINDEL_BOT_AZURE_CLIENT_ID", "GLORFINDEL_AZURE_CLIENT_ID", "GLORFINDEL_AZURE_PAIR")
+          "GLORFINDEL_BOT_AZURE_CLIENT_ID", "GLORFINDEL_AZURE_CLIENT_ID", "GLORFINDEL_AZURE_PAIR",
+          "AZURE_CLIENT_CERTIFICATE_PATH", "EREGION_WORKSTATION_RESTORE_CLIENT_ID")
 # Example ids (none real) and a secret: never in what the CLI says.
 _CONSOLE = "c0c0c0c0-1111-4111-8111-000000000001"
 _BOT = "b0b0b0b0-1111-4111-8111-000000000002"
@@ -639,6 +640,15 @@ def _pair(cid: str) -> dict:
     ({**_pair(_OTHER), "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE}, "distinct from the console and bot pairs", False),
     ({**_pair(_CONSOLE), "GLORFINDEL_AZURE_PAIR": "console"}, "the console's credential pair", True),
     ({**_pair(_BOT), "GLORFINDEL_AZURE_PAIR": "bot"}, "the bot's credential pair", True),
+    # TOT1e: the workstation's pair, a certificate in place of the secret — said, and it restores.
+    ({"AZURE_CLIENT_ID": _OTHER, "AZURE_CLIENT_CERTIFICATE_PATH": "/home/op/restore.pem", "AZURE_TENANT_ID": _TENANT,
+      "EREGION_WORKSTATION_RESTORE_CLIENT_ID": _OTHER, "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE},
+     "the workstation's restore pair", True),
+    # A certificate whose id is no restoring pair's: no more than a secret would be.
+    ({"AZURE_CLIENT_ID": _OTHER, "AZURE_CLIENT_CERTIFICATE_PATH": "/home/op/restore.pem", "AZURE_TENANT_ID": _TENANT},
+     "distinct from the console and bot pairs", False),
+    ({"AZURE_CLIENT_ID": _OTHER, "AZURE_CLIENT_CERTIFICATE_PATH": "/home/op/restore.pem"}, "AZURE_TENANT_ID empty",
+     False),
     # The container's mark never vouches for an incomplete pair.
     ({"AZURE_CLIENT_ID": "", "AZURE_CLIENT_SECRET": "", "AZURE_TENANT_ID": _TENANT,
       "GLORFINDEL_AZURE_PAIR": "console"}, "no AZURE_CLIENT_* credential pair", False),

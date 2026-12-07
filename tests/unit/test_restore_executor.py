@@ -31,7 +31,8 @@ PINS = {"console": CONSOLE.public, "bot": BOT.public}
 SIGNERS = {"console": CONSOLE, "bot": BOT}
 SUB = "00000000-0000-0000-0000-0000000000cc"
 VM = f"/subscriptions/{SUB}/resourceGroups/rg-example-a/providers/Microsoft.Compute/virtualMachines/vm-example-01"
-BEFORE = "2026-10-29T08:00:00+00:00"
+# TOT1d: within the executor's bounds — before the card, recorded now, and inside its window.
+BEFORE = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0).isoformat()
 DISCORD = {"via": "discord", "user": "111", "name": "an operator"}
 ALLOWED = {"DISCORD_ALLOWED_USERS": "111"}
 

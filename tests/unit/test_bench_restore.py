@@ -1,10 +1,11 @@
 """`make bench-restore TARGET=<vm> [BEFORE=…]`: the bench's restore from the workstation (MOB1, #686).
 
 The steps are fakes (the VM read on Azure, the workstation's vault, `glorfindel restore`): nothing
-reaches Azure. The oracles are written here: never in a code session; never without the console's
-pair (its names said, never its values); `--before` the run's T0 — its attack_started, SEC4c — unless
-BEFORE= is given, and never a moment ahead; `--keep-isolated` always, the lift being H0's; the VM's
-name typed, then a dry run, then « [o/N] »; the restore under the console's pair alone.
+reaches Azure. The oracles are written here: never in a code session; never without the workstation's
+own restore pair (TOT1e: its names and the gesture said, never its values — and never the console's
+pair in its place); `--before` the run's T0 — its attack_started, SEC4c — unless BEFORE= is given, and
+never a moment ahead; `--keep-isolated` always, the lift being H0's; the VM's name typed, then a dry
+run, then « [o/N] »; the restore under the workstation's pair alone.
 """
 from __future__ import annotations
 
@@ -34,8 +35,12 @@ VM = "vm-celebrimbor-gondolin"
 VM_ID = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/"
          f"Microsoft.Compute/virtualMachines/{VM}")
 CONSOLE_ID, CONSOLE_SECRET = "console-client-id", "console-secret-value"
+WORKSTATION_ID = "00000000-0000-0000-0000-0000000000a1"        # TOT1e: an example, never a real id
+WS_ID, WS_CERT = "EREGION_WORKSTATION_RESTORE_CLIENT_ID", "EREGION_WORKSTATION_RESTORE_CERTIFICATE_PATH"
+# The console's pair and the watch's stay in the operator's environment: the restore never takes them.
 PAIR = {"EREGION_CONSOLE_AZURE_CLIENT_ID": CONSOLE_ID, "EREGION_CONSOLE_AZURE_CLIENT_SECRET": CONSOLE_SECRET,
-        "AZURE_CLIENT_ID": "the-watch-s-id", "AZURE_CLIENT_SECRET": "the-watch-s-secret"}
+        "AZURE_CLIENT_ID": "the-watch-s-id", "AZURE_CLIENT_SECRET": "the-watch-s-secret",
+        "AZURE_TENANT_ID": "00000000-0000-0000-0000-000000000000", WS_ID: WORKSTATION_ID}
 NOW = 1_762_800_000.0          # 2025-11-10T18:40:00Z, after every moment of these tests
 T0 = "2025-11-10T16:43:02.800000+00:00"
 
@@ -64,6 +69,19 @@ class FakeSteps:
     def restore(self, argv, env):
         self.calls.append(("restore", argv, env))
         return self._dry if "--dry-run" in argv else self._real
+
+
+@pytest.fixture(autouse=True, scope="module")
+def workstation_pem(tmp_path_factory):
+    """The workstation's PEM, the operator's alone (0600), outside the repository — its contents a
+    stand-in: the restore reads its shape, `glorfindel restore` (a fake here) the key."""
+    pem = tmp_path_factory.mktemp("pair") / "restore.pem"
+    pem.write_text("-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"
+                   "-----BEGIN CERTIFICATE-----\ny\n-----END CERTIFICATE-----\n")
+    pem.chmod(0o600)
+    PAIR[WS_CERT] = str(pem)
+    yield pem
+    PAIR.pop(WS_CERT, None)
 
 
 @pytest.fixture
@@ -114,14 +132,39 @@ def test_a_code_session_is_refused_before_any_step(tmp_path, runs, where):
 
 # ── the pair, the moment ──────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("missing", ["EREGION_CONSOLE_AZURE_CLIENT_ID", "EREGION_CONSOLE_AZURE_CLIENT_SECRET"])
-def test_without_the_console_s_pair_nothing_is_restored(runs, missing):
+@pytest.mark.parametrize("missing", [WS_ID, WS_CERT, "AZURE_TENANT_ID"])
+def test_without_the_workstation_s_pair_nothing_is_restored(runs, missing):
+    """TOT1e: refused before any step — the variable named, the gesture that sets it and where to
+    write it said; the console's pair, all there, never taken in its place."""
     d, report = runs
     report("r1")
     steps = FakeSteps()
     code, out = _main(steps, d, VM, "o", env={missing: " "})
-    assert code == 1 and missing in out and "RST1" in out
-    assert CONSOLE_SECRET not in out and steps.calls == []
+    assert code == 1 and missing in out and steps.calls == []
+    assert "make bench-restore-key" in out and ".envrc" in out and "docs/operations.md, TOT1e" in out
+    assert WS_ID in out and WS_CERT in out and "never in host.env" in out
+    assert CONSOLE_SECRET not in out and CONSOLE_ID not in out and "Nothing restored" in out
+
+
+def test_the_guard_reads_the_pair_before_make_reads_imladris(runs, workstation_pem):
+    """`--guard-only`, which make runs before anything else: refused without the pair, the gesture
+    said; with it, nothing said."""
+    d, _ = runs
+    assert _main(FakeSteps(), d, args=("--guard-only",))[0] == 0
+    code, out = _main(FakeSteps(), d, args=("--guard-only",), env={WS_ID: ""})
+    assert code == 1 and WS_ID in out and "make bench-restore-key" in out
+
+
+def test_a_pem_others_can_read_is_no_pair(runs, workstation_pem):
+    d, report = runs
+    report("r1")
+    workstation_pem.chmod(0o644)
+    try:
+        steps = FakeSteps()
+        code, out = _main(steps, d, VM, "o")
+    finally:
+        workstation_pem.chmod(0o600)
+    assert code == 1 and "chmod 600" in out and steps.calls == []
 
 
 def test_without_a_terminal_nothing_is_read_and_nothing_is_restored(runs):
@@ -222,19 +265,26 @@ def test_one_vm_of_that_name_or_nothing(runs):
     assert code == 1 and "expected one" in out and _restores(steps) == []
 
 
-# ── the dry run, then the restore, under the console's pair ──────────────────
+# ── the dry run, then the restore, under the workstation's pair ──────────────
 
-def test_the_restore_runs_under_the_console_s_pair_alone(runs):
+def test_the_restore_runs_under_the_workstation_s_pair_alone(runs, workstation_pem):
+    """TOT1e: AZURE_CLIENT_ID and AZURE_CLIENT_CERTIFICATE_PATH from the workstation's pair; every
+    client secret out of the restore's environment (azure-identity prefers a secret to a certificate:
+    the watch's, left there, would sign in with the pair's id); never the console's."""
     d, report = runs
     report("r1")
     steps = FakeSteps()
-    code, out = _main(steps, d, VM, "o")
+    code, out = _main(steps, d, VM, "o", env={"AZURE_CLIENT_CERTIFICATE_PASSWORD": "pw"})
     assert code == 0
+    assert len(_restores(steps)) == 2
     for _, argv, env in _restores(steps):
         assert "--keep-isolated" in argv
-        assert env["AZURE_CLIENT_ID"] == CONSOLE_ID and env["AZURE_CLIENT_SECRET"] == CONSOLE_SECRET
+        assert env["AZURE_CLIENT_ID"] == WORKSTATION_ID
+        assert env["AZURE_CLIENT_CERTIFICATE_PATH"] == str(workstation_pem)
+        assert "AZURE_CLIENT_SECRET" not in env and "AZURE_CLIENT_CERTIFICATE_PASSWORD" not in env
         assert env["GLORFINDEL_READ_ONLY"] == "0"
-    assert CONSOLE_SECRET not in out and "console credential pair" in out and "--keep-isolated" in out
+    assert CONSOLE_SECRET not in out and WORKSTATION_ID not in out and str(workstation_pem) not in out
+    assert "workstation's restore pair" in out and "--keep-isolated" in out
 
 
 def test_dry_run_a_failed_dry_run_or_a_no_stop_before_the_restore(runs):

@@ -158,7 +158,8 @@ class SweepMixin:
                 # An earlier version's names (SEC-H): taken only when proven — its state records it
                 # there, at addresses it recorded or the NIC holds now (L26); else left, said.
                 judge = older_judge(t["nsg_rg"], t["nsg_name"], t["nic_id"], t.get("private_ips"), recorded)
-                mine = _nic_owns(r, hashed, owned, t.get("private_ips") or None, older, judge)
+                mine = _nic_owns(r, hashed, owned, t.get("private_ips") or None, older, judge) or \
+                    self._grouped_of(t, name)            # BLK2b1: a grouped pair, the NIC's by its mark
                 if not mine and name.lower() in older:
                     seen.add((nsg_key, name.lower()))
                     unreadable.append(older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"], "reset non vérifié",
@@ -166,6 +167,10 @@ class SweepMixin:
                     continue
                 if mine:
                     seen.add((nsg_key, name.lower()))
+                    why = self._grouped_of(t, name) and self._grouped_reset_hold(t, rules, name, own_ips, resource_id)
+                    if why:                              # BLK2b1: its mark alone is no proof (Codex, X4)
+                        unreadable += [why]
+                        continue
                     if _aims_elsewhere(r, own_ips) and (why := _held_by_turned(
                             self._network, guard, t["nsg_rg"], t["nsg_name"], name, t["nic_id"], mates)):
                         unreadable.append(why)

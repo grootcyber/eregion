@@ -114,7 +114,8 @@
     "glorfindel/providers/azure/activity.py": 2,
     "glorfindel/providers/azure/away.py": 11,
     "glorfindel/providers/azure/backup.py": 4,
-    "glorfindel/providers/azure/blocks.py": 9,
+    "glorfindel/providers/azure/block_holders.py": 6,
+    "glorfindel/providers/azure/blocks.py": 3,
     "glorfindel/providers/azure/client_network.py": 3,
     "glorfindel/providers/azure/connector.py": 3,
     "glorfindel/providers/azure/gone.py": 12,
@@ -139,7 +140,8 @@
     "glorfindel/providers/azure/sdk.py": 3,
     "glorfindel/providers/azure/sweep.py": 15,
     "glorfindel/providers/azure/turned.py": 10,
-    "glorfindel/providers/azure/unblock.py": 16,
+    "glorfindel/providers/azure/unblock.py": 5,
+    "glorfindel/providers/azure/unblock_away.py": 11,
     "glorfindel/providers/azure/verify.py": 19,
     "glorfindel/providers/azure/verify_block.py": 17
    }

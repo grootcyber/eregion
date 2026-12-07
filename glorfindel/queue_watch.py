@@ -658,7 +658,8 @@ class QueueWatch:
                                         signal_id=f"queue-{req.service}-{req.id}")
 
     def _do_isolate_vm(self, req, card, ctx):
-        result = self.connector.isolate_vm(req.resource_id)
+        from glorfindel.response.forensic_source import isolate, withheld_of_card
+        result = isolate(self.connector, req.resource_id, withheld_of_card(card))     # ISO10b: as the card said
         from glorfindel.probation_decision import isolated
         isolated({"signal": {"resource_id": req.resource_id}}, result)     # LEV4 (§6.5): its probation suspended
         self._settle(card)
@@ -699,7 +700,7 @@ class QueueWatch:
                       "probation": after(req.resource_id, lift, result, by=f"queue:{req.service}")}
         if result.get("status") == "release_partial":
             return "failed", result, None, "released in part: rules still in place — " + "; ".join(
-                str(x) for x in result.get("failed", []))[:600]
+                str(x) for x in result.get("failed", []) + result.get("left", []))[:600]     # ISO23b: `left` said too
         self._settle(card)
         if result.get("status") == "released":
             from glorfindel.gestures import released
@@ -720,8 +721,8 @@ class QueueWatch:
         if leftovers:
             return "failed", {"status": "partial", "failed": leftovers}, None, "reset incomplete — " + "; ".join(
                 str(x) for x in leftovers)[:600]
-        self._settle(card)
-        return "done", {"status": "clean"}, None, ""
+        self._settle(card)       # ISO23b: the lift's plan on the receipt, as the release's (« VM deleted: no probation »)
+        return "done", {"status": "clean", **({"lift": lift["said"][:4]} if lift else {})}, None, ""
 
     def _do_hold_lift(self, req, card, ctx):
         """LEV3 (Q12): the console's « Keep in quarantine », written by the watch — a guard only."""
