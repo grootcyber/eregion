@@ -666,6 +666,9 @@ class QueueWatch:
 
     def _do_block_ip(self, req, card, ctx):
         result = self.connector.block_suspicious_ip(ctx["ip"], req.resource_id, ctx["scope"], False, ctx["port"])
+        from glorfindel import block_cut     # ISO6b: the cut its card announced, on the proof this watch holds
+        result = block_cut.after_block(self.connector, req.resource_id, ctx["ip"], result,
+                                       block_cut.held(card, req.resource_id, ctx["ip"]))
         self._settle(card)
         return "done", result, self._check(req, card, "block_suspicious_ip", result, ctx["ip"]), ""
 

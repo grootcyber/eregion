@@ -1,0 +1,213 @@
+"""The sessions of a blocked address, cut when the watch saw it log in (ISO6b, #1824).
+
+Why. A block is a deny rule: it stops the NEW connections from the address, never a session already open
+(measured 2026-10-05, L7 — the isolation cuts them, `drain_connections`). The maintainer's decision of
+07/12 (Q1, option 3, « couper si vu réussi »): the sessions of the blocked address are cut on its VM
+(`ss -K`, that address alone: providers/azure/block_drain.py) only when the watch saw a sshd « Accepted »
+line from that address — the correlation's mark on the brute force's row (COR1, glorfindel/correlation.py:
+`Correlation`, `SuccessfulLogins`). Else the card, the feed and the docs say it: « new connections only; a
+session already open is not cut. Isolating the VM cuts it. »
+
+The proof is read in what the watch already holds: the signal's row, marked by the RulePoller — no query of
+its own. A login check the correlation could not read (`LoginCheck` unchecked) is no proof: no cut, and the
+card says it could not be read.
+
+The mode is the block's: the cut runs with the block, autonomous where the block is (`agent.execute_action`),
+proposed on the card where the block is (human_only: the card announces it, the approval runs it —
+`queue_watch._do_block_ip`, and the breaker's replay `action_breaker._replay_one`); never by another gesture
+(the CLI's `contain`, the reassertion's put-back). A signed proposal carries no proof (eregion_core/
+action_queue.PROPOSED_FIELDS), and a card of the store is not to be trusted (the console and the bot can write
+it, SEC-B): the proof a card announced is held here, in the watch's memory, by the card's id (`note`, `held`).
+A watch restarted since the card no longer holds it: the approval blocks, cuts nothing, and the check says so
+(`lost`: not verified — a card).
+
+Checked as L7's drain (policy.isolation_verdict): sessions left, a cut refused, unsupported or still running
+past its first wait (it is not followed: never replaces the isolation's followed drain) — the block in place,
+not verified, said (`verdict`). Outside the outcome when nothing was cut nor asked: the memory (the model reads
+`outcome`) gains `session_cut` only when the proof was seen or could not be read (docs/raisonnement.md).
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+SEEN, UNREADABLE, NOT_SEEN, LOST = "seen", "unreadable", "not_seen", "lost"
+# Option 1's text (Q1, 07/12): what a block alone does, said on the card, the feed and the docs.
+NEW_ONLY = "Blocked: new connections only; a session already open is not cut. Isolating the VM cuts it."
+# How a card announces the cut: the approval of a card that says it, without the proof held here, is `lost`.
+ANNOUNCED = "Approving the block also cuts the sessions already open from"
+SCOPE = "host TCP sessions of that address only; containers, kernel tunnels and UDP not seen"
+KEEP_S = 7 * 24 * 3600.0          # a card announced is approved within the week, or its proof is said lost
+KEPT_MAX = 500                    # the notes held, the oldest dropped first
+LOGINS_SAID = 3
+
+_NOTES: dict[str, dict] = {}
+_LOCK = threading.Lock()
+
+
+def _row(signal: dict) -> dict:
+    raw = (signal or {}).get("raw_signal") or {}
+    for r in (raw.get("first_result_row"), raw.get("detected_data")):
+        if isinstance(r, dict):
+            return r
+    return {}
+
+
+def _same(a, b) -> bool:
+    from glorfindel.correlation import address
+    x = address(a)
+    return x is not None and x == address(b)
+
+
+def proof(signal: dict, ip: str) -> dict:
+    """Did the watch see the address log in, on the signal's row? `seen` (with its last logins),
+    `unreadable` (the correlation could not read the logins: no proof), `not_seen`."""
+    from glorfindel.correlation import COMPROMISED
+    row = _row(signal)
+    if not _same(row.get("SourceIP"), ip):
+        return {"status": NOT_SEEN}
+    if row.get("Correlation") == COMPROMISED:
+        logins = [x for x in (row.get("SuccessfulLogins") or []) if isinstance(x, dict)]
+        return {"status": SEEN, "logins": logins[-LOGINS_SAID:]}
+    check = row.get("LoginCheck")
+    if isinstance(check, dict) and check.get("status") == "unchecked":
+        return {"status": UNREADABLE, "why": str(check.get("why") or "?")[:200]}
+    return {"status": NOT_SEEN}
+
+
+def after_block(connector, resource_id: str, ip: str, outcome, seen: dict | None):
+    """The block's outcome, with its cut (`session_cut`) when the proof was seen — or why none ran
+    (unreadable, lost). A block that did not land cuts nothing. Never raises."""
+    if not isinstance(outcome, dict) or outcome.get("status") not in ("blocked", "dry_run"):
+        return outcome
+    status = (seen or {}).get("status")
+    if status == UNREADABLE:
+        return {**outcome, "session_cut": {"status": "not_run", "proof": UNREADABLE, "ip": ip,
+                                           "why": (seen or {}).get("why", "?")}}
+    if status == LOST:
+        return {**outcome, "session_cut": {"status": "not_run", "proof": LOST, "ip": ip}}
+    if status != SEEN:
+        return outcome
+    logins = (seen or {}).get("logins") or []
+    if outcome.get("status") == "dry_run" or getattr(connector, "dry_run", True) is not False:
+        return {**outcome, "session_cut": {"status": "dry_run", "ip": ip, "logins": logins}}
+    from glorfindel.providers.interface import provided
+    cut = provided(connector, "drain_blocked_ip")
+    if cut is None:
+        res = {"status": "unsupported", "note": "this provider does not cut a blocked address's sessions"}
+    else:
+        try:
+            res = cut(resource_id, str(outcome.get("ip") or ip))
+        except Exception as exc:
+            res = {"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    if not isinstance(res, dict):
+        res = {"status": "failed", "error": "the cut's answer could not be read"}
+    return {**outcome, "session_cut": {**res, "ip": ip, "logins": logins}}
+
+
+def case(cut) -> str:
+    """The case of a cut that did not hold ("" when it cut, did not run, or ran dry)."""
+    from glorfindel.response.policy import drain_case
+    if not isinstance(cut, dict):
+        return ""
+    if cut.get("status") == "not_run":
+        return LOST if cut.get("proof") == LOST else ""
+    return drain_case(cut)
+
+
+def said(cut: dict) -> str:
+    """What a card says of a cut that did not hold, the block in place."""
+    ip = cut.get("ip") or "the address"
+    which = case(cut)
+    if which == LOST:
+        return (f"block in place, but the sessions already open from {ip} were not cut: the login its card "
+                "announced was seen before the watch restarted, and is no longer held — isolate the VM to cut them")
+    if which == "pending":
+        return (f"block in place, but the cut of the sessions already open from {ip} was still running on Azure "
+                "after its first wait, and is not followed — an attacker logged in from it may keep the hand: "
+                "isolate the VM to cut them")
+    why = cut.get("error") or cut.get("note") or cut.get("status")
+    return (f"block in place, but the sessions already open from {ip} were not cut ({why}) — an attacker "
+            "logged in from it keeps the hand: isolate the VM to cut them")
+
+
+def verdict(verification: dict, outcome) -> dict:
+    """The block's check, brought down when its cut did not hold (as `policy.isolation_verdict`)."""
+    cut = (outcome or {}).get("session_cut") if isinstance(outcome, dict) else None
+    which = case(cut)
+    if verification.get("verified") is not True or not which:
+        return verification
+    return {**verification, "verified": False, "session_cut": cut, "session_cut_case": which, "error": said(cut)}
+
+
+def said_done(action: str, outcome) -> str:
+    """The feed's and the executed card's sentence of a block that held: its cut, or option 1's text."""
+    if action != "block_suspicious_ip":
+        return ""
+    cut = (outcome or {}).get("session_cut") if isinstance(outcome, dict) else None
+    if not isinstance(cut, dict):
+        return NEW_ONLY.rstrip(".")           # the card adds its period
+    ip = cut.get("ip") or "the address"
+    if cut.get("status") == "drained":
+        return f"The sessions already open from {ip} were cut too: a login from it was seen ({SCOPE})"
+    if cut.get("status") == "dry_run":
+        return f"Dry run: the sessions already open from {ip} would be cut (a login from it was seen)"
+    if cut.get("proof") == UNREADABLE:
+        return f"{NEW_ONLY} The logins from {ip} could not be read ({cut.get('why', '?')}): its sessions are not cut"
+    return ""
+
+
+def _logins_said(logins) -> str:
+    seen = [f"{x.get('account', '?')} at {x.get('at', '?')}" for x in logins or [] if isinstance(x, dict)]
+    return f" ({', '.join(seen)})" if seen else ""
+
+
+def on_card(signal: dict, ip: str, outcome) -> dict:
+    """A card that proposes the block: its step (the cut announced, or option 1's text) and its proof.
+    A block already run (a card after it) announces nothing: its outcome says it."""
+    seen = proof(signal, ip)
+    if isinstance(outcome, dict) and outcome.get("executed"):
+        return {"steps": [], "proof": {"status": NOT_SEEN}}
+    if seen["status"] == SEEN:
+        text = (f"{ANNOUNCED} {ip} on the VM (`ss -K`, {SCOPE}): a login from it was seen"
+                f"{_logins_said(seen.get('logins'))}.")
+    elif seen["status"] == UNREADABLE:
+        text = f"{NEW_ONLY} The logins from {ip} could not be read ({seen['why']}): its sessions will not be cut."
+    else:
+        text = NEW_ONLY
+    return {"steps": [text], "proof": seen}
+
+
+def note(card_id: str, resource_id: str, ip: str, cut) -> None:
+    """The proof a card announced, held by its id for its approval (a seen one only)."""
+    seen = (cut or {}).get("proof") if isinstance(cut, dict) else None
+    if not card_id or not isinstance(seen, dict) or seen.get("status") != SEEN:
+        return
+    now = time.time()
+    with _LOCK:
+        for k in [k for k, v in _NOTES.items() if now - v["at"] >= KEEP_S]:
+            del _NOTES[k]
+        _NOTES[card_id] = {"rid": str(resource_id).rstrip("/").lower(), "ip": ip, "proof": seen, "at": now}
+        while len(_NOTES) > KEPT_MAX:
+            del _NOTES[min(_NOTES, key=lambda k: _NOTES[k]["at"])]
+
+
+def held(card, resource_id: str, ip: str) -> dict:
+    """At a card's approval: the proof it announced, held here for that VM and that address; `lost` when the
+    card announces a cut this watch no longer holds; else `not_seen` (nothing announced, nothing cut)."""
+    card = card if isinstance(card, dict) else {}
+    with _LOCK:
+        entry = _NOTES.get(str(card.get("id") or ""))
+    if (entry and time.time() - entry["at"] < KEEP_S and entry["rid"] == str(resource_id).rstrip("/").lower()
+            and _same(entry["ip"], ip)):
+        return entry["proof"]
+    steps = card.get("suggested_steps") if isinstance(card.get("suggested_steps"), list) else []
+    if any(str(s).startswith(ANNOUNCED) for s in steps):
+        return {"status": LOST}
+    return {"status": NOT_SEEN}
+
+
+def forget() -> None:
+    """Tests: the notes dropped."""
+    with _LOCK:
+        _NOTES.clear()
