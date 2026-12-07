@@ -31,6 +31,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     gone_left.py                a VM gone with no state: the rules left for its NICs, taken off, or said (ISO22, ISO22b)
     older_names.py              an earlier version's name: whose it is, on an NSG the NIC carries or not (SEC-H)
     blocks.py, unblock.py       IP blocks
+    block_drain.py              a blocked address's sessions cut, when it was seen to log in (ISO6b)
     block_pair.py               a block's pair read by content, what is left of it passed (ISO4b)
     perimeter.py                a perimeter block merged with a VM block (RB1)
     backup.py, restore.py       restore points
@@ -98,6 +99,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.older",
     "glorfindel.providers.azure.verify",
     "glorfindel.providers.azure.blocks",
+    "glorfindel.providers.azure.block_drain",
     "glorfindel.providers.azure.gone_by_nsg",
     "glorfindel.providers.azure.block_pair",
     "glorfindel.providers.azure.verify_block",

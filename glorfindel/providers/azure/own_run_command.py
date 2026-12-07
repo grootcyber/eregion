@@ -28,7 +28,9 @@ isolation Glorfindel recorded on that VM: the isolation state names the VM, and 
 time each drain was asked (`drains_at`, isolation.py: written just before its Run Command is
 asked, and only if it is); the operation started within
 [drain − DRAIN_BEFORE_S, drain + DRAIN_AFTER_S]; and that drain was not already taken by
-another operation — one drain, one Run Command. Else the row is kept and marked
+another operation — one drain, one Run Command. The cut of a blocked address's sessions (ISO6b,
+block_drain.py) is one too: its time on the block's entry (`drains_at`), read as a drain of that VM.
+Else the row is kept and marked
 `GlorfindelRunCommand` with the reason, critical:
   - `no_isolation`: no isolation of Glorfindel is recorded on that VM;
   - `outside_drain`: an isolation is recorded, but no drain at that time (or its drain already
@@ -170,9 +172,10 @@ class DrainBook:
 
 
 def read_book() -> DrainBook:
-    """The drains the active isolation states record, now."""
+    """The drains the active isolation states record, now — and the cuts of a block's sessions (ISO6b: its
+    entry's `drains_at`, block_drain.py), as drains of that VM. `isolated` stays the isolations' alone."""
     try:
-        from glorfindel.response.state import active_isolations
+        from glorfindel.response.state import active_blocks, active_isolations
         states = active_isolations()
     except Exception:
         return DrainBook(isolated=None)
@@ -181,7 +184,16 @@ def read_book() -> DrainBook:
         rid = str(st.get("resource_id") or "").rstrip("/").lower()
         if rid:
             times.setdefault(rid, []).extend(recorded_drains(st))
-    return DrainBook(times=times, isolated=frozenset(times))
+    isolated = frozenset(times)
+    try:
+        blocks = active_blocks()
+    except Exception:
+        blocks = []
+    for entry in blocks:
+        rid = str(entry.get("resource_id") or "").rstrip("/").lower()
+        if rid and (cuts := recorded_drains(entry)):
+            times.setdefault(rid, []).extend(cuts)
+    return DrainBook(times=times, isolated=isolated)
 
 
 def _state_unreadable(rid: str) -> bool:

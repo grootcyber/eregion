@@ -25,7 +25,7 @@ from glorfindel.config import AutonomyConfig
 from . import corroborated
 
 RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-g2"
-WRITES = {"isolate_vm", "release_isolation", "block_suspicious_ip", "snapshot"}
+WRITES = {"isolate_vm", "release_isolation", "block_suspicious_ip", "snapshot", "drain_blocked_ip"}
 
 
 # ── Set-up ─────────────────────────────────────────────────────────────────────
@@ -53,6 +53,10 @@ class Recorder:
 
     def block_suspicious_ip(self, ip, resource_id, **_kw):
         return self._call("block_suspicious_ip", {"status": "blocked", "ip": ip})
+
+    def drain_blocked_ip(self, resource_id, ip):
+        """ISO6b: a blocked address's sessions cut (only after a login seen from it)."""
+        return self._call("drain_blocked_ip", {"status": "drained", "ip": ip})
 
     def release_isolation(self, resource_id):
         return self._call("release_isolation", {"status": "released"})

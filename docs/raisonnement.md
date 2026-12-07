@@ -253,6 +253,13 @@ Deux messages (`agent.py:1917-1934`) :
     sur celle de main avant ENG1b, b6e17266 (`test_a_compromise_s_escalation_gives_the_model_what_it_read_before_eng1b`,
     mutant M8623). La carte de compromission affiche donc la marque française jusqu'au lot qui la
     traduira, avec un run de bout en bout de la main de Jonathan.
+    Depuis ISO6b (#1824), l'`outcome` d'un blocage porte aussi `session_cut` quand la watch a vu
+    l'adresse se connecter (la coupure de ses sessions, ou pourquoi elle n'a pas tourné) : le modèle le
+    lit par la mémoire, au cycle suivant. Des connexions vues, il ne garde que leur nombre et l'heure de
+    la dernière (`logins_seen`, `last_login_at`), **jamais un compte** : le nom d'un compte est le texte
+    d'une ligne syslog, que tout utilisateur de la VM peut écrire (SEC-A3a) ; la carte qui propose le
+    blocage le dit, la mémoire non (relecture r1, M3820). Un blocage sans connexion vue garde son `outcome` d'avant
+    (`glorfindel/block_cut.py`, `docs/glorfindel.md`, « Le blocage et les sessions déjà ouvertes »).
 
 Ce que le modèle ne voit jamais : les requêtes en échec ou non lancées (`telemetry_gaps`, gardées hors
 du signal, `investigate`, `agent.py:545-551` ; `Reading.gap`, `catalog.py:138-140`), l'état de chaque
