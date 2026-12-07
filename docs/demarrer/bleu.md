@@ -115,6 +115,19 @@ La cible finit par l'URL de la console, avec son jeton. Tu la retrouves par `mak
 - Le port est pris ? `EREGION_CONSOLE_PORT=<port> make profile-discover`, puis `EREGION_CONSOLE_PORT=<port> make console-url`.
 - La watch redémarre en boucle ? `make glorfindel-logs` dit pourquoi. Le cas le plus courant : « glorfindel-config.yaml rejected ». La watch ne démarre pas sur une configuration mal écrite, et le message nomme chaque clé fautive. Sans le venv, `make doctor` ne lit le fichier que pour son `workspace_id` ; après `make install`, il le lit comme la watch.
 
+**Puis la clé de la console, pour juger les cartes (2 min).** Même en lecture seule, un verdict (**✓ Right** / **✗ Wrong**), un acquittement ou un Skip n'est pas écrit par la console : c'est une demande signée par **sa clé**, que la watch vérifie et écrit (la file d'actions signée, le défaut). La console tire sa clé à son premier démarrage ; la watch doit l'**épingler**. Tant qu'elle ne l'a pas, `make profile-discover` finit par « Queue → make queue-keys, its line in .envrc… », la watch dit au démarrage la clé qui manque, et elle refuse chaque verdict (`no_key_pinned`), ce que la page dit.
+
+```bash
+docker exec eregion-war-room python -m eregion_core.action_queue public console
+#  → export EREGION_QUEUE_KEYS=console=ed25519:…   puis l'empreinte de la clé
+#    (avec le venv, make install : make queue-keys imprime la même ligne)
+```
+
+- **La ligne `export EREGION_QUEUE_KEYS=…`** va dans `.envrc`, telle quelle. Jamais la clé privée : la commande ne l'imprime pas.
+- **Puis** recharge `.envrc` (`direnv allow`, ou `set -a; . ./.envrc; set +a`) et `make glorfindel-restart` : la watch ne lit la ligne qu'à son démarrage, et `docker compose restart` ne relit pas l'environnement.
+- **Ce que tu dois voir** : au redémarrage, la watch ne dit plus de clé manquante.
+- **`export EREGION_ACTION_QUEUE=0`** n'est pas une issue : il éteint la file, donc aussi les verdicts et les acquittements, et les indicateurs ne se remplissent plus. Le détail : [`docs/operations.md`](../operations.md#la-file-dactions-signée--les-clés-des-services-fs1b-563--fs1c-571--fsd1-1597--fs1e-1599), « La file d'actions signée ».
+
 ## 6. Ce que tu dois voir, et quand
 
 | Quand | Où | Quoi |
@@ -123,7 +136,7 @@ La cible finit par l'URL de la console, avec son jeton. Tu la retrouves par `mak
 | moins d'une minute | les journaux | `discovery: backend <nom> heartbeat → N VM(s)`, refait chaque minute |
 | moins d'une minute | la console, page **Glorfindel** | tes VM, chacune en `human_only` ; le badge `OBSERVE-ONLY` |
 | quelques minutes | page **Glorfindel** | les premières cartes de **posture** : ce qui empêcherait de défendre une VM (sauvegarde, NSG), avec la commande `az` qui le corrige |
-| à la première détection (des heures, des jours, ou jamais) | page **Glorfindel** | une carte par détection : l'action retenue (`mode_hold`), la confiance, les étapes d'enquête ; à juger **✓ Right** / **✗ Wrong** |
+| à la première détection (des heures, des jours, ou jamais) | page **Glorfindel** | une carte par détection : l'action retenue (`mode_hold`), la confiance, les étapes d'enquête ; à juger **✓ Right** / **✗ Wrong**, la clé de la console épinglée (étape 5) |
 
 Le reste de la console :
 - **Overview, Glorfindel et Config** sont actifs.
@@ -148,14 +161,15 @@ make glorfindel-stop                     # arrête la watch et la console (docke
 docker rmi eregion-glorfindel
 ls ~/.eregion                            # d'abord : voir ce qu'il tient (ci-dessous)
 rm -rf ~/.glorfindel ~/.cache/chroma runs/                     # l'état de Glorfindel : cartes, mémoire, règles du client
-rm -rf ~/.eregion/console ~/.eregion/watch-key ~/.eregion/analysis   # le jeton de la console, la clé de la watch, l'index des rapports
+rm -rf ~/.eregion/console ~/.eregion/watch-key ~/.eregion/analysis   # le jeton et la clé de la console, la clé de la watch, l'index des rapports
+rm -rf ~/.eregion/bot ~/.eregion/watch-queue ~/.eregion/watch-memory ~/.eregion/dir-reader   # le registre de la file de la watch, sa mémoire par clés ; bot/ et dir-reader/ restent vides ici
 az role assignment delete --assignee <appId> --role "Log Analytics Reader" --scope /subscriptions/$SUB
 az role assignment delete --assignee <appId> --role Reader --scope /subscriptions/$SUB
 az role assignment list --assignee <appId> --all -o table   # vide
 az ad sp delete --id <appId> && az ad app delete --id <appId>
 ```
 
-- **`~/.eregion` ne s'efface pas en bloc.** Ce guide n'y écrit que `console/`, `watch-key/` et `analysis/`. Le reste vient d'autres usages, et se garde ou se retire en connaissance de cause :
+- **`~/.eregion` ne s'efface pas en bloc.** Ce guide n'y crée que `console/` (le jeton, la clé de la console et ses demandes), `watch-key/`, `analysis/`, `bot/`, `watch-queue/`, `watch-memory/` et `dir-reader/` (`make glorfindel-start`). Le reste vient d'autres usages, et se garde ou se retire en connaissance de cause :
   - `host-backups/` : les copies de la mémoire et des verdicts d'un Imladris (`make imladris-pull`), de vraies cartes ;
   - `teams/` : les instances d'équipe (`make team-init`) ;
   - `orodruin_known_hosts`, `h0_known_hosts` : les clés d'hôte épinglées du banc.
@@ -164,6 +178,6 @@ az ad sp delete --id <appId> && az ad app delete --id <appId>
 
 ## Et ensuite
 
-- **Juger les cartes** pendant une semaine : [`docs/observation.md`](../observation.md).
+- **Juger les cartes** pendant une semaine, la clé de la console épinglée (étape 5) : [`docs/observation.md`](../observation.md).
 - **Donner de l'autonomie à une VM**, une à la fois, une fois ses décisions jugées : [Autonomy model](../guide/autonomy.md). Il faut alors un principal qui écrit : [`docs/operations.md`](../operations.md), « Identités Azure ».
 - **Savoir si une attaque réelle serait vue** : [le banc complet](banc.md).

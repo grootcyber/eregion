@@ -358,8 +358,10 @@ le tunnel au premier plan, dans un terminal, jusqu'à Ctrl+C — un poste sans s
 l'utilisateur (macOS), ou un coup d'œil sans armer les 12 h ; il refuse tant que le tunnel du poste
 est armé, qui tient déjà le port.
 
-Un restore depuis la console reste refusé sur Imladris (elle n'a pas le rôle Restore) ; il demandera
-le nom tapé et le code à usage unique avec TOT1 (#685). En attendant, le restore passe par le
+Un restore depuis la console est éteint par défaut sur Imladris. Il s'allume par l'exécuteur de
+restore et `EREGION_RESTORE_QUEUE=1`, et demande alors le nom de la VM et le code à usage unique
+([`docs/operations.md`](../operations.md#allumer-le-restore-depuis-un-bouton-tot1), « Allumer le
+restore depuis un bouton (TOT1) ») — pas avant TOT1c (#1792). Sinon, le restore passe par le
 terminal du poste (étape 6).
 
 ## 6. Un run depuis le téléphone
@@ -424,7 +426,8 @@ make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id>             # tap
   règle) ;
 - fait taper le nom de la VM, lance l'essai à blanc, puis demande « [o/N] » avant le vrai restore.
   Le restore lit ses droits avant de toucher la VM (RST1). La clé matérielle du SSH tient lieu de
-  second facteur, en attendant FS1g et TOT1 ;
+  second facteur pour ce restore du poste ; le code à usage unique de TOT1 vaut pour le bouton de la
+  console ou du bot, éteint par défaut ;
 - **le restore fini, suit la levée par Imladris**, en lecture : il relit Imladris toutes les 30 s, 30 min
   au plus, puis compose seul le rapport du run (`runs/bench/<run_id>.json`, BNC3a). Une levée retenue
   par la reprise de la watch l'arrête aussi, sauf `stopped`, que la watch relit. Seules comptent la levée

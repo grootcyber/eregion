@@ -21,7 +21,9 @@ make profile-discover                                  # = make glorfindel-start
 
 - **La clé du modèle** : `ANTHROPIC_API_KEY` pour le modèle par défaut, ou `GLORFINDEL_LLM_MODEL=ollama/<modèle>` et `GLORFINDEL_LLM_BASE_URL` pour que les journaux restent chez toi.
 - **Sans `AZURE_SUBSCRIPTION_ID`**, la cible refuse de démarrer : la watch serait aveugle. Pour une démo sans Azure, ajoute `ALLOW_NO_AZURE=1`.
-- **Les boutons d'écriture de la console** passent par la file d'actions signée, le défaut (FSD1) : la console dépose une demande, la watch seule écrit. Au premier démarrage, `make glorfindel-start` et la watch disent la clé qui manque ; `make queue-keys`, sa ligne dans `.envrc`, puis `make glorfindel-restart` (ou `export EREGION_ACTION_QUEUE=0`, qui éteint la file : la console grise ses boutons d'écriture (hors le restore, jusqu'à FS1g) et dit pourquoi, le bot ne dessine aucun Revert, la CLI de la watch reste ; [la file d'actions signée](../operations.md#la-file-dactions-signée--les-clés-des-services-fs1b-563--fs1c-571--fsd1-1597--fs1e-1599)). En lecture seule, rien à faire.
+- **Juger une carte passe par la file d'actions signée, même en lecture seule.** Un verdict, un acquittement ou un Skip est une demande signée par la clé de la console, que la watch seule écrit (FS1i) ; les boutons d'écriture aussi (FSD1). Au premier démarrage, `make glorfindel-start` et la watch disent la clé qui manque, et la watch refuse chaque demande (`no_key_pinned`). Le geste, une fois : `make queue-keys` (avec le venv ; sans lui, `docker exec eregion-war-room python -m eregion_core.action_queue public console`), sa ligne `export EREGION_QUEUE_KEYS=…` dans `.envrc`, `.envrc` rechargé, puis `make glorfindel-restart` ([le guide](../demarrer/bleu.md#5-vérifier-puis-démarrer-3-à-5-min-la-première-fois), étape 5).
+- **`export EREGION_ACTION_QUEUE=0` n'est pas une issue pour ce profil** : il éteint la file, donc chaque geste de la console et du bot, **verdicts et acquittements compris** — les indicateurs ne se remplissent plus ; la CLI de la watch reste seule ([la file d'actions signée](../operations.md#la-file-dactions-signée--les-clés-des-services-fs1b-563--fs1c-571--fsd1-1597--fs1e-1599)).
+- **Le restore depuis un bouton** est éteint par défaut, quel que soit ce drapeau : il s'allume par l'exécuteur de restore et `EREGION_RESTORE_QUEUE=1`, avec le nom de la VM et le code à usage unique ([« Allumer le restore depuis un bouton (TOT1) »](../operations.md#allumer-le-restore-depuis-un-bouton-tot1)), pas avant TOT1c (#1792) ; sinon, il part du poste, par la CLI (`glorfindel restore`). Avec un principal Reader, rien ne se restaure.
 - **Ce qui part de la machine** : la page [Evaluate on your infrastructure](../guide/evaluate.md#evaluate-on-your-infrastructure--read-only-on-azure).
 
 ## Observer
@@ -37,7 +39,7 @@ Avec `GLORFINDEL_READ_ONLY=1` et un principal Reader, rien ne peut écrire, mêm
 
 - **Overview, Glorfindel et Config** sont actifs.
 - **Annatar et Gothmog sont grisés.** Chaque onglet mène à ce que l'injecteur ajouterait.
-- **La preuve dit « Proof: none yet »** : rien n'a encore éprouvé Glorfindel. Les cinq indicateurs de la finalité se remplissent avec les cartes jugées.
+- **La preuve dit « Proof: none yet »** : rien n'a encore éprouvé Glorfindel. Les cinq indicateurs de la finalité se remplissent avec les cartes jugées : la clé de la console épinglée d'abord (ci-dessus).
 
 ## Limites
 

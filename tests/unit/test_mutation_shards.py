@@ -526,7 +526,7 @@ def test_a_shard_s_json_is_what_the_total_reads(tmp_path, monkeypatch, capsys):
         "".join(m[3] for m in mutants))))
     baselines = []
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         if copy.name == "base":
             baselines.append(target)
             return False
@@ -560,7 +560,7 @@ def test_a_shard_s_json_says_each_mutant_s_seconds_and_each_target_s(tmp_path, m
         "".join(m[3] for m in mutants))))
     clock = iter(range(0, 10_000, 5))
     monkeypatch.setattr(mc.time, "monotonic", lambda: float(next(clock)))
-    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None: copy.name != "base")
+    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None: copy.name != "base")
     out = tmp_path / "m.json"
     assert mc.main(["--rounds", "1", "--jobs", "1", "--json", str(out)]) == 0
     doc = json.loads(out.read_text(encoding="utf-8"))
@@ -587,7 +587,7 @@ def test_a_shard_runs_its_heaviest_first(tmp_path, monkeypatch):
         "".join(m[3] for m in mutants))))
     order: list = []
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         order.append(("base" if copy.name == "base" else "mutant", target))
         return copy.name != "base"
     monkeypatch.setattr(mc, "_run", run)
@@ -622,7 +622,7 @@ def test_an_unmutated_target_that_fails_stops_the_shard(tmp_path, monkeypatch, c
     mutants = [("M1", "bug", "code.py", "a\n", "b\n")]
     monkeypatch.setattr(mc, "MUTANTS", mutants)
     monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text("a\n")))
-    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None: copy.name == "base")
+    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None: copy.name == "base")
     assert mc.main(["--json", str(tmp_path / "m.json")]) == 2
     assert "fails on the UNMUTATED code" in capsys.readouterr().out and not (tmp_path / "m.json").exists()
 
@@ -659,7 +659,7 @@ def _harness(monkeypatch, events: list, survives=("M3",)):
     monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text(
         "".join(m[3] for m in mutants))))
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         events.append(("run", copy.name))
         if copy.name == "base":
             return False
@@ -768,7 +768,7 @@ def test_the_runs_see_the_home_the_model_was_prepared_in(tmp_path, monkeypatch):
     reads the model the harness made ready — never a home of its own."""
     import subprocess
     seen: list = []
-    monkeypatch.setattr(mc.subprocess, "run", lambda cmd, **kw: seen.append(kw["env"]) or
+    monkeypatch.setattr(mc, "_spawn", lambda cmd, **kw: seen.append(kw["env"]) or
                         subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))
     assert mc._run(tmp_path, 1, target="tests/unit/test_x.py") is False
     (env,) = seen
@@ -929,10 +929,10 @@ def test_every_run_of_a_copy_carries_the_harness_s_mark(tmp_path, monkeypatch):
     EREGION_MUTANT_RUN set: the tree's meta-test skips there, never a killer by construction."""
     seen = []
 
-    def run(cmd, cwd=None, env=None, capture_output=False, text=False):
+    def run(cmd, cwd=None, env=None, timeout=None):
         seen.append(env)
         return type("P", (), {"returncode": 0, "stdout": "1 passed"})()
-    monkeypatch.setattr(mc.subprocess, "run", run)
+    monkeypatch.setattr(mc, "_spawn", run)
     monkeypatch.delenv(mc.MUTANT_RUN, raising=False)
     assert mc._run(tmp_path, 60, target="tests/unit/test_x.py") is False
     assert seen[0][mc.MUTANT_RUN] == "1" and mc.MUTANT_RUN == "EREGION_MUTANT_RUN"
@@ -1020,7 +1020,7 @@ def test_main_measures_a_deterministic_target_once(tmp_path, monkeypatch):
         "line 1\nline 2\n")))
     runs: list = []
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         runs.append((copy.name, target))
         return copy.name != "base"
     monkeypatch.setattr(mc, "_run", run)
@@ -1057,7 +1057,7 @@ def _two_kinds(monkeypatch, tmp_path):
         "line 0\nline 1\nline 2\n")))
     baselines: list = []
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         if copy.name == "base":
             baselines.append(target)
             return False
@@ -1156,7 +1156,7 @@ def test_unmutated_runs_write_nowhere_a_mutant_reads(tmp_path, monkeypatch):
         "line 0\nline 1\nline 2\n")))
     seen: list = []
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         if copy.name == "base":
             (copy / ".hypothesis").mkdir(exist_ok=True)
             return False
@@ -1225,7 +1225,7 @@ def _narrowing(monkeypatch, catches: dict, narrow_catches: dict):
     rounds of the narrowed target catch it."""
     monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text("a\n")))
 
-    def pytest_(copy, examples, target, *more, seed=None):
+    def pytest_(copy, examples, target, *more, seed=None, timeout=None):
         if copy.name != "base":
             xml = Path(more[0].split("=", 1)[1])
             _junit(xml, [("tests.unit.test_cd", n, t, "failure") for n, t in catches.get(copy.name, [])])
@@ -1233,7 +1233,7 @@ def _narrowing(monkeypatch, catches: dict, narrow_catches: dict):
     monkeypatch.setattr(mc, "_pytest", pytest_)
     left: dict = dict(narrow_catches)
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         left[copy.name] = left.get(copy.name, 0) - 1
         return left[copy.name] >= 0
     monkeypatch.setattr(mc, "_run", run)
@@ -1440,7 +1440,7 @@ def test_the_control_set_keeps_its_rounds_whatever_its_target(tmp_path, monkeypa
         "line 1\n")))
     runs: list = []
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         runs.append(copy.name)
         return copy.name != "base"
     monkeypatch.setattr(mc, "_run", run)
@@ -1457,7 +1457,7 @@ def test_narrow_copies_its_mutants_from_a_pristine_copy(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "_copy_repo", lambda dest: (dest.mkdir(parents=True), (dest / "code.py").write_text("a\n")))
     seen: list = []
 
-    def pytest_(copy, examples, target, *more, seed=None):
+    def pytest_(copy, examples, target, *more, seed=None, timeout=None):
         if copy.name == "base":
             (copy / ".hypothesis").mkdir()
             return type("P", (), {"returncode": 0, "stdout": ""})()
@@ -1465,7 +1465,7 @@ def test_narrow_copies_its_mutants_from_a_pristine_copy(tmp_path, monkeypatch):
         _junit(Path(more[0].split("=", 1)[1]), [("tests.unit.test_cd", "test_a", 1.0, "failure")])
         return type("P", (), {"returncode": 1, "stdout": ""})()
     monkeypatch.setattr(mc, "_pytest", pytest_)
-    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None: True)
+    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None: True)
     monkeypatch.setattr(mc, "MUTANTS", mutants)
     path = tmp_path / "narrowed.json"
     assert mc.narrow("tests/unit/test_cd.py", mutants, 60, 2, 1, path=path, say=lambda *a, **k: None) == 0
@@ -1485,7 +1485,7 @@ def _seeded(monkeypatch, tmp_path, survives=()):
         "".join(m[3] for m in mutants))))
     seeds: dict = {}
 
-    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None):
+    def run(copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None):
         seeds.setdefault(copy.name, []).append(seed)
         return copy.name != "base" and copy.name not in survives
     monkeypatch.setattr(mc, "_run", run)
@@ -1536,7 +1536,7 @@ def test_each_run_gets_the_seed_given_and_never_one_it_inherited(tmp_path, monke
     none — never the harness's own environment's, which a run of the suite may have set."""
     import subprocess
     seen: list = []
-    monkeypatch.setattr(mc.subprocess, "run", lambda cmd, **kw: seen.append(kw["env"]) or
+    monkeypatch.setattr(mc, "_spawn", lambda cmd, **kw: seen.append(kw["env"]) or
                         subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))
     monkeypatch.setenv(mc.SEED_VAR, "999")
     mc._run(tmp_path, 1, target="tests/unit/test_x.py", seed=42)
@@ -1565,7 +1565,7 @@ def test_narrow_runs_each_round_on_its_seed(tmp_path, monkeypatch):
     _narrowing(monkeypatch, {"M0": [("test_a", 1.0)]}, {"M0": 2})
     seen: list = []
     fake = mc._run
-    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None:
+    monkeypatch.setattr(mc, "_run", lambda copy, examples, show=False, target=mc.INVARIANTS, seed=None, timeout=None:
                         seen.append(seed) or fake(copy, examples, show, target, seed))
     monkeypatch.setattr(mc, "MUTANTS", mutants)
     said: list = []

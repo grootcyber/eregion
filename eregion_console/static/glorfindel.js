@@ -4713,10 +4713,26 @@ function _autoFetchAuditOnNewVm() {
 
 // Posture panel — two orthogonal axes, always visible (symmetric: no "absence = active" trap).
 // Colour language shared with the VM cards: blue = observe/recommend, orange = can act.
+// PST1 (#1798): what the observe banner adds of the action queue — '' while its verdicts, acks and Skip pass
+// (`state_ok`, the watch's signed status: read-only, the console's key pinned); else why they do not, the server's
+// words. The queue off says nothing here (its own path). Read-only greys the actions all the same (_writesBlocked).
+function _queueStateSaid() {
+  const q = _state?.queue;
+  if (!q || !q.on || q.state_ok !== false) return '';
+  return '⚠ Action queue: ' + String(q.why || 'the watch does not take the console\'s gestures')
+    + ' — verdicts, acknowledgements and Skip do not pass until then.';
+}
+
 function _updatePosture() {
   const ro = !!_state?.read_only;
   const banner = document.getElementById('observe-banner');
   if (banner) banner.style.display = ro ? 'block' : 'none';
+  const queueSaid = document.getElementById('observe-queue');
+  if (queueSaid) {
+    const said = _queueStateSaid();
+    queueSaid.textContent = said;
+    queueSaid.hidden = !said;
+  }
   const regime = document.getElementById('regime-badge');
   if (regime) {
     regime.textContent = ro ? '👁 OBSERVE-ONLY' : '⚡ ACTIVE';

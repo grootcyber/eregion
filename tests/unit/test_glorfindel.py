@@ -563,6 +563,7 @@ def test_isolate_vm_no_orphan_state_file_when_azure_fails(tmp_path, monkeypatch)
     net = MagicMock()
     net.security_rules.list.return_value = []          # no conflicting rules to bump
     net.security_rules.begin_create_or_update.side_effect = _azure_403()  # deny-all write fails
+    net.security_rules.get.side_effect = _not_found_exc()  # and nothing landed: the read says so (PRB2)
     connector._network = net
 
     with pytest.raises(Exception):
@@ -1324,6 +1325,7 @@ def test_isolate_vm_partial_failure_keeps_and_records_rules(monkeypatch):
             raise _azure_403()
         return MagicMock()
     net.security_rules.begin_create_or_update.side_effect = _put
+    net.security_rules.get.side_effect = _not_found_exc()  # the refused write left nothing (PRB2's read)
     connector._network = net
 
     with pytest.raises(PartialActionError) as ei:
@@ -1728,6 +1730,7 @@ def test_block_ip_partial_failure_records_placed_rules(monkeypatch):
             raise RuntimeError("conflict")
         return MagicMock()
     net.security_rules.begin_create_or_update.side_effect = _put
+    net.security_rules.get.side_effect = _not_found_exc()  # the refused write left nothing (PRB2's read)
     connector._network = net
 
     with pytest.raises(PartialActionError):

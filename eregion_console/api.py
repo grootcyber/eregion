@@ -560,7 +560,9 @@ async def _have_a_queue_key() -> None:
     # the first click (the write buttons are greyed, and say why, until it does).
     from eregion_console import action_requests
     held = action_requests.posture(root=_RUNS)
-    if not held["ok"]:
+    if held.get("read_only") and held.get("state_ok"):   # PST1: read-only, the key pinned — what passes, said
+        print(literal(f"  action queue: {held['why']}"), flush=True)
+    elif not held["ok"]:
         print(literal(f"  ✗ action queue: {held['why']}"), flush=True)
 
 
@@ -1433,7 +1435,9 @@ def _settle_waiting() -> int:
 def _queue_state() -> dict:
     """FS1c: the queue as the page shows it — off (EREGION_ACTION_QUEUE=0), or on: whether the watch takes the console's
     gestures now (its signed status), CFG5's flag (``config``, FSD1 XR); the requests whose receipt came, settled.
-    FS1e: off, no gesture is taken either — ``ok`` false, the page greys its write buttons and says why."""
+    FS1e: off, no gesture is taken either — ``ok`` false, the page greys its write buttons and says why.
+    PST1 (#1798): on, the posture's ``state_ok`` and ``read_only`` too — read-only, the key pinned, the verdicts pass;
+    not pinned, the observe banner says it (``_queueStateSaid``)."""
     from eregion_console import action_requests, restore_requests
     from eregion_core.action_queue import QUEUE_OFF_WHY, config_queue_enabled
     restore_requests.settle(root=_RUNS, noted=_note_restore_failure, done=_restore_done)   # FS1g: its own flag

@@ -261,8 +261,9 @@ def test_the_posture_holds_only_a_fresh_writing_status_that_pins_this_key(world)
     own = CONSOLE.fingerprint
     assert aq.posture("console", root=world["root"], fingerprint=own)["ok"] is False      # no status yet
     _status(world)
-    assert aq.posture("console", root=world["root"], fingerprint=own) == {
-        "ok": True, "why": "", "status": aq.posture("console", root=world["root"], fingerprint=own)["status"]}
+    assert aq.posture("console", root=world["root"], fingerprint=own) == {        # PST1: state_ok, read_only too
+        "ok": True, "why": "", "state_ok": True, "read_only": False,
+        "status": aq.posture("console", root=world["root"], fingerprint=own)["status"]}
     later = datetime.now(timezone.utc) + timedelta(seconds=aq.STATUS_STALE_S + 5)
     assert "s old" in aq.posture("console", root=world["root"], fingerprint=own, now=later)["why"]
     world["q"].read_only = True

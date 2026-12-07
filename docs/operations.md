@@ -295,7 +295,8 @@ glorfindel restore <resource_id> --yes       # Azure Backup fire-and-forget ; po
                                              # futur ou hors calendrier → refusé ; après l'isolation → dit ;
                                              # une carte ou une isolation datée sans fuseau → aucun moment
                                              # proposé, ce qu'elle porte dit, --before demandé (RTZ1)
-glorfindel restore <resource_id> --yes --wait  # workflow complet : attend recovery_complete → release_isolation auto
+glorfindel restore <resource_id> --yes --wait  # attend la fin du job et redémarre la VM ; la watch lève ensuite
+                                             # l'isolement selon sa règle (LEV3), ou `glorfindel release`
 glorfindel jobs <vm-name> [--refresh]        # état du job snapshot/restore en cours
 glorfindel ack <escalation_id>               # acquitter escalade (l'id, ou ses 6 premiers caractères au moins :
                                              # la console et la TUI en donnent 8 ; une carte inconnue est dite, code 1)
@@ -1136,8 +1137,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   (`EREGION_RESTORE_AZURE_CLIENT_ID`, `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`),
   destiné à être seul à tenir Restore, Restore Neutralize et Restore Staging ; ses rôles sont
   déclarés dans le Terraform d'Imladris, désactivés par défaut ; il ne restaure que sur le nom de la VM et le
-  code à usage unique de l'opérateur, qu'il vérifie seul (TOT1, éteint par défaut : « L'exécuteur de
-  restore », plus bas).
+  code à usage unique de l'opérateur, qu'il vérifie seul (TOT1, éteint par défaut, à ne pas allumer avant
+  TOT1c, #1792 : « L'exécuteur de restore », plus bas).
 - **Les identités lectrices** (FS1d, #1598) : la console et le bot déposent une demande
   signée (la file d'actions, leur défaut depuis FSD1) ; la watch la juge et l'exécute sous sa
   propre identité. Leurs identités n'ont donc plus besoin que de lire. Ce que le code en dit :
@@ -3037,9 +3038,11 @@ it with the watch's CLI on its host (docker compose exec watch glorfindel …) �
 propres du geste : une VM introuvable ou un coffre absent refuse d'abord avec sa propre raison, sans
 rien déposer non plus ; la page grise ses
 boutons d'écriture, le bot ne dessine aucun Revert. La CLI de la watch sur son hôte reste la seule
-voie (Q4). Le restore, hors de la file jusqu'à FS1g, ne change pas. Une autre valeur que vide, « 0 »
+voie (Q4). Pour `EREGION_ACTION_QUEUE`, une autre valeur que vide, « 0 »
 ou « 1 » est lue comme allumée — une faute de frappe n'éteint jamais la file sans qu'on le voie — et
-`host_env.py --check` la refuse avant un push. Une seule
+`host_env.py --check` la refuse avant un push. Le restore depuis un bouton a son propre drapeau,
+`EREGION_RESTORE_QUEUE` (`1` seulement : toute autre valeur l'éteint), éteint par défaut
+([« Allumer le restore depuis un bouton (TOT1) »](#allumer-le-restore-depuis-un-bouton-tot1), pas avant TOT1c, #1792). Une seule
 lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`, `dotenv_value`) ; le
 compose passe la valeur, vide quand elle n'est pas posée. Le Makefile, lui, décide des montages de
 la configuration par la file (CFG5) sur la valeur que compose lira : celle du shell s'il la pose,
@@ -3095,7 +3098,13 @@ n'est pas consommée. Le statut signé dit ce qui tourne et ce qui attend (`exec
 de sa demande, et la page suit son reçu (`GET /api/queue/<id>` : reçue, acceptée, puis faite,
 échouée ou refusée, et pourquoi) ; le bot dit chaque état dans le fil de la VM. Un « Approve »
 grisé dit pourquoi en survol : la watch arrêtée (son statut a plus de 60 s), en lecture seule, ou qui
-n'épingle pas la clé de la console. « signed by … the watch's key pinned here is … » : la clé de la
+n'épingle pas la clé de la console. **En lecture seule** (`GLORFINDEL_READ_ONLY`, PST1), les actions
+restent grisées, mais les verdicts, les acquittements et Skip passent si la clé de la console est
+épinglée : le démarrage de la console le dit sans ✗ (« action queue: the watch is read-only …: actions
+are not taken; verdicts, acknowledgements and Skip still pass »). Clé absente ou une autre : le ✗ de la
+clé au démarrage et une ligne dans le bandeau d'observation de la page (le bandeau quand la console
+est elle aussi en lecture seule, sinon le titre des boutons grisés) — `make queue-keys` (ou
+`make imladris-queue-keys`), même en lecture seule. « signed by … the watch's key pinned here is … » : la clé de la
 watch tirée de nouveau — épingler la nouvelle (`EREGION_WATCH_KEY`, `make imladris-watch-key`).
 Plus de 4 gestes à la fois dans une console : le cinquième est refusé (503), à refaire — avec ou
 sans la file. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est
@@ -3224,10 +3233,11 @@ gestes sont refusés comme les autres (FS1e).
   **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
   --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
   paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
-  `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (Imladris ne
-  restaure pas, `infra/glorfindel-host/README.md`), le restore y prend un 403. La watch lit ensuite le
-  restore sur Azure et lève l'isolement (REC1). Rouvrir un restore depuis la console ou le bot avant
-  TOT1 est une question ouverte, à Jonathan.
+  `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (la watch ne
+  restaure jamais, `infra/glorfindel-host/README.md`), le restore y prend un 403 ; sur Imladris, seul
+  l'exécuteur de restore, allumé, restaure. La watch lit ensuite le restore sur Azure et lève l'isolement
+  (REC1). Un restore depuis la console ou le bot : tranché par TOT1, éteint par défaut, sous le nom de la
+  VM et un code à usage unique (« Allumer le restore depuis un bouton (TOT1) »), pas avant TOT1c (#1792).
 - **Le registre des cartes de la watch** (`~/.eregion/watch-queue/own_cards.json`) et **ce qu'elle a
   signé** (`signed_proposals.json`, même répertoire) survivent à son redémarrage : une détection ne se
   fond plus dans une carte qu'une autre main a écrite.
