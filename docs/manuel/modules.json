@@ -4163,6 +4163,19 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-levee-supprimee-suites",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The lift of a deleted VM says what a VM created again under its id inherits: none, or its suspended probation until probation end, said once; vm_gone read in the watch's subscription only, another subscription's id refused, never gone (AWS: can't tell); reset --from-azure reads its plan again under the lock; the reset of a deleted VM incomplete on the rules its release left; the console's toast says taken_off, left and the plan's lines, as text; the queue's release race written as a limit; mutants M5542-M5546 caught; to measure on the bench",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO23c"
+   ],
+   "issue": 1853,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-orpheline-redite",
    "composant": "glorfindel",
    "poste": "g-agir",
