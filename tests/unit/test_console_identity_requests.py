@@ -8,7 +8,8 @@ A throwaway HOME, the stores in tmp (tests/unit/conftest.py); keys from fixed se
 one; no Azure, no Graph, no network, no model. Every id is a placeholder. Mutants M9907–M9914, M9947–M9950,
 M9983–M9984, M9999, M9970, M9865–M9866 (scripts/mutants/IR1ce.py). identity's receipts ``received`` and
 ``interrupted`` come from identity itself (tests/unit/test_identity_executor.py's World): naming the card and the
-verb once the request verified (IR1cn), none before, or as an identity of before IR1cn left them.
+verb once the request verified (IR1cn), none before, or as an identity of before IR1cn left them. IR1cp (#1825): a
+read-only deployment greys the button and the server refuses the request — M2525–M2528 (scripts/mutants/IR1cp.py).
 """
 from __future__ import annotations
 
@@ -62,6 +63,7 @@ def runs(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "_RUNS", root)
     monkeypatch.setenv(iq.FLAG_ENV, "1")
     monkeypatch.setenv(ir.KEY_ENV, watch_key.public_text(EXECUTOR.public))
+    monkeypatch.delenv("GLORFINDEL_READ_ONLY", raising=False)     # IR1cp: a deployment that executes
     monkeypatch.setattr(idr, "_SEEN", {})
     return root
 
@@ -426,6 +428,33 @@ def test_the_switch_off_deposits_nothing(runs, monkeypatch):
     assert not iq.request_dir("console", runs).exists()
 
 
+# ── A read-only deployment (IR1cp, #1825: Jonathan's option A of 07/12) ──────────────
+
+@pytest.mark.parametrize("value", ["1", "true", "on", "typo"])
+def test_a_read_only_deployment_refuses_every_verb_before_any_deposit(runs, monkeypatch, value):
+    """M2525, M2526: GLORFINDEL_READ_ONLY as the connector reads it (a typo keeps it read-only) — the click on
+    the verb and on its way back refused by the server, its reason said, nothing deposited; the card says it."""
+    import eregion_console.identity_requests as idr
+    cid, proposal = _card()
+    monkeypatch.setenv("GLORFINDEL_READ_ONLY", value)
+    for verb in ("", "entra_enable_principal"):
+        out = _ask(cid, proposal, verb)
+        assert out["error"].startswith("read-only deployment: nothing is executed") and "request" not in out
+    assert not iq.request_dir("console", runs).exists()
+    qv = _view(cid)
+    assert qv["read_only"] == idr.READ_ONLY == "read-only deployment: nothing is executed"
+    assert qv["on"] and qv["requests"] == []
+
+
+@pytest.mark.parametrize("value", ["", "0", "false", "off"])
+def test_outside_read_only_the_click_deposits_as_before(runs, monkeypatch, value):
+    """Outside read-only, unchanged: the card says nothing of it, the click deposits."""
+    cid, proposal = _card()
+    monkeypatch.setenv("GLORFINDEL_READ_ONLY", value)
+    assert _view(cid)["read_only"] == ""
+    assert "request" in _ask(cid, proposal)
+
+
 # ── A card resolved leaves no request ─────────────────────────────────────────────────
 
 def test_a_card_acknowledged_leaves_no_request_behind_it(runs):
@@ -626,6 +655,34 @@ def test_the_page_offers_the_way_back_once_done_and_says_the_queue_off():
     qv["on"] = False
     html = js_engine.run(_HELPERS + f"emit(_identityQueue({json.dumps({'id': 'c-1', 'identity_queue': qv})}));")
     assert "Identity queue off" in html and "askIdentity" not in html
+
+
+@pytest.mark.parametrize("done", [False, True])
+def test_read_only_the_page_greys_the_button_says_why_and_names_no_action(done):
+    """M2527, M2528 (IR1cp): read-only, the verb and its way back greyed, the server's reason on hover and said
+    above the buttons without a hover nor a click; the button names no action. Outside read-only, unchanged."""
+    reason = "read-only deployment: nothing is executed"
+    qv = {"on": True, "receipts": True, "requests": [], "read_only": reason,
+          "proposals": [{"digest": "d", "verb": "entra_disable_principal", "undo": "entra_enable_principal",
+                         "weight": "heavy", "target_id": SP, "target_name": "app", "done": done, "undone": False}]}
+    label = "↩ Ask entra_enable_principal" if done else "Ask entra_disable_principal"
+    html = _page("c-1", qv)
+    assert f'<button class="action" disabled title="{reason}">{label}</button>' in html
+    assert "askIdentity" not in html and "data-on-click" not in html
+    assert "Identity queue — <span" in html and f"{reason}: no verb asked from here" in html
+    qv["read_only"] = ""
+    html = _page("c-1", qv)
+    assert "disabled" not in html and reason not in html and 'data-on-click="askIdentity"' in html
+    assert label in html and "the console deposits, identity executes" in html
+
+
+def test_read_only_reason_is_escaped_on_the_page():
+    """The reason is the server's; written by _attr all the same (#254)."""
+    qv = {"on": True, "receipts": True, "requests": [], "read_only": HOSTILE,
+          "proposals": [{"digest": "d", "verb": "entra_disable_principal", "undo": "entra_enable_principal",
+                         "weight": "heavy", "target_id": SP, "target_name": "app", "done": False, "undone": False}]}
+    html = _page("c-1", qv)
+    assert "<img" not in html and 'onerror="' not in html and "disabled" in html
 
 
 def test_the_page_sends_the_click_and_says_the_servers_reason():

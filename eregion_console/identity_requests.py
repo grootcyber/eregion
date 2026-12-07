@@ -9,8 +9,13 @@ the verb, the proposal's or its way back (``UNDO``: ``entra_enable_principal`` a
 A heavy verb waits for the operator's gesture on his workstation: the answer, and the card, give the command
 to type, ``make identity-act REQUEST=<id>`` (IR1ch, IR1cl) — the signature stays there.
 
-**What the console refuses at once**, its reason said by the server (the page shows it as it is): the switch
-off, a card that does not wait or is not an identity card, a proposal the card does not carry, a verb it does
+**A read-only deployment** (``GLORFINDEL_READ_ONLY``, read as the connector and the banner read it; IR1cp, #1825,
+Jonathan's option A of 07/12): the banner says « nothing is executed », and no click leads to a write in Entra ID.
+The server refuses every request first, before anything is read or deposited (``READ_ONLY``, said to the page);
+the card's view says it (``read_only``): the page greys the buttons, the reason on hover, and says it above them.
+
+**What the console refuses at once**, its reason said by the server (the page shows it as it is): read-only, the
+switch off, a card that does not wait or is not an identity card, a proposal the card does not carry, a verb it does
 not propose, any request of this card that waits already (whatever its proposal and its verb), a verb
 ``identity`` took already on this card (``card_rate``: its way back alone remains), a way back with no receipt
 of ``identity`` read for its verb done (before it, or past ``RECEIPT_KEEP_S``: a human's gesture then). *Taken*
@@ -42,6 +47,8 @@ router = APIRouter()
 SERVICE = "console"
 SETTLE_EVERY_S = 10
 COMMAND = "make identity-act REQUEST={id}"
+# IR1cp (#1825): the reason of a read-only deployment, the server's — on the refusal and on the card.
+READ_ONLY = "read-only deployment: nothing is executed"
 RECEIPTS_SEEN = 256            # the receipts kept read (their signature checked once), the newest first
 _WAY_BACK = frozenset(iq.UNDO.values())
 # A verb identity took, as its register counts it (glorfindel/identity_register.py, glorfindel/identity_executor.py
@@ -56,6 +63,13 @@ _WAY_BACK = frozenset(iq.UNDO.values())
 # refusal (the rates, the switch, the register unreadable…: no entry written) and a failure while judged (no
 # code: nothing done) take nothing.
 TAKEN_FAILED = frozenset({"write_failed", "interrupted"})
+
+
+def read_only() -> str:
+    """``READ_ONLY`` on a read-only deployment (``GLORFINDEL_READ_ONLY`` as the connector reads it, the banner's
+    reading), '' otherwise."""
+    from glorfindel.config import read_only_requested
+    return READ_ONLY if read_only_requested() else ""
 
 
 def command(request_id: str) -> str:
@@ -173,8 +187,9 @@ def view(card: dict, *, root=None, mine=None, read=None, now: float | None = Non
                       "done": _done(mine_p, verb), "taken": held["verb"] if held else "",
                       "undone": _taken(mine_p, iq.UNDO.get(verb, "-")) is not None})
     # Any request of the card still able to be taken holds every button of the card: its receipt comes first.
+    # Read-only (IR1cp): the page greys every button, this reason on hover — the server refuses the click too.
     return {"on": iq.enabled(), "receipts": read is not None, "proposals": shown, "requests": requests,
-            "waits": any(q["live"] for q in requests)}
+            "waits": any(q["live"] for q in requests), "read_only": read_only()}
 
 
 def _done(requests: list[dict], verb: str) -> bool:
@@ -207,6 +222,9 @@ def ask(card_id: str, digest: str, verb: str = "", *, root, by: dict, now: float
     """The click on a proposal of an identity card, deposited for ``identity`` and never awaited:
     ``{"request", "verb", "command"?}``, or ``{"error": why}`` — the server's reason, the page shows it."""
     from glorfindel import escalations
+    # IR1cp: a read-only deployment executes nothing — refused before anything is read or deposited.
+    if why := read_only():
+        return {"error": f"{why} — no verb of identity is asked from here"}
     if not iq.enabled():
         return {"error": iq.REFUSALS["queue_off"]}
     try:

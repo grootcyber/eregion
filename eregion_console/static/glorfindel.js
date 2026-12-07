@@ -5171,7 +5171,9 @@ function _identityPlan(e) {
   return `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
       <div style="display:flex;align-items:center;gap:6px">
         <span style="font-weight:700;font-size:11px">Plan</span>
-        <span style="color:var(--dim);font-size:10px">written by the code, never the model · ${(e.identity_queue || {}).on
+        <span style="color:var(--dim);font-size:10px">written by the code, never the model · ${(e.identity_queue || {}).read_only
+          ? 'read-only deployment: every item by hand, with your account'
+          : (e.identity_queue || {}).on
           ? 'a verb asked below, identity executes it; every step by hand, with your account'
           : 'identity queue off: every item by hand, with your account'}</span>
         ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
@@ -5208,6 +5210,12 @@ function _identityQueue(e) {
   if (!qv || typeof qv !== 'object' || !Array.isArray(qv.proposals) || !qv.proposals.length) return '';
   if (!qv.on) return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue off (EREGION_IDENTITY_QUEUE): no verb asked from here</div>`;
   const requests = Array.isArray(qv.requests) ? qv.requests : [];
+  // IR1cp (#1825): a read-only deployment executes nothing — every button greyed, the server's reason on hover
+  // (it refuses the click too); a button that names no action.
+  const ro = qv.read_only ? String(qv.read_only) : '';
+  const button = (digest, verb, label) => ro
+    ? `<button class="action" disabled title="${_attr(ro)}">${label}</button>`
+    : `<button class="action" ${_on('click', 'askIdentity', e.id, digest, verb)}>${label}</button>`;
   const rows = qv.proposals.map(p => {
     const id = String(p.target_id || '');
     const who = `${p.target_name ? _attr(p.target_name) + ' ' : ''}<code title="${_attr(id)}">${_attr(id.slice(0, 8))}</code>`;
@@ -5216,11 +5224,10 @@ function _identityQueue(e) {
     // taken on the card (done, or failed once claimed: p.taken) holds its verb, the way back apart.
     const waits = !!qv.waits;
     const ask = p.done
-      ? (p.undo && !p.undone && !waits
-        ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, p.undo)}>↩ Ask ${_attr(p.undo)}</button>` : '')
+      ? (p.undo && !p.undone && !waits ? button(p.digest, p.undo, `↩ Ask ${_attr(p.undo)}`) : '')
       : p.taken
         ? `<span style="color:var(--dim);font-size:10px">${_attr(p.taken)} taken on this card — one verb per card</span>`
-        : (!waits ? `<button class="action" ${_on('click', 'askIdentity', e.id, p.digest, '')}>Ask ${_attr(p.verb)}</button>` : '');
+        : (!waits ? button(p.digest, '', `Ask ${_attr(p.verb)}`) : '');
     return `<div style="padding:3px 0 3px 8px;border-left:1px solid var(--border);margin:4px 0">
         <div style="font-size:11px;display:flex;align-items:center;gap:6px">
           <code style="color:var(--cyan)">${_attr(p.verb)}</code> ${who}
@@ -5230,7 +5237,10 @@ function _identityQueue(e) {
   }).join('');
   const blind = qv.receipts ? ''
     : `<div style="color:var(--yellow);font-size:10px">identity's receipts not read here (EREGION_IDENTITY_KEY empty): what came of a request is not said</div>`;
-  return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue — the console deposits, identity executes</div>${blind}${rows}`;
+  // Said above the buttons too, seen without a hover nor a click (IR1cp).
+  const head = ro ? `<span style="color:var(--blue)">${_attr(ro)}: no verb asked from here</span>`
+    : 'the console deposits, identity executes';
+  return `<div style="color:var(--dim);font-size:10px;margin-top:4px">Identity queue — ${head}</div>${blind}${rows}`;
 }
 // The click: the request deposited, never awaited; refused, the server's reason as it is. A heavy verb: the
 // command to type on the workstation, said and left on the card.
