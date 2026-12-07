@@ -5,9 +5,10 @@
   is never rewritten: the address goes under the second name, alone, judged for the shadow, and it is said
   (`turned`); only the reassertion puts the pair back as a deny (`glorfindel/reassert_grouped.py`). An
   address read in the pair with no state entry is kept and said (`foreign`) on a block (in both rules), a
-  lift, the unblock's sweep and a promotion; its card carries `unblock` and `block` for each such address
-  (`glorfindel/response/grouped_cards.py`). A member whose deny is not on Azure is judged again by
-  `blockable_ip` before it is written; refused, it is dropped, its entry closed, its card
+  lift and a promotion; its card carries `unblock` and `block` for each such address
+  (`glorfindel/response/grouped_cards.py`). The unblock's sweep keeps it too, without saying it: a known
+  limit, until BLK2b5 (`docs/design/blocage-groupe.md` §14). A member whose deny is not on Azure is judged
+  again by `blockable_ip` before it is written; refused, it is dropped, its entry closed, its card
   `protected_block`. The reassertion counts the right to put back per pair, never per address; a
   placement cut before its first write (`placing_at`) is resumed once, said in `human_only`, dropped with its
   `protected_block` card when the protection layer refuses it. The verification and the preparation read the pair's content and number
