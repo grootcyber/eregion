@@ -2169,8 +2169,12 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   pas `~/.glorfindel`) : `identity` refuse de démarrer tant qu'on ne l'a pas décidé, dans le compose et
   `identity_host.sh` (IR1ck, sous le CODEOWNERS). **La décision porte sur la lecture et l'écriture** :
   `identity` relit les cartes, et il en écrit (ses refus critiques, `identity_held`, `identity_uncertain`) ;
-  un montage en lecture seule laisserait ses cartes sans magasin. Elle est à Jonathan. La console (IR1ce)
-  lit ses reçus (ci-dessous).
+  un montage en lecture seule laisserait ses cartes sans magasin. **Tranché A par Jonathan le 07/12** :
+  `identity` lira le magasin en lecture seule et déposera ses cartes, signées, dans `runs/identity/`, que la
+  watch ouvre (la règle de FS1 : seule la watch écrit). Ce n'est pas encore codé : un lot de suite le fait
+  avant le premier vrai verbe ; d'ici là, le magasin n'est pas monté, `identity` refuse de démarrer
+  (`identity_executor.startup_refusal`) et écrit encore ses cartes lui-même (`escalations.record`). La
+  console (IR1ce) lit ses reçus (ci-dessous).
 
 Les tests d'IR1cf : `tests/unit/test_identity_executor.py` (un faux Graph, un faux workspace) ; les mutants
 M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`) ; ceux d'IR1cn, M9867, M9868, M9871, M9872 et M9876, et après la relecture r1 M9668 et M9669
