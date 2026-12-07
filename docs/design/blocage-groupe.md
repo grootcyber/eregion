@@ -3,10 +3,12 @@
 _Note de conception, sans code, 07/12. Elle prépare BLK2b, le code : une paire de règles par VM bloquée
 au lieu d'une paire par adresse, la borne 100–999 de Q29 comprise, en 0.8.2, avant BLK1 au banc
 (`plan.md`, BLK2b). Ce qui est écrit « tranché ici » a une réponse d'usage : la note la prend et dit
-pourquoi. Les cinq questions du §15 restent au mainteneur. Rien n'est mesuré au banc : chaque fait
-d'Azure cite sa source, ou porte le mot « hypothèse ». Aucune règle de sûreté en place n'est renversée
-ici : là où la paire groupée la touche (ISO9, les levées retenues, la CLI d'un autre hôte), la note la
-garde et dit comment._
+pourquoi. Les six questions du §16 restent au mainteneur. Rien n'est mesuré au banc : chaque fait
+d'Azure cite sa source, ou porte le mot « hypothèse ». La note garde les règles de sûreté en place (ISO9,
+les levées retenues, I5 et le contrat `human_only`) ; une recommandation en restreint une et le dit :
+BLK2-Q5 refuse, depuis un hôte sans watch vivante, une écriture que CMD1 dit sans l'empêcher aujourd'hui,
+avec une échappée nommée. Aucune paire groupée n'est écrite avant que les exigences du §13 soient tenues :
+BLK2b1 l'écrit derrière un interrupteur éteint par défaut (§14)._
 
 ---
 
@@ -24,7 +26,7 @@ flowchart LR
     A1["200 In  Deny 192.0.2.10 → 10.0.1.4<br/>200 Out Deny 10.0.1.4 → 192.0.2.10<br/>glorfindel-block-192-0-2-10-web-01-nic0-‹marque›, -out"]
     A2["210 In  Deny 198.51.100.7 → 10.0.1.4<br/>210 Out Deny 10.0.1.4 → 198.51.100.7<br/>glorfindel-block-198-51-100-7-web-01-nic0-‹marque›, -out"]
     A3["220 In  Deny 203.0.113.9 → 10.0.1.4<br/>220 Out Deny 10.0.1.4 → 203.0.113.9<br/>glorfindel-block-203-0-113-9-web-01-nic0-‹marque›, -out"]
-    A4["6 règles, 3 numéros pris<br/>la 81e paire du NSG sort de 100–999 (R-B07)"]
+    A4["6 règles, 3 numéros pris<br/>sur un NSG libre au départ, la 81e paire sort de 100–999,<br/>plus tôt si des numéros sont déjà pris (R-B07)"]
     A1 --- A2 --- A3 --- A4
   end
   subgraph CIB["Cible : une paire par carte, toutes ses adresses bloquées"]
@@ -41,7 +43,7 @@ flowchart LR
 | Une adresse bloquée pour la VM | une paire neuve, un numéro neuf | la paire de la carte réécrite, une adresse de plus dans ses listes |
 | Une adresse levée | sa paire supprimée | la paire réécrite sans elle ; supprimée avec la dernière |
 | Numéros pris sur un NSG | un par adresse et par carte | un par carte |
-| Ce qui prouve qu'une règle est à nous | la marque de la carte dans le nom | la même |
+| Ce qui prouve qu'une règle est à nous | un nom complet attendu, qui finit par la marque de la carte | le même principe, un nom groupé |
 | Où vit ce qu'on sait d'une adresse | l'état local, une entrée par adresse | le même, inchangé |
 | L'interface du fournisseur | `block_suspicious_ip(ip, …)`, `unblock_ip(ip, …)` | la même, par adresse (CTR1, gelée à la 1.0.0) |
 
@@ -53,21 +55,40 @@ flowchart LR
 - **Carte** : la carte réseau (NIC) d'une VM. Une VM peut en avoir plusieurs ; chacune a ses adresses
   privées et son NSG, ou celui de son sous-réseau. Ici, « carte » ne veut jamais dire la carte d'escalade
   de la console : celle-là s'écrit « carte d'escalade ».
-- **Marque** : l'empreinte de l'identifiant de la carte, 32 caractères hexadécimaux de SHA-256
-  (`_nic_mark`, `nsg.py:204`, SEC-H), à la fin du nom de chaque règle de la carte. Un nom qui la porte est
-  à nous, quoi qu'il couvre (`_nic_owns`, `nsg.py:291`). La marque d'une carte qu'aucune carte de
-  l'abonnement ne porte plus fait une règle orpheline (U1, `sweep.py:290`).
+- **Marque** : l'empreinte de l'identifiant de la carte, 32 caractères hexadécimaux de SHA-256 de
+  l'identifiant normalisé (`_nic_mark`, `nsg.py:204`, SEC-H), à la fin du nom de chaque règle de la carte.
+  La marque seule ne suffit pas : une règle est à la carte quand son nom est l'un des noms complets que
+  l'appelant attend pour elle (`_nic_owns`, `nsg.py:291` : l'appartenance au jeu `hashed` qu'il fournit).
+  Le balayage des orphelines (U1, `find_orphan_rules`, `sweep.py:290`) ne lit que les deny à nos préfixes
+  dont la marque n'est d'aucune carte connue ni vivante, et consulte l'état, les VM tenues, les règles
+  retournées et l'abonnement avant de dire une règle retirable ; un nom sans marque ne passe pas son
+  filtre.
 - **Levée** : le retrait d'un blocage, demandé (`glorfindel unblock`, la console, la file signée) ou
-  par expiration. Par `unblock_ip` (`unblock.py`), toujours sous le verrou de la VM.
-- **Expiration** : la levée seule par la watch, 7 jours après la dernière détection d'une adresse
-  d'Internet (BLK1, `internet_blocks.py`, `internet_seen.EXPIRY_S`), 24 h depuis la pose dans la zone
-  exposée (SEC2c). Jamais un blocage posé à la main (`placed_by: manual`, BLK1c).
+  par expiration. Par `unblock_ip` (`unblock.py:97`), qui ne prend lui-même aucun verrou. Les deux
+  expirations le prennent avant de l'appeler (`internet_lift.py`, `exposed_blocks._lift`) ;
+  `glorfindel unblock` (`cli.py:348-369`) et la boucle des blocages de `glorfindel reset`
+  (`gestures.reset_apply`, `gestures.py:95-99`) l'appellent sans `_vm_lock` ; `reset --from-azure` a son
+  propre chemin (`engage`, `cli.py:1565`).
+- **Expiration** : la levée seule par la watch.
+  - Une adresse d'Internet (BLK1, `internet_blocks.py`) : 7 jours après le plus tard de sa pose et de sa
+    dernière détection, avec le plancher du registre des détections (`internet_blocks.py:112-133`,
+    `internet_seen.EXPIRY_S`). Jamais, par ce chemin, un blocage posé à la main : `placed_by: manual`,
+    écrit par `gestures.contain` (`gestures.py:203-219`), pas par une approbation de la console.
+  - Une adresse de la zone exposée (SEC2c, `exposed_blocks.py`) : 24 h depuis la pose, ou plus tôt si
+    l'adresse passe à une autre VM (`exposed_blocks.due`). Ce chemin ne lit pas `placed_by`
+    (`exposed_blocks.marked`) : un blocage posé à la main d'une adresse de la zone expire comme les
+    autres. Il prend le verrou de la VM, mais ne fait pas la prélecture `lift_unreadable` de BLK1c.
 - **Périmètre** : le blocage d'une adresse pour tout un sous-réseau, sur le NSG du sous-réseau, nom
   `glorfindel-block-<adresse>` sans VM ni marque (`_block_ip_subnet`, `blocks.py:370`). Un geste de
   l'opérateur seul (`--scope subnet`, « Extend to subnet »), jamais autonome.
-- **Règle retournée** : une règle à nous qu'un tiers a passée en `Allow`. Elle laisse passer ce que
-  notre refus fermait. Gardée et dite par la levée (I4B, I5Q, `turned.py`) ; une levée retenue ainsi rend
-  `kept` et la levée par expiration se repose 5 min, puis le double, jusqu'à 1 h (ISO26).
+- **Règle retournée** : une règle à nous qu'un tiers a passée en `Allow`. Elle laisse passer, dans son
+  sens, les flux qu'elle couvre, si le reste de la chaîne des NSG les laisse passer. Le garde (`turned.py`,
+  I4B, I5Q) ne retient pas toute levée à cause d'elle ; il retient deux suppressions : celle d'une allow
+  retournée qui ouvre une autre carte vivante (`_opens_another`, `turned.py:260`), et celle d'un deny à
+  nous qui retient, derrière lui, une de nos règles retournée attendant une autre carte (`_behind_turned`,
+  `turned.py:88`). Une allow retournée sur la seule carte visée se supprime. Retenue, la levée rend
+  `unblock_partial` avec la liste `kept` ; l'expiration se repose 5 min, puis le double, jusqu'à 1 h
+  (`KEPT_WAIT_S`, `KEPT_WAIT_MAX_S`, `internet_lift.py:62-63`, ISO26).
 
 ### 0.3 Ce qui est déjà décidé et borne cette note
 
@@ -76,11 +97,12 @@ flowchart LR
   geste de l'opérateur.
 - **BLK1** (#1479, décision du 02/12) : une adresse d'Internet levée 7 jours après sa dernière
   détection, chaque détection la renouvelle ; plafond de garde de **200 blocages par NSG**
-  (`CAP_PER_NSG`), les plus anciens d'Internet levés au-delà, jamais ceux de la zone exposée ni ceux posés
-  à la main.
+  (`CAP_PER_NSG`), compté sur toutes les paires des blocages enregistrés du NSG, posées à la main et de la
+  zone exposée comprises ; au-delà, les plus anciens d'Internet sont levés, jamais ceux de la zone
+  exposée ni ceux posés à la main.
 - **BLK2** (décision du 07/12) : regrouper les blocages d'adresses en **une paire par VM bloquée**,
   avant la 1.0, une note d'abord. Cette note précise « par VM » en « par carte » (§1) : c'est la même
-  chose pour une VM à une carte.
+  chose pour une VM à une carte, en IPv4, derrière un seul NSG.
 - **Q29** (ISO21, décision du 07/12), telle qu'elle a été posée et tranchée : « Un lot : les 200
   blocages tiennent dans 100–999, ou le blocage de trop est refusé et le dit. » Elle partait du constat
   qu'« au 81e blocage sur un même NSG, la priorité calculée passe 1000 », dans la forme d'une paire par
@@ -88,96 +110,140 @@ flowchart LR
   groupée).
 - **ISO9** (#1678, R-B06) : un blocage tenu dont l'adresse est devenue protégée depuis (mise dans
   `never_block`, devenue une adresse du client) n'est **jamais levé seul** ; à chaque passe de la
-  réaffirmation, il est rejugé et dit sur une carte `protected_block`, la levée laissée à un humain
-  (`glorfindel/reassert_protected.py`) ; seul un blocage de la zone exposée garde son expiration (ISO9b).
-  La paire groupée garde cette règle (§9).
+  réaffirmation, il est rejugé, et dit sur une carte `protected_block` quand le fait de protection change,
+  la levée laissée à un humain (`glorfindel/reassert_protected.py`). La carte n'écrit rien sur Azure et
+  ne prouve pas l'état des flux. Seul un blocage de la zone exposée garde son expiration (ISO9b). La paire
+  groupée garde cette règle (§9).
 - **CMD1** (14/11) : la CLI de l'opérateur (`glorfindel block`, `unblock`, `reset`) écrit sur Azure
-  depuis l'hôte où elle tourne, dans l'état de cet hôte ; sur un poste sans watch vivante, c'est **dit,
-  pas empêché** (`_state_here_said`, `cli.py:443` ; [`modele-de-menace.md`](modele-de-menace.md),
-  « Deux écrivains d'une même VM sur deux hôtes »). La paire groupée change ce que ce second état coûte
-  (§2, BLK2-Q5).
+  depuis l'hôte où elle tourne, dans l'état de cet hôte. `glorfindel block` passe par `gestures.contain`,
+  sous `_vm_lock`, et, sur un hôte sans watch vivante, c'est **dit, pas empêché** (`_state_here_said`,
+  `cli.py:443` ; [`modele-de-menace.md`](modele-de-menace.md), « Deux écrivains d'une même VM sur deux
+  hôtes »). `glorfindel unblock` appelle `unblock_ip` directement, sans verrou ni ce mot
+  (`cli.py:348-369`). La paire groupée change ce que ce second état coûte (§2, BLK2-Q5).
 - **Q30** : la levée d'une VM supprimée retire les règles marquées pour elle. Un lot à part, ISO22b ;
   cette note dit seulement ce que la paire groupée lui change (§7).
-- **Les gardes d'adresse** (SEC2, SEC2b, SEC2c) : `blockable_ip` (`policy.py:419`) refuse tout ce qui
-  n'est pas une seule adresse, et toute adresse protégée (plateforme, `never_block`, réseau du client).
+- **Les gardes d'adresse** (SEC2, SEC2b, SEC2c, SEC2d) : `blockable_ip` (`policy.py:419`) refuse tout ce
+  qui n'est pas une seule adresse, et toute adresse protégée : la plateforme, `never_block`, le réseau du
+  client, une origine attendue (SEC2d). Une adresse de la zone exposée (SEC2c : un hôte d'un VNet du client,
+  un seul, sur une preuve) reste bloquable, 24 h.
 
 ---
 
 ## 1. La forme de la règle : son nom, sa marque, ce qu'elle porte
 
 **Aujourd'hui.** `_block_ip_vm` (`blocks.py:217`) écrit une paire par adresse et par carte. Le nom se
-fait en deux temps : `_block_rule_name` (`network.py:354`) donne le préfixe de l'adresse
-(`block_rule_prefix`, `block_names.py`), puis `_placement_rule_base` (`network.py:360`) y ajoute la VM, la
-carte et la marque, et coupe le nom de la VM pour tenir dans les 80 caractères avec `-out`. Une IPv6 est
-nommée par un jeton de 26 caractères et la marque, sans nom de VM (ISO19). Un second nom existe pour
-chaque paire (`_second_base`, I4A) : il sert quand la première paire est tenue par une règle retournée
-qui vise une autre VM. Les noms plus anciens (empreintes SHA-1 de 6 ou 8 caractères, noms sans marque)
-ne sont plus que lus. Ce qu'on sait d'une adresse (quand elle a été bloquée, par qui, sur quel port,
-dans quelle zone, ses placements) vit dans `~/.glorfindel/blocks/<vm>.json`, une entrée par adresse
-(`_save_block_state`, `state.py`).
+fait en deux temps : `_block_rule_prefix` (`block_rule_prefix`, `block_names.py`) donne le préfixe de
+l'adresse, puis `_placement_rule_bases` y ajoute la VM, la carte et la marque (`blocks.py:226-235`), sans
+passer par `_block_rule_name` (`network.py:354`). Le nom de la VM est coupé pour tenir dans les 80
+caractères avec `-out` ; la coupe peut enlever le nom de la carte entier (`network.py:374-384`). Une IPv6
+est nommée par un jeton de 26 caractères et la marque, sans nom de VM (ISO19, `block_names.py:42-82`).
+Un second nom existe pour chaque paire (`_second_base`, I4A) : il sert quand la première paire est tenue
+par une règle retournée qui vise une autre VM, quand le deny du premier nom retient une allow retournée
+derrière lui, ou quand la lecture ne permet pas de trancher (`blocks.py:86-96,119-174`). Les noms plus
+anciens (empreintes SHA-1 de 6 ou 8 caractères, noms sans marque) ne sont plus que lus, chacun avec ses
+propres preuves selon le lecteur (§7). Ce qu'on sait d'une adresse (quand elle a été bloquée, par qui, sur
+quel port, dans quelle zone, ses placements) vit dans `~/.glorfindel/blocks/`, un fichier par VM résolu
+depuis son identité, une entrée par adresse (`_save_block_state`, `state.py:358-466`).
+
+**La destination, aujourd'hui : les adresses privées de la carte, même sur un NSG qui ne gouverne
+qu'elle.** `_scope_to_nic` (`nsg.py:183-191`) rend vrai dès qu'une adresse privée existe ; `_block_ip_vm`
+adresse alors l'entrée aux adresses de la carte et la sortie depuis elles (`blocks.py:249,271-289`). Le
+joker `*` n'est que le repli d'une carte sans adresse privée lue, sur un NSG qu'elle ne partage pas. La
+raison est L24 : un NSG lu comme dédié pendant que la carte d'une autre VM était en quarantaine prenait un
+`*`, et cette autre VM se trouvait coupée au retour de sa quarantaine.
 
 **Avec une paire par carte (tranché ici).**
 
 - **L'unité est la carte : la précision de « une paire par VM ».** La décision du 07/12 dit « une paire
-  par VM bloquée ». Pour une VM à une carte (le cas courant), c'est une paire, comme décidé. Elle ne se
-  dit autrement que pour une VM à plusieurs cartes : chacune derrière son NSG, une paire sur chaque NSG,
-  comme aujourd'hui une paire par adresse y est posée carte par carte ; deux cartes derrière le même NSG,
-  deux paires sur ce NSG, au lieu d'une. La marque est celle de la carte ; la règle vise ses adresses
-  privées ; le balayage des orphelines et la levée d'une VM supprimée raisonnent par carte. Raison : garder
-  la preuve de propriété telle qu'elle est (une marque, une carte), sans rien changer aux lecteurs qui en
-  dépendent ; une paire par VM sur un NSG partagé par deux de ses cartes demanderait une marque de VM,
-  que rien ne lit aujourd'hui. Le coût : un numéro de plus par carte supplémentaire derrière un même NSG.
+  par VM bloquée ». Pour une VM à une carte, en IPv4, derrière un seul NSG (le cas courant), c'est une
+  paire, comme décidé. Elle se dit autrement dans trois cas, que §16 soumet au mainteneur comme une
+  précision de la décision :
+  - une VM à plusieurs cartes : chacune derrière son NSG, une paire sur chaque NSG ; deux cartes derrière
+    le même NSG, deux paires sur ce NSG, au lieu d'une ;
+  - une carte peut avoir une paire sur chaque NSG qui la gouverne (le NSG de la carte et celui du
+    sous-réseau, quand une allow contourne la première, §5) ;
+  - si Azure refuse IPv4 et IPv6 dans une même règle (M5), une seconde paire `vm6` (ci-dessous).
+
+  La marque est celle de la carte ; la règle vise ses adresses privées ; le balayage des orphelines et la
+  levée d'une VM supprimée raisonnent par carte. Raison : garder la preuve de propriété telle qu'elle est
+  (une marque, une carte) ; une paire par VM sur un NSG partagé par deux de ses cartes demanderait une
+  marque de VM, que rien ne lit aujourd'hui. Le coût : un numéro de plus par carte supplémentaire derrière
+  un même NSG.
 - **Le nom : `glorfindel-block-vm-<vm>-<marque>`**, `-out` pour la sortie, le second nom en
   `glorfindel-block-vm-<vm>-b-<marque>` (la forme de `_second_base`).
   - Il garde le préfixe `glorfindel-block-` : le garde des règles retournées (`_TURNED_NAMES`,
-    `turned.py`), les balayages et ce qui écarte nos propres règles du calcul d'ombre (`_dropped_first`)
-    le voient sans changement.
+    `turned.py`), les balayages et `_dropped_first` (qui écarte nos propres deny comme preuve qu'une allow
+    est sans effet) le voient sans changement.
   - Après le préfixe, `vm-` : jamais un chiffre, jamais un jeton IPv6. Le jeton commence par `0` à `f` et
     ne porte aucun tiret sur 26 caractères ; le nom IPv4 commence par un chiffre. Aucun des motifs de
     `block_names.py` (`_PLAIN_BLOCK`, `_VM_V4`, `_VM_V6`) ne lit un nom groupé comme celui d'une
     adresse, ni l'inverse.
   - Longueur : 20 caractères pour `glorfindel-block-vm-`, 33 pour `-<marque>`, 4 pour `-out` : il reste
-    23 caractères au nom de la VM (21 avec `-b`), coupé comme aujourd'hui.
+    23 caractères au nom de la VM, 21 avec `-b`. Pour `glorfindel-block-vm6-` (21 caractères), 22 et 20.
+    Le nom de la VM est coupé comme aujourd'hui.
   - Si Azure refuse IPv4 et IPv6 dans une même règle (hypothèse, §12, mesure M5), une seconde paire
     `glorfindel-block-vm6-<vm>-<marque>` porte les IPv6 de la carte. Rien d'autre ne change.
+- **La clé d'une liste : (NSG, carte, nom, famille).** Le même nom peut exister sur deux NSG (la carte
+  et son sous-réseau) : une liste se désigne par le NSG qui la porte, la carte dont elle porte la marque,
+  son nom (premier ou second) et sa famille (IPv4, ou IPv6 si M5 l'impose). Chaque placement d'une adresse
+  dans l'état nomme cette clé.
 - **Ce que porte la règle : les adresses, rien d'autre.** Entrée : `source_address_prefixes` = les
-  adresses bloquées, `destination_address_prefixes` = les adresses privées de la carte (ou `*` sur un NSG
-  qui ne gouverne que cette carte, comme aujourd'hui). Sortie : l'inverse. `_put_deny_rule`
-  (`network.py:35`) passe déjà ces listes (les « augmented rules »). La description reste vide : 140
-  caractères (§10) ne tiennent pas 200 adresses, et une donnée qui vit à deux endroits finit par
-  diverger.
+  adresses bloquées, `destination_address_prefixes` = les adresses privées de la carte. Sortie :
+  l'inverse. Le joker `*` reste le repli d'aujourd'hui seulement (une carte sans adresse privée, sur un
+  NSG qu'elle ne partage pas), et la garde de L24 vaut dans les deux sens : la destination de l'entrée et
+  la source de la sortie. `_put_deny_rule` (`network.py:35`) passe déjà ces listes (les « augmented
+  rules »). La description reste vide : 140 caractères (§10) ne tiennent pas 200 adresses, et une donnée
+  qui vit à deux endroits finit par diverger.
 - **Ce qu'on sait d'une adresse reste dans l'état local**, une entrée par adresse, ses champs
   inchangés (`blocked_at`, `placed_by`, `threat_port`, `exposed`, `perimeter_subnet`, `placements`,
   `partial`, les marques `unblock_failed`, `unblocking_at`, `drift_*`). Le placement d'une adresse nomme
-  la règle groupée où elle est écrite. L'heure de la dernière détection reste dans `internet_seen.json`.
+  la clé de la liste où elle est écrite. L'heure de la dernière détection reste dans `internet_seen.json`.
 
 **Si on se trompe.** Un nom qu'un motif d'adresse lit comme une adresse : `sweep_vm_rules` ou
 `_block_names_for_target` retirent la paire de toute la VM en croyant lever une adresse, ou la gardent
 en croyant qu'elle est à une autre. Un nom sans marque : la paire n'est plus prouvée à nous, un balayage
 la laisse, une orpheline n'est plus vue. Une donnée par adresse portée par la règle : un tiers qui
-édite la règle édite l'état de Glorfindel.
+édite la règle édite l'état de Glorfindel. Un `*` du côté de la carte sur un NSG lu dédié : L24 revient,
+la VM qui sort de quarantaine se trouve coupée des adresses d'une autre.
 
 ## 2. Ajouter ou retirer une adresse : lire, modifier, écrire
 
-**Aujourd'hui.** Bloquer une adresse écrit une paire neuve ; lever l'adresse la supprime. Aucune paire
-n'est réécrite par une autre adresse. Les écrivains d'une VM sont sérialisés par `_vm_lock`
-(`locks.py:86`) : un verrou de fil et un `flock` dans `~/.glorfindel/locks/`, partagé avec la console et
-la CLI, réentrant (L27). Le choix d'un numéro sur un NSG prend en plus `_nsg_lock`, un NSG à la fois
-(`OneNsgAtATime`, ISO17). L'écriture est un PUT aveugle : `begin_create_or_update`, sans ETag ni
-`If-Match`. Une écriture qui a levé une exception est relue (`put_counted`, `landed.py`, PRB2) : posée
-malgré l'erreur (un 429 après l'écriture), elle est comptée, l'entrée écrite `partial`. Entre
-l'écriture de l'entrée et celle de la sortie, un crash ou un 429 laisse une demi-paire : dite
-`partial`, reposée par la réaffirmation.
+**Aujourd'hui.**
+
+- Bloquer une adresse écrit une paire neuve ; lever l'adresse la supprime. Aucune paire n'est réécrite
+  par une autre adresse.
+- **Les verrous.** `_vm_lock` (`locks.py:86`) est un verrou de fil et un `flock` dans
+  `~/.glorfindel/locks/`, réentrant (L27). La pose par l'opérateur (`gestures.contain`,
+  `gestures.py:188-200`, `writer_wait_s()`, 900 s par défaut) et les deux expirations
+  (`internet_lift.py:83`, `exposed_blocks._lift`) le prennent. `unblock_ip` ne le prend pas
+  (`unblock.py:97-118`), ni `glorfindel unblock` (`cli.py:348-369`), ni la boucle des blocages de
+  `glorfindel reset` (`gestures.py:95-99`). Le choix d'un numéro sur un NSG prend en plus `_nsg_lock`, un
+  NSG à la fois (`OneNsgAtATime`, ISO17, `locks.py:141`, `blocks.py:243-265`).
+- **L'écriture est un PUT aveugle** : `begin_create_or_update`, sans ETag ni `If-Match`.
+- **Ce que PRB2 relit, et ce qu'il ne relit pas.** `put_counted` (`landed.py:28-40`) relit par son nom
+  une règle absente du plan (`existing`), et seulement quand le PUT a levé une exception dans le
+  processus ; présente ou illisible, elle compte comme posée, l'entrée écrite `partial`. Il ne relit pas
+  un ancien nom ; le périmètre appelle `_put_deny_rule` directement (`blocks.py:395-401`), sans cette
+  relecture. Une exception sur une règle déjà nommée peut ressortir sans écrire `partial`
+  (`blocks.py:302-321`). Un arrêt du processus après le PUT et avant `_save_block_state` ne laisse aucun
+  état : la règle est sur Azure, aucune entrée ne la nomme.
+- **Ce que la réaffirmation reprend, et ce qu'elle ne reprend pas.** Sa passe ordinaire saute une entrée
+  `partial`, `unblock_failed` ou `unblocking_at` (`_held_by_an_operation`, `reassert.py:266`, `:428`).
+  Un `unblocking_at` de plus de 30 min est dit une fois (`_stale`, `stale_alerted_at`, `reassert.py:418-424`) :
+  la levée n'est pas terminée, l'intention pas effacée. Une demi-paire dite `partial` n'est donc pas
+  reposée par la réaffirmation ; elle reste jusqu'au geste suivant sur l'adresse.
 
 **Avec une paire par carte.** Chaque ajout et chaque retrait réécrit une règle qui porte d'autres
 adresses. Ce qui est tranché ici :
 
-- **La liste écrite vient de l'état local, jamais de la règle lue.** Sous `_vm_lock`, l'état de la VM
-  est relu ; la liste d'une paire est l'ensemble des adresses dont un placement nomme cette paire, plus
-  celle qu'on ajoute, moins celle qu'on lève. La règle lue sur Azure ne sert qu'à vérifier et à dire ce
-  qui a dérivé. Raison : c'est déjà ainsi que la réaffirmation repose une paire (depuis l'état), et une
-  adresse qu'un tiers glisserait dans notre règle ne devient pas un blocage de Glorfindel sans passer par
-  ses gardes (voir aussi la question BLK2-Q3).
+- **La liste écrite vient de l'état local ; une adresse lue sans entrée n'en est jamais ôtée en
+  silence.** Sous `_vm_lock`, l'état de la VM est relu ; la liste d'une paire est l'ensemble des adresses
+  dont un placement nomme cette paire, plus celle qu'on ajoute, moins celle qu'on lève. La règle lue sur
+  Azure sert à vérifier, à dire ce qui a dérivé, et à trouver les adresses qu'aucune entrée ne nomme : un
+  état perdu, ou un ajout d'un tiers. Ce qu'on en fait est BLK2-Q3 ; aucune réécriture ne les retire
+  avant sa réponse (§13, E1). Raison : c'est déjà depuis l'état que la réaffirmation repose une paire, et
+  une adresse qu'un tiers glisserait dans notre règle ne devient pas un blocage de Glorfindel sans passer
+  par ses gardes ; mais un fichier d'état perdu ne doit pas lever les adresses qu'il tenait.
 - **Ce qui compte dans la liste écrite : toute adresse dont la levée n'a pas abouti.** Une entrée ne
   quitte l'état que quand sa levée a abouti (`_clear_block_state`, `unblock.py`) ; tant qu'elle y est, son
   adresse est écrite dans chaque liste de sa paire, quelle que soit la marque qu'elle porte :
@@ -190,70 +256,90 @@ adresses. Ce qui est tranché ici :
   ou une adresse dont la levée a échoué à moitié, sans que rien ne le dise. Le coût : une levée coupée
   laisse son adresse bloquée jusqu'à la levée suivante, comme aujourd'hui une paire qu'une levée n'a pas
   pu supprimer.
-- **L'intention s'écrit avant l'écriture à Azure, dans les deux sens.** Un retrait marque déjà
-  l'entrée `unblocking_at` avant d'écrire (`unblock.py:118`). Un ajout doit faire de même (un champ
-  `placing_at` dans l'entrée de la nouvelle adresse) : sans lui, une paire réécrite avec B, puis un crash
-  avant que l'état ne nomme B, et la réécriture suivante (l'ajout de C) écrit la liste de l'état, sans B.
-  B est levée sans que rien ne le dise.
-- **Un `placing_at` périmé** (un crash entre l'intention et la fin de l'écriture) **est résolu par la
-  réaffirmation**, comme elle résout aujourd'hui un `unblocking_at` périmé (`reassert.py:418`, `_stale`),
-  sous le verrou de la VM. Le côté sûr, tranché ici : l'adresse reste dans l'état et dans chaque liste
-  écrite (un blocage décidé ne se perd pas en silence). La relecture de la paire dit si elle y est : déjà
-  écrite des deux côtés, le placement est noté et la marque ôtée, sans carte ; absente ou d'un seul côté,
-  c'est une paire incomplète, reposée ou dite comme tout manque (une fois hors `human_only`, sinon une
-  carte qui dit la pose interrompue et la commande `glorfindel unblock` si elle n'est plus voulue).
+- **L'intention s'écrit avant l'écriture à Azure, dans les deux sens, et elle est persistée.** Un retrait
+  marque déjà l'entrée `unblocking_at` avant d'écrire (`unblock.py:118`). Un ajout doit faire de même :
+  un champ `placing_at` dans l'entrée de la nouvelle adresse, écrit sur le disque avant le premier PUT.
+  Sans lui, une paire réécrite avec B, puis un crash avant que l'état ne nomme B, et la réécriture
+  suivante (l'ajout de C) écrit la liste de l'état, sans B : B est levée sans que rien ne le dise. Le
+  point où l'écriture est validée, et la reprise étape par étape, sont au §13 (E2).
+- **Un `placing_at` périmé** (un crash entre l'intention et la fin de l'écriture) **demande une reprise
+  neuve**. Aujourd'hui, la réaffirmation ne résout pas un `unblocking_at` périmé : elle le dit une fois
+  (`stale_alerted_at`, `reassert.py:418-424`). Ici, elle doit aller plus loin, sous le verrou de la VM :
+  relire la paire par son contenu exact (§13, E4). Déjà écrite des deux côtés, le placement est noté et la
+  marque ôtée, sans carte. Absente des deux côtés, ou d'un seul : rejugée par la politique courante ou
+  abandonnée, c'est BLK2-Q6 ; d'ici sa réponse, l'adresse reste dans l'état et dans chaque liste écrite (un
+  blocage décidé ne se perd pas en silence), et en `human_only` rien n'est reposé : une carte dit la pose
+  interrompue et la commande `glorfindel unblock` si elle n'est plus voulue.
 - **Entrée puis sortie, la même liste.** Un crash ou un 429 entre les deux laisse deux listes
-  différentes. La relecture de PRB2 s'applique à chacune ; la réaffirmation repose la paire depuis
-  l'état, et les deux listes convergent. Le résultat dit `partial` pour l'adresse qui a changé, pas pour
-  les autres, qui restent tenues des deux côtés.
-- **La relecture après écriture vérifie chaque adresse.** `_block_pair_state` (`block_pair.py`) lit la
-  paire par son contenu avec `_names_every` (`nsg_addresses.py:241`), qui lit déjà une liste de
-  préfixes : chaque adresse de l'état est cherchée dans la liste écrite. Une adresse qui manque est une
-  dérive de cette adresse, pas de la paire entière.
+  différentes. La relecture de PRB2 s'applique à chacune, par contenu (E4), pas par nom. La reprise par
+  contenu de E2 les fait converger depuis l'état ; sans elle, elles restent différentes jusqu'à la
+  prochaine écriture sur la carte. Le résultat dit `partial` pour l'adresse qui a changé, pas pour les
+  autres, qui restent tenues des deux côtés.
+- **La relecture après écriture compare les ensembles exacts.** `_block_pair_state` (`block_pair.py`)
+  appelle aujourd'hui `_deny_blocks` pour une adresse, et `_names_every` (`nsg_addresses.py:241`) accepte
+  une couverture par un préfixe ou un joker : la présence d'une adresse ne prouve pas que la liste est
+  celle qu'on a écrite (§13, E4).
 - **ETag et `If-Match` : une hypothèse, pas une base.** La règle de sécurité a un `etag` (« A unique
   read-only string that changes whenever the resource is updated », §10). La page de l'API REST ne liste
   aucun en-tête `If-Match` pour son PUT. Que l'ARM refuse (412) un PUT dont l'`If-Match` ne correspond
-  plus est à mesurer (M4). La sérialisation reste `_vm_lock` : seul Glorfindel écrit cette paire, et ses
-  écrivains d'un même hôte passent tous par ce verrou. Si M4 confirme, BLK2b ajoute l'`If-Match` en plus,
-  contre deux écritures **simultanées** d'un second hôte ou d'un tiers. Il ne protège pas d'un écrasement
-  **l'un après l'autre** (ci-dessous) : un hôte qui relit l'ETag juste avant d'écrire sa liste écrase
-  quand même ce que l'autre a posé avant.
-- **La watch et la CLI en même temps, sur le même hôte.** Les deux prennent `_vm_lock`, `flock` compris :
-  la seconde attend (`writer_wait_s`, 900 s), relit l'état sous le verrou, et écrit une liste qui tient
-  compte de la première. Deux VM ne partagent jamais une paire : le verrou d'une VM suffit.
+  plus est à mesurer (M4). La sérialisation reste `_vm_lock`, sur un même hôte. Si M4 confirme, BLK2b
+  ajoute l'`If-Match` en plus, contre deux écritures **simultanées** d'un second hôte ou d'un tiers. Il
+  ne protège ni d'une paire absente que deux écrivains créent chacun, ni d'un écrasement **l'un après
+  l'autre** (ci-dessous) : un hôte qui relit l'ETag juste avant d'écrire sa liste écrase quand même ce
+  que l'autre a posé avant.
+- **Toute levée qui réécrit une paire groupée prend le verrou de la VM (tranché ici).** Aujourd'hui, la
+  levée de la CLI ne le prend pas, et c'est sans effet sur les autres adresses : chaque levée supprime ses
+  propres règles. Avec une paire groupée, c'est une perte, dans les deux ordres :
+  - la CLI lit [A, B] et prépare [B] ; la watch pose C et écrit [A, B, C] ; la CLI écrit [B] : C est
+    ouverte ;
+  - la watch lit [A, B] et prépare [A, B, C] ; la CLI lève A et écrit [B] ; la watch écrit [A, B, C] : A
+    est ressuscitée.
+
+  BLK2b1 prend `_vm_lock` dans `unblock_ip` (il est réentrant : les appelants qui le tiennent déjà
+  passent), donc pour `glorfindel unblock`, la boucle de `reset` et toute levée à venir. Deux tests
+  d'entrelacement tiennent ces deux ordres. Deux VM ne partagent jamais une paire groupée : le verrou d'une
+  VM suffit sur un hôte.
 - **Deux hôtes, deux états : la liste écrasée l'un après l'autre.** Seule la watch écrit-elle sur le NSG ?
   Non. Depuis FS1e et FSD1 (#1599, #1597), la console et le bot n'écrivent plus sur Azure : ils déposent
   une demande signée que la watch exécute ([`file-actions-signee.md`](file-actions-signee.md)). Mais la
   CLI de l'opérateur garde l'appel direct, « l'issue de secours » (§2.12 de la même note) : `glorfindel
-  block`, `unblock` et `reset` écrivent sur le NSG avec le principal de la watch, dans l'état de l'hôte où
-  elle tourne (`gestures.contain`, `gestures.py:164`). Lancée sur un poste pendant que la watch tourne sur
-  Imladris, elle tient un second état, et c'est **dit, pas empêché** (`_state_here_said`, `cli.py:443` ;
+  block`, `unblock` et `reset` écrivent sur le NSG avec les droits de l'hôte où elle tourne, dans l'état de
+  cet hôte. Lancée sur un poste pendant que la watch tourne sur Imladris, elle tient un second état ; pour
+  `block`, c'est **dit, pas empêché** (`_state_here_said`, `cli.py:443` ;
   [`modele-de-menace.md`](modele-de-menace.md), « Deux écrivains d'une même VM sur deux hôtes » : aucun
-  verrou commun, assumé). Aujourd'hui, ce second état pose ses propres paires, une par adresse : il
-  n'efface jamais celles de l'autre hôte. Avec la paire groupée, il l'efface : Imladris tient [A, B] pour
-  `web-01`, le poste bloque X et écrit la liste de son état, [X] ; A et B ne sont plus refusées. La
-  réaffirmation d'Imladris voit A et B manquer, repose sa liste [A, B] une fois et le dit (X effacée à
-  son tour, sans que le poste le relise), puis, au second retrait, ne fait plus que le dire (« deux
-  retraits ont l'air voulus », `reassert.py`) ; en `human_only`, elle ne repose rien et le dit.
-  C'est la question BLK2-Q5 ; la recommandation y est de refuser l'écriture groupée d'un hôte sans watch
-  vivante quand la paire porte une adresse que son état ne connaît pas.
+  verrou commun, assumé). Aujourd'hui, deux hôtes qui ajoutent des adresses différentes posent des paires
+  de noms différents : ils ne s'effacent pas. Mais une même adresse et une même carte donnent le même nom
+  des deux hôtes : un `unblock A` depuis un poste sans état retrouve la paire d'A par son nom et la
+  supprime (`_sweep_block`, `unblock.py:163-167,237-328`), et `reset --from-azure` balaie par VM
+  (`sweep.py:140-176`). Avec la paire groupée, un ajout d'un hôte réécrit la liste de l'autre : Imladris
+  tient [A, B] pour `web-01`, le poste bloque X et écrit la liste de son état, [X] ; A et B ne sont plus
+  refusées. La réaffirmation d'Imladris voit A et B manquer, repose sa liste [A, B] une fois et le dit (X
+  effacée à son tour, sans que le poste le relise), puis, au second retrait, ne fait plus que le dire
+  (« deux retraits ont l'air voulus », `reassert.py`) ; en `human_only`, elle ne repose rien et le dit.
+  La règle de E1 (aucune adresse lue sans entrée n'est ôtée en silence) ôte l'écrasement l'un après
+  l'autre, pas l'écriture simultanée. Qui écrit une paire groupée, et comment, se tranche avant la
+  première activation : BLK2-Q5 (§13, E6).
 
-**Si on se trompe.** Une liste lue sur Azure plutôt que dans l'état : un tiers ajoute `0.0.0.0/0` à
-notre règle, et Glorfindel le réécrit à chaque ajout. Une liste calculée hors du verrou : deux écrivains
-lisent [A], l'un écrit [A, B], l'autre [A, C] ; B est perdue (« lost update »), sans que rien ne le dise.
-Une intention non notée avant l'écriture : une adresse posée à Azure, absente de l'état, effacée par la
-réécriture suivante. Une adresse en levée retenue ou partielle ôtée de la liste : la réécriture suivante
-lève ce que le garde des règles retournées venait de retenir. Un second hôte qui écrit sa liste : les
-adresses de l'autre levées jusqu'à la passe suivante de sa réaffirmation, puis pour de bon au second
-retrait, dites seulement.
+**Si on se trompe.** Une liste lue sur Azure et réécrite telle quelle : un tiers ajoute `0.0.0.0/0` à
+notre règle, et Glorfindel le réécrit à chaque ajout. Une liste qui ôte ce qu'elle ne connaît pas : un
+état perdu lève toutes les adresses de la carte au premier ajout. Une liste calculée hors du verrou : deux
+écrivains lisent [A], l'un écrit [A, B], l'autre [A, C] ; B est perdue (« lost update »), sans que rien ne
+le dise. Une intention non persistée avant l'écriture : une adresse posée à Azure, absente de l'état,
+effacée par la réécriture suivante. Une adresse en levée retenue ou partielle ôtée de la liste : la
+réécriture suivante lève ce que le garde des règles retournées venait de retenir. Un second hôte qui
+écrit sa liste : les adresses de l'autre levées jusqu'à la passe suivante de sa réaffirmation, puis pour
+de bon au second retrait, dites seulement.
 
 ## 3. La levée et l'expiration : la dernière adresse retirée
 
 **Aujourd'hui.** `unblock_ip` (`unblock.py`) supprime la paire de l'adresse, sur ses placements, puis
 la règle enregistrée, puis balaie les NSG des cartes de la VM par les noms de l'adresse
-(`_sweep_block`, `_block_names_for_target`). L'expiration (`internet_blocks.py`) passe par la même
-levée, sous le verrou (`internet_lift.py`), après une lecture de tout ce qu'elle touche
-(`lift_unreadable`, BLK1c). Le résultat : `unblocked`, `not_found` ou `unblock_partial` (avec `kept`).
+(`_sweep_block`, `_block_names_for_target`). L'expiration d'Internet (`internet_blocks.py`) passe par la
+même levée, sous le verrou de la VM et de l'adresse (`internet_lift.py`), après une lecture de tout ce
+qu'elle touche (`lift_unreadable`, BLK1c, `internet_lift.py:194-203`, `unblock.py:195-236`), la politique
+rechargée et le plafond recompté sous ces verrous. L'expiration de la zone exposée prend le verrou de la
+VM, relit et rejuge l'entrée, sans cette prélecture (`exposed_blocks.py:143-162`). Le résultat :
+`unblocked`, `not_found` ou `unblock_partial` (avec la liste `kept`).
 
 **Avec une paire par carte.** Lever A, c'est réécrire la paire sans A. Lever la dernière adresse,
 c'est supprimer la paire.
@@ -265,15 +351,18 @@ c'est supprimer la paire.
   nous qui ne bloque rien, qu'il faudrait exclure de chaque lecteur, du compte de BLK1 et du balayage des
   orphelines. Raison : moins d'états possibles, et une paire absente se lit déjà comme « rien de bloqué ».
 - **Le balayage par les noms d'une adresse ne suffit plus.** Une adresse dans une paire groupée n'a pas
-  de nom à elle. `_sweep_block` doit aussi lire les paires groupées de chaque carte (par la marque) et
-  retirer l'adresse de leurs listes. Une adresse trouvée dans une paire groupée sans entrée d'état
-  (l'état perdu) se retire comme aujourd'hui une paire sans état : sous le verrou, dite.
+  de nom à elle. `_sweep_block` doit aussi lire les paires groupées de chaque carte (par leur nom complet
+  attendu, §0.2) et retirer l'adresse de leurs listes, sur les NSG hors des placements aussi (VM
+  supprimée comprise, §7). Une adresse trouvée dans une paire groupée sans entrée d'état se retire quand
+  c'est elle qu'on lève, comme aujourd'hui une paire sans état : sous le verrou, dite ; les autres
+  adresses sans entrée restent (E1).
 - **BLK1 lit la paire comme l'unité partagée, et la paire groupée la tromperait.** Aujourd'hui,
   `internet_blocks._pairs` (`internet_blocks.py:136`) donne les paires d'une entrée par (NSG, nom de la
-  règle) ; `_unit` (`:153`) lève ensemble tous les blocages qui nomment une même paire (un périmètre,
-  BLK1c) ; `over_cap` (`:170`) compte les paires par NSG ; `internet_lift._shared_with`
-  (`internet_lift.py:213`) retient la levée d'un blocage tant qu'un autre qui nomme sa paire n'est pas
-  dû. Avec une paire groupée, ces quatre lectures, laissées telles quelles, font trois erreurs :
+  règle) ; `_unit` (`:153`) parcourt la composante des détenteurs éligibles d'une même paire et les lève
+  ensemble (un périmètre, BLK1c) ; `over_cap` (`:170`) compte les paires par NSG, posées à la main et de la
+  zone exposée comprises ; `internet_lift._shared_with` (`internet_lift.py:213`) retient la levée d'un
+  blocage tant qu'un autre qui nomme sa paire n'est pas dû, est posé à la main, ou n'est plus d'Internet.
+  Avec une paire groupée, ces lectures, laissées telles quelles, font trois erreurs :
   - **le plafond compte des cartes**, pas des adresses : 200 cartes à 50 adresses chacune passent sous
     « 200 blocages par NSG », soit 10 000 adresses, au-delà de la limite de 6,000 préfixes (§10) ;
   - **l'expiration de A est retenue par B** : B, de la même carte, nomme la même paire et n'est pas dû,
@@ -281,14 +370,12 @@ c'est supprimer la paire.
     tant que la carte est attaquée par une autre adresse ;
   - **le plafond lève toute la carte** : `_unit` ramasse chaque adresse de la paire, et la plus vieille
     adresse d'une carte emporte les autres.
-- **Tranché ici, dans BLK2b1 : une paire groupée n'est pas une paire partagée.** L'unité de BLK1 et son
-  compte restent l'adresse : la clé de `_pairs` devient (NSG, nom de la règle, adresse) pour une paire
-  groupée, ce qui laisse `_unit` et `_shared_with` ne réunir que les détenteurs d'une même adresse sur une
-  même règle. Le partage reste un sujet de périmètre seulement (§8), où une paire a plusieurs
-  détenteurs. « 200 blocages par NSG » reste 200 adresses ; le texte de `CAP_PER_NSG` (« 400 règles ;
-  Azure en tient 1000 ») est à reprendre par BLK2b2 (§10). Un mutant de BLK2b1 garde la clé sans
-  l'adresse (§13) ; un test de BLK2b1 fait expirer A seule sur une carte qui tient A et B, et fait
-  passer le plafond à une carte de trois adresses.
+- **Tranché ici, dans BLK2b1 : une paire groupée n'est pas une paire partagée, et trois clés se
+  séparent** (§13, E5) : l'unité que BLK1 compte et lève est le blocage logique, (VM, adresse) ; la clé de
+  détention partagée reste (NSG, nom de la règle), pour le périmètre seul (§8) ; les placements à nettoyer
+  sont (NSG, carte, nom, famille). « 200 blocages par NSG » reste 200 adresses. Le texte de `CAP_PER_NSG`
+  (« 400 règles ; Azure en tient 1000 ») est à reprendre par BLK2b2 (§10). Un test de BLK2b1 fait expirer
+  A seule sur une carte qui tient A et B, et fait passer le plafond à une carte de trois adresses.
 
 **Si on se trompe.** Une levée qui supprime la paire au lieu de la réécrire lève toutes les adresses de
 la VM. Une réécriture sans la dernière adresse avec une liste vide : Azure refuse peut-être une règle sans
@@ -300,132 +387,172 @@ pour une seule adresse trop vieille.
 
 ## 4. Une règle retournée par un tiers (ISO26)
 
-**Aujourd'hui.** Une règle à nous passée en `Allow` laisse passer une adresse. Le garde
-`_held_by_turned` (`turned.py`, I4B, I5Q) retient la suppression d'un refus quand une règle à nous,
-retournée, attend derrière lui pour la VM qui porte l'adresse. La levée rend alors `kept` ; l'expiration
-se repose 5 min, puis le double, jusqu'à 1 h (ISO26, R-C08). La réaffirmation repose la règle de la VM
+**Aujourd'hui.** Une règle à nous passée en `Allow` laisse passer, dans son sens, les flux qu'elle
+couvre, si le reste de la chaîne des NSG les laisse passer. La levée demande au garde si une suppression
+changerait les flux d'une autre carte (`unblock.py:132-146,171-186`) :
+
+- **une allow retournée qui ouvre une autre carte vivante** (`_opens_another`, `turned.py:260`, avec
+  une plage ou une étiquette gardée) : sa suppression est retenue ;
+- **un deny à nous qui retient, derrière lui, une de nos règles retournée attendant une autre carte**
+  (`_behind_turned`, `turned.py:88`, `_turned_guard`, `:137`) : sa suppression est retenue ;
+- une allow retournée sur la seule carte visée se supprime.
+
+Retenue, la levée rend `unblock_partial` avec la liste `kept` ; l'expiration se repose 5 min, puis le
+double, jusqu'à 1 h (ISO26, R-C08, `internet_lift.py:126-155`). La réaffirmation repose la règle de la VM
 qu'un tiers a retournée (RB1). Le second nom (I4A) sert quand la première paire est tenue par une règle
-retournée qui vise une autre VM.
+retournée qui vise une autre VM, ou que son deny en retient une (§1).
 
 **Avec une paire par carte.**
 
-- **Une paire retournée ouvre toutes les adresses de la carte d'un coup.** Aujourd'hui, retourner une
-  paire ouvre une adresse. Demain, elle en ouvre N. La carte d'escalade doit nommer les N adresses, pas
-  seulement la règle (tranché ici : c'est ce qui change pour l'opérateur, et il le doit savoir).
+- **Une paire retournée ouvre toutes les adresses de la carte d'un coup**, dans son sens. Aujourd'hui,
+  retourner une paire ouvre une adresse. Demain, elle en ouvre N. La carte d'escalade doit nommer les N
+  adresses, pas seulement la règle (tranché ici : c'est ce qui change pour l'opérateur, et il le doit
+  savoir).
 - **Ce que tente la watch** : la réaffirmation repose la paire depuis l'état, comme aujourd'hui (RB1) ;
   rien ne change à ce chemin, sauf que la liste reposée est celle de l'état (§2). Ses deux bornes
   restent, et pèsent N fois plus : elle ne repose rien sur une VM en `human_only` (`reassert.py:11`,
-  `:503`), elle le dit seulement ; et elle ne repose qu'une fois, puis, au second retrait, ne fait plus
+  `:503-513`), elle le dit seulement ; et elle ne repose qu'une fois, puis, au second retrait, ne fait plus
   que le dire. Dans ces deux cas, **les N adresses de la carte restent ouvertes jusqu'à ce qu'un humain
-  agisse**, là où aujourd'hui une seule l'était. La carte d'escalade le dit en ces mots.
-- **La levée d'une adresse pendant que la paire est retournée** n'a pas de réponse d'usage. Réécrire la
-  paire sans A la remet en refus pour toutes les autres (ce que la réaffirmation ferait), mais c'est une
-  écriture sur une règle qu'un tiers vient de changer, hors du chemin de la réaffirmation. C'est la
-  question BLK2-Q2.
-- **Une règle retournée tient-elle désormais toutes les adresses de la VM ?** Oui, pour la levée par
-  expiration : une paire retenue par le garde retient chaque adresse qu'elle porte, plus seulement une.
-  Le repos de 5 min à 1 h d'ISO26 s'applique alors à chaque adresse de la paire, et la carte d'escalade
-  dit pourquoi (une seule fois pour la paire, pas une fois par adresse).
-- **Le second nom (I4A) reste par carte** : `glorfindel-block-vm-<vm>-b-<marque>`. Quand la première
-  paire est tenue par une règle retournée qui vise une autre VM, la liste entière va sous le second nom.
+  agisse**, là où aujourd'hui une seule l'était. La carte d'escalade le dit en ces mots. Le droit de remise
+  se compte par paire, plus par adresse (§13, E3).
+- **Deux cas à ne pas confondre.** (a) Notre paire groupée elle-même retournée : elle ouvre ses N
+  adresses. (b) Notre deny groupé qui retient, derrière lui, une autre de nos règles retournée qui attend
+  une autre carte : retirer A de ce deny ouvre A vers cette carte si la règle retournée la couvre. Le garde
+  juge alors par trafic retiré, adresse par adresse et sens par sens : A reste dans la liste (`kept`) si
+  son retrait ouvre une autre carte, les autres adresses ne sont pas retenues pour elle.
+- **Écrire sur une paire groupée retournée n'a pas de réponse d'usage.** Le garde d'aujourd'hui juge une
+  suppression ; réécrire une règle retournée est un geste nouveau. Lever A en réécrivant la paire sans A la
+  remet en refus pour toutes les autres (ce que la réaffirmation ferait), mais c'est une écriture sur une
+  règle qu'un tiers vient de changer, hors du chemin de la réaffirmation ; et un ajout de B sur la même
+  carte la réécrirait de même. C'est une politique nouvelle : la question BLK2-Q2.
 
 **Si on se trompe.** Une carte d'escalade qui dit « une règle retournée » sans les adresses :
 l'opérateur sous-estime ce qui est ouvert, et en `human_only` personne ne le referme. Un garde jugé par
-paire et non par adresse : la levée de A
-retenue parce qu'une règle retournée couvre B, ou l'inverse, A levée alors qu'une règle retournée la
-laisse passer derrière.
+paire et non par adresse : la levée de A retenue parce qu'une règle retournée couvre B, ou l'inverse, A
+levée alors qu'une règle retournée la laisse passer derrière. Un ajout qui réécrit en refus une paire que
+le mode ou la remise laissaient retournée : une décision de l'opérateur reprise sans qu'il le sache.
 
 ## 5. L'ordre face aux allow du client (I4D), l'ombre, le port de la menace
 
-**Aujourd'hui.** `_plan_block` (`blocks.py:70`) juge chaque adresse : `_shadowing_rules`
-(`nsg.py:36`) cherche les allow placées avant le numéro choisi qui laissent passer l'attaquant vers la
-carte (entrée) ou la carte vers lui (sortie), sur le port de la menace s'il est connu (`threat_port`).
-Une allow qui ouvre ce port est un contournement (`bypassed`) ; une qui en ouvre un autre est dite comme
-exposition. Un contournement certain envoie la paire sur le NSG du sous-réseau (`alt_nsg`, ISO4b) ; un
-incertain est dit (`precedence_unknown`). `_allows_passed_by_its_replacement` (`nsg.py:251`, I4D) refuse
-qu'une réécriture fasse passer une allow qu'une règle plus ancienne arrêtait. `_report_block_shadowing`
-dit tout cela dans le résultat. Tout est **par adresse**.
+**Aujourd'hui.** `_plan_block` (`blocks.py:70`) juge chaque adresse. Quatre distinctions :
+
+- **Contournement et exposition** (`_shadowing_rules`, `nsg.py:36`, `:67-95`). Une allow placée avant le
+  numéro choisi qui laisse passer l'attaquant vers la carte est un contournement si elle ouvre le port de
+  la menace (`threat_port`, ou tout port s'il est inconnu), une exposition sinon. **En sortie, toute allow
+  qui laisse passer la carte vers l'attaquant est un contournement, quel que soit le port.** Une allow qui
+  porte un nom de Glorfindel est examinée comme les autres (`nsg.py:73-78,98-114`) ; seuls nos deny sont
+  écartés comme preuve qu'une allow est sans effet (`_dropped_first`).
+- **Le repli sur le NSG du sous-réseau** (`alt_nsg`, ISO4b, `blocks.py:249-267`). Il est essayé quand le
+  plan est contourné, d'un contournement certain ou incertain, et qu'un autre NSG existe. La paire y va
+  seulement si son plan y est meilleur : ni incertain, et (le premier plan certain, ou celui-ci sans
+  contournement). Sinon, le premier NSG est relu sous son verrou, et la paire y reste.
+- **Ce que dit le résultat** : `bypass`, `exposure` et `precedence_unknown` selon le cas
+  (`nsg.py:144-165`, `_report_block_shadowing`, `blocks.py:334-367`). `bypassed` et `drop_to` sont des
+  données du plan (`blocks.py:98-117`), pas du résultat.
+- **I4D ne refuse pas le PUT.** `_allows_passed_by_its_replacement` (`nsg.py:251-277`) garde en place un
+  ancien deny candidat à la suppression, qui tient une adresse actuelle de la carte, quand une allow de
+  même sens s'intercale entre lui et son remplaçant, même sans chevauchement de trafic prouvé, ou quand
+  un numéro est illisible (`before_allow`, `blocks.py:108`). La graine 1618 qui l'a trouvé concernait
+  l'isolation (`isolation.py:449-461`), qui partage cette fonction.
+
+Tout est **par adresse**.
 
 **Avec une paire par carte (tranché ici).** Le plan reste par adresse ; le regroupement se fait à
 l'écriture.
 
 - Chaque adresse ajoutée est jugée comme aujourd'hui, au numéro de la paire de sa carte sur ce NSG.
   Une adresse contournée sur le NSG de la carte va dans la paire groupée de la carte **sur le NSG du
-  sous-réseau** : une carte peut avoir une paire sur chaque NSG qui la gouverne, chacune avec ses
-  adresses. Le placement de l'adresse dans l'état dit laquelle.
+  sous-réseau**, selon la même règle de repli : une carte peut avoir une paire sur chaque NSG qui la
+  gouverne, chacune avec ses adresses. Le placement de l'adresse dans l'état dit laquelle.
 - Le port de la menace reste dans l'entrée de l'adresse. La règle groupée refuse tous les ports, comme
-  aujourd'hui ; le port ne sert qu'au jugement d'ombre de son adresse.
-- Le résultat de `block_suspicious_ip` reste celui d'une adresse (`bypassed`, `drop_to`,
+  aujourd'hui ; le port ne sert qu'au jugement d'ombre de son adresse, en entrée (la sortie juge tous les
+  ports).
+- Le résultat de `block_suspicious_ip` reste celui d'une adresse (`bypass`, `exposure`,
   `precedence_unknown`) : l'interface ne change pas, les appelants (`agent.py`, `action_breaker.py`,
   `gestures.py`, `queue_watch.py`, `cli.py`, `exposed_blocks.py`, `internet_lift.py`, la réaffirmation)
   non plus.
 - **Une réécriture ne fait jamais descendre la paire derrière une allow.** `_pair_priorities` garde le
-  numéro d'une règle à nous s'il est plus petit, dans sa direction (I5R) : la paire réécrite sous le même
-  nom ne peut que garder son numéro ou monter (un numéro plus petit), jamais passer derrière une allow
-  qu'elle précédait. Le jugement d'ombre de chaque adresse se refait à chaque écriture, au numéro écrit,
-  ce qui ne coûte rien de plus que de le faire pour l'ajoutée.
+  numéro d'une règle à nous s'il est plus petit, **dans sa direction** (I5R) : la paire réécrite sous le
+  même nom ne peut que garder son numéro ou monter (un numéro plus petit), jamais passer derrière une allow
+  qu'elle précédait, dans chaque sens pris seul. Le jugement d'ombre de chaque adresse se refait à chaque
+  écriture, au numéro écrit, sur une seule lecture du NSG ; son coût croît avec le nombre d'adresses et de
+  règles.
 - **Le vrai risque est ailleurs : une adresse qui change de règle.** Quand une adresse quitte une règle
-  pour une autre, d'un autre nom, placée plus loin, ce qui passait entre les deux numéros passe. Cela
-  arrive dans trois chemins : la migration (§7, sa paire par adresse remplacée par la paire groupée) ; le
-  second nom (I4A, la liste qui passe sous `-b-`) ; le NSG du sous-réseau (`alt_nsg`, l'adresse qui part
-  du NSG de la carte). C'est le cas qu'I4D a trouvé (graine 1618) et que
-  `_allows_passed_by_its_replacement` (`nsg.py:251`) juge, **règle ancienne par règle ancienne** : une
-  ancienne règle placée avant une allow que la nouvelle suit reste en place et c'est dit (`before_allow`,
-  `blocks.py:108`). BLK2b1 garde ce jugement pour chacun des trois chemins, pour chaque ancienne règle
+  pour une autre, d'un autre nom ou sur un autre NSG, placée plus loin, ce qui passait entre les deux
+  numéros passe. Cela arrive dans quatre chemins : la migration (§7, sa paire par adresse remplacée par la
+  paire groupée) ; le second nom (I4A, la liste qui passe sous `-b-`) ; le NSG du sous-réseau (`alt_nsg`,
+  l'adresse qui part du NSG de la carte) ; la promotion en périmètre (§8). I4D juge chacun, **ancienne
+  règle par ancienne règle**, dans chaque sens : une ancienne règle placée avant une allow que la nouvelle
+  suit reste en place, et c'est dit (`before_allow`). BLK2b1 garde ce jugement pour chaque ancienne règle
   que l'écriture remplace, pas pour la paire groupée comme un tout.
 
 **Si on se trompe.** Un jugement par paire : une allow du client pour 198.51.100.0/24 placée avant la
 paire, et l'adresse 192.0.2.10 dite contournée, ou 198.51.100.7 dite tenue alors qu'elle passe. Une
 adresse qui passe de sa paire par adresse en 210 à la paire groupée en 250, une allow du client en 230
 entre les deux, et l'ancienne paire supprimée : l'adresse passe par l'allow, sans que rien ne le dise.
+Une non-descente jugée sur un seul sens : la sortie passe derrière une allow sortante que l'entrée ne
+voyait pas.
 
 ## 6. Les priorités, et la borne 100–999 de Q29
 
-**Aujourd'hui.** `_pair_priorities(rules, in, out, start, step, taken)` (`nsg.py:221`) prend le premier
-numéro libre dans `range(start, 4000, step)` ; un blocage part de 200 par pas de 10 (`blocks.py:101`, et
-`:395` pour le périmètre). Aucune raison n'est écrite pour ce pas, ni dans le code, ni dans `docs/`. Une
-règle à nous garde son numéro s'il est plus petit, dans sa direction (I5R) ; notre `-out` retournée en
-`Inbound` ne libère pas le sien (RB1). L'isolement prend déjà le premier numéro libre à partir de 100,
-par pas de 1 (`isolation.py:449`). Le registre (R-B07) dit : au 81e blocage d'un NSG au plus tard, le
-numéro passe 1000, hors de la plage 100–999 que `docs/azure.md` promet à Glorfindel, là où vont les allow
-du client. Q29 (§0.3), mot pour mot : « Un lot : les 200 blocages tiennent dans 100–999, ou le blocage
-de trop est refusé et le dit. »
+**Aujourd'hui.** `_pair_priorities(rules, in, out, start, step, taken)` (`nsg.py:221-245`) prend le
+premier numéro libre dans `range(start, 4000, step)`, dans chaque direction ; elle peut donc rendre deux
+numéros différents pour l'entrée et la sortie. Une règle à nous garde son numéro s'il est plus petit, dans
+sa direction (I5R) ; notre `-out` retournée en `Inbound` compte comme un numéro pris (RB1). Un blocage part
+de 200 par pas de 10 (`blocks.py:101`, et `:395` pour le périmètre). Aucune raison n'est écrite pour ce
+pas, ni dans le code, ni dans `docs/`. L'isolement prend le premier numéro libre à partir de 100, par pas
+de 1 (`isolation.py:449`). Le registre (R-B07) dit : au 81e blocage d'un NSG, le numéro passe 1000, hors de
+la plage 100–999 que `docs/azure.md` promet à Glorfindel, là où vont les allow du client. C'est vrai de 81
+paires qui prennent chacune un numéro neuf sur un NSG libre au départ ; des numéros déjà pris (l'isolement,
+d'autres paires, une règle du client dans la plage) avancent ce point. Q29 (§0.3), mot pour mot : « Un
+lot : les 200 blocages tiennent dans 100–999, ou le blocage de trop est refusé et le dit. »
 
-**Avec une paire par carte (tranché ici).**
+**Avec une paire par carte (tranché ici).** Trois choses à ne pas confondre : la borne des numéros neufs,
+le nombre de numéros libres (les « places »), et le nombre de paires.
 
-- Un numéro par carte et par NSG, plus un par adresse. Sur le NSG d'une carte, une paire de blocage en
-  tout. Sur le NSG d'un sous-réseau, une paire par carte derrière lui qui a un blocage, plus une par
-  adresse de périmètre.
 - **Un changement de convention : le pas passe de 10 à 1, de 200 à 999.** Ce n'est pas Q29 qui
   l'impose : avec la paire groupée, 80 numéros (200 à 990 par pas de 10) tiendraient 80 cartes, et les
   200 blocages de Q29 tiendraient dès qu'ils viennent de moins de 80 cartes. Le pas de 1 sert deux cas
   que le pas de 10 ne tient pas : le périmètre reste par adresse (BLK2-Q4, option 1), un numéro par
   adresse sur le NSG du sous-réseau ; et un NSG de sous-réseau peut gouverner plus de 80 cartes
-  bloquées. Par pas de 1, 800 numéros, pour les paires groupées et les périmètres ensemble. Le pas de 10
-  ne gardait de place à personne : les allow du client restent au-delà de 999 (`docs/azure.md`), et
-  l'isolement prend déjà ses numéros par pas de 1. Ce qui change pour qui lit un NSG : les numéros de nos
-  blocages ne sont plus des dizaines. `docs/azure.md` le dit avec BLK2b1.
-- **Au-delà de 999 : refusé et dit, jamais écrit à 1000 ou plus.** Le résultat dit
-  `priority_range_full` avec le NSG ; la carte d'escalade le dit ; aucune règle n'est écrite. C'est la
-  seconde branche de Q29, et elle ne tombe qu'au 801e détenteur d'un même NSG.
-- Combien de VM tiennent sur un NSG : 800 cartes bloquées derrière un même NSG de sous-réseau (moins les
-  périmètres, moins ce que l'isolement prend au-dessus de 199). Le nombre d'adresses par carte ne
-  compte pas ici : il est borné par §10.
-- La même borne s'applique aux paires par adresse encore en place pendant la migration (§7) : chacune
-  garde son numéro jusqu'à ce qu'elle parte.
+  bloquées. Le pas de 10 ne gardait de place à personne : les allow du client restent au-delà de 999
+  (`docs/azure.md`), et l'isolement prend déjà ses numéros par pas de 1. Ce qui change pour qui lit un
+  NSG : les numéros de nos blocages ne sont plus des dizaines. `docs/azure.md` le dit avec BLK2b1.
+- **La borne des numéros neufs : 200 à 999, refusé et dit au-delà, jamais écrit à 1000 ou plus.** Le
+  résultat dit `priority_range_full` avec le NSG ; la carte d'escalade le dit ; aucune règle n'est écrite.
+  C'est la seconde branche de Q29.
+- **Les places : 800 au plus, souvent moins.** 800 est un maximum théorique, sur un NSG où rien d'autre
+  ne prend de numéro entre 200 et 999. Chaque numéro déjà pris en retire une, dans sa direction : une
+  isolation au-delà de 199, une règle du client dans la plage malgré la promesse, une paire dont l'entrée
+  et la sortie ont pris deux numéros différents. Le refus peut donc tomber avant le 801e détenteur.
+- **Les paires** : un numéro par carte et par NSG pour les blocages, plus un par adresse de périmètre.
+  Sur le NSG d'une carte, une paire de blocage en tout (deux avec le second nom, ou une paire `vm6`). Sur
+  le NSG d'un sous-réseau, une paire par carte derrière lui qui a un blocage, plus une par adresse de
+  périmètre. Le nombre d'adresses par carte ne compte pas ici : il est borné par §10.
+- **L'historique garde ses numéros.** I5R garde le numéro plus petit d'une règle à nous : une paire peut
+  donc ressortir sous 200 si une règle à nous y était déjà, et une ancienne paire par adresse posée à 1000
+  ou plus (au-delà de la 80e) reste à son numéro pendant la coexistence, jusqu'à ce qu'elle parte. La borne
+  vaut pour les numéros neufs ; la migration (§7) remplace une ancienne paire hors de la plage par la
+  paire groupée dans 200–999, qui monte, jamais ne descend.
 
 **Si on se trompe.** Un pas de 10 gardé : 200 blocages venus de 200 cartes derrière un même NSG de
 sous-réseau ne tiennent plus dans la plage, la 81e carte est refusée, et Q29 n'est pas tenue.
 Un numéro écrit à 1000 ou plus : la paire passe derrière une allow du client, et « dit contourné » ne
 l'empêche pas. Une borne appliquée aux adresses et non aux paires : des refus sans raison sur une VM qui a
-beaucoup d'adresses.
+beaucoup d'adresses. « 800 places » promis comme une capacité : un refus plus tôt, que rien n'annonçait.
 
 ## 7. Migrer les paires déjà posées par adresse
 
 **Aujourd'hui.** Rien à migrer : une seule forme écrite. Les formes plus anciennes de noms (SHA-1,
-sans marque) sont lues seulement, par chaque lecteur : `_older_rule_bases`, `_legacy_rule_base`
-(`network.py`), `sweep_vm_rules` (`sweep.py:38`, `reset --from-azure`), `find_orphan_rules`
-(`sweep.py:290`), `unblock_ip` et ses balayages, la levée d'une VM supprimée (`_gone_vm_blocks`).
+sans marque) sont lues seulement, et chaque lecteur a sa preuve :
+
+- `_older_rule_bases`, `_legacy_rule_base` (`network.py`) : la levée d'une adresse les lit par leur nom ;
+- `sweep_vm_rules` (`sweep.py:38`, `reset --from-azure`) balaie par VM ;
+- `find_orphan_rules` (`sweep.py:290`) ne lit que les deny à nos préfixes portant une marque, et
+  consulte l'état, les VM tenues, les règles retournées et l'abonnement avant de dire une règle
+  retirable (`sweep.py:290-307,349-399`) : un nom sans marque ne passe pas son filtre ;
+- la levée d'une VM supprimée (`_gone_vm_blocks`, `unblock.py:388-405`) filtre par le **préfixe de
+  l'adresse** (`_block_rule_prefix(ip)`), même quand les cartes de la VM sont connues.
 
 **Avec une paire par carte.** Au déploiement de BLK2b, les NSG portent des paires par adresse (le banc :
 60 paires de blocage sur un même NSG, signalé le 07/12). Chaque lecteur doit lire les deux formes tant
@@ -434,37 +561,47 @@ qu'une paire par adresse existe :
 - **la console** lit l'état local, une entrée par adresse : rien ne change pour elle, sinon la carte
   d'escalade d'une paire retournée (§4) ;
 - **`glorfindel unblock`** passe par `unblock_ip` : il lève l'adresse de la paire groupée, ou supprime sa
-  paire par adresse, selon ce qu'il trouve ;
-- **`reset --from-azure`** (`_do_reset_from_azure`, `cli.py:1565`) balaie par les noms : il doit
-  reconnaître `glorfindel-block-vm-…-<marque>` par sa marque, comme il reconnaît aujourd'hui les noms
+  paire par adresse, selon ce qu'il trouve, sous le verrou de la VM (§2) ;
+- **`reset --from-azure`** (`_do_reset_from_azure`, `cli.py:1565`) balaie par VM : il doit reconnaître
+  `glorfindel-block-vm-…-<marque>` par son nom complet attendu, comme il reconnaît aujourd'hui les noms
   par l'adresse ;
 - **le balayage des orphelines** lit la marque à la fin du nom : un nom groupé la porte au même endroit,
   à vérifier par un test de BLK2b ; une orpheline groupée coupe N adresses vers la VM qui a repris
   l'adresse privée, et sa carte d'escalade le dit ;
-- **la levée d'une VM supprimée** (Q30, ISO22b) cherche les règles marquées pour ses cartes : un nom
-  groupé est marqué, rien à ajouter sinon le lire.
+- **la levée d'une VM supprimée** (Q30, ISO22b) filtre aujourd'hui par le préfixe de l'adresse : une
+  adresse dans une paire groupée n'y a pas de nom. Elle doit lire le contenu, adresse par adresse, sur les
+  NSG hors des placements aussi. Et elle ne supprime jamais une paire groupée qui protège encore une
+  carte vivante : une carte survit à sa VM et peut être rattachée à une autre ; sa marque est alors celle
+  d'une carte vivante, et la paire protège la nouvelle VM. Même règle pour le balayage de `reset`.
 
 Ce que la migration fait, quel que soit son moment (tranché ici) :
 
-- **Écrire d'abord, retirer ensuite, sous `_vm_lock`** : la paire groupée avec toutes les adresses de
-  l'état (§2), puis les paires par adresse, une par une.
+- **Écrire d'abord, retirer ensuite, sous `_vm_lock`, par étapes reprises** : l'intention notée, avec les
+  placements source et cible ; la paire groupée écrite avec toutes les adresses de l'état (§2) ; relue par
+  son contenu exact, des deux côtés ; le placement neuf persisté ; puis les paires par adresse retirées,
+  une par une (§13, E2).
 - **I4D juge chaque ancienne paire** (§5) : `_allows_passed_by_its_replacement` compare son numéro à
   celui de la paire groupée ; une ancienne paire placée avant une allow du client que la paire groupée
   suit **reste en place, et c'est dit** (`before_allow`, comme `_plan_block` le fait déjà pour `drop`,
   `blocks.py:98`). Elle part plus tard, avec la levée de son adresse.
+- **Un NSG plein peut empêcher d'écrire avant de retirer**, même quand le résultat final tiendrait : la
+  paire groupée a besoin d'un numéro et de ses préfixes avant que les anciennes libèrent les leurs. Les
+  anciennes paires restent alors, et c'est dit ; la migration réessaie à la passe suivante.
 - **C'est une écriture neuve, pas une réaffirmation.** La réaffirmation repose ce qui manque ; la
   migration change la forme de ce qui est en place. Elle ne prend aucune décision de blocage neuve
-  (chaque adresse migrée était déjà bloquée), mais elle écrit sur Azure. Qu'elle passe aussi sur une VM
-  en `human_only`, et quand, c'est ce que BLK2-Q1 tranche.
+  (chaque adresse migrée l'était déjà), mais elle écrit sur Azure. Sur une VM en `human_only`, elle
+  dérogerait à I5 et au contrat de ce mode : c'est BLK2-Q1.
 
-Le moment de la migration n'a pas de réponse d'usage : c'est la question BLK2-Q1.
+Le moment de la migration, et son passage en `human_only`, n'ont pas de réponse d'usage : c'est la
+question BLK2-Q1.
 
 **Si on se trompe.** Un lecteur qui ne lit qu'une forme : `reset --from-azure` laisse les paires
 groupées, ou une levée dit « levé » sur la paire par adresse alors que l'adresse reste dans la paire
 groupée. Une migration qui supprime avant d'écrire : un trou, où l'adresse passe. Une migration hors du
 verrou de la VM : une expiration qui court en même temps lève une adresse que la migration réécrit. Une
 migration qui retire une ancienne paire sans I4D : l'adresse passe par l'allow du client que l'ancienne
-paire précédait (§5).
+paire précédait (§5). Une levée de VM supprimée qui supprime par la marque seule : la VM qui a repris la
+carte perd ses blocages.
 
 ## 8. Le périmètre du sous-réseau : par adresse, ou une liste par NSG
 
@@ -472,59 +609,82 @@ paire précédait (§5).
 (sans VM ni marque) sur le NSG du sous-réseau, de l'attaquant vers `*`. Plusieurs VM peuvent la nommer :
 elle ne tombe qu'avec tous ses détenteurs (BLK1c). La promotion d'un blocage de VM en périmètre
 (`replace=True`, « Extend to subnet ») écrit d'abord le périmètre, puis retire le blocage de la VM
-(`_promote`, I4P) : jamais de trou. Chaque écriture de périmètre est notée dans
-`perimeter_writes.jsonl` (`pair_journal.py`, L1W).
+(`_promote`, `perimeter.py:305-359`, I4P). Elle garde les placements de la VM hors du périmètre, illisibles,
+retenus par le garde ou en échec (`blocks.py:374-390,404-419`). Mais le calcul d'ombre du périmètre suit
+la promotion (`blocks.py:405-410,447-450`) : il ne juge pas, avant le retrait, que le périmètre couvre ce
+que la paire de la VM refusait. Une allow du client peut donc déjà précéder le deny neuf du périmètre.
+Chaque écriture de périmètre est notée dans `perimeter_writes.jsonl` (`pair_journal.py`, L1W).
 
 **Avec une paire par carte.** Deux formes possibles : garder une paire par adresse, ou une liste par
 NSG, comme la règle de L8 en 101. C'est la question BLK2-Q4. Quoi qu'elle réponde, la promotion change
 d'une seule façon : elle écrit le périmètre, puis **réécrit** la paire groupée de la VM sans l'adresse
-(au lieu de supprimer une paire), toujours dans cet ordre.
+(au lieu de supprimer une paire), toujours dans cet ordre, et **seulement après la preuve de couverture**
+(tranché ici) : le périmètre relu, et jugé dans chaque sens comme une nouvelle règle qui remplace
+l'ancienne (I4D, §5). Exemple : A est refusée par la paire de la carte en 210 sur le NSG du sous-réseau,
+le périmètre est posé en 250, une allow du client pour A en 230 ; si la réécriture retire A de la paire en
+210, A passe. Avec la preuve, A reste dans la paire de la carte, et c'est dit. Les placements hors de la
+portée du périmètre, ou dans le doute, restent ; le résultat est partiel s'il en reste un nécessaire.
 
 **Si on se trompe.** Une liste par NSG faite sans regarder BLK1c : une paire partagée par plusieurs
 détenteurs devient une liste partagée par plusieurs adresses et plusieurs détenteurs chacune, et la
 levée d'une adresse réécrit une règle que d'autres VM tiennent. Une promotion qui réécrit la paire de la
-VM avant d'écrire le périmètre : un trou.
+VM avant d'écrire le périmètre, ou sans juger sa couverture : un trou.
 
 ## 9. Le garde : jamais ce qui coupe trop
 
 **Aujourd'hui.** Chaque blocage passe par `blockable_ip` (`policy.py:419`) avant toute écriture :
 `single_host_ip` refuse `*`, `any`, un préfixe plus large qu'une adresse, une étiquette de service
 (`Internet`, `VirtualNetwork`…) ; `protection` refuse la plateforme, `never_block`, le réseau du client
-(SEC2), une origine attendue ; la zone exposée est bloquable, 24 h (SEC2c). Une liste `never_block`
-illisible refuse tout.
+(SEC2), une origine attendue (SEC2d) ; la zone exposée est bloquable, 24 h (SEC2c : un hôte d'un VNet du
+client). Une liste `never_block` illisible refuse tout.
 
 **Avec une paire par carte (tranché ici).** La paire groupée garde la règle d'ISO9 telle qu'elle est ;
 elle distingue ce qui n'a jamais pu être un blocage de ce qui l'était et est devenu protégé.
 
-- **L'adresse ajoutée est jugée par `blockable_ip`, comme aujourd'hui** : refusée, elle n'entre pas
-  dans la liste, et le résultat le dit. Rien ne change pour l'ajout.
-- **Le garde de forme juge chaque adresse de chaque écriture.** Avant chaque PUT, la liste écrite passe
-  par la forme de `single_host_ip` et par les adresses de la carte, adresse par adresse : jamais `*`,
-  `any`, `0.0.0.0/0`, `::/0`, `Internet`, `VirtualNetwork`, `AzureLoadBalancer` ou toute étiquette, un
-  préfixe plus large qu'une adresse, une adresse privée de la carte ou de son VNet. Une telle entrée n'a
-  jamais pu passer le garde à son ajout : elle vient d'un état édité ou abîmé. Elle n'est pas écrite, et
-  c'est dit sur la carte d'escalade de la VM (l'adresse, la raison) ; le reste de la liste s'écrit.
-  Raison : une liste réécrite cent fois porte les entrées d'avant, et une seule entrée de cette sorte
-  coupe la VM de tout Internet à chaque réécriture.
+- **L'adresse ajoutée est jugée par `blockable_ip`, comme aujourd'hui**, forme et protection : refusée,
+  elle n'entre pas dans la liste, et le résultat le dit. Un hôte interne syntaxiquement valide (hors du
+  VNet de la carte, dans le réseau du client) reste refusé par la couche `protection` à l'ajout (SEC2) ;
+  la forme seule ne le refuserait pas. Rien ne change pour l'ajout.
+- **Le garde de forme juge chaque adresse de chaque écriture, et seulement la forme.** Avant chaque
+  PUT, chaque adresse de la liste passe par la forme de `single_host_ip` et n'est pas une adresse de la
+  carte elle-même : jamais `*`, `any`, `0.0.0.0/0`, `::/0`, `Internet`, `VirtualNetwork`,
+  `AzureLoadBalancer` ou toute étiquette, un préfixe plus large qu'une adresse, une adresse privée de la
+  carte. Le côté des adresses bloquées est jugé dans les deux sens : la source de l'entrée et la
+  destination de la sortie. Une telle entrée n'a jamais pu passer le garde à son ajout : elle vient d'un
+  état édité ou abîmé. Elle n'est pas écrite, et c'est dit sur la carte d'escalade de la VM (l'adresse,
+  la raison) ; le reste de la liste s'écrit. Raison : une liste réécrite cent fois porte les entrées
+  d'avant, et une seule entrée de cette sorte coupe la VM de tout Internet à chaque réécriture.
+- **Le VNet de la carte et le réseau du client ne sont pas jugés par le garde de forme**, mais par la
+  couche `protection`, qui ne retire rien d'une liste (ci-dessous). Une adresse de la zone exposée est
+  dans un VNet du client, souvent celui de la carte : bloquée à son ajout, elle doit rester dans la liste
+  quand une autre est ajoutée. Un test de BLK2b1 le tient : une adresse de la zone exposée, dans le VNet
+  de la carte, reste dans la liste après l'ajout d'une autre.
 - **Une adresse devenue protégée depuis son blocage reste dans la liste (ISO9, R-B06).** Mise dans
   `never_block`, devenue une adresse du client (SEC2), de la plateforme ou une origine attendue : la
   couche de `protection` (`policy.refuses_block`) ne la retire pas de la liste écrite. Elle reste
-  refusée ; la réaffirmation la rejuge à chaque passe et le dit une fois par fait sur une carte
+  refusée ; la réaffirmation la rejuge à chaque passe et le dit quand le fait change, sur une carte
   `protected_block` (`glorfindel/reassert_protected.py`, la marque `protected_said` sur son entrée),
   qui donne la levée par la CLI ; elle n'est **jamais levée seule**, seul un humain la lève. Seul un
   blocage de la zone exposée garde son expiration, protégé ou non (ISO9b). Raison : c'est la règle
   tranchée par ISO9, et la paire groupée n'y change rien ; la renverser en silence lèverait une adresse
-  qu'un attaquant tient peut-être encore, sur le seul fait qu'une liste a changé. La renverser se
-  poserait comme une question au mainteneur ; cette note ne la pose pas.
+  qu'un attaquant tient peut-être encore, sur le seul fait qu'une liste a changé.
+- **Garder un refus ISO9 effectif n'est pas en recréer un disparu.** Aujourd'hui, la réaffirmation d'une
+  adresse devenue protégée repasse par `blockable_ip` (`blocks.py:58`) et échoue : une paire disparue n'est
+  pas reposée. Avec une liste, l'adresse reviendrait par la réparation d'une autre adresse ou par la
+  migration : un refus neuf sur un pair devenu interne. Que faire d'un refus ISO9 disparu est BLK2-Q6.
+- **Une entrée attestée n'est pas une entrée sans provenance.** Une adresse qui a une entrée d'état a
+  passé `blockable_ip` à son ajout ; une adresse lue dans notre règle sans entrée n'a rien passé (BLK2-Q3).
 - **Une liste vide n'est jamais écrite** (§3).
 - La destination de l'entrée (les adresses privées de la carte) se calcule comme aujourd'hui
-  (`_scope_to_nic`, `_ip_scoped`) : le garde porte sur la source.
+  (`_scope_to_nic`, `_ip_scoped`, §1) : le joker n'est que le repli d'une carte sans adresse privée.
 
 **Si on se trompe.** Un garde de forme qui ne juge que l'adresse ajoutée : un `0.0.0.0/0` glissé dans
-l'état devient un refus de tout Internet pour la VM, réécrit à chaque blocage. Une liste vide écrite comme
-`*` : la VM coupée de tout. La couche de `protection` appliquée à la réécriture : une adresse qu'on vient
-de mettre dans `never_block` est levée à la prochaine écriture sur la carte, sans carte `protected_block`,
-contre ISO9 ; un mutant de BLK2b1 la retire ainsi (§13).
+l'état devient un refus de tout Internet pour la VM, réécrit à chaque blocage. Un garde de forme qui juge
+aussi le VNet : l'adresse d'un hôte de la zone exposée qui attaque une VM du même VNet est retirée de la
+liste à chaque réécriture, une levée hors de son expiration de 24 h. Une liste vide écrite comme `*` : la
+VM coupée de tout. La couche de `protection` appliquée à la réécriture : une adresse qu'on vient de mettre
+dans `never_block` est levée à la prochaine écriture sur la carte, sans carte `protected_block`, contre
+ISO9 ; un mutant de BLK2b1 la retire ainsi (§14).
 
 ## 10. Les limites d'Azure
 
@@ -548,15 +708,31 @@ mesurer (§12).
 
 Ce que la note en tire :
 
-- **Un écart à dire** : le code et la doc disent qu'Azure tient 1000 règles par NSG
-  (`internet_blocks.py:5`, `CAP_PER_NSG` ; R-B07 ; `docs/azure.md`, BLK1). La page lue le 07/12 dit
-  2,000. Ni l'un ni l'autre n'est mesuré (M3). Avec la paire groupée, la limite de règles cesse de
-  compter : 800 numéros (§6) font au plus 1600 règles de blocage. C'est la limite de 6,000 adresses par
-  NSG qui compte désormais, de chaque côté : à l'entrée, la source porte les adresses bloquées de
-  toutes les paires ; la destination, les adresses privées des cartes. À la sortie, l'inverse.
+- **Deux phrases sur l'unicité des numéros.** La vue d'ensemble dit « same priority and direction » ;
+  la page de l'API, « unique for each rule in the collection ». Le code suit la première
+  (`_pair_priorities` cherche un numéro libre par direction), et le faux Azure aussi. Si la seconde était
+  vraie au sens strict, une paire dont l'entrée et la sortie ont le même numéro serait refusée : à
+  confirmer par M3, avec la paire telle qu'on l'écrit.
+- **Un écart à dire, sur le nombre de règles.** Le commentaire historique de `CAP_PER_NSG`
+  (`internet_blocks.py:5`), repris par R-B07 et `docs/azure.md` (BLK1), dit qu'Azure tient 1000 règles par
+  NSG. La page des limites lue le 07/12 dit 2,000. Ni l'un ni l'autre n'est mesuré (M3). **La limite de
+  règles compte encore** avec la paire groupée : 800 numéros font au plus 1 600 règles de blocage, et le
+  NSG porte aussi les règles du client, de l'isolement et des périmètres ; 1 600 règles de blocage et 401
+  autres passent 2,000. L'admission compte toutes les règles du NSG.
+- **La limite de 6,000 adresses par NSG compte de chaque côté.** Elle s'applique séparément à la source
+  et à la destination, pour toutes les règles du NSG, entrée et sortie ensemble : à l'entrée, la source
+  porte les adresses bloquées et la destination les adresses privées des cartes ; à la sortie, l'inverse.
+  Chaque côté compte donc les adresses bloquées d'une direction et les adresses de cartes de l'autre, plus
+  les préfixes des règles du client, de l'isolement, des périmètres, et le recouvrement de la migration
+  (§7).
+- **Une admission par NSG et par direction, sous `_nsg_lock`** (tranché ici) : avant d'écrire, le
+  nombre de règles et de préfixes de chaque côté est recompté sur la lecture du NSG, règles du client et
+  anciens placements compris ; au-delà, refusé et dit. Elle ne prend qu'un verrou de NSG à la fois (ISO17,
+  `blocks.py:243-267`). Elle ne passe jamais avant le plafond de BLK1 (§13, E5).
 - **Aucun chiffre par règle** n'est publié sur ces deux pages : à mesurer (M1). BLK2b refuse et dit
   au-delà du chiffre mesuré, comme pour la plage (§6) ; avant la mesure, il refuse au-delà de 200
-  adresses par paire, le plafond de BLK1 par NSG.
+  adresses par paire. Ce 200 est une borne du produit, provisoire, reprise du plafond de BLK1 par NSG ;
+  pas une capacité d'Azure attestée.
 - **Le mélange IPv4 et IPv6** dans une même règle n'est dit nulle part sur ces pages : à mesurer (M5).
 - **Une adresse ajoutée à une paire ne coupe pas une session déjà ouverte** depuis elle : c'est déjà
   vrai d'une paire neuve, la source le dit des deux. La paire groupée ne change rien ici ; la coupure des
@@ -564,32 +740,41 @@ Ce que la note en tire :
 
 ## 11. La machine à invariants
 
-**Aujourd'hui.** `tests/unit/test_invariants.py` (I1–I12, L1–L4, U1), sur `tests/unit/fake_azure.py`.
-Ses oracles viennent du journal du test, jamais des marqueurs du code (A0). Un seul attaquant :
-`ATTACKER = "192.31.196.7"` (`fake_azure.py:1174`), essayé sur douze chemins (`ATTACKER_WAYS`,
-`fake_azure.py:1185` : entrée et sortie, ports 22, 443 et 8080, TCP et UDP). La règle de blocage de la
-machine appelle `block_suspicious_ip(ATTACKER, rid, scope="vm", threat_port=port)`. Le faux Azure lit
-déjà plusieurs préfixes par règle (`_side`), refuse deux règles à la même priorité dans la même direction
-(`SecurityRuleConflict`) et applique la règle de nom (80 caractères, en hypothèse). Il n'applique ni
-limite de règles par NSG, ni limite de préfixes, ni plage 100–4096, ni ETag.
-`tests/unit/test_invariant_regressions.py` : 355 séquences figées, 144 dont le nom parle de blocage, de
-périmètre ou de levée, 147 lignes qui citent `glorfindel-block-`. 37 fichiers `test_*.py` de
-`tests/unit` citent ce préfixe (40 avec les trois corps du SDK de `tests/unit/sdk_bodies/`).
+**Aujourd'hui.** `tests/unit/test_invariants.py` (I1–I12, L1–L4, U1, `:22-98`), sur
+`tests/unit/fake_azure.py`. Ses oracles viennent du journal du test, jamais des marqueurs du code (A0).
+Un seul attaquant : `ATTACKER = "192.31.196.7"` (`fake_azure.py:1174`), essayé sur douze chemins
+(`ATTACKER_WAYS`, `fake_azure.py:1185` : entrée et sortie, ports 22, 443 et 8080, TCP et UDP), chacun
+depuis deux ports source (`SOURCE_PORTS`, `:1193`). La règle de blocage de la machine appelle
+`block_suspicious_ip(ATTACKER, rid, scope="vm", threat_port=port)` (`test_invariants.py:1747-1756`) ; le
+périmètre a sa propre opération (`:1817-1825`). Le faux Azure lit déjà plusieurs préfixes par règle
+(`_side`, `:1271-1280`), refuse deux règles à la même priorité dans la même direction
+(`SecurityRuleConflict`, `:679-696`) et applique la règle de nom (80 caractères, en hypothèse). Il
+n'applique ni limite de règles par NSG, ni limite de préfixes, ni plage 100–4096, ni ETag.
+`tests/unit/test_invariant_regressions.py` : 355 séquences figées ; 144 dont le nom de la fonction répond
+à `def test_.*(block|perimet)`, 149 à `def test_.*(block|perimeter|unblock|lift)` ; 147 lignes qui citent
+`glorfindel-block-`. 37 fichiers `test_*.py` de `tests/unit` citent ce préfixe (40 avec les trois corps
+du SDK de `tests/unit/sdk_bodies/`).
 
 **Avec une paire par carte (tranché ici, pour BLK2b).**
 
 - **Au moins trois attaquants** : `ATTACKERS`, trois adresses (une IPv4, une seconde IPv4, une IPv6),
   bloquées et levées dans n'importe quel ordre. Avec un seul, une liste n'a jamais deux éléments, et
-  aucune propriété ne voit une adresse perdue par une réécriture.
-- **Une propriété de plus, tirée du journal** : à tout moment, chaque adresse que le journal dit bloquée
-  pour une VM (ni levée, ni expirée, ni refusée à l'ajout) est refusée sur les douze chemins
-  d'`ATTACKER_WAYS`, rapportés à cette adresse, vers et depuis cette VM ; une adresse devenue protégée
-  depuis son blocage le reste (ISO9) ; chaque adresse que le journal dit levée passe à nouveau, sauf si
-  un autre blocage la tient. Son nom est donné par BLK2b1, à la suite de la docstring.
+  aucune propriété ne voit une adresse perdue par une réécriture. Les tests à une adresse restent.
+- **Une propriété de plus, tirée du journal, pas « à tout moment ».** Une propriété qui dirait « à tout
+  moment, chaque adresse bloquée est refusée » échouerait à bon droit : pendant une dérive d'un tiers, une
+  pose incomplète, une préséance déclarée (`precedence_unknown`), une remise consommée, une VM en
+  `human_only`. Elle se construit depuis les événements du journal : pour chaque carte, chaque direction,
+  chaque port de destination et de source et chaque protocole, ce qui doit être refusé (un refus écrit et
+  intact), ce qui peut être ouvert et doit être dit (une dérive, une pose partielle, une préséance dite,
+  une paire laissée retournée en `human_only`), et ce que tiennent d'autres protections (un autre blocage,
+  une isolation, un périmètre). Une adresse que le journal dit levée ne passe que si le réseau du client
+  la laisse passer aussi. Une adresse devenue protégée depuis son blocage reste refusée (ISO9). Son nom
+  est donné par BLK2b1, à la suite de la docstring ; I1–I12, L1–L4 et U1 restent tels quels.
 - **Ce que le faux Azure doit apprendre** : la plage 100–4096 (refus au-delà) ; un plafond de préfixes
-  par règle et par NSG, réglé sur la mesure (M1, M2), refusé comme Azure le refuse ; le mélange IPv4 et
-  IPv6, accepté ou refusé selon M5 ; l'ETag et `If-Match`, seulement si M4 le confirme. Chacun avec la
-  mention « mesuré au banc le … » ou « hypothèse », comme le reste de sa docstring.
+  par règle et par NSG, de chaque côté, réglé sur la mesure (M1, M2), refusé comme Azure le refuse ; le
+  plafond de règles par NSG (M3) ; le mélange IPv4 et IPv6, accepté ou refusé selon M5 ; l'ETag et
+  `If-Match`, seulement si M4 le confirme. Chacun avec la mention « mesuré au banc le … » ou
+  « hypothèse », comme le reste de sa docstring.
 - **Les oracles qui changent** : ceux qui cherchent une règle de blocage par son nom d'adresse. Ils
   lisent le contenu (la source porte l'adresse), plus le nom. Les oracles qui jugent un flux, par
   l'évaluation des NSG, ne changent pas.
@@ -600,231 +785,454 @@ périmètre ou de levée, 147 lignes qui citent `glorfindel-block-`. 37 fichiers
 
 **Si on se trompe.** Un seul attaquant gardé : la perte d'une adresse par réécriture, le défaut le plus
 probable de BLK2b, n'est jamais tirée. Un faux Azure plus permissif qu'Azure : la machine passe, le banc
-échoue. Des oracles qui lisent le nom : ils prouvent la forme, pas le blocage.
+échoue. Des oracles qui lisent le nom : ils prouvent la forme, pas le blocage. Une propriété « à tout
+moment » : des échecs légitimes, puis une propriété affaiblie pour les faire taire.
 
 ## 12. La mesure au banc, avec BLK1
 
 Chaque mesure dit ce qui la confirme et ce qui l'infirme. Aucune ne se lance sans Jonathan (une
-écriture sur le NSG du banc). Elles se font sur un NSG jetable du banc, sans VM derrière, sauf M6 et M7.
+écriture sur le NSG du banc). M1 à M4 et M8 se font sur un NSG jetable du banc, sans VM derrière ; M5,
+M6, M7 et M9 demandent la VM du banc.
 
 | | Ce qu'on mesure | Confirme | Infirme |
 |---|---|---|---|
-| M1 | Une règle `Deny` dont la source porte 2, 200, 1000, puis 4000 adresses (documentation et plages réservées) | chaque PUT accepté, relu à l'identique ; le premier refusé donne le chiffre et le code d'erreur | un refus à 200 ou moins : la paire groupée doit se couper en plusieurs règles |
-| M2 | Plusieurs paires sur un NSG, jusqu'à dépasser 6,000 adresses en source | le refus tombe au-delà de 6,000, de ce côté seul | un refus plus tôt, ou aucun : le chiffre de la page est faux pour ce cas |
-| M3 | Des règles sur un NSG jetable, jusqu'au refus | le refus tombe après la 2,000e | un refus après la 1,000e : le code avait raison, la page est fausse |
-| M4 | Un PUT avec `If-Match` et un ETag périmé, puis à jour | 412 sur le périmé, succès sur le bon | succès sur le périmé : l'en-tête est ignoré, `_vm_lock` reste seul |
-| M5 | Une règle dont la source porte une IPv4 et une IPv6 | le PUT accepté, les deux filtrées | refusé : une seconde paire `vm6` par carte (§1) |
-| M6 | La VM du banc, une paire groupée à deux adresses ; on lève l'une, l'autre reste ; une sonde depuis chaque adresse (deux sources de sonde à tenir au banc) | la levée n'ouvre que l'adresse levée ; l'autre reste refusée sur les deux sens | l'autre passe, même un instant : la réécriture n'est pas atomique côté Azure, et la levée doit passer par une paire de transition |
+| M1 | Une règle `Deny` dont la source porte 2, 200, 1000, puis 4000 adresses (documentation et plages réservées), puis, après le premier refus, une recherche par moitiés entre la dernière taille acceptée et la première refusée | chaque PUT accepté, relu à l'identique ; le premier refusé donne le chiffre et le code d'erreur | un refus à 200 ou moins : la paire groupée doit se couper en plusieurs règles |
+| M2 | Plusieurs paires sur un NSG, jusqu'à dépasser 6,000 adresses en source, puis en destination, chaque côté compté seul | le refus tombe au-delà de 6,000, du côté dépassé seul | un refus plus tôt, ou aucun : le chiffre de la page est faux pour ce cas |
+| M3 | Des règles sur un NSG jetable, jusqu'au refus, dont des paires à même numéro dans les deux sens ; le code d'erreur dit si c'est le quota du NSG ou un quota régional | le refus tombe après la 2,000e, au quota du NSG ; les paires à même numéro acceptées | un refus après la 1,000e : le commentaire du code avait raison, la page est fausse ; une paire à même numéro refusée |
+| M4 | Un PUT avec `If-Match` et un ETag périmé, puis à jour ; la même chose pour une création et une suppression | 412 sur le périmé, succès sur le bon | succès sur le périmé : l'en-tête est ignoré, `_vm_lock` reste seul |
+| M5 | Une règle dont la source porte une IPv4 et une IPv6, dans les deux sens, avec la VM derrière | le PUT accepté, les deux familles filtrées dans les deux sens | refusé : une seconde paire `vm6` par carte (§1) |
+| M6 | La VM du banc, une paire groupée à deux adresses ; on lève l'une, l'autre reste ; des connexions **nouvelles** depuis chaque adresse, pendant la réécriture (deux sources de sonde à tenir au banc) | la levée n'ouvre que l'adresse levée ; l'autre reste refusée dans les deux sens | l'autre passe, même un instant : la réécriture n'est pas atomique côté Azure, et la levée doit passer par une paire de transition |
 | M7 | Le temps entre le PUT d'une liste et l'effet sur une sonde, pour une adresse ajoutée à une paire et pour une paire neuve | les deux du même ordre | la réécriture beaucoup plus lente : le délai du blocage autonome grandit |
 | M8 | Un nom de 80 caractères (la VM coupée), un de 81 | le premier accepté, le second refusé | une autre borne : le calcul de `_placement_rule_base` est à revoir |
 | M9 | L'expiration de BLK1 sur une paire groupée : trois adresses, une vue il y a plus de 7 jours | la passe lève celle-là seule, la paire réécrite, les deux autres tenues ; l'état et `internet_lifts.jsonl` le disent | la paire supprimée, ou rien levé |
 
-M1 à M5 et M8 se mesurent sans VM, par l'API seule ; M6, M7 et M9 sont des mesures de BLK1 au banc,
-avec la VM du banc. Le carnet du banc reçoit chacune, avec sa date.
+Le carnet du banc reçoit chacune, avec sa date.
 
-## 13. Le découpage de BLK2b
+**Limites connues de ces mesures et de la propriété** (une phrase chacune) :
 
-**Tranché ici : deux lots, l'un après l'autre.** Raison : 37 fichiers de tests citent le préfixe (40 avec
-les corps du SDK), et les
-modules touchés sont à quelques lignes du plafond de 500 (`blocks.py` 496, `unblock.py` 494,
-`network.py` 499, `sweep.py` 493 ; `test_actions_split.py`, `test_file_sizes.py`) : chacun devra se
-découper en chemin. Un lot seul serait une PR trop large pour une relecture.
+- M1 donne un seuil entre deux tailles essayées, pas plus fin que sa recherche, et peut mêler la limite
+  par règle et celle par NSG si on ne les sépare pas.
+- M2 ne vaut que pour le côté qu'il remplit : chaque côté se mesure seul.
+- M3 dépend du contexte (région, abonnement, quotas déjà pris), et ce contexte est noté avec le chiffre.
+- M4 ne dit rien des écritures simultanées de deux hôtes au-delà de l'en-tête lui-même.
+- M5 ne prouve le filtrage qu'avec la VM derrière ; l'API seule ne dit que l'acceptation.
+- M6 sans fuite fixe la résolution de la mesure (l'intervalle des sondes), pas une atomicité générale.
+- M7 est un ordre de grandeur sur le banc, pas une borne.
+- M8 ne dit que la longueur, pas les caractères refusés.
+- M9 se fait avec la VM du banc et avec BLK1 ; il ne dit rien de la zone exposée.
+- La propriété neuve de la machine (§11) ne vaut que pour les événements que le journal du test porte,
+  et sur un faux Azure réglé sur ces mesures.
 
-- **BLK2b1, l'écriture groupée.** Le nom (§1) ; la liste depuis l'état, sous le verrou, l'intention
-  notée avant, les levées retenues ou partielles et les `placing_at` dans la liste, un `placing_at`
-  périmé résolu par la réaffirmation (§2) ; la levée par réécriture, la suppression de la paire vide, et
-  BLK1 qui compte et lève par adresse, pas par paire (`_pairs`, `_unit`, `over_cap`, `_shared_with`,
-  §3) ; le garde de forme sur chaque adresse, ISO9 gardée (§9) ; le jugement d'ombre par adresse, I4D
-  par ancienne règle (§5) ; le pas de 1 et le refus au-delà de 999 (§6) ; chaque lecteur lit les deux
-  formes (§7) ; la carte d'escalade d'une paire retournée nomme ses adresses, et dit qu'elles restent
-  ouvertes en `human_only` (§4). La machine : trois attaquants, la propriété neuve (§11).
-  **Mutants : 13 à réserver**, un par défaut le plus probable :
-  1. la liste lue sur Azure au lieu de l'état ;
-  2. une adresse en `placing_at` (périmé compris) hors de la liste ;
-  3. une adresse en levée retenue ou partielle (`unblocking_at`, `unblock_failed`) ôtée de la liste ;
-  4. une adresse devenue protégée ôtée de la liste (ISO9 renversée) ;
-  5. une entrée mal formée (`single_host_ip`) écrite quand même ;
-  6. la paire supprimée au lieu de réécrite ;
-  7. la liste vide écrite ;
-  8. l'ombre jugée par paire ;
-  9. le pas de 10 ;
-  10. un numéro ≥ 1000 écrit ;
-  11. le balayage par les noms d'adresse seuls ;
-  12. BLK1 qui lit la paire groupée comme partagée (la clé de `_pairs` sans l'adresse) ;
-  13. le plafond de BLK1 qui compte des paires, pas des adresses.
-- **BLK2b2, la migration et les limites.** La migration selon BLK2-Q1, écrite avant de retirer, sous le
-  verrou, I4D par ancienne paire (§7) ; la réponse de BLK2-Q2 (§4), de BLK2-Q3 (§2), de BLK2-Q4 (§8) et
-  de BLK2-Q5 (§2) ; le faux Azure réglé sur la mesure (§11), avec les chiffres de M1 à M5 ; le texte de
-  `CAP_PER_NSG` et de R-B07 repris. **Mutants : 8 à réserver** : la migration qui retire avant d'écrire ;
-  la migration qui retire une ancienne paire qu'une allow du client sépare de la paire groupée (I4D) ; la
-  migration hors du verrou ; la réponse de BLK2-Q2 renversée ; celle de BLK2-Q3 ; celle de BLK2-Q5 ; la
-  promotion qui réécrit la paire de la VM avant le périmètre (§8) ; une limite du faux Azure relâchée.
+## 13. Les exigences avant d'écrire une paire groupée
 
-**Ce qui a changé depuis la première version de cette note** : 10 et 6 mutants sont devenus 13 et 8.
-Dans BLK2b1, « le garde sur l'ajoutée seule » et « l'adresse refusée écrite quand même » se fondent en
-un seul (5, l'entrée mal formée écrite), « l'intention absente » devient le 2 (`placing_at` hors de la
-liste), et quatre viennent de la relecture : les levées retenues dans la liste (3), ISO9 gardée (4),
-BLK1 lu par adresse (12, 13). Dans BLK2b2, deux de plus : I4D dans la migration et BLK2-Q5.
+La relecture croisée de cette note (07/12) a trouvé six chemins que le code d'aujourd'hui confirme, et
+que la paire groupée casse si BLK2b ne les tient pas. Chacun est une exigence : **BLK2b ne laisse écrire
+aucune paire groupée tant qu'elle n'est pas tenue** (l'interrupteur de BLK2b1, §14). Pour chacun : le
+chemin, ce qui casse, ce qui le tient. Ce qui demande un arbitrage est une question du §16.
 
-La plage de mutants est donnée par l'Orchestre au lancement de chaque lot, jamais choisie ici.
+- **E1. Perte d'état, ou absence de blocage.**
+  - Chemin : la liste écrite vient de l'état (§2) ; un fichier d'état se résout depuis l'identité de la
+    VM, et peut manquer ou être mis de côté (`state.py:378,450-466`) ; la levée sans état existe pour ça
+    (`unblock.py:163-167,251-328`).
+  - Ce qui casse : A et B dans la paire, le fichier perdu ; la watch ajoute C et écrit [C], ou
+    l'opérateur lève A et écrit [] : B est levée. Réécrire la liste lue sur Azure à la place pérenniserait
+    un préfixe large, une étiquette ou une adresse interne qu'un tiers y aurait mis.
+  - Ce qui le tient : aucune écriture n'ôte de la liste lue une adresse sans entrée d'état, sauf
+    l'adresse qu'on lève ; le reste suit la réponse de BLK2-Q3. La même règle pour la watch, la CLI et la
+    migration. Un test : état perdu, A et B dans la paire, ajout de C : B toujours refusée. Mutant de
+    BLK2b2 (M2594).
+- **E2. Le point de validation d'un ajout, d'une levée, d'une migration.**
+  - Chemin : `put_counted` (`landed.py:28-40`), `unblocking_at` (`unblock.py:118,171-188`), sa reprise qui
+    ne fait que dire (`reassert.py:418-430`).
+  - Ce qui casse : lever A sur [A, B], l'entrée [B] écrite, la sortie en 429 ; les deux PUT ont en fait
+    abouti, mais le processus tombe avant d'effacer l'état : l'ajout de C remet A des deux côtés. Migrer
+    A : la paire groupée écrite, l'ancienne supprimée, un crash avant d'enregistrer le nouveau placement :
+    l'ajout suivant ne trouve plus A dans la liste à écrire. Ou l'ancien deny supprimé après un seul des
+    deux PUT groupés : A ouverte dans l'autre sens.
+  - Ce qui le tient : avant le premier PUT, l'intention persistée avec les placements source et cible,
+    par (NSG, carte, nom, direction) ; après chaque PUT, le contenu exact relu des deux côtés (E4) et la
+    préséance jugée (§5) ; le nouveau placement persisté **avant** toute suppression d'un ancien ; un
+    ancien encore nécessaire gardé (I4D). La reprise refait chaque étape de façon idempotente, y compris
+    la dernière adresse retirée (la paire supprimée), une réponse 429 ambiguë, un état qui ne s'écrit pas
+    (disque plein : rien n'est supprimé), un ancien deny gardé par I4D. Mutants de BLK2b1 : l'intention
+    persistée après le PUT (M2513), la relecture par présence après un 429 (M2514), le placement noté
+    avant la relecture qui le confirme (M2515) ; de BLK2b2 : l'ancien retiré avant que le nouveau
+    placement soit persisté (M2588).
+- **E3. La réaffirmation d'une adresse et le droit d'une autre.**
+  - Chemin : la réaffirmation juge chaque entrée, sa remise unique (`reasserted_at`) et le mode de la VM
+    (`reassert.py:503-513`), puis réécrit par `block_suspicious_ip` (`reassert.py:524-558`).
+  - Ce qui casse : A a déjà consommé sa remise, B vient de perdre sa couverture, la paire est passée en
+    `Allow` ; la remise de B réécrit aussi A en refus, contre « deux retraits ont l'air voulus ». À
+    l'inverse, ne laisser réparer que par A peut laisser B ouverte sans remise. Et un ajout ou une
+    expiration de B réécrit en refus une paire que BLK2-Q2 ou le mode laissaient retournée.
+  - Ce qui le tient (tranché ici, défaut sûr) : le droit de remise se compte **par paire**, plus par
+    adresse ; une paire groupée retirée ou retournée est remise une fois, hors `human_only`, puis seulement
+    dite ; une adresse ajoutée depuis ne rend pas un droit neuf à la paire. Une réécriture vérifie chaque
+    adresse et chaque sens après coup (E4). Ce que fait un ajout sur une paire retournée est BLK2-Q2 ; ce
+    que devient une adresse ISO9 dont le refus a disparu est BLK2-Q6. Mutant de BLK2b2 (M2589).
+- **E4. La présence d'une adresse ne prouve pas l'égalité du filtre.**
+  - Chemin : `_block_pair_state` appelle `_deny_blocks` pour une adresse (`block_pair.py:16-32`,
+    `nsg.py:350-364`) ; `_names_every` accepte une couverture par un préfixe ou un joker
+    (`nsg_addresses.py:241-254`).
+  - Ce qui casse : une règle changée en `0.0.0.0/0`, ou en [A, une adresse du client], est dite présente à
+    la reprise de A, et continue à couper un trafic de plus.
+  - Ce qui le tient : sur une lecture fraîche, comparer pour chaque règle de la paire les deux ensembles
+    canoniques exacts (sources, destinations), le sens, l'action, les ports et le protocole, à ce qui a été
+    écrit ; un écart est une dérive, dite, et réécrite selon E1 et E3. Mutant de BLK2b1 (M2514).
+- **E5. Placement physique, blocage logique, détention partagée : trois clés.**
+  - Chemin : `internet_blocks._pairs`, `_unit`, `over_cap`, leurs déstructurations
+    (`internet_blocks.py:180-181,188,245`), la relecture du plafond (`internet_lift.py:189-198`),
+    `_shared_with` (`internet_lift.py:213`).
+  - Ce qui casse : une clé (NSG, règle, adresse) compte A deux fois pendant une coexistence (un ancien deny
+    gardé par I4D, le second nom, un réessai, une promotion qui garde un placement) ; au 200e blocage
+    logique, ce 201e placement lève une autre adresse due au seul plafond. Une clé (NSG, adresse)
+    fusionnerait deux VM. Une admission (§10) qui refuse le 201e avant que BLK1 ait levé ses plus anciens
+    empêche le plafond de faire place sur une carte saturée.
+  - Ce qui le tient : l'unité de BLK1 est (VM, adresse), comptée une fois quel que soit le nombre de ses
+    placements ; la détention partagée reste (NSG, nom), pour le périmètre seul ; les placements à
+    nettoyer sont (NSG, carte, nom, famille). Chaque consommateur est repris, une carte à deux cartes sur un
+    même NSG comprise. BLK1 lève ses plus anciens avant que l'admission ne juge. Mutants de BLK2b1 (M2511,
+    M2512) et de BLK2b2 (M2595).
+- **E6. Une autorité par VM, ou une coordination.**
+  - Chemin : la CLI d'un autre hôte (§2), `_state_here_said` (`cli.py:443-456`), le battement local et
+    `_vm_lock` (`locks.py:86`), qui ne valent que pour l'hôte qui les tient
+    ([`modele-de-menace.md`](modele-de-menace.md), « Deux écrivains d'une même VM sur deux hôtes »).
+  - Ce qui casse : deux hôtes avec une watch vivante passent un contrôle par le battement ; deux écrivains
+    voient la paire absente et écrivent chacun leur liste ; un ETag relu avant le PUT ne protège ni
+    l'absence ni un état incomplet. Une lecture qui ne regarde que l'entrée ou le premier nom manque la
+    sortie ou le second nom. Pendant le déploiement, une CLI d'une version antérieure ne connaît pas la
+    paire groupée (son `unblock` dit `not_found` sur une adresse groupée).
+  - Ce qui le tient : la réponse de BLK2-Q5, en place avant l'activation : une autorité unique par VM,
+    ou une coordination qui couvre la création, la réécriture, la suppression et la reprise ; chaque
+    lecture porte sur les deux sens et les deux noms. Mutant de BLK2b2 (M2575).
 
-## 14. Ce que la note tranche, en une ligne chacun
+## 14. Le découpage de BLK2b
 
-- L'unité est la carte, pas la VM : la marque et les lecteurs qui en dépendent restent tels quels.
+**Tranché ici : deux lots, l'un après l'autre, et BLK2b1 n'active rien.** Raison : 37 fichiers de tests
+citent le préfixe (40 avec les corps du SDK), et les modules touchés sont à quelques lignes du plafond de
+500 (`blocks.py` 496, `unblock.py` 494, `network.py` 499, `sweep.py` 493 ; `test_actions_split.py`,
+`test_file_sizes.py`) : chacun devra se découper en chemin. Un lot seul serait une PR trop large pour une
+relecture. Mais les gardes qui décident (BLK2-Q2, Q3, Q5, Q6, la coexistence sûre, les refus de
+capacité) sont dans BLK2b2 : **BLK2b1 n'écrit une paire groupée que derrière un interrupteur éteint par
+défaut** (`block_grouped`, faux sauf dans ses tests). Éteint, le code écrit la paire par adresse
+d'aujourd'hui, et lit les deux formes. BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
+
+- **BLK2b1, l'écriture groupée, éteinte.** Le nom et la clé (§1) ; la liste depuis l'état, sous le verrou,
+  l'intention persistée avant, les levées retenues ou partielles et les `placing_at` dans la liste (§2) ;
+  `_vm_lock` dans `unblock_ip`, et les deux tests d'entrelacement ; la levée par réécriture, la suppression
+  de la paire vide, et BLK1 qui compte et lève par adresse (§3, E5) ; le garde de forme sur chaque adresse,
+  forme seule, ISO9 gardée (§9) ; le jugement d'ombre par adresse, I4D par ancienne règle et par sens
+  (§5) ; le pas de 1 et le refus au-delà de 999 (§6) ; chaque lecteur lit les deux formes (§7) ; la
+  relecture par contenu exact (E4) et la reprise par étapes (E2) ; la carte d'escalade d'une paire
+  retournée nomme ses adresses, et dit qu'elles restent ouvertes en `human_only` (§4). La machine : trois
+  attaquants, la propriété neuve (§11). Un test : l'interrupteur absent de la config, rien de groupé n'est
+  écrit. Un test : une adresse de la zone exposée dans le VNet de la carte reste dans la liste après
+  l'ajout d'une autre (§9).
+  **Mutants : 20, M2500–M2519**, un par défaut le plus probable :
+  1. M2500 : la liste lue sur Azure au lieu de l'état (oracle : un ajout d'un tiers n'est pas adopté, un
+     membre attesté n'est pas perdu) ;
+  2. M2501 : une pose interrompue attestée (relue sur Azure) hors de la liste lors d'un ajout ultérieur ;
+  3. M2502 : une adresse en levée retenue ou partielle (`unblocking_at`, `unblock_failed`) ôtée de la
+     liste par la levée d'une autre ;
+  4. M2503 : une adresse devenue protégée ôtée de la liste (ISO9 renversée ; le refus et sa carte
+     gardés) ;
+  5. M2504 : une entrée mal formée (la forme de `single_host_ip`, ou une adresse de la carte) écrite
+     quand même, dans un sens ou l'autre ; son test garde aussi une adresse de la zone exposée ;
+  6. M2505 : la paire supprimée au lieu de réécrite (B toujours refusée après la levée de A) ;
+  7. M2506 : la liste vide écrite (la dernière levée supprime, aucun PUT vide) ;
+  8. M2507 : l'ombre jugée par paire (une adresse masquée, une intacte ; le port en sortie) ;
+  9. M2508 : le pas de 10 (plus de 80 paires) ;
+  10. M2509 : un numéro ≥ 1000 écrit (saturer jusqu'à 999 : refus dit, aucune écriture) ;
+  11. M2510 : le balayage par les noms d'adresse seuls (lever par le contenu, placements hors état
+      compris, sans détruire la paire) ;
+  12. M2511 : BLK1 qui lit la paire groupée comme partagée (la clé de `_pairs` sans l'adresse ; A due, B
+      posée à la main, A levée seule, le périmètre partagé gardé) ;
+  13. M2512 : le plafond de BLK1 qui compte des placements, pas des blocages logiques (A et B comptées à
+      part, A comptée une fois malgré deux placements ; indépendant de M2511) ;
+  14. M2513 : l'intention (`placing_at`) persistée après le PUT, pas avant (un crash entre les deux) ;
+  15. M2514 : la relecture après un 429 par présence ou par nom, pas par contenu exact (une règle changée
+      en `0.0.0.0/0` dite présente) ;
+  16. M2515 : le placement noté avant que la relecture des deux côtés ne le confirme (un crash avant la
+      validation) ;
+  17. M2516 : I4D sauté quand une adresse change de nom ou de NSG hors migration (second nom, `alt_nsg`) ;
+  18. M2517 : la non-descente jugée sur un seul sens (I5R : la sortie descend derrière une allow) ;
+  19. M2518 : le joker du côté de la carte sur un NSG lu dédié quand la carte a une adresse privée (L24 :
+      la VM qui sort de quarantaine coupée) ;
+  20. M2519 : un hôte interne syntaxiquement valide accepté à l'ajout (la couche `protection` sautée, SEC2).
+- **BLK2b2, les gardes, la migration, les limites, l'activation.** La réponse de BLK2-Q5 et E6 ;
+  BLK2-Q2 (§4), BLK2-Q3 et E1 (§2), BLK2-Q4 (§8), BLK2-Q6 (§2, §9) ; E3 ; la promotion avec sa preuve de
+  couverture (§8) ; la migration selon BLK2-Q1, écrite avant de retirer, par étapes reprises, sous le
+  verrou, I4D par ancienne paire (§7) ; l'admission par NSG et par direction (§10) ; le faux Azure réglé
+  sur la mesure (§11), avec les chiffres de M1 à M5 ; le texte de `CAP_PER_NSG` et de R-B07 repris ;
+  l'interrupteur allumé, puis retiré. **Mutants : 16, M2570–M2577 et M2588–M2595** (aucune place libre :
+  un mutant de plus demande une plage à l'Orchestre) :
+  1. M2570 : la migration qui retire avant d'écrire (vu par un crash ou par le journal des écritures) ;
+  2. M2571 : la migration qui retire une ancienne paire qu'une allow du client sépare de la paire
+     groupée (I4D) ;
+  3. M2572 : la migration hors du verrou (une expiration concurrente ressuscitée, rendue déterministe) ;
+  4. M2573 : la réponse de BLK2-Q2 renversée (paire retournée : levée, ajout) ;
+  5. M2574 : celle de BLK2-Q3 (un ajout d'un tiers et un état perdu, chacun) ;
+  6. M2575 : celle de BLK2-Q5 (deux écrivains, simultanés et l'un après l'autre, watch et CLI) ;
+  7. M2576 : la promotion qui réécrit la paire de la VM avant le périmètre, ou sans preuve de couverture
+     (une allow entre les deux, une carte hors du sous-réseau) ;
+  8. M2577 : une limite du faux Azure relâchée, vue par un oracle indépendant qui atteint la limite
+     choisie ;
+  9. M2588 : l'ancien placement retiré avant que le nouveau soit persisté (un crash après la validation) ;
+  10. M2589 : la réaffirmation collective : la remise de B réécrit A au-delà de son droit (remise
+      consommée, ou `human_only`) ;
+  11. M2590 : le reset, ou la levée d'une VM supprimée, qui supprime une paire groupée protégeant encore
+      une carte vivante (une carte rattachée à une autre VM) ;
+  12. M2591 : la réponse de BLK2-Q1 renversée (la migration écrite sur une VM en `human_only`, sans
+      geste) ;
+  13. M2592 : la réponse de BLK2-Q4 renversée (un périmètre levé sans attendre tous ses détenteurs) ;
+  14. M2593 : la réponse de BLK2-Q6 renversée (une pose périmée écrite sans rejuger la politique, ou un
+      refus ISO9 disparu recréé) ;
+  15. M2594 : E1 : une adresse lue sans entrée d'état ôtée par la réécriture d'une autre (état perdu) ;
+  16. M2595 : E5 : un blocage compté deux fois pendant une coexistence, ou l'admission qui refuse avant que
+      BLK1 ait fait place.
+
+**Ce qui a changé depuis les versions précédentes de cette note** : 10 et 6 mutants sont devenus 13 et 8
+à la relecture r1, puis 20 et 16 à la relecture croisée. BLK2b1 garde ses 13 (le 5 restreint à la forme,
+le 13 compté en blocages logiques) et reçoit sept défauts que la relecture croisée a trouvés sans mutant
+(M2513 à M2519) ; BLK2b2 garde ses 8 et reçoit E2, E3, E1 et E5 côté gardes, le reset d'une carte
+vivante, Q1, Q4 et Q6 (M2588 à M2595). Les plages sont celles que l'Orchestre a données.
+
+## 15. Ce que la note tranche, en une ligne chacun
+
+- L'unité est la carte, pas la VM : la marque et les lecteurs qui en dépendent restent tels quels ;
+  la liste se désigne par (NSG, carte, nom, famille).
 - Le nom `glorfindel-block-vm-<vm>-<marque>` : le préfixe garde les gardes, `vm-` ne se lit jamais
-  comme une adresse.
-- La règle ne porte que des adresses, la description reste vide : une donnée à un seul endroit.
-- La liste écrite vient de l'état, sous `_vm_lock` : la réaffirmation fait déjà ainsi.
-- L'intention d'un ajout notée avant l'écriture : sinon une réécriture lève une adresse en silence.
+  comme une adresse ; 23 caractères pour la VM (21 avec `-b`, 22 et 20 en `vm6-`).
+- La règle ne porte que des adresses, la description reste vide : une donnée à un seul endroit ; la
+  destination reste les adresses de la carte, le joker seulement en repli (L24).
+- La liste écrite vient de l'état, sous `_vm_lock` ; une adresse lue sans entrée n'en est jamais ôtée en
+  silence (E1, BLK2-Q3).
+- L'intention d'un ajout persistée avant l'écriture, le placement persisté avant de retirer l'ancien :
+  sinon une réécriture lève une adresse en silence (E2).
 - Une adresse dont la levée n'a pas abouti (retenue, partielle) reste dans la liste : seule l'adresse
   qu'on lève en sort, un refus de trop vaut mieux qu'une levée que le garde venait de retenir.
-- Un `placing_at` périmé se résout par la réaffirmation, comme un `unblocking_at`, l'adresse gardée dans
-  la liste.
-- La CLI d'un second hôte écrit sa liste sur la même paire : le risque est dit, la réponse est BLK2-Q5.
+- Toute levée qui réécrit une paire groupée prend le verrou de la VM, CLI et `reset` compris.
+- La relecture compare des ensembles exacts, pas la présence d'une adresse (E4).
 - ETag et `If-Match` à mesurer, pas à supposer : la page n'en dit rien pour ce PUT.
 - La paire vide supprimée, sans sentinelle : la sentinelle de L8 n'existe que pour Terraform.
-- Une paire groupée n'est pas une paire partagée : BLK1 compte, retient et lève par adresse, son plafond
-  reste 200 adresses par NSG ; le partage reste au périmètre.
+- Une paire groupée n'est pas une paire partagée : BLK1 compte, retient et lève par blocage logique,
+  son plafond reste 200 adresses par NSG, et passe avant l'admission ; le partage reste au périmètre (E5).
 - Une paire retournée nomme ses N adresses sur la carte d'escalade, et dit qu'elles restent ouvertes en
-  `human_only` ou après la première remise : l'opérateur doit savoir ce qui est ouvert.
+  `human_only` ou après la remise ; la remise se compte par paire (E3).
 - Le jugement d'ombre reste par adresse, une carte peut avoir une paire par NSG : le plan ne change pas ;
-  I4D juge chaque ancienne règle qu'une écriture remplace (migration, second nom, NSG du sous-réseau).
-- La migration écrit avant de retirer, sous le verrou, et garde une ancienne paire qu'une allow sépare
-  de la nouvelle : c'est une écriture neuve, son moment et son passage en `human_only` sont BLK2-Q1.
-- Le pas passe à 1 de 200 à 999, refusé et dit au-delà : un changement de convention, pour le périmètre
-  par adresse et les NSG de sous-réseau à plus de 80 cartes ; la borne de Q29 tenue.
-- Le garde de forme juge chaque adresse de chaque écriture, l'entrée mal formée retirée et dite ; une
-  adresse devenue protégée reste dans la liste, dite par `protected_block`, jamais levée seule : ISO9
-  gardée.
-- Avant la mesure M1, 200 adresses au plus par paire : le plafond de BLK1.
-- La machine à trois attaquants : sans liste à deux éléments, la perte par réécriture n'est jamais
-  tirée.
-- Deux lots, 13 et 8 mutants (10 et 6 dans la première version) : les modules touchés sont au plafond
-  de 500 lignes, la PR d'un seul serait trop large pour une relecture.
+  I4D juge chaque ancienne règle qu'une écriture remplace, dans chaque sens (migration, second nom, NSG du
+  sous-réseau, promotion).
+- La migration écrit avant de retirer, par étapes reprises, sous le verrou, et garde une ancienne paire
+  qu'une allow sépare de la nouvelle ; son moment et `human_only` sont BLK2-Q1.
+- La promotion ne réécrit la paire de la VM qu'après la preuve que le périmètre couvre ce qu'elle
+  refusait.
+- Le pas passe à 1 de 200 à 999, refusé et dit au-delà : un changement de convention ; 800 places au plus,
+  souvent moins ; l'historique garde ses numéros ; la borne de Q29 tenue.
+- Le garde de forme juge chaque adresse de chaque écriture, la forme seule et les adresses de la carte ;
+  le VNet, le réseau du client et la zone exposée restent à la couche `protection`, qui ne retire rien ;
+  une adresse devenue protégée reste dans la liste, jamais levée seule : ISO9 gardée.
+- La limite de règles compte encore ; les 6,000 adresses se comptent de chaque côté ; une admission par
+  NSG et par direction ; avant M1, 200 adresses au plus par paire, une borne du produit.
+- La machine à trois attaquants, et une propriété tirée du journal, pas « à tout moment ».
+- Deux lots, 20 et 16 mutants ; BLK2b1 derrière un interrupteur éteint, BLK2b2 l'allume une fois E1 à
+  E6 tenues.
 
-## 15. Questions au mainteneur
+## 16. Questions au mainteneur
 
 Une à la fois, dans l'ordre. L'option recommandée vient en premier. Chaque question se lit seule.
+
+Une précision, pas une question : la décision du 07/12 dit « une paire par VM bloquée ». La note la tient
+pour une VM à une carte, en IPv4, derrière un seul NSG. Ailleurs, elle compte une paire par carte et par
+NSG : deux cartes d'une VM derrière un même NSG en prennent deux ; une carte contournée sur son NSG a aussi
+une paire sur celui de son sous-réseau ; et, si Azure refuse IPv4 et IPv6 dans une même règle, une paire
+`vm6` de plus (§1).
 
 **BLK2-Q1. Quand migrer les paires déjà posées par adresse, et sur quelles VM ?**
 
 Ce qu'on sait : au déploiement de BLK2b, les NSG portent des paires par adresse (60 sur le NSG du banc).
-Une paire par adresse posée à la main n'expire jamais (BLK1c). Chaque lecteur doit lire les deux formes
-tant qu'une paire par adresse existe (§7) ; chaque forme lue en plus est un chemin de plus à tester.
-Quelle que soit la réponse, la migration écrit la paire groupée avant de retirer les anciennes, sous le
-verrou de la VM, et une ancienne paire qu'une allow du client sépare de la paire groupée reste en place,
-dite (I4D, §5, §7). La migration ne décide aucun blocage : chaque adresse migrée l'était déjà. Mais
-c'est une écriture neuve sur Azure, pas une réaffirmation, et la réaffirmation ne touche jamais une VM en
-`human_only`.
+Une paire par adresse posée à la main n'expire jamais par BLK1 (une adresse d'Internet) ; dans la zone
+exposée, elle expire à 24 h comme les autres. Chaque lecteur doit lire les deux formes tant qu'une paire
+par adresse existe (§7) ; les paires posées à la main, sans état, illisibles ou gardées par I4D les
+imposent longtemps de toute façon. I4D, en une phrase : une ancienne règle de refus placée avant une allow
+du client que sa remplaçante suivrait reste en place, et c'est dit. Quelle que soit la réponse, la
+migration écrit la paire groupée avant de retirer les anciennes, par étapes reprises, sous le verrou de la
+VM (§7). Elle ne décide aucun blocage : chaque adresse migrée l'était déjà. Mais c'est une écriture neuve
+sur Azure, et I5 dit que la réaffirmation n'écrit rien sur une VM en `human_only`
+(`tests/unit/test_invariants.py:43-54`, `reassert.py:503-513`) : l'appeler « migration » ne lève pas
+cette règle, surtout si l'écriture remet une moitié manquante ou fait passer en tête un refus qu'une allow
+masquait. Coût commun à toutes les options : un pic de capacité pendant la migration (la paire groupée
+écrite avant que les anciennes partent : deux règles de plus par carte, et les adresses comptées deux
+fois dans les 6,000 par côté, §10) ; un marqueur de migration par VM dans l'état, pour reprendre après un
+crash (E2).
 
-1. **Une passe de migration de la watch, `human_only` compris** (recommandé). Au démarrage de la watch
-   puis à chaque passe de la réaffirmation, tant qu'une VM porte une paire par adresse, la watch la
-   migre sous son verrou, et le dit dans son journal et sur la carte de la VM. Coût : deux PUT par carte
-   et par NSG, et deux DELETE par adresse, une fois (le NSG du banc : 120 DELETE) ; une vague
-   d'écritures au déploiement, à mesurer au banc ; Glorfindel écrit sur une VM en `human_only` sans
-   qu'un humain l'ait demandé, pour une forme, pas pour un blocage. La lecture des deux formes peut
-   partir dans une version suivante, sauf pour les anciennes paires gardées par I4D.
-2. **La même passe, hors `human_only` seulement.** Les VM en `human_only` gardent leurs paires par
-   adresse jusqu'à la levée de chaque adresse, ou un geste de l'opérateur. Coût : aucune écriture sans
-   humain sur ces VM ; mais leurs blocages posés à la main n'expirent jamais, donc les deux formes vivent
-   tant que ces VM vivent, et chaque lecteur les lit aussi longtemps.
+1. **La watch migre hors `human_only` ; en `human_only`, un geste humain** (recommandé). Au démarrage de
+   la watch puis à chaque passe, tant qu'une VM hors `human_only` porte une paire par adresse, la watch la
+   migre sous son verrou, et le dit dans son journal et sur la carte de la VM. Une VM en `human_only` est
+   migrée par l'opérateur (`glorfindel blocks migrate <vm>`), ou au premier geste humain sur ses blocages
+   (un blocage, une levée) ; d'ici là, les deux formes coexistent sur elle, lues toutes les deux. Coût :
+   deux PUT par carte et par NSG, deux DELETE par ancienne paire, plus les lectures et les reprises (le
+   NSG du banc : 120 DELETE) ; une vague d'écritures au déploiement, à mesurer au banc ; les deux lecteurs
+   gardés tant qu'une VM en `human_only` n'est pas migrée. Ne renverse rien : I5 tenu.
+2. **La watch migre partout, `human_only` compris.** Coût : une dérogation nommée à I5 et au contrat de
+   `human_only` (Glorfindel écrit sur une telle VM sans qu'un humain l'ait demandé, pour une forme, pas
+   pour un blocage) ; I5 et sa machine à reprendre pour cette exception ; la lecture des deux formes peut
+   partir plus tôt, sauf pour les anciennes paires gardées par I4D.
 3. **Coexistence jusqu'à l'expiration.** Les nouvelles adresses vont dans la paire groupée, les anciennes
-   restent jusqu'à leur levée. Coût : aucune écriture de plus ; les deux formes vivent pour toujours
-   (les blocages posés à la main), et une carte peut tenir une adresse dans sa paire groupée et une autre
-   sous son ancienne paire, à deux numéros.
-4. **Une commande de l'opérateur** (`glorfindel blocks migrate`), lancée par Jonathan après le
-   déploiement ; la watch n'écrit la forme groupée qu'après. Coût : un geste de plus, et tant qu'il n'est
-   pas fait, BLK2b n'apporte rien.
+   restent jusqu'à leur levée. Coût : pas de passe de migration, mais les ajouts et les levées écrivent
+   leurs paires groupées comme ailleurs ; les deux formes vivent pour toujours (les blocages posés à la
+   main d'Internet), et une carte peut tenir une adresse dans sa paire groupée et une autre sous son
+   ancienne paire, à deux numéros.
+4. **Une commande de l'opérateur pour toutes les VM** (`glorfindel blocks migrate`), lancée par Jonathan
+   après le déploiement ; la watch n'écrit la forme groupée qu'après. Coût : un geste de plus, et tant
+   qu'il n'est pas fait, BLK2b n'apporte rien.
 
-**BLK2-Q2. La levée d'une adresse quand la paire de sa carte est retournée (`Allow`) ?**
+**BLK2-Q2. Écrire sur une paire groupée qu'un tiers a retournée (`Allow`) : la levée d'une adresse, et
+l'ajout d'une autre ?**
 
-Ce qu'on sait : une paire retournée laisse passer toutes ses adresses (§4). La réaffirmation la repose en
-refus à sa prochaine passe, dans la minute (RB1), mais avec deux bornes : jamais sur une VM en
-`human_only` (elle le dit seulement), et une fois seulement (au second retrait, elle ne fait plus que le
-dire). Dans ces deux cas, les N adresses de la carte restent ouvertes jusqu'à ce qu'un humain agisse ;
-aujourd'hui, une seule l'était. Aujourd'hui, la levée d'une adresse dont la règle est tenue par une
-règle retournée rend `kept`, et l'expiration se repose 5 min, puis le double, jusqu'à 1 h (ISO26).
+Ce qu'on sait : une paire groupée retournée laisse passer, dans son sens, toutes ses adresses, si le reste
+de la chaîne des NSG les laisse passer (§4). Ce n'est pas le même cas qu'un deny à nous qui retient,
+derrière lui, une autre de nos règles retournée attendant une autre carte : là, le garde juge par trafic
+retiré, adresse par adresse, et c'est tranché (§4). La réaffirmation repose une paire retournée en refus à
+sa prochaine passe (la cadence nominale est d'une minute), avec deux bornes : jamais sur une VM en
+`human_only` (elle le dit seulement), et une fois seulement par paire (au second retrait, elle ne fait plus
+que le dire, E3). Dans ces deux cas, les N adresses de la carte restent ouvertes jusqu'à ce qu'un humain
+agisse ; aujourd'hui, une seule l'était. Aujourd'hui, le garde juge une suppression ; réécrire une règle
+retournée n'a jamais été fait : toute réponse est une politique nouvelle.
 
-1. **La levée attend, `kept`, comme aujourd'hui** (recommandé). Elle se repose (ISO26) ; la carte
-   d'escalade dit la paire retournée, ses adresses, et, en `human_only` ou après la première remise,
-   qu'elles restent ouvertes jusqu'à un geste humain ; la réaffirmation reste seule à remettre la paire
-   en refus. Coût : l'adresse due reste dans la liste de quelques minutes à une heure de plus ; en
-   `human_only` ou après la première remise, les N adresses restent ouvertes jusqu'à un humain, la
-   levée n'y change rien ; aucun chemin neuf n'écrit sur une règle qu'un tiers vient de changer.
-2. **La levée réécrit la paire en refus, sans l'adresse.** Les autres adresses sont refermées tout de
+1. **La levée attend, `kept` ; un ajout va sous le second nom** (recommandé). La levée de A sur la paire
+   retournée rend `kept` et se repose (5 min, puis le double, jusqu'à 1 h, ISO26) ; la carte d'escalade
+   dit la paire retournée, ses adresses, et, en `human_only` ou après la remise, qu'elles restent ouvertes
+   jusqu'à un geste humain. Un ajout de B sur la même carte ne réécrit pas la paire retournée : B va sous
+   le second nom (I4A), seul, jugé pour l'ombre comme toute adresse (une allow retournée qui ne nomme pas B
+   ne la laisse pas passer), et c'est dit. La réaffirmation reste seule à remettre la paire en refus.
+   Coût : l'adresse due peut rester dans la liste indéfiniment, les essais espacés d'une heure au plus ;
+   en `human_only` ou après la remise, les N adresses restent ouvertes jusqu'à un humain ; deux paires à
+   lire sur la carte ; aucun chemin neuf n'écrit sur une règle qu'un tiers vient de changer. Étend le garde
+   d'aujourd'hui (la levée de la dernière adresse d'une carte comprise), sans renverser de décision.
+2. **La levée et l'ajout réécrivent la paire en refus.** Les autres adresses sont refermées tout de
    suite, sans attendre la réaffirmation, `human_only` compris. Coût : une écriture neuve sur une règle
-   changée par un tiers, hors du chemin qui le dit aujourd'hui, et, en `human_only`, une écriture que la
-   réaffirmation s'interdit ; un tiers qui retourne la règle exprès (un dépannage) se la voit reprendre
-   par une levée, sans carte qui le dise d'abord.
+   changée par un tiers, hors du chemin qui le dit aujourd'hui ; en `human_only`, une écriture que la
+   réaffirmation s'interdit (une dérogation à I5) ; une expiration gagne un pouvoir qu'elle n'avait pas ;
+   un tiers qui retourne la règle exprès (un dépannage) se la voit reprendre par une levée ou un ajout,
+   sans carte qui le dise d'abord.
 3. **La levée déplace les autres adresses sous le second nom (I4A)** et laisse la paire retournée telle
-   quelle. Coût : la paire retournée continue d'ouvrir ses adresses jusqu'à ce qu'un humain la retire ;
-   deux paires par carte à lire ; et le même écart à `human_only` que l'option 2.
+   quelle. Condition : ne ferme leurs flux que si le deny neuf est évalué avant l'allow retournée dans ce
+   sens (un numéro plus petit, ou un NSG plus tôt dans la chaîne) ; sinon l'allow retournée, qui nomme
+   encore ces adresses, passe d'abord, et le second nom ne garantit rien. Écartée telle quelle, sauf si
+   cette condition est prouvée à chaque écriture. Coût en plus : la même dérogation en `human_only` que
+   l'option 2.
 
-**BLK2-Q3. Une adresse qu'un tiers a ajoutée à notre paire groupée ?**
+**BLK2-Q3. Une adresse lue dans notre paire groupée, qu'aucune entrée d'état ne nomme ?**
 
-Ce qu'on sait : la liste écrite vient de l'état (§2) ; une adresse ajoutée par un tiers dans notre règle
-n'est dans aucune entrée. Aujourd'hui, la même adresse ajoutée à une paire par adresse y reste jusqu'à la
-levée de l'adresse de la paire, qui la supprime avec elle, sans rien dire.
+Ce qu'on sait : la liste écrite vient de l'état (§2). Une adresse lue dans notre règle sans entrée a deux
+origines possibles, que la règle seule ne distingue pas : un ajout d'un tiers (qui n'a passé ni le garde
+de forme ni SEC2), ou un état perdu ou écrit ailleurs (un fichier perdu, un second hôte, §2) — et dans ce
+cas l'adresse était un blocage décidé. Aujourd'hui, une adresse qu'un tiers ajoute à une paire par adresse
+y reste tant que la paire n'est pas réécrite : un reblocage de l'adresse ou la réaffirmation la réécrivent
+au format par adresse et l'effacent (`blocks.py:281-289`, `reassert.py:551-555`), la levée la supprime avec
+la paire ; rien ne le dit.
 
-1. **Retirée à la prochaine écriture, et dite** (recommandé). La carte d'escalade de la VM nomme
-   l'adresse, dit qu'elle était dans notre règle sans être un blocage de Glorfindel, et qu'elle n'est plus
-   refusée. Coût : un refus qu'un tiers voulait cesse ; mais il est dit, et sa place est dans une règle à
-   lui.
-2. **Gardée, et dite.** Elle est réécrite à chaque écriture, sans entrée d'état, jugée par le garde
-   (§9). Coût : un blocage que rien ne lève (ni l'expiration, ni la levée, qui ne la connaissent pas) ; et
-   Glorfindel réécrit une décision qui n'est pas la sienne.
+1. **Ni retirée, ni adoptée : gardée et dite, tant que les gardes la laissent** (recommandé). Elle reste
+   dans chaque liste écrite si elle passe le garde de forme et la couche `protection` ; sinon elle n'est
+   pas réécrite (un blocage interne jamais repris sans preuve, SEC2), et c'est dit. La carte d'escalade de
+   la VM nomme l'adresse, dit les deux origines possibles et les deux gestes : `glorfindel unblock <ip>`
+   pour la retirer (la levée sans état existe), `glorfindel block <ip>` pour l'adopter. Coût : un refus
+   que rien ne lève seul (ni l'expiration, ni la levée, qui ne la connaissent pas) tant qu'un humain n'a
+   pas tranché ; Glorfindel réécrit un refus qu'il n'a peut-être pas décidé, mais seulement d'un hôte
+   externe unique. Ne renverse rien : un état perdu ne lève plus rien.
+2. **Retirée à la prochaine écriture, et dite.** La carte d'escalade nomme l'adresse et dit qu'elle n'est
+   plus refusée. Coût : sûr seulement après une identification positive d'un ajout d'un tiers, que la
+   règle ne donne pas ; un état perdu lève alors tous les blocages de la carte au premier ajout, dits mais
+   levés.
 3. **Adoptée** : une entrée d'état est créée pour elle, `placed_by: foreign`, jamais levée seule. Coût :
-   un champ d'état de plus, et un tiers qui sait écrire notre règle décide de ce que Glorfindel tient.
+   une écriture d'un tiers sur Azure ne prouve ni une décision ni le passage par SEC2 ; un tiers qui sait
+   écrire notre règle décide de ce que Glorfindel tient. Écartée telle quelle.
 
 **BLK2-Q4. Le périmètre du sous-réseau : une paire par adresse, ou une liste par NSG ?**
 
-Ce qu'on sait : le périmètre est un geste de l'opérateur, rare ; une paire de périmètre peut avoir
-plusieurs détenteurs, et ne tombe qu'avec tous (BLK1c) ; son écriture est notée dans
+Ce qu'on sait : le périmètre est un geste de l'opérateur, rare, jamais autonome ; une paire de périmètre
+peut avoir plusieurs détenteurs, et ne tombe qu'avec tous (BLK1c) ; son écriture est notée dans
 `perimeter_writes.jsonl` (L1W). Le module d'isolation compatible IaC (L8, pas construit) propose une liste
-de blocage par NSG, en priorité 101, déclarée par Terraform. Chaque adresse de périmètre prend un numéro
-de la plage 200–999 (§6).
+de blocage par NSG, en priorité 101, déclarée par le Terraform du client : la règle est à lui, Glorfindel
+n'en change que le contenu, et une sentinelle la garde non vide. Chaque adresse de périmètre prend un
+numéro de la plage 200–999 (§6).
 
 1. **Une paire par adresse, comme aujourd'hui** (recommandé). BLK2b ne touche pas au périmètre, sauf la
-   promotion (§8). Coût : un numéro par adresse de périmètre ; rien de neuf à prouver sur les détenteurs
-   partagés. La liste par NSG reste à L8, si L8 se fait.
+   promotion (§8) et le pas de 1 (§6). Coût : un numéro par adresse de périmètre, dans la borne de Q29 ;
+   rien de neuf à prouver sur les détenteurs partagés. La liste par NSG reste à L8, si L8 se fait. Ne
+   renverse rien : le périmètre reste un geste de l'opérateur, BLK1c tenu.
 2. **Une liste par NSG, la nôtre** (`glorfindel-block-perimeter-<empreinte du NSG>`), toutes les
    adresses de périmètre du NSG. Coût : un numéro pour tout le NSG ; mais la levée d'une adresse réécrit
-   une règle que plusieurs VM tiennent, pour plusieurs adresses chacune : BLK1c et L1W sont à refaire.
+   une règle que plusieurs VM tiennent, pour plusieurs adresses chacune : BLK1c et L1W sont à refaire,
+   et les détenteurs et le contenu doivent se sérialiser au niveau du NSG, entre VM et entre hôtes.
 3. **La règle de L8, déclarée par le client**, Glorfindel n'en écrit que le contenu. Coût : dépend de L8,
-   qui n'est pas construit ; rien avant.
+   qui n'est pas construit ; la règle est au Terraform du client, une suppression est une dérive, d'où la
+   sentinelle ; rien avant.
 
-**BLK2-Q5. La CLI lancée sur un second hôte, quand la paire groupée porte les adresses d'un autre ?**
+**BLK2-Q5. Qui écrit une paire groupée quand deux hôtes peuvent l'écrire ?**
 
 Ce qu'on sait : seule la watch écrit pour la console et le bot (FS1e, FSD1), mais la CLI de l'opérateur
-(`glorfindel block`, `unblock`, `reset`) garde l'appel direct, avec le principal de la watch, dans l'état
-de l'hôte où elle tourne (§2). Sur un poste sans watch vivante, c'est dit, jamais refusé
-(`_state_here_said`, `cli.py:443`), et il n'y a aucun verrou commun aux deux hôtes (le modèle de menace
-l'assume). Aujourd'hui, le poste pose ses propres paires et n'efface jamais celles d'Imladris. Avec la
-paire groupée, il écrit la liste de son état : Imladris tient [A, B] sur une carte, le poste bloque X et
-écrit [X], A et B ne sont plus refusées. La réaffirmation d'Imladris les repose une fois (X effacée à
-son tour), puis ne fait plus que le dire ; en `human_only`, elle ne repose rien. Le chemin de secours,
-watch arrêtée, se lance sur l'hôte de la watch (`docker compose run --rm watch glorfindel …`, §2.13 de
-[`file-actions-signee.md`](file-actions-signee.md)) : là, l'état lu est celui de la watch.
+(`glorfindel block`, `unblock`, `reset`) garde l'appel direct, avec les droits de l'hôte où elle tourne,
+dans l'état de cet hôte (§2). CMD1 : sur un hôte sans watch vivante, c'est dit, jamais refusé
+(`_state_here_said`, `cli.py:443`, « a watch stopped is when a hand is needed », `cli.py:445`), et FS1
+(§2.12 de [`file-actions-signee.md`](file-actions-signee.md)) fait de la CLI d'un poste une issue de
+secours. Il n'y a aucun verrou commun aux deux hôtes (le modèle de menace l'assume). Aujourd'hui, deux
+hôtes qui ajoutent des adresses différentes posent des paires différentes. Avec la paire groupée, un
+second hôte réécrit la liste du premier : la règle d'E1 (aucune adresse lue sans entrée ôtée en silence)
+ôte la perte l'un après l'autre, mais pas deux écritures simultanées, ni deux écrivains qui voient la
+paire absente et la créent chacun, ni une levée faite par l'un que l'autre ressuscite. Deux hôtes à watch
+vivante passent tout contrôle par le battement. Le chemin de secours, watch arrêtée, se lance sur l'hôte
+de la watch (`docker compose run --rm watch glorfindel …`, §2.13 de la même note) : là, l'état lu est
+celui de la watch. Cette question se tranche avant la première activation des écritures groupées.
 
-1. **Refuser l'écriture groupée d'un hôte sans watch vivante, quand la paire sur Azure porte une
-   adresse que son état ne connaît pas** (recommandé). Avant le PUT, la CLI relit la paire (une lecture,
-   jamais la source de la liste) ; une adresse inconnue de son état, et pas de watch vivante ici : le
-   geste est refusé, et le refus nomme les adresses et le chemin juste (`docker exec -it eregion-watch
-   glorfindel …` sur Imladris). Coût : une lecture de plus par geste de la CLI ; un refus là où
-   aujourd'hui tout est dit et permis. Le chemin de secours tient : sur l'hôte de la watch arrêtée,
-   l'état connaît les adresses de la paire, rien n'est refusé.
-2. **Refuser tout geste d'écriture de la CLI sur un hôte sans watch vivante.** Coût : le chemin de
-   secours casse (`docker compose run --rm watch glorfindel …`, watch arrêtée, n'a pas de watch
-   vivante), contre CMD1, « dit, jamais refusé » : une watch arrêtée est le moment où une main est
-   nécessaire.
-3. **Lire la liste sur Azure et la fusionner avec l'état** avant d'écrire. Coût : la liste ne vient
-   plus de l'état seul (§2) : une adresse qu'un tiers a ajoutée à notre règle se réécrit à chaque
-   geste de la CLI, contre BLK2-Q3, et une adresse que l'autre hôte vient de lever revient.
-4. **Laisser comme aujourd'hui, dit et pas empêché.** Coût : un geste de poste lève en silence, jusqu'à
-   la passe suivante d'Imladris, les adresses que la watch tient ; en `human_only`, jusqu'à un geste
-   humain.
+1. **La watch, autorité de la VM ; une échappée nommée pour les autres hôtes** (recommandé). Sur l'hôte
+   d'une watch vivante, la CLI écrit sous son verrou, dans son état. Ailleurs, avant le PUT, la CLI relit
+   la paire, les deux sens et les deux noms (une lecture, jamais la source de la liste) ; si elle porte
+   une adresse que l'état de cet hôte ne connaît pas, le geste groupé est refusé, et le refus nomme les
+   adresses, le chemin juste (`docker exec -it eregion-watch glorfindel …` sur l'hôte de la watch) et une
+   échappée : `--merge-azure-list`, qui écrit l'union de la liste lue sur Azure et de l'état local, le dit
+   sur la carte d'escalade de la VM, et note l'écart à BLK2-Q3 (une adresse de provenance inconnue
+   réécrite). Coût : **restreint CMD1** (un refus là où tout est aujourd'hui dit et permis), une dérogation
+   à dire comme telle ; une lecture de plus par geste de la CLI ; l'échappée garde une voie quand l'hôte
+   de la watch est perdu (une VM tombée, un hôte détruit), au prix d'un état local peut-être périmé qui
+   remet une adresse que la watch venait de lever ; deux watches vivantes sur une même VM sortent du
+   modèle (une watch par client) et ne sont couvertes que par l'`If-Match`, si M4 le confirme.
+2. **Une coordination commune sur Azure** (un bail par VM, posé avant d'écrire, qui couvre la création,
+   la réécriture, la suppression et la reprise). Coût : un mécanisme neuf, des écritures de plus à chaque
+   geste, un bail laissé par un crash à rendre ; rien de tel n'existe, pas dans la 0.8.2.
+3. **Refuser tout geste d'écriture de la CLI sur un hôte sans watch vivante.** Coût : le chemin de
+   secours casse (`docker compose run --rm watch glorfindel …`, watch arrêtée, n'a pas de watch vivante) ;
+   renverse CMD1 entièrement. Écartée telle quelle.
+4. **Laisser comme aujourd'hui, dit et pas empêché**, avec la règle d'E1. Coût : deux écritures
+   simultanées perdent une liste, une levée d'un hôte est ressuscitée par l'autre, en silence jusqu'à la
+   passe suivante d'Imladris ; en `human_only`, jusqu'à un geste humain. Ne renverse rien.
+
+**BLK2-Q6. Une pose interrompue, ou un refus ISO9 qui a disparu : rejuger avant d'écrire un refus ?**
+
+Ce qu'on sait : une pose groupée note son intention (`placing_at`) avant d'écrire (§2, E2). Un crash peut
+laisser cette intention sans PUT confirmé : la relecture ne trouve l'adresse dans la paire d'aucun côté,
+ou d'un seul. Entre-temps, l'adresse a pu devenir protégée (`never_block`, le réseau du client). De même,
+une adresse devenue protégée (ISO9) reste refusée tant que son refus tient, et seul un humain la lève ;
+mais si la paire qui la portait a disparu (supprimée par un tiers), la réparation d'une autre adresse ou la
+migration la réécriraient depuis la liste : un refus neuf sur un pair désormais interne. Aujourd'hui, la
+réaffirmation d'une adresse protégée repasse par `blockable_ip` et échoue (`blocks.py:58`) : un refus
+disparu n'est pas reposé.
+
+1. **Rejuger toute adresse dont le refus n'est pas effectif, avant de l'écrire** (recommandé). Une pose
+   périmée sans PUT confirmé est rejugée par la politique courante (`blockable_ip`) : refusée, elle est
+   abandonnée, son entrée retirée et c'est dit ; acceptée, elle est écrite. Un refus ISO9 encore effectif
+   reste (§9) ; un refus ISO9 disparu n'est pas recréé : l'entrée est close, et la carte `protected_block`
+   le dit. Coût : une lecture de la politique par reprise ; une adresse dont la pose a été coupée et qui
+   est devenue protégée n'est jamais bloquée, ce qui est la règle d'un ajout. Ne renverse rien : ISO9
+   garde ce qui tient, SEC2 juge ce qui serait neuf.
+2. **Tenir la décision : la pose reprise telle qu'elle a été décidée**, et un refus ISO9 disparu reposé
+   depuis la liste. Coût : un refus neuf écrit sur une adresse que la politique refuse aujourd'hui de
+   bloquer (une adresse interne, contre SEC2).
+3. **Abandonner toute pose périmée sans PUT confirmé**, dite. Coût : un blocage décidé perdu après un
+   crash, même quand la politique l'accepterait encore ; l'attaquant revient sans refus jusqu'à la
+   détection suivante.
 
 ---
 
-_Fin de la note. Les réponses à BLK2-Q1 à Q5 s'écrivent ici, sous chaque question (« Décision de
+_Fin de la note. Les réponses à BLK2-Q1 à Q6 s'écrivent ici, sous chaque question (« Décision de
 Jonathan (date) : … »), comme dans [`configuration-console.md`](configuration-console.md)._
