@@ -270,9 +270,10 @@ def _orphan_writer(method):
 
 
 AzureConnector.remove_orphan_rule = _orphan_writer(AzureConnector.remove_orphan_rule)
-for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "sweep_vm_rules",
-              "drain_blocked_ip"):
+for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "sweep_vm_rules"):
     setattr(AzureConnector, _name, _one_writer(getattr(AzureConnector, _name)))
+# ISO6b: the cut of a blocked address's sessions writes on the VM too (its Run Command, its block's entry).
+AzureConnector.drain_blocked_ip = _one_writer(AzureConnector.drain_blocked_ip)
 for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_release",
               "block_suspicious_ip", "unblock_ip", "verify_block_ip", "snapshot",
               "restore_from_backup", "drain_connections", "drain_blocked_ip", "sweep_vm_rules", "check_permissions",
