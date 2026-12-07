@@ -39,6 +39,10 @@ MUTANTS = [
 # I11 (the night of 27/11, seed 264378056): an unblock that leaves an older version's rule, said (SEC-H),
 # keeps the entry of a perimeter block with no placement left, held; the oracle read « held » on the
 # entries with placements alone.
+# I11b (#1818): the night's fault, a 429 after the earlier version's third write, no longer leaves its rule
+# unrecorded since PRB2 (#1805: a deny that raised is read, landed, counted) — the unblock took it off, and
+# M8320 survived the 0.8.1 gate. The sequence now stops the earlier version after that write (`after-crash`,
+# what PRB2 cannot count, as a real earlier version never read back), checks its end state, and catches it.
 _HELD = ("        held = any(e.get(\"partial\") or e.get(\"unblock_failed\") or e.get(\"unblocking_at\") "
          "for e in every)\n")
 MUTANTS += [
