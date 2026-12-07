@@ -26,7 +26,8 @@ from glorfindel.reassert_gone import (PairUnread, _pair_not_home, checked, defer
                                       gone_released, pair_alone, refresh_deferred, refused_elsewhere,
                                       say_perimeter_off, say_vm_gone, withheld)
 from glorfindel.reassert_cards import (
-    drift_baseline, drift_meet, drift_over, drift_said, episode, narrow_drift, new_pass, same_sid, say_bypass,
+    drift_baseline, drift_meet, drift_over, drift_said, episode, iso_said, iso_worse, narrow_drift, new_pass, same_sid,
+    say_bypass,
     say_left, say_unreadable_states, say_unverified, unrecorded, unverified_over, unverified_released,
 )
 from glorfindel.reassert_grouped import pair_spent, pair_words, resume_placing   # BLK2b2: the pair's right
@@ -330,8 +331,10 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
     if iso.get("drift_alerted_at") and drift_said(ref or vm, "", _alert_id(vm, rid)):
         # Already alerted for this disappearance: one alert per episode. Re-alerting
         # every minute flooded the webhook and undid every acknowledgement
-        # (validation run, 2026-10-06).
-        return
+        # (validation run, 2026-10-06). Unless it is worse than its card — a NIC held back
+        # since, gone again (INV10): said again, as a block's (L1Q).
+        if not iso_worse(ref or vm, verification):
+            return
     who = _who_changed(connector, iso)
     if iso.get("reasserted_at") or _mode(autonomy, vm, ref) == "human_only":
         reason = (
@@ -345,6 +348,7 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
         )
         _alert(_alert_id(vm, rid), resource_id=rid, action="isolate_vm", reason=reason)
         _mark_alerted(ref or vm, now)
+        iso_said(ref or vm, verification)        # what this card said gone: a later worse is said (INV10)
         report.append({"kind": "isolation", "vm": vm, "outcome": "escalated", "detail": reason})
         return
     try:
@@ -389,6 +393,7 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
     if outcome in ("partial", "failed"):
         # No retry-and-alert every minute — marked AFTER the card exists (see blocks).
         _mark_alerted(ref or vm, now)
+        iso_said(ref or vm, after if outcome == "partial" else verification)     # what it said (INV10)
     report.append({"kind": "isolation", "vm": vm, "outcome": outcome, "detail": reason})
     if outcome == "partial" and reread:
         # A bypass its re-read finds: its own card at once, as a block's (RW3) — after the put-back's card

@@ -4838,6 +4838,28 @@ main ». Avant la relecture (la règle en place, 48e42c8) : harnais avant/après
 l'état et de la réaffirmation, 74/78 des deux côtés, plus M2150–M2152 (77/81) — M13 et M37 par leurs
 seules séquences figées, M36 et M1645 survivent, des deux côtés ; aucun perdu.
 
+**INV10 (07/12, #1861) : l'épisode d'une isolation se resserre comme celui d'un blocage (L1Q).** La
+porte de release de la 0.8.2 (2 000 séquences) : « L1: the isolation of …/Db--01 vanished from Azure;
+the reassertion neither put it back nor said so ». Db--01 isolée sur deux cartes : db-nic-0 dans notre
+quarantaine, dont l'allow forensique se lit « altérée » une fois l'accès forensique de la configuration
+changé (L2Q), donc toujours non couverte ; db-nic-1 isolée par règles. Ses règles retirées sont dites
+(`human_only`) et acquittées, puis remises : db-nic-0 toujours non couverte, l'épisode ne finit pas ;
+retirées de nouveau, la passe lisait « déjà dit » et se taisait. **Correctif** (`reassert_cards.py`,
+`iso_said`, `iso_worse` ; `reassert.py`) : la carte d'une isolation note ce qu'elle a lu parti ou
+illisible (carte d'escalade, remise échouée, remise partielle : ce que relit la relecture), chaque passe
+n'en garde que ce qui tient encore, et ce qui part au-delà est pire, redit une fois ; le disque plein
+n'y était pour rien. Figés : `test_inv10_an_isolation_half_back_then_gone_again_is_said_again`, la
+séquence de la porte (29 étapes) et sa réduction à cinq (des étapes retirées tant que le code de
+5aa4fc423 restait rouge de ce L1), toutes deux rouges sur `main` 5aa4fc423 ;
+`test_reassert.py::test_an_isolation_half_back_then_gone_again_is_said_again` et
+`test_an_isolation_put_back_short_half_back_then_gone_again_is_said_again` (remise échouée ou
+partielle). Mutants **M5588** (l'épisode jamais resserré), **M5589** (« déjà dit » sans lire le pire),
+**M5590** (la carte `human_only` sans sa référence), **M5597** (la remise échouée ou partielle sans la
+sienne). **Limites connues**, celles de L1Q : en mémoire seulement (après un redémarrage, la disparition
+est redite de toute façon) ; une carte réseau qui passe de « non couverte » à « contournée, règles
+parties » ne partage aucun jeton avec la carte (une carte de plus, jamais un silence) ; une passe qui
+lit `verified: None` avec seulement des cartes illisibles ne resserre rien, comme pour les blocages.
+
 **D80 (31/10, #380) : la levée et le reset cherchent loin d'elle les règles d'une carte nue, et disent ce
 qu'ils y gardent.** L'I3 de la graine 555 à 500, figé en `xfail` strict par L1Q
 (`test_a_release_after_a_lost_state_and_a_cut_isolation_says_what_it_keeps`), et, le même jour, les
@@ -7180,7 +7202,7 @@ et 5986 depuis Internet, rien d'ouvert. Mais :
   `probation_end.py` le dit, « only by the human's gesture ». La règle reste sur l'ancienne adresse jusqu'à
   `glorfindel probation end`, ou jusqu'à une nouvelle levée, humaine (§6.5, cas 6), dont la probation
   garde les placements de la précédente. ~~Suspendue, la probation n'est pas non plus relue par la
-  réaffirmation~~ : **fait par INV6b** (ci-dessous), la probation suspendue est relue, jamais écrite.
+  réaffirmation~~ : **fait par INV6b** (ci-dessous), la probation suspendue est relue, jamais écrite sur le cloud.
 - **La carte.** ~~Son texte est générique : il ne nomme ni l'ancienne adresse ni la VM qui la
   reprend~~ : **fait par INV6b**, la carte nomme l'ancienne adresse et la VM qui la tient, relue à chaque
   passe, redite pour un fait nouveau seulement.
