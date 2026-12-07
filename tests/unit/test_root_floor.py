@@ -209,7 +209,8 @@ def test_the_floor_never_isolates_whatever_the_mode(mode, answer):
     from eregion_core.action_queue import APPROVABLE_TYPES
     assert agent.FLOOR_TYPE in APPROVABLE_TYPES
     ran = mode == "non_disruptive" and answer == "block_suspicious_ip"     # a snapshot writes no rule
-    assert conn.writes() == ([answer] if ran else [])
+    # ISO6b: the brute force seen succeed — the block cuts that address's sessions too
+    assert conn.writes() == ([answer, "drain_blocked_ip"] if ran else [])
 
 
 @pytest.mark.parametrize("via", ["unattributed", "appliance"])
@@ -510,7 +511,7 @@ def test_non_disruptive_isolates_and_the_compromise_card_says_the_floor():
     _respond(agent_, _sudo(), _decision("no_action"))
     final = _respond(agent_, _brute_force(), _decision("block_suspicious_ip"))
     assert final["action"] == "block_suspicious_ip" and final["escalate"] is False
-    assert conn.writes() == ["block_suspicious_ip"]
+    assert conn.writes() == ["block_suspicious_ip", "drain_blocked_ip"]      # ISO6b: the login seen, its sessions cut
     card = next(c for c in _cards() if c["escalation_type"] == "account_compromised")
     assert "block_suspicious_ip" in card["reason"] and "Plancher déterministe (B3a)" in card["reason"]
     [floor] = [c for c in _cards() if c["escalation_type"] == agent.FLOOR_TYPE]
@@ -524,7 +525,7 @@ def test_two_vms_through_the_graph_keep_the_models_block():
     _respond(agent_, _sudo(OTHER), _decision("no_action"))
     final = _respond(agent_, _brute_force(RID), _decision("block_suspicious_ip"))
     assert final["action"] == "block_suspicious_ip" and final["floor"] == ""
-    assert conn.writes() == ["block_suspicious_ip"]
+    assert conn.writes() == ["block_suspicious_ip", "drain_blocked_ip"]      # ISO6b: the login seen, its sessions cut
 
 
 def test_the_registry_keeps_what_was_confirmed(tmp_path):

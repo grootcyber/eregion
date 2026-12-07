@@ -4,6 +4,9 @@ glorfindel/identity_executor.py) signs, and where — the shape a reader (the co
         runs/identity/<service>-<id>.json     a request's receipt: received → refused | done | failed
         runs/identity/status.json             its status, every 10 s: its pins, its refusals, the rate
 
+A receipt is kept two hours after its last writing once its request is gone; a receipt ``done``, 30 days — as long
+as the executor's register keeps the verb, the way back asked from the console meanwhile (IR1cq, #1827).
+
 Both signed by its own key (``~/.eregion/identity/identity_ed25519``, ``watch_key.IDENTITY_KEY_FILE``), under
 its own domain, ``DOMAIN_EXECUTOR``: never read as the watch's, the restore executor's, a service's request
 nor the operator's approval, nor the reverse. ``runs/identity/`` is identity's alone (``runs_layout.IDENTITY``,
@@ -41,6 +44,10 @@ FINAL = ("refused", "done", "failed")
 STATUS_NAME = aq.STATUS_NAME
 RECEIPT_BYTES = aq.RECEIPT_BYTES
 KEY_ENV = "EREGION_IDENTITY_KEY"    # the executor's public key, pinned by whoever reads its receipts
+# IR1cq (#1827): the receipts a reader reads, at most — the watch (IR1d) none past it (every write of identity's a
+# card, in doubt), the console the newest. The executor's sweep keeps far fewer at its rates (a receipt ``done``
+# 30 days, one verb an hour; the rest two hours): tests/unit/test_identity_executor.py bounds them under it.
+READ_MAX = 2000
 
 
 def receipts_dir(root=None) -> Path:

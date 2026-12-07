@@ -9,6 +9,7 @@ import threading
 
 from glorfindel.providers.azure.away import AwayRulesMixin
 from glorfindel.providers.azure.backup import BackupMixin
+from glorfindel.providers.azure.block_drain import BlockDrainMixin
 from glorfindel.providers.azure.blocks import BlockMixin
 from glorfindel.providers.azure.capabilities import CAPABILITIES as AZURE_CAPABILITIES
 from glorfindel.providers.azure.client_network import ClientNetworkMixin
@@ -53,6 +54,7 @@ class AzureConnector(
     OlderIsolationMixin,
     VerifyMixin,
     BlockMixin,
+    BlockDrainMixin,
     VerifyBlockMixin,
     UnblockMixin,
     PerimeterMixin,
@@ -272,15 +274,17 @@ def _orphan_writer(method):
 AzureConnector.remove_orphan_rule = _orphan_writer(AzureConnector.remove_orphan_rule)
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "sweep_vm_rules"):
     setattr(AzureConnector, _name, _one_writer(getattr(AzureConnector, _name)))
+# ISO6b: the cut of a blocked address's sessions writes on the VM too (its Run Command, its block's entry).
+AzureConnector.drain_blocked_ip = _one_writer(AzureConnector.drain_blocked_ip)
 for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_release",
               "block_suspicious_ip", "unblock_ip", "verify_block_ip", "snapshot",
-              "restore_from_backup", "drain_connections", "sweep_vm_rules", "check_permissions",
+              "restore_from_backup", "drain_connections", "drain_blocked_ip", "sweep_vm_rules", "check_permissions",
               "observed_restore", "observed_actors", "observed_rights", "vm_power"):
     if hasattr(AzureConnector, _name):
         setattr(AzureConnector, _name, _same_subscription(getattr(AzureConnector, _name)))
 # Last, so outermost: refused before the subscription's guard, the VM's lock and any read (ISO17).
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
-              "sweep_vm_rules"):
+              "drain_blocked_ip", "sweep_vm_rules"):
     setattr(AzureConnector, _name, _a_vm_id(getattr(AzureConnector, _name)))
 
 

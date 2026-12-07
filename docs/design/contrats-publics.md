@@ -179,13 +179,14 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | crochet `getattr` | `nsg_listing` | `reassert.py:223` | `sweep.py:234` |
 | crochet `getattr` | `find_altered_quarantines` | `glorfindel/reassert_quarantine.py:67` | `azure/quarantine.py:431` |
 | crochet `getattr` | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:100` | `sweep.py:256`, `:243` |
+| crochet `provided` | `drain_blocked_ip` (ISO6b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut `NotProvided`, la coupure `unsupported`, le blocage non vérifié) | `glorfindel/block_cut.py:98` (`provided`) | `azure/block_drain.py:86` |
 | crochet `provided` | `isolate_withholding` (ISO10b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; défaut : non suivi, l'isolement de toujours, la note dit qu'il ne tient pas contre l'adresse) | `glorfindel/response/forensic_source.py` (`isolate`), lu par `agent.py` (`execute_action`), `queue_watch.py` et `action_breaker.py` | `azure/forensic_withhold.py` (`isolate_withholding`) |
 | attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
 | attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
 
 **En tout** : quinze méthodes appelées directement par Glorfindel (seize avec `list_nsgs`, de la console
-seule), un argument hors d'une signature déclarée, quinze crochets lus par `getattr` ou `provided` (quatorze à l'inventaire, `isolate_withholding` ajouté par ISO10b), et quatre
+seule), un argument hors d'une signature déclarée, seize crochets lus par `getattr` ou `provided` (quatorze à l'inventaire, `drain_blocked_ip` ajouté par ISO6b, `isolate_withholding` par ISO10b), et quatre
 attributs. `vm_gone`, lu aussi par `getattr` (`glorfindel/reassert_gone.py:43`), est dans l'interface.
 
 **Ce que l'inventaire montre** :
@@ -339,7 +340,7 @@ Question de périmètre, Q1.
 
 | | Proposé (Q9) |
 |---|---|
-| **Ce qui est figé** | ce qu'un adaptateur doit tenir pour que Glorfindel tourne : les signatures de `CloudConnector` et de `DetectionConnector` ; **les onze méthodes que le cœur appelle déjà** (§2.4), déclarées avec un défaut qui ne prétend rien (`NotImplementedError` ou « ne sait pas » : la préparation dit alors « non vérifiable », jamais « prêt ») ; l'argument `rules_at_isolation` d'`observed_actors` ; `dry_run` et `read_only`, déclarés ; `_subscription_id` remplacé par un nom public ; les noms des capacités ; la forme de `Capability`. **Les crochets** (quatorze à la décision, quinze depuis ISO10b) : déclarés aussi, chacun avec un défaut qui dit ce qu'il ne fait pas (Q9.1), ou dits hors contrat dans une liste fermée (Q9.2). `explicit_credential` et `list_nsgs` (la console) restent propres à Azure, hors contrat. |
+| **Ce qui est figé** | ce qu'un adaptateur doit tenir pour que Glorfindel tourne : les signatures de `CloudConnector` et de `DetectionConnector` ; **les onze méthodes que le cœur appelle déjà** (§2.4), déclarées avec un défaut qui ne prétend rien (`NotImplementedError` ou « ne sait pas » : la préparation dit alors « non vérifiable », jamais « prêt ») ; l'argument `rules_at_isolation` d'`observed_actors` ; `dry_run` et `read_only`, déclarés ; `_subscription_id` remplacé par un nom public ; les noms des capacités ; la forme de `Capability`. **Les quatorze crochets** : déclarés aussi, chacun avec un défaut qui dit ce qu'il ne fait pas (Q9.1), ou dits hors contrat dans une liste fermée (Q9.2). Un quinzième depuis, `drain_blocked_ip` (ISO6b, 07/12) : la coupure des sessions d'une adresse bloquée vue se connecter, une capacité facultative du contrat, jamais propre à Azure ; sans elle, le cœur ne coupe rien, la coupure se dit « unsupported », le blocage n'est pas vérifié, et la préparation dit ce que l'adaptateur ne suit pas. Un seizième, `isolate_withholding` (ISO10b, 07/12) : l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; sans lui, l'isolement de toujours, et la note dit qu'il ne tient pas contre l'adresse. `explicit_credential` et `list_nsgs` (la console) restent propres à Azure, hors contrat. |
 | **Le numéro** | `INTERFACE_VERSION = (1, 0)` dans `interface.py` ; chaque adaptateur déclare le majeur qu'il tient, dans sa déclaration de capacités (`ProviderCapabilities`) ; `capabilities_of` refuse un adaptateur d'un autre majeur. |
 | **Un ajout** | une méthode avec un défaut fermé, une capacité nouvelle, un argument facultatif. Les sept ajouts du §2.4 en étaient. |
 | **Une casse** | une méthode abstraite de plus, un argument requis, une capacité renommée, un sens resserré, même pour la sûreté (SEC4c : un restore sans `before_attack_time` refusé). La classe de sûreté de Q3.1 ne vaut pas ici (§3.1, 2). |
@@ -734,7 +735,7 @@ Ce qui a changé :
   une vérification rend `ok` faux avec sa raison (« not verifiable »), un balayage ou un retrait ne
   fait rien et le dit, une lecture lève `NotProvided`, le régime des identifiants vaut `unknown`.
   Jamais « prêt », jamais « rien ».
-- **Les quinze crochets** (`Hooks` ; le quinzième, `isolate_withholding`, ajouté par ISO10b avant le gel), chacun avec un défaut qui lève `NotProvided` en disant ce
+- **Les seize crochets** (`Hooks` ; le quinzième, `drain_blocked_ip`, ajouté par ISO6b, le seizième, `isolate_withholding`, par ISO10b, avant le gel), chacun avec un défaut qui lève `NotProvided` en disant ce
   qu'il ne suit pas. Le cœur les lit par `provided(connector, nom)` (`interface.py`) : le défaut de
   l'interface n'est pas un crochet, la passe qui le lirait ne fait rien, comme avant.
 - **La préparation le dit** (`readiness.provider_gaps`) : deux réserves, `provider_unverified` et

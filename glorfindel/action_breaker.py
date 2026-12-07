@@ -658,6 +658,9 @@ def _replay_one(connector, card: dict, say, now: float) -> dict:
             from glorfindel.response.forensic_source import isolate, withheld_of_card     # ISO10b: as the card said
             result = (isolate(connector, rid, withheld_of_card(card)) if action == "isolate_vm" else
                       connector.block_suspicious_ip(ip, rid, "vm", False, params.get("port")))
+            if action == "block_suspicious_ip":       # ISO6b: the cut its card announced, on the proof held here
+                from glorfindel import block_cut
+                result = block_cut.after_block(connector, rid, ip, result, block_cut.held(card, rid, ip))
     except Exception as exc:
         why = f"{type(exc).__name__}: {str(exc)[:200]}"
         say(f"action breaker: card {cid[:8]} ({action} on {vm}) failed, left to the human — {why}")

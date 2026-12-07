@@ -88,6 +88,15 @@ NAME_MAX = 200
 # IR1cf: the oldest proposal identity acts on, from its signed `issued_at` — a card never folds, the watch never
 # signs it again (§9.14): its evidence ages, the executor bounds it.
 PROPOSAL_MAX_AGE_S = 24 * 3600
+# IR1cf: the days identity reads the evidence again over (the workspace's ``timespan``, P3D, ending now) — for the
+# verb and for its way back alike (glorfindel/providers/azure/identity_evidence.py reads it from here). IR1cq r1
+# (#1827): the console offers the way back only while the proposal's line is that young, less
+# ``EVIDENCE_MARGIN_S`` (a request's life, 15 min, then identity's read; the clocks) — past it, identity would
+# refuse it ``evidence_mismatch``, a critical card: a human's gesture then. The proposal's ``issued_at`` alone (the
+# line's time not read on the card): the line may precede the signature by the rule's window, ``EVIDENCE_LEAD_S``.
+EVIDENCE_DAYS = 3
+EVIDENCE_MARGIN_S = 3600
+EVIDENCE_LEAD_S = 3600
 FLAG_ENV = "EREGION_IDENTITY_QUEUE"
 
 _GUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")

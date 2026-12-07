@@ -7,7 +7,9 @@ own window — the rule of AL1 and SID1 (activity.py, its header), taken as it i
   glorfindel  its identity (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS), an operation its capabilities
               declare (CAPABILITIES), on a target its state names as its own (``owned_target``: the
               quarantine NSG, a rule of an isolation or a block, a NIC it put in quarantine); its Run
-              Command only as the session drain of an isolation of its state (``drains_at``, SID1).
+              Command only as the session drain of an isolation of its state (``drains_at``, SID1), or as
+              the cut of the sessions of an address it blocked on that VM (ISO6b: the block's entry's
+              ``drains_at``, ``block_drains``) — a block lifted since forgets its cuts.
               Anything else under its identity is a third party's — said critical (its credential may
               be in other hands);
   restore     GLORFINDEL_RESTORE_PRINCIPALS (object ids): the neutralization — a Run Command after the
@@ -77,19 +79,35 @@ def _drained(at: float | None, drains) -> bool:
                                   for d in (_epoch(x) for x in drains or []))
 
 
+def block_drains(resource_id: str) -> list[str]:
+    """The cuts of a blocked address's sessions on that VM (ISO6b): each block entry's ``drains_at``, as SID1
+    reads them (own_run_command.read_book). Unreadable: none — its Run Command then a third party's (the prudent
+    way)."""
+    if not resource_id:
+        return []
+    try:
+        from glorfindel.response.state import _load_block_entries
+        entries = _load_block_entries(resource_id)
+    except Exception:
+        return []
+    return [str(t) for e in entries if isinstance(e, dict) and isinstance(e.get("drains_at"), list)
+            for t in e["drains_at"] if isinstance(t, str)]
+
+
 def excuse_gestures(read: dict, *, iso: dict, job_start: float | None, job_end: float | None,
-                    windows=(), expected: dict | None = None, own=None, recorded=None) -> dict:
+                    windows=(), expected: dict | None = None, own=None, recorded=None, blocks=None) -> dict:
     """``read`` (``observed_actors``'s) with each gesture's ``excused`` set (module docstring), and each
     actor's ``role`` said. ``windows``: [(start, end)] epochs of the exercise windows that name the VM
     (proven or not: the injector's gesture outside every one is a third party's). ``expected``:
-    {operation (case folded): {ids}}. Pure but for the state it reads (``recorded_targets``) when
-    ``recorded`` is not given."""
+    {operation (case folded): {ids}}. ``blocks``: the cuts of the VM's blocks (``block_drains``). Pure but for
+    the state it reads (``recorded_targets``, ``block_drains``) when ``recorded``, ``blocks`` are not given."""
     own = {i.lower() for i in (configured_identities() if own is None else own)}
     restore, injector = _ids("GLORFINDEL_RESTORE_PRINCIPALS"), injector_principals()
     recorded = recorded_targets() if recorded is None else recorded
     ops = own_operations()
     isolated = _epoch(iso.get("isolated_at"))
-    drains = iso.get("drains_at") or []
+    drains = [*(iso.get("drains_at") or []),
+              *(block_drains(str(iso.get("resource_id") or "")) if blocks is None else blocks)]
     expected = {str(k).lower(): {str(i).lower() for i in v} for k, v in (expected or {}).items()}
     neutralization = _neutralization(read, restore, isolated, job_start)
     for a in read.get("actors") or []:

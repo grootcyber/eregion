@@ -13,6 +13,7 @@ from langgraph.graph import StateGraph, END
 from rich.markup import escape as _esc_markup
 
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
+from glorfindel import block_cut     # ISO6b: a blocked address's sessions cut, only when it was seen to log in
 from glorfindel import corroboration     # SEC-A3b: the proof from another source, beside the signal, never in it
 from glorfindel import guards     # POL1: the table of the guards, in their order — the policy read in one place
 from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
@@ -2053,6 +2054,7 @@ def execute_action(
             port = _threat_port(state["signal"])
             outcome = (connector.block_suspicious_ip(ip, resource_id, threat_port=port)
                        if port else connector.block_suspicious_ip(ip, resource_id))
+            outcome = block_cut.after_block(connector, resource_id, ip, outcome, block_cut.proof(state["signal"], ip))
         elif action == "snapshot":
             # Always fire-and-forget. The watch worker is serialized per VM, so a blocking
             # snapshot holds every later signal for that VM until the backup ends: 4h25 in
@@ -2349,10 +2351,13 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
     # block_suspicious_ip needs the IP — extracted from the signal, same source as
     # execute_action uses, so the approved action matches what would have run.
     action_params: dict | None = None
+    cut = None
     if action == "block_suspicious_ip":
         ip = _extract_suspicious_ip(signal)
         if ip:
             action_params = {"ip": ip}
+            cut = block_cut.on_card(signal, ip, state.get("outcome"))    # ISO6b: the cut announced, or not (Q1)
+            steps += cut["steps"]
             port = _threat_port(signal)
             if port:
                 action_params["port"] = port
@@ -2395,6 +2400,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             target=_card_target(signal),
         )
         corroboration.held(state, esc_id, escalation_type)      # SEC-A3c: a proof that may still come, waited for
+        block_cut.note(esc_id, signal.get("resource_id", ""), (action_params or {}).get("ip", ""), cut)
 
     # An action that ran (verification failed, or it failed midway) keeps what its
     # outcome says — verified, shadowed_by, uncovered NICs, drain — in the debug file
@@ -2458,7 +2464,7 @@ def verify_action(state: GlorfindelState, *, connector: CloudConnector) -> Glorf
                 or outcome.get("ip", "")
             )
             from glorfindel.response.policy import as_recorded
-            verification = as_recorded(connector.verify_block_ip(ip, resource_id))   # L1G: never to the model
+            verification = block_cut.verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), outcome)  # L1G
         else:
             verification = {"verified": None, "method": "not_implemented"}
     except Exception as exc:
@@ -2624,7 +2630,8 @@ def store_cycle(state: GlorfindelState, *, memory: CycleMemory) -> GlorfindelSta
                 severity=signal.get("severity", ""),
                 # An isolation by rules leaves Azure's DNS / IMDS reachable: said where the
                 # autonomous action is announced, not only buried in the outcome (S7).
-                note=(_platform_note(outcome) if state["action"] == "isolate_vm" else ""),
+                note=(_platform_note(outcome) if state["action"] == "isolate_vm"
+                      else block_cut.said_done(state["action"], outcome)),
                 key=_executed_key(state),
                 card=card,
                 mode=state.get("autonomy_mode", ""),
@@ -2706,7 +2713,7 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
     ip = _executed_ip(state)
     port = _threat_port(signal) if ip else None
     verification = _verification_of(outcome)
-    note = _platform_note(outcome) if action == "isolate_vm" else ""
+    note = _platform_note(outcome) if action == "isolate_vm" else block_cut.said_done(action, outcome)
     from glorfindel import escalations
     label = escalations._ACTION_LABELS.get(action, action)
     # MSK3b (#787): the VM by « <groupe>/<nom> », never its name alone — the step is copied to
