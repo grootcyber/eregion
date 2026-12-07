@@ -5899,7 +5899,7 @@ const ACTIONS = {
   // JUG3: several cards judged at once — a box read only from the page's own checkbox.
   // JUG7: a group of To judge unfolded or folded — in the sky, the lists placed again at once (its height changed);
   // its box checks or lets go its cards among those shown.
-  foldJudgeGroup(k) { _judgeGroupOpen.has(k) ? _judgeGroupOpen.delete(k) : _judgeGroupOpen.add(k); renderToJudge(); if (_skyFull()) { _skyLists(); _skyPlaceAll(); } },
+  foldJudgeGroup(k) { const fromFold = !!_target?.classList?.contains('grp-fold'); _judgeGroupOpen.has(k) ? _judgeGroupOpen.delete(k) : _judgeGroupOpen.add(k); renderToJudge(); if (_skyFull()) { _skyLists(); _skyPlaceAll(); } if (fromFold) _judgeGroupRefocus(document.getElementById('judge-list'), k); },
   pickJudgeGroup(k) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { for (const c of _judgeGroupCards(_judgeShown(), k)) _target.checked ? _batch.list.picked.add(c.id) : _batch.list.picked.delete(c.id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickJudge(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.list.picked.add(id) : _batch.list.picked.delete(id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _judgeShown().map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },

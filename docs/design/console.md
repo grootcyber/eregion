@@ -919,35 +919,47 @@ décisions) ; le code est dans `eregion_console/static/judge_group.js`.
   `rule_name`, le réel et les exercices à part, dès deux cartes ; une carte seule est dessinée comme
   avant. **Une carte sans règle ne se groupe jamais** : deux décisions du modèle sans règle (deux
   « Isolate VM » sur deux VM) restent deux lignes. C'est une lecture de « même règle », que Jonathan
-  peut contester.
-- **La ligne du groupe** : l'action et le nombre de cartes (« Block suspicious IP · 8 cards », jamais
-  « ×8 », qui se lirait comme les occurrences d'une carte), puis ce qu'elles couvrent (« 4 addresses ·
-  2 VMs · rule ssh-bruteforce · T1110 ») ; « critical » si une de ses cartes l'est ; « ⚠ N time
-  unreadable » si une heure ne se lit pas ; au survol, chaque VM et son adresse. Son heure est celle de
-  sa première carte.
+  peut contester. La clé du groupe est écrite en JSON : aucun séparateur qu'un nom de règle pourrait
+  contenir ne mêle deux groupes.
+- **La ligne du groupe** : en tête, l'action et le nombre de cartes (« Block suspicious IP · 8 cards »,
+  jamais « ×8 », qui se lirait comme les occurrences d'une carte), puis « critical » si une de ses cartes
+  l'est, et son heure, celle de sa première carte. « critical » est dans la tête, jamais en fin de la
+  seconde ligne, qu'un coin étroit du ciel coupe. Mesuré à 300, 250 et 200 px : l'action se raccourcit
+  (jusqu'à disparaître à 200 px), puis l'heure ; le nombre et « critical » restent. La seconde ligne dit
+  ce qu'elles couvrent (« 4 addresses · 2 VMs · rule ssh-bruteforce · T1110 ») et « ⚠ N time
+  unreadable » si une heure ne se lit pas. Au survol : chaque cible et son adresse.
+- **Les cibles** sont nommées comme la carte les nomme (`_jcTarget`) : « VM vm1 », « user alice »,
+  « the control plane ». Plusieurs cibles d'un même genre se comptent par lui (« 2 VMs »,
+  « 2 identities ») ; des genres mêlés, « N targets ». Une carte sans cible (avant AL1c) est nommée par
+  sa ressource, et compte comme une VM si son identifiant est celui d'une VM.
 - **Sa place** : celle de sa première carte, dans l'ordre de `/api/to-judge` (la plus récente d'abord,
   les heures illisibles en tête). Une carte plus ancienne d'une autre règle entre deux cartes du groupe
   vient après lui.
-- **Replié à l'ouverture** ; un clic sur la ligne le déplie, ses cartes en retrait sous elle, dessinées
-  par `judge_card.js` comme une carte seule : leur clic ouvre la fenêtre de leur VM (`openJudgeLine`),
-  leur case les coche. Ce qui est déplié le reste aux rafraîchissements, en mémoire de la page (jamais
+- **Replié à l'ouverture** ; un clic sur la ligne, ou sur son ▸, le déplie, ses cartes en retrait sous
+  elle, dessinées par `judge_card.js` comme une carte seule : leur clic ouvre la fenêtre de leur VM
+  (`openJudgeLine`), leur case les coche. Ce qui est déplié le reste aux rafraîchissements, en mémoire de la page (jamais
   `localStorage`). `?card=` déplie le groupe qui tient la carte, puis la fait défiler. Dans le ciel,
   déplier ou replier replace les listes aussitôt (`_skyLists()`, `_skyPlaceAll()`), comme une ligne de
   GUARDRAILS (SKY14).
+- **Au clavier** : le ▸ est un bouton (`grp-fold`, `aria-expanded`), qu'on atteint par Tab depuis la
+  case du groupe ; Entrée déplie le groupe, le focus reste sur le ▸ redessiné, et le Tab suivant entre
+  dans ses cartes. La ligne garde son clic, sans `role="button"` autour d'une case.
 - **Sa case** coche ses cartes pour la barre de jugement en lot (JUG3), parmi celles que montre la liste
   (le filtre « held by the action breaker », GRD1, s'applique) ; à demi cochée, avec « N checked »,
-  quand seules quelques-unes le sont. Son clic ne déplie pas le groupe. « select all » coche toujours
-  toutes les cartes.
+  quand seules quelques-unes le sont ; « N checked » ouvre alors la seconde ligne. Son clic ne déplie
+  pas le groupe. « select all » coche toujours toutes les cartes.
 - **Affichage seulement** : rien n'est écrit, chaque carte garde son verdict (la précision, le taux
   « isoler/bloquer à tort » et la mémoire restent justes), le compteur de To judge compte les cartes.
   La fenêtre « details » d'une VM ne change pas.
+- **Limite** : une note tapée dans une carte dépliée est perdue si l'on replie le groupe avant de
+  l'envoyer, comme avec le repli « ▸ more » d'une carte.
 
 Mesuré sur la maquette avec 14 cartes (8 blocages d'un brute force SSH sur 4 adresses et 2 VM, 2
 attributions de rôle, 4 cartes seules) : 6 lignes au lieu de 14 ; dans le ciel, 277 px au lieu de 621 ;
 dans la colonne de la vue tableau, 865 px au lieu de 2 556 ; aucune erreur JS.
 
 Tests : `tests/unit/test_console_judge_group.py` (judge_group.js et `renderToJudge` exécutés) ; mutants
-M2138–M2145 (`scripts/mutants/JUG7.py`).
+M2138–M2145, et M2596–M2599 après la relecture r1 (`scripts/mutants/JUG7.py`).
 
 ### Les cartes de la watch : le disjoncteur du modèle (MBV1, #1175, 25/11)
 

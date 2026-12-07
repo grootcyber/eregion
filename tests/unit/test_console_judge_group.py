@@ -23,20 +23,20 @@ JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
 JG = (STATIC / "judge_group.js").read_text(encoding="utf-8")
 HTML = (STATIC / "glorfindel.html").read_text(encoding="utf-8")
 
-# The page's helpers the group reads, as doubles: a target, a tile, an action's verb, a time.
+# The page's helpers the group reads, as doubles: an action's verb, a time (its target, the page's own _targetOf).
 _DOUBLES = r"""
-const _targetOf = c => c.target || null, _ownTile = c => c.vm || '';
 const actionLabelVerb = a => ({ block_suspicious_ip: 'Block suspicious IP', isolate_vm: 'Isolate VM' })[a] || a;
 const escTitle = c => 'Escalation ' + c.escalation_type, _relTime = s => 'at ' + s;
 const C = (id, o) => Object.assign({ id, action: 'block_suspicious_ip', escalation_type: 'recommendation',
   rule_name: 'ssh-bruteforce', ttp: 'T1110', first_seen: id }, o || {});
 """
 _GROUP_FNS = ("_judgeGroupOpen", "_judgeGroupKey", "_judgeGroups", "_judgeGroupFocus", "_judgeGroupCards",
-              "_judgeGroupVm", "_judgeGroupHead", "_judgeGroupIn")
+              "_JUDGE_GROUP_PLURAL", "_judgeGroupTarget", "_judgeGroupTargets", "_judgeGroupHead", "_judgeGroupIn",
+              "_judgeGroupRefocus")
 
 
 def _run(harness: str) -> dict:
-    fns = js_engine.take(JS, "_attr", "_on") + js_engine.take(JG, *_GROUP_FNS)
+    fns = js_engine.take(JS, "_attr", "_on", "_TARGET_KINDS", "_targetOf") + js_engine.take(JG, *_GROUP_FNS)
     return json.loads(js_engine.run(_DOUBLES + fns + harness))
 
 
@@ -67,7 +67,7 @@ const count = { textContent: '' };
 const doc = { getElementById: id => id === 'judge-list' ? list : id === 'judge-count' ? count
   : (id.startsWith('judge-') && list.html.includes('id="' + id + '"') ? { scrollIntoView: () => { scrolled = id; } } : null) };
 const _typed = () => null, _retype = () => {}, _showMobileTab = () => {}, _batchPanel = () => '<bar>';
-const _judgeFilterChip = () => '';
+const _judgeFilterChip = () => '', _ownTile = c => c.vm || '';
 const _jcHtml = (c, where, o) => `<card id="judge-${c.id}" pick="${o.pick}" line="${o.line}">`;
 const body = () => list.html.split('select all</label>')[1].replace('<bar>', '');
 JUDGE_SHOWN
@@ -85,8 +85,8 @@ def _render(setup: str) -> dict:
 
 def test_one_action_one_kind_one_rule_the_real_and_the_exercises_apart_from_two_cards():
     got = _run(r"""
-const shown = [C('a', { target: { name: 'vm1' }, action_params: { ip: '203.0.113.7' } }),
-  C('b', { target: { name: 'vm2' }, action_params: { ip: '203.0.113.8' } }),
+const shown = [C('a', { target: { kind: 'vm', name: 'vm1' }, action_params: { ip: '203.0.113.7' } }),
+  C('b', { target: { kind: 'vm', name: 'vm2' }, action_params: { ip: '203.0.113.8' } }),
   C('c', { exercise: true }), C('d', { source: 'exercise' }),          // the exercises: their own group
   C('e', { action: 'isolate_vm' }),                                     // another action: alone
   C('f', { escalation_type: 'detection_only' }),                        // another kind: alone
@@ -149,21 +149,76 @@ emit(JSON.stringify({ first, open1, open2 }));
 
 def test_the_line_says_its_action_its_count_what_it_covers_and_critical():
     got = _run(r"""
-const shown = [C('a', { target: { name: 'vm1' }, action_params: { ip: '203.0.113.7' } }),
-  C('b', { target: { name: 'vm2' }, action_params: { ip: '203.0.113.8' }, severity: 'critical' }),
-  C('c', { target: { name: 'vm1' }, action_params: { ip: '203.0.113.9' } })];
-const plain = [C('d', { target: { name: 'vm1' }, action_params: { ip: '203.0.113.7' } }), C('e', { target: { name: 'vm1' }, action_params: { ip: '203.0.113.7' } })];
+const shown = [C('a', { target: { kind: 'vm', name: 'vm1' }, action_params: { ip: '203.0.113.7' } }),
+  C('b', { target: { kind: 'vm', name: 'vm2' }, action_params: { ip: '203.0.113.8' }, severity: 'critical' }),
+  C('c', { target: { kind: 'vm', name: 'vm1' }, action_params: { ip: '203.0.113.9' } })];
+const plain = [C('d', { target: { kind: 'vm', name: 'vm1' }, action_params: { ip: '203.0.113.7' } }), C('e', { target: { kind: 'vm', name: 'vm1' }, action_params: { ip: '203.0.113.7' } })];
 emit(JSON.stringify({ head: _judgeGroupHead(_judgeGroupKey(shown[0]), shown, new Set()),
   plain: _judgeGroupHead(_judgeGroupKey(plain[0]), plain, new Set()) }));
 """)
-    head = got["head"]
-    assert ">Block suspicious IP<" in head and '<span class="grp-n">3 cards</span>' in head
-    assert "3 addresses · 2 VMs · rule ssh-bruteforce · T1110" in head
-    assert '<b style="color:var(--red)">critical</b>' in head
-    assert 'title="vm1 ← 203.0.113.7&#10;vm2 ← 203.0.113.8&#10;vm1 ← 203.0.113.9"' in head   # each VM, its address
+    head, first, second = _parts(got["head"])
+    assert ">Block suspicious IP<" in first and '<span class="grp-n">3 cards</span>' in first
+    assert second == "3 addresses · 2 VMs · rule ssh-bruteforce · T1110"
+    # « critical » in the head, right after the count, before the time — never at the end of the second line, which a
+    # narrow corner of the sky cuts (review, JUG7 r1).
+    assert '<span class="grp-n">3 cards</span><span class="grp-crit">critical</span><span style="flex:1">' in first
+    assert "critical" not in second
+    assert 'title="VM vm1 ← 203.0.113.7&#10;VM vm2 ← 203.0.113.8&#10;VM vm1 ← 203.0.113.9"' in head   # each VM, its address
     assert "×" not in head                                  # « N cards », never the occurrences' « N× »
-    # One address, one VM: they are named.
-    assert "203.0.113.7 · vm1 · rule ssh-bruteforce" in got["plain"] and "critical" not in got["plain"]
+    # One address, one VM: they are named, as a card names them.
+    assert _parts(got["plain"])[2] == "203.0.113.7 · VM vm1 · rule ssh-bruteforce · T1110" and "critical" not in got["plain"]
+
+
+def _parts(head: str) -> tuple[str, str, str]:
+    """A group's line, its head (box, ▸, action, count, critical, time), its second line's text."""
+    first = head.split('<div class="judge-head">', 1)[1].split("</div>", 1)[0]
+    second = head.split('<div class="judge-why judge-target"', 1)[1].split(">", 1)[1].split("</div>", 1)[0]
+    return head, first, second
+
+
+def test_the_targets_counted_by_their_kind_as_a_card_names_them():
+    """Review JUG7 r1: a group of identity cards never says « 2 VMs »; a target of an unknown kind is not one (the
+    page's _targetOf), the card then named by its resource, a VM if its id is one's; mixed kinds, « targets »."""
+    got = _run(r"""
+const L = cs => _judgeGroupTargets(cs);
+emit(JSON.stringify({
+  ids: L([C('a', { target: { kind: 'identity', identity_type: 'user', name: 'alice' } }),
+          C('b', { target: { kind: 'identity', identity_type: 'service principal', name: 'app1' } })]),
+  one: L([C('a', { target: { kind: 'identity', identity_type: 'user', name: 'alice' } }),
+          C('b', { target: { kind: 'identity', identity_type: 'user', name: 'alice' } })]),
+  plane: L([C('a', { target: { kind: 'control_plane' } }), C('b', { target: { kind: 'control_plane' } })]),
+  mixed: L([C('a', { target: { kind: 'vm', name: 'vm1' } }), C('b', { target: { kind: 'nsg', name: 'nsg1' } })]),
+  unknown: L([C('a', { target: { kind: 'printer', name: 'p1' }, resource_id: '/s/x/virtualMachines/vm9' }),
+              C('b', { resource_id: '/s/x/virtualMachines/vm8' })]),
+  other: L([C('a', { resource_id: '/s/x/Microsoft.Compute/VirtualMachines/vm9' }),
+            C('b', { resource_id: '/s/x/storageAccounts/st1' })]),
+  vms: L([C('a', { target: { kind: 'vm', name: 'vm1' } }), C('b', { target: { kind: 'vm', name: 'vm2' } })]) }));
+""")
+    assert got["ids"] == "2 identities" and got["one"] == "user alice" and got["plane"] == "the control plane"
+    assert got["mixed"] == "2 targets" and got["vms"] == "2 VMs"
+    assert got["unknown"] == "2 VMs"                        # vm9 and vm8, by their resource (the sample's cards)
+    assert got["other"] == "2 targets"                      # a VM (any case) and a storage account
+
+
+def test_its_fold_is_a_button_the_keyboard_reaches():
+    """Review JUG7 r1: a folded group's cards reachable from the keyboard — its ▸ a button, its state on it; the line
+    keeps its click, never a role="button" around a checkbox."""
+    got = _run(r"""
+const shown = [C('a'), C('b')], k = _judgeGroupKey(shown[0]);
+const folded = _judgeGroupHead(k, shown, new Set());
+_judgeGroupOpen.add(k);
+emit(JSON.stringify({ folded, open: _judgeGroupHead(k, shown, new Set()), k }));
+""")
+    button = re.compile(r'<button type="button" class="grp-fold" aria-expanded="(\w+)" aria-label="([^"]+)" '
+                        r'data-on-click="foldJudgeGroup" data-click-args="([^"]+)">([^<]+)</button>')
+    m = button.search(got["folded"])
+    assert m and m.group(1) == "false" and m.group(2) == "Unfold its 2 cards" and m.group(4) == "▸"
+    assert json.loads(m.group(3).replace("&quot;", '"')) == [got["k"]]
+    m = button.search(got["open"])
+    assert m and m.group(1) == "true" and m.group(2) == "Fold its 2 cards" and m.group(4) == "▾"
+    line = got["folded"].split(">", 1)[0]
+    assert 'data-on-click="foldJudgeGroup"' in line and "role=" not in line and "aria-expanded" not in line
+    assert json.loads(got["k"]) == ["block_suspicious_ip", "recommendation", "ssh-bruteforce", "real"]   # in JSON
 
 
 def test_the_group_box_full_half_or_empty():
@@ -174,7 +229,8 @@ emit(JSON.stringify({ none: _judgeGroupHead(k, shown, new Set()), some: _judgeGr
 """)
     box = re.compile(r'<input type="checkbox"[^>]*>')
     assert " checked" not in box.search(got["none"])[0] and "data-some" not in got["none"]
-    assert "data-some" in box.search(got["some"])[0] and "1 checked</b>" in got["some"]
+    assert "data-some" in box.search(got["some"])[0]
+    assert _parts(got["some"])[2].startswith('<b style="color:var(--blue)">1 checked</b> · ')   # first: never cut
     assert " checked" in box.search(got["all"])[0] and "data-some" not in got["all"]
     assert re.search(r'class="judge-item judge-grp[^"]* picked', got["all"]) and "checked</b>" not in got["all"]
     # Its box never folds the group: its click stops there; its change checks the group's cards.
@@ -217,21 +273,27 @@ def test_the_group_box_checks_its_cards_among_those_shown():
 
 _FOLD = r"""
 const calls = [];
-let full = true;
+let full = true, _target = null;
 const renderToJudge = () => calls.push('draw');
+// The list redrawn: two ▸, the second the group's; focus() says which.
+const btn = args => ({ getAttribute: a => a === 'data-click-args' ? args : null, focus: o => calls.push('focus ' + args + ' ' + o.preventScroll) });
+const doc = { getElementById: id => id === 'judge-list' ? { querySelectorAll: sel => sel === '.grp-fold' ? [btn('["other"]'), btn('["k"]')] : [] } : null };
 const _skyFull = () => full, _skyLists = () => calls.push('lists'), _skyPlaceAll = () => calls.push('place');
 const A = { FOLD };
 A.foldJudgeGroup('k'); const opened = [_judgeGroupOpen.has('k'), calls.splice(0)];
 full = false; A.foldJudgeGroup('k'); const folded = [_judgeGroupOpen.has('k'), calls.splice(0)];
-emit(JSON.stringify({ opened, folded }));
+_target = { classList: { contains: c => c === 'grp-fold' } }; A.foldJudgeGroup('k'); const keyboard = calls.splice(0);
+emit(JSON.stringify({ opened, folded, keyboard }));
 """
 
 
 def test_a_group_unfolded_in_the_sky_places_the_lists_again_at_once():
     """SKY14's lesson: To judge's height changes at the click — in the sky, the lists placed again at once."""
-    got = _run(_FOLD.replace("FOLD", _action("foldJudgeGroup").strip().rstrip(",")))
+    got = _run(_FOLD.replace("FOLD", _action("foldJudgeGroup").strip().rstrip(",").replace("document.", "doc.")))
     assert got["opened"] == [True, ["draw", "lists", "place"]]
     assert got["folded"] == [False, ["draw"]]              # the table or a phone: nothing to place
+    # From its ▸ (the keyboard's way): the focus back on its ▸ redrawn — its own, never the page's top (JUG7 r1).
+    assert got["keyboard"] == ["draw", 'focus ["k"] true']
 
 
 def test_card_unfolds_its_group_the_count_in_cards_the_cards_keep_their_clicks():
@@ -266,6 +328,7 @@ def test_the_page_loads_it_and_draws_it():
     assert HTML.index('<script src="/static/judge_card.js"></script>') < HTML.index('<script src="/static/judge_group.js"></script>') \
         < HTML.index('<script src="/static/glorfindel.js"></script>')
     style = HTML.split("<style>", 1)[1].split("</style>", 1)[0]
-    for rule in (".judge-grp {", ".grp-fold {", ".grp-n {", ".judge-grp.open {", ".judge-grp-in {"):
+    for rule in (".judge-grp {", ".grp-fold {", ".grp-fold:focus-visible {", ".grp-n {", ".grp-crit {",
+                 ".judge-grp .judge-what { flex-shrink: 1; min-width: 0;", ".judge-grp.open {", ".judge-grp-in {"):
         assert rule in style, rule
     assert "Storage" not in re.sub(r"//[^\n]*", "", JG)     # this page's memory only, never the browser's
