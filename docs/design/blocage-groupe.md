@@ -1019,7 +1019,15 @@ BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
   - allumé, `block_step()` fait passer aussi le périmètre au pas de 1 (conforme au §6), à noter pour
     l'activation ; la liste de périmètre est à BLK2b3 ;
   - à la promotion, une adresse étrangère gardée n'est dite que dans `guarded` et `kept_rules`, pas sous
-    `foreign`.
+    `foreign` ;
+  - jusqu'à BLK2b2 (M2573), l'ajout réécrit encore en refus une paire groupée qu'un tiers a retournée en
+    allow, sans le dire : `_write_grouped` (`grouped_block.py`) écrit les deux règles sans lire leur
+    `access`. Une adresse qu'un tiers a ajoutée à cette paire retournée disparaît à la réécriture (la
+    lecture des adresses étrangères, `listed`, ne lit qu'un refus). C'est une fermeture, pas un
+    relâchement, et c'est inatteignable tant que l'interrupteur est éteint ;
+  - à la levée, face à une moitié de paire absente (404), `_lift_grouped` (`grouped_lift.py`) compte
+    l'adresse levée pour `ip`, réécrit l'autre moitié sans elle et ne dit rien de la moitié manquante ;
+    le balayage, lui, retient une demi-paire (rien n'est écrit, `unblock_partial`).
 
   **Reporté à BLK2b2** (avant d'allumer) :
   - la reprise automatique d'une écriture groupée coupée (un 429 avant le PUT sortant, une intention sans
@@ -1034,7 +1042,10 @@ BLK2b2 l'allume par défaut, une fois E1 à E6 tenues, et le retire.
   - la carte d'escalade d'une paire retournée qui nomme ses adresses (§4), et celle d'une adresse
     étrangère avec ses deux gestes (BLK2-Q3) ;
   - la machine à trois attaquants et la propriété neuve (§11) ;
-  - le second nom à l'ajout sur une paire retournée (l'autre moitié de BLK2-Q2, M2573) ;
+  - le second nom à l'ajout sur une paire retournée (l'autre moitié de BLK2-Q2, M2573) : jusque-là,
+    l'ajout réécrit la paire retournée en refus sans le dire, et une adresse qu'un tiers y a ajoutée
+    disparaît (inatteignable, l'interrupteur éteint) ;
+  - la moitié absente d'une paire à la levée, dite comme telle, ou la levée retenue comme au balayage ;
   - la vérification et la réaffirmation sur le contenu groupé, et une intention coupée sans placement vue
     par la réaffirmation ; la mesure IPv6 (M5) ; la carte rattachée à une autre VM (M2590) ; un périmètre
     `partial` terminé par la réaffirmation ; la relecture après un 429 sans exception.
@@ -1229,9 +1240,10 @@ retournée n'a jamais été fait : toute réponse est une politique nouvelle.
 
 **Décision de Jonathan (07/12) :** option 1, la recommandée. La levée sur une paire groupée retournée
 attend (`kept`, ISO26) ; un ajout va sous le second nom (I4A) ; seule la réaffirmation remet la paire en
-refus. BLK2b1, derrière l'interrupteur, ne réécrit jamais une règle lue autre qu'un refus : la levée et
-son balayage gardent la paire et le disent (`kept`, ISO26) ; l'ajout sous le second nom et la carte
-d'escalade sont à BLK2b2 (M2573).
+refus. Dans BLK2b1, derrière l'interrupteur, la levée et son balayage ne réécrivent jamais une règle lue
+autre qu'un refus : ils gardent la paire et le disent (`kept`, ISO26). L'ajout, lui, ne lit pas encore le
+sens de la paire : il la réécrit en refus, sans le dire (§14, limites) ; l'ajout sous le second nom et la
+carte d'escalade sont à BLK2b2 (M2573).
 
 **BLK2-Q3. Une adresse lue dans notre paire groupée, qu'aucune entrée d'état ne nomme ?**
 
