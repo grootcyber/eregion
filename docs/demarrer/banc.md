@@ -118,8 +118,9 @@ else echo "SUB n'est pas un GUID : source .envrc, puis relancer le bloc"; fi
 - **Pour qu'il contienne seul**, il faut trois choses, dans l'étape 3 de [`docs/banc-bl1.md`](../banc-bl1.md) :
   - le rôle « Eregion Glorfindel Response » attribué à la main, sur `rg-celebrimbor` ;
   - `GLORFINDEL_READ_ONLY=0` dans `host.env` ;
-  - gondolin passée en `non_disruptive` dans la console.
-- **Un principal par service** (la watch, la console, le bot) ne sert qu'à un Glorfindel lancé sur un poste : [`docs/operations.md`](../operations.md), « Identités Azure ». Un restore se fait depuis la console ou la CLI du poste, sous le principal de la console. Imladris ne restaure jamais.
+  - gondolin passée en `non_disruptive` dans la console, **la file d'actions allumée** : la console le demande, la watch l'écrit (l'étape 5, « La file d'actions »).
+- **Un principal par service** (la watch, la console, le bot) ne sert qu'à un Glorfindel lancé sur un poste : [`docs/operations.md`](../operations.md), « Identités Azure ».
+- **Un restore part du poste**, par la CLI (`glorfindel restore`, `make bench-restore`), sous la paire de la console. La watch d'Imladris ne restaure jamais. Le restore depuis un bouton de la console ou du bot est éteint par défaut : il s'allume par l'exécuteur de restore d'Imladris et `EREGION_RESTORE_QUEUE=1`, avec le nom de la VM et le code à usage unique ([`docs/operations.md`](../operations.md#allumer-le-restore-depuis-un-bouton-tot1), « Allumer le restore depuis un bouton (TOT1) »), pas avant TOT1c (#1792).
 
 ## 3. Glorfindel : la VM d'Imladris
 
@@ -169,7 +170,8 @@ Chaque apply d'Orodruin, `up` comme `lock`, relit les VM inscrites et donne à s
 ```bash
 export EREGION_EXERCISE_CHANNEL=$(terraform -chdir=infra/orodruin output -raw channel_url)
 export EREGION_WATCH_CHANNEL=$(terraform -chdir=infra/orodruin output -raw watch_channel_url)
-make imladris-env              # host.env : ton environnement (les deux canaux compris), READ_ONLY=1, un jeton de console
+make imladris-env              # host.env : ton environnement (les deux canaux compris), READ_ONLY=1, un jeton de console,
+                               # EREGION_ACTION_QUEUE=0 (un premier Imladris : la file éteinte, ci-dessous)
 make imladris-push             # host.env et glorfindel-config.yaml sur la VM
 make imladris-start REF=<tag ou commit>          # un tag publié (git tag -l 'v*'), jamais une branche
 make imladris-logs             # « heartbeat → N VM(s) », « Return channel: … », « Watch signing key: SHA256:… »
@@ -193,6 +195,17 @@ make doctor PROFILE=bench              # tout vert
 ```
 
 - **`host-env` refuse d'écraser** un `host.env` existant : son jeton changerait. Pour un `host.env` déjà écrit, ajoute les deux canaux à la main.
+- **La file d'actions.** Un premier Imladris démarre la file éteinte : ses conteneurs n'existent pas encore, la clé de sa console non plus. `make imladris-env` écrit `EREGION_ACTION_QUEUE=0` et le dit ; d'ici les clés, aucun geste de la console ni du bot — ni verdict, ni acquittement, ni changement de mode, ni le point propre 📸 de `make bench-run` (étape 7) —, la CLI de la watch seule. Une fois ses services démarrés, les gestes de [`docs/operations.md`](../operations.md#la-bascule-du-défaut-sur-imladris-fsd1-fs1e--la-080--lordre-des-gestes-de-jonathan), « Un premier Imladris » :
+
+  ```bash
+  make imladris-queue-keys       # EREGION_QUEUE_KEYS=console=ed25519:…,bot=… : cette ligne dans host.env
+                                 # et la ligne EREGION_ACTION_QUEUE=0 retirée de host.env
+  make imladris-push
+  make imladris-ssh              # puis, sur Imladris :
+  cd eregion && docker compose --profile bot up -d watch war-room bot && exit
+  ```
+
+  Un `restart` ne relit pas `.env`, et sans `--profile bot` le bot n'est pas recréé. Au démarrage, la watch ne dit plus de clé manquante.
 - **Le battement d'Imladris.** Il part sur le canal retour toutes les 60 s, signé (`eregion_core/watch_channel.py`). Orodruin le croit s'il a moins de 90 s, si la clé épinglée le vérifie, et s'il porte le même abonnement (`eregion_core/watch_gate.py`).
 
 *Lu dans le code : Makefile, `imladris-*`, `orodruin-push`, `watch-key` ; `docs/design/watch-key.md`. Le passage de la clé d'Imladris à Orodruin : **non vérifié** sur ce chemin de zéro, fait par Jonathan à la 0.5.3 (`docs/operations.md`, « Le battement signé, l'attestation signée — les gestes »).*
@@ -240,7 +253,7 @@ La preuve, à trois endroits :
 
 **Sans cible Make pour un run seul.** Un scénario seul se lance de la VM : `make orodruin-ssh`, puis le `docker run` d'un injecteur, durci (`infra/orodruin/README.md`). La campagne déclarée, elle, passe par des cibles Make.
 
-**Le rançongiciel (T1486)**, une technique destructive, se rejoue par une demande de Dagorlad, avec son restore et sa levée : [`banc-t1486.md`](../banc-t1486.md). En deux commandes du poste, `make bench-run` puis `make bench-restore` : chacune compose seule le rapport du run, la première une fois le cycle du run écrit sur Imladris (10 min au plus), la seconde après la levée (30 min au plus ; BNC3a). `make bench-run` vérifie au préflight le calme de 10 min et « restore d'abord » (un ✗, jamais une attente), puis, une fois la demande confirmée, le point propre : s'il ne l'est pas, il en prend un par la route du bouton 📸 de la console d'Imladris, attend son job (60 min au plus) et rejoue le préflight (BNC3b). Le point propre de l'étape 2 du guide du rançongiciel ne se tape plus ; le calme de l'étape 1, en partie : les deux requêtes de l'écriture disque restent à taper, le journal d'activité ne la dit pas. « Restore d'abord » ne compte qu'un restore prouvé en place, comme REC1 le prouve (le conteneur de la VM, le « Job Type » « Replace disks » mesuré au banc, le disque OS créé pendant le job).
+**Le rançongiciel (T1486)**, une technique destructive, se rejoue par une demande de Dagorlad, avec son restore et sa levée : [`banc-t1486.md`](../banc-t1486.md). En deux commandes du poste, `make bench-run` puis `make bench-restore` : chacune compose seule le rapport du run, la première une fois le cycle du run écrit sur Imladris (10 min au plus), la seconde après la levée (30 min au plus ; BNC3a). `make bench-run` vérifie au préflight le calme de 10 min et « restore d'abord » (un ✗, jamais une attente), puis, une fois la demande confirmée, le point propre : s'il ne l'est pas, il en prend un par la route du bouton 📸 de la console d'Imladris (la file d'actions allumée, l'étape 5 : éteinte, la route est refusée et le run s'arrête), attend son job (60 min au plus) et rejoue le préflight (BNC3b). Le point propre de l'étape 2 du guide du rançongiciel ne se tape plus ; le calme de l'étape 1, en partie : les deux requêtes de l'écriture disque restent à taper, le journal d'activité ne la dit pas. « Restore d'abord » ne compte qu'un restore prouvé en place, comme REC1 le prouve (le conteneur de la VM, le « Job Type » « Replace disks » mesuré au banc, le disque OS créé pendant le job).
 
 **Ce que le journal d'activité dit des gestes sur une VM** (LEV2, avant la règle de levée de LEV3) : des écritures sans effet sur gondolin, chacune avec son retour, puis un rapport sans identifiant : [`banc-lev2.md`](../banc-lev2.md).
 

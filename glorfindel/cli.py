@@ -738,10 +738,10 @@ def jobs(resource_id: str, refresh: bool):
 def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolated: bool, before: str | None, model: str, memory_path: str | None, wait: bool):
     """Trigger an Azure Backup restore on a VM (human approval action).
 
-    By default, returns after triggering the restore job (fire-and-forget).
-    The VM stays deallocated until the restore completes; start it manually
-    with 'az vm start' and then run 'glorfindel release'. Use --wait for the
-    old blocking behavior that handles post-restore steps automatically.
+    By default, returns once the job is started; the VM stays deallocated until it completes, then
+    'az vm start'. --wait blocks until it completes (~15-30 min) and starts the VM. Neither lifts the
+    isolation (LEV3): the watch reads the restore on Azure and lifts under its rule; 'glorfindel
+    release' lifts by hand.
 
     The recovery point is the newest one before the attack began (SEC4c): --before, or the
     moment of this VM's card (SEC8); never the newest point when neither says when.
