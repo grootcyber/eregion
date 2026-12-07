@@ -763,13 +763,19 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     `released` avec des règles laissées (le refus d'Azure, la garde des règles retournées, une carte
     sur une VM du même nom) est un reset fait : code 0 en CLI (« Reset complete », jamais « is
     clean »), `done` dans la file, chaque règle dite avec son geste, dans la CLI et sous `left` dans
-    le reçu. L'état est effacé par la levée : un reset relancé dit « Nothing to reset », une carte
+    le reçu. Jamais « propre » (relecture r2 d'ISO23c, constat 1) : le reçu de la file porte le statut
+    `released_left`, pas `clean` ; le Revert du bot dit le nombre de règles laissées, les trois
+    premières (une ligne chacune, au plus 400 caractères) et que leur geste se fait dans la console ou
+    la CLI ; la note de la CLI (`manual_actions.jsonl`) porte `released_left` et les `left` ; le toast
+    de la console ne dit « is clean » que sans règle laissée. L'état est effacé par la levée : un reset relancé dit « Nothing to reset », une carte
     laissée en échec ne se réglerait jamais. Une levée partielle (`release_partial`, un état illisible
     qui ne retire rien sur une supposition) reste incomplète, comme avant ISO23c, ses règles `left`
     listées avec ce qui a échoué ; le reçu de la file porte aussi les lignes du plan (ISO23c).
     **La console dit le reçu** (ISO23c) : le toast d'une levée ou d'un reset par un bouton liste les
     lignes du plan, les règles retirées (`taken_off`), celles laissées (`left`, sur un résultat partiel
-    aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes de 300 caractères
+    aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes de 300 caractères,
+    sauf une règle `left` dont le geste est plus long (jamais coupé : les noms les plus longs d'Azure
+    font une ligne de plus de 300 caractères, constat 3 de la r2)
     (`eregion_console/lift_view.receipt_said`). Une ligne coupée le dit (« … ») ; une règle `left`
     garde son geste entier (la commande `az network nsg rule delete` qui la retire) : c'est son milieu,
     le pourquoi, qui est coupé, jamais sa fin. Une VM supprimée dit « Isolation lifted — <vm> is
