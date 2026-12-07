@@ -88,6 +88,15 @@ const InfraSky = (() => {
     const tall = side < SIDE_MIN && below >= TALL_MIN;
     return { k, side, below, tall, c: { x: box.w / 2, y: tall ? G.cy * k : box.h / 2, r: RL * k } };
   }
+  // SKY15 (Jonathan 07/12, on a 34" screen, then on the mockup): beside the circle, the four lists' text grown as the
+  // room there grows past COL — one factor (the page sets it as their CSS zoom), ×1.5 at most, which follows the
+  // browser's window, never the screen; their columns as wide as their text grows. 1 under COL, and everywhere else.
+  const ZOOM_MAX = 1.5;
+  function listZoom(box) {
+    const f = skyFit(box);
+    if (!(f.side >= SIDE_MIN)) return 1;
+    return Math.round(Math.max(1, Math.min(ZOOM_MAX, Math.floor(f.side - 40) / COL)) * 100) / 100;
+  }
   function skyLists(box, heightOf, feed) {
     const f = skyFit(box), c = f.c;
     // A corner's list as wide as it may be, as tall as it may be (maxH: past it, its content scrolls), its height read at
@@ -126,21 +135,25 @@ const InfraSky = (() => {
       }
       return { w, h };
     };
-    const out = { arr: '', align: f.tall ? 'xMidYMin' : 'xMidYMid', c };
+    const out = { arr: '', align: f.tall ? 'xMidYMin' : 'xMidYMid', c, zoom: 1 };
     if (f.side >= SIDE_MIN) {
-      const ww = Math.min(COL, Math.floor(f.side - 40));
-      const lg = corner('legend', false, Math.min(1100, box.w - 2 * EDGE), 14, ww);
+      // SKY15: each width at the lists' zoom (listZoom) — the room beside the circle still their bound.
+      const z = listZoom(box);
+      const ww = Math.min(Math.round(COL * z), Math.floor(f.side - 40));
+      const lg = corner('legend', false, Math.min(Math.round(1100 * z), box.w - 2 * EDGE), 14, ww);
+      out.zoom = z;
       out.arr = 'sides';
       out.legend = { left: EDGE, bottom: 14, width: lg.w, maxH: lg.maxH };
       out.feed = { left: EDGE, top: EDGE, width: ww, maxH: Math.max(120, Math.floor(box.h - 14 - lg.h - 3 * EDGE)) };
       // SKY14 (#1815; Jonathan 07/12, on a 34" screen: To judge scrolled, the room under it empty): To judge down to
       // GUARDRAILS — GUARDRAILS' own height read first, To judge the rest of the column; never under 45 % of the box.
-      const gNat = corner('guard', false, ww, 14, Math.min(ww, 200)).h;
+      const gLeast = Math.min(ww, Math.round(200 * z));
+      const gNat = corner('guard', false, ww, 14, gLeast).h;
       out.judge = { right: EDGE, top: EDGE, width: ww, maxH: Math.max(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14 - 2 * EDGE)) };
       // GRD1 (#1364; Jonathan 30/11): GUARDRAILS in the corner the three leave, at the bottom right, under To judge as
       // tall as To judge lets it — its inner corner kept off the circle, as the legend's.
       const jh = Math.min(heightOf('judge', ww), out.judge.maxH);
-      const gd = corner('guard', false, ww, 14, Math.min(ww, 200), Math.max(60, Math.floor(box.h - EDGE - jh - 14 - 2 * EDGE)));
+      const gd = corner('guard', false, ww, 14, gLeast, Math.max(60, Math.floor(box.h - EDGE - jh - 14 - 2 * EDGE)));
       out.guard = { right: EDGE, bottom: 14, width: gd.w, maxH: gd.maxH };
     } else if (f.tall) {
       // Under the circle: the legend across, then the feed at the left and To judge at the right — the same order.
@@ -455,6 +468,6 @@ const InfraSky = (() => {
     return `path(evenodd, "M0 0H${w}V${h}H0Z M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z")`;
   }
 
-  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf, satSelf,
+  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf, satSelf,
            linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said };
 })();

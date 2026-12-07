@@ -4799,6 +4799,16 @@ briques:
     issue: 1815
     doc: docs/design/console.md
 
+  - id: k-sky-lists-zoom
+    composant: console
+    poste: k-voir
+    nom: "On a wide screen, the sky's lists grow with the room beside the circle: their text and their columns at one factor, from 1 under 440 px up to 1.5, following the browser's window, never the screen"
+    etat: main
+    release: "0.7"
+    lots: [SKY15]
+    issue: 1846
+    doc: docs/design/console.md
+
   - id: k-judge-groups
     composant: console
     poste: k-voir
