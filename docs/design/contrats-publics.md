@@ -181,8 +181,8 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | crochet `provided` (`getattr` au relevé) | `read_quarantine`, `outside_subscription` | `reassert_quarantine.py:102` | `sweep.py:256`, `:243` |
 | crochet `provided` | `drain_blocked_ip` (ISO6b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut `NotProvided`, la coupure `unsupported`, le blocage non vérifié) | `glorfindel/block_cut.py:98` (`provided`) | `azure/block_drain.py:86` |
 | crochet `provided` | `isolate_withholding` (ISO10b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; défaut : non suivi, l'isolement de toujours, la note dit qu'il ne tient pas contre l'adresse) | `glorfindel/response/forensic_source.py` (`isolate`), lu par `agent.py` (`execute_action`), `queue_watch.py` et `action_breaker.py` | `azure/forensic_withhold.py` (`isolate_withholding`) |
-| attribut | `dry_run`, `read_only` | `agent.py:2121`, `audit.py:78`, `:90`, `:427`, `:609`, `cli.py:439`, `dormant_isolations.py:133`, `drain_watch.py:90`, `glorfindel/gestures.py:152`, `orphans.py:249`, `:270`, `posture.py:112`, `glorfindel/queue_watch.py:140`, `readiness.py:98`, `reassert.py:224` | l'adaptateur |
-| attribut | `_subscription_id` (un nom privé) | `cli.py:1428`, `readiness.py:90` | l'adaptateur |
+| attribut | `dry_run`, `read_only` (déclarés, `glorfindel/providers/interface.py:203-204`) | `agent.py:2074`, `audit.py:80`, `:92`, `:429`, `:634`, `glorfindel/block_cut.py:95`, `cli.py:406`, `dormant_isolations.py:135`, `drain_watch.py:97`, `glorfindel/gestures.py:194`, `orphans.py:249`, `:270`, `posture.py:124`, `glorfindel/probation.py:365`, `glorfindel/probation_end.py:63`, `glorfindel/queue_watch.py:226`, `readiness.py:242`, `reassert.py:249`, `glorfindel/reassert_probation.py:41`, `glorfindel/release_precondition.py:259` ; `read_only` aussi par `glorfindel/watch/` (`breaker_tasks.py:29`, `housekeeping.py:114`, `internet_expiry_tasks.py:28`, `probation_tasks.py:25`) | l'adaptateur |
+| attribut | `account_id` (le nom public qui remplace `_subscription_id`, CTR5 ; déclaré, `interface.py:205`) | `cli.py:1395`, `readiness.py:234` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
 
 **En tout** (recompté le 07/12 sur `glorfindel/providers/declared.py`) : dix-sept méthodes de la table
@@ -194,13 +194,16 @@ d'une signature déclarée, seize crochets et quatre attributs. Les vérificatio
 nom)` (`glorfindel/providers/interface.py:118`), plus aucun par `getattr` : `provided` rend `None`
 quand l'adaptateur garde le défaut de l'interface (celui qui lève `NotProvided`), et la passe qui le
 lirait ne fait rien. Restent lus par `getattr`, avec un repli : `private_ip_owners` (`agent.py:3259`),
-`permission_mode` (`glorfindel/watch/startup.py:187`) et `vm_gone` (`glorfindel/reassert_gone.py:43`),
-tous trois déclarés dans l'interface.
+`permission_mode` (`glorfindel/watch/startup.py:187`), `vm_gone` (`glorfindel/reassert_gone.py:43`) et
+`door_excused` (`glorfindel/lift_facts.py:116`), tous quatre déclarés dans l'interface, chacun avec un
+défaut (`door_excused` : `interface.py:305`, LEV3) ; `probation_rule_state` est gardé par un `hasattr`
+(`reassert_probation.py:41`), toujours vrai pour un adaptateur qui hérite de l'interface (le défaut
+rend « unknown »).
 
 **Ce que l'inventaire montre** :
 - **Un adaptateur qui n'implémente que `CloudConnector` ne passe pas la préparation** : `check_permissions`
   lui manque. Et il lève `TypeError` sur `observed_actors`, dont le cœur passe un argument que
-  l'interface ne déclare pas. Les crochets `getattr` sont optionnels par construction : absents, la
+  l'interface ne déclare pas. Les crochets (lus par `provided` ; par `getattr` au relevé du 30/11) sont optionnels par construction : absents, la
   fonction qui les lit ne fait rien (la coupure des sessions non suivie, aucune règle orpheline cherchée,
   aucune quarantaine altérée vue). Un adaptateur sans eux tourne, mais en silence sur ce qu'il ne fait
   pas.
