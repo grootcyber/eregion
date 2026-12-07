@@ -1,10 +1,10 @@
 """SDK1b (#1017): Azure Resource Manager as the pinned SDKs read it — never an object a test made up.
 
 tests/unit/fake_azure.py hands the adapters `SimpleNamespace` objects: their fields texts, their enums
-flattened. The SDKs (azure-mgmt-network, azure-mgmt-compute, azure-mgmt-recoveryservicesbackup, the
-versions requirements/glorfindel.txt locks) hand them on otherwise: an enum known to them comes out an
-enum (`SecurityRuleAccess.ALLOW`, whose `str()` is not « Allow » — the 06/10 bug, docs/azure.md), a value
-they do not know a plain text, a field the body leaves out `None`, a date an aware `datetime`, a
+flattened. The SDKs (azure-mgmt-network, azure-mgmt-compute, azure-mgmt-recoveryservicesbackup,
+azure-mgmt-resource since ISO15c — the versions requirements/glorfindel.txt locks) hand them on
+otherwise: an enum known to them comes out an enum (`SecurityRuleAccess.ALLOW`, whose `str()` is not
+« Allow » — the 06/10 bug, docs/azure.md), a value they do not know a plain text, a field the body leaves out `None`, a date an aware `datetime`, a
 polymorphic `properties` the class its discriminator names (`jobType`, `objectType`).
 
 Here a reply is the body ARM sends (tests/unit/sdk_bodies/, one file per operation, or a body a test
@@ -203,6 +203,11 @@ class Arm:
         from azure.mgmt.compute import ComputeManagementClient
         return ComputeManagementClient(_Credential(), subscription, transport=self._transport())
 
+    def resources(self, subscription: str = SUB):
+        """azure-mgmt-resource's client (ISO15c: the subscription's resources listed by type)."""
+        from azure.mgmt.resource.resources import ResourceManagementClient
+        return ResourceManagementClient(_Credential(), subscription, transport=self._transport())
+
     def backup(self, subscription: str = SUB):
         # The class itself, from its module: `connector` puts this ARM's in the package's place.
         from azure.mgmt.recoveryservicesbackup._client import RecoveryServicesBackupClient
@@ -219,6 +224,7 @@ class Arm:
         c._compute = self.compute(subscription)
         c._network = self.network(subscription)
         c._backup = self.backup(subscription)
+        c._resources = self.resources(subscription)
         monkeypatch.setattr("azure.mgmt.recoveryservicesbackup.RecoveryServicesBackupClient",
                             lambda *_a, **_kw: self.backup(subscription))
         return c

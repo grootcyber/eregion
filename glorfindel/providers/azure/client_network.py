@@ -11,12 +11,14 @@ subscription, what the identity's Reader role sees — paged listings, nothing w
   tells one host of the exposed zone from an appliance, and who holds an address (glorfindel/exposed_zone.py).
 
 The client's sites (ISO15, #1709, R-B16): what the subscription declares of the networks beyond Azure.
-- `localNetworkGateways.list`, by resource group (the SDK lists them by group only, and the watch holds
-  no client of the groups): each gateway's VPN device address (`gateway_ip_address`), its address space
-  (`local_network_address_space`), its BGP peer's address unless a shipped private range holds it
-  (`bgp_settings`). The groups read are those of every resource the listings above hold; a group
-  refused is said, and so are the groups a listing above not read leaves unknown. A gateway in a group
-  that holds nothing those listings read is not seen (docs/azure.md);
+- `localNetworkGateways.list`, by resource group (the network SDK lists them by group only): each gateway's
+  VPN device address (`gateway_ip_address`), its address space (`local_network_address_space`), its BGP
+  peer's address unless a shipped private range holds it (`bgp_settings`). The groups read (ISO15c, #1831):
+  those the subscription's resource listing filtered on the type `Microsoft.Network/localNetworkGateways`
+  names (azure-mgmt-resource, `resources.list`, Reader: one request a read, paged) — a gateway alone in its
+  group is seen —, and those of every resource the listings above hold. A group refused is said; the
+  listing by type refused or failing (a 403, a 429) is said too, and so are the groups a listing above not
+  read leaves unknown: a hole said, never a gateway's address blockable without a word (docs/azure.md);
 - `vpnSites.list` (a Virtual WAN's sites): each site's address, its address space, its BGP peer's
   address and each link's address (and its BGP peer's), under the same rule;
 - `expressRouteCircuits.listAll`: the public prefixes a Microsoft peering advertises (IPv4 and IPv6).
@@ -33,6 +35,8 @@ from __future__ import annotations
 import ipaddress
 
 from glorfindel.providers.azure.public_ips import _read_failure
+
+GATEWAY_TYPE = "Microsoft.Network/localNetworkGateways"
 
 
 def _pip_kind(pip) -> str:
@@ -67,32 +71,32 @@ def _space_prefixes(obj) -> list[str]:
     return list(dict.fromkeys(p for p in out if p))
 
 
-def _read_vnets(network, _seen=None) -> list[dict]:
+def _read_vnets(network, _seen=None, _resources=None) -> list[dict]:
     return [{"id": v.id, "name": v.name, "prefixes": _space_prefixes(v),
              "subnets": [{"name": s.name, "prefixes": _space_prefixes(s)} for s in getattr(v, "subnets", None) or []]}
             for v in network.virtual_networks.list_all()]
 
 
-def _read_public_ips(network, _seen=None) -> list[dict]:
+def _read_public_ips(network, _seen=None, _resources=None) -> list[dict]:
     return [{"id": p.id, "address": p.ip_address, "kind": _pip_kind(p), "attached_to": _pip_holder(p)}
             for p in network.public_ip_addresses.list_all() if getattr(p, "ip_address", None)]
 
 
-def _read_public_prefixes(network, _seen=None) -> list[dict]:
+def _read_public_prefixes(network, _seen=None, _resources=None) -> list[dict]:
     return [{"id": p.id, "prefix": p.ip_prefix, "kind": "nat_gateway" if getattr(
                 getattr(p, "nat_gateway", None), "id", None) else "other",
              "attached_to": str(getattr(getattr(p, "nat_gateway", None), "id", None) or "")}
             for p in network.public_ip_prefixes.list_all() if getattr(p, "ip_prefix", None)]
 
 
-def _read_frontends(network, _seen=None) -> list[dict]:
+def _read_frontends(network, _seen=None, _resources=None) -> list[dict]:
     return [{"id": f.id, "address": f.private_ip_address, "lb": lb.id}
             for lb in network.load_balancers.list_all()
             for f in getattr(lb, "frontend_ip_configurations", None) or []
             if getattr(f, "private_ip_address", None)]
 
 
-def _read_nics(network, _seen=None) -> list[dict]:
+def _read_nics(network, _seen=None, _resources=None) -> list[dict]:
     return [{"id": n.id, "vm": str(getattr(getattr(n, "virtual_machine", None), "id", None) or ""),
              "forwarding": getattr(n, "enable_ip_forwarding", None) is True,
              "private_ips": [a for c in getattr(n, "ip_configurations", None) or []
@@ -132,23 +136,45 @@ class _Partial(Exception):
         self.items, self.missed = items, missed
 
 
-def _groups(seen: dict) -> list[str]:
-    """The resource groups of every resource the listings before read, each once (ARM ignores their case)."""
+def _groups_of(ids) -> list[str]:
+    """The resource groups of ARM ids, each once (ARM ignores their case), in order."""
     found: dict[str, str] = {}
-    for k in ("vnets", "public_ips", "prefixes", "frontends", "nics"):
-        for rid in (str(x.get(f) or "") for x in seen.get(k) or [] for f in ("id", "attached_to", "lb", "vm")):
-            parts = rid.split("/")
-            low = [p.lower() for p in parts]
-            if "resourcegroups" in low and (i := low.index("resourcegroups") + 1) < len(parts) and parts[i]:
-                found.setdefault(parts[i].lower(), parts[i])
+    for rid in ids:
+        parts = str(rid or "").split("/")
+        low = [p.lower() for p in parts]
+        if "resourcegroups" in low and (i := low.index("resourcegroups") + 1) < len(parts) and parts[i]:
+            found.setdefault(parts[i].lower(), parts[i])
     return sorted(found.values(), key=str.lower)
 
 
-def _read_local_gateways(network, seen: dict) -> list[dict]:
-    """By group: a group refused, or groups a listing before left unknown — the listing partial, said."""
+def _groups(seen: dict) -> list[str]:
+    """The resource groups of every resource the listings before read, each once."""
+    return _groups_of(str(x.get(f) or "") for k in ("vnets", "public_ips", "prefixes", "frontends", "nics")
+                      for x in seen.get(k) or [] for f in ("id", "attached_to", "lb", "vm"))
+
+
+def _gateway_groups(resources) -> list[str]:
+    """ISO15c (#1831): the groups that hold a local network gateway, over the whole subscription — its
+    resource listing filtered on their type (Reader, `Microsoft.Resources/subscriptions/resources/read`),
+    every page. No resource client (azure-mgmt-resource absent): raised, said as a listing not read."""
+    if resources is None:
+        raise RuntimeError("no resource client (azure-mgmt-resource)")
+    return _groups_of(r.id for r in resources.resources.list(filter=f"resourceType eq '{GATEWAY_TYPE}'"))
+
+
+def _read_local_gateways(network, seen: dict, resources=None) -> list[dict]:
+    """By group: the groups the listing by type names, and those the listings before hold. The listing by
+    type not read (a gateway alone in its group unseen), a group refused, or — the listing by type not
+    read — the groups a listing before left unknown: the listing partial, each part said."""
     items: list[dict] = []
-    missed: list = [("groups unknown", f"{u.get('what')} not read") for u in seen.get("unread") or []]
-    for group in _groups(seen):
+    missed: list = []
+    try:
+        typed = _gateway_groups(resources)
+    except Exception as exc:
+        typed = []
+        missed.append(("the subscription's listing by type", exc))
+        missed += [("groups unknown", f"{u.get('what')} not read") for u in seen.get("unread") or []]
+    for group in _groups_of(f"/resourceGroups/{g}" for g in typed + _groups(seen)):
         try:
             items += [_site(g, [getattr(g, "gateway_ip_address", None), _bgp_peer(getattr(g, "bgp_settings", None))],
                             getattr(getattr(g, "local_network_address_space", None), "address_prefixes", None))
@@ -160,7 +186,7 @@ def _read_local_gateways(network, seen: dict) -> list[dict]:
     return items
 
 
-def _read_vpn_sites(network, _seen=None) -> list[dict]:
+def _read_vpn_sites(network, _seen=None, _resources=None) -> list[dict]:
     out = []
     for s in network.vpn_sites.list():
         links = getattr(s, "vpn_site_links", None) or []
@@ -171,7 +197,7 @@ def _read_vpn_sites(network, _seen=None) -> list[dict]:
     return out
 
 
-def _read_expressroute(network, _seen=None) -> list[dict]:
+def _read_expressroute(network, _seen=None, _resources=None) -> list[dict]:
     out = []
     for c in network.express_route_circuits.list_all():
         configs = [cfg for p in getattr(c, "peerings", None) or [] for cfg in (
@@ -196,14 +222,15 @@ def _unread(key: str, what: str, why) -> dict:
     return {"what": what, "key": key, "code": code, "error": reason}
 
 
-def read_client_network(network) -> dict:
+def read_client_network(network, resources=None) -> dict:
     """`{"vnets", "public_ips", "prefixes", "frontends", "nics", "local_gateways", "vpn_sites", "expressroute":
     [...], "unread": [{what, key, code, error}]}` — each listing on its own: one refused is said, the others
-    read; one read in part (a group of the local gateways refused) keeps what it read, each part missed said."""
+    read; one read in part (a group of the local gateways refused) keeps what it read, each part missed said.
+    `resources`: azure-mgmt-resource's client (ISO15c), which names the groups that hold a local gateway."""
     out: dict = {"unread": []}
     for key, what, read in CLIENT_NETWORK_READS:
         try:
-            out[key] = read(network, out)
+            out[key] = read(network, out, resources)
         except _Partial as part:
             out[key] = part.items
             out["unread"] += [_unread(key, f"{what} ({where})", why) for where, why in part.missed]
@@ -221,4 +248,16 @@ class ClientNetworkMixin:
         if self.dry_run:
             return {}
         self._ensure_clients()
-        return read_client_network(self._network)
+        return read_client_network(self._network, _resource_client(self))
+
+
+def _resource_client(connector):
+    """ISO15c: azure-mgmt-resource's client on the connector's credential and subscription, built once;
+    None when it can't be (the package absent): the listing by type is then said not read."""
+    if getattr(connector, "_resources", None) is None:
+        try:
+            from azure.mgmt.resource.resources import ResourceManagementClient
+        except ImportError:
+            return None
+        connector._resources = ResourceManagementClient(connector._credential, connector._subscription_id)
+    return connector._resources
