@@ -5744,7 +5744,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 3 $ par jour (MBC2 ; 1 $ avant) | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
-| L'option « modèle local » : N appels par jour au lieu de dollars (MBC3) | éteinte | `GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY` | — (chaque appel compte le réel ÷ N, quel que soit le prix lu ; mal formée, 0 ou moins, pas un entier : éteinte, et dit au démarrage ; ne relève jamais le plafond par minute) |
+| L'option « modèle local » : N appels par jour au lieu de dollars (MBC3) | éteinte | `GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY` | — (chaque appel compte le réel ÷ N, quel que soit le prix lu ; mal formée, 0 ou moins, pas un entier, au-delà d'un milliard : éteinte, et dit au démarrage ; ne relève jamais le plafond par minute) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
 | Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4 ; 12 en service à la 1.0, en `loop`, ENQ7) |
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
@@ -5766,17 +5766,20 @@ ci-dessous, « Le compte partagé »).
 
 **Le prix lu, et le modèle local (MBC3, #1863).** Le disjoncteur compte chaque appel au prix que LiteLLM lui donne
 (`litellm.completion_cost`). Trois cas, mesurés le 07/12 avec LiteLLM 1.100.4 :
-- **un modèle que LiteLLM chiffre** au-dessus de 0 : compté à ce prix ;
-- **un prix de 0 $** : cru pour un **modèle local** seulement — `ollama/…`, `ollama_chat/…`, ou
-  `GLORFINDEL_LLM_BASE_URL` à une adresse locale (`localhost`, `host.docker.internal`, une IP de boucle locale,
-  privée RFC 1918, ULA `fc00::/7` ou lien-local ; l'adresse est lue telle qu'écrite, jamais résolue par DNS : un
-  nom interne n'est pas local). Ce modèle-là n'est borné que par le plafond par minute (PRT1). **Partout ailleurs,
-  un 0 est un prix inconnu**, compté `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` (0,05 $) : la table livrée de LiteLLM
-  liste `anthropic/claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM retombe sur elle sans le dire quand
-  sa table en ligne ne charge pas — avant MBC3, le disjoncteur était aveugle ;
-- **un modèle que LiteLLM ne sait pas chiffrer** (`openai/<modèle>` servi par vLLM, LM Studio, llama.cpp ;
-  `hosted_vllm/…`) : inconnu, 0,05 $ l'appel — environ cent appels par jour aux défauts, puis le disjoncteur
-  saute sur une dépense qui n'a jamais eu lieu.
+- **un prix au-dessus de 0** : compté à ce prix, que le modèle soit local ou non ;
+- **un modèle local** — `ollama/…`, `ollama_chat/…`, ou `GLORFINDEL_LLM_BASE_URL` à une adresse locale
+  (`localhost`, `host.docker.internal`, une IP de boucle locale, privée RFC 1918, ULA `fc00::/7` ou lien-local ;
+  l'adresse est lue telle qu'écrite, jamais résolue par DNS : un nom interne n'est pas local) : un prix de 0 $
+  lu, **ou un prix que LiteLLM ne sait pas lire** (il lève : `ollama_chat/llama3`, que la table ne liste que sous
+  `ollama/`, ou `openai/<modèle>` à `http://localhost:8000`, servi par vLLM, LM Studio, llama.cpp), compte 0 $.
+  Ce modèle-là n'est borné que par le plafond par minute (PRT1) ; pour une borne par jour, l'option
+  « modèle local », ci-dessous ;
+- **un modèle qui n'est pas local** : un 0 $ est un prix inconnu, compté `GLORFINDEL_MODEL_UNKNOWN_CALL_USD`
+  (0,05 $) — la table livrée de LiteLLM liste `anthropic/claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM
+  retombe sur elle sans le dire quand sa table en ligne ne charge pas : avant MBC3, le disjoncteur était aveugle.
+  Un modèle que LiteLLM ne sait pas chiffrer (`openai/<modèle>` à un nom interne, `hosted_vllm/…`) est inconnu
+  aussi : environ cent appels par jour aux défauts, puis le disjoncteur saute sur une dépense qui n'a peut-être
+  jamais eu lieu — l'option « modèle local » en est le remède.
 
 ```mermaid
 flowchart LR
@@ -5784,10 +5787,9 @@ flowchart LR
     O -->|"oui (N)"| N["le réel ÷ N<br/>quel que soit le prix"]
     O -->|"non"| P{"le prix<br/>de LiteLLM"}
     P -->|"> 0 $"| K["compté à ce prix"]
-    P -->|"0 $"| L{"modèle local ?<br/>ollama/, ollama_chat/,<br/>adresse locale"}
+    P -->|"0 $, ou pas de prix<br/>(LiteLLM lève)"| L{"modèle local ?<br/>ollama/, ollama_chat/,<br/>adresse locale"}
     L -->|"oui"| Z["0 $, borné par<br/>le plafond par minute"]
     L -->|"non"| U["inconnu : 0,05 $"]
-    P -->|"pas de prix"| U
     classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
     classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
@@ -5796,33 +5798,53 @@ flowchart LR
     class U warn
 ```
 
-**L'option « modèle local »** (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) sert ce dernier cas, et un modèle servi à
-une adresse que la watch ne lit pas comme locale (un nom interne) : N appels par jour au lieu de dollars, quel que
-soit le prix lu. Chaque appel compte le réel du jour divisé par N (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` ÷ N), un
+**L'option « modèle local »** (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) sert un modèle servi à une adresse que
+la watch ne lit pas comme locale (un nom interne) et que LiteLLM ne chiffre pas, et un modèle local qu'on veut
+borner par jour : N appels par jour au lieu de dollars, quel que soit le prix lu. Chaque appel compte le réel du jour divisé par N (`GLORFINDEL_MODEL_REAL_USD_PER_DAY` ÷ N), un
 appel inconnu aussi : toute la mécanique reste entière — les enveloppes, la part d'une VM, la réserve des graves,
 les exercices —, chaque borne vaut désormais tant d'appels (la part d'une VM, 3 $ sur 5 $ : 3/5 de N). Le choix :
 un compteur d'appels à part aurait doublé le disjoncteur ; diviser le réel garde un seul compte, et les dollars
 affichés par la console restent exacts dans leur unité. Absente, l'option est éteinte. Mal formée, à 0 ou moins,
-pas un entier (`2.5`, `inf`), ou avec un réel à 0 $ : éteinte, et la watch le dit à son démarrage, en jaune —
-jamais une borne de 0 en silence, jamais aucune borne. Elle ne relève jamais le plafond par minute (PRT1).
+pas un entier (`2.5`, `inf`), au-delà d'un milliard d'appels par jour, ou avec un réel à 0 $ : éteinte, et la
+watch le dit à son démarrage, en jaune — jamais une borne de 0 en silence, jamais aucune borne, jamais un
+démarrage qui tombe. Elle ne relève jamais le plafond par minute (PRT1). Elle ne compte que les appels de cette
+watch : une ligne du planificateur d'Annatar au prix inconnu (`usd: null`, un autre modèle, facturé) garde le prix
+d'un appel inconnu configuré (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`). Posée sur un modèle qui n'est pas local et
+que LiteLLM chiffre au-dessus de 0, des appels remplacent des dollars réellement dépensés : la ligne de
+démarrage le dit en jaune.
 
 **La ligne de démarrage.** La watch dit son modèle, s'il est local, le prix lu pour un million de jetons en entrée
 et en sortie, sa source, et comment le disjoncteur le compte — sans requête réseau ni appel au modèle (la source
 est ce que LiteLLM a noté à son import, `get_model_cost_map_source_info`) :
 
 ```
-model price: anthropic/claude-sonnet-5-5 (not local) — $3.00/M in, $15.00/M out (LiteLLM's online map): counted at this price
+model price: anthropic/claude-sonnet-5-5 (not local) — $2.00/M in, $10.00/M out (LiteLLM's online map): counted at this price
 model price: anthropic/claude-sonnet-5-5 (not local) — $0.00/M in, $0.00/M out (LiteLLM's shipped map): unknown — $0 for a model that is not local: each call counted $0.05 (the shipped map lists it without a price; LiteLLM did not load its online map)
-model price: ollama/llama3 (local) — $0.00/M in, $0.00/M out (LiteLLM's online map): local ($0, bounded by the ceiling per minute)
+model price: ollama/llama3 (local) — $0.00/M in, $0.00/M out (LiteLLM's online map): local ($0, bounded by the ceiling per minute) — for a bound a day: GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N
+model price: ollama_chat/llama3 (local) — no price LiteLLM knows: local ($0, bounded by the ceiling per minute) — for a bound a day: GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N
 model price: openai/served (not local) — no price LiteLLM knows: local model: 400 calls a day — each counted $0.0125 (the real's $5.00 / 400), whatever the price read
 ```
 
-Une ligne en jaune est un prix inconnu, ou l'option éteinte avec sa raison (« GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY
-unreadable … the option « local model » is off ») : à corriger avant de compter sur le disjoncteur. Le journal
+Une ligne en jaune est un prix inconnu, l'option éteinte avec sa raison (« GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY
+unreadable … the option « local model » is off »), ou l'option posée sur un modèle facturé (« calls stand in for
+dollars really spent ») : à corriger avant de compter sur le disjoncteur. Le journal
 (`runs/glorfindel/model_calls/<jour>.jsonl`) garde le prix compté de chaque appel : `usd` à `null` pour un prix
 inconnu (le lecteur le compte au prix d'un appel inconnu), le réel ÷ N sous l'option. Le planificateur
-d'Annatar (`eregion_core/model_spend.py`, à son adresse `ANNATAR_LLM_BASE_URL`) et le harnais
-(`scripts/harness_meter.py`, le plafond de HRN2) suivent la même règle du 0 $.
+d'Annatar (`eregion_core/model_spend.py`, à son adresse `ANNATAR_LLM_BASE_URL`) suit la même règle, un modèle
+local sans prix lisible compris. Le harnais (`scripts/harness_meter.py`) ne fait que mesurer : il suit la règle du
+0 $, mais dit « unknown » un modèle local que LiteLLM ne sait pas chiffrer — son plafond (HRN2) borne aussi le
+nombre d'appels.
+
+**Limites connues.**
+- Un modèle d'un fournisseur payant envoyé par un relais local — `anthropic/…` derrière un proxy LiteLLM à
+  `http://localhost:4000` — compte comme local, puisque l'adresse l'est : un 0 $ de la table livrée y serait cru,
+  et le disjoncteur redeviendrait aveugle. Avec un tel relais, posez l'option « modèle local », ou bornez la
+  dépense au relais lui-même.
+- La ligne dit « LiteLLM's shipped map » : la table en ligne n'a pas chargé à l'import (pas d'accès sortant, ou
+  `LITELLM_LOCAL_MODEL_COST_MAP=True`), et un modèle récent peut y manquer ou y valoir 0. Le remède : ouvrir à la
+  watch l'accès sortant vers la table en ligne de LiteLLM (`model_prices_and_context_window.json`, lu à l'import
+  sur `raw.githubusercontent.com`, ou à l'adresse que donne `LITELLM_MODEL_COST_MAP_URL`), retirer
+  `LITELLM_LOCAL_MODEL_COST_MAP` s'il est posé, puis redémarrer la watch ; ou poser l'option « modèle local ».
 
 **La part du réel dans le plafond par minute (PRT3b, #1316).** Le plafond de PRT1 (10 appels par minute,
 dont 6 au plus pour les basses) est celui de toute la watch. Au run du 29/11, l'exercice l'a pris en
@@ -5998,8 +6020,8 @@ recommandée contre les abus). Il borne les appels de cette watch, dans son proc
   appels au prix inconnu, 0,15 $ ou plus chacune : trois tirages, et les tours de son enquête) ; sur deux
   hôtes, ou deux journaux, elles dépensent chacune tout leur budget ;
 - un prix que LiteLLM ne connaît pas, ou un 0 $ hors d'un modèle local (MBC3) : il compte 0,05 $ par appel
-  (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`), qui peut être moins que le vrai prix ; un modèle local (0 $) n'est borné
-  que par le plafond par minute, sauf sous l'option « modèle local » ;
+  (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`), qui peut être moins que le vrai prix ; un modèle local (0 $ lu, ou pas
+  de prix lisible) n'est borné que par le plafond par minute, sauf sous l'option « modèle local » ;
 - le compte et son journal effacés ensemble : la journée repart à 0, comme un premier démarrage ; la
   ligne de démarrage de la watch le dit (« no count and no journal of calls »). Un seul des deux
   perdu, la journée est reconstruite, ou comptée pleine (ci-dessus, « Le compte perdu ») ;

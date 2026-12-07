@@ -652,11 +652,13 @@ flowchart LR
   inconnu compte 0,05 $ — un dépassement possible, jamais 0 ; un appel refusé par la limite du fournisseur
   (429) compte 0. **Un prix de 0 $** (MBC3, #1863, `glorfindel/model_price.py`) n'est cru que d'un modèle
   local — `ollama/…`, `ollama_chat/…`, ou `GLORFINDEL_LLM_BASE_URL` à une adresse locale lue telle qu'écrite
-  (`eregion_core.models.is_local`, sans DNS) — et ce modèle n'est borné que par le plafond par minute ; partout
-  ailleurs, un 0 est un prix inconnu : la table livrée de LiteLLM 1.100.4 liste `claude-sonnet-5-5` sans prix et
-  le chiffre 0, et LiteLLM retombe sur elle sans le dire. **L'option « modèle local »**
-  (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) compte chaque appel le réel ÷ N, quel que soit le prix lu : N appels
-  par jour, chaque borne en tant d'appels ; mal formée, éteinte et dite. La watch dit à son démarrage son
+  (`eregion_core.models.is_local`, sans DNS) ; pour ce modèle, un prix que LiteLLM ne sait pas lire (il lève :
+  `ollama_chat/llama3`, un vLLM à `localhost`) compte 0 aussi, et il n'est borné que par le plafond par minute ;
+  un prix au-dessus de 0 reste ce prix. Partout ailleurs, un 0 est un prix inconnu : la table livrée de LiteLLM
+  1.100.4 liste `claude-sonnet-5-5` sans prix et le chiffre 0, et LiteLLM retombe sur elle sans le dire.
+  **L'option « modèle local »** (`GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N`) compte chaque appel de la watch le
+  réel ÷ N, quel que soit le prix lu : N appels par jour, chaque borne en tant d'appels ; mal formée ou au-delà
+  d'un milliard, éteinte et dite ; les lignes du planificateur d'Annatar gardent le prix d'un appel inconnu. La watch dit à son démarrage son
   modèle, s'il est local, le prix lu et sa source (la table en ligne ou livrée de LiteLLM), sans requête
   ([`operations.md`](operations.md), « Le prix lu, et le modèle local »). Une décision n'est admise que si sa part — les appels qu'elle peut faire
   (`DecisionGate.share`, `decision_draws`), chacun au prix inconnu — tient dans ses seaux, à côté des parts
