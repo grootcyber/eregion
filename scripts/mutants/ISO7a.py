@@ -11,11 +11,11 @@ that changes nothing of it (M252). Measured by tests/unit/test_fallback_said.py:
 the journal, the fake Azure's rules left, the order of its calls.
 """
 _ISO = "glorfindel/providers/azure/isolation.py"
-_PAIR = (
-    "                    self._put_deny_rule(nsg_rg, nsg_name, in_name, \"Inbound\", priority[\"inbound\"], src=\"*\", dsts=ips)\n"
-    "                    placement[\"applied\"].append(in_name)\n"
-    "                    self._put_deny_rule(nsg_rg, nsg_name, out_name, \"Outbound\", priority[\"outbound\"], srcs=ips, dst=\"*\")\n"
-    "                    placement[\"applied\"].append(out_name)\n")
+_PAIR = (    # the pair written, each deny counted (PRB2's put_counted)
+    "                    put_counted(self, placement[\"applied\"], plan[\"existing\"], nsg_rg, nsg_name, in_name, \"Inbound\",\n"
+    "                                priority[\"inbound\"], src=\"*\", dsts=ips)\n"
+    "                    put_counted(self, placement[\"applied\"], plan[\"existing\"], nsg_rg, nsg_name, out_name, \"Outbound\",\n"
+    "                                priority[\"outbound\"], srcs=ips, dst=\"*\")\n")
 _NOTE = "                    note_same_address(self._network, guard, t, nsg_rg, nsg_name, ips, mates)  # R-A08: said, after\n"
 _REACH = "glorfindel/providers/azure/fallback_reach.py"
 _T = "tests/unit/test_fallback_said.py::"

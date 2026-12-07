@@ -21,6 +21,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     kept_cut.py                 what a deny on every address kept behind a turned rule cuts, said (ISO22)
     narrow.py                   an orphan rule narrowed to the addresses of the VMs held (U1G)
     network.py                  NICs and NSGs: reads, rule writes, names
+    landed.py                   a deny of ours that raised, read: counted when on the NSG (PRB2)
     quarantine.py               the quarantine NSG
     quarantine_origin.py        the original NSG its tag keeps, a bare NIC's looked up (SEC-H)
     quarantine_refusal.py       a quarantine refused: remembered, read again at a put-back, not retried there (ISO36)
@@ -85,6 +86,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.quarantine_refusal",
     "glorfindel.providers.azure.quarantine",
     "glorfindel.providers.azure.network",
+    "glorfindel.providers.azure.landed",
     "glorfindel.providers.azure.run_command",
     "glorfindel.providers.azure.noted",
     "glorfindel.providers.azure.isolation",

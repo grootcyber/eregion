@@ -7325,6 +7325,53 @@ rétro-compatibilité de l'état comme un ancien format, et supprimait les deny 
 quarantaine **partagé**. Toutes les VMs en quarantaine du même groupe étaient rouvertes. La
 machine ne l'a trouvé qu'à 5 000 séquences.
 
+**PRB2 (07/12, #1804) : un deny d'isolation ou de blocage écrit sous un 429, compté.** La relecture de
+PRB1 a demandé la même famille ailleurs : l'isolation par règles (`isolation.py`) et le blocage d'une
+adresse (`blocks.py`) ne comptaient dans `applied` (ce que leur état partiel nomme) que les denies qui
+avaient répondu. **Mesuré d'abord**, sur le faux Azure, la faute de la machine `(k, "after-429")` : la
+k-ième écriture atterrit puis lève. Pour k = 1 (une carte à NSG dédié, un NSG de sous-réseau partagé)
+et k = 3 (la première écriture de la seconde carte de Db--01), la règle reste sur le NSG ; pour k = 1,
+aucun état d'isolation et aucune entrée de blocage ; pour k = 3, l'état nomme la première carte
+seulement. **Chaque sortie de l'opérateur la retrouvait par son nom** : la levée (`_sweep_isolation`),
+le déblocage (`_sweep_block`, même sans entrée) et le `reset` (`sweep_vm_rules`) la retiraient. **Rien
+d'autre** : un blocage d'Internet sans entrée n'expirait jamais (l'expiration et le plafond de BLK1 ne
+lisent que les entrées), la console ne voyait ni la VM coupée en entrée ni le blocage, et l'escalade
+disait l'isolation échouée, pas partielle.
+**Pourquoi la machine ne le voyait pas** : I8 exige un état d'une isolation qui a levé après avoir isolé
+une partie de la VM *sans faute jouée* (ISO1) ; une faute jouée l'exempte, faute de pouvoir dire sans
+lire le code si l'écriture a atterri (A0). La faute `after-429` le sait pourtant : elle a atterri.
+**Correctif, fidèle à PRB1** : l'écriture qui a levé est relue (`landed.py`, `put_counted`) ; non
+absente, présente ou sa lecture en échec aussi, la règle est comptée, l'état ou l'entrée l'écrit
+`partial`, `PartialActionError` est levée. **Une règle déjà là quand le plan a lu le NSG n'est pas
+comptée** : un premier correctif sans cette garde rendait partielle une isolation tenue, réappliquée
+puis refusée (la règle lue présente était la sienne), et une isolation partielle n'est plus
+réaffirmée — la séquence figée de L1V (`test_an_isolation_left_on_a_former_address_is_said_gone_not_bypassed`)
+perdait la carte de sa disparition.
+**La relecture (r1) : une remise en place sous un 429.** La réaffirmation remet une règle disparue d'une
+tenue (`reassert.py`, `isolate_vm` et `block_suspicious_ip`) : cette règle n'est plus sur le NSG quand le
+plan le lit, la garde ne la couvre pas ; atterrie sous un 429, elle était comptée, la tenue entière
+écrite `partial`, plus jamais réaffirmée, sa disparition suivante ni remise ni dite. Mesuré par une
+séquence figée (tenue, règle retirée, remise sous `after-429`, état entier, passe suivante, seconde
+disparition remise ou dite), pour l'isolation et le blocage, la règle entrante à la première ou la
+seconde écriture, la sortante à la seconde : **6 cas rouges sur 9ec8ef70**, verts après. Sur main
+33e4a427, la remise de l'entrante seule passait (la régression était propre à PRB2), les deux où la
+seconde écriture échoue étaient déjà rouges. **Correctif** : seul ce que rien ne nomme encore est
+compté — un échec sur la première carte dont les règles comptées sont toutes nommées par l'état sur ce
+NSG (`named_already`) laisse l'état entier et lève l'erreur nue. **Limites connues, non corrigées** : un
+échec sur une carte suivante, après d'autres écrites, écrit toujours l'état `partial`, comme sur main ;
+une écriture refusée avant d'atterrir dont la relecture échoue aussi (un 429, puis un 429 sur la
+lecture) est comptée bien qu'absente, le côté sûr.
+**La preuve** : `tests/unit/test_landed_rule.py`, rouge sur `origin/main` 33e4a427 (16 cas : l'état ou
+l'entrée qui ne nomme pas la règle atterrie, la lecture en échec) ; les sorties (levée, déblocage,
+reset) la retirent, vertes avant comme après : elles figent la couverture par le nom ; une écriture
+refusée avant d'atterrir ne nomme rien, et une tenue réappliquée, sa première écriture atterrie sur la
+règle déjà là puis levée, reste entière (son état perdu : rien d'inventé). La machine à 500 séquences
+passe. Mutants (`scripts/mutants/PRB2.py`) : **M1927** (l'écriture qui a levé jamais relue), **M1928**
+(comptée seulement lue présente), **M1929** (une règle déjà là comptée comme posée par l'écriture
+refusée), **M1909** (une remise que l'état nomme déjà comptée : la tenue écrite `partial`).
+**Hors du lot, non mesurés** : l'association du NSG de quarantaine à une carte atterrie sous un 429
+(`_quarantine_placement`), et le blocage de périmètre (`_block_ip_subnet`).
+
 ## Cadence
 
 ```mermaid

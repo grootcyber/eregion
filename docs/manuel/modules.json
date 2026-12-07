@@ -1729,6 +1729,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-isolement-blocage-regle-posee-sous-429",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A deny of an isolation or a block whose write raised is read: landed (a 429 after the write) or unreadable, it is counted, the state or the block's entry written partial and naming it, PartialActionError raised; a block of the Internet left that way now expires, the console sees it; only what nothing names yet is counted: a rule already on the NSG when the plan read it, or already named by the state on that NSG (the reassertion's put-back landed under a 429), leaves the hold whole and reasserted; a failure on a later network interface still writes it partial, as on main; release, unblock and reset still find it by its name; mutants M1927-M1929, M1909 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "PRB2"
+   ],
+   "issue": 1804,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "g-fournisseurs",
    "composant": "glorfindel",
    "poste": "g-agir",
