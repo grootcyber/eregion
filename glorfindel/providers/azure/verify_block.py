@@ -129,7 +129,7 @@ class VerifyBlockMixin(BlockPairMixin):
                     off = [p for p in ps if (p["nsg_rg"].lower(), p["nsg_name"].lower()) not in governing]
                     ps = [p for p in ps if p not in off]
                     if t0.get("quarantine"):
-                        q = self._quarantine_blocks(t0["quarantine"], ip, cache)
+                        q = self._quarantine_blocks(t0["quarantine"], ip, cache, t0, resource_id)
                         if q == "blocks":
                             # Blocked now, by the quarantine. The block's own rules may
                             # be gone (a `terraform apply`): said, so the reassertion puts
