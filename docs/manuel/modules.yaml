@@ -2936,6 +2936,16 @@ briques:
     issue: 1686
     doc: docs/design/registre-isolation.md
 
+  - id: g-perimetre-contourne-unverified
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A merged block whose check concludes nothing for the VM, its perimeter pair read bypassed for sure: one sentence more on the 'unverified' card already written, the NSG named, the subnet's other VMs reached (the maintainer's choice of 07/12); never on a 'may be'; a waiting card follows the perimeter as it comes or goes; no card more, nothing written; mutants M2550-M2552 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO12b]
+    issue: 1830
+    doc: docs/design/registre-isolation.md
+
   - id: g-etiquettes-service
     composant: glorfindel
     poste: g-verifier
