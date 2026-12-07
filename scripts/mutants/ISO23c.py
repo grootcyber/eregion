@@ -6,10 +6,12 @@ a deletion is read in the watch's subscription only (another subscription's id i
 outside the subscription guard), M5546 (`reset --from-azure` without `again`). The review r1: M5560 (the reset's
 verdict no longer the release's: `left` counted on a `released`), M5561 (a rule left's gesture cut off the
 console's line), M5562 (a held lift's reason cut at its own « — » on the page). The review r2: M5585 (the
-queue's reset with rules left said « clean » again)."""
+queue's reset with rules left said « clean » again). The review r3: M5586 (the bench's history
+blind to `released_left`: the quarantine left open, « no lift found »)."""
 HL = "glorfindel/human_lift.py"
 _T = "tests/unit/test_gone_vm_recreated.py"
 _C = "tests/unit/test_lift_receipt_console.py"
+_B = "tests/unit/test_bench_snapshot.py"
 
 MUTANTS = [
     ("M5542", "a VM created again under a deleted VM's id said to start without probation even when the deleted "
@@ -53,8 +55,14 @@ MUTANTS = [
      "glorfindel/queue_watch.py",
      "            return \"done\", {\"status\": \"released_left\", **",
      "            return \"done\", {\"status\": \"clean\", **"),
+    ("M5586", "the bench's history blind to a reset noted `released_left`: the quarantine of a deleted VM stays "
+              "open, a point taken after the lift refused « no lift found », the bench stuck on the name "
+              "(ISO23c r3, finding 1)", "scripts/bench_history.py",
+     '          "released_left")      # a reset done, its deleted VM\'s rules said (ISO23c r3, Q31 A)\n',
+     "          )\n"),
 ]
 TESTS = {"M5542": f"{_T} -k suspended", "M5543": f"{_T} -k suspended",
          "M5544": f"{_T} -k never_resumes", "M5545": f"{_T} -k another_subscription",
          "M5546": f"{_T} -k reset_from_azure", "M5560": f"{_T} -k released_with_rules_left",
-         "M5561": f"{_C} -k gesture_whole", "M5562": f"{_C} -k held", "M5585": f"{_T} -k released_with_rules_left"}
+         "M5561": f"{_C} -k gesture_whole", "M5562": f"{_C} -k held", "M5585": f"{_T} -k released_with_rules_left",
+         "M5586": f"{_B} -k deleted_vm_with_rules_left"}

@@ -71,7 +71,8 @@ RUN_COMMAND_MAX_S = 90 * 60.0
 from glorfindel.providers.azure.own_run_command import DRAIN_AFTER_S, DRAIN_BEFORE_S  # noqa: E402
 
 # The lifts that hold: a release done, or nothing left to release, a reset clean.
-LIFTED = ("released", "nothing_to_release", "clean")
+LIFTED = ("released", "nothing_to_release", "clean",
+          "released_left")      # a reset done, its deleted VM's rules said (ISO23c r3, Q31 A)
 # An isolation by the console or the bot: its line is written after its action — its start taken
 # this much before, to be prudent.
 MANUAL_BEFORE_S = 600.0
