@@ -351,6 +351,26 @@ def test_an_older_name_on_that_nsg_aimed_elsewhere_is_left_and_said(own_nsg_worl
     assert len([n for n in rules if n.startswith("glorfindel-")]) == 2
 
 
+def test_a_block_under_the_older_names_on_the_nics_own_nsg_its_state_lost_is_left_and_said(own_nsg_world,
+                                                                                           monkeypatch):
+    """SRV1 (#1808): the NIC on its NSG still, the block placed by an earlier version there, its state lost. The
+    view of that NSG alone sees the pair — the NIC has an NSG of its own, the search of the subscription's NSGs
+    for an unplaced NIC (INV9, `_unplaced_blocks`) never runs: nothing proves it the NIC's, left and said with
+    the command, never `unblocked` with it there (M6234: `test_a_block_under_the_older_names_its_state_lost_…`
+    reads the bare NIC, where INV9 says it too). The operator takes it off: then it is."""
+    f, c, own = own_nsg_world
+    with monkeypatch.context() as m:
+        m.setattr(NetworkMixin, "_placement_rule_base", _older_base)
+        assert c.block_suspicious_ip("203.0.113.7", A)["status"] == "blocked"
+    _lose_states()
+    assert c.verify_block_ip("203.0.113.7", A)["verified"] is True    # read under its older names: it blocks
+    out = c.unblock_ip("203.0.113.7", A)
+    left = [n for n in f.nsgs[key(own)]["rules"] if n.startswith("glorfindel-")]
+    assert out["status"] == "unblock_partial" and len(left) == 2, out
+    assert len(_by_hand(f, out["failed"])) == 2
+    assert not [n for n in f.nsgs[key(own)]["rules"] if n.startswith("glorfindel-")]
+
+
 def test_two_long_ipv6_blocks_never_share_a_name():
     """A prefix with no room for the VM (an IPv6 block's, before its token — ISO19, test_block_ipv6.py; any
     other now): the prefix kept as its own hash, one name per prefix — cut to the room, two neighbours took
