@@ -108,6 +108,60 @@ emit(JSON.stringify({ low: low.legend, arr: low.arr, left: left.legend, feed: le
     assert legend["left"]["maxH"] == 754 // 3 and legend["feed"]["maxH"] >= 754 - legend["feed"]["top"] - 754 // 3 - 24 - int(754 * 0.22) - 14
 
 
+def test_a_wide_window_to_judge_goes_down_to_guardrails_never_under_its_45_percent():
+    """SKY14 (#1815; Jonathan 07/12, on a 34″ screen, then on the mockup): To judge scrolled at 45 % of the sky, the room
+    under it empty. GUARDRAILS' own height first, To judge the rest of the column, their gap kept; never under 45 %:
+    GUARDRAILS opened taller, To judge keeps what it had and GUARDRAILS scrolls."""
+    def run(w, h, judge, guard):
+        return json.loads(js_engine.run(SKY + f"""
+const heightOf = (name, w) => name === 'judge' ? {judge} : name === 'guard' ? {guard} : name === 'legend' ? 64 : 120;
+const L = InfraSky.skyLists({{ w: {w}, h: {h} }}, heightOf);
+emit(JSON.stringify({{ arr: L.arr, judge: L.judge, guard: L.guard }}));
+"""))
+    # The skies of 07/12, measured in Chromium: a 34″ (3423 × 1260), a desktop (1920 × 1080), a laptop (1600 × 900);
+    # 14 cards to judge (621 px), GUARDRAILS folded (156 px).
+    for w, h in ((3400, 1158), (1900, 978), (1584, 798)):
+        got = run(w, h, 621, 156)
+        j, g = got["judge"], got["guard"]
+        assert got["arr"] == "sides", (w, h)
+        assert j["maxH"] == h - 16 - 156 - 14 - 32 > int(h * 0.45), (w, h, j)    # down to GUARDRAILS, the gap kept
+        assert g["maxH"] >= 156, (w, h, g)                                       # GUARDRAILS whole, never squeezed
+        assert 16 + min(621, j["maxH"]) + 32 <= h - 14 - 156, (w, h)             # To judge ends above it
+    opened = run(3400, 1158, 621, 900)                       # GUARDRAILS opened (« what is this? »), taller than half
+    j, g = opened["judge"], opened["guard"]
+    assert j["maxH"] == int(1158 * 0.45)                     # To judge keeps its 45 %
+    assert 16 + min(621, j["maxH"]) + 32 <= 1158 - 14 - min(900, g["maxH"])   # GUARDRAILS under it, the gap kept
+    for guard in (156, 900):                                 # a To judge of 2000 px: it scrolls, GUARDRAILS under it
+        j, g = (got := run(3400, 1158, 2000, guard))["judge"], got["guard"]
+        assert j["maxH"] < 2000 and 16 + j["maxH"] + 32 <= 1158 - 14 - min(guard, g["maxH"]), (guard, j, g)
+
+
+_TOGGLE = r"""
+const calls = [], heard = [];
+const list = { dataset: {}, addEventListener: (type, fn, capture) => heard.push({ type, fn, capture }),
+               querySelector: () => null, querySelectorAll: () => [] };
+const word = { textContent: '', className: '' };
+const doc = { getElementById: id => (id === 'guard-list' ? list : id === 'guard-word' ? word : null) };
+let _state = {}, full = true;
+const _grSection = () => ({ bad: 0, word: 'all held', cls: '', html: '' }), _skyWrite = () => {}, _showMobileTab = () => {};
+const _skyFull = () => full, _skyLists = () => calls.push('lists'), _skyPlaceAll = () => calls.push('place');
+FNS
+renderGuardrails(); renderGuardrails(); calls.splice(0);
+heard.forEach(h => h.fn()); const opened = calls.splice(0);
+full = false; heard.forEach(h => h.fn()); const table = calls.splice(0);
+emit(JSON.stringify({ heard: heard.map(h => [h.type, h.capture]), opened, table }));
+"""
+
+
+def test_a_guardrails_row_opened_at_a_click_places_the_lists_again_at_once():
+    """SKY14 (the relecture): GUARDRAILS' own height places To judge — a row opened at a click (`toggle`, which does not
+    bubble: heard on its way down) places the lists again at once, not at the next refresh; set once."""
+    got = json.loads(js_engine.run(_TOGGLE.replace("FNS", js_engine.take(JS, "renderGuardrails").replace("document.", "doc."))))
+    assert got["heard"] == [["toggle", True]]                # once, across renders, on its way down
+    assert got["opened"] == ["lists", "place"]               # placed again, the cards after
+    assert got["table"] == []                                # the table or a phone: nothing to place
+
+
 def test_a_tall_box_the_circle_at_its_top_the_three_under_it():
     got = _lists(1056, 1714)                                 # a vertical screen
     assert got["arr"] == "below" and got["align"] == "xMidYMin"

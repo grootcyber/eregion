@@ -7080,9 +7080,10 @@ lit comme le code le lit, toute carte que son NSG gouverne, hors celles de sa VM
 l'opérateur fait alors ce que la carte demande (I7b). Rouge depuis ISO5 (c98bfa77, 03/12, premier tag
 v0.7.5 ; `a_deny_made_a_group` n'existe pas avant). Figées : la séquence réduite et la trouvée. Mutant
 **M9880** (la lecture du groupe retirée). **La limite** : seul le côté vide est lu comme un groupe ; une
-règle `*` reste lue par ses adresses, alors que le produit la traite de même. **La question ouverte**, à
-Jonathan : le produit doit-il lire l'appartenance aux ASG pour ne garder que ce qui coupe vraiment ? Sans
-cela il garde plus, prudent, et la carte dit quoi faire.
+règle `*` reste lue par ses adresses, alors que le produit la traite de même. **La question** (le produit
+doit-il lire l'appartenance aux ASG pour ne garder que ce qui coupe vraiment ?) est tranchée B par
+Jonathan le 07/12 : pas pour l'instant, garder et dire ; il garde plus, prudent, et la carte dit quoi
+faire. Rien à coder ; revu si le cas se présente au banc ou sur le parc.
 
 **INV5b (05/12, #1676) : derrière une quarantaine au verdict inconnu, une paire partie ou contournée ne
 dit jamais la carte ouverte.** Trouvé par la relecture d'INV5 (r1, constat 1), un chemin ancien. web de
