@@ -10459,24 +10459,69 @@ def _i11_net() -> dict:
             "legacy": None, "data_subnet": None, "data_primary": False}
 
 
+_I11_OLDER = "glorfindel-block-192-31-196-7-db--01-db-nic-"     # the earlier version's names (SEC-H)
+
+
+def _i11_run(monkeypatch, fault, reached):
+    """The night of 27/11's three steps, the earlier version's third write under `fault`; `reached(m)` read
+    before the teardown, on the fake's rules and the block's entry: the state the sequence must end in."""
+    from glorfindel import actions
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_i11_net())
+        for rule, *draws in (
+                ("block_turned_then_reasserted", DB, DB, (2, "before-429"), "both", 22,
+                 (_i7b_nsg("rg-net", "nsg-subnet"),
+                  "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc"), "non_disruptive"),
+                ("an_earlier_version_isolates_or_blocks", DB, DB, (3, fault), "block", None),
+                ("concurrently", DB, "unblock", 0, DB, "reassert", "non_disruptive", 27)):
+            getattr(m, rule)(data=Script(*draws))
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+        older = sorted(n for n in m.fake.nsgs[_i7b_nsg("rg-net", "nsg-subnet")]["rules"] if n.startswith(_I11_OLDER))
+        reached(older, next((e for e in actions._load_block_entries(DB) if e.get("ip") == ATTACKER), None))
+    finally:
+        m.teardown()
+
+
 def test_the_sequence_of_seed_264378056_an_unblock_that_leaves_an_older_rule_said_is_a_state_held(monkeypatch):
     """I7c (#1293), the night of 27/11 (seed 264378056 at 2 000, `main` 00bd1997): « I11: unblock and
     reassert at once left …/Db--01 with a state that isn't Azure's ». Its `@reproduce_failure` no longer
     replays on `main` (the machine's draws changed since), the sequence still fails as scripted; reduced
     from 29 steps to 3. Db--01 blocked subnet-wide and on its NICs, a rule turned and reasserted; an
-    earlier version blocks it too, a 429 after its first write: one older-name rule, db-nic-1's inbound,
-    alone. The unblock (with the reassertion at once, or alone: the same end) takes off every rule it can
-    prove the VM's and leaves that one, nothing in the VM's state recording it for db-nic-1: « laissée »,
-    with its command (SEC-H, Jonathan's decision of 19/11) — the block entry kept, its placements gone,
-    partial, the rule in `unblock_failed`. The product is right; the oracle (`_consistent`) read « held »
-    on the entries with placements alone, and found a rule on Azure with no state for it. Red on `main`;
-    M8320 (`scripts/mutants/I7c.py`)."""
-    _run(monkeypatch, _i11_net(),
-         ("block_turned_then_reasserted", DB, DB, (2, "before-429"), "both", 22,
-          (_i7b_nsg("rg-net", "nsg-subnet"), "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc"),
-          "non_disruptive"),
-         ("an_earlier_version_isolates_or_blocks", DB, DB, (3, "after-429"), "block", None),
-         ("concurrently", DB, "unblock", 0, DB, "reassert", "non_disruptive", 27))
+    earlier version blocks it too, and is stopped after its third write: older-name rules on nsg-subnet,
+    nothing in the VM's state recording them. The unblock (with the reassertion at once, or alone: the
+    same end) takes off every rule it can prove the VM's and leaves those: « laissée », with its command
+    (SEC-H, Jonathan's decision of 19/11) — the block entry kept, its placements gone, the rules in
+    `unblock_failed`. The product is right; the oracle (`_consistent`) read « held » on the entries with
+    placements alone, and found a rule on Azure with no state for it. Red on `main`; M8320
+    (`scripts/mutants/I7c.py`).
+
+    I11b (#1818): the night's fault was a 429 after that third write (`(3, "after-429")`). Since PRB2
+    (#1805, 0ea320270) a deny that raised is read and, landed, counted: the earlier version's partial
+    block now names db-nic-1's older rule, the unblock takes it off, nothing is left, the state never
+    reached — M8320 survived the 0.8.1 release gate (the next test says that path). The state is still
+    reachable, by what PRB2 cannot count: the process stopped after the write landed (`after-crash`, a
+    `BaseException` past `put_counted`) — or a real earlier version, which never read its writes back.
+    The end state is checked here, so that a change of path is red, never a mutant silently let through."""
+    def reached(older, entry):
+        assert older, "I11b: the earlier version's rules gone — the sequence no longer reaches its state"
+        assert entry is not None and not entry.get("placements") and entry.get("unblock_failed"), (
+            f"I11b: the block's entry is not the one kept by an unblock that leaves a rule: {entry}")
+    _i11_run(monkeypatch, "after-crash", reached)
+
+
+def test_the_sequence_of_seed_264378056_under_a_429_after_the_write_counts_the_older_rule_since_prb2(monkeypatch):
+    """I11b (#1818): the night's own fault, a 429 after the earlier version's third write, since PRB2 (#1805):
+    the rule landed is read and counted, its entry names it, and the unblock (with the reassertion at once)
+    takes every rule of the block off — nothing left, the entry gone. Why the night's sequence stopped
+    measuring M8320; the state of the previous test is reached only by a write nothing reads back."""
+    def reached(older, entry):
+        assert not older, f"I11b: an older rule counted under a 429 was left by the unblock: {older}"
+        assert entry is None, f"I11b: the block's entry kept, every rule of it taken off: {entry}"
+    _i11_run(monkeypatch, "after-429", reached)
 
 
 # RSM3b (#1329), the review of RSM3 (25/11): one NSG on two subnets of a VM. nsg-subnet on app and on data (the
