@@ -123,7 +123,7 @@ def _cli(monkeypatch, conn):
     monkeypatch.setattr(gestures, "reset_targets", lambda rid: ([{"resource_id": rid}], []))
     monkeypatch.setattr(human_lift, "engage", lambda rid, lift, by, fn, *a, **k: ran.append(lift.get("door"))
                         or {"status": "x", "failed": [], "deleted": [], "note": ""})
-    monkeypatch.setattr(gestures, "reset_apply", lambda c, rid, i, b, say=None, lift=None:
+    monkeypatch.setattr(gestures, "reset_apply", lambda c, rid, i, b, say=None, lift=None, **_:
                         ran.append((lift or {}).get("door")) or [])
     monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
     return ran

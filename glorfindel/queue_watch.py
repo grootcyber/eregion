@@ -717,11 +717,14 @@ class QueueWatch:
         if isolations:                       # a reset lifts too (LEV3): the same plan, the same door's gate (LEV5)
             from glorfindel.human_lift import plan
             lift = _door_gate(req, plan(self.connector, req.resource_id))
-        leftovers = reset_apply(self.connector, req.resource_id, isolations, blocks, lift=lift)
+        leftovers = reset_apply(self.connector, req.resource_id, isolations, blocks, lift=lift, left=(left := []))
         if leftovers:
-            return "failed", {"status": "partial", "failed": leftovers}, None, "reset incomplete — " + "; ".join(
+            return "failed", {"status": "partial", "failed": leftovers, **({"lift": lift["said"][:4]} if lift else {})}, \
+                None, "reset incomplete — " + "; ".join(
                 str(x) for x in leftovers)[:600]
         self._settle(card)       # ISO23b: the lift's plan on the receipt, as the release's (« VM deleted: no probation »)
+        if left:                 # ISO23c, Q31 A: a deleted VM's rules its release left, said — done, never « clean »
+            return "done", {"status": "released_left", **({"lift": lift["said"][:4]} if lift else {}), "left": left}, None, ""
         return "done", {"status": "clean", **({"lift": lift["said"][:4]} if lift else {})}, None, ""
 
     def _do_hold_lift(self, req, card, ctx):

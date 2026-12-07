@@ -111,7 +111,7 @@ def test_a_probation_the_deleted_vm_had_stays_as_it_is_its_way_out_said(tmp_path
     assert before and before["status"] == "suspended"
     res = _release(w)
     assert res.exit_code == 0 and NO_PROBATION in res.output, (res.output, res.exception)
-    assert "glorfindel probation end rg-app1/web" in res.output, res.output
+    assert "glorfindel probation end rg-app1/web" in " ".join(res.output.split()), res.output   # ISO23c: wrapped
     assert probation.load(WEB) == before, "the probation it had, untouched"
     assert _probation_writes(w) == []
 
