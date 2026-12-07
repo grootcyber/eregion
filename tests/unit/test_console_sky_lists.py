@@ -526,7 +526,7 @@ def test_the_lists_keep_where_they_were_read_when_they_are_placed_again():
 
 
 _ZOOM = r"""
-const zoomed = h => ({ offsetHeight: h, style: {}, getBoundingClientRect() { return { height: h * (Number(this.style.zoom) || 1) }; } });
+const zoomed = h => ({ offsetHeight: h, style: {}, read: [], getBoundingClientRect() { this.read.push(this.style.width); return { height: h * (Number(this.style.zoom) || 1) }; } });
 const els = { 'sky-wrap': { clientWidth: 3400, clientHeight: 1158, dataset: {} }, 'sky-judge': zoomed(300), 'sky-feed': zoomed(400),
               'sky-legend': zoomed(60), 'sky-guard': zoomed(120) };
 const doc = { getElementById: id => els[id] || null };
@@ -540,6 +540,7 @@ const seen = () => Object.fromEntries(['sky-judge', 'sky-feed', 'sky-legend', 's
   FNS
   const out = {};
   _skyLists(); out.wide = seen(); out.layout = { zoom: _skyLayout.zoom, judge: _skyLayout.judge, legend: _skyLayout.legend }; out.widthsAt = widthsAt;
+  out.read = Object.fromEntries(['sky-judge', 'sky-guard'].map(id => [id, [...new Set(els[id].read)]]));
   els['sky-wrap'].clientWidth = 1256; els['sky-wrap'].clientHeight = 900;
   _skyLists(); out.narrow = seen(); out.narrowZoom = _skyLayout.zoom; out.narrowAt = widthsAt;
   emit(JSON.stringify(out));
@@ -558,6 +559,12 @@ def test_the_page_sets_the_lists_zoom_and_writes_their_places_in_their_own_px():
     j = got["wide"]["sky-judge"]
     assert j["width"] == "440px" and j["right"] == "10.7px" and j["top"] == "10.7px"   # 660 and 16 px of the box, ÷ 1.5
     assert j["maxHeight"] == f"{round(got['layout']['judge']['maxH'] / 1.5 * 10) / 10:g}px"
+    # A height read as drawn: GUARDRAILS' 120 px of its own are 180 of the box, To judge the rest of the column
+    # (1158 − 16 − 180 − 14 − 32; its own 120, 976: To judge over GUARDRAILS).
+    assert got["layout"]["judge"]["maxH"] == 916
+    # Measured at the width it will be given, in its own px: 660 px of the box, 440 of its own (660: its text wrapped
+    # wider than it will be, its height too short).
+    assert got["read"] == {"sky-judge": ["440px"], "sky-guard": ["440px"]}
     lg = got["wide"]["sky-legend"]
     assert float(lg["width"][:-2]) == round(got["layout"]["legend"]["width"] / 1.5 * 10) / 10
     assert got["narrowZoom"] == 1 and got["narrowAt"] == 1

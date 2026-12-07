@@ -3,7 +3,9 @@
 ×1.5 at most, following the browser's window; their columns as wide as their text grows. Each mutant takes a piece
 back: no zoom, the text as small as before on a 34″ (M5526); no ceiling, the text ×2.3 on a 34″ (M5527); the columns
 held at 440 px, the grown text wrapped in them (M5528); the lists' places written in the box's px, ×1.5 too wide and too
-far (M5529); a line of the feed written in the box's px, past the arc (M5530). M5526–M5530, measured by
+far (M5529); a line of the feed written in the box's px, past the arc (M5530); its relecture: a list's height read
+in its own px, To judge over GUARDRAILS (M5531); a list measured at the box's width, its text wrapped wider than it will
+be (M5532). M5526–M5532, measured by
 tests/unit/test_console_sky_lists.py and tests/unit/test_console_sky_feed.py."""
 SK_JS = "eregion_console/static/infra_sky.js"
 GF_JS = "eregion_console/static/glorfindel.js"
@@ -25,5 +27,9 @@ MUTANTS = [
      _PX, "const px = v => (v == null ? '' : Math.round(v) + 'px');"),
     ("M5530", "a line of the feed written in the box's px: ×1.5 too long, past the arc (SKY15)", GF_JS,
      _LINE, "if (Number.isFinite(right)) v = Math.max(0, Math.floor(right - line.left)) + 'px';"),
+    ("M5531", "a list's height read in its own px, not as drawn: To judge over GUARDRAILS (SKY15)", GF_JS,
+     "return z === 1 ? e.offsetHeight : e.getBoundingClientRect().height;", "return e.offsetHeight;"),
+    ("M5532", "a list measured at the box's width, its text wrapped wider than it will be (SKY15)", GF_JS,
+     "e.style.maxHeight = ''; e.style.width = width / z + 'px';", "e.style.maxHeight = ''; e.style.width = width + 'px';"),
 ]
-TESTS = {"M5526": _T, "M5527": _T, "M5528": _T, "M5529": _TP, "M5530": _TF}
+TESTS = {"M5526": _T, "M5527": _T, "M5528": _T, "M5529": _TP, "M5530": _TF, "M5531": _TP, "M5532": _TP}

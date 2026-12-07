@@ -147,13 +147,12 @@ const InfraSky = (() => {
       out.feed = { left: EDGE, top: EDGE, width: ww, maxH: Math.max(120, Math.floor(box.h - 14 - lg.h - 3 * EDGE)) };
       // SKY14 (#1815; Jonathan 07/12, on a 34" screen: To judge scrolled, the room under it empty): To judge down to
       // GUARDRAILS — GUARDRAILS' own height read first, To judge the rest of the column; never under 45 % of the box.
-      const gLeast = Math.min(ww, Math.round(200 * z));
-      const gNat = corner('guard', false, ww, 14, gLeast).h;
+      const gNat = corner('guard', false, ww, 14, Math.min(ww, 200)).h;
       out.judge = { right: EDGE, top: EDGE, width: ww, maxH: Math.max(Math.floor(box.h * 0.45), Math.floor(box.h - EDGE - gNat - 14 - 2 * EDGE)) };
       // GRD1 (#1364; Jonathan 30/11): GUARDRAILS in the corner the three leave, at the bottom right, under To judge as
       // tall as To judge lets it — its inner corner kept off the circle, as the legend's.
       const jh = Math.min(heightOf('judge', ww), out.judge.maxH);
-      const gd = corner('guard', false, ww, 14, gLeast, Math.max(60, Math.floor(box.h - EDGE - jh - 14 - 2 * EDGE)));
+      const gd = corner('guard', false, ww, 14, Math.min(ww, 200), Math.max(60, Math.floor(box.h - EDGE - jh - 14 - 2 * EDGE)));
       out.guard = { right: EDGE, bottom: 14, width: gd.w, maxH: gd.maxH };
     } else if (f.tall) {
       // Under the circle: the legend across, then the feed at the left and To judge at the right — the same order.

@@ -2058,8 +2058,9 @@ Sur une maquette qui comparait des largeurs et des facteurs dans Chromium, il a 
 colonnes qui suivent le texte (les options recommandées). Dans la disposition « sides » seulement, `InfraSky.listZoom`
 donne un facteur à partir de la place à côté du cercle : 1 sous 440 px, puis la place ÷ 440, au centième, au plus
 ×1,5. La page le pose en `zoom` CSS sur les quatre listes (To judge, le fil, GUARDRAILS, la légende) ;
-`InfraSky.skyLists` donne leurs largeurs à cette échelle (440 px, 1 100 px pour la légende, 200 px au moins pour
-GUARDRAILS, × le facteur, la place restant leur borne). Les places restent comptées en pixels de la boîte du ciel : la
+`InfraSky.skyLists` donne leurs largeurs à cette échelle (440 px, 1 100 px pour la légende, × le facteur, la place
+restant leur borne ; GUARDRAILS garde la largeur de la colonne, son coin ne le rogne jamais : à côté du cercle, la place
+dépasse toujours la colonne). Les places restent comptées en pixels de la boîte du ciel : la
 page écrit largeurs et positions dans les pixels propres de la liste (÷ le facteur), lit les hauteurs telles que dessinées
 (`getBoundingClientRect`), mesure les largeurs du fil à l'échelle (`_skyFeedWidths`), puis écrit la place de chaque ligne
 et la découpe de l'arc dans les pixels de la liste (`_skyFeedLines`). La carte et la bulle évitent les listes telles que
@@ -2074,7 +2075,7 @@ légende à 1 300 px, une ligne par rangée. En QHD (2 560 × 1 305) : ×1,3, le
 lignes du fil hors de l'arc. En 1 920 × 1 080 et 1 600 × 900 : 1, rien ne change. Une moitié de 34", le cercle à
 droite : 1 ; élargie de nouveau, ×1,5. Aucune erreur JS. Limites : la bulle et la fenêtre details gardent leur taille
 (à décider une fois SKY15 vu sur le 34") ; le Ctrl + du navigateur s'ajoute au facteur. Tests :
-`tests/unit/test_console_sky_lists.py`, `tests/unit/test_console_sky_feed.py` ; mutants M5526–M5530
+`tests/unit/test_console_sky_lists.py`, `tests/unit/test_console_sky_feed.py` ; mutants M5526–M5532
 (`scripts/mutants/SKY15.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
