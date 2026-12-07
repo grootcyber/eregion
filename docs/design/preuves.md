@@ -3057,6 +3057,25 @@ recherche indexée (bissection) qui remplace la lecture de tous les cycles.
 | M1888 | deux runs de la même seconde dans l'ordre de lecture | l'état dépend du système de fichiers |
 | M1889 | le démarrage échoué d'une panne non lu dans ses `checks` | idem M1880, côté lecteur |
 
+### La paire groupée, derrière son interrupteur (BLK2b1)
+
+Une paire de refus par carte et par NSG, toutes les adresses que la VM bloque
+([`blocage-groupe.md`](blocage-groupe.md), §14 ; `glorfindel/providers/azure/grouped_block.py`). Écrite
+seulement derrière un interrupteur éteint (`grouped_names.GROUPED`), qu'aucune configuration ne lit :
+seuls ses tests l'allument. Ce qui la prouve : `tests/unit/test_grouped_block.py`, sur le faux Azure,
+l'oracle tiré des règles du faux et de l'état sur disque, jamais d'une marque du code ; 20 mutants,
+M2500–M2519 (`scripts/mutants/BLK2b1.py`), tous pris. Ils visent la liste écrite depuis l'état (jamais
+depuis Azure), l'intention avant le PUT et la relecture du contenu exact après (même après une
+exception), la garde de forme sur chaque membre et la protection sur l'adresse ajoutée seule (ISO9), le
+pas de 1 et le refus au-delà de 999, l'ombre jugée pour l'adresse ajoutée, I4D au retrait de la paire par
+adresse, la levée qui réécrit la liste (la dernière adresse supprime la paire), le balayage par le contenu,
+et BLK1 qui compte chaque adresse comme sa paire.
+
+**Pas encore couvert** (BLK2b2, avant d'allumer) : la machine à invariants n'écrit jamais de paire
+groupée (l'interrupteur éteint) ; la machine à trois attaquants et sa propriété (§11), les tests
+d'entrelacement, la vérification et la réaffirmation du contenu groupé restent à faire. Le verrou de la
+VM pendant la levée est prouvé par un test (`holds_vm_lock`), pas par un mutant.
+
 ## Ce que les invariants ont trouvé
 
 Aucun de ces défauts n'avait été vu en revue. Chacun a son test et sa séquence figée.

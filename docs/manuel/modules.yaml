@@ -1299,10 +1299,10 @@ briques:
   - id: g-blocage-groupe
     composant: glorfindel
     poste: g-agir
-    nom: "Design: one pair of block rules per network interface, every blocked address in it, its priority kept within 100-999; the migration, Azure's limits quoted, the bench measures, the requirements before any grouped write and six questions for the maintainer"
+    nom: "One pair of block rules per network interface, every blocked address in it, its priority kept within 200-999 by 1: designed (BLK2a), then written behind a switch that is off (BLK2b1) - the list from the state, the intent before the write, the exact content read back, a lift that rewrites the list, BLK1 counting each address as its own; the maintainer's six answers in the note; BLK2b2 turns it on"
     etat: main
     release: "0.7"
-    lots: [BLK2a]
+    lots: [BLK2a, BLK2b1]
     issue: 1822
     doc: docs/design/blocage-groupe.md
 
