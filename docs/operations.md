@@ -295,7 +295,8 @@ glorfindel restore <resource_id> --yes       # Azure Backup fire-and-forget ; po
                                              # futur ou hors calendrier → refusé ; après l'isolation → dit ;
                                              # une carte ou une isolation datée sans fuseau → aucun moment
                                              # proposé, ce qu'elle porte dit, --before demandé (RTZ1)
-glorfindel restore <resource_id> --yes --wait  # workflow complet : attend recovery_complete → release_isolation auto
+glorfindel restore <resource_id> --yes --wait  # attend la fin du job et redémarre la VM ; la watch lève ensuite
+                                             # l'isolement selon sa règle (LEV3), ou `glorfindel release`
 glorfindel jobs <vm-name> [--refresh]        # état du job snapshot/restore en cours
 glorfindel ack <escalation_id>               # acquitter escalade (l'id, ou ses 6 premiers caractères au moins :
                                              # la console et la TUI en donnent 8 ; une carte inconnue est dite, code 1)
@@ -1012,8 +1013,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
 | Service | Ce qu'il appelle sur Azure | Rôles, portée : les groupes inscrits |
 |---|---|---|
 | la watch | lit (journaux, NSG, NIC, coffre) ; isole, lève, bloque, débloque, instantané — seule, dans son mode ; coupe les sessions d'une VM qu'elle isole | `Reader`, `Log Analytics Reader` (le workspace), **Eregion Glorfindel Response** ; **Eregion Glorfindel Session Drain** sur chaque VM qu'elle défend |
-| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
-| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
+| la console | lit (audit, préparation, jobs) ; ce qu'un humain approuve (isoler, bloquer, instantané, lever, reset) part en **demande signée**, que la watch juge et exécute sous sa propre identité (la file d'actions, son défaut depuis FSD1) | **depuis FS1d : `Reader` et `Log Analytics Reader`**, plus les trois rôles du restore — **Eregion Glorfindel Restore**, **Eregion Glorfindel Restore Neutralize**, **Eregion Glorfindel Restore Staging** — tant que le restore n'a pas d'autre chemin (TOT1) : leur retrait est l'étape bloquante de l'allumage de TOT1 (« Allumer le restore depuis un bouton (TOT1) »), car tant qu'ils restent, une console prise restaure sur Azure sans code (TOT1c) ; **Response** et **Session Drain** se retirent par le geste ci-dessous (« Le retrait des rôles d'écriture de la console et du bot ») ; tant qu'il n'est pas fait, elle les tient encore (leurs lignes ci-dessous) |
+| le bot | lit les points de restauration ; son Revert (levée et déblocage) part en demande signée, que la watch exécute ; Restore lançait la CLI, refusée depuis FS1i (`~/.glorfindel` en lecture seule), jusqu'à l'exécuteur de restore (TOT1) | **depuis FS1d : `Reader`**, plus **Restore**, **Restore Neutralize** et **Restore Staging** tant que le restore n'a pas d'autre chemin (TOT1 : retirés à son allumage, étape bloquante) — même geste pour **Response** ; tant qu'il n'est pas fait, il la tient encore |
 
 - **Eregion Glorfindel Response** (`infra/identities/glorfindel-response.json`) : les écritures
   de la réponse, rien d'autre — les droits que l'adaptateur déclare
@@ -1136,8 +1137,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
   (`EREGION_RESTORE_AZURE_CLIENT_ID`, `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`),
   destiné à être seul à tenir Restore, Restore Neutralize et Restore Staging ; ses rôles sont
   déclarés dans le Terraform d'Imladris, désactivés par défaut ; il ne restaure que sur le nom de la VM et le
-  code à usage unique de l'opérateur, qu'il vérifie seul (TOT1, éteint par défaut : « L'exécuteur de
-  restore », plus bas).
+  code à usage unique de l'opérateur, qu'il vérifie seul (TOT1, éteint par défaut, à ne pas allumer avant
+  TOT1c, #1792 : « L'exécuteur de restore », plus bas).
 - **Les identités lectrices** (FS1d, #1598) : la console et le bot déposent une demande
   signée (la file d'actions, leur défaut depuis FSD1) ; la watch la juge et l'exécute sous sa
   propre identité. Leurs identités n'ont donc plus besoin que de lire. Ce que le code en dit :
@@ -1190,7 +1191,9 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
      l'apply ; une ligne posée à la main ailleurs, par `az role assignment delete --ids <id>` ;
   4. **Restore**, **Restore Neutralize** et **Restore Staging** : seulement quand le restore a un autre
      chemin (l'exécuteur de restore armé, TOT1, ou la réponse de Jonathan à la question du restore) ;
-     d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent ;
+     d'ici là, ils restent : sans eux, ni la console ni le bot ne restaurent. Allumer TOT1 les retire, et
+     c'est son étape bloquante (« Allumer le restore depuis un bouton (TOT1) », « Avant tout ») : tant
+     qu'ils restent, une console ou un bot pris restaure sur Azure sans code (TOT1c) ;
   5. la relecture : `az role assignment list --assignee <principal> --all -o table` ne montre plus que
      `Reader` (et `Log Analytics Reader` pour la console) — Restore et ses deux rôles en plus tant que
      l'étape 4 attend ; l'audit de la console ne dit plus « still writes », seulement, tant que
@@ -2782,7 +2785,8 @@ plus pendant cette transition.
 Chaque service du compose tourne sans capacité (`cap_drop: [ALL]`), sans gain de privilège
 (`no-new-privileges:true`), la racine en lecture seule (`read_only: true`, `/tmp` en tmpfs) :
 il n'écrit que dans ses montages (son répertoire de `runs/` — SEC18, ci-dessous —, `~/.glorfindel`, `~/.cache/chroma`,
-`~/.eregion/analysis` pour la watch ; pour un injecteur, son répertoire de `runs/` et celui d'Orodruin
+`~/.eregion/analysis` pour la watch — `~/.cache/chroma`, le modèle d'embedding qu'elle charge, n'est monté que
+chez elle : ni la console ni le bot, FS1j ; pour un injecteur, son répertoire de `runs/` et celui d'Orodruin
 — jamais ce que l'opérateur lance : ses scénarios et ses scripts en lecture seule, SEC20), et la config que la console
 réécrit l'est sur place, sous verrou (`glorfindel/config.py`). `tests/unit/test_profiles.py`
 exige les quatre clés sur chaque service. Mesuré le 29/10 sur Docker (compose 5.5) : les
@@ -3036,9 +3040,11 @@ it with the watch's CLI on its host (docker compose exec watch glorfindel …) �
 propres du geste : une VM introuvable ou un coffre absent refuse d'abord avec sa propre raison, sans
 rien déposer non plus ; la page grise ses
 boutons d'écriture, le bot ne dessine aucun Revert. La CLI de la watch sur son hôte reste la seule
-voie (Q4). Le restore, hors de la file jusqu'à FS1g, ne change pas. Une autre valeur que vide, « 0 »
+voie (Q4). Pour `EREGION_ACTION_QUEUE`, une autre valeur que vide, « 0 »
 ou « 1 » est lue comme allumée — une faute de frappe n'éteint jamais la file sans qu'on le voie — et
-`host_env.py --check` la refuse avant un push. Une seule
+`host_env.py --check` la refuse avant un push. Le restore depuis un bouton a son propre drapeau,
+`EREGION_RESTORE_QUEUE` (`1` seulement : toute autre valeur l'éteint), éteint par défaut
+([« Allumer le restore depuis un bouton (TOT1) »](#allumer-le-restore-depuis-un-bouton-tot1), pas avant TOT1c, #1792). Une seule
 lecture pour tous : `eregion_core/action_queue.py` (`enabled`, `env_problems`, `dotenv_value`) ; le
 compose passe la valeur, vide quand elle n'est pas posée. Le Makefile, lui, décide des montages de
 la configuration par la file (CFG5) sur la valeur que compose lira : celle du shell s'il la pose,
@@ -3094,7 +3100,13 @@ n'est pas consommée. Le statut signé dit ce qui tourne et ce qui attend (`exec
 de sa demande, et la page suit son reçu (`GET /api/queue/<id>` : reçue, acceptée, puis faite,
 échouée ou refusée, et pourquoi) ; le bot dit chaque état dans le fil de la VM. Un « Approve »
 grisé dit pourquoi en survol : la watch arrêtée (son statut a plus de 60 s), en lecture seule, ou qui
-n'épingle pas la clé de la console. « signed by … the watch's key pinned here is … » : la clé de la
+n'épingle pas la clé de la console. **En lecture seule** (`GLORFINDEL_READ_ONLY`, PST1), les actions
+restent grisées, mais les verdicts, les acquittements et Skip passent si la clé de la console est
+épinglée : le démarrage de la console le dit sans ✗ (« action queue: the watch is read-only …: actions
+are not taken; verdicts, acknowledgements and Skip still pass »). Clé absente ou une autre : le ✗ de la
+clé au démarrage et une ligne dans le bandeau d'observation de la page (le bandeau quand la console
+est elle aussi en lecture seule, sinon le titre des boutons grisés) — `make queue-keys` (ou
+`make imladris-queue-keys`), même en lecture seule. « signed by … the watch's key pinned here is … » : la clé de la
 watch tirée de nouveau — épingler la nouvelle (`EREGION_WATCH_KEY`, `make imladris-watch-key`).
 Plus de 4 gestes à la fois dans une console : le cinquième est refusé (503), à refaire — avec ou
 sans la file. Un geste prend sa place à son entrée et la garde jusqu'au bout : refusé, rien n'est
@@ -3214,16 +3226,20 @@ gestes sont refusés comme les autres (FS1e).
   jamais remplacés, le battement jamais repris : ce qu'il a posté ne l'est pas deux fois. `make` crée
   les deux répertoires (`RUNS_DIRS`) et refuse un lien ; sur Imladris, le service crée le sien.
 - **Le restore depuis la console ou le bot** : la CLI qu'ils lançaient écrit l'état local ; là où
-  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. L'exécuteur de restore
+  `~/.glorfindel` est en lecture seule, elle est refusée, avec la voie qui reste. Fermé par défaut (FS1j,
+  #1793) : dans leur conteneur (le compose y pose `EREGION_RUNS_WRITER`, `console` ou `bot`), un
+  `~/.glorfindel` absent — son montage oublié — la refuse aussi ; sur le poste de l'opérateur (la
+  variable absente), la CLI le crée, comme avant. L'exécuteur de restore
   n'en est une qu'allumé (TOT1, #685, éteint par défaut) : il ne restaure alors que sur le nom de la VM
   et le code à usage unique de l'opérateur (« Allumer le restore depuis un bouton (TOT1) »).
   **Un restore se lance du poste de l'opérateur, hors de tout conteneur** : `glorfindel restore <vm>
   --yes` (`--before <ISO 8601>` quand la carte n'est pas sur ce poste), ou `make bench-restore`, sous la
   paire qui porte le rôle Restore (`EREGION_CONSOLE_AZURE_CLIENT_*`, « Quelle paire sert où »). Jamais
-  `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (Imladris ne
-  restaure pas, `infra/glorfindel-host/README.md`), le restore y prend un 403. La watch lit ensuite le
-  restore sur Azure et lève l'isolement (REC1). Rouvrir un restore depuis la console ou le bot avant
-  TOT1 est une question ouverte, à Jonathan.
+  `docker compose exec watch glorfindel restore …` : la paire de la watch n'a pas le rôle (la watch ne
+  restaure jamais, `infra/glorfindel-host/README.md`), le restore y prend un 403 ; sur Imladris, seul
+  l'exécuteur de restore, allumé, restaure. La watch lit ensuite le restore sur Azure et lève l'isolement
+  (REC1). Un restore depuis la console ou le bot : tranché par TOT1, éteint par défaut, sous le nom de la
+  VM et un code à usage unique (« Allumer le restore depuis un bouton (TOT1) »), pas avant TOT1c (#1792).
 - **Le registre des cartes de la watch** (`~/.eregion/watch-queue/own_cards.json`) et **ce qu'elle a
   signé** (`signed_proposals.json`, même répertoire) survivent à son redémarrage : une détection ne se
   fond plus dans une carte qu'une autre main a écrite.
@@ -3260,11 +3276,31 @@ ses gardes passées et avant tout job, dans cet ordre :
 - le code, contre le pas courant de son horloge et le précédent (un code tapé jusqu'à 30 s après la fin de
   son pas), comparés à temps constant, jamais un pas à venir ;
 - l'usage unique : un pas déjà pris, ou plus ancien qu'un pris, est refusé (`code_used`) — un code rejoué.
-  Un code faux ou rejoué est compté avant le refus ; un code juste est inscrit (fsync, renommage, puis le
+  Un code faux est compté avant le refus ; un code rejoué ne l'est pas (TOT1c) : il a été juste une fois, et
+  le rejouer ne servirait qu'à verrouiller l'opérateur. Un code juste est inscrit (fsync, renommage, puis le
   répertoire) avant que le restore soit accepté.
 
 Un refus dit sa raison, jamais le secret, le code attendu ni le code tapé. Le registre
-(`otp-state.json`) survit à un redémarrage ; il est propre au secret. Le code n'est lié à aucun run ni
+(`otp-state.json`) survit à un redémarrage ; il est propre au secret. Les demandes ne sont lisibles que
+par leur écrivain et l'exécuteur (TOT1c) : la watch et la console montent `runs/console` ou `runs/bot`,
+et un tmpfs vide y masque `restore/` (`tests/unit/test_runs_mounts.py`). Le point de ce tmpfs doit
+exister avant compose (docker ne le crée pas dans un montage en lecture seule, et le service ne démarrerait
+pas) : la migration de `runs/` le crée, au nom de l'opérateur, jamais à travers un lien
+(`runs_layout.MASKED`). Sur Imladris, elle tourne depuis l'arbre de la release, quel que soit le
+`deploy.sh` que le CD a installé : l'agent d'avant déploie la release qui porte TOT1c, puis `#deploy` dit la
+dérive de `deploy.sh`, et `make imladris-cd-install` depuis `main` la règle, sans urgence
+(`infra/glorfindel-host/README.md`, « Le CD d'Imladris », « Au quotidien »). Le reçu « received » ne vient
+qu'après la signature vérifiée ; un arrêt entre la réservation du nonce et ce reçu est dit, au démarrage
+suivant, « failed » (`interrupted`), jamais `replayed`, et rien n'est exécuté. Un nonce que l'exécuteur
+en marche a réservé lui-même n'est jamais pris pour un tel arrêt : une copie sous un autre nom, jugée
+après la demande ou avant elle (un mtime antérieur), laisse l'autre `replayed`, sa carte critique levée.
+Un résidu, accepté : une copie sous un autre nom jugée avant un redémarrage, puis la demande après, dit la
+demande `interrupted` (jamais exécutée non plus). **Reste ouvert** : le code n'est lié à aucune VM (le nom tapé l'est) ; le
+moment du restore (`before`) est choisi dans la fenêtre de la console, et le code ne le couvre pas ;
+tant que la console et le bot tiennent les rôles du restore, le code ne garde que le bouton (« Avant
+tout », plus bas) ; et le nonce est réservé avant que le nom du fichier lui soit comparé : une copie sous
+un autre nom consomme le nonce de la demande qu'elle copie, un déni de service, pas plus que supprimer le
+fichier, ce que peut déjà qui écrit dans la file (non corrigé). Le code n'est lié à aucun run ni
 planification. Sans le drapeau, rien ne change : le refus de FS1i, et le restore part du poste — `make
 bench-restore`, ou `glorfindel restore <vm> --before <ISO 8601>` sous la paire qui restaure.
 
@@ -3400,6 +3436,24 @@ l'identité de l'exécuteur est critique.
 
 TOT1 sort **éteint** dans la 0.8.0 (décision de Jonathan, Q40) : sans `EREGION_RESTORE_QUEUE=1`, le
 refus de FS1i ne bouge pas. L'allumer, ce sont les gestes de Jonathan, après la release, dans cet ordre :
+
+**Avant tout, bloquant (TOT1c) : retirer les rôles du restore de la console et du bot.** Tant qu'ils les
+tiennent, une console ou un bot pris restaure directement sur Azure, sans demande ni code : le code ne
+garde que le bouton. L'exécuteur, lui, tient les siens sous sa clé `executor` (`restore_executor.tf`),
+qui ne dépend pas de ce geste.
+- **Eregion Glorfindel Restore**, posé à la main : la liste par `az role assignment list --assignee
+  <principal> --all -o table` (l'object id de la console, puis du bot), puis `az role assignment delete
+  --ids <id>` pour chaque ligne de ce rôle (l'id : `-o json`, champ `id`) ;
+- **Restore Neutralize** et **Restore Staging**, venus du Terraform d'Imladris : `restore_principals = {}`
+  dans `infra/glorfindel-host/principals.auto.tfvars`, puis `make imladris-plan`, relu sans `YES` : il ne
+  montre que la destruction des attributions `azurerm_role_assignment.restore_neutralize` et
+  `restore_staging` de la console et du bot, jamais celles de l'exécuteur ; puis l'apply ; une ligne posée
+  à la main ailleurs, par `az role assignment delete --ids <id>` ;
+- la relecture : la même liste ne montre plus que `Reader` (et `Log Analytics Reader` pour la console).
+  Dès lors, le restore ne part plus que de l'exécuteur. **Le restore du poste tombe avec** : `make
+  bench-restore` restaure sous la paire de la console (`EREGION_CONSOLE_AZURE_CLIENT_ID`,
+  `scripts/bench_restore.py`), qu'Azure refuse alors. Garder un restore du poste à côté demande une paire
+  à lui, distincte de celle de la console : une décision à prendre (TOT1c), d'ici là l'exécuteur seul.
 
 1. **La règle de l'hôte** : `make imladris-cd-install` depuis `main`, si `identity` ne l'a pas déjà posée —
    `/run/eregion-notoken-rules`, la preuve que lit `deploy.sh`.
@@ -6756,50 +6810,49 @@ pourraient différer (l'image de la porte et celle que `publish.yml` signe, le m
 l'image signée ne se reconstruirait plus à l'identique. Le prix de la reproductibilité est trop haut pour
 une montée que Dependabot propose chaque semaine et que la porte exige.
 
-**L'exception, écrite et datée : `zlib1g`** (ZLIB1, #962 ; décision de Jonathan du 20/11). La porte de la
-0.6.2 refusait les deux images : `zlib1g` `1:1.3.dfsg+really1.3.1-1+b1`, CVE-2026-85091 (High), corrigé
-en `1:1.3.dfsg+really1.3.1-1+deb13u1` par DSA-6613-1 (07/11, dans trixie-security), quand aucun digest
-de `python:3.12-slim` ne portait encore le correctif (Docker Hub ne l'avait pas reconstruite depuis le
-08/11). Les deux Dockerfile installent donc ce paquet **à cette version exacte**, en une couche juste
-après le `FROM`, sous root, depuis la source de sécurité que l'image de base lit déjà : jamais un
-`apt-get upgrade`, jamais une version libre. Le prix est connu : deux constructions du même commit
-tirent le même paquet tant que Debian sert cette version (dans trixie-security, et dans trixie depuis la
-mise à jour de point 13.8 du 21/11) ; si Debian la remplace dans les deux, `apt-get` ne la trouve plus
-et la construction casse bruyamment — c'est voulu, la décision se reprend, aucune autre version n'entre
-sans qu'on la voie. **La porte, elle, ne change pas** : `scripts/image_cves.py` et `release-gate.yml` restent stricts, aucune dérogation n'y entre ; c'est l'image qui porte le
-correctif. **Le retrait, en une ligne** : quand Dependabot propose un digest dont `zlib1g` est `+deb13u1`
-ou plus récent (`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W zlib1g`),
-retirer la couche dans la même PR, avec son commentaire, et son nom de la liste des exceptions que dit
-l'en-tête des deux Dockerfile (s'il n'en reste qu'une, l'en-tête la dit seule). Tests :
-`tests/unit/test_image_cves.py` (la même exception à l'octet dans les deux Dockerfile, la version exacte,
-avant tout `USER`, aucun `apt-get install` sans version, sa raison et son retrait dits) ; avec
-`EREGION_ZLIB1_IMAGES=<image>,<image>`, la suite lit aussi la version de `zlib1g` dans des images déjà
-construites sur le poste (sautée sinon, jamais en CI). Mutants M6626–M6635 (`scripts/mutants/ZLIB1.py`).
+**Les exceptions, écrites et datées.** Quand la porte refuse une image pour un paquet que Debian a corrigé
+mais qu'aucun digest de `python:3.12-slim` ne porte encore, la décision se prend une fois, par Jonathan :
+une couche juste après le `FROM`, sous root, installe ce paquet **à sa version corrigée exacte**, depuis
+une source que l'image de base lit déjà, identique à l'octet dans les deux Dockerfile, commentée (la
+décision et sa date, les CVE, la version de la base et la version corrigée, sa source, quand la retirer).
+Jamais un `apt-get upgrade`, jamais une version libre. Le prix est connu : deux constructions du même
+commit tirent le même paquet tant que Debian sert cette version ; si Debian la remplace, `apt-get` ne la
+trouve plus et la construction casse bruyamment — c'est voulu, la décision se reprend, aucune autre
+version n'entre sans qu'on la voie. **La porte, elle, ne change pas** : `scripts/image_cves.py` et
+`release-gate.yml` restent stricts, aucune dérogation n'y entre ; c'est l'image qui porte le correctif.
+L'en-tête des deux Dockerfile nomme les exceptions écrites (s'il n'en reste qu'une, il la dit seule).
+Les deux premières : `zlib1g` (ZLIB1, #962, décision du 20/11 : CVE-2026-85091, corrigé en
+`1:1.3.dfsg+really1.3.1-1+deb13u1` par DSA-6613-1) et `libc6` et `libc-bin` (LIBC1, #1098, décision du
+23/11 : CVE-2026-19499 et CVE-2026-5435, corrigés en `2.41-12+deb13u5` par la mise à jour de point 13.8).
+**Les couches de ZLIB1 et de LIBC1 sont parties avec cette montée** (OSSL1, 06/12) : l'image de base en
+Debian 13.8 porte leurs correctifs, mesuré (`libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en
+`+deb13u1`).
 
-**La deuxième exception, écrite et datée : `libc6` et `libc-bin`** (LIBC1, #1098 ; décision de Jonathan du
-23/11). La porte de la 0.6.5 refusait les deux images (debian 13.7) : `libc6` et `libc-bin` en
-`2.41-12+deb13u4`, CVE-2026-19499 et CVE-2026-5435 (High), corrigés en `2.41-12+deb13u5`, quand l'empreinte
-épinglée de `python:3.12-slim` était toujours la dernière et qu'aucune ne portait le correctif. Mesuré le
-23/11 sur l'image de base (`apt-get update && apt-cache policy libc6 libc-bin`) : `2.41-12+deb13u5` vient
-de **trixie**, la mise à jour de point 13.8 (21/11), pas de trixie-security ; la mise à jour stable de
-glibc date du 10/10, **sans DSA** (le suivi de sécurité de Debian dit la version corrigée, aucun avis).
-Les deux Dockerfile installent ces deux paquets **nommés tous les deux, à cette version exacte**, dans une
-couche juste après celle de ZLIB1, sous root, identique à l'octet : `libc-bin` laissé de côté viendrait à
-la version qu'`apt-get` résout pour lui. Mêmes règles que pour `zlib1g` : jamais un `apt-get upgrade`,
-jamais une version libre ; si Debian remplace cette version dans trixie (la mise à jour de point
-suivante), `apt-get` ne la trouve plus et la construction casse bruyamment — c'est voulu. La porte ne
-change pas. Mesuré sur les deux images construites le 23/11 : `libc6` et `libc-bin` en `2.41-12+deb13u5`,
-`zlib1g` en `+deb13u1`, et `scripts/image_cves.py scan` ne voit plus aucune vulnérabilité High ou Critical
-corrigée en amont dans les paquets du système (l'image de base seule en montre cinq). **Le retrait** :
-quand Dependabot propose un digest dont `libc6` et `libc-bin` sont `+deb13u5` ou plus récents
-(`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W libc6 libc-bin`), retirer la
-couche de LIBC1 dans la même PR, avec son commentaire, et son nom de la liste des exceptions que dit
-l'en-tête des deux Dockerfile (s'il n'en reste qu'une, l'en-tête la dit seule). Tests :
-`tests/unit/test_image_cves.py` (la même couche à l'octet, les deux paquets à la version exacte, juste
-après celle de ZLIB1 et avant tout `USER`, sa raison et son retrait dits, l'en-tête qui liste les
-exceptions) ; avec `EREGION_LIBC1_IMAGES=<image>,<image>`, la suite lit la version de `libc6` et de
-`libc-bin` dans des images déjà construites (sautée sinon, jamais en CI). Mutants M7167–M7171
-(`scripts/mutants/LIBC1.py`).
+**L'exception d'aujourd'hui : `openssl`, `libssl3t64` et `openssl-provider-legacy`** (OSSL1, #1784 ;
+décision de Jonathan du 06/12). La porte de la 0.8.0 refusait les deux images (debian 13.7) : les trois
+paquets en `3.5.7-1~deb13u3`, sept CVE High (CVE-2026-84786, CVE-2026-95691, CVE-2026-95692,
+CVE-2026-107494, CVE-2026-107496, CVE-2026-121482, CVE-2026-124709 ; CVE-2026-95691 ne touche pas
+`openssl-provider-legacy`), corrigées en `3.5.10-1~deb13u1`. La montée de la base vers le digest du 06/12
+(`sha256:5b5fe805…`, Debian 13.8, Python 3.12.16) apporte `3.5.9-1~deb13u1`, toujours vulnérable : mesuré
+sur cette base (`apt-get update && apt-cache policy openssl libssl3t64 openssl-provider-legacy`),
+`3.5.10-1~deb13u1` vient de **trixie-security**, et `scripts/image_cves.py scan` sur la base seule voit
+ces sept CVE, rien d'autre. Les deux Dockerfile installent donc ces trois paquets, **nommés tous les
+trois, à cette version exacte**, dans la seule couche d'exception, juste après le `FROM`. Mesuré sur les
+deux images construites le 06/12 : `openssl`, `libssl3t64` et `openssl-provider-legacy` en
+`3.5.10-1~deb13u1`, `libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en `+deb13u1`, sans couche de
+ZLIB1 ni de LIBC1, et `scripts/image_cves.py scan` ne voit plus aucune vulnérabilité High ou Critical
+corrigée en amont dans les paquets du système. **Le retrait** : quand Dependabot propose un digest dont les
+trois paquets sont en `3.5.10-1~deb13u1` ou plus récents
+(`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W openssl libssl3t64 openssl-provider-legacy`),
+retirer la couche d'OSSL1 dans la même PR, avec son commentaire, et son nom de l'en-tête des deux
+Dockerfile (« no apt-get upgrade here » reste la règle). Tests : `tests/unit/test_image_cves.py` (la même
+couche à l'octet, les trois paquets à la version exacte, juste après le `FROM` et avant tout `USER`, aucun
+`apt-get install` sans version, les exceptions écrites et rien d'autre installé, sa raison et son retrait
+dits, l'en-tête qui la nomme) ; avec `EREGION_OSSL1_IMAGES=<image>,<image>`, la suite lit les versions dans
+des images déjà construites sur le poste (sautée sinon, jamais en CI). Mutants M1853–M1857
+(`scripts/mutants/OSSL1.py`) ; ceux de ZLIB1 qui tiennent les règles de toute exception (version libre,
+`apt-get upgrade`, après `USER`, paquets recommandés, en-tête muet) portent sur la couche écrite
+(`scripts/mutants/ZLIB1.py`).
 
 Tests : `tests/unit/test_published_image.py` (un faux registre, un faux cosign qui répond comme
 cosign v3.1.3, un faux docker), `tests/unit/test_host_cd.py` (le CD de bout en bout),

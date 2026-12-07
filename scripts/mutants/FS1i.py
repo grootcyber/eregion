@@ -39,7 +39,7 @@ MUTANTS = [
      "    if r.get(\"state\") == \"done\":\n",
      "    if r.get(\"state\") in (\"done\", \"refused\"):\n"),
     ("M705", "the restore by the CLI let run where ~/.glorfindel is read-only (FS1i)", "eregion_core/restore_queue.py",
-     "    if not state.is_dir() or os.access(state, os.W_OK):\n",
+     "    if os.access(state, os.W_OK):\n",
      "    if True:\n"),
     ("M706", "the bot's restore runs the CLI past its refusal (FS1i)", "glorfindel/bot_restore.py",
      "        refusal = rq.cli_refusal(\"bot\")\n        if not refusal:\n",

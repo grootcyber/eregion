@@ -11,8 +11,9 @@ Done (the restore started): code 0, and the card is acknowledged as before; anyt
 failed, not taken —: said, the card stays open (SEC4c).
 
 TOT1 (#685): with the flag, the confirmation opens a Discord modal (``code_modal``) asking the VM's name and the
-one-time code the operator's app shows — typed there, seen by the bot alone, never posted in a channel nor said
-back; carried as typed in the signed request. The executor alone judges them (glorfindel/restore_code.py); the
+one-time code the operator's app shows — typed there, never posted in a channel nor said back; carried as typed in
+the signed request, which only the bot and the restore executor can read (TOT1c: masked at the watch and the
+console). The executor alone judges them (glorfindel/restore_code.py); the
 bot never holds the secret. Without the secret on the executor's side, every request is refused
 (``second_factor``), and said.
 """

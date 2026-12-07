@@ -97,8 +97,8 @@ dépôt. Le reste est une hypothèse, et le texte le dit.
 - **Un modèle d'embedding** (all-MiniLM-L6-v2, environ 80 Mo), tiré d'un seau S3 au premier usage et
   vérifié par son SHA-256. La CI le tire avant les tests (CI8, `scripts/chroma_model.py`, dix étapes
   dans cinq workflows), sous un verrou de fichier (FLK1). Le HOME jetable de la suite le garde par un
-  lien (`tests/unit/home_sandbox.py`). Imladris et les conteneurs montent `~/.cache/chroma`
-  (`docker-compose.yml`, `infra/glorfindel-host/main.tf:194`).
+  lien (`tests/unit/home_sandbox.py`). La watch, sur Imladris comme ailleurs, monte `~/.cache/chroma`
+  (`docker-compose.yml`, `infra/glorfindel-host/main.tf:194`) ; ni la console ni le bot depuis FS1j (#1793).
 - **Un écrivain natif** : Chroma 1.x écrit son magasin depuis Rust, que le crochet d'audit de HY2b ne
   voit pas. Seul `store_guard.check` refuse l'ouverture (`eregion_core/store_guard.py:38-41`).
 - **Du temps** : mesuré à la relecture de SEC-I, en local, 1,1 à 1,4 s par décision pour 3 050 cycles

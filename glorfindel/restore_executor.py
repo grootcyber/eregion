@@ -19,11 +19,16 @@ the network ``notoken`` (docker-compose.yml, IR1ci); FS1d places this executor o
 Imladris, until both are there, the executor refuses to start, and says why. One executor per HOME (a ``flock``, as the watch's).
 
 **Each request, from the cheapest to the dearest, no call to the cloud before the restore**:
-- its name is its nonce, a receipt ``received`` first — never judged twice; a stop between its claim
-  and its end leaves that receipt, and the next start says it ``failed`` (``interrupted``), never runs
-  it again (``recover``);
+- its name is its nonce — never judged twice in a run;
 - the verification (``restore_queue.verify``): read bounded, the form, the signature by the key pinned
-  for this directory, the service, the time, the rate, the nonce, ASCII;
+  for this directory, the service, the time, the rate, the nonce (claimed in the executor's register:
+  never judged twice across a restart), ASCII;
+- then, its signature holding (TOT1c), a receipt ``received`` naming its VM; a stop between it and the
+  end leaves that receipt, and the next start says it ``failed`` (``interrupted``), never runs it again
+  (``recover``). A file nobody signed gets its refusal alone. A stop between the nonce's claim and
+  ``received`` leaves no receipt: judged again at the next start, its nonce found claimed, it is said
+  ``failed`` (``interrupted``) too, never ``replayed`` (``_cut_before_received``) — a nonce this process
+  claimed itself stays ``replayed``;
 - the card (``approval.restore_refusal``): pending, a restore, on this VM, never an anchored one — the
   request names the card's VM at the byte (``card_mismatch``);
 - the guards: a VM's id, the moment with its zone and never ahead (``restore_plan.parse_moment``,
@@ -187,6 +192,22 @@ class _Guard(Exception):
     """A guard of the restore refuses — said as ``guard``, with its reason."""
 
 
+class _Claiming:
+    """TOT1c (review r2): the executor's register, seen through — each nonce this process claims is noted
+    (``RestoreExecutor._claimed``), whatever follows the claim (its name not its nonce, a character out of
+    ASCII). A ``replayed`` on a nonce claimed by this process is a replay, never a cut (a cut crosses a
+    restart, and the set does not)."""
+
+    def __init__(self, seen, claimed: dict[str, float]):
+        self.seen, self.claimed = seen, claimed
+
+    def claim(self, nonce: str, until: datetime, now: datetime) -> bool:
+        fresh = self.seen.claim(nonce, until, now)
+        if fresh:
+            self.claimed[nonce] = time.time()
+        return fresh
+
+
 class RestoreExecutor:
     """The executor's side of the restore queue. ``poll`` judges what waits (the tests call it);
     ``run_forever`` runs it every POLL_S. ``inline``: a request accepted runs in the poll itself (the
@@ -210,6 +231,7 @@ class RestoreExecutor:
         self.refused: collections.Counter = collections.Counter()
         self._critical_at: dict[str, float] = {}
         self._judged: dict[tuple[str, str], float] = {}
+        self._claimed: dict[str, float] = {}      # TOT1c r2: the nonces this process claimed (_Claiming)
         self._backlog: queue.Queue = queue.Queue(maxsize=BACKLOG)
         self._running = 0
         self._worker: threading.Thread | None = None
@@ -302,10 +324,12 @@ class RestoreExecutor:
         return out
 
     def judge(self, service: str, path: Path, now: datetime) -> dict:
+        """One request, from the cheapest check to the dearest (the module's docstring). A stop anywhere leaves
+        it never run again: after « received », ``recover`` says it interrupted; between the nonce's claim and
+        « received », the next start does (``_cut_before_received``)."""
         request_id = path.name[:-5]
         self._judged[(service, request_id)] = time.time()
-        self._receipt(service, request_id, "received", now=now)
-        req = None
+        req = data = None
         try:
             try:
                 data = aq.read_request(path)
@@ -313,9 +337,14 @@ class RestoreExecutor:
                 raise rq.Refused("malformed", "gone before it was read") from None
             except aq.Refused as r:
                 raise rq.Refused("malformed", r.reason) from None
-            req = rq.verify(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
+            req = rq.verify(data, service=service, pins=self.pins, now=now, seen=_Claiming(self.seen, self._claimed),
+                            rate=self.rate)
             if req.id != request_id:
                 raise rq.Refused("malformed", "its name is not its nonce")
+            # TOT1c: « received » once its signature holds, never before — a file nobody signed gets its
+            # refusal alone. Cut after this, recover says it failed (interrupted), its VM named; cut before it
+            # (the nonce claimed, no receipt), the next start says the same (_cut_before_received).
+            self._receipt(service, request_id, "received", request=req, now=now)
             card = self._attach(req)
             ctx = self._guards(req, card)
             if not self.inline and self._backlog.full():
@@ -325,7 +354,8 @@ class RestoreExecutor:
             if why:
                 raise why
         except rq.Refused as r:
-            return self._refuse(service, request_id, req, r, now)
+            cut = self._cut_before_received(service, request_id, data, now) if r.code == "replayed" else None
+            return cut or self._refuse(service, request_id, req, r, now)
         except _Guard as g:
             return self._refuse(service, request_id, req, rq.Refused("guard", str(g)), now)
         except Exception as exc:     # a store that does not read, a bug: said failed, never left « received »
@@ -340,6 +370,31 @@ class RestoreExecutor:
         self._backlog.put_nowait((service, req, ctx))
         self._serve()
         return accepted
+
+    def _cut_before_received(self, service: str, request_id: str, data, now: datetime) -> dict | None:
+        """TOT1c (review r1): a request refused ``replayed`` — signed by its service's pinned key, its nonce
+        already in this executor's register, never claimed by this process — named by its own nonce and with no
+        receipt: its own judging was cut between the claim (``verify``) and « received », by a stop, which a
+        restart follows. A replay is never that: under its own name it finds its receipt (kept 2 h, its nonce
+        2 min and a half) and is never judged again; a copy under another name, judged after the request or
+        before it (an earlier mtime), claims the nonce in this process, and the other stays ``replayed``, its
+        card raised (review r2). Left: a copy under another name judged before a restart, the request after it,
+        is said ``interrupted`` — never run either. Said ``failed`` (``interrupted``), its VM named, as
+        ``recover`` does — never run, never a card. None otherwise: the refusal stands."""
+        try:
+            doc = aq._parse(data)
+        except aq.Refused:
+            return None
+        if doc.get("id") != request_id or request_id in self._claimed:
+            return None
+        if rq.receipt_path(service, request_id, self.root).exists():
+            return None
+        said = rq.Request(id=request_id, service=service, by={}, resource_id=str(doc.get("resource_id") or ""),
+                          card_id=str(doc.get("card") or ""), before=str(doc.get("before") or ""),
+                          issued_at=now, expires_at=now, key="")
+        self.say(f"restore queue: {service} {request_id[:8]} was cut before 'received': said interrupted")
+        return self._receipt(service, request_id, "failed", request=said, code="interrupted",
+                             reason=rq.REFUSALS["interrupted"], now=now)
 
     def _attach(self, req: rq.Request) -> dict:
         """The card a restore answers: pending, a restore, on this VM, never anchored — the request
@@ -539,6 +594,7 @@ class RestoreExecutor:
                 continue
         cutoff = at - RECEIPT_KEEP_S
         self._judged = {k: v for k, v in self._judged.items() if v > cutoff}
+        self._claimed = {k: v for k, v in self._claimed.items() if v > cutoff}   # a nonce lives 150 s at most
 
     def run_forever(self) -> None:
         self.recover()

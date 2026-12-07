@@ -186,6 +186,11 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      # TOT1c : les demandes de restore de la console et du bot (runs/console/restore, runs/bot/restore)
+      # ne sont lisibles que par leur écrivain et par l'exécuteur de restore ; la watch monte ces deux
+      # répertoires entiers (leur file, leurs gestes), un tmpfs vide masque leur restore/.
+      - /app/runs/console/restore:mode=0500
+      - /app/runs/bot/restore:mode=0500
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
@@ -314,6 +319,8 @@ services:
       # redéploiement ne la touche jamais.
       - ./glorfindel/rules:/app/glorfindel/rules:ro
       - ${HOME}/.glorfindel:/root/.glorfindel
+      # FS1j (#1793) : le modèle d'embedding que la watch charge (ChromaDB ne vérifie que l'archive tirée, jamais les
+      # fichiers extraits) — monté ici seulement : ni la console ni le bot (tests/unit/test_profiles.py).
       - ${HOME}/.cache/chroma:/root/.cache/chroma
       # IA0 (#167) : l'index campaign_runs du rapport de campagne, sur le disque de l'hôte.
       - ${HOME}/.eregion/analysis:/root/.eregion/analysis
@@ -358,7 +365,8 @@ services:
     restart: unless-stopped
     profiles: ["bot"]
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il
-    # n'écrit que dans ses montages (runs/bot, ~/.cache/chroma, ~/.eregion/bot) et /tmp ; la CLI qu'il lance aussi.
+    # n'écrit que dans ses montages (runs/bot, ~/.eregion/bot) et /tmp ; la CLI qu'il lance aussi. FS1j (#1793) : ni
+    # ~/.cache/chroma, le modèle d'embedding que la watch charge — ni lui ni sa CLI (le restore seul) n'ouvrent la mémoire.
     # FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état (verdict, ack, Skip) passent par la
     # file signée, la watch écrit seule ; ses propres fichiers (son battement, ce qu'il a posté) dans runs/bot/state.
     read_only: true
@@ -399,7 +407,6 @@ services:
       - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
-      - ${HOME}/.cache/chroma:/root/.cache/chroma
       # FS1b : sa clé de la file d'actions, tirée à son premier démarrage — monté ici seulement.
       - ${HOME}/.eregion/bot:/root/.eregion/bot
       - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:ro
@@ -422,12 +429,16 @@ services:
     command: eregion console --host 0.0.0.0 --port 7007
     restart: unless-stopped
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Elle
-    # n'écrit que dans ses montages (runs/console, ~/.cache/chroma ; ~/.eregion/console, ses demandes, DG-b) et
-    # /tmp ; la CLI qu'elle lance aussi. FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état
+    # n'écrit que dans ses montages (runs/console ; ~/.eregion/console, ses demandes, DG-b) et /tmp ; la CLI
+    # qu'elle lance aussi. FS1j (#1793) : ni ~/.cache/chroma, le modèle d'embedding que la watch charge — ni elle ni
+    # sa CLI (le restore seul) n'ouvrent la mémoire. FS1i (#1770) : ~/.glorfindel en lecture seule — ses gestes sur l'état
     # passent par la file signée, la watch écrit seule ; ses propres fichiers dans runs/console/state.
     read_only: true
     tmpfs:
       - /tmp
+      # TOT1c : les demandes de restore du bot ne sont lisibles que par le bot et l'exécuteur ; la console
+      # monte runs/bot entier (ses gestes, pour le fil), un tmpfs vide masque son restore/.
+      - /app/runs/bot/restore:mode=0500
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ports:
@@ -453,6 +464,10 @@ services:
       # IR1ce (#1652) : la clé publique d'identity, épinglée pour lire ses reçus (runs/identity/, domaine
       # eregion.identity-executor/1) — la carte dit ce qu'est devenue la demande. Une clé publique, aucun secret.
       EREGION_IDENTITY_KEY: ${EREGION_IDENTITY_KEY:-}
+      # FS1j (#1793) : la main de ce conteneur, comme chez le bot — un ~/.glorfindel absent (son montage manquant)
+      # refuse alors le restore par la CLI (eregion_core/restore_queue.py, cli_refusal) ; le poste de l'opérateur,
+      # sans elle, garde le sien. Ses gestes restent notés dans runs/console, comme sans elle.
+      EREGION_RUNS_WRITER: console
     volumes:
       # SEC18 : runs/console en écriture — la console y note les actions de l'opérateur
       # (manual_actions.jsonl) et la vérification d'une action approuvée, pour le fil (SEC3) ; les
@@ -473,7 +488,6 @@ services:
       - ${HOME}/.glorfindel:/root/.glorfindel:ro
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
-      - ${HOME}/.cache/chroma:/root/.cache/chroma
       # Optional: mount glorfindel-config.yaml if it exists. FS1f (#1600): read-only by default — the console asks
       # the mode through the signed queue, the watch alone writes it.
       - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-ro}

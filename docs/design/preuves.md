@@ -646,6 +646,52 @@ le plancher), M9217 (un relèvement qui prend un mutant attrapé à chaque tour 
 M9218 (un survivant sans raison accepté avant le push) — tous attrapés à chaque tour, par
 `tests/unit/test_control_floor.py`.
 
+### Un mutant qui pend ne coupe plus un shard (MTO1)
+
+Le 06/12, la porte de la 0.8.0 : son shard 6 annulé à la borne de son job (120 min), 877 mutants sur
+879 attrapés, aucun survivant, et rien ne disait lequel pendait (M3550, un verrou non réentrant pris
+deux fois). Le rerun aurait pendu de même (#1790).
+
+- **Une borne par run de test.** Chaque run d'une copie (le code non muté, chaque tour d'un mutant, sa
+  séquence figée, `--narrow`) a sa borne, `--mutant-timeout` en secondes. Défaut : 2 400 s, ou 4 s par
+  séquence quand c'est plus (2 400 s à la porte, 500 séquences ; 4 000 s la nuit, 1 000). D'où viennent
+  ces nombres : `scripts/mutants/durations.json` (500 séquences, deux tours) donne au plus ~1 020 s par
+  run sur une machine à invariants (M11, M25 ; ~2 s par séquence, ~2 040 s à 1 000) et 1 140 s
+  ailleurs (M1088, un seul tour), copie comprise. Ce sont des mesures uniques (la plus basse que
+  `update_durations` garde) : un runner plus lent ne doit pas rendre `HUNG` un mutant sain. La borne
+  tient donc le run le plus lent mesuré au moins 1,5 fois (2,1 fois à la porte, ~1,96 fois pour les
+  machines la nuit), et reste sous la moitié de chaque job de shard : à la porte, 2 400 s sous 3 600
+  (`mutants`, 120 min) et 2 700 (`control`, 90, `release-gate.yml`) ; la nuit, 4 000 s sous 4 500
+  (150 min, `mutants.yml`). Un mutant qui pend coûte une borne au shard, jamais le shard.
+  `tests/unit/test_mutant_timeout.py` relit ces durées et ces workflows : un mutant plus lent mesuré,
+  ou un job raccourci, le fait échouer.
+- **Tué entier.** pytest part dans un groupe de processus à lui (`start_new_session`). Passé la borne,
+  le groupe reçoit SIGTERM, puis SIGKILL 10 s après : ce que le test a lancé part avec lui, un enfant
+  qui ignore SIGTERM compris. Un run fini voit aussi son groupe tué : rien de ce qu'il a laissé ne
+  continue. Un run qui lève, Ctrl-C ou le SIGTERM du job qu'on annule tuent le groupe de chaque run en
+  cours, et plus rien ne démarre ; un run tué par cet arrêt n'est lu comme aucun verdict (son code
+  −15 se lirait « attrapé »), et un run lancé pendant l'arrêt se tue lui-même. L'arrêt fini, un run
+  hors d'un pool (`mutation_night.py`) repart.
+- **HUNG, nommé.** Le mutant est `HUNG` : ni attrapé, ni survivant, hors du décompte (comme `STALE`),
+  et ses autres tours ne tournent pas. Les autres mutants du shard sont mesurés. Le run est rouge et le
+  nomme, avec son tour, sa graine (SEED1), la borne et la ligne qui le rejoue ; un shard (`--json`)
+  l'écrit, sort à 0 et laisse le total (`--total`) le dire en rouge, comme un survivant inconnu. Son
+  temps n'est pas une mesure : `durations.json` garde l'ancien. Un mutant du plancher (CTL1) `HUNG`
+  n'est ni un recul ni un tirage : le harnais le dit rouge à part ; et le plancher ne monte jamais sur
+  une mesure où un mutant pend (`--raise-control-floor` la refuse : aucun verdict, aucune preuve que
+  le plancher tient). Le run des séquences figées qui pend se dit comme tel, jamais « tour N sur N ».
+  Le code non muté qui pend arrête le shard et dit pourquoi.
+- **Aucune ligne ne porte `##[`.** Le runner de GitHub lit `##[` n'importe où dans une ligne comme une
+  commande : la ligne de M3510, dont le titre en contient une, disparaissait du journal du job. Tout ce
+  que le harnais écrit, sur stdout comme sur stderr (le runner lit les deux), passe par `neutral()`,
+  `##[` devient `## [` ; la sortie de pytest qu'une erreur emporte dans une trace l'est à la source.
+  Le titre du mutant, une ancre, reste tel quel.
+
+**Mutants** (`scripts/mutants/MTO1.py`) : M1867 (un run sans borne), M1868 (pytest seul tué, ce qu'il
+a lancé lui survit), M1869 (une ligne écrite telle quelle, `##[` compris), M1870 (un `HUNG` qui n'est
+pas un problème du total : le shard sort à 0, la porte passerait) — tous attrapés, par
+`tests/unit/test_mutant_timeout.py`.
+
 ### Les 17 survivants de la première porte sous CI6e (MUT3)
 
 La porte de la 0.5.7 (06/11, PR #596) a été la première release mesurée sous CI6e : 3285 mutants sur
@@ -1619,6 +1665,49 @@ entre 4 et 36 s). Après MUT15, aucun mutant AWS de la liste de MUT13 ne dépend
   mutant de ces noms. Les poser comme la 0.6.1 les écrivait ne changerait rien sur le code non muté.
 - `tests/unit/test_release_away.py` (le test de M2343, MUT14) calcule aussi l'ancien nom avec
   `_older_rule_bases`.
+
+### Trois survivants de la porte de la 0.8.0 (SRV1)
+
+La porte de la PR de version 0.8.0 (#1787, run 47714841869, job « mutants (every shard, the count) ») a
+mesuré 8 410 mutants attrapés sur 8 413. Les trois survivants, M3551, M5362 et M6234, ne sont dans aucune
+liste de survivants connus. La porte précédente ne les avait pas mesurés : un shard en code 2 (FLK10), un
+autre coupé par M3550 (RLK1). Chacun survit aux graines de la porte, rejoué sur le poste. Aucun ne révèle
+un défaut du produit : à chaque fois, un lot récent a fait passer son test à côté de la ligne mutée.
+Aucun mutant n'est retiré, aucun oracle relâché, aucune liste de survivants élargie.
+
+**M6234** (SEC-H : le déblocage tait une règle sous un ancien nom). Rendu aveugle par INV9 (59e3d0407,
+06/12), mesuré de part et d'autre : attrapé sur son parent, survivant sur lui. Son test lit une carte sans
+NSG à elle, un blocage sous les anciens noms, l'état perdu. INV9 y cherche désormais le blocage sur tous
+les NSG de l'abonnement (`_unplaced_blocks`) et dit aussi l'ancienne paire (`older_left`). La branche
+mutée n'est plus seule à la dire. Le cas où elle l'est : la carte garde son NSG à elle, `_unplaced_blocks`
+ne tourne pas. Sous M6234, le déblocage dit `not_found`, la paire en place
+(`test_a_block_under_the_older_names_on_the_nics_own_nsg_its_state_lost_is_left_and_said`, ajouté à sa
+cible).
+
+**M3551** (I11g : `_update` de readiness sans le verrou). Rendu aveugle par ISO36 (60e23b1a8, 05/12),
+mesuré de même. Ses deux cibles passent par `record_quarantine_refusal`, qui prend depuis ISO36 le verrou
+de readiness autour de `_update` : celui de `_update` n'y sert plus. Il sert aux autres écrivains, qui
+n'ont que lui : le « re-vérifier » de la console (`check_again`, FS1f), l'évaluation du tracker
+(`record_assessment`), l'acquittement. Le mutant n'est donc pas équivalent. Le test neuf
+(`test_a_console_check_again_beside_a_watchs_write_loses_neither_record`, `tests/unit/test_locks.py`,
+déjà dans sa cible) retient l'écriture de la watch entre sa lecture et son écriture, une demi-seconde au
+plus, jusqu'à ce que la console ait lu. Sous le verrou, la console ne lit jamais avant ; sans lui, les deux
+lisent un fichier vide et l'un des deux enregistrements est écrasé. Rouge sous M3551 dans les deux cas
+(l'évaluation, le refus de quarantaine), vert sur le code, sans tirage.
+
+**M5362** (MUT11 : le déblocage hors du verrou de la VM). Rendu aveugle par ISO17 (49ba2c29c, 05/12),
+trouvé par bissection sur les courses figées de MUT11. ISO17 fait prendre au blocage le verrou du NSG
+(`_nsg_lock`) pour choisir sa priorité. L'ordonnanceur pilote ce verrou, chaque essai compte un tour : le
+même ordre tire un autre entrelacement. Aucune des cinq courses « bloc, débloc » figées pour M5362 ne le
+voyait plus, M5366 (le blocage hors du verrou) restant attrapé par les ordres 12, 6 et 14. Ce n'est pas le
+verrou du NSG qui protège : le déblocage ne le prend pas. Cherchées de nouveau, M5362 appliqué : sur le NSG
+de sous-réseau partagé, 8 ordres rouges sur 80 (deux écrivains à la fois) et 10 sur 80 (la VM tenue) ; sur
+un NSG par carte en quarantaine, 5 sur 400. Toutes vertes sur le code. Neuf sont figées, trois par forme
+(`test_two_writers_on_one_vm_at_once_end_as_one_after_the_other`). Comme MUT11 le disait, un changement du
+nombre d'appels au faux Azure peut encore les déplacer : la porte le redira.
+
+**Mesure** : `--only M3551,M5362 --seed 685882700 --examples 500 --rounds 2` et `--only M6234 --seed
+41533585 --examples 500 --rounds 2`, les graines de la porte : 3/3 attrapés à chaque tour.
 
 ### Trois mutants que la machine ne voyait plus qu'au hasard (MUT4)
 
@@ -7143,6 +7232,123 @@ message de la nuit. Les deux blobs passent (DidNotReproduce). Mutants (`scripts/
 **M1844** (les anciens noms plus cherchés sur tous les NSG), **M1845** (un ancien nom retiré sur son nom
 seul), **M1846** (une règle dite par la vue de la carte redite).
 
+**PRB1 (06/12, #1802) : une règle de probation écrite sous un 429, laissée après sa fin.** La porte de
+la release 0.8.0 (run 47708004362, PR de version #1787, sur 28f32ef2) a fait tomber I7 sous Azure,
+graine 954205983 : « probation rules of …/rg-edge/…/api left after its end:
+['nsg-api-nic/glorfindel-probation-api-api-nic-…'] ». Rejouée par son blob sur `origin/main` 33e4a427,
+quatorze pas, réduits à la main à deux : api derrière son NSG à elle, nsg-api-nic (une autorisation SSH
+du client depuis `*`), isolée dans notre quarantaine ; puis levée par la CLI, la faute `after-429` sur
+la troisième écriture : la règle des ports de la probation atterrit sur nsg-api-nic, et l'appel lève un
+429.
+**C'était le produit.** `place_probation_rule` (`providers/azure/probation_rule.py`) ne comptait parmi
+les écritures à défaire que celles qui avaient répondu. Le retrait de la pose (`_probation_rollback`)
+n'enlevait rien et disait `left: []` ; l'état de la probation passait alors le placement dans
+`cancelled` (« retirée »), faux ; la levée retenue abandonnait la probation (`abandoned`), et sa fin
+ne trouvait plus rien à retirer, `ended`. La règle restait sur le NSG d'une VM vivante, et plus rien ne
+la nommait. Elle fermait depuis Internet les ports d'administration de l'adresse d'api-nic, quelle que
+soit la carte qui la tiendrait ensuite. L'oracle a raison : I7 veut qu'aucune règle de probation ne
+survive à sa fin. **Correctif** : une écriture qui a levé est relue (`_rule_state`). Lue non absente,
+présente ou sa lecture en échec aussi, elle est **laissée** sur le NSG et dite laissée (`left`) : l'état
+la garde nommée, la levée retenue laisse la probation `suspended`, et sa fin la retire. Les écritures qui
+ont répondu suivent le retrait habituel. La sévérité d'I7 ne change pas.
+**La relecture (r1) a écarté un premier correctif** qui retirait aussi l'écriture qui a levé. Il tenait
+I7, mais la même pose sert à la réaffirmation (`reassert_probation.py`) : une probation active, la VM
+hors de sa quarantaine, sa règle disparue (un `terraform apply`), la remise atterrit sous un 429. Retirée,
+la règle rouvrait depuis Internet les ports d'administration pendant la probation, alors que 33e4a427 la
+laissait, nommée. De même pour une probation suspendue dont la nouvelle levée échoue avant d'écrire : la
+règle relue présente est l'ancienne (§6.5 de `levee-probation.md`). Laissée, elle reste posée et nommée.
+Figées : `test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and_its_end_takes_it_off`
+(`test_invariant_regressions.py`, la séquence de la porte et sa réduction, rouges sur 33e4a427 : la règle
+debout, nommée par aucun état), et dans `test_probation_ports.py` :
+`test_a_write_that_answered_an_error_is_left_named_when_it_may_stand` (lue présente ; relue en échec ;
+jamais atterrie, dite `cancelled` comme avant),
+`test_a_rule_put_back_whose_write_answers_429_stays_placed_and_named` (la réaffirmation) et `test_a_suspended_probations_rule_stays_named_when_the_next_lifts_write_fails`. Le
+blob passe (DidNotReproduce) ; la machine, graine 954205983 à 500 exemples puis sans graine, passe.
+Mutants (`scripts/mutants/PRB1.py`) : **M1976** (l'écriture qui a levé jamais relue : le défaut
+remis), **M1977** (laissée seulement lue présente : une lecture en échec la dit `cancelled` debout),
+**M1978** (retirée avec les autres : le premier correctif, les ports rouverts à la réaffirmation),
+**M1979** (laissée sans être dite laissée : `cancelled` alors qu'elle est debout).
+
+**ACK1 (07/12, #1810) : l'acquittement fusionné sous le verrou de readiness.** Trouvé à la relecture de
+SRV1. `readiness.acknowledge` lisait les réserves déjà acquittées hors du verrou, puis écrivait leur
+fusion par `_update`, qui prend le verrou pour sa seule lecture-écriture. Deux activations à la fois
+fusionnaient chacune dans un ensemble vide : un ensemble perdu. Surtout, un `revoke` (la watch remet la
+VM en `human_only`, `config_requests.py`) passé entre la lecture et l'écriture d'un `glorfindel activate`
+était écrasé : les codes révoqués réécrits, fusionnés aux nouveaux sous la date et l'auteur de cette
+écriture, une VM revenue en `human_only` gardant des réserves acceptées. **Correctif** : la lecture et
+l'écriture de la fusion sous `with _locked():`, réentrant (RLK1), comme `record_quarantine_refusal` (ISO36).
+**La preuve** : deux courses entre vrais processus dans `tests/unit/test_locks.py`, le premier retenu après
+sa première lecture jusqu'au retour du second (`second-done`), une demi-seconde au plus : deux acquittements
+de codes différents (`test_two_activations_at_once_keep_both_sets_of_acknowledged_reserves`, les deux
+restent) ; un acquittement contre un `revoke`
+(`test_a_revoke_beside_an_activation_is_never_written_over_by_the_set_read_before_it` : révoqué, ou
+acquitté après le `revoke` en entier, jamais les codes lus avant lui). Rouges toutes deux sans le verrou,
+10 fois sur 10, vertes 10 fois sur 10 avec, en `-n 4`. Mutant (`scripts/mutants/ACK1.py`) : **M2050**
+(le `with _locked():` d'`acknowledge` en `contextlib.nullcontext()`), attrapé 3/3 ; M3550 et M3551
+toujours attrapés.
+
+**ACK1 r2 (07/12, relecture croisée) : la course de bout en bout, et les effacements.** Le verrou
+d'`acknowledge` ne tient que sa propre fusion. **B1** : la liste d'attente de la watch exécute jusqu'à quatre
+demandes à la fois sans verrou par VM, et `glorfindel activate` aussi écrit le mode puis note les réserves en
+deux temps. Une activation (A : le mode écrit, puis ses réserves notées) et un désarmement de la même VM
+(B : `human_only` écrit, puis `revoke`) : B entier entre les deux temps d'A laissait l'acquittement sous un
+fichier qui dit `human_only` — une activation suivante sans acquittement passait la porte, les réserves
+jamais remontrées. **Correctif** : `readiness.acknowledge_while_autonomous`, partagé par les deux chemins,
+relit le mode du fichier écrit (`AutonomyConfig.resolve`, comme la watch) sous le verrou de readiness et ne
+note rien si la VM y est `human_only` (le reçu ou la CLI le disent). Tous les entrelacements tiennent : B
+écrit avant la relecture d'A → rien n'est noté ; après → la note d'A précède le `revoke` de B, qui attend le
+verrou. Le fichier de configuration est relu sous un verrou partagé ; rien ne prend le verrou de readiness
+sous celui du fichier : aucun ordre de verrous inversé. **P1** : `clear_quarantine_refusal` et `revoke` par
+id lisaient hors du verrou avant d'effacer : une fiche ancienne (`web`, sans id, d'avant Q3) migrée
+entre-temps vers un homonyme d'un autre groupe faisait créer une fiche vide, le nom devenu ambigu ; leur
+lecture et leur effacement sous le même verrou. **La preuve** : `test_a_disarm_beside_an_activation_never_leaves_its_reserves_acknowledged`
+(`tests/unit/test_config_queue.py`, deux fils sur de vrais fichiers, A retenue avant sa note jusqu'au retour
+de B, ou dedans, le mode lu et le verrou pris, une demi-seconde au plus ; puis une troisième activation sans
+acquittement reste retenue par la porte), `test_a_disarm_beside_an_activate_never_leaves_its_reserves_acknowledged`
+(`tests/unit/test_cli.py`, le désarmement entre les deux temps d'`activate`), et
+`test_an_erase_beside_an_old_records_migration_never_leaves_an_empty_record` (`tests/unit/test_locks.py`,
+deux processus) : rouges sur la tête d'avant, vertes 10 fois sur 10 en `-n 4`. Mutants : **M2051**
+(`clear_quarantine_refusal` hors verrou), **M2052** (`revoke` par id hors verrou), **M2053** (le mode pas
+relu), **M2054** (relu hors verrou), attrapés 3/3. **Limite gardée** : le suivi (`ReadinessTracker` :
+`_transition`, `_stand_down`, `_store`) décide encore sur une lecture faite hors du verrou.
+
+**PRB3 (07/12, #1806) : la remise par la réaffirmation retirait la règle qu'elle venait de poser.** Les
+limites de la relecture r2 de PRB1. Une probation active, la VM hors de sa quarantaine, deux cartes
+chacune derrière son NSG ; la règle des ports disparue des deux (un `terraform apply`), la réaffirmation
+la remet. Mesuré sur `origin/main` 25830753c, sur le faux Azure : la remise de la seconde carte échoue
+(son écriture lève un 429 avant d'atterrir, ou après ; ou la relecture la dit fausse) et le retrait de la
+pose retire **la règle posée sur la première** (un `rule.delete`, deux pour la relecture fausse) : ses
+ports d'administration rouverts depuis Internet pendant la probation, sur la carte qui tenait. Et une
+règle laissée par une remise refusée (statut `held`) n'était plus jamais relue : disparue ensuite, rien
+ne le disait jusqu'à la fin de la probation.
+**C'était le produit** : `place_probation_rule` sert à la levée et à la remise, et défaisait de la même
+façon. **Correctif** : l'adaptateur lit l'état de probation (`_probation_lifted`, `probation_rule.py`) —
+seule une probation `pending` est une levée, la VM dans sa quarantaine : le retrait reste (§7.5 de
+`levee-probation.md`) ; ses deux chemins (`human_lift.prepare`, `release_precondition`) l'écrivent ainsi
+juste avant de poser. Tout autre statut est une remise — `active`, et aussi un état absent ou illisible
+(relecture r1 : lu `== "active"`, un état illisible à cet instant défaisait la remise) : rien de ce qui
+est posé n'est retiré, chaque règle dite laissée (`placed, kept`), l'état la garde nommée (`held`) ;
+l'alerte nomme le placement qui manque (`<rg>/<nsg>: the rule cannot be written`). Une relecture fausse
+laisse toutes les règles écrites, celle relue fausse et les suivantes jamais relues ; une préséance
+fausse est dite `displaced` à la passe suivante, une fois. La réaffirmation lit les règles `placed` et `held`
+(`_READ`, `reassert_probation.py`) ; la remise refusée pose `alerted_at`, dite une fois. La signature de
+l'interface du fournisseur ne change pas (CTR1).
+Figées dans `test_probation_ports.py`, rouges sur 25830753c :
+`test_a_put_back_on_two_cards_never_takes_off_the_rule_it_placed` (`before-429`, `after-429`,
+`read_back`) et `test_a_rule_left_by_a_put_back_refused_is_read_again_and_its_loss_said` ; et
+`test_a_put_back_whose_state_cannot_be_read_at_its_rollback_takes_nothing_off` (l'état rendu `unreadable`,
+ou absent, à la lecture de `_probation_lifted` : un `rule.delete` sur 8da502ed1, aucun après) ; et
+`test_a_lift_on_two_cards_still_takes_off_what_it_wrote_when_the_next_write_fails`, verte avant comme
+après : la levée garde son retrait. La machine (`test_invariants.py`, `test_invariants_probation.py`) à
+500 exemples passe. Mutants (`scripts/mutants/PRB3.py`) : **M2006** (la remise défaite comme une levée :
+le défaut remis), **M2007** (toute pose lue comme une remise : la règle de la première carte laissée par
+une levée retenue), **M2008** (une règle `held` jamais relue), **M2009** (la remise refusée sans
+`alerted_at` : la même disparition redite), **M2048** (le placement manquant non nommé), **M2049**
+(retour à `== "active"` : un état illisible lu comme une levée, la règle de la première carte retirée).
+**Ce qui reste** : un épisode `absent` déjà dit ne redit pas la perte plus tard d'une autre règle
+laissée (le débit d'une `placed`) ; une règle `held` relue présente garde son statut, et le « held —
+why » de la carte reste celui de la remise refusée ; la décision repose sur le statut `pending` de l'état.
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre
@@ -7201,6 +7407,53 @@ Le plus grave : après une levée qui échoue en partie, une seconde levée lisa
 rétro-compatibilité de l'état comme un ancien format, et supprimait les deny du NSG de
 quarantaine **partagé**. Toutes les VMs en quarantaine du même groupe étaient rouvertes. La
 machine ne l'a trouvé qu'à 5 000 séquences.
+
+**PRB2 (07/12, #1804) : un deny d'isolation ou de blocage écrit sous un 429, compté.** La relecture de
+PRB1 a demandé la même famille ailleurs : l'isolation par règles (`isolation.py`) et le blocage d'une
+adresse (`blocks.py`) ne comptaient dans `applied` (ce que leur état partiel nomme) que les denies qui
+avaient répondu. **Mesuré d'abord**, sur le faux Azure, la faute de la machine `(k, "after-429")` : la
+k-ième écriture atterrit puis lève. Pour k = 1 (une carte à NSG dédié, un NSG de sous-réseau partagé)
+et k = 3 (la première écriture de la seconde carte de Db--01), la règle reste sur le NSG ; pour k = 1,
+aucun état d'isolation et aucune entrée de blocage ; pour k = 3, l'état nomme la première carte
+seulement. **Chaque sortie de l'opérateur la retrouvait par son nom** : la levée (`_sweep_isolation`),
+le déblocage (`_sweep_block`, même sans entrée) et le `reset` (`sweep_vm_rules`) la retiraient. **Rien
+d'autre** : un blocage d'Internet sans entrée n'expirait jamais (l'expiration et le plafond de BLK1 ne
+lisent que les entrées), la console ne voyait ni la VM coupée en entrée ni le blocage, et l'escalade
+disait l'isolation échouée, pas partielle.
+**Pourquoi la machine ne le voyait pas** : I8 exige un état d'une isolation qui a levé après avoir isolé
+une partie de la VM *sans faute jouée* (ISO1) ; une faute jouée l'exempte, faute de pouvoir dire sans
+lire le code si l'écriture a atterri (A0). La faute `after-429` le sait pourtant : elle a atterri.
+**Correctif, fidèle à PRB1** : l'écriture qui a levé est relue (`landed.py`, `put_counted`) ; non
+absente, présente ou sa lecture en échec aussi, la règle est comptée, l'état ou l'entrée l'écrit
+`partial`, `PartialActionError` est levée. **Une règle déjà là quand le plan a lu le NSG n'est pas
+comptée** : un premier correctif sans cette garde rendait partielle une isolation tenue, réappliquée
+puis refusée (la règle lue présente était la sienne), et une isolation partielle n'est plus
+réaffirmée — la séquence figée de L1V (`test_an_isolation_left_on_a_former_address_is_said_gone_not_bypassed`)
+perdait la carte de sa disparition.
+**La relecture (r1) : une remise en place sous un 429.** La réaffirmation remet une règle disparue d'une
+tenue (`reassert.py`, `isolate_vm` et `block_suspicious_ip`) : cette règle n'est plus sur le NSG quand le
+plan le lit, la garde ne la couvre pas ; atterrie sous un 429, elle était comptée, la tenue entière
+écrite `partial`, plus jamais réaffirmée, sa disparition suivante ni remise ni dite. Mesuré par une
+séquence figée (tenue, règle retirée, remise sous `after-429`, état entier, passe suivante, seconde
+disparition remise ou dite), pour l'isolation et le blocage, la règle entrante à la première ou la
+seconde écriture, la sortante à la seconde : **6 cas rouges sur 9ec8ef70**, verts après. Sur main
+33e4a427, la remise de l'entrante seule passait (la régression était propre à PRB2), les deux où la
+seconde écriture échoue étaient déjà rouges. **Correctif** : seul ce que rien ne nomme encore est
+compté — un échec sur la première carte dont les règles comptées sont toutes nommées par l'état sur ce
+NSG (`named_already`) laisse l'état entier et lève l'erreur nue. **Limites connues, non corrigées** : un
+échec sur une carte suivante, après d'autres écrites, écrit toujours l'état `partial`, comme sur main ;
+une écriture refusée avant d'atterrir dont la relecture échoue aussi (un 429, puis un 429 sur la
+lecture) est comptée bien qu'absente, le côté sûr.
+**La preuve** : `tests/unit/test_landed_rule.py`, rouge sur `origin/main` 33e4a427 (16 cas : l'état ou
+l'entrée qui ne nomme pas la règle atterrie, la lecture en échec) ; les sorties (levée, déblocage,
+reset) la retirent, vertes avant comme après : elles figent la couverture par le nom ; une écriture
+refusée avant d'atterrir ne nomme rien, et une tenue réappliquée, sa première écriture atterrie sur la
+règle déjà là puis levée, reste entière (son état perdu : rien d'inventé). La machine à 500 séquences
+passe. Mutants (`scripts/mutants/PRB2.py`) : **M1927** (l'écriture qui a levé jamais relue), **M1928**
+(comptée seulement lue présente), **M1929** (une règle déjà là comptée comme posée par l'écriture
+refusée), **M1909** (une remise que l'état nomme déjà comptée : la tenue écrite `partial`).
+**Hors du lot, non mesurés** : l'association du NSG de quarantaine à une carte atterrie sous un 429
+(`_quarantine_placement`), et le blocage de périmètre (`_block_ip_subnet`).
 
 ## Cadence
 

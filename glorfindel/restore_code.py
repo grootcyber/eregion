@@ -25,7 +25,8 @@ Absent or unreadable: every restore from a button is refused, and said (``second
 - the code, against the steps ``now - 1`` and ``now`` of the executor's own clock (a code typed up to 30 s
   before its step ended), both compared in constant time (``hmac.compare_digest``), none skipped;
 - single use: a step at or below the last one taken is refused (``code_used``) — a code replayed, or an
-  older one after a newer was taken. A wrong or used code is counted (``fails``), written before the refusal.
+  older one after a newer was taken. A wrong code is counted (``fails``), written before the refusal; a used
+  one is not (TOT1c): it was right once, and whoever replays it would only lock the operator out.
 - taken: the step written as the last one, durably (fsync, then the rename, then the directory), before the
   restore is accepted. A register that does not write: refused (``code_store_unavailable``).
 
@@ -312,7 +313,7 @@ def check(typed_vm: str, code: str, vm: str, at: float, where=None) -> rq.Refuse
         if step is None:
             return _failed(state, vm, at, "code_wrong", rq.REFUSALS["code_wrong"], where)
         if step <= state["last_step"]:
-            return _failed(state, vm, at, "code_used", rq.REFUSALS["code_used"], where)
+            return rq.Refused("code_used")   # TOT1c: never counted — a replay would only lock the operator out
         state["last_step"] = step
         write_state(state, where)
     except Unavailable as e:

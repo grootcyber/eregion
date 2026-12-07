@@ -544,7 +544,8 @@ qui tombe, la console ne la remplace plus.
   les verdicts sont des demandes de l'état local ; `~/.glorfindel` est en lecture seule chez la console
   et le bot, `readiness.json` compris : une console compromise n'y forge plus de réserves acceptées.
   **Reste ouvert** : l'exécuteur de restore et la CLI de l'opérateur l'écrivent encore, hors de la
-  console et du bot ; `~/.cache/chroma`, hors du Q5, reste en écriture chez eux (§16).
+  console et du bot. `~/.cache/chroma` (le modèle d'embedding que la watch charge) n'est plus monté chez eux
+  depuis FS1j (#1793, §16).
   - **`vm_notices.jsonl`** (DRN2, #754) : ce que la watch dit d'une VM hors d'une carte (la clôture
     d'une coupure des sessions), que le bot poste dans le fil de la VM. Il ne décide de rien : la
     watch n'y lit que « cette clôture a-t-elle été dite ? », jamais une issue — l'issue d'une
@@ -979,6 +980,20 @@ signée », l'ordre des gestes de Jonathan).
   l'environnement de la console. Grisés, avec la raison, quand le statut manque, n'est pas à croire
   (d'une autre clé que celle de la watch épinglée), a plus de 60 s, dit la watch en lecture seule, ou
   n'épingle pas la clé de la console, ou en épingle une autre. Le démarrage de la console le dit aussi.
+- **En lecture seule, ce qui passe encore** (PST1, #1798) : la posture regarde la clé **avant** la
+  lecture seule. `queue` porte aussi `state_ok` (les gestes de l'état local, §16 — verdicts,
+  acquittements, Skip — passent) et `read_only` (le statut le dit). La clé de la console épinglée,
+  une watch en lecture seule rend `ok: false` (aucune action ne passe, les boutons de
+  `_WRITE_HANDLERS` restent grisés) et `state_ok: true`, avec « the watch is read-only
+  (GLORFINDEL_READ_ONLY): actions are not taken; verdicts, acknowledgements and Skip still pass » ; le
+  démarrage de la console le dit sans ✗. Une clé non épinglée, une autre, ou aucune tirée se dit
+  comme hors lecture seule, avec le geste (`make queue-keys`, ou `make imladris-queue-keys`) :
+  `state_ok: false`, le ✗ au démarrage, et une ligne du bandeau d'observation de la page (« verdicts,
+  acknowledgements and Skip do not pass until then » ; le bandeau ne s'affiche que si la console est
+  elle aussi en lecture seule, sinon la clé se lit dans le titre des boutons grisés) — avant, la lecture seule cachait la clé, et
+  le premier verdict était refusé (`no_key_pinned`) sans qu'on l'ait dit. Rien ne s'élargit : la
+  watch refuse toujours une action en lecture seule (§2.8, 12), `ok` garde son sens. Le bot ne lit
+  pas cette posture.
 
 **Les retouches de la relecture de FS1b** (§8, « Pour FS1c ») :
 - **L'attente bornée** : ce qui reste synchrone d'un geste — le dépôt, et l'appel direct jusqu'à
@@ -1591,8 +1606,25 @@ Jonathan, 04/11) et de CFG1 (« la console demande, la watch écrit », 23/11).
     (`infra/glorfindel-host/main.tf`, `glorfindel/cli.py`). Aucune échappatoire n'est ajoutée : jamais
     plus ouvert. Jonathan a tranché (Q40, 06/12) : TOT1 dans la 0.8.0, éteint
     par défaut, l'allumer est son geste (§17) ;
-  - `~/.cache/chroma` reste en écriture chez la console et le bot : la mémoire des précédents, hors du
-    Q5, qui nommait `~/.glorfindel` ;
+  - **fermé par FS1j (#1793)** : `~/.cache/chroma` n'est plus monté chez la console ni chez le bot. Ce
+    répertoire ne tient pas la mémoire des précédents, qui vit dans `~/.glorfindel/cycles` (en lecture seule
+    chez eux) : il tient le modèle d'embedding de ChromaDB (all-MiniLM-L6-v2, ONNX, et son tokenizer) et
+    son cache de téléchargement. La watch charge ce modèle à chaque `store` et `retrieve_similar`, et
+    ChromaDB ne vérifie l'empreinte que de l'archive qu'il télécharge, jamais des fichiers qu'il a
+    extraits : qui écrit là choisit ce que la watch encode, donc les précédents que `decide` reçoit. FS1i
+    l'avait laissé en écriture chez la console et chez le bot (le CHANGELOG de la 0.8.0 ne nomme que la
+    console). Mesuré : ni la console, ni le bot, ni la CLI qu'ils lancent (le restore seul,
+    `tests/unit/test_action_boundary.py`) n'ouvrent la mémoire ni le modèle ; ils se chargent avec
+    ChromaDB rendu inimportable. Seule la watch monte désormais `~/.cache/chroma`, en écriture (elle tire
+    le modèle une fois, s'il manque) ; Imladris prend le même compose (`tests/unit/test_profiles.py`). Reste
+    ouvert : la watch ne vérifie pas l'empreinte des fichiers extraits avant de les charger (MEM4 retire
+    ChromaDB, et ce cache avec lui) ; `~/.cache/chroma` n'est plus écrit que par la watch et par l'opérateur
+    sur son hôte ;
+  - **fermé par défaut, FS1j** : le restore par la CLI était laissé passer quand `~/.glorfindel` manquait
+    (un montage oublié). Dans le conteneur de la console ou du bot (`EREGION_RUNS_WRITER`, posé par le
+    compose : `console`, `bot`), un dossier absent le refuse aussi, avec la voie qui reste : sinon la CLI
+    restaurait sur Azure, puis écrivait son job où la watch ne lit jamais. Sur le poste de l'opérateur
+    (la variable absente), rien ne change : la CLI crée le dossier ;
   - le registre adopte, à son premier démarrage, les cartes du magasin (écrites avant FS1i, rien ne les
     distingue) ; il garde les 8 192 dernières : une carte qui en sort fait une carte neuve à sa
     détection suivante — du bruit, jamais un silence ;
@@ -1641,7 +1673,8 @@ téléphone se fait au banc (0.9.x), et #685 reste ouverte jusque-là.
   15 minutes, jusqu'à ce que le plus ancien sorte ; 20 en 24 heures, jusqu'à un nouveau secret :
   `code_locked`, carte critique), le code (TOTP de la RFC 6238, six chiffres, 30 s, HMAC-SHA1, le pas
   courant et le précédent, à temps constant, en bibliothèque standard), l'usage unique (`code_used`). Un
-  code faux ou rejoué est compté avant le refus, un code pris est inscrit durablement avant l'acceptation.
+  code faux est compté avant le refus, un code rejoué refusé sans être compté (TOT1c : il ne servirait qu'à
+  verrouiller l'opérateur), un code pris est inscrit durablement avant l'acceptation.
   Aucun refus ne dit le secret, le code attendu ni le code tapé.
 - **Le secret** : `make imladris-restore-code` (ou `make restore-code` sur un poste) le tire au poste
   (160 bits), le montre une fois (QR par `qrencode`, sinon l'URI), le fait confirmer par un code, efface

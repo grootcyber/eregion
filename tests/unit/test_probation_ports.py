@@ -33,10 +33,11 @@ def _allow(name, priority, source, port):
                         destination_port_range=str(port))
 
 
-def _world(rules=None, subnet_rules=(), subnet=None, own=True):
+def _world(rules=None, subnet_rules=(), subnet=None, own=True, second=False):
     """A VM behind its own NSG (`rules`: by default an office's SSH at 200, then SSH, RDP and HTTPS from
     anywhere), its subnet's NSG open to everything inbound the NIC's lets through — or `subnet`, its rules.
-    `own` False: the NIC has no NSG of its own, its subnet's alone carries it."""
+    `own` False: the NIC has no NSG of its own, its subnet's alone carries it. `second` (PRB3): a second card,
+    web-nic2 (10.0.1.5), behind its own NSG nsg-web2 with the same rules — two placements of the rule."""
     f = FakeAzure()
     if rules is None:
         rules = [_allow("office-ssh", 200, f"{OFFICE}/32", 22), _allow("ssh-any", 300, "Internet", 22),
@@ -45,8 +46,11 @@ def _world(rules=None, subnet_rules=(), subnet=None, own=True):
     sub_nsg = f.add_nsg("rg-net", "nsg-subnet", [_allow("all-in", 100, "*", "*"), *subnet_rules]
                         if subnet is None else subnet)
     sub = f.add_subnet("rg-net", "vnet", "app", sub_nsg)
-    vm = f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.1.4"], "subnet": sub,
-                                     "nsg": nic_nsg if own else None}])
+    nics = [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.1.4"], "subnet": sub, "nsg": nic_nsg if own else None}]
+    if second:
+        nics.append({"rg": "rg-app", "name": "web-nic2", "ips": ["10.0.1.5"], "subnet": sub,
+                     "nsg": f.add_nsg("rg-app", "nsg-web2", rules)})
+    vm = f.add_vm("rg-app", "web", nics)
     c = AzureConnector(dry_run=False, read_only=False)
     c._network, c._compute = f.network, f.compute
     c._subscription_id = "s"
@@ -217,6 +221,79 @@ def test_a_rule_that_does_not_read_back_is_taken_off_again(monkeypatch, fault):
     assert probation.load(vm)["ports_rule"]["status"] == "held"
 
 
+def _deletes(f) -> int:
+    return len([e for e in f.journal if e["op"] == "rule.delete"])
+
+
+def _named(state) -> list:
+    return [n for p in probation.placements(state) for n in p["names"]]
+
+
+@pytest.mark.parametrize("landed", ["read_present", "read_fails", "never"])
+def test_a_write_that_answered_an_error_is_left_named_when_it_may_stand(landed):
+    """PRB1 (#1802): the rule's write lands, its answer a 429. The rollback took off only the writes that
+    answered: this one stayed on the NSG, its placement moved to « cancelled », then the state abandoned and
+    forgotten — a rule nothing named, on a live VM, never taken off (I7, the 0.8.0 gate's seed 954205983).
+    Now read not absent — present, or a read that fails too (`read_fails`) —, it is left on the NSG, never
+    taken off, and said left: the state keeps it named, the held lift leaves the probation suspended, whose
+    end takes it off. A write that never landed (`never`), read absent, is said cancelled as before."""
+    f, c, vm = _world()
+    _prepared(vm)
+    put, read = c._put_probation_rule, c._rule_state
+    reads = []
+
+    def answered_429(p):
+        if landed != "never":
+            put(p)
+        raise RuntimeError("(TooManyRequests) rule.write: retry later")
+
+    def first_read_fails(*a):
+        reads.append(a)
+        return "unknown" if len(reads) == 1 else read(*a)
+    c._put_probation_rule = answered_429
+    if landed == "read_fails":
+        c._rule_state = first_read_fails
+    deletes = _deletes(f)
+    assert "cannot be written" in probation.place_ports(c, vm)
+    assert _deletes(f) == deletes                                   # never taken off
+    state = probation.load(vm)
+    if landed == "never":
+        assert _ours(f) == {} and probation.placements(state) == []
+        (gone,) = state["cancelled"]
+        assert gone["names"][0].startswith("glorfindel-probation-web-web-nic-")
+        return
+    (name,) = _ours(f)
+    assert _named(state) == [name] and not state.get("cancelled") and name in state["ports_rule"]["why"]
+    probation.abandon(vm)
+    assert probation.load(vm)["status"] == "suspended"
+    c._rule_state = read
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
+
+
+def test_a_suspended_probations_rule_stays_named_when_the_next_lifts_write_fails():
+    """PRB1, §6.5: a suspended probation's rule still placed; the next lift's write raises before it lands.
+    Read present — the former rule, of the same name —, it stays on the NSG and named, the VM still in its
+    quarantine: the probation suspended again, its end takes it off."""
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    probation.suspend(vm, "detection in the guest")
+    probation.prepare(vm, verdict={"kind": "probation"}, incident={})
+    (name,) = _ours(f)
+
+    def refused(p):
+        raise RuntimeError("(TooManyRequests) rule.write: retry later")
+    c._put_probation_rule = refused
+    deletes = _deletes(f)
+    assert "cannot be written" in probation.place_ports(c, vm)
+    assert list(_ours(f)) == [name] and _deletes(f) == deletes and _named(probation.load(vm)) == [name]
+    probation.abandon(vm)
+    assert probation.load(vm)["status"] == "suspended"
+    del c._put_probation_rule
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
+
+
 def test_its_writes_are_glorfindels_own_for_al1():
     """§7.3: AL1 reads the rule as Glorfindel's — from the state on disk, and from the note of this process
     after the state is gone (OWN2)."""
@@ -382,6 +459,141 @@ def test_a_rule_gone_is_put_back_once_outside_human_only_then_only_said():
     assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
     assert _ours(f) == {} and len(_cards(vm)) == 1                     # never a fight (L5)
     assert _pass(c, autonomy) == [] and len(_cards(vm)) == 1           # said once, never a card a pass
+
+
+def test_a_rule_put_back_whose_write_answers_429_stays_placed_and_named():
+    """PRB1, §6.5: a live probation, the VM out of its quarantine; its rule gone (a `terraform apply`), the
+    reassertion puts it back once, the write lands and answers a 429. Read present, it stays on the NSG and
+    named — the administration ports never open again from the Internet by our own rollback; said, as a
+    put back that could not be read back."""
+    f, c, vm, autonomy = _placed()
+    before = _flows(f, vm)
+    (name,) = _ours(f)
+    _gone(f)
+    put = c._put_probation_rule
+
+    def landed_then_429(p):
+        put(p)
+        raise RuntimeError("(TooManyRequests) rule.write: retry later")
+    c._put_probation_rule = landed_then_429
+    deletes = _deletes(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    state = probation.load(vm)
+    assert list(_ours(f)) == [name] and _deletes(f) == deletes and _flows(f, vm) == before
+    assert state["status"] == "active" and _named(state) == [name] and not state.get("cancelled")
+    del c._put_probation_rule
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
+
+
+def _on(f, nsg) -> list:
+    """Our probation rules on one NSG of the VM's group (PRB3: which placement holds)."""
+    from .fake_azure import nsg_id
+    return [n for n in f.nsgs[key(nsg_id("rg-app", nsg))]["rules"] if n.startswith("glorfindel-probation")]
+
+
+def _throttled_write(f, n, phase):
+    """The n-th rule write from now answers a 429: `before` it lands, or `after` (landed, its answer lost)."""
+    from .fake_azure import throttled
+    seen = []
+
+    def chaos(op, at, write):
+        if op != "rule.write":
+            return
+        seen.extend([op] if at == "before" else [])
+        if at == phase and len(seen) == n:
+            raise throttled(op)
+    f.chaos = chaos
+
+
+def _admin_open(f, vm, nic) -> set:
+    """The administration ports of one card the Internet reaches."""
+    flows = open_flows({"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets, "vms": f.vms}, vm, PROBES)
+    return {x[4] for x in flows if x[0] == nic and x[3] == INTERNET and x[4] in (22, 3389)}
+
+
+@pytest.mark.parametrize("fault", ["before-429", "after-429", "read_back"])
+def test_a_put_back_on_two_cards_never_takes_off_the_rule_it_placed(monkeypatch, fault):
+    """PRB3 (#1806): a live probation, the VM out of its quarantine, two cards each behind its own NSG; both
+    rules gone (a `terraform apply`). The reassertion puts them back once: the first lands, the second's write
+    answers a 429 (`before` it lands, or `after`), or the second reads back wrong. The placing's rollback took
+    off the first again — its administration ports open from the Internet again, by our own hand. Now, in
+    the reassertion, a rule placed stays placed and named; the alert names the placement that is missing,
+    once; the state still names every placement, and the end takes them off."""
+    from glorfindel.providers.azure import probation_rule
+    f, c, vm, autonomy = _placed(second=True)
+    assert _on(f, "nsg-web") and _on(f, "nsg-web2") and not _admin_open(f, vm, "web-nic")
+    _gone(f)
+    assert _admin_open(f, vm, "web-nic") == {22, 3389}
+    holds = probation_rule.holds
+    if fault == "read_back":
+        monkeypatch.setattr(probation_rule, "holds", lambda rules, ips, name, *a: (
+            "the rule read back is not the one written" if "web-nic2" in name else holds(rules, ips, name, *a)))
+    else:
+        _throttled_write(f, 2, fault.split("-")[0])
+    deletes = _deletes(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert _deletes(f) == deletes and _on(f, "nsg-web") and not _admin_open(f, vm, "web-nic")
+    state = probation.load(vm)
+    assert state["status"] == "active" and state["ports_rule"]["status"] == "held"
+    assert set(_on(f, "nsg-web") + _on(f, "nsg-web2")) <= set(_named(state)) and len(_named(state)) == 2
+    (card,) = _cards(vm)
+    assert "nsg-web2" in card["reason"] and "could not be placed again" in card["reason"]
+    monkeypatch.setattr(probation_rule, "holds", holds)
+    f.chaos = lambda *a: None
+    assert _pass(c, autonomy) == [] and len(_cards(vm)) == 1              # said once, never a fight
+    assert probation.end(c, vm, by="t")["status"] == "ended" and _ours(f) == {}
+
+
+@pytest.mark.parametrize("read", [{"status": "unreadable"}, None])
+def test_a_put_back_whose_state_cannot_be_read_at_its_rollback_takes_nothing_off(monkeypatch, read):
+    """PRB3 r1: the put-back on two cards, the second's write refused — and the probation's state read
+    unreadable (or gone) at the moment the rollback asks whether this is a lift. Read `== "active"`, that
+    state was a lift's: the rule placed on the first card taken off, its administration ports open from the
+    Internet. Only a lift known as one (`pending`) takes off what it wrote: nothing is deleted."""
+    import sys
+    f, c, vm, autonomy = _placed(second=True)
+    _gone(f)
+    load = probation.load
+    monkeypatch.setattr(probation, "load", lambda rid: (
+        read if sys._getframe(1).f_code.co_name == "_probation_lifted" else load(rid)))
+    _throttled_write(f, 2, "before")
+    deletes = _deletes(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert _deletes(f) == deletes and _on(f, "nsg-web") and not _admin_open(f, vm, "web-nic")
+    state = load(vm)
+    assert state["status"] == "active" and state["ports_rule"]["status"] == "held"
+    assert set(_on(f, "nsg-web")) <= set(_named(state))
+
+
+def test_a_lift_on_two_cards_still_takes_off_what_it_wrote_when_the_next_write_fails():
+    """PRB3, §7.5: at the lift the VM is still in its quarantine — the rule written on the first card is
+    taken off again when the second's write fails, the lift held, nothing left on the cloud."""
+    f, c, vm = _world(second=True)
+    _prepared(vm)
+    _throttled_write(f, 2, "before")
+    assert "cannot be written" in probation.place_ports(c, vm)
+    assert _ours(f) == {} and probation.load(vm)["ports_rule"]["status"] == "held"
+
+
+def test_a_rule_left_by_a_put_back_refused_is_read_again_and_its_loss_said():
+    """PRB3 (#1806): the put back's write lands and answers a 429 — the rule left, read present, the state
+    `held`. The reassertion read only a `placed` rule: that one gone again, nothing said until the probation's
+    end. Now read as a placed one: there, verified; gone, said once (never put back twice: L5)."""
+    f, c, vm, autonomy = _placed()
+    (name,) = _ours(f)
+    _gone(f)
+    _throttled_write(f, 1, "after")
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert probation.load(vm)["ports_rule"]["status"] == "held" and list(_ours(f)) == [name]
+    f.chaos = lambda *a: None
+    assert _pass(c, autonomy) == [] and probation.load(vm)["ports_rule"].get("verified_at")
+    _gone(f)
+    writes = len([e for e in f.journal if e["op"] == "rule.write"])
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    (card,) = [e for e in _cards(vm) if e.get("status") == "pending"]
+    assert "again, after it was put back once" in card["reason"]
+    assert _pass(c, autonomy) == [] and len([e for e in _cards(vm) if e.get("status") == "pending"]) == 1
+    assert len([e for e in f.journal if e["op"] == "rule.write"]) == writes and _ours(f) == {}
 
 
 def test_in_human_only_a_rule_gone_is_said_once_never_put_back():

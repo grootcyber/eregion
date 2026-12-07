@@ -348,6 +348,14 @@ start() {
     # CFG5: the configuration's state (its history, what the watch applies), the bot's third one.
     [ ! -L runs/glorfindel/config ] || die "runs/glorfindel/config is a link: nothing is started (CFG5)"
     mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config
+    # TOT1c: the console's and the bot's restore requests, which the watch and the console mask with an empty
+    # tmpfs (docker-compose.yml) — made as the operator before compose: on a read-only mount, docker could not
+    # make the point to mask, and the watch would not start. The migration above makes them too, from the
+    # release's tree (runs_layout.MASKED): the CD's installed copy of this script, older, still gets them.
+    for d in runs/console/restore runs/bot/restore; do
+      [ ! -L "$d" ] || die "$d is a link: nothing started (TOT1c)"
+    done
+    mkdir -p runs/console/restore runs/bot/restore
     # Made by docker for the bot's mount (a CD installed before SEC2b): root's — the watch could never
     # write the client's network there, and every block outside the Internet would stay refused.
     [ -w runs/glorfindel/network ] || die "runs/glorfindel/network is not writable (created by Docker as root?): sudo chown -R \"\$(id -u):\$(id -g)\" runs/glorfindel/network, then retry (SEC2b)"

@@ -115,9 +115,49 @@ def test_the_restore_by_the_cli_is_refused_where_the_state_is_read_only(read_onl
     assert "exec watch" not in said and "where the watch runs" not in said and f"{rq.FLAG_ENV}=1" not in said
 
 
-def test_the_operators_own_cli_restores_as_before(home):
+def test_the_operators_own_cli_restores_as_before(home, monkeypatch):
+    """The workstation: ~/.glorfindel writable, or absent (the CLI makes it) — no hand named, it passes (FS1j)."""
+    from eregion_core import runs_layout
+    monkeypatch.delenv(runs_layout.WRITER_ENV, raising=False)
     assert rq.cli_refusal("console") == ""
     assert rq.cli_refusal("bot", home / "absent") == ""
+    assert rq.cli_refusal("console", home / "absent", environ={runs_layout.WRITER_ENV: ""}) == ""
+    assert rq.cli_refusal("console", home / "absent", environ={runs_layout.WRITER_ENV: "glorfindel"}) == ""
+
+
+# ── FS1j (#1793): closed by default — a container of the console or the bot without its mount ─────────
+
+@pytest.mark.parametrize("service", ["console", "bot"])
+def test_a_hand_without_its_state_mount_refuses_the_restore_by_the_cli(home, monkeypatch, service):
+    """In the console's or the bot's container (compose names the hand, ``EREGION_RUNS_WRITER``), a ~/.glorfindel
+    absent — its read-only mount missing — refuses too: the CLI would restore on Azure, then write its job where the
+    watch never reads. The way left is said, as for the read-only mount."""
+    from eregion_core import runs_layout
+    import shutil
+    shutil.rmtree(home / ".glorfindel")
+    monkeypatch.setenv(runs_layout.WRITER_ENV, service)
+    said = rq.cli_refusal(service)
+    assert said.startswith(f"Refused: the {service} has no ~/.glorfindel (its read-only mount is missing, FS1j)")
+    assert "nothing is restored" in said and "from the operator's workstation" in said and "TOT1" in said
+    assert not (home / ".glorfindel").exists()                        # nothing made by the refusal
+    # The same, named by the caller's environment rather than the process's.
+    monkeypatch.delenv(runs_layout.WRITER_ENV)
+    assert rq.cli_refusal(service, home / ".glorfindel", environ={runs_layout.WRITER_ENV: service}).startswith(
+        f"Refused: the {service} has no ~/.glorfindel")
+
+
+def test_the_bot_without_its_state_mount_says_the_refusal_never_runs_the_cli(home, monkeypatch):
+    from glorfindel import bot_restore
+    from eregion_core import runs_layout
+    import asyncio
+    import shutil
+    shutil.rmtree(home / ".glorfindel")
+    monkeypatch.delenv(rq.FLAG_ENV, raising=False)
+    monkeypatch.setenv(runs_layout.WRITER_ENV, runs_layout.BOT)
+    run = bot_restore.arun({"id": "card-1"}, "2026-01-01T00:00:00Z", None)
+    assert run is not None                                            # None would run the CLI
+    code, said = asyncio.run(run())
+    assert code == 1 and said.startswith("Refused: the bot has no ~/.glorfindel")
 
 
 def test_the_bot_says_the_refusal_and_the_card_stays_open(read_only, monkeypatch):

@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Mapping
 
 from eregion_core import action_queue as aq
-from eregion_core import watch_key
+from eregion_core import runs_layout, watch_key
 
 VERSION = 1
 DOMAIN_REQUEST = "eregion.restore-request/1"
@@ -69,22 +69,37 @@ def enabled(environ=None) -> bool:
     return (os.environ if environ is None else environ).get(FLAG_ENV, "") == "1"
 
 
-def cli_refusal(service: str, state_dir: Path | None = None) -> str:
+# FS1i: the way a restore remains, said with each refusal of the restore by the CLI.
+_CLI_WAY = ("A restore from a button goes through the restore executor only once it is turned on, with the VM's name "
+            "and the operator's one-time code (TOT1, #685) — off here. The way left: `glorfindel restore <vm> --yes` "
+            "(or `make bench-restore`) from the operator's workstation, out of any container, under the pair that "
+            "holds the Restore role (EREGION_CONSOLE_AZURE_CLIENT_*) — never the watch's, which lacks it; the watch "
+            "then reads the restore on Azure and lifts the isolation (REC1) (docs/operations.md).")
+
+
+def cli_refusal(service: str, state_dir: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
     """FS1i (#1770): the restore by the CLI — the flag off — writes Glorfindel's local state (the job, the card):
     refused where that state is read-only (``~/.glorfindel``: the console and the bot mount it so since FS1i),
     with the way that remains — the operator's workstation under the restore's pair, never the watch's
     container (its pair lacks the Restore role, ``glorfindel/cli.py``) — the executor only with the flag and the
-    operator's one-time code (TOT1); "" where it is writable (the operator's own CLI), or absent."""
+    operator's one-time code (TOT1); "" where it is writable (the operator's own CLI).
+
+    FS1j (#1793): absent, it is refused too in a container of the console or the bot — closed by default, where
+    compose names the hand (``EREGION_RUNS_WRITER``: ``console``, ``bot``): a mount of ``~/.glorfindel`` missing
+    never lets the CLI restore on Azure, then write its job where the watch never reads. Absent on the operator's
+    workstation (the variable unset), it passes as before: the CLI makes it."""
     state = state_dir or Path.home() / ".glorfindel"
-    if not state.is_dir() or os.access(state, os.W_OK):
+    if not state.is_dir():
+        hand = (os.environ if environ is None else environ).get(runs_layout.WRITER_ENV, "")
+        if hand not in runs_layout.HANDS:
+            return ""
+        return (f"Refused: the {service} has no ~/.glorfindel (its read-only mount is missing, FS1j) — only the "
+                "watch writes Glorfindel's local state, and the restore by the CLI writes it: nothing is restored "
+                "from here. " + _CLI_WAY)
+    if os.access(state, os.W_OK):
         return ""
     return (f"Refused: the {service} mounts ~/.glorfindel read-only (FS1i) — only the watch writes Glorfindel's "
-            f"local state, and the restore by the CLI writes it. A restore from a button goes through the restore "
-            f"executor only once it is turned on, with the VM's name and the operator's one-time code (TOT1, "
-            f"#685) — off here. The way left: `glorfindel restore <vm> --yes` (or `make "
-            f"bench-restore`) from the operator's workstation, out of any container, under the pair that holds "
-            f"the Restore role (EREGION_CONSOLE_AZURE_CLIENT_*) — never the watch's, which lacks it; the watch "
-            f"then reads the restore on Azure and lifts the isolation (REC1) (docs/operations.md).")
+            "local state, and the restore by the CLI writes it. " + _CLI_WAY)
 
 
 # The tests point it at their own tmp dir (tests/unit/conftest.py): never the operator's.
@@ -110,7 +125,7 @@ REFUSALS.update({
     "code_wrong": ("the one-time code does not hold (a wrong code, or one past its 30 seconds): nothing is "
                    "restored — type the code the app shows now"),
     "code_used": ("this one-time code was taken already, or a newer one was (single use): nothing is "
-                  "restored — wait for the next code"),
+                  "restored, nothing is counted — wait for the next code"),
     "code_locked": "too many wrong one-time codes: nothing is restored",
     "code_store_unavailable": ("the executor's register of one-time codes does not read or write: nothing is "
                                "restored until it does (~/.eregion/restore-executor/)"),
