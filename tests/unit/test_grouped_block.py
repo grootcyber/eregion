@@ -26,6 +26,7 @@ from azure.core.exceptions import HttpResponseError
 
 from glorfindel import config, internet_seen
 from glorfindel.providers.azure import grouped_names
+from glorfindel.providers.azure.grouped_lift import _TURNED
 
 from .fake_azure import Crash, FakeAzure, _rule_record, key, nic_id, throttled, vm_id
 
@@ -420,7 +421,7 @@ def test_a_lift_on_a_turned_pair_waits(grouped):
     assert _sides(_pair(f, nsg)[1], "destination") == {A, B}                 # the pair whole, its deny too
     # BLK2-Q2, through the guard's notes (ISO26): kept on purpose, never a failure
     assert [(k["nsg"], k["rule"], k["why"]) for k in out["kept"]] == [
-        ("rg-app/nsg-web", _names()[0], "tournée en allow par quelqu'un")], out
+        ("rg-app/nsg-web", _names()[0], _TURNED)], out
 
 
 def test_the_last_address_out_of_a_turned_pair_waits_too(grouped):

@@ -73,7 +73,7 @@ def test_a_lift_reads_both_rules_first_an_unreadable_one_writes_nothing(grouped,
     failed: list = []
     done: list = []
     assert c._lift_grouped(placement, A, WEB, _KeptGuard(), [WEB_NIC], failed, done) is False
-    assert done == [] and any("illisible" in x for x in failed), failed
+    assert done == [] and any("unreadable, nothing is rewritten" in x for x in failed), failed
     assert _sides(_pair(f, nsg)[0], "source") == {A, B} and _sides(_pair(f, nsg)[1], "destination") == {A, B}
 
 
@@ -127,7 +127,7 @@ def test_the_sweep_on_a_half_pair_writes_nothing_and_never_says_unblocked(groupe
     del _rules(f, nsg)[f"{_names()[0]}-out".lower()]
     out = c.unblock_ip(A, WEB)
     assert out["status"] == "unblock_partial", out
-    assert any("seule moitié" in x for x in out["failed"]), out
+    assert any("the only half of its grouped pair" in x for x in out["failed"]), out
     assert _sides(_pair(f, nsg)[0], "source") == {A, B}
 
 

@@ -90,9 +90,9 @@ class GroupedBlockMixin:
                                   placements=self._without_gone(placements), partial=True, threat_port=threat_port,
                                   exposed=exposed)
                 raise PartialActionError(
-                    f"Blocage partiel de {ip} sur {vm_name} : {len(placements)}/{len(targets)} NIC(s) couverte(s), "
-                    f"échec sur {t['nic_short']} ({_first_line(exc)}). Les paires déjà posées restent et sont "
-                    f"enregistrées — `glorfindel unblock {ip} <resource_id>` pour les retirer.",
+                    f"Partial block of {ip} on {vm_name}: {len(placements)}/{len(targets)} NIC(s) covered, "
+                    f"failed on {t['nic_short']} ({_first_line(exc)}). The pairs already written stay and are "
+                    f"recorded — `glorfindel unblock {ip} <resource_id>` to take them off.",
                     cause=exc, covered=[p["rule"] for p in placements], failed_nic=t["nic_short"]) from exc
             placements.append(placement)
         first = placements[0]
@@ -162,8 +162,8 @@ class GroupedBlockMixin:
         prio = plan["priority"]
         if any(n > LAST for n in prio.values()):
             raise PriorityRangeFull(
-                f"priority_range_full : NSG {nsg_rg}/{nsg_name}, aucun numéro libre de {FIRST} à {LAST} pour la "
-                f"paire groupée de {t['nic_short']} — rien n'est écrit")
+                f"priority_range_full: NSG {nsg_rg}/{nsg_name}, no free number from {FIRST} to {LAST} for the "
+                f"grouped pair of {t['nic_short']} — nothing is written")
         ips = list(t["private_ips"] or [])
         if not ips and plan["ip_scoped"]:
             raise RuntimeError(f"NIC {t['nic_short']} has no private IP — cannot scope the block on its shared NSG")
@@ -237,7 +237,7 @@ class GroupedBlockMixin:
             raised = exc
         if not self._grouped_reads_back(nsg_rg, nsg_name, name, direction, srcs, dsts):
             raise raised or RuntimeError(
-                f"{nsg_name}/{name} relue : son contenu n'est pas celui écrit — paire groupée non confirmée")
+                f"{nsg_name}/{name} read back: its content is not the one written — grouped pair not confirmed")
 
     def _grouped_reads_back(self, nsg_rg: str, nsg_name: str, name: str, direction: str, srcs, dsts) -> bool:
         """The rule on Azure is exactly the one written: a deny, its direction, every protocol and port, its

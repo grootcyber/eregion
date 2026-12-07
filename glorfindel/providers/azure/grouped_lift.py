@@ -27,7 +27,7 @@ from glorfindel.response.block_intent import placing_names
 from glorfindel.response.policy import _ERR_MAX, _as_address, _first_line, blockable_ip, single_host_ip
 from glorfindel.response.state import _load_block_entries, active_blocks
 
-_TURNED = "tournée en allow par quelqu'un"
+_TURNED = "turned into an allow by someone"
 
 
 def grouped_members(entries: list[dict], key: tuple[str, str, str], nic_ips, add: str | None = None,
@@ -52,7 +52,7 @@ def grouped_members(entries: list[dict], key: tuple[str, str, str], nic_ips, add
             dropped.append(f"{ip} ({_first_line(exc)})")
             continue
         if addr.lower() in mine:
-            dropped.append(f"{ip} (une adresse de la carte)")
+            dropped.append(f"{ip} (an address of the NIC)")
             continue
         out.append(addr)
     if add and add not in out:
@@ -107,7 +107,7 @@ def judge_foreign(hosts, nic_ips) -> tuple[list[str], list[str]]:
             refused.append(f"{h} ({_first_line(exc)[:_ERR_MAX]})")
             continue
         if addr.lower() in mine:
-            refused.append(f"{h} (une adresse de la carte)")
+            refused.append(f"{h} (an address of the NIC)")
             continue
         kept.append(addr)
     return sorted(set(kept)), refused
@@ -130,10 +130,10 @@ class GroupedLiftMixin:
     def _turned_kept(guard, rg: str, nsg: str, name: str, ip: str) -> str:
         """A rule of the pair someone turned into an allow: the pair kept whole (BLK2-Q2), said as a rule kept on
         purpose — noted in the unblock's guard (`_KeptGuard`), it shows in `kept`, never as a failure."""
-        reason = f"{_TURNED} — la liste n'est pas réécrite sans {ip} (BLK2-Q2)"
+        reason = f"{_TURNED} — the list is not rewritten without {ip} (BLK2-Q2)"
         if hasattr(guard, "noted"):
             guard.noted.append((f"{rg}/{nsg}", name, reason))
-        return f"{rg}/{nsg}/{name} gardée : {reason}"
+        return f"{rg}/{nsg}/{name} kept: {reason}"
 
     def _read_pair(self, rg: str, nsg: str, names) -> tuple[dict, str]:
         """Both rules of a grouped pair read before any write: name → rule, None when gone (a 404); the failure
@@ -144,7 +144,7 @@ class GroupedLiftMixin:
                 out[n] = self._network.security_rules.get(rg, nsg, n)
             except Exception as exc:
                 if not _is_not_found(exc):
-                    return out, f"{rg}/{nsg}/{n} : illisible, rien n'est réécrit ({_first_line(exc)[:_ERR_MAX]})"
+                    return out, f"{rg}/{nsg}/{n}: unreadable, nothing is rewritten ({_first_line(exc)[:_ERR_MAX]})"
                 out[n] = None
         return out, ""
 
@@ -195,7 +195,7 @@ class GroupedLiftMixin:
                                   *((written, side) if direction == "Inbound" else (side, written)))
                 done.append(n)
             except Exception as exc:
-                failed.append(f"{rg}/{nsg}/{n} : réécriture sans {ip} refusée ({_first_line(exc)[:_ERR_MAX]})")
+                failed.append(f"{rg}/{nsg}/{n}: rewrite without {ip} refused ({_first_line(exc)[:_ERR_MAX]})")
                 ok = False
         return ok
 
@@ -225,8 +225,8 @@ class GroupedLiftMixin:
                 failed += [w for w in held if w not in failed]
                 continue
             if len(halves) < 2:
-                failed.append(f"{rg}/{nsg}/{names[0]} : seule moitié de sa paire groupée, qui tient {ip} — rien "
-                              f"n'est réécrit, à examiner")
+                failed.append(f"{rg}/{nsg}/{names[0]}: the only half of its grouped pair, which holds {ip} — nothing "
+                              f"is rewritten, to examine")
                 continue
             for direction, r in ((d, halves[d]) for d in ("Inbound", "Outbound")):
                 name, rest = _rule_name(r), sorted(listed(r) - {host})
@@ -240,7 +240,7 @@ class GroupedLiftMixin:
                                       *((rest, side) if direction == "Inbound" else (side, rest)))
                     deleted.append(name)
                 except Exception as exc:
-                    failed.append(f"{rg}/{nsg}/{name} : réécriture sans {ip} refusée ({_first_line(exc)})")
+                    failed.append(f"{rg}/{nsg}/{name}: rewrite without {ip} refused ({_first_line(exc)})")
         return deleted, failed
 
     def _grouped_reset_hold(self, t: dict, rules, name: str, own_ips, resource_id: str) -> str:
@@ -253,13 +253,13 @@ class GroupedLiftMixin:
         away = sorted({_host(v) for r in halves for v in _side_values(r)} - own - {"*", "any"})
         where = f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}'
         if away:
-            return (f"{where} gardée : la paire groupée vise {', '.join(away)}, hors des cartes de la VM — une "
-                    f"autre carte peut en dépendre, à examiner")
+            return (f"{where} kept: the grouped pair aims at {', '.join(away)}, outside the VM's NICs — another "
+                    f"NIC may depend on it, to examine")
         key = (t["nsg_rg"].lower(), t["nsg_name"].lower(), base)
         rid = (resource_id or "").rstrip("/").lower()
         other = next((e for e in active_blocks() if (e.get("resource_id") or "").rstrip("/").lower() != rid
                       and any(isinstance(p, dict) and _placement_key(p) == key for p in e.get("placements") or [])),
                      None)
         if other:
-            return f"{where} gardée : l'entrée de {other.get('vm_name')} la place aussi — à examiner"
+            return f"{where} kept: the entry of {other.get('vm_name')} places it too — to examine"
         return ""

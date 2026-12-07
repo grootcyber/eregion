@@ -39,9 +39,9 @@ MUTANTS = [
      "            addr = blockable_ip(str(ip))\n"),
     ("M2504", "no form guard on a member: the NIC's own address written in its deny (BLK2b1)", LIFT,
      "        if addr.lower() in mine:\n"
-     '            dropped.append(f"{ip} (une adresse de la carte)")\n',
+     '            dropped.append(f"{ip} (an address of the NIC)")\n',
      "        if False:\n"
-     '            dropped.append(f"{ip} (une adresse de la carte)")\n'),
+     '            dropped.append(f"{ip} (an address of the NIC)")\n'),
     ("M2505", "a lift deletes the grouped pair: every other address of the VM unblocked with it (BLK2b1)", LIFT,
      "        if not written:                           # the last address out: the pair goes, never an empty "
      "list\n",
