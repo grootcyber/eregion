@@ -1796,6 +1796,16 @@ briques:
     issue: 1825
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-recus-fait-30-jours
+    composant: glorfindel
+    poste: g-agir
+    nom: "Identity's receipts done kept 30 days, as long as its register keeps the verb, the rest two hours; the console reads the 2,000 receipts the watch reads (Jonathan's option A of 07/12); the way back offered only while identity reads the evidence again (3 days from the line, less an hour, one constant) and Graph said the verb held, else said on the card; bound tested at the highest rates (1,441 under 2,000); mutants M2535-M2537, M3831-M3833 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cq]
+    issue: 1827
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-tenant-test-declare
     composant: glorfindel
     poste: g-agir
@@ -3147,6 +3157,16 @@ briques:
     version: "0.8.0"
     lots: [ISO26]
     issue: 1735
+    doc: docs/glorfindel.md
+
+  - id: g-blocage-coupe-si-vu
+    composant: glorfindel
+    poste: g-agir
+    nom: "A block also cuts the sessions already open from its address, only when the watch saw that address log in (a sshd Accepted line the correlation marked): ss -K on that address alone, by Run Command, then counted, in the block's own mode (autonomous with it, announced on the card and run at its approval); else the card says new connections only, isolating the VM cuts them; a cut refused, left or still running brings the block's check down, said; its Run Command known to the watch of its own identity; mutants M2520-M2524 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO6b]
+    issue: 1824
     doc: docs/glorfindel.md
 
   - id: g-levee-gardee-zone-exposee

@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # never leaves the boundary open in silence.
 WRITES = frozenset({
     "isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "snapshot", "restore_from_backup",
-    "drain_connections", "place_probation_rule", "remove_probation_rule", "remove_orphan_rule", "sweep_vm_rules",
+    "drain_connections", "drain_blocked_ip", "place_probation_rule", "remove_probation_rule", "remove_orphan_rule",
+    "sweep_vm_rules",
 })
 # What the watch runs on a request of the queue, around the connector's writes (the gesture and its check).
 GESTURES = {

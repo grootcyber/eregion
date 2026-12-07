@@ -454,7 +454,9 @@ def test_the_floor_s_and_the_compromise_s_cards_say_the_hint_and_nothing_else_mo
         monkeypatch.setattr(escalations, "_STORE", tmp_path / name / "escalations.jsonl")
         runs[name] = _floor_run(mode, answer, records)
     (w_writes, w_final, w_cards), (o_writes, o_final, o_cards) = runs["with"], runs["without"]
-    assert w_writes == o_writes == (["block_suspicious_ip"] if answer == "block_suspicious_ip" else [])
+    # ISO6b: the brute force seen succeed — the block cuts that address's sessions too
+    assert w_writes == o_writes == (["block_suspicious_ip", "drain_blocked_ip"] if answer == "block_suspicious_ip"
+                                    else [])
     assert "isolate_vm" not in w_writes
     assert w_final["outcome"].get("executed") == o_final["outcome"].get("executed")
     shape = lambda cards: [(c["escalation_type"], c["action"], c.get("action_params")) for c in cards]  # noqa: E731

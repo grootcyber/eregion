@@ -56,11 +56,12 @@ VERB_OF = {"false": "entra_disable_principal", "true": "entra_enable_principal"}
 # timeouts bound each step). At most this long before; at most AFTER_S after — two clocks, Entra's and Imladris's.
 BEFORE_S = 300
 AFTER_S = 120
-# A binding outlives the rule's window (1 h, the ingestion margin) and the receipt itself (2 h, swept after).
+# A binding outlives the rule's window (1 h, the ingestion margin). A receipt may outlive it (``done``: 30 days,
+# IR1cq): past its own window (BEFORE_S, AFTER_S), it binds no write logged later all the same.
 BOUND_KEEP_S = 6 * 3600
 PROPERTIES_MAX = 16 * 1024           # the longest ModifiedProperties read: past it, the write stays a card
 SEEN_MAX = 1000                     # the rows remembered as counted (the newest): past it, one counted again
-MAX_RECEIPTS = 2000                 # past it, none is read: every write of identity's a card (in doubt)
+MAX_RECEIPTS = ir.READ_MAX           # past it, none is read: every write of identity's a card (in doubt)
 _GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _NAME = re.compile(rf"({'|'.join(aq.SERVICES)})-({aq._ID.pattern})\.json")
 _FRACTION = re.compile(r"(\.\d{6})\d+")
