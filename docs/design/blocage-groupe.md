@@ -764,7 +764,12 @@ sa remise en état (I7) : `tests/unit/test_invariants_grouped.py`, sa propre fab
 (`GroupedIsolationMachine`, sa propre clé dans la base d'Hypothesis), ses oracles ceux de
 `test_invariants.py`, qui acceptent « gardée » comme « kept: » (`_KEPT`). Un fichier à part : celui de la
 machine Azure ne tient qu'un test (CI10b, CI12, `tests/unit/test_workflows.py`). Elle tourne avec le
-reste de la suite, pas la nuit (§14, BLK2b2).
+reste de la suite, pas la nuit (§14, BLK2b2). Elle coûte ce que coûte la machine Azure, que CI12 a
+mesurée, parmi quatre processus à 500 séquences, au-delà des 480 s de faulthandler (des workers tués) :
+dans un worker de xdist (`PYTEST_XDIST_WORKER` posé), son budget est plafonné à 200 séquences
+(`XDIST_CAP`, `grouped_settings()`), quoi que demande `GLORFINDEL_INVARIANT_EXAMPLES` ; seule, hors
+xdist, elle prend le budget entier. Le budget entier en CI attend une étape de workflow, un geste de
+Jonathan (§14).
 
 **Avec une paire par carte (tranché ici, pour BLK2b).**
 
@@ -1110,9 +1115,16 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
   **La machine allumée** : `tests/unit/test_invariants_grouped.py`, la machine de `test_invariants.py`
   telle quelle (ses oracles, tirés du journal, A0), l'interrupteur allumé par sa propre fabrique
   (`GroupedIsolationMachine`) : sa propre clé dans la base d'Hypothesis, et `test_invariants.py` ne tient
-  que la machine Azure (CI10b, CI12). Elle tourne avec le reste de la suite (`ci.yml` au budget d'une PR
-  ou d'un push, `invariants-rest` de la porte à 2 000) ; la nuit (`invariants.yml`) ne lance que
-  `test_invariants.py` : l'y faire tourner demande une étape de workflow, un geste de Jonathan.
+  que la machine Azure (CI10b, CI12). Elle tourne avec le reste de la suite, sous xdist à quatre
+  processus (`ci.yml`, `invariants-rest` de la porte) : là, son budget est plafonné à 200 séquences
+  (`XDIST_CAP`, figé par `test_its_budget_is_capped_under_xdist_and_whole_alone`), car elle coûte ce que
+  coûte la machine Azure et CI12 a mesuré celle-ci, parmi quatre processus à 500, au-delà des 480 s de
+  faulthandler. Seule, hors xdist, elle prend le budget de l'environnement. L'étape Azure de la nuit
+  (`invariants.yml`) ne lance que `test_invariants.py` (une autre étape lance `test_invariants_aws.py`).
+  **Le budget entier en CI attend une étape de workflow, un geste de Jonathan** (l'App des sessions n'a
+  pas la permission Workflows) : ce fichier seul, après le reste, comme CI12, avec un
+  `--ignore=tests/unit/test_invariants_grouped.py` dans l'étape du reste (`ci.yml`, et
+  `invariants-rest` de la porte) ; en option, une étape de nuit.
   **Limites connues de BLK2b2** (rien n'est actif : l'interrupteur est éteint ; relevées par la relecture
   r2, chacune portée par le lot qui la lève) :
   - **à BLK2b4** (la promotion) : à la promotion, un membre abandonné par le rejugement a sa carte

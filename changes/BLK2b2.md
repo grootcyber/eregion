@@ -22,7 +22,8 @@
   the addresses its allow held with no entry here, not carried over (`not_carried`).
   - Tests: `tests/unit/test_grouped_guards.py`, `tests/unit/test_invariants_grouped.py` (the invariant
     machine with the switch on, its own factory and its own key in Hypothesis's database; it runs with the
-    rest of the suite, not at night); mutants M2573, M2574, M2575, M2589, M2590, M2593, M2594,
+    rest of the suite, not at night, capped at 200 sequences under xdist — the whole budget waits for a
+    workflow step running it alone); mutants M2573, M2574, M2575, M2589, M2590, M2593, M2594,
     M5566 to M5569, M5533, M5587 and M5599 (`scripts/mutants/BLK2b2.py`).
 
 ### Fixed

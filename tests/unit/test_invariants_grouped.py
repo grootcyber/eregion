@@ -10,17 +10,36 @@ oracles accept either, the rule named before it (`_KEPT`, test_invariants.py).
 Its own file, its own factory: test_invariants.py holds Azure's machine alone (CI10b, CI12:
 tests/unit/test_workflows.py), and Hypothesis keys its database by the factory's source — the two
 machines never replay each other's counterexamples. This one runs with the rest of the suite (ci.yml,
-the release gate's `invariants-rest`), at their budget; the night's step (invariants.yml) runs
-test_invariants.py alone. The same environment variables as test_invariants.py
+the release gate's `invariants-rest`), four processes under xdist: there, its budget is capped at
+XDIST_CAP sequences, whatever GLORFINDEL_INVARIANT_EXAMPLES asks — it costs what Azure's machine costs,
+and CI12 measured that one, among four processes at a push's 500, past faulthandler's 480 s (workers
+killed). Alone (no xdist worker), it takes the environment's whole budget. The whole budget in CI waits
+for a workflow step running this file alone after the rest (like CI12), Jonathan's: the night's step
+(invariants.yml) runs test_invariants.py alone. The same environment variables as test_invariants.py
 (GLORFINDEL_INVARIANT_EXAMPLES, _STEPS, _DB, _STATS, _NO_SHRINK).
 """
 from __future__ import annotations
 
+import os
+
+from hypothesis import settings
 from hypothesis.stateful import run_state_machine_as_test
 
 from glorfindel.providers.azure import grouped_names
 
 from .test_invariants import IsolationMachine, invariant_env, invariant_settings, invariant_stats
+
+
+# Under xdist (PYTEST_XDIST_WORKER set), at most this many sequences: a PR's budget (CI12, BLK2b2 r3).
+XDIST_CAP = 200
+
+
+def grouped_settings() -> settings:
+    """invariant_settings(), its budget capped at XDIST_CAP in an xdist worker; alone, the whole budget."""
+    base = invariant_settings()
+    if os.environ.get("PYTEST_XDIST_WORKER"):
+        return settings(base, max_examples=min(base.max_examples, XDIST_CAP))
+    return base
 
 
 class GroupedIsolationMachine(IsolationMachine):
@@ -42,5 +61,19 @@ def test_isolation_invariants_grouped(monkeypatch):
     invariant_env(monkeypatch)
     # The switch as it is now, put back whatever the run leaves (each machine sets it on, its teardown off).
     monkeypatch.setattr(grouped_names, "GROUPED", grouped_names.GROUPED)
-    run_state_machine_as_test(GroupedIsolationMachine, settings=invariant_settings())
+    run_state_machine_as_test(GroupedIsolationMachine, settings=grouped_settings())
     invariant_stats()
+
+
+def test_its_budget_is_capped_under_xdist_and_whole_alone(monkeypatch):
+    """CI12: under xdist, at most XDIST_CAP sequences; alone, GLORFINDEL_INVARIANT_EXAMPLES as asked."""
+    for asked, under_xdist in (("500", 200), ("2000", 200), ("200", 200), ("60", 60)):
+        monkeypatch.setenv("GLORFINDEL_INVARIANT_EXAMPLES", asked)
+        monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
+        assert grouped_settings().max_examples == under_xdist
+        monkeypatch.delenv("PYTEST_XDIST_WORKER")
+        assert grouped_settings().max_examples == int(asked)
+    # The rest of the run's settings are invariant_settings()'s, capped or not.
+    monkeypatch.setenv("GLORFINDEL_INVARIANT_STEPS", "17")
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
+    assert grouped_settings().stateful_step_count == 17 and grouped_settings().deadline is None
