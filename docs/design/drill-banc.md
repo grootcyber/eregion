@@ -468,7 +468,13 @@ démarrage vit donc dans **`scheduled_drill`**, entre l'étape 5 et la demande :
   « Lecteur Log Analytics » qu'Orodruin a déjà (`bench_logs_reader`) ; sa réponse se lit par le
   lecteur que Gothmog et lui partagent dans le cœur (`eregion_core/log_query.py`, DRL1h) : la première
   table seule, sa colonne `LastSeen` par son nom, dans la forme d'ARM (`Tables`, `Rows`) comme dans
-  celle de l'API directe ;
+  celle de l'API directe ; une réponse qui n'est pas celle d'une requête lève, et se relit (DRL1i) ;
+- « frais » se juge à chaque lecture (DRL1i) : pas plus vieux que 10 min à ce moment-là (ni, pour une
+  VM démarrée à froid, que son démarrage), et pas plus de 60 s après l'heure d'Orodruin. Ces 60 s,
+  une période de Heartbeat, couvrent l'écart des horloges (celle de la VM qui date `TimeGenerated`,
+  celle d'Orodruin qui décide, toutes deux réglées par l'hôte d'Azure à bien moins d'une seconde) ;
+  la requête écarte les heures plus lointaines avant son `max`, pour qu'une seule heure future ne
+  masque pas un battement valide ;
 - le démarrage est un `POST …/start` d'ARM, sans SDK (comme les lectures de l'inscription), par
   l'identité d'Orodruin : le droit `virtualMachines/start/action` est déjà au contrat
   (`injector_vm`, `infra/orodruin/main.tf`), attribué VM par VM ;
@@ -893,6 +899,13 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
      qui lit les deux formes, la première table seule (la troisième, le statut de la requête, porte un
      `Timestamp` qui n'est jamais un Heartbeat) ; prouvé sur la réponse relevée, et sur une occurrence
      de bout en bout. Reste à voir jouer l'occurrence du 15/12 ;
+     **08/12, la fraîcheur bornée des deux côtés (DRL1i, #1903)** : la relecture croisée de DRL1h a
+     relevé deux défauts de `_ready`, d'avant DRL1h et atteignables depuis qu'il lit le Heartbeat. B1 :
+     un `LastSeen` futur rendait la cible prête ; il faut désormais `beat <= now + 60 s`, et la requête
+     écarte ces heures avant son `max`, pour qu'une seule ne masque pas un battement valide. B2 : la
+     borne basse d'une VM déjà allumée restait celle du départ du drill pendant les nouvelles
+     tentatives (un 503, puis un battement de 10 min 29 s pris pour frais) ; elle se recalcule à chaque
+     lecture. Prouvé sur des occurrences de bout en bout, sans Azure ;
    - la ligne Syslog d'une technique jouée juste après, perdue ou non ;
    - la latence de détection, à comparer aux 117–144 s mesurées sur une VM chaude.
 4. L'alarme d'absence d'Imladris : Orodruin éteint à l'heure → `not_run` deux heures après.
@@ -1460,10 +1473,13 @@ et ses tests ; ni `main.tf`, ni `kill.py`, ni le `Makefile` ne changent.
 
 ## Ce que ce document ne décide pas
 
-- Rien n'est mesuré : les comportements d'Azure (la Logic App et le droit qu'il lui faut, le
-  démarrage à froid, la latence, l'arrêt d'un conteneur sous `--init`, le nettoyage de l'atomic en
-  75 s, la rétention du canal) sont des hypothèses, à prouver au banc. Le premier Heartbeat après un
-  démarrage à froid est mesuré (54 s, 08/12, §6.2).
+- Mesuré au banc : le premier Heartbeat après un démarrage à froid, 54 s après l'appel de démarrage
+  (19:00:45Z → 19:01:39Z, le 08/12, §6.2, 3), le budget de 10 min tient ; et la forme dans laquelle
+  Azure garde le modèle de la Logic App (DRL1g, le 02/12, §6.2, 2). Le reste des comportements d'Azure
+  est une hypothèse, à vérifier au banc (§6.2) : la Logic App et le droit qu'il lui faut, un second
+  plan sans changement, une occurrence jouée de bout en bout (celle du 15/12), la latence de détection
+  après un démarrage à froid, l'arrêt d'un conteneur sous `--init`, le nettoyage de l'atomic en 75 s,
+  la rétention du canal.
 - Le format du verdict proposé et son registre : décidés par VP1 (§12). L'identité de la session « Banc » et la
   façon de la lui donner sont à BRO1.
 - Les drills des instances d'un client (couche `instance`) ne se planifient pas, et n'ont pas

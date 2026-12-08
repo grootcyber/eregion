@@ -6,7 +6,7 @@
   (`tables`, `rows`), while a query through ARM answers `Tables`, `Columns`, `ColumnName`, `Rows`: it
   found no time at all, and every occurrence was skipped, its target up or not. The answer is now read by
   one reader shared with Gothmog, `eregion_core/log_query.py` (Gothmog's `_rows` moved there, its
-  behaviour unchanged): the first table alone, its columns by name, in either form. `LastSeen` is taken
+  behaviour unchanged, a malformed answer still unreadable since DRL1i): the first table alone, its columns by name, in either form. `LastSeen` is taken
   from that first table only, never from the tables ARM adds after it (the third, the query's status,
   holds a `Timestamp` that is the query's hour, never a Heartbeat); a null, absent or unreadable value is
   no Heartbeat, as before, and the time is given back in UTC. The 10-minute budget for a cold start holds
