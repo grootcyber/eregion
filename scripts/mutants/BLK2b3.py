@@ -10,7 +10,8 @@ as its own pair, once whoever holds it (§10).
 M2592 (the range of §14, BLK2b2 passed it here: the answer of BLK2-Q4 reversed), M5577–M5584 (its reserve);
 M5663–M5667 the corrections of its review r1 (F1 an old pair that covers more, at the migration and at the
 retirement; F2 an allow before the old pair; F3 every holder's entry said; F4 away from the watch); M5668–M5669 those
-of r2 (N1 the migration the form only, never a member Azure lost; N2 no VM's state written outside its own lock).
+of r2 (N1 the migration the form only, never a member Azure lost; N2 no VM's state written outside its own lock);
+M5672 that of r3 (N3 the migration never widens a list someone narrowed).
 Measured by tests/unit/test_perimeter_list.py."""
 LIST = "glorfindel/providers/azure/perimeter_list.py"
 BLOCKS = "glorfindel/providers/azure/blocks.py"
@@ -92,6 +93,10 @@ MUTANTS = [
      "                say_abandoned(rid, vm, str(e[\"ip\"]), f\"{key[0]}/{key[1]}/{key[2]}\", closed=False)\n",
      "                from glorfindel.providers.azure.grouped_guards import GroupedGuardsMixin\n"
      "                GroupedGuardsMixin._abandon(vm, rid, str(e[\"ip\"]), key)\n"),
+    ("M5672", "the migration rewrites a list someone narrowed (a port, a protocol, its other side) in its whole "
+     "form: a flow closed in every mode, human_only included (r3 N3, BLK2b3)", LIST,
+     "                    why = list_form_why(lst, base)\n",
+     "                    why = \"\"\n"),
 ]
 
 TESTS = {
@@ -111,4 +116,5 @@ TESTS = {
     "M5667": f"{_M}::test_off_the_watchs_host_the_retirement_keeps_an_old_pair_holding_an_unknown_address",
     "M5668": f"{_M}::test_the_migration_writes_back_no_member_azure_lost_in_any_mode",
     "M5669": f"{_M}::test_an_abandon_never_writes_another_vms_state_without_its_lock",
+    "M5672": f"{_M}::test_the_migration_never_widens_a_list_someone_narrowed",
 }

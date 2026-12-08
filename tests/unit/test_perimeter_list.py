@@ -530,6 +530,42 @@ def test_the_migration_writes_back_no_member_azure_lost_in_any_mode(grouped):
     assert B in _of(BATCH), "batch's entry left as it is: the reassertion's to judge"
 
 
+def _narrow(lst: tuple, how: str) -> None:
+    """Someone narrowed the list, on both its rules: to a port, to a protocol, or its other side to web's NIC."""
+    inb, outb = lst
+    if how == "port":
+        inb["destination_port_range"] = outb["destination_port_range"] = "22"
+    elif how == "protocol":
+        inb["protocol"] = outb["protocol"] = "Udp"
+    else:
+        inb["destination_address_prefix"], inb["destination_address_prefixes"] = _g.NIC_IP, None
+        outb["source_address_prefix"], outb["source_address_prefixes"] = _g.NIC_IP, None
+
+
+@pytest.mark.parametrize("how", ["port", "protocol", "side"])
+def test_the_migration_never_widens_a_list_someone_narrowed(grouped, how):
+    """M5672 (r3 N3): the migration writes the list whole — every protocol and port, `*` on its other side. A list
+    someone narrowed (a port, a protocol, its other side) would be widened: a flow closed in every mode, human_only
+    included. Kept as it is, nothing written, said: the reassertion's to judge. Batch's flows the same."""
+    from glorfindel.config import AutonomyConfig
+    from glorfindel.response.grouped_migration import migrate_pass
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _perimeter(c, B, BATCH)
+    _narrow(_list(f, s_nsg), how)
+    flows, rules = _batch_flows(f), json.dumps(_rules(f, s_nsg), sort_keys=True, default=str)
+    assert any(x[2:] == ("out", B, 443) for x in flows), flows
+    autonomy = AutonomyConfig()
+    assert autonomy.resolve("web") == "human_only"
+    assert migrate_pass(c, autonomy) == []
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "kept" and not out["migrated"], out
+    assert any("the list's form changed by someone" in k and "reassertion's to judge" in k for k in out["kept"]), out
+    assert _batch_flows(f) == flows and json.dumps(_rules(f, s_nsg), sort_keys=True, default=str) == rules
+    e = _entries()[A]
+    assert not (e.get("perimeter_from") or e.get("perimeter_on")) and e["rule"] != LIST, e
+
+
 def test_a_third_partys_address_in_the_list_is_kept_and_said(grouped):
     """BLK2-Q3: read in the list with no entry, it passes the guards — kept in both rules, said, never adopted."""
     f, c, _, s_nsg, _ = _world()

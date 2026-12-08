@@ -29,7 +29,7 @@ from glorfindel.providers.azure.grouped_limits import admit, liftable
 from glorfindel.providers.azure.grouped_names import (FIRST, LAST, block_step, family, is_grouped_name,
                                                      is_perimeter_list, perimeter_base)
 from glorfindel.providers.azure.nsg import (_allows_passed_by_its_replacement, _deny_blocks, _deny_slot,
-                                           _pair_priorities, _rule_name)
+                                           _pair_priorities, _prefixes, _rule_name)
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.response.block_intent import done_perimeter, is_putting_back, note_perimeter
@@ -117,6 +117,18 @@ def closes_more(existing: list, old: list, prio: dict, ours: set[str]) -> str:
                and (not isinstance(o, int) or not isinstance(x.priority, int) or g < x.priority < o)
                for x in existing):
             return "an allow lies between the list, before it, and the old pair: moved, it would close more"
+    return ""
+
+
+def list_form_why(lst: dict, base: str) -> str:
+    """r3 N3: the migration writes the list in its whole form — every protocol and port, `*` on its other side. A
+    half someone narrowed (a protocol, a port, its other side) would be widened, a flow closed in every mode: ""
+    when each half there is whole (BLK2b4's `_whole_form`, as for the grouped pair)."""
+    from glorfindel.providers.azure.grouped_migrate import _whole_form     # it imports this module
+    for name, other in ((base, "destination"), (f"{base}-out", "source")):
+        r, side = lst.get(name), set(_prefixes(lst.get(name), other))
+        if r is not None and (not _whole_form(r) or not side or not side <= {"*", "any"}):
+            return "the list's form changed by someone (a protocol, a port or its other side): the reassertion's to judge"
     return ""
 
 
@@ -412,6 +424,11 @@ class PerimeterListMixin:
                     existing, [pair[n] for n in names], _pair_priorities(existing, base, f"{base}-out", FIRST,
                                                                          block_step()),
                     {n.lower() for n in (*names, base, f"{base}-out")})
+                if not why:                      # r3 N3: the list's form read too — the migration never widens it
+                    lst, err = self._read_pair(rg, nsg, (base, f"{base}-out"))
+                    if err:
+                        raise RuntimeError(err)
+                    why = list_form_why(lst, base)
                 if why:
                     out["kept"].append(f"{ip} {old['nsg']}/{names[0]}: {why} — left as it is, nothing written")
                     return
