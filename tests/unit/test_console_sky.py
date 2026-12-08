@@ -214,7 +214,7 @@ const _nsgItems = { nsgs: [{ nsg: 'rg-web/nsg-web', id: 'x', vms: [RID.toUpperCa
 const _backupItems = { vault: 'rsv-prod', items: [] };
 const _isOor = r => /11111111/.test(r.resource_id || '');
 const _vmProtected = n => (n === 'web-1' ? true : n === 'web-2' ? null : false);
-const _watchCards = () => [{}, {}];
+const _watchCards = () => [{}, {}], _tileHealth = () => null;   // SKY16: no watched tile here
 const TILES = [
   { key: (RID + 'web-1').toLowerCase(), resource_id: RID + 'web-1', vm_name: 'web-1', states: [] },
   { key: (RID + 'web-2').toLowerCase(), resource_id: RID + 'web-2', vm_name: 'web-2', states: [] },

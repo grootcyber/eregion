@@ -645,6 +645,7 @@
   .sky-svg [data-a], .sky-svg [data-s], .sky-svg [data-b], .sky-svg [data-m] { cursor: pointer; }
   .sky-svg :focus { outline: none; }
   .sky-svg :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }   /* the keyboard sees where it is */
+  .sky-svg .sky-watch[role="button"] { cursor: pointer; } .sky-svg .sky-watch[role="button"]:hover { text-decoration: underline; }   /* SKY16: opens the watch's cards */
   .sky-star { transition: opacity .25s; }
   .sky-flow { stroke-dasharray: 6 6; animation: sky-flow 1.1s linear infinite; }
   @keyframes sky-flow { to { stroke-dashoffset: -24; } }
@@ -677,6 +678,7 @@
   .sky-panel-name { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
   .sky-panel-dim { font-size: 11px; color: var(--dim); margin: 4px 0 6px; }
   .sky-panel-row { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+  .sky-panel-watch { margin-top: 8px; }   /* SKY16: the heart's card, one way to the watch's cards */
   /* GRD2: Glorfindel's own fault in its card — what it is, since when, how to fix it; DETECT's facts under it. */
   .sky-fault { --c: var(--blue); border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 9%, var(--bg1)); padding: 6px 9px; border-radius: 0 6px 6px 0; display: grid; gap: 3px; font-size: 11px; margin: 4px 0 8px; }
   .sky-fault.o { --c: var(--orange); } .sky-fault b { color: var(--c); } .sky-fault-x { color: var(--dim); }
@@ -930,6 +932,8 @@
   .sky-bubble-state { font-size: 10px; font-weight: 700; letter-spacing: .5px; margin: 2px 0 4px; }
   .sky-bubble-state.t-red { color: var(--red); } .sky-bubble-state.t-orange { color: var(--orange); } .sky-bubble-state.t-green { color: var(--green); }
   .sky-bubble-calm { font-size: 11px; color: var(--dim); }
+  .sky-bubble-health { font-size: 11px; margin: 2px 0 4px; overflow-wrap: anywhere; }   /* SKY16: a watched tile's health, its table named */
+  .sky-bubble-health.t-red { color: var(--red); } .sky-bubble-health.t-yellow { color: var(--yellow); }
   .sky-bubble-judge-link { display: block; margin-top: 6px; background: none; border: 1px solid var(--blue); border-radius: 5px; color: var(--blue);
                            font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }   /* JUG6: its cards to judge, in the window */
   .sky-bubble-open { background: none; border: 0; padding: 0; color: var(--blue); font-size: 11px; cursor: pointer; white-space: nowrap; }

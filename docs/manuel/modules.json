@@ -6366,6 +6366,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-watch-cards",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "The watch's cards from the sky: its words over the centre a button that opens them, the centre's card that names them; a watched tile's core says its health first, as the table's dot",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY16"
+   ],
+   "issue": 1854,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-console-shots-glorfindel",
    "composant": "console",
    "poste": "k-voir",

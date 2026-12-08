@@ -15,7 +15,7 @@ _T = "tests/unit/test_console_sky_judged.py::"
 
 MUTANTS = [
     ("M9104", "the sky's band a count again, to compare with To judge (SKY12)", SD_JS,
-     "M.watchSaid ? `⚠ the watch: ${M.watchSaid}` : ", ""),
+     "M.watchSaid ? `the watch: ${M.watchSaid}` : ", ""),  # SKY16: the ⚠ written once, before the words
     ("M9105", "the sky's model without the names of the watch's cards (SKY12)", GL_JS,
      "watchSaid: _watchNames(_watchCards())", "watchSaid: ''"),
     ("M9106", "an acknowledged card's tile: the verdict that waits on it unsaid, purple not blue (SKY12)", GL_JS,

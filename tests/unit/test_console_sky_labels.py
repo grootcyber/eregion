@@ -68,7 +68,8 @@ def test_the_first_place_free_none_free_as_drawn(places):
 
 
 # ── In the sky, measured ──────────────────────────────────────────────────────────────────────────────────────────
-_MOUNT = r"""
+# A DOM of the test's that measures (SKY16 measures the watch's words on it too: test_console_sky_watch.py).
+_MEASURING = r"""
 let MEASURE = true;
 function El(tag) { this.tagName = tag; this.attrs = {}; this.children = []; this.parentNode = null; this.style = {}; this.dataset = {}; this.textContent = ''; }
 El.prototype.setAttribute = function (k, v) { v = String(v); if (k.startsWith('data-')) this.dataset[k.slice(5)] = v; else this.attrs[k] = v; };
@@ -108,6 +109,8 @@ El.prototype.getBoundingClientRect = function () {
   return b ? { ...b, width: b.right - b.left, height: b.bottom - b.top } : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
 };
 const root = new El('div');
+"""
+_MOUNT = _MEASURING + r"""
 (function (document, getComputedStyle, requestAnimationFrame) {
   SKY_SRC
   const fresh = () => { DRAW_SRC

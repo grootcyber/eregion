@@ -66,7 +66,9 @@ def test_the_grey_is_the_watch_s_threshold_never_the_page_s():
 def test_the_dot_says_the_health_before_the_cards():
     node = _fn("_renderNsgNode")
     # SKY12: a dedicated directory's tile (« Entra ID — dir_tenant ») never says the watch's health.
-    assert "const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind) && !resource.backend;" in node
+    assert "const health = _tileHealth(resource), watched = !!health;" in node      # SKY16: one reading, the sky's too
+    assert ("const watched = Object.hasOwn(_WATCHED, (r && r.kind) || '') && _isWatched(r.kind) && !r.backend;\n"
+            "  return watched ? _watchedHealth(r.kind) : null;") in _fn("_tileHealth")
     assert ("const dotColor = health && health.state === 'error' ? 'var(--red)' : health && health.state === 'silent' ? 'var(--dim)'\n"
             "    : judgeOnly ? 'var(--blue)' : myEscs.length ? 'var(--purple)' : 'var(--green)';") in node
     assert "${watched ? `<div style=\"margin-top:4px;overflow-wrap:anywhere\">${_watchedLine(resource.kind, health)}</div>` : ''}" in node
