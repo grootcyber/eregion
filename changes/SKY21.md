@@ -1,0 +1,6 @@
+### Changed
+- **The seven minors of the r1 of SKY20 and of VRF1** (SKY21, #1907): nothing the operator sees changes; what those reviews found unmeasured is measured, and what promised too much is reworded.
+  - The sky's satellites stand as their tiles: an order limits crossings, it cannot forbid them — the comment of `infra_sky_draw.js`, the test's docstring, SKY20's entry and its brick no longer promise that two lines never cross. `facing` is measured on its own past -180° (a vault's tile at -150°, seen from RECOVER's arc) and on a circular mean (a pair at 170° and -170°); a crowded DETECT, eight workspaces and a « +N » of the three smallest, is drawn by group and without one: each where its tiles stand, the « +N » among them, no two satellites' lines crossing.
+  - Verify's line of meaning follows the card's verdict, never a step's reason: a « NOT held » whose author's sessions (a step not counted) had no reader of their tenant keeps its line, never followed by « not connected to this card's tenant ».
+  - `docs/design/console.md` cites SKY20's tests and mutants, says that `_NO_READER` is the console's constant recognising the watch's words, and that Verify's toast stays 10 s (6 s before VRF1).
+  - Tests: `tests/unit/test_console_sky.py`, `tests/unit/test_console_sky_wires.py`, `tests/unit/test_console_identity_verify.py`.

@@ -4795,10 +4795,10 @@ briques:
   - id: k-verify-sens
     composant: console
     poste: k-juger
-    nom: "An identity card's Verify says what it reads and what its answer means, under it and in its toast — a reading of Entra, never a verdict: NOT held expected on a credential kept; unreadable for want of a reader of the card's tenant said in plain words"
+    nom: "An identity card's Verify says what it reads and what its answer means, under it and in its toast — a reading of Entra, never a verdict: NOT held expected on a credential kept; unreadable for want of a reader of the card's tenant said in plain words, the line following the card's verdict, never a step's reason"
     etat: main
     release: "0.7"
-    lots: [VRF1]
+    lots: [VRF1, SKY21]
     issue: 1894
     doc: docs/observation.md
 
@@ -5036,10 +5036,10 @@ briques:
   - id: k-sky-satellites-facing
     composant: console
     poste: k-voir
-    nom: "A module's satellites side by side as what each serves stands, seen from its arc — never by size: two satellites' lines no longer cross; one that serves nothing at the end"
+    nom: "A module's satellites side by side as their tiles stand, seen from its arc (a circular mean) — never by size: the capture's lines no longer cross, an order limits crossings without forbidding them; one that serves nothing at the end"
     etat: main
     release: "0.7"
-    lots: [SKY20]
+    lots: [SKY20, SKY21]
     issue: 1893
     doc: docs/design/console.md
 

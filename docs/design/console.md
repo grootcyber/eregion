@@ -457,11 +457,14 @@ Après I1F, AL1, C2 et A3 (27/10) :
   nothing judged — the verdict stays with the card's answers », `_VERIFY_TIP`). Sous chaque réponse, et
   dans son toast, une ligne de sens (`_checkMeaning`) : held, le plan est appliqué ; NOT held, pas encore
   — attendu si l'identité est légitime et gardée ; unreadable, impossible à dire. Un « unreadable » faute
-  de lecteur du tenant de la carte (les mots de la watch : `graph.reader_for`, `dir_reader.reader`,
-  `_NO_READER`) le dit en clair, avant les variables que nomme sa raison. Rien ne change dans
-  `entra_check.py`. Tests : `tests/unit/test_console_identity_verify.py` (le vrai `_identityPlan` et le
-  vrai `verifyIdentity`, sur des cartes et des réponses de la watch, son lecteur choisi par le tenant de
-  la carte) ; mutants M6032–M6035.
+  de lecteur du tenant de la carte (les mots de la watch, `graph.reader_for` et `dir_reader.reader`,
+  reconnus par `_NO_READER`, une constante de la console) le dit en clair, avant les variables que nomme
+  sa raison ; la ligne suit le verdict de la carte, jamais la raison d'une de ses étapes : un NOT held
+  dont une étape non comptée (les sessions de l'auteur) n'a pas de lecteur reste NOT held (SKY21). Le
+  toast reste 10 s (6 s avant VRF1), le temps de lire la ligne. Rien ne change dans `entra_check.py`.
+  Tests : `tests/unit/test_console_identity_verify.py` (le vrai `_identityPlan` et le vrai
+  `verifyIdentity`, sur des cartes et des réponses de la watch, son lecteur choisi par le tenant de la
+  carte) ; mutants M6032–M6035, et M6119 (`scripts/mutants/SKY21.py`).
 - Tout champ du plan est un texte du dehors (un nom d'application choisi par un attaquant) : écrit par
   `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Le bot montre le plan (les
   étapes de la carte), il n'agit pas (§3.2, Q5) ; la console a, depuis IR1ce, le bouton d'un verbe
@@ -1425,9 +1428,16 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
   rangent comme se tiennent leurs tuiles, vues de leur arc (SKY20, #1893, Jonathan le 08/12 : « les fils sont
   croisés ») : l'angle moyen des corps qu'ils servent, celui de gauche à gauche ; un satellite qui ne sert aucun corps
   au bout. Avant, par taille : le workspace de la watch, qui sert presque tout, à gauche, celui d'un annuaire dédié
-  (SKY12) à droite, au-dessus de leurs tuiles d'Entra ID dans l'autre sens — leurs deux fils se croisaient. Le fil d'une isolation
+  (SKY12) à droite, au-dessus de leurs tuiles d'Entra ID dans l'autre sens — leurs deux fils se croisaient. Un ordre
+  limite les croisements sans les interdire : un satellite qui sert les deux côtés des tuiles d'un autre croise ses
+  fils, quel que soit l'ordre (SKY21). L'angle moyen est circulaire (deux tuiles à 170° et −170° se tiennent à 180°,
+  pas à 0°), mesuré depuis l'arc du module et ramené dans ]−180°, 180°]. Le fil d'une isolation
   ou d'un blocage part du NSG qui gouverne la VM (le premier nommé quand elle en a deux) ; un NSG inconnu (l'inventaire
-  pas lu) : le fil part de l'arc de PROTECT.
+  pas lu) : le fil part de l'arc de PROTECT. Tests : `tests/unit/test_console_sky_wires.py` (le ciel de la capture, dans
+  les deux sens ; depuis SKY21, un DETECT chargé, huit workspaces dont un « +N » de trois, par groupe et sans groupe :
+  aucun fil de deux satellites ne se croise), `tests/unit/test_console_sky.py` (`facing` seul : son côté, le tour de
+  ±180°, la moyenne circulaire) ; mutants M6028–M6031 (`scripts/mutants/SKY20.py`), M6117, M6118 et M6120
+  (`scripts/mutants/SKY21.py`).
 - **L'infra en systèmes qui suivent « group by »** : un soleil par resource group ou par abonnement, ses ressources en
   planètes qui tournent lentement (un tour en 90 s), immobiles sous le pointeur et sous
   `prefers-reduced-motion` ; sans groupe, une étoile par ressource (la constellation). L'Entra ID, le plan de contrôle
