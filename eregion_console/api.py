@@ -1376,6 +1376,8 @@ def _queue_answer(followed: dict) -> dict:
         if out.get("ok"):
             said = _promotion_said(result)
             out.update(said=said, whole=not said)
+    elif verb in ("release_isolation", "reset"):          # ISO23c: the lift's receipt said, done or failed
+        out.update(lift_view.receipt_said(result))
     elif verb == "unblock_ip":
         out["ip"] = r.get("ip", "")
         if out.get("ok") and result.get("status") == "not_found":

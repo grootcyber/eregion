@@ -1691,6 +1691,19 @@
    "doc": "docs/design/blocage-groupe.md"
   },
   {
+   "id": "g-blocage-groupe-gardes",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The grouped block's guards and resumptions, still behind the switch that is off (BLK2b2): a turned pair never rewritten, an unknown address kept and said, the watch as the authority, a member judged again before a stale write; BLK2b4 migrates, BLK2b5 turns it on after the bench",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "BLK2b2"
+   ],
+   "issue": 1822,
+   "doc": "docs/design/blocage-groupe.md"
+  },
+  {
    "id": "g-mouvement-lateral",
    "composant": "glorfindel",
    "poste": "g-garder",
@@ -4212,6 +4225,19 @@
     "ISO23b"
    ],
    "issue": 1833,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
+   "id": "g-levee-supprimee-suites",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The lift of a deleted VM says what a VM created again under its id inherits: none, or its suspended probation until probation end, said once; vm_gone read in the watch's subscription only, another subscription's id refused, never gone (AWS: can't tell); reset --from-azure reads its plan again under the lock; the reset of a deleted VM whose release left rules is done, never said clean (released_left), each rule left said with its gesture; the console's toast says taken_off, left and the plan's lines, as text; the queue's release race written as a limit; mutants M5542-M5546, M5560-M5562, M5585, M5586 caught; to measure on the bench",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO23c"
+   ],
+   "issue": 1853,
    "doc": "docs/design/levee-probation.md"
   },
   {

@@ -37,6 +37,7 @@ from glorfindel.providers.azure.sweep import SweepMixin
 from glorfindel.providers.azure.unblock import UnblockMixin
 from glorfindel.providers.azure.unblock_away import UnblockAwayMixin
 from glorfindel.providers.azure.grouped_block import GroupedBlockMixin
+from glorfindel.providers.azure.grouped_guards import GroupedGuardsMixin
 from glorfindel.providers.azure.grouped_lift import GroupedLiftMixin
 from glorfindel.providers.azure.verify import VerifyMixin
 from glorfindel.providers.azure.verify_block import VerifyBlockMixin
@@ -65,6 +66,7 @@ class AzureConnector(
     UnblockAwayMixin,
     GroupedBlockMixin,
     GroupedLiftMixin,
+    GroupedGuardsMixin,
     PerimeterMixin,
     BackupMixin,
     RestoreMixin,
@@ -290,6 +292,9 @@ for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_rel
               "observed_restore", "observed_actors", "observed_rights", "vm_power"):
     if hasattr(AzureConnector, _name):
         setattr(AzureConnector, _name, _same_subscription(getattr(AzureConnector, _name)))
+# ISO23c: the clients read the id's group and name in their own subscription — another one's VM is refused, never
+# « gone » (its homonym missing here proves nothing of it).
+AzureConnector.vm_gone = _same_subscription(AzureConnector.vm_gone)
 # Last, so outermost: refused before the subscription's guard, the VM's lock and any read (ISO17).
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
               "drain_blocked_ip", "sweep_vm_rules"):

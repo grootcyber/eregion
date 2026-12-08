@@ -6,9 +6,14 @@ state, and the next rewrite (another address's lift, another's addition) wrote t
 silence. Its intention goes first, in one atomic write: `placing_at` and `placing_on` (the pairs it is being
 written to), on its entry — a new entry `partial` until the read-back confirms. Every list of that pair counts an
 address placing on it; the confirmation (`_save_block_state`) then takes the marks off (`done_placing`).
+
+`putting_back()` (BLK2b2, BLK2-Q2): the reassertion's rewrite of a block it read gone — the only writer that puts
+a grouped pair someone turned into an allow back to a deny; any other addition goes under the second name.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 from datetime import datetime, timezone
 
 from glorfindel.response.state import (
@@ -58,3 +63,21 @@ def placing_names(entry: dict) -> set[tuple[str, str, str]]:
 
 def _key(p: dict) -> tuple[str, str, str]:
     return (str(p.get("nsg_rg", "")).lower(), str(p.get("nsg_name", "")).lower(), str(p.get("rule", "")).lower())
+
+
+_PUTTING_BACK: contextvars.ContextVar[bool] = contextvars.ContextVar("glorfindel_putting_back", default=False)
+
+
+@contextlib.contextmanager
+def putting_back():
+    """The reassertion's rewrite of a block (BLK2-Q2): within it, a grouped pair the entry already places, turned
+    into an allow by someone, is written back to a deny — the reassertion alone does that."""
+    token = _PUTTING_BACK.set(True)
+    try:
+        yield
+    finally:
+        _PUTTING_BACK.reset(token)
+
+
+def is_putting_back() -> bool:
+    return _PUTTING_BACK.get()

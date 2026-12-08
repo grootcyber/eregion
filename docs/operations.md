@@ -229,6 +229,12 @@ glorfindel lift-hold list [--json]           # LEV3 : les retenues, qui les a po
 #   (les VM dont la levée après restore est toujours humaine) et la section lift: (log_settle_s, settle_s,
 #   lookback_days, expected_callers : un appelant attendu par opération, jamais pour une Run Command ni beginGetAccess)
 glorfindel unblock <ip> <resource_id> --yes  # supprimer une règle block IP
+# block et unblock, --merge-azure-list (BLK2b2, BLK2-Q5 ; sans effet tant que la paire groupée est éteinte,
+#   jusqu'à BLK2b5) : sur un hôte sans watch vivante, la paire groupée qui porte une adresse inconnue de l'état
+#   de cet hôte refuse le geste (« the watch … is the authority », rien n'est écrit) — le lancer dans le conteneur
+#   de la watch (docker exec -it eregion-watch glorfindel …), ou avec ce drapeau, qui écrit l'union de l'état et
+#   d'Azure, dite. Une dérogation à CMD1 (dit, jamais refusé), pour la voie groupée seule ; le reset et
+#   glorfindel respond ne fusionnent jamais (docs/design/blocage-groupe.md, §16, BLK2-Q5)
 glorfindel isolate <groupe>/<nom> --yes      # CMD1 : contenir de sa main — approuver une carte tenue quand la
                                              # console est fermée (le poste, Termius : MOB1), ou sans carte
 glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloquer une adresse de sa main ;
@@ -7293,7 +7299,8 @@ mesurait en entier le commit publié.
 - `invariants-azure` et `invariants-rest` : toute la suite, 2 000 séquences par machine d'invariants
   (Azure, AWS), sur Linux, la base Hypothesis de la nuit rejouée d'abord. En deux jobs côte à côte depuis
   CI10b (#581) : la machine Azure seule (un test, environ 22 min), et tout le reste en quatre processus
-  (`-n 4 --dist load`, la machine AWS comprise, `--ignore=tests/unit/test_invariants.py`). Chaque test
+  (`-n 4 --dist load`, la machine AWS comprise, et celle de la paire groupée allumée,
+  `test_invariants_grouped.py`, BLK2b2 ; `--ignore=tests/unit/test_invariants.py`). Chaque test
   tourne dans un seul des deux (`tests/unit/test_workflows.py`) ;
 - `mutants` (10 tranches, 14 avant CI10b) et `control` (2 tranches) : toute la mutation, `--examples 500
   --rounds 2 --jobs 4 --skip-machine-baseline`, jeu de contrôle compris. `--skip-machine-baseline`

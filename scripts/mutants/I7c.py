@@ -18,7 +18,7 @@ _WIDE = _REG + "test_the_sequence_of_seed_611984655_a_turned_rule_kept_that_open
 _UNSAID = _REG + "test_the_sequence_of_seed_611984655_a_release_that_keeps_its_turned_rule_unsaid_fails_on_i3"
 _STEP = "            out = self._turned_aimed_taken_off(vm, out)     # its turned rule, now another VM's (I7c)\n"
 _AIMED = "            aimed = sorted((k, n) for k, n in self._turned_aimed_elsewhere()\n"
-_SAID = "                assert any(re.search(word(n) + \".*gardée\", s) for s in texts), (\n"
+_SAID = "                assert any(re.search(word(n) + \".*\" + _KEPT, s) for s in texts), (\n"
 _GUARD = "            return _opens_another(nsg, rule, {own, *mates}, holders, nic_nsg, nic_subnets)\n"
 
 MUTANTS = [

@@ -153,6 +153,22 @@ def test_a_lift_of_the_console_ends_a_quarantine_only_when_it_held(tmp_path, mon
     assert _judge(w, monkeypatch)["clean"] is True
 
 
+
+@pytest.mark.parametrize("hand", ["console", "bot"])
+def test_a_reset_of_a_deleted_vm_with_rules_left_ends_its_quarantine(tmp_path, monkeypatch, hand):
+    """ISO23c r3: a reset noted `released_left` (its deleted VM's rules said) is a lift done — a point taken
+    after it is clean; without the note, the quarantine stays open, « no lift found »."""
+    w = _world(tmp_path, point=_at(hours=3))
+    _cycle(w, action="isolate_vm", verified_at=_at(hours=5))
+    got = _judge(w, monkeypatch)
+    assert got["clean"] is False and "no lift found" in got["said"], got
+    w.write(f"runs/{hand}/manual_actions.jsonl", json.dumps(
+        {"timestamp": _at(hours=4).isoformat(), "action": "reset", "signal": {"resource_id": bw.RID},
+         "outcome": {"status": "released_left", "vm": bw.VM, "left": ["rg/nsg/glorfindel-isolate-in"]}}) + "\n")
+    got = _judge(w, monkeypatch)
+    assert got["clean"] is True, got
+
+
 @pytest.mark.parametrize("case", ["no_restore", "jobs_fail", "isolation_unreadable", "h0_unpinned", "points_fail"])
 def test_a_read_that_fails_is_no_clean_point(tmp_path, monkeypatch, case):
     w = _world(tmp_path, point=_at(hours=3), jobs=[] if case == "no_restore" else None)

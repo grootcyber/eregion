@@ -5,9 +5,10 @@ directory filed on the watch's tile when its rule is not in the config, or befor
 processed one line each again (M5553); two decisions of the model without a rule grouped (M5554); the line of the
 signals not processed saying « rule » with no name (M5555); the satellites' words left where the build draws them, on
 a star (M5556); no place free, no place at all — the draw breaks (M5557); the details window's bound not divided by
-its zoom, below the screen (M5558); closed at ×1.5, the next window (a confirmation) zoomed too (M5559).
-M5552–M5559, measured by tests/unit/test_console_sky_judged.py, test_console_judge_group.py and
-test_console_sky_labels.py."""
+its zoom, below the screen (M5558); closed at ×1.5, the next window (a confirmation) zoomed too (M5559). r1: the
+satellites' rings no longer kept clear of, a line on its neighbour's ring (M5603); a satellite's words placed but not
+kept clear of by the next, two satellites' words one on the other (M5604). M5552–M5559 and M5603–M5604, measured by
+tests/unit/test_console_sky_judged.py, test_console_judge_group.py and test_console_sky_labels.py."""
 GF_JS = "eregion_console/static/glorfindel.js"
 JG_JS = "eregion_console/static/judge_group.js"
 SKY_JS = "eregion_console/static/infra_sky.js"
@@ -37,6 +38,10 @@ MUTANTS = [
     ("M5559", "the details window closed at its zoom, the next window zoomed too (SKY17)", GF_JS,
      "  Object.assign(document.querySelector('.modal').style, { zoom: '', maxHeight: '' });   // SKY17: the details' zoom\n",
      ""),
+    ("M5603", "the satellites' rings out of what their words keep clear of (SKY17 r1)", DRAW_JS,
+     "() => Object.values(L.bring || {}),", "() => [],"),
+    ("M5604", "a satellite's words placed, never kept clear of by the next (SKY17 r1)", DRAW_JS,
+     "taken.push(...at(S.freePlace(places, at, taken)));", "at(S.freePlace(places, at, taken));"),
 ]
 TESTS = {
     "M5552": _J + "test_a_card_s_plan_says_its_directory_first",
@@ -47,4 +52,6 @@ TESTS = {
     "M5557": _L + "test_the_first_place_free_none_free_as_drawn",
     "M5558": _L + "test_the_details_window_at_the_lists_zoom_its_bound_its_own",
     "M5559": _L + "test_the_details_window_at_the_lists_zoom_its_bound_its_own",
+    "M5603": _L + "test_a_satellite_s_words_keep_clear_of_another_s_ring",
+    "M5604": _L + "test_the_satellites_words_keep_clear_of_each_other_in_their_order",
 }
