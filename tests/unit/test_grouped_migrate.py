@@ -589,3 +589,43 @@ def test_an_address_the_guard_refuses_now_is_moved_and_said(grouped, monkeypatch
     assert _sides(_pair(f, nsg)[0], "source") == {A} and _flows(f) == flows
     (card,) = _migrated_cards()
     assert "Refused by the guard now" in card["reason"] and f"{A}: {A} protected now" in card["reason"], card
+
+
+def test_the_reprise_never_takes_the_old_pair_off_behind_a_narrowed_grouped_pair(grouped):
+    """M5621 (r2 N1): a migration cut after its grouped placement, before the old pair's delete; someone narrows
+    the grouped pair to port 22; the watch's pass, `human_only` — the reprise takes the old pair off only behind a
+    grouped pair that blocks the address whole: here it stays, the narrowed pair as it is, no flow opened."""
+    from glorfindel.response.grouped_migration import migrate_pass
+    f, c, nsg, _, chaos = _world()
+    _block_by_hand(f, nsg, A)
+    old = _per_address(f, nsg)
+    chaos.arm("rule.delete", "before", chaos.seen.get(("rule.delete", "before"), 0) + 1, Crash("cut"))
+    with pytest.raises(Crash):
+        c.migrate_grouped(WEB)
+    assert _per_address(f, nsg) == old and None not in _pair(f, nsg)
+    for r in _pair(f, nsg):
+        r["destination_port_range"] = "22"
+    flows = _flows(f)
+    autonomy = AutonomyConfig()
+    assert autonomy.resolve("web") == "human_only"
+    assert migrate_pass(c, autonomy) == [], "nothing moved, nothing failed"
+    assert _per_address(f, nsg) == old and _flows(f) == flows and not _open(f, "out", A, 443)
+    assert [r["destination_port_range"] for r in _pair(f, nsg)] == ["22", "22"], "the narrowed pair as it is"
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "kept" and "grouped pair's form changed by someone" in out["kept"][0], out
+
+
+def test_a_grouped_pair_someone_narrowed_is_never_rewritten_at_every_port(grouped):
+    """M5622 (r2 N2): A in the grouped pair, someone narrows it to port 22, B blocked per address — the migration
+    writes nothing (the reassertion's to judge, by the VM's mode): A's port 443 stays open, B's pair stays."""
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    for r in _pair(f, nsg):
+        r["destination_port_range"] = "22"
+    _block_by_hand(f, nsg, B)
+    flows = _flows(f)
+    assert _open(f, "out", A, 443) and not _open(f, "out", B, 443)
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "kept" and "grouped pair's form changed by someone" in out["kept"][0], out
+    assert _flows(f) == flows and len(_per_address(f, nsg)) == 2
+    assert [r["destination_port_range"] for r in _pair(f, nsg)] == ["22", "22"] and not _migrated_cards()

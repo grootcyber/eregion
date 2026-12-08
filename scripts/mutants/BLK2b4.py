@@ -8,7 +8,8 @@ Azure's limits (HYPOTHESES); a refusal held one way kept that way (C3); the swee
 M2570–M2572, M2576, M2577, M2588, M2591, M2595, M5565 (the range of §14 and M2516's defect), M5570–M5573 (its
 reserve); M5613–M5620, the review's round (r1): the form only — what Azure holds, half by half, at its numbers (F1,
 F4) —, a kept pair neither migrated nor selected again (F2), the reassertion after a failed migration (F3), an
-address refused now said (F5). Measured by tests/unit/test_grouped_migrate.py."""
+address refused now said (F5); M5621–M5622, its second round (r2): the reprise and the migration only behind
+a grouped pair whole (N1, N2). Measured by tests/unit/test_grouped_migrate.py."""
 MIGRATE = "glorfindel/providers/azure/grouped_migrate.py"
 GROUPED = "glorfindel/providers/azure/grouped_block.py"
 CONNECTOR = "glorfindel/providers/azure/connector.py"
@@ -117,6 +118,15 @@ MUTANTS = [
     ("M5620", "an address the guard refuses now moved without a word on the card (F5, ISO9)", MIGRATE,
      '            notes["protected"].append(f"{ip}: {_first_line(exc)[:_ERR_MAX]}")\n',
      "            pass\n"),
+    ("M5621", "the reprise takes the old pair off behind a grouped pair that only lists the address: narrowed by "
+     "someone to a port, what the old pair refused opens, in every mode (r2 N1)", MIGRATE,
+     '        if not turned and grouped and _deny_blocks(own[0], "inbound", ip, nic) \\\n'
+     '                and _deny_blocks(own[1], "outbound", ip, nic):\n',
+     '        if not turned and grouped and _host(ip) in held.halves["in"] and _host(ip) in held.halves["out"]:\n'),
+    ("M5622", "the migration rewrites at every port a grouped pair someone narrowed: a block added, in every mode, "
+     "human_only included (r2 N2, BLK2-Q1: the form only)", MIGRATE,
+     "            if r is not None and not _whole_form(r):\n",
+     "            if False:\n"),
 ]
 
 TESTS = {
@@ -141,4 +151,6 @@ TESTS = {
     "M5618": f"{_M}::test_a_kept_old_pair_is_neither_migrated_nor_selected_again",
     "M5619": f"{_M}::test_a_failed_migration_never_skips_the_reassertion",
     "M5620": f"{_M}::test_an_address_the_guard_refuses_now_is_moved_and_said",
+    "M5621": f"{_M}::test_the_reprise_never_takes_the_old_pair_off_behind_a_narrowed_grouped_pair",
+    "M5622": f"{_M}::test_a_grouped_pair_someone_narrowed_is_never_rewritten_at_every_port",
 }

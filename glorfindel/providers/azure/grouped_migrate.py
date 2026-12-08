@@ -25,7 +25,8 @@ from glorfindel.providers.azure.grouped_block import PriorityRangeFull
 from glorfindel.providers.azure.grouped_lift import _host, Held, listed
 from glorfindel.providers.azure.grouped_limits import admit, liftable
 from glorfindel.providers.azure.grouped_names import FIRST, family, grouped_bases, grouped_on, is_grouped_name, LAST
-from glorfindel.providers.azure.nsg import _deny_blocks, _ip_scoped, _prefixes, _rule_name, _scope_to_nic
+from glorfindel.providers.azure.nsg import (_covers_all_ports, _deny_blocks, _every_source_port, _ip_scoped, _prefixes,
+                                           _rule_name, _scope_to_nic)
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.providers.azure.unblock import _placement_key
@@ -70,6 +71,12 @@ def _pin(plan: dict, own: list) -> None:
         if r is not None and isinstance(getattr(r, "priority", None), int) \
                 and _enum_text(getattr(r, "direction", "")) == d:
             plan["priority"][d] = r.priority
+
+
+def _whole_form(r) -> bool:
+    """Every protocol, every destination and source port: the form part of `_deny_blocks` (r2 N2)."""
+    return (_enum_text(getattr(r, "protocol", "*")) in ("*", "any", "")
+            and _covers_all_ports(r) and _every_source_port(r))
 
 
 class GroupedMigrateMixin:
@@ -152,9 +159,11 @@ class GroupedMigrateMixin:
         grouped = [x for x in entry.get("placements") or [] if isinstance(x, dict) and x.get("grouped")
                    and _same(x.get("nic_id"), p["nic_id"])]
         turned = any(r is not None and _enum_text(getattr(r, "access", "")) != "deny" for r in old)
-        h = _host(ip)
-        if not turned and grouped and h in held.halves["in"] and h in held.halves["out"]:
-            # A reprise: the grouped pair already holds `ip` both ways — nothing written, the old pair taken off.
+        nic = list(t["private_ips"] or []) or None
+        if not turned and grouped and _deny_blocks(own[0], "inbound", ip, nic) \
+                and _deny_blocks(own[1], "outbound", ip, nic):
+            # A reprise: the grouped pair already blocks `ip` both ways, whole (r2 N1: a half someone narrowed
+            # falls to `_kept_why`) — nothing written, the old pair taken off.
             placement = {k: v for k, v in grouped[0].items() if k not in ("left", "_gone")}
             self._migrate_off(ip, p, t, plan, holders, vm_name, resource_id, placement, where, out)
             return
@@ -208,6 +217,8 @@ class GroupedMigrateMixin:
         for d, r, nic_at in zip(("inbound", "outbound"), own, ("destination", "source")):
             if r is not None and (_enum_text(getattr(r, "direction", "")) != d or set(_prefixes(r, nic_at)) != side):
                 return "its grouped pair holds another side of the NIC than the one the migration would write"
+            if r is not None and not _whole_form(r):
+                return "its grouped pair's form changed by someone (a protocol or a port): the reassertion's to judge"
         names = {_rule_name(r).lower() for r in [*old, *own] if r is not None}
         for d, r in zip(("inbound", "outbound"), old):
             g, o = plan["priority"][d], getattr(r, "priority", None)
