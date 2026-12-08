@@ -276,7 +276,7 @@ class GroupedBlockMixin:
         sides = {f"{side}_address_prefix{'es' * (v != ['*'])}": v if v != ["*"] else "*"
                  for side, v in (("source", list(srcs)), ("destination", list(dsts)))}
         _finished(self._network.security_rules.begin_create_or_update(nsg_rg, nsg_name, name, SecurityRule(
-            name=name, access="Deny", priority=priority, direction=direction, **form, **sides)), f"règle {name}")
+            name=name, access="Deny", priority=priority, direction=direction, **form, **sides)), f"rule {name}")
 
     def _grouped_reads_back(self, nsg_rg: str, nsg_name: str, name: str, direction: str, srcs, dsts,
                             form: dict | None = None) -> bool:
