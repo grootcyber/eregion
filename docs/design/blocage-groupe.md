@@ -374,7 +374,8 @@ c'est supprimer la paire.
   séparent** (§13, E5) : l'unité que BLK1 compte et lève est le blocage logique, (VM, adresse) ; la clé de
   détention partagée reste (NSG, nom de la règle), pour le périmètre seul (§8) ; les placements à nettoyer
   sont (NSG, carte, nom, famille). « 200 blocages par NSG » reste 200 adresses. Le texte de `CAP_PER_NSG`
-  (« 400 règles ; Azure en tient 1000 ») est à reprendre par BLK2b2 (§10). Un test de BLK2b1 fait expirer
+  (« 400 règles ; Azure en tient 1000 ») est repris par BLK2b4 : 2,000 selon la page lue le 07/12, non
+  mesuré (§10). Un test de BLK2b1 fait expirer
   A seule sur une carte qui tient A et B, et fait passer le plafond à une carte de trois adresses.
 
 **Si on se trompe.** Une levée qui supprime la paire au lieu de la réécrire lève toutes les adresses de
@@ -595,6 +596,27 @@ Ce que la migration fait, quel que soit son moment (tranché ici) :
 Le moment de la migration, et son passage en `human_only`, n'ont pas de réponse d'usage : c'est la
 question BLK2-Q1.
 
+**Livré par BLK2b4 (éteint)** — BLK2-Q1 « Watch partout » : avant chaque passe de réaffirmation, la watch
+migre les paires par adresse de chaque VM vers sa paire groupée (`migrate_pass`,
+`glorfindel/response/grouped_migration.py`, appelée par `_watch_reassert_pass`), dans **tous les modes,
+`human_only` compris** : une dérogation nommée à I5 et au contrat de ce mode, la forme seule, dite dans le
+journal de la watch et sur une carte `grouped_migrated` par ensemble (sévérité basse, ce n'est pas une
+décision). Jamais sur une configuration illisible (la watch n'alerte alors que, U4). Le connecteur
+(`migrate_grouped`, `glorfindel/providers/azure/grouped_migrate.py`), sous `_vm_lock` (`_one_writer`), un
+verrou de NSG à la fois (ISO17) :
+- n'écrit aucune adresse dont l'ancienne paire n'est pas un refus entier sur Azure : une paire absente, une
+  moitié seule ou une paire retournée (I4B) restent telles quelles, rien n'est écrit, c'est dit ; la
+  réaffirmation, selon le mode, en juge (M2591) ;
+- note l'intention (`migrating_from`, E2), écrit la paire groupée par le chemin de l'ajout (les membres de
+  l'état rejugés, les adresses étrangères, l'admission du §10), la relit des deux côtés, **persiste le
+  placement groupé à côté de l'ancien** (M2588), puis seulement retire l'ancienne paire (M2570) ;
+- juge chaque ancienne paire par I4D, sous le premier nom de la carte comme sous le second (le défaut
+  d'origine de M2516 : M2571, M5565) ; gardée, elle reste dans l'entrée et c'est dit (`before_allow`) ;
+- migre là où est l'ancienne paire : le NSG de la carte, ou celui du sous-réseau (`alt_nsg`, ISO4b) ;
+- se reprend : une écriture refusée laisse l'ancienne paire et la marque, un crash entre le placement et
+  le retrait laisse les deux placements ; la passe suivante finit (`_migrate_done` : l'ancien placement
+  ôté, le miroir de l'entrée déplacé vers la paire groupée, la marque effacée).
+
 **Si on se trompe.** Un lecteur qui ne lit qu'une forme : `reset --from-azure` laisse les paires
 groupées, ou une levée dit « levé » sur la paire par adresse alors que l'adresse reste dans la paire
 groupée. Une migration qui supprime avant d'écrire : un trou, où l'adresse passe. Une migration hors du
@@ -633,6 +655,16 @@ VM avant d'écrire le périmètre, ou sans juger sa couverture : un trou.
 **Q4 tranchée → périmètre en liste dans BLK2b3, verrou par NSG ; M2591 (Q1) et M2592 (Q4) de BLK2b2 à redécrire par BLK2b2.** BLK2b1 ne touche au périmètre que pour la promotion (elle sort l'adresse de la paire
 groupée de la carte au lieu de supprimer une paire, `_promote`, `perimeter.py`) et pour le pas de 1 (§6) ;
 la preuve de couverture avant la réécriture reste à BLK2b2, comme aujourd'hui pour la paire par adresse.
+
+**Livré par BLK2b4 (éteint)** : la preuve de couverture avant la réécriture (`uncovered`,
+`glorfindel/providers/azure/grouped_cover.py`, M2576). Les deux règles du périmètre relues, chacune un refus
+de l'adresse dans son sens, tout port, toutes les adresses de la carte (`_deny_blocks`) ; sur le NSG de la
+paire groupée, aucune allow entre la règle groupée et celle du périmètre (I4D, la règle groupée jugée comme
+une ancienne que le périmètre remplace) ; sur un autre NSG, aucune allow du NSG du périmètre avant son refus
+(`_shadowing_rules`, préséance inconnue comprise). Sans preuve (une règle illisible, absente, retournée ou
+réduite, une allow entre), l'adresse reste dans la paire groupée, c'est dit dans `guarded`, et la promotion
+est partielle. Un membre abandonné ou gardé dans un seul sens par le rejugement de la réécriture figure
+aussi dans le résultat (la limite (a) de BLK2b2).
 
 ## 9. Le garde : jamais ce qui coupe trop
 
@@ -718,8 +750,9 @@ Ce que la note en tire :
   vraie au sens strict, une paire dont l'entrée et la sortie ont le même numéro serait refusée : à
   confirmer par M3, avec la paire telle qu'on l'écrit.
 - **Un écart à dire, sur le nombre de règles.** Le commentaire historique de `CAP_PER_NSG`
-  (`internet_blocks.py:5`), repris par R-B07 et `docs/azure.md` (BLK1), dit qu'Azure tient 1000 règles par
-  NSG. La page des limites lue le 07/12 dit 2,000. Ni l'un ni l'autre n'est mesuré (M3). **La limite de
+  (`internet_blocks.py:5`), repris par R-B07 et `docs/azure.md` (BLK1), disait qu'Azure tient 1000 règles
+  par NSG. La page des limites lue le 07/12 dit 2,000. Ni l'un ni l'autre n'est mesuré (M3). BLK2b4 a
+  repris les trois textes : 2,000 selon la page, non mesuré. **La limite de
   règles compte encore** avec la paire groupée : 800 numéros font au plus 1 600 règles de blocage, et le
   NSG porte aussi les règles du client, de l'isolement et des périmètres ; 1 600 règles de blocage et 401
   autres passent 2,000. L'admission compte toutes les règles du NSG.
@@ -738,6 +771,15 @@ Ce que la note en tire :
   adresses par paire. Ce 200 est une borne du produit, provisoire, reprise du plafond de BLK1 par NSG ;
   pas une capacité d'Azure attestée.
 - **Le mélange IPv4 et IPv6** dans une même règle n'est dit nulle part sur ces pages : à mesurer (M5).
+- **Livré par BLK2b4 (éteint)** : l'admission (`admit`, `glorfindel/providers/azure/grouped_limits.py`),
+  appelée par l'ajout, la migration et la remise avant tout PUT, sur la lecture du NSG que tient le plan
+  (sous son verrou de NSG) : le NSG tel qu'il sera, nos deux règles remplacées, au plus 2,000 règles
+  (`nsg_full`) ; chaque côté (sources, destinations) au plus 6,000 adresses, un `*` et une étiquette de
+  service non comptés (`nsg_full`) ; au plus 200 adresses par règle de la paire (`pair_full`), **moins la
+  place que BLK1 peut faire** : les membres que BLK1 lèverait (hors zone exposée, pas posés à la main)
+  comptés d'abord (`liftable`, E5, M5571). Au-delà, rien n'est écrit, et le refus le dit. Une coexistence
+  (une ancienne paire et la paire groupée d'un même NSG) compte pour une adresse dans le plafond de BLK1
+  (`internet_blocks._pairs`, M2595).
 - **Une adresse ajoutée à une paire ne coupe pas une session déjà ouverte** depuis elle : c'est déjà
   vrai d'une paire neuve, la source le dit des deux. La paire groupée ne change rien ici ; la coupure des
   sessions reste le travail de l'isolement.
@@ -791,6 +833,16 @@ Jonathan (§14).
   plafond de règles par NSG (M3) ; le mélange IPv4 et IPv6, accepté ou refusé selon M5 ; l'ETag et
   `If-Match`, seulement si M4 le confirme. Chacun avec la mention « mesuré au banc le … » ou
   « hypothèse », comme le reste de sa docstring.
+  **Livré par BLK2b4** : le faux Azure refuse (400), à l'écriture par le SDK, une priorité hors de
+  100–4096, la 2,001e règle d'un NSG, et la 6,001e adresse d'un côté (`_over_limits`, `fake_azure.py`),
+  chacun en HYPOTHÈSE (les chiffres de la page, à mesurer : M2 à M4) ; un oracle indépendant, ses chiffres
+  écrits à part, atteint chaque limite (`test_the_fake_refuses_past_each_limit_of_azures_page`, M2577).
+  Ce qu'une séquence de la machine sème sans le SDK (une règle d'un tiers posée directement) n'est pas
+  borné. Le plancher épargne les seules règles forensiques de la quarantaine, par leur nom
+  (`UNDER_THE_FLOOR`) : ISO10b les écrit à 90 et 70–89, sous le 100 de la page, non mesurées (R-A10,
+  [`registre-isolation.md`](registre-isolation.md)) ; le faux ne tranche pas. La machine allumée gagne deux règles : un blocage par adresse (l'interrupteur éteint pour lui
+  seul), et la migration sous la faute tirée, dont l'oracle lit les flux de l'attaquant sur le faux Azure :
+  jamais plus ouverts après qu'avant.
 - **Les oracles qui changent** : ceux qui cherchent une règle de blocage par son nom d'adresse. Ils
   lisent le contenu (la source porte l'adresse), plus le nom. Les oracles qui jugent un flux, par
   l'évaluation des NSG, ne changent pas.
@@ -1190,11 +1242,53 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
   Le contrat `fournisseur` 1.0 est réécrit avant le gel : `grouped_host` hors contrat
   ([`contrats-publics.md`](contrats-publics.md)).
 
-- **BLK2b4, la migration, les limites, toujours éteint.** BLK2-Q1 (« Watch partout », sa dérogation à I5
-  dite) ; la migration écrite avant de retirer, par étapes reprises, sous le verrou, I4D par ancienne paire
-  (§7) ; la promotion avec sa preuve de couverture (§8) ; l'admission par NSG et par direction (§10) ; le
-  faux Azure réglé sur la mesure (§11), avec les chiffres de M1 à M5 ; le texte de `CAP_PER_NSG` et de
-  R-B07 repris.
+- **BLK2b4, la migration, les limites, toujours éteint** (#1822). Ce qui est livré, derrière
+  l'interrupteur : BLK2-Q1 « Watch partout », sa dérogation à I5 dite (§7) ; la migration écrite avant de
+  retirer, par étapes reprises, sous le verrou, I4D par ancienne paire et au second nom, vers l'`alt_nsg`
+  aussi (§7) ; la promotion avec sa preuve de couverture, et la limite (a) de BLK2b2 (§8) ; l'admission par
+  NSG et par direction, BLK1 d'abord, et la coexistence comptée une fois (§10) ; le faux Azure réglé sur
+  les chiffres de la page, en hypothèse, et deux règles de plus dans la machine allumée (§11) ; le texte de
+  `CAP_PER_NSG`, de `docs/azure.md` et de R-B07 repris (2,000, non mesuré). Et deux limites de la relecture
+  croisée de BLK2b2, puisque le lot retouche `grouped_guards.py` et `grouped_lift.py` :
+  - **le rejugement sens par sens** (C3) : un membre devenu protégé dont une moitié seule tient encore le
+    refus reste dans cette moitié seule (ISO9), n'est jamais écrit dans l'autre sens, son entrée gardée,
+    et c'est dit (`one_way`) ; à la levée, une moitié qui ne garde que ce membre de l'autre sens est
+    supprimée (`Held`, `grouped_lift.py`) ;
+  - **la garde du balayage** (C4, en partie) : avant tout PUT ou DELETE du balayage de la levée, moitié
+    seule comprise, une carte rattachée à une autre VM depuis la lecture (`_nic_elsewhere`, relue) garde
+    la paire, rien n'est écrit, c'est dit (`_sweep_hold`). L'autre moitié de C4, garder une paire qui vise
+    hors des adresses actuelles de la VM, n'est pas livrée : elle contredit I4C et I7 (notre deny n'en est
+    jamais un ; retiré, il ne rend que ce qu'il coupait, sauf une allow retournée derrière lui, jugée
+    avant), et la machine allumée l'a trouvé (une adresse changée, puis la levée de la fin : paire gardée,
+    I7). La trancher change cet oracle : question au mainteneur, à BLK2b5.
+  **Mutants : 13**, M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595 (définitions ci-dessous), M5565
+  (le défaut d'origine de M2516 : I4D au premier nom seul), M5570 (la passe saute `human_only`), M5571
+  (l'admission refuse avant que BLK1 ait fait place), M5572 (C3 : le refus d'un seul sens abandonné), M5573
+  (C4 : le balayage réécrit une paire dont la carte est à une autre VM), dans `scripts/mutants/BLK2b4.py`, mesurés
+  par `tests/unit/test_grouped_migrate.py`, 13/13 pris.
+  **Limites connues de BLK2b4** (rien n'est actif : l'interrupteur est éteint ; chacune à cocher avant
+  BLK2b5) :
+  - la marque de migration (`migrating_from`) est dans l'entrée de l'adresse, pas dans un fichier par VM :
+    une entrée perdue perd sa marque (la passe suivante relit alors Azure et l'état, et reprend ce qui y
+    est) ;
+  - une entrée sans placement (un résidu ancien, U7D : le miroir seul) et une entrée de périmètre ne sont
+    pas migrées : la première attend sa levée, la seconde BLK2b3 ;
+  - la migration ne déplace jamais une paire vers un autre NSG : elle groupe là où l'ancienne paire est ;
+  - la paire groupée de la migration est jugée pour l'ombre au port de menace de l'entrée, son numéro
+    planifié sans port (`threat_port` absent du plan, comme pour une réécriture) ;
+  - à l'ajout, la branche partielle retire l'ancienne paire avant `_save_block_state` (la limite de
+    BLK2b1, `_gone`), inchangée ;
+  - l'admission lit le NSG du plan, une lecture instantanée sous le verrou du NSG de cet hôte : un autre
+    écrivain du NSG (le client) peut le remplir entre la lecture et le PUT ; Azure refuse alors, et le
+    refus est dit comme une écriture refusée ;
+  - les limites du faux Azure ne bornent que les écritures par le SDK ; les chiffres restent ceux de la
+    page jusqu'à M2 à M4 ;
+  - la preuve de couverture lit les adresses de la carte dans le placement (`ips`) : un placement sans
+    `ips` (ancien) se juge sur le joker de la carte, plus large ;
+  - la garde du reset (`_grouped_reset_hold`, BLK2b2) garde encore une paire qui vise hors des adresses
+    de la VM : la même question que la moitié non livrée de C4, à trancher ensemble à BLK2b5 ;
+  - restent à BLK2b5 : les limites (b) et (c) de BLK2b2 (le miroir sans carte connue ; un membre en levée
+    réécrit) et les autres limites de sa relecture croisée.
 - **BLK2b5, l'activation**, après M1 à M9 au banc (§12) : l'interrupteur allumé, puis retiré.
 
   **Les mutants de la note, rangés par lot** (la plage d'origine, M2570–M2577 et M2588–M2595, aucune place
