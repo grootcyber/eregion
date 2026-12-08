@@ -148,7 +148,8 @@ const InfraSkyDraw = (() => {
     el('circle', { cx: G.cx, cy: G.cy, r: RO, fill: 'none', stroke: C('border'), 'stroke-dasharray': '2 7', opacity: 0.5 }, L.sectors);
     // The satellites, sized by what they serve; then Glorfindel's ring in three arcs, their names along them.
     const served = id => M.tiles.filter(t => t.law === id || t.nsg === id || t.vault === id).length;
-    // SKY20: side by side as what each serves stands — never by size: two satellites' lines never cross.
+    // SKY20: side by side as their tiles stand — never by size: the capture's lines no longer cross (SKY21: an order
+    // limits crossings, never forbids them — one that serves both sides crosses another whatever the order).
     const mods = S.facing(Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)])), M.tiles, bodyOf);
     sats = S.placeSatellites(mods);
     laneIx = {}; Object.keys(sats).forEach((id, i) => { laneIx[id] = i; });
