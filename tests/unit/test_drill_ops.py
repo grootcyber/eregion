@@ -1032,13 +1032,13 @@ def test_days_at_or_retention_in_the_environment_never_stop_the_disarming(tmp_pa
     res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", "DRILL=banc-hebdo", "TARGETS=vm-a",
                            environ={var: value})
     assert res.returncode == 0, res.stderr
-    assert len(ran) == 1 and "environnement" not in res.stderr
+    assert len(ran) == 1 and "environment" not in res.stderr
     # DRILL or TARGETS from the environment still refused, as before DRL2b.
     other = tmp_path / "other"
     other.mkdir()
     res, ran = _make_drill(other, "orodruin-drill-disarm", "TARGETS=vm-a", environ={"DRILL": "banc-hebdo"})
     assert res.returncode != 0 and ran == []
-    assert "DRILL ou TARGETS vient de l'environnement : rien n'est fait" in res.stderr
+    assert "DRILL or TARGETS comes from the environment: nothing done" in res.stderr
 
 
 # ── The service's docker run: the options of Annatar's runs on Orodruin (DRL1d) ──────────

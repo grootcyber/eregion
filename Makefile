@@ -365,7 +365,7 @@ help:
 	@echo "                                               inscrites (un drill livré attend TARGETS), en demande, puis comme REQUEST="
 	@echo "  make orodruin-drill-check [DRILL=banc-hebdo TARGETS=<vm>] [DAYS=tue,fri AT=19:00]  Le drill planifié (DRL1), à blanc : rien n'est écrit"
 	@echo "  make orodruin-drill-arm DRILL=banc-hebdo TARGETS=<vm> [DAYS=tue,fri AT=19:00]      Jonathan : arme le minuteur (jamais TARGETS=all ;"
-	@echo "                                               DAYS et AT ensemble, ou aucun : le rythme du fichier du drill, DRL2b)"
+	@echo "                                               DAYS and AT both, or neither: the drill file's rhythm, DRL2b)"
 	@echo "  make orodruin-drill-disarm                   Désarme : minuteur, armement, permis, démarrage planifié, chacun dit"
 	@echo "  make orodruin-down                           Détruit la VM et l'identité"
 	@echo ""
@@ -2508,7 +2508,7 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION = $(ORO_DRILL_RE
 # désarmement, DRILL et TARGETS seuls, comme avant DRL2b — le levier de sûreté ne tombe jamais pour une
 # variable qu'il ignore (un AT exporté dans le shell).
 ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT ou RETENTION vient de l'environnement : rien n'est fait. Sur la ligne de commande : make $@ DRILL=<nom> TARGETS=<vm> [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac
-ORO_DISARM_ORIGIN = case "$(origin DRILL) $(origin TARGETS)" in *environment*) echo "DRILL ou TARGETS vient de l'environnement : rien n'est fait. Sur la ligne de commande : make $@ DRILL=<nom> TARGETS=<vm>" >&2; exit 1;; esac
+ORO_DISARM_ORIGIN = case "$(origin DRILL) $(origin TARGETS)" in *environment*) echo "DRILL or TARGETS comes from the environment: nothing done. On the command line: make $@ DRILL=<name> TARGETS=<vm>" >&2; exit 1;; esac
 orodruin-drill-check orodruin-drill-arm: orodruin-known
 	@$(ORO_DRILL_ORIGIN)
 	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=<nom> et TARGETS=<vm>[,<vm>…] requis (jamais all) : rien n'est armé" >&2; exit 1; };; esac
