@@ -347,12 +347,13 @@ def test_a_vm_named_twice_in_another_case_is_refused_at_the_plan(var):
     assert f"length(var.{var}) == length(distinct([for n in var.{var} : lower(n)]))" in block
 
 
-def test_the_ephemeral_vms_join_both_lists_and_no_name_is_committed():
+def test_the_ephemeral_vms_join_both_lists_and_no_committed_list_names_them():
     """EPH1 (#1880, M5679): the disposable VMs of a dated bench join the session drain AND the
     neutralization before a restore, VM by VM, for their life — empty by default (the plan of before),
-    a name already listed refused at the plan (the case ignored), and their names never committed:
-    ephemeral.auto.tfvars ignored by git (tests/unit/test_bench_ephemeral.py, in a git checkout only:
-    a mutant's copy has no .git), its example kept."""
+    a name already listed refused at the plan (the case ignored), and no committed list naming them:
+    the filled list lives in ephemeral.auto.tfvars, ignored by git, on the operator's workstation for
+    the bench alone (tests/unit/test_bench_ephemeral.py, in a git checkout only: a mutant's copy has no
+    .git); the committed example carries the two names of the public Terraform (EPH1b)."""
     tf = (HOST / "main.tf").read_text(encoding="utf-8")
     assert "session_drain_vms_all = concat(var.session_drain_vms, var.ephemeral_vms)" in tf
     assert "restore_vms_all       = concat(var.restore_vms, var.ephemeral_vms)" in tf

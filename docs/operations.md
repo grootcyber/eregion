@@ -9006,18 +9006,23 @@ tient `azurerm_linux_virtual_machine.ephemeral` (`EPH_ALIVE_GUARD`, Makefile) ; 
 l'état, rien ne change. Le plan reste libre (lecture seule).
 
 Ce garde se ferme sur une lecture qui échoue. Si `terraform state list` échoue (le backend, un
-verrou, un fichier illisible), l'apply est refusé avec « The state of this workspace could not be
+fichier illisible), l'apply est refusé avec « The state of this workspace could not be
 read » : rien n'est lancé. Une seule exception, l'état qui n'existe pas encore (un workspace neuf, le
 premier apply) : `state list` le dit par « No state file was found! » et sort en 1, et l'apply part.
 Ce texte et ce code ont été relevés sur terraform 1.14.9 (la version de la CI), avec le backend local
-du module, hors Azure. Ce garde reste un filet, pas la règle.
+du module, hors Azure. Un état sans ressource (après un destroy) sort en 0, sans rien : mesuré aussi
+(terraform 1.14.9, backend local, un état v4 vide écrit à la main). Ce garde reste un filet, pas la
+règle.
 
-Deux autres refus, avant terraform. Mêler `TOPO=ephemeral,multinic` est refusé : une commande par
-topologie. Un `TOPO` à élément vide (`,`, `a,,b`, `a,`, un blanc) l'est aussi : sa liste serait vide,
-et la commande ne serait pas ciblée. Le down ciblé refuse encore, de lui-même, une liste de `-target`
-vide.
+Deux autres refus, avant terraform et avant le garde d'abonnement (aucun appel `az` sur un refus).
+Mêler `TOPO=ephemeral,multinic` est refusé : une commande par topologie. Un `TOPO` à élément vide ou
+blanc (`,`, `a,,b`, `a,`, un espace, une tabulation, un retour à la ligne) l'est aussi : un élément
+est vide (ou blanc), la commande perdrait ses cibles. make découpe la liste sur tout blanc, le
+`topo_filter` sur les seules virgules : avec `TOPO=$'ephemeral\t'`, les `-target` étaient ceux
+d'`ephemeral`, mais la topologie éteinte, et l'apply ciblé aurait prévu la destruction des VM (EPH1b).
+Le down ciblé refuse encore, de lui-même, une liste de `-target` vide.
 
-Le garde d'abonnement (`CELEBRIMBOR_SUB_GUARD`) passe avant terraform et avant la sauvegarde
+Le garde d'abonnement (`CELEBRIMBOR_SUB_GUARD`) passe ensuite, avant terraform et avant la sauvegarde
 immédiate (`make celebrimbor-ephemeral-backup`). Il lit lui-même l'abonnement actif
 (`az account show`). Un abonnement vide ou autre, et rien n'est lancé. La lecture du quota de
 l'étape 0 ci-dessous est une lecture `az`, faite avant lui, à la main.

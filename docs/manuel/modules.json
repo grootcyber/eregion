@@ -7943,11 +7943,12 @@
    "id": "c-vm-jetables-du-banc",
    "composant": "celebrimbor",
    "poste": "c-construire",
-   "nom": "Two disposable VMs for a dated bench, set up and torn down by a targeted apply that pulls nothing from the bench (the bench's DCR, vault and policy read by name, proven by a Terraform test where every bench resource is poisoned); discovered through Heartbeat, backed up, Glorfindel's rules kept on their NSG; Imladris adds them, for their lifetime, to its session-drain and restore lists from a list no name of which is committed",
+   "nom": "Two disposable VMs for a dated bench, set up and torn down by a targeted apply that pulls nothing from the bench (the bench's DCR, vault and policy read by name, proven by a Terraform test where every bench resource is poisoned); discovered through Heartbeat, backed up, Glorfindel's rules kept on their NSG; Imladris adds them, for their lifetime, to its session-drain and restore lists from a list filled on the operator's workstation for the bench alone (the CI and every other plan keep it empty)",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "EPH1"
+    "EPH1",
+    "EPH1b"
    ],
    "issue": 1880,
    "doc": "docs/operations.md"

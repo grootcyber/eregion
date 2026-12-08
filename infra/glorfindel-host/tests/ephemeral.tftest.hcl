@@ -1,6 +1,7 @@
 # EPH1 (#1880) : la liste éphémère (ephemeral_vms) — les VM jetables d'un banc daté ajoutées, le temps
-# de leur vie, à la coupure des sessions ET à la neutralisation avant un restore, sans qu'aucun nom ne
-# soit commité (ephemeral.auto.tfvars, ignoré par git). Planifiée contre un faux azurerm, aucun appel à
+# de leur vie, à la coupure des sessions ET à la neutralisation avant un restore ; la liste remplie
+# ne vaut que sur le poste de l'opérateur, le temps du banc (ephemeral.auto.tfvars, ignoré par git),
+# la CI et les autres plans la gardent vide. Planifiée contre un faux azurerm, aucun appel à
 # Azure. La CI le lance à chaque PR (ci.yml, job terraform-test) ; à la main :
 #   terraform -chdir=infra/glorfindel-host init -backend=false -lockfile=readonly
 #   terraform -chdir=infra/glorfindel-host test

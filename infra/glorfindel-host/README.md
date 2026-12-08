@@ -64,10 +64,11 @@ seul sur le banc, dans le mode de chaque VM.
   - **Les VM jetables d'un banc daté, le temps de leur vie** (EPH1, #1880). `ephemeral_vms`
     s'ajoute aux deux listes ci-dessus, `session_drain_vms` et `restore_vms` : la coupure des
     sessions et la neutralisation avant un restore, VM par VM, pour Imladris et chaque principal,
-    comme pour gondolin et bree ; jamais par étiquette. Ses noms vivent dans
-    `ephemeral.auto.tfvars`, sur le poste, ignoré par git (`ephemeral.auto.tfvars.example` : les
-    deux VM de `topo_ephemeral.tf`) : aucun nom d'une VM qui sera détruite n'est commité. Vide
-    (sans le fichier) : le plan d'avant. Une VM déjà dans l'une des listes du dépôt (la casse
+    comme pour gondolin et bree ; jamais par étiquette. La liste remplie vit dans
+    `ephemeral.auto.tfvars`, ignoré par git : elle ne vaut que sur le poste de l'opérateur, le
+    temps du banc ; la CI et les autres plans d'Imladris la gardent vide. L'exemple commité
+    (`ephemeral.auto.tfvars.example`) porte les deux noms que le Terraform public donne aux VM de
+    `topo_ephemeral.tf`. Vide (sans le fichier) : le plan d'avant. Une VM déjà dans l'une des listes du dépôt (la casse
     ignorée) : refusée au plan. L'ordre compte, car chaque nom est relu sur Azure : au montage,
     Celebrimbor d'abord (`make celebrimbor-up TOPO=ephemeral`), puis le fichier et
     `make imladris-up` ; au démontage, le fichier retiré et `make imladris-up` d'abord, puis

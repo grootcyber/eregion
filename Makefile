@@ -884,18 +884,34 @@ glorfindel-shell: build-glorfindel
 # jamais pour elle (elle reste enabled: false dans config.yaml ; la retirer = le down, pas un
 # reconcile). Rien de topo_ephemeral.tf ne référence une
 # ressource gérée du banc (data sources par leur nom), d'où un plan sans aucune ressource du banc
-# (tests/ephemeral_target.tftest.hcl). Le garde d'abonnement d'abord (CELEBRIMBOR_SUB_GUARD) ; une
-# topo ciblée mêlée à une autre dans TOPO est refusée (l'autre ferait un apply non ciblé), comme un
-# TOPO à élément vide (`,`, `a,,b`, `a,`, `,a`, un blanc : sa liste serait vide et le down, sans
-# -target, détruirait tout le banc ; la revue d'EPH1). Ces
+# (tests/ephemeral_target.tftest.hcl). Une topo ciblée mêlée à une autre dans TOPO est refusée
+# (l'autre ferait un apply non ciblé), comme un TOPO à élément vide ou blanc (`,`, `a,,b`, `a,`,
+# `,a`, un espace, une tabulation, un retour à la ligne : un élément est vide ou blanc, la commande
+# perdrait ses cibles ; avec `TOPO=,`, le down, sans -target, détruirait tout le banc ; la revue
+# d'EPH1, EPH1b) : ces deux refus passent avant terraform et avant le garde d'abonnement
+# (CELEBRIMBOR_SUB_GUARD, aucun appel az sur un refus), le garde ensuite, puis terraform. Ces
 # -target sont les ressources de topo_ephemeral.tf, une à une (tests/unit/test_bench_ephemeral.py).
 #   make celebrimbor-ephemeral-backup          # une sauvegarde tout de suite (apply après 02:00 UTC)
 comma := ,
 blank :=
 space := $(blank) $(blank)
 TOPO_LIST = $(subst $(comma), ,$(TOPO))
-# Non vide quand TOPO, non vide, porte un élément vide ou un blanc (TOPO_LIST n'en garderait rien).
-TOPO_EMPTY_ELEMENT = $(if $(TOPO),$(or $(findstring $(comma)$(comma),$(comma)$(TOPO)$(comma)),$(findstring $(space),$(TOPO))))
+# Non vide quand TOPO, non vide, porte un élément vide ou un blanc. make découpe TOPO_LIST sur tout
+# blanc (espace, tabulation, retour à la ligne, et \r, \v, \f : make 4.3, mesuré le 08/12), awk ne
+# découpe TOPO que sur les virgules (le topo_filter des recettes) : `TOPO=$'ephemeral\t'` donnait les
+# -target d'ephemeral, mais topo_filter=["ephemeral\t"], la topologie éteinte, et l'apply ciblé
+# prévoyait la destruction des VM jetables (la relecture 3 d'EPH1, EPH1b). Les deux lectures ne
+# s'accordent que si TOPO est exactement ses mots, rejoints par une virgule : sinon, refus. Un blanc
+# EN TÊTE d'un `TOPO=` passé en argument, make le retire lui-même (awk voit la même valeur) ; par
+# l'environnement, il reste, et il est refusé.
+TOPO_CANON = $(subst $(space),$(comma),$(strip $(TOPO_LIST)))
+TOPO_EMPTY_ELEMENT = $(if $(TOPO),$(if $(and $(findstring $(TOPO),$(TOPO_CANON)),$(findstring $(TOPO_CANON),$(TOPO))),,x))
+# Le refus lit TOPO dans l'environnement de la recette (make y met aussi un TOPO passé en argument),
+# jamais écrit dans la recette : make y couperait la commande à un retour à la ligne, et le refus
+# sortirait sur une erreur du shell au lieu de sa raison. Il nomme la tabulation, le retour à la
+# ligne et le retour chariot (<tab>, <newline>, <cr>).
+TOPO_BLANK_REFUSAL = @awk 'BEGIN { t = ENVIRON["TOPO"]; gsub(/\t/, "<tab>", t); gsub(/\n/, "<newline>", t); gsub(/\r/, "<cr>", t); \
+	printf "!! TOPO=\047%s\047 holds an empty or blank element (a stray comma, a space, a tab, a newline): the command would lose its targets. Separate the topologies by single commas and no blank. terraform is not run.\n", t; exit 1 }' >&2
 TOPO_TARGETS_ephemeral = -target=azurerm_virtual_network.ephemeral -target=azurerm_subnet.ephemeral -target=azurerm_network_security_group.ephemeral -target=azurerm_subnet_network_security_group_association.ephemeral -target=azurerm_public_ip.ephemeral -target=azurerm_network_interface.ephemeral -target=azurerm_linux_virtual_machine.ephemeral -target=azurerm_virtual_machine_extension.ephemeral_ama -target=azurerm_monitor_data_collection_rule_association.ephemeral -target=azurerm_role_assignment.ephemeral_ama_dcr -target=azurerm_backup_protected_vm.ephemeral
 TOPO_TGT = $(strip $(foreach t,$(TOPO_LIST),$(TOPO_TARGETS_$(t))))
 TOPO_UNTARGETED = $(strip $(foreach t,$(TOPO_LIST),$(if $(TOPO_TARGETS_$(t)),,$(t))))
@@ -907,11 +923,12 @@ TOPO_DOWN_TGT = $(strip $(foreach t,$(TOPO_LIST),$(or $(TOPO_TARGETS_$(t)),-targ
 # Le garde se FERME sur une lecture qui échoue (la revue d'EPH1) : la sortie et le code de `state
 # list` sont lus à part. Code 0 : on cherche les VM. Code non nul avec « No state file was found » :
 # l'état n'existe pas encore (un workspace neuf, le premier apply), rien ne vit, l'apply part. Tout
-# autre échec (backend, verrou, fichier illisible) : refus, rien n'est lancé — l'apply relirait
+# autre échec (backend, fichier illisible) : refus, rien n'est lancé — l'apply relirait
 # peut-être l'état, lui, et prévoirait leur destruction. Mesuré le 08/12 sur terraform 1.14.9 (la
 # version de la CI) et le backend local de ce module, hors Azure : sans état, `state list` écrit ce
 # texte sur stderr (en couleur) et sort en 1, dans le workspace default comme dans un workspace
-# qu'on vient de créer ; un état sans ressource (après un destroy) sort en 0, sans rien.
+# qu'on vient de créer. Un état sans ressource (après un destroy) sort en 0, sans rien : mesuré par
+# la relecture 3 d'EPH1 (terraform 1.14.9, backend local, un état v4 vide écrit à la main).
 EPH_ALIVE_GUARD = @out=$$($(TF) state list 2>&1); rc=$$?; \
 	if [ $$rc -ne 0 ]; then \
 	  printf '%s\n' "$$out" | grep -q 'No state file was found' || { \
@@ -952,11 +969,12 @@ providers-lock:
 celebrimbor-init: celebrimbor-topo-check
 	$(TF) init
 
-# EPH1 : avant terraform (init compris, même sous -j) — le refus d'un TOPO à élément vide, celui
-# d'un mélange, puis, pour une topo ciblée, le garde d'abonnement. Sans topo ciblée dans TOPO, et
-# sans élément vide : rien (multinic, sharednsg, le banc : inchangés).
+# EPH1 : avant terraform (init compris, même sous -j) — le refus d'un TOPO à élément vide ou blanc,
+# celui d'un mélange, puis, pour une topo ciblée, le garde d'abonnement (après les deux refus : aucun
+# appel az sur un refus). Sans topo ciblée dans TOPO, et sans élément vide ou blanc : rien
+# (multinic, sharednsg, le banc : inchangés).
 celebrimbor-topo-check:
-	$(if $(TOPO_EMPTY_ELEMENT),@echo "!! TOPO='$(TOPO)' holds an empty element (a stray comma or a blank): its list of topologies would be empty and the command would not be targeted. Separate the topologies by single commas and no blank. terraform is not run." >&2; exit 1)
+	$(if $(TOPO_EMPTY_ELEMENT),$(TOPO_BLANK_REFUSAL))
 	$(if $(and $(TOPO_TGT),$(TOPO_UNTARGETED)),@echo "!! TOPO='$(TOPO)' mixes a targeted topology ($(filter-out $(TOPO_UNTARGETED),$(TOPO_LIST))) with others ($(TOPO_UNTARGETED)): their apply would not be targeted. One command per topology. terraform is not run." >&2; exit 1)
 	$(if $(TOPO_TGT),$(CELEBRIMBOR_SUB_GUARD))
 
@@ -1265,11 +1283,13 @@ CELEBRIMBOR_SUB_GUARD = @want=$$(printf '%s' "$$AZURE_SUBSCRIPTION_ID" | tr A-Z 
 # leurs NIC et IP publiques, le subnet, le VNet, le groupe, et côté G0 la cible Microsoft-VirtualMachine,
 # la capacité d'arrêt et son rôle. La VM qui reçoit le bruit porte l'identité de l'agent (vm.tf) : elle
 # change avec elles. Une dérive en attente sur l'une de ces dépendances paraîtrait au plan : alors
-# s'arrêter, et la traiter par celebrimbor-plan (comme DCR_TARGETS). Le NSG partagé n'en est pas : ses
-# règles de Glorfindel restent hors du plan, quand un `make celebrimbor-up` complet les retirerait (le
-# plan du 12/11). Le plan attendu, sur le banc : 11 à créer, 1 à changer (l'identité de la VM), 0 à
-# détruire ; toute autre ligne, s'arrêter. Jamais de `-var` d'ici : le bruit s'allume dans
-# config.yaml. Le garde d'abonnement d'abord.
+# s'arrêter, et la traiter par celebrimbor-plan (comme DCR_TARGETS). Le NSG partagé n'en est pas. Un
+# `make celebrimbor-up` complet ne retire plus ses règles de Glorfindel (le plan du 12/11 les
+# retirait ; depuis NSGB1, network.tf ignore security_rule) ; il toucherait encore le disque LUN 10 de
+# gondolin (null_resource.clean_lun10, vm.tf) et, si multinic ou sharednsg sont montées, retirerait
+# les règles de Glorfindel de leurs NSG (eux n'ignorent pas security_rule). Le plan attendu, sur le
+# banc : 11 à créer, 1 à changer (l'identité de la VM), 0 à détruire ; toute autre ligne, s'arrêter.
+# Jamais de `-var` d'ici : le bruit s'allume dans config.yaml. Le garde d'abonnement d'abord.
 #   make celebrimbor-noise-plan                # lecture seule
 #   make celebrimbor-noise-up [YES=1]          # YES=1 : sans confirmation, plan relu avant
 NOISE_TARGETS = -target=azurerm_user_assigned_identity.chaos_agent -target=azapi_resource.chaos_agent_target -target=azurerm_virtual_machine_extension.chaos_agent -target=azurerm_chaos_studio_capability.cpu -target=azurerm_chaos_studio_capability.disk -target=azurerm_chaos_studio_experiment.disk -target=azurerm_chaos_studio_experiment.cpu -target=azurerm_chaos_studio_experiment.restart -target=azurerm_role_assignment.chaos_disk_read -target=azurerm_role_assignment.chaos_cpu_read -target=azurerm_role_assignment.chaos_restart
