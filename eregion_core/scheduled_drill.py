@@ -1,5 +1,5 @@
-"""The drill of the week, on Orodruin (DRL1a, docs/design/drill-banc.md): one occurrence, played by
-a systemd timer the operator armed.
+"""The scheduled drill, on Orodruin (DRL1a, docs/design/drill-banc.md): one occurrence, played by
+a systemd timer the operator armed, at the rhythm armed (DRL2a, docs/design/drill-rythme.md).
 
     python -m eregion_core.scheduled_drill run          # the service's one command, no argument
     python -m eregion_core.scheduled_drill fingerprint <drill>   # the arming reads it (read only)
@@ -10,15 +10,18 @@ Three inputs decide an occurrence, and only they may start one: the drill in the
 elsewhere — the watch's heartbeat (V1), the operator's permit in the channel, the targets' state in
 Azure — may only refuse. In this order, refused at the first that fails (§2.3, §3.1):
 
-    0  the arming read (``disarmed``); the drill read from the image by its one reader, the shipped
-       layer only — never ``drill.find`` (``drill_changed``); its fingerprint, the arming's
-       (``drill_changed``); the image's catalogue: each wire a public, implemented, non-destructive
-       technique (``not_eligible``); the hour, within 30 min of the schedule's (``off_schedule``)
-       — nothing written before it; the permit, present and equal to the arming (``no_permit``,
+    0  the arming read, its rhythm within the image's cap (``disarmed``: days of the week each once,
+       an hour HH:MM — ``drill.read_rhythm``; none, the drill file's day and hour, DRL2a); the drill
+       read from the image by its one reader, the shipped layer only — never ``drill.find``
+       (``drill_changed``); its fingerprint, the arming's (``drill_changed``); the image's
+       catalogue: each wire a public, implemented, non-destructive technique (``not_eligible``); the
+       hour, within 30 min of a slot of the rhythm armed (``off_schedule``) — nothing written before
+       it; the permit, present and equal to the arming, its rhythm included (``no_permit``,
        ``permit_mismatch``), rewritten as it was under If-Match (§2.4)
-    1  Orodruin's one lock (``busy``, never waited for); under it, the registry read (``too_soon``:
-       an occurrence played less than 6 days ago, or a registry unreadable) then written, on disk,
-       before the judgment; the request made, one VM per name armed (``not_placed``)
+    1  Orodruin's one lock (``busy``, never waited for); under it, the registry read: this slot
+       played already (``already_played``), an occurrence played less than 23 h ago, or a registry
+       unreadable (``too_soon``) — one occurrence a day at most, whatever the arming; then written,
+       on disk, before the judgment; the request made, one VM per name armed (``not_placed``)
     2–4  the runner's first judgment (``Runner.judge``, DG-b's): the contract (``passive``), the watch
        read again up to 10 min (``watch``), each target enrolled in zone bench (``not_bench``), the
        drill's cap within Orodruin's (``over_cap``)
@@ -43,6 +46,7 @@ on fakes, no Azure, no injector.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import os
 import signal
@@ -63,8 +67,10 @@ from eregion_core.terminal import literal
 # An occurrence starts within this of its schedule's hour, or it is refused (off_schedule): a start
 # of the service by hand, or an OnCalendar rewritten, plays nothing.
 WINDOW_S = 30 * 60
-# At most one occurrence in this, whatever the clock or the timer say (too_soon).
-MIN_GAP_S = 6 * 24 * 3600
+# At most one occurrence in this, whatever the clock, the timer or the rhythm armed say (too_soon) — the
+# image's cap (DRL2a, Q-R3): two neighbour slots are 24 h apart, one may start up to WINDOW_S late and
+# the next on the hour, so 23 h 30 at least; 23 h leaves half an hour, never two occurrences a day.
+MIN_GAP_S = 23 * 3600
 # The watch read again this long (a deployment of Imladris), then refused (watch).
 WATCH_WAIT_S = 10 * 60
 # A target started: its fresh Heartbeat awaited this long, then its wire skipped (not_ready). A VM
@@ -84,7 +90,7 @@ ZONES = ("bench",)
 ARMED_ENV = "EREGION_DRILL_ARMED"
 # The codes of an occurrence refused before its request (they live in the pulse only, §4.1).
 EARLY = ("disarmed", "drill_changed", "not_eligible", "off_schedule", "no_permit", "permit_mismatch",
-         "busy", "too_soon", "not_placed")
+         "busy", "already_played", "too_soon", "not_placed")
 COMPUTE_API = "2024-07-01"
 LOGS_API = "2017-01-01-preview"
 WORKSPACE_ENV = "EREGION_BENCH_WORKSPACE"     # as Gothmog reads it (gothmog/engines/chaos_studio.py)
@@ -240,6 +246,7 @@ class Occurrence:
         self.drill: dr.Drill | None = None
         self.sha = ""
         self.planned: datetime | None = None
+        self.slots_played: set[datetime] = set()
         self.request: xr.Request | None = None
         self.start_calls = 0
         self.unready: dict[str, str] = {}
@@ -349,7 +356,7 @@ class Occurrence:
         except da.ArmingRefused as e:
             return "permit_mismatch", f"the permit refused: {e}"
         if permit != da.permit_of(self.armed):
-            return "permit_mismatch", "the permit is not this arming's (drill, fingerprint, time)"
+            return "permit_mismatch", da.permit_differs(permit, self.armed)
         if not etag:
             return "permit_mismatch", "the permit read without its ETag: never rewritten unconditionally"
         try:
@@ -363,8 +370,11 @@ class Occurrence:
         return "", ""
 
     def _last_played(self) -> tuple[datetime | None, str]:
+        """The last occurrence played, from the registry — and, kept in ``slots_played``, the slots its
+        lines name (``occurrence``; a line without one, of an older image, names none)."""
         path = registry_path(self.runs_dir)
         last = None
+        self.slots_played = set()
         try:
             for line in channel_reader.read_text(path).splitlines():
                 if not line.strip():
@@ -374,6 +384,11 @@ class Occurrence:
                 if when.tzinfo is None:
                     raise ValueError(f"an occurrence played at {rec['played']!r}, without its time zone")
                 last = when if last is None or when > last else last
+                if rec.get("occurrence"):
+                    slot = datetime.fromisoformat(rec["occurrence"])
+                    if slot.tzinfo is None:
+                        raise ValueError(f"a slot {rec['occurrence']!r}, without its time zone")
+                    self.slots_played.add(slot)
         except FileNotFoundError:
             return None, ""
         except (OSError, ValueError, KeyError, TypeError) as e:
@@ -464,7 +479,7 @@ class Occurrence:
         """A stopped target started, in an armed session journaled before the call — "" when it
         is; else why not. A session refused, a journal that cannot be written or a cap reached
         (``before_call``), a start that fails: the target is not ready, its wire skipped, the
-        occurrence said — never a crash without its pulse, this week already spent."""
+        occurrence said — never a crash without its pulse, this slot already spent."""
         try:
             verdict, session = self.arm(f"{req.id}-start", "drill", verdict=self._reduced(), request=req.id)
             if session is None:
@@ -552,6 +567,9 @@ class Occurrence:
             return self._end("refused", "drill_changed", f"the drill armed does not read in this image: {e}")
         if drill.schedule is None:
             return self._end("refused", "drill_changed", f"{drill.name} in this image is not scheduled")
+        # The rhythm armed, read within the image's cap (read_armed), else the file's day and hour
+        # (DRL2a, Q-R4); the cap stays the drill's.
+        drill = dataclasses.replace(drill, schedule=da.schedule_of(armed, drill.schedule))
         self.drill = drill
         if sha != armed["sha256"]:
             return self._end("refused", "drill_changed", f"{drill.name} in this image is not the drill armed "
@@ -565,8 +583,8 @@ class Occurrence:
         self.planned = drill.schedule.occurrence(now)
         if (now - self.planned).total_seconds() > WINDOW_S:
             return self._end("refused", "off_schedule", (
-                f"{now.isoformat(timespec='minutes')} is not within {WINDOW_S // 60} min of the schedule "
-                f"({drill.schedule.day} {drill.schedule.at} UTC): a start by hand plays nothing"))
+                f"{now.isoformat(timespec='minutes')} is not within {WINDOW_S // 60} min of a slot of the "
+                f"rhythm armed ({drill.schedule.said()} UTC): a start by hand plays nothing"))
         self._checkpoint()
         code, why = self._permit()
         if code:
@@ -583,10 +601,13 @@ class Occurrence:
         last, why = self._last_played()
         if why:
             return self._end("refused", "too_soon", why)
+        if self.planned in self.slots_played:
+            return self._end("refused", "already_played", f"the slot {self.planned.isoformat(timespec='minutes')} "
+                             "is played already (the registry): a slot plays once")
         if last is not None and (self.now() - last).total_seconds() < MIN_GAP_S:
             return self._end("refused", "too_soon", f"an occurrence played {last.isoformat(timespec='minutes')}: "
-                             f"one in {MIN_GAP_S // 86400} days at most")
-        self._mark_played()   # on disk before the judgment: whatever follows, this week is played
+                             f"{MIN_GAP_S // 3600} h at least between two, one a day at most")
+        self._mark_played()   # on disk before the judgment: whatever follows, this slot is played
         self._checkpoint()
         pairs, why = self._place()
         if why:
@@ -652,7 +673,7 @@ class Occurrence:
             doc = da.pulse(state="disarmed" if drill_changed else "armed",
                            reason="drill_changed" if drill_changed else "", drill=name, sha256=sha,
                            next_at=nxt, last=last, image=(self.armed or {}).get("image", ""),
-                           at=at.isoformat())
+                           at=at.isoformat(), rhythm=da.rhythm_of(self.armed) if self.armed else None)
         except da.ArmingRefused as e:
             self.say(literal(f"[drill] the pulse not written: {e}"))
             return {"state": state, "code": code, "why": why}
@@ -679,17 +700,20 @@ def fingerprint(name: str, drills_dir: Path | None = None, catalog: dict | None 
     if drill.schedule is None:
         raise dr.DrillRefused(f"{name} is not scheduled: only a drill with a schedule is armed")
     s = drill.schedule
-    return {"drill": drill.name, "sha256": sha, "day": s.day, "at": s.at, "on_calendar": s.on_calendar(),
-            "max_injections": s.max_injections, "max_run_s": s.max_run_s}
+    # ``day`` and ``at``: the file's, the default rhythm (Q-R4); ``days``, the same as a list — the form
+    # an arming's rhythm takes (DRL2a).
+    return {"drill": drill.name, "sha256": sha, "day": s.day, "days": list(s.days), "at": s.at,
+            "on_calendar": s.on_calendar(), "max_injections": s.max_injections, "max_run_s": s.max_run_s}
 
 
 def check(name: str, targets: list[str], *, now=_now, catalog: dict | None = None,
-          drills_dir: Path | str | None = None,
+          drills_dir: Path | str | None = None, days: list[str] | None = None, at: str | None = None,
           contract: Callable = orodruin.check, watch: Callable | None = None,
           list_vms: Callable | None = None, isolated: Callable = er.isolated,
           power: Callable | None = None, read_permit: Callable | None = None) -> tuple[list[str], bool]:
     """``orodruin-drill-check``, dry: what the next occurrence would do, and when — the drill in the
-    image, the contract, the watch, the permit, the targets. Nothing written, on Orodruin or Azure."""
+    image at the rhythm given (``days``, ``at``: each omitted, the drill file's), judged by the image's
+    cap, the contract, the watch, the permit, the targets. Nothing written, on Orodruin or Azure."""
     from eregion_core import exercise_channel as xc
     from eregion_core.exercise_plan import load_catalog
     catalog = catalog if catalog is not None else load_catalog()
@@ -699,8 +723,14 @@ def check(name: str, targets: list[str], *, now=_now, catalog: dict | None = Non
     except dr.DrillRefused as e:
         return [f"✗ the drill {name}: {e}"], False
     drill = dr.load_file(Path(drills_dir or dr.shipped_dir()) / f"{name}.yaml", dr.SHIPPED, catalog)
+    try:
+        schedule = drill.schedule.with_rhythm(*dr.read_rhythm(
+            list(days) if days is not None else list(drill.schedule.days), at if at is not None else drill.schedule.at))
+    except dr.DrillRefused as e:
+        return [f"✗ the rhythm: out of the image's cap — {e}"], False
+    origin = "" if days is not None or at is not None else " (the drill file's)"
     lines.append(f"✓ the drill {name} in this image: fingerprint {fp['sha256'][:12]}…, "
-                 f"{fp['day']} {fp['at']} UTC — next {drill.schedule.next(now()).isoformat(timespec='minutes')}")
+                 f"{schedule.said()} UTC{origin} — next {schedule.next(now()).isoformat(timespec='minutes')}")
     for w in drill.wires:
         why = dr.eligible(catalog.get(w.experiment))
         lines.append(f"{'✗' if why else '✓'} wire {w.experiment}: {why or 'public, implemented, non-destructive'}")
@@ -764,17 +794,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"✗ {xr.shown(e)}", file=sys.stderr)
             return 1
         return 0
-    if args and args[0] == "check" and len(args) in (2, 4) and (len(args) == 2 or args[2] == "--targets"):
+    options = dict(zip(args[2::2], args[3::2]))
+    if args and args[0] == "check" and len(args) % 2 == 0 and len(options) == (len(args) - 2) // 2 \
+            and set(options) <= {"--targets", "--days", "--at"}:
         try:
-            targets = da.parse_targets(args[3]) if len(args) == 4 else []
+            targets = da.parse_targets(options["--targets"]) if "--targets" in options else []
+            days = da.parse_days(options["--days"]) if "--days" in options else None
         except da.ArmingRefused as e:
             print(literal(f"✗ {e}"), file=sys.stderr)
             return 1
-        lines, ok = check(args[1], targets)
+        lines, ok = check(args[1], targets, days=days, at=options.get("--at"))
         print("\n".join(xr.shown(line) for line in lines))
         return 0 if ok else 1
     print("usage: python -m eregion_core.scheduled_drill run | fingerprint <drill> | "
-          "check <drill> [--targets <vm>,…]", file=sys.stderr)
+          "check <drill> [--targets <vm>,…] [--days <day>,…] [--at HH:MM]", file=sys.stderr)
     return 2
 
 

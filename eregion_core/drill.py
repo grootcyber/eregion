@@ -47,9 +47,14 @@ FIELDS = ("name", "author", "wires")
 OPTIONAL = ("description", "updated", "schedule")
 WIRE_FIELDS = ("experiment", "target")
 # DRL1 (docs/design/drill-banc.md §1.2): when Orodruin's timer may play a shipped drill — a day of
-# the week, an hour of UTC, its own cap. Read as exactly as the rest: no field more, none awry.
+# the week, an hour of UTC, its own cap. Read as exactly as the rest: no field more, none awry. Since
+# DRL2a (docs/design/drill-rythme.md, Q-R4) the file's day and hour are the default rhythm: the arming
+# may give its own days and hour (``read_rhythm``); the cap stays the file's.
 SCHEDULE_FIELDS = ("day", "at", "max_injections", "max_run_s")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# The image's cap on any rhythm armed (DRL2a, Q-R3): days of the week, each once — one occurrence a day
+# at most, so never more than this in a week, whatever the arming says.
+MAX_DAYS_PER_WEEK = 7
 # The zone every wire of a scheduled drill aims at: the bench alone — never twin nor production,
 # even for a technique the production rule admits there.
 SCHEDULE_ZONE = "bench"
@@ -89,20 +94,38 @@ class DrillWire:
 
 @dataclass(frozen=True)
 class Schedule:
-    """When Orodruin's timer plays the drill (DRL1): ``day`` (mon … sun), ``at`` (HH:MM, UTC), and
-    the drill's own cap, at most Orodruin's ceilings."""
-    day: str
+    """When Orodruin's timer plays the drill (DRL1, DRL2a): ``days`` (mon … sun, in the week's order,
+    each once), ``at`` (HH:MM, UTC, the same every day), and the drill's own cap, at most Orodruin's
+    ceilings. A file names one day (``day``); an arming may name several (``with_rhythm``). One day
+    given as a string is that day: ``Schedule("tue", …) == Schedule(("tue",), …)``."""
+    days: tuple[str, ...]
     at: str
     max_injections: int
     max_run_s: int
 
+    def __post_init__(self):
+        object.__setattr__(self, "days", (self.days,) if isinstance(self.days, str) else tuple(self.days))
+
     def to_doc(self) -> dict:
+        """The file's form: one day (a file never holds more)."""
         return {"day": self.day, "at": self.at, "max_injections": self.max_injections,
                 "max_run_s": self.max_run_s}
 
     @property
+    def day(self) -> str:
+        """Its one day — a rhythm of several days has none: ``ValueError``, never the first one said
+        for all (DRL1's readers of one day: the file, the arming's commands before DRL2b)."""
+        if len(self.days) != 1:
+            raise ValueError(f"a rhythm of {len(self.days)} days ({self.said()}) has no one day")
+        return self.days[0]
+
+    @property
     def weekday(self) -> int:
         return DAYS.index(self.day)
+
+    @property
+    def weekdays(self) -> tuple[int, ...]:
+        return tuple(DAYS.index(d) for d in self.days)
 
     @property
     def minutes(self) -> int:
@@ -110,20 +133,53 @@ class Schedule:
         hours, minutes = self.at.split(":")
         return int(hours) * 60 + int(minutes)
 
+    def said(self) -> str:
+        """``tue,fri 19:00``: its days and its hour, as an arming gives them (UTC)."""
+        return f"{','.join(self.days)} {self.at}"
+
+    def with_rhythm(self, days, at: str) -> Schedule:
+        """The same cap, at these days and this hour (an arming's rhythm, read by ``read_rhythm``)."""
+        return Schedule(tuple(days), at, self.max_injections, self.max_run_s)
+
     def on_calendar(self) -> str:
-        """systemd's OnCalendar for it (``Tue *-*-* 19:00:00 UTC``)."""
-        return f"{self.day.capitalize()} *-*-* {self.at}:00 UTC"
+        """systemd's OnCalendar for it (``Tue *-*-* 19:00:00 UTC``, ``Tue,Fri *-*-* 19:00:00 UTC``)."""
+        return f"{','.join(d.capitalize() for d in self.days)} *-*-* {self.at}:00 UTC"
+
+    def _slot(self, now: datetime, step: int) -> datetime:
+        now = now.astimezone(timezone.utc)
+        base = now.replace(hour=self.minutes // 60, minute=self.minutes % 60, second=0, microsecond=0)
+        for k in range(8):   # each day of the week once, and the same day a week away
+            at = base + timedelta(days=step * k)
+            if at.weekday() in self.weekdays and (at <= now if step < 0 else at > now):
+                return at
+        raise ValueError(f"no day in the rhythm {self.said()}")
 
     def occurrence(self, now: datetime) -> datetime:
-        """The last time it fell, at or before ``now`` (UTC)."""
-        now = now.astimezone(timezone.utc)
-        at = now.replace(hour=self.minutes // 60, minute=self.minutes % 60, second=0, microsecond=0)
-        at -= timedelta(days=(now.weekday() - self.weekday) % 7)
-        return at if at <= now else at - timedelta(days=7)
+        """The last slot of its days, at or before ``now`` (UTC)."""
+        return self._slot(now, -1)
 
     def next(self, now: datetime) -> datetime:
-        """The next time it falls, strictly after ``now``."""
-        return self.occurrence(now) + timedelta(days=7)
+        """The next slot of its days, strictly after ``now``."""
+        return self._slot(now, 1)
+
+
+def read_rhythm(days, at) -> tuple[tuple[str, ...], str]:
+    """A rhythm armed (DRL2a), or ``DrillRefused``: the image's cap, judged at each occurrence. 1 to
+    MAX_DAYS_PER_WEEK days of the week, each once (one occurrence a day at most), in the week's order
+    (two armings of one rhythm write one document); an hour HH:MM of UTC."""
+    if not isinstance(days, (list, tuple)) or not 1 <= len(days) <= MAX_DAYS_PER_WEEK:
+        raise DrillRefused(f"its days are not a list of 1 to {MAX_DAYS_PER_WEEK} days of the week "
+                           f"({', '.join(DAYS)})")
+    bad = [d for d in days if not isinstance(d, str) or d not in DAYS]
+    if bad:
+        raise DrillRefused(f"its days: {', '.join(map(repr, bad))} is not a day of the week ({', '.join(DAYS)})")
+    if len(set(days)) != len(days):
+        raise DrillRefused("its days name a day twice: one occurrence a day at most")
+    if list(days) != sorted(days, key=DAYS.index):
+        raise DrillRefused(f"its days are not in the week's order ({','.join(sorted(days, key=DAYS.index))})")
+    if not isinstance(at, str) or not _AT.fullmatch(at):
+        raise DrillRefused("its hour (at) is not HH:MM, in UTC")
+    return tuple(days), at
 
 
 @dataclass(frozen=True)
