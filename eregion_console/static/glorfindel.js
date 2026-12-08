@@ -5189,6 +5189,25 @@ async function showIsolationModal(vmName) {
 // text from the outside (an application's name chosen by an attacker): _attr, always.
 const _CHECK_WORDS  = { held: 'held', not_held: 'NOT held', unreadable: 'unreadable (never « held »)' };
 const _CHECK_COLORS = { held: 'var(--green)', not_held: 'var(--red)', unreadable: 'var(--yellow)' };
+// VRF1 (#1894): what Verify's answer means, under it and in its toast — a reading, never a verdict (the card is
+// judged by its answers). « NOT held » is the expected answer on a credential the operator keeps, legitimate.
+const _CHECK_MEANS = {
+  held: 'the plan below is applied',
+  not_held: 'the plan below is not applied yet — expected if this identity is legitimate and kept',
+  unreadable: 'cannot tell whether the plan below is applied',
+};
+// The watch's own words when it has no reader of the card's tenant (graph.reader_for, dir_reader.reader; the test
+// ties them to its text): said in plain words, ahead of the variables its reason names.
+const _NO_READER = ["Graph of the card's tenant (", "the test tenant's reader is not configured"];
+// Its bubble, as the lift's (lift_card.js): what it reads, and that it changes nothing and judges nothing.
+const _VERIFY_TIP = 'The watch reads Entra again (read only): is the plan below applied? Nothing changed, nothing judged — the verdict stays with the card\'s answers';
+function _checkMeaning(c) {
+  const means = _CHECK_MEANS[c.verdict] || '';
+  const none = c.verdict === 'unreadable' && (c.items || [])
+    .some(x => x.state === 'unreadable' && _NO_READER.some(p => String(x.why || '').startsWith(p)));
+  return none ? means + ': the watch is not connected to this card\'s tenant yet (no reader of its Graph), so it cannot answer'
+    : means;
+}
 function _planLine(label, value, code) {
   if (!value) return '';
   const v = code ? `<code style="color:var(--blue)">${_attr(value)}</code>` : _attr(value);
@@ -5212,7 +5231,8 @@ function _planCheck(c) {
       ${Number(x.n)}. ${_attr(x.why)}${x.optional ? ' <span style="color:var(--dim)">(not counted)</span>' : ''}</div>`).join('');
   return `<div style="margin:4px 0"><span style="color:${_CHECK_COLORS[c.verdict] || 'var(--dim)'};font-weight:700">
       ${_attr(_CHECK_WORDS[c.verdict] || c.verdict)}</span> <span style="color:var(--dim);font-size:10px">${_attr(c.at)}
-      ${c.why ? ' — ' + _attr(c.why) : ''}</span>${items}</div>`;
+      ${c.why ? ' — ' + _attr(c.why) : ''}</span>
+      <div class="vrf-means" style="color:var(--dim);font-size:10px">${_attr(_checkMeaning(c))}</div>${items}</div>`;
 }
 function _identityPlan(e) {
   const plan = e.identity_plan;
@@ -5242,7 +5262,7 @@ function _identityPlan(e) {
           : (e.identity_queue || {}).on
           ? 'a verb asked below, identity executes it; every step by hand, with your account'
           : 'identity queue off: every item by hand, with your account'}</span>
-        ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
+        ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)} title="${_attr(_VERIFY_TIP)}">🔎 Verify</button>` : ''}
       </div>
       ${plan.window ? `<div style="color:var(--red);font-size:10px;font-weight:700;margin:4px 0">⚠ ${_attr(plan.window)}</div>` : ''}
       ${graph.read ? '' : `<div style="color:var(--yellow);font-size:10px">Graph not read: ${_attr(graph.why || '')} — each parameter not read is marked, never invented</div>`}
@@ -5344,7 +5364,8 @@ async function verifyIdentity(escId) {
     const checks = (e && e.identity_checks) || [];
     if (checks.length > before) {
       const last = checks[checks.length - 1];
-      toast('Verify: ' + (_CHECK_WORDS[last.verdict] || last.verdict), 6000);
+      const means = _checkMeaning(last);           // VRF1: what it means, never a verdict
+      toast('Verify: ' + (_CHECK_WORDS[last.verdict] || last.verdict) + (means ? ' — ' + means : ''), 10000);
       const t = _cardTile(e);                     // TRID1: its tile, by its key
       if (document.getElementById('modal').classList.contains('open') && t) showEscModal(t.key);
       return;

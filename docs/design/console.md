@@ -452,6 +452,16 @@ Après I1F, AL1, C2 et A3 (27/10) :
   carte). Les trois derniers résultats sont montrés : **held** (vert), **NOT held** (rouge),
   **unreadable (never « held »)** (jaune), chaque étape dite. Le bouton n'écrit rien sur Azure : le mode
   lecture seule le laisse actif.
+- **Ce que Verify lit, et ce que veut dire sa réponse (VRF1, #1894, 08/12)** : le bouton a sa bulle, comme
+  celui de la levée (« The watch reads Entra again (read only): is the plan below applied? Nothing changed,
+  nothing judged — the verdict stays with the card's answers », `_VERIFY_TIP`). Sous chaque réponse, et
+  dans son toast, une ligne de sens (`_checkMeaning`) : held, le plan est appliqué ; NOT held, pas encore
+  — attendu si l'identité est légitime et gardée ; unreadable, impossible à dire. Un « unreadable » faute
+  de lecteur du tenant de la carte (les mots de la watch : `graph.reader_for`, `dir_reader.reader`,
+  `_NO_READER`) le dit en clair, avant les variables que nomme sa raison. Rien ne change dans
+  `entra_check.py`. Tests : `tests/unit/test_console_identity_verify.py` (le vrai `_identityPlan` et le
+  vrai `verifyIdentity`, sur des cartes et des réponses de la watch, son lecteur choisi par le tenant de
+  la carte) ; mutants M6032–M6035.
 - Tout champ du plan est un texte du dehors (un nom d'application choisi par un attaquant) : écrit par
   `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Le bot montre le plan (les
   étapes de la carte), il n'agit pas (§3.2, Q5) ; la console a, depuis IR1ce, le bouton d'un verbe
