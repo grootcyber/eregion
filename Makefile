@@ -2504,7 +2504,11 @@ orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export DRILL_CHAN
 orodruin-drill-check orodruin-drill-arm: export EREGION_DRILL_DAYS = $(value DAYS)
 orodruin-drill-check orodruin-drill-arm: export EREGION_DRILL_AT = $(value AT)
 orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION = $(ORO_DRILL_RETENTION)
+# Deux gardes : l'élargie pour le check et l'armement, qui lisent DAYS, AT et RETENTION ; celle du
+# désarmement, DRILL et TARGETS seuls, comme avant DRL2b — le levier de sûreté ne tombe jamais pour une
+# variable qu'il ignore (un AT exporté dans le shell).
 ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT ou RETENTION vient de l'environnement : rien n'est fait. Sur la ligne de commande : make $@ DRILL=<nom> TARGETS=<vm> [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac
+ORO_DISARM_ORIGIN = case "$(origin DRILL) $(origin TARGETS)" in *environment*) echo "DRILL ou TARGETS vient de l'environnement : rien n'est fait. Sur la ligne de commande : make $@ DRILL=<nom> TARGETS=<vm>" >&2; exit 1;; esac
 orodruin-drill-check orodruin-drill-arm: orodruin-known
 	@$(ORO_DRILL_ORIGIN)
 	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=<nom> et TARGETS=<vm>[,<vm>…] requis (jamais all) : rien n'est armé" >&2; exit 1; };; esac
@@ -2512,7 +2516,7 @@ orodruin-drill-check orodruin-drill-arm: orodruin-known
 
 # Le désarmement n'attend pas Orodruin : le permis et le démarrage planifié passent par ton az login.
 orodruin-drill-disarm:
-	@$(ORO_DRILL_ORIGIN)
+	@$(ORO_DISARM_ORIGIN)
 	@if [ -z "$(ORO_IP)" ]; then export DRILL_ORO_UNREACHED="no address: Orodruin stopped, or its state unread"; \
 	 elif ! ORO_SSH_FINGERPRINT="$(ORO_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$(ORO_IP)" "$(ORO_KNOWN_HOSTS)" ORO_SSH_FINGERPRINT required; then \
 	   export DRILL_ORO_UNREACHED="its host key not verified (ORO_SSH_FINGERPRINT)"; fi; \

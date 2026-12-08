@@ -1,5 +1,5 @@
 """DRL2b (#1910): the arming takes its rhythm (DAYS= AT=), the scheduled start its days
-(docs/design/drill-rythme.md §12, Q-R1 to Q-R5). M6147–M6151.
+(docs/design/drill-rythme.md §12, Q-R1 to Q-R5). M6147–M6151, M6157 (r1).
 
 The form of a lot's file, as scripts/mutation_check.py loads it: MUTANTS, TESTS (its own ids),
 optionally TESTS_ALSO and CONTROL; its paths as plain strings.
@@ -28,6 +28,10 @@ MUTANTS = [
      "(DRL2b)", "Makefile",
      "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT)",
      "$(origin DRILL) $(origin TARGETS) $(origin AT)"),
+    ("M6157", "the disarming back on the arming's wider guard: an AT exported in the shell keeps the drill "
+     "armed, the safety lever refused for a variable it never reads (DRL2b r1)", "Makefile",
+     "orodruin-drill-disarm:\n\t@$(ORO_DISARM_ORIGIN)\n",
+     "orodruin-drill-disarm:\n\t@$(ORO_DRILL_ORIGIN)\n"),
 ]
 TESTS = {
     "M6147": T + "test_an_arming_whose_start_misses_an_armed_day_says_the_value_to_apply_and_writes_nothing",
@@ -35,4 +39,5 @@ TESTS = {
     "M6149": T + "test_the_check_hands_the_arming_s_rhythm_to_the_image_and_says_it",
     "M6150": T + "test_the_retention_guard_refuses_a_rhythm_whose_permit_would_expire",
     "M6151": T + "test_days_at_and_retention_from_the_environment_do_nothing",
+    "M6157": T + "test_days_at_or_retention_in_the_environment_never_stop_the_disarming",
 }

@@ -632,7 +632,7 @@ def _timer_written(oro):
 
 def test_without_days_the_arming_is_drl1_s_as_it_was(ops):
     """Q-R4: no DAYS, no AT — the drill file's rhythm, and every document as DRL1 wrote it: no rhythm
-    in the arming, the permit nor the pulse; the same OnCalendar."""
+    in the arming, the permit nor the pulse; the same OnCalendar, the same units' descriptions."""
     oro, logic, channel = Oro(), Logic(_workflow()), Channel()
     code, said = _arm(ops, oro, logic, channel)
     assert code == 0, said
@@ -641,6 +641,9 @@ def test_without_days_the_arming_is_drl1_s_as_it_was(ops):
     assert sorted(channel.blobs[xc.PERMIT_BLOB]) == ["armed_at", "drill", "sha256"]
     assert "rhythm" not in channel.blobs[xc.DRILL_BLOB]
     assert "OnCalendar=Tue *-*-* 19:00:00 UTC\n" in _timer_written(oro)
+    assert "Description=Eregion: the drill of the week (DRL1), armed by the operator\n" in _timer_written(oro)
+    service = next(v for k, v in oro.files.items() if "eregion-drill.service" in k)
+    assert "Description=Eregion: one occurrence of the drill of the week (DRL1)\n" in service
     assert ops.expected_at(ops._schedule(FP)) == ops.expected_at(ops._schedule(FP_DRL1)) == (("tue",), "18:40")
     assert said[-1].startswith("armed: banc-hebdo on vm-celebrimbor-gondolin, tue 19:00 UTC — next "
                                "2026-11-17T19:00")
@@ -723,6 +726,17 @@ def test_the_check_judges_the_rhythm_given_before_the_arming_s(ops):
     assert "· rhythm: wed 07:00 UTC (given: DAYS=, AT=)" in said
     assert _image_check(oro).endswith(" --days wed --at 07:00")
     assert any(s.startswith("✓ scheduled start:") for s in said)
+
+
+def test_the_check_of_another_drill_than_the_armed_one_takes_none_of_its_rhythm(ops):
+    """armed.json holds drill X at tue,fri; the check of banc-hebdo hands no rhythm to the image and
+    says the drill file's — never X's rhythm said as "the arming's"."""
+    oro = Oro(armed={**ARMED_TUE_FRI, "drill": "another-drill"})
+    code, said = _check(ops, oro, Logic(_workflow()))
+    assert "· rhythm: tue 19:00 UTC (the drill file's)" in said
+    assert not any("(the arming's)" in s for s in said)
+    assert "--days" not in _image_check(oro) and "--at" not in _image_check(oro)
+    assert code == 1 and oro.writes == []
 
 
 def test_the_check_without_a_rhythm_hands_none_to_the_image(ops):
@@ -1003,11 +1017,28 @@ def test_days_at_and_retention_reach_the_check_and_the_arming_from_the_command_l
 
 
 @needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
 @pytest.mark.parametrize("var, value", [("DAYS", "tue,fri"), ("AT", "19:00"), ("RETENTION", "99")])
-def test_days_at_and_retention_from_the_environment_do_nothing(tmp_path, var, value):
-    res, ran = _make_drill(tmp_path, "orodruin-drill-arm", "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: value})
+def test_days_at_and_retention_from_the_environment_do_nothing(tmp_path, target, var, value):
+    res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: value})
     assert res.returncode != 0 and ran == []
     assert "vient de l'environnement : rien n'est fait" in res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("var, value", [("DAYS", "tue,fri"), ("AT", "19:00"), ("RETENTION", "99")])
+def test_days_at_or_retention_in_the_environment_never_stop_the_disarming(tmp_path, var, value):
+    """The disarming reads none of them: an AT exported in the shell never keeps the drill armed (r1)."""
+    res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", "DRILL=banc-hebdo", "TARGETS=vm-a",
+                           environ={var: value})
+    assert res.returncode == 0, res.stderr
+    assert len(ran) == 1 and "environnement" not in res.stderr
+    # DRILL or TARGETS from the environment still refused, as before DRL2b.
+    other = tmp_path / "other"
+    other.mkdir()
+    res, ran = _make_drill(other, "orodruin-drill-disarm", "TARGETS=vm-a", environ={"DRILL": "banc-hebdo"})
+    assert res.returncode != 0 and ran == []
+    assert "DRILL ou TARGETS vient de l'environnement : rien n'est fait" in res.stderr
 
 
 # ── The service's docker run: the options of Annatar's runs on Orodruin (DRL1d) ──────────

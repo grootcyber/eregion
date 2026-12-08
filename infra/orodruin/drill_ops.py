@@ -322,7 +322,7 @@ def units(schedule: dr.Schedule, user: str) -> dict[str, str]:
     mounts = " ".join(f"-v {home}/runs/{w}:/app/runs/{w}" for w in ("annatar", "gothmog", "orodruin"))
     timer = (
         "[Unit]\n"
-        "Description=Eregion: the scheduled drill (DRL1, its rhythm DRL2), armed by the operator\n\n"
+        "Description=Eregion: the drill of the week (DRL1), armed by the operator\n\n"
         "[Timer]\n"
         f"OnCalendar={schedule.on_calendar()}\n"
         "Persistent=false\n"
@@ -332,7 +332,7 @@ def units(schedule: dr.Schedule, user: str) -> dict[str, str]:
         "WantedBy=timers.target\n")
     service = (
         "[Unit]\n"
-        "Description=Eregion: one occurrence of the scheduled drill (DRL1)\n"
+        "Description=Eregion: one occurrence of the drill of the week (DRL1)\n"
         "Requires=docker.service\n"
         "After=docker.service\n\n"
         "[Service]\n"
@@ -614,7 +614,8 @@ def check(name: str, targets: list[str], *, oro, oro_run: str, logic_id: str, rh
         except (ValueError, da.ArmingRefused) as e:
             armed_error, ok = str(e), False
     origin = "given: DAYS=, AT=" if rhythm else "the drill file's"
-    if rhythm is None and armed is not None and da.rhythm_of(armed):
+    # The arming's rhythm only for its own drill: another drill's arming hands nothing (DRL2b r1).
+    if rhythm is None and armed is not None and armed["drill"] == name and da.rhythm_of(armed):
         rhythm, origin = (tuple(armed["days"]), armed["at"]), "the arming's"
     try:
         schedule = _rhythmed(fp, rhythm)
