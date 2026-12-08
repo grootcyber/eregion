@@ -20,7 +20,7 @@
   l'alarme « Orodruin silencieuse » restent justes sans changer.
 - **L'image garde un plafond** (§5) : au plus une occurrence par jour, un écart d'au moins 23 h,
   vérifiés par le code de l'image à chaque occurrence, pas par la commande d'armement. Un armement
-  faux ne fait jamais jouer le minuteur plus d'une fois par jour. Le plafond borne le minuteur, pas
+  faux ne fait jamais jouer le minuteur deux fois en moins de 23 h, ni deux fois le même créneau. Le plafond borne le minuteur, pas
   root sur Orodruin : root lance déjà tout injecteur sous le contrat, et le registre est sur son
   disque (frontière 10, « Ce qui reste, assumé »).
 - **La Logic App** (§6) suit le rythme par sa variable Terraform, qui prend une liste de jours.
@@ -256,7 +256,8 @@ Orodruin (« En bref »).
 **Pourquoi 23 h.** Deux créneaux voisins (lundi et mardi à 19:00) sont à 24 h l'un de l'autre. Une
 occurrence peut jouer jusqu'à 30 min après son heure (`WINDOW_S`), et la suivante partir à l'heure
 pile (`AccuracySec=1min`). Leur écart réel vaut donc au moins 23 h 29. Avec 23 h, il reste près
-d'une demi-heure de marge, et une deuxième occurrence le même jour reste impossible.
+d'une demi-heure de marge : deux occurrences restent à 23 h d'écart au moins, et un créneau n'est
+jamais rejoué.
 
 **La garde des 23:00.** Orodruin et la cible s'éteignent chaque jour à 23:00 UTC. L'heure étant la
 même tous les jours, `shutdown_guard` se juge une seule fois : elle refuse une heure dont le budget
@@ -276,6 +277,11 @@ Le registre ne dépend pas du rythme armé : un réarmement à un autre rythme n
 l'opérateur arme lundi soir un rythme qui joue mardi 19:00, et qu'une occurrence a joué lundi à
 21:00, celle de mardi refuse (`too_soon`, 22 h d'écart). C'est voulu : le plafond tient quel que
 soit l'armement.
+
+**Une limite** : « une par jour » se lit comme 23 h d'écart, pas comme un jour civil ; après un
+réarmement à une autre heure (`at=00:00` joué, puis réarmé `at=23:30`), deux occurrences peuvent
+tomber le même jour UTC, à plus de 23 h d'écart (l'extinction de 23:00, que l'armement de DRL2b
+juge, le rend presque inatteignable).
 
 ---
 
@@ -638,6 +644,10 @@ DRL2a (l'image : le rythme armé, le plafond)
 - `infra/orodruin/outputs.tf` : la sortie `channel_retention_days`, que le Makefile passe à
   l'armement (§7.1).
 - `infra/orodruin/README.md`, `docs/operations.md` : la commande et ses deux variables.
+- `check` à blanc dit le rythme de l'armement : sans `--days`, `scheduled_drill check` dit celui du
+  fichier, même quand `armed.json` en porte un autre, et `drill_ops.py` ne lui passe que
+  `--targets`. Lui passer `--days` et `--at` lus dans l'armement, ou faire lire `armed.json` à
+  `check` (relevé à la relecture de DRL2a).
 - À mesurer au banc, avant de dire que ça marche : la Recurrence à deux jours (§6.1).
 
 ### DRL2c — Imladris et la console suivent le rythme armé

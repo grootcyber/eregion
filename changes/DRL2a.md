@@ -1,6 +1,6 @@
 ### Changed
-- **The drill's image reads its rhythm in the arming, and bounds it: once a day at most, a slot never
-  played twice** (DRL2a, #1909; `docs/design/drill-rythme.md` §11, §12; `docs/design/drill-banc.md`
+- **The drill's image reads its rhythm in the arming, and bounds it: once a day at most (23 h apart at
+  least), a slot never played twice** (DRL2a, #1909; `docs/design/drill-rythme.md` §11, §12; `docs/design/drill-banc.md`
   §2.1, §2.3, §2.4, §4; the threat model, boundary 10). Jonathan's decisions of 08/12 (Q-R1 to Q-R4).
   The arming (`armed.json`) and the permit may now carry a rhythm, `days` (weekdays, each once, in the
   week's order, 1 to 7) and `at` (one UTC hour, `HH:MM`), both or neither; the image's cap reads them
@@ -14,7 +14,9 @@
   bench**: an arming and a permit of DRL1, without a rhythm, play at the drill file's (Tuesday 19:00),
   with no re-arming; the YAML, hence its fingerprint, unchanged. The rhythm is written by the arming
   of DRL2b, shown by the console in DRL2c; an Imladris older than this image refuses a pulse carrying
-  `rhythm`, so Imladris is updated first.
+  `rhythm` and a permit carrying `days` and `at`, so Imladris is updated first. "Once a day" reads
+  as 23 h apart, not as a calendar day: after a re-arming at another hour, two occurrences may fall on
+  the same UTC day, more than 23 h apart.
   - Tests: `tests/unit/test_scheduled_drill.py` (the rhythm and its cap, its slots and its next
     occurrence, the 23 h and the slot played, the permit's rhythm, the pulse, `check`, a DRL1 arming
     unchanged; three tests of the weekly registry now say the daily one); mutants M6141 to M6146

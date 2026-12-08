@@ -20,7 +20,7 @@ Azure — may only refuse. In this order, refused at the first that fails (§2.3
        ``permit_mismatch``), rewritten as it was under If-Match (§2.4)
     1  Orodruin's one lock (``busy``, never waited for); under it, the registry read: this slot
        played already (``already_played``), an occurrence played less than 23 h ago, or a registry
-       unreadable (``too_soon``) — one occurrence a day at most, whatever the arming; then written,
+       unreadable (``too_soon``) — 23 h apart at least, whatever the arming; then written,
        on disk, before the judgment; the request made, one VM per name armed (``not_placed``)
     2–4  the runner's first judgment (``Runner.judge``, DG-b's): the contract (``passive``), the watch
        read again up to 10 min (``watch``), each target enrolled in zone bench (``not_bench``), the
@@ -69,7 +69,9 @@ from eregion_core.terminal import literal
 WINDOW_S = 30 * 60
 # At most one occurrence in this, whatever the clock, the timer or the rhythm armed say (too_soon) — the
 # image's cap (DRL2a, Q-R3): two neighbour slots are 24 h apart, one may start up to WINDOW_S late and
-# the next on the hour, so 23 h 30 at least; 23 h leaves half an hour, never two occurrences a day.
+# the next on the hour, so 23 h 30 at least; 23 h leaves half an hour. Two occurrences 23 h apart at
+# least, a slot never replayed (already_played) — not one per calendar day: re-armed at another hour,
+# two may fall on the same UTC day, more than 23 h apart (drill-rythme.md §5).
 MIN_GAP_S = 23 * 3600
 # The watch read again this long (a deployment of Imladris), then refused (watch).
 WATCH_WAIT_S = 10 * 60

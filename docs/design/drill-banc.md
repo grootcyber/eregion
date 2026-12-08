@@ -418,9 +418,11 @@ absence ouvrait.
   entre la lecture et l'écriture n'est donc jamais recréé : l'écriture échoue, et rien ne joue.
   C'est la seule écriture d'Orodruin avant le contrat : dans le canal, jamais sur le banc.
 
-**La rétention ferme au lieu d'ouvrir.** Une occurrence réécrit le permis chaque semaine ; la
-rétention le supprime 9 jours après sa dernière écriture. Une seule occurrence manquée (Orodruin
-éteint à l'heure) suffit donc à le laisser expirer : la semaine suivante, `no_permit`, et Imladris dit
+**La rétention ferme au lieu d'ouvrir.** Une occurrence réécrit le permis chaque semaine (au rythme
+du fichier ; à chaque créneau joué, à un rythme armé, DRL2a) ; la rétention le supprime 9 jours après
+sa dernière écriture. Au rythme du fichier, une seule occurrence manquée (Orodruin éteint à l'heure)
+suffit donc à le laisser expirer ; à un rythme de plusieurs jours, il faut 9 jours sans réécriture
+([`drill-rythme.md`](drill-rythme.md), §7.1). Puis `no_permit`, et Imladris dit
 « réarmement attendu » (§4.2). C'est voulu : après deux semaines sans drill, un geste de Jonathan
 le relance. La rétention ne change pas.
 
@@ -667,8 +669,8 @@ Il y ajoute deux choses, sans identifiant ni cible, comme le statut des demandes
   `permit_mismatch`, `busy`, `already_played`, `too_soon`) n'ont pas de demande : ils ne vivent que
   dans `drill.json`.
 - Depuis DRL2a, `drill.json` porte aussi le rythme armé (`rhythm` : `days`, `at`), absent pour un
-  armement sans rythme. Un Imladris plus ancien qu'Orodruin refuse ce pouls : Imladris se met à jour
-  d'abord (DRL2c, [`drill-rythme.md`](drill-rythme.md), §12).
+  armement sans rythme. Un Imladris plus ancien qu'Orodruin refuse ce pouls et le permis qui porte
+  `days` et `at` (`unknown`, de raison `pulse_unread` ou `permit_unread`) : Imladris se met à jour d'abord (DRL2c, [`drill-rythme.md`](drill-rythme.md), §12).
 - À partir de la demande (§2.3, 9), tout est aussi un statut de demande, avec les états et les codes
   d'aujourd'hui : un refus du contrat, de V1 ou d'une cible est `refused` ; un fil sauté est
   `skipped`.
@@ -986,7 +988,7 @@ commande, une demande portée par SSH. Le minuteur en lance une sans geste à ch
 | E | L'identité du démarrage planifié (b) | Un rôle personnalisé, une seule action (`start/action`), attribué à la portée de la VM d'Orodruin, assignable dans son seul groupe. Compromise, elle n'allume qu'Orodruin, dont le minuteur ne joue qu'à son heure et sous son contrat |
 | R | Une occurrence sans trace | Le journal avant chaque appel, démarrage compris (O1), sur l'hôte et dans le canal (SEC5) ; le registre des occurrences ; `drill.json` ; l'alarme d'absence sur Imladris |
 | D | Un drill qui s'emballe, ou qui use le banc | Les trois plafonds ; `RuntimeMaxSec`, un arrêt qui ferme les fenêtres ; le nettoyage de l'atomic (le compte créé, retiré) ; les points de sauvegarde expirent à 30 jours |
-| D | Le drill masque un vrai incident sur sa cible | La fenêtre ne marque que ses cibles, pour un temps borné (B2, H-1) ; une carte d'exercice reste devant l'opérateur, marquée ; VP1 propose, ne pose jamais. **Le calendrier est public** (le `schedule` est dans le dépôt ; depuis DRL2a, un rythme armé autre que celui du fichier ne l'est plus, mais Imladris le dit, `rhythm` dans le pouls) : quelqu'un sait à quelle heure, chaque semaine, ce que fait gondolin est d'abord lu comme un exercice. **Impact faible, assumé** : le banc seul, environ une heure par semaine, aucune donnée réelle, et c'est Jonathan qui juge la carte (décision 7) |
+| D | Le drill masque un vrai incident sur sa cible | La fenêtre ne marque que ses cibles, pour un temps borné (B2, H-1) ; une carte d'exercice reste devant l'opérateur, marquée ; VP1 propose, ne pose jamais. **Le calendrier est public** (le `schedule` est dans le dépôt ; depuis DRL2a, un rythme armé autre que celui du fichier ne l'est plus, mais Imladris le lira (DRL2c), dans le permis recoupé avec le pouls) : quelqu'un sait à quelle heure, chaque jour armé (chaque semaine au rythme du fichier), ce que fait gondolin est d'abord lu comme un exercice. **Impact faible, assumé** : le banc seul, jusqu'à environ une heure par jour, aucune donnée réelle, et c'est Jonathan qui juge la carte (décision 7) |
 | I | Ce que le drill publie | Ce que publient déjà les demandes : ni identifiant, ni cible, ni abonnement. Le nom du drill, son empreinte et ses heures sont ceux du dépôt public |
 | S | Un verdict proposé forgé : une fenêtre ou un statut qui se dit du drill | Imladris lit le drill dans **sa propre copie** (`load_file(…, SHIPPED)`), et les attentes dans son image, jamais dans le canal ; l'empreinte annoncée doit être celle de cette copie ; un verdict proposé n'est jamais compté (VP1) |
 | D | Le minuteur repart après un arrêt d'urgence | Un permis fermé par défaut : le kill le supprime, une occurrence l'exige, et sa réécriture conditionnelle ne recrée jamais un permis supprimé ; la rétention du canal le fait expirer, jamais revenir. Le kill désactive aussi le démarrage planifié, juste après la révocation, et écrit `drill.json` désarmé ; un apply ne réactive pas le démarrage planifié ; seul un réarmement relance |
@@ -1004,7 +1006,8 @@ commande, une demande portée par SSH. Le minuteur en lance une sans geste à ch
 
 **Une décision assumée de plus** : « Un minuteur attaque le banc sans geste humain à chaque fois
 (DRL1, décision de Jonathan, 06/11). Ce qui le borne : une technique publique et non destructive, la
-zone `bench` seule, une fois par semaine (une fois par jour au plus depuis DRL2a, au rythme armé), sous le contrat d'Orodruin et V1, l'armement par Jonathan,
+zone `bench` seule, une fois par jour au plus (au rythme armé ; une fois par semaine au rythme du fichier,
+DRL2a), sous le contrat d'Orodruin et V1, l'armement par Jonathan,
 refait à chaque changement du drill. »
 
 ---
