@@ -29,7 +29,9 @@ isolation paths, with Azure's semantics where they matter:
   state, its OS disk and when it was created (a restore in place puts a new one), the activity log
   (each Run Command, who ran it: `caller`, its operation; one tried on a VM that does not run is
   refused, logged Started then Failed, `Conflict`, `OperationNotAllowed`, the model as it was —
-  measured 09/11, REC1b), and what Run Command v1 last said (the GUEST's word: the output of the
+  measured 09/11, REC1b; LEV3c, Q19, read on 08/12: a Run Command or a deallocation that succeeds is
+  logged Started, Accepted under one operationId, its Succeeded under one of its own, whose
+  `correlationId` is the first — the generic `log` keeps one operationId, its correlationId), and what Run Command v1 last said (the GUEST's word: the output of the
   last command, written again when a restored disk boots and replays it — measured once,
   2026-10-05, the ransomware replayed —, or whatever root writes). The instance view carries it
   only when a test sets `view_run_command`: on the bench (09/11), it never does;
@@ -425,30 +427,38 @@ class FakeAzure:
                         op: str | None = None) -> str:
         """One Run Command operation in the activity log, by `caller`, now: its events (`statuses`,
         under one `operationId`), the `Failed` one carrying `failed` ({"http", "message"}). `op`: an
-        operation already logged, its later events (DRN1: a Run Command held running, then ended)."""
+        operation already logged, its later events (DRN1: a Run Command held running, then ended).
+        LEV3c (Q19, the log of two restores of the bench read on 08/12): its `Succeeded` under an
+        operationId of its own, its `correlationId` the operation's (that of its Started, Accepted); a
+        refusal's `Failed` under the operation's (measured, REC1b)."""
         if op is None:
-            self.operations += 1
-            op = f"op-{self.operations:05d}"
+            op = self._new_op()
         at = self.clock()
         for s in statuses:
             self.activity.append({"resource_id": resource_id, "op": RUN_COMMAND_ACTION, "status": s, "at": at,
-                                  "caller": self.caller, "op_id": op,
-                                  "failed": failed if s == "Failed" else None})
+                                  "caller": self.caller, "op_id": self._new_op() if s == "Succeeded" else op,
+                                  "corr": op, "failed": failed if s == "Failed" else None})
         return op
+
+    def _new_op(self) -> str:
+        self.operations += 1
+        return f"op-{self.operations:05d}"
 
     def deallocate(self, vm: str, failed: bool = False) -> None:
         """The VM deallocated (`az vm deallocate`, what `glorfindel restore` does before the vault
         restores): a Run Command on it is refused (REC1b). Logged under `caller`, now, as the bench's
-        activity log of 09/11 gives it (ISO8: its Started, then its Succeeded, one operationId).
+        activity log of 09/11 gives it — LEV3c (Q19, read again on 08/12): its Started and Accepted under
+        one operationId, its Succeeded under one of its own, its correlationId the first.
         `failed` (ISO8, r1): the operation began, then failed — its Started, then its Failed, the VM
-        left as it was."""
+        left as it was (one operationId, as a refused Run Command's)."""
         if not failed:
             self.vms[key(vm)]["power"] = "deallocated"
-        self.operations += 1
+        op = self._new_op()
         at = self.clock()
-        for s in ("Started", "Failed" if failed else "Succeeded"):
+        for s in (("Started", "Failed") if failed else ("Started", "Accepted", "Succeeded")):
             self.activity.append({"resource_id": self.vms[key(vm)]["id"], "op": DEALLOCATE_ACTION, "status": s,
-                                  "at": at, "caller": self.caller, "op_id": f"op-{self.operations:05d}",
+                                  "at": at, "caller": self.caller,
+                                  "op_id": self._new_op() if s == "Succeeded" else op, "corr": op,
                                   "failed": None})
 
     def activity_log(self, resource_id: str, since: str) -> list[dict]:
@@ -464,7 +474,8 @@ class FakeAzure:
                 continue
             ev = {"caller": e["caller"], "claims": {"appid": e["caller"], "oid": e["caller"]},
                   "operationName": {"value": e["op"]}, "status": {"value": e["status"]},
-                  "operationId": e.get("op_id", ""), "eventTimestamp": e["at"].isoformat(),
+                  "operationId": e.get("op_id", ""), "correlationId": e.get("corr", e.get("op_id", "")),
+                  "eventTimestamp": e["at"].isoformat(),
                   "resourceId": e["resource_id"], "subStatus": {"value": ""}, "properties": {}}
             failed = e.get("failed")
             if failed:
@@ -531,7 +542,8 @@ class FakeAzure:
         claims = e.get("claims") if e.get("claims") is not None else {"appid": e["caller"], "oid": e["caller"]}
         ev = {"caller": e["caller"], "claims": claims,
               "operationName": {"value": e["op"]}, "status": {"value": e["status"]},
-              "operationId": e.get("op_id", ""), "eventTimestamp": e["at"].isoformat(),
+              "operationId": e.get("op_id", ""), "correlationId": e.get("corr", e.get("op_id", "")),
+              "eventTimestamp": e["at"].isoformat(),
               "submissionTimestamp": (e["at"] + timedelta(seconds=e.get("delay_s") or 0)).isoformat(),
               "resourceId": e["resource_id"], "resourceGroupName": _group(e["resource_id"]),
               "eventDataId": f"{e.get('op_id', '')}-{e['status']}-{key(e['resource_id'])}",
@@ -988,7 +1000,7 @@ class _Vms:
                 op = self.az.log_run_command(v["id"], ("Started",))
                 self.az.running.append(_Running(self.az, value, v, op))
                 return self.az.running[-1]
-            self.az.log_run_command(v["id"], ("Started", "Succeeded"))    # as ARM logs a long operation
+            self.az.log_run_command(v["id"], ("Started", "Accepted", "Succeeded"))   # a long operation (LEV3c)
             return _Done(SimpleNamespace(value=[SimpleNamespace(message=message)]))
         return self.az.call("vm.run_command", True, run)
 

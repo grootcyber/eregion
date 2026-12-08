@@ -418,6 +418,13 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
     carries its raw requester (`caller`, folded) — used only to untie: an event whose ids (SEC-H) are not the
     principal's but which names a requester is another caller, the operation ties nothing; the principal's
     own event never counts as another by its requester; the proof of the tie stays the ids (SEC-H).
+    LEV3c (Q19, the activity log of two restores read on 08/12): the `Succeeded` of a deallocation carries an
+    operationId of its own, its `correlationId` the operationId of its `Started` and `Accepted` — grouped by
+    operationId, the Succeeded stood alone, its Started out of every condition. An operation with a Succeeded
+    is now read with the events of its correlationId (`_whole_operation`): each held to the conditions on all
+    its events (the principal's alone, no Failed, a status as measured, at or after the command's success,
+    before the job); its Succeeded and the identity's event of the window still read on its own events. A
+    condition more, never one less.
     (tied, why not, for each operation of the principal) — their outside fields shown, never obeyed (P9)."""
     ops: dict[str, list[dict]] = {}
     for d in deallocations:
@@ -426,9 +433,12 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
     for op, events in ops.items():
         if not any(set(e.get("callers") or []) & who for e in events):
             continue
+        alone = events          # LEV3c: its own events — its Succeeded, and the identity's event of the window
+        if "Succeeded" in [str(e.get("status") or "") for e in alone]:
+            events = [*alone, *_whole_operation(alone, deallocations)]
         statuses = [str(e.get("status") or "") for e in events]
         times = [_epoch(e.get("at")) for e in events]
-        own = [_epoch(e.get("at")) for e in events if set(e.get("callers") or []) & who]
+        own = [_epoch(e.get("at")) for e in alone if set(e.get("callers") or []) & who]
         named = {str(e.get("caller") or "").strip() for e in events if not set(e.get("callers") or []) & who}
         others = sorted(({str(c) for e in events for c in e.get("callers") or [] if str(c).strip()} | named)
                         - who - {""})
@@ -459,6 +469,16 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
         else:
             return True, []
     return False, whys
+
+
+def _whole_operation(events: list[dict], deallocations: list[dict]) -> list[dict]:
+    """LEV3c: the deallocation's other events of the same operation — those whose `corr` or `op_id` is one of
+    the `corr` of `events` (its Started and Accepted, under the operationId its Succeeded names as its
+    correlationId); none without a correlationId."""
+    corrs = {str(e.get("corr") or "") for e in events} - {""}
+    mine = {id(e) for e in events}
+    return [d for d in deallocations if id(d) not in mine
+            and (str(d.get("corr") or "") in corrs or str(d.get("op_id") or "") in corrs)]
 
 
 def _signal(resource_id: str, provider: str, obs: dict, neutralized, now: float) -> dict:

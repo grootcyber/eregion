@@ -223,7 +223,7 @@ def test_glorfindel_is_known_by_its_own_token_without_a_configured_id(monkeypatc
 def test_a_restorer_and_azure_backup_are_excused_in_their_moments_only(monkeypatch):
     monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console")
     neutral = _g(RC, at="2026-12-01T10:40:00+00:00", status="Succeeded", operation_id="op-2")
-    assert _excuse([neutral], ["console"]) == ["restore"]                                     # the neutralization
+    assert _excuse([neutral], ["console"]) == ["restore"]                    # the neutralization, no correlationId
     assert _excuse([_g(RC, at="2026-12-01T11:40:00+00:00")], ["console"]) == [""]          # after the job
     # Relecture 1: only the LAST succeeded command before the job is the neutralization — an earlier one of
     # the same principal is a gesture, read like any other.
@@ -236,6 +236,59 @@ def test_a_restorer_and_azure_backup_are_excused_in_their_moments_only(monkeypat
     assert _excuse([_g(VM_W, at="2026-12-01T11:10:00+00:00")], [backup]) == ["backup"]
     assert _excuse([_g(VM_W, at="2026-12-01T12:10:00+00:00")], [backup]) == [""]
     assert _excuse([_g(RC, at="2026-12-01T11:10:00+00:00")], [backup]) == [""]
+
+
+def _measured(op_a="op-a", op_b="op-b", at="2026-12-01T10:40:", status="Succeeded"):
+    """The measured form of a neutralization (Q19, 08/12): Started and Accepted under A, the end under B whose
+    correlationId is A."""
+    return [_g(RC, at=at + "00+00:00", status="Started", operation_id=op_a, correlation_id=op_a),
+            _g(RC, at=at + "01+00:00", status="Accepted", operation_id=op_a, correlation_id=op_a),
+            _g(RC, at=at + "40+00:00", status=status, operation_id=op_b, correlation_id=op_a)]
+
+
+def test_the_measured_neutralization_is_excused_whole_by_its_correlation_id(monkeypatch):
+    """LEV3c (#1884): its Started and its Accepted, under the operationId its Succeeded names as its
+    correlationId, are excused with it — before LEV3c they were a third party's, the door said open."""
+    monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console")
+    assert _excuse(_measured(), ["console"]) == ["restore"] * 3
+    # Another command of the same principal, under another correlationId: a gesture like any other.
+    other = _g(RC, at="2026-12-01T10:30:00+00:00", status="Started", operation_id="op-c", correlation_id="op-c")
+    assert _excuse([other, *_measured()], ["console"]) == ["", "restore", "restore", "restore"]
+    # Another operation that names the same correlationId (a client may set it): never excused.
+    shared = _g(RC, at="2026-12-01T10:41:00+00:00", status="Started", operation_id="op-d", correlation_id="op-a")
+    assert _excuse([*_measured(), shared], ["console"]) == ["restore", "restore", "restore", ""]
+    # Refused: Started and Failed under one operationId — never a neutralization, nothing excused.
+    refused = _measured(op_b="op-a", status="Failed")
+    assert _excuse(refused, ["console"]) == ["", "", ""]
+
+
+def test_another_principal_is_never_excused_for_the_neutralization(monkeypatch):
+    """LEV3c: the operation of the neutralization is excused for the principal that made its Succeeded alone —
+    another, even a declared restorer, under the same operationId, is not."""
+    from glorfindel.providers.azure.door_excuse import excuse_gestures
+    monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console,another-restorer")
+    started, accepted, done = _measured()
+    read = {"actors": [{"ids": ["console"], "gestures": [dict(accepted), dict(done)]},
+                       {"ids": ["another-restorer"], "gestures": [dict(started)]},
+                       {"ids": ["stranger"], "gestures": [dict(started)]}]}
+    out = excuse_gestures(read, iso={"isolated_at": "2026-12-01T10:00:00+00:00"},
+                          job_start=datetime(2026, 12, 1, 11, tzinfo=timezone.utc).timestamp(),
+                          job_end=datetime(2026, 12, 1, 11, 30, tzinfo=timezone.utc).timestamp(),
+                          own={"h0"}, recorded=frozenset(), blocks=[])
+    assert [[g["excused"] for g in a["gestures"]] for a in out["actors"]] == [["restore", "restore"], [""], [""]]
+
+
+def test_the_door_does_not_say_open_for_the_measured_neutralization(monkeypatch):
+    """LEV3c, its criterion: the door, read on the measured form, holds no third party's gesture."""
+    from glorfindel.providers.azure.door_excuse import excuse_gestures
+    monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console")
+    read = {"actors": [{"ids": ["console"], "gestures": _measured()}]}
+    out = excuse_gestures(read, iso={"isolated_at": "2026-12-01T10:00:00+00:00"},
+                          job_start=datetime(2026, 12, 1, 11, tzinfo=timezone.utc).timestamp(),
+                          job_end=datetime(2026, 12, 1, 11, 30, tzinfo=timezone.utc).timestamp(),
+                          own={"h0"}, recorded=frozenset(), blocks=[])
+    assert not [g for a in out["actors"] for g in a["gestures"] if not g["excused"]]
+    assert out["actors"][0]["role"] == "restore"
 
 
 def test_orodruin_is_excused_inside_a_window_only(monkeypatch):
@@ -310,6 +363,29 @@ def test_a_conflict_of_a_disk_access_counts_as_a_gesture():
     f.clock = lambda: datetime.now(timezone.utc)
     seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat(), disks=disk)
     assert any(THIRD in a["ids"] for a in seen["actors"]), seen
+
+
+def test_the_door_reads_the_correlation_id_and_drops_a_refused_command():
+    """LEV3c (Q19, 08/12): the read asks for `correlationId`, each gesture carries it — the measured
+    neutralization's three events under one; a Run Command the platform refused (Started and Failed under one
+    operationId, Conflict, OperationNotAllowed) is no gesture."""
+    from glorfindel.providers.azure.door import ACTIVITY_SELECT
+    assert "correlationId" in ACTIVITY_SELECT.split(",")
+    f, c, vm = rw._world()
+    f.clock = lambda: rw._t(-30)
+    rw._isolated(f, c, vm)
+    f.caller = THIRD
+    f.clock = lambda: rw._t(-20)
+    done = f.log_run_command(vm, ("Started", "Accepted", "Succeeded"))
+    f.clock = lambda: rw._t(-10)
+    refused = f.log_run_command(vm, ("Started", "Failed"), failed={
+        "http": "Conflict", "message": '{"error":{"code":"OperationNotAllowed","message":"x"}}'})
+    f.clock = lambda: datetime.now(timezone.utc)
+    seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat())
+    runs = [g for a in seen["actors"] if THIRD in a["ids"] for g in a["gestures"] if "runCommand" in g["operation"]]
+    assert sorted(g["status"] for g in runs) == ["Accepted", "Started", "Succeeded"], runs
+    assert {g["correlation_id"] for g in runs} == {done}
+    assert len({g["operation_id"] for g in runs}) == 2 and refused not in {g["operation_id"] for g in runs}
 
 
 # ── The watch (REC1 + LEV3) on the in-memory Azure ───────────────────────────────────────────────

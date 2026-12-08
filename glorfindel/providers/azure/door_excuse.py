@@ -13,7 +13,9 @@ own window — the rule of AL1 and SID1 (activity.py, its header), taken as it i
               Anything else under its identity is a third party's — said critical (its credential may
               be in other hands);
   restore     GLORFINDEL_RESTORE_PRINCIPALS (object ids): the neutralization — a Run Command after the
-              isolation and before the job — and the writes of the VM and its disks during the job;
+              isolation and before the job, its whole operation (its Started and Accepted, under the
+              operationId its Succeeded names as its correlationId, LEV3c), by that principal alone — and
+              the writes of the VM and its disks during the job;
   backup      Azure Backup, by the public id of its application (as AL2 reads it): the writes of the
               VM and its disks during the job only (hypothesis H4);
   injector    GLORFINDEL_INJECTOR_PRINCIPALS (Orodruin's identity): inside an exercise window that
@@ -131,13 +133,24 @@ def excuse_gestures(read: dict, *, iso: dict, job_start: float | None, job_end: 
     return read
 
 
-def _neutralization(read: dict, restore: frozenset, isolated: float | None, job_start: float | None) -> str:
-    """The operation of the neutralization (REC1b, §4.2): the LAST succeeded Run Command on the VM after the
-    isolation and before the job, when a principal that restores made it — its `operation_id`; "" when
-    there is none, or another made the last one. Only that operation is excused: an earlier command of
-    the same principal is a gesture like any other (LEV3, relecture 1)."""
+NO_NEUTRALIZATION: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
+
+
+def _neutralization(read: dict, restore: frozenset, isolated: float | None,
+                    job_start: float | None) -> tuple[frozenset[str], frozenset[str]]:
+    """The neutralization (REC1b, §4.2): the LAST succeeded Run Command on the VM after the isolation and
+    before the job, when a principal that restores made it — (its operations, the ids of who made it);
+    NO_NEUTRALIZATION when there is none, or another made the last one.
+
+    Its operations (LEV3c, Q19: the activity log of two restores of the bench, read on 08/12, 18 operations
+    out of 18): an asynchronous operation's `Succeeded` carries an `operationId` of its own, its
+    `correlationId` the `operationId` of its `Started` and `Accepted`. So: the Succeeded's `correlation_id`
+    (its Started, its Accepted) and its own `operation_id` — without a `correlation_id`, that `operation_id`
+    alone. Never another operation that shares the correlationId (a client may set it,
+    `x-ms-correlation-request-id`): only these two operation ids are excused. An earlier command of the
+    same principal is a gesture like any other (LEV3, relecture 1)."""
     if isolated is None or job_start is None:
-        return ""
+        return NO_NEUTRALIZATION
     runs = []
     for a in read.get("actors") or []:
         ids = {str(i).lower() for i in a.get("ids") or []}
@@ -145,15 +158,26 @@ def _neutralization(read: dict, restore: frozenset, isolated: float | None, job_
             at = _epoch(g.get("at"))
             if str(g.get("operation") or "").lower() == RUN_COMMAND and at is not None and isolated <= at < job_start \
                     and str(g.get("status") or "").lower() == "succeeded":
-                runs.append((at, bool(ids & restore), str(g.get("operation_id") or "")))
+                runs.append((at, bool(ids & restore), str(g.get("correlation_id") or ""),
+                             str(g.get("operation_id") or ""), frozenset(ids)))
     if not runs:
-        return ""
-    at, ours, op_id = max(runs)
-    return op_id if ours and op_id else ""
+        return NO_NEUTRALIZATION
+    _at, ours, corr, op_id, who = max(runs, key=lambda r: r[:4])
+    if not (ours and op_id):
+        return NO_NEUTRALIZATION
+    return frozenset({corr or op_id, op_id}), who
+
+
+def _of_the_neutralization(g: dict, ids: set, neutralization) -> bool:
+    """A Run Command of the neutralization's operation, by the principal that made it (LEV3c): its
+    `operation_id` one of the neutralization's, and its ids those of who made the Succeeded — one requester
+    per operation is measured (08/12), the code does not lean on it."""
+    ops, who = neutralization
+    return bool(ops) and str(g.get("operation_id") or "") in ops and bool(ids & who)
 
 
 def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolated, drains, job, windows,
-            expected, neutralization: str = "") -> str:
+            expected, neutralization=NO_NEUTRALIZATION) -> str:
     op = str(g.get("operation") or "").lower()
     at = _epoch(g.get("at"))
     start, end = job
@@ -165,8 +189,8 @@ def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolate
             return "glorfindel"
         return ""
     if ids & restore:
-        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:
-            return "restore"                   # the neutralization (REC1b): its operation alone
+        if op == RUN_COMMAND and _of_the_neutralization(g, ids, neutralization):
+            return "restore"                   # the neutralization (REC1b): its operation alone, LEV3c
         if op in RESTORE_WRITES and in_job:
             return "restore"
     if AZURE_BACKUP_APP in ids and op in RESTORE_WRITES and in_job:
