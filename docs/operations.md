@@ -8978,9 +8978,11 @@ s'appuie sur la corroboration par les flux (CR15) n'a rien sur elles ; ni ISO4 n
 dépendent. Pas de disque de données `/mnt/testdata` (LUN 10) : un scénario qui le suppose ne tourne
 pas sur elles ; Glorfindel n'en dépend pas.
 
-**Pourquoi un apply ciblé.** Un apply complet du banc retirerait les règles de Glorfindel d'un NSG
-et toucherait le disque LUN 10 de gondolin. `make celebrimbor-plan|up|down TOPO=ephemeral` ne pose
-donc que les `-target` des ressources de la topologie (`TOPO_TARGETS_ephemeral`, Makefile).
+**Pourquoi un apply ciblé.** Un apply complet du banc toucherait le disque LUN 10 de gondolin
+(`null_resource.clean_lun10`, `vm.tf`). Si multinic ou sharednsg sont montées, il retirerait aussi
+les règles de Glorfindel de leurs NSG : ceux-là n'ignorent pas `security_rule`, alors que le NSG du
+banc et celui des VM jetables l'ignorent (NSGB1). `make celebrimbor-plan|up|down TOPO=ephemeral` ne
+pose donc que les `-target` des ressources de la topologie (`TOPO_TARGETS_ephemeral`, Makefile).
 
 Rien de `topo_ephemeral.tf` ne référence une ressource gérée du banc. Le groupe, la DCR, le coffre
 et sa politique sont lus par des data sources, par leur nom. Un `-target` n'en tire donc rien. Les
@@ -9001,12 +9003,24 @@ protection dans le coffre), et toucherait le banc de base comme tout apply non c
 multinic ou sharednsg pendant leur vie : démonter d'abord (`make celebrimbor-down TOPO=ephemeral`).
 `make celebrimbor-up` le refuse de lui-même, avant `terraform apply`, tant que l'état du workspace
 tient `azurerm_linux_virtual_machine.ephemeral` (`EPH_ALIVE_GUARD`, Makefile) ; sans elles dans
-l'état, rien ne change. Le plan reste libre (lecture seule), et une lecture de l'état qui échoue ne
-bloque pas : ce garde est un filet, pas la règle. Ne pas non plus mêler `TOPO=ephemeral,multinic` :
-c'est refusé avant terraform. Une commande par topologie.
+l'état, rien ne change. Le plan reste libre (lecture seule).
 
-Le garde d'abonnement (`CELEBRIMBOR_SUB_GUARD`) passe avant terraform et avant `az`. Un abonnement
-vide ou autre, et rien n'est lancé.
+Ce garde se ferme sur une lecture qui échoue. Si `terraform state list` échoue (le backend, un
+verrou, un fichier illisible), l'apply est refusé avec « The state of this workspace could not be
+read » : rien n'est lancé. Une seule exception, l'état qui n'existe pas encore (un workspace neuf, le
+premier apply) : `state list` le dit par « No state file was found! » et sort en 1, et l'apply part.
+Ce texte et ce code ont été relevés sur terraform 1.14.9 (la version de la CI), avec le backend local
+du module, hors Azure. Ce garde reste un filet, pas la règle.
+
+Deux autres refus, avant terraform. Mêler `TOPO=ephemeral,multinic` est refusé : une commande par
+topologie. Un `TOPO` à élément vide (`,`, `a,,b`, `a,`, un blanc) l'est aussi : sa liste serait vide,
+et la commande ne serait pas ciblée. Le down ciblé refuse encore, de lui-même, une liste de `-target`
+vide.
+
+Le garde d'abonnement (`CELEBRIMBOR_SUB_GUARD`) passe avant terraform et avant la sauvegarde
+immédiate (`make celebrimbor-ephemeral-backup`). Il lit lui-même l'abonnement actif
+(`az account show`). Un abonnement vide ou autre, et rien n'est lancé. La lecture du quota de
+l'étape 0 ci-dessous est une lecture `az`, faite avant lui, à la main.
 
 ### Le montage, vendredi avant 02:00 UTC (gestes de Jonathan)
 
@@ -9081,14 +9095,21 @@ ainsi la sauvegarde de la nuit donne le point de restauration de LEV4.
    Avec la console et le bot pour seuls principaux qui restaurent, 8 créations en tout (2 coupures,
    2 coupures de la console, 4 neutralisations). Si la paire du poste ou l'exécuteur de restore est
    allumé (`workstation_restore_enabled`, `restore_executor_enabled`), 2 neutralisations de plus pour
-   chacun. Aucune modification ni destruction sur une adresse des VM listées ; une ligne `~` ailleurs
-   (par exemple `operator_cidr`) est une dérive sans rapport avec ces VM : la lire avant l'apply. Un
-   plan qui échoue sur `data.azurerm_virtual_machine` veut dire qu'une VM n'existe pas encore :
-   l'étape 2 d'abord.
+   chacun. Un plan qui échoue sur `data.azurerm_virtual_machine` veut dire qu'une VM n'existe pas
+   encore : l'étape 2 d'abord.
+
+   **S'arrêter, sans lancer l'apply,** sur toute autre ligne : une modification (`~`), une
+   destruction (`-`) ou une création (`+`) qui n'est pas une attribution des deux VM jetables, par
+   exemple une dérive d'`operator_cidr`. La signaler à Driver : le banc attend.
+
+   Le plan relu et propre, l'apply, juste après :
 
    ```zsh
    make imladris-up YES=1
    ```
+
+   `imladris-up` recalcule le plan au moment de l'apply, et `YES=1` l'applique sans le remontrer :
+   d'où l'apply juste après le plan relu, sans rien changer entre les deux.
 
 6. **Les vérifications** (en lecture) :
    - **Heartbeat.** Les deux VM y écrivent après l'apply ; on attend dix à quinze minutes, une
@@ -9136,8 +9157,10 @@ ferait échouer le plan d'Imladris.
    ```
 
    Attendu : seulement les destructions des attributions des deux VM jetables, les mêmes qu'au
-   montage (`0 to add`). Rien sur gondolin ni bree ; une ligne `~` ailleurs est une dérive sans
-   rapport, à lire avant l'apply. Puis :
+   montage (`0 to add`, `0 to change`). **S'arrêter, sans lancer l'apply,** sur toute autre ligne
+   (`~`, `-` ou `+` ailleurs : gondolin, bree, une dérive d'`operator_cidr`…), et la signaler à
+   Driver. Le plan relu et propre, l'apply juste après (il recalcule le plan, `YES=1` ne le remontre
+   pas) :
 
    ```zsh
    make imladris-up YES=1

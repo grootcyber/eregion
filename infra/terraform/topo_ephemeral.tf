@@ -6,9 +6,10 @@
 # Dans rg-celebrimbor, le groupe du banc : les droits d'Imladris (Reader, Response, Restore) et
 # ses lectures de session_drain_vms / restore_vms y vivent. Mais posées par un apply CIBLÉ, sur
 # elles seules : `make celebrimbor-plan TOPO=ephemeral` puis `make celebrimbor-up TOPO=ephemeral`
-# (le Makefile pose les -target de TOPO_TARGETS_ephemeral). Un apply complet retirerait les
-# règles de Glorfindel d'un NSG (ignore_changes l'en garde désormais, NSGB1) et toucherait le
-# disque LUN 10 de gondolin (null_resource.clean_lun10, vm.tf) : jamais pour monter deux VM.
+# (le Makefile pose les -target de TOPO_TARGETS_ephemeral). Un apply complet toucherait le disque
+# LUN 10 de gondolin (null_resource.clean_lun10, vm.tf) et, si multinic ou sharednsg sont montées,
+# retirerait les règles de Glorfindel de leurs NSG (ceux-là n'ignorent pas security_rule ; le NSG
+# du banc et celui d'ici, si : NSGB1) : jamais pour monter deux VM.
 #
 # La règle qui tient l'apply ciblé : RIEN ici ne référence une ressource gérée du banc de base.
 # Un -target tire les dépendances de ce qu'il vise ; tout ce que la topologie lit du banc (le

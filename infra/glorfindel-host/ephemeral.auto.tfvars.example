@@ -1,7 +1,9 @@
 # EPH1 (#1880) : les deux VM jetables d'un banc daté (Celebrimbor, topo_ephemeral.tf) ajoutées, le temps
 # de leur vie, à la coupure des sessions (session_drain_vms) et à la neutralisation avant un restore
-# (restore_vms) — à copier en ephemeral.auto.tfvars (ignoré par git : aucun nom d'une VM qui sera
-# détruite n'est commité), sur le poste de l'opérateur seulement, APRÈS `make celebrimbor-up
+# (restore_vms) — à copier en ephemeral.auto.tfvars, ignoré par git : la liste ne vaut que sur le
+# poste de l'opérateur, le temps du banc ; la CI et tout autre plan d'Imladris la gardent vide. Les
+# deux noms ci-dessous sont ceux que le Terraform public du dépôt donne aux VM jetables
+# (topo_ephemeral.tf, instance default). À copier APRÈS `make celebrimbor-up
 # TOPO=ephemeral` (chaque nom est relu sur Azure : une VM absente fait échouer le plan), puis
 # `make imladris-plan`, relu, puis `make imladris-up`. Au démontage : supprimer ce fichier (ou
 # `ephemeral_vms = []`) et refaire `make imladris-up` AVANT `make celebrimbor-down TOPO=ephemeral`.
