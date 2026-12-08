@@ -90,10 +90,11 @@ _GESTURE = "(az network nsg rule delete"     # a rule left's gesture (gone_left.
 
 
 def _bounded(line: str) -> str:
-    """A line of the receipt, on one line, at most ``SAID_CHARS`` — a line cut says it (« … ») —, save a rule
-    `left` whose gesture is longer (never cut): it keeps its gesture whole, the command that takes it off; its
-    middle (the why) is cut, never its end; its head (where) keeps at least 60 characters (the review r1 of
-    ISO23c, finding 2; r2, finding 3: Azure's longest names make such a line run past the bound)."""
+    """A line of the receipt, on one line, at most ``SAID_CHARS`` — a line cut says it (« … ») —; a rule `left`
+    keeps its end from its gesture whole (the command that takes it off, and « , or run the release again »):
+    its middle (the why) is cut, never its end. An end longer than ``SAID_CHARS`` - 63 keeps a head of 60
+    characters, its trailing blanks dropped: at most 60 + 3 + that end (the review r1 of ISO23c, finding 2; r2,
+    finding 3: Azure's longest names make such a line run past the bound; the bound said right, r1 of ISO23d)."""
     line = " ".join(line.split())
     if len(line) <= SAID_CHARS:
         return line

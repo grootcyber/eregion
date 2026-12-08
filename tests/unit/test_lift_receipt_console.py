@@ -144,14 +144,47 @@ def test_receipt_said_is_bounded_and_takes_text_only():
     assert lift_view.receipt_said({"left": ["z" * 300]})["said"][0] == "z" * 300   # whole: never marked
 
 
-def test_a_rule_lefts_line_whose_gesture_runs_past_the_bound_keeps_it_whole_after_60_characters():
-    """ISO23d (m1): the bound the doc writes (docs/design/levee-probation.md §3.4) — at most 300 characters, save a
-    rule `left` whose gesture is longer than 237: 60 + 3 + its gesture. Written, never read from the module."""
-    gesture = "(az network nsg rule delete -g rg-app1 --nsg-name nsg-web-nic -n " + "n" * 232 + ")"
-    assert len(gesture) == 298
-    line = "rg-app1/nsg-web-nic/" + "r" * 70 + " left: Azure refused the delete " + "w" * 120 + " " + gesture
+_NIC = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/web-nic"
+_AGAIN = ", or run the release again"         # what gone_left._left writes after the gesture
+
+
+def _rule_left(rg: str, nsg: str, rule: str, why: str = "Azure refused the delete: " + "w" * 400) -> str:
+    """A rule `left`, as the watch writes it (gone_left._left, the real code) — never a line built by hand."""
+    from glorfindel.providers.azure.gone_left import _left
+    return _left(f"{rg}/{nsg}/{rule}", _NIC, "web", why)
+
+
+def test_a_rule_lefts_line_whose_end_runs_past_the_bound_keeps_it_whole_after_60_characters():
+    """ISO23d (m1; the review r1 of ISO23d, finding 2): the bound the doc writes (docs/design/levee-probation.md
+    §3.4) — at most 300 characters, save a line whose end from its gesture (the gesture and « , or run the release
+    again ») runs past 237 characters: then at most 60 + 3 + that end. Azure's longest names (a group of 90, an
+    NSG and a rule of 80): a gesture of 298, an end of 324, a line of 387. Written, never read from the module."""
+    line = _rule_left("g" * 90, "n" * 80, "r" * 80)
+    gesture = f"(az network nsg rule delete -g {'g' * 90} --nsg-name {'n' * 80} -n {'r' * 80})"
+    assert len(gesture) == 298 and line.endswith(gesture + _AGAIN)
     said = lift_view.receipt_said({"left": [line]})["said"][0]
-    assert len(said) == 361 and said.endswith(gesture) and said.startswith(line[:60] + " … "), said
+    assert len(said) == 387, len(said)
+    assert said == "g" * 60 + " … " + gesture + _AGAIN, said
+
+
+def test_a_rule_lefts_line_runs_past_300_from_a_gesture_of_212_characters():
+    """The threshold, in the real format: a gesture of 211 characters (an end of 237) keeps the line at 300 at most,
+    one of 212 (an end of 238) makes it 301 — 60 + 3 + 238."""
+    for k, gesture_len, said_len in ((161, 211, 300), (162, 212, 301)):
+        line = _rule_left("g", "n", "r" * k)
+        tail = line[line.rfind("(az network nsg rule delete"):]
+        assert len(tail) == gesture_len + 26 and tail.endswith(_AGAIN), (k, len(tail))
+        said = lift_view.receipt_said({"left": [line]})["said"][0]
+        assert len(said) == said_len and said.endswith(tail), (k, len(said), said)
+
+
+def test_a_reason_that_names_the_gesture_bare_ends_on_it_whole():
+    """A reason that names the gesture bare (`_gone_nic_check`'s: a NIC on a VM of the same name) has it completed
+    in place: the line ends on the gesture — 60 + 3 + 298 with Azure's longest names."""
+    line = _rule_left("g" * 90, "n" * 80, "r" * 80, why="kept on rg-x/web, " + "w" * 300 + " (az network nsg rule delete)")
+    gesture = f"(az network nsg rule delete -g {'g' * 90} --nsg-name {'n' * 80} -n {'r' * 80})"
+    said = lift_view.receipt_said({"left": [line]})["said"][0]
+    assert len(said) == 361 and said == "g" * 60 + " … " + gesture, said
 
 
 # ── The page: doRelease and doRevert run as they are ────────────────────────────────────────────────

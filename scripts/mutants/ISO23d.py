@@ -4,7 +4,8 @@ for an id that is no standalone VM's, before any read, and takes the trailing sl
 lift `…/web/` as web; the queue's reset says the rules it took off; the bot masks a rule left before cutting it.
 M5605 (the sweep's check deaf to a plan « deleted »), M5606 (`vm_gone` reading any id's last segment), M5607 (the
 queue's lift of `…/web/` under that id), M5608 (`taken_off` off the queue's reset receipt), M5609 (the bot's cut
-of a rule left before its mask), M5610 (the CLI's lift of `…/web/` under that id)."""
+of a rule left before its mask), M5610 (the CLI's lift of `…/web/` under that id); the review r1: M5611 (the
+queue's reset of `…/web/` under that id), M5612 (`taken_off` off the queue's partial reset receipt)."""
 _X = "tests/unit/test_gone_vm_crossreview.py"
 _R = "tests/unit/test_gone_vm_recreated.py"
 _C = "tests/unit/test_lift_receipt_console.py"
@@ -37,6 +38,15 @@ MUTANTS = [
               "its ports read on « virtualMachines/ » (ISO23d, B2)", "glorfindel/cli.py",
      "        return text[:-1] if text.startswith(\"/\") and text.endswith(\"/\") else arg\n",
      "        return arg\n"),
+    ("M5611", "the queue's reset of `…/web/` keeps the slash: its state not found under that id, « clean, nothing "
+              "to reset » while the isolation stays on Azure, no probation (ISO23d, the review r1, finding 1)",
+     "glorfindel/queue_watch.py",
+     "        req = _one_slash_off(req)            # ISO23d (B2): a reset lifts too\n",
+     "        pass\n"),
+    ("M5612", "the queue's partial reset of a deleted VM silent on the rules its release took off (`taken_off`) "
+              "and on its plan (ISO23d, the review r1, finding 4)", "glorfindel/queue_watch.py",
+     "            return \"failed\", {\"status\": \"partial\", \"failed\": leftovers, **said}, \\\n",
+     "            return \"failed\", {\"status\": \"partial\", \"failed\": leftovers}, \\\n"),
 ]
 
 TESTS = {"M5605": f"{_X} {_R} -k plan_read_deleted",
@@ -44,4 +54,6 @@ TESTS = {"M5605": f"{_X} {_R} -k plan_read_deleted",
          "M5607": f"{_X} -k queue_release_of_a_vm_there_given_a_trailing_slash",
          "M5608": f"{_X} {_C} -k took_off",
          "M5609": f"{_X} -k bots_line",
-         "M5610": f"{_X} -k cli_release_of_a_vm_there_given_a_trailing_slash"}
+         "M5610": f"{_X} -k cli_release_of_a_vm_there_given_a_trailing_slash",
+         "M5611": f"{_X} -k queue_reset_of_a_vm_there_given_a_trailing_slash",
+         "M5612": f"{_X} -k queue_reset_left_partial"}

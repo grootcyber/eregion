@@ -28,7 +28,7 @@ from glorfindel import bot, cli, probation
 from glorfindel.response import state as st
 from glorfindel.response.state import _load_isolation_state
 
-from .fake_azure import key, nic_id
+from .fake_azure import key, nic_id, subnet_id
 from .test_action_queue_watch import WEB, _ask, _receipt, make_world
 from .test_gone_vm_no_probation import NO_PROBATION
 from .test_gone_vm_release import _ours, _world
@@ -207,6 +207,21 @@ def test_the_queue_release_of_a_vm_there_given_a_trailing_slash_lifts_into_proba
     _into_probation_under_its_id(w)
 
 
+def test_the_queue_reset_of_a_vm_there_given_a_trailing_slash_lifts_into_probation(tmp_path, monkeypatch):
+    """The queue's reset of `…/web/` on an isolated VM there: its state found under the VM's id, its rules taken
+    off, into probation under that id — never « clean, nothing to reset » with the isolation left on Azure (the
+    review r1 of ISO23d, finding 1)."""
+    w = _isolated(tmp_path, monkeypatch)
+    assert probation.load(WEB) is None
+    doc = _ask(w, "reset", resource_id=WEB + "/")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    assert r["state"] == "done" and r["result"]["status"] == "clean", r
+    assert r["result"].get("note") != "nothing to reset", r["result"]
+    assert _load_isolation_state(WEB) is None, "its state cleared"
+    _into_probation_under_its_id(w)
+
+
 # ── B4: the queue's reset says what it took off ──────────────────────────────────────────────────────
 
 def test_the_queue_reset_of_a_deleted_vm_says_the_rules_it_took_off(tmp_path, monkeypatch):
@@ -224,6 +239,29 @@ def test_the_queue_reset_of_a_deleted_vm_says_the_rules_it_took_off(tmp_path, mo
     assert sorted(x.rsplit("/", 1)[-1] for x in r["result"]["taken_off"]) == gone, r["result"]
     assert all(x.startswith("rg-app1/nsg-web-nic/") for x in r["result"]["taken_off"]), r["result"]
     assert any(NO_PROBATION in s for s in r["result"]["lift"]), r["result"]
+
+
+def test_the_queue_reset_left_partial_still_says_the_rules_it_took_off(tmp_path, monkeypatch):
+    """A deleted VM whose kept state names another NIC of its (`known_nics`, a failed release's), attached since to
+    a VM of the same name in another group: that NIC's rules stay, the release is partial — the reset `failed`,
+    `partial`. The rules its mark proved on web-nic's NSG were taken off all the same: its receipt names each
+    (`taken_off`), the oracle the in-memory Azure before and after (the review r1 of ISO23d, finding 4)."""
+    w = _world(tmp_path, monkeypatch)
+    f = w["fake"]
+    kept = nic_id("rg-app1", "web-nic-old")
+    f.add_vm("rg-app2", "web", [{"rg": "rg-app1", "name": "web-nic-old", "ips": ["10.0.0.9"],
+                                 "subnet": subnet_id("rg-net", "vnet-hub", "app")}])
+    st._state_file(st._ISOLATION_STATE_DIR, WEB).write_text(json.dumps({"resource_id": WEB, "known_nics": [kept]}))
+    before = _ours(w)
+    doc = _ask(w, "reset")
+    w["q"].poll()
+    r = _receipt(w, doc)
+    assert r["state"] == "failed" and r["result"]["status"] == "partial", r
+    assert any("web-nic-old" in x for x in r["result"]["failed"]), r["result"]
+    gone = sorted(set(before) - set(_ours(w)))
+    assert gone and _ours(w) == [], (before, _ours(w))
+    assert sorted(x.rsplit("/", 1)[-1] for x in r["result"]["taken_off"]) == gone, r["result"]
+    assert all(x.startswith("rg-app1/nsg-web-nic/") for x in r["result"]["taken_off"]), r["result"]
 
 
 def test_the_queue_reset_of_a_vm_there_carries_no_taken_off(tmp_path, monkeypatch):
