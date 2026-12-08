@@ -65,7 +65,7 @@ signal est retirée de l'accès forensique de cette isolation seule, la coupure 
 R-A11 (moyen) est **dit** par ISO10a (#1691), puis par la note d'ISO10b, et reste compté ouvert : un drain qui voit au-delà du TCP de l'hôte reste à faire.
 R-C06 (bas) est **dit** par ISO30 (#1741) et reste compté ouvert : les anciens noms d'une autre carte, dits au geste, ne sont pas retirés ; les dire en note et non en échec est tranché A par Jonathan le 07/12.
 
-**Le haut ouvert** (§3) : une connexion déjà établie qui survit à un blocage dit tenu (R-B17, à mesurer) ; le code le traite depuis ISO6b (décision du 07/12 : couper si la connexion a été vue réussie, sinon le dire), la mesure au banc reste à ISO6 (#1535).
+**Le haut ouvert** (§3) : une connexion déjà établie qui survit à un blocage dit tenu (R-B17) ; le code le traite depuis ISO6b (décision du 07/12 : couper si la connexion a été vue réussie, sinon le dire) ; mesuré pour Azure le 08/12 (ISO6, #1535 : les sessions ouvertes survivent, les neuves sont refusées), la coupure d'ISO6b reste à prouver au banc, au second passage.
 La levée après le restore d'un incident réel, seule, sans probation ni porte (R-E01) est fermée par LEV3
 (PR #1547) et LEV4 (PR #1583), relue dans le code par ISO21 : une porte qui n'est pas lue fermée retient la
 levée avec une carte, sinon la levée part en probation, sa règle des ports posée avant ; l'exercice au
@@ -392,17 +392,29 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   tel côté (hypothèse), donc non joignable. ISO4 (#1533) n'y étend pas « peut couvrir » aux étiquettes
   (`tags=False`, M9576) ; le côté sans préfixe reste tel, non joignable.
 
-### R-B17 — Une connexion déjà établie survit à un blocage dit tenu (à mesurer)
+### R-B17 — Une connexion déjà établie survit à un blocage dit tenu (mesuré pour Azure, la coupure à prouver)
 
 - **Ce qui casse.** Le blocage pose ses refus et la vérification les juge par leur contenu ; rien, dans
   `glorfindel/providers/azure/blocks.py`, ne coupe ni ne compte une connexion déjà établie avec
   l'adresse (le drain n'existe que pour l'isolement, `isolation.py:294`). D'après la documentation
   d'Azure, une règle neuve s'applique aux connexions neuves : une session ouverte avant le blocage
-  continuerait, alors que le résultat dit `blocked`. Le faux Azure juge chaque sonde comme une décision
-  neuve, et ne peut pas le voir.
-- **Pourquoi haute (à mesurer).** Le blocage est l'action autonome de la 1.0, et son verdict ne dit pas
+  continuerait, alors que le résultat dit `blocked`. Le faux Azure jugeait chaque sonde comme une décision
+  neuve, et ne pouvait pas le voir ; il tient depuis ISO6 les sessions ouvertes (ci-dessous).
+- **La mesure du 08/12** (Jonathan, au banc : une VM en `non_disruptive`, une adresse bloquée à la main
+  par la CLI, le blocage vérifié). Les connexions neuves de l'adresse refusées 6 fois sur 6 (une
+  expiration), de 90 s à 7 min 46 s après le blocage ; deux sessions ouvertes avant lui, l'une active,
+  l'autre inactive (le keepalive de sshd, 120 s), intactes plus de 9 min après ; la levée vérifiée.
+  L'hypothèse d'Azure tient : **un blocage ne coupe pas une session déjà ouverte**. Un blocage posé à la
+  main par la CLI n'en coupe jamais (la décision du 07/12 ne coupe qu'après une connexion réussie vue,
+  autonome ou à l'approbation d'une carte qui l'annonce, ci-dessous).
+  **Ce qui n'a pas été mesuré** : la coupure d'ISO6b (un brute force réussi, puis le blocage et son
+  `ss -K`), ni la lecture d'une adresse IPv4 sur une socket double pile par le `ss` de l'image de la VM —
+  le second passage au banc, après ISO6b. Mesuré en local seulement (iproute2 6.1.0, la boucle locale) :
+  `dst a.b.c.d` nomme aussi la socket double pile `::ffff:a.b.c.d`, `dst [::ffff:a.b.c.d]` jamais une
+  socket IPv4.
+- **Pourquoi haute.** Le blocage est l'action autonome de la 1.0, et son verdict ne disait pas
   cette limite. Comme R-E04 : haute tant que l'hypothèse d'Azure tient ; moyenne si le verdict dit tout de
-  suite « connexions neuves seulement ». Codex (H4) ; l'hypothèse sur Azure, jamais mesurée au banc.
+  suite « connexions neuves seulement ». Codex (H4) ; l'hypothèse sur Azure, mesurée le 08/12 : elle tient.
 - **La décision du 07/12** (Jonathan, Q1, option 3, « couper si vu réussi »). Deux branches, selon ce que
   la watch a vu :
   - **une connexion réussie vue** depuis l'adresse (une ligne sshd « Accepted », la marque de la
@@ -426,11 +438,21 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   l'isolement) — le blocage reste, non vérifié, dit sur la carte. L'heure de la coupure s'écrit sur
   l'entrée du blocage (`drains_at`) : la garde des Run Command de Glorfindel (SID1) la lit comme une
   coupure de la VM. Code : `glorfindel/block_cut.py` ; tests : `tests/unit/test_block_cut.py`, M2520–M2524.
-- **État.** Traité dans le code par **ISO6b** (#1824) ; la mesure au banc reste ouverte : **ISO6**
-  (#1535).
-- **Ce qui le ferme.** La mesure au banc (une session ouverte avant un blocage, après lui ; une session
-  après un brute force réussi, coupée ; la forme qu'écrit `ss` d'une adresse IPv4 sur une socket double
-  pile) ; un état de connexion établie dans le faux Azure.
+- **Le faux Azure** (ISO6, #1535) tient l'état « connexion établie » (`tests/unit/fake_sessions.py`) : une
+  session s'ouvre quand les NSG la laissent entrer, aucune règle ne la ferme, seul un `ss -K` lancé dans
+  la VM le fait, lu selon son filtre comme `ss` le lit (`and` et `or` au même rang, de gauche à droite,
+  mesuré sur iproute2 6.1.0). La machine à invariants en tire (`someone_logs_in`,
+  `block_after_a_login_seen`) et juge deux propriétés sur les sessions du monde du test (A0) : I3K, ce que
+  la coupure compte de restant est ce qui reste (aucune quand elle se dit faite), un blocage sans connexion
+  vue se dit « new connections only » ; I4K, la coupure ne ferme que les sessions de l'adresse sur sa VM.
+  La lecture la plus stricte de la double pile : `dst a.b.c.d` ne nomme que la socket IPv4,
+  `dst [::ffff:a.b.c.d]` que la socket double pile (mesuré en local, `ss` est plus large ; celui de
+  l'image de la VM, au second passage) ; le filtre du code nomme les deux, donc tient sous l'une ou
+  l'autre lecture. Tests : `tests/unit/test_fake_sessions.py` ; mutants M5683–M5685.
+- **État.** Traité dans le code par **ISO6b** (#1824) ; **mesuré pour Azure seul** le 08/12 (ISO6, #1535) ;
+  ouvert : la coupure d'ISO6b au banc, au second passage.
+- **Ce qui le ferme.** Le second passage au banc : une session ouverte après un brute force réussi,
+  coupée par le blocage ; la forme qu'écrit `ss` d'une adresse IPv4 sur une socket double pile.
 
 ## 4. Le registre
 
@@ -478,7 +500,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-B14 | Nouveau. Une adresse IPv6 garde ses `:` dans le nom de règle | `blocks.py:479` ; `network.py:359` | Si Azure refuse ce nom, le blocage échoue, dit (`action_failed`) | **Fermé par ISO19** (#1717) : le nom d'une adresse IPv6 est un jeton de 26 caractères (l'adresse entière en base32hex, ni `:` ni `-`) — `glorfindel-block-<jeton>` sur un NSG de sous-réseau, `glorfindel-block-<jeton>-<marque de la carte>` sur une carte (76 caractères, 80 avec `-out`, sans le nom de la VM), le second nom (I4A) le jeton décalé de 2^128 ; deux adresses n'ont jamais un nom commun, un nom IPv6 ne se lit jamais comme un nom IPv4 ni l'inverse ; un nom IPv4 reste le même à l'octet, `::ffff:a.b.c.d` garde le nom de son IPv4 (SEC2b) et la vérification le lit comme le déblocage ; la vérification, le déblocage, le reset, la promotion, les règles d'une carte nue, d'une VM supprimée (dites, jamais retirées sans preuve) et le balayage des orphelines lisent cette forme ; le plafond et les 7 jours de BLK1 la comptent comme l'IPv4 (`tests/unit/test_block_ipv6.py`, M386–M389, M394). Reste : la règle d'Azure sur un nom de règle est celle de la documentation, à mesurer au banc (le faux Azure la tient) — tranché A par Jonathan le 07/12 : mesure au banc à faire (une règle au nom à deux-points sur un NSG du banc ; refusée, c'est clos ; acceptée, un petit lot en lecture seule reconnaît l'ancienne forme) ; un bloc IPv6 sur une carte ne nomme pas sa VM : celui d'une VM supprimée, son entrée perdue, se rattache par l'adresse et une marque qu'aucune carte ne porte | B : dit |
 | R-B15 | Nouveau. Le port de la menace est deviné à 22 dès qu'une règle ou une ligne nomme SSH | `glorfindel/agent.py:2038` | Une allow du client sur un autre port SSH est lue comme exposition, pas comme contournement | Ouvert, sans issue | B : chemin humain seul ; la preuve par les flux est sur le port prouvé |
 | R-B16 | Nouveau. Le réseau du client ne lit ni les passerelles VPN locales ni ExpressRoute | `providers/azure/client_network.py:88` | L'adresse d'un site du client reste bloquable sauf `never_block` | **Fermé par ISO15** (#1709) : la découverte lit, en lecture seule, les passerelles de réseau local (par groupe de ressources : ceux que tiennent les autres listes), les sites VPN d'un Virtual WAN et les préfixes publics qu'annonce un peering Microsoft d'ExpressRoute ; leurs adresses sont le réseau du client, jamais bloquées, la source nommée (« local network gateway … », « VPN site … », « ExpressRoute circuit … ») ; l'adresse d'un équipement de site, même dans la zone exposée, n'est pas un seul hôte ; un groupe refusé, ou des groupes laissés inconnus par une liste non lue, sont dits (lecture partielle), la liste d'avant gardée, ce que la lecture a lu ajouté ; une liste écrite avant ISO15 se lit encore, sans hôte vérifiable dans la zone jusqu'à la lecture suivante (`tests/unit/test_client_sites.py`, M358–M362). **Puis ISO15b** (#1715, la relecture r1 d'ISO15) : la note de démarrage de la zone exposée nomme l'équipement d'un site et les préfixes ExpressRoute qui y tombent, chacun par sa source ; la ligne d'inventaire compte les sites (`tests/unit/test_client_sites_said.py`, M376–M378) ; `docs/azure.md` dit le coût de la lecture par groupe (G + 2 appels toutes les 10 min ; un groupe refusé ou disparu rend la lecture partielle, la zone inactive jusqu'à la lecture entière suivante). Reste : les routes apprises par BGP d'un peering privé ne sont pas lues (Reader ne les liste pas) ; **une passerelle seule dans un groupe qu'aucune autre liste ne nomme n'est pas lue** : son adresse reste bloquable, sans un mot — ce qui la fermerait : une lecture ARM de l'abonnement par type de ressource, qui donne les groupes qui portent une passerelle (Q23, en attente du mainteneur) ; **l'abonnement de connectivité d'une landing zone n'est pas lu** (les passerelles, les sites d'un Virtual WAN, les circuits y vivent souvent) : l'adresse d'un équipement déclaré dans un autre abonnement reste bloquable — ce qui le fermerait : ajouter cet abonnement à la watch (MSUB1) ; un site connu par son seul FQDN n'a pas d'adresse lue ; la forme réelle des objets se mesure au banc (tranché A par Jonathan le 07/12 : mesure au banc à faire, une passerelle de réseau local puis un site VPN dans un Virtual WAN sans hub ; ExpressRoute non mesuré) | B : défense en profondeur |
-| R-B17 | Nouveau (Codex, H4). Une connexion déjà établie survit à un blocage dit tenu | `blocks.py` (aucun drain) ; `isolation.py:294` | §3 | **Traité par ISO6b** (#1824, décision du 07/12) : coupée seulement si une connexion réussie de l'adresse a été vue (COR1), l'adresse seule, vérifiée comme L7 ; sinon « new connections only » dit sur la carte et le fil (`block_cut.py`, `block_drain.py`, M2520–M2524). Ouvert : la mesure au banc, **ISO6** (#1535) | **H** (à mesurer, §3) |
+| R-B17 | Nouveau (Codex, H4). Une connexion déjà établie survit à un blocage dit tenu | `blocks.py` (aucun drain) ; `isolation.py:294` | §3 | **Traité par ISO6b** (#1824, décision du 07/12) : coupée seulement si une connexion réussie de l'adresse a été vue (COR1), l'adresse seule, vérifiée comme L7 ; sinon « new connections only » dit sur la carte et le fil (`block_cut.py`, `block_drain.py`, M2520–M2524). **Mesuré pour Azure le 08/12** (ISO6, #1535) : neuves refusées, sessions ouvertes intactes > 9 min ; le faux Azure tient les sessions (M5683–M5685). Ouvert : la coupure d'ISO6b au banc, second passage | **H** (mesuré pour Azure, la coupure à prouver, §3) |
 | R-B18 | Nouveau (Codex, H3). Dans une entrée fusionnée (la VM et le périmètre), la paire du périmètre n'est relue que par son contenu, jamais par sa préséance | `verify_block.py:222` (le chemin du périmètre seul, lui, la vérifie : `:290`) | Une allow du client posée avant la paire rouvre les voisines ; le verdict reste vrai, la réaffirmation ne voit pas la dérive | **Fermé par ISO12** (#1686) : la paire du périmètre lue entière est jugée par sa préséance, par la même lecture que le périmètre seul (`verify_block.py` `_pair_precedence`, sur la liste où son contenu a été lu : aucun appel de plus), et dite à part du verdict de la VM (`perimeter_bypassed`, les allows nommées ; `perimeter_precedence_unknown` ; `perimeter.py` `_pair_precedence_said`) ; le verdict de la VM reste le sien ; la carte de contournement de la réaffirmation le dit, une fois tant que ça dure, et se ferme quand la paire tient (`reassert_cards._bypassing`) ; rien d'écrit ; la carte lit le blocage de la VM et la paire chacun de son côté : sur un seul NSG de sous-réseau, une même allow avant les deux, elle dit la VM atteinte, nommée, et le périmètre contourné (relecture r1) ; `tests/unit/test_perimeter_precedence.py`, M315–M318, M216–M217. **Puis ISO12c** (#1694, une relecture croisée d'ISO12) : la paire dite comme vont les flux, sur l'entrée fusionnée et sur le périmètre seul (`perimeter.py` `_pair_precedence`, une lecture pour les deux) — une allow qu'un refus du client, avant elle et dans son sens, coupe déjà en entier n'est plus dite la contourner (`_dropped_first`, la preuve d'I3P) ; une allow vers aucune adresse du sous-réseau protégé non plus (celui que note l'entrée, ses plages lues une fois, `_in_subnet`, `_subnet_space`) ; ses plages illisibles, l'allow reste dite, inconnue (`scope_unknown`), jamais tenue ; la priorité du `-out` illisible n'est plus prise de l'entrant : `perimeter_precedence_unknown`, sauf un contournement que l'entrant prouve ; la carte de contournement suit les deux côtés — la VM tenue ou atteinte, le périmètre contourné ou non — par sa forme (`said_shape`, `reassert_cards._shape`) : une seule carte, son texte rafraîchi quand un côté bouge, rien d'écrit vers Azure ; les valeurs du dehors (règle, ports, NSG, VM) y passent par `terminal.one_line` ; le côté du périmètre inconnu (les plages illisibles sur un 429, la priorité du `-out` illisible) se lit comme sous `verified: None` : la carte en attente n'est ni fermée en « tenu », ni amputée du périmètre tant que la VM reste atteinte (relecture r1, `reassert_cards._perimeter_unknown`) ; `tests/unit/test_perimeter_said_true.py`, M253–M257, M342–M343. **Puis ISO12b** (#1830, décision de Jonathan du 07/12, Q16 A « dans la carte existante ») : sous `verified: None` (la VM ne se lit pas), un contournement certain du périmètre (`perimeter_bypassed`) est dit par une phrase de plus sur la carte « unverified » déjà écrite — « The perimeter pair on <NSG> is bypassed: the other VMs of the subnet are reached. » (`reassert_cards._perimeter_said_unverified`, `say_unverified`, `reassert.py` lui passe la vérification) ; jamais sur un « peut-être » (`perimeter_precedence_unknown`, une allow par étiquette) ; la carte en attente gagne ou perd la phrase quand le périmètre vient ou part (`unverified_perimeter`), son erreur gardée ; aucune carte de plus, rien d'écrit ; `tests/unit/test_perimeter_said_true.py` (section 4), M2550–M2552. **Reste** : aucune carte neuve pour `perimeter_precedence_unknown`, et une carte ouverte n'est pas fermée (la clé est dans le verdict, rien ne la dit ; la portée ou la priorité du `-out` non lues non plus) ; une carte « unverified » acquittée reste muette jusqu'à ce que la vérification repasse, même quand le périmètre est contourné depuis (SEC13, comme avant ISO12b) ; un refus plus étroit que tout le trafic de l'attaquant n'écarte pas une allow (côté prudent : elle reste dite) ; les appartenances aux ASG restent approchées et le protocole du blocage n'est pas stocké (TCP et UDP supposés) ; un autre sous-réseau derrière le même NSG n'est pas compté protégé par la paire ; une carte d'avant ISO12c déjà acquittée (sans forme) n'est pas redite quand un côté bouge | M : le périmètre est un geste humain (`--scope subnet`), la VM visée reste bloquée |
 
 ### C. Lever, `reset`, les orphelines
@@ -628,7 +650,7 @@ DOC20 (#1685) :
 
 **Le critère se coche** quand aucune ligne haute n'est « ouverte » : chacune est **fermée** par une PR
 fusionnée, avec son test et son mutant (ou sa propriété), ou **acceptée** par une décision écrite de
-Jonathan, citée dans sa ligne. Au 05/12 (ISO21), un haut est ouvert (§3) : R-B17 (ISO6, à mesurer).
+Jonathan, citée dans sa ligne. Au 05/12 (ISO21), un haut est ouvert (§3) : R-B17 (ISO6, à mesurer) ; au 08/12, mesuré pour Azure, la coupure d'ISO6b à prouver au banc.
 R-E01 est fermé par LEV3 (#1547) et LEV4 (#1583), le banc reste (LEV7, #690) ; R-D17 et R-D18 sont fermés
 par ISO5 (#1534), R-E02 par ISO3 (#1532), R-B01 côté prudent par ISO4 (#1533, la mesure au banc reste). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
 ses constats sont entrés ici (les lignes « Codex »), avec la sévérité de la relecture Opus quand elle

@@ -487,7 +487,7 @@ fusion avec `origin/main` (jamais ce que `main` a fait depuis), et refuse si le 
 - touche la machine à invariants, un oracle d'invariant compris : `tests/unit/test_invariant*.py` (les
   propriétés et leurs contrôles, le journal, la tenue, les séquences figées d'Azure et d'AWS, le chien de
   garde des nuits) ; ses compagnons, **par leur préfixe** (`tests/unit/fake_azure*`, `fake_aws*`,
-  `invariant_hold*`, `invariant_watchdog*`, `hypothesis_seed*`) : un paquet ou un lien du même nom
+  `fake_sessions*`, `invariant_hold*`, `invariant_sessions*`, `invariant_watchdog*`, `hypothesis_seed*`) : un paquet ou un lien du même nom
   (`tests/unit/fake_azure/__init__.py`) masquerait le module aux imports relatifs de la machine, Python
   préférant le paquet ; et ce qu'importe la machine de la levée (LEV3, `test_invariants_lift.py`), **par
   leur nom** : `tests/unit/test_recovery_watch.py` (le monde du restore, et la machine de REC1),
