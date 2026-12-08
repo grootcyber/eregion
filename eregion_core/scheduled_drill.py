@@ -188,6 +188,11 @@ def _utc(value) -> datetime | None:
         return None
 
 
+def _stamp(at: datetime) -> str:
+    """A time said in UTC to the second, ``Z`` (DRL1j's line: a beat, its floor, its ceiling)."""
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 # ── One occurrence ─────────────────────────────────────────────────────────────────────
 
 class Occurrence:
@@ -451,8 +456,9 @@ class Occurrence:
                 if why:
                     self.unready[rid.lower()] = why
                     continue
-            if not self._ready(rid, since):
-                self.unready[rid.lower()] = f"no fresh Heartbeat within {self.ready_wait_s / 60:.0f} min"
+            why = self._ready(rid, since)
+            if why:
+                self.unready[rid.lower()] = why
 
     def _start(self, req: xr.Request, rid: str, state: str) -> str:
         """A stopped target started, in an armed session journaled before the call — "" when it
@@ -473,10 +479,14 @@ class Occurrence:
             return f"its start failed: {type(e).__name__}: {e}"[:200]
         return ""
 
-    def _ready(self, rid: str, since: datetime) -> bool:
+    def _ready(self, rid: str, since: datetime) -> str:
         """A Heartbeat fresh at each decision (DRL1i): no older than ``ready_wait_s`` then, nor than
-        ``since`` (a cold start's hour), nor later than now past the clocks' skew."""
+        ``since`` (a cold start's hour), nor later than now past the clocks' skew — "" when one comes
+        within the wait, else why not. A beat read but dropped is said with the bound it misses, once
+        per bound over the whole wait, and the reason names the last one (DRL1j)."""
         deadline = self.now() + timedelta(seconds=self.ready_wait_s)
+        said: set[str] = set()
+        dropped = ""
         while True:
             try:
                 beat = self.heartbeat(rid)
@@ -488,11 +498,26 @@ class Occurrence:
             now = self.now()
             floor = max(since, now - timedelta(seconds=self.ready_wait_s))
             if beat is not None and floor <= beat <= now + timedelta(seconds=CLOCK_SKEW_S):
-                return True
+                return ""
+            if beat is not None:
+                dropped = self._dropped(rid, beat, floor, now, said)
             if now >= deadline:
-                return False
+                why = f"no fresh Heartbeat within {self.ready_wait_s / 60:.0f} min"
+                return f"{why} (the last beat read, {dropped})"[:200] if dropped else why
             self.sleep(self.poll_s)
             self._checkpoint()
+
+    def _dropped(self, rid: str, beat: datetime, floor: datetime, now: datetime, said: set[str]) -> str:
+        """A beat read but not fresh (DRL1j): the bound it misses — later than now past the skew, or
+        before its floor (its budget then, or a cold start's hour) — said with the beat, the floor and
+        the ceiling, once per bound of a target's wait (its reads come back every ``poll_s`` for 10 min)."""
+        ceiling = now + timedelta(seconds=CLOCK_SKEW_S)
+        bound = f"after now + {CLOCK_SKEW_S} s" if beat > ceiling else "before its floor"
+        if bound not in said:
+            said.add(bound)
+            self.say(literal(f"[drill] {rid.rsplit('/', 1)[-1]}: Heartbeat {_stamp(beat)} dropped, {bound} — "
+                             f"floor {_stamp(floor)}, now + {CLOCK_SKEW_S} s {_stamp(ceiling)}")[:200])
+        return f"{_stamp(beat)}, {bound}"
 
     def _runner(self) -> er.Runner:
         info = {"name": self.drill.name, "sha256": self.sha, "occurrence": self.planned.isoformat()}
