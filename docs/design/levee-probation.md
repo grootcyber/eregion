@@ -145,7 +145,9 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   `end_probation`). **Écart au §7.3** : `glorfindel reset` garde la règle d'une probation vivante (la fin
 >   la retire) et ne retire que celle qu'aucun état ne nomme ; après un reset, une probation `suspended`
 >   reste, sa règle aussi, et ne finit jamais seule : la sortie du reset le dit, avec
->   `glorfindel probation end <vm>` (LEV4 r1) ;
+>   `glorfindel probation end <vm>` (LEV4 r1). Au balayage des orphelines, une probation ne tient que sa
+>   propre règle de ports, jamais une autre règle qui coupe sa VM (le blocage d'une carte supprimée sur son
+>   adresse réutilisée : U1, BLK2b4c, `sweep.py` `_held_vms(probation=…)`) ;
 > - **une levée retenue après la préparation** (LEV4 r1) : l'état `pending` repasse `suspended` s'il nomme
 >   une règle encore posée ou suit une réisolation (la VM reste en quarantaine : jamais lue vivante) ; une
 >   règle écrite puis retirée par le retour arrière reste nommée sous `cancelled` (horodatée) jusqu'à la

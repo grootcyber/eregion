@@ -328,6 +328,32 @@ def test_the_orphan_sweep_keeps_a_live_probations_rule_and_takes_off_one_nobody_
     assert orphan["removable"]
 
 
+@pytest.mark.parametrize("grouped", [False, True], ids=["per-address", "grouped"])
+def test_a_probation_holds_its_own_rule_never_a_gone_cards_block_that_cuts_it(monkeypatch, grouped):
+    """U1 (BLK2b4c): a VM's block, the VM deleted with its card, the address given to a new VM put in
+    probation — the block cuts the new VM, which Glorfindel holds for its port rule alone: an orphan, removable;
+    the probation's own rule stays. Before the fix the probation held both (LEV4's `_held_vms`)."""
+    from glorfindel.providers.azure import grouped_names
+    monkeypatch.setattr(grouped_names, "GROUPED", grouped)
+    f, c, vm = _world()
+    assert c.block_suspicious_ip(ATTACKER, vm)["status"] == "blocked"
+    blocks = {n for g in f.nsgs.values() for n in g["rules"] if n.startswith("glorfindel-block-")}
+    assert blocks
+    old = f.vms.pop(key(vm))["nics"][0]
+    nsg = f.nics.pop(key(old))["nsg"]
+    api = f.add_vm("rg-app", "api", [{"rg": "rg-app", "name": "api-nic", "ips": ["10.0.1.4"],
+                                      "subnet": next(iter(f.subnets.values()))["id"], "nsg": nsg}])
+    _prepared(api)
+    assert probation.place_ports(c, api) == ""
+    (name,) = _ours(f)
+    orphans = {o["rule"]: o for o in c.find_orphan_rules()}
+    assert name not in orphans
+    assert blocks <= set(orphans) and all(orphans[b]["removable"] for b in blocks), orphans
+    for b in blocks:
+        assert c.remove_orphan_rule(orphans[b])["removed"]
+    assert set(_ours(f)) == {name}
+
+
 def test_an_unreadable_probation_makes_no_rule_of_ours_an_orphan():
     f, c, vm = _world()
     _prepared(vm)
