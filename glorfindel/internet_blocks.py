@@ -2,15 +2,16 @@
 watch, lifted under its VM's lock (glorfindel/internet_lift.py), said in the VM's thread, traced.
 
 On the bench, 51 blocks of Internet addresses sat on bree for 19 days, never lifted: a block of the
-Internet had no end, the rules of an NSG pile up (Azure holds 1000 per NSG), and an address of the
-Internet changes hands. Now:
+Internet had no end, the rules of an NSG pile up (Azure's limits page, read on 07/12/2026, says 2,000
+per NSG — not measured, docs/design/blocage-groupe.md §10), and an address of the Internet changes hands.
+Now:
 
 - **7 days after the last detection of the address** (`EXPIRY_S`), its block is lifted: the last
   detection is the latest of the block's own moment (`blocked_at`) and of the address's noted detection
   (glorfindel/internet_seen.py) — or, the address absent from the store, of the store's floor (`since`:
   an absence says "not seen since the store notes", never "never seen"; a moment older than the floor read
   as it) — **each new detection renews it**, wherever it is seen;
-- **a cap of guard, `CAP_PER_NSG` blocks per NSG** (200, 400 rules): past it, the oldest blocks of the
+- **a cap of guard, `CAP_PER_NSG` blocks per NSG** (200, 400 rules, well under Azure's 2,000): past it, the oldest blocks of the
   Internet on that NSG (the last detection the furthest) are lifted, and said, until it holds 200 —
   counted as the pairs of rules every recorded block places there (`active_blocks()`), the exposed zone's
   included, whatever their address; a perimeter's pair, shared by the VMs of a subnet, counted once and
@@ -137,7 +138,8 @@ def _pairs(entry: dict) -> set[tuple[str, str]]:
     """The pairs of rules the entry places: (its NSG, the pair's inbound name), lower-cased. A grouped pair
     (BLK2b1, `grouped` on its placement) holds every address its VM blocks there: each counts as its own pair
     (§10, `@<the VM>|<the address>`) — never one for all, never lifted with the others: lifting one address
-    rewrites the list without it, it takes no other address off."""
+    rewrites the list without it, it takes no other address off. During a migration (BLK2b4), the old pair per
+    address beside the grouped pair on the same NSG is the same address: counted once (M2595)."""
     own = f"@{entry.get('resource_id') or ''}|{entry.get('ip') or ''}".lower()
     placed = [p for p in entry.get("placements") or [] if isinstance(p, dict) and p.get("nsg_name") and p.get("rule")]
     grouped = {(f"{p.get('nsg_rg')}/{p.get('nsg_name')}".lower(), str(p["rule"]).lower())
@@ -145,6 +147,7 @@ def _pairs(entry: dict) -> set[tuple[str, str]]:
     pairs = {(f"{p.get('nsg_rg')}/{p.get('nsg_name')}".lower(), str(p.get("rule")).lower()) for p in placed}
     if entry.get("nsg") and entry.get("rule"):
         pairs.add((str(entry["nsg"]).lower(), str(entry["rule"]).lower()))
+    grouped |= {(nsg, rule) for nsg, rule in pairs if any(nsg == g for g, _ in grouped)}   # BLK2b4: a coexistence
     return {(nsg, own) if (nsg, rule) in grouped else (nsg, rule) for nsg, rule in pairs}
 
 

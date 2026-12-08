@@ -182,6 +182,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | crochet `provided` | `drain_blocked_ip` (ISO6b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut `NotProvided`, la coupure `unsupported`, le blocage non vérifié) | `glorfindel/block_cut.py:98` (`provided`) | `azure/block_drain.py:86` |
 | crochet `provided` | `isolate_withholding` (ISO10b, 07/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; l'isolement qui retire de l'accès forensique de cette isolation les sources forensiques du signal ; défaut : non suivi, l'isolement de toujours, la note dit qu'il ne tient pas contre l'adresse) | `glorfindel/response/forensic_source.py` (`isolate`), lu par `agent.py` (`execute_action`), `queue_watch.py` et `action_breaker.py` | `azure/forensic_withhold.py` (`isolate_withholding`) |
 | crochet `provided`, lu sur la classe | `perimeter_nsg_now` (RSM3 ; déclaré par CTR5b, 07/12, avant le gel, la ligne 1.0 de la table réécrite ; le NSG que porte maintenant le sous-réseau de la carte primaire, demandé avant qu'une repose écrive une paire du périmètre ; défaut : non suivi, la repose ne demande rien, comme avant — jamais « aucun NSG », qui ferait refuser chaque repose, ni le NSG enregistré, une vérification qui n'en serait pas une) | `glorfindel/reassert_gone.py:151` (`refused_elsewhere`, `provided(connector, "perimeter_nsg_now", on_class=True)`) | `azure/perimeter.py:265` |
+| crochet `provided`, lu sur la classe | `migrate_grouped` (BLK2b4, 08/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; le déplacement des blocages par adresse d'une VM dans sa paire groupée, dans tous les modes, la forme seule, jamais un blocage, BLK2-Q1 ; défaut : non suivi, rien ne bouge, les paires par adresse restent — la forme d'un adaptateur sans paire groupée) | `glorfindel/response/grouped_migration.py` (`migrate_pass`, `provided(connector, "migrate_grouped", on_class=True)`), lu par `glorfindel/watch/passes.py` avant la réaffirmation | `azure/grouped_migrate.py` (`migrate_grouped`) |
 | attribut | `dry_run`, `read_only` (déclarés, `glorfindel/providers/interface.py:203-204`) | `agent.py:2074`, `audit.py:80`, `:92`, `:429`, `:634`, `glorfindel/block_cut.py:95`, `cli.py:406`, `dormant_isolations.py:135`, `drain_watch.py:97`, `glorfindel/gestures.py:194`, `orphans.py:249`, `:270`, `posture.py:124`, `glorfindel/probation.py:365`, `glorfindel/probation_end.py:63`, `glorfindel/queue_watch.py:226`, `readiness.py:242`, `reassert.py:249`, `glorfindel/reassert_probation.py:41`, `glorfindel/release_precondition.py:259` ; `read_only` aussi par `glorfindel/watch/` (`breaker_tasks.py:29`, `housekeeping.py:114`, `internet_expiry_tasks.py:28`, `probation_tasks.py:25`) | l'adaptateur |
 | attribut | `account_id` (le nom public qui remplace `_subscription_id`, CTR5 ; déclaré, `interface.py:205`) | `cli.py:1395`, `readiness.py:234` | l'adaptateur |
 | attribut posé | `explicit_credential` | posé par `glorfindel/restore_executor.py:531`, sur un `AzureConnector` construit là | lu par l'adaptateur, `azure/connector.py:139` ; sa valeur construite par la fonction `explicit_credential`, `:230` |
@@ -189,12 +190,13 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 
 **En tout** (recompté le 07/12 sur `glorfindel/providers/declared.py`) : dix-sept méthodes de la table
 appelées directement par Glorfindel (dix-huit avec `list_nsgs`, de la console seule), un argument hors
-d'une signature déclarée, dix-sept crochets, cinq attributs (`grouped_host` ajouté par BLK2b2, hors
+d'une signature déclarée, dix-huit crochets, cinq attributs (`grouped_host` ajouté par BLK2b2, hors
 contrat) ; plus aucune lecture que l'interface ne déclare pas (`perimeter_nsg_now` l'est depuis CTR5b,
 ci-dessous). Les vérifications et lectures déclarées
 (`Verifications`) sont vingt : ces dix-sept, et `control_topology`, `client_network`, `permission_mode`
-(CTR5, ci-dessous). Les dix-sept crochets (`Hooks`) : les quatorze de l'inventaire, `drain_blocked_ip`
-(ISO6b), `isolate_withholding` (ISO10b) et `perimeter_nsg_now` (RSM3, déclaré par CTR5b). Depuis CTR5, le
+(CTR5, ci-dessous). Les dix-huit crochets (`Hooks`) : les quatorze de l'inventaire, `drain_blocked_ip`
+(ISO6b), `isolate_withholding` (ISO10b), `perimeter_nsg_now` (RSM3, déclaré par CTR5b) et
+`migrate_grouped` (BLK2b4). Depuis CTR5, le
 cœur les lit tous par `provided(connector, nom)` (`glorfindel/providers/interface.py:118`), plus aucun par
 `getattr` : `provided` rend `None` quand l'adaptateur garde le défaut de l'interface (celui qui lève
 `NotProvided`), et la passe qui le lirait ne fait rien. Restent lus par `getattr`, avec un repli, quatre
@@ -763,7 +765,7 @@ Ce qui a changé :
   une vérification rend `ok` faux avec sa raison (« not verifiable »), un balayage ou un retrait ne
   fait rien et le dit, une lecture lève `NotProvided`, le régime des identifiants vaut `unknown`.
   Jamais « prêt », jamais « rien ».
-- **Les dix-sept crochets** (`Hooks` ; le quinzième, `drain_blocked_ip`, ajouté par ISO6b, le seizième, `isolate_withholding`, par ISO10b, le dix-septième, `perimeter_nsg_now`, par CTR5b, avant le gel), chacun avec un défaut qui lève `NotProvided` en disant ce
+- **Les dix-huit crochets** (`Hooks` ; le quinzième, `drain_blocked_ip`, ajouté par ISO6b, le seizième, `isolate_withholding`, par ISO10b, le dix-septième, `perimeter_nsg_now`, par CTR5b, le dix-huitième, `migrate_grouped`, par BLK2b4, avant le gel), chacun avec un défaut qui lève `NotProvided` en disant ce
   qu'il ne suit pas. Le cœur les lit par `provided(connector, nom)` (`interface.py`) : le défaut de
   l'interface n'est pas un crochet, la passe qui le lirait ne fait rien, comme avant. `perimeter_nsg_now`
   se lit sur la classe (`provided(…, on_class=True)`) : un double qui répond à tout nom n'est pas

@@ -43,13 +43,13 @@ MUTANTS = [
      "        if False:\n"
      '            dropped.append(f"{ip} (an address of the NIC)")\n'),
     ("M2505", "a lift deletes the grouped pair: every other address of the VM unblocked with it (BLK2b1)", LIFT,
-     "        if not written:                           # the last address out: the pair goes, never an empty "
-     "list\n",
-     "        if True:\n"),
+     "            if not its:                           # the last address out: the half goes, never an empty list "
+     "(C3)\n",
+     "            if True:\n"),
     ("M2506", "the last address out writes an empty list instead of deleting the pair (BLK2b1)", LIFT,
-     "        if not written:                           # the last address out: the pair goes, never an empty "
-     "list\n",
-     "        if False:\n"),
+     "            if not its:                           # the last address out: the half goes, never an empty list "
+     "(C3)\n",
+     "            if False:\n"),
     ("M2507", "the shadow judged for every member: an allow of another address read as one bypassing the address "
      "added (BLK2b1)", GROUPED,
      "        shadowed = _shadowing_rules(plan[\"existing\"], prio, inbound_src=[ip], inbound_dst=vm_ips,\n",
@@ -75,11 +75,11 @@ MUTANTS = [
     ("M2513", "the intention written after the PUTs: a cut between them, the address in the list on Azure and "
      "in no entry (E2, BLK2b1)", GROUPED,
      "                     threat_port, exposed)           # E2: before the first PUT\n"
-     "        self._put_grouped(nsg_rg, nsg_name, in_name, \"Inbound\", prio[\"inbound\"], members, nic_side)\n"
-     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, members)\n",
+     "        self._put_grouped(nsg_rg, nsg_name, in_name, \"Inbound\", prio[\"inbound\"], inbound, nic_side)\n"
+     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, outbound)\n",
      "                     threat_port, exposed) if False else None\n"
-     "        self._put_grouped(nsg_rg, nsg_name, in_name, \"Inbound\", prio[\"inbound\"], members, nic_side)\n"
-     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, members)\n"
+     "        self._put_grouped(nsg_rg, nsg_name, in_name, \"Inbound\", prio[\"inbound\"], inbound, nic_side)\n"
+     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, outbound)\n"
      "        note_placing(vm_name, ip, resource_id, [{\"nsg_rg\": nsg_rg, \"nsg_name\": nsg_name, \"rule\": "
      "in_name}], threat_port, exposed)\n"),
     ("M2514", "the read-back by the rule's presence: a 429 before the write confirmed by A's rule there (E4, "
@@ -93,8 +93,8 @@ MUTANTS = [
      "dsts):\n"),
     ("M2517", "the number judged on one direction: the outbound written at the inbound's number, moved down "
      "behind what it preceded (I5R, §14, BLK2b1)", GROUPED,
-     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, members)\n",
-     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"inbound\"], nic_side, members)\n"),
+     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, outbound)\n",
+     "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"inbound\"], nic_side, outbound)\n"),
     ("M2518", "the joker on the NIC's side on its own NSG: the deny written for every address, not the NIC's "
      "(L24, BLK2b1)", GROUPED,
      '        nic_side = ips or ["*"]                  # the joker only without an address, on an NSG not shared '

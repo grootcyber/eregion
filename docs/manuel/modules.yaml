@@ -1327,6 +1327,16 @@ briques:
     issue: 1822
     doc: docs/design/blocage-groupe.md
 
+  - id: g-blocage-groupe-migration
+    composant: glorfindel
+    poste: g-agir
+    nom: "The move into the grouped pair, still behind the switch that is off (BLK2b4): the watch migrates every VM's pairs per address, human_only included (the form only), written before it removes, under the VM's lock, resumable; an old pair an allow separates from the grouped pair kept and said; a promotion proven before it takes an address out; the admission by NSG and direction, BLK1's room counted first; the fake Azure's limits; BLK2b5 turns it on after the bench"
+    etat: main
+    release: "0.7"
+    lots: [BLK2b4]
+    issue: 1822
+    doc: docs/design/blocage-groupe.md
+
   - id: g-mouvement-lateral
     composant: glorfindel
     poste: g-garder

@@ -138,15 +138,24 @@ class GroupedGuardsMixin:
     def _rejudge(self, members: list[str], on_azure: set[str], ip: str, key: tuple, vm_name: str,
                  resource_id: str, said: dict) -> list[str]:
         """The members to write: each one whose deny Azure does not hold judged again by the guard at the write —
-        refused, it is abandoned (BLK2-Q6). `ip`, judged already, and one Azure holds (ISO9) stay."""
+        refused, it is abandoned (BLK2-Q6). `ip`, judged already, and one Azure holds (ISO9) stay. Direction by
+        direction (C3, BLK2b4): a refused member one half alone still holds stays on that half only — noted in
+        `on_azure.one_way` (a `Held`), said, its entry kept while that half holds it."""
+        halves = getattr(on_azure, "halves", None) or {"in": set(on_azure), "out": set(on_azure)}
         out: list[str] = []
         for m in members:
-            if m == ip or _host(m) in on_azure:
+            h = _host(m)
+            if m == ip or (h in halves["in"] and h in halves["out"]):
                 out.append(m)
                 continue
             try:
                 blockable_ip(m)
             except ValueError:
+                if held := [d for d in ("in", "out") if h in halves[d]]:     # C3: the refusal in force stays
+                    on_azure.one_way[m] = held[0]
+                    said.setdefault("one_way", []).append(f"{m} ({'inbound' if held[0] == 'in' else 'outbound'})")
+                    out.append(m)
+                    continue
                 self._abandon(vm_name, resource_id, m, key)
                 said.setdefault("abandoned", []).append(m)
                 continue

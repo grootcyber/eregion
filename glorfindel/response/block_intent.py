@@ -81,3 +81,35 @@ def putting_back():
 
 def is_putting_back() -> bool:
     return _PUTTING_BACK.get()
+
+
+def note_migrating(vm_name: str, ip: str, resource_id: str, on: list[dict], old: dict) -> bool:
+    """BLK2b4 (§7, E2): `ip`'s migration from its pair per address `old` to the grouped pair `on`, written before
+    any PUT — `placing_on` (every list of that pair counts it) and `migrating_from`, never `placing_at`: the
+    reassertion resumes `placing_at` as an addition, and a migration adds nothing. False: no entry (nothing)."""
+    _set_aside_unreadable(resource_id or vm_name, _BLOCK_STATE_DIR)
+    entries = _load_block_entries(resource_id or vm_name)
+    entry = next((e for e in entries if e.get("ip") == ip), None)
+    if entry is None:
+        return False
+    seen = {_key(p) for p in entry.get("placing_on") or [] if isinstance(p, dict)}
+    entry["placing_on"] = [*(entry.get("placing_on") or []), *(p for p in on if _key(p) not in seen)]
+    entry["migrating_from"] = {"nsg_rg": old.get("nsg_rg", ""), "nsg_name": old.get("nsg_name", ""),
+                               "rule": old.get("rule", ""), "at": datetime.now(timezone.utc).isoformat()}
+    _note_written("blocks", entries)
+    _write_state(_BLOCK_STATE_DIR, vm_name, resource_id, entries)
+    return True
+
+
+def done_migrating(vm_name: str, ip: str, resource_id: str, placements: list[dict], **mirror) -> None:
+    """The migration's last step: the entry's placements as they stand once the old pair is off, its mirror moved
+    when that pair was it (`mirror`), the marks taken off — in one write."""
+    entries = _load_block_entries(resource_id or vm_name)
+    entry = next((e for e in entries if e.get("ip") == ip), None)
+    if entry is None:
+        return
+    entry.update(placements=placements, **mirror)
+    entry.pop("migrating_from", None)
+    entry.pop("placing_on", None)
+    _note_written("blocks", entries)
+    _write_state(_BLOCK_STATE_DIR, vm_name, resource_id, entries)

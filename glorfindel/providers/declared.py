@@ -8,7 +8,8 @@ Two kinds, both inherited by `CloudConnector` (glorfindel/providers/interface.py
   `NotProvided`: never « ready », never « nothing there ».
 - `Hooks`: what the reassertion follows when the adapter can — the session cut after an isolation, the
   orphan rules, an altered quarantine, an older version's isolation, the subnet's NSG read again before a
-  perimeter pair is put back (RSM3, CTR5b) —, the cut of a blocked address's
+  perimeter pair is put back (RSM3, CTR5b), the move of the blocks per address into the grouped pair (BLK2b4)
+  —, the cut of a blocked address's
   sessions after a login seen from it (ISO6b, glorfindel/block_cut.py), and the isolation that withdraws the
   signal's forensic source from its forensic access (ISO10b: without it, a plain `isolate_vm`, said). The core
   reads each through `provided(connector, name)` (interface.py): the interface's default is no hook, so the
@@ -64,6 +65,7 @@ FOLLOWS = {
     "drain_blocked_ip": "the cut of the sessions a blocked address holds open, after a login seen from it",
     "isolate_withholding": "the signal's forensic source withdrawn from its isolation (ISO10b)",
     "perimeter_nsg_now": "the subnet's NSG read again before a perimeter pair is put back (RSM3)",
+    "migrate_grouped": "the move of a VM's blocks per address into its grouped pair (BLK2b4)",
 }
 
 
@@ -263,3 +265,11 @@ class Hooks:
         `provided(…, on_class=True)`). Not provided: the put-back asks nothing, as before — never None (« no NSG
         », every put-back refused) nor the NSG recorded (a check that is none)."""
         raise NotProvided(not_done(self, "perimeter_nsg_now"))
+
+    def migrate_grouped(self, resource_id: str) -> dict:
+        """The VM's blocks per address moved into its grouped pair, in every mode — the form only, never a block
+        (BLK2-Q1, BLK2b4): {status, resource_id, migrated, kept, failed}. Asked by the watch's pass before each
+        reassertion (`glorfindel/response/grouped_migration.py`, read through `provided(…, on_class=True)`). Not
+        provided: nothing moves, the pairs per address stay as they are — the form of an adapter without a grouped
+        pair."""
+        raise NotProvided(not_done(self, "migrate_grouped"))

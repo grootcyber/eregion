@@ -35,7 +35,8 @@ from glorfindel.providers.azure.nsg import (
     _shadowing_rules,
 )
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
-from glorfindel.providers.azure.grouped_lift import _named, grouped_members, judge_foreign, listed
+from glorfindel.providers.azure.grouped_limits import admit, liftable
+from glorfindel.providers.azure.grouped_lift import _named, grouped_members, Held, judge_foreign, listed
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.providers.azure.unblock import _placement_key
 from glorfindel.response.block_intent import done_placing, note_placing
@@ -164,6 +165,36 @@ class GroupedBlockMixin:
         """The pair written from the state, read back, the address's old pair per address taken off (I4D)."""
         in_name, out_name = plan["own"]
         prio = plan["priority"]
+        inbound, outbound, nic_side = self._grouped_lists(t, ip, vm_name, resource_id, nsg_rg, nsg_name, plan, said)
+        note_placing(vm_name, ip, resource_id, [{"nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": in_name}],
+                     threat_port, exposed)           # E2: before the first PUT
+        self._put_grouped(nsg_rg, nsg_name, in_name, "Inbound", prio["inbound"], inbound, nic_side)
+        self._put_grouped(nsg_rg, nsg_name, out_name, "Outbound", prio["outbound"], nic_side, outbound)
+        placement["rule"] = in_name               # read back on both sides: placed (E2)
+        self._grouped_shadow(t, ip, plan, placement, threat_port)
+        left = list(plan["left"]) + self._drop_per_address(t, ip, vm_name, nsg_rg, nsg_name, plan, holders,
+                                                           placement)
+        if left:
+            placement["left"] = left
+
+    @staticmethod
+    def _grouped_shadow(t: dict, ip: str, plan: dict, placement: dict, threat_port: int | None) -> None:
+        """The shadow judged for the address added, at the number written (§5)."""
+        prio = plan["priority"]
+        vm_ips = list(t["private_ips"] or []) or None
+        shadowed = _shadowing_rules(plan["existing"], prio, inbound_src=[ip], inbound_dst=vm_ips,
+                                    outbound_src=vm_ips, outbound_dst=[ip], port=threat_port)
+        unsure = _bypass_unsure(shadowed)
+        placement.update({"shadowed_by": [x for x in shadowed if x not in unsure]},
+                         **({"maybe_shadowed_by": unsure} if unsure else {}))
+
+    def _grouped_lists(self, t: dict, ip: str, vm_name: str, resource_id: str, nsg_rg: str, nsg_name: str,
+                       plan: dict, said: dict) -> tuple[list[str], list[str], list[str]]:
+        """(the inbound rule's sources, the outbound rule's destinations, the NIC's side) of the pair `plan`
+        writes: the state's members, judged again direction by direction (BLK2-Q6, C3), what Azure holds that the
+        guards leave (BLK2-Q3) — then admitted (§10, grouped_limits.py). Raised before any write."""
+        in_name, out_name = plan["own"]
+        prio = plan["priority"]
         if any(n > LAST for n in prio.values()):
             raise PriorityRangeFull(
                 f"priority_range_full: NSG {nsg_rg}/{nsg_name}, no free number from {FIRST} to {LAST} for the "
@@ -173,10 +204,11 @@ class GroupedBlockMixin:
             raise RuntimeError(f"NIC {t['nic_short']} has no private IP — cannot scope the block on its shared NSG")
         nic_side = ips or ["*"]                  # the joker only without an address, on an NSG not shared (L24)
         key = (nsg_rg.lower(), nsg_name.lower(), in_name.lower())
-        members, dropped = grouped_members(_load_block_entries(resource_id or vm_name), key, ips, add=ip)
+        entries = _load_block_entries(resource_id or vm_name)
+        members, dropped = grouped_members(entries, key, ips, add=ip)
         said["dropped"] += [d for d in dropped if d not in said["dropped"]]
         existing = {_rule_name(r).lower(): r for r in plan["existing"]}
-        on_azure = set().union(*(listed(existing.get(n.lower())) for n in (in_name, out_name)))
+        on_azure = Held(listed(existing.get(in_name.lower())), listed(existing.get(out_name.lower())))
         members = self._rejudge(members, on_azure, ip, key, vm_name, resource_id, said)   # BLK2-Q6
         kept, refused = judge_foreign(on_azure - set(members), ips)     # BLK2-Q3: kept and said, if the guards
         said["foreign"] += [k for k in kept if k not in said["foreign"]]     # leave it; else not written again
@@ -186,21 +218,10 @@ class GroupedBlockMixin:
         # past the list written is not carried over — an allow lets through, it never takes in —, said.
         if past := sorted(set().union(*map(_named, self._turned_half(plan))) - set(members) - {ip, "*", "any", ""}):
             said["not_carried"] = sorted({*said.get("not_carried", []), *past})
-        note_placing(vm_name, ip, resource_id, [{"nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": in_name}],
-                     threat_port, exposed)           # E2: before the first PUT
-        self._put_grouped(nsg_rg, nsg_name, in_name, "Inbound", prio["inbound"], members, nic_side)
-        self._put_grouped(nsg_rg, nsg_name, out_name, "Outbound", prio["outbound"], nic_side, members)
-        placement["rule"] = in_name               # read back on both sides: placed (E2)
-        vm_ips = ips or None
-        shadowed = _shadowing_rules(plan["existing"], prio, inbound_src=[ip], inbound_dst=vm_ips,
-                                    outbound_src=vm_ips, outbound_dst=[ip], port=threat_port)
-        unsure = _bypass_unsure(shadowed)
-        placement.update({"shadowed_by": [x for x in shadowed if x not in unsure]},
-                         **({"maybe_shadowed_by": unsure} if unsure else {}))
-        left = list(plan["left"]) + self._drop_per_address(t, ip, vm_name, nsg_rg, nsg_name, plan, holders,
-                                                           placement)
-        if left:
-            placement["left"] = left
+        inbound, outbound = on_azure.side(members, "in"), on_azure.side(members, "out")
+        admit(plan["existing"], plan["own"], inbound, outbound, nic_side, f"{nsg_rg}/{nsg_name}",
+              liftable(entries, members, ip))     # §10: by NSG and direction, BLK1's room counted first (E5)
+        return inbound, outbound, nic_side
 
     def _drop_per_address(self, t: dict, ip: str, vm_name: str, nsg_rg: str, nsg_name: str, plan: dict,
                           holders: dict, placement: dict) -> list[dict]:
@@ -286,6 +307,8 @@ class GroupedBlockMixin:
                                     "(--merge-azure-list, BLK2-Q5): "),
                          ("abandoned", "no longer on Azure and refused by the guard at the write now, not written "
                                        "again, its entry closed there (BLK2-Q6): "),
+                         ("one_way", "refused by the guard at the write now and held by one rule of the pair only: "
+                                     "kept in that direction alone, its entry kept (ISO9, BLK2-Q6): "),
                          ("not_carried", "named by the allow someone turned the grouped pair into, not carried into "
                                          "the deny put back (BLK2-Q3, `glorfindel block` to adopt it): ")):
             if said.get(k):

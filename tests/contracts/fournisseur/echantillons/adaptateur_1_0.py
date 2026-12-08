@@ -130,6 +130,8 @@ CALLS = {
     # CTR5b: the subnet's NSG read again before a perimeter pair is put back — by default, not provided: the
     # put-back asks nothing, never « no NSG » nor the NSG its entry records.
     "perimeter_nsg_now": {"resource_id": _VM},
+    # BLK2b4: the move of a VM's blocks per address into its grouped pair — by default, not provided: nothing moves.
+    "migrate_grouped": {"resource_id": _VM},
     # LEV4: the probation's ports rule — by default, held and never « placed » nor « present ».
     "plan_probation_rule": {"resource_id": _VM},
     "place_probation_rule": {"resource_id": _VM},
@@ -166,6 +168,7 @@ DEFAULTS = {
         "drain_blocked_ip": {"raises": 'NotProvided: SampleConnector: drain_blocked_ip not provided — the cut of the sessions a blocked address holds open, after a login seen from it: not followed'},
         "isolate_withholding": {"raises": "NotProvided: SampleConnector: isolate_withholding not provided — the signal's forensic source withdrawn from its isolation (ISO10b): not followed"},
         "perimeter_nsg_now": {"raises": "NotProvided: SampleConnector: perimeter_nsg_now not provided — the subnet's NSG read again before a perimeter pair is put back (RSM3): not followed"},
+        "migrate_grouped": {"raises": "NotProvided: SampleConnector: migrate_grouped not provided — the move of a VM's blocks per address into its grouped pair (BLK2b4): not followed"},
         "permission_mode": {"returns": "'unknown'"},
         "place_probation_rule": {"returns": '{\'status\': \'held\', \'placements\': [], \'why\': "SampleConnector: place_probation_rule not provided — the probation\'s ports rule, placed and read back (LEV4): not verifiable"}'},
         "plan_probation_rule": {"returns": '{\'needed\': True, \'placed\': False, \'why\': "SampleConnector: plan_probation_rule not provided — where a probation\'s ports rule goes (LEV4): not verifiable", \'placements\': []}'},

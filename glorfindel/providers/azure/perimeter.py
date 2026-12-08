@@ -332,10 +332,18 @@ class PerimeterMixin:
         from glorfindel.response.state import _load_block_entries
         placed = recorded_names({}, _load_block_entries(resource_id) if resource_id else [], resource_id)
 
+        from glorfindel.providers.azure.grouped_cover import uncovered
+        cover: dict = {}
+
+        def lifts(pl: dict, mates) -> bool:   # BLK2b4: never rewritten before the proof of coverage (§8, M2576)
+            if why := uncovered(self._network, cover, nsg, rule_name, prev["ip"], pl):
+                guarded.append(why)
+                return False
+            return self._lift_grouped(pl, prev["ip"], resource_id, guard, mates, guarded, [], q3)
+
         def drops(nsg_rg: str, nsg_name: str, rule: str, nic: str, mates) -> bool:
             if is_grouped_name(rule):         # BLK2b1: a grouped pair by its content, never both names
-                return self._lift_grouped({"nic_id": nic, "nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": rule},
-                                          prev["ip"], resource_id, guard, mates, guarded, [], q3)
+                return lifts({"nic_id": nic, "nsg_rg": nsg_rg, "nsg_name": nsg_name, "rule": rule}, mates)
             names = (rule, f"{rule}-out")
             short = nic.rstrip("/").rsplit("/", 1)[-1]
             said = [w for n in names if (w := older_undo_refusal(self._network, nsg_rg, nsg_name, n, nic, short,
@@ -351,8 +359,7 @@ class PerimeterMixin:
             if off_ids is None or (pl.get("nic_id") or "").rstrip("/").lower() in off_ids:
                 kept.append(pl)               # not behind the perimeter (or unknown): kept
             elif pl.get("grouped"):           # BLK2b1: the list written again without it (§8), never deleted
-                (dropped.append(pl["rule"]) if self._lift_grouped(pl, prev["ip"], resource_id, guard, mates,
-                                                                  guarded, [], q3) else kept.append(pl))
+                (dropped.append(pl["rule"]) if lifts(pl, mates) else kept.append(pl))
             elif drops(pl["nsg_rg"], pl["nsg_name"], pl["rule"], pl.get("nic_id", ""), mates):
                 dropped.append(pl["rule"])
             else:
@@ -368,6 +375,10 @@ class PerimeterMixin:
         kept = [{**k, "grouped": True} if is_grouped_name(k.get("rule") or "") else k for k in kept]
         from glorfindel.providers.azure.grouped_lift import foreign_line
         guarded += [foreign_line(x) for x in q3["foreign"]]      # said `foreign` by the block (BLK2b2)
+        guarded += [f"{m}: no longer on Azure and refused by the guard now, not written again, its entry closed "
+                    "there (BLK2-Q6)" for m in q3.get("abandoned", [])]     # BLK2b4: limit (a) of BLK2b2
+        guarded += [f"{m}: refused by the guard now, held by one rule of the grouped pair only, kept that way "
+                    "(ISO9, BLK2-Q6)" for m in q3.get("one_way", [])]
         return dropped, kept, guarded
 
     @staticmethod

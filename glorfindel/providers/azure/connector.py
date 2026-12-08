@@ -39,6 +39,7 @@ from glorfindel.providers.azure.unblock_away import UnblockAwayMixin
 from glorfindel.providers.azure.grouped_block import GroupedBlockMixin
 from glorfindel.providers.azure.grouped_guards import GroupedGuardsMixin
 from glorfindel.providers.azure.grouped_lift import GroupedLiftMixin
+from glorfindel.providers.azure.grouped_migrate import GroupedMigrateMixin
 from glorfindel.providers.azure.verify import VerifyMixin
 from glorfindel.providers.azure.verify_block import VerifyBlockMixin
 from glorfindel.providers.interface import CloudConnector
@@ -66,6 +67,7 @@ class AzureConnector(
     UnblockAwayMixin,
     GroupedBlockMixin,
     GroupedLiftMixin,
+    GroupedMigrateMixin,
     GroupedGuardsMixin,
     PerimeterMixin,
     BackupMixin,
@@ -320,6 +322,9 @@ AzureConnector.vm_gone = _a_vm_id_or_unknown(AzureConnector.vm_gone)     # ISO23
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
               "drain_blocked_ip", "sweep_vm_rules"):
     setattr(AzureConnector, _name, _a_vm_id(getattr(AzureConnector, _name)))
+# BLK2b4: the migration into the grouped pair rewrites the VM's lists — under its lock, in its subscription, a
+# VM's id refused before any of it (the same order as the writers above).
+AzureConnector.migrate_grouped = _a_vm_id(_same_subscription(_one_writer(AzureConnector.migrate_grouped)))
 
 
 def explicit_credential(environ):

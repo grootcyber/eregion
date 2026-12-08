@@ -79,6 +79,7 @@ const ESC_LABELS = {
   identity_change:     'Entra ID, detection only',
   protected_address:   'protected address (never blocked)',
   protected_block:     'block held on an address now protected (the protection never lifts it: unblock by hand)',   // ISO9
+  grouped_migrated:    'blocks per address moved into the grouped pair (the form only, never a block)',   // BLK2b4
   lateral_source:      'isolation of the source VM proposed (a brute force from the client\'s network), never run alone',
   lateral_unknown_source: 'brute force from the client\'s network, no monitored VM to isolate (to examine)',
   client_network_unreadable: 'client network unreliable (blocks outside the Internet refused)',
@@ -135,7 +136,7 @@ function _ruleTitle(e) { return Console.ruleTitle(e); }
 const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altered', 'proposed_rule',
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending', 'identity_held', 'identity_uncertain',
-  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed', 'protected_block',
+  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed', 'protected_block', 'grouped_migrated',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
