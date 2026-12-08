@@ -20,6 +20,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
+from eregion_core import log_query
 from eregion_core.next_link import NotALink, PagesRead, next_link
 
 ARM = "https://management.azure.com"
@@ -172,15 +173,6 @@ def latest_execution(executions: list[dict], since: datetime) -> dict | None:
     return max(started, key=lambda p: p[0])[1] if started else None
 
 
-def _rows(body: dict) -> list[dict]:
-    tables = body.get("tables") or body.get("Tables") or []
-    if not tables:
-        return []
-    t = tables[0]
-    cols = [c.get("name") or c.get("ColumnName") for c in t.get("columns") or t.get("Columns") or []]
-    return [dict(zip(cols, row)) for row in t.get("rows") or t.get("Rows") or []]
-
-
 # ── The bench, as a run reads and touches it ──────────────────────────────────────────
 
 class ChaosStudio:
@@ -282,7 +274,7 @@ class ChaosStudio:
     def query(self, kql: str) -> list[dict]:
         r = self._call("post", f"{self.workspace_id()}/api/query", LOGS_API,
                        body={"query": kql, "timespan": "PT1H"})
-        return _rows(r.json())
+        return log_query.rows(r.json())   # the first table, in either form (DRL1h)
 
     # writes — the journal first
     def _before(self, action: str, target: str, detail: str = "") -> None:

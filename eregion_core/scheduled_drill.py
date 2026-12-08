@@ -56,6 +56,7 @@ from typing import Callable
 from eregion_core import channel_reader, drill_arming as da, exercise_runner as er
 from eregion_core import drill as dr
 from eregion_core import exercise_request as xr
+from eregion_core import log_query
 from eregion_core import orodruin, runs_layout, watch_gate
 from eregion_core.terminal import literal
 
@@ -149,7 +150,10 @@ class Arm:
         self._call("post", f"{vm_id}/start", COMPUTE_API)
 
     def last_heartbeat(self, vm_id: str) -> datetime | None:
-        """The VM's last Heartbeat in the bench's workspace (Log Analytics Reader, through ARM)."""
+        """The VM's last Heartbeat in the bench's workspace (Log Analytics Reader, through ARM), in UTC
+        — None when the query's ``LastSeen`` is null, absent or unreadable. Read by the shared reader
+        (``log_query.rows``): the first table, its column by name, in ARM's form (``Tables``, ``Rows``)
+        as in the direct API's — never another table, whose ``Timestamp`` is the query's hour (DRL1h)."""
         sub = os.environ.get("AZURE_SUBSCRIPTION_ID") or ""
         rg = os.environ.get(orodruin.BENCH_RG_ENV) or orodruin.DEFAULT_BENCH_RG
         ws = os.environ.get(WORKSPACE_ENV) or DEFAULT_WORKSPACE
@@ -158,14 +162,19 @@ class Arm:
                           f"Microsoft.OperationalInsights/workspaces/{ws}/api/query", LOGS_API,
                           body={"query": f"Heartbeat | where _ResourceId =~ '{rid}' "
                                          "| summarize LastSeen = max(TimeGenerated)", "timespan": "PT1H"})
-        for table in body.get("tables") or []:
-            for row in table.get("rows") or []:
-                if row and row[0]:
-                    try:
-                        return datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
-                    except ValueError:
-                        return None
+        first = log_query.rows(body)
+        return _utc((first[0] if first else {}).get("LastSeen"))
+
+
+def _utc(value) -> datetime | None:
+    """A time read from a query's cell, in UTC — None when it is null, empty or unreadable."""
+    if not isinstance(value, str) or not value:
         return None
+    try:
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 # ── One occurrence ─────────────────────────────────────────────────────────────────────

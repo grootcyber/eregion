@@ -536,6 +536,182 @@ def test_a_target_started_without_a_fresh_heartbeat_is_not_ready(tmp_path):
     assert clock.t - T0 >= timedelta(minutes=10)
 
 
+# ── The Heartbeat as ARM answers it (DRL1h, #1897) ────────────────────────────────────
+# The answer ARM gave on 08/12 to the drill's very query, measured with a reader's identity, reduced:
+# Table_0 the result (``LastSeen``, seven decimals), Table_1 the visualization, Table_2 the query's
+# status — its ``Timestamp`` the hour of the query, never a Heartbeat. No identifier kept.
+MEASURED = "2026-12-08T19:43:39.7677518Z"
+_VISUALIZATION = '{"Visualization":null,"Title":null,"Accumulate":false,"Ymin":"NaN","Ymax":"NaN"}'
+
+
+def _arm_answer(last_seen=MEASURED, *, status_at="2026-12-08T19:44:28.6377935Z"):
+    return {"Tables": [
+        {"Columns": [{"ColumnName": "LastSeen", "ColumnType": "datetime", "DataType": "DateTime"}],
+         "Rows": [[last_seen]], "TableName": "Table_0"},
+        {"Columns": [{"ColumnName": "Value", "ColumnType": "string", "DataType": "String"}],
+         "Rows": [[_VISUALIZATION]], "TableName": "Table_1"},
+        {"Columns": [{"ColumnName": "Timestamp", "ColumnType": "datetime", "DataType": "DateTime"},
+                     {"ColumnName": "SeverityName", "ColumnType": "string", "DataType": "String"}],
+         "Rows": [[status_at, "Info"], [status_at, "Stats"]], "TableName": "Table_2"},
+    ]}
+
+
+def _direct_answer(last_seen=MEASURED):
+    """The same result in the direct API's form (``api.loganalytics.io``): lowercase keys."""
+    return {"tables": [{"name": "PrimaryResult", "columns": [{"name": "LastSeen", "type": "datetime"}],
+                        "rows": [[last_seen]]}]}
+
+
+class _Token:
+    token = "a-token"
+
+
+class _Credential:
+    def get_token(self, *scopes):
+        return _Token()
+
+
+class _Answer:
+    status_code, ok = 200, True
+
+    def __init__(self, body):
+        self.body = body
+        self.content = json.dumps(body).encode()
+
+    def json(self):
+        return self.body
+
+
+class ArmHttp:
+    """``requests`` as ``Arm`` calls it: every call recorded (method, url, api-version, body), the
+    answer given by ``answer`` (a body, or a function of nothing)."""
+
+    def __init__(self, answer):
+        self.answer = answer
+        self.calls: list[tuple] = []
+
+    def post(self, url, headers=None, params=None, timeout=None, **kw):
+        self.calls.append(("post", url, dict(params or {}), kw.get("json"), dict(headers or {})))
+        return _Answer(self.answer() if callable(self.answer) else self.answer)
+
+
+def _arm(answer):
+    http = ArmHttp(answer)
+    return sd.Arm(credential=_Credential(), http=http), http
+
+
+@pytest.fixture
+def _bench_names(monkeypatch):
+    monkeypatch.delenv(orodruin.BENCH_RG_ENV, raising=False)
+    monkeypatch.delenv(sd.WORKSPACE_ENV, raising=False)
+
+
+def test_the_heartbeat_is_table_0_of_arms_answer_in_utc_by_the_drills_one_query(_bench_names):
+    arm, http = _arm(_arm_answer())
+    at = arm.last_heartbeat(GONDOLIN)
+    assert at == datetime(2026, 12, 8, 19, 43, 39, 767751, tzinfo=timezone.utc)
+    assert at.utcoffset() == timedelta(0)
+    [(method, url, params, body, headers)] = http.calls
+    assert method == "post"
+    assert url == (f"https://management.azure.com/subscriptions/{SUB}/resourceGroups/rg-celebrimbor/providers/"
+                   "Microsoft.OperationalInsights/workspaces/law-celebrimbor-amonsul/api/query")
+    assert params == {"api-version": "2017-01-01-preview"}
+    assert body == {"query": f"Heartbeat | where _ResourceId =~ '{GONDOLIN}' "
+                             "| summarize LastSeen = max(TimeGenerated)", "timespan": "PT1H"}
+    assert headers == {"Authorization": "Bearer a-token"}
+
+
+def test_the_direct_apis_form_gives_the_same_hour(_bench_names):
+    arm, _ = _arm(_direct_answer())
+    assert arm.last_heartbeat(GONDOLIN) == datetime(2026, 12, 8, 19, 43, 39, 767751, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("table_0", [
+    {"Columns": [{"ColumnName": "LastSeen"}], "Rows": [[None]]},           # no VM matched: [[null]]
+    {"Columns": [{"ColumnName": "LastSeen"}], "Rows": [[""]]},
+    {"Columns": [{"ColumnName": "LastSeen"}], "Rows": [["not a time"]]},
+    {"Columns": [{"ColumnName": "LastSeen"}], "Rows": []},
+    {"Columns": [{"ColumnName": "Other"}], "Rows": [["2026-12-08T19:43:39Z"]]},
+], ids=["null", "empty", "unreadable", "no-row", "no-column"])
+def test_no_heartbeat_in_table_0_is_none_whatever_the_status_table_says(_bench_names, table_0):
+    """ARM's answer when no VM matches (measured on 08/12): Table_0 ``[[null]]`` — and Table_2 still
+    holds the query's hour, which is never taken for a Heartbeat."""
+    answer = _arm_answer()
+    answer["Tables"][0] = {**table_0, "TableName": "Table_0"}
+    arm, _ = _arm(answer)
+    assert arm.last_heartbeat(GONDOLIN) is None
+
+
+def test_a_status_table_more_recent_than_table_0_is_never_the_heartbeat(_bench_names):
+    arm, _ = _arm(_arm_answer("2026-12-08T18:00:00.0000001Z", status_at="2026-12-08T19:44:28.6377935Z"))
+    assert arm.last_heartbeat(GONDOLIN) == datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc)
+
+
+def test_a_time_said_in_another_zone_is_given_back_in_utc(_bench_names):
+    arm, _ = _arm(_arm_answer("2026-12-08T20:43:39+01:00"))
+    at = arm.last_heartbeat(GONDOLIN)
+    assert at == datetime(2026, 12, 8, 19, 43, 39, tzinfo=timezone.utc) and at.utcoffset() == timedelta(0)
+    arm, _ = _arm(_arm_answer("2026-12-08T19:43:39"))
+    assert arm.last_heartbeat(GONDOLIN) == datetime(2026, 12, 8, 19, 43, 39, tzinfo=timezone.utc)
+
+
+def _stamp(at: datetime) -> str:
+    """A time as ARM writes it: seven decimals, ``Z``."""
+    return at.strftime("%Y-%m-%dT%H:%M:%S.%f") + "1Z"
+
+
+def test_an_occurrence_whose_running_target_beats_plays_it_with_the_real_reader(tmp_path, _bench_names):
+    """The occurrence of 08/12, replayed: the target up, its Heartbeat a minute old in ARM's form. Read
+    by the drill's own reader (only ``requests`` is fake), the wire plays — it was skipped not_ready."""
+    clock = Clock()
+    world = World(tmp_path, clock, power="running")
+    arm, http = _arm(lambda: _arm_answer(_stamp(clock() - timedelta(seconds=60)),
+                                         status_at=_stamp(clock())))
+    world.heartbeat = arm.last_heartbeat
+    occ, *_ = _occurrence(tmp_path, world=world, clock=clock)
+    out = occ.run()
+    assert out["state"] == "played", out
+    assert occ.unready == {}
+    assert world.started == [] and len(world.launched) == 1
+    last = world.statuses[-1]
+    assert last["codes"] == [] and [w["state"] for w in last["wires"]] == ["done"]
+    assert da.read_pulse(world.pulses[-1])["last"]["state"] == "played"
+    assert http.calls and all(c[1].endswith("/api/query") for c in http.calls)
+
+
+def test_a_target_started_cold_plays_once_its_first_heartbeat_comes(tmp_path, _bench_names):
+    """Started by the drill: ``[[null]]`` until its first Heartbeat, 54 s after the start (measured on
+    08/12) — the wire plays, well within the 10 min."""
+    clock = Clock()
+    world = World(tmp_path, clock)
+
+    def answer():
+        if world.started and clock() >= world.started_at + timedelta(seconds=54):
+            return _arm_answer(_stamp(world.started_at + timedelta(seconds=54)), status_at=_stamp(clock()))
+        return _arm_answer(None, status_at=_stamp(clock()))
+    arm, _ = _arm(answer)
+    world.heartbeat = arm.last_heartbeat
+    occ, *_ = _occurrence(tmp_path, world=world, clock=clock)
+    out = occ.run()
+    assert out["state"] == "played", out
+    assert world.started == [GONDOLIN] and len(world.launched) == 1
+    assert clock.t - T0 < timedelta(minutes=10)
+
+
+def test_a_target_that_never_beats_is_not_ready_though_the_status_table_is_fresh(tmp_path, _bench_names):
+    """``[[null]]`` at every read, the query's status always of the minute: the wire is skipped not_ready
+    after 10 min — the status table's hour is never a false freshness."""
+    clock = Clock()
+    world = World(tmp_path, clock, power="running")
+    arm, _ = _arm(lambda: _arm_answer(None, status_at=_stamp(clock())))
+    world.heartbeat = arm.last_heartbeat
+    occ, *_ = _occurrence(tmp_path, world=world, clock=clock)
+    out = occ.run()
+    assert (out["state"], out["code"]) == ("skipped", "not_ready"), out
+    assert world.launched == [] and world.statuses[-1]["wires"][0]["code"] == "not_ready"
+    assert clock.t - T0 >= timedelta(minutes=10)
+
+
 def test_a_target_retagged_production_before_its_wire_is_refused_by_the_recheck(tmp_path):
     clock = Clock()
     world = World(tmp_path, clock, power="running")
