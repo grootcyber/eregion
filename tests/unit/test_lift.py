@@ -278,6 +278,30 @@ def test_another_principal_is_never_excused_for_the_neutralization(monkeypatch):
     assert [[g["excused"] for g in a["gestures"]] for a in out["actors"]] == [["restore", "restore"], [""], [""]]
 
 
+def test_the_neutralization_excuses_its_started_and_accepted_in_their_window_never_a_failed(monkeypatch):
+    """LEV3c, relecture 1 (3): under A, its Started and its Accepted alone, between the isolation and its
+    Succeeded; under B, its Succeeded alone. A Failed under A, a Started under A after the Succeeded or before
+    the isolation, a Started under B: gestures like any other (were the operationId a client's to choose)."""
+    monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console")
+    assert _excuse(_measured(), ["console"]) == ["restore"] * 3          # the measured form, whole
+    a = dict(operation_id="op-a", correlation_id="op-a")
+    failed = _g(RC, at="2026-12-01T10:39:00+00:00", status="Failed", **a)
+    late = _g(RC, at="2026-12-01T10:50:00+00:00", status="Started", **a)
+    early = _g(RC, at="2026-12-01T09:50:00+00:00", status="Accepted", **a)
+    under_b = _g(RC, at="2026-12-01T10:40:30+00:00", status="Started", operation_id="op-b", correlation_id="op-a")
+    for gesture in (failed, late, early, under_b):
+        assert _excuse([*_measured(), gesture], ["console"]) == ["restore"] * 3 + [""], gesture
+
+
+def test_the_neutralization_reads_its_ids_whatever_their_case(monkeypatch):
+    """LEV3c, relecture 1 (4): the operationId and the correlationId folded as the restore watch folds them
+    (recovery._fold) — the two readings of one operation never differ by a case."""
+    monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console")
+    started, accepted, done = _measured(op_a="OP-A")
+    done = {**done, "operation_id": "Op-B", "correlation_id": "op-a", "status": "succeeded"}
+    assert _excuse([started, accepted, done], ["console"]) == ["restore"] * 3
+
+
 def test_the_door_does_not_say_open_for_the_measured_neutralization(monkeypatch):
     """LEV3c, its criterion: the door, read on the measured form, holds no third party's gesture."""
     from glorfindel.providers.azure.door_excuse import excuse_gestures
