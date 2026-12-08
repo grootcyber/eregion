@@ -5441,13 +5441,14 @@ def test_a_block_bypassed_after_the_role_is_taken_is_said(monkeypatch):
              "non_disruptive", "non_disruptive", (1, "from-full"), "non_disruptive"))
 
 
-def _replay(monkeypatch, net, *steps):
+def _replay(monkeypatch, net, *steps, machine=IsolationMachine):
     """A sequence as Hypothesis printed it once shrunk: each rule with its draws, in order. A rule
     that leaves draws unused fails at once (`pytest.fail`, never an AssertionError a strict
     `xfail` would count): the split between rules is checked rule by rule. A rule that takes no
-    draws (`recover`, `time_passes`) is called as Hypothesis calls it, without them."""
+    draws (`recover`, `time_passes`) is called as Hypothesis calls it, without them. `machine`:
+    the grouped one (test_invariants_grouped.py) replays with the grouped pair's switch on."""
     invariant_env(monkeypatch)
-    m = IsolationMachine()
+    m = machine()
     try:
         m.build(net)
         for rule, *draws in steps:
@@ -12072,3 +12073,120 @@ def test_inv10_an_isolation_half_back_then_gone_again_is_said_again(monkeypatch,
             m.one_vm_one_state_file()
     finally:
         m.teardown()
+
+
+_B4C_NIC = "/subscriptions/s/resourcegroups/{}/providers/microsoft.network/networkinterfaces/{}"
+_B4C_NSG = "/subscriptions/s/resourcegroups/{}/providers/microsoft.network/networksecuritygroups/{}"
+_B4C_NEW_WEB = "/subscriptions/s/resourceGroups/rg-new/providers/Microsoft.Compute/virtualMachines/web"
+_B4C_APP1_API = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+_B4C_QON = {"quarantine": True, "forensic": [], "readable": True, "rg": ""}
+_B4C_QOFF = {"quarantine": False, "forensic": [], "readable": True, "rg": ""}
+
+
+def _b4c_u1_net() -> dict:
+    lateral = {"access": "Allow", "direction": "Outbound", "source_address_prefix": "*",
+               "destination_address_prefix": "VirtualNetwork", "destination_port_range": "*"}
+    https = {"access": "Allow", "direction": "Inbound", "source_address_prefix": "Internet",
+             "destination_address_prefix": "*", "destination_port_range": "443"}
+    return {"subnet_nsg": None, "edge_nsg": None, "tier_rules": [],
+            "nics": {"web-nic": {"own": "tier", "rules": [], "policy": False},
+                     "db-nic-0": {"own": "dedicated", "rules": [_rule("allow-lateral-out", 100, lateral)],
+                                  "policy": False},
+                     "db-nic-1": {"own": None, "rules": [], "policy": False},
+                     "api-nic": {"own": "dedicated", "rules": [], "policy": False}},
+            "windows": None, "config": {"quarantine": False, "rg": "", "forensic": [], "readable": True},
+            "legacy": None, "data_subnet": [_rule("allow-https", 100, https)],
+            "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_B4C_U1 = (
+    ("tamper_with_our_rule", "port"),
+    ("address_reused", WEB1, WEB1, (11, "before-429"), False, 22, True, "rg-app1", "api", None, "Linux", True, None,
+     "human_only"),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("run_commands_end", False),
+    ("isolate", WEB2, WEB2, ("nsg.get", "always-429")),
+    ("customer_removes_rule", _B4C_NSG.format("rg-app1", "nsg-db-nic-0"), "allow-lateral-out"),
+    ("bare_with_an_unknown_original", API, API, None, _B4C_NIC.format("rg-edge", "api-nic"), "release twice"),
+    ("address_reused", DB, DB, None, False, 22, True, "rg-new", "web", None, "Linux", False),
+    ("config_changes", _B4C_QON, False),
+    ("config_changes", _B4C_QOFF, False),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("reset_from_azure", WEB2, WEB2, None),
+    ("reassert", "human_only", None),
+    ("address_reused", _B4C_APP1_API, _B4C_APP1_API, None, True, True, "rg-app1", "web", False),
+    ("run_commands_end", True),
+    ("bare_with_an_unknown_original", _B4C_NEW_WEB, _B4C_NEW_WEB, None, _B4C_NIC.format("rg-new", "web-nic-5"),
+     "isolate+release", None),
+    ("reassert", "human_only", None),
+    ("config_changes", _B4C_QON, False),
+    ("customer_changes_ip", _B4C_NIC.format("rg-app2", "web-nic"), 0, 4),
+    ("address_reused", API, API, None, False, 22, False, "rg-app2", "api", None, "Linux", False),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("bare_with_an_unknown_original", _B4C_NEW_WEB, _B4C_NEW_WEB, None, _B4C_NIC.format("rg-new", "web-nic-5"),
+     "release twice"),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("config_changes", _B4C_QOFF, False),
+    ("orphan_sweep", None, "non_disruptive"),
+)
+
+
+@pytest.mark.parametrize("grouped", [False, True], ids=["per-address", "grouped"])
+def test_b4c_u1_a_probation_never_holds_a_gone_cards_block_on_its_address(monkeypatch, grouped):
+    """BLK2b4c, U1 (graine 259675838604311663568962365034229394057, the grouped machine at 200): rg-app1/web
+    blocked then deleted with its card, its address (10.0.0.4) given by the customer to rg-app2/web-nic, that
+    VM released by the CLI — in probation. The orphan sweep kept the deleted card's block (its pair, or its rule
+    per address) cutting rg-app2/web: « held », since LEV4 counted a probation as holding any rule that cuts its
+    VM. A probation holds its own port rule alone (sweep.py, `_held_vms(probation=…)`). The same on main with the
+    switch off: red on `origin/main` 8392f6130 in both variants. Red under M5686 and M5687."""
+    from .test_invariants_grouped import GroupedIsolationMachine
+    _replay(monkeypatch, _b4c_u1_net(), *_B4C_U1, machine=GroupedIsolationMachine if grouped else IsolationMachine)
+
+
+def _b4c_i7_net() -> dict:
+    ssh = {"access": "Allow", "direction": "Inbound", "source_address_prefix": "*",
+           "destination_address_prefix": "*", "destination_port_range": "22"}
+    lateral = {"access": "Allow", "direction": "Outbound", "source_address_prefix": "*",
+               "destination_address_prefix": "VirtualNetwork", "destination_port_range": "*"}
+    lateral_in = {"access": "Deny", "direction": "Inbound", "source_address_prefix": "VirtualNetwork",
+                  "destination_address_prefix": "*", "destination_port_range": "*"}
+    return {"subnet_nsg": [_rule("allow-ssh", 100, ssh)],
+            "edge_nsg": [_rule("allow-lateral-out", 100, lateral), _rule("deny-lateral-in", 130, lateral_in)],
+            "tier_rules": [],
+            "nics": {"web-nic": {"own": None, "rules": [], "policy": False},
+                     "db-nic-0": {"own": "tier", "rules": [], "policy": False},
+                     "db-nic-1": {"own": None, "rules": [], "policy": False},
+                     "api-nic": {"own": None, "rules": [], "policy": False}},
+            "windows": None, "config": dict(_B4C_QOFF), "legacy": ("web-nic", False), "data_subnet": [],
+            "data_primary": False, "data_shared": True, "tag_allow": None}
+
+
+_B4C_I7 = (
+    ("recover",),
+    ("bare_with_an_unknown_original", DB, DB, None, _B4C_NIC.format("rg-app1", "db-nic-0"), "release twice"),
+    ("delete_vm", WEB1),
+    ("kept_at_the_lift", DB, DB, None, "release", "unblock", 22,
+     (_B4C_NSG.format("rg-net", "nsg-subnet"), "glorfindel-block-vm-db--01-1226071a55648029598364adf7c4dd07"),
+     _B4C_NIC.format("rg-app1", "db-nic-0"), 0, 4, "rg-app1", "api", None, "Linux", True),
+    ("an_old_isolations_vm_isolated_again",),
+    ("someone_detaches_the_quarantine", _B4C_NIC.format("rg-app1", "db-nic-0")),
+    ("orphan_sweep", None, "human_only"),
+    ("config_changes", _B4C_QOFF, False),
+    ("joins_an_old_isolation", _B4C_NSG.format("rg-net", "nsg-tier"), "rg-app1", "web"),
+    ("time_passes",),
+    ("an_old_perimeter_pair_past_an_allow", WEB2, WEB2, None, False, WEB2, WEB2, None, False),
+    ("customer_changes_subnet_nsg",
+     "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/data", "off"),
+    ("recover",),
+)
+
+
+def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subnet(monkeypatch):
+    """BLK2b4c, I7 (graine 340016649635227079179482360540783916703, the grouped machine at 200 with F2): Db--01
+    blocked — its grouped pair on nsg-subnet, through db-nic-1, a card without an NSG of its own on the data
+    subnet —, its entry lost (`kept_at_the_lift`, « lose its state »), then nsg-subnet taken off the data subnet.
+    The unblock looked for that card's names per address alone on every NSG (`_unplaced_blocks`), never its grouped
+    pair: `not_found` said, the pair left (I7 at `recover`). It looks for its grouped pair too, by its content
+    (unblock_away.py). Red under M5690."""
+    from .test_invariants_grouped import GroupedIsolationMachine
+    _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)

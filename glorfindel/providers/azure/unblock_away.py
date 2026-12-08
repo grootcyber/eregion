@@ -50,6 +50,13 @@ class UnblockAwayMixin:
         failed: list[str] = []
         for nsg in nsgs:
             n_rg, n_name = _parse_nsg_resource_id(nsg.id)
+            for t0 in (t for t in nics if (n_rg.lower(), n_name.lower()) != (str(t.get("nsg_rg") or "").lower(),
+                                                                              str(t.get("nsg_name") or "").lower())):
+                # BLK2b4c (I7): its grouped pair too, off its view (read there already) — by its content
+                took, held = self._sweep_grouped({**t0, "nsg_rg": n_rg, "nsg_name": n_name}, t0,
+                                                 getattr(nsg, "security_rules", None) or [], ip, guard, mates)
+                deleted += took
+                failed += [w for w in held if w not in failed]
             for r in getattr(nsg, "security_rules", None) or []:
                 name = _rule_name(r)
                 if (n_rg.lower(), n_name.lower(), name.lower()) in seen:
