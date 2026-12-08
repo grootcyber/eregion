@@ -5623,6 +5623,19 @@
    "doc": "docs/design/drill-rythme.md"
   },
   {
+   "id": "o-drill-rythme-image",
+   "composant": "orodruin",
+   "poste": "o-executer",
+   "nom": "The drill's image reads its rhythm in the arming (weekdays, each once, and one UTC hour) and bounds it: a rhythm out of its cap disarmed, once a day at most whatever the rhythm (23 h apart, a slot never played twice), a permit of another rhythm refused; the pulse says the rhythm armed; an arming without a rhythm plays at the drill file's, the bench unchanged; mutants M6141-M6146 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DRL2a"
+   ],
+   "issue": 1909,
+   "doc": "docs/design/drill-rythme.md"
+  },
+  {
    "id": "o-banc-autonome",
    "composant": "orodruin",
    "poste": "o-executer",

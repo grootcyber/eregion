@@ -1,7 +1,8 @@
 # Le rythme du drill, réglable (DRL2, conception)
 
-> **État :** note de conception, sans code (DRL2, #1901). Les questions (§11) se posent à Jonathan une à
-> une ; les lots de code (§12) viennent après, dans une 0.8.x, avant la 0.9.
+> **État :** note de conception (DRL2, #1901). Les questions (§11) sont tranchées depuis le 08/12, toutes
+> sur la recommandée. Les lots de code (§12) viennent dans une 0.8.x, avant la 0.9 ; DRL2a (l'image,
+> #1909) est fait, DRL2b et DRL2c suivent, dans la même release.
 >
 > **La décision de Jonathan (08/12) :** « ce que je veux c'est pouvoir configurer le rythme, que ce soit
 > pour moi ou un autre utilisateur » ; « Note, puis code avant la 0.9 ».
@@ -450,6 +451,22 @@ de bouton pour régler le rythme. Orodruin n'écoute rien (§3, C).
 
 ## 11. Les questions à Jonathan
 
+### Décisions (08/12, ~21:50 UTC)
+
+Jonathan a répondu aux sept questions, chaque fois par l'option recommandée :
+
+| Question | Décision |
+|---|---|
+| Q-R1 | Le rythme vit dans l'armement, borné par un plafond codé dans l'image. |
+| Q-R2 | Des jours de la semaine et une heure UTC commune (`DAYS=tue,fri AT=19:00`), d'une à sept fois par semaine ; rien de plus lent qu'une fois par semaine. |
+| Q-R3 | Au plus une occurrence par jour : 23 h d'écart au moins, un créneau jamais joué deux fois, jugé à chaque occurrence. |
+| Q-R4 | Le rythme du fichier du drill (`banc-hebdo.yaml`, mardi 19:00) est le rythme par défaut ; `DAYS` et `AT` omis, l'armement le prend ; un `armed.json` ou un permis de DRL1, sans rythme, se lit à ce rythme. |
+| Q-R5 | Terraform écrit la Logic App, par `drill_autostart_at` à liste de jours (DRL2b). |
+| Q-R6 | Pas de rattrapage : le créneau sauté compte comme joué. |
+| Q-R7 | La console montre seulement (DRL2c). |
+
+Les questions suivent telles qu'elles ont été posées.
+
 Dans l'ordre où elles se posent : chacune suppose la réponse recommandée aux précédentes.
 
 ### Q-R1 — Où vit le rythme ?
@@ -596,6 +613,18 @@ DRL2a (l'image : le rythme armé, le plafond)
   sans « week » ; `fingerprint` et `check`.
 - Le plafond en constantes de l'image, ses refus nommés, et des mutants qui l'affaiblissent (l'écart,
   le créneau rejoué, le rythme hors plafond, un permis au rythme différent).
+
+**Fait (DRL2a, #1909).** Ce qui diffère du plan ci-dessus :
+- `days` et `at` ne s'ajoutent pas à `ARMED_FIELDS` ni à `PERMIT_FIELDS` : ce sont deux champs
+  facultatifs (`RHYTHM_FIELDS`), tous les deux ou aucun, pour qu'un document de DRL1 se lise
+  encore (Q-R4).
+- Le pouls ne les publie pas à plat, car son champ `at` est déjà son heure : il porte un objet
+  `rhythm` (`{"days": [...], "at": "HH:MM"}`), absent quand l'armement n'a pas de rythme.
+- Un créneau déjà inscrit au registre refuse sous le code `already_played`, distinct de
+  `too_soon` (écart de moins de 23 h, ou registre illisible).
+- `fingerprint` garde `day` et ajoute `days`. `check` prend `--days` et `--at`.
+- Le plafond est `drill.read_rhythm` (au plus `MAX_DAYS_PER_WEEK` = 7 jours, chacun une fois, dans
+  l'ordre de la semaine, et une heure `HH:MM`) avec `MIN_GAP_S` = 23 h, dans `scheduled_drill`.
 
 ### DRL2b — l'armement donne le rythme, la Logic App le suit
 

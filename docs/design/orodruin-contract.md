@@ -1105,11 +1105,12 @@ lance une occurrence sans commande, **toujours sans rien tirer ni écouter** : u
 (`python -m eregion_core.scheduled_drill run`), dans l'image vérifiée. Trois entrées seules décident et
 peuvent lancer : le drill de l'image (lu par son lecteur exact, la couche livrée seule, son empreinte
 égale à celle de l'armement), l'armement sur son disque (`~/drill/armed.json`, monté en lecture seule),
-l'horloge (dans les 30 min du `schedule`). Ce qui vient du dehors ne peut que refuser : le battement de
+l'horloge (dans les 30 min d'un créneau du rythme armé ; depuis DRL2a, `days` et `at` dans
+l'armement, bornés par le plafond de l'image, à défaut le `schedule` du drill). Ce qui vient du dehors ne peut que refuser : le battement de
 la watch (V1), le permis de l'opérateur dans le canal (`orodruin/drill-permit.json`, réécrit à
 l'identique sous `If-Match`, jamais recréé), l'état des cibles. Puis tout se joue comme une demande :
 le même verrou (son descripteur passé au runner), un registre des occurrences sous le verrou (une par
-6 jours au plus), le même jugement, plus la zone `bench` seule, au jugement et avant chaque fil. Une VM
+jour au plus depuis DRL2a : 23 h d'écart, un créneau jamais rejoué ; 6 jours avant), le même jugement, plus la zone `bench` seule, au jugement et avant chaque fil. Une VM
 arrêtée est démarrée par Orodruin, après le contrat et V1, journalisée avant l'appel et comptée dans le
 plafond ; une VM tenue par Glorfindel ne l'est jamais. Le kill désactive le démarrage planifié juste
 après la révocation, supprime le permis et écrit `drill.json` à `disarmed (killed)`, par l'identité de
