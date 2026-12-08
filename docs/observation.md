@@ -189,6 +189,18 @@ seul. Une carte « leçon qui relâche » (`lesson_proposal`) propose, pour une 
 hypothèse, une exception datée à accepter (7 jours, 30 au plus) : ce n'est pas une décision, elle n'entre
 pas dans le rapport.
 
+**Verify n'est pas un verdict** (VRF1, #1894, 08/12). Sur une carte d'identité, le bouton **🔎 Verify**
+du plan demande à la watch de relire Entra ID, en lecture seule : le plan de la carte est-il appliqué ?
+Il ne change rien et ne juge rien ; le verdict reste aux boutons de la carte (Right, False alarm, Too
+strong, Unsure, Ack, Skip). Sa réponse se lit ainsi, et la console l'écrit sous elle et dans son toast :
+**held**, le plan est appliqué ; **NOT held**, il ne l'est pas encore — c'est la réponse attendue sur
+un identifiant légitime que l'on garde, et elle ne dit pas si la carte était juste ;
+**unreadable**, on ne peut pas le dire, jamais « held » (un droit absent sur Graph, une erreur, un
+délai). Quand la watch n'a pas de lecteur pour le tenant de la carte (le lecteur du tenant de test non
+configuré, ou un autre tenant), la console le dit en une phrase, avant les variables que nomme la
+raison : la watch n'est pas encore branchée sur ce tenant. Le détail de ce que Verify relit :
+`docs/glorfindel.md`, « Le plan et sa vérification, en lecture seule ».
+
 Le verdict est indépendant de l'acquittement : on peut juger une carte avant ou après
 l'avoir acquittée. Une carte qui se répète (« 12× depuis 3 h ») compte une seule fois. La
 note est gardée avec le verdict : c'est elle qui dira, plus tard, quelle règle affiner.

@@ -4761,6 +4761,16 @@ briques:
     issue: 980
     doc: docs/design/console.md
 
+  - id: k-verify-sens
+    composant: console
+    poste: k-juger
+    nom: "An identity card's Verify says what it reads and what its answer means, under it and in its toast — a reading of Entra, never a verdict: NOT held expected on a credential kept; unreadable for want of a reader of the card's tenant said in plain words"
+    etat: main
+    release: "0.7"
+    lots: [VRF1]
+    issue: 1894
+    doc: docs/observation.md
+
   - id: k-titre-regle
     composant: console
     poste: k-juger
