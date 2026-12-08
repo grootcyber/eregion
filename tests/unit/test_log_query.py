@@ -51,9 +51,26 @@ def test_no_vm_matched_is_one_row_of_null_as_arm_answers_it():
 
 
 @pytest.mark.parametrize("body", [
-    {}, {"Tables": []}, {"tables": None}, {"Tables": [None]}, {"Tables": "x"}, None, "x", [],
+    {}, {"Tables": []}, {"tables": None},
     {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}]}]},
-    {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}], "Rows": ["not a row", None]}]},
-])
+    {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}], "Rows": []}, *ARM["Tables"][1:]]},
+], ids=["empty", "no-table", "tables-null", "no-rows", "rows-empty"])
 def test_an_answer_with_no_table_or_no_row_gives_none(body):
     assert log_query.rows(body) == []
+
+
+@pytest.mark.parametrize("body", [
+    None, "x", [], 42,
+    {"Tables": "x"}, {"Tables": [None]}, {"Tables": ["Table_0"]},
+    {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}], "Rows": [None]}]},
+    {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}], "Rows": ["not a row"]}]},
+    {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}], "Rows": [["2026-12-08T19:43:39Z"], None]}]},
+    {"Tables": [{"Columns": [{"ColumnName": "LastSeen"}], "Rows": "x"}]},
+    {"tables": [{"columns": "LastSeen", "rows": [["2026-12-08T19:43:39Z"]]}]},
+], ids=["null", "string", "list", "number", "tables-string", "table-null", "table-string", "row-null",
+        "row-string", "a-row-null-after-one", "rows-string", "columns-string"])
+def test_an_answer_that_is_no_querys_answer_raises_never_no_row(body):
+    """DRL1i: malformed is unreadable, never « no row » — Gothmog's probe says ``unreadable`` (as its
+    reader did before DRL1h), the drill reads the Heartbeat again."""
+    with pytest.raises(ValueError):
+        log_query.rows(body)
