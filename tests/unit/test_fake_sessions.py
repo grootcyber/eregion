@@ -62,7 +62,8 @@ def _names(flt: str, peer: str = IP, form: str = "v4", lport: int = 22) -> bool:
 
 
 def test_an_ipv4_address_names_its_ipv4_socket_alone_and_its_mapped_form_the_dual_stack_one():
-    """The strictest reading (HYPOTHESIS, not measured): the code's filter names both, so either holds it."""
+    """The fake's strict reading: `ss` (iproute2 6.1.0, measured locally) names a dual-stack socket under the
+    IPv4 form too, the VM image's `ss` to confirm on the bench; the code's filter names both, so either holds."""
     assert _names(f"dst {IP}") and not _names(f"dst {IP}", form="mapped")
     assert _names(f"dst [::ffff:{IP}]", form="mapped") and not _names(f"dst [::ffff:{IP}]")
     flt = f"( dst {IP} or dst [::ffff:{IP}] )"
@@ -75,10 +76,24 @@ def test_the_filter_reads_prefixes_ports_and_the_words_that_join_them():
     assert _names(f"not dst {OTHER} and ( sport = :22 or sport = :3389 )")
     assert not _names("( not dst 127.0.0.0/8 and not dst [::1] ) and not dst 203.0.113.7")
     assert _names("")                                    # no filter: every session
+    assert _names(f"dst {IP} dst 203.0.113.0/24") and not _names(f"dst {IP} dst {OTHER}")   # side by side: `and`
+
+
+def test_and_and_or_are_of_one_rank_read_from_left_to_right_as_ss_reads_them():
+    """`ss` (ssfilter.y: `exprlist '|' expr`, `exprlist '&' expr`), measured on iproute2 6.1.0 on three sessions
+    from 127.0.0.5, .6 and .7: the first filter names none — `(A or B) and C`, never `A or (B and C)` —, the
+    second names the session from .5 alone. M5685's filter is read this way."""
+    first, second = ("( dst 127.0.0.5 or dst 127.0.0.6 and dst 127.0.0.7 )",
+                     "( dst 127.0.0.7 and dst 127.0.0.6 or dst 127.0.0.5 )")
+    peers = ("127.0.0.5", "127.0.0.6", "127.0.0.7")
+    assert [p for p in peers if _names(first, peer=p)] == []
+    assert [p for p in peers if _names(second, peer=p)] == ["127.0.0.5"]
+    assert _names(f"not dst {OTHER} or dst {OTHER} and sport = :3389") is False      # (¬O ∨ O) ∧ :3389
+    assert _names(f"not dst {OTHER} or dst {OTHER} and sport = :22") is True
 
 
 @pytest.mark.parametrize("bad", ["dst", "src 203.0.113.7", "( dst 203.0.113.7", "dst 203.0.113.7 )",
-                                 "sport = 22", "dst 203.0.113.7 dst 198.51.100.9"])
+                                 "sport = 22", "dst 203.0.113.7 and", "not and dst 203.0.113.7", "( )"])
 def test_a_word_ss_would_refuse_is_an_error(bad):
     with pytest.raises(ValueError):
         _names(bad)
@@ -177,8 +192,9 @@ def test_the_isolation_drain_closes_every_session_of_the_vm(world):
 
 def test_the_isolation_drain_leaves_the_vms_own_links_to_the_platform_and_the_loopback(world):
     """The agent's link to the WireServer (the way Run Command comes in), IMDS, the loopback: `_DRAIN_FILTER`
-    leaves them — cut, the agent loses the platform the drain itself runs through. M5685: its words kept, joined
-    by `or` (`ss` binds `and` first), only these sessions tell it apart."""
+    leaves them — cut, the agent loses the platform the drain itself runs through. M5685: its words kept, the
+    middle `and` an `or` — read from left to right as `ss` reads it, `((¬lo4 ∧ ¬::1) ∨ ¬wire) ∧ ¬imds`: the
+    WireServer's link and the loopback's cut, IMDS's left —; only these sessions tell it apart."""
     fake = world["fake"]
     own = {s["n"] for s in fake_sessions.own_links(fake, WEB)}
     fake_sessions.connect(fake, WEB, IP)

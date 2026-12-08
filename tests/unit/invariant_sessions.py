@@ -9,7 +9,8 @@ what they judge:
   attacker's sessions on its VM — none when it says them cut; a block whose login was seen, its check verified (`block_cut.verdict`), leaves none either; a block with no login seen
   says « new connections only » (`block_cut.said_done`) — and the attacker's sessions it left open are then
   what it says. An isolation whose drain says its sessions cut leaves none but those the operator's forensic
-  access spares on purpose (a source configured, its port 22 or 3389).
+  access spares on purpose (a source configured, its port 22 or 3389) and the VM's own links the test opened
+  (`fake_sessions.OWN_LINKS`: the WireServer, IMDS, the loopback), which a drain leaves on purpose.
 - I4K: a block's cut closes the attacker's sessions on its VM, nothing else — not the operator's, not anyone
   else's, not another VM's; an isolation's drain closes none on another VM.
 """
@@ -73,10 +74,12 @@ def block_said(az, vm: str, out, check, seen: bool, what: str) -> None:
 
 
 def isolation_said(az, vm: str, out, spared) -> None:
-    """I3K: an isolation whose drain says its sessions cut leaves none open but the forensic access's."""
+    """I3K: an isolation whose drain says its sessions cut leaves none open but the forensic access's and the
+    VM's own links — their peers from the test's own list (`fake_sessions.OWN_LINKS`), never the code's filter."""
     drain = out.get("drain") if isinstance(out, dict) else None
     if not (isinstance(drain, dict) and drain.get("status") == "drained"):
         return
     left = [s for s in fake_sessions.held(az, vm)
-            if not (s["lport"] in FORENSIC_PORTS and any(ipaddress.ip_address(s["peer"]) in n for n in spared))]
+            if (s["peer"], s["form"]) not in fake_sessions.OWN_LINKS
+            and not (s["lport"] in FORENSIC_PORTS and any(ipaddress.ip_address(s["peer"]) in n for n in spared))]
     assert not left, f"I3K: isolate_vm said the sessions of {vm} cut, {sorted(s['peer'] for s in left)} still open"

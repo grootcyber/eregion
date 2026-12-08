@@ -21,10 +21,10 @@ MUTANTS = [
      "        f\"if out=$(ss -Htn state established {flt} 2>/dev/null); \"",
      "        f\"if out=$(ss -Htn state established 2>/dev/null); \""),
     ("M5685", "the isolation drain's platform exceptions joined by `or`: each `not dst …` still written, but `ss` "
-              "binds `and` before `or`, so the filter names every session — the VM agent's link to the WireServer "
-              "(the way Run Command comes in), to IMDS and the loopback cut with the rest; the next Run Command (a "
-              "lift's, a forensic one) waits on an agent cut off from the platform (ISO6, the fake's sessions: the "
-              "script's words unchanged)", ISOLATION,
+              "reads `and` and `or` at one rank from left to right, `((¬lo4 ∧ ¬::1) ∨ ¬wire) ∧ ¬imds` — the VM "
+              "agent's link to the WireServer (the way Run Command comes in) and the loopback's cut with the rest, "
+              "IMDS's alone left; the next Run Command (a lift's, a forensic one) waits on an agent cut off from the "
+              "platform (ISO6, the fake's sessions: the script's words unchanged)", ISOLATION,
      "        \"and not dst 168.63.129.16 and not dst 169.254.169.254 )\"",
      "        \"or not dst 168.63.129.16 and not dst 169.254.169.254 )\""),
 ]

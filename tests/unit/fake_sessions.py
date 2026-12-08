@@ -17,13 +17,19 @@ documentation says the same: a new rule applies to new flows. So, here:
 - a VM deleted, or deallocated, holds none (`held`).
 
 `ss`'s filter, as the fake reads it: `dst <address>`, `dst <prefix>`, `dst [<IPv6>]`, `sport = :<port>`,
-joined by `and`, `or`, `not` and parentheses — the grammar the code writes; any other word is `ss`'s
-error (the cut cuts nothing, the count prints `error`). `dst` names the session's remote end as the VM's
-socket writes it: an IPv4 peer on an IPv4 socket as `a.b.c.d` (`form` "v4"), on a dual-stack socket as
-`::ffff:a.b.c.d` ("mapped"). HYPOTHESIS, the strictest reading, not measured (ISO6's second pass on the
-bench): `dst a.b.c.d` names the first form alone and `dst [::ffff:a.b.c.d]` the second alone — a recent
-`ss` may read a mapped address under its IPv4 form too; the code's filter names both, so either reading
-holds it. `sport` is the session's local port (the port the VM took the session on).
+joined by `and`, `or`, `not` and parentheses — the grammar the code writes; two conditions side by side
+are an `and`, as `ss` reads them (its `ssfilter.y`: `exprlist expr`); any other word is `ss`'s error (the
+cut cuts nothing, the count prints `error`). `and` and `or` are of one rank, read from left to right, as
+`ss` reads them (`exprlist '|' expr`, `exprlist '&' expr`; measured on iproute2 6.1.0: `A or B and C` is
+`(A or B) and C`) — `not` binds its one condition. `dst` names the session's remote end as the VM's socket
+writes it: an IPv4 peer on an IPv4 socket as `a.b.c.d` (`form` "v4"), on a dual-stack socket as
+`::ffff:a.b.c.d` ("mapped"). The fake reads it strictly: `dst a.b.c.d` names the first form alone and
+`dst [::ffff:a.b.c.d]` the second alone. Measured locally (iproute2 6.1.0, the loopback, no Azure), `ss`
+is looser: `dst a.b.c.d` names the dual-stack socket too (`not dst 127.0.0.0/8` leaves a mapped loopback),
+`dst [::ffff:a.b.c.d]` never an IPv4 socket — the `ss` of the VM's image is to confirm at ISO6's second
+pass. The code's filter names both forms, so either reading holds it; the strict one is the harder for a
+cut (a form forgotten is caught) and for a drain (a mapped loopback is cut here, left on the VM).
+`sport` is the session's local port (the port the VM took the session on).
 
 A Run Command held running (`hold_run_commands`, DRN1) cuts at its submission, its count read then: the
 fake does not wait for its end.
@@ -70,6 +76,9 @@ def connect(az, vm: str, peer: str, port: int = 22, form: str = "v4") -> dict | 
     return session
 
 
+OWN_LINKS = (("168.63.129.16", "v4"), ("169.254.169.254", "v4"), ("127.0.0.1", "v4"), ("::1", "v6"))
+
+
 def own_links(az, vm: str) -> list[dict]:
     """The sessions the VM opens itself and no NSG judges: its agent's to the WireServer (168.63.129.16, the
     link Run Command comes through), to IMDS (169.254.169.254) — platform addresses, let through by a deny-all
@@ -80,7 +89,7 @@ def own_links(az, vm: str) -> list[dict]:
     if az.sessions.get(key(vm), (None,))[0] is not v:
         az.sessions[key(vm)] = (v, [])
     out = []
-    for peer, form in (("168.63.129.16", "v4"), ("169.254.169.254", "v4"), ("127.0.0.1", "v4"), ("::1", "v6")):
+    for peer, form in OWN_LINKS:
         az.opened += 1
         out.append({"n": az.opened, "peer": peer, "form": form, "lport": 40000 + az.opened})
     az.sessions[key(vm)][1].extend(out)
@@ -112,18 +121,16 @@ def _match(tokens: list[str], session: dict) -> bool:
         at[0] += 1
         return tokens[at[0] - 1]
 
-    def either() -> bool:
-        out = both()
-        while peek() == "or":
-            take()
-            out = both() or out
-        return out
-
-    def both() -> bool:
+    def joined() -> bool:
+        """`ss`'s exprlist: `and`, `or` and two conditions side by side (an `and`), of one rank, read from left
+        to right — `A or B and C` is `(A or B) and C`."""
         out = one()
-        while peek() == "and":
-            take()
-            out = one() and out
+        while peek() is not None and peek() != ")":
+            word = peek()
+            if word in ("and", "or"):
+                take()
+            then = one()
+            out = (out or then) if word == "or" else (out and then)
         return out
 
     def one() -> bool:
@@ -131,7 +138,7 @@ def _match(tokens: list[str], session: dict) -> bool:
         if word == "not":
             return not one()
         if word == "(":
-            out = either()
+            out = joined()
             if take() != ")":
                 raise ValueError("an unclosed parenthesis")
             return out
@@ -148,7 +155,7 @@ def _match(tokens: list[str], session: dict) -> bool:
 
     if not tokens:
         return True
-    out = either()
+    out = joined()
     if peek() is not None:
         raise ValueError(f"a word after the filter: {peek()!r}")
     return out
