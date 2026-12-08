@@ -280,8 +280,12 @@ soit l'armement.
 
 **Une limite** : « une par jour » se lit comme 23 h d'écart, pas comme un jour civil ; après un
 réarmement à une autre heure (`at=00:00` joué, puis réarmé `at=23:30`), deux occurrences peuvent
-tomber le même jour UTC, à plus de 23 h d'écart (l'extinction de 23:00, que l'armement de DRL2b
-juge, le rend presque inatteignable).
+tomber le même jour UTC, à plus de 23 h d'écart. L'extinction de 23:00, que l'armement juge depuis
+DRL2b (`shutdown_guard`), le rend presque inatteignable, pas inatteignable : elle refuse toute heure
+de 23:00 à 23:20 (le réveil, l'heure moins 20 min, précède l'extinction, et le budget la passe) ;
+une heure après 23:20 est réveillée après l'extinction et reste armable. Il faut alors deux
+gestes de Jonathan : une occurrence jouée avant 01:00, puis un réarmement à une heure après 23:20
+le même jour.
 
 ---
 
@@ -649,6 +653,34 @@ DRL2a (l'image : le rythme armé, le plafond)
   `--targets`. Lui passer `--days` et `--at` lus dans l'armement, ou faire lire `armed.json` à
   `check` (relevé à la relecture de DRL2a).
 - À mesurer au banc, avant de dire que ça marche : la Recurrence à deux jours (§6.1).
+
+**Fait (DRL2b, #1910).** Ce qui diffère du plan ci-dessus, ou le précise :
+- `DAYS` et `AT` vont ensemble, pour l'armement comme pour le check : l'un sans l'autre est refusé
+  (« both, or neither »). Hors du plafond de l'image, le refus est celui de `drill.read_rhythm` (ou
+  de `drill_arming.parse_days`), mot pour mot, avant toute écriture. Sans eux, l'armement de DRL1
+  tel quel : ni rythme dans `armed.json`, ni dans le permis, ni dans le pouls.
+- Le check passe `--days` et `--at` au check de l'image : ceux donnés, sinon ceux de `armed.json`,
+  et rien sans rythme (une image d'avant DRL2a se vérifie encore). Il dit le rythme jugé et d'où il
+  vient (« given: DAYS=, AT= », « the arming's », « the drill file's »).
+- Une image d'avant DRL2a (son empreinte sans `days`) refuse un rythme : `make orodruin-push`
+  d'abord. Sans rythme, elle s'arme comme avant.
+- « apply first » dit la valeur à poser : `drill_autostart_at = "tue,fri 18:40"`.
+- `shutdown_guard` juge l'heure une fois, sur un mardi : l'heure est la même chaque jour armé, et
+  l'extinction a lieu chaque jour.
+- La rétention : `RETENTION=<jours>` sur la ligne de commande quand l'état Terraform ne se lit pas,
+  comme `AUTOSTART=`. Une valeur fausse ne peut que fermer : trop haute, le permis expire et
+  l'occurrence refuse (`no_permit`) ; trop basse, l'armement refuse. Sortie absente (un module
+  d'avant DRL2b) : jugée au plancher de 8 jours, et dit.
+- Le coût se dit à l'armement et au check (« · cost: Orodruin up ~4 h 20 per occurrence … »),
+  jamais un refus.
+- Le paramètre ARM `weekDay` devient `weekDays` (un tableau, ses valeurs permises sur chaque
+  élément) : le modèle change, donc le prochain `orodruin-lock` redéploie la Logic App et la remet
+  `Disabled` (geste 4, plus bas). `drill_autostart_at` gagne une seconde validation : chaque jour une
+  fois.
+- À mesurer au banc, toujours : la Recurrence à deux jours (§6.1), et les valeurs permises d'un
+  paramètre `Array` jugées élément par élément (lecture de la doc d'ARM : une hypothèse). Le test
+  Terraform du module ne fait qu'un plan.
+- Mutants M6147–M6151. M5899 (DRL1c) suit la nouvelle validation de `drill_autostart_at`.
 
 ### DRL2c — Imladris et la console suivent le rythme armé
 
