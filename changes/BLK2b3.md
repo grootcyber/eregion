@@ -13,8 +13,17 @@
   back (BLK2-Q2). The promotion takes the address out of the VM's grouped pair only once the list
   reads back as covering it, no allow in between. A perimeter pair per address moves into the list by
   BLK2b4's path, persisted before removal; one an allow separates from the list stays, said (I4D).
-  BLK1 counts each address of the list as its own pair, once whoever holds it (§10). Off — the default,
+  The migration changes the form only, never a flow: an old pair someone widened (a source added, a
+  /24) or narrowed (a port, a protocol) is neither taken over nor deleted, checked again just before
+  the delete (the reprise and the block path too); one a customer's allow separates from the list's
+  planned number, before it, stays, said (« moved, it would close more »); away from the watch's host,
+  an address the state doesn't know in it refuses its delete (BLK2-Q5). A member abandoned by the
+  guard leaves every holder's entry, not only the writer's.
+  BLK1 counts each address of the list as its own pair, once whoever holds it (§10). Limits, said in §8:
+  a migration that wrote only part of the list stays stuck without saying so until the address is
+  lifted — nothing opened, nothing closed (BLK2b5 will say it); a list rewritten from the state puts
+  back the members Azure lost (L1W, « written again, it is back »). Off — the default,
   and on `main` — nothing of this is written: no behaviour changes. Nothing is switched on before BLK2b5.
   - Tests: `tests/unit/test_perimeter_list.py`; the invariant machine with the list
-    (`tests/unit/test_invariants.py`, grouped run); mutants M2592 (redescribed), M5577–M5584
-    (`scripts/mutants/BLK2b3.py`).
+    (`tests/unit/test_invariants.py`, grouped run); mutants M2592 (redescribed), M5577–M5584,
+    M5663–M5667 (`scripts/mutants/BLK2b3.py`).

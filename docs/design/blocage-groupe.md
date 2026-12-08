@@ -685,7 +685,7 @@ est partielle. Un membre abandonné ou gardé dans un seul sens par le rejugemen
 aussi dans le résultat (la limite (a) de BLK2b2).
 
 **Livré par BLK2b3 (éteint ; BLK2-Q4 « Liste par NSG, la nôtre »)** — `glorfindel/providers/azure/perimeter_list.py`,
-mutants M2592, M5577 à M5584, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
+mutants M2592, M5577 à M5584, M5663 à M5667, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
 `_block_ip_subnet` écrit la paire par adresse d'aujourd'hui, et rien ne change sur `main`.
 - **La liste.** Une paire par NSG, `glorfindel-block-perimeter-<empreinte>` et `-out`
   (`glorfindel-block-perimeter6-` pour IPv6). L'empreinte : 16 caractères hexadécimaux du SHA-256 de
@@ -711,10 +711,20 @@ mutants M2592, M5577 à M5584, `tests/unit/test_perimeter_list.py`. Rien n'est a
 - **La migration.** Une paire de périmètre par adresse passe dans la liste par la voie de BLK2b4
   (`migrate_grouped`, `perimeter_movable`). La liste est écrite, l'entrée persistée avec `perimeter_from`,
   puis seulement l'ancienne paire retirée. I4D : une allow entre l'ancienne paire et la liste la garde, et
-  c'est dit (M5582). Un crash à sa suppression la laisse notée, et la passe suivante finit.
+  c'est dit (M5582). Un crash à sa suppression la laisse notée, et la passe suivante finit. La forme
+  seule, jamais un flux (relecture r1) :
+  - une ancienne paire qui couvre plus que son adresse (une source ajoutée, un /24) ou rétrécie (un port,
+    un protocole) n'est ni reprise ni supprimée : gardée telle quelle, et c'est dit (`old_pair_why`,
+    M5663). Le même contrôle se refait juste avant la suppression (`_retire_old_perimeter`, M5664) : la
+    reprise sur `perimeter_from` et le chemin du blocage le passent aussi ;
+  - une allow du client entre le numéro prévu de la liste, avant l'ancienne paire, et l'ancienne paire :
+    déplacée, elle fermerait plus. L'ancienne paire est gardée, et c'est dit (`closes_more`, M5665) ;
+  - hors de l'hôte de la watch, une adresse que l'état ne connaît pas dans l'ancienne paire refuse sa
+    suppression, comme à toute levée (BLK2-Q5, M5667).
 - **Les gardes.** `blockable_ip` sur chaque adresse, forme seule (§9). Avant d'écrire, un membre est
   rejugé ; un membre que le garde refuse maintenant et qu'Azure a perdu est abandonné, et c'est dit
-  (BLK2-Q6, M5584). Une adresse d'un tiers dans la liste est gardée et dite (BLK2-Q3). Une liste
+  (BLK2-Q6, M5584). L'abandon vaut pour tous ses détenteurs : l'entrée de chaque VM qui le tenait dans
+  la liste part aussi, avec sa carte, jamais une entrée qui nomme une liste qui ne le tient plus (M5666). Une adresse d'un tiers dans la liste est gardée et dite (BLK2-Q3). Une liste
   retournée en allow n'est jamais réécrite par un ajout (`ListTurned`, BLK2-Q2) : la réaffirmation la
   remet (`putting_back`). Hors de l'hôte de la watch, une adresse que l'état ne connaît pas refuse
   l'ajout (BLK2-Q5).
@@ -722,12 +732,27 @@ mutants M2592, M5577 à M5584, `tests/unit/test_perimeter_list.py`. Rien n'est a
   adresse de la liste comme sa propre paire, une seule fois quel que soit le nombre de détenteurs (M5583).
 - **La machine à invariants** tourne avec la liste (`test_invariants_grouped.py`). Ses oracles lisent la
   liste du NSG là où ils lisaient la paire de l'adresse (`_perimeter_list`, `_perimeter_names`, par le
-  contenu, A0), et ceux de BLK2b2 tiennent. Éteint, ils ne changent rien.
+  contenu, A0), et ceux de BLK2b2 tiennent. Éteint, ils ne changent rien. F1 et F2 ne sont pas tirés
+  par la machine (r1) :
+  - F1 : la machine ne sonde qu'un attaquant, et une paire élargie à d'autres adresses ne change pas
+    ses flux. Il faudrait une seconde adresse sondée dans tous les oracles.
+  - F2 : une règle ciblée (une paire de périmètre par adresse, poussée après les allows du client,
+    puis migrée) le voit. Sans `closes_more` (M5665), l'oracle de `migrate` échoue en 200 séquences.
+    Mais la même règle fait sortir un échec d'I7 dont la cause n'est pas établie : une paire groupée
+    de VM laissée après une levée qui répond `not_found`, après un état perdu et un NSG retiré de
+    son sous-réseau. Elle n'est donc pas ajoutée tant que cet échec n'est pas tranché.
+
+  F1 et F2 restent tenus par les tests du lot (M5663, M5664, M5665).
 - **Limites, hors du lot et non aggravées** : C4, `drop_failed`, une adresse seule, `-b` sur une allow,
   `*` dans une liste (BLK2b4, §14).
 - **Ce qui reste ouvert.**
   - Une migration qui a écrit la liste en partie garde `perimeter_on`. `perimeter_movable` ne la reprend
-    qu'à la levée.
+    qu'à la levée : elle reste bloquée sans le dire (`migrate_grouped` répond `nothing`) jusqu'à une
+    levée de l'adresse. Rien n'est ouvert ni fermé : l'ancienne paire reste, la moitié de liste tient
+    l'adresse. BLK2b5 la dira (une ligne `kept` de la passe).
+  - Une liste se réécrit depuis l'état : écrite pour une autre adresse, elle remet les membres qu'Azure a
+    perdus et que l'état tient encore (L1W : « réécrite, elle revient »). Le rejugement (BLK2-Q6) les
+    juge d'abord ; un membre que le garde refuse maintenant est abandonné.
   - Le plafond compte l'ancienne paire et la liste pendant une coexistence.
   - Une ancienne paire sur un autre NSG que celui de la liste est gardée, et c'est dit.
 
@@ -1412,7 +1437,9 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
 **Q4 tranchée → périmètre en liste dans BLK2b3, verrou par NSG ; M2591 (Q1) redécrit par BLK2b4, M2592 (Q4) par BLK2b3.** BLK2b3 : la liste de périmètre `glorfindel-block-perimeter-<empreinte du NSG>`,
 BLK1c et L1W (`perimeter_writes.jsonl`) refaits pour elle, un verrou par NSG à côté de `_vm_lock`.
 **Livré, éteint** (§8) : M2592 (la levée qui attend tous les détenteurs), plus M5577 à M5584 (le journal,
-le verrou du NSG, l'intention avant le PUT, la promotion, I4D à la migration, BLK1, le rejugement).
+le verrou du NSG, l'intention avant le PUT, la promotion, I4D à la migration, BLK1, le rejugement), et
+M5663 à M5667 (relecture r1 : une ancienne paire qui couvre plus, une allow avant elle, l'abandon chez
+tous les détenteurs, hors de l'hôte de la watch).
 
 **Ce qui a changé depuis les versions précédentes de cette note** : 10 et 6 mutants sont devenus 13 et 8
 à la relecture r1, puis 20 et 16 à la relecture croisée. BLK2b1 garde ses 13 (le 5 restreint à la forme,
