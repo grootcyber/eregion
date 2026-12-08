@@ -4,8 +4,9 @@ The machine of test_invariants.py, unchanged — its rules, its faults, its movi
 (I1–I12, L1–L4, U1) and their oracles, read on the fake Azure's journal, never on the markers the code
 under test leaves (A0) —, with `grouped_names.GROUPED` on for the whole sequence, its teardown's recovery
 (I7) included: every block is the card's grouped pair, on the fake Azure as it is (its limits are
-BLK2b4's). Two rules of its own (BLK2b4, §7): a block of the pair per address, as main wrote it before the
-switch (the switch off for that block alone), and the migration into the grouped pair under the drawn fault —
+BLK2b4's). Rules of its own (BLK2b4, §7; BLK2b3 r1, §8): a block of the pair per address and a perimeter pair
+per address, as main wrote them before the switch (the switch off for that block alone), that perimeter pair moved
+past the customer's allows then migrated (F2), and the migration into the grouped pair under the drawn fault —
 its oracle: the attacker's flows of every live VM never more open after it than before, fault or not (written
 before it removes, the form only). What an operation keeps is said « kept: » there, « gardée » by the pair per address: the
 oracles accept either, the rule named before it (`_KEPT`, test_invariants.py).
@@ -31,7 +32,7 @@ from hypothesis.stateful import rule, run_state_machine_as_test
 
 from glorfindel.providers.azure import grouped_names
 
-from .test_invariants import IsolationMachine, invariant_env, invariant_settings, invariant_stats
+from .test_invariants import ATTACKER, IsolationMachine, invariant_env, invariant_settings, invariant_stats
 
 
 # Under xdist (PYTEST_XDIST_WORKER set), at most this many sequences: a PR's budget (CI12, BLK2b2 r3).
@@ -69,6 +70,33 @@ class GroupedIsolationMachine(IsolationMachine):
             self._block(vm, rid, fault, data.draw(st.sampled_from([22, None]), label="threat_port"))
         finally:
             grouped_names.GROUPED = True
+
+    @rule(data=st.data())
+    def perimeter_per_address(self, data):
+        """BLK2b3 r1: the subnet's block as main wrote it before the switch — the perimeter pair per address, the
+        switch off for it alone —, what `migrate` moves into the NSG's list; tampered with (`tamper_with_our_rule`:
+        its number past a customer allow, F2), the migration keeps it, its flows unchanged."""
+        grouped_names.GROUPED = False
+        try:
+            self.block_perimeter(data)
+        finally:
+            grouped_names.GROUPED = True
+
+    @rule(data=st.data())
+    def an_old_perimeter_pair_past_an_allow(self, data):
+        """A rare state made common (BLK2b3 r1 F2): the perimeter pair per address, its inbound rule moved by hand
+        past the customer's allows (to 4000 and beyond, as `tamper_with_our_rule` moves it), then the migration —
+        the list's number before those allows: moved, it would close what they let through; `migrate`'s oracle
+        holds the flows unchanged. Drawn one by one, the three steps almost never met (M5665 unseen at 500)."""
+        self.perimeter_per_address(data)
+        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+        for g in self.fake.nsgs.values():
+            r = g["rules"].get(bare)
+            if r is not None and r["access"].lower() == "deny":
+                taken = {x["priority"] for x in g["rules"].values() if x["direction"].lower() == "inbound"}
+                r["priority"] = next(p for p in range(4000, 4096) if p not in taken)
+        self._claims_after_a_change()
+        self.migrate(data)
 
     @rule(data=st.data())
     def migrate(self, data):

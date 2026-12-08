@@ -152,8 +152,9 @@ def _fold(value) -> str:
 
 def _deallocations(events: list[dict], resource_id: str) -> list[dict]:
     """ISO8 (R-E10): each deallocation event of this VM in the activity log already read — who, when, its
-    status, its operation (`operationId`, folded; "" when absent): [{"at", "callers", "caller", "status",
-    "op_id"}], oldest first. The watch ties the neutralization to the restore by it
+    status, its operation (`operationId`, folded; "" when absent), its `correlationId` (folded; "" when absent —
+    LEV3c, measured 08/12: the Succeeded has an operationId of its own, its correlationId that of its Started and
+    Accepted): [{"at", "callers", "caller", "status", "op_id", "corr"}], oldest first. The watch ties the neutralization to the restore by it
     (recovery_watch.neutralized_by_the_control_plane): an operation one of whose events failed ties
     nothing (r1, 3); no new read, no new right. ISO8c (B2): an event without a readable date is kept, its
     `at` "" (first in the order) — it ties its operation to nothing, never dropped from it; `caller` is the
@@ -169,7 +170,7 @@ def _deallocations(events: list[dict], resource_id: str) -> list[dict]:
             out.append({"at": at.isoformat() if at is not None else "", "callers": _callers(e),
                         "caller": _fold(e.get("caller")),
                         "status": str((e.get("status") or {}).get("value") or ""),
-                        "op_id": _fold(e.get("operationId"))})
+                        "op_id": _fold(e.get("operationId")), "corr": _fold(e.get("correlationId"))})
     return sorted(out, key=lambda d: d["at"])
 
 
@@ -416,8 +417,8 @@ class RecoveryMixin:
                "/providers/Microsoft.Insights/eventtypes/management/values")
         params = {"api-version": "2015-04-01",
                   "$filter": f"eventTimestamp ge '{start:%Y-%m-%dT%H:%M:%SZ}' and resourceUri eq '{resource_id}'",
-                  "$select": ("caller,claims,operationName,operationId,eventTimestamp,status,subStatus,"
-                              "properties,resourceId")}
+                  "$select": ("caller,claims,operationName,operationId,correlationId,eventTimestamp,status,"
+                              "subStatus,properties,resourceId")}
         events: list[dict] = []
         for _ in range(ACTIVITY_PAGES):        # bounded: a VM's few hours of events
             if not str(url).startswith(ARM_PREFIX):

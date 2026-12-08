@@ -314,7 +314,7 @@ class UnblockMixin:
                 original = None
             else:
                 if original is None and not t0.get("own_nsg_id") and t0["nic_id"].rstrip("/").lower() not in known:
-                    unplaced.append(t0)
+                    unplaced.append({**t0, "resource_id": resource_id})
             if original:
                 o_rg, o_name = _parse_nsg_resource_id(original)
                 views = views + [{**t0, "nsg_rg": o_rg, "nsg_name": o_name, "scope": "nic", "ip_scoped": True}]

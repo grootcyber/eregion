@@ -789,20 +789,22 @@ mutants M2592, M5577 à M5584, M5663 à M5669, M5672 à M5675, `tests/unit/test_
   adresse de la liste comme sa propre paire, une seule fois quel que soit le nombre de détenteurs (M5583).
 - **La machine à invariants** tourne avec la liste (`test_invariants_grouped.py`). Ses oracles lisent la
   liste du NSG là où ils lisaient la paire de l'adresse (`_perimeter_list`, `_perimeter_names`, par le
-  contenu, A0), et ceux de BLK2b2 tiennent. Éteint, ils ne changent rien. F1 et F2 ne sont pas tirés
-  par la machine (r1) :
+  contenu, A0), et ceux de BLK2b2 tiennent. Éteint, ils ne changent rien. F1 n'est pas tiré par la
+  machine (r1) ; F2 l'est depuis BLK2b4c :
   - F1 : la machine ne sonde qu'un attaquant, et une paire élargie à d'autres adresses ne change pas
     ses flux. Il faudrait une seconde adresse sondée dans tous les oracles.
-  - F2 : une règle candidate de la machine, hors de l'arbre (une paire de périmètre par adresse,
-    poussée après les allows du client, puis migrée), l'a vu pendant la relecture r1 : sans
-    `closes_more`, son oracle de `migrate` échouait en 200 séquences. Rien dans l'arbre ne le vérifie.
-    La même règle fait sortir un échec d'I7 : une paire groupée de VM laissée après une levée qui
-    répond `not_found`, après un état perdu et un NSG retiré de son sous-réseau. Le diagnostic, fini
-    par BLK2b4b, écarte la règle (la séquence réduite échoue aussi sans elle) et la piste de
-    `_unplaced_blocks` (la carte n'est pas nue) : c'est la paire groupée retournée d'une autre carte de
-    la VM, gardée entière à la levée (§14, limites de BLK2b4b). La règle reste hors de l'arbre.
+  - F2 : la règle candidate de la relecture r1 (une paire de périmètre par adresse, poussée après les
+    allows du client, puis migrée : `perimeter_per_address`, `an_old_perimeter_pair_past_an_allow`)
+    est dans la machine groupée depuis BLK2b4c. Sans `closes_more`, son oracle de `migrate` échouait en
+    200 séquences. Elle avait fait sortir un échec d'I7 (graine `3400…6703`) : une paire groupée de VM
+    laissée après une levée qui répond `not_found`. Rejouée par BLK2b4c, la cause n'est ni la règle ni
+    une paire retournée d'une autre carte, comme BLK2b4b le supposait : c'est bien `_unplaced_blocks`.
+    La carte qui porte la paire (db-nic-1) n'a pas de NSG à elle, son entrée est perdue, et le NSG du
+    sous-réseau (nsg-subnet) lui est retiré. La levée cherchait sur chaque NSG ses noms par adresse,
+    jamais sa paire groupée. Elle la cherche aussi, par son contenu (`_sweep_grouped`), et la graine
+    passe à 200 avec la règle (§14, BLK2b4c).
 
-  F1 et F2 restent tenus par les tests du lot (M5663, M5664, M5665).
+  F1 et F2 restent tenus aussi par les tests du lot (M5663, M5664, M5665).
 - **Limites, hors du lot et non aggravées** : C4, `drop_failed`, une adresse seule, `-b` sur une allow,
   `*` dans une liste (BLK2b4, §14).
 - **Ce qui reste ouvert.**
@@ -994,12 +996,13 @@ Jonathan (§14).
   Ce qu'une séquence de la machine sème sans le SDK (une règle d'un tiers posée directement) n'est pas
   borné. Le plancher épargne les seules règles forensiques de la quarantaine, par leur nom
   (`UNDER_THE_FLOOR`) : ISO10b les écrit à 90 et 70–89, sous le 100 de la page, non mesurées (R-A10,
-  [`registre-isolation.md`](registre-isolation.md)) ; le faux ne tranche pas. La machine allumée gagne deux règles : un blocage par adresse (l'interrupteur éteint pour lui
-  seul), et la migration sous la faute tirée, dont l'oracle lit les flux de l'attaquant sur le faux Azure :
-  ni plus ouverts ni plus fermés après qu'avant, sur chaque VM vivante (la forme seule, BLK2-Q1).
-  La machine ne retire jamais une adresse d'une carte : le débordement d'une ancienne paire (On1, §7) n'y est
-  pas tiré, seulement par son test (`test_grouped_form_only.py`, M5623) — un mouvement du monde à ajouter
-  (BLK2b5, §14).
+  [`registre-isolation.md`](registre-isolation.md)) ; le faux ne tranche pas. La machine allumée gagne
+  deux règles : un blocage par adresse (l'interrupteur éteint pour lui seul), et la migration sous la
+  faute tirée, dont l'oracle lit les flux de l'attaquant sur le faux Azure : ni plus ouverts ni plus
+  fermés après qu'avant, sur chaque VM vivante (la forme seule, BLK2-Q1). BLK2b4c y ajoute F2 (§8).
+  La machine ne retire jamais une adresse d'une carte sans la remplacer : le débordement d'une ancienne
+  paire (On1, §7) n'y est pas tiré, seulement par son test (`test_grouped_form_only.py`, M5623) — un
+  mouvement du monde à ajouter (BLK2b5, §14).
 - **Les oracles qui changent** : ceux qui cherchent une règle de blocage par son nom d'adresse. Ils
   lisent le contenu (la source porte l'adresse), plus le nom. Les oracles qui jugent un flux, par
   l'évaluation des NSG, ne changent pas.
@@ -1493,21 +1496,50 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
   - **On5** : l'admission (§10) juge paire par paire, pas le plan entier : deux cartes d'une VM sur un NSG
     presque plein donnent la paire de la première écrite et celle de la seconde refusée par notre admission.
     Le blocage est partiel, dit (`partial`), rien n'est ouvert. Une pré-validation par plan reste à faire ;
-  - **la paire groupée retournée d'une autre carte de la VM** (trouvée par la machine allumée, avec une
-    règle candidate non commitée) : la levée garde entière une paire groupée dont un tiers a retourné une
-    moitié en allow (`_turned_kept`, BLK2-Q2), là où la voie par adresse supprime sa règle retournée. L'état
-    perdu, puis le NSG du sous-réseau détaché, la levée de la fin ne lit que la marque de la carte vue
-    (`_sweep_grouped`) : celle d'une autre carte de la même VM reste sur ce NSG, `not_found`, I7. Un écart
-    de main (BLK2b1), pas de BLK2b4b ; non corrigé (`unblock.py` est à son plafond). Une question de
-    conception pour BLK2b5 : balayer, à chaque vue lue, les paires groupées de toutes les marques de la VM
-    (après `_nic_elsewhere`), jamais une exemption par carte qui affaiblirait l'oracle. M5628, qui l'aurait
-    mesuré, est rendu ;
-  - **On1 dans la machine** : la machine allumée ne retire jamais une adresse d'une carte ; une carte qui en
-    gagne une garde déjà l'ancienne paire par le jugement de forme (`_deny_blocks` sur les adresses de la
-    carte). Le débordement n'y est donc pas tiré : seul son test le prend (M5623). Un mouvement du monde
-    « une adresse ôtée d'une carte », mesuré contre M5623, reste à écrire ;
+  - **la paire groupée laissée après un état perdu (I7)** (trouvée par la machine allumée, avec la règle
+    F2 alors hors de l'arbre) : BLK2b4b la lisait comme la paire retournée d'une autre carte de la VM.
+    Rejouée par BLK2b4c, c'est la paire d'une carte sans NSG à elle, que la levée ne cherchait que par
+    ses noms par adresse (`_unplaced_blocks`). Corrigé par BLK2b4c (ci-dessous). M5628 est rendu ;
+  - **On1 dans la machine** : la machine allumée ne retire jamais une adresse d'une carte sans la
+    remplacer ; une carte qui en gagne une garde déjà l'ancienne paire par le jugement de forme
+    (`_deny_blocks` sur les adresses de la carte). Le débordement n'y est donc pas tiré : seul son test
+    le prend (M5623). Un mouvement du monde « une adresse ôtée d'une carte », mesuré contre M5623, reste
+    à écrire ;
   - inchangées : les limites de BLK2b4 ci-dessus (C4 non livré, `drop_failed` jamais repris, un seul
     attaquant, `-b` sur une moitié tournée en allow, `*` dans une liste non mesuré).
+- **BLK2b4c, le balayage après un état perdu** (#1881, réf. #1822 ; derrière l'interrupteur, éteint, sauf
+  U1) : la machine groupée échouait à 200 exemples sur main (U1), et I7 sortait avec F2. Livré :
+  - **U1, un écart de main, l'interrupteur éteint aussi** (graine `2596…4057`). rg-app1/web bloquée, puis
+    supprimée avec sa carte ; son adresse donnée à rg-app2/web, remise en service par la CLI, en
+    probation. Le balayage des orphelines (`find_orphan_rules`, `_held_reason`, `sweep.py`) gardait la
+    règle de blocage de la carte supprimée, qui coupe rg-app2/web : depuis LEV4, une probation comptait
+    comme tenant toute règle qui coupe sa VM. Une probation ne tient que sa propre règle de ports
+    (`_held_vms(probation=…)` : vraie pour un nom `PROBATION_PREFIX`, fausse pour les autres). C'est le
+    seul changement du lot sur la voie éteinte ([`levee-probation.md`](levee-probation.md), LEV4) ;
+  - **la forme d'une paire réécrite** (une sonde de Codex, réelle) : une levée, une promotion ou le
+    balayage de la levée qui retire une adresse d'une paire groupée la réécrivait entière, son protocole
+    et ses ports remis à `*` : une paire qu'un tiers avait restreinte à un port fermait les autres ports
+    des autres adresses. La réécriture garde la forme lue (`_form`, `_put_grouped(form=…)`), et la
+    relecture la vérifie (`_grouped_reads_back`) ;
+  - **I7** (graine `3400…6703`, F2 dans la machine) : une carte sans NSG à elle, son entrée perdue, le NSG
+    de son sous-réseau retiré : la levée cherche aussi sa paire groupée sur chaque NSG, par son contenu
+    (`_unplaced_blocks` appelle `_sweep_grouped`), au lieu de ses seuls noms par adresse. Seule la marque
+    de la carte est lue : jamais la paire d'une autre carte. Aucun appel à Azure de plus : la liste des
+    NSG est déjà lue là ;
+  - **les sondes de Codex** : `test_promotion_rewrites_narrowed_peer` réelle (ci-dessus) ;
+    `test_second_perimeter_read_rechecks_precedence` déjà corrigée par BLK2b4b (M5629) ;
+    `test_former_ip_off_perimeter` est le comportement de main, interrupteur éteint et levée simple
+    compris : la moitié non livrée de C4 (I4C, I7 ci-dessus), une limite déjà écrite.
+
+  **Mutants : 5**, M5686 et M5687 (U1), M5688 et M5689 (la forme), M5690 (I7), dans
+  `scripts/mutants/BLK2b4c.py`. Les séquences U1 et I7 sont figées (`test_invariant_regressions.py`,
+  `test_b4c_*`). La relecture de la forme a son test, pas de mutant.
+  **Limites connues de BLK2b4c** :
+  - l'ajout d'une adresse à une paire restreinte la réécrit encore entière : écrite restreinte, elle
+    laisserait la nouvelle adresse ouverte sur les autres ports. Comme la liste (§8), à BLK2b5 ;
+  - la levée d'une VM supprimée (`_gone_vm_rules`, `_gone_vm_blocks`) ne cherche pas les noms groupés :
+    une liste de plus décalerait les fautes de la voie éteinte. À BLK2b5 ;
+  - la relecture de la forme n'a pas de mutant (un de plus demande une plage).
 - **BLK2b5, l'activation**, après M1 à M9 au banc (§12) : l'interrupteur allumé, puis retiré.
 
   **Les mutants de la note, rangés par lot** (la plage d'origine, M2570–M2577 et M2588–M2595, aucune place

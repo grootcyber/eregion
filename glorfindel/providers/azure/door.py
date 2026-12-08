@@ -53,8 +53,8 @@ from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 
 ARM = "https://management.azure.com"
 ACTIVITY_API = "2015-04-01"
-ACTIVITY_SELECT = ("caller,claims,operationName,operationId,eventTimestamp,submissionTimestamp,status,"
-                   "subStatus,properties,resourceId,resourceGroupName,eventDataId")
+ACTIVITY_SELECT = ("caller,claims,operationName,operationId,correlationId,eventTimestamp,submissionTimestamp,"
+                   "status,subStatus,properties,resourceId,resourceGroupName,eventDataId")
 
 # §4.1, closed: (the operation, the kinds of resource its event names, why it is a door).
 # Kinds: vm (the VM itself), vm_child (`<vm>/…`), disk, nic, public_ip, nsg, nsg_rule
@@ -298,7 +298,8 @@ class DoorMixin:
         read only — facts, never a verdict of the lift (LEV2).
 
         {"verdict": "none" | "seen" | "unreadable", "since", "until", "actors": [{"ids", "role",
-        "gestures": [{"at", "operation", "resource", "kind", "status", "covers"?}]}], "reads":
+        "gestures": [{"at", "operation", "resource", "kind", "status", "operation_id", "correlation_id",
+        "covers"?}]}], "reads":
         [{"how", "what", "pages", "events"} | {"how", "what", "error"}], "unreadable": [why],
         "scopes": [the resources where a gesture is made: the VM, its NICs, disks, NSGs,
         identities, subnets], "notes": [...]}. `unreadable`: a read failed or was cut — the actors
@@ -363,7 +364,10 @@ class DoorMixin:
         g = {"at": at.isoformat() if at else "", "operation": (e.get("operationName") or {}).get("value") or op,
              "resource": e.get("resourceId") or e.get("resourceUri") or "", "kind": kind,
              "status": str((e.get("status") or {}).get("value") or ""),
-             "operation_id": str(e.get("operationId") or "")[:120]}     # LEV3: the neutralization, its operation
+             "operation_id": str(e.get("operationId") or "")[:120],     # LEV3: the neutralization, its operation
+             # LEV3c (Q19, measured 08/12): an asynchronous operation's Succeeded has an operationId of its own,
+             # its correlationId the operation's (that of its Started, Accepted). Read as given; absent: "".
+             "correlation_id": str(e.get("correlationId") or "")[:120]}
         if op == _EXTENSION_OP:
             g["extension_type"] = _extension_type(e)   # LEV3, Q6: an expected caller never for an access given
         if op in (_RULE_OP, _RULE_DELETE):

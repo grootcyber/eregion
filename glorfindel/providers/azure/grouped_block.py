@@ -36,8 +36,8 @@ from glorfindel.providers.azure.nsg import (
 )
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
 from glorfindel.providers.azure.grouped_limits import admit, liftable
-from glorfindel.providers.azure.grouped_lift import _named, grouped_members, Held, judge_foreign, listed
-from glorfindel.providers.azure.sdk import _enum_text
+from glorfindel.providers.azure.grouped_lift import _form, _named, grouped_members, Held, judge_foreign, listed
+from glorfindel.providers.azure.sdk import _enum_text, _finished
 from glorfindel.providers.azure.unblock import _placement_key
 from glorfindel.response.block_intent import done_placing, note_placing
 from glorfindel.response.policy import _first_line, blockable_ip, PartialActionError
@@ -51,12 +51,6 @@ class PriorityRangeFull(RuntimeError):
 def _one_or_list(which: str, values) -> dict:
     values = list(values)
     return {which: "*"} if values == ["*"] else {f"{which}s": values}
-
-
-def _port_set(rule, side: str) -> set:
-    single = getattr(rule, f"{side}_port_range", None)
-    return {str(v).strip() for v in ([single] if single else []) + list(getattr(rule, f"{side}_port_ranges", None)
-                                                                         or [])}
 
 
 class GroupedBlockMixin:
@@ -258,30 +252,43 @@ class GroupedBlockMixin:
         return left
 
     def _put_grouped(self, nsg_rg: str, nsg_name: str, name: str, direction: str, priority: int,
-                     srcs, dsts) -> None:
+                     srcs, dsts, form: dict | None = None) -> None:
         """One rule of the pair written, then read back: its exact content, or raised (E4) — after a raise too
-        (a 429 whose write landed is confirmed by what Azure holds, never by its name)."""
+        (a 429 whose write landed is confirmed by what Azure holds, never by its name). `form`: the protocol and
+        ports a rewrite keeps (`_form`), None for the whole form."""
         raised = None
         try:
-            self._put_deny_rule(nsg_rg, nsg_name, name, direction, priority, **_one_or_list("src", srcs),
-                                **_one_or_list("dst", dsts))
+            if form:
+                self._put_formed(nsg_rg, nsg_name, name, direction, priority, srcs, dsts, form)
+            else:
+                self._put_deny_rule(nsg_rg, nsg_name, name, direction, priority, **_one_or_list("src", srcs),
+                                    **_one_or_list("dst", dsts))
         except Exception as exc:
             raised = exc
-        if not self._grouped_reads_back(nsg_rg, nsg_name, name, direction, srcs, dsts):
+        if not self._grouped_reads_back(nsg_rg, nsg_name, name, direction, srcs, dsts, form):
             raise raised or RuntimeError(
                 f"{nsg_name}/{name} read back: its content is not the one written — grouped pair not confirmed")
 
-    def _grouped_reads_back(self, nsg_rg: str, nsg_name: str, name: str, direction: str, srcs, dsts) -> bool:
-        """The rule on Azure is exactly the one written: a deny, its direction, every protocol and port, its
-        sources and destinations the same sets (E4). Unreadable: not confirmed."""
+    def _put_formed(self, nsg_rg: str, nsg_name: str, name: str, direction: str, priority: int, srcs, dsts,
+                    form: dict) -> None:
+        """The rule written in the form it is read in (`_form`), its addresses changed only (BLK2b4c)."""
+        from azure.mgmt.network.models import SecurityRule
+        sides = {f"{side}_address_prefix{'es' * (v != ['*'])}": v if v != ["*"] else "*"
+                 for side, v in (("source", list(srcs)), ("destination", list(dsts)))}
+        _finished(self._network.security_rules.begin_create_or_update(nsg_rg, nsg_name, name, SecurityRule(
+            name=name, access="Deny", priority=priority, direction=direction, **form, **sides)), f"rule {name}")
+
+    def _grouped_reads_back(self, nsg_rg: str, nsg_name: str, name: str, direction: str, srcs, dsts,
+                            form: dict | None = None) -> bool:
+        """The rule on Azure is exactly the one written: a deny, its direction, its protocol and ports (every one
+        unless `form` names them), its sources and destinations the same sets (E4). Unreadable: not confirmed."""
         try:
             r = self._network.security_rules.get(nsg_rg, nsg_name, name)
         except Exception:
             return False
         return (_enum_text(getattr(r, "access", "")) == "deny"
                 and _enum_text(getattr(r, "direction", "")) == direction.lower()
-                and str(getattr(r, "protocol", "")) == "*"
-                and _port_set(r, "source") == {"*"} and _port_set(r, "destination") == {"*"}
+                and _form(r) == form
                 and set(_prefixes(r, "source")) == {s.lower() for s in srcs}
                 and set(_prefixes(r, "destination")) == {d.lower() for d in dsts})
 
