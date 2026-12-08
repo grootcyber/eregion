@@ -31,7 +31,7 @@ from glorfindel.providers.azure import grouped_names
 
 from azure.core.exceptions import HttpResponseError
 
-from .fake_azure import Crash, _error, vm_id
+from .fake_azure import Crash, _error, open_flows, vm_id
 from . import test_grouped_block as _g
 from .test_grouped_block import A, B, C, WEB, X, _entries, _pair, _rules, _sides, _world
 
@@ -331,6 +331,89 @@ def test_an_old_perimeter_pair_an_allow_separates_from_the_list_stays_said(group
     assert _entries()[A]["perimeter_from"]
 
 
+# r1 (F1, F2, F4): the migration and the retirement change the form only — never a flow. Read on batch, behind the
+# same subnet NSG: A and the addresses an old pair widened by someone covers too (B in the /24, X in a list).
+WAYS = tuple((d, a, p) for a in (A, B, X) for d, p in (("in", 22), ("in", 443), ("out", 22), ("out", 443)))
+
+
+def _batch_flows(f) -> frozenset:
+    return open_flows(f.snapshot(), BATCH, WAYS)
+
+
+def _old_pair(f, s_nsg) -> tuple[dict, dict]:
+    rules = _rules(f, s_nsg)
+    inb, outb = sorted(n for n in rules if n.startswith("glorfindel-") and not grouped_names.is_perimeter_list(n))
+    return rules[inb], rules[outb]
+
+
+def _widen(f, s_nsg, how: str) -> None:
+    """Someone changed the old pair: more sources, a /24, or narrowed to a port."""
+    inb, outb = _old_pair(f, s_nsg)
+    if how == "port":
+        inb["destination_port_range"] = outb["destination_port_range"] = "22"
+        return
+    wide = [A, X] if how == "sources" else ["198.51.100.0/24"]
+    inb["source_address_prefix"], inb["source_address_prefixes"] = None, wide
+    outb["destination_address_prefix"], outb["destination_address_prefixes"] = None, wide
+
+
+@pytest.mark.parametrize("how", ["sources", "net", "port"])
+def test_an_old_perimeter_pair_that_covers_more_than_its_address_is_neither_taken_nor_deleted(grouped, how):
+    """M5663 (r1 F1): taken off, a pair that lists more than its address (or narrowed, then written whole) would
+    open, or close, what the list doesn't hold — kept as it is, nothing written, said; batch's flows the same."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _widen(f, s_nsg, how)
+    flows = _batch_flows(f)
+    out = c.migrate_grouped(WEB)
+    assert any("not a whole block of" in k for k in out["kept"]), out
+    assert _batch_flows(f) == flows and _list(f, s_nsg) == (None, None) and len(_ours(f, s_nsg)) == 2
+    assert not _entries()[A].get("perimeter_from") and not _entries()[A].get("perimeter_on")
+
+
+def test_the_block_path_never_deletes_an_old_perimeter_pair_that_covers_more(grouped):
+    """M5663, M5664 (r1 F1): the address blocked again with the switch on — the list written, the old pair widened
+    by someone kept beside it (`_retire_old_perimeter`, which the reprise on `perimeter_from` runs too), said."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _widen(f, s_nsg, "sources")
+    flows = _batch_flows(f)
+    out = _perimeter(c, A)
+    assert out["status"] == "blocked", out
+    assert any("not a whole block of" in k for k in out.get("perimeter_from") or []), out
+    assert _batch_flows(f) == flows and len(_ours(f, s_nsg)) == 4
+    assert _entries()[A]["perimeter_from"], "noted: the next pass judges it again"
+    assert c.migrate_grouped(WEB)["status"] == "kept" and _batch_flows(f) == flows
+
+
+def test_the_migration_never_closes_what_an_allow_before_the_old_pair_lets_through(grouped):
+    """M5665 (r1 F2): the old pair at 260, a customer's allow of A on 443 at 250, 200 free for the list — moved
+    there, A would no longer reach batch on 443. Kept, said; the flow stays open."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    for r in _old_pair(f, s_nsg):
+        r["priority"] = 260
+    _g._put(f, "rg-net", "nsg-subnet", "allow-partner", _g._rule(250, "Allow", A, "*", port="443"))
+    _g._put(f, "rg-app", "nsg-batch", "allow-https", _g._rule(300, "Allow", "*", "*", port="443"))
+    flows = _batch_flows(f)
+    assert any(x[2:] == ("in", A, 443) for x in flows), flows
+    out = c.migrate_grouped(WEB)
+    assert any("it would close more" in k for k in out["kept"]), out
+    assert _batch_flows(f) == flows and _list(f, s_nsg) == (None, None)
+
+
+def test_off_the_watchs_host_the_retirement_keeps_an_old_pair_holding_an_unknown_address(grouped):
+    """M5667 (r1 F4): BLK2-Q5 at the old pair's delete too — away from the watch, an address no entry here names
+    refuses the removal, said with the watch's own command."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _widen(f, s_nsg, "sources")
+    c.grouped_host = "away"
+    out = _perimeter(c, A)
+    assert any("runs elsewhere" in k and X in k for k in out.get("perimeter_from") or []), out
+    assert len(_ours(f, s_nsg)) == 4
+
+
 def test_off_the_migration_leaves_a_perimeter_pair_as_it_is():
     f, c, _, s_nsg, _ = _world()
     _perimeter(c, A)
@@ -360,6 +443,30 @@ def test_a_member_the_guard_refuses_now_and_azure_lost_is_abandoned_said(grouped
     out = _perimeter(c, C)
     assert _members(f, s_nsg) == ({A, C}, {A, C}), out
     assert out.get("abandoned") == [B] and B not in _entries(), out
+
+
+def test_a_member_abandoned_is_every_holders_not_only_the_writers(grouped, monkeypatch):
+    """M5666 (r1 F3): batch holds B in the list, Azure lost it, the guard refuses it now; web's write abandons it
+    — batch's entry goes too (its card), never one left naming a list that no longer holds B."""
+    from glorfindel import escalations
+    from glorfindel.response import policy
+    f, c, _, s_nsg, _ = _world()
+    _perimeter(c, A)
+    _perimeter(c, B, BATCH)
+    inb, outb = _list(f, s_nsg)
+    inb["source_address_prefixes"], outb["destination_address_prefixes"] = [A], [A]
+    real = policy.blockable_ip
+
+    def guard(ip, *a, **k):
+        if ip == B:
+            raise ValueError("protected now")
+        return real(ip, *a, **k)
+    monkeypatch.setattr(policy, "blockable_ip", guard)
+    monkeypatch.setattr("glorfindel.providers.azure.grouped_guards.blockable_ip", guard)
+    out = _perimeter(c, C)
+    assert _members(f, s_nsg) == ({A, C}, {A, C}) and out.get("abandoned") == [B], out
+    assert B not in _of(BATCH), _of(BATCH)
+    assert any(B in json.dumps(e) and "batch" in json.dumps(e) for e in escalations.pending())
 
 
 def test_a_third_partys_address_in_the_list_is_kept_and_said(grouped):

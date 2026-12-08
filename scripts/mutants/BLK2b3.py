@@ -7,7 +7,9 @@ before it takes the address out of the VM's pair; a perimeter pair per address m
 I4D judged against the list; a member rejudged before it is written (BLK2-Q6); BLK1 counting each address of the list
 as its own pair, once whoever holds it (§10).
 
-M2592 (the range of §14, BLK2b2 passed it here: the answer of BLK2-Q4 reversed), M5577–M5584 (its reserve).
+M2592 (the range of §14, BLK2b2 passed it here: the answer of BLK2-Q4 reversed), M5577–M5584 (its reserve);
+M5663–M5667 the corrections of its review r1 (F1 an old pair that covers more, at the migration and at the
+retirement; F2 an allow before the old pair; F3 every holder's entry abandoned; F4 away from the watch).
 Measured by tests/unit/test_perimeter_list.py."""
 LIST = "glorfindel/providers/azure/perimeter_list.py"
 BLOCKS = "glorfindel/providers/azure/blocks.py"
@@ -60,6 +62,27 @@ MUTANTS = [
      "        members = self._rejudge(members, on_azure, add or lift, (nsg_rg.lower(), nsg_name.lower(), base),\n"
      "                                vm_name, resource_id, said)            # BLK2-Q6: judged again before written\n",
      ""),
+    ("M5663", "an old perimeter pair someone widened (a source more, a /24) taken over by the list and deleted: what "
+     "it covered beyond its address let through (r1 F1, BLK2b3)", LIST,
+     "        if r is not None and not (_deny_blocks(r, d, ip, None) and listed(r) == {_host(ip)}):\n",
+     "        if r is not None and not _deny_blocks(r, d, ip, None):\n"),
+    ("M5664", "the retirement of an old perimeter pair deletes it whatever it covers now: the block path and the "
+     "reprise on `perimeter_from` open what someone widened it to (r1 F1, BLK2b3)", LIST,
+     "            if why := old_pair_why(pair, names, ip, half_alone=True):  # r1 F1: never one that covers more\n",
+     "            if why := \"\":\n"),
+    ("M5665", "the migration moves a perimeter pair into a list placed before a customer's allow: the flow that "
+     "allow let through closed, in every mode (r1 F2, BLK2b3)", LIST,
+     '            return "an allow lies between the list, before it, and the old pair: moved, it would close more"\n',
+     "            pass\n"),
+    ("M5666", "a member of the list abandoned only in the writer's state: another holder's entry still names a list "
+     "that no longer holds it (r1 F3, BLK2b3)", LIST,
+     "        self._abandon_holders((said.get(\"abandoned\") or [])[gone:], holders, (nsg_rg.lower(), nsg_name.lower(),\n"
+     "                                                                               base), resource_id or vm_name)\n",
+     ""),
+    ("M5667", "away from the watch, the old perimeter pair's delete reads no address it holds: one the watch placed "
+     "elsewhere taken off (r1 F4, BLK2-Q5, BLK2b3)", LIST,
+     "            if unknown and self.grouped_host == \"away\":                 # r1 F4: BLK2-Q5, as at any removal\n",
+     "            if False:\n"),
 ]
 
 TESTS = {
@@ -72,4 +95,9 @@ TESTS = {
     "M5582": f"{_M}::test_an_old_perimeter_pair_an_allow_separates_from_the_list_stays_said",
     "M5583": f"{_M}::test_blk1_counts_an_address_of_the_list_once_whoever_holds_it",
     "M5584": f"{_M}::test_a_member_the_guard_refuses_now_and_azure_lost_is_abandoned_said",
+    "M5663": f"{_M}::test_an_old_perimeter_pair_that_covers_more_than_its_address_is_neither_taken_nor_deleted",
+    "M5664": f"{_M}::test_the_block_path_never_deletes_an_old_perimeter_pair_that_covers_more",
+    "M5665": f"{_M}::test_the_migration_never_closes_what_an_allow_before_the_old_pair_lets_through",
+    "M5666": f"{_M}::test_a_member_abandoned_is_every_holders_not_only_the_writers",
+    "M5667": f"{_M}::test_off_the_watchs_host_the_retirement_keeps_an_old_pair_holding_an_unknown_address",
 }

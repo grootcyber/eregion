@@ -23,7 +23,7 @@ sources the addresses, its destinations `*`, the outbound rule the reverse.
 from __future__ import annotations
 
 from glorfindel.providers.azure.grouped_block import PriorityRangeFull
-from glorfindel.providers.azure.grouped_guards import AwayFromTheWatch, away_words
+from glorfindel.providers.azure.grouped_guards import AwayFromTheWatch, away_words, unknown_in
 from glorfindel.providers.azure.grouped_lift import _host, _said_into, Held, judge_foreign, listed
 from glorfindel.providers.azure.grouped_limits import admit, liftable
 from glorfindel.providers.azure.grouped_names import (FIRST, LAST, block_step, family, is_grouped_name,
@@ -89,6 +89,35 @@ def old_perimeter(prev: dict | None, rule: str) -> dict | None:
             or old.lower() == rule.lower() or is_perimeter_list(old) or is_grouped_name(old)):
         return None
     return {"nsg": prev["nsg"], "rule": old}
+
+
+def old_pair_why(pair: dict, names: tuple[str, str], ip: str, half_alone: bool = False) -> str:
+    """Why an old perimeter pair is not taken over by the list — "" when each half is a whole deny of `ip` alone
+    (r1 F1): a deny, every protocol, every port, `*` on its own side (`_deny_blocks`, the form included), and `ip`
+    the only address it lists. One that lists more (a source added, a /24) closes what the list wouldn't: taken
+    off, that opens it. `half_alone`: a half gone is the migration's (the retirement judges the one there)."""
+    rules = [(pair.get(n), d) for n, d in zip(names, ("inbound", "outbound"))]
+    if not half_alone and not all(r is not None for r, _ in rules):
+        return "not whole and a deny on Azure"
+    for r, d in rules:
+        if r is not None and not (_deny_blocks(r, d, ip, None) and listed(r) == {_host(ip)}):
+            return f"its form changed by someone: not a whole block of {ip} alone"
+    return ""
+
+
+def closes_more(existing: list, old: list, prio: dict, ours: set[str]) -> str:
+    """r1 F2: the list placed before the old pair, an allow of the customer's between them in that direction —
+    moved, it would close what that allow lets through: "" when none (the list after it is I4D's, at the delete)."""
+    for d, r in zip(("inbound", "outbound"), old):
+        g, o = prio[d], getattr(r, "priority", None)
+        if isinstance(o, int) and g >= o:
+            continue
+        if any(_rule_name(x).lower() not in ours and _enum_text(getattr(x, "access", "")) == "allow"
+               and _enum_text(getattr(x, "direction", "")) == d
+               and (not isinstance(o, int) or not isinstance(x.priority, int) or g < x.priority < o)
+               for x in existing):
+            return "an allow lies between the list, before it, and the old pair: moved, it would close more"
+    return ""
 
 
 def perimeter_movable(entry: dict) -> bool:
@@ -160,8 +189,11 @@ class PerimeterListMixin:
                 said["dropped"].append(f"{ip} ({_first_line(exc)[:_ERR_MAX]})")
         if add and add not in members:
             members.append(add)
+        gone = len(said.get("abandoned") or [])
         members = self._rejudge(members, on_azure, add or lift, (nsg_rg.lower(), nsg_name.lower(), base),
                                 vm_name, resource_id, said)            # BLK2-Q6: judged again before written
+        self._abandon_holders((said.get("abandoned") or [])[gone:], holders, (nsg_rg.lower(), nsg_name.lower(),
+                                                                               base), resource_id or vm_name)
         kept, refused = judge_foreign(set(on_azure) - {_host(m) for m in members} - {_host(lift)}, [])
         _said_into(said, kept, refused)                                 # BLK2-Q3: kept and said
         members = sorted(set(members) | set(kept))
@@ -183,6 +215,16 @@ class PerimeterListMixin:
             srcs, dsts = (rows, ["*"]) if direction == "Inbound" else (["*"], rows)
             self._put_grouped(nsg_rg, nsg_name, name, direction, prio[direction.lower()], srcs, dsts)
         return {"rule": base, "priority": prio, "members": members, "existing": existing}
+
+    def _abandon_holders(self, abandoned: list, holders: dict, key: tuple, me: str) -> None:
+        """r1 F3: a member of the list abandoned (BLK2-Q6) is every holder's, not only the writer's — each other
+        VM's entry of it taken off too (its card), never one left naming a list that no longer holds it."""
+        me = str(me).rstrip("/").lower()
+        for m in abandoned:
+            for e in (e for ip, es in holders.items() if _host(ip) == _host(m) for e in es):
+                rid = str(e.get("resource_id") or "")
+                if rid.rstrip("/").lower() != me and str(e.get("vm_name") or "").lower() != me:
+                    self._abandon(str(e.get("vm_name") or ""), rid, str(e["ip"]), key)
 
     def _perimeter_list_put(self, ip: str, resource_id: str, vm_name: str, nsg_rg: str, nsg_name: str,
                             held: OneNsgAtATime, threat_port: int | None = None, exposed: dict | None = None,
@@ -282,8 +324,9 @@ class PerimeterListMixin:
 
     def _retire_old_perimeter(self, ip: str, resource_id: str, vm_name: str) -> str:
         """The pair per address the entry's `perimeter_from` names, taken off now that the list holds `ip` — I4D
-        judged against the list's numbers, never while another entry names it, a rule someone turned left (I4B).
-        "" once off (the mark off with it); else why it stays, said."""
+        judged against the list's numbers, never while another entry names it, a rule someone turned left (I4B),
+        nor one that covers more than `ip` (r1 F1), nor, away from the watch, one holding an address this host's
+        state doesn't know (r1 F4). "" once off (the mark off with it); else why it stays, said."""
         e = next((x for x in _load_block_entries(resource_id or vm_name) if x.get("ip") == ip), None) or {}
         old = e.get("perimeter_from")
         if not isinstance(old, dict) or "/" not in str(old.get("nsg") or "") or not old.get("rule"):
@@ -305,6 +348,12 @@ class PerimeterListMixin:
                 return f"{where} kept: {err}"
             if any(r is not None and _enum_text(getattr(r, "access", "")) != "deny" for r in pair.values()):
                 return f"{where} kept: turned into an allow by someone (I4B)"
+            unknown = unknown_in([r for r in pair.values() if r is not None], names,
+                                 {_host(str(x.get("ip") or "")) for x in active_blocks()}, ip)
+            if unknown and self.grouped_host == "away":                 # r1 F4: BLK2-Q5, as at any removal
+                return f"{where} kept: {away_words(ip, old['nsg'], unknown)}"
+            if why := old_pair_why(pair, names, ip, half_alone=True):  # r1 F1: never one that covers more
+                return f"{where} kept: {why}"
             if any(r is not None for r in pair.values()):
                 existing = list(self._network.security_rules.list(rg, nsg))
                 by_name = {_rule_name(r).lower(): r for r in existing}
@@ -324,8 +373,9 @@ class PerimeterListMixin:
         return ""
 
     def _migrate_perimeter(self, e: dict, vm_name: str, resource_id: str, out: dict) -> None:
-        """BLK2-Q1 for a perimeter: its pair per address moved into the NSG's list — the old pair read whole and a
-        deny, the list written and read back, the entry persisted naming the list (`perimeter_from` the old pair),
+        """BLK2-Q1 for a perimeter: its pair per address moved into the NSG's list — the old pair read whole, a
+        deny of `ip` alone (r1 F1), no allow of the customer's between the list's number and it (r1 F2), the list
+        written and read back, the entry persisted naming the list (`perimeter_from` the old pair),
         and only then the old pair taken off (`_retire_old_perimeter`). The form only: no address added nor lifted."""
         ip, said = e["ip"], {"foreign": [], "dropped": []}
         old = old_perimeter({**e, "perimeter_from": None}, "") if not isinstance(e.get("perimeter_from"), dict) else None
@@ -337,11 +387,15 @@ class PerimeterListMixin:
                 pair, err = self._read_pair(rg, nsg, names)
                 if err:
                     raise RuntimeError(err)
-                if not all(pair[n] is not None and _deny_blocks(pair[n], d, ip, None)
-                           for n, d in zip(names, ("inbound", "outbound"))):
-                    out["kept"].append(f"{ip} {old['nsg']}/{names[0]}: not whole and a deny on Azure — left as it is")
-                    return
                 base = perimeter_base(rg, nsg, family(ip))
+                existing = list(self._network.security_rules.list(rg, nsg))
+                why = old_pair_why(pair, names, ip) or closes_more(       # r1 F1, F2: the form only, never more
+                    existing, [pair[n] for n in names], _pair_priorities(existing, base, f"{base}-out", FIRST,
+                                                                         block_step()),
+                    {n.lower() for n in (*names, base, f"{base}-out")})
+                if why:
+                    out["kept"].append(f"{ip} {old['nsg']}/{names[0]}: {why} — left as it is, nothing written")
+                    return
                 note_perimeter(vm_name, ip, resource_id, old["nsg"], base)
                 try:
                     self._perimeter_list_write(rg, nsg, family(ip), add=ip, vm_name=vm_name,
