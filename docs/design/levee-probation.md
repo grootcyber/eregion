@@ -797,10 +797,15 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     **La console dit le reçu** (ISO23c) : le toast d'une levée ou d'un reset par un bouton liste les
     lignes du plan, les règles retirées (`taken_off`), celles laissées (`left`, sur un résultat partiel
     aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes. Chaque ligne fait
-    au plus 300 caractères, sauf une règle `left` dont le geste dépasse 237 caractères : elle fait alors
-    60 + 3 + son geste (sa tête garde au moins 60 caractères, « … » entre les deux ; le geste n'est
-    jamais coupé : les noms les plus longs d'Azure font une ligne de plus de 300 caractères, constat 3
-    de la r2)
+    au plus 300 caractères, sauf une ligne dont la fin, depuis son geste (la commande
+    `(az network nsg rule delete …)` et ce qui la suit : « , or run the release again », 26 caractères,
+    dans une règle `left` de `gone_left._left`), dépasse 237 caractères : elle fait alors au plus
+    60 + 3 + cette fin (sa tête, les 60 premiers caractères sans les blancs qui les finissent, « … »,
+    puis la fin entière ; le geste n'est jamais coupé). Une règle `left` passe donc 300 caractères dès
+    que son geste en fait plus de 211 ; avec les noms les plus longs d'Azure (un groupe de 90, un NSG et
+    une règle de 80), son geste fait 298 caractères et sa ligne 387 — 361 quand la raison nomme le geste
+    nu, complété sur place, et que la ligne finit sur lui (constat 3 de la r2 d'ISO23c ; la borne
+    corrigée par la relecture r1 d'ISO23d, constat 2)
     (`eregion_console/lift_view.receipt_said`). Une ligne coupée le dit (« … ») ; une règle `left`
     garde son geste entier (la commande `az network nsg rule delete` qui la retire) : c'est son milieu,
     le pourquoi, qui est coupé, jamais sa fin. Une VM supprimée dit « Isolation lifted — <vm> is
@@ -813,6 +818,13 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     recréée entre ce plan et la levée serait levée sur le plan d'une VM supprimée, sans probation. La
     fenêtre va du plan aux écritures de la levée, et un `engage` dans la levée de la file doublerait
     ses lectures, comme celles du reset : la limite est écrite, pas fermée.
+    **Limite, la barre finale gardée dans les traces** (relecture r1 d'ISO23d, constat 3) : la levée et
+    le reset de la file retirent la barre finale de l'id avant d'agir, mais le reçu
+    (`queue_watch._receipt`, `request.resource_id`) et le journal de la console
+    (`eregion_console/api.py`, `_note_queued`) gardent l'id tel que la demande l'écrit ; leurs lecteurs
+    comparent après `rstrip("/")`, sans effet mesuré. Les autres verbes de la file (`isolate_vm`,
+    `block_ip`, `promote_block`, `snapshot`, `unblock_ip`, `hold_lift`, `clear_lift_hold`) ne retirent
+    pas la barre finale : à normaliser plus tard.
     **Limite, le 404 d'une carte sous une VM présente** (B3 de la contre-relecture d'ISO23c, ISO23d) : le
     balayage d'une levée (`_sweep_isolation`, `gone_left` dans `providers/azure/release.py`) et celui du
     déblocage (`providers/azure/unblock.py`) prennent le 404 d'une carte pour une VM supprimée, sans

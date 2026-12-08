@@ -6,4 +6,6 @@
 
 ### Changed
 - **Written as a limit** (ISO23d): a NIC's 404 under a VM there is read as a deleted VM by the lift's sweep (`gone_left`) and the unblock's, without reading the VM again. Nearly unreachable (Azure refuses to delete a NIC attached to a VM), and the probation opens anyway (the plan reads the VM); to fix later.
-  - Tests: `tests/unit/test_gone_vm_crossreview.py`, `tests/unit/test_gone_vm_recreated.py`, `tests/unit/test_lift_receipt_console.py`; mutants M5605–M5610.
+- **Written as a limit** (ISO23d, the review r1): the queue's receipt and the console's note keep a request's id with its trailing slash (their readers compare after `rstrip`, no effect measured), and the queue's other verbs (`isolate_vm`, `block_ip`, `promote_block`, `snapshot`, `unblock_ip`, `hold_lift`, `clear_lift_hold`) do not take it off; to normalise later.
+- **The console's bound of a rule left, said right** (ISO23d, the review r1): the end kept whole runs from the gesture to the line's end (« , or run the release again » included), so a rule left runs past 300 characters from a gesture of 212, 387 with Azure's longest names; `changes/ISO23c.md` and `docs/design/levee-probation.md` §3.4 corrected.
+  - Tests: `tests/unit/test_gone_vm_crossreview.py`, `tests/unit/test_gone_vm_recreated.py`, `tests/unit/test_lift_receipt_console.py`; mutants M5605–M5612.
