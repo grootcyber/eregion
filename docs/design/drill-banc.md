@@ -1464,3 +1464,4 @@ et ses tests ; ni `main.tf`, ni `kill.py`, ni le `Makefile` ne changent.
   de l'opérateur (`make bench-run`), et la même conception dit ce qui s'automatise autour.
 - Ni le jumeau ni la production : le drill est du banc seul. La sentinelle de production
   (`sentinelle`) reste une demande portée à la main.
+- Le rythme réglable (des jours et une heure donnés à l'armement, au lieu du mardi) : [`drill-rythme.md`](drill-rythme.md) (DRL2, #1901).

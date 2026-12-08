@@ -5594,6 +5594,19 @@
    "doc": "docs/design/drill-banc.md"
   },
   {
+   "id": "o-drill-rythme",
+   "composant": "orodruin",
+   "poste": "o-executer",
+   "nom": "Design: the drill's rhythm made configurable at the arming (weekdays and one UTC hour, for the maintainer or another user), bounded by a ceiling the image checks at each occurrence (one a day at most, 23 h apart); the Logic App, the permit and Imladris's absence alarm follow it; nothing changes until the code lots DRL2a-c",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DRL2"
+   ],
+   "issue": 1901,
+   "doc": "docs/design/drill-rythme.md"
+  },
+  {
    "id": "o-banc-autonome",
    "composant": "orodruin",
    "poste": "o-executer",
