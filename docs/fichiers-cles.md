@@ -713,6 +713,14 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 Topologies de validation dans config.yaml (topologies.<n>.enabled, toutes false
                                 par défaut), gated par for_each, 1 RG par topo. topo_multinic.tf = topo #1 (2 NIC).
                                 Cibles : make celebrimbor-{plan,up,down,output,stop,start} [INSTANCE=] [TOPO=].
+                                topo_ephemeral.tf (EPH1) : deux VM jetables d'un banc daté dans rg-celebrimbor,
+                                l'exception à « 1 RG par topo » : posées et retirées par un apply ciblé
+                                (TOPO=ephemeral, TOPO_TARGETS_ephemeral du Makefile), enabled: false dans
+                                config.yaml ; la DCR, le coffre et sa politique lus par leur nom (data sources),
+                                pour qu'un -target ne tire rien du banc ; make celebrimbor-ephemeral-backup.
+                                Côté Imladris : ephemeral_vms (ephemeral.auto.tfvars, ignoré par git) les ajoute
+                                aux listes de coupure et de neutralisation (docs/operations.md, « Les VM jetables
+                                du banc (EPH1) »).
                                 storage.tf : trois comptes séparés — exfil (les exercices, écrit par les VM
                                 inscrites), restore_staging (le transit du restore), flows (INF-FL : les VNet flow
                                 logs, la preuve d'une connexion ; aucune identité de VM, pas de clé partagée).
