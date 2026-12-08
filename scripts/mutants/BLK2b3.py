@@ -11,8 +11,9 @@ M2592 (the range of §14, BLK2b2 passed it here: the answer of BLK2-Q4 reversed)
 M5663–M5667 the corrections of its review r1 (F1 an old pair that covers more, at the migration and at the
 retirement; F2 an allow before the old pair; F3 every holder's entry said; F4 away from the watch); M5668–M5669 those
 of r2 (N1 the migration the form only, never a member Azure lost; N2 no VM's state written outside its own lock);
-M5672 that of r3 (N3 the migration never widens a list someone narrowed); M5673–M5674 those of r4 (N4 a list rule
-turned the other way, a member that is no address: the migration puts back no attribute of the list someone changed).
+M5672 that of r3 (N3 the migration never widens a list someone narrowed); M5673–M5675 those of r4 (N4 a list rule
+turned the other way, a member that is no address, a number moved after an allow: the migration puts back no
+attribute of the list someone changed).
 Measured by tests/unit/test_perimeter_list.py."""
 LIST = "glorfindel/providers/azure/perimeter_list.py"
 BLOCKS = "glorfindel/providers/azure/blocks.py"
@@ -107,6 +108,10 @@ MUTANTS = [
      "application security group): `*` in a deny, or a group dropped by the PUT (r4 N4, BLK2b3)", LIST,
      "        if not _only_hosts(r):                                 # r4 N4: a wildcard is never a member\n",
      "        if False:\n"),
+    ("M5675", "the migration moves a list rule someone placed after a customer's allow back before it: the flow "
+     "that allow let through closed, in every mode, human_only included (r4 N4's family, BLK2b3)", LIST,
+     "        if _moved_after_an_allow(r, d, prio, existing, ours):\n",
+     "        if False:\n"),
 ]
 
 TESTS = {
@@ -129,4 +134,5 @@ TESTS = {
     "M5672": f"{_M}::test_the_migration_never_widens_a_list_someone_narrowed",
     "M5673": f"{_M}::test_the_migration_never_puts_back_what_someone_changed_in_the_list",
     "M5674": f"{_M}::test_the_migration_never_puts_back_what_someone_changed_in_the_list",
+    "M5675": f"{_M}::test_the_migration_never_puts_back_what_someone_changed_in_the_list",
 }

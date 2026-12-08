@@ -685,7 +685,7 @@ est partielle. Un membre abandonné ou gardé dans un seul sens par le rejugemen
 aussi dans le résultat (la limite (a) de BLK2b2).
 
 **Livré par BLK2b3 (éteint ; BLK2-Q4 « Liste par NSG, la nôtre »)** — `glorfindel/providers/azure/perimeter_list.py`,
-mutants M2592, M5577 à M5584, M5663 à M5669, M5672 à M5674, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
+mutants M2592, M5577 à M5584, M5663 à M5669, M5672 à M5675, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
 `_block_ip_subnet` écrit la paire par adresse d'aujourd'hui, et rien ne change sur `main`.
 - **La liste.** Une paire par NSG, `glorfindel-block-perimeter-<empreinte>` et `-out`
   (`glorfindel-block-perimeter6-` pour IPv6). L'empreinte : 16 caractères hexadécimaux du SHA-256 de
@@ -733,7 +733,7 @@ mutants M2592, M5577 à M5584, M5663 à M5669, M5672 à M5674, `tests/unit/test_
     sécurité d'application ne sont jamais des membres (le PUT perdrait le groupe ; « the list holds
     something else than addresses », M5674). Son numéro : déplacé par quelqu'un après une allow du client
     dans son sens, la réécriture le remonterait avant elle et fermerait ce qu'elle laisse passer (« the
-    list's number moved by someone after an allow »). Ce qui n'ouvre ni ne ferme rien n'est pas comparé :
+    list's number moved by someone after an allow », M5675). Ce qui n'ouvre ni ne ferme rien n'est pas comparé :
     son nom est celui de la liste, sa description n'est pas écrite. Une règle absente est réécrite avec
     l'adresse déplacée seule, que son ancienne paire bloque déjà ; une règle tournée en allow est refusée
     avant toute écriture (BLK2-Q2, un échec dit, retenté) : aucun flux ne change ;
@@ -1478,8 +1478,8 @@ le verrou du NSG, l'intention avant le PUT, la promotion, I4D à la migration, B
 M5663 à M5667 (relecture r1 : une ancienne paire qui couvre plus, une allow avant elle, l'abandon chez
 tous les détenteurs, hors de l'hôte de la watch), M5668 et M5669 (relecture r2 : la migration à la forme
 seule, aucun état d'une autre VM hors de son verrou), M5672 (relecture r3 : la migration ne réécrit
-jamais une liste rétrécie), M5673 et M5674 (relecture r4 : une règle de la liste retournée, un membre qui
-n'est pas une adresse ; la migration ne remet aucun attribut changé par un tiers).
+jamais une liste rétrécie), M5673 à M5675 (relecture r4 : une règle de la liste retournée, un membre qui
+n'est pas une adresse, un numéro déplacé après une allow ; la migration ne remet aucun attribut changé par un tiers).
 
 **Ce qui a changé depuis les versions précédentes de cette note** : 10 et 6 mutants sont devenus 13 et 8
 à la relecture r1, puis 20 et 16 à la relecture croisée. BLK2b1 garde ses 13 (le 5 restreint à la forme,

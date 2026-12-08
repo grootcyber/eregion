@@ -40,4 +40,4 @@
   and on `main` — nothing of this is written: no behaviour changes. Nothing is switched on before BLK2b5.
   - Tests: `tests/unit/test_perimeter_list.py`; the invariant machine with the list
     (`tests/unit/test_invariants.py`, grouped run); mutants M2592 (redescribed), M5577–M5584,
-    M5663–M5669, M5672–M5674 (`scripts/mutants/BLK2b3.py`).
+    M5663–M5669, M5672–M5675 (`scripts/mutants/BLK2b3.py`).
