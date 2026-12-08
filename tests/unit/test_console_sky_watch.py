@@ -206,40 +206,75 @@ def test_what_comes_from_outside_is_never_written_raw_in_the_bubble(bubble):
     assert "<img" not in bubble["escaped"]["bubble"] and "&lt;img src=x&gt; silent" in bubble["escaped"]["bubble"]
 
 
-_MODEL = r"""
-let _groupBy = 'none', _tableSums = [];
-const _watchSub = () => '00000000…0000';
-const Console = { watchStatus: () => ({ subscriptions: { names: {} } }), watchSaid: () => ({}) };
-const _state = { discovered_assets: [] };
-let _auditStale = null, _auditData = null, _skyCtx = null, _toJudge = [];
-const _cfgData = { monitoring_backends: [{ name: 'law', reachable: true }], assets: [] };
+# SKY18 (#1888, the relecture of SKY16): the page's own reading, run — IDT1's `_tileHealth` on the watch's status and
+# its rules, through `_skyModel` for the sky and `_renderNsgNode` for the table's dot, one state for both. Before, the
+# sky's model ran on a health of the test's and the dot was looked for in the code.
+_ONE_STATE = r"""
+let _cfgData = null, WS = null;
+const iso = h => new Date(Date.now() - h * 3600e3).toISOString();
+const Console = { watchStatus: () => WS, watchSaid: () => ({}) };
+let _groupBy = 'none', _tableSums = [], _auditStale = null, _auditData = null, _skyCtx = null, _toJudge = [];
+const _watchSub = () => '00000000…0000', _state = { discovered_assets: [] };
 const _nsgItems = { nsgs: [] }, _backupItems = null;
 const _isOor = () => false, _vmProtected = () => null, _watchCards = () => [];
-const HEALTH = { 'entra:identities': { state: 'silent' }, 'plane:control': { state: 'error' }, 'entra:other': { state: 'ok' } };
-const _tileHealth = r => HEALTH[r.key] || null;
 let opened = 0; const openWatchCards = () => { opened++; };
+// The table's tile around its dot: folded, no card on it.
+const _expandedVms = new Set(), _onTile = () => false, _groupEscs = es => es.map(e => [e]), _renderEscGroup = () => '';
+const _oorChip = () => '', _handledLines = () => '';
+const BACKENDS = [{ name: 'law', reachable: true }, { name: 'dir_tenant', reachable: true, dedicated: true }];
+const RULE = (name, source, more) => ({ name, source, enabled: true, monitoring_backend_name: 'law', ...more });
+// A dedicated directory's rule (SKY12): never the watch's, whatever its logs say.
+const DIR_RULE = { ...RULE('dir-a', 'azure_entra'), monitoring_backend_name: 'dir_tenant' };
 const TILES = [{ key: 'entra:identities', resource_id: 'entra:identities', kind: 'identity', label: 'Entra ID — identities' },
-               { key: 'plane:control', resource_id: 'plane:control', kind: 'control_plane', label: 'Control plane' },
-               { key: 'entra:other', resource_id: 'entra:other', kind: 'identity', label: 'Entra ID — other' },
+               { key: 'plane:control', resource_id: 'control-plane', kind: 'control_plane', label: 'the control plane' },
+               { key: 'entra:dir_tenant', resource_id: 'entra:dir_tenant', kind: 'identity', label: 'Entra ID — dir_tenant',
+                 backend: 'dir_tenant' },
                { key: 'vm', resource_id: 'vm', vm_name: 'vm' }];
-const m = (function (window) { FNS; return _skyModel(TILES); })({ matchMedia: () => ({ matches: true }) });
-m.watchOpen();
-emit(JSON.stringify({ health: m.tiles.map(t => [t.key, t.health]), opened }));
+const dotOf = html => (/<span style="color:([^;]+);font-size:10px"[^>]*>●<\/span>/.exec(html) || [])[1] || null;
+const look = (tables, activity) => {
+  _cfgData = { monitoring_backends: BACKENDS, assets: [], azure: { tenant_id: 'abcd…1234' },
+               detection: { rules: [RULE('entra-a', 'azure_entra'), RULE('activity-a', 'azure_activity', activity), DIR_RULE] } };
+  WS = { status: 'running', subscriptions: { names: {} },
+         log_freshness: { read_at: iso(0.01), silent_after_hours: 24, tables } };
+  const m = _skyModel(TILES);
+  return { sky: m.tiles.map(t => [t.key, t.health]), model: m,
+           dot: Object.fromEntries(TILES.filter(r => r.kind).map(r => [r.key, dotOf(_renderNsgNode(r, []))])) };
+};
+const fresh = { AuditLogs: { last: iso(1), error: null }, AADServicePrincipalSignInLogs: { last: iso(1), error: null },
+                AzureActivity: { last: iso(1), error: null } };
+// The bench's (07/12): a table of Entra ID silent past the watch's threshold; the control plane's rule in error.
+const bench = look({ ...fresh, AADServicePrincipalSignInLogs: { last: iso(30), error: null } }, { last_error: 'HTTP 403' });
+bench.model.watchOpen();
+const calm = look(fresh, {});
+emit(JSON.stringify({ bench: { sky: bench.sky, dot: bench.dot }, calm: { sky: calm.sky, dot: calm.dot }, opened }));
 """
 
 
-def test_the_sky_s_tile_carries_its_health_and_its_way_to_the_watch():
-    fns = js_engine.take(JS, "_fullId", "_sameAsset", "_vaultUnread", "_faultSeen", "_glorfindelFaults", "_skyModel")
-    got = json.loads(js_engine.run(GROUPS + SKY + _MODEL.replace("FNS", fns)))
-    assert got["health"] == [["entra:identities", "silent"], ["plane:control", "error"], ["entra:other", ""], ["vm", ""]]
-    assert got["opened"] == 1
+@pytest.fixture(scope="module")
+def one_state() -> dict:
+    fns = js_engine.take(JS, *wtiles._TAKEN, "_tileHealth", "_fullId", "_sameAsset", "_vaultUnread", "_faultSeen",
+                         "_glorfindelFaults", "_skyModel", "_DETECTION_ONLY", "_TILE_BADGES", "_on", "_renderNsgNode")
+    window = "{ matchMedia: () => ({ matches: true }) }"
+    return json.loads(js_engine.run(GROUPS + SKY + f"(function (window) {{\n{fns}{_ONE_STATE}}})({window});\n"))
 
 
-def test_the_table_s_dot_and_the_sky_s_core_one_reading():
-    """The table's dot reads the tile's health where the sky does (a dedicated directory's tile never the watch's)."""
-    node = wtiles._fn("_renderNsgNode")
-    assert "const health = _tileHealth(resource), watched = !!health;" in node
-    assert "const h = _tileHealth(r);" in wtiles._fn("_skyModel")
+def test_the_sky_s_tile_carries_its_health_and_its_way_to_the_watch(one_state):
+    """The page's `_tileHealth`, run: grey its logs silent, red a rule in error; fresh, nothing; a dedicated directory's
+    tile and a VM never the watch's."""
+    assert one_state["bench"]["sky"] == [["entra:identities", "silent"], ["plane:control", "error"],
+                                         ["entra:dir_tenant", ""], ["vm", ""]]
+    assert one_state["calm"]["sky"] == [["entra:identities", ""], ["plane:control", ""], ["entra:dir_tenant", ""], ["vm", ""]]
+    assert one_state["opened"] == 1
+
+
+def test_the_table_s_dot_and_the_sky_s_core_one_reading(one_state):
+    """The table's dot and the sky's core, one state: the dot says what the sky says (a dedicated directory's tile never
+    the watch's)."""
+    dot_of = {"silent": "var(--dim)", "error": "var(--red)", "": "var(--green)"}
+    for when in ("bench", "calm"):
+        got = one_state[when]
+        assert got["dot"] == {key: dot_of[health] for key, health in got["sky"] if key in got["dot"]}, when
+    assert one_state["bench"]["dot"]["entra:identities"] == "var(--dim)"         # the bench's: grey, never green
 
 
 # ── The centre's card: the watch's cards under its faults ─────────────────────────────────────────────────────────

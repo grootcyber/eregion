@@ -6439,7 +6439,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "SKY16"
+    "SKY16",
+    "SKY18"
    ],
    "issue": 1854,
    "doc": "docs/design/console.md"
