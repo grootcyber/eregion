@@ -1411,7 +1411,11 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
 - **Les backends en satellites**, tirés de leur arc : les sources de journaux (`monitoring_backends`, en rouge un
   injoignable), **les NSG eux-mêmes** (`/api/nsgs` : ceux qui gouvernent une VM, nommés sans leur groupe ; la tuile d'un
   NSG rattachée par son identifiant — depuis SKY13, elle est ce satellite, plus une planète), les coffres. Leur taille suit ce
-  qu'ils servent ; au-delà de six pour un module, les plus petits se regroupent en un « +N ». Le fil d'une isolation
+  qu'ils servent ; au-delà de six pour un module, les plus petits se regroupent en un « +N ». Côte à côte, ils se
+  rangent comme se tiennent leurs tuiles, vues de leur arc (SKY20, #1893, Jonathan le 08/12 : « les fils sont
+  croisés ») : l'angle moyen des corps qu'ils servent, celui de gauche à gauche ; un satellite qui ne sert aucun corps
+  au bout. Avant, par taille : le workspace de la watch, qui sert presque tout, à gauche, celui d'un annuaire dédié
+  (SKY12) à droite, au-dessus de leurs tuiles d'Entra ID dans l'autre sens — leurs deux fils se croisaient. Le fil d'une isolation
   ou d'un blocage part du NSG qui gouverne la VM (le premier nommé quand elle en a deux) ; un NSG inconnu (l'inventaire
   pas lu) : le fil part de l'arc de PROTECT.
 - **L'infra en systèmes qui suivent « group by »** : un soleil par resource group ou par abonnement, ses ressources en
@@ -2148,7 +2152,9 @@ recommandée).
   « ✗ » en erreur), jamais « nothing waits here ». Une tuile fraîche ne change pas.
 
 Tests : `tests/unit/test_console_sky_watch.py` (le dessin et la page exécutés ; depuis SKY18, #1888, le cœur du ciel
-et le point du tableau lus d'un même état, par le vrai `_tileHealth` à travers `_skyModel` et `_renderNsgNode`) ;
+et le point du tableau lus d'un même état, par le vrai `_tileHealth` à travers `_skyModel` et `_renderNsgNode` ; depuis
+SKY19, #1891, une règle d'Entra ID liée à aucun backend : sa tuile, appelée par une carte, ne dit jamais la santé de la
+watch, ses journaux muets ou non — un état de passage, la watch ne lisant pas les tables d'une telle règle) ;
 mutants M5547–M5551 (`scripts/mutants/SKY16.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait

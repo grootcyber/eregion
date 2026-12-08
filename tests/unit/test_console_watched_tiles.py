@@ -66,7 +66,9 @@ def test_the_grey_is_the_watch_s_threshold_never_the_page_s():
 def test_the_dot_says_the_health_before_the_cards():
     node = _fn("_renderNsgNode")
     # Its health read by `_tileHealth`, the sky's too, a dedicated directory's tile never the watch's (SKY12): run, never
-    # looked for here (test_console_sky_watch.py, `test_the_table_s_dot_and_the_sky_s_core_one_reading`; SKY18, SKY19).
+    # looked for here — test_console_sky_watch.py, the `one_state` scenes (bench, calm, unbound), read by
+    # `test_the_table_s_dot_and_the_sky_s_core_one_reading` and, a rule bound to no backend (unbound, SKY19), by
+    # `test_the_sky_s_tile_carries_its_health_and_its_way_to_the_watch` (SKY18, SKY19, SKY20).
     assert ("const dotColor = health && health.state === 'error' ? 'var(--red)' : health && health.state === 'silent' ? 'var(--dim)'\n"
             "    : judgeOnly ? 'var(--blue)' : myEscs.length ? 'var(--purple)' : 'var(--green)';") in node
     assert "${watched ? `<div style=\"margin-top:4px;overflow-wrap:anywhere\">${_watchedLine(resource.kind, health)}</div>` : ''}" in node
