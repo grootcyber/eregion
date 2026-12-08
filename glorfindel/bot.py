@@ -44,7 +44,7 @@ _WEEKLY_HOUR_UTC = 8
 # DRN2 (#754): the keys of the notices (glorfindel/vm_notices.py) this bot posted in a VM's thread —
 # a restart of the bot never posts one twice.
 _NOTICES_POSTED_STORE = bot_beat.STATE_DIR / "bot_notices_posted.json"
-# DRL1b (#613): the verdicts of the drill of the week this bot posted in the drill's thread, by their key
+# DRL1b (#613): the verdicts of the drill (DRL2c) this bot posted in the drill's thread, by their key
 # (glorfindel/drill_watch.py ``key``) — a restart never posts one twice.
 _DRILL_POSTED_STORE = bot_beat.STATE_DIR / "bot_drill_posted.json"
 
@@ -433,7 +433,7 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
 
 
 def _proposed_fields(esc: dict) -> list[tuple[str, str, bool]]:
-    """VP1 (#615): the verdict proposed on an exercise card — the detection the drill of the week
+    """VP1 (#615): the verdict proposed on an exercise card — the detection the drill
     expected — or why none; never on another card. Every value escaped (SEC6, chat_text)."""
     if esc.get("source") != "exercise" or esc.get("verdict"):
         return []
@@ -1773,7 +1773,7 @@ class GlorfindelBot(discord.Client):
         return posted
 
     async def _post_drill(self, channel) -> bool:
-        """DRL1b (#613; docs/design/drill-banc.md §4.2): the drill of the week's verdict, as the watch
+        """DRL1b (#613; docs/design/drill-banc.md §4.2): the drill's verdict (DRL2c), as the watch
         judged it (glorfindel/drill_watch.py), posted once in the drill's own thread (« drill · <name> »),
         opened again or created without the « Incident opened » ping. Its text passes by
         glorfindel/chat_text.py (``drill_watch.bot_message``); it mentions the role configured — and no

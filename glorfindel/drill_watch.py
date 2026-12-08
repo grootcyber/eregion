@@ -1,18 +1,22 @@
-"""DRL1b (#613; docs/design/drill-banc.md §4.2): the drill of the week, judged on Imladris — each
-occurrence's verdict, by the code, never by the model; the absence alarm; what the bot says of it and
-what the console shows (« Weekly drill »).
+"""DRL1b (#613; docs/design/drill-banc.md §4.2): the drill, judged on Imladris — each occurrence's
+verdict, by the code, never by the model; the absence alarm; what the bot says of it and what the
+console shows (« Drill »). DRL2c (#1911): at the rhythm armed (docs/design/drill-rythme.md §7.2).
 
 **What it reads, on Imladris — never what the channel says of itself alone:**
 
 - **the drill**: its copy in this host's image (``drills/<name>.yaml``, ``drill.loaded(…, SHIPPED)``),
-  never ``drill.find``, which prefers the instance's layer. The planned hour of each occurrence comes
-  from this copy, and so does the fingerprint the channel must announce;
+  never ``drill.find``, which prefers the instance's layer. The fingerprint the channel must announce
+  comes from this copy, and so does the rhythm when the permit holds none (DRL1's: the file's day and
+  hour);
 - **the permit**: by **the channel's listing at the last pull** (``exercise_channel.pull_drill``,
   ``runs/glorfindel/orodruin/drill-seen.json``) — there or not, and what it said then; never a copy
-  kept from an earlier pull, and never what ``drill.json`` says;
+  kept from an earlier pull, and never what ``drill.json`` says. **The rhythm armed** (DRL2a's ``days``
+  and ``at``) is read in it, and only in it: the planned hour of each occurrence, the next one, the
+  one before and how long Orodruin may stay silent follow it;
 - **the pulse** (``drill.json``): its last copy that read, by its one reader, and when the channel
   last wrote it (its ``Last-Modified``, Azure's clock) — in the same file as the permit, written whole
-  by one pull: never half of one pull with half of another;
+  by one pull: never half of one pull with half of another. Its rhythm (``rhythm``) is held to the
+  permit's: they differ, « re-arm expected » (``rhythm``) — never a rhythm read in the pulse alone;
 - **the occurrence**: Orodruin's status of its request (``runs/glorfindel/orodruin/requests/<id>.json``)
   and the report of each of its runs, the proof as C1 counts it (detected, and the watch's decision
   attached: ``eregion_console.indicators.decision_of``, over the watch's own cycles).
@@ -25,9 +29,10 @@ disarmed by the operator, killed), ``waiting`` (armed, the occurrence not due or
 
 **The absence alarm** (``not_run``) is armed only when **everything** agrees: the last pull listed the
 channel; the permit is in that listing; ``drill.json`` says ``armed``; the permit's fingerprint and the
-pulse's are those of this host's copy. The listing unread: « channel unread », and neither ``not_run``
-nor ``rearm_expected``. A fingerprint this host does not have, or ``armed`` with no permit listed:
-« re-arm expected ». A drill never armed, disarmed by the operator or killed: nothing.
+pulse's are those of this host's copy; the pulse's rhythm is the permit's. The listing unread:
+« channel unread », and neither ``not_run`` nor ``rearm_expected``. A fingerprint this host does not
+have, a rhythm the permit does not hold, or ``armed`` with no permit listed: « re-arm expected ». A
+drill never armed, disarmed by the operator or killed: nothing.
 
 **Glorfindel stays blind**: nothing of this reaches the decision (``_build_user_message``;
 tests/unit/test_dagorlad_blind.py). The watch judges every minute (``refresh``, its housekeeping): a
@@ -44,6 +49,7 @@ from pathlib import Path
 
 from eregion_core import channel_reader, run_report, runs_layout
 from eregion_core import drill as dr
+from eregion_core import drill_arming as da
 from eregion_core import exercise_channel as xc
 from eregion_core import exercise_request as xr
 
@@ -60,11 +66,14 @@ OCCURRENCE_STATES = ("proof", "missed", "unknown", "refused", "skipped", "stoppe
 # mention and any other (not_eligible, over_cap, the contract's), with one.
 REFUSED_QUIET = ("drill_changed", "no_permit")
 REFUSED_REPEAT = ("watch", "busy")
-REFUSED_MENTION = ("passive", "not_placed", "not_bench", "off_schedule", "too_soon", "permit_mismatch")
+REFUSED_MENTION = ("passive", "not_placed", "not_bench", "off_schedule", "too_soon", "permit_mismatch",
+                   "already_played")
 # No status for the occurrence this long after its hour: ``not_run``.
 NOT_RUN_AFTER_S = 2 * 3600
-# ``drill.json`` older than this: « Orodruin silent », ``not_run``.
-SILENT_AFTER_S = 8 * 86400
+# ``drill.json`` older than the largest gap of the rhythm armed plus this: « Orodruin silent »,
+# ``not_run`` (``silent_after_s``) — 8 days for one day a week (DRL1's), 2 for every day (DRL2c).
+SILENT_MARGIN_S = 86400
+SILENT_AFTER_S = 7 * 86400 + SILENT_MARGIN_S
 # The channel unread this long in a row: ``channel_unread`` with a mention (it hides « Orodruin silent »).
 UNREAD_MENTION_S = 8 * 86400
 # A played occurrence not concluded this long after its hour: ``unknown``.
@@ -79,7 +88,17 @@ DISARM_GRACE_S = 30 * 60
 # The last pull this old, or none at all with a channel configured: the pull no longer says anything
 # (its thread stopped, its file never written) — ``channel_unread``, never a quiet state without end.
 PULL_STALE_S = 15 * 60
-HISTORY = 12
+# The occurrences' states kept, by their age (DRL2c): 12 weeks at one a week, about 90 at one a day.
+HISTORY_DAYS = 90
+# The image's cap, as eregion_core/scheduled_drill.py holds it (MIN_GAP_S, WINDOW_S; a test holds them
+# equal — that module is Orodruin's runner, never imported here): an occurrence marks its slot played
+# within WINDOW_S of its hour, and the next one plays MIN_GAP_S after it at the earliest (too_soon).
+MIN_GAP_S = 23 * 3600
+WINDOW_S = 30 * 60
+# The refusals before the slot is marked played (scheduled_drill's ``EARLY`` less ``not_placed``): they
+# hold no next occurrence back.
+UNMARKED = ("disarmed", "drill_changed", "not_eligible", "off_schedule", "no_permit", "permit_mismatch",
+            "busy", "already_played", "too_soon")
 
 _STORE = Path.home() / ".glorfindel" / "drill_verdicts.json"
 
@@ -110,6 +129,20 @@ def mention(state: str, code: str = "", *, previous: str = "", previous_code: st
     if state == "channel_unread":
         return unread_s >= UNREAD_MENTION_S
     return False
+
+
+def silent_after_s(schedule: dr.Schedule) -> int:
+    """How long Orodruin may leave ``drill.json`` unwritten: the largest gap between two days of the
+    rhythm, plus a day — every occurrence writes it, refused or played."""
+    days = sorted(schedule.weekdays)
+    gap = max((days[(i + 1) % len(days)] - d - 1) % 7 + 1 for i, d in enumerate(days))
+    return gap * 86400 + SILENT_MARGIN_S
+
+
+def _schedule(v: dict) -> dr.Schedule | None:
+    """The rhythm the verdict follows (``v["rhythm"]``), as a schedule — None when it holds none."""
+    r = v.get("rhythm")
+    return dr.Schedule(tuple(r["days"]), r["at"], 0, 0) if isinstance(r, dict) else None
 
 
 # ── What a pass reads on this host ──────────────────────────────────────────────────────────
@@ -277,12 +310,14 @@ _MEASURED = {
 
 
 def judge(src: Sources, now: datetime | None = None) -> dict:
-    """The verdict of the drill of the week now: its last occurrence, its state, why, whether its
-    alert mentions the role, the next occurrence and the arming as this host reads them."""
+    """The verdict of the drill now: its last occurrence, its state, why, whether its alert mentions the
+    role, the next occurrence, the rhythm (``rhythm``: the permit's, else the file's) and the arming as
+    this host reads them; ``allowed``: when the next slot comes too soon after the last occurrence
+    marked played (a rhythm re-armed), the moment from which one may play — else ""."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     v = {"drill": "", "occurrence": "", "next": "", "state": "off", "code": "", "said": "",
          "mention": False, "armed": "", "reason": "", "request": "", "image": "", "pulse_at": "", "since": "",
-         "at": now.isoformat()}
+         "at": now.isoformat(), "rhythm": None, "allowed": ""}
 
     def out(state: str, code: str = "", said: str = "", **kw) -> dict:
         v.update(state=state, code=code, said=said, **kw)
@@ -299,8 +334,11 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
     copy, sha = src.copy(name)
     v["drill"] = name
     if copy is not None:
-        o = copy.schedule.occurrence(now)
-        v.update(occurrence=o.isoformat(), next=copy.schedule.next(now).isoformat())
+        # The rhythm armed: the permit's, never the pulse's alone; the file's when it holds none (DRL1's).
+        schedule = da.schedule_of(permit, copy.schedule) if permit is not None else copy.schedule
+        v.update(occurrence=schedule.occurrence(now).isoformat(), next=schedule.next(now).isoformat(),
+                 rhythm={"days": list(schedule.days), "at": schedule.at,
+                         "from": "permit" if permit is not None and da.rhythm_of(permit) else "file"})
     if pulse is not None:
         v.update(armed=pulse["state"], reason=pulse["reason"], image=pulse["image"],
                  pulse_at=str(((seen or {}).get("pulse") or {}).get("modified") or pulse["at"]))
@@ -340,6 +378,7 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
     if pulse is not None and permit is not None and (_when(pulse["at"]) or now) < (_when(permit["armed_at"]) or now):
         pulse = None
     last = _own_word(pulse, v)
+    v["allowed"] = _allowed(src, pulse, v["next"])
 
     # 2. The permit there, Orodruin says it is disarmed: never silent.
     if listed and pulse is not None and pulse["state"] == "disarmed" and pulse["reason"] != "drill_changed":
@@ -380,11 +419,17 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
             return _result(src, v, last, now, out)
         return out("rearm_expected", "drill_changed", "Orodruin's image holds another drill than the one "
                    "armed: re-arm expected")
+    # The rhythm: the pulse's held to the permit's. The arming's pulse may hold none: it said no occurrence.
+    if _rhythm_differs(permit, pulse):
+        if last is not None:
+            return _result(src, v, last, now, out)
+        return out("rearm_expected", "rhythm", f"the permit's rhythm ({da.said(da.rhythm_of(permit))}) is not "
+                   f"drill.json's ({da.said(pulse.get(da.PULSE_RHYTHM))}): re-arm expected")
 
     # 5. Everything agrees: the absence alarm is armed.
     v["armed"] = "armed"
     at = _when(v["pulse_at"]) or _when(pulse["at"]) or now
-    if (now - at).total_seconds() > SILENT_AFTER_S:
+    if (now - at).total_seconds() > silent_after_s(_schedule(v)):
         return out("not_run", "silent", f"Orodruin silent: drill.json not written since "
                    f"{at.isoformat(timespec='minutes')}", mention=mention("not_run"))
     o = _when(v["occurrence"])
@@ -396,6 +441,40 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
         return out("waiting", "due", "armed: the occurrence is due, its status not here yet")
     return out("not_run", "no_status", f"no status of the occurrence {NOT_RUN_AFTER_S // 3600} h after "
                "its hour: Orodruin did not run it", mention=mention("not_run"))
+
+
+def _rhythm_differs(permit: dict, pulse: dict) -> bool:
+    """Whether the pulse plays another rhythm than the permit's: it names another one, or it says an
+    occurrence (``last``) without one — an image that played the file's day and hour. The arming's
+    pulse, which says no occurrence, may hold none."""
+    if da.PULSE_RHYTHM in pulse:
+        return pulse[da.PULSE_RHYTHM] != da.rhythm_of(permit)
+    return pulse.get("last") is not None and da.rhythm_of(permit) is not None
+
+
+def _marked(state, code) -> bool:
+    """Whether an occurrence in this state marked its slot played on Orodruin (``_mark_played``, before
+    its judgment): every one that got past the refusals before the lock (``UNMARKED``)."""
+    if state == "refused":
+        return code not in UNMARKED
+    if state == "unknown":   # unknown here, of what Orodruin said: not of what it did
+        return code not in ("pulse_unread", "permit_unread", "no_pulse")
+    return state in ("played", "failed", "skipped", "stopped", "proof", "missed")
+
+
+def _allowed(src: Sources, pulse: dict | None, nxt: str) -> str:
+    """When the next slot (``nxt``) comes less than MIN_GAP_S after the last occurrence that marked its
+    slot played — the pulse's last, or one this host judged (``history``: an arming's pulse says no
+    occurrence) — the moment from which one plays again (too_soon before it); else ""."""
+    last = (pulse or {}).get("last")
+    slots = [k for k, h in src.history.items() if isinstance(h, dict) and _marked(h.get("state"), h.get("code"))]
+    if isinstance(last, dict) and _marked(last.get("state"), last.get("code")):
+        slots.append(last.get("occurrence"))
+    played, n = max((t for t in map(_when, slots) if t is not None), default=None), _when(nxt)
+    if played is None or n is None:
+        return ""
+    allowed = played + timedelta(seconds=WINDOW_S + MIN_GAP_S)
+    return allowed.isoformat() if n < allowed else ""
 
 
 def _own_word(pulse: dict | None, v: dict) -> dict | None:
@@ -416,11 +495,12 @@ def _error_said(why: str) -> str:
 
 
 def _previous(src: Sources, v: dict) -> tuple[str, str]:
-    """The state and the code of the occurrence before this one (``history``)."""
-    o = _when(v["occurrence"])
-    if o is None:
+    """The state and the code of the occurrence before this one (``history``): the slot of the rhythm
+    armed before it (DRL2c) — a week before for one day a week."""
+    o, schedule = _when(v["occurrence"]), _schedule(v)
+    if o is None or schedule is None:
         return "", ""
-    h = src.history.get((o - timedelta(days=7)).isoformat()) or {}
+    h = src.history.get(schedule.occurrence(o - timedelta(seconds=1)).isoformat()) or {}
     return str(h.get("state") or ""), str(h.get("code") or "")
 
 
@@ -487,7 +567,7 @@ def load() -> dict:
 def refresh(root: str | Path = "runs", *, now: datetime | None = None, drills_dir: Path | None = None,
             channel: bool | None = None) -> dict:
     """The watch's pass (every minute): the verdict now, written to the store with the occurrences'
-    states kept (``history``, the last ``HISTORY``). Returns the verdict."""
+    states kept (``history``, those of the last ``HISTORY_DAYS``). Returns the verdict."""
     store = load()
     history = store.get("history") if isinstance(store.get("history"), dict) else {}
     current = store.get("current") if isinstance(store.get("current"), dict) else {}
@@ -495,7 +575,8 @@ def refresh(root: str | Path = "runs", *, now: datetime | None = None, drills_di
     v = judge(src, now)
     if v["occurrence"] and v["state"] in OCCURRENCE_STATES:
         history[v["occurrence"]] = {"state": v["state"], "code": v["code"]}
-    history = dict(sorted(history.items())[-HISTORY:])
+    floor = (_when(v["at"]) or datetime.now(timezone.utc)) - timedelta(days=HISTORY_DAYS)
+    history = {k: h for k, h in sorted(history.items()) if (_when(k) or floor - timedelta(1)) >= floor}
     doc = {"current": v, "history": history}
     if doc != store:
         _STORE.parent.mkdir(parents=True, exist_ok=True)
@@ -526,7 +607,8 @@ _LABELS = {
 
 def bot_message(v: dict) -> str:
     """The verdict as the bot posts it in the drill's thread: every value escaped (SEC6,
-    glorfindel/chat_text.py) — the mention, when there is one, is the bot's (the role configured)."""
+    glorfindel/chat_text.py) — the mention, when there is one, is the bot's (the role configured). A
+    rhythm armed is said beside the next occurrence (DRL2c); the file's is not (DRL1's text)."""
     from glorfindel.chat_text import discord_code, discord_text
     o = _when(v.get("occurrence"))
     when = o.strftime("%a %Y-%m-%d %H:%M UTC") if o else "—"
@@ -540,7 +622,25 @@ def bot_message(v: dict) -> str:
     tail = f"\n> {said}" if said else ""
     if nxt:
         tail += f"\nnext: {discord_code(nxt.strftime('%a %Y-%m-%d %H:%M UTC'))}"
+        r = v.get("rhythm")
+        if isinstance(r, dict) and r.get("from") == "permit":
+            tail += f" · rhythm {discord_code(','.join(map(str, r.get('days') or [])) + ' ' + str(r.get('at')))} UTC"
     return line + tail
+
+
+def arm_commands(v: dict | None) -> list[str]:
+    """What sets another rhythm (DRL2c, Q-R7): the dry run, then the arming, in the operator's terminal,
+    at the rhythm followed now — its DAYS and AT to change, TARGETS to give (Imladris never reads them).
+    The console shows them and sets nothing: Orodruin hears nothing (docs/design/drill-rythme.md §3)."""
+    r, name = (v or {}).get("rhythm"), str((v or {}).get("drill") or "")
+    if not isinstance(r, dict) or not dr.valid_name(name):
+        return []
+    try:
+        days, at = dr.read_rhythm(r.get("days"), r.get("at"))
+    except dr.DrillRefused:
+        return []
+    args = f"DRILL={name} TARGETS=<vm> DAYS={','.join(days)} AT={at}"
+    return [f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"]
 
 
 def thread_key(drill: str) -> str:
@@ -550,7 +650,7 @@ def thread_key(drill: str) -> str:
 
 def drill_of_run(root: str | Path, run_id: str, request_id: str) -> str:
     """The drill whose occurrence this run is a wire of — its request's status carries ``drill`` — else
-    "": the tile of the last proof says when it comes from the drill of the week (§1.1)."""
+    "": the tile of the last proof says when it comes from the drill (§1.1)."""
     status = Sources(Path(root)).status(request_id)
     if status is None or not isinstance(status.get("drill"), dict):
         return ""
