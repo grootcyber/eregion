@@ -3336,7 +3336,7 @@ briques:
   - id: g-levee-supprimee-contre-relecture
     composant: glorfindel
     poste: g-agir
-    nom: "The cross-review of ISO23c: reset --from-azure refuses a plan that reads the VM deleted once its sweep reads it, nothing taken off, no probation; vm_gone answers can't tell for an id that is no standalone VM's (a NIC's, no leading slash, a segment after the name), before any read, its trailing slash taken off, the CLI and the queue lift …/web/ as web into probation; the queue's reset says the rules it took off (taken_off); the bot cuts a rule left as the masking does (MSK3), never a piece of a subscription's id; the console's bound written (60 + 3 + a gesture past 237 characters); a NIC's 404 under a VM there written as a limit; mutants M5605-M5610 caught"
+    nom: "The cross-review of ISO23c: reset --from-azure refuses a plan that reads the VM deleted once its sweep reads it, nothing taken off, no probation; vm_gone answers can't tell for an id that is no standalone VM's (a NIC's, no leading slash, a segment after the name), before any read, its trailing slash taken off, the CLI and the queue lift …/web/ as web into probation; the queue's reset says the rules it took off (taken_off); the bot cuts a rule left as the masking does (MSK3), never a piece of a subscription's id; the console's bound written as the code cuts it (at most 60 + 3 + the line's end from its gesture, once that end runs past 237 characters; 387 at most with Azure's longest names); a NIC's 404 under a VM there written as a limit; mutants M5605-M5612 caught"
     etat: main
     release: "0.7"
     lots: [ISO23d]
@@ -4313,6 +4313,17 @@ briques:
     version: "0.7.4"
     lots: [DRL1g]
     issue: 1520
+    doc: docs/design/drill-banc.md
+
+  - id: o-drill-heartbeat-lu
+    composant: orodruin
+    poste: o-executer
+    nom: "The weekly drill reads its target's Heartbeat in the form ARM answers, through one reader of a Log Analytics answer shared with Gothmog: the first table alone, its columns by name, in either form; a target that beats is no longer skipped not ready, a status table never taken for a Heartbeat; mutants M6036-M6040 caught"
+    etat: main
+    release: "0.7"
+    lots: [DRL1h]
+    issue: 1897
+    pr: 1900
     doc: docs/design/drill-banc.md
 
   - id: o-drill-home-exec

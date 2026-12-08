@@ -597,6 +597,10 @@ eregion_core/
   next_link.py        → PGN1 (#1501) : la fin d'une liste paginée d'ARM (`nextLink`) ou de Graph
                         (`@odata.nextLink`) — absent, null ou "" ; un texte est la page suivante ; toute autre
                         valeur lève `NotALink` : la liste non lue en entier, jamais « la fin » (docs/azure.md).
+  log_query.py        → DRL1h (#1897) : le seul lecteur, hors de Glorfindel, de la réponse d'une requête Log
+                        Analytics (`rows`) — la première table seule, ses colonnes par nom, dans la forme de l'API
+                        directe (`tables`, `name`, `rows`) et dans celle d'ARM (`Tables`, `ColumnName`, `Rows`) ;
+                        lu par les sondes de Gothmog et par le Heartbeat du drill (docs/design/drill-banc.md §6.2).
   identity.py         → #205, BL1c : `drop_empty_service_principal_env` retire les `AZURE_CLIENT_*` vides que
                         compose passe sur un hôte sans principal (sinon `DefaultAzureCredential` n'atteint pas
                         l'identité managée) ; appelée par `glorfindel`, `eregion console` et `check_enrollment`
