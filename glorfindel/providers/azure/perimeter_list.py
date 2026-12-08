@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from glorfindel.providers.azure.grouped_block import PriorityRangeFull
 from glorfindel.providers.azure.grouped_guards import AwayFromTheWatch, away_words, unknown_in
-from glorfindel.providers.azure.grouped_lift import _host, _said_into, Held, judge_foreign, listed
+from glorfindel.providers.azure.grouped_lift import _host, _named, _said_into, Held, judge_foreign, listed
 from glorfindel.providers.azure.grouped_limits import admit, liftable
 from glorfindel.providers.azure.grouped_names import (FIRST, LAST, block_step, family, is_grouped_name,
                                                      is_perimeter_list, perimeter_base)
@@ -34,7 +34,7 @@ from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.response.block_intent import done_perimeter, is_putting_back, note_perimeter
 from glorfindel.response.pair_journal import note_pair_write
-from glorfindel.response.policy import _ERR_MAX, _first_line, single_host_ip
+from glorfindel.response.policy import _ERR_MAX, _as_address, _first_line, single_host_ip
 from glorfindel.response.state import (_BLOCK_STATE_DIR, _load_block_entries, _update_block_entry, active_blocks,
                                        unreadable_states)
 
@@ -120,15 +120,47 @@ def closes_more(existing: list, old: list, prio: dict, ours: set[str]) -> str:
     return ""
 
 
-def list_form_why(lst: dict, base: str) -> str:
-    """r3 N3: the migration writes the list in its whole form — every protocol and port, `*` on its other side. A
-    half someone narrowed (a protocol, a port, its other side) would be widened, a flow closed in every mode: ""
-    when each half there is whole (BLK2b4's `_whole_form`, as for the grouped pair)."""
+def _only_hosts(r) -> bool:
+    """r4 N4: what the migration writes back as members — the attackers' side as the rule reads now (`_named`) —
+    is addresses alone: never `*`, `any`, a range or a tag, never an application security group on either side
+    (the PUT drops it)."""
+    hosts = _named(r)
+    return (bool(hosts) and all(_as_address(h) is not None for h in hosts)
+            and not any(getattr(r, f"{s}_application_security_groups", None) for s in ("source", "destination")))
+
+
+def _moved_after_an_allow(r, d: str, prio: dict, existing: list, ours: set) -> bool:
+    """r4: the list's rule someone moved after an allow of the customer's in its direction — written again at the
+    number `_pair_priorities` gives (a rewrite moves a deny up), it would close what that allow lets through."""
+    g, o = prio.get(d), getattr(r, "priority", None)
+    return (isinstance(g, int) and isinstance(o, int) and g < o
+            and any(_rule_name(x).lower() not in ours and _enum_text(getattr(x, "access", "")) == "allow"
+                    and _enum_text(getattr(x, "direction", "")) == d
+                    and isinstance(x.priority, int) and g < x.priority < o for x in existing))
+
+
+def list_form_why(lst: dict, base: str, existing: list, prio: dict) -> str:
+    """r3 N3, r4 N4: the migration writes each rule of the list as `_put_grouped` does — its direction, a deny,
+    every protocol and port, the addresses Azure holds on its attackers' side, `*` on its other side, at the number
+    `_pair_priorities` gives. A rule someone changed on one of them would be put back, a flow closed or opened in
+    every mode: "" when each rule there reads as the migration would write it (BLK2b4's `_kept_why`). A rule absent
+    is written with the moved address alone (its old pair blocks it); one turned into an allow is refused at the
+    write (BLK2-Q2). Its name is the list's; its description, no flow, is not written."""
     from glorfindel.providers.azure.grouped_migrate import _whole_form     # it imports this module
-    for name, other in ((base, "destination"), (f"{base}-out", "source")):
+    ours = {base.lower(), f"{base}-out".lower()}
+    for name, d, other in ((base, "inbound", "destination"), (f"{base}-out", "outbound", "source")):
         r, side = lst.get(name), set(_prefixes(lst.get(name), other))
-        if r is not None and (not _whole_form(r) or not side or not side <= {"*", "any"}):
+        if r is None:
+            continue
+        if _enum_text(getattr(r, "direction", "")) != d:      # r4 N4: its other side (`*`) read as members
+            return "the list's direction turned by someone: the reassertion's to judge"
+        if not _whole_form(r) or not side or not side <= {"*", "any"}:
             return "the list's form changed by someone (a protocol, a port or its other side): the reassertion's to judge"
+        if not _only_hosts(r):                                 # r4 N4: a wildcard is never a member
+            return ("the list holds something else than addresses (a wildcard, a range, a tag or an application "
+                    "security group): the reassertion's to judge")
+        if _moved_after_an_allow(r, d, prio, existing, ours):
+            return "the list's number moved by someone after an allow: put back before it, it would close more"
     return ""
 
 
@@ -420,15 +452,14 @@ class PerimeterListMixin:
                     raise RuntimeError(err)
                 base = perimeter_base(rg, nsg, family(ip))
                 existing = list(self._network.security_rules.list(rg, nsg))
+                prio = _pair_priorities(existing, base, f"{base}-out", FIRST, block_step())
                 why = old_pair_why(pair, names, ip) or closes_more(       # r1 F1, F2: the form only, never more
-                    existing, [pair[n] for n in names], _pair_priorities(existing, base, f"{base}-out", FIRST,
-                                                                         block_step()),
-                    {n.lower() for n in (*names, base, f"{base}-out")})
-                if not why:                      # r3 N3: the list's form read too — the migration never widens it
+                    existing, [pair[n] for n in names], prio, {n.lower() for n in (*names, base, f"{base}-out")})
+                if not why:              # r3 N3, r4 N4: the list read too — the migration never puts it back
                     lst, err = self._read_pair(rg, nsg, (base, f"{base}-out"))
                     if err:
                         raise RuntimeError(err)
-                    why = list_form_why(lst, base)
+                    why = list_form_why(lst, base, existing, prio)
                 if why:
                     out["kept"].append(f"{ip} {old['nsg']}/{names[0]}: {why} — left as it is, nothing written")
                     return

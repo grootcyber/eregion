@@ -11,7 +11,8 @@ M2592 (the range of §14, BLK2b2 passed it here: the answer of BLK2-Q4 reversed)
 M5663–M5667 the corrections of its review r1 (F1 an old pair that covers more, at the migration and at the
 retirement; F2 an allow before the old pair; F3 every holder's entry said; F4 away from the watch); M5668–M5669 those
 of r2 (N1 the migration the form only, never a member Azure lost; N2 no VM's state written outside its own lock);
-M5672 that of r3 (N3 the migration never widens a list someone narrowed).
+M5672 that of r3 (N3 the migration never widens a list someone narrowed); M5673–M5674 those of r4 (N4 a list rule
+turned the other way, a member that is no address: the migration puts back no attribute of the list someone changed).
 Measured by tests/unit/test_perimeter_list.py."""
 LIST = "glorfindel/providers/azure/perimeter_list.py"
 BLOCKS = "glorfindel/providers/azure/blocks.py"
@@ -95,8 +96,17 @@ MUTANTS = [
      "                GroupedGuardsMixin._abandon(vm, rid, str(e[\"ip\"]), key)\n"),
     ("M5672", "the migration rewrites a list someone narrowed (a port, a protocol, its other side) in its whole "
      "form: a flow closed in every mode, human_only included (r3 N3, BLK2b3)", LIST,
-     "                    why = list_form_why(lst, base)\n",
+     "                    why = list_form_why(lst, base, existing, prio)\n",
      "                    why = \"\"\n"),
+    ("M5673", "the migration rewrites a list rule someone turned the other way: its other side (`*`) read as its "
+     "members, a deny of `*` written, every flow of that side closed behind the subnet's NSG, in every mode, "
+     "human_only included (r4 N4, BLK2b3)", LIST,
+     "        if _enum_text(getattr(r, \"direction\", \"\")) != d:      # r4 N4: its other side (`*`) read as members\n",
+     "        if False:\n"),
+    ("M5674", "the migration writes back as members what is no address (a wildcard, `any`, a range, a tag, an "
+     "application security group): `*` in a deny, or a group dropped by the PUT (r4 N4, BLK2b3)", LIST,
+     "        if not _only_hosts(r):                                 # r4 N4: a wildcard is never a member\n",
+     "        if False:\n"),
 ]
 
 TESTS = {
@@ -117,4 +127,6 @@ TESTS = {
     "M5668": f"{_M}::test_the_migration_writes_back_no_member_azure_lost_in_any_mode",
     "M5669": f"{_M}::test_an_abandon_never_writes_another_vms_state_without_its_lock",
     "M5672": f"{_M}::test_the_migration_never_widens_a_list_someone_narrowed",
+    "M5673": f"{_M}::test_the_migration_never_puts_back_what_someone_changed_in_the_list",
+    "M5674": f"{_M}::test_the_migration_never_puts_back_what_someone_changed_in_the_list",
 }

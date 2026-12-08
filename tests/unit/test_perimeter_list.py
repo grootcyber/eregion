@@ -566,6 +566,103 @@ def test_the_migration_never_widens_a_list_someone_narrowed(grouped, how):
     assert not (e.get("perimeter_from") or e.get("perimeter_on")) and e["rule"] != LIST, e
 
 
+NOBODY = "192.0.2.99"                                       # no entry's, no rule's: an address with no link
+EVERY_WAY = WAYS + tuple((d, NOBODY, p) for d, p in (("in", 22), ("in", 443), ("out", 22), ("out", 443)))
+
+
+def _flows(f) -> tuple[frozenset, frozenset]:
+    snap = f.snapshot()
+    return open_flows(snap, WEB, EVERY_WAY), open_flows(snap, BATCH, EVERY_WAY)
+
+
+def _turn(f, s_nsg, how: str) -> str:
+    """Someone changed one attribute of the list the migration writes (r4 N4, its family): the words it is kept
+    with. A direction turned (A: the inbound rule Outbound; B: the outbound one Inbound; both), a member that is no
+    address (a wildcard, `any`, a range, an application security group), or its number moved after an allow."""
+    from types import SimpleNamespace
+    assert all(r.get("priority") not in (300, 800, 900, 950) for r in _rules(f, s_nsg).values())
+    for rg, nsg in (("rg-net", "nsg-subnet"), ("rg-app", "nsg-web"), ("rg-app", "nsg-batch")):   # in on 443
+        _g._put(f, rg, nsg, "allow-web", _g._rule(950, "Allow", "*", "*", port="443"))
+    inb, outb = _list(f, s_nsg)
+    if how in ("in_to_out", "both"):
+        inb["direction"] = "Outbound"
+    if how in ("out_to_in", "both"):
+        outb["direction"] = "Inbound"
+    if how in ("in_to_out", "out_to_in"):                   # Azure: one number per direction
+        (inb if how == "in_to_out" else outb)["priority"] = 300
+    if how in ("in_to_out", "out_to_in", "both"):
+        return "the list's direction turned by someone"
+    if how == "wildcard":
+        inb["source_address_prefixes"] = [*inb["source_address_prefixes"], "*"]
+    elif how == "any":
+        outb["destination_address_prefixes"] = [*outb["destination_address_prefixes"], "any"]
+    elif how == "range":
+        inb["source_address_prefixes"] = [*inb["source_address_prefixes"], "198.51.100.0/24"]
+    elif how == "asg":
+        inb["source_address_prefixes"], inb["source_address_prefix"] = None, None
+        inb["source_application_security_groups"] = [SimpleNamespace(id="/subscriptions/s/asg-somebody")]
+    if how in ("wildcard", "any", "range", "asg"):
+        return "something else than addresses"
+    _g._put(f, "rg-net", "nsg-subnet", "allow-https", _g._rule(800, "Allow", "*", "*", port="443"))
+    inb["priority"] = 900                                   # after the customer's allow: B on 443 let in
+    return "the list's number moved by someone"
+
+
+@pytest.mark.parametrize("how", ["in_to_out", "out_to_in", "both", "wildcard", "any", "range", "asg", "priority"])
+def test_the_migration_never_puts_back_what_someone_changed_in_the_list(grouped, how):
+    """M5673, M5674 (r4 N4): the migration writes each rule of the list as a block writes it — its direction, every
+    protocol and port, its members on the attackers' side, `*` on the other, its number. A rule turned the other
+    way would read its other side (`*`) as members: a deny of `*` written, every flow of that side closed behind the
+    subnet's NSG, in every mode. A wildcard, a range or a group among the members, a number moved after an allow:
+    put back, a flow opened or closed. Kept as it is, nothing written, said — human_only; web's and batch's flows
+    the same, an address with no link among the probes."""
+    from glorfindel.config import AutonomyConfig
+    from glorfindel.response.grouped_migration import migrate_pass
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _perimeter(c, B, BATCH)
+    words = _turn(f, s_nsg, how)
+    flows, rules = _flows(f), json.dumps(_rules(f, s_nsg), sort_keys=True, default=str)
+    autonomy = AutonomyConfig()
+    assert autonomy.resolve("web") == "human_only"
+    assert migrate_pass(c, autonomy) == []
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "kept" and not out["migrated"] and not out["failed"], out
+    assert any(words in k and "nothing written" in k for k in out["kept"]), out
+    assert _flows(f) == flows and json.dumps(_rules(f, s_nsg), sort_keys=True, default=str) == rules
+    e = _entries()[A]
+    assert not (e.get("perimeter_from") or e.get("perimeter_on")) and e["rule"] != LIST, e
+
+
+def test_the_migration_changes_no_flow_with_a_rule_of_the_list_turned_into_an_allow(grouped):
+    """r4 N4's family: the list's inbound rule turned into an allow — refused before any write (BLK2-Q2, the
+    reassertion's), said as a failure tried again; the intention let go, no flow changed."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _perimeter(c, B, BATCH)
+    _list(f, s_nsg)[0]["access"] = "Allow"
+    flows, rules = _flows(f), json.dumps(_rules(f, s_nsg), sort_keys=True, default=str)
+    out = c.migrate_grouped(WEB)
+    assert out["failed"] and "BLK2-Q2" in out["failed"][0] and not out["migrated"], out
+    assert _flows(f) == flows and json.dumps(_rules(f, s_nsg), sort_keys=True, default=str) == rules
+    e = _entries()[A]
+    assert not (e.get("perimeter_from") or e.get("perimeter_on")) and e["rule"] != LIST, e
+
+
+@pytest.mark.parametrize("gone", [0, 1])
+def test_the_migration_changes_no_flow_with_a_rule_of_the_list_gone(grouped, gone):
+    """r4 N4's family: one rule of the list deleted by someone — written again with the moved address alone, which
+    its old pair already blocks both ways; the other rule as Azure holds it. No flow changed, web's nor batch's."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _perimeter(c, B, BATCH)
+    del _rules(f, s_nsg)[(LIST, f"{LIST}-out")[gone]]
+    flows = _flows(f)
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "migrated", out
+    assert _members(f, s_nsg) == (({A}, {A, B}) if gone == 0 else ({A, B}, {A})) and _flows(f) == flows
+
+
 def test_a_third_partys_address_in_the_list_is_kept_and_said(grouped):
     """BLK2-Q3: read in the list with no entry, it passes the guards — kept in both rules, said, never adopted."""
     f, c, _, s_nsg, _ = _world()
