@@ -23,6 +23,8 @@ isolation paths, with Azure's semantics where they matter:
   to it) is refused (403);
 - Run Command's shell script doesn't run on a Windows VM (assumed); held running on demand
   (`hold_run_commands`, DRN1: 302 s under the quarantine, measured once, 09/11), ended by the test;
+- the sessions a VM holds open (ISO6, `fake_sessions.py`): judged by the NSGs when they open, never
+  closed by a rule (measured on the bench, 08/12), closed by the `ss -K` of a drain or a block's cut;
 - Azure Backup (REC1, #668): a vault's restore jobs (`backup_jobs.list`, `job_details.get`, the
   point a job restored in its property bag — by its time, US style with a trailing space in the
   key, or by its id: both unmeasured — and its « Job Type »), the VM's recovery points, its power
@@ -313,6 +315,9 @@ class FakeAzure:
         # DRN1: Run Commands held running until the test ends them (`end_run_commands`).
         self.hold_run_commands = False
         self.running: list[_Running] = []
+        # ISO6: the sessions each VM holds open (fake_sessions.py: a rule never closes one, `ss -K` does).
+        self.sessions: dict[str, tuple[dict, list[dict]]] = {}
+        self.opened = 0
         # LEV2: the REST surface read by the door's facts — the activity log in pages, the role
         # assignments, their definitions, the eligibilities; `rest_denied`: substrings of a path
         # whose read answers 403 (a scope H0 does not read); `rest_calls`: every GET, in order.
@@ -453,6 +458,7 @@ class FakeAzure:
         left as it was (one operationId, as a refused Run Command's)."""
         if not failed:
             self.vms[key(vm)]["power"] = "deallocated"
+            self.sessions.pop(key(vm), None)        # ISO6: a VM stopped holds no session
         op = self._new_op()
         at = self.clock()
         for s in (("Started", "Failed") if failed else ("Started", "Accepted", "Succeeded")):
@@ -990,6 +996,8 @@ class _Vms:
             line = script[0] if len(script) == 1 else ""
             said = (line.split("'", 2)[1] if line.startswith(("echo '", "Write-Output '")) and line.count("'") == 2
                     else "glorfindel-drain-remaining=0")
+            from .fake_sessions import ran          # ISO6: a drain cuts the sessions its filter names
+            said = ran(self.az, v, script) or said
             message = f"Enable succeeded:\n[stdout]\n{said}\n[stderr]\n"
             # The VM model's last command, the agent's word of it (the instance view), and the
             # control plane's record of who ran it (the activity log, REC1).

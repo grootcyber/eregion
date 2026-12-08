@@ -3237,6 +3237,16 @@ briques:
     issue: 1824
     doc: docs/glorfindel.md
 
+  - id: g-blocage-sessions-mesurees
+    composant: glorfindel
+    poste: g-agir
+    nom: "What a block does to sessions already open, measured on the bench (08/12): a block refuses the address's new connections, never cuts a session open before it (one active, one idle, intact more than 9 min); the in-memory Azure holds those sessions, opened through the NSGs, closed only by a ss -K in the VM, and the invariant machine judges what a block's cut and an isolation's drain say of them (I3K, I4K); the cut after a login seen still to measure on the bench; mutants M5683-M5685 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO6]
+    issue: 1535
+    doc: docs/design/registre-isolation.md
+
   - id: g-blocage-zone-ipv6-refusee
     composant: glorfindel
     poste: g-agir
