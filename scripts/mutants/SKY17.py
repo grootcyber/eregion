@@ -39,7 +39,7 @@ MUTANTS = [
      "  Object.assign(document.querySelector('.modal').style, { zoom: '', maxHeight: '' });   // SKY17: the details' zoom\n",
      ""),
     ("M5603", "the satellites' rings out of what their words keep clear of (SKY17 r1)", DRAW_JS,
-     "() => Object.values(L.bring || {})];", "() => []];"),
+     "() => Object.values(L.bring || {}),", "() => [],"),
     ("M5604", "a satellite's words placed, never kept clear of by the next (SKY17 r1)", DRAW_JS,
      "taken.push(...at(S.freePlace(places, at, taken)));", "at(S.freePlace(places, at, taken));"),
 ]

@@ -371,7 +371,7 @@ const _toJudge = [{ id: 'j1', on: 'k', action: 'isolate_vm', confidence: 0.88, e
 const actionLabelVerb = a => ({ isolate_vm: 'Isolate VM', block_suspicious_ip: 'Block IP' }[a] || a), escTitle = c => c.title || '?';
 const _groupEscs = escs => escs.map(e => [e]);
 const _renderEscGroup = (g, r) => `<div><button data-on-click="doApproveAction">▶ Approve &amp; execute</button><button data-on-click="doAckAll">✓ Ack</button></div>`;
-const _skyFull = () => full, _skyPlaceBubble = () => {};
+const _skyFull = () => full, _skyPlaceBubble = () => {}, _tileHealth = () => null;   // SKY16: no watched tile here
 let _skyCardFull = false, _skyAuto = null, _skyBubbleLast = '', _skyBubbleGuard = '', _skyBubbleOf = null;
 (function (document) {
   FNS

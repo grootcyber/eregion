@@ -59,7 +59,7 @@ emit(JSON.stringify(out));
 
 @pytest.fixture(scope="module")
 def band() -> dict:
-    fns = js_engine.take(JS, "_isWatchCard", "_watchCards", "_watchNames", "_watchBand")
+    fns = js_engine.take(JS, "_isWatchCard", "_watchCards", "_watchNameList", "_watchNames", "_watchBand")
     return json.loads(js_engine.run(fns + _BAND))
 
 
@@ -219,7 +219,7 @@ const _state = { discovered_assets: [] };
 let _auditStale = null, _auditData = null, _skyCtx = null, _toJudge = [];
 const _cfgData = { monitoring_backends: [{ name: 'law-prod', reachable: true }, { name: 'dir_tenant', reachable: true, dedicated: true }], assets: [] };
 const _nsgItems = { nsgs: [] }, _backupItems = null;
-const _isOor = () => false, _vmProtected = () => null, _watchCards = () => [];
+const _isOor = () => false, _vmProtected = () => null, _watchCards = () => [], _tileHealth = () => null;
 const TILES = [{ key: 'entra:identities', resource_id: 'entra:identities', vm_name: 'entra:identities', kind: 'identity', label: 'Entra ID — identities' },
                { key: 'entra:dir_tenant', resource_id: 'entra:dir_tenant', vm_name: 'entra:dir_tenant', kind: 'identity', label: 'Entra ID — dir_tenant', backend: 'dir_tenant' }];
 const m = (function (window) { FNS; return _skyModel(TILES); })({ matchMedia: () => ({ matches: true }) });
