@@ -71,6 +71,16 @@ const sats = S.satellites(many, id => 10 - Number(id.split(':')[1]));
 out.sats = sats.map(b => b.name);
 const placed = S.placeSatellites({ d: [], p: sats, r: [] });
 out.sat_of = [S.satOf('nsg:0', placed), S.satOf('nsg:7', placed).startsWith('more:'), S.satOf('nsg:x', placed)];
+// SKY20: side by side as what each serves stands, seen from its arc — never by size; size still chooses the « +N »,
+// which stands where its own stand; one that serves no body at the end, in the order given.
+const bodyAt = deg => ({ ang: deg * Math.PI / 180 });
+const where = new Map([['l', bodyAt(-150)], ['r', bodyAt(-30)], ['b', bodyAt(80)], ['t', bodyAt(-90)], ['bl', bodyAt(120)]]);
+const W = (key, law) => ({ key, law });
+const wTiles = [W('r', 'nb-big'), W('t', 'nb-big'), W('l', 'nb-small'), W('b', 'nb-far'), W('x', 'nb-big'), W('bl', 'nb-low')];
+const wList = [{ id: 'nb-big' }, { id: 'nb-none' }, { id: 'nb-small' }, { id: 'nb-low' }, { id: 'more:nb-far', more: ['nb-far'] }];
+out.facing = S.facing({ d: wList }, wTiles, where).d.map(b => b.id);
+out.facing_p = S.facing({ p: [{ id: 'nsg:a' }, { id: 'nsg:b' }] }, [{ key: 'b', nsg: 'nsg:a' }, { key: 'r', nsg: 'nsg:b' }, { key: 'l', law: 'nsg:a' }], where).p.map(b => b.id);
+out.facing_tie = S.facing({ r: [{ id: 'nb-1' }, { id: 'nb-2' }, { id: 'nb-3' }] }, [{ key: 'b', vault: 'nb-2' }, { key: 'b', vault: 'nb-3' }], where).r.map(b => b.id);
 // The lines of a tile.
 const ln = (t, all) => S.linesOf(t, all).map(l => `${l.from}>${l.c}${l.wait ? '~' : ''}${l.pulse ? '*' : ''}${l.faint ? '.' : ''}`);
 const T = s => ({ ...by['/s/prod/rg-web/web-1'], s: { d: 'watched', p: 'ready', a: false, r: 'protected', ...s } });
@@ -138,6 +148,17 @@ def test_a_planet_turns_on_its_orbit_each_at_its_place(ran):
 def test_beyond_six_the_smallest_satellites_go_into_one(ran):
     assert ran["sats"] == ["nsg-0", "nsg-1", "nsg-2", "nsg-3", "nsg-4", "+3"]
     assert ran["sat_of"] == ["nsg:0", True, ""]
+
+
+def test_a_module_s_satellites_stand_as_what_they_serve(ran):
+    """SKY20 (Jonathan 08/12, « les fils sont croisés »): DETECT at the top — its tiles on the left first, seen from
+    its arc: one whose tile is low on the left (120°, the control plane's place on the capture) the furthest left —
+    from the right, it would come last —, then the small one (-150°), before the big (-30° and -90°: the mean, -60°),
+    the « +N » by its own (80°, round the right), one that serves none at the end. Each module from its own arc and by its own field (PROTECT at 30°: -30° before
+    80°; an NSG's tiles, never a workspace's); two at one place, and two that serve none, as given."""
+    assert ran["facing"] == ["nb-low", "nb-small", "nb-big", "more:nb-far", "nb-none"]
+    assert ran["facing_p"] == ["nsg:b", "nsg:a"]
+    assert ran["facing_tie"] == ["nb-2", "nb-3", "nb-1"]
 
 
 def test_a_line_lights_only_when_something_happens_from_the_backend_that_acts(ran):

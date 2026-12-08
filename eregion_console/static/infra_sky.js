@@ -336,6 +336,30 @@ const InfraSky = (() => {
     }
     return kept;
   }
+  // SKY20 (Jonathan 08/12, on the sky: « c'est marrant, les fils sont croisés »): a module's satellites side by side in
+  // the order of where what each serves stands, seen from its arc — the one whose tiles lie on the left, on the left.
+  // By size, the watch's workspace, which serves nearly all, went on the left and a directory's own (SKY12) on the
+  // right, over their tiles of Entra ID the other way round: their lines crossed. Size still chooses who goes into the
+  // « +N » (satellites). Where a satellite's tiles stand: the mean of their bodies' angles (`bodyOf`, the draw's), from
+  // its module's; one that serves no body at the end, as by size (never at the top of its arc); two at one place, their
+  // order as given.
+  const FIELD = { d: 'law', p: 'nsg', r: 'vault' };
+  function facing(mods, tiles, bodyOf) {
+    const out = {};
+    for (const [m, list] of Object.entries(mods)) {
+      const side = b => {
+        const ids = b.more || [b.id];
+        const as = tiles.filter(t => ids.includes(t[FIELD[m]])).map(t => bodyOf.get(t.key)).filter(Boolean).map(x => x.ang);
+        if (!as.length) return Infinity;
+        let d = Math.atan2(as.reduce((n, a) => n + Math.sin(a), 0), as.reduce((n, a) => n + Math.cos(a), 0)) - ANG[m];
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d <= -Math.PI) d += 2 * Math.PI;
+        return d;
+      };
+      out[m] = list.map((b, i) => ({ b, d: side(b), i })).sort((x, y) => (x.d === y.d ? 0 : x.d - y.d) || x.i - y.i).map(x => x.b);
+    }
+    return out;
+  }
   function placeSatellites(mods) {
     const pos = {};
     for (const [m, list] of Object.entries(mods)) list.forEach((b, j) => {
@@ -484,6 +508,6 @@ const InfraSky = (() => {
     return places.find(p => !boxesAt(p).some(m => taken.some(f => touch(m, f)))) || places[0];
   }
 
-  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf, satSelf,
+  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, facing, placeSatellites, satOf, satSelf,
            linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said, labelPlaces, touch, freePlace };
 })();
