@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 from datetime import timezone
 
+from glorfindel.response.block_intent import putting_back
+
 log = logging.getLogger(__name__)
 
 
@@ -82,7 +84,8 @@ def put_back_perimeters(connector, autonomy, blocks: list[dict], report: list[di
                 deferred = False
                 try:
                     refused_elsewhere(connector, b, "subnet")      # on the NSG its entry names only (RSM3)
-                    put = connector.block_suspicious_ip(ip, rid, scope="subnet", threat_port=b.get("threat_port"))
+                    with putting_back():           # BLK2b3: a perimeter list turned, put back by it alone (Q2)
+                        put = connector.block_suspicious_ip(ip, rid, scope="subnet", threat_port=b.get("threat_port"))
                     # Read as it is answered, raised or not (RW1, #513): AWS's `failed` wrote nothing.
                     status, why = r._write_said(put)
                     err, short = (why if status == "failed" else None), (why if status == "partial" else None)

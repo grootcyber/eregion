@@ -113,3 +113,40 @@ def done_migrating(vm_name: str, ip: str, resource_id: str, placements: list[dic
     entry.pop("placing_on", None)
     _note_written("blocks", entries)
     _write_state(_BLOCK_STATE_DIR, vm_name, resource_id, entries)
+
+
+def note_perimeter(vm_name: str, ip: str, resource_id: str, nsg: str, rule: str, threat_port: int | None = None,
+                   exposed: dict | None = None) -> None:
+    """BLK2b3: `ip`'s intention to be written into the perimeter list `rule` of `nsg` (« rg/name »), noted before its
+    PUT (`perimeter_on`): from then on, it holds the address in the list for every other VM's lift — the moment
+    between its write and its entry (a promotion lies between) never reads as no holder. A new entry is `partial`
+    and `perimeter_new` (taken off with the intention when nothing was written)."""
+    _set_aside_unreadable(resource_id or vm_name, _BLOCK_STATE_DIR)
+    entries = _load_block_entries(resource_id or vm_name)
+    entry = next((e for e in entries if e.get("ip") == ip), None)
+    now = datetime.now(timezone.utc).isoformat()
+    if entry is None:
+        entry = {"ip": ip, "resource_id": resource_id, "blocked_at": now, "nsg": "", "nsg_scope": "", "rule": "",
+                 "scoped": True, "placements": [], "partial": True, "threat_port": threat_port,
+                 "perimeter_new": True, **({"exposed": exposed} if exposed else {})}
+        entries.append(entry)
+    entry["perimeter_on"] = {"nsg": nsg, "rule": rule, "at": now}
+    entry.pop("perimeter_let", None)
+    _note_written("blocks", entries)
+    _write_state(_BLOCK_STATE_DIR, vm_name, resource_id, entries)
+
+
+def done_perimeter(vm_name: str, ip: str, resource_id: str, written: bool = True) -> None:
+    """The intention ended: its marks taken off once the entry is saved (`written`); nothing written, an entry it
+    made taken off with them."""
+    entries = _load_block_entries(resource_id or vm_name)
+    entry = next((e for e in entries if e.get("ip") == ip), None)
+    if entry is None or "perimeter_on" not in entry and "perimeter_new" not in entry:
+        return
+    if not written and entry.get("perimeter_new"):
+        entries.remove(entry)
+    else:
+        entry.pop("perimeter_on", None)
+        entry.pop("perimeter_new", None)
+    _note_written("blocks", entries)
+    _write_state(_BLOCK_STATE_DIR, vm_name, resource_id, entries)

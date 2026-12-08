@@ -34,6 +34,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     block_drain.py              a blocked address's sessions cut, when it was seen to log in (ISO6b)
     block_pair.py               a block's pair read by content, what is left of it passed (ISO4b)
     perimeter.py                a perimeter block merged with a VM block (RB1)
+    perimeter_list.py           a subnet's perimeter as one list per NSG, behind the switch (BLK2b3)
     backup.py, restore.py       restore points
     restore_rights.py           a restore's rights read first, Azure's refusals said whole (RST1)
     restore_jobs.py             the vault's running restore read first, and what to do by hand (FS1g)
@@ -116,6 +117,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.grouped_cover",
     "glorfindel.providers.azure.grouped_migrate",
     "glorfindel.providers.azure.perimeter",
+    "glorfindel.providers.azure.perimeter_list",
     "glorfindel.providers.azure.restore_rights",
     "glorfindel.providers.azure.restore_jobs",
     "glorfindel.providers.azure.backup",

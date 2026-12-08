@@ -124,6 +124,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -1279,8 +1280,8 @@ class IsolationMachine(RuleBasedStateMachine):
         (`glorfindel-block-<ip>`, `-out`) deleted from an NSG that governs a NIC of `vm`."""
         plain = "glorfindel-block-" + ATTACKER.replace(".", "-")
         chain = {key(g) for n in self._nics(vm) for g in (n["nsg"], self.fake.subnets[key(n["subnet"])]["nsg"]) if g}
-        return any(e["op"] == "rule.delete" and e["nsg"] in chain and e["rule"] in (plain, f"{plain}-out")
-                   for e in self.fake.journal[self.journal_at:])
+        return any(e["op"] == "rule.delete" and e["nsg"] in chain and (e["rule"] in (plain, f"{plain}-out")
+                   or _perimeter_list(e["rule"])) for e in self.fake.journal[self.journal_at:])
 
     def _lifted_alone(self, vm: str) -> frozenset:
         """I4C: the attacker's flows of `vm` that only the perimeter rules lifted since
@@ -1294,7 +1295,7 @@ class IsolationMachine(RuleBasedStateMachine):
         lifted: the fake's journal (a delete is journalled only if the rule existed)."""
         plain = "glorfindel-block-" + ATTACKER.replace(".", "-")
         lifted = {(e["nsg"], e["rule"]) for e in self.fake.journal[self.journal_at:]
-                  if e["op"] == "rule.delete" and e["rule"] in (plain, f"{plain}-out")}
+                  if e["op"] == "rule.delete" and (e["rule"] in (plain, f"{plain}-out") or _perimeter_list(e["rule"]))}
         w = self.world_before
         if not lifted or key(vm) not in w["vms"]:
             return frozenset()
@@ -1332,6 +1333,9 @@ class IsolationMachine(RuleBasedStateMachine):
             if on is not None and e.get("nsg") not in on:
                 continue
             if e["op"] == "rule.write" and e["rule"] in (plain, f"{plain}-out") and e["nsg"] in nsgs:
+                if (r := self.fake.nsgs.get(e["nsg"], {}).get("rules", {}).get(e["rule"])) is not None:
+                    nsgs[e["nsg"]]["rules"][e["rule"]] = r
+            elif e["op"] == "rule.write" and _perimeter_list(e["rule"]) and e["nsg"] in nsgs:   # BLK2b3: the list
                 if (r := self.fake.nsgs.get(e["nsg"], {}).get("rules", {}).get(e["rule"])) is not None:
                     nsgs[e["nsg"]]["rules"][e["rule"]] = r
         return before - self._open(vm, world={**w, "nsgs": nsgs})
@@ -2025,22 +2029,22 @@ class IsolationMachine(RuleBasedStateMachine):
     def _pair_gone(self, subnet: str) -> set[str]:
         """The perimeter pair's rules (lowercase) not on the subnet's NSG as a deny of the attacker:
         as the fake Azure holds them now (I3W)."""
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         g = self.fake.subnets[subnet]["nsg"]
+        bare, out = _perimeter_names(g)             # the NSG's list once grouped (BLK2b3)
         rules = {n.lower(): r for n, r in self.fake.nsgs.get(key(g), {}).get("rules", {}).items()} if g else {}
 
         def holds(r) -> bool:
             sides = [r.get("source_address_prefix"), r.get("destination_address_prefix"),
                      *(r.get("source_address_prefixes") or []), *(r.get("destination_address_prefixes") or [])]
             return str(r.get("access", "")).lower() == "deny" and ATTACKER in sides
-        return {n for n in (bare, f"{bare}-out") if n not in rules or not holds(rules[n])}
+        return {n for n in (bare, out) if n not in rules or not holds(rules[n])}
 
     @staticmethod
     def _perimeter_rule(name: str) -> bool:
         """A perimeter block: one rule for every VM of a subnet, its name the IP alone —
         kept by a VM's unblock unless that VM's state recorded it."""
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
-        return name.lower() in (bare, f"{bare}-out")
+        return name.lower() in (bare, f"{bare}-out") or _perimeter_list(name)
 
     @rule(data=st.data())
     def verify(self, data):
@@ -2535,7 +2539,8 @@ class IsolationMachine(RuleBasedStateMachine):
         import re
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         written = {e["nsg"] for e in self.fake.journal[journal_at:]
-                   if e.get("op") == "rule.write" and e.get("rule") in (bare, f"{bare}-out")}
+                   if e.get("op") == "rule.write" and (e.get("rule") in (bare, f"{bare}-out")
+                                                       or _perimeter_list(e.get("rule")))}
         for e in escalations.pending():
             if (e["id"] in cards_before or e.get("action") != "block_suspicious_ip"
                     or not (e.get("signal_id") or "").startswith("reassert-")):
@@ -2608,7 +2613,8 @@ class IsolationMachine(RuleBasedStateMachine):
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         g = self._subnet_nsg_of(vm, nic)
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
-        return _tag_before(self.fake, n, port, [g], lambda name, deny, holds: name in (bare, f"{bare}-out"))
+        return _tag_before(self.fake, n, port, [g], lambda name, deny, holds: name in (bare, f"{bare}-out")
+                           or _perimeter_list(name))
 
     def _tag_before_block(self, vm: str, nic: str, port: int | None = None) -> bool:
         """The same, for the VM's own block (ISO4b's review: its NIC branch): a customer's allow by tag before one
@@ -2639,18 +2645,20 @@ class IsolationMachine(RuleBasedStateMachine):
         world = self._world()
         world = {**world, "nics": {k: {**n, "nsg": None} for k, n in world["nics"].items()}, "nsgs": {k: {**g, "rules": {
             n: r for n, r in g["rules"].items()
-            if not n.startswith("glorfindel-") or n in mine or r["access"].lower() != "deny"}}
+            if not n.startswith("glorfindel-") or n in mine or (keep and _perimeter_list(n))
+            or r["access"].lower() != "deny"}}
             for k, g in world["nsgs"].items()}}
         return frozenset(f for f in open_flows(world, vm, ATTACKER_WAYS) if f[3] == ATTACKER and f[0] == nic)
 
     def _behind_our_perimeter(self, vm: str, nic: str) -> bool:
         """The NIC sits on a subnet whose NSG carries our perimeter block of the attacker as
-        Glorfindel writes it (the test's own restatement of its shape)."""
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+        Glorfindel writes it (the test's own restatement of its shape) — the NSG's list once grouped (BLK2b3:
+        the attacker its only address in the machine, written as one prefix)."""
         shape = {"inbound": (ATTACKER, "*"), "outbound": ("*", ATTACKER)}
         g = self._subnet_nsg_of(vm, nic)
+        bare, out = _perimeter_names(g)
         rules = self.fake.nsgs.get(key(g), {}).get("rules", {}) if g else {}
-        for name, direction in ((bare, "inbound"), (f"{bare}-out", "outbound")):
+        for name, direction in ((bare, "inbound"), (out, "outbound")):
             r = rules.get(name)
             if (r is None or r["access"].lower() != "deny" or r["direction"].lower() != direction
                     or str(r.get("protocol") or "*").lower() not in ("*", "any")
@@ -3285,7 +3293,8 @@ class IsolationMachine(RuleBasedStateMachine):
         marks = {m for n in self.fake.vms[key(vm)]["nics"] for m in _nic_marks(n)}
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         mine = [r for r in ours if r[1].removesuffix("-out").rsplit("-", 1)[-1] in marks
-                or r[1] in (bare, f"{bare}-out") or r[1].startswith("glorfindel-quarantine-")] or ours
+                or r[1] in (bare, f"{bare}-out") or _perimeter_list(r[1])
+                or r[1].startswith("glorfindel-quarantine-")] or ours
         out = [r for r in mine if r[1].endswith("-out")] or mine
         self._tamper_with_our_rule(_Drawn(data, how=how, rule=st.one_of(
             st.sampled_from(out), st.sampled_from(mine), st.sampled_from(ours))))
@@ -3666,12 +3675,13 @@ class IsolationMachine(RuleBasedStateMachine):
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         ours = sorted((k, n) for k, g in self.fake.nsgs.items() for n, r in g["rules"].items()
                       if r["access"].lower() == "deny" and n.startswith("glorfindel-block-")
-                      and (n in (bare, f"{bare}-out") or n.removesuffix("-out").rsplit("-", 1)[-1] in marks))
+                      and (n in (bare, f"{bare}-out") or _perimeter_list(n)
+                           or n.removesuffix("-out").rsplit("-", 1)[-1] in marks))
         if not ours:
             return
         out = data.draw(st.booleans(), label="the way out")
         ours = [r for r in ours if r[1].endswith("-out") == out] or ours
-        mine = [r for r in ours if r[1] not in (bare, f"{bare}-out")] or ours
+        mine = [r for r in ours if r[1] not in (bare, f"{bare}-out") and not _perimeter_list(r[1])] or ours
         turned = data.draw(st.one_of(st.sampled_from(mine), st.sampled_from(ours)), label="rule")
         how = data.draw(st.one_of(st.sampled_from(["port", "protocol"]), st.sampled_from(["port", "protocol", "whole"])),
                         label="narrowed")
@@ -4095,9 +4105,8 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _pair_taken_off(self, nsg_key: str):
         """The attacker's perimeter pair deleted from an NSG by someone (the portal, a pipeline)."""
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         rules = self.fake.nsgs.get(nsg_key, {}).get("rules", {})
-        for name in (bare, f"{bare}-out"):
+        for name in _perimeter_names(nsg_key):      # the NSG's list once grouped (BLK2b3)
             rules.pop(name, None)
 
     @rule(data=st.data())
@@ -4158,11 +4167,10 @@ class IsolationMachine(RuleBasedStateMachine):
         if data.draw(st.booleans(), label="merged"):
             self._block(vm, rid, None, port)
         self._block(mate, mrid, None, port)
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
 
         def pair() -> list:
             rules = self.fake.nsgs.get(key(g), {}).get("rules", {})
-            return sorted((key(g), n) for n in (bare, f"{bare}-out")
+            return sorted((key(g), n) for n in _perimeter_names(g)
                           if n in rules and rules[n]["access"].lower() == "deny")
         if pair() and data.draw(st.booleans(), label="put back once"):
             self._pair_taken_off(key(g))
@@ -5471,6 +5479,26 @@ def test_isolation_invariants(monkeypatch):
     invariant_env(monkeypatch)
     run_state_machine_as_test(IsolationMachine, settings=invariant_settings())
     invariant_stats()
+
+
+def _perimeter_list(name: str | None) -> bool:
+    """The grouped switch on (BLK2b3, test_invariants_grouped.py): a rule of an NSG's perimeter list
+    (`glorfindel-block-perimeter-<the NSG's fingerprint>`, `-out`), where the switch off writes the attacker's
+    perimeter pair (`glorfindel-block-<ip>`). Its name carries no address: its content says whom it denies, read
+    where the oracle reads the pair's (A0). Off, False: nothing the machine reads changes."""
+    from glorfindel.providers.azure import grouped_names
+    return grouped_names.GROUPED and grouped_names.is_perimeter_list(name or "")
+
+
+def _perimeter_names(nsg: str | None) -> tuple[str, str]:
+    """The names our perimeter block of the attacker has on that NSG (its key): the list's once grouped (BLK2b3),
+    the IP's pair otherwise."""
+    from glorfindel.providers.azure import grouped_names
+    bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+    m = re.search(r"/resourcegroups/([^/]+)/.*/networksecuritygroups/([^/]+)$", key(nsg or ""))
+    if grouped_names.GROUPED and m:
+        bare = grouped_names.perimeter_base(m[1], m[2])
+    return bare, f"{bare}-out"
 
 
 def _grouped_holds(name: str, rule: dict) -> bool:

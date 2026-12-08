@@ -147,8 +147,24 @@ def _pairs(entry: dict) -> set[tuple[str, str]]:
     pairs = {(f"{p.get('nsg_rg')}/{p.get('nsg_name')}".lower(), str(p.get("rule")).lower()) for p in placed}
     if entry.get("nsg") and entry.get("rule"):
         pairs.add((str(entry["nsg"]).lower(), str(entry["rule"]).lower()))
+    lists = _perimeter_pairs(entry, pairs)
     grouped |= {(nsg, rule) for nsg, rule in pairs if any(nsg == g for g, _ in grouped)}   # BLK2b4: a coexistence
+    pairs |= lists                    # BLK2b3: an address of a perimeter list, after the coexistence (never the VM's)
     return {(nsg, own) if (nsg, rule) in grouped else (nsg, rule) for nsg, rule in pairs}
+
+
+def _perimeter_pairs(entry: dict, pairs: set) -> set[tuple[str, str]]:
+    """BLK2b3: the NSG's perimeter list holds every address of the subnet's perimeters — each counts as its own
+    pair (`<the list>|<the address>`), shared by the entries that hold that address there (BLK1c), never by the
+    others; taken out of `pairs`. Its intention (`perimeter_on`) and the pair per address it took over
+    (`perimeter_from`) count too, while they are noted."""
+    from glorfindel.providers.azure.grouped_names import is_perimeter_list
+    for x in (entry.get("perimeter_on"), entry.get("perimeter_from")):
+        if isinstance(x, dict) and x.get("nsg") and x.get("rule"):
+            pairs.add((str(x["nsg"]).lower(), str(x["rule"]).lower()))
+    lists = {(nsg, rule) for nsg, rule in pairs if is_perimeter_list(rule)}
+    pairs -= lists
+    return {(nsg, f"{rule}|{str(entry.get('ip') or '').lower()}") for nsg, rule in lists}
 
 
 def _age(entry: dict, seen: dict | None, now: datetime) -> datetime:

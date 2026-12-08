@@ -15,9 +15,15 @@ address, and every reader reads both forms.
 
 The numbers: from 200 to 999 by 1 (Q29's bound, §6) — a pair beyond 999 is refused and said, nothing written.
 Today's step of 10 stays while the switch is off.
+
+The perimeter of a subnet, once grouped (BLK2b3, BLK2-Q4 option 2): one list per NSG, ours —
+`glorfindel-block-perimeter-<the NSG's fingerprint>` (`-out`), an IPv6 list `glorfindel-block-perimeter6-`. The
+fingerprint alone, never a name of the customer's: 16 hexadecimal characters of the SHA-256 of « rg/name » in
+lowercase. After the prefix, `p`: no reader of an address's name reads it as one, nor as a VM's grouped pair.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import re
 
@@ -29,6 +35,7 @@ FIRST = 200
 LAST = 999                       # Q29's bound: past it, refused and said (§6)
 
 _HEADS = {4: "glorfindel-block-vm", 6: "glorfindel-block-vm6"}
+_PERIMETER = re.compile(r"^glorfindel-block-perimeter6?-[0-9a-f]{16}(?:-out)?$", re.IGNORECASE)
 _NAME = re.compile(r"^glorfindel-block-vm6?-(?P<vm>.+)-(?P<mark>[0-9a-f]{%d})(?:-out)?$" % MARK_SIZE, re.IGNORECASE)
 
 
@@ -72,3 +79,14 @@ def grouped_mark(name: str) -> str | None:
     """The NIC's mark a grouped name ends with, None for any other name."""
     m = _NAME.match(name or "")
     return m["mark"].lower() if m else None
+
+
+def perimeter_base(nsg_rg: str, nsg_name: str, fam: int = 4) -> str:
+    """The inbound name of the NSG's perimeter list (BLK2b3): its fingerprint alone, `-out` for the outbound one."""
+    print_ = hashlib.sha256(f"{nsg_rg}/{nsg_name}".lower().encode()).hexdigest()[:16]
+    return f"glorfindel-block-perimeter{'6' if fam == 6 else ''}-{print_}"
+
+
+def is_perimeter_list(name: str) -> bool:
+    """A rule of an NSG's perimeter list (either direction, either family)."""
+    return bool(_PERIMETER.match(name or ""))
