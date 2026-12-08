@@ -5,8 +5,9 @@
 #
 # Le contrat, fixé par DRL1a (§11) et lu par infra/orodruin/drill_ops.py :
 #   - la sortie drill_autostart_id : l'id d'un Microsoft.Logic/workflows ;
-#   - son seul déclencheur : une Recurrence hebdomadaire en UTC, un jour, une heure, une minute — le
-#     schedule du drill moins 20 min (drill_autostart_at, « tue 18:40 » pour « tue 19:00 ») ;
+#   - son seul déclencheur : une Recurrence hebdomadaire en UTC, d'un à sept jours, une heure, une minute
+#     — le rythme du drill moins 20 min (drill_autostart_at, « tue 18:40 » pour « tue 19:00 », « tue,fri
+#     18:40 » pour « tue,fri 19:00 » : DRL2b, docs/design/drill-rythme.md §6) ;
 #   - créée Disabled, et Terraform ne la réactive jamais : seul orodruin-drill-arm l'active (POST …/enable),
 #     orodruin-drill-disarm et le kill la désactivent (POST …/disable), par l'identité de l'opérateur.
 #
@@ -31,7 +32,9 @@ locals {
     mon = "Monday", tue = "Tuesday", wed = "Wednesday", thu = "Thursday", fri = "Friday", sat = "Saturday", sun = "Sunday"
   }
   autostart_at = split(" ", var.drill_autostart_at)
-  autostart_hm = split(":", local.autostart_at[1])
+  # DRL2b : la liste des jours, dans l'ordre donné (la variable les veut distincts) — weekDays en tableau.
+  autostart_week = [for d in split(",", local.autostart_at[0]) : local.autostart_days[d]]
+  autostart_hm   = split(":", local.autostart_at[1])
 }
 
 # Le modèle (drill_autostart.json) : le démarrage planifié du drill (docs/design/drill-banc.md §5.1, §11).
@@ -56,7 +59,7 @@ resource "azurerm_resource_group_template_deployment" "drill_autostart" {
     location = { value = azurerm_resource_group.host.location }
     tags     = { value = local.tags }
     vmId     = { value = azurerm_linux_virtual_machine.host.id }
-    weekDay  = { value = local.autostart_days[local.autostart_at[0]] }
+    weekDays = { value = local.autostart_week }
     hour     = { value = tonumber(local.autostart_hm[0]) }
     minute   = { value = tonumber(local.autostart_hm[1]) }
   })
@@ -100,7 +103,8 @@ resource "azurerm_role_assignment" "drill_autostart" {
 
 # L'extinction de 23:00 UTC, chaque jour (le planning DevTest, qui désalloue), comme le banc
 # (infra/terraform/vm.tf) : elle protège d'un Orodruin oublié allumé la nuit, et coupe une session tardive
-# de l'opérateur (décision 1). Une occurrence à 19:00 UTC la laisse allumée de 18:40 à 23:00.
+# de l'opérateur (décision 1). Une occurrence à 19:00 UTC la laisse allumée de 18:40 à 23:00, chaque jour
+# armé (DRL2b : orodruin-drill-arm le dit, la ligne de coût).
 resource "azurerm_dev_test_global_vm_shutdown_schedule" "host" {
   virtual_machine_id    = azurerm_linux_virtual_machine.host.id
   location              = azurerm_resource_group.host.location
