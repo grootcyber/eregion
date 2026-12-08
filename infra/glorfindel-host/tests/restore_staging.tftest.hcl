@@ -55,6 +55,8 @@ variables {
     console = "aaaaaaaa-0000-0000-0000-000000000001"
     bot     = "aaaaaaaa-0000-0000-0000-000000000002"
   }
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1).
+  ephemeral_vms = []
 }
 
 run "the_repositorys_staging_account_gets_the_keys_right_for_each_principal" {

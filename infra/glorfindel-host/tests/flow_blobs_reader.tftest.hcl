@@ -104,6 +104,8 @@ variables {
   flow_blobs_storage           = ""
   watch_audit_log_read_enabled = false
   identity_executor_enabled    = false
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1).
+  ephemeral_vms = []
 }
 
 run "by_default_nothing_is_read_nor_given" {

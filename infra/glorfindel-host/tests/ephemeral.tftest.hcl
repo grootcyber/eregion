@@ -107,15 +107,23 @@ variables {
   session_drain_principals = {
     console = "aaaaaaaa-0000-0000-0000-000000000001"
   }
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1) ; les
+  # runs qui la remplissent le font eux-mêmes. Et face à la paire du poste ou à l'exécuteur allumés
+  # (leurs *.auto.tfvars) : chacun ajouterait un principal qui restaure aux clés comptées ici.
+  ephemeral_vms               = []
+  workstation_restore_enabled = false
+  restore_executor_enabled    = false
 }
 
-# Vide (le défaut, sans ephemeral.auto.tfvars) : les listes du dépôt, telles quelles.
+# Vide (le défaut de variables.tf, que tests/unit/test_glorfindel_host.py tient ; ici posé par le bloc
+# variables, pour qu'un ephemeral.auto.tfvars rempli sur le poste ne change pas le test) : les listes
+# du dépôt, telles quelles.
 run "empty_changes_nothing" {
   command = plan
 
   assert {
     condition     = length(var.ephemeral_vms) == 0
-    error_message = "ephemeral_vms n'est pas vide par défaut"
+    error_message = "ephemeral_vms n'est pas vide : le bloc variables du test ne la vide plus"
   }
   assert {
     condition     = toset(keys(azurerm_role_assignment.session_drain)) == toset(["vm-celebrimbor-gondolin", "vm-celebrimbor-bree"])

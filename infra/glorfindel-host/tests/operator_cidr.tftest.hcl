@@ -51,6 +51,8 @@ variables {
   # Une clé jetable (celle du test d'ID1 : sa clé privée n'a jamais été gardée).
   admin_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJsmbq1cw7yKD96VpcLp0pc+ghC6Shc4ZG5t9jktOyi id1-test"
   operator_cidr        = "203.0.113.7/32"
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1).
+  ephemeral_vms = []
 }
 
 run "one_public_address_in_32_is_the_ssh_source" {

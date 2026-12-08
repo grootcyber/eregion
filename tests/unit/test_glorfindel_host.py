@@ -374,6 +374,18 @@ def test_the_ephemeral_vms_join_both_lists_and_no_name_is_committed():
         assert "ephemeral" not in (HOST / kept).read_text(encoding="utf-8")
 
 
+def test_every_terraform_test_of_imladris_empties_the_ephemeral_list():
+    """EPH1 (#1880), the review: the workstation carries a filled ephemeral.auto.tfvars for a dated
+    bench's life, and terraform test reads it. Every tftest of Imladris pins ephemeral_vms = [] in its
+    root variables block, so a local run stays green that weekend; a run that fills it does so itself."""
+    tests = sorted((HOST / "tests").glob("*.tftest.hcl"))
+    assert len(tests) >= 10
+    for path in tests:
+        text = path.read_text(encoding="utf-8")
+        root = text.split("\nvariables {\n", 1)[1].split("\n}\n", 1)[0]
+        assert re.search(r"^  ephemeral_vms\s+= \[\]$", root, re.M), path.name
+
+
 _spec_env = importlib.util.spec_from_file_location("host_env", HOST / "host_env.py")
 host_env = importlib.util.module_from_spec(_spec_env)
 _spec_env.loader.exec_module(host_env)

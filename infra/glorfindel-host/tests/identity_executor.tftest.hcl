@@ -115,6 +115,8 @@ variables {
   # Hermétique face à un identity_executor.auto.tfvars de l'opérateur (qui peut l'activer).
   identity_executor_enabled     = false
   identity_executor_certificate = ""
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1).
+  ephemeral_vms = []
 }
 
 run "by_default_nothing_in_the_tenant" {
