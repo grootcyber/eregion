@@ -20,7 +20,12 @@
   the delete (the reprise and the block path too); a list someone narrowed (a protocol, a port, or its
   other side) is never rewritten by the migration — it would be widened to Glorfindel's whole form and
   close a flow in every mode: kept as it is, nothing written, said (« the list's form changed by
-  someone », the reassertion's to judge); one a customer's allow separates from the list's
+  someone », the reassertion's to judge); nor is any other attribute of the list someone changed put
+  back, each rule read as the migration would write it: a rule turned the other way (it would read its other side,
+  `*`, as members and close every flow of that side behind the subnet's NSG), a member that is no
+  address (`*`, `any`, a range, a tag, an application security group), a number moved after a
+  customer's allow — kept as it is, nothing written, said; a rule gone or turned into an allow changes
+  no flow either; one a customer's allow separates from the list's
   planned number, before it, stays, said (« moved, it would close more »); away from the watch's host,
   an address the state doesn't know in it refuses its delete (BLK2-Q5). A member abandoned by the
   guard is every holder's: the other VMs that held it are said (`held_elsewhere`, their card), never
@@ -35,4 +40,4 @@
   and on `main` — nothing of this is written: no behaviour changes. Nothing is switched on before BLK2b5.
   - Tests: `tests/unit/test_perimeter_list.py`; the invariant machine with the list
     (`tests/unit/test_invariants.py`, grouped run); mutants M2592 (redescribed), M5577–M5584,
-    M5663–M5669, M5672 (`scripts/mutants/BLK2b3.py`).
+    M5663–M5669, M5672–M5674 (`scripts/mutants/BLK2b3.py`).
