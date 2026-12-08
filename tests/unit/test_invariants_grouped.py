@@ -72,14 +72,26 @@ class GroupedIsolationMachine(IsolationMachine):
 
     @rule(data=st.data())
     def migrate(self, data):
-        """BLK2b4 (§7): the migration never opens a flow — the attacker's flows of every live VM, read on the
-        fake's NSGs (never on the code's marks, A0), no more open after it than before, under the drawn fault."""
+        """BLK2b4 (§7, BLK2-Q1: the form only): the migration changes no flow — the attacker's flows of every
+        live VM, read on the fake's NSGs (never on the code's marks, A0), neither more open nor more closed after
+        it than before, under the drawn fault too (a migration cut short is partial: the old pair still there,
+        never a flow closed in its place). By the connector's call, or by the watch's pass in `human_only`, the
+        default mode (I5's named exception, r1)."""
         vm, rid, fault = self._draw(data)
         before = {v: self._attacker_flows(v, None) for v in self.live}
-        out, err = self._run(fault, lambda: self.connector.migrate_grouped(rid), "migrate")
+        if data.draw(st.booleans(), label="by the watch's pass"):
+            from glorfindel.config import AutonomyConfig
+            from glorfindel.response.grouped_migration import migrate_pass
+            out, err = self._run(fault, lambda: {"status": migrate_pass(self.connector, AutonomyConfig())},
+                                 "migrate_pass")
+        else:
+            out, err = self._run(fault, lambda: self.connector.migrate_grouped(rid), "migrate")
         for v in self.live:
-            opened = self._attacker_flows(v, None) - before[v]
+            after = self._attacker_flows(v, None)
+            opened, closed = after - before[v], before[v] - after
             assert not opened, f"BLK2b4: the migration of {vm} opened {sorted(opened)} on {v} ({out or err!r})"
+            assert not closed, (f"BLK2b4: the migration of {vm} closed {sorted(closed)} on {v} — a block, not the "
+                                f"form ({out or err!r})")
 
 
 def test_isolation_invariants_grouped(monkeypatch):

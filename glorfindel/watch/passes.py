@@ -65,9 +65,8 @@ def _watch_reassert_pass(console, connector, mode_override=None, lock=None, seen
             with lock:
                 console.print(f"[yellow]reassert: unreadable configuration, alerts only ({exc})[/yellow]")
     report: list[dict] = []
+    migrated = _migrate_rows(console, connector, autonomy, lock)    # BLK2b4: before the reassertion (BLK2-Q1)
     try:
-        from glorfindel.response.grouped_migration import migrate_pass
-        migrated = migrate_pass(connector, autonomy)    # BLK2b4: before the reassertion, its own rows (BLK2-Q1)
         report = reassert_pass(connector, autonomy)
         report = migrated + report
         for r in report:
@@ -78,6 +77,19 @@ def _watch_reassert_pass(console, connector, mode_override=None, lock=None, seen
         with lock:
             console.print(f"[red]reassert pass failed:[/red] {exc}")
     return report
+
+
+def _migrate_rows(console, connector, autonomy, lock) -> list[dict]:
+    """The migration into the grouped pair (BLK2b4): its rows, or none — its own `try`, an exception of it never
+    skips the reassertion that follows (F3), said."""
+    try:
+        from glorfindel.response.grouped_migration import migrate_pass
+        return migrate_pass(connector, autonomy)
+    except Exception as exc:
+        with lock:
+            console.print(f"[red]reassert: the migration into the grouped pair failed, the reassertion goes on:"
+                          f"[/red] {exc}")
+        return []
 
 
 def _watch_recovery_pass(console, connector, emit, lock=None, said: dict | None = None) -> list[dict]:

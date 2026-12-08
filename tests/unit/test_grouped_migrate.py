@@ -454,3 +454,138 @@ def test_the_watchs_reassertion_pass_migrates_first_and_says_it(grouped):
     assert report and report[0]["kind"] == "migrate" and report[0]["outcome"] == "migrated", report
     assert "reassert migrate web → migrated" in console.export_text()
     assert _per_address(f, nsg) == [] and _sides(_pair(f, nsg)[0], "source") == {A}
+
+
+# ── The second round (r1): the form only, once ──────────────────────────────────────────────────────────
+
+def _writes(chaos) -> dict:
+    return {k: v for k, v in chaos.seen.items() if k[0] in ("rule.write", "rule.delete")}
+
+
+def _drop_grouped(f, nsg):
+    for n in (_names()[0], f"{_names()[0]}-out"):
+        _rules(f, nsg).pop(n.lower(), None)
+
+
+def test_a_member_azure_no_longer_holds_is_never_rewritten_by_the_migration(grouped):
+    """M5613 (F1, the review's scenario): the grouped pair deleted on Azure, A still in the state, B per address,
+    the VM `human_only` — the watch's pass moves B and only B: A is not written again, its flows stay open (the
+    reassertion's to judge, by the VM's mode)."""
+    from glorfindel.response.grouped_migration import migrate_pass
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    _drop_grouped(f, nsg)
+    _block_by_hand(f, nsg, B)
+    assert _open(f, "out", A, 443) and not _open(f, "out", B, 443)
+    flows = _flows(f)
+    autonomy = AutonomyConfig()
+    assert autonomy.resolve("web") == "human_only"
+    rows = migrate_pass(c, autonomy)
+    assert [(r["vm"], r["outcome"]) for r in rows] == [("web", "migrated")], rows
+    inb, outb = _pair(f, nsg)
+    assert _sides(inb, "source") == {B} and _sides(outb, "destination") == {B}
+    assert _flows(f) == flows and _open(f, "out", A, 443)
+    assert _per_address(f, nsg) == [] and A in _entries()
+
+
+def test_an_address_held_one_way_by_the_grouped_pair_stays_one_way(grouped):
+    """M5614 (F4): a foreign address read on the grouped pair's inbound rule alone — the migration writes it back
+    on that rule only, never on the outbound one (what Azure holds, half by half)."""
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    inb, _ = _pair(f, nsg)
+    inb["source_address_prefix"], inb["source_address_prefixes"] = None, [A, C]
+    _block_by_hand(f, nsg, B)
+    probes = (*PROBES, ("in", C, 22), ("out", C, 443))
+    flows = open_flows(f.snapshot(), WEB, probes)
+    assert c.migrate_grouped(WEB)["status"] == "migrated"
+    inb, outb = _pair(f, nsg)
+    assert _sides(inb, "source") == {A, B, C} and _sides(outb, "destination") == {A, B}
+    assert open_flows(f.snapshot(), WEB, probes) == flows
+
+
+def test_the_migration_never_moves_the_grouped_pair_up_past_an_allow(grouped):
+    """M5615 (F1): the grouped pair at 202 behind a customer's allow of A at 201, 200 free — moved up to the
+    first free number, it would close what that allow lets through. Its numbers stay as Azure holds them."""
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    for r in _pair(f, nsg):
+        r["priority"] = 202
+    _put(f, "rg-app", "nsg-web", "filler", _rule(200, "Deny", "192.0.2.77", NIC_IP))
+    _put(f, "rg-app", "nsg-web", "allow-a", _rule(201, "Allow", NIC_IP, A, direction="Outbound", port="443"))
+    _block_by_hand(f, nsg, B)
+    _rules(f, nsg).pop("filler")
+    flows = _flows(f)
+    assert _open(f, "out", A, 443)
+    assert c.migrate_grouped(WEB)["status"] == "migrated"
+    assert [r["priority"] for r in _pair(f, nsg)] == [202, 202]
+    assert _flows(f) == flows and _per_address(f, nsg) == []
+
+
+def test_an_old_pair_behind_an_allow_is_never_moved_before_it(grouped):
+    """M5616 (F1, I4D the other way): B's old pair at 205 behind a customer's allow of B at 203, the grouped pair
+    at 200 — moved, B would be closed before that allow. Kept, nothing written, said."""
+    f, c, nsg, _, chaos = _world()
+    c.block_suspicious_ip(A, WEB)
+    _block_by_hand(f, nsg, B)
+    for n in _per_address(f, nsg):
+        _rules(f, nsg)[n]["priority"] = 205
+    _put(f, "rg-app", "nsg-web", "allow-b", _rule(203, "Allow", NIC_IP, B, direction="Outbound", port="443"))
+    flows, writes = _flows(f), _writes(chaos)
+    assert _open(f, "out", B, 443)
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "kept" and "an allow lies between" in out["kept"][0], out
+    assert _flows(f) == flows and _writes(chaos) == writes and not _migrated_cards()
+
+
+def test_a_kept_old_pair_is_neither_migrated_nor_selected_again(grouped):
+    """M5617, M5618 (F2): an old pair an allow separates from the grouped pair (I4D) stays — not counted as
+    migrated; the next pass neither writes on Azure nor returns a row, the next call finds nothing to do."""
+    from glorfindel.response.grouped_migration import migrate_pass
+    f, c, nsg, _, chaos = _world()
+    _block_by_hand(f, nsg, A)
+    _put(f, "rg-app", "nsg-web", "allow-ssh", _rule(201, "Allow", "198.51.100.0/24", NIC_IP, port="22"))
+    autonomy = AutonomyConfig()
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "kept" and out["migrated"] == [] and _per_address(f, nsg), out
+    (card,) = _migrated_cards()
+    assert "before_allow" in card["reason"]
+    writes, rules = _writes(chaos), {k: dict(v) for k, v in _rules(f, nsg).items()}
+    assert migrate_pass(c, autonomy) == []
+    assert _writes(chaos) == writes and _rules(f, nsg) == rules
+    assert c.migrate_grouped(WEB)["status"] == "nothing" and len(_migrated_cards()) == 1
+
+
+def test_a_failed_migration_never_skips_the_reassertion(grouped, monkeypatch):
+    """M5619 (F3): the migration raises — the reassertion runs all the same, the failure said."""
+    from rich.console import Console
+
+    from glorfindel import reassert
+    from glorfindel.response import grouped_migration
+    from glorfindel.watch.passes import _watch_reassert_pass
+    ran: list = []
+
+    def broken(*a, **k):
+        raise RuntimeError("cut")
+    monkeypatch.setattr(grouped_migration, "migrate_pass", broken)
+    monkeypatch.setattr(reassert, "reassert_pass", lambda *a, **k: ran.append(1) or [])
+    _, c, _, _, _ = _world()
+    console = Console(record=True, width=200)
+    assert _watch_reassert_pass(console, c) == [] and ran == [1]
+    assert "the migration into the grouped pair failed, the reassertion goes on" in console.export_text()
+
+
+def test_an_address_the_guard_refuses_now_is_moved_and_said(grouped, monkeypatch):
+    """M5620 (F5, ISO9): A refused by the guard now — held on Azure, the migration moves it anyway (the form
+    only, the refusal in force stays) and its card says so."""
+    f, c, nsg, _, _ = _world()
+    _block_by_hand(f, nsg, A)
+
+    def guard(ip, *a, **k):
+        raise ValueError(f"{ip} protected now")
+    monkeypatch.setattr("glorfindel.providers.azure.grouped_migrate.blockable_ip", guard)
+    flows = _flows(f)
+    assert c.migrate_grouped(WEB)["status"] == "migrated"
+    assert _sides(_pair(f, nsg)[0], "source") == {A} and _flows(f) == flows
+    (card,) = _migrated_cards()
+    assert "Refused by the guard now" in card["reason"] and f"{A}: {A} protected now" in card["reason"], card
