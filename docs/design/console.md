@@ -2140,14 +2140,16 @@ recommandée).
   `role="button"` et une `aria-label`. Sans carte, ni mots ni cible. Les mots d'un satellite les évitent
   (`KEEP_CLEAR`, SKY17).
 - **La fiche du cœur nomme les cartes de la watch** : « the watch: N card(s) » sur sa ligne, puis chacune par son nom
-  sous « the watch's cards », et un bouton qui ouvre leur fenêtre.
+  sous « the watch's cards » (le début de son titre ; celles du même nom une seule fois, avec leur nombre : « ⚠ logs
+  silent ×2 », comme les mots au-dessus du centre), et un bouton qui ouvre leur fenêtre.
 - **Le cœur d'une tuile surveillée dit sa santé d'abord** (Entra ID, le plan de contrôle) : gris des journaux muets,
   rouge une lecture en erreur, puis la couleur de ses cartes. Le ciel et le point du tableau lisent la même santé
   (`_tileHealth`, qui rend celle d'IDT1, `_watchedHealth`). La bulle d'une telle tuile dit sa raison (« ⚠ » muette,
   « ✗ » en erreur), jamais « nothing waits here ». Une tuile fraîche ne change pas.
 
-Tests : `tests/unit/test_console_sky_watch.py` (le dessin et la page exécutés) ; mutants M5547–M5551
-(`scripts/mutants/SKY16.py`).
+Tests : `tests/unit/test_console_sky_watch.py` (le dessin et la page exécutés ; depuis SKY18, #1888, le cœur du ciel
+et le point du tableau lus d'un même état, par le vrai `_tileHealth` à travers `_skyModel` et `_renderNsgNode`) ;
+mutants M5547–M5551 (`scripts/mutants/SKY16.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets
