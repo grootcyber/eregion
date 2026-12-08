@@ -176,10 +176,24 @@ def _from_azure(monkeypatch, answers: list[bool]) -> tuple:
     return vm, swept, CliRunner().invoke(cli.cli, ["reset", vm, "--from-azure", "--yes"])
 
 
-def test_reset_from_azure_of_a_vm_still_deleted_lifts_without_probation(monkeypatch):
+def test_reset_from_azure_of_a_plan_read_deleted_lifts_nothing(monkeypatch):
+    """ISO23d (B1, the cross-review of ISO23c): read deleted at the plan AND under the lock, but its sweep reads
+    the VM (its preview did, before the confirmation) — a plan « deleted » that reaches the write is never this
+    VM's (created again under its id). Refused: nothing swept, no probation; run again, the plan reads it there.
+    A VM really deleted never gets that far: its preview cannot read its NICs (test_gone_vm_crossreview.py)."""
     vm, swept, r = _from_azure(monkeypatch, [True])
-    assert r.exit_code == 0 and swept == [vm], (r.output, r.exception)
-    assert NO_PROBATION in r.output and probation.load(vm) is None
+    assert r.exit_code != 0 and swept == [], (r.output, r.exception)
+    assert "the plan reads the VM deleted, the sweep reads it: nothing lifted, run it again" in _flat(r.output), \
+        r.output
+    assert probation.load(vm) is None
+
+
+def test_reset_from_azure_of_a_vm_deleted_after_its_plan_lifts_nothing(monkeypatch):
+    """There at the plan, read deleted under the lock: the plan changed — nothing swept, said."""
+    vm, swept, r = _from_azure(monkeypatch, [False, True])
+    assert r.exit_code != 0 and swept == [], (r.output, r.exception)
+    assert "changed since the plan" in _flat(r.output), r.output
+    assert probation.load(vm) is None
 
 
 def test_reset_from_azure_of_a_vm_created_again_after_its_plan_lifts_nothing(monkeypatch):
@@ -223,17 +237,21 @@ def test_the_reset_of_a_deleted_vm_released_with_rules_left_is_done_and_lists_th
 
 def test_the_reset_of_a_deleted_vm_released_with_rules_left_is_noted_with_them_never_clean(tmp_path, monkeypatch):
     """The review r2 of ISO23c, finding 1: the CLI's note (manual_actions.jsonl, read by the feed) says the rules
-    left, never « clean »."""
+    left, never « clean ». ISO23d (m1): the line written, read in the test's directory — its status the one a
+    rule left says (`released_left`), never only « not clean »."""
     import glorfindel.actions as actions
+    from eregion_core import runs_layout
     w = _world(tmp_path, monkeypatch)
     names = _refused(w)
-    noted = []
     monkeypatch.setattr(actions, "AzureConnector", lambda **_k: w["conn"])
-    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: noted.append(a))
     res = CliRunner().invoke(cli.cli, ["reset", WEB, "--yes"])
     assert res.exit_code == 0, (res.output, res.exception)
-    (action, rid, outcome), = noted
-    assert action == "reset" and outcome["status"] != "clean", outcome
+    note = runs_layout.dir_of(runs_layout.CONSOLE).resolve() / "manual_actions.jsonl"
+    assert note.is_relative_to(tmp_path.resolve()), note
+    (line,) = [json.loads(x) for x in note.read_text().splitlines() if x.strip()]
+    outcome = line["outcome"]
+    assert line["action"] == "reset" and line["signal"]["resource_id"] == WEB, line
+    assert outcome["status"] == "released_left", outcome
     assert names and sorted(x.split(" left:")[0].rsplit("/", 1)[-1] for x in outcome["left"]) == names, outcome
 
 
