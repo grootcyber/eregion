@@ -6440,7 +6440,8 @@
    "release": "0.7",
    "lots": [
     "SKY16",
-    "SKY18"
+    "SKY18",
+    "SKY19"
    ],
    "issue": 1854,
    "doc": "docs/design/console.md"
