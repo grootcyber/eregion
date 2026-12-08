@@ -324,9 +324,31 @@ AzureConnector.vm_gone = _a_vm_id_or_unknown(AzureConnector.vm_gone)     # ISO23
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
               "drain_blocked_ip", "sweep_vm_rules"):
     setattr(AzureConnector, _name, _a_vm_id(getattr(AzureConnector, _name)))
+def _migration_gate(method):
+    """BLK2b4b (Off1, On3): the migration's switch, its dry run and its host read first, outermost — off, nothing
+    read, no lock taken, nothing written (on main, every call); away from the watch (`grouped_host` set by the CLI,
+    BLK2-Q5), refused: the migration is the watch's alone."""
+    import functools
+
+    @functools.wraps(method)
+    def wrapper(self, resource_id: str) -> dict:
+        from glorfindel.providers.azure.grouped_names import grouped_on
+        out = {"status": "off", "resource_id": resource_id, "migrated": [], "kept": [], "failed": []}
+        if not grouped_on():
+            return out
+        if self.dry_run:
+            return {**out, "status": "dry_run"}
+        if getattr(self, "grouped_host", ""):
+            return {**out, "status": "refused", "refused": "the migration into the grouped pair is the watch's "
+                    "alone (BLK2-Q5): this host is not the watch's — nothing read, nothing written"}
+        return method(self, resource_id)
+    return wrapper
+
+
 # BLK2b4: the migration into the grouped pair rewrites the VM's lists — under its lock, in its subscription, a
-# VM's id refused before any of it (the same order as the writers above).
+# VM's id refused before any of it (the same order as the writers above); its gate outermost (BLK2b4b).
 AzureConnector.migrate_grouped = _a_vm_id(_same_subscription(_one_writer(AzureConnector.migrate_grouped)))
+AzureConnector.migrate_grouped = _migration_gate(AzureConnector.migrate_grouped)
 
 
 def explicit_credential(environ):

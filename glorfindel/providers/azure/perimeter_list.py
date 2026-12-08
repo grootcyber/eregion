@@ -244,14 +244,16 @@ class PerimeterListMixin:
                 self._away_said(where, add, unknown, said)
             elif unknown and self.grouped_host == "away":
                 raise AwayFromTheWatch(away_words(lift, where, unknown))
+        prio = _pair_priorities(existing, base, names[1], FIRST, block_step())
         if form_only:                     # r2 N1: Azure's halves as they are, `add` moved in — never a flow
+            if why := list_form_why(pair, base, existing, prio):     # BLK2b4b: judged on the read written from
+                raise RuntimeError(f"{where}/{base}: {why}, since it was judged — nothing is written")
             inbound, outbound = (sorted(on_azure.halves[d] | {_host(add)}) for d in ("in", "out"))
             members = sorted(set(inbound) | set(outbound))
         else:
             members = self._list_members(holders, on_azure, add, lift, (nsg_rg.lower(), nsg_name.lower(), base),
                                          vm_name, resource_id, said)
             inbound, outbound = on_azure.side(members, "in"), on_azure.side(members, "out")
-        prio = _pair_priorities(existing, base, names[1], FIRST, block_step())
         if members and any(n > LAST for n in prio.values()):
             raise PriorityRangeFull(f"priority_range_full: NSG {where}, no free number from {FIRST} to {LAST} for "
                                     f"its perimeter list — nothing is written")

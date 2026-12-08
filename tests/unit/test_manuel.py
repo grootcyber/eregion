@@ -171,9 +171,9 @@ def test_a_lot_in_lower_case_is_refused_and_still_read_as_security():
     assert any("une liste de noms de lot" in p for p in found), found
     assert any("s'appelle « Security hardening »" in p for p in found), found
     assert mn.sensible({"lots": ["sec-a4"]}) and mn.sensible({"lots": ["v-05"]}) and mn.sensible({"lots": ["Sec-D"]})
-    for lot in ("A1", "SEC-A4", "SEC-A4b", "UI-1", "DG-a", "CI6b", "L1Qs", "PRES1b", "BLK2b1"):
+    for lot in ("A1", "SEC-A4", "SEC-A4b", "UI-1", "DG-a", "CI6b", "L1Qs", "PRES1b", "BLK2b1", "BLK2b4b"):
         assert mn.LOT.fullmatch(lot), lot
-    for lot in ("sec-a4", "Sec-A4", "a1", "ci6b"):
+    for lot in ("sec-a4", "Sec-A4", "a1", "ci6b", "BLK2b4b4", "BLK2b4bcd"):
         assert not mn.LOT.fullmatch(lot), lot
 
 

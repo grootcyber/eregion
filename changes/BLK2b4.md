@@ -30,8 +30,8 @@
   forensic rules by name (ISO10b writes them at 70-90, unmeasured, R-A10). The watch's journal type
   `grouped_migrated` is not a decision, mirrored in the console. Nothing turns on: the switch (`grouped_names.GROUPED`) stays off until BLK2b5.
   - Tests: `tests/unit/test_grouped_migrate.py`, `tests/unit/test_invariants_grouped.py` (two rules: a
-    block per address with the switch off, and the migration under a drawn fault, no attacker flow opened);
-    mutants M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595, M5565, M5570 to M5573 and M5613 to
+    block per address with the switch off, and the migration under a drawn fault, no attacker flow opened nor
+    closed); mutants M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595, M5565, M5570 to M5573 and M5613 to
     M5622 (`scripts/mutants/BLK2b4.py`).
 
 ### Changed

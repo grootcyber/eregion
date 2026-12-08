@@ -74,6 +74,20 @@ def _pin(plan: dict, own: list) -> None:
             plan["priority"][d] = r.priority
 
 
+def _old_half_why(r, d: str, ip: str, nic: list) -> str:
+    """Why a half of the old pair is not taken over by the grouped pair — "" when it is a whole deny of `ip` alone
+    (BLK2b4 r1) whose NIC side (its destination inbound, its source outbound) holds only addresses of the NIC now
+    (BLK2b4b On1): one that names a former address of the NIC, another VM's since on a shared NSG, or `*`, or a
+    range, blocks `ip` for more than the grouped pair will — taken off, it opens that flow."""
+    if not _deny_blocks(r, d, ip, nic or None) or listed(r) != {_host(ip)}:
+        return "its form changed by someone: not a whole block of the address alone"
+    side = {_host(v) for v in _prefixes(r, "destination" if d == "inbound" else "source")}
+    if nic and not side <= {_host(a) for a in nic}:
+        return (f"its NIC side ({', '.join(sorted(side))}) spills past the NIC's addresses now "
+                f"({', '.join(sorted(nic))}): moved, it would open what it blocks for another")
+    return ""
+
+
 def _whole_form(r) -> bool:
     """Every protocol, every destination and source port: the form part of `_deny_blocks` (r2 N2)."""
     return (_enum_text(getattr(r, "protocol", "*")) in ("*", "any", "")
@@ -171,7 +185,12 @@ class GroupedMigrateMixin:
         if not turned and grouped and _deny_blocks(own[0], "inbound", ip, nic) \
                 and _deny_blocks(own[1], "outbound", ip, nic):
             # A reprise: the grouped pair already blocks `ip` both ways, whole (r2 N1: a half someone narrowed
-            # falls to `_kept_why`) — nothing written, the old pair taken off.
+            # falls to `_kept_why`) — nothing written, the old pair taken off once each half there is judged, on
+            # this NSG and under its own name (On1, On2).
+            if why := next((w for d, r in zip(("inbound", "outbound"), old)
+                            if r is not None and (w := _old_half_why(r, d, ip, nic or []))), ""):
+                out["kept"].append(f"{where}: {why} — left as it is, nothing written")
+                return
             placement = {k: v for k, v in grouped[0].items() if k not in ("left", "_gone")}
             self._migrate_off(ip, p, t, plan, holders, vm_name, resource_id, placement, where, out)
             return
@@ -200,8 +219,10 @@ class GroupedMigrateMixin:
 
     def _migrate_off(self, ip: str, p: dict, t: dict, plan: dict, holders: dict, vm_name: str, resource_id: str,
                      placement: dict, where: str, out: dict) -> None:
-        """The old pair taken off (I4A, I4D judged), the entry written once: migrated only when it went (F2)."""
-        left = self._drop_per_address(t, ip, vm_name, t["nsg_rg"], t["nsg_name"], plan, holders, placement)
+        """The old pair taken off (I4A, I4D judged), the entry written once: migrated only when it went (F2). Only
+        the names judged (On2): the placement's and its `-out`, never the NIC's other name."""
+        left = self._drop_per_address(t, ip, vm_name, t["nsg_rg"], t["nsg_name"], plan, holders, placement,
+                                      only=(str(p["rule"]), f'{p["rule"]}-out'))
         if left:
             placement["left"] = left
             out["kept"].extend(f"{where}: {x.get('kind', 'kept')} ({x.get('on', '')})" for x in left)
@@ -219,8 +240,8 @@ class GroupedMigrateMixin:
             return "a half alone, the reassertion's to judge"
         nic = list(t["private_ips"] or [])
         for d, r in zip(("inbound", "outbound"), old):
-            if not _deny_blocks(r, d, ip, nic or None) or listed(r) != {_host(ip)}:
-                return "its form changed by someone: not a whole block of the address alone"
+            if why := _old_half_why(r, d, ip, nic):
+                return why
         side = {s.lower() for s in nic or ["*"]}
         for d, r, nic_at in zip(("inbound", "outbound"), own, ("destination", "source")):
             if r is not None and (_enum_text(getattr(r, "direction", "")) != d or set(_prefixes(r, nic_at)) != side):
