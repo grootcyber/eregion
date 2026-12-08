@@ -4318,10 +4318,10 @@ briques:
   - id: o-drill-heartbeat-lu
     composant: orodruin
     poste: o-executer
-    nom: "The weekly drill reads its target's Heartbeat in the form ARM answers, through one reader of a Log Analytics answer shared with Gothmog: the first table alone, its columns by name, in either form; a target that beats is no longer skipped not ready, a status table never taken for a Heartbeat; a Heartbeat fresh at the moment of each decision, never from the future (60 s of clock skew, later beats dropped by the query), never older than the budget then; a malformed answer unreadable, never no row; mutants M6036-M6040 and M6109-M6113 caught"
+    nom: "The weekly drill reads its target's Heartbeat in the form ARM answers, through one reader of a Log Analytics answer shared with Gothmog: the first table alone, its columns by name, in either form; a target that beats is no longer skipped not ready, a status table never taken for a Heartbeat; a Heartbeat fresh at the moment of each decision, never from the future (60 s of clock skew, later beats dropped by the query), never older than the budget then; a cold start never takes the beat from before its start, a beat read but dropped said once with the bound it misses; a malformed answer unreadable, never no row; mutants M6036-M6040, M6109-M6113 and M6114-M6116 caught"
     etat: main
     release: "0.7"
-    lots: [DRL1h, DRL1i]
+    lots: [DRL1h, DRL1i, DRL1j]
     issue: 1897
     pr: 1900
     doc: docs/design/drill-banc.md

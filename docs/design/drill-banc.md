@@ -474,7 +474,10 @@ démarrage vit donc dans **`scheduled_drill`**, entre l'étape 5 et la demande :
   une période de Heartbeat, couvrent l'écart des horloges (celle de la VM qui date `TimeGenerated`,
   celle d'Orodruin qui décide, toutes deux réglées par l'hôte d'Azure à bien moins d'une seconde) ;
   la requête écarte les heures plus lointaines avant son `max`, pour qu'une seule heure future ne
-  masque pas un battement valide ;
+  masque pas un battement valide. Un battement lu mais écarté se dit (DRL1j) : une ligne par borne
+  manquée sur toute l'attente d'une cible, avec le battement, la borne basse, `now + 60 s` et la borne
+  qu'il manque ; la raison du saut nomme le dernier (sans battement lu, elle reste « no fresh
+  Heartbeat within 10 min ») ;
 - le démarrage est un `POST …/start` d'ARM, sans SDK (comme les lectures de l'inscription), par
   l'identité d'Orodruin : le droit `virtualMachines/start/action` est déjà au contrat
   (`injector_vm`, `infra/orodruin/main.tf`), attribué VM par VM ;
@@ -906,6 +909,14 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
      borne basse d'une VM déjà allumée restait celle du départ du drill pendant les nouvelles
      tentatives (un 503, puis un battement de 10 min 29 s pris pour frais) ; elle se recalcule à chaque
      lecture. Prouvé sur des occurrences de bout en bout, sans Azure ;
+     **08/12, la borne du démarrage à froid prouvée (DRL1j, #1905)** : la relecture de DRL1i a relevé
+     qu'aucun test ne tenait la borne basse d'une VM démarrée par le drill (son démarrage, pas le seul
+     budget de 10 min) : la retirer laissait tout vert, et une VM arrêtée quelques minutes avant
+     l'occurrence (un `vm-shutdown` de Gothmog, un arrêt à la main) aurait été prise pour prête sur son
+     dernier battement d'avant l'arrêt. Deux occurrences de bout en bout la tiennent désormais (le
+     battement d'avant le démarrage écarté, le premier d'après accepté), et le faux des tests ne bat
+     plus dans le futur après le démarrage. Un battement écarté se dit en une ligne par borne (§3.1) :
+     le 15/12, un saut dû à l'horloge se lira dans le journal, sans rejouer la requête à la main ;
    - la ligne Syslog d'une technique jouée juste après, perdue ou non ;
    - la latence de détection, à comparer aux 117–144 s mesurées sur une VM chaude.
 4. L'alarme d'absence d'Imladris : Orodruin éteint à l'heure → `not_run` deux heures après.
