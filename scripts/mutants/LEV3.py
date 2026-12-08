@@ -208,8 +208,8 @@ MUTANTS += [
     ("M9351", "the sweep says nothing lifts: a reset from Azure without the rule (LEV3, tour 3, Codex B4)", SWEEP,
      '            "lifts": [d for d in deleted\n', '            "lifts": [d for d in []\n'),
     ("M9352", "the sweep run not the one shown: a quarantine written meanwhile taken off (LEV3, tour 3, Codex B4)",
-     CLI, '            raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")\n',
-     "            pass\n"),
+     HUMAN, '        raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")\n',
+     "        pass\n"),
     ("M9353", "a human's lift engaged on another isolation than its plan's (LEV3, tour 3, Codex B2)", HUMAN,
      '        if now != str((lift.get("incident") or {}).get("isolated_at") or ""):\n', "        if False:\n"),
     ("M9354", "a restore sent outside the config, its vault not noted, run anyway: « no restore » at the lift "

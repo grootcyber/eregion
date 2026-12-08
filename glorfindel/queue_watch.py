@@ -114,6 +114,13 @@ def _door_gate(req, lift: dict) -> dict:
     return lift
 
 
+def _one_slash_off(req: aq.Request) -> aq.Request:
+    """ISO23d (B2): `…/web/` is web's id — the lift reads the VM, its plan and its probation under the id its state
+    keeps, never « virtualMachines/ » (a 404: a VM there read deleted, or its ports read unreadable)."""
+    rid = req.resource_id or ""
+    return dataclasses.replace(req, resource_id=rid[:-1]) if rid.startswith("/") and rid.endswith("/") else req
+
+
 def _vm(resource_id: str) -> str:
     return (resource_id or "").rstrip("/").rsplit("/", 1)[-1]
 
@@ -683,6 +690,7 @@ class QueueWatch:
 
     def _do_release_isolation(self, req, card, ctx):
         from glorfindel.gestures import release_needed
+        req = _one_slash_off(req)            # ISO23d (B2)
         from glorfindel.human_lift import after, plan
         if not release_needed(self.connector, req.resource_id, said=(said := [])):
             self._settle(card)       # ISO30 (R-C06): another NIC's older names left, never judged, said on the receipt
@@ -709,6 +717,7 @@ class QueueWatch:
 
     def _do_reset(self, req, card, ctx):
         from glorfindel.gestures import reset_apply, reset_targets
+        req = _one_slash_off(req)            # ISO23d (B2): a reset lifts too
         isolations, blocks = reset_targets(req.resource_id)
         if not isolations and not blocks:
             self._settle(card)
@@ -717,15 +726,19 @@ class QueueWatch:
         if isolations:                       # a reset lifts too (LEV3): the same plan, the same door's gate (LEV5)
             from glorfindel.human_lift import plan
             lift = _door_gate(req, plan(self.connector, req.resource_id))
-        leftovers = reset_apply(self.connector, req.resource_id, isolations, blocks, lift=lift, left=(left := []))
+        leftovers = reset_apply(self.connector, req.resource_id, isolations, blocks, lift=lift, left=(left := []),
+                                taken_off=(taken := []))
+        # ISO23b: the lift's plan on the receipt, as the release's (« VM deleted: no probation »); ISO23d (B4): the
+        # rules a deleted VM's release took off, as a release's receipt says them (`taken_off`)
+        said = {**({"lift": lift["said"][:4]} if lift else {}), **({"taken_off": taken} if taken else {})}
         if leftovers:
-            return "failed", {"status": "partial", "failed": leftovers, **({"lift": lift["said"][:4]} if lift else {})}, \
+            return "failed", {"status": "partial", "failed": leftovers, **said}, \
                 None, "reset incomplete — " + "; ".join(
                 str(x) for x in leftovers)[:600]
-        self._settle(card)       # ISO23b: the lift's plan on the receipt, as the release's (« VM deleted: no probation »)
+        self._settle(card)
         if left:                 # ISO23c, Q31 A: a deleted VM's rules its release left, said — done, never « clean »
-            return "done", {"status": "released_left", **({"lift": lift["said"][:4]} if lift else {}), "left": left}, None, ""
-        return "done", {"status": "clean", **({"lift": lift["said"][:4]} if lift else {})}, None, ""
+            return "done", {"status": "released_left", **said, "left": left}, None, ""
+        return "done", {"status": "clean", **said}, None, ""
 
     def _do_hold_lift(self, req, card, ctx):
         """LEV3 (Q12): the console's « Keep in quarantine », written by the watch — a guard only."""

@@ -90,6 +90,19 @@ def _gesture(rule: str) -> str:
     return f"(az network nsg rule delete -g rg-app1 --nsg-name nsg-web-nic -n {rule})"
 
 
+def test_a_deleted_vms_reset_by_the_queue_says_each_rule_it_took_off(tmp_path, monkeypatch):
+    """ISO23d (B4): the queue's reset of a deleted VM whose state names none of its NICs — its release takes its
+    rules off by their mark; the watch's own receipt carries them (`taken_off`), the answer says each, as a
+    release's. Oracle: the in-memory Azure's rules before and after."""
+    w = _world(tmp_path, monkeypatch)
+    st._state_file(st._ISOLATION_STATE_DIR, WEB).write_text(json.dumps({"resource_id": WEB}))
+    names = sorted(_ours(w))
+    got = _answered(w, "reset")
+    assert got.get("ok") and got["gone"] is True and _ours(w) == [], got
+    taken = [s for s in got["said"] if s.endswith(" taken off")]
+    assert names and sorted(s.removesuffix(" taken off").rsplit("/", 1)[-1] for s in taken) == names, got["said"]
+
+
 def test_a_deleted_vms_reset_with_rules_left_says_each_with_its_gesture_whole(tmp_path, monkeypatch):
     """Released, Azure refusing the deletes (Q31 A: the reset done): each rule left said — its lines run past
     the toast's bound, cut in the middle (the why, « … »), never at the end: the command that takes it off whole
@@ -100,13 +113,13 @@ def test_a_deleted_vms_reset_with_rules_left_says_each_with_its_gesture_whole(tm
     w["q"].poll()
     r = _receipt(w, doc)
     raw = r["result"]["left"]
-    assert names and all(len(" ".join(x.split())) > lift_view.SAID_CHARS for x in raw), raw   # the bound bites
+    assert names and all(len(" ".join(x.split())) > 300 for x in raw), raw   # the bound bites (ISO23d m1: the documented bound, written)
     got = api._queue_answer({"request": doc["id"], "state": r["state"], "receipt": r})
     assert got.get("ok") and got["gone"] is True, got
     for n in names:
         line = next(s for s in got["said"] if s.startswith(f"rg-app1/nsg-web-nic/{n} left: "))
         assert " … " in line and line.endswith(_gesture(n) + ", or run the release again"), line
-        assert len(line) <= lift_view.SAID_CHARS, line
+        assert len(line) <= 300, line
 
 
 def test_a_deleted_vms_partial_reset_keeps_each_rules_gesture_whole(tmp_path, monkeypatch):
@@ -123,12 +136,22 @@ def test_receipt_said_is_bounded_and_takes_text_only():
     lines = lift_view.receipt_said({"lift": ["a", 3, None], "taken_off": [f"rg/nsg/r{i}" for i in range(20)],
                                     "left": ["x" * 1000], "probation": {"not": "text"}})
     said = lines["said"]
-    assert len(said) == lift_view.SAID_LINES and said[-1] == "… and 11 more", said
+    assert len(said) == 12 and said[-1] == "… and 11 more", said
     assert said[0] == "a" and lines["gone"] is False
     assert lift_view.receipt_said({"status": "released"}) == {} and lift_view.receipt_said(None) == {}
     long = lift_view.receipt_said({"left": ["y" * 1000]})["said"][0]
-    assert len(long) == lift_view.SAID_CHARS and long.endswith("…"), long     # a line cut says it
+    assert len(long) == 300 and long.endswith("…"), long     # a line cut says it
     assert lift_view.receipt_said({"left": ["z" * 300]})["said"][0] == "z" * 300   # whole: never marked
+
+
+def test_a_rule_lefts_line_whose_gesture_runs_past_the_bound_keeps_it_whole_after_60_characters():
+    """ISO23d (m1): the bound the doc writes (docs/design/levee-probation.md §3.4) — at most 300 characters, save a
+    rule `left` whose gesture is longer than 237: 60 + 3 + its gesture. Written, never read from the module."""
+    gesture = "(az network nsg rule delete -g rg-app1 --nsg-name nsg-web-nic -n " + "n" * 232 + ")"
+    assert len(gesture) == 298
+    line = "rg-app1/nsg-web-nic/" + "r" * 70 + " left: Azure refused the delete " + "w" * 120 + " " + gesture
+    said = lift_view.receipt_said({"left": [line]})["said"][0]
+    assert len(said) == 361 and said.endswith(gesture) and said.startswith(line[:60] + " … "), said
 
 
 # ── The page: doRelease and doRevert run as they are ────────────────────────────────────────────────

@@ -96,7 +96,7 @@ def _resolve_resource_id(arg: str) -> str:
     resource groups → refused, never the first one (third review, T1) — the state and the
     discovery together (SEC4c): one isolated, the other blocked, is two VMs too. A full id
     (an ARM id, or any form with a '/' but `<groupe>/<nom>`) or an unknown short name is returned
-    unchanged — the command then reports 'nothing to do' rather than crash on an unresolvable name.
+    unchanged (a full id's one trailing slash off, ISO23d B2: `…/web/` is web's) — the command then reports 'nothing to do' rather than crash on an unresolvable name.
 
     `<groupe>/<nom>` (MSK3, #772): what the Discord bot's commands to copy name a VM by — never its
     full id (the subscription's), never its name alone, checked on the bot's host but pasted on
@@ -108,7 +108,7 @@ def _resolve_resource_id(arg: str) -> str:
     text = str(arg or "").strip()
     pair = _group_and_name(text)
     if "/" in text and pair is None:
-        return arg
+        return text[:-1] if text.startswith("/") and text.endswith("/") else arg
     from glorfindel.actions import active_blocks, active_isolations
     target = (pair or ("", text))[1].lower()
     group = (pair or ("", ""))[0].lower()
@@ -1589,7 +1589,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
             sys.exit(2)
         return
     from glorfindel.actions import _load_isolation_state
-    from glorfindel.human_lift import NotPrepared, PlanChanged, after, door_refused, engage, plan
+    from glorfindel.human_lift import NotPrepared, after, door_refused, engage, plan, same_sweep
     # LEV3 (relecture 1): a sweep that takes off more than blocks lifts a quarantine — the one rule, read
     # before the confirmation, the probation prepared before the gesture, confirmed after it.
     lifts = bool(preview.get("lifts", preview["deleted"]))   # tour 3: typed by the sweep, never by a label
@@ -1601,13 +1601,9 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
         raise click.ClickException(_ids_masked(why))
     if not yes:
         click.confirm("\nProceed" + (" (the quarantine lifted into probation)" if lift["probation"] else "") + "?", abort=True)
-    def same():                          # under the lock: the sweep that runs is the one confirmed (Codex B4)
-        again = connector.sweep_vm_rules(resource_id, dry_run=True)
-        if (sorted(again["deleted"]), sorted(again.get("lifts", again["deleted"]))) != \
-                (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
-            raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
-    try:
-        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same,
+    try:   # the check under the lock (Codex B4; ISO23d B1): `same_sweep`
+        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id),
+                        lambda: same_sweep(connector, resource_id, preview, lift),
                         connector=connector, again=(lambda: plan(connector, resource_id)) if lifts else None)
     except NotPrepared as exc:
         raise click.ClickException(str(exc))

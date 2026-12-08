@@ -101,6 +101,21 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None, c
         return act()
 
 
+def same_sweep(connector, resource_id: str, preview: dict, lift: dict) -> None:
+    """`reset --from-azure`'s ``check`` (out of cli.py, its ceiling): run by ``engage`` under the VM's lock, after
+    the plan read again — the sweep that runs is the one confirmed (LEV3 tour 3, Codex B4), PlanChanged otherwise.
+    ISO23d (the cross-review of ISO23c, B1): a plan that reads the VM deleted never reaches the write. The sweep
+    reads the VM — its preview did, before the confirmation, or the reset stopped there (a VM deleted: the read's
+    error, nothing written) —, so such a plan is never this VM's: deleted at the plan's two reads, created again
+    since, it was lifted on the plan of a deleted one, without probation. Refused, nothing lifted, before any read."""
+    if lift.get("restore") == "gone":
+        raise PlanChanged("the plan reads the VM deleted, the sweep reads it: nothing lifted, run it again")
+    again = connector.sweep_vm_rules(resource_id, dry_run=True)
+    if (sorted(again["deleted"]), sorted(again.get("lifts", again["deleted"]))) != \
+            (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
+        raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
+
+
 def _epoch(text) -> float | None:
     try:
         dt = datetime.fromisoformat(str(text).replace("Z", "+00:00"))

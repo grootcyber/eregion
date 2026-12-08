@@ -26,8 +26,8 @@ MUTANTS = [
      " + result.get(\"older_left\", []):"),
     ("M2569", "the queue's reset receipt without the lift's words: a reset of a VM proven deleted from the "
               "console never says « VM deleted: no probation » (ISO23b)", "glorfindel/queue_watch.py",
-     "return \"done\", {\"status\": \"clean\", **({\"lift\": lift[\"said\"][:4]} if lift else {})}, None, \"\"",
-     "return \"done\", {\"status\": \"clean\"}, None, \"\""),
+     "return \"done\", {\"status\": \"clean\", **said}, None, \"\"",      # re-homed by ISO23d (`said`)
+     "return \"done\", {\"status\": \"clean\", **{k: v for k, v in said.items() if k != \"lift\"}}, None, \"\""),
 ]
 TESTS = {"M2565": _T, "M2566": _T, "M2567": f"{_T} -k card", "M2568": f"{_T} -k partial",
          "M2569": f"{_T} -k queue_reset"}

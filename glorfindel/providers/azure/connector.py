@@ -236,6 +236,26 @@ def _a_vm_id(method):
     return wrapper
 
 
+def _a_vm_id_or_unknown(method):
+    """ISO23d (the cross-review of ISO23c, B2): `vm_gone` of an id that is not a standalone VM's — a NIC's, one
+    without its leading slash (the subscription's guard reads none in it), one with a segment after the name —
+    answers None, « can't tell », before any read and before the subscription's guard: never « deleted » (A0),
+    a lift of a VM there never without its probation. The trailing slash taken off (`standalone_vm_id`): the
+    read of `…/web/` named no VM, and its 404 said a VM there deleted."""
+    import functools
+
+    @functools.wraps(method)
+    def wrapper(self, resource_id, *args, **kwargs):
+        if self.dry_run:
+            return method(self, resource_id, *args, **kwargs)
+        try:
+            resource_id = standalone_vm_id(resource_id)
+        except NotAVmId:
+            return None
+        return method(self, resource_id, *args, **kwargs)
+    return wrapper
+
+
 def _kept_under(given) -> str:
     """What the local records keep under an id that is no VM's, and the gesture: '' when nothing."""
     from glorfindel.response.state import _load_block_entries, _load_isolation_state
@@ -295,6 +315,7 @@ for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_rel
 # ISO23c: the clients read the id's group and name in their own subscription — another one's VM is refused, never
 # « gone » (its homonym missing here proves nothing of it).
 AzureConnector.vm_gone = _same_subscription(AzureConnector.vm_gone)
+AzureConnector.vm_gone = _a_vm_id_or_unknown(AzureConnector.vm_gone)     # ISO23d: outermost, before any read
 # Last, so outermost: refused before the subscription's guard, the VM's lock and any read (ISO17).
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
               "drain_blocked_ip", "sweep_vm_rules"):

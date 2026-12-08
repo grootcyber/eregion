@@ -80,7 +80,8 @@ def reset_targets(resource_id: str) -> tuple[list[dict], list[dict]]:
 
 
 def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: list[dict],
-                say=None, lift: dict | None = None, left: list | None = None) -> list[str]:
+                say=None, lift: dict | None = None, left: list | None = None,
+                taken_off: list | None = None) -> list[str]:
     """Lift what ``reset_targets`` found: the isolation released, each block removed. What is
     still in place (each rule a removal could not take off) is returned — empty: nothing left to retry (clean,
     unless ``left`` holds the rules a deleted VM's release left, below).
@@ -91,7 +92,11 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
     same name) is a reset done, as `glorfindel release` says it released — its state is cleared, a reset run
     again would say « Nothing to reset ». Those rules are said (``say``) and handed in ``left``, for the
     receipt, never counted as leftovers. A partial release (`release_partial`, a state unreadable) stays
-    incomplete, its `left` counted, as before."""
+    incomplete, its `left` counted, as before.
+
+    ISO23d (the cross-review of ISO23c, B4): the rules a deleted VM's release took off by their mark (`taken_off`,
+    each `rg/nsg/name`, a partial release's too) handed in ``taken_off`` beside ``left`` — the queue's receipt
+    says them, as a release's does — and said (``say``)."""
     leftovers: list[str] = []
     if isolations:
         from glorfindel.human_lift import after, plan
@@ -104,11 +109,16 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
         rules = [str(w) for w in r.get("left") or []]
+        taken = [str(w) for w in r.get("taken_off") or []]
+        if taken_off is not None:            # ISO23d (B4): what the reset took off, said on its receipt
+            taken_off += taken
+        from rich.markup import escape
+
+        from glorfindel.masking import ids_masked
+        for line in taken if say is not None else []:
+            say(f"  [green]• {escape(ids_masked(line))} taken off[/green]")
         leftovers += r.get("failed", []) + (rules if r.get("status") != "released" else [])
         if r.get("status") == "released" and rules:      # ISO23c, Q31 A: said, never a leftover
-            from rich.markup import escape
-
-            from glorfindel.masking import ids_masked
             if left is not None:
                 left += rules
             for line in rules if say is not None else []:

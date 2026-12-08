@@ -967,7 +967,7 @@ def _receipt_text(request_id: str, followed: dict) -> tuple[int, str]:
     if isinstance(result, dict) and result.get("status"):
         said += f"\nreset → {result['status']}"
     if isinstance(result, dict) and isinstance(left := result.get("left"), list) and left:   # ISO23c r2: said, bounded
-        said += f"\n{len(left)} rule(s) left in place — take each off by its gesture, in the console or the CLI:" + "".join(f"\n• {s[:400]}{'…' if len(s) > 400 else ''}" for s in (" ".join(str(x).split()) for x in left[:3])) + ("\n• …" if len(left) > 3 else "")
+        said += f"\n{len(left)} rule(s) left in place — take each off by its gesture, in the console or the CLI:" + "".join(f"\n• {masking.cut(s, 400)}{'…' if len(s) > 400 else ''}" for s in (" ".join(str(x).split()) for x in left[:3])) + ("\n• …" if len(left) > 3 else "")
     return (0 if r["state"] == "done" else 1), said
 
 
