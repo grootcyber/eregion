@@ -231,9 +231,9 @@ const TILES = [{ key: 'entra:identities', resource_id: 'entra:identities', kind:
                  backend: 'dir_tenant' },
                { key: 'vm', resource_id: 'vm', vm_name: 'vm' }];
 const dotOf = html => (/<span style="color:([^;]+);font-size:10px"[^>]*>●<\/span>/.exec(html) || [])[1] || null;
-const look = (tables, activity) => {
+const look = (tables, activity, rules) => {
   _cfgData = { monitoring_backends: BACKENDS, assets: [], azure: { tenant_id: 'abcd…1234' },
-               detection: { rules: [RULE('entra-a', 'azure_entra'), RULE('activity-a', 'azure_activity', activity), DIR_RULE] } };
+               detection: { rules: rules || [RULE('entra-a', 'azure_entra'), RULE('activity-a', 'azure_activity', activity), DIR_RULE] } };
   WS = { status: 'running', subscriptions: { names: {} },
          log_freshness: { read_at: iso(0.01), silent_after_hours: 24, tables } };
   const m = _skyModel(TILES);
@@ -243,10 +243,15 @@ const look = (tables, activity) => {
 const fresh = { AuditLogs: { last: iso(1), error: null }, AADServicePrincipalSignInLogs: { last: iso(1), error: null },
                 AzureActivity: { last: iso(1), error: null } };
 // The bench's (07/12): a table of Entra ID silent past the watch's threshold; the control plane's rule in error.
-const bench = look({ ...fresh, AADServicePrincipalSignInLogs: { last: iso(30), error: null } }, { last_error: 'HTTP 403' });
+const silent = { ...fresh, AADServicePrincipalSignInLogs: { last: iso(30), error: null } };
+const bench = look(silent, { last_error: 'HTTP 403' });
 bench.model.watchOpen();
 const calm = look(fresh, {});
-emit(JSON.stringify({ bench: { sky: bench.sky, dot: bench.dot }, calm: { sky: calm.sky, dot: calm.dot }, opened }));
+// SKY19: Entra ID's rule bound to no backend reads nothing — its tile (a card calls it) never says the watch's health,
+// its logs silent all the same; no rule of the control plane.
+const unbound = look(silent, {}, [{ ...RULE('entra-a', 'azure_entra'), monitoring_backend_name: '' }, DIR_RULE]);
+const said = l => ({ sky: l.sky, dot: l.dot });
+emit(JSON.stringify({ bench: said(bench), calm: said(calm), unbound: said(unbound), opened }));
 """
 
 
@@ -260,10 +265,12 @@ def one_state() -> dict:
 
 def test_the_sky_s_tile_carries_its_health_and_its_way_to_the_watch(one_state):
     """The page's `_tileHealth`, run: grey its logs silent, red a rule in error; fresh, nothing; a dedicated directory's
-    tile and a VM never the watch's."""
+    tile, a VM and a tile whose rules are bound to no backend never the watch's."""
     assert one_state["bench"]["sky"] == [["entra:identities", "silent"], ["plane:control", "error"],
                                          ["entra:dir_tenant", ""], ["vm", ""]]
-    assert one_state["calm"]["sky"] == [["entra:identities", ""], ["plane:control", ""], ["entra:dir_tenant", ""], ["vm", ""]]
+    nothing = [["entra:identities", ""], ["plane:control", ""], ["entra:dir_tenant", ""], ["vm", ""]]
+    assert one_state["calm"]["sky"] == nothing
+    assert one_state["unbound"]["sky"] == nothing                                 # SKY19: its logs silent, its rule unbound
     assert one_state["opened"] == 1
 
 
@@ -271,7 +278,7 @@ def test_the_table_s_dot_and_the_sky_s_core_one_reading(one_state):
     """The table's dot and the sky's core, one state: the dot says what the sky says (a dedicated directory's tile never
     the watch's)."""
     dot_of = {"silent": "var(--dim)", "error": "var(--red)", "": "var(--green)"}
-    for when in ("bench", "calm"):
+    for when in ("bench", "calm", "unbound"):
         got = one_state[when]
         assert got["dot"] == {key: dot_of[health] for key, health in got["sky"] if key in got["dot"]}, when
     assert one_state["bench"]["dot"]["entra:identities"] == "var(--dim)"         # the bench's: grey, never green

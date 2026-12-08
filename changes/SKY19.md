@@ -1,0 +1,3 @@
+### Changed
+- **The table tile's health is no longer checked by looking for its code** (SKY19, #1891, after the review of SKY18). IDT1's test of the dot still looked for two of the page's lines: the dot reading `_tileHealth`, and `_tileHealth` itself. SKY18's test runs both, on one watch status, so those two checks are gone. That test gains the one case they alone held: a tile of Entra ID whose rule is bound to no backend, its logs silent, never takes the watch's health, in the sky or on its dot. The dot's colour line stays checked, since its cards' blue and purple are run nowhere else; mutant M7608 is still caught by it.
+  - Tests: `tests/unit/test_console_watched_tiles.py`, `tests/unit/test_console_sky_watch.py`.
