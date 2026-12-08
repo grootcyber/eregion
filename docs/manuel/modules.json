@@ -4241,6 +4241,19 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-levee-supprimee-contre-relecture",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The cross-review of ISO23c: reset --from-azure refuses a plan that reads the VM deleted once its sweep reads it, nothing taken off, no probation; vm_gone answers can't tell for an id that is no standalone VM's (a NIC's, no leading slash, a segment after the name), before any read, its trailing slash taken off, the CLI and the queue lift …/web/ as web into probation; the queue's reset says the rules it took off (taken_off); the bot cuts a rule left as the masking does (MSK3), never a piece of a subscription's id; the console's bound written (60 + 3 + a gesture past 237 characters); a NIC's 404 under a VM there written as a limit; mutants M5605-M5610 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO23d"
+   ],
+   "issue": 1874,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-orpheline-redite",
    "composant": "glorfindel",
    "poste": "g-agir",

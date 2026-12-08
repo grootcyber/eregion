@@ -758,9 +758,25 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     pouvait ouvrir pour elle une carte `vm_gone` « VM deleted » ; elle relève désormais l'erreur
     d'origine. AWS n'a pas de `vm_gone` : le défaut de l'interface répond « on ne sait pas », jamais
     supprimée.
+    **`vm_gone` ne lit que l'id d'une VM** (ISO23d, #1874, la contre-relecture d'ISO23c) : avant toute
+    lecture et avant la garde d'abonnement, l'id passe par `standalone_vm_id`. L'id d'une carte réseau,
+    un id sans sa barre de tête (la garde d'abonnement n'y lisait rien) ou un id suivi d'un autre segment
+    répond `None`, « on ne sait pas », sans rien lire : avant, `vm_gone` lisait le dernier segment comme
+    le nom d'une VM, et son 404 disait « supprimée » une VM présente, levée sans probation. La barre
+    finale est retirée : `…/web/` est l'id de web. La CLI (`glorfindel release …/web/ --yes`, et toute
+    commande qui résout son argument) et la file (`release_isolation`, `reset`) lèvent `…/web/` comme
+    web : sa probation gardée sous son id, ses ports lus sur la VM, jamais sur « virtualMachines/ ».
     **`reset --from-azure`** relit son plan sous le verrou (`again`, comme la levée et le reset) : une
     VM recréée entre le plan et le geste n'est pas levée sur le plan d'une VM supprimée ; rien n'est
     retiré, le geste dit « changed since the plan », et relancé, il la met en probation (ISO23c).
+    La relecture ne suffisait pas (ISO23d, B1) : un plan qui lit la VM supprimée deux fois (le plan,
+    puis `again`), recréée juste avant le balayage, levait encore sans probation. Or le balayage lit la
+    VM (son aperçu, avant la confirmation, lit ses cartes ; une VM vraiment supprimée s'arrête là, code
+    1, rien d'écrit) : un plan « supprimée » qui atteint l'écriture n'est jamais celui de cette VM. Sous
+    le verrou, la vérification du balayage (`human_lift.same_sweep`) le refuse : rien n'est retiré, rien
+    d'écrit, aucune probation, le geste dit « the plan reads the VM deleted, the sweep reads it: nothing
+    lifted, run it again ». Cette course est fermée pour `reset --from-azure` ; celle de la levée par la
+    file reste la limite écrite plus bas.
     **Le reset d'une VM supprimée** liste les règles que sa levée a laissées (`left`), et son verdict
     reste celui de la levée (Q31 A ; décision de l'Orchestre sur la relecture r1 d'ISO23c). Une levée
     `released` avec des règles laissées (le refus d'Azure, la garde des règles retournées, une carte
@@ -768,17 +784,23 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     clean »), `done` dans la file, chaque règle dite avec son geste, dans la CLI et sous `left` dans
     le reçu. Jamais « propre » (relecture r2 d'ISO23c, constat 1) : le reçu de la file porte le statut
     `released_left`, pas `clean` ; le Revert du bot dit le nombre de règles laissées, les trois
-    premières (une ligne chacune, au plus 400 caractères) et que leur geste se fait dans la console ou
-    la CLI ; la note de la CLI (`manual_actions.jsonl`) porte `released_left` et les `left` ; le toast
+    premières (une ligne chacune, au plus 400 caractères, coupée par `masking.cut` : jamais au milieu
+    d'un id d'abonnement, qui ne serait plus reconnu ni masqué, ISO23d) et que leur geste se fait dans
+    la console ou la CLI ; la note de la CLI (`manual_actions.jsonl`) porte `released_left` et les `left` ; le toast
     de la console ne dit « is clean » que sans règle laissée. L'état est effacé par la levée : un reset relancé dit « Nothing to reset », une carte
     laissée en échec ne se réglerait jamais. Une levée partielle (`release_partial`, un état illisible
     qui ne retire rien sur une supposition) reste incomplète, comme avant ISO23c, ses règles `left`
     listées avec ce qui a échoué ; le reçu de la file porte aussi les lignes du plan (ISO23c).
+    Le reçu du reset par la file dit aussi les règles que la levée a retirées par leur marque
+    (`taken_off`, chacune `rg/nsg/nom`), comme celui d'une levée (ISO23d, B4) ; la console les dit
+    « taken off ».
     **La console dit le reçu** (ISO23c) : le toast d'une levée ou d'un reset par un bouton liste les
     lignes du plan, les règles retirées (`taken_off`), celles laissées (`left`, sur un résultat partiel
-    aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes de 300 caractères,
-    sauf une règle `left` dont le geste est plus long (jamais coupé : les noms les plus longs d'Azure
-    font une ligne de plus de 300 caractères, constat 3 de la r2)
+    aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes. Chaque ligne fait
+    au plus 300 caractères, sauf une règle `left` dont le geste dépasse 237 caractères : elle fait alors
+    60 + 3 + son geste (sa tête garde au moins 60 caractères, « … » entre les deux ; le geste n'est
+    jamais coupé : les noms les plus longs d'Azure font une ligne de plus de 300 caractères, constat 3
+    de la r2)
     (`eregion_console/lift_view.receipt_said`). Une ligne coupée le dit (« … ») ; une règle `left`
     garde son geste entier (la commande `az network nsg rule delete` qui la retire) : c'est son milieu,
     le pourquoi, qui est coupé, jamais sa fin. Une VM supprimée dit « Isolation lifted — <vm> is
@@ -790,7 +812,14 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     comme la CLI ; le reset de la file le relit déjà (`reset_apply`, `engage(again=plan)`). Une VM
     recréée entre ce plan et la levée serait levée sur le plan d'une VM supprimée, sans probation. La
     fenêtre va du plan aux écritures de la levée, et un `engage` dans la levée de la file doublerait
-    ses lectures, comme celles du reset : la limite est écrite, pas fermée. **La mesure au banc reste à faire** : une VM
+    ses lectures, comme celles du reset : la limite est écrite, pas fermée.
+    **Limite, le 404 d'une carte sous une VM présente** (B3 de la contre-relecture d'ISO23c, ISO23d) : le
+    balayage d'une levée (`_sweep_isolation`, `gone_left` dans `providers/azure/release.py`) et celui du
+    déblocage (`providers/azure/unblock.py`) prennent le 404 d'une carte pour une VM supprimée, sans
+    relire la VM. Le cas est presque inatteignable (Azure refuse de supprimer une carte attachée à une
+    VM), et la probation s'ouvre quand même, puisque le plan lit la VM, pas sa carte. La correction
+    viendra plus tard ; elle est écrite ici.
+    **La mesure au banc reste à faire** : une VM
     réellement supprimée pendant sa quarantaine, puis levée par la CLI et par un bouton, sa réponse
     « not found » lue sur Azure (pas sur le faux) ;
   - le bouton dit « Lift into probation ». Sur une carte `lift_door_open`, il demande de confirmer :
