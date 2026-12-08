@@ -88,9 +88,9 @@ MUTANTS = [
      '        return True or (_enum_text(getattr(r, "access", "")) == "deny"\n'),
     ("M2515", "the placement noted before both rules read back: the outbound refused, the address placed on "
      "its inbound half alone (§14, BLK2b1)", GROUPED,
-     "        if not self._grouped_reads_back(nsg_rg, nsg_name, name, direction, srcs, dsts):\n",
+     "        if not self._grouped_reads_back(nsg_rg, nsg_name, name, direction, srcs, dsts, form):\n",
      '        if direction == "Inbound" and not self._grouped_reads_back(nsg_rg, nsg_name, name, direction, srcs, '
-     "dsts):\n"),
+     "dsts, form):\n"),
     ("M2517", "the number judged on one direction: the outbound written at the inbound's number, moved down "
      "behind what it preceded (I5R, §14, BLK2b1)", GROUPED,
      "        self._put_grouped(nsg_rg, nsg_name, out_name, \"Outbound\", prio[\"outbound\"], nic_side, outbound)\n",

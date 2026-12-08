@@ -149,6 +149,24 @@ def _said_into(said: dict | None, kept: list[str], refused: list[str]) -> None:
         said.setdefault("dropped", []).extend(r for r in refused if r not in said["dropped"])
 
 
+def _port_set(rule, side: str) -> set:
+    single = getattr(rule, f"{side}_port_range", None)
+    return {str(v).strip() for v in ([single] if single else []) + list(getattr(rule, f"{side}_port_ranges", None)
+                                                                         or [])}
+
+
+def _form(rule) -> dict | None:
+    """A rule's form as Azure holds it — its protocol, its source and destination ports —, None when whole (`*`,
+    every port). A rewrite that only takes an address out keeps it (BLK2b4c): written whole, the pair someone
+    narrowed to a port would close the other addresses' other ports, which their own pair per address keeps."""
+    proto = str(getattr(getattr(rule, "protocol", None), "value", getattr(rule, "protocol", None)) or "")
+    ports = {side: _port_set(rule, side) for side in ("source", "destination")}
+    if proto == "*" and all(v == {"*"} for v in ports.values()):
+        return None
+    return {"protocol": proto, **{(f"{side}_port_range" if len(v) == 1 else f"{side}_port_ranges"):
+                                  (next(iter(v)) if len(v) == 1 else sorted(v)) for side, v in ports.items()}}
+
+
 class GroupedLiftMixin:
     """The grouped pair's removals (part of AzureConnector)."""
 
@@ -239,7 +257,7 @@ class GroupedLiftMixin:
             side = _prefixes(r, "destination" if direction == "Inbound" else "source") or ("*",)
             try:
                 self._put_grouped(rg, nsg, n, direction, r.priority,
-                                  *((its, side) if direction == "Inbound" else (side, its)))
+                                  *((its, side) if direction == "Inbound" else (side, its)), _form(r))
                 done.append(n)
             except Exception as exc:
                 failed.append(f"{rg}/{nsg}/{n}: rewrite without {ip} refused ({_first_line(exc)[:_ERR_MAX]})")
@@ -294,7 +312,7 @@ class GroupedLiftMixin:
                 side = _prefixes(r, "destination" if direction == "Inbound" else "source") or ("*",)
                 try:
                     self._put_grouped(rg, nsg, name, direction, r.priority,
-                                      *((rest, side) if direction == "Inbound" else (side, rest)))
+                                      *((rest, side) if direction == "Inbound" else (side, rest)), _form(r))
                     deleted.append(name)
                 except Exception as exc:
                     failed.append(f"{rg}/{nsg}/{name}: rewrite without {ip} refused ({_first_line(exc)})")

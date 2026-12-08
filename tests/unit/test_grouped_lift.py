@@ -246,3 +246,74 @@ def test_an_address_of_the_exposed_zone_stays_in_the_list(grouped, exposed):
     assert _sides(_pair(f, nsg)[0], "source") == {E, B} and _sides(_pair(f, nsg)[1], "destination") == {E, B}
     assert any(INNER in d for d in out["members_dropped"]), out
     assert grouped_names.GROUPED is True
+
+
+# ── A rewrite takes an address out, never the pair's form (BLK2b4c, Codex) ───────────────────────────
+
+def _to_b(f) -> set:
+    from .test_grouped_form_only import _flows
+    return {x for x in _flows(f) if x[3] == B}
+
+
+@pytest.mark.parametrize("how", ["unblock", "promotion", "sweep"])
+def test_a_rewrite_that_takes_a_out_keeps_the_pairs_form(grouped, how):
+    """Codex (BLK2b4c): A and B in the pair, its outbound narrowed by a third party to port 22 — A taken out by
+    an unblock, a promotion or the sweep (A's entry lost), the rewrite keeps the port: B's other ports stay open,
+    as the pair per address left them (its lift never touched B's rule). Before: rewritten whole, B closed."""
+    from glorfindel.response.state import _clear_block_state
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    c.block_suspicious_ip(B, WEB)
+    _pair(f, nsg)[1]["destination_port_range"] = "22"
+    before = _to_b(f)
+    assert any(x[2] == "out" for x in before), before          # B's 443 open outbound: the narrowing's point
+    if how == "sweep":
+        _clear_block_state(WEB, A)
+    out = (c.block_suspicious_ip(A, WEB, scope="subnet", replace=True) if how == "promotion"
+           else c.unblock_ip(A, WEB))
+    assert out["status"] in ("unblocked", "blocked", "blocked_partial"), out
+    inb, outb = _pair(f, nsg)
+    assert _sides(inb, "source") == {B} and _sides(outb, "destination") == {B}
+    assert (outb["protocol"], outb["destination_port_range"]) == ("*", "22")
+    assert _to_b(f) == before
+
+
+def test_a_bare_cards_pair_left_on_an_nsg_taken_off_its_subnet_is_found(grouped):
+    """I7 (BLK2b4c): a card without an NSG of its own, its pair on its subnet's NSG; A's entry lost, then that
+    NSG taken off the subnet (it still governs another) — the unblock looked for the names per address alone on
+    every NSG (`_unplaced_blocks`, I4B) and said `not_found`, A still in the pair. Now its pair, by its content:
+    A out, B kept."""
+    from glorfindel.actions import AzureConnector
+    from glorfindel.response.state import _clear_block_state
+    from .fake_azure import FakeAzure, vm_id
+    f = FakeAzure()
+    s_nsg = f.add_nsg("rg-net", "nsg-subnet")
+    data = f.add_subnet("rg-net", "vnet", "data", s_nsg)
+    f.add_vm("rg-app", "db", [{"rg": "rg-app", "name": "db-nic", "ips": ["10.0.1.4"], "subnet": data, "nsg": None}])
+    f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": [NIC_IP], "nsg": None,
+                                "subnet": f.add_subnet("rg-net", "vnet", "app", s_nsg)}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute, c._subscription_id = f.network, f.compute, "s"
+    c.recent_changes = lambda *a, **k: []
+    db = vm_id("rg-app", "db")
+    for ip in A, B:
+        assert c.block_suspicious_ip(ip, db)["status"] == "blocked"
+    _clear_block_state(db, A)
+    f.subnets[key(data)]["nsg"] = None
+    out = c.unblock_ip(A, db)
+    assert out["status"] == "unblocked", out
+    pair = [r for n, r in _rules(f, s_nsg).items() if n.startswith("glorfindel-block-vm-db-")]
+    assert len(pair) == 2 and all(_sides(r, "source") | _sides(r, "destination") == {B, "10.0.1.4"} for r in pair)
+
+
+def test_the_read_back_holds_the_form_it_wrote(grouped, monkeypatch):
+    """The rewrite read back at another form than the one it wrote: no placement, never said unblocked."""
+    from glorfindel.providers.azure import grouped_block
+    f, c, nsg, _, _ = _world()
+    c.block_suspicious_ip(A, WEB)
+    c.block_suspicious_ip(B, WEB)
+    _pair(f, nsg)[1]["destination_port_range"] = "22"
+    real = grouped_block._form
+    monkeypatch.setattr(grouped_block, "_form", lambda r: real(r) and {**real(r), "protocol": "Tcp"})
+    out = c.unblock_ip(A, WEB)
+    assert out["status"] != "unblocked", out
