@@ -454,6 +454,20 @@ def test_a_deallocation_in_the_measured_form_is_read_whole_by_its_correlation_id
     assert got is False, why
 
 
+def test_a_deallocation_read_whole_says_no_false_reason_of_its_started():
+    """LEV3c, relecture 1 (2): the Started and the Accepted under A, read whole under the Succeeded of B, are
+    not read alone besides — the card no longer says that A "has no Succeeded" (it has one, under B); the true
+    reason stays, said of B."""
+    one = ["oid-1"]
+    got, why = _tie_corr((4.99, "Started", "op-a", "op-a", one), (5.0, "Accepted", "op-a", "op-a", one),
+                         (5.68, "Succeeded", "op-b", "op-a", one))
+    assert got is False and "the deallocation op-b begins before the command's success" in why, why
+    assert "no Succeeded" not in why and "op-a" not in why, why
+    # Its Succeeded by another caller: A is not read whole, its own reason stays said.
+    got, why = _tie_corr((5.05, "Started", "op-a", "op-a", one), (5.68, "Succeeded", "op-b", "op-a", ["oid-2"]))
+    assert got is False and "the deallocation op-a has no Succeeded" in why, why
+
+
 def test_the_correlation_id_never_ties_what_the_operation_id_alone_would_not():
     """LEV3c: the correlationId adds events to the conditions, never a tie — whatever the events, a tie with
     their correlationIds is a tie without them, and by the rule of aa2b316cf."""

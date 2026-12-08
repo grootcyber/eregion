@@ -424,18 +424,22 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
     is now read with the events of its correlationId (`_whole_operation`): each held to the conditions on all
     its events (the principal's alone, no Failed, a status as measured, at or after the command's success,
     before the job); its Succeeded and the identity's event of the window still read on its own events. A
-    condition more, never one less.
+    condition more, never one less. Its Started and Accepted, so read, are not read alone besides (r1, 2:
+    ``_read_whole``) — no false "no Succeeded" on the card.
     (tied, why not, for each operation of the principal) — their outside fields shown, never obeyed (P9)."""
     ops: dict[str, list[dict]] = {}
     for d in deallocations:
         ops.setdefault(str(d.get("op_id") or ""), []).append(d)
     whys: list[str] = []
+    whole = _read_whole(ops, who)
     for op, events in ops.items():
         if not any(set(e.get("callers") or []) & who for e in events):
             continue
         alone = events          # LEV3c: its own events — its Succeeded, and the identity's event of the window
         if "Succeeded" in [str(e.get("status") or "") for e in alone]:
             events = [*alone, *_whole_operation(alone, deallocations)]
+        elif op in whole:
+            continue            # LEV3c, r1 (2): read whole under its Succeeded, its reason said there
         statuses = [str(e.get("status") or "") for e in events]
         times = [_epoch(e.get("at")) for e in events]
         own = [_epoch(e.get("at")) for e in alone if set(e.get("callers") or []) & who]
@@ -469,6 +473,16 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
         else:
             return True, []
     return False, whys
+
+
+def _read_whole(ops: dict[str, list[dict]], who: set[str]) -> set[str]:
+    """LEV3c, relecture 1 (2): the operationIds read whole under the Succeeded of another operation of the
+    principal — the `corr` of that Succeeded (its Started and Accepted, under A). Read alone besides, such an
+    operation would say it has no Succeeded, when its Succeeded is under B: a false reason on the card. Only a
+    reason is dropped, never a tie made: an operation without a Succeeded of its own ties nothing."""
+    return {str(e.get("corr") or "") for events in ops.values()
+            if any(set(e.get("callers") or []) & who for e in events)
+            for e in events if str(e.get("status") or "") == "Succeeded"} - {""}
 
 
 def _whole_operation(events: list[dict], deallocations: list[dict]) -> list[dict]:
