@@ -19,7 +19,9 @@
   l'alarme « Orodruin silencieuse » restent justes sans changer.
 - **L'image garde un plafond** (§5) : au plus une occurrence par jour, un écart d'au moins 23 h,
   vérifiés par le code de l'image à chaque occurrence, pas par la commande d'armement. Un armement
-  faux ou forcé ne joue jamais plus d'une fois par jour.
+  faux ne fait jamais jouer le minuteur plus d'une fois par jour. Le plafond borne le minuteur, pas
+  root sur Orodruin : root lance déjà tout injecteur sous le contrat, et le registre est sur son
+  disque (frontière 10, « Ce qui reste, assumé »).
 - **La Logic App** (§6) suit le rythme par sa variable Terraform, qui prend une liste de jours.
   L'armement garde son refus « apply first » si elle ne réveille pas Orodruin 20 min avant chaque
   créneau armé.
@@ -47,7 +49,7 @@ opérateur ── make orodruin-drill-arm DAYS= AT= ──▶ ~/drill/armed.json
 ## 1. Aujourd'hui : où la semaine est figée
 
 Chaque ligne est un endroit que les lots de code (§12) devront toucher. Les numéros de ligne sont
-ceux de `main` au 08/12 (bfe3ecbe0).
+ceux de `main` au 08/12 (09c9c7628, après DRL1h).
 
 ### 1.1 Le drill et l'image d'Orodruin
 
@@ -57,20 +59,23 @@ ceux de `main` au 08/12 (bfe3ecbe0).
 | `eregion_core/drill.py:51-52` | `SCHEDULE_FIELDS = ("day", "at", …)` et `DAYS` : un seul jour lu |
 | `eregion_core/drill.py:91-126` | `Schedule` : `weekday` (l.104), `on_calendar()` (`Tue *-*-* 19:00:00 UTC`), `occurrence()` qui recule de 7 jours (l.121-122), `next()` = occurrence + 7 jours (l.124-126) |
 | `eregion_core/drill.py:188-211` | `read_schedule` : champs exacts, `day` dans `DAYS`, `at` en HH:MM, plafonds de l'image |
-| `eregion_core/scheduled_drill.py:64` | `WINDOW_S = 30 min` : une occurrence part dans les 30 min de son heure, sinon `off_schedule` |
-| `eregion_core/scheduled_drill.py:66` | `MIN_GAP_S = 6 jours` : au plus une occurrence en 6 jours (`too_soon`) |
-| `eregion_core/scheduled_drill.py:516-520` | `self.planned = drill.schedule.occurrence(now)`, et le refus `off_schedule` qui cite `day at` |
-| `eregion_core/scheduled_drill.py:535-540` | `too_soon` face à `MIN_GAP_S` (message « one in 6 days at most »), puis `_mark_played()` « this week is played » |
-| `eregion_core/scheduled_drill.py:340-362` | le registre `played.jsonl` : `_last_played` lit la dernière date jouée ; `_mark_played` écrit `drill`, `sha256`, `occurrence`, `played` |
-| `eregion_core/scheduled_drill.py:598` | `_end` publie le pouls avec `next = schedule.next(at)` |
-| `eregion_core/scheduled_drill.py:625-654` | `fingerprint` rend `day`, `at`, `on_calendar` ; `check` dit la prochaine occurrence |
+| `eregion_core/scheduled_drill.py:65` | `WINDOW_S = 30 min` : une occurrence part dans les 30 min de son heure, sinon `off_schedule` |
+| `eregion_core/scheduled_drill.py:67` | `MIN_GAP_S = 6 jours` : au plus une occurrence en 6 jours (`too_soon`) |
+| `eregion_core/scheduled_drill.py:525-529` | `self.planned = drill.schedule.occurrence(now)`, et le refus `off_schedule` qui cite `day at` |
+| `eregion_core/scheduled_drill.py:544-549` | `too_soon` face à `MIN_GAP_S` (message « one in 6 days at most »), puis `_mark_played()` « this week is played » |
+| `eregion_core/scheduled_drill.py:349-371` | le registre `played.jsonl` : `_last_played` lit la dernière date jouée ; `_mark_played` écrit `drill`, `sha256`, `occurrence`, `played` |
+| `eregion_core/scheduled_drill.py:607` | `_end` publie le pouls avec `next = schedule.next(at)` |
+| `eregion_core/scheduled_drill.py:634-663` | `fingerprint` rend `day`, `at`, `on_calendar` ; `check` dit la prochaine occurrence |
 | `eregion_core/drill_arming.py:26-29` | `ARMED_FIELDS`, `PERMIT_FIELDS`, `PULSE_FIELDS` : aucun champ de rythme ; les lecteurs sont exacts (l.103-156) |
+| `eregion_core/runs_layout.py:32` | « the drill of the week » : la docstring qui range `drill.json` et `drills/played.jsonl` |
+| `drills/banc-hebdo.yaml:4`, `expectations/banc-hebdo.yaml:4` | le nom `banc-hebdo` dit la semaine. Cosmétique : le renommer changerait l'empreinte (`drill_changed`, un réarmement) et la copie d'Imladris. DRL2 garde le nom |
 
 ### 1.2 L'armement, depuis le poste de l'opérateur
 
 | Où | Ce qui suppose la semaine |
 |---|---|
 | `Makefile:2464-2498` | le bloc du drill : `DRILL` et `TARGETS` sur la ligne de commande seulement (`ORO_DRILL_ORIGIN`, l.2493) ; aucun rythme |
+| `Makefile:366-367` | l'aide : « Le drill de la semaine (DRL1) », et les deux commandes sans `DAYS` ni `AT` |
 | `infra/orodruin/drill_ops.py:59` | `LEAD_MIN = 20` : le réveil, 20 min avant l'heure |
 | `infra/orodruin/drill_ops.py:132-151` | `autostart_at` : la Logic App doit être hebdomadaire, **un** jour, une heure, une minute |
 | `infra/orodruin/drill_ops.py:172-176` | `expected_at` : le jour et l'heure du drill moins 20 min, sur une semaine |
@@ -85,7 +90,7 @@ ceux de `main` au 08/12 (bfe3ecbe0).
 |---|---|
 | `infra/orodruin/variables.tf:257-268` | `drill_autostart_at`, défaut `"tue 18:40"`, validé par une expression d'**un** jour |
 | `infra/orodruin/drill_autostart.tf:33, 59` | `autostart_at = split(" ", …)`, puis le paramètre `weekDay` d'un seul jour |
-| `infra/orodruin/drill_autostart.json:17, 54-57` | le paramètre `weekDay` (une chaîne) ; le déclencheur `frequency: Week`, `interval: 1`, `weekDays: [weekDay]` |
+| `infra/orodruin/drill_autostart.json:17, 52-57` | le paramètre `weekDay` (une chaîne) ; le déclencheur `frequency: Week`, `interval: 1`, `weekDays: [weekDay]` |
 | `infra/orodruin/drill_autostart.json:43` | créée `Disabled` : un redéploiement la remet à `Disabled`, donc un réarmement suit chaque apply qui la touche |
 | `infra/orodruin/drill_autostart.tf:108` | l'extinction DevTest d'Orodruin, chaque jour à `"2300"` UTC (pas de la semaine, mais la garde du §5 en dépend) |
 
@@ -94,7 +99,7 @@ ceux de `main` au 08/12 (bfe3ecbe0).
 | Où | Ce qui suppose la semaine |
 |---|---|
 | `infra/orodruin/variables.tf:60-69` | `channel_retention_days`, 9 jours (au moins 8) |
-| `infra/orodruin/main.tf:528` | la règle de cycle de vie : un blob non réécrit depuis 9 jours est supprimé. Le permis, réécrit à chaque occurrence (`scheduled_drill.py:310-337`), expire donc après 9 jours sans occurrence : une semaine et deux jours |
+| `infra/orodruin/main.tf:528` | la règle de cycle de vie : un blob non réécrit depuis 9 jours est supprimé. Le permis, réécrit à chaque occurrence (`scheduled_drill.py:319-346`), expire donc après 9 jours sans occurrence : une semaine et deux jours |
 
 ### 1.5 Imladris et la console
 
@@ -140,9 +145,9 @@ Le rythme doit donc vivre dans l'une des trois entrées. Il ne doit pas en ajout
 
 **Ce que vérifie la recommandation (A).**
 
-- `scheduled_drill` écrit le pouls `drill.json`, et ne le lit jamais (`scheduled_drill.py:197`, seul
+- `scheduled_drill` écrit le pouls `drill.json`, et ne le lit jamais (`scheduled_drill.py:206`, seul
   `publish_pulse`). Le rythme publié ne peut donc rien lancer.
-- Le permis est lu pour refuser seulement (`_permit`, `scheduled_drill.py:310-337`). Un permis au
+- Le permis est lu pour refuser seulement (`_permit`, `scheduled_drill.py:319-346`). Un permis au
   rythme différent de l'armement donnera `permit_mismatch`, comme une autre empreinte aujourd'hui.
 - Le minuteur systemd n'est pas une entrée. Un `OnCalendar` réécrit, ou un lancement à la main, ne
   joue rien hors d'un créneau armé (`off_schedule`, `WINDOW_S`) ni trop tôt (`too_soon`).
@@ -150,6 +155,14 @@ Le rythme doit donc vivre dans l'une des trois entrées. Il ne doit pas en ajout
   un pouvoir neuf. Celui qui écrit `~/drill/armed.json` choisit déjà le drill de l'image et ses cibles.
   Le plafond de l'image borne ce qu'il ajoute : au plus une occurrence par jour, au lieu d'une par
   semaine (§5).
+- **Ce que la frontière 10 doit dire autrement.** Sa décision assumée (`modele-de-menace.md`,
+  « Décisions assumées », et la ligne D de son tableau) dit « une fois par semaine » et « le
+  calendrier est public (le `schedule` est dans le dépôt) ». Avec un rythme armé, c'est **une fois
+  par jour au plus**, et le calendrier n'est plus forcément public : seul le rythme par défaut reste
+  dans le dépôt ; un rythme armé se lit dans le permis, le pouls et la console. Ce que fait la cible
+  à une heure armée reste lu d'abord comme un exercice, jusqu'à environ une heure par jour au lieu
+  d'une par semaine, toujours sur le banc seul. Les lots de code mettent ces deux phrases à jour
+  (§12).
 
 ---
 
@@ -206,7 +219,7 @@ en clair dans `armed.json` et dans le permis. L'image ne lit le rythme qu'à un 
 
 | Forme | Pour | Contre |
 |---|---|---|
-| **Des jours de la semaine, une heure UTC** (`DAYS=tue,fri AT=19:00`) — recommandée | systemd la prend telle quelle (`OnCalendar=Tue,Fri *-*-* 19:00:00 UTC`) ; la Logic App aussi, dans un seul déclencheur (`weekDays: [Tuesday, Friday]`, une heure, une minute) ; la garde des 23:00 est la même pour chaque jour (§5) ; le plus grand écart vaut au plus 7 jours, donc le permis, la rétention et l'alarme « silencieuse » restent justes (§7) | pas de « toutes les deux semaines » : le plus lent est une fois par semaine |
+| **Des jours de la semaine, une heure UTC** (`DAYS=tue,fri AT=19:00`) — recommandée | systemd la prend telle quelle (`OnCalendar=Tue,Fri *-*-* 19:00:00 UTC`) ; la Logic App aussi, dans un seul déclencheur (`weekDays: [Tuesday, Friday]`, une heure, une minute ; d'après son schéma, à mesurer, §6.1) ; la garde des 23:00 est la même pour chaque jour (§5) ; le plus grand écart vaut au plus 7 jours, donc le permis, la rétention et l'alarme « silencieuse » restent justes (§7) | pas de « toutes les deux semaines » : le plus lent est une fois par semaine |
 | Tous les N jours | couvre « tous les 3 jours », « toutes les 2 semaines » | systemd n'a pas d'« un jour sur N » ancré proprement ; il faut une date d'origine, et `occurrence()` devient un calcul neuf ; au-delà de 7 jours, le permis (9 jours) expire entre deux occurrences et l'alarme « silencieuse » (8 jours) sonne à tort ; une preuve de plus de 21 jours devient « vieillissante » |
 | Une expression cron | tout | trop large pour une garde : deux syntaxes à traduire (cron vers `OnCalendar`, cron vers la Recurrence), plusieurs heures par jour possibles, donc un plafond plus dur à juger |
 | Une heure par jour (mardi 19:00, vendredi 07:00) | souple | la Recurrence d'une Logic App applique ses heures à **tous** ses jours (`hours` × `minutes` pour chaque `weekDays`) : il faudrait un déclencheur par jour, et `autostart_at` lit aujourd'hui un seul déclencheur ; la garde des 23:00 se juge jour par jour |
@@ -225,8 +238,9 @@ Règles de lecture proposées :
 
 ## 5. Le plafond dans l'image
 
-Le plafond ne dit pas le rythme. Il borne tout rythme armé, même faux ou forcé. Il vit dans le code
-de l'image, et `scheduled_drill` le juge à chaque occurrence.
+Le plafond ne dit pas le rythme. Il borne tout rythme armé, même faux. Il vit dans le code de
+l'image, et `scheduled_drill` le juge à chaque occurrence. Il borne le minuteur, pas root sur
+Orodruin (« En bref »).
 
 | Garde | Aujourd'hui | Proposé |
 |---|---|---|
@@ -290,7 +304,7 @@ dans le même déclencheur, avec `weekDays` à plusieurs valeurs. Il faut que le
 |---|---|---|
 | **(i) Terraform, la variable `drill_autostart_at` à liste de jours** — recommandée | rien de neuf : le module la déploie déjà. L'armement garde son refus « apply first » : il lit la Logic App et compare ses jours et son heure aux jours armés, moins 20 min | changer `drill_autostart_at` (dans le `.tfvars` de l'utilisateur), `make orodruin-plan`, `make orodruin-lock` (l'apply), puis réarmer avec `DAYS` et `AT` (l'apply remet la Logic App à `Disabled`) |
 | (ii) L'armement réécrit le déclencheur, par l'identité de l'opérateur | le droit `Microsoft.Logic/workflows/write` pour l'opérateur (aujourd'hui l'armement lit, et appelle `enable` et `disable`). Un `PUT` du workflow hors de Terraform. Terraform suit le déploiement, pas le workflow : sa dérive ne se voit pas au plan (à mesurer), et le prochain redéploiement du modèle remet le rythme de la variable et l'état `Disabled` | réarmer seulement |
-| (iii) Un réveil chaque jour ; l'armement choisit les jours | rien de neuf | aucun, mais Orodruin est allumée chaque soir pour rien : environ 4 h 20 par jour (§9). **Écartée** |
+| (iii) Un réveil chaque jour ; l'armement choisit les jours | rien de neuf | aucun pour changer les jours, tant que l'heure (`AT`) ne change pas : le réveil est à `AT` moins 20 min, et une autre heure demande l'apply. Orodruin est allumée chaque soir pour rien : environ 4 h 20 par jour (§9). **Écartée** |
 
 **Recommandée : (i).** Le rythme est alors écrit à deux endroits (la variable et l'armement), mais
 l'armement refuse s'ils diffèrent : rien de faux ne passe sans être dit. L'opérateur n'a aucun droit
@@ -313,9 +327,21 @@ Le défaut de `drill_autostart_at` reste `"tue 18:40"`, celui de `banc-hebdo`.
 - Le permis porte le rythme (`days`, `at`), pour qu'Imladris sache quand une occurrence est attendue
   (7.2). `permit_of(armed)` le recopie de l'armement. Un permis à un autre rythme que l'armement
   refuse (`permit_mismatch`).
-- Une garde de cohérence, côté armement : refuser un rythme dont le plus grand écart, plus 2 jours,
-  dépasse la rétention lue. Avec la forme du §4 elle ne refuse jamais (7 + 2 = 9). Elle protège une
-  forme future plus lente, ou une rétention abaissée à 8 jours.
+- Une garde de cohérence, côté armement : refuser un rythme dont le plus grand écart, **plus 1 jour**,
+  dépasse la rétention lue. Un jour suffit : deux réécritures du permis sont au plus à l'écart du
+  rythme plus 30 min (`WINDOW_S`), et la règle ne supprime qu'un blob non réécrit depuis **plus** de
+  N jours (`delete_after_days_since_modification_greater_than`, `main.tf:528`). Il reste donc
+  environ 23 h 30 de marge. Avec 2 jours, la garde refuserait le drill hebdomadaire d'aujourd'hui sur une rétention de
+  8 jours, que Terraform accepte (`variables.tf:66`) et qui marche.
+- Avec la forme du §4, elle ne refuse jamais : le plus grand écart vaut au plus 7 jours, et la
+  validation de Terraform exige une rétention d'au moins 8 (7 + 1 = 8). Elle protège une forme future
+  plus lente.
+- **Comment l'armement lit la rétention.** Par une sortie Terraform neuve, `channel_retention_days`,
+  dans le même `terraform output -json` que le Makefile lit déjà pour `drill_autostart_id`
+  (`Makefile:2484`, `drill_ops.py autostart-id`) : aucun appel à Azure, aucun droit de plus. Sortie
+  absente (un module appliqué avant DRL2b) : la garde prend le plancher de la validation, 8 jours,
+  que tout état appliqué respecte, et le dit. État illisible : refus, comme `unreadable` pour le
+  démarrage planifié aujourd'hui.
 
 ### 7.2 Ce qu'Imladris lit pour savoir quand une occurrence était attendue
 
@@ -352,7 +378,7 @@ déjà « réarmement attendu ».
 
 ## 8. Une occurrence sautée
 
-Aujourd'hui, le créneau est marqué joué **avant** le jugement (`scheduled_drill.py:540`). Une
+Aujourd'hui, le créneau est marqué joué **avant** le jugement (`scheduled_drill.py:549`). Une
 occurrence refusée après le verrou (`not_placed`, une cible `not_ready`) compte donc comme jouée. Il
 n'y a pas de rattrapage avant la semaine suivante. Le 08/12, un `not_ready` à tort a coûté la semaine
 (DRL1h, #1897, le corrige).
@@ -372,9 +398,11 @@ s'il échoue. Sans rattrapage.
 
 ## 9. Le coût d'une occurrence de plus
 
-Ordres de grandeur de `drill-banc.md` §5.3 (à mesurer), par occurrence :
+Ordres de grandeur de `drill-banc.md` §5.3 (à mesurer). La deuxième colonne compte par occurrence ;
+les trois dernières comptent **par semaine**, selon le rythme. Seule la ligne de l'instantané compte
+autre chose : les points gardés à la fois (30 jours).
 
-| Poste | Par occurrence | Une par semaine | Deux par semaine | Chaque jour |
+| Poste | Par occurrence | Par semaine, à une par semaine | Par semaine, à deux par semaine | Par semaine, à une par jour |
 |---|---|---|---|---|
 | Orodruin allumée (D2als_v6), du réveil à l'extinction de 23:00 | environ 4 h 20 avec `AT=19:00` | 4 h 20 | 8 h 40 | environ 30 h |
 | La cible (gondolin, D2as_v6), si elle était éteinte | environ 4 h | 4 h | 8 h | environ 28 h |
@@ -438,8 +466,8 @@ console ne peut l'atteindre que par le canal, qui ne fait que refuser.
 
 ### Q-R2 — Sous quelle forme ?
 
-**Ce qu'on sait.** systemd et la Logic App prennent tels quels des jours de la semaine avec une heure
-commune. Avec une seule heure, la garde des 23:00 se juge une fois. Le plus grand écart vaut au plus
+**Ce qu'on sait.** systemd prend tels quels des jours de la semaine avec une heure commune. La Logic
+App aussi, d'après le schéma de sa Recurrence : c'est à mesurer au banc (§6.1). Avec une seule heure, la garde des 23:00 se juge une fois. Le plus grand écart vaut au plus
 7 jours : le permis (9 jours) et l'alarme « silencieuse » (8 jours) restent justes.
 
 **Options :**
@@ -455,8 +483,9 @@ commune. Avec une seule heure, la garde des 23:00 se juge une fois. Le plus gran
 
 ### Q-R3 — Quel plafond dans l'image ?
 
-**Ce qu'on sait.** Le plafond borne tout armement, même faux ou forcé. L'image le juge à chaque
-occurrence. Aujourd'hui, c'est une occurrence en 6 jours. Une occurrence par jour tient dans le
+**Ce qu'on sait.** Le plafond borne tout armement, même faux : le minuteur ne joue jamais au-delà.
+Il ne borne pas root sur Orodruin, qui lance déjà tout injecteur sous le contrat. L'image le juge à
+chaque occurrence. Aujourd'hui, c'est une occurrence en 6 jours. Une occurrence par jour tient dans le
 budget du modèle (5 $ par jour pour les exercices). Coût : environ 10 € par mois par occurrence
 hebdomadaire, et une carte à juger chacune.
 
@@ -472,15 +501,22 @@ hebdomadaire, et une carte à juger chacune.
 
 **Ce qu'on sait.** `drills/banc-hebdo.yaml` porte `day: tue`, `at: "19:00"`. Il est dans l'empreinte
 du drill. Un armement d'aujourd'hui (`armed.json` sans rythme) reste sur Orodruin jusqu'au
-réarmement.
+réarmement. **Un réarmement viendra de toute façon** : le modèle de la Logic App change (`weekDays`
+en tableau, DRL2b), et le prochain `orodruin-lock`, quel qu'il soit, le redéploie et remet la Logic
+App à `Disabled` (§12, geste 4). Les deux options ne diffèrent donc pas par le réarmement, mais par
+le moment où il devient obligatoire, et par le nombre de sources du rythme.
 
 **Options :**
 1. **Il devient le rythme par défaut (recommandée).** `DAYS` et `AT` omis, l'armement prend celui du
    fichier, et l'écrit en clair dans `armed.json` et le permis. Un `armed.json` de DRL1, sans rythme,
-   se lit comme armé au rythme du fichier : la nouvelle image ne casse pas le mardi déjà armé.
+   se lit comme armé au rythme du fichier : la nouvelle image ne casse pas le mardi déjà armé. Il
+   joue jusqu'à l'apply de la Logic App, que Jonathan place quand il veut, suivi du réarmement. Deux
+   sources : le fichier par défaut, l'armement qui l'écrit toujours en clair.
 2. **Il est retiré : `DAYS` et `AT` deviennent obligatoires à l'armement.** Une seule source. Mais
-   l'empreinte du drill change (`drill_changed`), et la nouvelle image refuse l'armement en place
-   jusqu'au réarmement : il faut réarmer le jour même de la mise à jour.
+   l'empreinte du drill change (`drill_changed`), et la nouvelle image refuse l'armement en place dès
+   qu'elle est sur Orodruin : l'image et le réarmement se font le même jour (l'apply juste avant,
+   pour ne réarmer qu'une fois), sinon le mardi saute. Le réarmement lui-même est le même qu'avec
+   l'option 1.
 
 ### Q-R5 — Qui écrit la Logic App ?
 
@@ -496,8 +532,9 @@ l'armement l'active ou la désactive seulement. Un apply qui la touche la remet 
 2. **L'armement réécrit le déclencheur, par l'identité de l'opérateur.** Un seul geste. Il faut le
    droit `workflows/write`, un `PUT` hors de Terraform, et le prochain redéploiement efface le rythme
    (dérive à mesurer).
-3. **Un réveil chaque jour, l'armement choisit les jours.** Aucun apply. Orodruin est allumée
-   environ 4 h 20 chaque soir pour rien. Écartée.
+3. **Un réveil chaque jour, l'armement choisit les jours.** Aucun apply pour changer les jours, tant
+   que l'heure (`AT`) ne change pas : une autre heure déplace le réveil, donc demande l'apply.
+   Orodruin est allumée environ 4 h 20 chaque soir pour rien. Écartée.
 
 ### Q-R6 — Une occurrence sautée : rattrapée ou non ?
 
@@ -566,6 +603,8 @@ DRL2a (l'image : le rythme armé, le plafond)
   rétention (§7.1).
 - `infra/orodruin/drill_autostart.json`, `drill_autostart.tf`, `variables.tf` : `weekDays` en
   tableau, `drill_autostart_at` à liste de jours (`"tue,fri 18:40"`), défaut `"tue 18:40"`.
+- `infra/orodruin/outputs.tf` : la sortie `channel_retention_days`, que le Makefile passe à
+  l'armement (§7.1).
 - `infra/orodruin/README.md`, `docs/operations.md` : la commande et ses deux variables.
 - À mesurer au banc, avant de dire que ça marche : la Recurrence à deux jours (§6.1).
 
@@ -586,24 +625,33 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
 
 ### Les gestes de Jonathan, après les trois lots
 
-Rien ne change sur le banc tant qu'il ne réarme pas avec `DAYS`.
+Le rythme du banc ne change pas tant qu'il ne réarme pas avec `DAYS`. L'apply du geste 4 coupe
+le drill jusqu'au réarmement du geste 5 : les deux se font ensemble.
 
 1. Relire la release (porte de release, relecture Opus 5.5), puis la publier : Imladris suit par
    son CD.
 2. Mettre Orodruin sur la release : `make orodruin-push REF=<la release>`. Avec Q-R4 « par défaut »,
-   le mardi déjà armé continue de jouer.
-3. Appliquer la Logic App, son plan relu : `make orodruin-plan`, puis `make orodruin-lock`. C'est
-   nécessaire même pour garder le mardi : le modèle ARM change (`weekDays` en tableau), et l'apply
-   remet la Logic App à `Disabled`. Pour un autre rythme, `drill_autostart_at = "tue,fri 18:40"`
-   dans le `.tfvars` d'abord.
-4. Réarmer : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=<vm> DAYS=tue,fri AT=19:00`, à
+   le mardi déjà armé continue de jouer, jusqu'à l'apply du geste 4.
+3. Mettre la copie du dépôt de l'opérateur sur la release (`git fetch --tags`, puis
+   `git switch --detach <la release>`). Les gestes 4 et 5 se lancent depuis elle : le plan et l'apply
+   lisent son module Terraform, l'armement son `Makefile` et son `drill_ops.py`. Une copie plus
+   ancienne appliquerait l'ancien modèle de la Logic App et ne connaîtrait ni `DAYS` ni `AT`.
+4. Appliquer la Logic App, son plan relu : `make orodruin-plan`, puis `make orodruin-lock`. Pour
+   garder le mardi, ce n'est pas nécessaire tout de suite : l'occurrence ne lit jamais la Logic App,
+   et l'ancienne (`weekDays: ["Tuesday"]`, activée) continue de réveiller Orodruin. Mais le modèle
+   ARM change (`weekDays` en tableau) : le prochain `orodruin-lock`, quel qu'il soit, le redéploie et
+   remet la Logic App à `Disabled`. Le faire maintenant, suivi du réarmement (geste 5), plutôt qu'au
+   détour d'un apply sans rapport qui couperait le drill. Pour un autre rythme, l'apply est
+   nécessaire, `drill_autostart_at = "tue,fri 18:40"` dans le `.tfvars` d'abord.
+5. Réarmer : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=<vm> DAYS=tue,fri AT=19:00`, à
    blanc, puis `make orodruin-drill-arm` avec les mêmes arguments.
-5. La première occurrence au nouveau rythme : celle du minuteur, à son heure, Jonathan présent
+6. La première occurrence au nouveau rythme : celle du minuteur, à son heure, Jonathan présent
    (`make orodruin-kill` à portée), comme pour DRL1.
-6. À mesurer au banc : le réveil à chaque jour de la liste, le pouls « armed » avec son rythme, la
+7. À mesurer au banc : le réveil à chaque jour de la liste, le pouls « armed » avec son rythme, la
    ligne du drill dans la console, l'alarme `not_run` d'un jour armé hors mardi.
 
-Pour un autre utilisateur, les mêmes gestes, sur son Orodruin, avec son `.tfvars` et ses jours.
+Pour un autre utilisateur, les mêmes gestes, sur son Orodruin, avec sa copie du dépôt sur la release
+(geste 3), son `.tfvars` et ses jours.
 
 ---
 
