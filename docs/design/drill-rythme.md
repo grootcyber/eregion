@@ -25,7 +25,7 @@
 - **La Logic App** (§6) suit le rythme par sa variable Terraform, qui prend une liste de jours.
   L'armement garde son refus « apply first » si elle ne réveille pas Orodruin 20 min avant chaque
   créneau armé.
-- **Imladris** (§7) lit le rythme attendu dans le permis, recoupé avec le pouls. Il ne peut
+- **Imladris (anciennement H0)** (§7) lit le rythme attendu dans le permis, recoupé avec le pouls. Il ne peut
   qu'alerter.
 - **Une occurrence sautée** (§8) compte toujours comme jouée. La suivante vient au créneau suivant,
   sans rattrapage.
@@ -99,7 +99,7 @@ ceux de `main` au 08/12 (09c9c7628, après DRL1h).
 | Où | Ce qui suppose la semaine |
 |---|---|
 | `infra/orodruin/variables.tf:60-69` | `channel_retention_days`, 9 jours (au moins 8) |
-| `infra/orodruin/main.tf:528` | la règle de cycle de vie : un blob non réécrit depuis 9 jours est supprimé. Le permis, réécrit à chaque occurrence (`scheduled_drill.py:319-346`), expire donc après 9 jours sans occurrence : une semaine et deux jours |
+| `infra/orodruin/main.tf:528` | la règle de cycle de vie : un blob non réécrit depuis 9 jours est supprimé. Le permis, réécrit à chaque occurrence (`scheduled_drill.py:319-347`), expire donc après 9 jours sans occurrence : une semaine et deux jours |
 
 ### 1.5 Imladris et la console
 
@@ -147,7 +147,7 @@ Le rythme doit donc vivre dans l'une des trois entrées. Il ne doit pas en ajout
 
 - `scheduled_drill` écrit le pouls `drill.json`, et ne le lit jamais (`scheduled_drill.py:206`, seul
   `publish_pulse`). Le rythme publié ne peut donc rien lancer.
-- Le permis est lu pour refuser seulement (`_permit`, `scheduled_drill.py:319-346`). Un permis au
+- Le permis est lu pour refuser seulement (`_permit`, `scheduled_drill.py:319-347`). Un permis au
   rythme différent de l'armement donnera `permit_mismatch`, comme une autre empreinte aujourd'hui.
 - Le minuteur systemd n'est pas une entrée. Un `OnCalendar` réécrit, ou un lancement à la main, ne
   joue rien hors d'un créneau armé (`off_schedule`, `WINDOW_S`) ni trop tôt (`too_soon`).
@@ -333,6 +333,9 @@ Le défaut de `drill_autostart_at` reste `"tue 18:40"`, celui de `banc-hebdo`.
   N jours (`delete_after_days_since_modification_greater_than`, `main.tf:528`). Il reste donc
   environ 23 h 30 de marge. Avec 2 jours, la garde refuserait le drill hebdomadaire d'aujourd'hui sur une rétention de
   8 jours, que Terraform accepte (`variables.tf:66`) et qui marche.
+- **Limite connue de cette marge** : elle suppose que chaque occurrence atteigne `_permit` ; une
+  occurrence non réveillée, ou refusée avant `_permit`, ne réécrit pas le permis, qui expire alors
+  après 9 jours sans réécriture (fermé par défaut, comme aujourd'hui).
 - Avec la forme du §4, elle ne refuse jamais : le plus grand écart vaut au plus 7 jours, et la
   validation de Terraform exige une rétention d'au moins 8 (7 + 1 = 8). Elle protège une forme future
   plus lente.
@@ -514,8 +517,8 @@ le moment où il devient obligatoire, et par le nombre de sources du rythme.
    sources : le fichier par défaut, l'armement qui l'écrit toujours en clair.
 2. **Il est retiré : `DAYS` et `AT` deviennent obligatoires à l'armement.** Une seule source. Mais
    l'empreinte du drill change (`drill_changed`), et la nouvelle image refuse l'armement en place dès
-   qu'elle est sur Orodruin : l'image et le réarmement se font le même jour (l'apply juste avant,
-   pour ne réarmer qu'une fois), sinon le mardi saute. Le réarmement lui-même est le même qu'avec
+   qu'elle est sur Orodruin : l'image et le réarmement se font avant le prochain créneau (le même
+   jour, au plus simple ; l'apply juste avant, pour ne réarmer qu'une fois), sinon le mardi saute. Le réarmement lui-même est le même qu'avec
    l'option 1.
 
 ### Q-R5 — Qui écrit la Logic App ?
