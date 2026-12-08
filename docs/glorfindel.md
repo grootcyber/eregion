@@ -1003,7 +1003,8 @@ pose ses refus : les connexions **neuves** de l'adresse sont refusées, une sess
 continue (R-B17, `docs/design/registre-isolation.md`). **Mesuré pour un blocage le 08/12** (ISO6, #1535 :
 une adresse bloquée à la main) : ses connexions neuves refusées 6 fois sur 6, de 90 s à 7 min 46 s après le
 blocage ; une session active et une inactive, ouvertes avant lui, intactes plus de 9 min après. Un blocage
-manuel ne coupe jamais une session. **La décision de Jonathan du 07/12** (Q1, option 3,
+posé à la main par la CLI ne coupe jamais une session (une carte approuvée coupe quand sa preuve est tenue,
+ci-dessous). **La décision de Jonathan du 07/12** (Q1, option 3,
 « couper si vu réussi ») :
 
 - **Une connexion réussie vue depuis l'adresse** (une ligne sshd « Accepted » : la marque de la corrélation
@@ -1061,9 +1062,10 @@ encore la Run Command de la VM** (Azure documente une seule Run Command à la fo
 ensuite sur cette VM pourrait voir sa propre coupure refusée en conflit (l'isolement dit alors sa coupure
 en échec ; à mesurer au banc avec ISO6). AWS : `unsupported`. Conteneurs, tunnels du noyau et UDP ne sont
 pas vus ; Windows n'est pas géré. **La preuve au banc reste au second passage d'ISO6** (#1535 ; le
-premier, le 08/12, a mesuré la session laissée par un blocage manuel) : une session après un brute force
-réussi, coupée ; une session sans connexion vue, laissée, et la carte qui le dit ; la forme qu'écrit
-`ss` d'une adresse IPv4 sur une socket double pile ; la Run Command de la coupure absente des cartes de
+premier, le 08/12, a mesuré la session laissée par un blocage posé à la main par la CLI) : une session
+après un brute force réussi, coupée ; une session sans connexion vue, laissée, et la carte qui le dit ; la
+lecture d'une adresse IPv4 sur une socket double pile par le `ss` de l'image de la VM (mesurée en local
+seulement, iproute2 6.1.0 : `dst a.b.c.d` y nomme aussi la socket double pile) ; la Run Command de la coupure absente des cartes de
 SID1 ; le refus du rôle Session Drain qui laisse le blocage non vérifié ; une coupure `pending` suivie d'un
 isolement de la même VM. Le faux Azure tient déjà les sessions ouvertes (`tests/unit/fake_sessions.py`) : la
 coupure et la machine à invariants (I3K, I4K) s'y jouent sur des sessions qui existent.

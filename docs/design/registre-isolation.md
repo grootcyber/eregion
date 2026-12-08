@@ -404,11 +404,14 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   par la CLI, le blocage vérifié). Les connexions neuves de l'adresse refusées 6 fois sur 6 (une
   expiration), de 90 s à 7 min 46 s après le blocage ; deux sessions ouvertes avant lui, l'une active,
   l'autre inactive (le keepalive de sshd, 120 s), intactes plus de 9 min après ; la levée vérifiée.
-  L'hypothèse d'Azure tient : **un blocage ne coupe pas une session déjà ouverte**. Un blocage manuel
-  n'en coupe jamais (la décision du 07/12 ne coupe qu'après une connexion réussie vue, ci-dessous).
+  L'hypothèse d'Azure tient : **un blocage ne coupe pas une session déjà ouverte**. Un blocage posé à la
+  main par la CLI n'en coupe jamais (la décision du 07/12 ne coupe qu'après une connexion réussie vue,
+  autonome ou à l'approbation d'une carte qui l'annonce, ci-dessous).
   **Ce qui n'a pas été mesuré** : la coupure d'ISO6b (un brute force réussi, puis le blocage et son
-  `ss -K`), ni la forme sous laquelle `ss` écrit une adresse IPv4 sur une socket double pile — le second
-  passage au banc, après ISO6b.
+  `ss -K`), ni la lecture d'une adresse IPv4 sur une socket double pile par le `ss` de l'image de la VM —
+  le second passage au banc, après ISO6b. Mesuré en local seulement (iproute2 6.1.0, la boucle locale) :
+  `dst a.b.c.d` nomme aussi la socket double pile `::ffff:a.b.c.d`, `dst [::ffff:a.b.c.d]` jamais une
+  socket IPv4.
 - **Pourquoi haute.** Le blocage est l'action autonome de la 1.0, et son verdict ne disait pas
   cette limite. Comme R-E04 : haute tant que l'hypothèse d'Azure tient ; moyenne si le verdict dit tout de
   suite « connexions neuves seulement ». Codex (H4) ; l'hypothèse sur Azure, mesurée le 08/12 : elle tient.
@@ -437,13 +440,15 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   coupure de la VM. Code : `glorfindel/block_cut.py` ; tests : `tests/unit/test_block_cut.py`, M2520–M2524.
 - **Le faux Azure** (ISO6, #1535) tient l'état « connexion établie » (`tests/unit/fake_sessions.py`) : une
   session s'ouvre quand les NSG la laissent entrer, aucune règle ne la ferme, seul un `ss -K` lancé dans
-  la VM le fait, lu selon son filtre. La machine à invariants en tire (`someone_logs_in`,
+  la VM le fait, lu selon son filtre comme `ss` le lit (`and` et `or` au même rang, de gauche à droite,
+  mesuré sur iproute2 6.1.0). La machine à invariants en tire (`someone_logs_in`,
   `block_after_a_login_seen`) et juge deux propriétés sur les sessions du monde du test (A0) : I3K, ce que
   la coupure compte de restant est ce qui reste (aucune quand elle se dit faite), un blocage sans connexion
   vue se dit « new connections only » ; I4K, la coupure ne ferme que les sessions de l'adresse sur sa VM.
-  L'hypothèse la plus stricte sur `ss`, **non mesurée** : `dst a.b.c.d` ne nomme que la socket IPv4,
-  `dst [::ffff:a.b.c.d]` que la socket double pile ; le filtre du code nomme les deux, donc tient sous
-  l'une ou l'autre lecture. Tests : `tests/unit/test_fake_sessions.py` ; mutants M5683–M5685.
+  La lecture la plus stricte de la double pile : `dst a.b.c.d` ne nomme que la socket IPv4,
+  `dst [::ffff:a.b.c.d]` que la socket double pile (mesuré en local, `ss` est plus large ; celui de
+  l'image de la VM, au second passage) ; le filtre du code nomme les deux, donc tient sous l'une ou
+  l'autre lecture. Tests : `tests/unit/test_fake_sessions.py` ; mutants M5683–M5685.
 - **État.** Traité dans le code par **ISO6b** (#1824) ; **mesuré pour Azure seul** le 08/12 (ISO6, #1535) ;
   ouvert : la coupure d'ISO6b au banc, au second passage.
 - **Ce qui le ferme.** Le second passage au banc : une session ouverte après un brute force réussi,
