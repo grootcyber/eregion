@@ -163,3 +163,11 @@ topologies:
   #    toucher l'autre (revue 2026-10 : any/any sur un NSG partagé coupait les deux)
   sharednsg:
     enabled: false
+
+  # 9. Deux VM jetables pour un banc daté (EPH1) : ephemeral-a (isolation, blocage),
+  #    ephemeral-b (restore, probation), dans rg-celebrimbor, posées par un apply CIBLÉ —
+  #    `make celebrimbor-plan TOPO=ephemeral` puis `make celebrimbor-up TOPO=ephemeral` —,
+  #    détruites par `make celebrimbor-down TOPO=ephemeral`. Jamais enabled: true ici : un apply
+  #    complet toucherait le banc de base (topo_ephemeral.tf, docs/operations.md).
+  ephemeral:
+    enabled: false

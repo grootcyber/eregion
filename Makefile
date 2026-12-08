@@ -160,6 +160,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	annatar-shell glorfindel-shell \
 	venv install lock audit test test-unit lint annatar-simulate annatar-simulate-gap clean release release-draft manuel \
 	canary-jit providers-lock celebrimbor-init celebrimbor-plan celebrimbor-up celebrimbor-down celebrimbor-output celebrimbor-stop celebrimbor-start \
+	celebrimbor-topo-check celebrimbor-ephemeral-backup \
 	celebrimbor-logs-plan celebrimbor-logs-up celebrimbor-auditd-plan celebrimbor-auditd-up celebrimbor-flows-plan celebrimbor-flows-up celebrimbor-dcr-plan celebrimbor-dcr-up celebrimbor-process-io-plan celebrimbor-process-io-up celebrimbor-audit-channel-plan celebrimbor-audit-channel-up celebrimbor-noise-plan celebrimbor-noise-up \
 	celebrimbor-identity-plan celebrimbor-identity-up celebrimbor-unit-prepare celebrimbor-users-plan celebrimbor-users-up \
 	celebrimbor-reader-key celebrimbor-reader-plan celebrimbor-reader-up celebrimbor-reader-profile \
@@ -262,6 +263,8 @@ help:
 	@echo "  make celebrimbor-up   [TOPO=] [INSTANCE=] [YES=1]  Apply baseline (+ topos) ; plan montré et confirmé, sauf YES=1"
 	@echo "  make celebrimbor-down TOPO=x                Détruit UNE topo (baseline préservé)"
 	@echo "  make celebrimbor-down CONFIRM=<instance>    Teardown TOTAL (gardé, baseline inclus)"
+	@echo "  make celebrimbor-plan|up|down TOPO=ephemeral  The two disposable bench VMs, by their -target only (EPH1)"
+	@echo "  make celebrimbor-ephemeral-backup           Back them up now (apply after 02:00 UTC)"
 	@echo "  make celebrimbor-stop / celebrimbor-start         Éteint/rallume le banc (sans détruire) ; VM=<nom> pour une seule"
 	@echo "                                                    VM ; stop épargne les VM always-on (bree), sauf ALL=1"
 	@echo "  make celebrimbor-output [INSTANCE=]         Fragment glorfindel-config.yaml généré"
@@ -868,7 +871,27 @@ glorfindel-shell: build-glorfindel
 #   make celebrimbor-down TOPO=multinic        # destruction SCOPÉE de la/les topo(s) — baseline préservé
 #   make celebrimbor-down CONFIRM=<instance>   # teardown TOTAL (baseline INCLUS) — confirmation obligatoire
 #   Retirer une topo proprement = enabled:false dans config.yaml + celebrimbor-up (reconcile).
-#   Convention : chaque topo doit définir `azurerm_resource_group.<topo>` (count) → la cible -target.
+#   Convention : chaque topo définit `azurerm_resource_group.<topo>` (count) → la cible -target du down ;
+#   sauf une topo qui déclare ses -target (TOPO_TARGETS_<topo>, ci-dessous) : elle vit dans un groupe
+#   du banc, et plan, up et down ne visent qu'elle.
+#
+# EPH1 (#1880) : une topologie CIBLÉE (TOPO_TARGETS_<nom>, aujourd'hui ephemeral : les deux VM
+# jetables, topo_ephemeral.tf) se pose dans rg-celebrimbor par un plan et un apply qui ne visent
+# QU'ELLE : `make celebrimbor-plan TOPO=ephemeral`, `make celebrimbor-up TOPO=ephemeral`, puis
+# `make celebrimbor-down TOPO=ephemeral`. Un apply complet retirerait les règles de Glorfindel d'un
+# NSG et toucherait le disque LUN 10 de gondolin : jamais pour elle (elle reste enabled: false dans
+# config.yaml ; la retirer = le down, pas un reconcile). Rien de topo_ephemeral.tf ne référence une
+# ressource gérée du banc (data sources par leur nom), d'où un plan sans aucune ressource du banc
+# (tests/ephemeral_target.tftest.hcl). Le garde d'abonnement d'abord (CELEBRIMBOR_SUB_GUARD) ; une
+# topo ciblée mêlée à une autre dans TOPO est refusée (l'autre ferait un apply non ciblé). Ces
+# -target sont les ressources de topo_ephemeral.tf, une à une (tests/unit/test_bench_ephemeral.py).
+#   make celebrimbor-ephemeral-backup          # une sauvegarde tout de suite (apply après 02:00 UTC)
+comma := ,
+TOPO_LIST = $(subst $(comma), ,$(TOPO))
+TOPO_TARGETS_ephemeral = -target=azurerm_virtual_network.ephemeral -target=azurerm_subnet.ephemeral -target=azurerm_network_security_group.ephemeral -target=azurerm_subnet_network_security_group_association.ephemeral -target=azurerm_public_ip.ephemeral -target=azurerm_network_interface.ephemeral -target=azurerm_linux_virtual_machine.ephemeral -target=azurerm_virtual_machine_extension.ephemeral_ama -target=azurerm_monitor_data_collection_rule_association.ephemeral -target=azurerm_role_assignment.ephemeral_ama_dcr -target=azurerm_backup_protected_vm.ephemeral
+TOPO_TGT = $(strip $(foreach t,$(TOPO_LIST),$(TOPO_TARGETS_$(t))))
+TOPO_UNTARGETED = $(strip $(foreach t,$(TOPO_LIST),$(if $(TOPO_TARGETS_$(t)),,$(t))))
+TOPO_DOWN_TGT = $(strip $(foreach t,$(TOPO_LIST),$(or $(TOPO_TARGETS_$(t)),-target=azurerm_resource_group.$(t)[0])))
 
 # Canary of the just-in-time isolation: re-checks, on the latest azurerm provider, the
 # Terraform behavior Glorfindel's isolation relies on (throwaway stack, ~5 min, free resources
@@ -899,29 +922,35 @@ providers-lock:
 celebrimbor-init:
 	$(TF) init
 
-celebrimbor-plan: celebrimbor-init
+# EPH1 : avant terraform (même init), pour une topo ciblée — le refus d'un mélange, puis le garde
+# d'abonnement. Sans topo ciblée dans TOPO : rien (multinic, sharednsg, le banc : inchangés).
+celebrimbor-topo-check:
+	$(if $(and $(TOPO_TGT),$(TOPO_UNTARGETED)),@echo "!! TOPO='$(TOPO)' mixes a targeted topology ($(filter-out $(TOPO_UNTARGETED),$(TOPO_LIST))) with others ($(TOPO_UNTARGETED)): their apply would not be targeted. One command per topology. terraform is not run." >&2; exit 1)
+	$(if $(TOPO_TGT),$(CELEBRIMBOR_SUB_GUARD))
+
+celebrimbor-plan: celebrimbor-topo-check celebrimbor-init
 	@$(TF) workspace select -or-create $(INSTANCE)
-	@if [ -n "$(TOPO)" ]; then \
+	@set -f; if [ -n "$(TOPO)" ]; then \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
-	   $(TF) plan -var="topo_filter=[$$filter]"; \
+	   $(TF) plan -var="topo_filter=[$$filter]"$(if $(TOPO_TGT), $(TOPO_TGT)); \
 	 else \
 	   $(TF) plan; \
 	 fi
 
-celebrimbor-up: celebrimbor-init
+celebrimbor-up: celebrimbor-topo-check celebrimbor-init
 	@$(TF) workspace select -or-create $(INSTANCE)
-	@if [ -n "$(TOPO)" ]; then \
+	@set -f; if [ -n "$(TOPO)" ]; then \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
-	   $(TF) apply -var="topo_filter=[$$filter]"$(if $(YES), -auto-approve); \
+	   $(TF) apply -var="topo_filter=[$$filter]"$(if $(TOPO_TGT), $(TOPO_TGT))$(if $(YES), -auto-approve); \
 	 else \
 	   $(TF) apply$(if $(YES), -auto-approve); \
 	 fi
 	@echo "" && echo "  Fragment glorfindel-config → make celebrimbor-output"
 
-celebrimbor-down:
+celebrimbor-down: celebrimbor-topo-check
 	@$(TF) workspace select $(INSTANCE)
 	@set -f; if [ -n "$(TOPO)" ]; then \
-	   targets=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++) printf "-target=azurerm_resource_group.%s[0] ", $$i}'); \
+	   targets='$(TOPO_DOWN_TGT)'; \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
 	   echo ">> Destruction SCOPÉE topo(s) '$(TOPO)' sur l'instance '$(INSTANCE)' (baseline préservé)"; \
 	   $(TF) destroy $$targets -var="topo_filter=[$$filter]"; \
@@ -935,6 +964,24 @@ celebrimbor-down:
 	   fi; \
 	   $(TF) destroy; \
 	 fi
+
+# EPH1 : la première sauvegarde des deux VM jetables, tout de suite — quand l'apply passe après la
+# sauvegarde de la nuit (politique daily du banc, 02:00 UTC) : sans elle, pas de point de
+# restauration avant la nuit suivante. Gardée 7 jours (le banc en dure deux). L'opération est
+# asynchrone : `az backup job list` la suit (docs/operations.md, « Les VM jetables du banc (EPH1) »).
+# Le garde d'abonnement d'abord : az agit sur l'abonnement actif.
+EPH_NS = $(if $(filter-out default,$(INSTANCE)),-$(INSTANCE))
+
+celebrimbor-ephemeral-backup:
+	$(CELEBRIMBOR_SUB_GUARD)
+	@until=$$(date -u -d '+7 days' +%d-%m-%Y); \
+	 for k in a b; do \
+	   vm=vm-celebrimbor-ephemeral-$$k$(EPH_NS); \
+	   echo ">> backing up $$vm now (kept until $$until)"; \
+	   az backup protection backup-now --resource-group rg-celebrimbor$(EPH_NS) --vault-name rsv-celebrimbor-erebor$(EPH_NS) \
+	     --backup-management-type AzureIaasVM --container-name $$vm --item-name $$vm --retain-until $$until -o none || exit 1; \
+	 done
+	@echo "  Follow: az backup job list --resource-group rg-celebrimbor$(EPH_NS) --vault-name rsv-celebrimbor-erebor$(EPH_NS) -o table"
 
 celebrimbor-output:
 	@$(TF) workspace select $(INSTANCE)
