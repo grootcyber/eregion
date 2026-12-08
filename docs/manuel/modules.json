@@ -1731,6 +1731,19 @@
    "doc": "docs/design/blocage-groupe.md"
   },
   {
+   "id": "g-blocage-groupe-balayage",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The sweep after a lost state, and the form kept (BLK2b4c): the orphan sweep lets a probation hold its own ports rule only, never a deleted VM's block on its address handed on (U1, on the path in use today too); a grouped pair a third party narrowed keeps its protocol and ports when an address is taken out, read back; a NIC without an NSG of its own, its state lost, has its grouped pair looked for on every NSG; the candidate rule F2 in the grouped machine, the U1 and I7 sequences frozen; still behind the switch that is off, BLK2b5 turns it on after the bench",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "BLK2b4c"
+   ],
+   "issue": 1822,
+   "doc": "docs/design/blocage-groupe.md"
+  },
+  {
    "id": "g-mouvement-lateral",
    "composant": "glorfindel",
    "poste": "g-garder",
