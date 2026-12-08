@@ -670,7 +670,10 @@ et la probation.
   LEV3c, seul le `Succeeded` de la désallocation était lu ; désormais son `Started` doit venir au plus
   tôt à l'instant du `Succeeded` de la commande, et les « 3 s d'écart » du 09/11 ne disent pas quels
   événements ont été comparés. S'il est inversé, chaque levée est retenue, raison « the deallocation … begins
-  before the command's success » : le sens sûr, que LEV4 et LEV7 montreraient alors au banc. Limite assumée :
+  before the command's success » : le sens sûr, que LEV4 et LEV7 montreraient alors au banc. Au même banc,
+  l'ordre dans l'opération de la commande elle-même : la porte n'excuse son `Started` et son `Accepted` que
+  datés au plus tard à l'instant de son `Succeeded` (relecture 2) ; datés après, la neutralisation n'est
+  plus excusée, la porte se dit « open » et la levée est retenue, le même sens sûr. Limite assumée :
   une commande de cette identité suivie de sa propre désallocation, puis d'un restore, ne se distingue pas
   de la neutralisation (`registre-isolation.md`, R-E10).
 
