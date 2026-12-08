@@ -3,11 +3,18 @@
   `docs/design/blocage-groupe.md` §7, §8, §10, §11, §14). The maintainer's answer of 07/12 (BLK2-Q1,
   « Watch partout »), written: the watch's reassertion pass first moves every VM's pairs per address into
   its NIC's grouped pair, whatever its mode, `human_only` included — the form only, never a new block, said
-  in the report (`glorfindel/response/grouped_migration.py`). The grouped pair is written and read back
+  in the report (`glorfindel/response/grouped_migration.py`): each half of the grouped pair gets what Azure
+  holds in it now, plus the moved address, at its number — never the state's members (one Azure no longer
+  holds is not written again), never the union of both halves (a foreign address held one way stays one
+  way), the grouped pair never moved up past an allow. The migration runs in its own `try`, before the
+  reassertion's: an exception of it never skips the reassertion. An address the guard refuses now is moved
+  anyway, still held on Azure, and said on the card (ISO9). The grouped pair is written and read back
   before the old pair is taken off; the grouped placement is persisted with the old one kept, so a crash
   anywhere leaves both placements named and the next pass ends the move; it runs under the VM's lock
   (`glorfindel/providers/azure/grouped_migrate.py`). An old pair an allow separates from the grouped pair
-  stays, said (I4D, its second name included); an old pair gone from Azure, a half alone or a turned pair is
+  stays, said (I4D, its second name included, and the other way: a grouped pair numbered before it with an
+  allow between keeps the old pair, nothing written); a kept pair is neither counted as moved nor chosen
+  again at the next pass; an old pair gone from Azure, a half alone or a turned pair is
   left as it is. A promotion (« Extend to subnet ») takes an address out of the grouped pair only once the
   perimeter's two rules read back as a block of it and no allow lies between (`grouped_cover.py`);
   otherwise the address stays in the grouped pair, said. The admission counts by NSG and by direction:
@@ -23,8 +30,8 @@
   `grouped_migrated` is not a decision, mirrored in the console. Nothing turns on: the switch (`grouped_names.GROUPED`) stays off until BLK2b5.
   - Tests: `tests/unit/test_grouped_migrate.py`, `tests/unit/test_invariants_grouped.py` (two rules: a
     block per address with the switch off, and the migration under a drawn fault, no attacker flow opened);
-    mutants M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595, M5565 and M5570 to M5573
-    (`scripts/mutants/BLK2b4.py`).
+    mutants M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595, M5565, M5570 to M5573 and M5613 to
+    M5620 (`scripts/mutants/BLK2b4.py`).
 
 ### Changed
 - **Contract `fournisseur` 1.0 (rewritten before the freeze): the hook `migrate_grouped` declared** (BLK2b4,
