@@ -685,7 +685,7 @@ est partielle. Un membre abandonné ou gardé dans un seul sens par le rejugemen
 aussi dans le résultat (la limite (a) de BLK2b2).
 
 **Livré par BLK2b3 (éteint ; BLK2-Q4 « Liste par NSG, la nôtre »)** — `glorfindel/providers/azure/perimeter_list.py`,
-mutants M2592, M5577 à M5584, M5663 à M5669, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
+mutants M2592, M5577 à M5584, M5663 à M5669, M5672, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
 `_block_ip_subnet` écrit la paire par adresse d'aujourd'hui, et rien ne change sur `main`.
 - **La liste.** Une paire par NSG, `glorfindel-block-perimeter-<empreinte>` et `-out`
   (`glorfindel-block-perimeter6-` pour IPv6). L'empreinte : 16 caractères hexadécimaux du SHA-256 de
@@ -712,11 +712,18 @@ mutants M2592, M5577 à M5584, M5663 à M5669, `tests/unit/test_perimeter_list.p
   (`migrate_grouped`, `perimeter_movable`). La liste est écrite, l'entrée persistée avec `perimeter_from`,
   puis seulement l'ancienne paire retirée. I4D : une allow entre l'ancienne paire et la liste la garde, et
   c'est dit (M5582). Un crash à sa suppression la laisse notée, et la passe suivante finit. La forme
-  seule, jamais un flux (relectures r1 et r2) :
+  seule, jamais un flux (relectures r1, r2 et r3) :
   - la liste reçoit ce qu'Azure y tient maintenant, moitié par moitié, plus l'adresse déplacée, jamais
     les membres de l'état (`form_only`, comme `_migrate_lists` de BLK2b4). Un membre qu'Azure a perdu
     reste perdu, dans tous les modes : c'est à la réaffirmation de le juger, selon le mode de sa VM
     (M5668) ;
+  - une liste rétrécie par quelqu'un (un protocole, un port, ou son autre côté : la destination en entrée,
+    la source en sortie, plus `*`) n'est jamais réécrite par la migration : la migration l'écrirait dans
+    la forme entière de Glorfindel (protocole `*`, tous ports, `*` de l'autre côté) et fermerait un flux,
+    dans tous les modes. La liste reste telle quelle, rien n'est écrit, et c'est dit (une ligne `kept` :
+    « the list's form changed by someone », à la réaffirmation de la juger ; `list_form_why`, le
+    `_whole_form` de BLK2b4, relecture r3, M5672). Un blocage ou une levée d'une autre adresse qui
+    réécrit une liste rétrécie la remet entière, comme une réaffirmation (L1W, hors de la migration) ;
   - une ancienne paire qui couvre plus que son adresse (une source ajoutée, un /24) ou rétrécie (un port,
     un protocole) n'est ni reprise ni supprimée : gardée telle quelle, et c'est dit (`old_pair_why`,
     M5663). Le même contrôle se refait juste avant la suppression (`_retire_old_perimeter`, M5664) : la
@@ -1456,7 +1463,9 @@ BLK1c et L1W (`perimeter_writes.jsonl`) refaits pour elle, un verrou par NSG à 
 **Livré, éteint** (§8) : M2592 (la levée qui attend tous les détenteurs), plus M5577 à M5584 (le journal,
 le verrou du NSG, l'intention avant le PUT, la promotion, I4D à la migration, BLK1, le rejugement), et
 M5663 à M5667 (relecture r1 : une ancienne paire qui couvre plus, une allow avant elle, l'abandon chez
-tous les détenteurs, hors de l'hôte de la watch).
+tous les détenteurs, hors de l'hôte de la watch), M5668 et M5669 (relecture r2 : la migration à la forme
+seule, aucun état d'une autre VM hors de son verrou), M5672 (relecture r3 : la migration ne réécrit
+jamais une liste rétrécie).
 
 **Ce qui a changé depuis les versions précédentes de cette note** : 10 et 6 mutants sont devenus 13 et 8
 à la relecture r1, puis 20 et 16 à la relecture croisée. BLK2b1 garde ses 13 (le 5 restreint à la forme,
