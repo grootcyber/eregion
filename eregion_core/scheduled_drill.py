@@ -71,6 +71,12 @@ WATCH_WAIT_S = 10 * 60
 # already running counts as ready with a Heartbeat this recent.
 READY_WAIT_S = 10 * 60
 POLL_S = 30.0
+# A Heartbeat is stamped on its VM and judged on Orodruin's clock (``TimeGenerated`` against ``now``):
+# a beat later than now by more than this is no Heartbeat — the query drops it before its ``max``
+# (``now()`` there, the service's clock), ``_ready`` again after it (DRL1i). These clocks are Azure's,
+# set by the host to well under a second; one Heartbeat period (60 s) leaves room for that, never for a
+# clock minutes ahead.
+CLOCK_SKEW_S = 60
 # SIGTERM relayed to the wire: waited for this long, under docker stop's 90 s, then killed.
 STOP_WAIT_S = 75.0
 ZONES = ("bench",)
@@ -153,7 +159,10 @@ class Arm:
         """The VM's last Heartbeat in the bench's workspace (Log Analytics Reader, through ARM), in UTC
         — None when the query's ``LastSeen`` is null, absent or unreadable. Read by the shared reader
         (``log_query.rows``): the first table, its column by name, in ARM's form (``Tables``, ``Rows``)
-        as in the direct API's — never another table, whose ``Timestamp`` is the query's hour (DRL1h)."""
+        as in the direct API's — never another table, whose ``Timestamp`` is the query's hour (DRL1h).
+        A beat from the future (past ``CLOCK_SKEW_S``) is dropped before the ``max``, where it would hide
+        a valid one (DRL1i). An answer that is no query's answer raises ``ValueError`` (the shared
+        reader): ``_ready`` takes it for a Heartbeat unreadable now, and reads again."""
         sub = os.environ.get("AZURE_SUBSCRIPTION_ID") or ""
         rg = os.environ.get(orodruin.BENCH_RG_ENV) or orodruin.DEFAULT_BENCH_RG
         ws = os.environ.get(WORKSPACE_ENV) or DEFAULT_WORKSPACE
@@ -161,20 +170,22 @@ class Arm:
         body = self._call("post", f"/subscriptions/{sub}/resourceGroups/{rg}/providers/"
                           f"Microsoft.OperationalInsights/workspaces/{ws}/api/query", LOGS_API,
                           body={"query": f"Heartbeat | where _ResourceId =~ '{rid}' "
+                                         f"| where TimeGenerated <= now() + {CLOCK_SKEW_S}s "
                                          "| summarize LastSeen = max(TimeGenerated)", "timespan": "PT1H"})
         first = log_query.rows(body)
         return _utc((first[0] if first else {}).get("LastSeen"))
 
 
 def _utc(value) -> datetime | None:
-    """A time read from a query's cell, in UTC — None when it is null, empty or unreadable."""
+    """A time read from a query's cell, in UTC — None when it is null, empty or unreadable, or out of
+    range once in UTC (``9999-12-31T23:59:59-01:00``: ``OverflowError``, DRL1i)."""
     if not isinstance(value, str) or not value:
         return None
     try:
         at = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
+        return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 # ── One occurrence ─────────────────────────────────────────────────────────────────────
@@ -463,6 +474,8 @@ class Occurrence:
         return ""
 
     def _ready(self, rid: str, since: datetime) -> bool:
+        """A Heartbeat fresh at each decision (DRL1i): no older than ``ready_wait_s`` then, nor than
+        ``since`` (a cold start's hour), nor later than now past the clocks' skew."""
         deadline = self.now() + timedelta(seconds=self.ready_wait_s)
         while True:
             try:
@@ -472,9 +485,11 @@ class Occurrence:
             except Exception as e:
                 self.say(literal(f"[drill] the Heartbeat unreadable now: {e}")[:200])
                 beat = None
-            if beat is not None and beat >= since:
+            now = self.now()
+            floor = max(since, now - timedelta(seconds=self.ready_wait_s))
+            if beat is not None and floor <= beat <= now + timedelta(seconds=CLOCK_SKEW_S):
                 return True
-            if self.now() >= deadline:
+            if now >= deadline:
                 return False
             self.sleep(self.poll_s)
             self._checkpoint()

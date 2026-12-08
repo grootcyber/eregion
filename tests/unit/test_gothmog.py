@@ -1307,3 +1307,21 @@ def test_execution_listing_failure_is_logged_and_retried(bench, monkeypatch, cap
     out = engine().run("vm-shutdown", skip_confirm=True)
     assert "read failed during the fault" in capsys.readouterr().out
     assert polls > 1 and out.report["metrics"]["execution_status"] == "Success"
+
+
+@pytest.mark.parametrize("answer", [
+    [], {"Tables": [None]},
+    {"Tables": [{"TableName": "Table_0", "Columns": [{"ColumnName": "LastSeen"}], "Rows": [None]}]},
+], ids=["not-an-object", "table-null", "row-null"])
+def test_a_malformed_query_answer_is_unreadable_never_no_row(bench, answer):
+    """DRL1i: the shared reader (eregion_core/log_query.py) raises on an answer that is no query's answer:
+    the probe says ``unreadable``, as Gothmog's own reader did before DRL1h — never « no row ». The
+    steady state is not held before: no fault starts."""
+    _, world, engine = bench
+    w = world()
+    w._query = lambda kql: answer
+    out = engine().run("vm-shutdown", skip_confirm=True)
+    before = out.report["metrics"]["before"]["vm-celebrimbor-gondolin"]
+    beat = [p for p in before if p["expect"].startswith("fresh")]
+    assert beat and all(not p["ok"] and p["observed"].startswith("unreadable: ValueError") for p in beat)
+    assert w.writes == []
