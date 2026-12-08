@@ -892,6 +892,14 @@ TOPO_TARGETS_ephemeral = -target=azurerm_virtual_network.ephemeral -target=azure
 TOPO_TGT = $(strip $(foreach t,$(TOPO_LIST),$(TOPO_TARGETS_$(t))))
 TOPO_UNTARGETED = $(strip $(foreach t,$(TOPO_LIST),$(if $(TOPO_TARGETS_$(t)),,$(t))))
 TOPO_DOWN_TGT = $(strip $(foreach t,$(TOPO_LIST),$(or $(TOPO_TARGETS_$(t)),-target=azurerm_resource_group.$(t)[0])))
+# Tant que les VM jetables vivent (dans l'état du workspace), un apply NON ciblé est refusé : sans
+# TOPO, ou TOPO=multinic / sharednsg — la topologie y est éteinte, l'apply les détruirait (et
+# toucherait le banc). Les démonter d'abord (`make celebrimbor-down TOPO=ephemeral`). L'état sans
+# elles : rien ne change. Le plan reste libre (lecture seule) ; une lecture de l'état qui échoue ne
+# bloque pas (l'apply, lui, échouerait de même).
+EPH_ALIVE_GUARD = @if $(TF) state list 2>/dev/null | grep -q '^azurerm_linux_virtual_machine\.ephemeral\['; then \
+	  echo "!! The disposable bench VMs (TOPO=ephemeral) are alive in this workspace's state: celebrimbor-up without TOPO=ephemeral (here TOPO='$(TOPO)') would destroy them. Tear them down first: make celebrimbor-down TOPO=ephemeral. Nothing else is run." >&2; exit 1; \
+	fi
 
 # Canary of the just-in-time isolation: re-checks, on the latest azurerm provider, the
 # Terraform behavior Glorfindel's isolation relies on (throwaway stack, ~5 min, free resources
@@ -939,6 +947,7 @@ celebrimbor-plan: celebrimbor-topo-check celebrimbor-init
 
 celebrimbor-up: celebrimbor-topo-check celebrimbor-init
 	@$(TF) workspace select -or-create $(INSTANCE)
+	$(if $(TOPO_TGT),,$(EPH_ALIVE_GUARD))
 	@set -f; if [ -n "$(TOPO)" ]; then \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
 	   $(TF) apply -var="topo_filter=[$$filter]"$(if $(TOPO_TGT), $(TOPO_TGT))$(if $(YES), -auto-approve); \

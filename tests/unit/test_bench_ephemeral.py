@@ -167,17 +167,22 @@ def _dry(target, *args, **extra):
     return res.stdout
 
 
-def _run(tmp_path, target, *args, **extra):
-    """Run the recipe for real, with `terraform` and `az` faked first on the PATH (they record)."""
+def _run(tmp_path, target, *args, state=(), **extra):
+    """Run the recipe for real, with `terraform` and `az` faked first on the PATH (they record);
+    `terraform state list` prints `state`, the addresses of the workspace's state."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     log = tmp_path / "calls.log"
     log.write_text("")
+    state_file = tmp_path / "state.txt"
+    state_file.write_text("".join(f"{a}\n" for a in state))
     for tool in ("terraform", "az"):
         fake = bin_dir / tool
-        fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> "$FAKE_LOG"\n')
+        fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> "$FAKE_LOG"\n'
+                        'case "$*" in *"state list"*) cat "$FAKE_STATE";; esac\n')
         fake.chmod(0o755)
-    env = _env(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(log), **extra)
+    env = _env(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(log),
+               FAKE_STATE=str(state_file), **extra)
     res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), target, *args],
                          env=env, capture_output=True, text=True, timeout=60)
     return res.returncode, res.stdout + res.stderr, log.read_text().splitlines()
@@ -218,6 +223,44 @@ def test_a_targeted_topology_mixed_with_another_is_refused_before_terraform(tmp_
     assert code != 0
     assert "mixes a targeted topology (ephemeral) with others (multinic)" in out
     assert calls == []
+
+
+_ALIVE = ['azurerm_linux_virtual_machine.ephemeral["a"]', 'azurerm_linux_virtual_machine.ephemeral["b"]',
+          "azurerm_linux_virtual_machine.gondolin", "azurerm_network_security_group.celebrimbor"]
+_GONE = ["azurerm_linux_virtual_machine.gondolin", "azurerm_network_security_group.celebrimbor",
+         "data.azurerm_resource_group.ephemeral_bench[0]"]
+
+
+@pytestmark_make
+@pytest.mark.parametrize("topo", [(), ("TOPO=multinic",), ("TOPO=sharednsg",), ("TOPO=multinic,sharednsg",)])
+def test_an_untargeted_apply_is_refused_while_the_disposable_vms_live(tmp_path, topo):
+    """The review of EPH1: any apply that is not targeted on them (no TOPO, multinic, sharednsg) has
+    the topology off, so it would destroy them. While the state holds them, it is refused before
+    terraform apply."""
+    code, out, calls = _run(tmp_path, "celebrimbor-up", *topo, state=_ALIVE)
+    assert code != 0
+    assert "The disposable bench VMs (TOPO=ephemeral) are alive" in out
+    assert "make celebrimbor-down TOPO=ephemeral" in out
+    assert not [c for c in calls if " apply" in c]
+
+
+@pytestmark_make
+@pytest.mark.parametrize("topo", [(), ("TOPO=multinic",), ("TOPO=sharednsg",)])
+def test_without_the_disposable_vms_in_the_state_the_untargeted_apply_runs_as_before(tmp_path, topo):
+    code, out, calls = _run(tmp_path, "celebrimbor-up", *topo, state=_GONE)
+    assert code == 0, out
+    (apply,) = [c for c in calls if " apply" in c]
+    assert "-target" not in apply
+    assert "alive" not in out
+
+
+@pytestmark_make
+@pytest.mark.parametrize("target", ["celebrimbor-plan", "celebrimbor-down"])
+def test_the_alive_guard_is_on_the_untargeted_apply_alone(target):
+    # The plan stays read-only and free; the targeted ones never read the state for it.
+    assert "state list" not in _dry(target, "TOPO=multinic")
+    assert "state list" not in _dry("celebrimbor-up", "TOPO=ephemeral")
+    assert "state list" in _dry("celebrimbor-up") and "state list" in _dry("celebrimbor-up", "TOPO=multinic")
 
 
 @pytestmark_make

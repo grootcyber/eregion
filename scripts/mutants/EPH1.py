@@ -20,8 +20,8 @@ MUTANTS = [
      TOPO_TF,
      "  data_collection_rule_id = data.azurerm_monitor_data_collection_rule.ephemeral_bench[0].id\n",
      "  data_collection_rule_id = azurerm_monitor_data_collection_rule.celebrimbor.id\n"),
-    ("M5678", "one -target missing from the Makefile: the VMs come up without their backup, and the "
-     "teardown leaves their protection behind in the vault (EPH1)", MK,
+    ("M5678", "one -target missing from the Makefile: the VMs come up without their backup protection, "
+     "so the nightly backup takes no recovery point and the restore exercise has none (EPH1)", MK,
      " -target=azurerm_role_assignment.ephemeral_ama_dcr -target=azurerm_backup_protected_vm.ephemeral\n",
      " -target=azurerm_role_assignment.ephemeral_ama_dcr\n"),
     ("M5679", "the ephemeral list joins the session drain but not the neutralisation before a restore: a "
