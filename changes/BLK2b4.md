@@ -15,7 +15,8 @@
   stays, said (I4D, its second name included, and the other way: a grouped pair numbered before it with an
   allow between keeps the old pair, nothing written); a kept pair is neither counted as moved nor chosen
   again at the next pass; an old pair gone from Azure, a half alone or a turned pair is
-  left as it is. A promotion (« Extend to subnet ») takes an address out of the grouped pair only once the
+  left as it is, and so is a grouped pair someone narrowed to a protocol or a port: never rewritten at every
+  port, and a resumed move never takes the old pair off behind it. A promotion (« Extend to subnet ») takes an address out of the grouped pair only once the
   perimeter's two rules read back as a block of it and no allow lies between (`grouped_cover.py`);
   otherwise the address stays in the grouped pair, said. The admission counts by NSG and by direction:
   an NSG past its rules or a side past its addresses refuses the grouped pair before anything is written
@@ -31,7 +32,7 @@
   - Tests: `tests/unit/test_grouped_migrate.py`, `tests/unit/test_invariants_grouped.py` (two rules: a
     block per address with the switch off, and the migration under a drawn fault, no attacker flow opened);
     mutants M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595, M5565, M5570 to M5573 and M5613 to
-    M5620 (`scripts/mutants/BLK2b4.py`).
+    M5622 (`scripts/mutants/BLK2b4.py`).
 
 ### Changed
 - **Contract `fournisseur` 1.0 (rewritten before the freeze): the hook `migrate_grouped` declared** (BLK2b4,

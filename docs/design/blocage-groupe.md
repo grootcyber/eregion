@@ -611,7 +611,10 @@ verrou de NSG à la fois (ISO17) :
   tient maintenant, moitié par moitié, plus l'adresse migrée, à son numéro — jamais les membres de l'état
   rejugés (un membre qu'Azure ne tient plus n'est pas réécrit : ce serait un blocage, M5613) ni l'union des
   deux moitiés (une adresse étrangère tenue dans un seul sens le reste, M5614) ; les numéros des moitiés
-  présentes sont gardés, la paire groupée n'est jamais remontée au-dessus d'une allow (M5615) ;
+  présentes sont gardés, la paire groupée n'est jamais remontée au-dessus d'une allow (M5615) ; une paire
+  groupée dont quelqu'un a changé la forme (un protocole, un port de destination ou de source) n'est jamais
+  réécrite à tous les ports : rien n'est écrit, la réaffirmation en juge selon le mode (relecture r2, N2,
+  M5622) ;
 - note l'intention (`migrating_from`, E2), écrit la paire groupée avec l'admission du §10, la relit des
   deux côtés, **persiste le placement groupé à côté de l'ancien** (M2588), puis seulement retire l'ancienne
   paire (M2570) ;
@@ -627,7 +630,10 @@ verrou de NSG à la fois (ISO17) :
 - migre là où est l'ancienne paire : le NSG de la carte, ou celui du sous-réseau (`alt_nsg`, ISO4b) ;
 - se reprend : une écriture refusée laisse l'ancienne paire et la marque, un crash entre le placement et
   le retrait laisse les deux placements ; la passe suivante finit (`_migrate_done` : l'ancien placement
-  ôté, le miroir de l'entrée déplacé vers la paire groupée, la marque effacée).
+  ôté, le miroir de l'entrée déplacé vers la paire groupée, la marque effacée) — seulement derrière une
+  paire groupée qui bloque encore l'adresse entière dans les deux sens (`_deny_blocks` : protocole `*`,
+  tous ports, côté de carte) ; rétrécie par quelqu'un entre-temps, l'ancienne paire reste et rien n'est
+  écrit (relecture r2, N1, M5621).
 
 **Si on se trompe.** Un lecteur qui ne lit qu'une forme : `reset --from-azure` laisse les paires
 groupées, ou une levée dit « levé » sur la paire par adresse alors que l'adresse reste dans la paire
@@ -1273,15 +1279,16 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
     jamais un ; retiré, il ne rend que ce qu'il coupait, sauf une allow retournée derrière lui, jugée
     avant), et la machine allumée l'a trouvé (une adresse changée, puis la levée de la fin : paire gardée,
     I7). La trancher change cet oracle : question au mainteneur, à BLK2b5.
-  **Mutants : 21**, M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595 (définitions ci-dessous), M5565
+  **Mutants : 23**, M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595 (définitions ci-dessous), M5565
   (le défaut d'origine de M2516 : I4D au premier nom seul), M5570 (la passe saute `human_only`), M5571
   (l'admission refuse avant que BLK1 ait fait place), M5572 (C3 : le refus d'un seul sens abandonné), M5573
   (C4 : le balayage réécrit une paire dont la carte est à une autre VM), et ceux de la relecture r1 :
   M5613 (la migration réécrit les membres de l'état), M5614 (l'union des deux moitiés), M5615 (la paire
   groupée renumérotée), M5616 (I4D dans l'autre sens sauté), M5617 (une paire gardée comptée migrée), M5618
   (une paire gardée choisie de nouveau), M5619 (la migration dans le `try` de la réaffirmation), M5620
-  (l'adresse protégée non dite), dans `scripts/mutants/BLK2b4.py`, mesurés par
-  `tests/unit/test_grouped_migrate.py`, 21/21 pris. M2570 et M2591 ont changé d'ancre à r1, leur défaut gardé
+  (l'adresse protégée non dite), et ceux de la relecture r2 : M5621 (la reprise derrière une paire groupée
+  rétrécie), M5622 (une paire groupée rétrécie réécrite à tous les ports), dans `scripts/mutants/BLK2b4.py`,
+  mesurés par `tests/unit/test_grouped_migrate.py`, 23/23 pris. M2570 et M2591 ont changé d'ancre à r1, leur défaut gardé
   (le retrait avant l'écriture ; la paire gardée écrite quand même).
   **Limites connues de BLK2b4** (rien n'est actif : l'interrupteur est éteint ; chacune à cocher avant
   BLK2b5) :
@@ -1308,8 +1315,18 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
     périmètre comprises : pour le compte et l'affichage seulement, aucune écriture n'en dépend (r1, F6) ;
   - la machine allumée n'a qu'une adresse d'attaquant : le cas d'un autre membre qu'Azure ne tient plus
     (F1) n'y arrive pas, seuls les tests unitaires le prennent (M5613, M5614) ;
-  - une ancienne paire gardée (une allow entre, une forme ou un côté de carte changés) n'est jamais
-    reprise d'elle-même : elle reste par adresse jusqu'à sa levée ou un geste ;
+  - ce qui est repris, et ce qui ne l'est jamais (relecture r2, N3). Une ancienne paire gardée **avant
+    toute écriture** (`_kept_why` : une allow dans l'autre sens, sa forme ou celle de la paire groupée
+    changées, un côté de carte changé, une moitié seule, une paire retournée) n'inscrit rien : elle est
+    relue à chaque passe, et migrée quand la condition tombe. Une ancienne paire laissée **par un
+    placement groupé** (`left` : I4D au retrait, I4A, `drop_failed`, un 429 passager au DELETE compris)
+    n'est jamais reprise d'elle-même : elle reste par adresse, sans changer aucun flux, jusqu'à sa levée
+    ou un geste ;
+  - le coût de cette relecture (r2, N4) : pour chaque VM qui porte un cas de `_kept_why`, à chaque passe,
+    une lecture de ses cartes et une liste des règles de son NSG, une ligne INFO, aucune écriture, aucune
+    carte ;
+  - une adresse que la garde refuse maintenant est dite sur la carte quand la migration écrit la paire
+    groupée ; la reprise qui ne fait que retirer l'ancienne paire ne le redit pas (r2, nit de F5) ;
   - restent à BLK2b5 : les limites (b) et (c) de BLK2b2 (le miroir sans carte connue ; un membre en levée
     réécrit) et les autres limites de sa relecture croisée.
 - **BLK2b5, l'activation**, après M1 à M9 au banc (§12) : l'interrupteur allumé, puis retiré.
