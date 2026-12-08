@@ -3323,6 +3323,16 @@ briques:
     issue: 1874
     doc: docs/design/levee-probation.md
 
+  - id: g-levee-neutralisation-correlation
+    composant: glorfindel
+    poste: g-agir
+    nom: "The neutralization of a restore excused whole, in the form the bench measured (08/12: Started and Accepted under one operationId, the Succeeded under its own, its correlationId the first): the door and the restore watch read the correlationId; the excuse takes the Succeeded's operationId and the one its correlationId names, by the principal that made it alone, never another operation under the same correlationId, another command, another principal; the deallocation read whole by its correlationId, each event held to every condition, never a tie on weaker proof; the in-memory Azure logs that form; mutants M5693-M5695 caught"
+    etat: main
+    release: "0.7"
+    lots: [LEV3c]
+    issue: 1884
+    doc: docs/design/levee-probation.md
+
   - id: g-orpheline-redite
     composant: glorfindel
     poste: g-agir
