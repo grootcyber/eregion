@@ -53,6 +53,7 @@ FIELD_ELSEWHERE = {
     ("glorfindel/providers/azure/grouped_lift.py", ".priority"): _NSG,    # BLK2b1: a grouped pair rewritten in place
     ("glorfindel/providers/azure/grouped_guards.py", ".priority"): _NSG,  # BLK2b2: the grouped pair's own number
     ("glorfindel/providers/azure/grouped_cover.py", ".priority"): _NSG,   # BLK2b4: the perimeter's numbers (§8)
+    ("glorfindel/providers/azure/grouped_migrate.py", ".priority"): _NSG,  # BLK2b4 r1: the grouped pair's numbers kept
     ("glorfindel/queue_watch.py", ".critical"): "`refused.critical`: a refusal of the signed queue said loud",
     ("glorfindel/restore_executor.py", ".critical"): "`refused.critical`: the same refusal, by the restore's executor",
 }
