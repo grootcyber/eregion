@@ -79,7 +79,12 @@ What must hold whatever happens:
   L4  a session drain still running on Azure past its first wait (the guest agent held, as
       under the quarantine on 09/11 — `guest_agent_held`) is said waiting on a card after a pass;
       one that ended on Azure (`run_commands_end`) is no longer pending once a pass read it, and
-      a card « coupure en attente » names a VM whose drain still waits (DRN1).
+      a card « coupure en attente » names a VM whose drain still waits (DRN1);
+  I3K a session open stays open whatever the rules (measured on the bench, 08/12: tests/unit/fake_sessions.py):
+      what a block's cut counts left of the attacker's sessions is what is left (none when said done);
+      a block verified after a login seen leaves none; a block without a login seen says « new connections only »; an isolation's drain said
+      done leaves none but the forensic access's (ISO6, tests/unit/invariant_sessions.py);
+  I4K a block's cut closes the attacker's sessions on its VM alone, an isolation's drain none on another VM.
 
 Oracles are the test's own: what was released, what was lost and when, who wrote what
 — never the markers and records the code under test leaves (a bug that deletes them
@@ -138,7 +143,7 @@ from hypothesis.stateful import (
     RuleBasedStateMachine, initialize, invariant, rule, run_state_machine_as_test,
 )
 
-from glorfindel import actions, config, escalations, orphans, probation, reassert
+from glorfindel import actions, block_cut, config, escalations, orphans, probation, reassert
 from glorfindel.response import locks
 from glorfindel.actions import AzureConnector, _load_isolation_state
 
@@ -147,6 +152,7 @@ from .fake_azure import (
     asgs_of,
     key, known_spaces, nic_id, open_flows, vm_id,
 )
+from . import fake_sessions, invariant_sessions as sessions
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
 
 # ── the customer's network ───────────────────────────────────────────────────────
@@ -1460,7 +1466,10 @@ class IsolationMachine(RuleBasedStateMachine):
         azure_before = self.fake.snapshot() if not self.config["readable"] else None
         writes = len(self.fake.journal)
         footprint_before = self._footprint(vm) if key(vm) in self.fake.vms else None     # ISO1, below
+        open_before = sessions.opened(self.fake, self.live)                              # ISO6, below
         out, err = self._run(fault, lambda: self.connector.isolate_vm(rid), "isolate")
+        sessions.none_closed_elsewhere(open_before, sessions.opened(self.fake, self.live), vm, "isolate_vm")
+        sessions.isolation_said(self.fake, vm, out, getattr(self, "forensic_ever", []))
         if ((out or {}).get("status") == "isolated" or len(self.fake.journal) > writes
                 or self.chaos.saved_state_of(actions._ISOLATION_STATE_DIR, vm)):
             # A new isolation, the operator's call — even cut off midway, once it has
@@ -1825,12 +1834,22 @@ class IsolationMachine(RuleBasedStateMachine):
         vm, rid, fault = self._draw(data)
         self._block(vm, rid, fault, data.draw(st.sampled_from([22, None]), label="threat_port"))
 
-    def _block(self, vm, rid, fault, port):
+    def _block(self, vm, rid, fault, port, seen: bool = False):
         flows, states = self._before()
         clean, start = self._chain_start()
+        open_before = sessions.opened(self.fake, self.live)                              # ISO6, below
         out, err = self._run(fault, lambda: self.connector.block_suspicious_ip(
             ATTACKER, rid, scope="vm", threat_port=port), "block")
         self._chain_end(clean, start, fault is None and err is None)
+        if err is None:
+            # ISO6b: what the agent runs after the block (`execute_action`) — the cut of the attacker's sessions
+            # when the watch saw it log in (`seen`), else nothing: no fault played on the cut (test_block_cut.py).
+            proof = {"status": block_cut.SEEN if seen else block_cut.NOT_SEEN, "logins": [], "count": int(seen)}
+            out = block_cut.after_block(self.connector, rid, ATTACKER, out, proof)    # never raises
+            if seen:
+                closed = sum(n not in {s["n"] for s in fake_sessions.held(self.fake, vm)} for n in open_before.get(vm, {}))
+                _note(f"block's cut: {((out or {}).get('session_cut') or {}).get('status', 'none')}, "
+                      f"{'sessions' if closed else 'none'} closed")
         if out and out.get("status") == "blocked" and err is None:
             # Written whole: an unblock before it, failed or cut off, is over (L1B) — as an
             # isolation ends the release it supersedes (I9); the hold it noted too (`_held_by`, RSM2b).
@@ -1858,6 +1877,11 @@ class IsolationMachine(RuleBasedStateMachine):
                     n["nsg"])) or not self._tag_before_block(vm, n["id"].rsplit("/", 1)[-1], port) for n in self._nics(vm))
                 assert check and (check.get("verified") is not True or sealed and not reached), (
                     f"I3: block unsure, its check verified: {check}")
+        sessions.only_the_attackers_closed(open_before, sessions.opened(self.fake, self.live), vm,
+                                           "block_suspicious_ip")
+        if out and out.get("status") == "blocked" and err is None:
+            check, _ = self._run(None, lambda: block_cut.verdict(self.connector.verify_block_ip(ATTACKER, rid), out))
+            sessions.block_said(self.fake, vm, out, check, seen, "block_suspicious_ip")
         if vm in flows:
             # I5 (I4D): nor does a block open the VM it blocks, bypassed or not (_isolate).
             assert self._open(vm) - flows[vm] <= flows[("own", vm)] - flows[vm], (
@@ -1865,6 +1889,28 @@ class IsolationMachine(RuleBasedStateMachine):
         if err is None:
             self._block_recorded(vm, "block_suspicious_ip")
         self._others_unchanged(vm, flows, states)
+
+    @rule(data=st.data())
+    def block_after_a_login_seen(self, data):
+        """ISO6b: the attacker logged in — its session open, when its way in is (fake_sessions.py), beside the
+        operator's from the VNet, maybe —, the watch saw it (a sshd « Accepted », COR1), then blocks it: the block
+        and its cut of the attacker's sessions on the VM, as the agent runs them (I3K, I4K)."""
+        vm, rid, fault = self._draw(data)
+        fake_sessions.connect(self.fake, vm, ATTACKER, 22, data.draw(st.sampled_from(["v4", "mapped"]), label="form"))
+        if data.draw(st.booleans(), label="the operator's session too"):
+            fake_sessions.connect(self.fake, vm, LATERAL, 22)
+        self._block(vm, rid, fault, data.draw(st.sampled_from([22, None]), label="threat_port"), seen=True)
+
+    @rule(data=st.data())
+    def someone_logs_in(self, data):
+        """ISO6: someone opens an SSH session to a VM — the attacker, the operator from the VNet, anyone from the
+        Internet —, from an IPv4 socket or a dual-stack one: open when the NSGs let it in now, refused else; once
+        open, no rule closes it (fake_sessions.py, the bench's measure of 08/12)."""
+        vm = data.draw(st.sampled_from(self.live), label="vm")
+        peer = data.draw(st.sampled_from([ATTACKER, LATERAL, INTERNET]), label="peer")
+        form = data.draw(st.sampled_from(["v4", "mapped"]), label="form")
+        opened = fake_sessions.connect(self.fake, vm, peer, 22, form)
+        _note(f"session of {'the attacker' if peer == ATTACKER else 'another'}: {'open' if opened else 'refused'}")
 
     @rule(data=st.data())
     def an_earlier_version_isolates_or_blocks(self, data):

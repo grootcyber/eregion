@@ -51,8 +51,9 @@ the measure (a lot's file renamed `_…`, moved into a sub-directory).
   puts before the root on sys.path (a `tests/hypothesis.py` hides hypothesis from the whole machine);
 - touches the invariant machine, an invariant's oracle (`tests/unit/test_invariant*.py`: the properties,
   the journal, the hold, the sequences frozen, the watchdog; and by their prefix, a package or a link of the
-  same name included, `fake_azure`, `fake_aws`, `invariant_hold`, `invariant_watchdog`, `hypothesis_seed`,
-  the seed the nights draw, with its tests; and what the lift's machine imports, LEV3:
+  same name included, `fake_azure`, `fake_aws`, `fake_sessions`, `invariant_hold`, `invariant_sessions`,
+  `invariant_watchdog`, `hypothesis_seed`, the seed the nights draw, with its tests; and what the lift's
+  machine imports, LEV3:
   `test_recovery_watch.py`, `test_watch_loop.py`, `test_agent_nodes.py`, `corroborated.py`,
   `memory_both.py`), a package of the tests (`__init__.py`), or a compiled module
   (`*.pyc`, `*.pyo`, `__pycache__/`, an extension `*.so`, `*.pyd`) — a question for Jonathan, as INV7 and
@@ -121,6 +122,10 @@ PROTECTED = (
     ("tests/unit/invariant_hold*", "touches what holds the invariants' oracle: a question for Jonathan"),
     ("tests/unit/invariant_watchdog*", "touches the nights' watchdog of the invariant machine (CI13, beside "
                                        "NGT1): a question for Jonathan"),
+    ("tests/unit/fake_sessions*", "touches the fake open sessions the invariants judge on (ISO6): a question "
+                                  "for Jonathan"),
+    ("tests/unit/invariant_sessions*", "touches what judges the open sessions in the invariant machine (ISO6): a "
+                                       "question for Jonathan"),
     # LEV3 (#690): the lift's machine (test_invariants_lift.py) builds its world from the restore's tests
     # (test_recovery_watch.py, itself REC1's machine), which import these in turn: each is its oracle's ground.
     ("tests/unit/test_recovery_watch.py", "touches the restore's world the lift's invariant machine draws on "
