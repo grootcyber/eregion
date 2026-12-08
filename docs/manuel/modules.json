@@ -6445,6 +6445,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-satellites-facing",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "A module's satellites side by side as what each serves stands, seen from its arc — never by size: two satellites' lines no longer cross; one that serves nothing at the end",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY20"
+   ],
+   "issue": 1893,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-sky-watch-cards",
    "composant": "console",
    "poste": "k-voir",

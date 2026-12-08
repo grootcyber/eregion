@@ -248,7 +248,9 @@ const bench = look(silent, { last_error: 'HTTP 403' });
 bench.model.watchOpen();
 const calm = look(fresh, {});
 // SKY19: Entra ID's rule bound to no backend reads nothing — its tile (a card calls it) never says the watch's health,
-// its logs silent all the same; no rule of the control plane.
+// its logs silent all the same; no rule of the control plane. A state of transition (SKY20, the r1 of SKY19): the
+// watch reads no table of a rule bound to no backend (glorfindel/log_freshness.py, `wanted`) — its silent table here
+// is one read before the rule lost its backend, kept until the watch's next read.
 const unbound = look(silent, {}, [{ ...RULE('entra-a', 'azure_entra'), monitoring_backend_name: '' }, DIR_RULE]);
 const said = l => ({ sky: l.sky, dot: l.dot });
 emit(JSON.stringify({ bench: said(bench), calm: said(calm), unbound: said(unbound), opened }));

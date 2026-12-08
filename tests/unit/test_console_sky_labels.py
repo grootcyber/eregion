@@ -151,11 +151,13 @@ _MOUNT = _MEASURING + r"""
   const out = { eight: once(vms(8), 'none', subs), twelve: once(vms(12), 'subscription', subs), three: once(vms(3), 'none', subs) };
   // Several satellites to a module (r1 of SKY17): three VMs, each its workspace, its NSG, its vault — the words of any
   // length (what matters is their width), the satellites placed in their order (DETECT's, PROTECT's, RECOVER's).
+  // SKY20: that order, side by side as what each serves stands (vm-0, vm-1, vm-2 from the left of the top round), one
+  // that serves none at the end — the places of SKY17's crowd, each satellite at its own.
   const B = (m, list) => list.map(([name, sub], i) => ({ id: 'nb-' + m + i, name, sub }));
   const crowd = () => ({ d: B('d', [['workspace-0', '12 watched · logs silent 3h'], ['workspace-1', ''], ['law', '1 watched'], ['ops', '12 watched · logs silent 3h']]),
                          p: B('p', [['nsg-prod-eu', NSG], ['nsg-backend-01', NSG]]),
                          r: B('r', [['rsv', ''], ['rsv-prod-eu', '1 restore'], ['vault-backup-1', '12 protected · 1 to restore'], ['bkp', '1 restore']]) });
-  const served = [['d0', 'p0', 'r0'], ['d3', 'p1', 'r3'], ['d3', 'p1', 'r2']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
+  const served = [['d3', 'p0', 'r2'], ['d3', 'p1', 'r3'], ['d0', 'p1', 'r0']].map(([d, p, r], i) => T('vm-' + i, 'nb-' + d, 'nb-' + p, 'nb-' + r));
   out.crowd = once(served, 'none', {}, crowd);
   // At each draw: the same sky, its NSG's line written, then cleared, then written again.
   const s = sky(vms(8), 'none');
