@@ -6153,6 +6153,16 @@ briques:
     issue: 1484
     doc: docs/azure.md
 
+  - id: c-vm-jetables-du-banc
+    composant: celebrimbor
+    poste: c-construire
+    nom: "Two disposable VMs for a dated bench, set up and torn down by a targeted apply that pulls nothing from the bench (the bench's DCR, vault and policy read by name, proven by a Terraform test where every bench resource is poisoned); discovered through Heartbeat, backed up, Glorfindel's rules kept on their NSG; Imladris adds them, for their lifetime, to its session-drain and restore lists from a list no name of which is committed"
+    etat: main
+    release: "0.7"
+    lots: [EPH1]
+    issue: 1880
+    doc: docs/operations.md
+
   - id: k-approuver-depuis-la-fenetre
     composant: console
     poste: k-juger

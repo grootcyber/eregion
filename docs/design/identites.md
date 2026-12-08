@@ -501,12 +501,15 @@ Un module à part (TEN2b, #857), appliqué depuis la fenêtre B, dans le seul te
 | `infra/terraform:azurerm_linux_virtual_machine.baseline#identity` | `vm-banc-mi`, `chaos-agent` |
 | `infra/terraform:azurerm_linux_virtual_machine.multinic#identity` | `vm-banc-mi` |
 | `infra/terraform:azurerm_linux_virtual_machine.sharednsg#identity` | `vm-banc-mi` |
+| `infra/terraform:azurerm_linux_virtual_machine.ephemeral#identity` | `vm-banc-mi` |
 | `infra/terraform:azurerm_linux_virtual_machine.baseline#admin_ssh_key` | `operateur-ssh` |
 | `infra/terraform:azurerm_linux_virtual_machine.multinic#admin_ssh_key` | `operateur-ssh` |
 | `infra/terraform:azurerm_linux_virtual_machine.sharednsg#admin_ssh_key` | `operateur-ssh` |
+| `infra/terraform:azurerm_linux_virtual_machine.ephemeral#admin_ssh_key` | `operateur-ssh` |
 | `infra/terraform:azurerm_role_assignment.ama_dcr [Monitoring Metrics Publisher @ azurerm_monitor_data_collection_rule.celebrimbor → azurerm_linux_virtual_machine.baseline[each.key].identity[0].principal_id]` | `vm-banc-mi` |
 | `infra/terraform:azurerm_role_assignment.multinic_ama_dcr [Monitoring Metrics Publisher @ azurerm_monitor_data_collection_rule.celebrimbor → azurerm_linux_virtual_machine.multinic[0].identity[0].principal_id]` | `vm-banc-mi` |
 | `infra/terraform:azurerm_role_assignment.sharednsg_ama_dcr [Monitoring Metrics Publisher @ azurerm_monitor_data_collection_rule.celebrimbor → azurerm_linux_virtual_machine.sharednsg[each.key].identity[0].principal_id]` | `vm-banc-mi` |
+| `infra/terraform:azurerm_role_assignment.ephemeral_ama_dcr [Monitoring Metrics Publisher @ data.azurerm_monitor_data_collection_rule.ephemeral_bench[0] → azurerm_linux_virtual_machine.ephemeral[each.key].identity[0].principal_id]` | `vm-banc-mi` |
 | `infra/terraform:azurerm_role_assignment.vm_storage_exfil [Storage Blob Data Contributor @ azurerm_storage_account.exfil → azurerm_linux_virtual_machine.baseline[each.key].identity[0].principal_id]` | `vm-banc-mi` |
 | `infra/terraform:azurerm_role_assignment.flows_operator_reader [Storage Blob Data Reader @ azurerm_storage_account.flows → data.azurerm_client_config.operator.object_id]` | `operateur-az` |
 | `infra/terraform:azurerm_chaos_studio_experiment.shutdown#identity` | `chaos-experiences` |

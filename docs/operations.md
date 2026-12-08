@@ -1444,7 +1444,8 @@ console, entre deux gestes —
    console, le bot) et `session_drain_principals` (la console seule) ;
 3. **le plan**, relu : `make imladris-plan`. Quand aucune de ces attributions n'est encore
    dans l'état d'Imladris, il doit montrer huit créations (`Plan: 8 to add, 0 to change, 0 to
-   destroy`, sans couleur : le bloc ci-dessous), et **rien d'autre** :
+   destroy`, sans couleur : le bloc ci-dessous ; la paire du poste ou l'exécuteur de restore
+   allumés en ajoutent 3 chacun, 2 neutralisations et un « Restore Staging »), et **rien d'autre** :
    - quatre de `azurerm_role_assignment.restore_neutralize` (`console/vm-celebrimbor-gondolin`,
      `console/vm-celebrimbor-bree`, `bot/…`, `bot/…`, le rôle « Eregion Glorfindel Restore
      Neutralize »), chacune à la portée d'une VM ;
@@ -1491,7 +1492,8 @@ cp -n infra/glorfindel-host/principals.auto.tfvars.example infra/glorfindel-host
 #   2 : les deux object id dedans (az ad sp show --id <appId> --query id -o tsv)
 TF_CLI_ARGS_plan=-no-color make imladris-plan | tee /tmp/eregion-plan.txt                 # 3 : huit attributions, rien d'autre
 grep '^Plan:' /tmp/eregion-plan.txt                                                       #     Plan: 8 to add, 0 to change, 0 to destroy
-                                                                                          #     (7 : Restore Staging de la console importé d'abord)
+                                                                                          #     (7 : Restore Staging de la console importé d'abord ;
+                                                                                          #     +3 par paire du poste ou exécuteur allumé)
 make imladris-up                                                                          # 4 : sans YES
 terraform -chdir=infra/glorfindel-host output restore_neutralize                         # 5
 terraform -chdir=infra/glorfindel-host output session_drain_principals
@@ -8948,6 +8950,256 @@ Le workspace est celui du profil, jamais un argument.
 
 ---
 
+## Les VM jetables du banc (EPH1)
+
+Deux VM neuves, le temps d'un banc daté (~48 h), détruites après lui (#1880). `ephemeral-a` porte
+l'isolation et le blocage (ISO4, ISO4b, BLK1), `ephemeral-b` le restore et la probation (LEV4,
+LEV7). Ni bree (la pré-observation) ni gondolin ne les portent : ISO4 ouvre ~45 min une autorisation
+AzureCloud sur le NSG du sous-réseau. Le code : `infra/terraform/topo_ephemeral.tf` (Celebrimbor)
+et `ephemeral_vms` (Imladris, `infra/glorfindel-host/`).
+
+**Ce qu'elles ont.** La même image, la même taille, le même admin et la même clé que le banc
+(`vm.tf`), dans `rg-celebrimbor`, où vivent les droits d'Imladris (Reader, Response, Restore) et ses
+lectures de VM. Les autres attributs :
+
+- **Le réseau.** Leur propre VNet (`10.22.0.0/16`) et leur NSG de sous-réseau, avec les deux règles
+  du banc (`allow-ssh`, `deny-inbound-default`). Une IP publique chacune.
+- **Le NSG.** `ignore_changes = [security_rule]`, comme celui du banc (NSGB1) : un ré-apply ciblé
+  ne retire aucune règle de Glorfindel.
+- **La découverte.** L'agent AMA et l'association à la DCR du banc (`dcr-celebrimbor`), pour que
+  Heartbeat les fasse découvrir par la watch.
+- **La sauvegarde.** Dans le coffre du banc (`rsv-celebrimbor-erebor`), politique daily à 02:00 UTC.
+- **Les tags.** `always-on=true` : pas d'auto-shutdown, `make celebrimbor-stop` les épargne. Plus
+  `ttl=destroy-after-test` et `topo=ephemeral`.
+- **Non inscrites** (comme bree) : aucun injecteur ne les vise. Glorfindel, lui, agit dessus.
+
+**Ce qu'elles n'ont pas.** Pas de VNet flow log sur leur VNet (le banc en a un) : un exercice qui
+s'appuie sur la corroboration par les flux (CR15) n'a rien sur elles ; ni ISO4 ni BLK1 n'en
+dépendent. Pas de disque de données `/mnt/testdata` (LUN 10) : un scénario qui le suppose ne tourne
+pas sur elles ; Glorfindel n'en dépend pas.
+
+**Pourquoi un apply ciblé.** Un apply complet du banc toucherait le disque LUN 10 de gondolin
+(`null_resource.clean_lun10`, `vm.tf`). Si multinic ou sharednsg sont montées, il retirerait aussi
+les règles de Glorfindel de leurs NSG : ceux-là n'ignorent pas `security_rule`, alors que le NSG du
+banc et celui des VM jetables l'ignorent (NSGB1). `make celebrimbor-plan|up|down TOPO=ephemeral` ne
+pose donc que les `-target` des ressources de la topologie (`TOPO_TARGETS_ephemeral`, Makefile).
+
+Rien de `topo_ephemeral.tf` ne référence une ressource gérée du banc. Le groupe, la DCR, le coffre
+et sa politique sont lus par des data sources, par leur nom. Un `-target` n'en tire donc rien. Les
+tests le prouvent :
+
+- `infra/terraform/tests/ephemeral_target.tftest.hcl` : chaque ressource du banc est empoisonnée,
+  et le plan ciblé réussit ;
+- `tests/ephemeral.tftest.hcl` : le ré-apply garde les règles de Glorfindel ;
+- `tests/unit/test_bench_ephemeral.py` : la fermeture du fichier, et les `-target` égaux à ses
+  ressources.
+
+La topologie reste `enabled: false` dans `config.yaml`.
+
+**Ce qu'il ne faut pas faire.** Aucun apply non ciblé tant qu'elles vivent : ni `make
+celebrimbor-up` sans `TOPO`, ni `TOPO=multinic` ou `TOPO=sharednsg`. Dans chacun, la topologie
+`ephemeral` est éteinte : l'apply prévoirait la destruction de ses 18 ressources (les VM, le NSG, la
+protection dans le coffre), et toucherait le banc de base comme tout apply non ciblé. Pour monter
+multinic ou sharednsg pendant leur vie : démonter d'abord (`make celebrimbor-down TOPO=ephemeral`).
+`make celebrimbor-up` le refuse de lui-même, avant `terraform apply`, tant que l'état du workspace
+tient `azurerm_linux_virtual_machine.ephemeral` (`EPH_ALIVE_GUARD`, Makefile) ; sans elles dans
+l'état, rien ne change. Le plan reste libre (lecture seule).
+
+Ce garde se ferme sur une lecture qui échoue. Si `terraform state list` échoue (le backend, un
+verrou, un fichier illisible), l'apply est refusé avec « The state of this workspace could not be
+read » : rien n'est lancé. Une seule exception, l'état qui n'existe pas encore (un workspace neuf, le
+premier apply) : `state list` le dit par « No state file was found! » et sort en 1, et l'apply part.
+Ce texte et ce code ont été relevés sur terraform 1.14.9 (la version de la CI), avec le backend local
+du module, hors Azure. Ce garde reste un filet, pas la règle.
+
+Deux autres refus, avant terraform. Mêler `TOPO=ephemeral,multinic` est refusé : une commande par
+topologie. Un `TOPO` à élément vide (`,`, `a,,b`, `a,`, un blanc) l'est aussi : sa liste serait vide,
+et la commande ne serait pas ciblée. Le down ciblé refuse encore, de lui-même, une liste de `-target`
+vide.
+
+Le garde d'abonnement (`CELEBRIMBOR_SUB_GUARD`) passe avant terraform et avant la sauvegarde
+immédiate (`make celebrimbor-ephemeral-backup`). Il lit lui-même l'abonnement actif
+(`az account show`). Un abonnement vide ou autre, et rien n'est lancé. La lecture du quota de
+l'étape 0 ci-dessous est une lecture `az`, faite avant lui, à la main.
+
+### Le montage, vendredi avant 02:00 UTC (gestes de Jonathan)
+
+Depuis le poste, à la racine du dépôt, `.envrc` chargé (zsh). Avant 02:00 UTC (03:00 à Paris) :
+ainsi la sauvegarde de la nuit donne le point de restauration de LEV4.
+
+0. **Le quota de la famille** (en lecture) : deux `Standard_D2as_v6` de plus, soit 4 vCPU de la
+   famille DASv6, dans la région du groupe du banc :
+
+   ```zsh
+   LOC=$(az group show -n rg-celebrimbor --query location -o tsv)
+   az vm list-usage -l "$LOC" --query "[?contains(name.value, 'DASv6') || name.value=='cores'].[name.localValue, currentValue, limit]" -o tsv
+   ```
+
+   Attendu : la ligne de la famille DASv6 et celle du total régional, chacune avec au moins 4 vCPU
+   libres (la limite moins l'usage). Pas de ligne DASv6 : lire la table entière
+   (`az vm list-usage -l "$LOC" -o table`). Moins de 4 libres : s'arrêter, le banc se joue sur le
+   repli (bree et gondolin, sans ces VM).
+1. **Le plan de Celebrimbor, ciblé** (lecture seule) :
+
+   ```zsh
+   make celebrimbor-plan TOPO=ephemeral
+   ```
+
+   Attendu : `Plan: 18 to add, 0 to change, 0 to destroy`. Les 18 :
+
+   - le VNet, le sous-réseau, le NSG et son association ;
+   - par VM, ×2 : l'IP publique, la carte, la VM, l'extension AMA, l'association à la DCR,
+     l'attribution « Monitoring Metrics Publisher » sur la DCR et la protection dans le coffre.
+
+   Terraform avertit que `-target` est en vigueur, et peut montrer `enabled_topologies` en sortie.
+   **S'arrêter** sur toute ligne qui change ou détruit quelque chose, sur une ressource sans
+   `ephemeral` dans son adresse, ou sur une data source qui ne se lit pas (la DCR, le coffre ou la
+   politique introuvable sous son nom).
+2. **L'apply**, le plan relu :
+
+   ```zsh
+   make celebrimbor-up TOPO=ephemeral YES=1
+   ```
+
+3. **La première sauvegarde, seulement si l'apply passe après 02:00 UTC.** Sinon, la nuit s'en
+   charge :
+
+   ```zsh
+   make celebrimbor-ephemeral-backup
+   ```
+
+   Elle est gardée 7 jours. Le suivi : la commande que la cible affiche
+   (`az backup job list … -o table`). Le job `Backup` de chaque VM passe `InProgress` puis
+   `Completed`. On attend moins d'une heure, sans l'avoir mesuré sur ces VM : noter la durée lue au
+   premier montage.
+4. **La liste éphémère d'Imladris**, sur le poste :
+
+   ```zsh
+   cp infra/glorfindel-host/ephemeral.auto.tfvars.example infra/glorfindel-host/ephemeral.auto.tfvars
+   ```
+
+   Ce fichier est ignoré par git, et il porte les deux noms de l'exemple.
+5. **Le plan d'Imladris**, puis l'apply :
+
+   ```zsh
+   make imladris-plan
+   ```
+
+   Attendu : des créations (`0 to destroy`), et chaque adresse créée finit par
+   `vm-celebrimbor-ephemeral-a"]` ou `-b"]` :
+
+   - `azurerm_role_assignment.session_drain` ×2 ;
+   - `session_drain_principals` ×2, si `principals.auto.tfvars` nomme la console ;
+   - `restore_neutralize` ×2 par principal qui restaure.
+
+   Avec la console et le bot pour seuls principaux qui restaurent, 8 créations en tout (2 coupures,
+   2 coupures de la console, 4 neutralisations). Si la paire du poste ou l'exécuteur de restore est
+   allumé (`workstation_restore_enabled`, `restore_executor_enabled`), 2 neutralisations de plus pour
+   chacun. Un plan qui échoue sur `data.azurerm_virtual_machine` veut dire qu'une VM n'existe pas
+   encore : l'étape 2 d'abord.
+
+   **S'arrêter, sans lancer l'apply,** sur toute autre ligne : une modification (`~`), une
+   destruction (`-`) ou une création (`+`) qui n'est pas une attribution des deux VM jetables, par
+   exemple une dérive d'`operator_cidr`. La signaler à Driver : le banc attend.
+
+   Le plan relu et propre, l'apply, juste après :
+
+   ```zsh
+   make imladris-up YES=1
+   ```
+
+   `imladris-up` recalcule le plan au moment de l'apply, et `YES=1` l'applique sans le remontrer :
+   d'où l'apply juste après le plan relu, sans rien changer entre les deux.
+
+6. **Les vérifications** (en lecture) :
+   - **Heartbeat.** Les deux VM y écrivent après l'apply ; on attend dix à quinze minutes, une
+     attente à vérifier au premier montage (relancer la requête sinon, et noter le délai lu) :
+
+     ```zsh
+     WS=$(az monitor log-analytics workspace show -g rg-celebrimbor -n law-celebrimbor-amonsul --query customerId -o tsv)
+     az monitor log-analytics query -w "$WS" --analytics-query "Heartbeat | where TimeGenerated > ago(30m) | where Computer startswith 'vm-celebrimbor-ephemeral-' | summarize last=max(TimeGenerated) by Computer" -o table
+     ```
+
+     Attendu : deux lignes, `vm-celebrimbor-ephemeral-a` et `-b`.
+   - **La sauvegarde.** Les deux VM sont protégées :
+
+     ```zsh
+     az backup item list -g rg-celebrimbor -v rsv-celebrimbor-erebor --backup-management-type AzureIaasVM --query "[?contains(properties.friendlyName, 'ephemeral')].[properties.friendlyName, properties.protectionState, properties.lastBackupTime]" -o tsv
+     ```
+
+     Attendu : deux lignes. L'état est `IRPending` avant la première sauvegarde, puis `Protected`.
+     Samedi matin, avant LEV4, le point de restauration existe :
+
+     ```zsh
+     az backup recoverypoint list -g rg-celebrimbor -v rsv-celebrimbor-erebor --backup-management-type AzureIaasVM -c vm-celebrimbor-ephemeral-b -i vm-celebrimbor-ephemeral-b --query "[].properties.recoveryPointTime" -o tsv
+     ```
+
+   - **La watch les voit.** `make imladris-status` doit montrer la ligne de découverte. Dans la
+     console, les deux cartes `vm-celebrimbor-ephemeral-a` et `-b` apparaissent sur la carte de
+     l'infra, au mode par défaut. Le mode de chaque exercice se choisit au programme du banc, pas
+     ici. Les droits : `terraform output` d'Imladris (`session_drain_vms`, `restore_neutralize`)
+     les nomme. Ou en lecture :
+
+     ```zsh
+     az role assignment list --all --query "[?contains(scope, 'vm-celebrimbor-ephemeral-')].[roleDefinitionName, scope]" -o tsv
+     ```
+
+### Le démontage, dimanche (gestes de Jonathan)
+
+L'ordre compte : chaque nom de la liste éphémère est relu sur Azure, et une VM détruite d'abord
+ferait échouer le plan d'Imladris.
+
+1. **Vider la liste éphémère d'Imladris**, puis lire son plan :
+
+   ```zsh
+   rm infra/glorfindel-host/ephemeral.auto.tfvars
+   make imladris-plan
+   ```
+
+   Attendu : seulement les destructions des attributions des deux VM jetables, les mêmes qu'au
+   montage (`0 to add`, `0 to change`). **S'arrêter, sans lancer l'apply,** sur toute autre ligne
+   (`~`, `-` ou `+` ailleurs : gondolin, bree, une dérive d'`operator_cidr`…), et la signaler à
+   Driver. Le plan relu et propre, l'apply juste après (il recalcule le plan, `YES=1` ne le remontre
+   pas) :
+
+   ```zsh
+   make imladris-up YES=1
+   ```
+
+2. **Détruire les deux VM**, le plan relu (Terraform demande « yes », sans `YES=1`) :
+
+   ```zsh
+   make celebrimbor-down TOPO=ephemeral
+   ```
+
+   Attendu : `18 to destroy`, toutes avec `ephemeral` dans leur adresse, et rien d'autre.
+   **S'arrêter** sur toute autre ligne. La protection de sauvegarde est arrêtée et ses données
+   supprimées. Le coffre les garde 14 jours en suppression douce : un nouveau montage sous les
+   mêmes noms dans ces 14 jours peut trouver ces éléments. Les restaurer (« undelete ») ou les
+   laisser expirer.
+3. **Le disque d'origine qu'un restore laisse orphelin** (LEV4 échange les disques), à la main :
+
+   ```zsh
+   az disk list -g rg-celebrimbor --query "[?managedBy==null && contains(name, 'vm-celebrimbor-ephemeral-')].[name, timeCreated]" -o tsv
+   ```
+
+   Chaque nom listé se supprime, relu un à un :
+
+   ```zsh
+   az disk delete -g rg-celebrimbor -n '<nom lu ci-dessus>' --yes
+   ```
+
+4. **Ce qui reste** (en lecture) : rien ne doit rester.
+
+   ```zsh
+   az resource list -g rg-celebrimbor --query "[?contains(name, 'ephemeral')].[type, name]" -o tsv
+   ```
+
+   Un NSG ou une règle que Glorfindel aurait posés hors de ces ressources se signalent ici. Ils se
+   retirent de même, relus un à un.
+
+---
+
 ## Le banc lisible : le préflight et le rapport d'un run (BNC1, #682)
 
 Le rejeu T1486 du 09/11 a duré environ 4 h. Chaque vérification de l'étape 0 et chaque mesure de
@@ -10923,7 +11175,7 @@ puis `sudo augenrules --load && sudo service auditd restart` et
 ## Coûts réels (West Europe)
 
 - **Infra existante** : LLM API uniquement (Anthropic défaut), <$2/mois (~$0.05–0.10 par run)
-- **Infra Celebrimbor (Terraform)** : ~$25–35/mois (VM ~6h/jour + disques + IP + backup + LAW). Jetable — `make celebrimbor-stop` pour pauser sans détruire. `make celebrimbor-up` montre le plan et demande « yes » ; `YES=1` l'applique sans le relire (SEC6, comme les autres cibles Terraform). ⚠️ **`celebrimbor-down` est GARDÉ** (suite incident 2026-06-25 où un `down` non scopé a emporté tout le baseline) : il est **symétrique de `up`** et **protège le baseline**. `make celebrimbor-down TOPO=multinic` → destruction **scopée** d'une topo (via `-target` sur son RG), baseline intact. `make celebrimbor-down` **sans arg refuse** et exige `CONFIRM=<instance>` pour un teardown total (baseline inclus). Retirer une topo proprement = `enabled: false` dans `config.yaml` + `make celebrimbor-up`. Convention : chaque topo définit `azurerm_resource_group.<topo>` (count) = la cible `-target`.
+- **Infra Celebrimbor (Terraform)** : ~$25–35/mois (VM ~6h/jour + disques + IP + backup + LAW). Jetable — `make celebrimbor-stop` pour pauser sans détruire. `make celebrimbor-up` montre le plan et demande « yes » ; `YES=1` l'applique sans le relire (SEC6, comme les autres cibles Terraform). ⚠️ **`celebrimbor-down` est GARDÉ** (suite incident 2026-06-25 où un `down` non scopé a emporté tout le baseline) : il est **symétrique de `up`** et **protège le baseline**. `make celebrimbor-down TOPO=multinic` → destruction **scopée** d'une topo (via `-target` sur son RG), baseline intact. `make celebrimbor-down` **sans arg refuse** et exige `CONFIRM=<instance>` pour un teardown total (baseline inclus). Retirer une topo proprement = `enabled: false` dans `config.yaml` + `make celebrimbor-up`. Convention : chaque topo définit `azurerm_resource_group.<topo>` (count) = la cible `-target`. **Exception, la topologie ciblée `ephemeral`** (EPH1) : ses ressources vivent dans `rg-celebrimbor` et restent `enabled: false` dans `config.yaml` ; `TOPO_TARGETS_ephemeral` (Makefile) liste ses `-target`, `make celebrimbor-plan|up|down TOPO=ephemeral` les pose, et elle se retire par `make celebrimbor-down TOPO=ephemeral`, jamais par un `make celebrimbor-up` complet tant qu'elle vit (« Les VM jetables du banc (EPH1) »).
 - **Journaux d'activité et d'Entra ID au banc (ID1)**, s'ils sont activés : `AzureActivity` gratuite ; `AuditLogs` et `AADServicePrincipalSignInLogs` à 2,99 USD le Go en West Europe au-delà des 5 Go gratuits du mois — estimés à moins de 2 USD par mois sur le banc, à mesurer (« Les journaux d'activité et d'Entra ID au banc », ci-dessus).
 - **auditd au banc (AUD1)**, s'il est activé : les lignes d'auditd dans `Syslog` (local6), 2,99 USD le Go
   en West Europe au-delà des 5 Go gratuits du mois — estimées à moins de 1 USD par mois sur le banc

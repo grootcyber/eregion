@@ -102,6 +102,19 @@ variable "restore_vms" {
   }
 }
 
+variable "ephemeral_vms" {
+  description = "EPH1 (#1880) : les VM jetables d'un banc daté (Celebrimbor, topo_ephemeral.tf), ajoutées le temps de leur vie à session_drain_vms ET à restore_vms — la coupure des sessions et la neutralisation avant un restore, VM par VM, comme les autres ; jamais par étiquette. Hors du dépôt : ephemeral.auto.tfvars, ignoré par git (ephemeral.auto.tfvars.example) — aucun nom d'une VM qui sera détruite n'est commité. Vide (défaut) : rien ne change. Au démontage : vider la liste et refaire l'apply d'Imladris AVANT de détruire les VM (docs/operations.md, « Les VM jetables du banc (EPH1) »)."
+  type        = list(string)
+  default     = []
+
+  # Les mêmes noms que les deux listes ; un nom déjà dans l'une d'elles, ou deux fois dans les deux
+  # listes réunies, est refusé au plan par la précondition des lectures (main.tf).
+  validation {
+    condition     = length(var.ephemeral_vms) == length(distinct([for n in var.ephemeral_vms : lower(n)])) && alltrue([for n in var.ephemeral_vms : can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", n))])
+    error_message = "ephemeral_vms : des noms de VM, chacun une fois (la casse ignorée)."
+  }
+}
+
 variable "restore_principals" {
   description = "SEC17 : les principaux qui restaurent — celui de la console et celui du bot (leur object id, jamais leur appId), nommés : { console = \"<object id>\", bot = \"<object id>\" }. Hors du dépôt : principals.auto.tfvars, ignoré par git, sur le poste de l'opérateur (principals.auto.tfvars.example). Jamais l'identité de H0 : Glorfindel hébergé ne restaure pas. Vide (défaut) : aucune neutralisation attribuée."
   type        = map(string)

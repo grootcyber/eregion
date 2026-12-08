@@ -222,7 +222,7 @@ def test_host_terraform_reads_the_bench_and_is_no_target():
     assert "for_each             = data.azurerm_virtual_machine.session_drain" in drain
     assert "scope                = each.value.id" in drain and "bench.id" not in drain
     vms = tf.split('data "azurerm_virtual_machine" "session_drain"', 1)[1].split("\n}", 1)[0]
-    assert "for_each            = toset(var.session_drain_vms)" in vms
+    assert "for_each            = toset(local.session_drain_vms_all)" in vms
     assert "resource_group_name = data.azurerm_resource_group.bench.name" in vms
     # Never the VMs found by a tag (the enrolment tag says where an injector acts, not what Glorfindel
     # defends): the one azurerm_resources is the staging account's, by its type and name (RST1).
@@ -251,9 +251,9 @@ def test_the_restore_s_neutralization_goes_to_each_vm_it_defends_never_to_h0():
     assert "bench.id" not in res and "principal_id         = each.value.principal" in res
     assert "!= lower(azurerm_linux_virtual_machine.host.identity[0].principal_id)" in res
     vms = tf.split('data "azurerm_virtual_machine" "restore"', 1)[1].split("\n}", 1)[0]
-    assert "for_each            = toset(var.restore_vms)" in vms
+    assert "for_each            = toset(local.restore_vms_all)" in vms
     assert "resource_group_name = data.azurerm_resource_group.bench.name" in vms
-    assert "setproduct(keys(local.restore_principals_all), var.restore_vms)" in tf
+    assert "setproduct(keys(local.restore_principals_all), local.restore_vms_all)" in tf
     variables = (HOST / "variables.tf").read_text(encoding="utf-8")
     assert re.search(r'variable "restore_vms" \{[^}]*default\s*=\s*\[\]', variables)
     principals = variables.split('variable "restore_principals"', 1)[1].split("\n}\n", 1)[0]
@@ -332,7 +332,7 @@ def test_the_console_of_a_workstation_gets_the_session_drain_vm_by_vm():
     assert "scope                = data.azurerm_virtual_machine.session_drain[each.value.vm].id" in res
     assert 'role_definition_name = "Eregion Glorfindel Session Drain"' in res and "bench.id" not in res
     assert "!= lower(azurerm_linux_virtual_machine.host.identity[0].principal_id)" in res
-    assert "setproduct(keys(var.session_drain_principals), var.session_drain_vms)" in tf
+    assert "setproduct(keys(var.session_drain_principals), local.session_drain_vms_all)" in tf
     example = (HOST / "principals.auto.tfvars.example").read_text(encoding="utf-8")
     drain = example.split("session_drain_principals = {", 1)[1].split("}", 1)[0]
     assert "console" in drain and "bot" not in drain
@@ -345,6 +345,45 @@ def test_a_vm_named_twice_in_another_case_is_refused_at_the_plan(var):
     variables = (HOST / "variables.tf").read_text(encoding="utf-8")
     block = variables.split(f'variable "{var}"', 1)[1].split("\n}\n", 1)[0]
     assert f"length(var.{var}) == length(distinct([for n in var.{var} : lower(n)]))" in block
+
+
+def test_the_ephemeral_vms_join_both_lists_and_no_name_is_committed():
+    """EPH1 (#1880, M5679): the disposable VMs of a dated bench join the session drain AND the
+    neutralization before a restore, VM by VM, for their life — empty by default (the plan of before),
+    a name already listed refused at the plan (the case ignored), and their names never committed:
+    ephemeral.auto.tfvars ignored by git (tests/unit/test_bench_ephemeral.py, in a git checkout only:
+    a mutant's copy has no .git), its example kept."""
+    tf = (HOST / "main.tf").read_text(encoding="utf-8")
+    assert "session_drain_vms_all = concat(var.session_drain_vms, var.ephemeral_vms)" in tf
+    assert "restore_vms_all       = concat(var.restore_vms, var.ephemeral_vms)" in tf
+    # Every reader of the two lists goes through the joined ones: no var.*_vms left elsewhere.
+    assert tf.count("var.session_drain_vms") == 1 and tf.count("var.restore_vms") == 1
+    assert tf.count("var.ephemeral_vms") == 2
+    for name in ("session_drain", "restore"):
+        data = tf.split(f'data "azurerm_virtual_machine" "{name}"', 1)[1].split("\n}", 1)[0]
+        joined = f"local.{name}_vms_all"
+        assert f"condition     = length({joined}) == length(distinct([for n in {joined} : lower(n)]))" in data
+    variables = (HOST / "variables.tf").read_text(encoding="utf-8")
+    block = variables.split('variable "ephemeral_vms"', 1)[1].split("\n}\n", 1)[0]
+    assert "  type        = list(string)\n  default     = []\n" in block
+    assert "length(var.ephemeral_vms) == length(distinct([for n in var.ephemeral_vms : lower(n)]))" in block
+    example = (HOST / "ephemeral.auto.tfvars.example").read_text(encoding="utf-8")
+    assert re.search(r'^ephemeral_vms = \["vm-celebrimbor-ephemeral-a", "vm-celebrimbor-ephemeral-b"\]$', example, re.M)
+    # The committed lists name no disposable VM.
+    for kept in ("session_drain.auto.tfvars", "restore.auto.tfvars"):
+        assert "ephemeral" not in (HOST / kept).read_text(encoding="utf-8")
+
+
+def test_every_terraform_test_of_imladris_empties_the_ephemeral_list():
+    """EPH1 (#1880), the review: the workstation carries a filled ephemeral.auto.tfvars for a dated
+    bench's life, and terraform test reads it. Every tftest of Imladris pins ephemeral_vms = [] in its
+    root variables block, so a local run stays green that weekend; a run that fills it does so itself."""
+    tests = sorted((HOST / "tests").glob("*.tftest.hcl"))
+    assert len(tests) >= 10
+    for path in tests:
+        text = path.read_text(encoding="utf-8")
+        root = text.split("\nvariables {\n", 1)[1].split("\n}\n", 1)[0]
+        assert re.search(r"^  ephemeral_vms\s+= \[\]$", root, re.M), path.name
 
 
 _spec_env = importlib.util.spec_from_file_location("host_env", HOST / "host_env.py")

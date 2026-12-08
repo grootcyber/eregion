@@ -49,6 +49,8 @@ ABOVE_OR_FLOWS = re.compile(r"azurerm_storage_account\.flows\b|azurerm_resource_
 SCOPES_BELOW = {
     r"azurerm_storage_account\.exfil\.id": "the exercises' account: the enrolled VMs write their exfiltration (T1041)",
     r"azurerm_monitor_data_collection_rule\.celebrimbor\.id": "the DCR: each VM's agent publishes its metrics",
+    r"data\.azurerm_monitor_data_collection_rule\.ephemeral_bench\[0\]\.id":
+        "the same DCR, read by its name (EPH1): a targeted apply of the throwaway VMs writes nothing of the base",
     r"azurerm_linux_virtual_machine\.\w+(\[each\.key\]|\[0\])?\.id": "a VM: the Chaos Studio experiments act on their own VM",
     r"azurerm_log_analytics_workspace\.celebrimbor\.id": "the workspace: the bench's read identity (BRO1)",
 }
