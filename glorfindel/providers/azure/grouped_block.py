@@ -224,16 +224,18 @@ class GroupedBlockMixin:
         return inbound, outbound, nic_side
 
     def _drop_per_address(self, t: dict, ip: str, vm_name: str, nsg_rg: str, nsg_name: str, plan: dict,
-                          holders: dict, placement: dict) -> list[dict]:
+                          holders: dict, placement: dict, only: tuple[str, ...] = ()) -> list[dict]:
         """The address's pair per address on this NSG: taken off once the grouped pair holds it — unless a rule
         of it aims at another VM (I4A), or an allow lies between it and the grouped pair (I4D, each direction).
-        What stays, said; what went, noted (`_gone`: no longer a placement of the entry)."""
+        What stays, said; what went, noted (`_gone`: no longer a placement of the entry). `only`: the names the
+        caller judged (the migration's, BLK2b4b On2) — no other deleted; empty, both names, as a block does."""
+        judged = {n.lower() for n in only}
         existing = {_rule_name(r).lower(): r for r in plan["existing"]}
         pairs = [(b, f"{b}-out") for b in self._placement_rule_bases(self._block_rule_prefix(ip), vm_name,
                                                                      t["nic_short"], t["nic_id"])]
         left: list[dict] = []
         for pair in pairs:
-            present = [n for n in pair if n.lower() in existing]
+            present = [n for n in pair if n.lower() in existing and (not judged or n.lower() in judged)]
             if not present:
                 continue
             kept = []
