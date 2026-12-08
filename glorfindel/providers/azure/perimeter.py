@@ -6,8 +6,8 @@ VM's entry records may have been the gone VM's.
 from __future__ import annotations
 
 from glorfindel.providers.azure.client_network import _space_prefixes
-from glorfindel.providers.azure.grouped_names import is_grouped_name
-from glorfindel.providers.azure.nsg import _bypass_certain, _bypass_unsure, _dropped_first, _rule_name
+from glorfindel.providers.azure.grouped_names import family, grouped_on, is_grouped_name, perimeter_base
+from glorfindel.providers.azure.nsg import _bypass_certain, _bypass_unsure, _deny_blocks, _dropped_first, _rule_name
 from glorfindel.providers.azure.nsg_addresses import _side_in_subnet
 from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _held_by_turned
@@ -69,7 +69,7 @@ class PerimeterMixin:
             return "no"
         rule, out = self._block_rule_prefix(ip), "no"
         ips = t0.get("private_ips") or None
-        for v in self._nic_nsg_views(t0):
+        for v, rule in self._perimeter_names(cache, t0, ip, rule):
             st, _ = self._block_pair_state(cache, v["nsg_rg"], v["nsg_name"], rule, ip, None)
             if st == "present":
                 found = self._shadowed_deny(cache, v["nsg_rg"], v["nsg_name"], rule, inbound_src=[ip],
@@ -85,6 +85,20 @@ class PerimeterMixin:
         # Its subnet's NSG unread (a 429), absent from its views: a perimeter there is not
         # known — never « no », which said the IP reached a NIC it cut off (I3N, #746).
         return "unknown" if out == "no" and t0.get("subnet_unreadable") else out
+
+    def _perimeter_names(self, cache: dict, t0: dict, ip: str, rule: str):
+        """(view, name) of each perimeter pair that may hold `ip` on the NIC's NSGs: the pair per address; once
+        grouped (BLK2b3), the NSG's list too, where it holds `ip` on both rules (read by content) — never noted
+        gone where it doesn't: the list is every VM's of the subnet."""
+        for v in self._nic_nsg_views(t0):
+            yield v, rule
+            if not grouped_on():
+                continue
+            base = perimeter_base(v["nsg_rg"], v["nsg_name"], family(ip))
+            by_name = {_rule_name(r).lower(): r for r in self._list_rules(cache, v["nsg_rg"], v["nsg_name"]) or []}
+            if all((r := by_name.get(n)) is not None and _deny_blocks(r, d, ip, None)
+                   for n, d in ((base, "inbound"), (f"{base}-out", "outbound"))):
+                yield v, base
 
     def _left_to_perimeter(self, cache: dict, perimeter, t0: dict | None, ip: str, port) -> bool:
         """A NIC of a merged entry with no placement of its own, behind the entry's perimeter
@@ -364,7 +378,8 @@ class PerimeterMixin:
                 dropped.append(pl["rule"])
             else:
                 kept.append(pl)
-        if prev and prev.get("rule") and not prev.get("placements") and prev["rule"] != rule_name:
+        if prev and prev.get("rule") and not prev.get("placements") and prev["rule"] != rule_name and not (
+                grouped_on() and prev.get("scoped") is False):   # BLK2b3: the old pair by `perimeter_from` (I4D)
             old_rg, old_name = (prev.get("nsg") or nsg).split("/", 1)
             if drops(old_rg, old_name, prev["rule"], nic_id, [nic_id]):
                 dropped.append(prev["rule"])

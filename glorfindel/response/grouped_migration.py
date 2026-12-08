@@ -20,9 +20,10 @@ def migrate_pass(connector, autonomy) -> list[dict]:
     if migrate is None:
         return []
     from glorfindel.providers.azure.grouped_migrate import migratable, old_placements
+    from glorfindel.providers.azure.perimeter_list import perimeter_movable
     from glorfindel.response.state import active_blocks
     vms = sorted({str(e.get("resource_id") or "").rstrip("/") for e in active_blocks()
-                  if migratable(e) and old_placements(e)} - {""})
+                  if migratable(e) and old_placements(e) or perimeter_movable(e)} - {""})   # BLK2b3: the lists too
     wanted = list(vms)                         # every mode, human_only included (BLK2-Q1: the form only)
     report: list[dict] = []
     for rid in wanted:

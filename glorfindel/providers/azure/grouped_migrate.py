@@ -28,6 +28,7 @@ from glorfindel.providers.azure.grouped_names import FIRST, family, grouped_base
 from glorfindel.providers.azure.nsg import (_covers_all_ports, _deny_blocks, _every_source_port, _ip_scoped, _prefixes,
                                            _rule_name, _scope_to_nic)
 from glorfindel.providers.azure.nsg_lock import OneNsgAtATime
+from glorfindel.providers.azure.perimeter_list import perimeter_movable
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.providers.azure.unblock import _placement_key
 from glorfindel.response.block_intent import done_migrating, note_migrating
@@ -91,11 +92,18 @@ class GroupedMigrateMixin:
             return {**out, "status": "dry_run"}
         self._guard_write("migrate_grouped")
         todo = [(e, p) for e in _load_block_entries(resource_id) if migratable(e) for p in old_placements(e)]
-        if not todo:
+        perimeters = [e for e in _load_block_entries(resource_id) if perimeter_movable(e)]   # BLK2b3: into the list
+        if not todo and not perimeters:
             return {**out, "status": "nothing"}
         self._ensure_clients()
         rg, vm_name = _parse_vm_resource_id(resource_id)
-        targets = self._get_vm_nic_targets(rg, vm_name)
+        for e in perimeters:
+            try:
+                self._migrate_perimeter(e, vm_name, resource_id, out)
+            except Exception as exc:
+                out["failed"].append(f'{e["ip"]} {e.get("nsg")}/{e.get("rule")}: {_first_line(exc)[:_ERR_MAX]} — '
+                                     "left as it is, tried again")
+        targets = self._get_vm_nic_targets(rg, vm_name) if todo else []
         holders = {"vm_nics": {a.lower(): x["nic_short"] for x in targets for a in x.get("private_ips") or []}}
         notes: dict = {"wrote": False, "protected": []}
         for e, p in todo:

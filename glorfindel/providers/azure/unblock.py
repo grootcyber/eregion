@@ -60,7 +60,8 @@ def _said_foreign(said: dict, resource_id: str = "", vm_name: str = "") -> dict:
         say_foreign(resource_id, vm_name, said["foreign"])
     return {**({"foreign": said["foreign"]} if said["foreign"] else {}),
             **({"members_dropped": said["dropped"]} if said["dropped"] else {}),
-            **({"abandoned": said["abandoned"]} if said.get("abandoned") else {})}
+            **({"abandoned": said["abandoned"]} if said.get("abandoned") else {}),
+            **({"perimeter_kept": said["perimeter_kept"]} if said.get("perimeter_kept") else {})}   # BLK2b3
 
 
 class _KeptGuard(dict):
@@ -166,12 +167,19 @@ class UnblockMixin:
                     else _del(p["nsg_rg"], p["nsg_name"], p["rule"], p.get("nic_id", ""))):
                 gone.add(_placement_key(p))          # BLK2b1: a grouped pair rewritten without `ip` (§2)
 
+        # BLK2b3: the NSG's perimeter list, rewritten without `ip` once no other entry holds it (M2592) — its
+        # intention alone too (`perimeter_on`); the pair per address it took over, off once no other entry names it.
+        listed, old = self._lift_perimeter(entry, ip, resource_id, vm_name, deleted, failed, said) if entry else (
+            set(), None)
+        if old:
+            _del(*old)
+
         # 2) The recorded single rule (perimeter / legacy entry). A VM-scoped entry also
         # mirrors its first placement in nsg/rule: skip it then (deleted in step 1 — the
         # bench run listed every rule twice).
         if entry and entry.get("nsg") and entry.get("rule"):
             r_rg, r_name = entry["nsg"].split("/", 1)
-            done = {(p["nsg_rg"], p["nsg_name"], p["rule"]) for p in entry.get("placements", [])}
+            done = {(p["nsg_rg"], p["nsg_name"], p["rule"]) for p in entry.get("placements", [])} | listed
             if is_grouped_name(entry["rule"]):   # BLK2b1: a grouped pair by its content, never by its name
                 if (r_rg, r_name, entry["rule"]) not in done:
                     self._lift_grouped({"nsg_rg": r_rg, "nsg_name": r_name, "rule": entry["rule"],
@@ -208,7 +216,7 @@ class UnblockMixin:
             }
         _clear_block_state(resource_id, ip)
         return {
-            "status": "unblocked" if deleted else "not_found",
+            "status": "unblocked" if deleted or said.get("perimeter_kept") else "not_found",
             "ip": ip,
             "deleted_rules": deleted, **_said_foreign(said, resource_id, vm_name),
         }

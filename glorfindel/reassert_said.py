@@ -168,6 +168,10 @@ def _written_since(b: dict, said, sid: str) -> bool:
     rules = said.get("rules") or {}
     if not any(k.rsplit("/", 1)[-1] in gone or (k in rules and rules[k] is None) for k in pair):
         return False
+    from glorfindel.providers.azure.grouped_names import is_perimeter_list
+    # BLK2b3: the NSG's perimeter list holds every address of the subnet's perimeters — written again for
+    # this entry only where its write held this address (`after`, pair_journal._names), never another's.
+    pair = {f"{k}|{b.get('ip') or ''}".lower() if is_perimeter_list(k.rsplit("/", 1)[-1]) else k for k in pair}
     card = _acknowledged_card(sid)
     return card is not None and pair_written_since(pair, card.get("resolved_at") or "")
 

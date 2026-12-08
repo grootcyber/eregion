@@ -63,7 +63,7 @@ _UNNOTED: dict[str, list[tuple[str, datetime]]] = {}
 _UNNOTED_LOCK = threading.Lock()
 
 
-def note_pair_write(nsg: str, rule: str) -> None:
+def note_pair_write(nsg: str, rule: str, **change) -> None:
     """A perimeter pair (`nsg` « rg/name », `rule` its inbound name) about to be written by
     Glorfindel. Noted before the write — one that reached Azure and then raised (a crash, a 429
     after it) is noted too: a card more, never one less. Appended, no lock: two writers at once
@@ -75,9 +75,13 @@ def note_pair_write(nsg: str, rule: str) -> None:
     while the watch lives. A restart loses that memory (the warning stays the only trace of the
     write): an acknowledged card's pair written so, then gone, reads as the card read. One written by
     the console (its action queue off) or by `glorfindel block` stays in their memory, never read by
-    the watch: a card less, as with a lost journal, the warning in their log its only trace."""
+    the watch: a card less, as with a lost journal, the warning in their log its only trace.
+
+    A perimeter list's rewrite (BLK2b3) notes its change too (`change`): the addresses before and after,
+    the one added or removed, the holders — `pair_written_since` reads a list's write as an address's
+    only where `after` holds it."""
     at = datetime.now(timezone.utc)
-    line = "\n" + json.dumps({"pair": f"{nsg}/{rule}".lower(), "at": at.isoformat()})
+    line = "\n" + json.dumps({"pair": f"{nsg}/{rule}".lower(), "at": at.isoformat(), **change})
     path = _pair_journal()
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -115,6 +119,9 @@ def pair_written_since(pairs: set[str], since: str) -> bool:
         floor = None
     if _unnoted_since(_pair_journal(), pairs, floor):
         return True
+    lists = {k.split("|", 1)[0] for k in pairs if "|" in k}     # BLK2b3: unnoted, any write of the list (a card more)
+    if lists and _unnoted_since(_pair_journal(), lists, floor):
+        return True
     try:
         fd = _open_journal(_pair_journal(), os.O_RDONLY)
     except OSError:
@@ -130,8 +137,18 @@ def pair_written_since(pairs: set[str], since: str) -> bool:
     for line in text.splitlines():
         try:
             e = json.loads(line)
-            if e.get("pair") in pairs and (floor is None or datetime.fromisoformat(e["at"]) >= floor):
+            if _names(e, pairs) and (floor is None or datetime.fromisoformat(e["at"]) >= floor):
                 return True
         except (ValueError, KeyError, TypeError, AttributeError):
             continue                     # a line cut by a full disk, or not ours
     return False
+
+
+def _names(e: dict, pairs: set[str]) -> bool:
+    """The line notes one of `pairs`: a pair per address by its name; a perimeter list's (BLK2b3, `rg/nsg/rule|ip`)
+    only where it was written holding that address (`after`) — another address's write is not this one's."""
+    pair = e.get("pair")
+    if pair in pairs:
+        return True
+    after = e.get("after")
+    return isinstance(after, list) and any(f"{pair}|{str(a).lower()}" in pairs for a in after)

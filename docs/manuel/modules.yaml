@@ -1337,6 +1337,16 @@ briques:
     issue: 1822
     doc: docs/design/blocage-groupe.md
 
+  - id: g-blocage-groupe-perimetre
+    composant: glorfindel
+    poste: g-agir
+    nom: "A subnet's perimeter as one list per NSG, Glorfindel's own, still behind the switch that is off (BLK2b3): one pair for every perimeter address of the NSG, an address out only when all its holders let go, under the NSG's lock between processes, each rewrite noted with the address and its holders; the promotion proven on the list; the pairs per address moved into it, I4D kept; BLK1 counting each address once; BLK2b5 turns it on after the bench"
+    etat: main
+    release: "0.7"
+    lots: [BLK2b3]
+    issue: 1822
+    doc: docs/design/blocage-groupe.md
+
   - id: g-mouvement-lateral
     composant: glorfindel
     poste: g-garder

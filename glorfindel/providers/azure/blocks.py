@@ -19,6 +19,7 @@ from glorfindel.providers.azure.block_names import block_rule_prefix
 from glorfindel.providers.azure.grouped_names import block_step, grouped_on
 from glorfindel.providers.azure.landed import named_already, put_counted
 from glorfindel.providers.azure.nsg_lock import holding_one_nsg, OneNsgAtATime
+from glorfindel.providers.azure.perimeter_list import said_list
 from glorfindel.exposed_zone import mark as exposed_mark
 from glorfindel.response.ids import _parse_vm_resource_id
 from glorfindel.response.policy import _first_line, PartialActionError, blockable_ip
@@ -293,34 +294,35 @@ class BlockMixin:
         except Exception as exc:              # unknown: no NIC's own block taken off
             off, off_ids, unread = [], None, _first_line(exc)
 
-        held.take(nsg_rg, nsg_name)           # ISO17 (R-A13): let go once its pair is written, or at the end
-        existing = list(self._network.security_rules.list(nsg_rg, nsg_name))
-        # Put back by the reassertion, it keeps its place (see _pair_priorities).
-        priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, block_step())
-        # Noted before it is written (L1W, #492): the pair every entry of this IP and subnet names —
-        # another VM's acknowledged drift is over once it is written again, even gone again before a pass.
-        note_pair_write(f"{nsg_rg}/{nsg_name}", rule_name)
-        self._put_deny_rule(nsg_rg, nsg_name, rule_name, "Inbound", priority["inbound"], src=ip, dst="*")
-        self._put_deny_rule(nsg_rg, nsg_name, f"{rule_name}-out", "Outbound", priority["outbound"],
-                            src="*", dst=ip)
-        held.release()
-
+        listed: dict = {"foreign": [], "dropped": []}   # BLK2-Q3, Q6: what the list holds that no entry names
+        if grouped_on():                      # BLK2b3: the NSG's list, its intention first (perimeter_list.py)
+            put = self._perimeter_list_put(ip, resource_id, vm_name, nsg_rg, nsg_name, held, threat_port, exposed,
+                                           listed)
+            rule_name, existing, priority = put["rule"], put["existing"], put["priority"]
+        else:
+            existing, priority = self._perimeter_pair_put(ip, nsg_rg, nsg_name, rule_name, held)
+        prev = next((e for e in _load_block_entries(resource_id) if e.get("ip") == ip), None)
         promoted_from, kept, guarded = None, [], []
         if replace:
             # Subnet rule now in place → drop the prior VM-scoped rules of the NICs behind it,
-            # each asked about first (I4P, _promote).
-            prev = next((e for e in _load_block_entries(resource_id) if e.get("ip") == ip), None)
+            # each asked about first (I4P, _promote). Never under the list's lock: it takes its own.
+            held.release()
             dropped, kept, guarded = self._promote(prev, off_ids, nic_id, f"{nsg_rg}/{nsg_name}", rule_name,
                                                    resource_id)
-            if prev:
-                _clear_block_state(resource_id, ip)
             promoted_from = dropped or None
+        if grouped_on():                      # BLK2b3: the entry saved under the list's lock — a holder never absent
+            held.take(nsg_rg, nsg_name)
+        if replace and prev:
+            _clear_block_state(resource_id, ip)
 
         _save_block_state(
             vm_name, ip, resource_id,
             nsg=f"{nsg_rg}/{nsg_name}", nsg_scope="subnet", rule=rule_name, scoped=False,
             placements=kept if replace else None, threat_port=threat_port, alive=self._placement_alive(),
             exposed=exposed, subnet=home.get("subnet"))
+        if grouped_on():
+            self._perimeter_list_saved(prev, ip, resource_id, vm_name, f"{nsg_rg}/{nsg_name}", rule_name, held,
+                                       listed)
         # A NIC off the perimeter's subnet is blocked only by its own block — as Azure reads
         # it, never as the state remembers it (a partial one, rules gone since).
         uncovered = [t["nic_short"] for t in off]
@@ -386,8 +388,26 @@ class BlockMixin:
             out["note"] += (f" Not behind it, on another subnet, unread: {unread} — whether {ip} reaches them "
                             "is unverified." if unread_nics else
                             f" {vm_name}'s NICs unreadable ({unread}): what the perimeter covers of it is unverified.")
+        if grouped_on():
+            said_list(out, listed, resource_id, vm_name)
         _report_block_shadowing(out, ip, shadowed)
         return out
+
+    def _perimeter_pair_put(self, ip: str, nsg_rg: str, nsg_name: str, rule_name: str,
+                            held: OneNsgAtATime) -> tuple[list, dict]:
+        """Today's perimeter pair of `ip` (the switch off): its rules read, its priority chosen, written."""
+        held.take(nsg_rg, nsg_name)           # ISO17 (R-A13): let go once its pair is written, or at the end
+        existing = list(self._network.security_rules.list(nsg_rg, nsg_name))
+        # Put back by the reassertion, it keeps its place (see _pair_priorities).
+        priority = _pair_priorities(existing, rule_name, f"{rule_name}-out", 200, block_step())
+        # Noted before it is written (L1W, #492): the pair every entry of this IP and subnet names —
+        # another VM's acknowledged drift is over once it is written again, even gone again before a pass.
+        note_pair_write(f"{nsg_rg}/{nsg_name}", rule_name)
+        self._put_deny_rule(nsg_rg, nsg_name, rule_name, "Inbound", priority["inbound"], src=ip, dst="*")
+        self._put_deny_rule(nsg_rg, nsg_name, f"{rule_name}-out", "Outbound", priority["outbound"],
+                            src="*", dst=ip)
+        held.release()
+        return existing, priority
 
     def _placement_alive(self):
         """For a whole block on an entry an unblock marked (U7D's review): is a recorded

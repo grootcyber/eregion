@@ -670,7 +670,7 @@ détenteurs devient une liste partagée par plusieurs adresses et plusieurs dét
 levée d'une adresse réécrit une règle que d'autres VM tiennent. Une promotion qui réécrit la paire de la
 VM avant d'écrire le périmètre, ou sans juger sa couverture : un trou.
 
-**Q4 tranchée → périmètre en liste dans BLK2b3, verrou par NSG ; M2591 (Q1) et M2592 (Q4) de BLK2b2 à redécrire par BLK2b2.** BLK2b1 ne touche au périmètre que pour la promotion (elle sort l'adresse de la paire
+**Q4 tranchée → périmètre en liste dans BLK2b3, verrou par NSG ; M2591 (Q1) redécrit par BLK2b4, M2592 (Q4) par BLK2b3.** BLK2b1 ne touche au périmètre que pour la promotion (elle sort l'adresse de la paire
 groupée de la carte au lieu de supprimer une paire, `_promote`, `perimeter.py`) et pour le pas de 1 (§6) ;
 la preuve de couverture avant la réécriture reste à BLK2b2, comme aujourd'hui pour la paire par adresse.
 
@@ -683,6 +683,115 @@ une ancienne que le périmètre remplace) ; sur un autre NSG, aucune allow du NS
 réduite, une allow entre), l'adresse reste dans la paire groupée, c'est dit dans `guarded`, et la promotion
 est partielle. Un membre abandonné ou gardé dans un seul sens par le rejugement de la réécriture figure
 aussi dans le résultat (la limite (a) de BLK2b2).
+
+**Livré par BLK2b3 (éteint ; BLK2-Q4 « Liste par NSG, la nôtre »)** — `glorfindel/providers/azure/perimeter_list.py`,
+mutants M2592, M5577 à M5584, M5663 à M5669, M5672 à M5675, `tests/unit/test_perimeter_list.py`. Rien n'est allumé : interrupteur éteint,
+`_block_ip_subnet` écrit la paire par adresse d'aujourd'hui, et rien ne change sur `main`.
+- **La liste.** Une paire par NSG, `glorfindel-block-perimeter-<empreinte>` et `-out`
+  (`glorfindel-block-perimeter6-` pour IPv6). L'empreinte : 16 caractères hexadécimaux du SHA-256 de
+  « rg/nom » en minuscules, aucun nom d'infra (`grouped_names.perimeter_base`). Aucun lecteur d'un nom
+  d'adresse ne la lit comme une adresse, ni comme la paire groupée d'une VM. Ses membres se réécrivent
+  depuis l'état (les entrées qui la détiennent), sous le verrou du NSG. Une liste vide est supprimée,
+  jamais écrite vide.
+- **BLK1c refait.** Une adresse ne sort de la liste que quand tous ses détenteurs l'ont lâchée
+  (`_lift_perimeter_list`, M2592). Un fichier de blocage illisible garde l'adresse : ses détenteurs sont
+  inconnus. La levée d'un détenteur parmi d'autres répond `unblocked` et dit `perimeter_kept`.
+- **Le verrou par NSG (L27, BLK2-Q5).** Un verrou de fil plus un `flock` par NSG, à côté de `_vm_lock`.
+  L'ordre : le verrou de la VM d'abord, puis un NSG à la fois (`OneNsgAtATime`), donc pas d'interblocage.
+  Il est relâché pendant la promotion, qui prend le sien, puis repris pour sauver l'entrée (M5579).
+- **L1W refait.** Chaque réécriture est notée dans `perimeter_writes.jsonl` (`note_pair_write`) : avant,
+  après, l'adresse ajoutée ou retirée, et les détenteurs (M5577). Ses lecteurs suivent. La mémoire de la
+  réaffirmation (`_written_since`) et le contrôle des écritures non notées lisent une écriture de la liste
+  comme celle d'une adresse seulement là où elle la tient (`rg/nsg/règle|adresse`, M5578).
+- **L'intention avant le PUT.** `perimeter_on` est sur le disque avant l'écriture de la liste (M5580). Un
+  refus avant tout PUT la retire. Un PUT qui a levé la garde, et l'adresse reste détenue : une carte de
+  plus, jamais une adresse sans détenteur.
+- **La promotion.** Elle écrit d'abord dans la liste, puis réécrit la paire de la VM sans l'adresse. La
+  preuve de couverture (`uncovered`) se juge sur la liste (M5581).
+- **La migration.** Une paire de périmètre par adresse passe dans la liste par la voie de BLK2b4
+  (`migrate_grouped`, `perimeter_movable`). La liste est écrite, l'entrée persistée avec `perimeter_from`,
+  puis seulement l'ancienne paire retirée. I4D : une allow entre l'ancienne paire et la liste la garde, et
+  c'est dit (M5582). Un crash à sa suppression la laisse notée, et la passe suivante finit. La forme
+  seule, jamais un flux (relectures r1 à r4) :
+  - la liste reçoit ce qu'Azure y tient maintenant, moitié par moitié, plus l'adresse déplacée, jamais
+    les membres de l'état (`form_only`, comme `_migrate_lists` de BLK2b4). Un membre qu'Azure a perdu
+    reste perdu, dans tous les modes : c'est à la réaffirmation de le juger, selon le mode de sa VM
+    (M5668) ;
+  - une liste rétrécie par quelqu'un (un protocole, un port, ou son autre côté : la destination en entrée,
+    la source en sortie, plus `*`) n'est jamais réécrite par la migration : la migration l'écrirait dans
+    la forme entière de Glorfindel (protocole `*`, tous ports, `*` de l'autre côté) et fermerait un flux,
+    dans tous les modes. La liste reste telle quelle, rien n'est écrit, et c'est dit (une ligne `kept` :
+    « the list's form changed by someone », à la réaffirmation de la juger ; `list_form_why`, le
+    `_whole_form` de BLK2b4, relecture r3, M5672). Un blocage ou une levée d'une autre adresse qui
+    réécrit une liste rétrécie la remet entière, comme une réaffirmation (L1W, hors de la migration) ;
+  - plus largement, la migration ne remet aucun attribut de la liste qu'un tiers a changé (relecture r4,
+    comme `_kept_why` de BLK2b4) : chaque règle présente se lit comme la migration l'écrirait, sinon une
+    ligne `kept`, rien d'écrit. Son sens : une règle retournée (l'entrante passée en sortie, ou l'inverse)
+    lirait son autre côté, `*`, comme ses membres ; la migration écrirait une deny de `*` et fermerait tous
+    les flux de ce côté derrière le NSG du sous-réseau, `human_only` compris (« the list's direction
+    turned by someone », M5673). Ses membres : `*`, `any`, une plage, une étiquette ou un groupe de
+    sécurité d'application ne sont jamais des membres (le PUT perdrait le groupe ; « the list holds
+    something else than addresses », M5674). Son numéro : déplacé par quelqu'un après une allow du client
+    dans son sens, la réécriture le remonterait avant elle et fermerait ce qu'elle laisse passer (« the
+    list's number moved by someone after an allow », M5675). Ce qui n'ouvre ni ne ferme rien n'est pas comparé :
+    son nom est celui de la liste, sa description n'est pas écrite. Une règle absente est réécrite avec
+    l'adresse déplacée seule, que son ancienne paire bloque déjà ; une règle tournée en allow est refusée
+    avant toute écriture (BLK2-Q2, un échec dit, retenté) : aucun flux ne change ;
+  - une ancienne paire qui couvre plus que son adresse (une source ajoutée, un /24) ou rétrécie (un port,
+    un protocole) n'est ni reprise ni supprimée : gardée telle quelle, et c'est dit (`old_pair_why`,
+    M5663). Le même contrôle se refait juste avant la suppression (`_retire_old_perimeter`, M5664) : la
+    reprise sur `perimeter_from` et le chemin du blocage le passent aussi ;
+  - une allow du client entre le numéro prévu de la liste, avant l'ancienne paire, et l'ancienne paire :
+    déplacée, elle fermerait plus. L'ancienne paire est gardée, et c'est dit (`closes_more`, M5665) ;
+  - hors de l'hôte de la watch, une adresse que l'état ne connaît pas dans l'ancienne paire refuse sa
+    suppression, comme à toute levée (BLK2-Q5, M5667).
+- **Les gardes.** `blockable_ip` sur chaque adresse, forme seule (§9). Avant d'écrire, un membre est
+  rejugé ; un membre que le garde refuse maintenant et qu'Azure a perdu est abandonné, et c'est dit
+  (BLK2-Q6, M5584). L'abandon vaut pour tous ses détenteurs, sans jamais écrire l'état d'une autre VM :
+  l'état d'une VM ne s'écrit que sous son verrou (`_vm_lock`), et le rédacteur ne tient que le sien
+  (relecture r2). Chaque autre VM qui le tenait dans la liste est dite (`held_elsewhere`, sa carte
+  `protected_block`) ; son entrée reste jusqu'à son propre chemin, sous son verrou : sa prochaine
+  écriture de la liste l'abandonne (le rejugement), sa levée la retire, et la passe d'ISO9 la dit.
+  Aucun détenteur ne réécrit le membre tant que le garde le refuse : chaque écriture le rejuge, et
+  chaque blocage passe par `blockable_ip` (M5666, M5669). Une adresse d'un tiers dans la liste est
+  gardée et dite (BLK2-Q3). Une liste
+  retournée en allow n'est jamais réécrite par un ajout (`ListTurned`, BLK2-Q2) : la réaffirmation la
+  remet (`putting_back`). Hors de l'hôte de la watch, une adresse que l'état ne connaît pas refuse
+  l'ajout (BLK2-Q5).
+- **L'admission et BLK1.** La liste est comptée une fois dans l'admission (§10). BLK1 compte chaque
+  adresse de la liste comme sa propre paire, une seule fois quel que soit le nombre de détenteurs (M5583).
+- **La machine à invariants** tourne avec la liste (`test_invariants_grouped.py`). Ses oracles lisent la
+  liste du NSG là où ils lisaient la paire de l'adresse (`_perimeter_list`, `_perimeter_names`, par le
+  contenu, A0), et ceux de BLK2b2 tiennent. Éteint, ils ne changent rien. F1 et F2 ne sont pas tirés
+  par la machine (r1) :
+  - F1 : la machine ne sonde qu'un attaquant, et une paire élargie à d'autres adresses ne change pas
+    ses flux. Il faudrait une seconde adresse sondée dans tous les oracles.
+  - F2 : une règle candidate de la machine, hors de l'arbre (une paire de périmètre par adresse,
+    poussée après les allows du client, puis migrée), l'a vu pendant la relecture r1 : sans
+    `closes_more`, son oracle de `migrate` échouait en 200 séquences. Rien dans l'arbre ne le vérifie.
+    La même règle fait sortir un échec d'I7 : une paire groupée de VM laissée après une levée qui
+    répond `not_found`, après un état perdu et un NSG retiré de son sous-réseau. Son diagnostic n'est
+    pas fini. La piste, non confirmée, est du code déjà sur `main` : la levée ne cherche pas les noms
+    groupés quand l'état est perdu (`_unplaced_blocks`). La règle reste hors de l'arbre ; le
+    diagnostic passe au lot BLK2b4b.
+
+  F1 et F2 restent tenus par les tests du lot (M5663, M5664, M5665).
+- **Limites, hors du lot et non aggravées** : C4, `drop_failed`, une adresse seule, `-b` sur une allow,
+  `*` dans une liste (BLK2b4, §14).
+- **Ce qui reste ouvert.**
+  - Une migration qui a écrit la liste en partie garde `perimeter_on`. `perimeter_movable` ne la reprend
+    qu'à la levée : elle reste bloquée sans le dire (`migrate_grouped` répond `nothing`) jusqu'à une
+    levée de l'adresse. Rien n'est ouvert ni fermé : l'ancienne paire reste, la moitié de liste tient
+    l'adresse. BLK2b5 la dira (une ligne `kept` de la passe).
+  - Une liste se réécrit depuis l'état : écrite pour une autre adresse, par un blocage ou une levée,
+    elle remet les membres qu'Azure a perdus et que l'état tient encore (L1W : « réécrite, elle
+    revient »), quel que soit le mode du détenteur. Jamais la migration, qui ne fait que la forme. Le
+    rejugement (BLK2-Q6) les juge d'abord ; un membre que le garde refuse maintenant est abandonné.
+  - L'entrée d'un autre détenteur d'un membre abandonné reste jusqu'à son propre chemin (ci-dessus). Si
+    sa protection est levée avant, c'est un blocage tenu comme un autre, celui d'ISO9 : la prochaine
+    écriture de la liste le remet (L1W), et la réaffirmation le juge selon le mode de sa VM.
+  - Le plafond compte l'ancienne paire et la liste pendant une coexistence.
+  - Une ancienne paire sur un autre NSG que celui de la liste est gardée, et c'est dit.
 
 ## 9. Le garde : jamais ce qui coupe trop
 
@@ -1014,7 +1123,8 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
   toujours éteint ;
 - **BLK2b5** : l'activation, après la mesure M1 à M9 au banc (§12, un geste de Jonathan), puis le retrait
   de l'interrupteur ;
-- **BLK2b3** : le périmètre en liste par NSG (BLK2-Q4), qui reprend M2592.
+- **BLK2b3** : le périmètre en liste par NSG (BLK2-Q4), qui reprend M2592 ; **livré, éteint** (§8 :
+  M2592, M5577 à M5584).
 
 - **BLK2b1, l'écriture groupée, éteinte.** Ce qui est livré : le nom et la clé (§1) ; la liste depuis
   l'état, sous le verrou, l'intention persistée avant, les levées retenues (`unblock_failed`, ou
@@ -1361,9 +1471,15 @@ qu'une relecture puisse tenir chacun ; l'interrupteur reste éteint jusqu'au der
   16. M2595 : E5 : un blocage compté deux fois pendant une coexistence, ou l'admission qui refuse avant que
       BLK1 ait fait place.
 
-**Q4 tranchée → périmètre en liste dans BLK2b3, verrou par NSG ; M2591 (Q1) et M2592 (Q4) de BLK2b2 à redécrire par BLK2b2.** BLK2b3 : la liste de périmètre `glorfindel-block-perimeter-<empreinte du NSG>`,
-BLK1c et L1W (`perimeter_writes.jsonl`) refaits pour elle, un verrou par NSG à côté de `_vm_lock` ; ID et
-plage à donner par l'Orchestre.
+**Q4 tranchée → périmètre en liste dans BLK2b3, verrou par NSG ; M2591 (Q1) redécrit par BLK2b4, M2592 (Q4) par BLK2b3.** BLK2b3 : la liste de périmètre `glorfindel-block-perimeter-<empreinte du NSG>`,
+BLK1c et L1W (`perimeter_writes.jsonl`) refaits pour elle, un verrou par NSG à côté de `_vm_lock`.
+**Livré, éteint** (§8) : M2592 (la levée qui attend tous les détenteurs), plus M5577 à M5584 (le journal,
+le verrou du NSG, l'intention avant le PUT, la promotion, I4D à la migration, BLK1, le rejugement), et
+M5663 à M5667 (relecture r1 : une ancienne paire qui couvre plus, une allow avant elle, l'abandon chez
+tous les détenteurs, hors de l'hôte de la watch), M5668 et M5669 (relecture r2 : la migration à la forme
+seule, aucun état d'une autre VM hors de son verrou), M5672 (relecture r3 : la migration ne réécrit
+jamais une liste rétrécie), M5673 à M5675 (relecture r4 : une règle de la liste retournée, un membre qui
+n'est pas une adresse, un numéro déplacé après une allow ; la migration ne remet aucun attribut changé par un tiers).
 
 **Ce qui a changé depuis les versions précédentes de cette note** : 10 et 6 mutants sont devenus 13 et 8
 à la relecture r1, puis 20 et 16 à la relecture croisée. BLK2b1 garde ses 13 (le 5 restreint à la forme,
@@ -1599,6 +1715,8 @@ numéro de la plage 200–999 (§6).
 `glorfindel-block-perimeter-<empreinte du NSG>`. Ce n'est pas l'option recommandée ; son coût est accepté et
 dit : BLK1c et L1W (`perimeter_writes.jsonl`) sont à refaire, un verrou par NSG à côté de `_vm_lock`. Un lot
 à part, BLK2b3 ; BLK2b1 ne touche au périmètre que pour la promotion (§8) et le pas de 1 (§6).
+**Réalisée par BLK2b3, éteinte** (§8) : la liste par NSG, une adresse levée seulement quand tous ses détenteurs
+l'ont lâchée (M2592), le verrou par NSG (M5579), L1W refait avec ses lecteurs (M5577, M5578).
 
 **BLK2-Q5. Qui écrit une paire groupée quand deux hôtes peuvent l'écrire ?**
 
@@ -1647,7 +1765,8 @@ cet hôte refuse le geste groupé ; le refus nomme les adresses, le chemin
 **Réalisée par BLK2b2** (M2575) : la CLI marque son connecteur (`grouped_host`) ; ailleurs que sur l'hôte
 d'une watch vivante, une adresse inconnue refuse le geste groupé (`AwayFromTheWatch`, rien n'est écrit) ;
 `--merge-azure-list` écrit l'union, dite (`merged`) ; la levée et le reset gardent la paire et le disent,
-le reset ne fusionne jamais. La liste de périmètre relue est à BLK2b3. Hors de la voie groupée (éteinte),
+le reset ne fusionne jamais. La liste de périmètre relue est à BLK2b3, **livrée éteinte** (§8) : hors de
+l'hôte de la watch, une adresse de la liste que l'état ne connaît pas refuse l'ajout. Hors de la voie groupée (éteinte),
 CMD1 ne change pas : le geste par adresse reste dit, jamais refusé.
 
 **BLK2-Q6. Une pose interrompue, ou un refus ISO9 qui a disparu : rejuger avant d'écrire un refus ?**
