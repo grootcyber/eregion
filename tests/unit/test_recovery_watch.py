@@ -866,8 +866,12 @@ def test_a_failed_deallocation_read_on_azure_ties_nothing():
             f.caller = H0
         f.restore(vm, "p-clean", _t(20), _t(40))
         obs = c.observed_restore(vm, _load_isolation_state(vm)["isolated_at"], vault=VAULT)
-        assert [d["status"] for d in obs["deallocations"]] == ["Started", "Failed" if failed else "Succeeded"]
-        assert len({d["op_id"] for d in obs["deallocations"]}) == 1 and obs["deallocations"][0]["op_id"]
+        assert [d["status"] for d in obs["deallocations"]] == (["Started", "Failed"] if failed else
+                                                               ["Started", "Accepted", "Succeeded"])
+        # LEV3c (Q19, 08/12): failed, one operationId; done, its Succeeded under one of its own, one correlationId.
+        assert len({d["op_id"] for d in obs["deallocations"]}) == (1 if failed else 2)
+        assert len({d["corr"] for d in obs["deallocations"]}) == 1 and obs["deallocations"][0]["op_id"]
+        assert obs["deallocations"][0]["corr"] == obs["deallocations"][0]["op_id"]
         signals, report = _pass(c)
         if not failed:
             assert signals and signals[0]["raw_signal"]["run_command_neutralized"] is True, (signals, report)
@@ -1126,6 +1130,7 @@ def test_the_activity_log_is_asked_for_what_a_refusal_needs(monkeypatch):
     c._activity_events(vm, _t(0).isoformat())
     fields = set(asked[0]["$select"].split(","))
     assert {"status", "subStatus", "properties", "operationId", "caller", "claims"} <= fields
+    assert "correlationId" in fields          # LEV3c (Q19): a deallocation read whole, by its correlationId
 
 
 # ── M2, M4 (review) ─────────────────────────────────────────────────────────────────────────────

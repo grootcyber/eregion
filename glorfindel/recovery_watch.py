@@ -418,17 +418,31 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
     carries its raw requester (`caller`, folded) — used only to untie: an event whose ids (SEC-H) are not the
     principal's but which names a requester is another caller, the operation ties nothing; the principal's
     own event never counts as another by its requester; the proof of the tie stays the ids (SEC-H).
+    LEV3c (Q19, the activity log of two restores read on 08/12): the `Succeeded` of a deallocation carries an
+    operationId of its own, its `correlationId` the operationId of its `Started` and `Accepted` — grouped by
+    operationId, the Succeeded stood alone, its Started out of every condition. An operation with a Succeeded
+    is now read with the events of its correlationId (`_whole_operation`): each held to the conditions on all
+    its events (the principal's alone, no Failed, a status as measured, at or after the command's success,
+    before the job); its Succeeded and the identity's event of the window still read on its own events. A
+    condition more, never one less. Its Started and Accepted, so read, are not read alone besides (r1, 2:
+    ``_read_whole``) — no false "no Succeeded" on the card.
     (tied, why not, for each operation of the principal) — their outside fields shown, never obeyed (P9)."""
     ops: dict[str, list[dict]] = {}
     for d in deallocations:
         ops.setdefault(str(d.get("op_id") or ""), []).append(d)
     whys: list[str] = []
+    whole = _read_whole(ops, who)
     for op, events in ops.items():
         if not any(set(e.get("callers") or []) & who for e in events):
             continue
+        alone = events          # LEV3c: its own events — its Succeeded, and the identity's event of the window
+        if "Succeeded" in [str(e.get("status") or "") for e in alone]:
+            events = [*alone, *_whole_operation(alone, deallocations)]
+        elif op in whole:
+            continue            # LEV3c, r1 (2): read whole under its Succeeded, its reason said there
         statuses = [str(e.get("status") or "") for e in events]
         times = [_epoch(e.get("at")) for e in events]
-        own = [_epoch(e.get("at")) for e in events if set(e.get("callers") or []) & who]
+        own = [_epoch(e.get("at")) for e in alone if set(e.get("callers") or []) & who]
         named = {str(e.get("caller") or "").strip() for e in events if not set(e.get("callers") or []) & who}
         others = sorted(({str(c) for e in events for c in e.get("callers") or [] if str(c).strip()} | named)
                         - who - {""})
@@ -459,6 +473,26 @@ def _deallocation_tied(deallocations: list[dict], who: set[str], neutralized_at:
         else:
             return True, []
     return False, whys
+
+
+def _read_whole(ops: dict[str, list[dict]], who: set[str]) -> set[str]:
+    """LEV3c, relecture 1 (2): the operationIds read whole under the Succeeded of another operation of the
+    principal — the `corr` of that Succeeded (its Started and Accepted, under A). Read alone besides, such an
+    operation would say it has no Succeeded, when its Succeeded is under B: a false reason on the card. Only a
+    reason is dropped, never a tie made: an operation without a Succeeded of its own ties nothing."""
+    return {str(e.get("corr") or "") for events in ops.values()
+            if any(set(e.get("callers") or []) & who for e in events)
+            for e in events if str(e.get("status") or "") == "Succeeded"} - {""}
+
+
+def _whole_operation(events: list[dict], deallocations: list[dict]) -> list[dict]:
+    """LEV3c: the deallocation's other events of the same operation — those whose `corr` or `op_id` is one of
+    the `corr` of `events` (its Started and Accepted, under the operationId its Succeeded names as its
+    correlationId); none without a correlationId."""
+    corrs = {str(e.get("corr") or "") for e in events} - {""}
+    mine = {id(e) for e in events}
+    return [d for d in deallocations if id(d) not in mine
+            and (str(d.get("corr") or "") in corrs or str(d.get("op_id") or "") in corrs)]
 
 
 def _signal(resource_id: str, provider: str, obs: dict, neutralized, now: float) -> dict:

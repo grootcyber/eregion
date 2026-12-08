@@ -117,7 +117,7 @@ MUTANTS = [
     ("M9304", "autonomy.lift_human never read: the VM a human keeps lifts alone (LEV3, §3.4)", FACTS,
      '    human = lift_human(patterns, rid.rsplit("/", 1)[-1])\n', "    human = False\n"),
     ("M9305", "a principal that restores excused for any Run Command, after the job too (LEV3, §4.2)", EXCUSE,
-     '        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:\n',
+     '        if op == RUN_COMMAND and _of_the_neutralization(g, ids, neutralization):\n',     # LEV3c: its anchor
      "        if op == RUN_COMMAND:\n"),
 ]
 MUTANTS += [
