@@ -103,7 +103,7 @@ variable "restore_vms" {
 }
 
 variable "ephemeral_vms" {
-  description = "EPH1 (#1880) : les VM jetables d'un banc daté (Celebrimbor, topo_ephemeral.tf), ajoutées le temps de leur vie à session_drain_vms ET à restore_vms — la coupure des sessions et la neutralisation avant un restore, VM par VM, comme les autres ; jamais par étiquette. Hors du dépôt : ephemeral.auto.tfvars, ignoré par git (ephemeral.auto.tfvars.example) — aucun nom d'une VM qui sera détruite n'est commité. Vide (défaut) : rien ne change. Au démontage : vider la liste et refaire l'apply d'Imladris AVANT de détruire les VM (docs/operations.md, « Les VM jetables du banc (EPH1) »)."
+  description = "EPH1 (#1880) : les VM jetables d'un banc daté (Celebrimbor, topo_ephemeral.tf), ajoutées le temps de leur vie à session_drain_vms ET à restore_vms — la coupure des sessions et la neutralisation avant un restore, VM par VM, comme les autres ; jamais par étiquette. La liste remplie vit dans ephemeral.auto.tfvars, ignoré par git : elle ne vaut que sur le poste de l'opérateur, le temps du banc ; la CI et les autres plans d'Imladris la gardent vide. L'exemple commité (ephemeral.auto.tfvars.example) porte les deux noms que le Terraform public donne aux VM jetables. Vide (défaut) : rien ne change. Au démontage : vider la liste et refaire l'apply d'Imladris AVANT de détruire les VM (docs/operations.md, « Les VM jetables du banc (EPH1) »)."
   type        = list(string)
   default     = []
 

@@ -10,7 +10,7 @@ TOPO_TF = "infra/terraform/topo_ephemeral.tf"
 MK = "Makefile"
 HOST_TF = "infra/glorfindel-host/main.tf"
 _T = "tests/unit/test_bench_ephemeral.py"
-_HOST = "tests/unit/test_glorfindel_host.py::test_the_ephemeral_vms_join_both_lists_and_no_name_is_committed"
+_HOST = "tests/unit/test_glorfindel_host.py::test_the_ephemeral_vms_join_both_lists_and_no_committed_list_names_them"
 
 MUTANTS = [
     ("M5676", "the disposable VMs' NSG ignores its tags instead of its rules: a targeted re-apply removes "

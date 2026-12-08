@@ -226,8 +226,9 @@ resource "azurerm_role_assignment" "bench_logs_reader" {
 #
 # EPH1 (#1880) : les VM jetables d'un banc daté (ephemeral_vms, ephemeral.auto.tfvars, ignoré par
 # git) s'ajoutent à cette liste et à celle du restore, le temps de leur vie — toujours une liste,
-# jamais une étiquette ; aucun nom d'une VM qui sera détruite dans le dépôt. Vide : les listes
-# commitées seules, le plan d'avant. Un nom en double dans les listes réunies (la casse ignorée,
+# jamais une étiquette ; la liste remplie ne vaut que sur le poste de l'opérateur, le temps du banc
+# (l'exemple commité porte les deux noms du Terraform public). Vide : les listes commitées seules,
+# le plan d'avant. Un nom en double dans les listes réunies (la casse ignorée,
 # comme Azure) : refusé au plan, plutôt qu'une seconde attribution refusée à l'apply (409).
 locals {
   session_drain_vms_all = concat(var.session_drain_vms, var.ephemeral_vms)
