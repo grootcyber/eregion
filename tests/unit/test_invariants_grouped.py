@@ -4,7 +4,10 @@ The machine of test_invariants.py, unchanged — its rules, its faults, its movi
 (I1–I12, L1–L4, U1) and their oracles, read on the fake Azure's journal, never on the markers the code
 under test leaves (A0) —, with `grouped_names.GROUPED` on for the whole sequence, its teardown's recovery
 (I7) included: every block is the card's grouped pair, on the fake Azure as it is (its limits are
-BLK2b4's). What an operation keeps is said « kept: » there, « gardée » by the pair per address: the
+BLK2b4's). Two rules of its own (BLK2b4, §7): a block of the pair per address, as main wrote it before the
+switch (the switch off for that block alone), and the migration into the grouped pair under the drawn fault —
+its oracle: the attacker's flows of every live VM never more open after it than before, fault or not (written
+before it removes, the form only). What an operation keeps is said « kept: » there, « gardée » by the pair per address: the
 oracles accept either, the rule named before it (`_KEPT`, test_invariants.py).
 
 Its own file, its own factory: test_invariants.py holds Azure's machine alone (CI10b, CI12:
@@ -23,7 +26,8 @@ from __future__ import annotations
 import os
 
 from hypothesis import settings
-from hypothesis.stateful import run_state_machine_as_test
+from hypothesis import strategies as st
+from hypothesis.stateful import rule, run_state_machine_as_test
 
 from glorfindel.providers.azure import grouped_names
 
@@ -55,6 +59,27 @@ class GroupedIsolationMachine(IsolationMachine):
             super().teardown()
         finally:
             grouped_names.GROUPED = self._switch_before
+
+    @rule(data=st.data())
+    def block_per_address(self, data):
+        """A block of the pair per address, the switch off for it alone: what a migration moves (BLK2b4)."""
+        vm, rid, fault = self._draw(data)
+        grouped_names.GROUPED = False
+        try:
+            self._block(vm, rid, fault, data.draw(st.sampled_from([22, None]), label="threat_port"))
+        finally:
+            grouped_names.GROUPED = True
+
+    @rule(data=st.data())
+    def migrate(self, data):
+        """BLK2b4 (§7): the migration never opens a flow — the attacker's flows of every live VM, read on the
+        fake's NSGs (never on the code's marks, A0), no more open after it than before, under the drawn fault."""
+        vm, rid, fault = self._draw(data)
+        before = {v: self._attacker_flows(v, None) for v in self.live}
+        out, err = self._run(fault, lambda: self.connector.migrate_grouped(rid), "migrate")
+        for v in self.live:
+            opened = self._attacker_flows(v, None) - before[v]
+            assert not opened, f"BLK2b4: the migration of {vm} opened {sorted(opened)} on {v} ({out or err!r})"
 
 
 def test_isolation_invariants_grouped(monkeypatch):

@@ -67,3 +67,34 @@ def say_abandoned(rid: str, vm: str, ip: str, pair: str) -> None:
                     "entry there is closed (BLK2-Q6)."))
     except Exception as exc:
         logger.warning("grouped pair: the card of %s abandoned not written (%s)", ip, exc)
+
+
+MIGRATED_TYPE = "grouped_migrated"
+MIGRATED_PREFIX = "grouped-migrated-"
+
+
+def say_migrated(rid: str, vm: str, moved: list[str], kept: list[str]) -> None:
+    """BLK2-Q1 « Watch partout » (BLK2b4): the VM's pairs per address moved into its grouped pair, in every mode —
+    `human_only` included, a named exception to I5 and to its contract: the form only, never a block. Said in the
+    log and on the VM's card, once per set (what stayed as it was, and why, with it)."""
+    if not moved and not kept or not rid:
+        return
+    logger.info("grouped pair of %s: per-address pairs moved into it (BLK2-Q1, the form only): %s%s", vm,
+                ", ".join(moved) or "-", f" — kept as they were: {'; '.join(kept)}" if kept else "")
+    try:
+        from glorfindel import escalations
+        from glorfindel.response.state_files import _rid_hash
+        sid = f"{MIGRATED_PREFIX}{_rid_hash(rid)}-{hashlib.sha1('|'.join(moved + kept).encode()).hexdigest()[:8]}"
+        if any(e.get("signal_id") == sid for e in escalations.pending()):
+            return
+        escalations.record(
+            signal_id=sid, resource_id=rid, action="none", escalation_type=MIGRATED_TYPE, severity="low",
+            source="real", action_params={"moved": moved, "kept": kept},
+            suggested_steps=["Nothing to do: the same addresses stay blocked, in one pair per NIC",
+                             "What stayed as it was is named below, with why"],
+            reason=(f"BLK2-Q1, a named exception to the mode of {vm} (human_only included) and to I5: its blocks per "
+                    "address were moved into its grouped pair — the form only, never a block: no address added, "
+                    "none lifted. Moved: " + (", ".join(moved) or "-")
+                    + (f". Kept as they were: {'; '.join(kept)}" if kept else "") + "."))
+    except Exception as exc:
+        logger.warning("grouped pair: the card of the migration not written (%s)", exc)

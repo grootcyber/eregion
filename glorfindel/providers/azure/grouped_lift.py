@@ -88,6 +88,21 @@ def listed(rule) -> set[str]:
     return _named(rule)
 
 
+class Held(set):
+    """What Azure holds in a grouped pair: the union of its denies, as one set, each direction kept (C3, BLK2b4).
+    `_rejudge` notes in `one_way` a member refused by the guard now that one half alone still holds: written
+    again on that half only (`side`), its entry kept (ISO9) — never extended to the other direction."""
+
+    def __init__(self, inbound=(), outbound=()):
+        super().__init__(set(inbound) | set(outbound))
+        self.halves = {"in": set(inbound), "out": set(outbound)}
+        self.one_way: dict[str, str] = {}
+
+    def side(self, members, direction: str) -> list[str]:
+        """The members a rule of `direction` ("in", "out") lists: each but the ones held the other way only."""
+        return [m for m in members if self.one_way.get(m, direction) == direction]
+
+
 def _named(rule) -> set[str]:
     """The addresses a rule of the pair names on its attackers' side, whatever its access, as hosts."""
     return {_host(v) for v in _prefixes(rule, "source" if _inbound_half(rule) else "destination")}
@@ -202,7 +217,7 @@ class GroupedLiftMixin:
         nic_ips = p["ips"] if "ips" in p else [a for a in (_prefixes(inb, "destination") if inb else ()) if a != "*"]
         key = (rg.lower(), nsg.lower(), base.lower())
         members, _ = grouped_members(_load_block_entries(resource_id), key, nic_ips, lift=ip)
-        read = set().union(*(listed(r) for r in rules.values()))
+        read = Held(listed(rules[names[0]]), listed(rules[names[1]]))   # C3: each direction judged on its own
         # BLK2-Q6, as a placement: a member whose deny Azure no longer holds judged again before it is written —
         # refused, abandoned (its entry's placement off, its card), said; one Azure holds stays (ISO9).
         members = self._rejudge(members, read, ip, key, resource_id.rstrip("/").rsplit("/", 1)[-1], resource_id,
@@ -210,20 +225,21 @@ class GroupedLiftMixin:
         kept, refused = judge_foreign(read - set(members) - {_host(ip)}, nic_ips)
         _said_into(said, kept, refused)
         written = sorted(set(members) | set(kept))
-        if not written:                           # the last address out: the pair goes, never an empty list
-            errs = [e for n in names if (e := self._delete_rule(rg, nsg, n))]
-            failed.extend(errs)
-            done.extend(n for n in names if not errs)
-            return not errs
-        ok = True
+        ok = True                                 # the last address out of a side, or of both: the half goes
         for n, direction in ((names[0], "Inbound"), (names[1], "Outbound")):
             r = rules[n]
             if r is None:
                 continue                          # gone already: nothing of `ip` left there
+            its = read.side(written, "in" if direction == "Inbound" else "out")
+            if not its:                           # the last address out: the half goes, never an empty list (C3)
+                err = self._delete_rule(rg, nsg, n)
+                (failed if err else done).append(err or n)
+                ok = ok and not err
+                continue
             side = _prefixes(r, "destination" if direction == "Inbound" else "source") or ("*",)
             try:
                 self._put_grouped(rg, nsg, n, direction, r.priority,
-                                  *((written, side) if direction == "Inbound" else (side, written)))
+                                  *((its, side) if direction == "Inbound" else (side, its)))
                 done.append(n)
             except Exception as exc:
                 failed.append(f"{rg}/{nsg}/{n}: rewrite without {ip} refused ({_first_line(exc)[:_ERR_MAX]})")
@@ -258,6 +274,9 @@ class GroupedLiftMixin:
             if away := self._away_refusal(rg, nsg, halves.values(), names, ip, t0.get("resource_id", "")):
                 failed.append(away)
                 continue
+            if hold := self._sweep_hold(t0, rg, nsg, names[0]):
+                failed.append(hold)               # C4: before any PUT or DELETE, a half alone included
+                continue
             if len(halves) < 2 and set().union(*map(listed, halves.values())) <= {host}:
                 err = self._delete_rule(rg, nsg, names[0])   # `ip` all of the half alone: deleted, as the lift
                 (failed if err else deleted).append(err or names[0])
@@ -280,6 +299,14 @@ class GroupedLiftMixin:
                 except Exception as exc:
                     failed.append(f"{rg}/{nsg}/{name}: rewrite without {ip} refused ({_first_line(exc)})")
         return deleted, failed
+
+    def _sweep_hold(self, t0: dict, rg: str, nsg: str, name: str) -> str:
+        """Why the unblock's sweep keeps a grouped pair of the NIC's mark, "" to go on (C4, BLK2b4): its NIC is
+        another VM's now (M2590, read again before any write) — the pair is that VM's: never rewritten nor
+        deleted, said. A rule of it aiming past the VM's current addresses is not held here: our deny is never
+        one (I4C, I7), taken off it only gives back what it cut, unless a turned allow waits behind it (judged
+        before); holding it would change that oracle, left to BLK2b5 (`docs/design/blocage-groupe.md` §14)."""
+        return self._nic_elsewhere(t0.get("nic_id", ""), t0.get("resource_id", ""), f"{rg}/{nsg}/{name}")
 
     def _grouped_reset_hold(self, t: dict, rules, name: str, own_ips, resource_id: str) -> str:
         """Why the reset keeps a grouped pair of the NIC's mark, "" to take it off: one of its rules aims past the

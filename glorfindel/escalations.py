@@ -426,6 +426,8 @@ _ESCALATION_LABELS = {
     # MEM2b (#1161): the memory by keys asked for and not opened — the watch decides on the distance's.
     "memory_fallback": "memory by keys not opened (the watch falls back on the distance)",
     "rule_left": "rule of the block left (turned, it concerns another VM)",
+    # BLK2b4 (#1822): the pairs per address moved into the grouped pair, in every mode (BLK2-Q1, the form only).
+    "grouped_migrated": "blocks per address moved into the grouped pair (the form only, never a block)",
     "unverified": "not verified (the check fails)",
     "account_compromised": "account possibly compromised (brute force, then a successful login)",
     "compromise_unchecked": "login after a brute force not checked",
@@ -1400,6 +1402,8 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   "exposed_block_lift_failed",
                   # ISO9: a block held on an address now protected — said, its lift a human's.
                   "protected_block",
+                  # BLK2b4: a migration of the grouped pair said — the form only, nothing to judge.
+                  "grouped_migrated",
                   # ORPH2: an older isolation said on an NSG that governs nothing — nothing to judge.
                   "dormant_isolation",
                   # PRT2: the model's breaker tripped — said, nothing decided on a detection.

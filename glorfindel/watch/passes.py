@@ -66,7 +66,10 @@ def _watch_reassert_pass(console, connector, mode_override=None, lock=None, seen
                 console.print(f"[yellow]reassert: unreadable configuration, alerts only ({exc})[/yellow]")
     report: list[dict] = []
     try:
+        from glorfindel.response.grouped_migration import migrate_pass
+        migrated = migrate_pass(connector, autonomy)    # BLK2b4: before the reassertion, its own rows (BLK2-Q1)
         report = reassert_pass(connector, autonomy)
+        report = migrated + report
         for r in report:
             target = r["vm"] + (f" {r['ip']}" if r.get("ip") else "")
             with lock:

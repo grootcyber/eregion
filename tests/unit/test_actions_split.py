@@ -75,6 +75,9 @@ def test_every_module_of_the_split_is_in_the_facade():
     on_disk.discard("glorfindel.response.same_address")
     # The grouped pair's cards (BLK2b2): written beside its block — no action of the façade.
     on_disk.discard("glorfindel.response.grouped_cards")
+    # The watch's pass of the migration into the grouped pair (BLK2b4): it calls the connector — no action of the
+    # façade.
+    on_disk.discard("glorfindel.response.grouped_migration")
     assert on_disk == set(SPLIT)
 
 

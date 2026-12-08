@@ -48,6 +48,13 @@ isolation paths, with Azure's semantics where they matter:
   ending with a letter, a digit or `_`, 80 characters at most — any other refused (400,
   `InvalidResourceName`), so an IPv6 address kept with its `:` in a name is. The rule of Microsoft's
   documentation on resource naming (Microsoft.Network, securityRules): a HYPOTHESIS, to measure on the bench.
+- an NSG's limits (BLK2b4, docs/design/blocage-groupe.md §10): a rule's priority from 100 to 4096; 2,000 rules
+  per NSG; 6,000 IP addresses and ranges on the sources of all its rules, 6,000 on their destinations (`*` and a
+  service tag not counted) — past any, refused (400). The figures of Azure's limits page, read on 07/12/2026:
+  each a HYPOTHESIS, to measure on the bench (M1–M5). Judged on a write by the SDK (what Glorfindel writes); a
+  test that seeds its world by `_put_rule` (a customer's rule, a tampering) is not held to them. The floor spares
+  the quarantine's forensic rules alone (`UNDER_THE_FLOOR`): ISO10b writes them at 70–90, under the page's 100,
+  not measured on the bench either (docs/design/registre-isolation.md R-A10) — the fake doesn't decide it.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
@@ -141,6 +148,43 @@ def public_ip_id(rg: str, name: str) -> str:
 
 # A rule's name as Azure takes it (ISO19, R-B14; documented, never measured): see the docstring.
 RULE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?")
+
+# An NSG's limits (BLK2b4, §10; Azure's limits page, read on 07/12/2026): HYPOTHESES, to measure on the bench (M1–M5).
+PRIORITY_MIN, PRIORITY_MAX = 100, 4096      # HYPOTHESIS, to measure on the bench (M4)
+# The quarantine's forensic allow (90) and its withheld denies (70-89, ISO10b): under the page's floor, unmeasured
+# (R-A10, its own limit) — spared by name, never decided by the fake.
+UNDER_THE_FLOOR = ("glorfindel-quarantine-forensic-in", "glorfindel-quarantine-withheld-")
+RULES_PER_NSG = 2000                        # HYPOTHESIS, to measure on the bench (M3)
+PREFIXES_PER_SIDE = 6000                    # HYPOTHESIS, to measure on the bench (M2)
+
+
+def _ip_prefixes(rec: dict, side: str) -> int:
+    """The IP addresses and ranges a rule names on one side: `*`, `any` and a service tag are not."""
+    n = 0
+    for v in [rec.get(f"{side}_address_prefix")] + list(rec.get(f"{side}_address_prefixes") or []):
+        try:
+            ipaddress.ip_network(str(v or "").strip(), strict=False)
+        except ValueError:
+            continue
+        n += 1
+    return n
+
+
+def _over_limits(nsg: dict, rec: dict) -> str:
+    """Why Azure refuses `rec` in `nsg` by its limits (the message), "" when it takes it."""
+    prio = rec.get("priority")
+    spared = isinstance(prio, int) and prio < PRIORITY_MIN and rec["name"].lower().startswith(UNDER_THE_FLOOR)
+    if isinstance(prio, int) and not PRIORITY_MIN <= prio <= PRIORITY_MAX and not spared:
+        return (f"(SecurityRuleInvalidPriority) {rec['name']}: priority {prio} is outside "
+                f"{PRIORITY_MIN}-{PRIORITY_MAX}")
+    rules = {**nsg["rules"], rec["name"].lower(): rec}
+    if len(rules) > RULES_PER_NSG:
+        return f"(SecurityRulesLimitReached) {rec['name']}: more than {RULES_PER_NSG} rules in the NSG"
+    for side in ("source", "destination"):
+        if (n := sum(_ip_prefixes(r, side) for r in rules.values())) > PREFIXES_PER_SIDE:
+            return (f"(SecurityRuleAddressPrefixesLimitReached) {rec['name']}: {n} addresses on the {side}s of "
+                    f"the NSG's rules, more than {PREFIXES_PER_SIDE}")
+    return ""
 
 
 def key(resource_id: str) -> str:
@@ -828,6 +872,8 @@ class _Rules:
             rec["name"] = name
             nsg = self.az.nsg(rg, nsg_name)
             before = nsg["rules"].get(name.lower())
+            if over := _over_limits(nsg, rec):   # BLK2b4: the NSG's limits on a write by the SDK, HYPOTHESES (§10)
+                raise _error(HttpResponseError, 400, over)
             FakeAzure._put_rule(nsg, rec)
             k = (key(nsg["id"]), name.lower())
             self.az.journal.append({"op": "rule.write", "nsg": k[0], "rule": k[1],
