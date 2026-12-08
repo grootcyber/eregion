@@ -7947,7 +7947,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "EPH1"
+    "EPH1",
+    "EPH1b"
    ],
    "issue": 1880,
    "doc": "docs/operations.md"

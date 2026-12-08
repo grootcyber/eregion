@@ -230,17 +230,38 @@ def test_a_targeted_topology_mixed_with_another_is_refused_before_terraform(tmp_
     assert calls == []
 
 
+# make splits a list on every blank (space, tab, newline, \r, \v, \f), the recipes' awk on commas
+# alone: `ephemeral\t` gave ephemeral's -target, but topo_filter=["ephemeral\t"], the topology off,
+# and a targeted apply that planned the destruction of the disposable VMs (EPH1b, M6025, M6026).
+_BLANK_TOPOS = ["ephemeral ", "ephemeral\t", "multinic\tsharednsg", "ephemeral\n", "ephemeral\r",
+                "ephemeral\v", "ephemeral\f", "ephemeral,\tmultinic"]
+
+
 @pytestmark_make
 @pytest.mark.parametrize("target", ["celebrimbor-plan", "celebrimbor-up", "celebrimbor-down", "celebrimbor-init"])
 @pytest.mark.parametrize("topo", [",", ",,", "a,,b", "ephemeral,", ",ephemeral", "multinic,,sharednsg",
-                                  "ephemeral "])
+                                  *_BLANK_TOPOS])
 def test_a_topo_with_an_empty_element_is_refused_before_terraform(tmp_path, target, topo):
     """The cross-review of EPH1 (B1): `TOPO=,` made an empty list, so an empty -target list, and the
     scoped branch of the down ran `terraform destroy` with no -target at all, past CONFIRM. Any TOPO
-    that holds an empty element (or a blank) is refused before terraform, init included, and before az."""
+    that holds an empty element or a blank (a tab too: EPH1b) is refused before terraform, init
+    included, and before az: the fake terraform and az record nothing."""
     code, out, calls = _run(tmp_path, target, f"TOPO={topo}")
     assert code != 0
-    assert "holds an empty element" in out and "terraform is not run" in out
+    assert "holds an empty or blank element" in out and "terraform is not run" in out
+    assert calls == []
+
+
+@pytestmark_make
+@pytest.mark.parametrize("target", ["celebrimbor-plan", "celebrimbor-up", "celebrimbor-down", "celebrimbor-init"])
+@pytest.mark.parametrize("topo", ["\t", " ", "\tephemeral", " ephemeral", *_BLANK_TOPOS])
+def test_a_blank_topo_from_the_environment_is_refused_before_terraform(tmp_path, target, topo):
+    """EPH1b: from the environment, make keeps a leading blank too (on the command line, it strips it,
+    and awk then reads the same value). `TOPO=$'\t'` exported is refused like the rest, before
+    terraform and before az."""
+    code, out, calls = _run(tmp_path, target, TOPO=topo)
+    assert code != 0
+    assert "holds an empty or blank element" in out and "terraform is not run" in out
     assert calls == []
 
 

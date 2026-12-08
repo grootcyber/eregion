@@ -31,8 +31,8 @@ MUTANTS = [
      "  restore_vms_all       = var.restore_vms\n"),
     ("M6021", "a TOPO with an empty element (`,`, `a,,b`) passes the check: its list is empty, and the scoped "
      "branch of the down runs terraform with no -target (the cross-review of EPH1, B1)", MK,
-     "TOPO_EMPTY_ELEMENT = $(if $(TOPO),$(or $(findstring $(comma)$(comma),$(comma)$(TOPO)$(comma)),"
-     "$(findstring $(space),$(TOPO))))\n",
+     "TOPO_EMPTY_ELEMENT = $(if $(TOPO),$(if $(and $(findstring $(TOPO),$(TOPO_CANON)),"
+     "$(findstring $(TOPO_CANON),$(TOPO))),,x))\n",
      "TOPO_EMPTY_ELEMENT =\n"),
     ("M6022", "the scoped down no longer refuses an empty -target list: with the check skipped, `TOPO=,` "
      "destroys the whole bench, past CONFIRM (EPH1, B1)", MK,

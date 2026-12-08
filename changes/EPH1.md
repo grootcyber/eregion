@@ -6,13 +6,13 @@
   `ignore_changes`), the monitoring agent and the bench DCR (discovery through
   Heartbeat), and protection in the bench vault (daily policy). They are not enrolled and always on. The
   topology stays `enabled: false` in `config.yaml`. `make celebrimbor-plan|up|down TOPO=ephemeral` passes
-  only its `-target`s (`TOPO_TARGETS_ephemeral`); a mixed `TOPO=` list is refused before terraform, after
-  the subscription guard. While the state holds the disposable VMs, `make celebrimbor-up` refuses any
+  only its `-target`s (`TOPO_TARGETS_ephemeral`); a mixed `TOPO=` list is refused before terraform and
+  before the subscription guard (no `az` call on a refusal), the guard then runs for a targeted topology. While the state holds the disposable VMs, `make celebrimbor-up` refuses any
   apply that is not targeted on them (no `TOPO`, `multinic`, `sharednsg`: the topology is off there,
   the apply would destroy them) before `terraform apply`; without them in the state, nothing changes.
   That guard closes on a state it cannot read: a `terraform state list` that fails for any reason but
   the absence of a state (a new workspace) refuses the apply. A `TOPO` with an empty element (`,`,
-  `a,,b`, `a,`, a blank) is refused before terraform: its list was empty, and the scoped destroy then ran
+  `a,,b`, `a,`, a blank) is refused before terraform and before the subscription guard: its list was empty, and the scoped destroy then ran
   with no `-target`; the scoped destroy also refuses an empty target list on its own. `celebrimbor-init`
   waits for the `TOPO` check, so the order holds under `make -j`.
   Nothing in the file references a managed bench resource: the resource group, the DCR, the vault and its
