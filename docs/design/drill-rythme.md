@@ -659,9 +659,17 @@ DRL2a (l'image : le rythme armé, le plafond)
   (« both, or neither »). Hors du plafond de l'image, le refus est celui de `drill.read_rhythm` (ou
   de `drill_arming.parse_days`), mot pour mot, avant toute écriture. Sans eux, l'armement de DRL1
   tel quel : ni rythme dans `armed.json`, ni dans le permis, ni dans le pouls.
-- Le check passe `--days` et `--at` au check de l'image : ceux donnés, sinon ceux de `armed.json`,
-  et rien sans rythme (une image d'avant DRL2a se vérifie encore). Il dit le rythme jugé et d'où il
-  vient (« given: DAYS=, AT= », « the arming's », « the drill file's »).
+- Le check passe `--days` et `--at` au check de l'image : ceux donnés, sinon ceux de `armed.json`
+  quand il arme le même drill (l'armement d'un autre drill ne lui passe rien), et rien sans rythme
+  (une image d'avant DRL2a se vérifie encore). Il dit le rythme jugé et d'où il vient (« given: DAYS=,
+  AT= », « the arming's », « the drill file's »).
+- À l'armement, la raison d'un rythme hors plafond vient du `read_rhythm` de la copie de l'opérateur ;
+  le check, lui, interroge l'image. Si les deux divergent, le défaut reste fermé : l'image refuse
+  ensuite chaque occurrence (`disarmed`, sa raison dite), et le check le dit avant.
+- Les unités systemd gardent leur texte de DRL1 (« the drill of the week ») : sans `DAYS`, rien de ce
+  que l'armement écrit ne change.
+- Le désarmement ne lit ni `DAYS`, ni `AT`, ni `RETENTION` : sa garde d'origine reste celle de DRL1
+  (`DRILL`, `TARGETS`), et une variable exportée dans le shell ne l'arrête jamais (M6157).
 - Une image d'avant DRL2a (son empreinte sans `days`) refuse un rythme : `make orodruin-push`
   d'abord. Sans rythme, elle s'arme comme avant.
 - « apply first » dit la valeur à poser : `drill_autostart_at = "tue,fri 18:40"`.
@@ -680,7 +688,7 @@ DRL2a (l'image : le rythme armé, le plafond)
 - À mesurer au banc, toujours : la Recurrence à deux jours (§6.1), et les valeurs permises d'un
   paramètre `Array` jugées élément par élément (lecture de la doc d'ARM : une hypothèse). Le test
   Terraform du module ne fait qu'un plan.
-- Mutants M6147–M6151. M5899 (DRL1c) suit la nouvelle validation de `drill_autostart_at`.
+- Mutants M6147–M6151 et M6157. M5899 (DRL1c) suit la nouvelle validation de `drill_autostart_at`.
 
 ### DRL2c — Imladris et la console suivent le rythme armé
 

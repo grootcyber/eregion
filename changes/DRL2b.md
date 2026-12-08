@@ -4,11 +4,13 @@
   `docs/design/drill-banc.md` §2.1, §2.4, §3.1, §5.1, §6.1; `docs/design/orodruin-contract.md`).
   Jonathan's decisions of 08/12 (Q-R1 to Q-R5). `make orodruin-drill-arm` and `make orodruin-drill-check`
   take `DAYS` and `AT`, both or neither, on the command line only (from the environment they do
-  nothing); without them, DRL1's arming as it was: no rhythm in `armed.json`, the permit or the pulse.
+  nothing; `make orodruin-drill-disarm` reads none of them, and one exported in the shell never stops
+  it); without them, DRL1's arming as it was: no rhythm in `armed.json`, the permit or the pulse.
   A rhythm out of the image's cap is refused before any write, with the image's reason word for word;
   an image older than DRL2a refuses a rhythm (`make orodruin-push` first). The arming writes the rhythm
   in the arming, the permit, the timer (`OnCalendar=Tue,Fri *-*-* 19:00:00 UTC`) and the pulse. The
-  check hands the rhythm to the image's check (the one given, else the arming's, else none) and says it
+  check hands the rhythm to the image's check (the one given, else the arming's when it arms the same
+  drill, else none) and says it
   and where it comes from. The scheduled start: `drill_autostart_at` takes several days
   (`"tue,fri 18:40"`, default `"tue 18:40"`, each day once), the ARM template's `weekDay` becomes the
   array `weekDays`; the arming refuses a Logic App that misses an armed day, or wakes on another, and
@@ -25,5 +27,5 @@
     neither, the cap, the retention read and guarded, the cost, the Makefile from the command line and
     from the environment), `tests/unit/test_drill_autostart.py` and
     `infra/orodruin/tests/drill_autostart.tftest.hcl` (the days, the variable's validations, the
-    retention output); mutants M6147 to M6151 (`scripts/mutants/DRL2b.py`); M5899 (DRL1c) follows the
+    retention output); mutants M6147 to M6151 and M6157 (`scripts/mutants/DRL2b.py`); M5899 (DRL1c) follows the
     variable's new validation.

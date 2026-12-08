@@ -421,9 +421,13 @@ absence ouvrait.
   C'est la seule écriture d'Orodruin avant le contrat : dans le canal, jamais sur le banc.
 
 **La rétention ferme au lieu d'ouvrir.** Chaque occurrence qui atteint la lecture du permis le
-réécrit (§3.1, étape 0) : celle qui joue, et aussi celle refusée ensuite (`busy`, `too_soon`,
-`already_played`), car la réécriture précède le verrou. Une occurrence refusée avant (`disarmed`,
-`drill_changed`, `not_eligible`, `off_schedule`), ou jamais réveillée, ne le réécrit pas. La
+réécrit (§3.1, étape 0) : celle qui joue, et aussi toute occurrence refusée ensuite, car la
+réécriture précède le verrou — `busy`, `too_soon`, `already_played`, `not_placed`, et les refus du
+jugement (ceux du runner, comme `passive`, `watch`, `not_bench`, `isolated`, `not_ready`, et
+`over_cap`) ; soit tout refus hors d'`EARLY`, plus les quatre d'`EARLY` qui suivent le permis
+(`eregion_core/scheduled_drill.py`). Une occurrence refusée avant (`disarmed`, `drill_changed`,
+`not_eligible`, `off_schedule`), au permis lui-même (`no_permit`, `permit_mismatch`), ou jamais
+réveillée, ne le réécrit pas. La
 rétention supprime un permis non réécrit depuis **plus de** 9 jours
 (`delete_after_days_since_modification_greater_than`). Au rythme d'un jour par semaine, une seule
 occurrence manquée (Orodruin éteint à l'heure) suffit donc à le laisser expirer ; à un rythme de

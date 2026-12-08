@@ -588,7 +588,8 @@ make orodruin-drill-disarm
 #     check juge le rythme donné, sinon celui de l'armement, sinon celui du fichier, et le dit. L'armement
 #     refuse un rythme dont le plus long écart, plus un jour, dépasse la rétention du canal (sortie
 #     channel_retention_days ; RETENTION=<jours> si l'état est illisible) ; le coût est dit.
-#   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement. Le démarrage planifié : la
+#   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement (le
+#     désarmement ne garde que DRILL et TARGETS : un AT exporté dans le shell ne l'arrête jamais). Le démarrage planifié : la
 #     sortie Terraform drill_autostart_id, lue par terraform output -json (absente : « no scheduled
 #     start » ; l'état illisible : une erreur, jamais une absence) ; AUTOSTART=<id> pour la donner.
 #   - make orodruin-kill désactive aussi le démarrage planifié (juste après la révocation), supprime le
