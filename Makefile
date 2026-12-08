@@ -878,16 +878,24 @@ glorfindel-shell: build-glorfindel
 # EPH1 (#1880) : une topologie CIBLÉE (TOPO_TARGETS_<nom>, aujourd'hui ephemeral : les deux VM
 # jetables, topo_ephemeral.tf) se pose dans rg-celebrimbor par un plan et un apply qui ne visent
 # QU'ELLE : `make celebrimbor-plan TOPO=ephemeral`, `make celebrimbor-up TOPO=ephemeral`, puis
-# `make celebrimbor-down TOPO=ephemeral`. Un apply complet retirerait les règles de Glorfindel d'un
-# NSG et toucherait le disque LUN 10 de gondolin : jamais pour elle (elle reste enabled: false dans
-# config.yaml ; la retirer = le down, pas un reconcile). Rien de topo_ephemeral.tf ne référence une
+# `make celebrimbor-down TOPO=ephemeral`. Un apply complet toucherait le disque LUN 10 de gondolin
+# (null_resource.clean_lun10) et, si multinic ou sharednsg sont montées, retirerait les règles de
+# Glorfindel de leurs NSG (eux n'ignorent pas security_rule ; celui du banc et le sien, si : NSGB1) :
+# jamais pour elle (elle reste enabled: false dans config.yaml ; la retirer = le down, pas un
+# reconcile). Rien de topo_ephemeral.tf ne référence une
 # ressource gérée du banc (data sources par leur nom), d'où un plan sans aucune ressource du banc
 # (tests/ephemeral_target.tftest.hcl). Le garde d'abonnement d'abord (CELEBRIMBOR_SUB_GUARD) ; une
-# topo ciblée mêlée à une autre dans TOPO est refusée (l'autre ferait un apply non ciblé). Ces
+# topo ciblée mêlée à une autre dans TOPO est refusée (l'autre ferait un apply non ciblé), comme un
+# TOPO à élément vide (`,`, `a,,b`, `a,`, `,a`, un blanc : sa liste serait vide et le down, sans
+# -target, détruirait tout le banc ; la revue d'EPH1). Ces
 # -target sont les ressources de topo_ephemeral.tf, une à une (tests/unit/test_bench_ephemeral.py).
 #   make celebrimbor-ephemeral-backup          # une sauvegarde tout de suite (apply après 02:00 UTC)
 comma := ,
+blank :=
+space := $(blank) $(blank)
 TOPO_LIST = $(subst $(comma), ,$(TOPO))
+# Non vide quand TOPO, non vide, porte un élément vide ou un blanc (TOPO_LIST n'en garderait rien).
+TOPO_EMPTY_ELEMENT = $(if $(TOPO),$(or $(findstring $(comma)$(comma),$(comma)$(TOPO)$(comma)),$(findstring $(space),$(TOPO))))
 TOPO_TARGETS_ephemeral = -target=azurerm_virtual_network.ephemeral -target=azurerm_subnet.ephemeral -target=azurerm_network_security_group.ephemeral -target=azurerm_subnet_network_security_group_association.ephemeral -target=azurerm_public_ip.ephemeral -target=azurerm_network_interface.ephemeral -target=azurerm_linux_virtual_machine.ephemeral -target=azurerm_virtual_machine_extension.ephemeral_ama -target=azurerm_monitor_data_collection_rule_association.ephemeral -target=azurerm_role_assignment.ephemeral_ama_dcr -target=azurerm_backup_protected_vm.ephemeral
 TOPO_TGT = $(strip $(foreach t,$(TOPO_LIST),$(TOPO_TARGETS_$(t))))
 TOPO_UNTARGETED = $(strip $(foreach t,$(TOPO_LIST),$(if $(TOPO_TARGETS_$(t)),,$(t))))
@@ -895,9 +903,21 @@ TOPO_DOWN_TGT = $(strip $(foreach t,$(TOPO_LIST),$(or $(TOPO_TARGETS_$(t)),-targ
 # Tant que les VM jetables vivent (dans l'état du workspace), un apply NON ciblé est refusé : sans
 # TOPO, ou TOPO=multinic / sharednsg — la topologie y est éteinte, l'apply les détruirait (et
 # toucherait le banc). Les démonter d'abord (`make celebrimbor-down TOPO=ephemeral`). L'état sans
-# elles : rien ne change. Le plan reste libre (lecture seule) ; une lecture de l'état qui échoue ne
-# bloque pas (l'apply, lui, échouerait de même).
-EPH_ALIVE_GUARD = @if $(TF) state list 2>/dev/null | grep -q '^azurerm_linux_virtual_machine\.ephemeral\['; then \
+# elles : rien ne change. Le plan reste libre (lecture seule).
+# Le garde se FERME sur une lecture qui échoue (la revue d'EPH1) : la sortie et le code de `state
+# list` sont lus à part. Code 0 : on cherche les VM. Code non nul avec « No state file was found » :
+# l'état n'existe pas encore (un workspace neuf, le premier apply), rien ne vit, l'apply part. Tout
+# autre échec (backend, verrou, fichier illisible) : refus, rien n'est lancé — l'apply relirait
+# peut-être l'état, lui, et prévoirait leur destruction. Mesuré le 08/12 sur terraform 1.14.9 (la
+# version de la CI) et le backend local de ce module, hors Azure : sans état, `state list` écrit ce
+# texte sur stderr (en couleur) et sort en 1, dans le workspace default comme dans un workspace
+# qu'on vient de créer ; un état sans ressource (après un destroy) sort en 0, sans rien.
+EPH_ALIVE_GUARD = @out=$$($(TF) state list 2>&1); rc=$$?; \
+	if [ $$rc -ne 0 ]; then \
+	  printf '%s\n' "$$out" | grep -q 'No state file was found' || { \
+	    printf '%s\n' "$$out" >&2; \
+	    echo "!! The state of this workspace could not be read (terraform state list, exit $$rc): whether the disposable bench VMs (TOPO=ephemeral) live is unknown, and celebrimbor-up without TOPO=ephemeral could destroy them. Nothing is run." >&2; exit 1; }; \
+	elif printf '%s\n' "$$out" | grep -q '^azurerm_linux_virtual_machine\.ephemeral\['; then \
 	  echo "!! The disposable bench VMs (TOPO=ephemeral) are alive in this workspace's state: celebrimbor-up without TOPO=ephemeral (here TOPO='$(TOPO)') would destroy them. Tear them down first: make celebrimbor-down TOPO=ephemeral. Nothing else is run." >&2; exit 1; \
 	fi
 
@@ -927,12 +947,16 @@ providers-lock:
 	 done
 	@echo "  Relis git diff -- 'infra/*/.terraform.lock.hcl', puis une PR ; le plan avant l'apply."
 
-celebrimbor-init:
+# EPH1 : init dépend du contrôle de TOPO, pour que l'ordre tienne aussi sous `make -j` (sans TOPO,
+# le contrôle ne lance rien : les autres cibles qui passent par init sont inchangées).
+celebrimbor-init: celebrimbor-topo-check
 	$(TF) init
 
-# EPH1 : avant terraform (même init), pour une topo ciblée — le refus d'un mélange, puis le garde
-# d'abonnement. Sans topo ciblée dans TOPO : rien (multinic, sharednsg, le banc : inchangés).
+# EPH1 : avant terraform (init compris, même sous -j) — le refus d'un TOPO à élément vide, celui
+# d'un mélange, puis, pour une topo ciblée, le garde d'abonnement. Sans topo ciblée dans TOPO, et
+# sans élément vide : rien (multinic, sharednsg, le banc : inchangés).
 celebrimbor-topo-check:
+	$(if $(TOPO_EMPTY_ELEMENT),@echo "!! TOPO='$(TOPO)' holds an empty element (a stray comma or a blank): its list of topologies would be empty and the command would not be targeted. Separate the topologies by single commas and no blank. terraform is not run." >&2; exit 1)
 	$(if $(and $(TOPO_TGT),$(TOPO_UNTARGETED)),@echo "!! TOPO='$(TOPO)' mixes a targeted topology ($(filter-out $(TOPO_UNTARGETED),$(TOPO_LIST))) with others ($(TOPO_UNTARGETED)): their apply would not be targeted. One command per topology. terraform is not run." >&2; exit 1)
 	$(if $(TOPO_TGT),$(CELEBRIMBOR_SUB_GUARD))
 
@@ -960,6 +984,7 @@ celebrimbor-down: celebrimbor-topo-check
 	@$(TF) workspace select $(INSTANCE)
 	@set -f; if [ -n "$(TOPO)" ]; then \
 	   targets='$(TOPO_DOWN_TGT)'; \
+	   [ -n "$$targets" ] || { echo "!! celebrimbor-down TOPO='$(TOPO)': no -target to pass, the destroy would not be scoped. Nothing is run." >&2; exit 1; }; \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
 	   echo ">> Destruction SCOPÉE topo(s) '$(TOPO)' sur l'instance '$(INSTANCE)' (baseline préservé)"; \
 	   $(TF) destroy $$targets -var="topo_filter=[$$filter]"; \

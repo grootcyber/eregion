@@ -167,23 +167,28 @@ def _dry(target, *args, **extra):
     return res.stdout
 
 
-def _run(tmp_path, target, *args, state=(), **extra):
+def _run(tmp_path, target, *args, state=(), state_err="", state_rc=0, make_opts=(), **extra):
     """Run the recipe for real, with `terraform` and `az` faked first on the PATH (they record);
-    `terraform state list` prints `state`, the addresses of the workspace's state."""
+    `terraform state list` prints `state`, the addresses of the workspace's state, writes
+    `state_err` on stderr and exits with `state_rc`."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     log = tmp_path / "calls.log"
     log.write_text("")
     state_file = tmp_path / "state.txt"
     state_file.write_text("".join(f"{a}\n" for a in state))
+    err_file = tmp_path / "state_err.txt"
+    err_file.write_text(state_err)
     for tool in ("terraform", "az"):
         fake = bin_dir / tool
         fake.write_text(f'#!/bin/sh\necho "{tool} $*" >> "$FAKE_LOG"\n'
-                        'case "$*" in *"state list"*) cat "$FAKE_STATE";; esac\n')
+                        'case "$*" in *"state list"*) cat "$FAKE_STATE"; cat "$FAKE_STATE_ERR" >&2; '
+                        'exit "$FAKE_STATE_RC";; esac\n')
         fake.chmod(0o755)
     env = _env(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(log),
-               FAKE_STATE=str(state_file), **extra)
-    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), target, *args],
+               FAKE_STATE=str(state_file), FAKE_STATE_ERR=str(err_file), FAKE_STATE_RC=str(state_rc),
+               **extra)
+    res = subprocess.run(["make", "-s", "--no-print-directory", *make_opts, "-C", str(ROOT), target, *args],
                          env=env, capture_output=True, text=True, timeout=60)
     return res.returncode, res.stdout + res.stderr, log.read_text().splitlines()
 
@@ -225,6 +230,60 @@ def test_a_targeted_topology_mixed_with_another_is_refused_before_terraform(tmp_
     assert calls == []
 
 
+@pytestmark_make
+@pytest.mark.parametrize("target", ["celebrimbor-plan", "celebrimbor-up", "celebrimbor-down", "celebrimbor-init"])
+@pytest.mark.parametrize("topo", [",", ",,", "a,,b", "ephemeral,", ",ephemeral", "multinic,,sharednsg",
+                                  "ephemeral "])
+def test_a_topo_with_an_empty_element_is_refused_before_terraform(tmp_path, target, topo):
+    """The cross-review of EPH1 (B1): `TOPO=,` made an empty list, so an empty -target list, and the
+    scoped branch of the down ran `terraform destroy` with no -target at all, past CONFIRM. Any TOPO
+    that holds an empty element (or a blank) is refused before terraform, init included, and before az."""
+    code, out, calls = _run(tmp_path, target, f"TOPO={topo}")
+    assert code != 0
+    assert "holds an empty element" in out and "terraform is not run" in out
+    assert calls == []
+
+
+@pytestmark_make
+@pytest.mark.parametrize("topo", [",", ",,"])
+def test_the_scoped_down_refuses_an_empty_target_list_even_past_the_check(tmp_path, topo):
+    """Defence in depth: the check skipped (`make -o celebrimbor-topo-check`), the scoped branch of the
+    down still runs no destroy without a -target."""
+    code, out, calls = _run(tmp_path, "celebrimbor-down", f"TOPO={topo}",
+                            make_opts=("-o", "celebrimbor-topo-check"))
+    assert code != 0
+    assert "no -target to pass" in out
+    assert not [c for c in calls if " destroy" in c]
+
+
+@pytestmark_make
+def test_a_well_formed_topo_list_passes_the_check_as_before(tmp_path):
+    code, out, calls = _run(tmp_path, "celebrimbor-down", "TOPO=multinic,sharednsg")
+    assert code == 0, out
+    (destroy,) = [c for c in calls if " destroy" in c]
+    assert ("-target=azurerm_resource_group.multinic[0] -target=azurerm_resource_group.sharednsg[0]"
+            in destroy)
+
+
+@pytestmark_make
+@pytest.mark.parametrize("jobs", [(), ("-j4",)])
+def test_init_waits_for_the_topo_check_even_in_parallel(tmp_path, jobs):
+    """The cross-review of EPH1 (P1): init depends on the check, so a refused TOPO runs no
+    `terraform init`, called alone or under `make -j` (make 4.3 has no --shuffle to force the order)."""
+    code, out, calls = _run(tmp_path, "celebrimbor-init", "TOPO=ephemeral,multinic", make_opts=jobs)
+    assert code != 0 and "mixes a targeted topology" in out
+    assert calls == []
+    code, out, calls = _run(tmp_path, "celebrimbor-up", "TOPO=ephemeral,multinic", make_opts=jobs)
+    assert code != 0 and calls == []
+
+
+@pytestmark_make
+def test_init_without_topo_is_unchanged(tmp_path):
+    code, out, calls = _run(tmp_path, "celebrimbor-init")
+    assert code == 0, out
+    assert calls == ["terraform -chdir=infra/terraform init"]
+
+
 _ALIVE = ['azurerm_linux_virtual_machine.ephemeral["a"]', 'azurerm_linux_virtual_machine.ephemeral["b"]',
           "azurerm_linux_virtual_machine.gondolin", "azurerm_network_security_group.celebrimbor"]
 _GONE = ["azurerm_linux_virtual_machine.gondolin", "azurerm_network_security_group.celebrimbor",
@@ -252,6 +311,44 @@ def test_without_the_disposable_vms_in_the_state_the_untargeted_apply_runs_as_be
     (apply,) = [c for c in calls if " apply" in c]
     assert "-target" not in apply
     assert "alive" not in out
+
+
+# What terraform 1.14.9 (the CI's) writes when the workspace has no state yet, local backend: on
+# stderr, in colour, exit 1 (measured offline, 08/12; kept with its colour codes).
+_NO_STATE = ("\x1b[31mNo state file was found!\n\nState management commands require a state file. Run this "
+             "command\nin a directory where Terraform has been run or use the -state flag\nto point the "
+             "command to a specific state location.\x1b[0m\x1b[0m\n")
+
+
+@pytestmark_make
+@pytest.mark.parametrize("state_err", ["Error: Failed to load state: open terraform.tfstate.d/default/"
+                                       "terraform.tfstate: permission denied\n",
+                                       "Error: Error acquiring the state lock\n", ""])
+def test_the_alive_guard_closes_on_a_state_it_cannot_read(tmp_path, state_err):
+    """The cross-review of EPH1 (B2): a `state list` that failed was read as "no disposable VM", and
+    the apply ran, which reads the state again and may then plan their destruction. Now any failure
+    but the absence of a state refuses, before terraform apply."""
+    code, out, calls = _run(tmp_path, "celebrimbor-up", state_err=state_err, state_rc=1)
+    assert code != 0
+    assert "could not be read" in out and "Nothing is run" in out
+    assert not [c for c in calls if " apply" in c]
+
+
+@pytestmark_make
+@pytest.mark.parametrize("topo", [(), ("TOPO=multinic",)])
+def test_the_alive_guard_lets_the_first_apply_of_a_new_workspace_run(tmp_path, topo):
+    code, out, calls = _run(tmp_path, "celebrimbor-up", *topo, state_err=_NO_STATE, state_rc=1)
+    assert code == 0, out
+    (apply,) = [c for c in calls if " apply" in c]
+    assert "-target" not in apply
+    assert "could not be read" not in out and "alive" not in out
+
+
+@pytestmark_make
+def test_the_alive_guard_reads_an_empty_state_as_no_disposable_vm(tmp_path):
+    code, out, calls = _run(tmp_path, "celebrimbor-up", state=(), state_rc=0)
+    assert code == 0, out
+    assert [c for c in calls if " apply" in c]
 
 
 @pytestmark_make
