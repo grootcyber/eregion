@@ -4323,6 +4323,7 @@ briques:
     release: "0.7"
     lots: [DRL1h]
     issue: 1897
+    pr: 1900
     doc: docs/design/drill-banc.md
 
   - id: o-drill-home-exec
