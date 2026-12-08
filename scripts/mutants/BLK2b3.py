@@ -9,7 +9,8 @@ as its own pair, once whoever holds it (§10).
 
 M2592 (the range of §14, BLK2b2 passed it here: the answer of BLK2-Q4 reversed), M5577–M5584 (its reserve);
 M5663–M5667 the corrections of its review r1 (F1 an old pair that covers more, at the migration and at the
-retirement; F2 an allow before the old pair; F3 every holder's entry abandoned; F4 away from the watch).
+retirement; F2 an allow before the old pair; F3 every holder's entry said; F4 away from the watch); M5668–M5669 those
+of r2 (N1 the migration the form only, never a member Azure lost; N2 no VM's state written outside its own lock).
 Measured by tests/unit/test_perimeter_list.py."""
 LIST = "glorfindel/providers/azure/perimeter_list.py"
 BLOCKS = "glorfindel/providers/azure/blocks.py"
@@ -59,8 +60,8 @@ MUTANTS = [
      '    pairs |= {(nsg, rule.split("|")[0]) for nsg, rule in lists}\n'),
     ("M5584", "a member of the list written again without being judged again: an address the guard refuses now, "
      "that Azure no longer holds, blocked again (BLK2-Q6, BLK2b3)", LIST,
-     "        members = self._rejudge(members, on_azure, add or lift, (nsg_rg.lower(), nsg_name.lower(), base),\n"
-     "                                vm_name, resource_id, said)            # BLK2-Q6: judged again before written\n",
+     "        members = self._rejudge(members, on_azure, add or lift, key, vm_name, resource_id,\n"
+     "                                said)                                   # BLK2-Q6: judged again before written\n",
      ""),
     ("M5663", "an old perimeter pair someone widened (a source more, a /24) taken over by the list and deleted: what "
      "it covered beyond its address let through (r1 F1, BLK2b3)", LIST,
@@ -74,15 +75,23 @@ MUTANTS = [
      "allow let through closed, in every mode (r1 F2, BLK2b3)", LIST,
      '            return "an allow lies between the list, before it, and the old pair: moved, it would close more"\n',
      "            pass\n"),
-    ("M5666", "a member of the list abandoned only in the writer's state: another holder's entry still names a list "
-     "that no longer holds it (r1 F3, BLK2b3)", LIST,
-     "        self._abandon_holders((said.get(\"abandoned\") or [])[gone:], holders, (nsg_rg.lower(), nsg_name.lower(),\n"
-     "                                                                               base), resource_id or vm_name)\n",
+    ("M5666", "a member of the list abandoned said only for the writer: another holder's entry names a list that "
+     "no longer holds it, without a word (r1 F3, BLK2b3)", LIST,
+     "        _abandon_holders((said.get(\"abandoned\") or [])[gone:], holders, key, resource_id or vm_name, said)\n",
      ""),
     ("M5667", "away from the watch, the old perimeter pair's delete reads no address it holds: one the watch placed "
      "elsewhere taken off (r1 F4, BLK2-Q5, BLK2b3)", LIST,
      "            if unknown and self.grouped_host == \"away\":                 # r1 F4: BLK2-Q5, as at any removal\n",
      "            if False:\n"),
+    ("M5668", "the migration writes the list from the state's holders: a member Azure lost written back, a flow "
+     "closed in every mode, human_only included (r2 N1, BLK2b3)", LIST,
+     "                                               resource_id=resource_id, said=said, form_only=True)   # r2 N1\n",
+     "                                               resource_id=resource_id, said=said)\n"),
+    ("M5669", "an abandon writes another VM's block file under the writer's lock, never that VM's: one write lost "
+     "between them (r2 N2, BLK2b3)", LIST,
+     "                say_abandoned(rid, vm, str(e[\"ip\"]), f\"{key[0]}/{key[1]}/{key[2]}\", closed=False)\n",
+     "                from glorfindel.providers.azure.grouped_guards import GroupedGuardsMixin\n"
+     "                GroupedGuardsMixin._abandon(vm, rid, str(e[\"ip\"]), key)\n"),
 ]
 
 TESTS = {
@@ -100,4 +109,6 @@ TESTS = {
     "M5665": f"{_M}::test_the_migration_never_closes_what_an_allow_before_the_old_pair_lets_through",
     "M5666": f"{_M}::test_a_member_abandoned_is_every_holders_not_only_the_writers",
     "M5667": f"{_M}::test_off_the_watchs_host_the_retirement_keeps_an_old_pair_holding_an_unknown_address",
+    "M5668": f"{_M}::test_the_migration_writes_back_no_member_azure_lost_in_any_mode",
+    "M5669": f"{_M}::test_an_abandon_never_writes_another_vms_state_without_its_lock",
 }

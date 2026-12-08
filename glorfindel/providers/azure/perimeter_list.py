@@ -133,6 +133,7 @@ _SAID = (("foreign", "foreign", "read in the perimeter list with no entry of the
                                 "unblock` to take it off, `glorfindel block` to adopt it)"),
          ("dropped", "members_dropped", "left out of the perimeter list by the form's guard"),
          ("abandoned", "abandoned", "no longer on Azure and refused by the guard now, not written again (BLK2-Q6)"),
+         ("held_elsewhere", "held_elsewhere", "abandoned too for another VM, its entry left to its own path (BLK2-Q6)"),
          ("one_way", "one_way", "refused by the guard now, held by one rule of the list only, kept that way (ISO9)"),
          ("merged", "merged", "read on Azure with no entry of this host's state, written with it (BLK2-Q5)"),
          ("perimeter_from", "perimeter_from", "the pair per address kept beside the list"))
@@ -152,14 +153,32 @@ def said_list(out: dict, said: dict, resource_id: str, vm_name: str) -> None:
         out["note"] = (out.get("note", "") + " " + " ; ".join(notes) + ".").strip()
 
 
+def _abandon_holders(abandoned: list, holders: dict, key: tuple, me: str, said: dict) -> None:
+    """r1 F3, r2 N2: a member of the list abandoned (BLK2-Q6) is every holder's, not only the writer's — each other
+    VM's entry said (`held_elsewhere`, its card), never written from here: its state is written under its own VM's
+    lock alone, by its own path (its next write of the list abandons it, ISO9's pass says it). Nothing writes the
+    member again while the guard refuses it: every write judges it again (`_rejudge`), every block too."""
+    from glorfindel.response.grouped_cards import say_abandoned
+    me = str(me).rstrip("/").lower()
+    for m in abandoned:
+        for e in (e for ip, es in holders.items() if _host(ip) == _host(m) for e in es):
+            rid, vm = str(e.get("resource_id") or ""), str(e.get("vm_name") or "")
+            if rid.rstrip("/").lower() != me and vm.lower() != me:
+                said.setdefault("held_elsewhere", []).append(f"{m} ({vm or rid})")
+                say_abandoned(rid, vm, str(e["ip"]), f"{key[0]}/{key[1]}/{key[2]}", closed=False)
+
+
 class PerimeterListMixin:
     """The perimeter list of an NSG (part of AzureConnector)."""
 
     def _perimeter_list_write(self, nsg_rg: str, nsg_name: str, fam: int, add: str = "", lift: str = "",
-                              vm_name: str = "", resource_id: str = "", said: dict | None = None) -> dict:
+                              vm_name: str = "", resource_id: str = "", said: dict | None = None,
+                              form_only: bool = False) -> dict:
         """The list written again from its holders, `add` joining, `lift` leaving — under the NSG's lock, the
         caller's. Read first: Azure's list (both rules), the state's holders. Nothing left: the list deleted, never
-        written empty. Returns {"rule", "priority", "members", "existing"}; raises before any write when refused."""
+        written empty. `form_only` (the migration's, r2 N1): what Azure holds in the list now, half by half, plus
+        `add` — never the state's members (one Azure lost is the reassertion's to judge, by the VM's mode).
+        Returns {"rule", "priority", "members", "existing"}; raises before any write when refused."""
         said = said if said is not None else {"foreign": [], "dropped": []}
         base = perimeter_base(nsg_rg, nsg_name, fam)
         names = (base, f"{base}-out")
@@ -181,23 +200,13 @@ class PerimeterListMixin:
                 self._away_said(where, add, unknown, said)
             elif unknown and self.grouped_host == "away":
                 raise AwayFromTheWatch(away_words(lift, where, unknown))
-        members: list[str] = []
-        for ip in sorted(set(holders) - {lift}):
-            try:
-                members.append(single_host_ip(ip))                      # the form only (§9)
-            except ValueError as exc:
-                said["dropped"].append(f"{ip} ({_first_line(exc)[:_ERR_MAX]})")
-        if add and add not in members:
-            members.append(add)
-        gone = len(said.get("abandoned") or [])
-        members = self._rejudge(members, on_azure, add or lift, (nsg_rg.lower(), nsg_name.lower(), base),
-                                vm_name, resource_id, said)            # BLK2-Q6: judged again before written
-        self._abandon_holders((said.get("abandoned") or [])[gone:], holders, (nsg_rg.lower(), nsg_name.lower(),
-                                                                               base), resource_id or vm_name)
-        kept, refused = judge_foreign(set(on_azure) - {_host(m) for m in members} - {_host(lift)}, [])
-        _said_into(said, kept, refused)                                 # BLK2-Q3: kept and said
-        members = sorted(set(members) | set(kept))
-        inbound, outbound = on_azure.side(members, "in"), on_azure.side(members, "out")
+        if form_only:                     # r2 N1: Azure's halves as they are, `add` moved in — never a flow
+            inbound, outbound = (sorted(on_azure.halves[d] | {_host(add)}) for d in ("in", "out"))
+            members = sorted(set(inbound) | set(outbound))
+        else:
+            members = self._list_members(holders, on_azure, add, lift, (nsg_rg.lower(), nsg_name.lower(), base),
+                                         vm_name, resource_id, said)
+            inbound, outbound = on_azure.side(members, "in"), on_azure.side(members, "out")
         prio = _pair_priorities(existing, base, names[1], FIRST, block_step())
         if members and any(n > LAST for n in prio.values()):
             raise PriorityRangeFull(f"priority_range_full: NSG {where}, no free number from {FIRST} to {LAST} for "
@@ -216,15 +225,25 @@ class PerimeterListMixin:
             self._put_grouped(nsg_rg, nsg_name, name, direction, prio[direction.lower()], srcs, dsts)
         return {"rule": base, "priority": prio, "members": members, "existing": existing}
 
-    def _abandon_holders(self, abandoned: list, holders: dict, key: tuple, me: str) -> None:
-        """r1 F3: a member of the list abandoned (BLK2-Q6) is every holder's, not only the writer's — each other
-        VM's entry of it taken off too (its card), never one left naming a list that no longer holds it."""
-        me = str(me).rstrip("/").lower()
-        for m in abandoned:
-            for e in (e for ip, es in holders.items() if _host(ip) == _host(m) for e in es):
-                rid = str(e.get("resource_id") or "")
-                if rid.rstrip("/").lower() != me and str(e.get("vm_name") or "").lower() != me:
-                    self._abandon(str(e.get("vm_name") or ""), rid, str(e["ip"]), key)
+    def _list_members(self, holders: dict, on_azure: Held, add: str, lift: str, key: tuple, vm_name: str,
+                      resource_id: str, said: dict) -> list[str]:
+        """The members a write of the list holds: its holders' addresses but `lift`, `add`, each judged again
+        (BLK2-Q6), the ones read on Azure with no entry kept when the guards leave them (BLK2-Q3)."""
+        members: list[str] = []
+        for ip in sorted(set(holders) - {lift}):
+            try:
+                members.append(single_host_ip(ip))                      # the form only (§9)
+            except ValueError as exc:
+                said["dropped"].append(f"{ip} ({_first_line(exc)[:_ERR_MAX]})")
+        if add and add not in members:
+            members.append(add)
+        gone = len(said.get("abandoned") or [])
+        members = self._rejudge(members, on_azure, add or lift, key, vm_name, resource_id,
+                                said)                                   # BLK2-Q6: judged again before written
+        _abandon_holders((said.get("abandoned") or [])[gone:], holders, key, resource_id or vm_name, said)
+        kept, refused = judge_foreign(set(on_azure) - {_host(m) for m in members} - {_host(lift)}, [])
+        _said_into(said, kept, refused)                                 # BLK2-Q3: kept and said
+        return sorted(set(members) | set(kept))
 
     def _perimeter_list_put(self, ip: str, resource_id: str, vm_name: str, nsg_rg: str, nsg_name: str,
                             held: OneNsgAtATime, threat_port: int | None = None, exposed: dict | None = None,
@@ -399,7 +418,7 @@ class PerimeterListMixin:
                 note_perimeter(vm_name, ip, resource_id, old["nsg"], base)
                 try:
                     self._perimeter_list_write(rg, nsg, family(ip), add=ip, vm_name=vm_name,
-                                               resource_id=resource_id, said=said)
+                                               resource_id=resource_id, said=said, form_only=True)   # r2 N1
                 except Exception:
                     if not said.get("written"):          # written in part: the intention holds the address
                         done_perimeter(vm_name, ip, resource_id, written=False)

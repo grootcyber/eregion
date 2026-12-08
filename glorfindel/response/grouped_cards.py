@@ -48,9 +48,11 @@ def say_foreign(rid: str, vm: str, addresses) -> None:
         logger.warning("grouped pair: the card of addresses with no entry not written (%s)", exc)
 
 
-def say_abandoned(rid: str, vm: str, ip: str, pair: str) -> None:
+def say_abandoned(rid: str, vm: str, ip: str, pair: str, closed: bool = True) -> None:
     """BLK2-Q6: `ip` left out of the grouped pair `pair` — the guard at the write refuses it now, its deny was
-    no longer on Azure: not written again, its entry closed there. Said on its `protected_block` card."""
+    no longer on Azure: not written again, its entry closed there. Said on its `protected_block` card.
+    `closed` False (BLK2b3 r2 N2): another VM's write left it out of a perimeter list — this VM's entry is not
+    written from there (its own lock), it stays until this VM's own path, said so."""
     try:
         from glorfindel import escalations
         from glorfindel.reassert_protected import CARD_TYPE, card_id
@@ -64,7 +66,9 @@ def say_abandoned(rid: str, vm: str, ip: str, pair: str) -> None:
                              "If its protection is wrong: correct glorfindel-config.yaml, then block it again"],
             reason=(f"The block of {ip} on {vm} was no longer on Azure, and {ip} is now a protected address — "
                     f"the guard at the write refuses it: it is not written again in the grouped pair {pair}, its "
-                    "entry there is closed (BLK2-Q6)."))
+                    + ("entry there is closed (BLK2-Q6)." if closed else
+                       "entry stays until this VM's own write of it or its unblock: never written again while "
+                       "the guard refuses it (BLK2-Q6).")))
     except Exception as exc:
         logger.warning("grouped pair: the card of %s abandoned not written (%s)", ip, exc)
 

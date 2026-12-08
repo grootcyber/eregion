@@ -445,10 +445,11 @@ def test_a_member_the_guard_refuses_now_and_azure_lost_is_abandoned_said(grouped
     assert out.get("abandoned") == [B] and B not in _entries(), out
 
 
-def test_a_member_abandoned_is_every_holders_not_only_the_writers(grouped, monkeypatch):
-    """M5666 (r1 F3): batch holds B in the list, Azure lost it, the guard refuses it now; web's write abandons it
-    — batch's entry goes too (its card), never one left naming a list that no longer holds B."""
-    from glorfindel import escalations
+D = "198.51.100.10"
+
+
+def _b_lost_and_protected(monkeypatch):
+    """web holds A, batch holds B in the list; Azure lost B, the guard refuses it now."""
     from glorfindel.response import policy
     f, c, _, s_nsg, _ = _world()
     _perimeter(c, A)
@@ -463,10 +464,70 @@ def test_a_member_abandoned_is_every_holders_not_only_the_writers(grouped, monke
         return real(ip, *a, **k)
     monkeypatch.setattr(policy, "blockable_ip", guard)
     monkeypatch.setattr("glorfindel.providers.azure.grouped_guards.blockable_ip", guard)
+    monkeypatch.setattr("glorfindel.providers.azure.blocks.blockable_ip", guard)
+    return f, c, s_nsg
+
+
+def test_a_member_abandoned_is_every_holders_not_only_the_writers(grouped, monkeypatch):
+    """M5666 (r1 F3, r2 N2): batch holds B in the list, Azure lost it, the guard refuses it now; web's write
+    abandons it — batch's entry said (its card, `held_elsewhere`), written by batch's own path alone (its lock):
+    B written again by no holder, web's writes nor batch's, and batch's own write closes its entry."""
+    from glorfindel import escalations
+    f, c, s_nsg = _b_lost_and_protected(monkeypatch)
     out = _perimeter(c, C)
     assert _members(f, s_nsg) == ({A, C}, {A, C}) and out.get("abandoned") == [B], out
-    assert B not in _of(BATCH), _of(BATCH)
-    assert any(B in json.dumps(e) and "batch" in json.dumps(e) for e in escalations.pending())
+    assert out.get("held_elsewhere") == [f"{B} (batch)"], out
+    assert any(B in json.dumps(e) and "batch" in json.dumps(e) and "entry stays" in json.dumps(e)
+               for e in escalations.pending())
+    assert _perimeter(c, X)["status"] == "blocked" and _members(f, s_nsg) == ({A, C, X}, {A, C, X})
+    assert _perimeter(c, D, BATCH)["status"] == "blocked", "batch's own write: its entry abandoned, its lock"
+    assert _members(f, s_nsg) == ({A, C, D, X}, {A, C, D, X}) and B not in _of(BATCH), _of(BATCH)
+    with pytest.raises(ValueError, match="protected now"):
+        _perimeter(c, B, BATCH)                           # a block of it: the guard of every block refuses it
+    assert B not in _members(f, s_nsg)[0] | _members(f, s_nsg)[1]
+
+
+def test_an_abandon_never_writes_another_vms_state_without_its_lock(grouped, monkeypatch):
+    """M5669 (r2 N2): batch's lock held by another thread — web's write abandons B, batch's: batch's state is not
+    written while its lock is held (one writer per VM, `_vm_lock`); nothing of web's write waits for it."""
+    import threading
+    from glorfindel.response.locks import _vm_lock
+    f, c, s_nsg = _b_lost_and_protected(monkeypatch)
+    before = json.dumps(_of(BATCH), sort_keys=True)
+    held, done = threading.Event(), threading.Event()
+
+    def hold():
+        with _vm_lock("batch"):
+            held.set()
+            done.wait(30)
+    t = threading.Thread(target=hold)
+    t.start()
+    try:
+        assert held.wait(10)
+        out = _perimeter(c, C)
+        assert json.dumps(_of(BATCH), sort_keys=True) == before, "batch's state written under another's lock"
+    finally:
+        done.set()
+        t.join(10)
+    assert out.get("abandoned") == [B] and _members(f, s_nsg) == ({A, C}, {A, C}), out
+
+
+def test_the_migration_writes_back_no_member_azure_lost_in_any_mode(grouped):
+    """M5668 (r2 N1): the migration runs in every mode, human_only included — the form only: what Azure holds in
+    the list now, half by half, plus the address moved in, never the state's members. Batch's B, its list deleted
+    on Azure by someone, stays off: the reassertion's to judge, by batch's mode. Batch's flows the same."""
+    f, c, _, s_nsg, _ = _world()
+    _old_perimeter(c, A)
+    _perimeter(c, B, BATCH)
+    assert _members(f, s_nsg) == ({B}, {B})
+    for n in (LIST, f"{LIST}-out"):
+        del _rules(f, s_nsg)[n]                           # a customer removed the list
+    flows = _batch_flows(f)
+    assert any(x[2:4] == ("out", B) for x in flows), flows
+    out = c.migrate_grouped(WEB)
+    assert out["status"] == "migrated", out
+    assert _members(f, s_nsg) == ({A}, {A}) and _batch_flows(f) == flows
+    assert B in _of(BATCH), "batch's entry left as it is: the reassertion's to judge"
 
 
 def test_a_third_partys_address_in_the_list_is_kept_and_said(grouped):
