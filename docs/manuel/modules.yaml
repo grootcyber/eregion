@@ -4315,6 +4315,16 @@ briques:
     issue: 1520
     doc: docs/design/drill-banc.md
 
+  - id: o-drill-heartbeat-lu
+    composant: orodruin
+    poste: o-executer
+    nom: "The weekly drill reads its target's Heartbeat in the form ARM answers, through one reader of a Log Analytics answer shared with Gothmog: the first table alone, its columns by name, in either form; a target that beats is no longer skipped not ready, a status table never taken for a Heartbeat; mutants M6036-M6040 caught"
+    etat: main
+    release: "0.7"
+    lots: [DRL1h]
+    issue: 1897
+    doc: docs/design/drill-banc.md
+
   - id: o-drill-home-exec
     composant: orodruin
     poste: o-executer
