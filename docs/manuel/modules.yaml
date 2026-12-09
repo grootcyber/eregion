@@ -1273,6 +1273,16 @@ briques:
     issue: 1709
     doc: docs/azure.md
 
+  - id: g-sites-client-par-type
+    composant: glorfindel
+    poste: g-garder
+    nom: "A local network gateway alone in its resource group is read too: the subscription's resource listing filtered on its type (azure-mgmt-resource, Reader, one request a read) names the groups that hold one, read with those the other listings name; that listing refused, throttled or its package absent is said (the read partial, the gateways read before kept, the card open), never an address made blockable in silence (the maintainer's choice of 07/12); mutants M2555-M2559 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO15c]
+    issue: 1831
+    doc: docs/azure.md
+
   - id: g-zone-exposee
     composant: glorfindel
     poste: g-garder

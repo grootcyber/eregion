@@ -153,10 +153,12 @@ def _gateways(group: str) -> str:
 
 def test_each_read_adds_one_call_per_group_and_one_per_site_listing():
     """docs/azure.md: one GET of the local gateways per group the other listings name (here rg-net, rg-app), one
-    for the VPN sites, one for the circuits — a page each; nothing written."""
+    for the VPN sites, one for the circuits, and (ISO15c) one of the subscription's resources by type — a page
+    each, G + 3; nothing written."""
     arm = tcs._arm()
     tcs._read(arm)
     assert sorted(r["path"] for r in arm.sent("/localNetworkGateways")) == [_gateways("rg-app"), _gateways("rg-net")]
+    assert len(arm.sent(f"/subscriptions/{tcs.SUB}/resources")) == 1
     assert len(arm.sent("/vpnSites")) == 1 and len(arm.sent("/expressRouteCircuits")) == 1 and arm.writes == []
 
 
