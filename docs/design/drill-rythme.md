@@ -833,6 +833,32 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   et le pouls, à horloge fixe, ont les empreintes de ceux d'`origin/main` avant DRL2b, figées par
   `test_without_days_the_arming_writes_drl1_s_bytes` (l'empreinte du fichier du drill masquée).
 
+### DRL2f — les mineurs du drill (#1929)
+
+**Fait.** Ce que les relectures de DRL2c à DRL2e ont laissé :
+- **Le fil du bot poste le résultat du créneau.** Sous « re-arm expected », dit dès le désaccord, le
+  créneau joué encore en attente se réglait sans que le fil le dise : la clé du message (`key()`) ne
+  portait que l'état et le code du réarmement. Elle porte maintenant l'état et le code du créneau
+  (`slot`) une fois réglé (`OCCURRENCE_STATES`) : un message de plus quand sa preuve ou son `missed`
+  arrive, jamais un par code d'attente (`status_unread`, puis `not_finished`).
+- **Un `missed` sous un désaccord est rouge.** La puce de la console passe en `c-bad` (l'orange
+  reste au réarmement seul) ; le bot met « ❌ missed on this slot » en tête, la mention reste celle
+  du créneau (DRL2d).
+- **La console dit l'apply.** Pour un autre rythme, les commandes à copier sont le check, l'apply de
+  la Logic App (`make orodruin-plan`, puis `make orodruin-lock`, `drill_autostart_at` posé dans le
+  `.tfvars` comme le check le dit), puis l'armement, au gabarit `TARGETS=VM_NAME` ; jamais
+  `terraform` lui-même. Au même rythme, rien ne change : le check puis l'armement, sans apply
+  (`rearm` de la réponse).
+- **La garde des noms internes.** La garde de `MAKEFLAGS` et `GNUMAKEFLAGS` exportés (DRL2e) refuse
+  aussi les noms que le Makefile passe au drill (`EREGION_DRILL_*`, `DRILL_*`, `ORO_DRILL_*`) : une
+  affectation venue de la ligne de commande passe devant les `export` de la cible, et
+  `DRILL_RETENTION=999` y passait devant la sortie Terraform. `make -C`, `make -n` et les drapeaux
+  seuls passent toujours.
+- Le test d'octets de DRL1 nomme la commande qu'il ne tient pas (une assertion, plus un
+  `StopIteration`) ; la déduplication « une ligne par borne » de l'image (`_ready`, `_dropped`) est
+  tenue par un test sur toute l'attente.
+- Mutants M7762–M7769. Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
+
 ### Les gestes de Jonathan, après les trois lots
 
 Le rythme du banc ne change pas tant qu'il ne réarme pas avec `DAYS`. L'apply du geste 4 coupe
