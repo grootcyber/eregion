@@ -6,7 +6,14 @@ Why. A block is a deny rule: it stops the NEW connections from the address, neve
 (`ss -K`, that address alone: providers/azure/block_drain.py) only when the watch saw a sshd « Accepted »
 line from that address — the correlation's mark on the brute force's row (COR1, glorfindel/correlation.py:
 `Correlation`, `SuccessfulLogins`). Else the card, the feed and the docs say it: « new connections only; a
-session already open is not cut. Isolating the VM cuts it. »
+session already open is not cut. » — and what isolating the VM would cut, by the VM's system (ISO6c, #1925,
+decision of 08/12): under Linux « Isolating the VM cuts its host TCP sessions (Linux). » (L7's drain), under
+Windows « Isolating the VM does not cut it either (Windows). » (the isolation drains nothing there:
+providers/azure/isolation.py, `drain_connections`). The system is read in what the watch already holds, never
+by a call of its own: the block's drain that said Windows (`unsupported`, its note), else the cycle's enquiry
+(`state["enquete"]["systeme"]`, read in the discovery's registry). Known by neither — no enquiry on this cycle,
+or a registry that does not carry it — the sentence promises nothing: « Isolating the VM cuts its host TCP
+sessions on Linux only. »
 
 The proof is read in what the watch already holds: the signal's row, marked by the RulePoller — no query of
 its own. A login check the correlation could not read (`LoginCheck` unchecked) is no proof: no cut, and the
@@ -35,8 +42,15 @@ import threading
 import time
 
 SEEN, UNREADABLE, NOT_SEEN, LOST = "seen", "unreadable", "not_seen", "lost"
-# Option 1's text (Q1, 07/12): what a block alone does, said on the card, the feed and the docs.
-NEW_ONLY = "Blocked: new connections only; a session already open is not cut. Isolating the VM cuts it."
+# Option 1's text (Q1, 07/12): what a block alone does, said on the card, the feed and the docs — its start;
+# what isolating the VM would cut follows, by the VM's system (ISO6c, `new_only`).
+NEW_ONLY = "Blocked: new connections only; a session already open is not cut."
+LINUX, WINDOWS = "linux", "windows"
+ISOLATING = {
+    LINUX: "Isolating the VM cuts its host TCP sessions (Linux).",
+    WINDOWS: "Isolating the VM does not cut it either (Windows).",
+    "": "Isolating the VM cuts its host TCP sessions on Linux only.",      # the system unknown: no promise
+}
 # How a card announces the cut: the approval of a card that says it, without the proof held here, is `lost`.
 ANNOUNCED = "Approving the block also cuts the sessions already open from"
 SCOPE = "host TCP sessions of that address only; containers, kernel tunnels and UDP not seen"
@@ -46,6 +60,26 @@ LOGINS_SAID = 3
 
 _NOTES: dict[str, dict] = {}
 _LOCK = threading.Lock()
+
+
+def system_of(state) -> str:
+    """The VM's system, as the cycle's enquiry read it (`systeme`, the discovery's registry), or "" (unknown).
+    No call: what the watch already holds."""
+    enquete = state.get("enquete") if isinstance(state, dict) else None
+    system = str(enquete.get("systeme") or "").lower() if isinstance(enquete, dict) else ""
+    return system if system in (LINUX, WINDOWS) else ""
+
+
+def _drain_says_windows(cut) -> bool:
+    """The block's drain answered Windows (`unsupported`, its note): the VM's system, said by the drain itself."""
+    return (isinstance(cut, dict) and cut.get("status") == "unsupported"
+            and "windows" in str(cut.get("note") or "").lower())
+
+
+def new_only(system: str = "") -> str:
+    """Option 1's text, with what isolating the VM would cut under `system` (ISO6c): never a promise when the
+    system is unknown."""
+    return f"{NEW_ONLY} {ISOLATING.get(system, ISOLATING[''])}"
 
 
 def _row(signal: dict) -> dict:
@@ -143,8 +177,10 @@ def said(cut: dict) -> str:
                 "after its first wait, and is not followed — an attacker logged in from it may keep the hand: "
                 "isolate the VM to cut them")
     why = cut.get("error") or cut.get("note") or cut.get("status")
+    then = ("isolating the VM does not cut them either (Windows)" if _drain_says_windows(cut)
+            else "isolate the VM to cut them")
     return (f"block in place, but the sessions already open from {ip} were not cut ({why}) — an attacker "
-            "logged in from it keeps the hand: isolate the VM to cut them")
+            f"logged in from it keeps the hand: {then}")
 
 
 def verdict(verification: dict, outcome) -> dict:
@@ -156,20 +192,24 @@ def verdict(verification: dict, outcome) -> dict:
     return {**verification, "verified": False, "session_cut": cut, "session_cut_case": which, "error": said(cut)}
 
 
-def said_done(action: str, outcome) -> str:
-    """The feed's and the executed card's sentence of a block that held: its cut, or option 1's text."""
+def said_done(action: str, outcome, system: str = "") -> str:
+    """The feed's and the executed card's sentence of a block: its cut, or option 1's text — what isolating
+    the VM would cut by the system its drain said (Windows), else `system` (the enquiry's, `system_of`)."""
     if action != "block_suspicious_ip":
         return ""
     cut = (outcome or {}).get("session_cut") if isinstance(outcome, dict) else None
     if not isinstance(cut, dict):
-        return NEW_ONLY.rstrip(".")           # the card adds its period
+        return new_only(system).rstrip(".")           # the card adds its period
+    if _drain_says_windows(cut):
+        return new_only(WINDOWS).rstrip(".")
     ip = cut.get("ip") or "the address"
     if cut.get("status") == "drained":
         return f"The sessions already open from {ip} were cut too: a login from it was seen ({SCOPE})"
     if cut.get("status") == "dry_run":
         return f"Dry run: the sessions already open from {ip} would be cut (a login from it was seen)"
     if cut.get("proof") == UNREADABLE:
-        return f"{NEW_ONLY} The logins from {ip} could not be read ({cut.get('why', '?')}): its sessions are not cut"
+        return (f"{new_only(system)} The logins from {ip} could not be read ({cut.get('why', '?')}): "
+                "its sessions are not cut")
     return ""
 
 
@@ -178,9 +218,10 @@ def _logins_said(logins) -> str:
     return f" ({', '.join(seen)})" if seen else ""
 
 
-def on_card(signal: dict, ip: str, outcome) -> dict:
-    """A card that proposes the block: its step (the cut announced, or option 1's text) and its proof.
-    A block already run (a card after it) announces nothing: its outcome says it."""
+def on_card(signal: dict, ip: str, outcome, system: str = "") -> dict:
+    """A card that proposes the block: its step (the cut announced, or option 1's text, by the VM's `system`:
+    the enquiry's, `system_of`) and its proof. A block already run (a card after it) announces nothing: its
+    outcome says it."""
     seen = proof(signal, ip)
     if isinstance(outcome, dict) and outcome.get("executed"):
         return {"steps": [], "proof": {"status": NOT_SEEN}}
@@ -188,9 +229,10 @@ def on_card(signal: dict, ip: str, outcome) -> dict:
         text = (f"{ANNOUNCED} {ip} on the VM (`ss -K`, {SCOPE}): a login from it was seen"
                 f"{_logins_said(seen.get('logins'))}.")
     elif seen["status"] == UNREADABLE:
-        text = f"{NEW_ONLY} The logins from {ip} could not be read ({seen['why']}): its sessions will not be cut."
+        text = (f"{new_only(system)} The logins from {ip} could not be read ({seen['why']}): "
+                "its sessions will not be cut.")
     else:
-        text = NEW_ONLY
+        text = new_only(system)
     return {"steps": [text], "proof": seen}
 
 

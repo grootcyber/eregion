@@ -4,7 +4,8 @@ limited to that address — never every session of the VM.
 Why. A deny rule stops the NEW connections only (measured 2026-10-05, L7): a session already open from
 the blocked address stays open. The maintainer's decision of 07/12 (Q1, option 3, « couper si vu
 réussi »): the core (glorfindel/block_cut.py) asks this cut only when the watch saw a sshd « Accepted »
-line from that address (the correlation, COR1); else the card says « new connections only ».
+line from that address (the correlation, COR1); else the card says « new connections only » (and, ISO6c, what
+isolating the VM would cut by its system: this cut's `unsupported` under Windows is read as the VM's system).
 
 What it cuts. The established TCP sessions whose remote end is the address (`dst`: what the VM sees on the
 other side, a session it accepted from the address or one it opened towards it), an IPv4 also in its IPv6
