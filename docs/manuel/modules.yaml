@@ -6142,6 +6142,16 @@ briques:
     issue: 1808
     doc: docs/design/preuves.md
 
+  - id: s-survivant-porte-083
+    composant: socle
+    poste: s-prouver
+    nom: "The mutant the 0.8.3 gate saw survive caught again: DETECT's two names at the top centred on each, re-anchored on the line that decides a name's anchor, since the anchor given to the label is rewritten from its places right after; the same test red under it; nothing of the console changed"
+    etat: main
+    release: "0.7"
+    lots: [SRV2]
+    issue: 1920
+    doc: docs/design/preuves.md
+
   - id: s-tests-post-detache
     composant: socle
     poste: s-prouver
