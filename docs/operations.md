@@ -591,7 +591,8 @@ make orodruin-drill-disarm                                                      
 #     channel_retention_days d'abord ; RETENTION=<jours> seulement si l'état est illisible, sinon dit et
 #     non jugé, DRL2e) ; le coût est dit, jamais une garde.
 #   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement ni d'un
-#     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté (DRL2e ; Linux seulement ; un make récursif, ou un MAKELEVEL
+#     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté, ni elles ni les noms internes EREGION_DRILL_*, DRILL_*,
+#     ORO_DRILL_* (DRL2e, DRL2f ; Linux seulement ; un make récursif, ou un MAKELEVEL
 #     exporté dans le shell, n'est pas jugé). Le désarmement n'en lit aucune et n'a pas de garde : ni
 #     un AT exporté, ni TARGETS=all ne l'arrêtent. Le démarrage planifié : la sortie Terraform
 #     drill_autostart_id, lue par terraform output -json (absente : « no scheduled start » ; l'état
