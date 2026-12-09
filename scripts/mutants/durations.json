@@ -8014,7 +8014,7 @@
   "tests/unit/test_drill_watch.py::test_a_quiet_verdict_is_never_posted": 5,
   "tests/unit/test_drill_watch.py::test_a_run_without_glorfindel_is_no_proof": 7,
   "tests/unit/test_drill_watch.py::test_a_status_of_another_hour_is_unknown_never_a_proof": 5,
-  "tests/unit/test_drill_watch.py::test_drill_changed_on_orodruin_the_occurrence_refused_without_mention_then_rearm": 4,
+  "tests/unit/test_drill_watch.py::test_drill_changed_on_orodruin_rearm_expected_at_once_the_slots_refusal_kept": 4,
   "tests/unit/test_drill_watch.py::test_drill_json_disarmed_by_the_operator_or_the_kill_says_nothing": 5,
   "tests/unit/test_drill_watch.py::test_last_weeks_word_never_stands_for_this_occurrence_not_run_after_two_hours": 6,
   "tests/unit/test_drill_watch.py::test_never_pulled_is_quiet_a_while_then_said_unread": 5,

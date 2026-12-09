@@ -48,10 +48,10 @@ MUTANTS = [
      "        return False\n"),
     ("M5870", "the channel unread eight days in a row, still without a mention: it hides « Orodruin silent » "
      "(DRL1b)", DW,
-     "        return unread_s >= UNREAD_MENTION_S\n",
+     "        return unread_s >= unread_after_s\n",
      "        return False\n"),
     ("M5871", "the channel unread with a mention from its first pull (DRL1b)", DW,
-     "        return unread_s >= UNREAD_MENTION_S\n",
+     "        return unread_s >= unread_after_s\n",
      "        return True\n"),
     ("M5872", "missed without a mention: a regression said quietly (DRL1b)", DW,
      '    if state in ("missed", "not_run", "self_disarmed"):\n',
@@ -118,7 +118,7 @@ MUTANTS = [
      "        if True:\n"),
 ]
 TESTS = {
-    "M5861": T + "test_drill_changed_on_orodruin_the_occurrence_refused_without_mention_then_rearm",
+    "M5861": T + "test_drill_changed_on_orodruin_rearm_expected_at_once_the_slots_refusal_kept",
     "M5862": T + "test_a_fingerprint_imladris_does_not_have_rearm_expected",
     "M5863": T + "test_drill_json_disarmed_by_the_operator_or_the_kill_says_nothing",
     "M5864": T + "test_no_permit_listed_and_drill_json_armed_rearm_expected_never_not_run",

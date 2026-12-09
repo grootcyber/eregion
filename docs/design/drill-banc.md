@@ -7,7 +7,7 @@ le verdict proposé, §8.2 et §12). **DRL1b fait** (18/11, Imladris, ancienneme
 chaque occurrence, l'alarme d'absence, le fil du bot, la ligne « Weekly drill » ; ses écarts au §13).
 **DRL1c fait** (19/11, le Terraform : la Logic App du démarrage planifié, livrée désactivée, son identité et
 son rôle, l'extinction de 23:00 UTC ; ses écarts au §14). **DRL1d fait** (19/11, le service du drill lancé
-aux options des runs d'Annatar, dont le tmpfs exécutable du `HOME` ; §15). **DRL1f fait** (20/11, le `startTime` de la Logic App avec le `Z` qu'Azure exige en UTC, relevé au banc ; §14). **DRL2a fait** (08/12, #1909 : l'image lit le rythme dans l'armement et le borne, une occurrence par jour au plus ; la conception est dans [`drill-rythme.md`](drill-rythme.md), et ce document en dit l'effet aux §2.1, §2.3, §2.4, §3.2 et §4). **DRL2b fait** (09/12, #1910 : l'armement `DAYS= AT=`, refusé avant toute écriture hors du plafond de l'image, et la Logic App à plusieurs jours ; l'effet aux §2.1 et §6.1). **DRL2c fait** (09/12, #1911 : Imladris et la console suivent le rythme armé, lu dans le permis et recoupé avec le pouls ; la ligne « Weekly drill » devient « Drill » ; l'effet aux §2.1, §2.4, §3.2, §4, §5.3 et §6.1, les écarts au §12 de [`drill-rythme.md`](drill-rythme.md)). Rien n'est appliqué, armé ni mesuré : l'apply,
+aux options des runs d'Annatar, dont le tmpfs exécutable du `HOME` ; §15). **DRL1f fait** (20/11, le `startTime` de la Logic App avec le `Z` qu'Azure exige en UTC, relevé au banc ; §14). **DRL2a fait** (08/12, #1909 : l'image lit le rythme dans l'armement et le borne, une occurrence par jour au plus ; la conception est dans [`drill-rythme.md`](drill-rythme.md), et ce document en dit l'effet aux §2.1, §2.3, §2.4, §3.2 et §4). **DRL2b fait** (09/12, #1910 : l'armement `DAYS= AT=`, refusé avant toute écriture hors du plafond de l'image, et la Logic App à plusieurs jours ; l'effet aux §2.1 et §6.1). **DRL2c fait** (09/12, #1911 : Imladris et la console suivent le rythme armé, lu dans le permis et recoupé avec le pouls ; la ligne « Weekly drill » devient « Drill » ; l'effet aux §2.1, §2.4, §3.2, §4, §5.3 et §6.1, les écarts au §12 de [`drill-rythme.md`](drill-rythme.md)). **DRL2d fait** (09/12, #1915 : les restes de DRL2, le registre et la fenêtre de l'image, le désaccord dit tout de suite, le canal illisible au rythme armé ; l'effet aux §3.2 et §4). Rien n'est appliqué, armé ni mesuré : l'apply,
 la mesure et l'armement restent à Jonathan._
 
 > **Décision de Jonathan (06/11, « Cadence du banc », D1).** Un exercice planifié chaque semaine,
@@ -648,7 +648,7 @@ scheduled start disabled, permit removed; refused until re-armed ».
 | **La télémétrie cassée** (agent, DCR, workspace) | la technique joue ; la détection ne vient pas : `missed` sur un battement de fin d'attente signé, sinon `unknown` | Imladris : alerte ; la session « Banc » sépare les causes : l'indice brut arrivé ou non, la règle qui le voit ou non (§4.3) |
 | **Orodruin éteint à l'heure** | le minuteur ne part pas, et rien n'est rattrapé (`Persistent=false`) | Imladris : « not run », par l'alarme d'absence (§4.2) |
 | **Orodruin rallumé** (OI3) | `make orodruin-start`, depuis le poste, le met à jour sur la dernière release. Si la release change le drill : `drill_changed` jusqu'au réarmement. Un démarrage planifié (§5) ne met **pas** à jour : la mise à jour part du poste, et la sortie d'Orodruin est fermée | Imladris compare le commit de l'image (dans `drill.json`) à sa propre version : « Orodruin behind ». En retard d'un format signé (SEC21), les runs sont `unknown`, dits |
-| **Orodruin reconstruit** (`orodruin-down`, puis `-up`) | le minuteur, l'armement et le registre étaient sur son disque : perdus. Le canal est détruit avec le module, `drill.json` avec lui. Rien ne joue, et rien ne le dit sur Orodruin | Imladris garde sa dernière copie de `drill.json` : « Orodruin silent » quand elle est plus vieille que le plus grand écart du rythme armé, plus un jour (8 jours au rythme du fichier ; DRL2c). DRL1a fait dire à `orodruin-down` : « drill armed: lost, re-arm after up » |
+| **Orodruin reconstruit** (`orodruin-down`, puis `-up`) | le minuteur, l'armement et le registre étaient sur son disque : perdus. Le canal est détruit avec le module, `drill.json` avec lui. Rien ne joue, et rien ne le dit sur Orodruin | Deux cas, qu'Imladris dit chacun à sa façon (DRL2d). **Le canal introuvable** (le module détruit, pas encore relevé) : la liste échoue (404), `channel_unread`, sans `not_run` ni `rearm_expected`, avec mention au délai du silence (le plus grand écart du rythme armé plus un jour : 8 jours au rythme du fichier). **Le canal recréé vide** (après `-up`) : la liste passe, sans permis ; Imladris garde sa dernière copie de `drill.json` (`armed`) : il rend le dernier résultat tant que c'est le créneau de cette occurrence, puis, au créneau suivant, « réarmement attendu » (`no_permit`). « Orodruin silent » n'est promis que quand le permis est listé et que tout concorde (§4.2). DRL1a fait dire à `orodruin-down` : « drill armed: lost, re-arm after up » |
 | **Le drill précédent pas fini**, ou une demande, une campagne, un run à la main en cours | le verrou est pris : `busy`, avec ce qui le tient ; jamais attendu, jamais rattrapé. Le registre n'est pas écrit : il se lit et s'écrit sous le verrou | Imladris : alerte (sans mention si une demande de Jonathan le tenait) |
 | **gondolin tenue par Glorfindel** (une isolation de la semaine passée, pas levée) | lue avant tout démarrage : sautée tout de suite (`isolated`), rien n'est démarré. Le drill ne lève jamais une isolation | Imladris : alerte « target held since … » |
 | **Le contrat passif** (droit changé, sortie rouverte, jeton Graph hors liste) | `passive` et ses codes | Imladris : alerte, avec mention |
@@ -678,14 +678,19 @@ Il y ajoute deux choses, sans identifiant ni cible, comme le statut des demandes
 - **`orodruin/drill.json`**, le pouls du drill : `armed` ou `disarmed` (et pourquoi : `killed`,
   `drill_changed`), le nom, l'empreinte, la prochaine occurrence, la dernière (son heure, son état,
   son code), le commit de l'image. Il est réécrit à l'armement, au désarmement et à chaque
-  occurrence, refusée comprise. Après un kill, c'est l'opérateur qui l'écrit (§3.1).
+  occurrence, refusée comprise, **sauf** le refus `disarmed` : sans armement lisible, l'occurrence
+  ne publie rien (« Nothing runs, nothing is published », `scheduled_drill._occur`, depuis DRL1).
+  Imladris le voit par l'alarme d'absence (`not_run`, ou « Orodruin silent »). Après un kill, c'est
+  l'opérateur qui l'écrit (§3.1).
 
 **Où va chaque état.**
-- Les refus d'avant la demande (`disarmed`, `drill_changed`, `off_schedule`, `no_permit`,
-  `permit_mismatch`, `busy`, `already_played`, `too_soon`) n'ont pas de demande : ils ne vivent que
-  dans `drill.json`.
-- Depuis DRL2a, `drill.json` porte aussi le rythme armé (`rhythm` : `days`, `at`), absent pour un
-  armement sans rythme. Depuis DRL2c, Imladris lit les deux formes, du pouls comme du permis. Un
+- Les refus d'avant la demande (`drill_changed`, `off_schedule`, `no_permit`, `permit_mismatch`,
+  `busy`, `already_played`, `too_soon`) n'ont pas de demande : ils ne vivent que dans `drill.json`.
+  Le refus `disarmed` ne vit nulle part dans le canal : seulement dans le journal de l'occurrence, sur
+  Orodruin.
+- Depuis DRL2b, le pouls que l'armement écrit (`drill_ops`) porte aussi le rythme armé (`rhythm` :
+  `days`, `at`), absent pour un armement sans rythme ; le pouls d'une occurrence le porte depuis
+  DRL2a. Depuis DRL2c, Imladris lit les deux formes, du pouls comme du permis. Un
   Imladris d'avant DRL2c refuse ce pouls et le permis qui porte `days` et `at` (`unknown`, de raison
   `pulse_unread` ou `permit_unread`) : Imladris se met à jour d'abord ([`drill-rythme.md`](drill-rythme.md), §12).
 - À partir de la demande (§2.3, 9), tout est aussi un statut de demande, avec les états et les codes
@@ -719,21 +724,23 @@ sans identifiant affiché, dont le JSON (`runs/bench/<run_id>.json`) est prêt p
 | `skipped` | le fil sauté : `isolated`, `not_ready` | oui |
 | `stopped` | le service arrêté à `RuntimeMaxSec` | oui |
 | `not_run` | le drill armé (ci-dessous), et aucun statut pour l'occurrence 2 h après son heure ; ou `drill.json` plus vieux que le plus grand écart du rythme armé plus un jour (« Orodruin silent » : 8 jours au rythme du fichier, 5 pour mardi et vendredi, 2 chaque jour ; DRL2c) | **oui, avec mention** |
-| `rearm_expected` | `drill.json` ou le permis disent une empreinte qui n'est pas celle de la copie d'Imladris (une release a changé le drill, son heure peut-être) ; ou `drill.json` dit `armed` sans permis dans le canal (expiré) ; ou le rythme de `drill.json` n'est pas celui du permis (`rhythm`, DRL2c) | oui, sans mention : « réarmement attendu » |
+| `rearm_expected` | `drill.json` ou le permis disent une empreinte qui n'est pas celle de la copie d'Imladris (une release a changé le drill, son heure peut-être) ; ou `drill.json` dit `armed` sans permis dans le canal (expiré) ; ou le rythme de `drill.json` n'est pas celui du permis (`rhythm`, DRL2c ; `arming_rhythm` quand c'est le pouls de l'armement, DRL2d). Dit tout de suite, même au créneau commun aux deux rythmes : le résultat de l'occurrence de ce créneau reste dans l'historique, la raison le dit (DRL2d) | oui, sans mention : « réarmement attendu » |
 | `self_disarmed` | le permis est dans le canal, mais `drill.json` dit `disarmed` | oui, avec mention : « permis présent, Orodruin se dit désarmé » |
-| `channel_unread` | le dernier tirage n'a pas pu lister le canal : l'état du permis est inconnu | oui, sans mention : « canal illisible » ; **avec mention** après 8 jours de suite, puisqu'il tait aussi « Orodruin silent ». Ni `not_run` ni `rearm_expected` |
+| `channel_unread` | le dernier tirage n'a pas pu lister le canal : l'état du permis est inconnu | oui, sans mention : « canal illisible » ; **avec mention** au délai du silence, puisqu'il tait aussi « Orodruin silent » : le plus grand écart du rythme lu (le permis, sinon le fichier), plus un jour — 8 jours au rythme du fichier, 5 pour mardi et vendredi, 2 chaque jour (décision du 09/12, DRL2d). Ni `not_run` ni `rearm_expected` |
 
 **L'alarme d'absence** (`not_run`) vit chez l'observateur. Orodruin éteint ne peut pas dire qu'il
 n'a pas tourné. Imladris ne l'arme que si **tout** concorde :
 - le dernier tirage a pu lister le canal ; sinon l'état du permis est inconnu, et Imladris dit « canal
-  illisible » sans armer ni `not_run` ni `rearm_expected` (avec mention après 8 jours de suite) ;
+  illisible » sans armer ni `not_run` ni `rearm_expected` (avec mention au délai du silence du rythme
+  lu, DRL2d) ;
 - le permis est dans la liste du canal, à son dernier tirage ;
 - `drill.json` dit `armed` ;
 - l'empreinte du permis et celle de `drill.json` sont celles de **la copie du drill d'Imladris**, dont il
   tire l'heure prévue ;
 - le rythme de `drill.json` est celui du permis (DRL2c). Le pouls de l'armement, qui ne dit encore
-  aucune occurrence, peut n'en porter aucun ; un pouls qui dit une occurrence sans rythme, sous un
-  permis qui en porte un, est « réarmement attendu ».
+  aucune occurrence, peut n'en porter aucun ; s'il en porte un autre que celui du permis, c'est
+  « réarmement attendu » de raison `arming_rhythm` (DRL2d). Un pouls qui dit une occurrence sans
+  rythme, sous un permis qui en porte un, est « réarmement attendu » (`rhythm`).
 
 Ce qu'Imladris croit d'Orodruin, ici, est borné : `drill.json` à `armed`, écrit par Orodruin, est une
 des conditions. Orodruin ne peut pas taire l'alarme en gardant le permis : un permis présent avec un
@@ -877,8 +884,8 @@ jamais inscrite, et elle porte la vraie charge de la pré-observation.
 
 Ordre de grandeur, à confirmer au banc : moins de 10 € par mois avec (b) ; environ 60 € avec (a).
 
-Ces chiffres valent pour une occurrence par semaine, le rythme du fichier. Depuis DRL2a, l'armement
-peut porter jusqu'à sept jours : le coût d'Orodruin et de gondolin croît avec le nombre de jours
+Ces chiffres valent pour une occurrence par semaine, le rythme du fichier. Depuis DRL2b (l'image le
+lit depuis DRL2a), l'armement peut porter jusqu'à sept jours : le coût d'Orodruin et de gondolin croît avec le nombre de jours
 armés, une occurrence par jour au plus ([`drill-rythme.md`](drill-rythme.md), §9). Imladris suit le
 rythme armé depuis DRL2c : la ligne « Drill » de la console dit le rythme, et les commandes à copier pour
 en changer.
@@ -1018,7 +1025,7 @@ commande, une demande portée par SSH. Le minuteur en lance une sans geste à ch
 |---|---|---|
 | S | Quelqu'un fait jouer une attaque à Orodruin sans Jonathan : par Imladris, par le canal, par la console | Orodruin ne tire ni n'écoute rien. Seuls le drill de l'image, l'armement du disque et l'heure de l'horloge peuvent déclencher ; ce qui vient d'Imladris ou du canal (V1, le permis) ne peut que refuser |
 | T | Le contenu du drill change : une PR, une release, une image | La PR relue ; l'image vérifiée à son envoi (CI3) ; l'empreinte du fichier entier, épinglée à l'armement : un drill changé est refusé jusqu'au réarmement de Jonathan |
-| T | Le drill joue plus souvent que prévu : un `OnCalendar` réécrit, le service déclenché à la main, une horloge fausse | Une fois par jour au plus depuis DRL2a (23 h d'écart, un créneau jamais rejoué ; 6 jours avant) : le registre, lu et écrit sous le verrou, écrit avant le jugement ; illisible, rien ne joue ; l'heure dans les 30 min d'un créneau du rythme armé, borné par le plafond de l'image ; jamais rattrapé (`Persistent=false`) ; un run à la fois (le verrou) |
+| T | Le drill joue plus souvent que prévu : un `OnCalendar` réécrit, le service déclenché à la main, une horloge fausse | Une fois par jour au plus depuis DRL2a (23 h d'écart, un créneau jamais rejoué ; 6 jours avant) : le registre, lu et écrit sous le verrou, écrit avant le jugement ; illisible, rien ne joue ; l'heure dans les 30 min d'un créneau du rythme armé, borné par le plafond de l'image, revérifiée une fois le verrou pris (DRL2d) ; jamais rattrapé (`Persistent=false`) ; un run à la fois (le verrou) |
 | E | Le drill atteint une VM hors du banc, ou joue une technique destructive | La zone `bench` exigée au jugement **et avant chaque fil** (`zones` rejugé dans `_recheck`), plus stricte que la règle de production ; le catalogue de l'image relu à chaque occurrence (implémentée, non destructive, bibliothèque publique) ; les cibles nommées à l'armement, jamais `all` ; puis toutes les gardes de DG-b et d'O0 |
 | E | L'identité du démarrage planifié (b) | Un rôle personnalisé, une seule action (`start/action`), attribué à la portée de la VM d'Orodruin, assignable dans son seul groupe. Compromise, elle n'allume qu'Orodruin, dont le minuteur ne joue qu'à son heure et sous son contrat |
 | R | Une occurrence sans trace | Le journal avant chaque appel, démarrage compris (O1), sur l'hôte et dans le canal (SEC5) ; le registre des occurrences ; `drill.json` ; l'alarme d'absence sur Imladris |

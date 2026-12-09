@@ -4435,11 +4435,21 @@ briques:
   - id: k-drill-rythme
     composant: console
     poste: k-suivre
-    nom: "Imladris and the console follow the drill's rhythm armed: read in the permit, never in the pulse alone (another rhythm in the pulse: re-arm expected); a tue,fri drill expects Friday, its absence not_run on Friday, never an alarm on a day not armed; Orodruin silent after the rhythm's largest gap plus a day; 90 days of states kept; the console says DRILL, the rhythm, the next allowed, and the arming's commands to copy, never arms; a drill armed without a rhythm unchanged; mutants M6152-M6156 caught"
+    nom: "Imladris and the console follow the drill's rhythm armed: read in the permit, never in the pulse alone (another rhythm in the pulse: re-arm expected); a tue,fri drill expects Friday's slot, its absence not_run for Friday's slot, never an alarm for a day not armed; Orodruin silent after the rhythm's largest gap plus a day; 90 days of states kept; the console says DRILL, the rhythm, the next allowed, and the arming's commands to copy, never arms; a drill armed without a rhythm unchanged; mutants M6152-M6156 caught"
     etat: main
     release: "0.7"
     lots: [DRL2c]
     issue: 1911
+    doc: docs/design/drill-rythme.md
+
+  - id: o-drill-rythme-restes
+    composant: orodruin
+    poste: o-executer
+    nom: "The drill's rhythm, what remained: the image closes on a registry slot that does not read, checks the slot's window again under its lock (one reading of the clock), refuses an empty day in DAYS; Imladris says a disagreement at once on the common slot (its result kept under before:), the arming's pulse of another rhythm as arming_rhythm, keeps the mark of a slot played apart from its last state (next allowed never erased), never keeps a slot to come, mentions an unread channel at the rhythm armed's silence (decision of 09/12); the commands to copy name VM_NAME; a registry emptied or a clock moved on Orodruin said as a limit; mutants M6158-M6160, M6384-M6385, M7696-M7700 caught"
+    etat: main
+    release: "0.7"
+    lots: [DRL2d]
+    issue: 1915
     doc: docs/design/drill-rythme.md
 
   - id: o-banc-autonome

@@ -1208,6 +1208,70 @@ def test_a_registry_line_without_its_time_zone_plays_nothing(tmp_path):
     assert world.launched == [] and world.started == []
 
 
+@pytest.mark.parametrize("slot", [None, "", 5, "a slot"])
+def test_a_registry_line_whose_slot_holds_no_time_plays_nothing(tmp_path, slot):
+    """A line that carries ``occurrence`` with nothing readable in it — null, empty, a number — is a
+    registry that cannot be read: nothing plays, the reason said (DRL2d). Only a line without the key,
+    of an older image, names no slot."""
+    path = sd.registry_path(tmp_path / "runs")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"played": "2026-11-03T19:05:00+00:00", "occurrence": slot}) + "\n")
+    occ, world, *_ = _occurrence(tmp_path)
+    out = occ.run()
+    assert (out["state"], out["code"]) == ("refused", "too_soon"), out
+    assert "cannot be read" in out["why"] and repr(slot) in out["why"], out
+    assert world.launched == [] and world.started == [] and len(_registry(tmp_path)) == 1
+    assert da.read_pulse(world.pulses[-1])["last"]["code"] == "too_soon"
+
+
+def test_a_registry_line_without_the_slots_key_plays_as_before(tmp_path):
+    path = sd.registry_path(tmp_path / "runs")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"played": "2026-11-03T19:05:00+00:00"}) + "\n")
+    occ, world, *_ = _occurrence(tmp_path)
+    assert occ.run()["state"] == "played"
+    assert [r.get("occurrence") for r in _registry(tmp_path)] == [None, T0.replace(minute=0).isoformat()]
+
+
+def test_the_slots_window_is_checked_again_once_the_lock_is_held(tmp_path):
+    """In at 19:29:59, within the slot's 30 min; the permit's rewrite takes 2 s: under the lock it is
+    19:30:01, past the window — nothing plays, nothing is registered (DRL2d)."""
+    clock = Clock(T0.replace(minute=29, second=59))
+    permits = Permits(_permit())
+    permits.before_write = lambda: clock.sleep(2)
+    occ, world, *_ = _occurrence(tmp_path, clock=clock, permits=permits)
+    out = occ.run()
+    assert (out["state"], out["code"]) == ("refused", "off_schedule"), out
+    assert "19:30:01" in out["why"] and "lock" in out["why"]
+    assert _registry(tmp_path) == [] and world.launched == [] and world.started == []
+    assert da.read_pulse(world.pulses[-1])["last"]["code"] == "off_schedule"
+
+
+class Ticking(Clock):
+    """A clock that moves one second each time it is read."""
+
+    def __call__(self):
+        t = self.t
+        self.t += timedelta(seconds=1)
+        return t
+
+
+@pytest.mark.parametrize("second", range(50, 60))
+def test_an_occurrence_never_registers_out_of_its_slots_window_whatever_the_clock(tmp_path, second):
+    """One read of the clock under the lock for the window, the 23 h and the hour written: whatever
+    the clock does in between, the registry never says an hour past the slot's 30 min (DRL2d)."""
+    clock = Ticking(T0.replace(minute=29, second=second))
+    occ, world, *_ = _occurrence(tmp_path, clock=clock)
+    out = occ.run()
+    rows = _registry(tmp_path)
+    if out["code"] == "off_schedule":
+        assert rows == [] and world.launched == []
+        return
+    assert len(rows) == 1, out
+    played = datetime.fromisoformat(rows[0]["played"])
+    assert 0 <= (played - T0.replace(minute=0)).total_seconds() <= sd.WINDOW_S, rows
+
+
 def test_the_dry_check_reads_the_drills_directory_it_is_given(tmp_path):
     other = tmp_path / "drills"
     other.mkdir()
@@ -1557,6 +1621,19 @@ def test_the_days_an_arming_names_are_read_each_once_in_the_weeks_order():
     for value in ("", " , ", "tue,TUE", "tuesday", "tue,xyz"):
         with pytest.raises(da.ArmingRefused):
             da.parse_days(value)
+
+
+@pytest.mark.parametrize("value", ["tue,,fri", " ,fri", "tue,", ",tue"])
+def test_an_empty_day_between_the_commas_is_refused_said(value):
+    """A slip in DAYS= is said, never dropped (DRL2d): ``tue,`` does not arm Tuesday alone."""
+    with pytest.raises(da.ArmingRefused, match="empty day"):
+        da.parse_days(value)
+
+
+def test_the_days_written_well_read_as_before():
+    assert da.parse_days("tue") == ["tue"]
+    assert da.parse_days(" tue , FRI ") == ["tue", "fri"]
+    assert da.parse_days(",".join(reversed(dr.DAYS))) == list(dr.DAYS)
 
 
 def test_the_permit_carries_the_armings_rhythm_and_reads_back():

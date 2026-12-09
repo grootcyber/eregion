@@ -74,8 +74,9 @@ NOT_RUN_AFTER_S = 2 * 3600
 # ``not_run`` (``silent_after_s``) — 8 days for one day a week (DRL1's), 2 for every day (DRL2c).
 SILENT_MARGIN_S = 86400
 SILENT_AFTER_S = 7 * 86400 + SILENT_MARGIN_S
-# The channel unread this long in a row: ``channel_unread`` with a mention (it hides « Orodruin silent »).
-UNREAD_MENTION_S = 8 * 86400
+# The channel unread as long in a row as Orodruin may stay silent at the rhythm armed (``silent_after_s``:
+# 8 days for Tuesday alone, 2 for every day): ``channel_unread`` with a mention — it hides « Orodruin
+# silent » (DRL2d, Jonathan's decision of 09/12). Without a rhythm read, SILENT_AFTER_S.
 # A played occurrence not concluded this long after its hour: ``unknown``.
 SETTLE_S = 3 * 3600
 # The permit there, its pulse not read yet (the arming writes the permit, then the pulse): this long
@@ -114,10 +115,11 @@ def _when(value) -> datetime | None:
 
 
 def mention(state: str, code: str = "", *, previous: str = "", previous_code: str = "",
-            unread_s: float = 0.0) -> bool:
+            unread_s: float = 0.0, unread_after_s: float = SILENT_AFTER_S) -> bool:
     """Whether the alert of this state mentions the role (§4.2) — ``previous`` and ``previous_code``:
     the state and code of the occurrence before (``unknown``, ``watch``, ``busy`` twice in a row);
-    ``unread_s``: how long the channel is unread."""
+    ``unread_s``: how long the channel is unread, mentioned from ``unread_after_s`` (``_unread``:
+    the rhythm armed's silence)."""
     if state in ("missed", "not_run", "self_disarmed"):
         return True
     if state == "unknown":
@@ -127,13 +129,14 @@ def mention(state: str, code: str = "", *, previous: str = "", previous_code: st
             return previous == "refused" and previous_code in REFUSED_REPEAT
         return code not in REFUSED_QUIET
     if state == "channel_unread":
-        return unread_s >= UNREAD_MENTION_S
+        return unread_s >= unread_after_s
     return False
 
 
 def silent_after_s(schedule: dr.Schedule) -> int:
     """How long Orodruin may leave ``drill.json`` unwritten: the largest gap between two days of the
-    rhythm, plus a day — every occurrence writes it, refused or played."""
+    rhythm, plus a day — every occurrence writes it, refused or played, save a ``disarmed`` refusal
+    (no arming read: nothing published, said by this silence)."""
     days = sorted(schedule.weekdays)
     gap = max((days[(i + 1) % len(days)] - d - 1) % 7 + 1 for i, d in enumerate(days))
     return gap * 86400 + SILENT_MARGIN_S
@@ -143,6 +146,15 @@ def _schedule(v: dict) -> dr.Schedule | None:
     """The rhythm the verdict follows (``v["rhythm"]``), as a schedule — None when it holds none."""
     r = v.get("rhythm")
     return dr.Schedule(tuple(r["days"]), r["at"], 0, 0) if isinstance(r, dict) else None
+
+
+def _unread(v: dict, since: datetime, now: datetime) -> bool:
+    """Whether the channel unread since ``since`` mentions the role: as long as Orodruin may stay silent
+    at the rhythm the verdict follows (the permit's, else the file's — never the pulse's alone), else
+    SILENT_AFTER_S (DRL2d)."""
+    schedule = _schedule(v)
+    after = silent_after_s(schedule) if schedule is not None else SILENT_AFTER_S
+    return mention("channel_unread", unread_s=(now - since).total_seconds(), unread_after_s=after)
 
 
 # ── What a pass reads on this host ──────────────────────────────────────────────────────────
@@ -313,11 +325,12 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
     """The verdict of the drill now: its last occurrence, its state, why, whether its alert mentions the
     role, the next occurrence, the rhythm (``rhythm``: the permit's, else the file's) and the arming as
     this host reads them; ``allowed``: when the next slot comes too soon after the last occurrence
-    marked played (a rhythm re-armed), the moment from which one may play — else ""."""
+    marked played (a rhythm re-armed), the moment from which one may play — else ""; ``slot``: under
+    « re-arm expected », the result of this slot's occurrence when it is known (DRL2d) — else None."""
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     v = {"drill": "", "occurrence": "", "next": "", "state": "off", "code": "", "said": "",
          "mention": False, "armed": "", "reason": "", "request": "", "image": "", "pulse_at": "", "since": "",
-         "at": now.isoformat(), "rhythm": None, "allowed": ""}
+         "at": now.isoformat(), "rhythm": None, "allowed": "", "slot": None}
 
     def out(state: str, code: str = "", said: str = "", **kw) -> dict:
         v.update(state=state, code=code, said=said, **kw)
@@ -351,7 +364,7 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
             return out("waiting", "not_pulled", "the channel not pulled yet on this host")
         return out("channel_unread", "not_pulled", f"no pull of the drill's blobs written on this host since "
                    f"{since.isoformat(timespec='minutes')}: the permit's state is unknown",
-                   mention=mention("channel_unread", unread_s=(now - since).total_seconds()))
+                   mention=_unread(v, since, now))
 
     # 1. The listing: unread, the permit's state is unknown — neither not_run nor rearm_expected. A last
     # pull too old says nothing more of the channel than one that failed.
@@ -359,13 +372,12 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
     if seen["listed"] and (now - pulled).total_seconds() > PULL_STALE_S:
         return out("channel_unread", "stale", f"the last pull of the drill's blobs is of "
                    f"{pulled.isoformat(timespec='minutes')}: the permit's state is unknown",
-                   mention=mention("channel_unread", unread_s=(now - pulled).total_seconds()))
+                   mention=_unread(v, pulled, now))
     if not seen["listed"]:
         since = _when(seen["unread_since"]) or now
-        unread = (now - since).total_seconds()
         return out("channel_unread", "unread", f"the channel could not be listed since {since.isoformat(timespec='minutes')}"
                    f" ({_error_said(seen['why'])}): the permit's state is unknown",
-                   mention=mention("channel_unread", unread_s=unread))
+                   mention=_unread(v, since, now))
     listed = permit_seen.get("listed") is True
     pulse_seen = seen.get("pulse") or {}
     if pulse_seen.get("listed") and pulse_seen.get("why"):   # §4.1: an Imladris older than Orodruin
@@ -407,24 +419,11 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
         return out("rearm_expected", "no_permit", "drill.json says armed, no permit in the channel "
                    "(expired, or removed): re-arm expected")
 
-    # 4. The fingerprints: the permit's and the pulse's, this host's copy's.
-    if copy is None or permit["sha256"] != sha or pulse["sha256"] != sha \
-            or permit["drill"] != name or pulse["drill"] != name:
-        if last is not None:
-            return _result(src, v, last, now, out)
-        return out("rearm_expected", "fingerprint", "the drill armed is not this host's copy (a release "
-                   "changed it): re-arm expected")
-    if pulse["state"] != "armed":   # disarmed by drill_changed, the permit still there
-        if last is not None:
-            return _result(src, v, last, now, out)
-        return out("rearm_expected", "drill_changed", "Orodruin's image holds another drill than the one "
-                   "armed: re-arm expected")
-    # The rhythm: the pulse's held to the permit's. The arming's pulse may hold none: it said no occurrence.
-    if _rhythm_differs(permit, pulse):
-        if last is not None:
-            return _result(src, v, last, now, out)
-        return out("rearm_expected", "rhythm", f"the permit's rhythm ({da.said(da.rhythm_of(permit))}) is not "
-                   f"drill.json's ({da.said(pulse.get(da.PULSE_RHYTHM))}): re-arm expected")
+    # 4. The fingerprints, the pulse's state, the rhythm: a disagreement is said at once, even when this
+    # slot's occurrence is known — its result kept beside it (DRL2d).
+    differs = _disagreement(copy, sha, name, permit, pulse)
+    if differs:
+        return _rearm(src, v, last, now, out, *differs)
 
     # 5. Everything agrees: the absence alarm is armed.
     v["armed"] = "armed"
@@ -441,6 +440,44 @@ def judge(src: Sources, now: datetime | None = None) -> dict:
         return out("waiting", "due", "armed: the occurrence is due, its status not here yet")
     return out("not_run", "no_status", f"no status of the occurrence {NOT_RUN_AFTER_S // 3600} h after "
                "its hour: Orodruin did not run it", mention=mention("not_run"))
+
+
+def _disagreement(copy, sha: str, name: str, permit: dict, pulse: dict) -> tuple[str, str] | None:
+    """What of the arming does not agree (step 4) — its code and why — else None: the fingerprints (the
+    permit's, the pulse's, this host's copy's), the pulse's state, the rhythm (the pulse's held to the
+    permit's). The arming's own pulse (no occurrence said) that names another rhythm than its permit is
+    the arming that does not agree (``arming_rhythm``), never an occurrence's word (DRL2d)."""
+    if copy is None or permit["sha256"] != sha or pulse["sha256"] != sha \
+            or permit["drill"] != name or pulse["drill"] != name:
+        return "fingerprint", "the drill armed is not this host's copy (a release changed it)"
+    if pulse["state"] != "armed":   # disarmed by drill_changed, the permit still there
+        return "drill_changed", "Orodruin's image holds another drill than the one armed"
+    if not _rhythm_differs(permit, pulse):
+        return None
+    rhythms = (f"the permit's rhythm ({da.said(da.rhythm_of(permit))}) is not drill.json's "
+               f"({da.said(pulse.get(da.PULSE_RHYTHM))})")
+    if pulse.get("last") is None:
+        return "arming_rhythm", f"the arming does not agree with itself, no occurrence played: {rhythms}"
+    return "rhythm", rhythms
+
+
+def _rearm(src: Sources, v: dict, last: dict | None, now: datetime, out, code: str, why: str) -> dict:
+    """« Re-arm expected », said at once (DRL2d). When this slot's occurrence is known (``last``), its
+    result stays true and is kept beside it: in ``slot`` (the store keeps it in ``history``, the console
+    says it under « before »), in what is said, and in the mention (a ``missed`` keeps its @)."""
+    if last is None:
+        return out("rearm_expected", code, f"{why}: re-arm expected")
+    w = dict(v)
+
+    def scratch(state: str, c: str = "", said: str = "", **kw) -> dict:
+        w.update(state=state, code=c, said=said, **kw)
+        return w
+
+    _result(src, w, last, now, scratch)
+    v.update(request=w["request"], slot={"state": w["state"], "code": w["code"]})
+    played = w["state"] + (f" · {w['code']}" if w["code"] else "")
+    return out("rearm_expected", code, f"{why}: re-arm expected — this slot's occurrence: {played} ({w['said']})",
+               mention=w["mention"])
 
 
 def _rhythm_differs(permit: dict, pulse: dict) -> bool:
@@ -465,9 +502,13 @@ def _marked(state, code) -> bool:
 def _allowed(src: Sources, pulse: dict | None, nxt: str) -> str:
     """When the next slot (``nxt``) comes less than MIN_GAP_S after the last occurrence that marked its
     slot played — the pulse's last, or one this host judged (``history``: an arming's pulse says no
-    occurrence) — the moment from which one plays again (too_soon before it); else ""."""
+    occurrence; its mark kept apart from the slot's last state, ``marked``: an ``already_played`` after
+    the proof never erases it, DRL2d) — the moment from which one plays again (too_soon before it); else
+    "". A careful bound, from the slot's planned hour: Orodruin's registry, from the hour it played,
+    may allow a little earlier."""
     last = (pulse or {}).get("last")
-    slots = [k for k, h in src.history.items() if isinstance(h, dict) and _marked(h.get("state"), h.get("code"))]
+    slots = [k for k, h in src.history.items()
+             if isinstance(h, dict) and (h.get("marked") is True or _marked(h.get("state"), h.get("code")))]
     if isinstance(last, dict) and _marked(last.get("state"), last.get("code")):
         slots.append(last.get("occurrence"))
     played, n = max((t for t in map(_when, slots) if t is not None), default=None), _when(nxt)
@@ -567,16 +608,22 @@ def load() -> dict:
 def refresh(root: str | Path = "runs", *, now: datetime | None = None, drills_dir: Path | None = None,
             channel: bool | None = None) -> dict:
     """The watch's pass (every minute): the verdict now, written to the store with the occurrences'
-    states kept (``history``, those of the last ``HISTORY_DAYS``). Returns the verdict."""
+    states kept (``history``, those of the last ``HISTORY_DAYS`` and none to come): under « re-arm
+    expected », its slot's (``slot``); ``marked`` once the slot was marked played, never cleared
+    (DRL2d). Returns the verdict."""
     store = load()
     history = store.get("history") if isinstance(store.get("history"), dict) else {}
     current = store.get("current") if isinstance(store.get("current"), dict) else {}
     src = Sources(Path(root), drills_dir, channel, history, current)
     v = judge(src, now)
-    if v["occurrence"] and v["state"] in OCCURRENCE_STATES:
-        history[v["occurrence"]] = {"state": v["state"], "code": v["code"]}
-    floor = (_when(v["at"]) or datetime.now(timezone.utc)) - timedelta(days=HISTORY_DAYS)
-    history = {k: h for k, h in sorted(history.items()) if (_when(k) or floor - timedelta(1)) >= floor}
+    slot = v["slot"] if isinstance(v.get("slot"), dict) else v
+    if v["occurrence"] and slot["state"] in OCCURRENCE_STATES:
+        h = history.get(v["occurrence"]) if isinstance(history.get(v["occurrence"]), dict) else {}
+        marked = h.get("marked") is True or _marked(h.get("state"), h.get("code"))
+        history[v["occurrence"]] = {"state": slot["state"], "code": slot["code"], **({"marked": True} if marked else {})}
+    at = _when(v["at"]) or datetime.now(timezone.utc)
+    floor = at - timedelta(days=HISTORY_DAYS)
+    history = {k: h for k, h in sorted(history.items()) if floor <= (_when(k) or floor - timedelta(1)) <= at}
     doc = {"current": v, "history": history}
     if doc != store:
         _STORE.parent.mkdir(parents=True, exist_ok=True)
@@ -630,7 +677,8 @@ def bot_message(v: dict) -> str:
 
 def arm_commands(v: dict | None) -> list[str]:
     """What sets another rhythm (DRL2c, Q-R7): the dry run, then the arming, in the operator's terminal,
-    at the rhythm followed now — its DAYS and AT to change, TARGETS to give (Imladris never reads them).
+    at the rhythm followed now — its DAYS and AT to change, TARGETS to give (Imladris never reads them:
+    ``VM_NAME``, a word a shell pastes as is — ``<vm>`` was a redirection to zsh, DRL2d).
     The console shows them and sets nothing: Orodruin hears nothing (docs/design/drill-rythme.md §3)."""
     r, name = (v or {}).get("rhythm"), str((v or {}).get("drill") or "")
     if not isinstance(r, dict) or not dr.valid_name(name):
@@ -639,7 +687,7 @@ def arm_commands(v: dict | None) -> list[str]:
         days, at = dr.read_rhythm(r.get("days"), r.get("at"))
     except dr.DrillRefused:
         return []
-    args = f"DRILL={name} TARGETS=<vm> DAYS={','.join(days)} AT={at}"
+    args = f"DRILL={name} TARGETS=VM_NAME DAYS={','.join(days)} AT={at}"
     return [f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"]
 
 
