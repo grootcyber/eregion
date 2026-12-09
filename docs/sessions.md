@@ -442,10 +442,14 @@ refus aura toujours des trous). La garde lit deux journaux de `ci.yml` : celui d
 `pull_request` du dépôt lui-même sur la tête relue, jamais d'un fork ni d'une PR dont GitHub ne dit pas
 l'origine), et celui du run `push` de `main` sur le commit où cette CI a fusionné (« Merge <tête> into
 <base> », que dit actions/checkout ; un `main` rouge, ce que la nuit corrige, se lit encore). Pour chaque
-job « lint + tests » (3.11 et 3.12) :
+job « lint + tests » (3.11 et 3.12), avec le job « invariants » du même Python quand le run en a un (CIJ1,
+#1923 : la machine d'invariants d'Azure y est sortie de « lint + tests » ; un run d'avant n'en a pas, la
+machine y est une étape de « lint + tests », et les deux formes comptent les mêmes étapes et les mêmes
+tests) :
 - les lignes de résumé de pytest (« N passed, M skipped, K xfailed … in Ss ») : la dernière de chaque
   étape seulement (une ligne qu'un test imprime plus tôt dans son étape, par `capsys.disabled()`, n'est
-  jamais celle qui compte), sommées ; autant d'étapes lues des deux côtés (une base tronquée n'est jamais
+  jamais celle qui compte), sommées sur les étapes des deux jobs (le refus nomme alors
+  « lint + tests (py3.x) + invariants (py3.x) ») ; autant d'étapes lues des deux côtés (une base tronquée n'est jamais
   comparée) ;
 - **jamais un compte net** (la troisième relecture) : les tests lancés (passed + failed + skipped + xfailed +
   xpassed) doivent monter d'au moins le nombre de fonctions `test*` que le diff ajoute par leur nom dans les
@@ -453,8 +457,8 @@ job « lint + tests » (3.11 et 3.12) :
   sa classe, un fichier déplacé dans `build/`, un `@dataclass`) ;
 - les sautés, les xfailed et les désélectionnés ne doivent pas **monter** (un test désélectionné n'est pas
   un test lancé : il ne compte pas parmi eux) ;
-- le compte de `scripts/mutant_anchors.py` (« N mutants and C of the control set ») : ni l'un ni l'autre ne
-  doit baisser ;
+- le compte de `scripts/mutant_anchors.py` (« N mutants and C of the control set »), dans le seul job
+  « lint + tests » (le job « invariants » ne le lance pas) : ni l'un ni l'autre ne doit baisser ;
 - une ligne qui ne se lit pas est un refus ; chaque appel à `gh` nomme le dépôt d'`origin` (`--repo`).
 
 Cela tient un test sorti du run (un fichier déplacé où pytest ne regarde pas, un `__init__` sur sa classe,
