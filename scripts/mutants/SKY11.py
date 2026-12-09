@@ -24,8 +24,11 @@ MUTANTS = [
      "const tone = self ? core(self) : b.out ? C('dim') : C('green');", "const tone = b.out ? C('dim') : C('green');"),
     ("M8997", "the group's line to a planet's place that is none, not to its sun (SKY11)", SD_JS,
      "return b.lone || b.self === t.key ? b.pos : S.planetAt(", "return b.lone ? b.pos : S.planetAt("),
+    # SRV2 (#1920): anchored on the decision itself — since SKY17, keepClear() rewrites every name's anchor from its
+    # places right after build(), so the anchor given to label() never reaches the screen.
     ("M8998", "DETECT's two names at the top centred on each: they touch (SKY11)", SD_JS,
-     "label(sx2, ly, b.name, col, 11, 700, side, g);", "label(sx2, ly, b.name, col, 11, 700, anchor, g);"),
+     "const side = anchor !== 'middle' ? anchor : ux < -0.02 ? 'end' : ux > 0.02 ? 'start' : 'middle';",
+     "const side = anchor;"),
     ("M8999", "the bubble over Glorfindel's disc (SKY11)", SK_JS,
      "const clear = (p, h) => !disc(p, h) && off(p, h);", "const clear = (p, h) => off(p, h);"),
     ("M9000", "a line from the ring turning at once, along Glorfindel's names (SKY11)", SK_JS,
