@@ -748,7 +748,7 @@ def test_the_console_without_a_verdict_says_not_judged_yet():
     from .console_client import console
     with console() as c:
         assert c.get("/api/dagorlad/drill").json() == {"verdict": None, "alerts": False, "commands": [],
-                                                       "history": []}
+                                                       "rearm": [], "history": []}
 
 
 def test_the_tile_of_the_last_proof_says_the_drill(world, monkeypatch):
@@ -957,14 +957,22 @@ def test_the_console_says_the_rhythm_armed_and_the_commands_to_copy(world):
         assert c.post("/api/dagorlad/drill", json={"days": ["mon"], "at": "08:00"}).status_code in (404, 405)
     assert d["verdict"]["rhythm"] == {**TUE_FRI, "from": "permit"} and d["verdict"]["next"] == FRI.isoformat()
     args = f"DRILL={DRILL} TARGETS=VM_NAME DAYS=tue,fri AT=19:00"
-    assert d["commands"] == [f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"]
+    check, arm = f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"
+    assert d["commands"] == [check, "make orodruin-plan", "make orodruin-lock", arm]      # DRL2f: the apply
+    assert d["rearm"] == [check, arm]                                                    # the same rhythm: DRL2c's
+    html = _line(d)
+    assert (f"(drill_autostart_at in your .tfvars, as the check says): <code>{check}</code>, then "
+            f"<code>make orodruin-plan</code>, then <code>make orodruin-lock</code>, then <code>{arm}</code>. "
+            "This page sets nothing.") in html, html
+    assert f"the same rhythm, re-armed: <code>{check}</code>, then <code>{arm}</code> — no apply." in html, html
+    assert "terraform" not in html
 
 
 @pytest.mark.parametrize("v", [None, {"drill": DRILL}, {"drill": DRILL, "rhythm": {"days": ["tue"], "at": "7pm"}},
                                {"drill": "a b; rm -rf ~", "rhythm": TUE_FRI},
                                {"drill": DRILL, "rhythm": {"days": ["tue", "fri; reboot"], "at": "19:00"}}])
 def test_no_command_from_a_rhythm_or_a_name_imladris_cannot_read(v):
-    assert dw.arm_commands(v) == []
+    assert dw.arm_commands(v) == [] and dw.arm_commands(v, another=False) == []
 
 
 STATIC = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
@@ -1013,9 +1021,12 @@ def test_the_commands_to_copy_paste_in_zsh_as_they_are():
     expansion (zsh read ``TARGETS=<vm>`` as a redirection from a file named vm, DRL2d)."""
     import shlex
     for rhythm in (TUE_FRI, {"days": list(dr.DAYS), "at": "23:50"}):
-        for cmd in dw.arm_commands({"drill": DRILL, "rhythm": rhythm}):
+        v = {"drill": DRILL, "rhythm": rhythm}
+        for cmd in dw.arm_commands(v) + dw.arm_commands(v, another=False):
             assert not set(cmd) & set("<>|&;$`\\\"'*?[]{}()~#!"), cmd
             words = shlex.split(cmd)
+            if words in (["make", "orodruin-plan"], ["make", "orodruin-lock"]):     # the apply (DRL2f)
+                continue
             assert words[:2] in (["make", "orodruin-drill-check"], ["make", "orodruin-drill-arm"])
             assert "TARGETS=VM_NAME" in words and all("=" in w for w in words[2:]), words
 
@@ -1132,3 +1143,70 @@ def test_a_late_slot_tue_fri_23_50_not_run_two_hours_after_the_next_utc_day(worl
     v = world.judge(slot + timedelta(hours=2, minutes=1))
     assert said(v) == ("not_run", "no_status", True) and v["occurrence"] == slot.isoformat()
     assert datetime.fromisoformat(v["at"]).strftime("%a %H:%M") == "Sat 01:51"
+
+
+# ── DRL2f (#1929): the slot's result posted once settled, a missed slot in red, the apply said ──
+
+def test_the_bot_posts_the_slots_result_once_settled_never_one_per_waiting_code(world):
+    """Under « re-arm expected », this slot's occurrence still waiting when the disagreement was said: one
+    message more when its proof comes — never one per code of the wait (status unread, then running)."""
+    world.rhythm = TUE_FRI
+    world.seen()
+    threads: dict = {}
+    b = _bot(threads)
+
+    def post(**played) -> bool:
+        world.played(**played)
+        world.pulse(last=World.last(), rhythm=TUE)
+        _refresh(world, AT + timedelta(hours=1))
+        return asyncio.run(b._post_drill(None))
+
+    assert post(status=False) is True
+    assert post(state="running") is False          # another code of the wait: nothing posted
+    assert post() is True                          # the slot's proof: one message more
+    assert post() is False and asyncio.run(_bot(threads)._post_drill(None)) is False
+    sent = [m["content"] for m in threads[f"drill:{DRILL}"].sent]
+    assert len(sent) == 2, sent
+    assert "re-arm expected — this slot's occurrence: waiting" in sent[0], sent[0]
+    assert "re-arm expected — this slot's occurrence: proof" in sent[1], sent[1]
+    assert all("re-arming expected" in m and "<@&" not in m for m in sent), sent
+
+
+def _missed_under_a_disagreement(world) -> dict:
+    world.rhythm = TUE_FRI
+    world.seen()
+    world.played(detection="missed", decision=False)
+    world.pulse(last=World.last(), rhythm=TUE)
+    return _refresh(world, AT + timedelta(hours=4))
+
+
+def test_a_missed_slot_under_a_disagreement_is_said_first_by_the_bot_its_mention_kept(world):
+    _missed_under_a_disagreement(world)
+    threads: dict = {}
+    assert asyncio.run(_bot(threads)._post_drill(None)) is True
+    [m] = threads[f"drill:{DRILL}"].sent
+    head = f"<@&{ROLE}> **drill `{DRILL}` · ❌ missed on this slot · 🔁 re-arming expected**"
+    assert m["content"].startswith(head), m["content"]
+    assert [r.id for r in m["allowed_mentions"].roles] == [ROLE]
+
+
+def test_a_missed_slot_under_a_disagreement_is_red_in_the_console(world):
+    pytest.importorskip("fastapi")
+    from .console_client import console
+    _missed_under_a_disagreement(world)
+    with console() as c:
+        d = c.get("/api/dagorlad/drill").json()
+    html = _line(d)
+    assert '<span class="chip c-bad" title=' in html and "rearm_expected · rhythm · @" in html, html
+    proof = _line({**d, "verdict": {**d["verdict"], "slot": {"state": "proof", "code": ""}}})
+    assert '<span class="chip c-warn" title=' in proof, proof        # the re-arming alone stays orange
+    assert '<span class="chip c-bad" title=' in _line({"verdict": {"state": "missed", "said": "x"}})
+
+
+def test_the_bots_text_says_the_re_arming_alone_when_the_slot_did_not_miss(world):
+    world.rhythm = TUE_FRI
+    world.seen()
+    world.played()
+    world.pulse(last=World.last(), rhythm=TUE)
+    text = dw.bot_message(world.judge(AT + timedelta(hours=4)))
+    assert f"**drill `{DRILL}` · 🔁 re-arming expected**" in text and "❌" not in text, text

@@ -3175,14 +3175,15 @@ async def exercise_board() -> dict:
 async def weekly_drill() -> dict:
     """DRL1b (#613): « Drill » — the drill as the watch judged it last (glorfindel/drill_watch.py, its
     store): the last occurrence, its state and why, the next one, the rhythm and the arming as Imladris
-    reads them (DRL2c); ``commands``: the arming to run in a terminal for another rhythm — shown, never
-    run. Read only; what the bot says comes from the same verdict."""
+    reads them (DRL2c); ``commands``: the arming to run in a terminal for another rhythm, the Logic App's
+    apply before it (DRL2f), ``rearm`` for the same rhythm — shown, never run. Read only; what the bot
+    says comes from the same verdict."""
     from glorfindel import drill_watch
     store = await asyncio.to_thread(drill_watch.load)
     current = store.get("current") if isinstance(store.get("current"), dict) else None
     history = store.get("history") if isinstance(store.get("history"), dict) else {}
     return {"verdict": current, "alerts": bool(current and drill_watch.alerts(current)),
-            "commands": drill_watch.arm_commands(current),
+            "commands": drill_watch.arm_commands(current), "rearm": drill_watch.arm_commands(current, another=False),
             "history": [{"occurrence": str(k), "state": str((h or {}).get("state") or ""),
                          "code": str((h or {}).get("code") or "")}
                         for k, h in sorted(history.items())][-6:]}
