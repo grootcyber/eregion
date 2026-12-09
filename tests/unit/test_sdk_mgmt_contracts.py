@@ -96,6 +96,8 @@ INVENTORY = {
     "network.local_network_gateways.list": "discovery — the on-premises ranges of each group's local gateways (ISO15)",
     "network.vpn_sites.list": "discovery — the virtual WAN's VPN sites and their ranges (ISO15)",
     "network.express_route_circuits.list_all": "discovery — the ExpressRoute circuits' advertised public prefixes (ISO15)",
+    # ISO15c (#1831): the groups that hold a local gateway, over the whole subscription (azure-mgmt-resource).
+    "resource.resources.list": "discovery — the subscription's local gateways listed by type, their groups (ISO15c)",
     "compute.virtual_machines.instance_view": "recovery, rare — power state (recovery; DET1's measure, --live), Run Command's word",
     "compute.disks.get": "recovery — the OS disk's creation time",
     "compute.disks.list": "rare — card target",
@@ -200,7 +202,8 @@ def test_the_sdks_read_here_are_the_ones_the_image_locks():
     enums, the API versions they send are production's."""
     from importlib.metadata import version
     locked = (ROOT / "requirements/glorfindel.txt").read_text()
-    for pkg in ("azure-mgmt-network", "azure-mgmt-compute", "azure-mgmt-recoveryservicesbackup", "azure-core"):
+    for pkg in ("azure-mgmt-network", "azure-mgmt-compute", "azure-mgmt-recoveryservicesbackup",
+                "azure-mgmt-resource", "azure-core"):
         pin = re.search(rf"^{pkg}==(\S+) \\$", locked, re.MULTILINE)
         assert pin and version(pkg) == pin.group(1), pkg
 
@@ -243,14 +246,16 @@ def test_each_of_the_ten_has_a_measured_body(monkeypatch):
 
 # The names the adapters give an SDK's client (`self._network`, `network`, `client`…): an operation
 # group reached on one of them must be called there and then.
-CLIENTS = frozenset({"_network", "_compute", "_backup", "network", "compute", "client", "backup_client", "bc"})
+CLIENTS = frozenset({"_network", "_compute", "_backup", "network", "compute", "client", "backup_client", "bc",
+                     "_resources", "resources"})
 
 
 def _sdk_groups() -> dict[str, tuple[str, frozenset[str]]]:
-    """Every operation group of the three SDKs' clients → its SDK and its operations."""
+    """Every operation group of the four SDKs' clients → its SDK and its operations."""
     arm = m.Arm()
     out = {}
-    for sdk, client in (("network", arm.network()), ("compute", arm.compute()), ("backup", arm.backup())):
+    for sdk, client in (("network", arm.network()), ("compute", arm.compute()), ("backup", arm.backup()),
+                        ("resource", arm.resources())):
         for name, ops in vars(client).items():
             if type(ops).__name__.endswith("Operations"):
                 out[name] = (sdk, frozenset(n for n in dir(type(ops)) if not n.startswith("_")))
@@ -258,13 +263,14 @@ def _sdk_groups() -> dict[str, tuple[str, frozenset[str]]]:
 
 
 def _model_fields() -> frozenset[str]:
-    """Every field name of the three SDKs' models: `vm.network_profile.network_interfaces` is a
+    """Every field name of the four SDKs' models: `vm.network_profile.network_interfaces` is a
     model's field, not an operation group."""
     import azure.mgmt.compute.models as cm
     import azure.mgmt.network.models as nm
     import azure.mgmt.recoveryservicesbackup.models as bm
+    import azure.mgmt.resource.resources.models as rm
     fields = set()
-    for module in (nm, cm, bm):
+    for module in (nm, cm, bm, rm):
         for cls in vars(module).values():
             if isinstance(cls, type):
                 fields |= {k for c in cls.__mro__ for k, v in vars(c).items() if type(v).__name__ == "_RestField"}

@@ -13,10 +13,11 @@ ZLIB1 (#962): the first of the exceptions to « no apt-get upgrade », written a
 a package at its exact fixed version, until a digest of the base carries it. LIBC1 (#1098) was the second.
 Both left with the bump to Debian 13.8, whose base carries their fixes.
 
-OSSL1 (#1784): the one exception written today — openssl, libssl3t64 and openssl-provider-legacy at their
-exact fixed version, from trixie-security, the layer right after the FROM; the header names it. Read from
-the files, never built here; the versions in a built image are read only when the operator names the
-images (EREGION_OSSL1_IMAGES), skipped otherwise.
+OSSL1 (#1784) and LIBC2 (#1918): the two exceptions written today — openssl, libssl3t64 and
+openssl-provider-legacy, then libc6 and libc-bin, each at its exact fixed version, from trixie-security, in
+one layer right after the FROM; the header names them. Read from the files, never built here; the versions
+in a built image are read only when the operator names the images (EREGION_EXCEPTION_IMAGES), skipped
+otherwise.
 """
 import hashlib
 import io
@@ -233,19 +234,23 @@ def test_no_dockerfile_upgrades_its_packages_at_build():
         assert not re.search(r"apt(-get)?\s+(dist-|full-)?upgrade", code), path
 
 
-# ── The written exceptions: one layer each, its packages at their exact version, dated ─────────
+# ── The written exceptions: one layer, each package at its exact version, each exception dated ─────────
 # ZLIB1 (#962) set the rules; LIBC1 (#1098) followed; both left with the bump to Debian 13.8 (OSSL1, #1784),
-# whose base carries their fixes. The one exception written today: OSSL1's.
+# whose base carries their fixes. The exceptions written today: OSSL1's, then LIBC2's (#1918), in one layer.
 
 OSSL = "3.5.10-1~deb13u1"
-OSSL1_PINS = f"openssl={OSSL} libssl3t64={OSSL} openssl-provider-legacy={OSSL}"
-OSSL1_RUN = ("RUN apt-get update && \\\n"
-             f"    apt-get install -y --no-install-recommends {OSSL1_PINS} && \\\n"
-             "    rm -rf /var/lib/apt/lists/*\n")
-OSSL1_INSTRUCTION = (f"RUN apt-get update && apt-get install -y --no-install-recommends {OSSL1_PINS} "
-                     "&& rm -rf /var/lib/apt/lists/*")
+LIBC = "2.41-12+deb13u6"
+EXCEPTIONS = ("OSSL1", "LIBC2")  # the exceptions written in both Dockerfiles, in the order they were decided
+ISSUES = {"OSSL1": 1784, "LIBC2": 1918}
+PINS = {"OSSL1": {"openssl": OSSL, "libssl3t64": OSSL, "openssl-provider-legacy": OSSL},
+        "LIBC2": {"libc6": LIBC, "libc-bin": LIBC}}
+EXCEPTION_PINS = " ".join(f"{package}={version}" for lot in EXCEPTIONS for package, version in PINS[lot].items())
+EXCEPTION_RUN = ("RUN apt-get update && \\\n"
+                 f"    apt-get install -y --no-install-recommends {EXCEPTION_PINS} && \\\n"
+                 "    rm -rf /var/lib/apt/lists/*\n")
+EXCEPTION_INSTRUCTION = (f"RUN apt-get update && apt-get install -y --no-install-recommends {EXCEPTION_PINS} "
+                         "&& rm -rf /var/lib/apt/lists/*")
 IMAGES = ("glorfindel", "annatar")
-EXCEPTIONS = ("OSSL1",)          # the exceptions written in both Dockerfiles, in the order they were decided
 
 
 def _dockerfile(name: str) -> str:
@@ -271,21 +276,53 @@ def _instructions(text: str) -> list[str]:
 
 
 def _exception(text: str) -> str:
-    """The exception as written: its comment, from « # OSSL1 (#1784) », through its RUN."""
+    """The exceptions as written: their comments, from the first one's « # OSSL1 (#1784) », through the layer."""
     start = text.index("# OSSL1 (#1784)")
-    return text[start:text.index(OSSL1_RUN, start) + len(OSSL1_RUN)]
+    return text[start:text.index(EXCEPTION_RUN, start) + len(EXCEPTION_RUN)]
+
+
+def _comment(text: str, lot: str) -> str:
+    """One exception's own comment: from « # <LOT> (#N) — » to the next exception's, or to the layer."""
+    block = _exception(text)
+    start = block.index(f"# {lot} (#{ISSUES[lot]}) — ")
+    ends = [m.start() for m in re.finditer(r"(?m)^# [A-Z][A-Z0-9-]* \(#\d+\) — |^RUN ", block) if m.start() > start]
+    return block[start:min(ends)]
+
+
+def _installed(instruction: str) -> dict[str, str]:
+    """The packages an apt-get install of the instruction names, each to the version it pins."""
+    out = {}
+    for command in re.split(r"&&|;|\|\|", instruction):
+        words = command.split()
+        if "install" in words and ("apt-get" in words or "apt" in words):
+            for word in words[words.index("install") + 1:]:
+                if not word.startswith("-"):
+                    package, _, version = word.partition("=")
+                    out[package] = version
+    return out
 
 
 def test_both_dockerfiles_carry_the_same_exception_byte_for_byte_with_the_exact_version():
-    """One decision, one text: an exception edited in one Dockerfile only would leave the other image
-    with the CVEs, or with another version than the one decided; the three packages named, none left to
-    the version apt-get resolves for it."""
+    """One decision each, one text: an exception edited in one Dockerfile only would leave the other image
+    with the CVEs, or with another version than the one decided; every package named, none left to the
+    version apt-get resolves for it; one layer for them all, never a second apt-get."""
     texts = {name: _dockerfile(name) for name in IMAGES}
     for name, text in texts.items():
-        assert text.count(OSSL1_RUN) == 1, name
-        assert text.count("# OSSL1 (#1784)") == 1, name
-        assert [i for i in _instructions(text) if "openssl" in i or "libssl" in i] == [OSSL1_INSTRUCTION], name
+        assert text.count(EXCEPTION_RUN) == 1, name
+        for lot in EXCEPTIONS:
+            assert text.count(f"# {lot} (#{ISSUES[lot]})") == 1, (name, lot)
+        assert [i for i in _instructions(text) if re.search(r"openssl|libssl|libc", i)] == [EXCEPTION_INSTRUCTION], name
     assert _exception(texts["glorfindel"]) == _exception(texts["annatar"])
+
+
+@pytest.mark.parametrize("lot", EXCEPTIONS)
+def test_each_exception_installs_its_packages_at_the_exact_version_decided(lot):
+    """Each exception's packages, all of them, at the version its decision names: one left out stays at the
+    base's vulnerable version, another version is not the one decided."""
+    for name in IMAGES:
+        (layer,) = [i for i in _instructions(_dockerfile(name)) if "apt-get" in i]
+        installed = _installed(layer)
+        assert {p: installed.get(p) for p in PINS[lot]} == PINS[lot], (name, lot, installed)
 
 
 def test_the_exception_is_the_first_layer_after_from_run_as_root_before_any_user():
@@ -293,7 +330,7 @@ def test_the_exception_is_the_first_layer_after_from_run_as_root_before_any_user
     for name in IMAGES:
         instructions = _instructions(_dockerfile(name))
         assert instructions[0].startswith("FROM python:3.12-slim@sha256:"), name
-        assert instructions[1] == OSSL1_INSTRUCTION, (name, instructions[1])
+        assert instructions[1] == EXCEPTION_INSTRUCTION, (name, instructions[1])
         assert instructions[2].startswith("WORKDIR "), (name, instructions[2])
         users = [n for n, i in enumerate(instructions) if i.startswith("USER ")]
         assert users and min(users) > 1, name
@@ -317,56 +354,76 @@ def test_every_apt_get_install_names_each_package_at_an_exact_version():
 
 
 def test_the_written_exceptions_are_the_only_packages_installed_and_the_earlier_ones_left():
-    """The list of the exceptions written: each one a dated comment « # <LOT> (#N) — » and its layer, nothing
-    else installed by apt-get. ZLIB1's zlib1g and LIBC1's libc6 and libc-bin left with Debian 13.8: a layer
-    of theirs back would pin what the base already carries, a version the next bump would have to chase."""
+    """The list of the exceptions written: each one a dated comment « # <LOT> (#N) — », their one layer, nothing
+    else installed by apt-get. ZLIB1's zlib1g and LIBC1's libc6 and libc-bin at +deb13u5 left with Debian 13.8:
+    a layer of theirs back would pin what the base already carries, a version the next bump would have to chase."""
+    expected = {package: version for lot in EXCEPTIONS for package, version in PINS[lot].items()}
     for name in IMAGES:
         text = _dockerfile(name)
         assert tuple(re.findall(r"(?m)^# ([A-Z][A-Z0-9-]*) \(#\d+\) — ", text)) == EXCEPTIONS, name
-        assert [i for i in _instructions(text) if "apt-get" in i] == [OSSL1_INSTRUCTION], name
-        for package in ("zlib1g", "libc6", "libc-bin"):
-            assert not re.search(rf"\b{package}=", text), (name, package)
+        assert [i for i in _instructions(text) if "apt-get" in i] == [EXCEPTION_INSTRUCTION], name
+        assert _installed(EXCEPTION_INSTRUCTION) == expected, name
+        assert not re.search(r"\bzlib1g=", text), name
+        assert not re.search(r"\blibc(6|-bin)=2\.41-12\+deb13u5\b", text), name
 
 
-def test_the_exception_says_its_reason_its_date_and_when_to_remove_it():
-    """A pin nobody knows when to drop stays forever: the comment carries its own way out."""
+_SAID = {
+    "OSSL1": ("CVE-2026-84786", "CVE-2026-95691", "CVE-2026-95692", "CVE-2026-107494", "CVE-2026-107496",
+              "CVE-2026-121482", "CVE-2026-124709", "the base's 3.5.9-1~deb13u1", "trixie-security",
+              "Jonathan's decision of 06/12", "never an apt-get upgrade, never a free version",
+              "Remove these three packages from the layer as soon as the base digest carries openssl, libssl3t64 "
+              "and openssl-provider-legacy 3.5.10-1~deb13u1 or newer",
+              "in the very PR of Dependabot's bump that brings it",
+              "the build breaks loudly — on purpose"),
+    "LIBC2": ("CVE-2026-84243", "CVE-2026-136270", "the base's 2.41-12+deb13u5", "fixed them in 2.41-12+deb13u6",
+              "trixie-security", "Jonathan's decision of 09/12", "never an apt-get upgrade, never a free version",
+              "Remove libc6 and libc-bin from the layer as soon as the base digest carries them at "
+              "2.41-12+deb13u6 or newer", "in the very PR of Dependabot's bump that brings it",
+              "the layer itself leaves with the last of its exceptions",
+              "the build breaks loudly, as for OSSL1 — on purpose"),
+}
+
+
+@pytest.mark.parametrize("lot", EXCEPTIONS)
+def test_the_exception_says_its_reason_its_date_and_when_to_remove_it(lot):
+    """A pin nobody knows when to drop stays forever: each exception's comment carries its own way out."""
+    assert set(_SAID) == set(EXCEPTIONS)
     for name in IMAGES:
-        text = " ".join(_exception(_dockerfile(name)).replace("#", " ").split())
-        for said in ("CVE-2026-84786", "CVE-2026-95691", "CVE-2026-95692", "CVE-2026-107494", "CVE-2026-107496",
-                     "CVE-2026-121482", "CVE-2026-124709", "the base's 3.5.9-1~deb13u1", "trixie-security",
-                     "Jonathan's decision of 06/12", "never an apt-get upgrade, never a free version",
-                     "Remove this layer as soon as the base digest carries openssl, libssl3t64 and "
-                     "openssl-provider-legacy 3.5.10-1~deb13u1 or newer",
-                     "in the very PR of Dependabot's bump that brings it",
-                     "the build breaks loudly — on purpose"):
-            assert said in text, (name, said)
+        text = " ".join(_comment(_dockerfile(name), lot).replace("#", " ").split())
+        for said in _SAID[lot]:
+            assert said in text, (name, lot, said)
 
 
 def test_the_header_says_the_exception_once():
     """« no apt-get upgrade here » stays the rule, and names its exceptions written below, in both Dockerfiles
-    (the list of every exception: OSSL1 alone, since ZLIB1 and LIBC1 left)."""
+    (the list of every exception: OSSL1 and LIBC2; one alone would be said « the one exception »)."""
+    count = {1: "the one exception", 2: "the two exceptions", 3: "the three exceptions"}[len(EXCEPTIONS)]
     for name in IMAGES:
         header = _dockerfile(name).split("\nFROM ", 1)[0]
         assert header.count("no apt-get upgrade here") == 1, name
         assert " ".join(header.replace("#", " ").split()).count(
-            "but for the one exception written and dated below (OSSL1), each package at its exact version") == 1, name
+            f"but for {count} written and dated below ({', '.join(EXCEPTIONS)}), each package at its exact version"
+        ) == 1, name
 
 
 def test_the_operations_doc_says_the_exception_and_its_removal():
     doc = " ".join((ROOT / "docs" / "operations.md").read_text(encoding="utf-8").split())
     for said in ("OSSL1", "#1784", "CVE-2026-84786", "CVE-2026-124709", "`3.5.10-1~deb13u1`", "`3.5.9-1~deb13u1`",
-                 "trixie-security", "retirer la couche d'OSSL1 dans la même PR",
-                 "Les couches de ZLIB1 et de LIBC1 sont parties avec cette montée"):
+                 "trixie-security", "retirer ces trois paquets de la couche dans la même PR",
+                 "Les couches de ZLIB1 et de LIBC1 sont parties avec cette montée",
+                 "LIBC2", "#1918", "CVE-2026-84243", "CVE-2026-136270", "`2.41-12+deb13u6`", "`2.41-12+deb13u5`",
+                 "retirer `libc6` et `libc-bin` de la couche dans la même PR",
+                 "la couche part avec sa dernière exception", "`EREGION_EXCEPTION_IMAGES"):
         assert said in doc, said
 
 
-# What a built image must carry: OSSL1's three packages at the exact version its layer installs; the fixes
-# of ZLIB1 and LIBC1 at their version or newer, from the base alone.
-_AT_LEAST = {"libc6": "2.41-12+deb13u5", "libc-bin": "2.41-12+deb13u5", "zlib1g": "1:1.3.dfsg+really1.3.1-1+deb13u1"}
-_BUILT = [i.strip() for i in os.environ.get("EREGION_OSSL1_IMAGES", "").split(",") if i.strip()]
+# What a built image must carry: each exception's packages at the exact version its layer installs; ZLIB1's fix
+# at its version or newer, from the base alone.
+_AT_LEAST = {"zlib1g": "1:1.3.dfsg+really1.3.1-1+deb13u1"}
+_BUILT = [i.strip() for i in os.environ.get("EREGION_EXCEPTION_IMAGES", "").split(",") if i.strip()]
 
 
-@pytest.mark.skipif(not _BUILT, reason="EREGION_OSSL1_IMAGES names no image built on this workstation")
+@pytest.mark.skipif(not _BUILT, reason="EREGION_EXCEPTION_IMAGES names no image built on this workstation")
 @pytest.mark.parametrize("image", _BUILT or ["-"])
 def test_a_built_image_carries_the_fixed_packages(image):
     """Optional, on the workstation only: images already built (never built here), read without network."""
@@ -378,11 +435,12 @@ def test_a_built_image_carries_the_fixed_packages(image):
         return subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", entrypoint, image, *args],
                               capture_output=True, text=True, timeout=120)
 
-    for package in ("openssl", "libssl3t64", "openssl-provider-legacy", *_AT_LEAST):
+    exact = {package: version for lot in EXCEPTIONS for package, version in PINS[lot].items()}
+    for package in (*exact, *_AT_LEAST):
         res = run("dpkg-query", "-W", "-f=${Version}", package)
         assert res.returncode == 0, (package, res.stderr)
         if package in _AT_LEAST:
             assert run("dpkg", "--compare-versions", res.stdout, "ge", _AT_LEAST[package]).returncode == 0, (
                 package, res.stdout)
         else:
-            assert res.stdout == OSSL, (package, res.stdout)
+            assert res.stdout == exact[package], (package, res.stdout)

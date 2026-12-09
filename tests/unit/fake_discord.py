@@ -243,13 +243,14 @@ class FakeDiscord:
             return (200, self.gh["release"], {}) if self.gh["release"] else (404, {"message": "Not Found"}, {})
         if p.startswith("/gh/repos/o/r/commits/") and p.endswith("/check-runs"):
             sha = p.split("/")[-2]
-            # The checks that hold a release (H1c: the five main requires, the image's), green, run by
-            # GitHub Actions; paged as GitHub pages them.
+            # The checks that hold a release (H1c: the seven main requires — CIJ1: the invariants' job on
+            # both Pythons —, the image's), green, run by GitHub Actions; paged as GitHub pages them.
             runs = self.gh["checks"].get(sha, [{"name": n, "status": "completed", "conclusion": "success",
                                                 "app": {"slug": "github-actions"}}
                                                for n in ("lint + tests (py3.11)", "lint + tests (py3.12)",
                                                          "terraform test (mock providers)", "image (annatar)",
-                                                         "image (glorfindel)", "publish (glorfindel)")])
+                                                         "image (glorfindel)", "invariants (py3.11)",
+                                                         "invariants (py3.12)", "publish (glorfindel)")])
             page = int((query.get("page") or ["1"])[0])
             per = self.check_runs_per_page or min(100, int((query.get("per_page") or ["30"])[0]))
             return 200, {"total_count": len(runs), "check_runs": runs[(page - 1) * per: page * per]}, {}

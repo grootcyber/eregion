@@ -853,8 +853,9 @@ BASE = "b" * 40
 
 
 def ci_log(job="lint + tests (py3.12)", passed=10700, skipped=8, xfailed=0, deselected=0, mutants=6163, control=32,
-           head=HEAD, base=BASE, merged=True, anchors=True, summary=True):
-    """A job's log as `gh run view --job … --log` gives it: job, step, timestamp, line."""
+           head=HEAD, base=BASE, merged=True, anchors=True, summary=True, machine=True):
+    """A job's log as `gh run view --job … --log` gives it: job, step, timestamp, line. `machine`: Azure's
+    invariant machine a step of this job, as before CIJ1 (#1923); after it, the machine has its own job."""
     at = "2026-11-27T05:00:00.0000000Z"
     rows = []
     if merged:
@@ -868,7 +869,18 @@ def ci_log(job="lint + tests (py3.12)", passed=10700, skipped=8, xfailed=0, dese
         parts = [f"{passed} passed", f"{skipped} skipped"] + ([f"{xfailed} xfailed"] if xfailed else []) + (
             [f"{deselected} deselected"] if deselected else []) + ["44 warnings"]
         rows.append(("Tests", ", ".join(parts) + " in 180.52s (0:03:00)"))
-    rows.append(("Azure's invariant machine", "1 passed in 300.01s (0:05:00)"))
+    if machine:
+        rows.append(("Azure's invariant machine", "1 passed in 300.01s (0:05:00)"))
+    return "\n".join(f"{job}\t{step}\t{at} {line}" for step, line in rows) + "\n"
+
+
+def machine_log(job="invariants (py3.12)", passed=1, head=HEAD, base=BASE, summary=True):
+    """The log of CIJ1's « invariants » job: checked out as the PR's CI merged it, the machine alone, never
+    mutant_anchors.py."""
+    at = "2026-11-27T05:00:00.0000000Z"
+    rows = [("Run actions/checkout", f"HEAD is now at 1234567 Merge {head} into {base}")]
+    if summary:
+        rows.append(("Azure's invariant machine", f"{passed} passed in 300.01s (0:05:00)"))
     return "\n".join(f"{job}\t{step}\t{at} {line}" for step, line in rows) + "\n"
 
 
@@ -883,6 +895,8 @@ class FakeGh:
         self.main_runs = main_runs if main_runs is not None else [
             {"databaseId": 2, "headSha": BASE, "headBranch": "main", "event": "push", "conclusion": "success"}]
         self.logs = {"1": head or {}, "2": base or {}}
+        # The jobs a run lists: those of its logs when given (CIJ1: the « invariants » ones, or not), else CI_JOBS.
+        self.jobs = {run: sorted(given) or list(ng.CI_JOBS) for run, given in self.logs.items()}
         self.calls = []
 
     def __call__(self, args):
@@ -896,12 +910,21 @@ class FakeGh:
             run, job = args[args.index("--job") + 1].split(":")
             return self.logs[run].get(job, ci_log(job))
         if args[:2] == ["run", "view"]:
-            return json.dumps({"jobs": [{"name": n, "databaseId": f"{args[2]}:{n}"} for n in ng.CI_JOBS]})
+            return json.dumps({"jobs": [{"name": n, "databaseId": f"{args[2]}:{n}"} for n in self.jobs[args[2]]]
+                               + [{"name": "notify", "databaseId": f"{args[2]}:notify"}]})
         raise AssertionError(args)
 
 
 def logs(**kw):
     return {job: ci_log(job, **kw) for job in ng.CI_JOBS}
+
+
+def split_logs(machine_passed=1, machine_summary=True, **kw):
+    """A run after CIJ1: each « lint + tests » without the machine, beside its « invariants » job."""
+    out = {job: ci_log(job, machine=False, **kw) for job in ng.CI_JOBS}
+    out.update({ng.MACHINE_JOBS[job]: machine_log(ng.MACHINE_JOBS[job], machine_passed, summary=machine_summary)
+                for job in ng.CI_JOBS})
+    return out
 
 
 SLUG = "o/eregion"
@@ -998,6 +1021,52 @@ def test_a_summary_line_a_test_prints_in_its_step_is_never_the_one_read():
     assert ng.pytest_counts(forged[ng.CI_JOBS[0]])["collected"] == 10712
     said = measured(FakeGh(head=forged, base=logs()), added=1)
     assert said and all("a test left the run" in r for r in said)
+
+
+def test_the_invariants_job_is_read_with_the_lint_and_tests_of_its_python():
+    """CIJ1 (#1923, Jonathan, 09/12): the machine in a job of its own. Its tests are summed with those of
+    « lint + tests »: as many steps, as many tests, as when it was a step of it — before or after, one side
+    or both, the count is the same; the guard says the two jobs it summed."""
+    assert set(ng.MACHINE_JOBS) == set(ng.CI_JOBS)
+    assert all(ng.MACHINE_JOBS[j] == j.replace("lint + tests", "invariants") for j in ng.CI_JOBS)
+    assert measured(FakeGh(head=split_logs(), base=split_logs())) == []
+    assert measured(FakeGh(head=split_logs(), base=logs())) == []           # main's run from before CIJ1
+    assert measured(FakeGh(head=logs(), base=split_logs())) == []
+    gh = FakeGh(head=split_logs(), base=split_logs())
+    measured(gh)
+    read = [c[c.index("--job") + 1] for c in gh.calls if "--log" in c]
+    assert sorted(read) == sorted(f"{run}:{j}" for run in "12" for j in (*ng.CI_JOBS, *ng.MACHINE_JOBS.values()))
+
+
+def test_a_test_out_of_the_invariants_job_is_refused():
+    said = measured(FakeGh(head=split_logs(machine_passed=1), base=split_logs(machine_passed=2)))
+    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: the tests run go from 10713 to 10712 though the diff adds 0 "
+                    "by name: a test left the run" for job in ng.CI_JOBS]
+    said = measured(FakeGh(head=split_logs(), base=split_logs()), added=1)
+    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: the tests run go from 10712 to 10712 though the diff adds 1 "
+                    "by name: a test left the run" for job in ng.CI_JOBS]
+
+
+def test_an_invariants_job_missing_or_unread_on_one_side_is_refused():
+    """The machine gone from the PR's run (its job removed, the step not put back) is a step fewer; its job
+    there without a summary is a count not read: both refused, never the « lint + tests » alone compared."""
+    head = {job: ci_log(job, machine=False) for job in ng.CI_JOBS}
+    said = measured(FakeGh(head=head, base=split_logs()))
+    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: pytest's summary lines read on 3 step(s) on main, 2 on the "
+                    "PR: a run cut short is never compared" for job in ng.CI_JOBS]
+    said = measured(FakeGh(head=split_logs(machine_summary=False), base=split_logs()))
+    assert said == [f"{job} + {ng.MACHINE_JOBS[job]}: pytest's summary line not read on the PR: the tests run "
+                    "cannot be compared" for job in ng.CI_JOBS]
+    said = measured(FakeGh(head=split_logs(), base=split_logs(machine_summary=False)))
+    assert said[0].endswith("not read on main: the tests run cannot be compared")
+
+
+def test_the_mutants_are_counted_in_lint_and_tests_alone():
+    """The « invariants » job never runs mutant_anchors.py: its count is never asked of it."""
+    said = measured(FakeGh(head=split_logs(mutants=6137), base=split_logs()))
+    assert said == [f"{job}: 26 mutant(s) fewer measured than on main (6163 -> 6137)" for job in ng.CI_JOBS]
+    said = measured(FakeGh(head=split_logs(anchors=False), base=split_logs()))
+    assert said == [f"{job}: the mutants' count (mutant_anchors.py) not read on the PR" for job in ng.CI_JOBS]
 
 
 def test_the_tests_added_by_name_are_counted_in_collected_files_under_tests_only():

@@ -100,18 +100,19 @@
       }
     },
     "model_harness": {
-      "value": "54 / 54",
-      "says": "decisions of the harness judged right for the model in service, none wrong with high confidence",
-      "date": "2026-12-06",
+      "value": "52 / 54",
+      "says": "decisions of the harness judged right for the model in service; the two others, both on one ambiguous case (a modest disk write), wrong with high confidence",
+      "date": "2026-12-09",
       "kind": "measured",
       "source": {
         "path": "requirements/harness.json",
         "quotes": [
-          "\"date\": \"2026-12-06\"",
+          "\"date\": \"2026-12-09\"",
           "\"model\": \"anthropic/claude-sonnet-5-5\"",
-          "\"judgment\": 54,",
+          "\"judgment\": 52,",
           "\"slots\": 54,",
-          "\"overconfident_errors\": 0,"
+          "\"overconfident_errors\": 2,",
+          "\"label\": \"modest disk write — likely a large copy, not ransomware\""
         ]
       }
     },
