@@ -852,24 +852,24 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   `terraform` lui-même. Au même rythme, rien ne change : le check puis l'armement, sans apply
   (`rearm` de la réponse), montrés sous `rearm_expected` seulement (relecture r1 : sous une preuve,
   rien n'attend de réarmement, la ligne se lisait comme une consigne).
-- **La garde de `MAKEFLAGS`, toute affectation.** Une affectation venue de la ligne de commande, ou
+- **La garde de `MAKEFLAGS`, une affectation refusée.** Une affectation venue de la ligne de commande, ou
   d'un `MAKEFLAGS` exporté, passe devant les valeurs du Makefile : `DRILL_RETENTION=999` y passait
   devant la sortie Terraform, `ORO_TF=` ou `PYTHON=` devant la commande, et `ORO_DRILL_ORIGIN=:` ou
   `MAKELEVEL=1` devant la garde elle-même (relecture r1, mesuré). La garde de `MAKEFLAGS` et
-  `GNUMAKEFLAGS` exportés (DRL2e) refuse donc toute affectation qu'ils portent, quelle qu'elle soit —
-  un nom qui finit par un blanc échappé compris (`DRILL_RETENTION\ =999` : make en fait l'affectation
-  de `DRILL_RETENTION`, ses mots `DRILL_RETENTION\` et `=999` ; relecture r2, mesuré, M5393),
-  `DRILL_VMS=` aussi, le nom public d'`orodruin-exercise` : un refus prudent, qui ne laisse rien
-  passer. Elle est un `override` (ni la ligne de commande, ni `MAKEFLAGS`, ni `-e` ne la remplacent) ;
+  `GNUMAKEFLAGS` exportés (DRL2e) refuse donc une affectation qu'ils portent — un nom qui finit par
+  un blanc échappé compris (`DRILL_RETENTION\ =999` : make en fait l'affectation de
+  `DRILL_RETENTION`, ses mots `DRILL_RETENTION\` et `=999` ; relecture r2, mesuré, M5393), un saut de
+  ligne (make y coupe les mots, M5394) ou un `$` (un `$(…)` dans le nom, M5395 ; relecture r3, mesuré) ;
+  `DRILL_VMS=` aussi, le nom public d'`orodruin-exercise` : un refus prudent. Elle est un `override` (ni la ligne de commande, ni `MAKEFLAGS`, ni `-e` ne la remplacent) ;
   un `MAKELEVEL` n'en dispense que s'il vient de l'environnement (un vrai make récursif) ; `make -e`
   (l'environnement devant le Makefile) et `--eval` (du Makefile en plus) sont refusés, d'où qu'ils
-  viennent. `make -C`, `make -n` et les drapeaux seuls passent toujours. Elle protège d'un accident,
-  pas d'un environnement hostile : un `MAKEFILES` exporté change le Makefile avant elle, un `SHELL=`
+  viennent. `make -C`, `make -n` et les drapeaux seuls passent toujours. Elle protège d'un accident ;
+  contre un environnement hostile, ce n'est pas une frontière : un `MAKEFILES` exporté change le Makefile avant elle, un `SHELL=`
   ou un `MAKELEVEL=` venus de `MAKEFLAGS` entrent dans sa ligne avant son refus.
 - Le test d'octets de DRL1 nomme la commande qu'il ne tient pas (une assertion, plus un
   `StopIteration`) ; la déduplication « une ligne par borne » de l'image (`_ready`, `_dropped`) est
   tenue par un test sur toute l'attente.
-- Mutants M7762–M7770, et M5393 (relecture r2). Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
+- Mutants M7762–M7770, M5393 (relecture r2), M5394 et M5395 (relecture r3). Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
 
 ### Les gestes de Jonathan, après les trois lots
 

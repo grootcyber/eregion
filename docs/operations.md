@@ -591,10 +591,11 @@ make orodruin-drill-disarm                                                      
 #     channel_retention_days d'abord ; RETENTION=<jours> seulement si l'état est illisible, sinon dit et
 #     non jugé, DRL2e) ; le coût est dit, jamais une garde.
 #   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement ni d'un
-#     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté : celui-ci est refusé s'il porte une affectation, quelle
-#     qu'elle soit (NOM\ =valeur compris ; DRILL_VMS= aussi, refus prudent), et make -e ou --eval aussi
-#     (DRL2e, DRL2f ; Linux seulement ; un make récursif, ou un MAKELEVEL exporté dans le shell, n'est
-#     pas jugé). La garde protège d'un accident, pas d'un environnement hostile : un MAKEFILES exporté
+#     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté : celui-ci est refusé s'il porte une affectation (un blanc
+#     échappé, NOM\ =valeur, un saut de ligne ou un $ compris ; DRILL_VMS= aussi, refus prudent), et make
+#     -e ou --eval aussi (DRL2e, DRL2f ; Linux seulement ; un make récursif, ou un MAKELEVEL exporté dans
+#     le shell, n'est pas jugé). La garde protège d'un accident ; contre un environnement hostile, ce
+#     n'est pas une frontière : un MAKEFILES exporté
 #     change le Makefile avant elle, un SHELL= ou un MAKELEVEL= venus de MAKEFLAGS entrent dans sa ligne
 #     avant son refus. Le désarmement n'en lit aucune et n'a pas de garde : ni
 #     un AT exporté, ni TARGETS=all ne l'arrêtent. Le démarrage planifié : la sortie Terraform
