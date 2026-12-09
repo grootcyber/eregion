@@ -93,14 +93,32 @@ def _parameters(at: str) -> dict:
     return out
 
 
+# DRL2e: ARM checks a value against its parameter's declaration before deploying — its type, and an
+# array's allowed values element by element. A weekDays declared String refuses the module's array.
+_ARM_TYPES = {"Array": list, "Int": int, "String": str, "Object": dict, "Bool": bool}
+
+
+def _declared(name: str, value):
+    """``value`` as ARM takes it for the template's parameter ``name``: refused (AssertionError)
+    unless of its declared type, and, declared allowedValues, each element one of them."""
+    decl = _template()["parameters"][name]
+    assert isinstance(value, _ARM_TYPES[decl["type"]]) and not (decl["type"] == "Int" and isinstance(value, bool)), (
+        f"{name}: {value!r} is no {decl['type']}")
+    if "allowedValues" in decl:
+        for item in value if isinstance(value, list) else [value]:
+            assert item in decl["allowedValues"], f"{name}: {item!r} not allowed"
+    return value
+
+
 def _filled(node, params: dict):
-    """The template's ``[parameters('x')]`` replaced by their value, as ARM does when deploying."""
+    """The template's ``[parameters('x')]`` replaced by their value, as ARM does when deploying — each
+    value checked against its declaration first (``_declared``, DRL2e)."""
     if isinstance(node, dict):
         return {k: _filled(v, params) for k, v in node.items()}
     if isinstance(node, list):
         return [_filled(v, params) for v in node]
     if isinstance(node, str) and (m := re.fullmatch(r"\[parameters\('(\w+)'\)\]", node)):
-        return params[m.group(1)]
+        return _declared(m.group(1), params[m.group(1)])
     return node
 
 
@@ -142,6 +160,9 @@ def test_the_template_is_written_as_azure_keeps_it():
     assert _form_faults(template) == []
     assert set(template) == _TEMPLATE_ROOT
     assert sorted(template["parameters"]) == ["hour", "location", "minute", "name", "tags", "vmId", "weekDays"]
+    # DRL2e: the days an array, as the module hands them (DRL2b) — a String would refuse the deployment.
+    assert template["parameters"]["weekDays"]["type"] == "Array"
+    assert [template["parameters"][p]["type"] for p in ("hour", "minute")] == ["Int", "Int"]
     assert sorted(template["outputs"]) == ["principalId", "workflowId"]
     # Nothing else of the model moves: the resource's own types are not the template's (DRL1g).
     wf = _workflow_resource()
@@ -547,6 +568,8 @@ def test_the_plan_of_the_module_holds_the_same_contract():
     assert '"$schema", "contentVersion", "outputs", "parameters", "resources"' in tftest
     # DRL2b: the days as an array, two of them planned, and the retention's output.
     assert 'weekDays.value == ["Tuesday", "Friday"]' in tftest and "output.channel_retention_days == 9" in tftest
+    # DRL2e: the days declared an array in the template planned.
+    assert ".template_content).parameters.weekDays.type == \"Array\"" in tftest
     assert "command = apply" not in tftest
     # Only example identifiers: the zero subscription.
     assert set(re.findall(r"/subscriptions/([0-9a-f-]{36})", tftest)) == {SUB}

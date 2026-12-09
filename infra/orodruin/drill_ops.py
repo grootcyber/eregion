@@ -13,8 +13,8 @@ ORO_SSH); what is written in the channel and on the scheduled start goes by the 
             (``properties.state``, the same read) said against the arming on the disk — « armed but
             scheduled start disabled: re-arm » after an apply that redeployed it; the shutdown of
             23:00 UTC; the channel's retention; the cost. Nothing is written, on Orodruin or Azure.
-    arm     DRILL= TARGETS=<vm>[,<vm>…] — never ``all`` — [DAYS=<day>[,<day>…] AT=HH:MM, both or
-            neither: the drill file's rhythm when neither, DRL2b]: refused unless the rhythm is
+    arm     DRILL= TARGETS=VM_NAME (several: VM_A,VM_B) — never ``all`` — [DAYS=tue,fri AT=HH:MM, both
+            or neither: the drill file's rhythm when neither, DRL2b]: refused unless the rhythm is
             within the image's cap (``drill.read_rhythm``), unless the scheduled start exists and wakes
             Orodruin each armed day at the hour less 20 min (« apply first »), unless the drill's
             budget ends before Orodruin's shutdown of 23:00 UTC (a warning when only the service's
@@ -40,8 +40,17 @@ read. A 404 on the id: « no scheduled start ». Anything else unreadable: an er
 The channel's retention (DRL2b, drill-rythme.md §7.1): Terraform's output ``channel_retention_days``,
 read from the same ``terraform output -json`` (``retention``, below): absent (a module applied before
 DRL2b), judged at the variable's floor, 8 days, and said; unreadable, the arming refused —
-``RETENTION=<days>`` to give it, as ``AUTOSTART=<id>``. A value given too high can only close: a
-permit not rewritten in time expires, and the occurrence refuses (``no_permit``).
+``RETENTION=<days>`` to give it, as ``AUTOSTART=<id>``. The output first (DRL2e): ``RETENTION=`` is
+taken only when the state does not read; the output read, a different ``RETENTION=`` is said, never
+judged. A value given too high can only close, without the arming saying it: a permit not rewritten
+in time expires, and the occurrence refuses (``no_permit``).
+
+The disarming reads neither ``DRILL`` nor ``TARGETS`` (DRL2e): nothing it does not use stops it. An
+arming that fails once its file is written stops the timer before saying it is partial. A failure at
+the file's own step stops nothing: written by a rename, the previous arming stands whole — but for
+the connection lost just after the rename, which leaves the new file beside the old timer and permit
+(the image refuses, ``permit_mismatch``; the failure says the command of the disarming). A Ctrl-C amid
+the arming stops nothing either (``KeyboardInterrupt``): make orodruin-drill-disarm, or arm again.
 
     python infra/orodruin/drill_ops.py check|arm|disarm
     terraform output -json | python infra/orodruin/drill_ops.py autostart-id|retention
@@ -267,22 +276,39 @@ def longest_gap(schedule: dr.Schedule) -> int:
     return max(b - a for a, b in zip(w, w[1:] + [w[0] + 7]))
 
 
-def retention_guard(schedule: dr.Schedule, retention: str) -> tuple[str, str]:
+def _days(value: str) -> int:
+    """A number of days written in ASCII digits, at least 1; 0 else (DRL2e: ``²`` is a digit to
+    ``str.isdigit``, not to ``int``)."""
+    return int(value) if value.isascii() and value.isdigit() and int(value) >= 1 else 0
+
+
+def retention_guard(schedule: dr.Schedule, retention: str, given: str = "") -> tuple[str, str]:
     """The permit against the channel's retention (drill-rythme.md §7.1): each occurrence rewrites the
     permit, and the channel deletes a blob not rewritten for more than its retention. (``refuse``,
     why) when the rhythm's longest gap plus one day passes it — the day is the margin a slot played
     up to 30 min late needs — or when it does not read; ("", what was judged) else. ``retention``:
-    the Makefile's (``retention_days``, or ``RETENTION=``); "" judged at the floor, and said."""
+    the Makefile's reading of Terraform's output (``retention_days``), "" when absent (judged at the
+    floor, and said), ``unreadable`` when the state did not read. ``given``: ``RETENTION=``, taken
+    only when the state did not read (DRL2e); the output read, it is judged and the difference said."""
+    origin = ""
     if retention == UNREADABLE:
-        return "refuse", ("the channel's retention unreadable: Terraform's state of Orodruin did not read "
-                          "(az login? make orodruin-init?) — RETENTION=<days> to give it, as AUTOSTART=<id>")
-    if retention:
-        if not retention.isdigit() or int(retention) < 1:
-            return "refuse", f"RETENTION={retention[:20]!r} is not a number of days"
-        days, origin = int(retention), ""
+        if not given:
+            return "refuse", ("the channel's retention unreadable: Terraform's state of Orodruin did not read "
+                              "(az login? make orodruin-init?) — RETENTION=<days> to give it, as "
+                              "AUTOSTART=<id>")
+        days, origin = _days(given), "; given by RETENTION=, Terraform's state unreadable"
+        if not days:
+            return "refuse", f"RETENTION={given[:20]!r} is not a number of days"
+    elif retention:
+        days = _days(retention)
+        if not days:
+            return "refuse", f"{RETENTION_OUTPUT}={retention[:20]!r} is not a number of days"
     else:
         days, origin = RETENTION_FLOOR_DAYS, (f"; no {RETENTION_OUTPUT} in Terraform's outputs (a module "
                                               f"applied before DRL2b): its floor")
+    if given and retention != UNREADABLE and given != retention:
+        origin += (f"; RETENTION={given[:20]} not taken: Terraform's state read, its output is judged "
+                   f"(RETENTION= only when the state does not read)")
     gap = longest_gap(schedule)
     if gap + 1 > days:
         return "refuse", (f"the permit would expire: the rhythm's longest gap ({gap} days) plus one day passes the "
@@ -580,20 +606,20 @@ def state_line(state: str | None, armed: bool, unread: str = "", why: str = "") 
     return True, ""
 
 
-def _guards(schedule: dr.Schedule, retention: str, say) -> bool:
+def _guards(schedule: dr.Schedule, retention: str, say, given: str = "") -> bool:
     """The check's guards on the rhythm, each said: the shutdown of 23:00 UTC, the channel's
     retention, then the cost (said, never refused). True when none refuses."""
     verdict, said = shutdown_guard(schedule)
     say({"refuse": "✗ ", "warn": "! "}.get(verdict, "✓ ")
         + (said or "Orodruin's shutdown of 23:00 UTC: the drill ends before it"))
-    kept, said_r = retention_guard(schedule, retention)
+    kept, said_r = retention_guard(schedule, retention, given)
     say(f"{'✗' if kept else '✓'} {said_r}")
     say(f"· {cost_line(schedule)}")
     return verdict != "refuse" and not kept
 
 
 def check(name: str, targets: list[str], *, oro, oro_run: str, logic_id: str, rhythm: tuple | None = None,
-          retention: str = "", run: Callable = az, say=print) -> int:
+          retention: str = "", retention_given: str = "", run: Callable = az, say=print) -> int:
     """orodruin-drill-check: nothing written. Exit 0 when the next occurrence would play. The rhythm
     judged: ``rhythm`` given (DAYS= AT=), else the arming's on Orodruin's disk, else the drill file's —
     handed to the image's check (``--days``, ``--at``), which says it and its next occurrence."""
@@ -632,7 +658,7 @@ def check(name: str, targets: list[str], *, oro, oro_run: str, logic_id: str, rh
         why, state, unread = str(e), "", str(e)[:200]
         say(f"✗ scheduled start unreadable: {e}")
     ok = ok and not why
-    ok = _guards(schedule, retention, say) and ok
+    ok = _guards(schedule, retention, say, retention_given) and ok
     if not armed_here:
         say("· arming: none on Orodruin (make orodruin-drill-arm)")
     elif armed is None:
@@ -658,15 +684,17 @@ def check(name: str, targets: list[str], *, oro, oro_run: str, logic_id: str, rh
 
 
 def arm(name: str, targets: list[str], *, oro, oro_run: str, user: str, logic_id: str, channel: str,
-        rhythm: tuple | None = None, retention: str = "", run: Callable = az, credential=None, put=None,
-        now=_now, say=print) -> int:
+        rhythm: tuple | None = None, retention: str = "", retention_given: str = "", run: Callable = az,
+        credential=None, put=None, now=_now, say=print) -> int:
     """orodruin-drill-arm: refused before anything is written unless the drill reads in Orodruin's
     image, the scheduled start is there, waking Orodruin each armed day at the hour less 20 min, the
     drill's budget ends before Orodruin's shutdown of 23:00 UTC (``shutdown_guard``: a warning when
     only the service's ceiling passes it), and the permit outlives the rhythm's longest gap
     (``retention_guard``). ``rhythm``: (days, HH:MM) given (DAYS=, AT=, read by ``read_rhythm``),
     written in the arming, the permit and the pulse; None, the drill file's — DRL1's arming, as it
-    was. Then each step said."""
+    was. Then each step said; one failing once the arming is written, the timer is stopped before
+    anything else is said (DRL2e: never a timer left running on a partial arming), and its own
+    failure said without hiding the first."""
     if not channel:
         say("✗ no exercise channel (EREGION_EXERCISE_CHANNEL): the permit could not be written — nothing armed")
         return 1
@@ -684,7 +712,7 @@ def arm(name: str, targets: list[str], *, oro, oro_run: str, user: str, logic_id
     if verdict == "refuse":
         say(f"✗ {said} — nothing armed")
         return 1
-    kept, said_r = retention_guard(schedule, retention)
+    kept, said_r = retention_guard(schedule, retention, retention_given)
     if kept:
         say(f"✗ {said_r} — nothing armed")
         return 1
@@ -724,17 +752,30 @@ def arm(name: str, targets: list[str], *, oro, oro_run: str, user: str, logic_id
             image=image, at=now().isoformat(), rhythm=da.rhythm_of(armed)), channel=channel, credential=cred,
             put=put)),
     ]
-    for what, step in steps:
+    for i, (what, step) in enumerate(steps):
         try:
             step()
         except Exception as e:
             say(f"✗ {what}: {e}"[:400])
+            if i:
+                say(_stop_timer(oro))
             say("  the arming is partial: make orodruin-drill-disarm, then arm again")
             return 1
         say(f"✓ {what}")
     say(f"armed: {name} on {', '.join(targets)}, {schedule.said()} UTC — next "
         f"{schedule.next(now()).isoformat(timespec='minutes')}; make orodruin-drill-disarm, or make orodruin-kill")
     return 0
+
+
+def _stop_timer(oro) -> str:
+    """An arming failed once its file is written (DRL2e): the timer stopped, whatever it was — a
+    previous arming's included, its permit now not the file's —, so that no occurrence starts on
+    a partial arming. Its line, ✓ or ✗; never raises, the first failure stays the one said."""
+    try:
+        _must(oro, f"sudo -n systemctl disable --now {TIMER}", "the timer")
+    except Exception as e:  # noqa: BLE001 — said, never hiding the arming's own failure
+        return f"✗ the timer not stopped: {e} — make orodruin-drill-disarm now"[:400]
+    return f"✓ the timer stopped ({TIMER}): nothing starts on a partial arming"
 
 
 def disarm(*, oro, logic_id: str, channel: str, run: Callable = az, credential=None, get=None, put=None,
@@ -834,7 +875,8 @@ def main(argv: list[str] | None = None, env=None, cwd: str | None = None, here: 
         return 1
     unreached = env.get("DRILL_ORO_UNREACHED", "").strip()
     try:
-        raw = env.get("EREGION_DRILL_TARGETS", "")
+        # The disarming reads neither DRILL nor TARGETS: nothing it does not use stops it (DRL2e).
+        raw = env.get("EREGION_DRILL_TARGETS", "") if cmd != "disarm" else ""
         targets = da.parse_targets(raw) if (cmd == "arm" or raw.strip()) else []
         oro = None if (cmd == "disarm" and unreached) else Orodruin(env.get("DRILL_ORO_SSH", ""))
     except RuntimeError as e:
@@ -856,12 +898,14 @@ def main(argv: list[str] | None = None, env=None, cwd: str | None = None, here: 
     logic_id = env.get("DRILL_AUTOSTART", "").strip()
     channel = env.get("DRILL_CHANNEL", "").strip()
     retention = env.get("DRILL_RETENTION", "").strip()
+    given = env.get("DRILL_RETENTION_GIVEN", "").strip()
     if cmd == "check":
         return check(name, targets, oro=oro, oro_run=oro_run, logic_id=logic_id, rhythm=rhythm,
-                     retention=retention)
+                     retention=retention, retention_given=given)
     if cmd == "arm":
         return arm(name, targets, oro=oro, oro_run=oro_run, user=env.get("DRILL_ORO_USER", ""),
-                   logic_id=logic_id, channel=channel, rhythm=rhythm, retention=retention)
+                   logic_id=logic_id, channel=channel, rhythm=rhythm, retention=retention,
+                   retention_given=given)
     return disarm(oro=oro, logic_id=logic_id, channel=channel, unreached=unreached)
 
 

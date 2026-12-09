@@ -405,20 +405,26 @@ Les cibles du drill, depuis ton poste, par la clé d'hôte épinglée (`ORO_SSH_
 ```bash
 make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin] [DAYS=tue,fri AT=19:00]   # à blanc : rien n'est écrit
 make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin [DAYS=tue,fri AT=19:00]       # Jonathan seul, jamais TARGETS=all
-make orodruin-drill-disarm                                      # chacun de ses pas dit
+make orodruin-drill-disarm                                      # chacun de ses pas dit ; ne lit ni DRILL ni TARGETS
 ```
 
 **Le rythme** (DRL2b, `docs/design/drill-rythme.md`) : `DAYS` et `AT` vont ensemble, sur la ligne de
-commande seulement (jamais de l'environnement, pour le check et l'armement ; le désarmement ne les lit
-pas, et une variable exportée dans le shell ne l'arrête jamais). Sans eux, le rythme du fichier du drill, comme avant ;
+commande seulement (jamais de l'environnement, ni d'un `MAKEFLAGS` ou d'un `GNUMAKEFLAGS` exporté, pour
+le check et l'armement, DRL2e ; sous Linux, hors d'un make récursif ou d'un `MAKELEVEL` exporté, que la
+garde ne juge pas ; le désarmement ne lit ni eux, ni `DRILL`, ni `TARGETS`, et aucune variable,
+exportée ou tapée, ne l'arrête jamais). Sans eux, le rythme du fichier du drill, comme avant ;
 avec eux, des jours distincts et une heure `HH:MM` UTC dans le plafond de l'image (au plus une
 occurrence par jour), sinon un refus avant toute écriture, avec la raison de l'image. Une image
 d'avant DRL2a refuse un rythme : `make orodruin-push` d'abord. Le check juge le rythme donné, sinon
-celui de l'armement, sinon celui du fichier, et le dit. Trois gardes en plus pour un rythme : la Logic
-App doit réveiller Orodruin chaque jour armé (« apply first » dit la valeur de `drill_autostart_at`) ;
-le plus long écart entre deux jours armés, plus un jour, ne dépasse pas la rétention du canal (la
-sortie `channel_retention_days` ; `RETENTION=<jours>` quand l'état Terraform est illisible ; sortie
-absente : 8 jours, dit) ; et le coût dit (Orodruin allumée du réveil à 23:00 UTC, chaque jour armé).
+celui de l'armement, sinon celui du fichier, et le dit. Trois gardes pour un rythme, chacune refuse
+avant toute écriture : la Logic App doit réveiller Orodruin chaque jour armé (« apply first » dit la
+valeur de `drill_autostart_at`) ; l'extinction de 23:00 UTC ne doit pas couper le drill (son heure plus
+son `max_run_s`) ; le plus long écart entre deux jours armés, plus un jour, ne dépasse pas la rétention
+du canal. La rétention, c'est la sortie `channel_retention_days` d'abord (DRL2e) ; `RETENTION=<jours>`
+n'est pris que si l'état Terraform est illisible — l'état lu, un `RETENTION=` différent est dit, jamais
+jugé ; sortie absente : 8 jours, dit ; une valeur qui n'est pas un nombre de jours en chiffres ASCII
+(`0`, `x`, `²`) est refusée. **Le coût**, à part, n'est pas une garde : il est dit (Orodruin allumée du
+réveil à 23:00 UTC, chaque jour armé) et ne décide jamais.
 
 Donne le nom exact de la VM inscrite dans `TARGETS`. Un surnom ne suffit pas. Le contrôle ignore
 la casse et refuse avec `not_placed` si le nom ne désigne pas exactement une VM inscrite.
@@ -437,9 +443,14 @@ la casse et refuse avec `not_placed` si le nom ne désigne pas exactement une VM
   (`~/drill/armed.json`, mode 600), les unités systemd posées par SSH (jamais par `custom_data`), le
   minuteur activé, le permis écrit, le démarrage planifié activé, le pouls `armed`. Un pas en échec :
   l'armement est partiel, c'est dit, rien d'après n'est fait — `make orodruin-drill-disarm`, puis
-  réarmer. Refusé dans la session d'un lot.
+  réarmer. Un pas en échec après l'écriture de l'armement arrête d'abord le minuteur (`systemctl
+  disable --now`), le sien compris d'un armement précédent, et le dit ; s'il ne s'arrête pas, c'est dit
+  aussi, sans masquer le premier échec (DRL2e) : aucune occurrence ne part d'un armement partiel.
+  Refusé dans la session d'un lot.
 - **Le désarmement** désactive le minuteur et retire ses unités, retire l'armement, supprime le permis,
-  désactive le démarrage planifié, écrit le pouls `disarmed`, et sort en 1 si l'un manque. Orodruin
+  désactive le démarrage planifié, écrit le pouls `disarmed`, et sort en 1 si l'un manque. Il ne lit ni
+  `DRILL`, ni `TARGETS`, ni le rythme : un `TARGETS=all` ou un `DRILL=` laissé sur la ligne ne l'arrête
+  pas (DRL2e). Orodruin
   éteinte ou injoignable : ses deux pas sur Orodruin sont dits manqués (une erreur), le reste est fait
   quand même ; une occurrence refuse alors sans permis. Le refaire une fois Orodruin rallumée.
 - `make orodruin-down` dit « drill armed: lost, re-arm after up » : le minuteur et l'armement sont sur

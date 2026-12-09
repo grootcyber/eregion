@@ -8,6 +8,7 @@ reaches Azure, no model. The oracles are written here, from the design.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -74,10 +75,11 @@ def _workflow(day="Tuesday", hour=18, minute=40, **rec):
 
 
 class Logic:
-    """`az rest` on the Logic App: GET reads it (or 404, or another failure), POST enable/disable."""
+    """`az rest` on the Logic App: GET reads it (or 404, or another failure), POST enable/disable;
+    `fail_post` makes the POSTs alone fail (a 403 on enable, DRL2e)."""
 
-    def __init__(self, workflow=None, fail=""):
-        self.workflow, self.fail = workflow, fail
+    def __init__(self, workflow=None, fail="", fail_post=""):
+        self.workflow, self.fail, self.fail_post = workflow, fail, fail_post
         self.calls: list[tuple[str, str]] = []
         self.order: list[str] | None = None
 
@@ -89,6 +91,8 @@ class Logic:
             self.order.append(f"az {method} {path.rsplit('/', 1)[-1]}")
         if self.fail:
             raise RuntimeError(f"az rest --method {method} … exit 1: {self.fail}")
+        if method == "post" and self.fail_post:
+            raise RuntimeError(f"az rest --method post … exit 1: {self.fail_post}")
         if method == "get":
             if self.workflow is None:
                 # As `az rest` writes a 404 (KIL2 r1): read by its bounded fields, never by its text.
@@ -106,11 +110,12 @@ class Logic:
 
 
 class Channel:
-    """The exercises container: the permit and the pulse, read, written, removed."""
+    """The exercises container: the permit and the pulse, read, written, removed; `fail_put` every
+    write refused (403), `fail_blob` that blob's alone (DRL2e)."""
 
-    def __init__(self, blobs=None, fail_put=False):
+    def __init__(self, blobs=None, fail_put=False, fail_blob=""):
         self.blobs = dict(blobs or {})
-        self.fail_put = fail_put
+        self.fail_put, self.fail_blob = fail_put, fail_blob
         self.order: list[str] | None = None
 
     def _name(self, url):
@@ -126,7 +131,7 @@ class Channel:
     def put(self, url, headers=None, data=None, timeout=None):
         if self.order is not None:
             self.order.append(f"put {self._name(url)}")
-        if self.fail_put:
+        if self.fail_put or self._name(url) == self.fail_blob:
             return SimpleNamespace(ok=False, status_code=403)
         self.blobs[self._name(url)] = json.loads(data)
         return SimpleNamespace(ok=True, status_code=201)
@@ -143,13 +148,15 @@ class Channel:
 
 class Oro:
     """Orodruin by SSH: each command recorded; the image answers the fingerprint and the dry check;
-    `fail` makes the commands holding one of its words fail."""
+    `fail` makes the commands holding one of its words fail. `timer`: the drill's timer as systemd
+    holds it ("active" once enabled, "inactive" once disabled; DRL2e)."""
 
-    def __init__(self, fp=FP, armed=None, fail=(), order=None):
+    def __init__(self, fp=FP, armed=None, fail=(), order=None, timer="inactive"):
         self.fp, self.armed, self.fail = fp, armed, tuple(fail)
         self.commands: list[str] = []
         self.files: dict[str, str] = {}
         self.order = order
+        self.timer = timer
 
     def __call__(self, command, stdin=None):
         self.commands.append(command)
@@ -157,6 +164,10 @@ class Oro:
             self.order.append(f"ssh {command.split()[0]}")
         if any(w in command for w in self.fail):
             return 1, "", "permission denied"
+        if "enable --now eregion-drill.timer" in command:
+            self.timer = "active"
+        if "disable --now eregion-drill.timer" in command:
+            self.timer = "inactive"
         if "scheduled_drill fingerprint" in command:
             return 0, json.dumps(self.fp) + "\n", ""
         if "scheduled_drill check" in command:
@@ -599,9 +610,82 @@ def test_an_arming_that_fails_midway_says_it_is_partial_and_goes_no_further(ops,
     code, said = _arm(ops, oro, logic, channel)
     assert code == 1
     assert any("the arming is partial" in s for s in said)
-    assert sum(1 for s in said if s.startswith("✓")) == done
-    # Never the scheduled start enabled after a step that failed.
-    assert logic.state == "Disabled"
+    # The steps done, then the timer stopped (DRL2e).
+    assert sum(1 for s in said if s.startswith("✓")) == done + 1 and said[-2].startswith("✓ the timer stopped")
+    # Never the scheduled start enabled after a step that failed, nor the timer left running.
+    assert logic.state == "Disabled" and oro.timer == "inactive"
+
+
+# ── DRL2e (#1916): an arming that fails once its file is written stops the timer ──────
+
+def _drl1_armed():
+    """DRL1 armed, as the repro of DRL2e: its arming, its timer running, its permit and its pulse in
+    the channel, its scheduled start enabled — the Logic App re-applied to tue and fri (DRL2c)."""
+    oro = Oro(armed=ARMED, timer="active")
+    logic = Logic(_workflow(day=["Tuesday", "Friday"]))
+    logic.workflow["properties"]["state"] = "Enabled"
+    return oro, logic, _armed_channel()
+
+
+@pytest.mark.parametrize("fails", ["units", "timer", "permit", "start", "pulse"])
+def test_a_re_arming_that_fails_after_its_file_stops_the_timer_and_says_it(ops, fails):
+    """Re-arming DRL1 at DAYS=tue,fri AT=19:00, a step failing once armed.json is written: the timer
+    stopped whatever it was — the previous arming's included —, said after the failure, then the
+    command of the disarming; the steps' order kept, nothing done after the failure."""
+    oro, logic, channel = _drl1_armed()
+    if fails in ("units", "timer"):
+        oro.fail = ("sudo -n tee",) if fails == "units" else ("systemctl enable",)
+    elif fails == "permit":
+        channel.fail_blob = xc.PERMIT_BLOB
+    elif fails == "start":
+        logic.fail_post = "AuthorizationFailed"
+    else:
+        channel.fail_blob = xc.DRILL_BLOB
+    old_permit = dict(channel.blobs[xc.PERMIT_BLOB])
+    code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
+    assert code == 1
+    failed = next(i for i, line in enumerate(said) if line.startswith("✗"))
+    assert said[failed + 1] == "✓ the timer stopped (eregion-drill.timer): nothing starts on a partial arming"
+    assert said[failed + 2] == "  the arming is partial: make orodruin-drill-disarm, then arm again"
+    assert len(said) == failed + 3
+    # The fake world: the timer stopped, the new arming on the disk.
+    assert oro.timer == "inactive"
+    armed = _armed_written(oro)
+    assert (armed["days"], armed["at"]) == (["tue", "fri"], "19:00")
+    if fails in ("units", "timer", "permit"):
+        # The permit left the previous arming's: an image reading this state refuses (permit_mismatch,
+        # eregion_core/scheduled_drill.py) — and its timer does not start it anyway.
+        assert channel.blobs[xc.PERMIT_BLOB] == old_permit != da.permit_of(da.read_armed(armed))
+        assert da.permit_differs(da.read_permit(old_permit), da.read_armed(armed))
+        # Nothing done after the failure: the scheduled start as it was, the pulse DRL1's.
+        assert not any(c[0] == "post" for c in logic.calls)
+        assert channel.blobs[xc.DRILL_BLOB] == _armed_pulse()
+    else:
+        # The permit the new arming's, the scheduled start maybe enabled: the timer stopped is what
+        # keeps the image from playing the state left — it never starts.
+        assert channel.blobs[xc.PERMIT_BLOB] == da.permit_of(da.read_armed(armed))
+
+
+def test_a_timer_that_does_not_stop_is_said_never_hiding_the_first_failure(ops):
+    oro, logic, channel = _drl1_armed()
+    oro.fail, channel.fail_blob = ("disable --now",), xc.PERMIT_BLOB
+    code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
+    assert code == 1
+    failures = [line for line in said if line.startswith("✗")]
+    assert failures[0].startswith("✗ the permit written (orodruin/drill-permit.json): ")
+    assert failures[1] == ("✗ the timer not stopped: the timer: permission denied — make orodruin-drill-disarm "
+                           "now")
+    assert said[-1] == "  the arming is partial: make orodruin-drill-disarm, then arm again"
+
+
+def test_an_arming_whose_file_is_not_written_leaves_the_previous_arming_whole(ops):
+    """The arming's file not written (written by a rename, never half): the previous arming stands,
+    its file, its timer, its permit — the timer never stopped by an arming that changed nothing."""
+    oro, logic, channel = _drl1_armed()
+    oro.fail = ("umask 077",)
+    code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
+    assert code == 1 and said[-2].startswith("✗ the arming written")
+    assert oro.timer == "active" and not any("disable --now" in c for c in oro.commands)
 
 
 @pytest.mark.parametrize("value", ["all", "ALL", "vm-a,all", ""])
@@ -647,6 +731,32 @@ def test_without_days_the_arming_is_drl1_s_as_it_was(ops):
     assert ops.expected_at(ops._schedule(FP)) == ops.expected_at(ops._schedule(FP_DRL1)) == (("tue",), "18:40")
     assert said[-1].startswith("armed: banc-hebdo on vm-celebrimbor-gondolin, tue 19:00 UTC — next "
                                "2026-11-17T19:00")
+
+
+# What a DAYS-less arming writes at NOW, byte for byte: the sha256 (16 hex) of each document, the drill
+# file's fingerprint masked (an edit of banc-hebdo.yaml changes no format). The same five from the
+# arming of origin/main before DRL2b (9628a396e^) and from DRL2e's (DRL2e r1).
+_DRL1_BYTES = {"armed.json": "46b566b6e19df56d", "eregion-drill.service": "0c5b9e98b88d3718",
+               "eregion-drill.timer": "f413a795be45f1c6", xc.PERMIT_BLOB: "f31da85ba352017b",
+               xc.DRILL_BLOB: "f55067b79e85bf9a"}
+
+
+def test_without_days_the_arming_writes_drl1_s_bytes(ops):
+    """Q-R4, to the byte: armed.json, the two units, the permit and the pulse as DRL1 wrote them."""
+    oro, logic, channel = Oro(), Logic(_workflow()), Channel()
+    written, put = {}, channel.put
+
+    def recording(url, headers=None, data=None, timeout=None):
+        written[url.split(CHANNEL + "/", 1)[1]] = data
+        return put(url, headers=headers, data=data, timeout=timeout)
+
+    channel.put = recording
+    code, said = _arm(ops, oro, logic, channel)
+    assert code == 0, said
+    for command, text in oro.files.items():
+        written[next(name for name in _DRL1_BYTES if name in command)] = text
+    assert {name: hashlib.sha256((v if isinstance(v, bytes) else v.encode()).replace(SHA.encode(), b"SHA"))
+            .hexdigest()[:16] for name, v in written.items()} == _DRL1_BYTES
 
 
 def test_an_arming_at_tue_fri_writes_its_rhythm_in_the_arming_the_permit_the_timer_and_the_pulse(ops):
@@ -790,11 +900,12 @@ def test_the_command_hands_the_rhythm_and_the_retention_to_the_arming_and_the_ch
     monkeypatch.setattr(ops, "check", lambda *a, **kw: seen.update(check=kw) or 0)
     monkeypatch.setattr(ops, "disarm", lambda **kw: seen.update(disarm=kw) or 0)
     env = {"EREGION_DRILL": "banc-hebdo", "EREGION_DRILL_TARGETS": "vm-a", "DRILL_ORO_SSH": "ssh orodruin@10.0.0.5",
-           "EREGION_DRILL_DAYS": "Fri, tue", "EREGION_DRILL_AT": "19:00", "DRILL_RETENTION": "9"}
+           "EREGION_DRILL_DAYS": "Fri, tue", "EREGION_DRILL_AT": "19:00", "DRILL_RETENTION": "9",
+           "DRILL_RETENTION_GIVEN": "12"}
     for cmd in ("arm", "check", "disarm"):
         assert ops.main([cmd], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 0
     for cmd in ("arm", "check"):
-        assert (seen[cmd]["rhythm"], seen[cmd]["retention"]) == (TUE_FRI, "9")
+        assert (seen[cmd]["rhythm"], seen[cmd]["retention"], seen[cmd]["retention_given"]) == (TUE_FRI, "9", "12")
     assert "rhythm" not in seen["disarm"]
     env.pop("EREGION_DRILL_DAYS"), env.pop("EREGION_DRILL_AT")
     ops.main(["arm"], env=env, cwd=str(tmp_path), here=str(tmp_path))
@@ -831,13 +942,60 @@ def test_the_channel_s_retention_is_read_in_three_cases_never_an_unreadable_stat
     (dr.DAYS, "2", "", "its longest gap (1 days)"),
     (dr.DAYS, "1", "refuse", "(1 days)"),
     (("tue",), "unreadable", "refuse", "RETENTION=<days> to give it"),
-    (("tue",), "x", "refuse", "RETENTION='x' is not a number of days"),
-    (("tue",), "0", "refuse", "RETENTION='0' is not a number of days"),
+    (("tue",), "x", "refuse", "channel_retention_days='x' is not a number of days"),
+    (("tue",), "0", "refuse", "channel_retention_days='0' is not a number of days"),
     (("tue",), "-9", "refuse", "is not a number of days"),
+    (("tue",), "²", "refuse", "channel_retention_days='²' is not a number of days"),
 ])
 def test_the_retention_guard_refuses_a_rhythm_whose_permit_would_expire(ops, days, retention, verdict, said_):
     got, said = ops.retention_guard(dr.Schedule(days, "19:00", 6, 1800), retention)
     assert got == verdict and said_ in said, said
+
+
+@pytest.mark.parametrize("retention, given, verdict, said_", [
+    # The output read: it is judged, RETENTION= said not taken (DRL2e).
+    ("7", "999999999999999999", "refuse", "retention (7 days; RETENTION=999999999999999999 not taken: "
+                                          "Terraform's state read, its output is judged"),
+    ("9", "1", "", "retention (9 days; RETENTION=1 not taken"),
+    ("9", "9", "", "retention (9 days)"),
+    ("", "99", "", "retention (8 days; no channel_retention_days in Terraform's outputs (a module applied "
+                   "before DRL2b): its floor; RETENTION=99 not taken"),
+    # The state unreadable: RETENTION= taken, and said.
+    ("unreadable", "9", "", "retention (9 days; given by RETENTION=, Terraform's state unreadable)"),
+    ("unreadable", "7", "refuse", "retention (7 days; given by RETENTION="),
+    ("unreadable", "", "refuse", "RETENTION=<days> to give it"),
+    ("unreadable", "0", "refuse", "RETENTION='0' is not a number of days"),
+    ("unreadable", "x", "refuse", "RETENTION='x' is not a number of days"),
+])
+def test_the_retention_is_terraform_s_output_first_retention_given_only_when_the_state_does_not_read(
+        ops, retention, given, verdict, said_):
+    got, said = ops.retention_guard(dr.Schedule(("tue",), "19:00", 6, 1800), retention, given)
+    assert got == verdict and said_ in said, said
+
+
+@pytest.mark.parametrize("digit", ["²", "١٢", "９", "1²"])
+def test_a_retention_in_digits_out_of_ascii_is_refused_as_zero_never_an_exception(ops, digit):
+    sched = dr.Schedule(("tue",), "19:00", 6, 1800)
+    zero = ops.retention_guard(sched, "unreadable", "0")
+    got = ops.retention_guard(sched, "unreadable", digit)
+    assert got == (zero[0], zero[1].replace("'0'", repr(digit)))
+
+
+def test_an_arming_given_a_retention_out_of_ascii_is_refused_and_writes_nothing(ops):
+    oro, logic, channel = Oro(), Logic(_workflow()), Channel()
+    code, said = _arm(ops, oro, logic, channel, retention="unreadable", retention_given="²")
+    assert code == 1 and said[-1] == "✗ RETENTION='²' is not a number of days — nothing armed"
+    assert oro.writes == [] and channel.blobs == {}
+
+
+def test_an_arming_with_the_output_at_7_days_and_retention_far_above_is_refused(ops):
+    """The repro of DRL2e: the output 7 days, RETENTION=999999999999999999, a weekly rhythm — before,
+    RETENTION= replaced the output and armed a permit the channel would delete."""
+    oro, logic, channel = Oro(), Logic(_workflow()), Channel()
+    code, said = _arm(ops, oro, logic, channel, retention="7", retention_given="999999999999999999")
+    assert code == 1 and said[-1].startswith("✗ the permit would expire")
+    assert "RETENTION=999999999999999999 not taken" in said[-1]
+    assert oro.writes == [] and channel.blobs == {} and logic.state == "Disabled"
 
 
 def test_an_arming_whose_permit_would_expire_is_refused_and_writes_nothing(ops):
@@ -938,6 +1096,35 @@ def test_the_disarming_by_its_command_goes_on_without_an_address(ops, monkeypatc
         assert ops.main([cmd], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 1
 
 
+@pytest.mark.parametrize("env_drill", [
+    {"EREGION_DRILL_TARGETS": "all"},
+    {"EREGION_DRILL_TARGETS": "vm-a,all"},
+    {"EREGION_DRILL": "Not a name!"},
+    {"EREGION_DRILL": "../x", "EREGION_DRILL_TARGETS": "ALL", "EREGION_DRILL_DAYS": "funday",
+     "EREGION_DRILL_AT": "25:00"},
+])
+def test_the_disarming_by_its_command_reads_neither_drill_nor_targets_and_disarms_whole(ops, monkeypatch,
+                                                                                         tmp_path, env_drill):
+    """DRL2e: TARGETS=all, a DRILL= that is no name — nothing the disarming does not use stops it.
+    The oracle, the fake world: the permit removed, the scheduled start disabled, the timer stopped."""
+    oro, logic, channel = _drl1_armed()
+    said: list[str] = []
+    real = ops.disarm
+
+    def disarm(**kw):
+        assert kw["oro"] is not None
+        return real(oro=oro, logic_id=kw["logic_id"], channel=kw["channel"], unreached=kw["unreached"], run=logic,
+                    credential=CRED, get=channel.get, put=channel.put, delete=channel.delete, now=lambda: NOW,
+                    say=said.append)
+    monkeypatch.setattr(ops, "disarm", disarm)
+    env = {"DRILL_ORO_SSH": "ssh orodruin@10.0.0.5", "DRILL_AUTOSTART": LOGIC, "DRILL_CHANNEL": CHANNEL,
+           **env_drill}
+    assert ops.main(["disarm"], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 0, said
+    assert said[-1] == "disarmed"
+    assert xc.PERMIT_BLOB not in channel.blobs and logic.state == "Disabled" and oro.timer == "inactive"
+    assert any(c.startswith("rm -f drill/armed.json") for c in oro.commands)
+
+
 # ── The Makefile: the scheduled start read from Terraform, the disarming without Orodruin ──
 
 def _fake_bin(tmp_path, terraform: str):
@@ -987,12 +1174,16 @@ def _make_drill(tmp_path, target, *args, environ=None):
     bindir = _fake_bin(tmp_path, 'case "$*" in *-json*) echo "{}";; *) exit 1;; esac\n')
     log = tmp_path / "python.log"
     fake_py = bindir / "python"
-    fake_py.write_text("#!/bin/sh\nprintf '%s|%s|%s|%s\\n' \"$*\" \"$EREGION_DRILL_DAYS\" \"$EREGION_DRILL_AT\" "
-                       f"\"$DRILL_RETENTION\" >> {log}\n")
+    handed = ("EREGION_DRILL_DAYS", "EREGION_DRILL_AT", "DRILL_RETENTION", "DRILL_RETENTION_GIVEN",
+              "EREGION_DRILL", "EREGION_DRILL_TARGETS")
+    fake_py.write_text("#!/bin/sh\nprintf '%s" + "|%s" * len(handed) + "\\n' \"$*\" "
+                       + " ".join(f'"${v}"' for v in handed) + f" >> {log}\n")
     fake_py.chmod(0o755)
     env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
            **(environ or {})}
-    for var in ("DAYS", "AT", "RETENTION", "DRILL", "TARGETS"):
+    # The test's own make (make test) hands none of its MAKEFLAGS, MAKELEVEL: a make typed in a shell.
+    for var in ("DAYS", "AT", "RETENTION", "DRILL", "TARGETS", "MAKEFLAGS", "GNUMAKEFLAGS", "MAKELEVEL", "MFLAGS",
+                *handed):
         if var not in (environ or {}):
             env.pop(var, None)
     res = subprocess.run(["make", "-s", "--no-print-directory", "-o", "orodruin-known", "-C", str(ROOT), target,
@@ -1007,13 +1198,14 @@ def test_days_at_and_retention_reach_the_check_and_the_arming_from_the_command_l
     res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", "DAYS=tue,fri", "AT=19:00",
                            "RETENTION=9")
     assert res.returncode == 0, res.stderr
-    assert [r.split("|", 1)[1] for r in ran] == ["tue,fri|19:00|9"]
+    # RETENTION= handed apart from Terraform's output, never in its place (DRL2e).
+    assert [r.split("|", 1)[1] for r in ran] == ["tue,fri|19:00||9|banc-hebdo|vm-a"]
     # Without them: none handed, the retention read from Terraform's outputs (none: "", the floor).
     bare = tmp_path / "bare"
     bare.mkdir()
     res, ran = _make_drill(bare, target, "DRILL=banc-hebdo", "TARGETS=vm-a")
     assert res.returncode == 0, res.stderr
-    assert [r.split("|", 1)[1] for r in ran] == ["||"]
+    assert [r.split("|", 1)[1] for r in ran] == ["||||banc-hebdo|vm-a"]
 
 
 @needs_make
@@ -1022,7 +1214,8 @@ def test_days_at_and_retention_reach_the_check_and_the_arming_from_the_command_l
 def test_days_at_and_retention_from_the_environment_do_nothing(tmp_path, target, var, value):
     res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: value})
     assert res.returncode != 0 and ran == []
-    assert "vient de l'environnement : rien n'est fait" in res.stderr
+    assert "comes from the environment: nothing done" in res.stderr
+    assert "TARGETS=VM_NAME" in res.stderr and "<vm>" not in res.stderr
 
 
 @needs_make
@@ -1032,13 +1225,64 @@ def test_days_at_or_retention_in_the_environment_never_stop_the_disarming(tmp_pa
     res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", "DRILL=banc-hebdo", "TARGETS=vm-a",
                            environ={var: value})
     assert res.returncode == 0, res.stderr
-    assert len(ran) == 1 and "environment" not in res.stderr
-    # DRILL or TARGETS from the environment still refused, as before DRL2b.
-    other = tmp_path / "other"
-    other.mkdir()
-    res, ran = _make_drill(other, "orodruin-drill-disarm", "TARGETS=vm-a", environ={"DRILL": "banc-hebdo"})
-    assert res.returncode != 0 and ran == []
-    assert "DRILL or TARGETS comes from the environment: nothing done" in res.stderr
+    # The guard's own words, in English since DRL2e: this assertion bites on them.
+    assert len(ran) == 1 and "nothing done" not in res.stderr and "environment" not in res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("args, environ", [
+    (("TARGETS=all",), {}),
+    (("DRILL=Not a name!",), {}),
+    ((), {"DRILL": "banc-hebdo"}),
+    ((), {"TARGETS": "vm-a"}),
+    ((), {"DRILL": "banc-hebdo", "TARGETS": "all", "DAYS": "tue,fri", "AT": "19:00", "RETENTION": "99"}),
+    ((), {"MAKEFLAGS": "-- DRILL=banc-hebdo TARGETS=all DAYS=tue,fri AT=19:00 RETENTION=99"}),
+])
+def test_the_disarming_target_reads_neither_drill_nor_targets_and_nothing_stops_it(tmp_path, args, environ):
+    """DRL2e: the disarming reads none of DRILL, TARGETS, DAYS, AT, RETENTION — none of them, given or
+    exported, keeps the drill armed; and none is handed to it."""
+    res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", *args, environ=environ)
+    assert res.returncode == 0, res.stderr
+    assert "nothing done" not in res.stderr and "environment" not in res.stderr
+    # The fake python's log: EREGION_DRILL, _TARGETS, _DAYS, _AT, the retention — every one empty.
+    assert ran == ["infra/orodruin/drill_ops.py disarm||||||"]
+
+
+# ── DRL2e: MAKEFLAGS exported, the check's and the arming's variables refused ─────────
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+@pytest.mark.parametrize("var, makeflags", [
+    ("MAKEFLAGS", "-- DAYS=tue,fri AT=19:00 RETENTION=99"), ("MAKEFLAGS", "DRILL=banc-hebdo"),
+    ("MAKEFLAGS", "-- TARGETS=vm-b"), ("MAKEFLAGS", "s -- AT=19:00"), ("MAKEFLAGS", "RETENTION:=99"),
+    ("GNUMAKEFLAGS", "DAYS=tue,fri AT=19:00"),
+])
+def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, var, makeflags):
+    """A MAKEFLAGS, or a GNUMAKEFLAGS (GNU Make reads both), exported in a shell hands its assignments
+    as typed ($(origin): command line): the guard reads the environment make received, and refuses
+    before anything."""
+    res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: makeflags})
+    assert res.returncode != 0 and ran == [], res.stderr
+    assert "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done" in res.stderr
+    assert "TARGETS=VM_NAME" in res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+def test_a_makeflags_of_flags_alone_a_sub_make_and_a_dry_make_go_on(tmp_path, target):
+    """The guard never stands in a legitimate call's way: flags alone in MAKEFLAGS (-s, -j2), a make
+    called by another make (its MAKEFLAGS its parent's), make -n (nothing run), make -C."""
+    for i, environ in enumerate(({"MAKEFLAGS": "s"}, {"MAKEFLAGS": "-j2 --no-print-directory"},
+                                 {"MAKEFLAGS": "-- DAYS=tue,fri AT=19:00", "MAKELEVEL": "1"})):
+        here = tmp_path / str(i)
+        here.mkdir()
+        res, ran = _make_drill(here, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ=environ)
+        assert res.returncode == 0 and len(ran) == 1, (environ, res.stderr)
+    dry = tmp_path / "dry"
+    dry.mkdir()
+    res, ran = _make_drill(dry, target, "-n", "DRILL=banc-hebdo", "TARGETS=vm-a", "DAYS=tue,fri", "AT=19:00")
+    assert res.returncode == 0 and ran == [], res.stderr
+    assert "drill_ops.py " in res.stdout
 
 
 # ── The service's docker run: the options of Annatar's runs on Orodruin (DRL1d) ──────────
