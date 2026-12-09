@@ -818,7 +818,7 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   d'origine ne le voyait pas. GNU Make lit aussi `GNUMAKEFLAGS`, de la même façon. La garde du check
   et de l'armement lit maintenant l'environnement que make a reçu (`/proc/<pid de make>/environ`) et
   refuse si son `MAKEFLAGS` ou son `GNUMAKEFLAGS` porte l'une de `DRILL`,
-  `TARGETS`, `DAYS`, `AT`, `RETENTION` (depuis DRL2f, toute affectation : plus bas). Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
+  `TARGETS`, `DAYS`, `AT`, `RETENTION` (depuis DRL2f, une affectation : plus bas). Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
   `-j2`), `make -C`, `make -n` (rien n'est exécuté). Ses limites, écrites dans le Makefile : Linux
   seulement (sans `/proc`, elle ne voit rien et laisse passer) ; un make appelé par un autre make
   (`MAKELEVEL` > 0) n'est pas jugé, son `MAKEFLAGS` venant de son parent, et un `MAKELEVEL` exporté
@@ -859,7 +859,7 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   `GNUMAKEFLAGS` exportés (DRL2e) refuse donc une affectation qu'ils portent — un nom qui finit par
   un blanc échappé compris (`DRILL_RETENTION\ =999` : make en fait l'affectation de
   `DRILL_RETENTION`, ses mots `DRILL_RETENTION\` et `=999` ; relecture r2, mesuré, M5393), un saut de
-  ligne (make y coupe les mots, M5394) ou un `$` (un `$(…)` dans le nom, M5395 ; relecture r3, mesuré) ;
+  ligne (la garde lisait ligne à ligne et n'en voyait pas la suite ; elle en fait un blanc, M5394) ou un `$` (un `$(…)` dans le nom, M5395 ; relecture r3, mesuré) ;
   `DRILL_VMS=` aussi, le nom public d'`orodruin-exercise` : un refus prudent. Elle est un `override` (ni la ligne de commande, ni `MAKEFLAGS`, ni `-e` ne la remplacent) ;
   un `MAKELEVEL` n'en dispense que s'il vient de l'environnement (un vrai make récursif) ; `make -e`
   (l'environnement devant le Makefile) et `--eval` (du Makefile en plus) sont refusés, d'où qu'ils

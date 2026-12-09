@@ -13,8 +13,8 @@
   itself; the same rhythm's re-arming, the check then the arming, no apply, is shown only when a
   re-arming is expected (`rearm` in `/api/dagorlad/drill`). The arming's and the check's guard of an
   exported `MAKEFLAGS` or `GNUMAKEFLAGS` refuses an assignment they carry, an escaped blank
-  (`DRILL_RETENTION\ =999`, which make reads as `DRILL_RETENTION`'s assignment), a newline (make
-  splits words on it) or a `$` (a `$(…)` in the name) among them: `DRILL_RETENTION=999`
+  (`DRILL_RETENTION\ =999`, which make reads as `DRILL_RETENTION`'s assignment), a newline (the guard read line by
+  line and missed what follows it; it now reads it as a blank) or a `$` (a `$(…)` in the name) among them: `DRILL_RETENTION=999`
   passed before Terraform's output, `ORO_TF=` or `PYTHON=` before the command, `ORO_DRILL_ORIGIN=:` or
   `MAKELEVEL=1` before the guard itself; `DRILL_VMS=` (a public name of `orodruin-exercise`) is
   refused too, a prudent refusal. The guard is an `override` (neither the command line nor

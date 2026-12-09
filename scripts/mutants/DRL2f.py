@@ -49,8 +49,8 @@ MUTANTS = [
      "words NAME\\ and =999 (DRL2f r2)", MAKE,
      "grep -Eq '(^|[[:space:]])(=|[^-[:space:]][^[:space:]]*=)|[$$]'",
      "grep -Eq '(^|[[:space:]])[^-[:space:]][^[:space:]=]*=|[$$]'"),
-    ("M5394", "the guard reading MAKEFLAGS line by line: a newline, which make splits on, hides the "
-     "assignment after it, EREGION_DRILL_TARGETS=vm-b goes on (DRL2f r3)", MAKE,
+    ("M5394", "the guard reading MAKEFLAGS line by line: a newline, followed by a blank, hides the "
+     "assignment after it from the guard, EREGION_DRILL_TARGETS=vm-b goes on (DRL2f r3)", MAKE,
      "tr '\\n\\0' ' \\n' < /proc/",
      "tr '\\0' '\\n' < /proc/"),
     ("M5395", "the guard blind to a $(...) in a name: DRILL_RETENTION$(firstword\\ \\ -)=999 goes on, the "
