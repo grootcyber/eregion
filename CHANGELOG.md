@@ -4,6 +4,409 @@ Notable changes to Eregion. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.8.3] — 2026-12-09 — "the drill reads Azure's answer"
+
+### Security
+- **Both images install `libc6` and `libc-bin` at their fixed version `2.41-12+deb13u6`, the second written and dated exception to « no `apt-get upgrade` », in the same layer as OpenSSL's** (LIBC2, #1918; `docs/operations.md`, « Les exceptions, écrites et datées »). The release gate of 0.8.3 refused both images (Debian 13.8): `libc6` and `libc-bin` in `2.41-12+deb13u5`, with two High CVEs (CVE-2026-84243, CVE-2026-136270), fixed upstream in `2.41-12+deb13u6`. Docker Hub still serves the base digest of 06/12 (`python:3.12-slim@sha256:5b5fe805…`): no base bump to take. Measured on that base, `2.41-12+deb13u6` comes from trixie-security, and installing the five pinned packages brings no other package (five upgraded, none new, none removed). The one exception layer of `glorfindel/Dockerfile` and `annatar/Dockerfile`, right after the `FROM`, as root, byte for byte the same in both, now names `openssl`, `libssl3t64` and `openssl-provider-legacy` at `3.5.10-1~deb13u1` (OSSL1) and `libc6` and `libc-bin` at `2.41-12+deb13u6` (LIBC2): never an upgrade, never a free version, never a second `apt-get` layer. Each exception keeps its own dated comment and way out; the header names both. `libc6` and `libc-bin` leave the layer in the pull request of the base's bump whose digest carries `2.41-12+deb13u6` or newer; the layer itself leaves with its last exception. If Debian replaces that version, the build breaks loudly, on purpose. The release gate is unchanged and as strict: both images, built and scanned on 09/12, show no High or Critical CVE fixed upstream in their system packages (the base alone shows the libc pair and OpenSSL's).
+  - Tests: `tests/unit/test_image_cves.py` (the same layer in both Dockerfiles, each exception's packages at their exact version, one layer right after the `FROM` and before any `USER`, the written exceptions and nothing else installed, each one's reason, date and removal said, the header naming both; the versions read in images already built when `EREGION_EXCEPTION_IMAGES` names them, which replaces `EREGION_OSSL1_IMAGES`); mutants M7393–M7399 (`scripts/mutants/LIBC2.py`); OSSL1's (M1853–M1857) and ZLIB1's that hold the rules of every exception follow the shared layer.
+- **`make bench-restore` restores under the workstation's own restore pair, never the console's** (TOT1e, #1820; `docs/operations.md`, « La paire du poste (TOT1e) »). The console's restore roles can now come off when the restore from a button is switched on (TOT1) without losing the restore from the operator's workstation. A new principal, `eregion-workstation-restore`, is declared in `infra/glorfindel-host/workstation_restore.tf`, off by default (`workstation_restore_enabled`). It holds the three restore roles and Reader at the narrowest scope: Restore and Reader on the bench group (and the vault's, if it is a separate group), Restore Neutralize on each VM of `restore_vms`, Restore Staging on the transit storage account only. It uses a certificate, never a client secret, so nothing secret lives in the Terraform state. The key is drawn on the workstation (`make bench-restore-key`, a 0600 file outside the repository, in a directory it creates 0700; a directory passed with `--dir` that already exists keeps its rights and is refused unless it is already 0700) and never goes to Imladris or into an image; `make bench-restore-check` reads it and signs in once, printing a thumbprint and a date, never the id or the key. Without the pair (a variable missing, the file missing, a link, a second name of the key (a hard link), readable by others, or inside the repository), `make bench-restore` refuses before any cloud call, as its first step. The refusal names the variables, the gesture and where to write them; the console's pair never stands in. The restore gets the pair's id and certificate path, with every client secret taken out of its environment. Nothing bound for Imladris names the pair. The Terraform providers and their lock are unchanged.
+  - Tests: `tests/unit/test_restore_pair.py`, `tests/unit/test_bench_restore.py`, `tests/unit/test_restore_console.py`, `infra/glorfindel-host/tests/workstation_restore.tftest.hcl`; mutants M2583–M2587, M5563–M5564 (`scripts/mutants/TOT1e.py`).
+
+### Added
+- **The grouped block pair's guards and resumptions, behind its switch, still off** (BLK2b2, ref. #1822;
+  `docs/design/blocage-groupe.md` §14, §16, `docs/azure.md`). The maintainer's answers of 07/12, written:
+  a block reads the access of both rules of the pair before writing; a pair someone turned into an allow
+  is never rewritten: the address goes under the second name, alone, judged for the shadow, and it is said
+  (`turned`); only the reassertion puts the pair back as a deny (`glorfindel/reassert_grouped.py`). An
+  address read in the pair with no state entry is kept and said (`foreign`) on a block (in both rules), a
+  lift and a promotion; its card carries `unblock` and `block` for each such address
+  (`glorfindel/response/grouped_cards.py`). The unblock's sweep keeps it too, without saying it: a known
+  limit, until BLK2b5 (`docs/design/blocage-groupe.md` §14). A member whose deny is not on Azure is judged
+  again by `blockable_ip` before it is written; refused, it is dropped, its entry closed, its card
+  `protected_block`. The reassertion counts the right to put back per pair, never per address; a
+  placement cut before its first write (`placing_at`) is resumed once, said in `human_only`, dropped with its
+  `protected_block` card when the protection layer refuses it. The verification and the preparation read the pair's content and number
+  (`readers.py`). A pair whose card is now another VM's is never rewritten nor deleted; a lift never
+  rewrites one half alone. Nothing turns on: the switch (`grouped_names.GROUPED`) stays off until BLK2b5,
+  after the measure on the bench; the migration, the second name's I4D and the fake Azure's limits are
+  BLK2b4's; the perimeter as a list per NSG and its lock, BLK2b3's. From the review's first round: a
+  placement cut off is never resumed over a human lift that failed or still runs (the lift waits); a lift
+  judges the pair's other members again before it writes, as a block does, and says those it drops
+  (`abandoned`); the lift of an entry's mirror passes the NIC of a placement bearing its mark, for the
+  guard of a NIC now another VM's; a turned pair put back to a deny names, on its card and in the report,
+  the addresses its allow held with no entry here, not carried over (`not_carried`).
+  - Tests: `tests/unit/test_grouped_guards.py`, `tests/unit/test_invariants_grouped.py` (the invariant
+    machine with the switch on, its own factory and its own key in Hypothesis's database; it runs with the
+    rest of the suite, not at night, capped at 200 sequences under xdist — the whole budget waits for a
+    workflow step running it alone); mutants M2573, M2574, M2575, M2589, M2590, M2593, M2594,
+    M5566 to M5569, M5533, M5587 and M5599 (`scripts/mutants/BLK2b2.py`).
+- **A subnet's perimeter as one list per NSG, Glorfindel's own, behind the grouped switch, still off**
+  (BLK2b3, ref. #1822; `docs/design/blocage-groupe.md` §8, §14, §16). The maintainer's answer of 07/12
+  (BLK2-Q4, « Liste par NSG, la nôtre »), written: with the switch on, « Extend to subnet » writes the
+  address into `glorfindel-block-perimeter-<the NSG's fingerprint>` (`-out`; `perimeter6` for IPv6),
+  one pair for every perimeter address of the NSG, rebuilt from the state, never a pair per address
+  (`glorfindel/providers/azure/perimeter_list.py`). An address leaves the list only when every holder
+  of it let go (BLK1c); each rewrite runs under the NSG's lock between processes (L27, BLK2-Q5) and is
+  noted before and after, with the address and its holders, so L1W tells Glorfindel's own write from a
+  third party's change of one address; the intention is on disk before the list's PUT. A member is
+  judged again before it is written (BLK2-Q6): one the guard refuses now that Azure no longer holds is
+  abandoned, said. An addition while the list is turned is refused, said; the reassertion puts the list
+  back (BLK2-Q2). The promotion takes the address out of the VM's grouped pair only once the list
+  reads back as covering it, no allow in between. A perimeter pair per address moves into the list by
+  BLK2b4's path, persisted before removal; one an allow separates from the list stays, said (I4D).
+  The migration changes the form only, never a flow: the list gets what Azure holds in it now, half by
+  half, plus the address moved in, never the state's members — one Azure lost stays lost, in every
+  mode, the reassertion's to judge by its VM's mode; an old pair someone widened (a source added, a
+  /24) or narrowed (a port, a protocol) is neither taken over nor deleted, checked again just before
+  the delete (the reprise and the block path too); a list someone narrowed (a protocol, a port, or its
+  other side) is never rewritten by the migration — it would be widened to Glorfindel's whole form and
+  close a flow in every mode: kept as it is, nothing written, said (« the list's form changed by
+  someone », the reassertion's to judge); nor is any other attribute of the list someone changed put
+  back, each rule read as the migration would write it: a rule turned the other way (it would read its other side,
+  `*`, as members and close every flow of that side behind the subnet's NSG), a member that is no
+  address (`*`, `any`, a range, a tag, an application security group), a number moved after a
+  customer's allow — kept as it is, nothing written, said; a rule gone or turned into an allow changes
+  no flow either; one a customer's allow separates from the list's
+  planned number, before it, stays, said (« moved, it would close more »); away from the watch's host,
+  an address the state doesn't know in it refuses its delete (BLK2-Q5). A member abandoned by the
+  guard is every holder's: the other VMs that held it are said (`held_elsewhere`, their card), never
+  written from the writer's lock — a VM's state is written under its own lock alone, by its own path
+  (its next write of the list abandons it, its unblock drops it); no holder writes the member again
+  while the guard refuses it.
+  BLK1 counts each address of the list as its own pair, once whoever holds it (§10). Limits, said in §8:
+  a migration that wrote only part of the list stays stuck without saying so until the address is
+  lifted — nothing opened, nothing closed (BLK2b5 will say it); a list rewritten from the state, by a
+  block or a lift of another address, puts back the members Azure lost, whatever the holder's mode (L1W,
+  « written again, it is back »; never the migration). Off — the default,
+  and on `main` — nothing of this is written: no behaviour changes. Nothing is switched on before BLK2b5.
+  - Tests: `tests/unit/test_perimeter_list.py`; the invariant machine with the list
+    (`tests/unit/test_invariants.py`, grouped run); mutants M2592 (redescribed), M5577–M5584,
+    M5663–M5669, M5672–M5675 (`scripts/mutants/BLK2b3.py`).
+- **The move into the grouped block pair, behind its switch, still off** (BLK2b4, ref. #1822;
+  `docs/design/blocage-groupe.md` §7, §8, §10, §11, §14). The maintainer's answer of 07/12 (BLK2-Q1,
+  « Watch partout »), written: the watch's reassertion pass first moves every VM's pairs per address into
+  its NIC's grouped pair, whatever its mode, `human_only` included — the form only, never a new block, said
+  in the report (`glorfindel/response/grouped_migration.py`): each half of the grouped pair gets what Azure
+  holds in it now, plus the moved address, at its number — never the state's members (one Azure no longer
+  holds is not written again), never the union of both halves (a foreign address held one way stays one
+  way), the grouped pair never moved up past an allow. The migration runs in its own `try`, before the
+  reassertion's: an exception of it never skips the reassertion. An address the guard refuses now is moved
+  anyway, still held on Azure, and said on the card (ISO9). The grouped pair is written and read back
+  before the old pair is taken off; the grouped placement is persisted with the old one kept, so a crash
+  anywhere leaves both placements named and the next pass ends the move; it runs under the VM's lock
+  (`glorfindel/providers/azure/grouped_migrate.py`). An old pair an allow separates from the grouped pair
+  stays, said (I4D, its second name included, and the other way: a grouped pair numbered before it with an
+  allow between keeps the old pair, nothing written); a kept pair is neither counted as moved nor chosen
+  again at the next pass; an old pair gone from Azure, a half alone or a turned pair is
+  left as it is, and so is a grouped pair someone narrowed to a protocol or a port: never rewritten at every
+  port, and a resumed move never takes the old pair off behind it. A promotion (« Extend to subnet ») takes an address out of the grouped pair only once the
+  perimeter's two rules read back as a block of it and no allow lies between (`grouped_cover.py`);
+  otherwise the address stays in the grouped pair, said. The admission counts by NSG and by direction:
+  an NSG past its rules or a side past its addresses refuses the grouped pair before anything is written
+  (`grouped_limits.py`); past 200 addresses, BLK1's room is counted first (an address it would lift makes
+  room), and BLK1 counts an address on its old pair and on the grouped pair of the same NSG once. A
+  refusal held one way by a half alone stays that way, only its entry kept (C3); the unblock's sweep
+  keeps a grouped pair whose NIC is another VM's now, read again before any write (C4, in part: a pair
+  aiming past the VM's current addresses is still taken off, as I4C says; holding it is left to BLK2b5).
+  The fake Azure refuses past each limit of Azure's page (priority 100-4096, 2,000 rules per NSG, 6,000
+  addresses per side), each a HYPOTHESIS to measure on the bench; the floor spares the quarantine's
+  forensic rules by name (ISO10b writes them at 70-90, unmeasured, R-A10). The watch's journal type
+  `grouped_migrated` is not a decision, mirrored in the console. Nothing turns on: the switch (`grouped_names.GROUPED`) stays off until BLK2b5.
+  - Tests: `tests/unit/test_grouped_migrate.py`, `tests/unit/test_invariants_grouped.py` (two rules: a
+    block per address with the switch off, and the migration under a drawn fault, no attacker flow opened nor
+    closed); mutants M2570, M2571, M2572, M2576, M2577, M2588, M2591, M2595, M5565, M5570 to M5573 and M5613 to
+    M5622 (`scripts/mutants/BLK2b4.py`).
+- **The drill's rhythm, made configurable: the design note** (DRL2, #1901; `docs/design/drill-rythme.md`). Every place where the drill assumes one occurrence a week, with its file and line; where the rhythm should live (recommended: in the arming, `make orodruin-drill-arm … DAYS=tue,fri AT=19:00`, bounded by a ceiling the image checks at each occurrence — at most one a day, at least 23 h apart — so the three deciding inputs stay the image, the arming and the clock); its form (weekdays and one UTC hour); the Logic App (a list of days in its Terraform variable, the arming still refusing « apply first »); the permit and Imladris's absence alarm (the rhythm read from the permit, alerting only); a skipped occurrence (still counted as played, no catch-up); the cost of one more occurrence; the console (shows, never writes to Orodruin); seven questions for the maintainer (Q-R1 to Q-R7) and the code lots that follow (DRL2a, DRL2b, DRL2c). No code changes: the drill still runs on Tuesdays.
+- **Two disposable bench VMs for a dated bench, set up and torn down by a targeted apply** (EPH1, #1880;
+  `docs/operations.md`, "Les VM jetables du banc (EPH1)"). `infra/terraform/topo_ephemeral.tf` adds the
+  `ephemeral` topology: two VMs in `rg-celebrimbor`, each with its own public IP, sharing one VNet, one
+  subnet and its NSG, their own and not the bench's (Glorfindel's rules kept on a re-apply,
+  `ignore_changes`), the monitoring agent and the bench DCR (discovery through
+  Heartbeat), and protection in the bench vault (daily policy). They are not enrolled and always on. The
+  topology stays `enabled: false` in `config.yaml`. `make celebrimbor-plan|up|down TOPO=ephemeral` passes
+  only its `-target`s (`TOPO_TARGETS_ephemeral`); a mixed `TOPO=` list is refused before terraform and
+  before the subscription guard (no `az` call on a refusal), the guard then runs for a targeted topology. While the state holds the disposable VMs, `make celebrimbor-up` refuses any
+  apply that is not targeted on them (no `TOPO`, `multinic`, `sharednsg`: the topology is off there,
+  the apply would destroy them) before `terraform apply`; without them in the state, nothing changes.
+  That guard closes on a state it cannot read: a `terraform state list` that fails for any reason but
+  the absence of a state (a new workspace) refuses the apply. A `TOPO` with an empty element (`,`,
+  `a,,b`, `a,`, a blank) is refused before terraform and before the subscription guard: its list was empty, and the scoped destroy then ran
+  with no `-target`; the scoped destroy also refuses an empty target list on its own. `celebrimbor-init`
+  waits for the `TOPO` check, so the order holds under `make -j`.
+  Nothing in the file references a managed bench resource: the resource group, the DCR, the vault and its
+  policy are read by name, so a target pulls nothing from the bench.
+  `make celebrimbor-ephemeral-backup` asks for a first recovery point when the apply comes after the
+  nightly backup. On the Imladris side, `ephemeral_vms` (in `ephemeral.auto.tfvars`, ignored by git, with
+  an `.example`) adds the VMs, for their lifetime, to both the session-drain list and the restore
+  neutralisation list, VM by VM. An empty list changes nothing; every terraform test of Imladris pins it
+  empty, so a local run stays green while the workstation's file is filled. A VM already in a committed
+  list (any case), a name given twice or a path instead of a name are refused at plan. Not on these VMs:
+  the VNet flow log (no flow corroboration there) and the `/mnt/testdata` data disk.
+  - Tests: `tests/unit/test_bench_ephemeral.py`, `tests/unit/test_glorfindel_host.py`,
+    `tests/unit/test_bench_flow_logs.py`; `infra/terraform/tests/ephemeral_target.tftest.hcl` (every bench
+    resource poisoned, the targeted plan passes), `infra/terraform/tests/ephemeral.tftest.hcl`,
+    `infra/glorfindel-host/tests/ephemeral.tftest.hcl`; mutants M5676 to M5679 and M6021 to M6024 (`scripts/mutants/EPH1.py`).
+- **The in-memory Azure holds the sessions a VM keeps open** (ISO6, #1535; `docs/design/preuves.md`). A session opens when the NSGs let it in, no rule closes it, only a `ss -K` in the VM does (the isolation's drain, a block's cut), its filter read as `ss` reads it (`and` and `or` of one rank, from left to right, measured on iproute2 6.1.0); the VM's own links to the WireServer, IMDS and the loopback, which a drain leaves; none on a VM deleted or deallocated. The invariant machine opens them (`someone_logs_in`, `block_after_a_login_seen`) and judges them from the test's journal: I3K (what a block's cut counts left is what is left of the attacker's sessions; a block with no login seen says « new connections only »; an isolation whose drain says them cut leaves none but the forensic access's) and I4K (a cut closes the attacker's sessions on its VM, nothing else). No existing oracle changed, no ceiling raised. The `ss` reading of an IPv4 address on a dual-stack socket is the strictest one; measured locally (iproute2 6.1.0, the loopback), `ss` is looser (`dst a.b.c.d` names the dual-stack socket too), the VM image's `ss` to confirm at the second pass.
+  - Tests: `tests/unit/test_fake_sessions.py`, `tests/unit/test_invariants.py`; mutants M5683–M5685.
+
+### Changed
+- **The watch is the authority on the grouped pair: away from it, a gesture that would drop an address it
+  doesn't know is refused** (BLK2b2, ref. #1822; `docs/operations.md`, `docs/design/blocage-groupe.md`
+  §16, BLK2-Q5). The CLI marks its connector (`glorfindel/grouped_host.py`); on a host without a live
+  watch, a grouped block or lift that meets an address unknown to this host's state writes nothing and
+  says so (`AwayFromTheWatch`), naming `docker exec -it eregion-watch glorfindel …` and the new
+  `--merge-azure-list` flag of `glorfindel block` and `glorfindel unblock`, which writes the union of the
+  state and Azure, said (`merged`). The lift and the reset keep such a pair and say it; the reset never
+  merges. A derogation from CMD1 (said, never refused) for the grouped path alone; off, nothing changes.
+  `glorfindel respond` builds its connector marked the same way, never merged
+  (`grouped_host.connector_here`).
+  - Tests: `tests/unit/test_grouped_guards.py`.
+- **Contract `fournisseur` 1.0 (rewritten before the freeze): the attribute `grouped_host` out of the
+  contract** (BLK2b2, ref. #1822; `docs/design/contrats-publics.md`). The Azure connector's mark of the
+  CLI's host joins `explicit_credential` and `list_nsgs` in `OUT_OF_CONTRACT`.
+  - Tests: `tests/unit/test_provider_interface.py`, `tests/contracts/`.
+- **Contract `fournisseur` 1.0 (rewritten before the freeze): the hook `migrate_grouped` declared** (BLK2b4,
+  ref. #1822; `docs/design/contrats-publics.md`). Eighteen hooks: by default not provided, nothing moves,
+  the pairs per address stay (the form of an adapter without a grouped pair); the 1.0 line of
+  `tests/contracts/fournisseur/empreintes.json` and its sample are rewritten.
+  - Tests: `tests/unit/test_provider_interface.py`, `tests/unit/test_contracts.py`, `tests/unit/test_release_contracts.py`.
+- **Contract `fournisseur` 1.0 (rewritten before the freeze): the hook `perimeter_nsg_now` declared, and CTR5's re-reading of the core sees a read on a connector's class** (CTR5b, #1864; `docs/design/contrats-publics.md`, §2.4 and « CTR5, en place »). The reassertion's put-back of a perimeter pair asks the provider which NSG the VM's subnet carries now before it writes (RSM3, `glorfindel/reassert_gone.py`, `refused_elsewhere`); it read that member by `getattr(type(connector), "perimeter_nsg_now", None)`, neither declared nor in `OUT_OF_CONTRACT`, and CTR5's re-reading did not take `type(connector)` for a connector. It is now the seventeenth hook (`glorfindel/providers/declared.py`, `Hooks`, `FOLLOWS`), read through `provided(connector, "perimeter_nsg_now", on_class=True)`: `on_class` keeps what the read on the class did — only an adapter whose class carries its own provides it, a double that answers every name (a `MagicMock`, with a spec or not) or holds it on the instance alone is asked nothing, as before. Its default claims nothing: an adapter that keeps it (AWS, the sample) — the put-back asks nothing, as before, never refused for « no NSG » nor checked against the NSG its entry records; the readiness says it does not follow it (`provider_unfollowed`). Azure: unchanged. The re-reading of the core takes `type(<connector>)` for a connector; run on the code of `dd4d529b7`, it names `perimeter_nsg_now` at `glorfindel/reassert_gone.py:148`. The contract's table and sample follow: its line `1.0` rewritten, the 1.0 adapter's sample naming the hook's default. The number stays `1.0` until the freeze at 1.0.0.
+  - Tests: `tests/unit/test_provider_interface.py` (a put-back on an adapter that cannot say asks nothing, for the sample, AWS, `MagicMock` with and without a spec, a bare object and an instance-only member; one that says is asked, refused on another NSG, on none, or unread; a read on the class seen), `tests/unit/test_contracts.py`, `tests/unit/test_reassert_gone.py`; mutants M5595–M5596 (`scripts/mutants/CTR5b.py`).
+- **A local network gateway alone in its resource group is now read, its address never blocked** (ISO15c, #1831, R-B16; Jonathan 07/12, Q23 C; `docs/azure.md`, « Les sites du client, lus avant un blocage »; `docs/design/registre-isolation.md`). The network SDK lists local network gateways group by group only, and the discovery read the groups where another listing had found a VNet, a NIC, a public IP, a prefix or a frontend: a gateway alone in its group (an `rg-onprem` holding it and nothing else) was never listed, the address of the client's VPN device and its site's range blockable as the Internet's, without a word. The discovery now lists the subscription's resources filtered on the type `Microsoft.Network/localNetworkGateways` (azure-mgmt-resource, `resources.list`, one request a read, paged; the Reader role already holds `Microsoft.Resources/subscriptions/resources/read`) and reads, by group, the groups it names together with those the other listings hold, each once. That listing refused (403), throttled (429), failing, or its package absent makes the read partial, said (« local network gateways (the subscription's listing by type) »): the gateways the read before held are kept, the `client_network_unreadable` card opens — never an address made blockable in silence. The groups a listing not read leaves unknown are said only when the listing by type failed too. Cost: G + 3 calls every 10 minutes (G + 2 before). New dependency: `azure-mgmt-resource` in the `glorfindel` extra (26.0.0 locked in `requirements/glorfindel.txt`); a lock change, so the LLM harness (`make llm-compare`) runs before Imladris is redeployed: Jonathan ran and signed it on 09/12 (`make llm-compare … ATTEST=1`, `make harness-sign`) against the lock of v0.8.2, 52 of 54 decisions judged right on both sides, no draw lost; the two others, both on the modest disk write, wrong with high confidence on both sides. It ships with this change (`requirements/harness.json`), and the site's harness figure moves to it (`docs/proofs.json`, `docs/adoption/index.html`). Still open: the lag of ARM's listing after a gateway is created is not measured (a group another listing names is still read); the connectivity subscription of a landing zone is not read (MSUB1). Mutants M2555–M2559 caught.
+  - Tests: `tests/unit/test_client_sites_by_type.py`, `tests/unit/test_client_sites.py`, `tests/unit/test_client_network.py`, `tests/unit/test_client_sites_said.py`, `tests/unit/test_sdk_mgmt_contracts.py`.
+- **The console says a lift's receipt** (ISO23c; `eregion_console/lift_view.receipt_said`). The toast of a release or a reset by a button lists the plan's lines, the rules taken off (`taken_off`), those left (`left`, on a partial result too) and what stays in place, as text, at most 12 lines, each at most 300 characters save a line whose end from its gesture (the gesture and « , or run the release again ») runs past 237 characters: then at most 60 + 3 + that end (the gesture never cut; a rule left runs past 300 from a gesture of 212 characters, 387 with Azure's longest names) — a line cut says it (« … »), a rule left keeps its gesture whole (its middle cut, never its end), and a failure's reason is cut at its « — » only for the two heads its lines repeat; a deleted VM's says « Isolation lifted — <vm> is deleted », never « back online ».
+- **Written as a limit**: the queue's release (alone: the queue's reset reads it again) reads its plan once, never again under the VM's lock; a VM created again in between would be lifted on the plan of a deleted one. **The bench measurement is still to do**: a VM really deleted during its quarantine, lifted by the CLI and by a button.
+  - Tests: `tests/unit/test_gone_vm_recreated.py`, `tests/unit/test_lift_receipt_console.py`, `tests/unit/test_bench_snapshot.py`; mutants M5542–M5546, M5560–M5562, M5585, M5586.
+- **Written as a limit** (ISO23d): a NIC's 404 under a VM there is read as a deleted VM by the lift's sweep (`gone_left`) and the unblock's, without reading the VM again. Nearly unreachable (Azure refuses to delete a NIC attached to a VM), and the probation opens anyway (the plan reads the VM); to fix later.
+- **Written as a limit** (ISO23d, the review r1): the queue's receipt and the console's note keep a request's id with its trailing slash (their readers compare after `rstrip`, no effect measured), and the queue's other verbs (`isolate_vm`, `block_ip`, `promote_block`, `snapshot`, `unblock_ip`, `hold_lift`, `clear_lift_hold`) do not take it off; to normalise later.
+- **The console's bound of a rule left, said right** (ISO23d, the review r1): the end kept whole runs from the gesture to the line's end (« , or run the release again » included), so a rule left runs past 300 characters from a gesture of 212, 387 with Azure's longest names; `changes/ISO23c.md` and `docs/design/levee-probation.md` §3.4 corrected.
+  - Tests: `tests/unit/test_gone_vm_crossreview.py`, `tests/unit/test_gone_vm_recreated.py`, `tests/unit/test_lift_receipt_console.py`; mutants M5605–M5612.
+- **What a block does to sessions already open, measured and written** (ISO6, #1535; `docs/design/registre-isolation.md` R-B17, `docs/azure.md`). On the bench on 08/12 (a VM in `non_disruptive`, an address blocked by hand from the CLI, the block verified): the address's new connections refused 6 times out of 6, from 90 s to 7 min 46 s after the block; two sessions open before it (one writing, one idle under a keepalive of 120 s) intact more than 9 min after; the lift verified. A block set by hand from the CLI never cuts a session (a card approved cuts when its proof is held, ISO6b). R-B17 is measured for Azure only; the cut after a login seen (ISO6b) is still to measure, at the second pass on the bench. The card's and the feed's texts read again: right as they are (« were cut too » is said with its scope, host TCP sessions of that address only).
+- **The option « local model », and the model's price said at the watch's start** (MBC3, #1863;
+  `glorfindel/model_price.py`). `GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY=N` counts each call at the real budget's day
+  divided by N, whatever price LiteLLM reads (an unknown one too): N calls a day for a model LiteLLM cannot price
+  (`openai/<model>` served by vLLM or LM Studio, `hosted_vllm/…`), each envelope and share then bounding so many
+  calls. Malformed, 0 or less, not a whole number, above a billion, or with a real budget of $0, the option is off
+  and the start says so in yellow — never a bound of 0, never none, never a start that fails; it never raises the
+  ceiling per minute (PRT1). It counts this watch's own calls only: a line of Annatar's planner of an unknown price
+  keeps the configured unknown price. At its start
+  the watch prints one line: its model, whether it is local, the price read per million tokens in and out, its
+  source (LiteLLM's online or shipped map, as LiteLLM recorded it at import: no request) and how the breaker counts
+  it — in yellow when a call is counted at the unknown price, or when the option is set on a model that is not
+  local and that LiteLLM prices above $0; for a local model at $0 it names the option for a bound a day. Passed to
+  the watch's container by
+  `docker-compose.yml`. The console's Guardrails section is unchanged: under the option, the dollars it shows are
+  exact, each call being the real's day / N.
+  - Tests: `tests/unit/test_model_price.py`; mutants M5593–M5594, M5598.
+- **On a wide screen, the sky's lists grow with the room beside the circle** (SKY15, #1846; Jonathan 07/12, on a 34″ screen, then on a mockup; `docs/design/console.md`). On a 34″ (3423 × 1260), the lists' text stayed at 11 px in 440 px columns, 667 px of empty sky between To judge and the circle. In the « sides » arrangement only, the four lists (To judge, the feed, GUARDRAILS, the legend) now take one factor from the room beside the circle: 1 under 440 px, then the room ÷ 440, at most ×1.5 (`InfraSky.listZoom`), set as their CSS zoom; their columns follow their text (660 px at ×1.5). It follows the browser's window, never the screen. The lists' places are still counted in the sky's pixels: widths and positions written in the list's own (÷ the factor), heights read as drawn, the feed's lines and its clip along the arc at the same scale. Measured in Chromium with 14 cards: on a 34″, ×1.5, the text at 16.5 px, 12 of 14 cards seen with a group of 8 unfolded (14 before, at 11 px), the legend one line a row; in QHD (2560 × 1305), ×1.3, the 14 seen; at 1920 × 1080 and 1600 × 900, unchanged. The circle at the right, under it, the table and the phone are unchanged. The bubble and the details window keep their size. Mutants M5526–M5532 caught
+  - Tests: `tests/unit/test_console_sky_lists.py`, `tests/unit/test_console_sky_feed.py`.
+- **The satellites' words keep clear, details at the lists' zoom, the signals not processed on one line** (SKY17, #1857; Jonathan 07/12, on a mockup, the three answers recommended; `docs/design/console.md`). In the sky, a satellite's name and line no longer pass under a star: they take the first of four places — as drawn, the other side of its ring, under it, over it — where they touch nothing the sky draws (a sun's words, a star and its name, a satellite's ring) nor another satellite's words; none free, they stay as drawn. Measured on the screen at each draw; a label that touches nothing does not move, a hidden sky moves nothing. On the mockup, at 34″ as in FHD, the NSG's line under « vm-sentinel »: 1 overlap, then 0. In the sky, the details window now takes the lists' zoom (SKY15, up to ×1.5), its height still bound to 92vh of the screen; closed, ×1 again; the bubble stays at ×1 (larger, it goes under its VM and scrolls). In To judge, the « Signal not processed » cards (cycle_failed, no action, no rule: the model did not answer) hold one line, « no rule », the real and the exercises apart — a model outage no longer makes one line per VM; the other cards without a rule stay alone. An identity card's directory is now read from its plan first (IR1ca, `identity_plan.tenant`), named as the config writes it, before its rule — whether or not its rule is in the config, before /api/config is loaded; its rule only for a card written before IR1ca. Windows opened from inside details (« 📋 Cmd », « ⚡ Review & turn on ») keep its zoom until closed. Mutants M5552–M5559 and M5603–M5604 caught (a crowd of satellites holds the rings and their words between them)
+  - Tests: `tests/unit/test_console_sky_labels.py`, `tests/unit/test_console_judge_group.py`, `tests/unit/test_console_sky_judged.py`.
+- **The sky's model and the table's dot are measured on the page's own reading of a watched tile's health** (SKY18, #1888, after the review of SKY16; `docs/design/console.md`). Two of SKY16's tests ran the sky's model on a health the test made up, and looked for the table's dot in the code. They now run IDT1's `_tileHealth` on one watch status and its rules, through `_skyModel` (the health it gives each of the sky's tiles) and `_renderNsgNode` (the table's dot): the dot says what the model says, grey for silent logs, red for a rule in error, green when fresh, and a dedicated directory's tile never takes the watch's health. The core's colour drawn from that health stays measured by the drawing's own test (M5548). The centre's card's list of the watch's cards is documented with its ×N. Mutants M5547–M5551 still caught.
+  - Tests: `tests/unit/test_console_sky_watch.py`.
+- **The table tile's health is no longer checked by looking for its code** (SKY19, #1891, after the review of SKY18). IDT1's test of the dot still looked for two of the page's lines: the dot reading `_tileHealth`, and `_tileHealth` itself. SKY18's test runs both, on one watch status, so those two checks are gone. That test gains the one case they alone held: a tile of Entra ID whose rule is bound to no backend, its logs silent, never takes the watch's health, in the sky or on its dot. The dot's colour line stays checked, since its cards' blue and purple are run nowhere else; mutant M7608 is still caught by it.
+  - Tests: `tests/unit/test_console_watched_tiles.py`, `tests/unit/test_console_sky_watch.py`.
+- **The r1 of SKY19's three minors** (SKY20): the comment of `test_console_watched_tiles.py` names the mounting it shares and its two tests; the unbound scene of `test_console_sky_watch.py` says it is a state of transition (the watch reads no table of a rule bound to no backend, until its next read); `docs/design/console.md` cites SKY19's case in SKY16's Tests paragraph.
+- **The seven minors of the r1 of SKY20 and of VRF1** (SKY21, #1907): nothing the operator sees changes; what those reviews found unmeasured is measured, and what promised too much is reworded.
+  - The sky's satellites stand as their tiles: an order limits crossings, it cannot forbid them — the comment of `infra_sky_draw.js`, the test's docstring, SKY20's entry and its brick no longer promise that two lines never cross. `facing` is measured on its own past -180° (a vault's tile at -150°, seen from RECOVER's arc) and on a circular mean (a pair at 170° and -170°); a crowded DETECT, eight workspaces and a « +N » of the three smallest, is drawn by group and without one: each where its tiles stand, the « +N » among them, no two satellites' lines crossing.
+  - Verify's line of meaning follows the card's verdict, never a step's reason: a « NOT held » whose author's sessions (a step not counted) had no reader of their tenant keeps its line, never followed by « not connected to this card's tenant ».
+  - `docs/design/console.md` cites SKY20's tests and mutants, says that `_NO_READER` is the console's constant recognising the watch's words, and that Verify's toast stays 10 s (6 s before VRF1).
+  - Tests: `tests/unit/test_console_sky.py`, `tests/unit/test_console_sky_wires.py`, `tests/unit/test_console_identity_verify.py`.
+- **An identity card's 🔎 Verify says what it reads and what its answer means** (VRF1, #1894; Jonathan's decision, 08/12). The button has its bubble, as the lift's: the watch reads Entra again, read only — is the plan below applied? Nothing changed, nothing judged; the verdict stays with the card's answers. Under each answer, and in its toast, a line of meaning: « held », the plan is applied; « NOT held », not applied yet — the expected answer on a credential the operator keeps, legitimate, not an alarm; « unreadable », it cannot tell. An « unreadable » for want of a reader of the card's tenant (the test tenant's reader not configured, or another tenant) says in plain words that the watch is not connected to that tenant yet, ahead of the variables its reason names. `docs/observation.md` gains « Verify n'est pas un verdict » in « Juger chaque carte ». Nothing changes in `entra_check.py`.
+  - Tests: `tests/unit/test_console_identity_verify.py` (the page's own `_identityPlan` and `verifyIdentity`, on cards and answers of the watch, its reader chosen by the card's tenant).
+
+### Fixed
+- **A reset no longer takes another NIC's grouped pair for a perimeter block** (BLK2b2, ref. #1822;
+  `glorfindel/providers/azure/sweep.py`). Found by the invariant machine with the switch on: on a NSG two
+  NICs read, one NIC's pass said the other's grouped pair `kept_perimeter` and marked it seen, so its own
+  NIC's pass skipped it — the reset said `swept`, cleared the entries and left the pair on Azure. A grouped
+  name is never a perimeter block: it is left to its own NIC's pass. Off, no grouped name is ever written.
+  - Tests: `tests/unit/test_grouped_guards.py`
+    (`test_the_reset_never_takes_another_nics_grouped_pair_for_a_perimeter_block`); mutant M5567.
+- **A half alone that holds only the lifted address is deleted by its lift** (BLK2b2, ref. #1822;
+  `glorfindel/providers/azure/grouped_lift.py`). Found by the same machine: a crash between the two halves
+  of a first block left one half holding that address alone; the lift and the unblock's sweep kept it
+  (`to examine`), so the address stayed cut one way behind every unblock. Nothing else is in it: the lift
+  and the sweep delete it. A half alone that holds other addresses is still never rewritten, and said.
+  - Tests: `tests/unit/test_grouped_guards.py`; mutants M5568, M5569.
+- **The rules per NSG said by Azure's page, 2,000, no longer 1000** (BLK2b4, ref. #1822; `docs/azure.md`,
+  `docs/design/registre-isolation.md`). Azure's limits page, read on 07/12, says 2,000 rules per NSG;
+  the texts said 1000. Not measured on the bench.
+  - Tests: none (a text); the docs checks hold (`tests/unit/test_docs_budget.py`, `tests/unit/test_doc_anchors.py`).
+- **The move into the grouped block pair and the promotion change the form only, the switch still off**
+  (BLK2b4b, #1878, ref. #1822; `docs/design/blocage-groupe.md` §7, §11, §14). A cross-review of BLK2b4,
+  sorted on the in-memory Azure, found three cases where, with the grouped path turned on in tests, the
+  migration or the promotion opened a flow. Now: an old pair whose NIC side names an address the NIC no
+  longer holds (another VM's since, on a shared NSG) is kept and said, its resumption included, never
+  moved; the migration deletes only the names it judged (the placement's rule and its `-out`), never the
+  NIC's second name; the promotion proves the perimeter's coverage on the NIC's addresses read now and the
+  grouped pair's NIC side read on Azure, never on the addresses recorded in the placement (the NIC
+  unreadable: the address stays in the grouped pair, said). `migrate_grouped` reads its switch, its dry run
+  and its host before the VM's lock: off, it takes no lock and reads nothing; away from the watch
+  (`grouped_host` set), it is refused, nothing written (BLK2-Q5). The perimeter's list is judged again on
+  the very read it is written from: a rule someone turns between the two reads is never written as a `*`
+  member. Nothing turns on: the switch (`grouped_names.GROUPED`) stays off until BLK2b5, which also
+  inherits the limits written in §14 (a rollback from on to off, BLK1's merge feeding `over_cap`, the
+  admission judged pair by pair, the turned grouped pair of another NIC of the VM).
+  - Tests: `tests/unit/test_grouped_form_only.py`; mutants M5623 to M5627 and M5629
+    (`scripts/mutants/BLK2b4b.py`). `scripts/manuel.py` reads a part's follow-up (`BLK2b4b`) as a lot name.
+- **The orphan sweep no longer keeps a deleted VM's block cutting off a VM in probation** (BLK2b4c, #1881,
+  ref. #1822; `docs/design/blocage-groupe.md` §14, `docs/design/levee-probation.md`). A VM blocked, then
+  deleted with its NIC, its address handed to another VM that a release had put in probation: since LEV4,
+  the sweep counted a probation as holding any rule that cut its VM, so the deleted VM's block stayed,
+  cutting the VM in probation off for nothing. A probation now holds its own port rule only. This is a fix
+  on the path in use today, the grouped switch off too; the invariant machine found it (U1).
+- **The grouped block pair, still switched off, keeps its form and is found when its state is lost**
+  (BLK2b4c, #1881, ref. #1822; `docs/design/blocage-groupe.md` §8, §14). With the grouped path turned on in
+  tests: a lift, a promotion or the lift's sweep that takes an address out of a grouped pair rewrote it
+  whole, its protocol and ports back to `*`, so a pair a third party had narrowed to one port closed the
+  other ports of the other addresses; the rewrite now keeps the form it read, and its read-back checks it.
+  The unblock of a NIC without an NSG of its own, its state lost and its subnet's NSG taken off, looked on
+  every NSG for its per-address names only and said `not_found` while its grouped pair stood; it now looks
+  for that NIC's grouped pair too, by its content, without one more call to Azure (I7). The candidate
+  machine rule F2 is now in the grouped invariant machine. Nothing turns on: the switch
+  (`grouped_names.GROUPED`) stays off until BLK2b5, which inherits the limits written in §14 (an add to a
+  narrowed pair rewritten whole, a deleted VM's unblock that does not look for grouped names).
+  - Tests: `tests/unit/test_probation_ports.py`, `tests/unit/test_grouped_lift.py`,
+    `tests/unit/test_invariant_regressions.py` (the U1 and I7 sequences), `tests/unit/test_invariants_grouped.py`;
+    mutants M5686 to M5690 (`scripts/mutants/BLK2b4c.py`).
+- **The weekly drill reads its target's Heartbeat in the form ARM answers, so a target that beats is no
+  longer skipped `not_ready`** (DRL1h, #1897; `docs/design/drill-banc.md` §6.2). Measured on 08/12: the
+  occurrence of 19:00 UTC started its target, whose first Heartbeat came 54 s later and then every
+  minute, and still skipped its wire `not_ready`. `Arm.last_heartbeat` read only the direct API's form
+  (`tables`, `rows`), while a query through ARM answers `Tables`, `Columns`, `ColumnName`, `Rows`: it
+  found no time at all, and every occurrence was skipped, its target up or not. The answer is now read by
+  one reader shared with Gothmog, `eregion_core/log_query.py` (Gothmog's `_rows` moved there, its
+  behaviour unchanged, a malformed answer still unreadable since DRL1i): the first table alone, its columns by name, in either form. `LastSeen` is taken
+  from that first table only, never from the tables ARM adds after it (the third, the query's status,
+  holds a `Timestamp` that is the query's hour, never a Heartbeat); a null, absent or unreadable value is
+  no Heartbeat, as before, and the time is given back in UTC. The 10-minute budget for a cold start holds
+  (54 s measured).
+  - Tests: `tests/unit/test_log_query.py` (both forms, the first table only, columns by name);
+    `tests/unit/test_scheduled_drill.py` (ARM's answer measured on 08/12, reduced and without any
+    identifier, read through a fake `requests` that records the call; `[[null]]`; the lowercase form; a
+    status table more recent than the result; an occurrence played end to end with the real reader, a
+    target up, one started cold, one that never beats); mutants M6036 to M6040
+    (`scripts/mutants/DRL1h.py`).
+- **The weekly drill takes a target for ready only on a Heartbeat fresh at the moment of each decision:
+  never one from the future, never one older than its budget then** (DRL1i, #1903;
+  `docs/design/drill-banc.md` §3.1, §6.2). Found by the cross-review of DRL1h, in `_ready` since DRL1a
+  and reachable once the Heartbeat was read. A `LastSeen` later than now made a target ready: a beat
+  must now be no later than Orodruin's clock plus 60 s (one Heartbeat period of skew between the VM that
+  stamps `TimeGenerated` and Orodruin that decides), and the query drops later beats before its `max`,
+  so one hour from the future never hides a valid beat. The floor of a running target's freshness was
+  the drill's start for all its reads: after a 503, a beat 10 min 29 s old was taken for fresh at
+  19:00:30; it is now computed at each read (no older than 10 min then, nor than a cold start's own
+  hour). A time out of range once in UTC (`9999-12-31T23:59:59-01:00`) is no Heartbeat, as
+  `last_heartbeat`'s contract says, instead of an `OverflowError`. The reader shared with Gothmog
+  (`eregion_core/log_query.py`) raises `ValueError` on an answer that is no query's answer (not an
+  object, a first table that is not one, a row that is not a list) instead of giving no row: Gothmog's
+  probe says `unreadable` again, as its own reader did before DRL1h, and the drill reads the Heartbeat
+  again. A well-formed answer with no row is still no row. The permit's fingerprint is the drill's YAML,
+  not this query: no re-arming.
+  - Tests: `tests/unit/test_scheduled_drill.py` (occurrences played end to end: a beat only from the
+    future, a future beat beside a fresh one with the query's filter applied by the fake, the skew at
+    5 s, 60 s, 2 min, 5 min, a 503 then a beat 10 min 29 s old, then a fresh one; the query sent; a time
+    out of range); `tests/unit/test_log_query.py` (each malformed answer raises);
+    `tests/unit/test_gothmog.py` (a malformed answer is an `unreadable` probe, no fault started);
+    mutants M6109 to M6113 (`scripts/mutants/DRL1i.py`).
+- **The weekly drill's cold start is held by a test, and a Heartbeat read but dropped is said with the
+  bound it misses** (DRL1j, #1905; `docs/design/drill-banc.md` §3.1, §6.2). Found by the review of
+  DRL1i. The floor of a target the drill starts is its start's hour, not the 10 min budget alone, so
+  that the last beat of a VM stopped minutes before the occurrence never makes it ready before its
+  agent beats again; no test held it (removing it left the drill's 213 tests green), one does now, with
+  its symmetric case (a first beat after the start, within the budget, makes the target ready). The
+  tests' fake VM no longer beats in the future after its start (its first beat comes a minute later,
+  not 59 s ahead at the first read), so the cold-start tests pass by the nominal case, not through the
+  60 s of clock skew. A beat read but dropped — later than now + 60 s, or before its floor — is now said
+  in one line per bound over a target's whole wait (the beat, its floor, now + 60 s, the bound it
+  misses), and the reason of the skip names the last one; with no beat read, the reason stays « no
+  fresh Heartbeat within 10 min ». No other change in the drill's behaviour; its YAML, hence the
+  permit's fingerprint, unchanged: no re-arming.
+  - Tests: `tests/unit/test_scheduled_drill.py` (occurrences played end to end: a cold start with a
+    beat from before it, then with a first beat after it; a beat from the future, then one too old, each
+    said once over the 21 reads of the wait with its bound; no beat read); mutants M6114 to M6116
+    (`scripts/mutants/DRL1j.py`).
+- **A blank in `TOPO` is refused like an empty element, before terraform and before the subscription
+  guard** (EPH1b, #1887; `docs/operations.md`, "Les VM jetables du banc (EPH1)"). make splits the list
+  of topologies on every blank (a space, a tab, a newline, and `\r`, `\v`, `\f`), the recipes' awk on
+  commas alone. `TOPO=$'ephemeral\t'` passed the check of EPH1, which looked for a space only: it gave
+  the `-target`s of `ephemeral`, but `topo_filter=["ephemeral\t"]` turned the topology off, so with the
+  disposable VMs alive, the targeted `celebrimbor-up` planned their destruction. The check now asks that
+  `TOPO` be exactly its words joined by single commas; otherwise `celebrimbor-plan|up|down|init` refuse,
+  with no `terraform` and no `az` call. From the environment, a leading blank is refused too (on the
+  command line, make strips it itself). The refusal names a tab and a newline (`<tab>`, `<newline>`), and
+  says that an element is empty or blank and the command would lose its targets.
+  - The texts of Imladris's ephemeral list (`infra/glorfindel-host/variables.tf`, its README, `main.tf`,
+    its terraform test, the manual's brick) no longer say that no name is committed: the committed
+    example carries the two names of the public Terraform; the filled list holds only on the operator's
+    workstation, for the bench, and the CI and every other plan keep it empty.
+  - Comments and docs: `terraform state list` takes no lock (the word removed from its failures); an
+    empty state exits 0 with nothing, measured (terraform 1.14.9, local backend); the comment of
+    `celebrimbor-noise-*` no longer says that a full apply removes Glorfindel's rules from the shared NSG
+    (it ignores `security_rule` since NSGB1).
+  - Tests: `tests/unit/test_bench_ephemeral.py` (the fake `terraform` and `az` record no call, by
+    argument and from the environment), `tests/unit/test_glorfindel_host.py`; mutants M6025 to M6027
+    (`scripts/mutants/EPH1b.py`).
+- **The lift of a deleted VM says what a VM created again under its id inherits** (ISO23c, #1853, the review of ISO23b; `docs/design/levee-probation.md` §3.4). The receipt of the CLI, the queue's and the `vm_gone` card said « a VM created again under the same id starts without one » even when the deleted VM's probation was suspended: that probation stays, and a VM created again under the id takes it up at its next lift (LEV4 §6.5). Each now says which, by the probation's state (`human_lift.recreated_said`); the plan says the way out (`glorfindel probation end`) once, in that sentence — the suspended probation's line points to it, and the end of the reset no longer says it again.
+- **A VM of another subscription is never « proven deleted »** (ISO23c). `vm_gone` read the id's group and name in the watch's subscription: for an id of another subscription whose homonym is missing there, the plan and the receipt said « VM deleted: no probation » (the lift itself was refused), and the reassertion could open a `vm_gone` card for it. `vm_gone` now goes through the connector's subscription guard: refused before any read, never gone; the reassertion raises the check's own error. AWS has no `vm_gone`: the interface's default answers « can't tell », never gone.
+- **`glorfindel reset --from-azure` reads its plan again under the lock** (ISO23c), as the release and the reset do: a VM read there at the plan and deleted under the lock, or read deleted at the plan and there under the lock, is not lifted; nothing is taken off, « changed since the plan » is said. A plan read deleted both times while the sweep reads the VM is refused too (ISO23d, below).
+- **The reset of a deleted VM lists the rules its release left in place** (ISO23c): each rule `left`, with its gesture, in the CLI and in the queue's receipt (which also carries the plan's lines). Its verdict stays the release's (Q31 A): a release `released` with rules left (Azure's refusal, the guard of turned rules) is a reset done — exit 0, `done` in the queue —, never said clean: the queue's receipt says `released_left` (not `clean`), the bot's Revert says how many rules stay in place, the first three, and that their gesture is in the console or the CLI, the CLI's note (`manual_actions.jsonl`) carries `released_left` and the rules, the console's toast says « is clean » only with no rule left —, since its state is cleared and a reset run again says « Nothing to reset »; a partial release (an unreadable state) stays incomplete, as before.
+- **`glorfindel reset --from-azure` never lifts a VM there on a plan that reads it deleted** (ISO23d, #1874, the cross-review of ISO23c; `docs/design/levee-probation.md` §3.4). Read deleted by the plan and again under the lock, then created again under its id before the sweep, the VM was lifted without probation. The sweep reads the VM (its preview does, before the confirmation; a VM really deleted stops there, nothing written): a plan « deleted » that reaches the write is never this VM's. Refused under the lock (`human_lift.same_sweep`): nothing taken off, no probation, « the plan reads the VM deleted, the sweep reads it: nothing lifted, run it again ».
+- **`vm_gone` reads a VM's id only** (ISO23d). It read the last segment of any id as a VM's name: a NIC's id, an id without its leading slash (the subscription's guard saw none in it) or `…/web/` were said « deleted » — a VM there lifted without probation. An id that is no standalone VM's now answers « can't tell », before any read and before the subscription's guard; the trailing slash is taken off. `glorfindel release …/web/ --yes` (and every command that resolves its argument) and the queue's `release_isolation` and `reset` lift `…/web/` as `web`: its probation kept under its id, its ports read on the VM.
+- **The queue's reset of a deleted VM says the rules it took off** (ISO23d): `taken_off` on its receipt (`clean`, `released_left` and `partial`), as a release's; the console says each « taken off ».
+- **The bot never shows a piece of a subscription's id in a rule left** (ISO23d): its Revert cut each line at 400 characters before masking it, so an id cut in its middle was no longer read and its first characters showed; the cut is now `masking.cut`.
+- **The neutralization of a restore is excused whole, by its correlationId: the door no longer reads open
+  on every restore** (LEV3c, #1884; `docs/design/levee-probation.md` §3.3 and §4.2,
+  `docs/design/registre-isolation.md` R-E10, `docs/design/modele-de-menace.md`). The activity log of two
+  restores of the bench, read on 08/12 (Q19), gives an asynchronous operation's form: its Started and
+  Accepted under one operationId, its Succeeded under one of its own whose correlationId names the first.
+  Read by its operationId alone, the neutralization's Started and Accepted were a third party's gestures.
+  The door and the restore watch now ask for `correlationId`; each gesture carries it
+  (`observed_actors`). The neutralization excuses, for the principal that made the Succeeded and that
+  principal alone, that Succeeded under its own operationId, and the Started and Accepted under the
+  operationId its correlationId names, between the isolation and that Succeeded; both ids read whatever
+  their case. Another operation under the same correlationId (a client may set it), a Failed under that
+  operationId or a gesture out of that window, another command of the same principal, another principal
+  that restores, are third parties. The deallocation that ties the command to the restore is read with the
+  events of its correlationId, each held to every condition (a Started begun before the command's success,
+  or by another caller, ties nothing): a condition more, never one less; its Started and Accepted, so read,
+  are no longer read alone besides (the card no longer says it "has no Succeeded"). Still to measure at the
+  bench of 12/12: the order of the deallocation's Started and the command's Succeeded — inverted, every
+  lift is held ("begins before the command's success"), the safe way. The in-memory Azure of the tests
+  writes the activity log in the measured form.
+  - Tests: `tests/unit/test_lift.py`, `tests/unit/test_recovery_lift_tie.py`,
+    `tests/unit/test_recovery_watch.py`; mutants M5693 to M5697 (`scripts/mutants/LEV3c.py`).
+- **A price of $0 is believed for a local model alone; anywhere else it counts as an unknown price** (MBC3, #1863;
+  `docs/operations.md`, « Le prix lu, et le modèle local », `docs/raisonnement.md` §2.5). LiteLLM 1.100.4's shipped
+  map lists `anthropic/claude-sonnet-5-5` without a price and prices it $0, and LiteLLM falls back on that map
+  without a word when its online map does not load: the watch's dollar breaker (PRT2) then counted nothing and
+  never tripped. A $0 is now a price only for `ollama/…`, `ollama_chat/…`, or a model served at a local
+  `GLORFINDEL_LLM_BASE_URL` (`localhost`, `host.docker.internal`, a loopback, private RFC 1918, ULA or link-local
+  IP, read as written, never a DNS lookup; one pure function, `eregion_core.models.is_local`); anywhere else it is
+  charged `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` ($0.05). For a local model, a price LiteLLM cannot read (it raises:
+  `ollama_chat/llama3`, `openai/<model>` at `http://localhost:8000`, measured on LiteLLM 1.100.4) counts $0 too, as
+  a $0 read; a price above $0 read for a local model stays that price. Annatar's planner journal
+  (`eregion_core/model_spend.py`, at the call's own address) takes the same rule; the harness meter
+  (`scripts/harness_meter.py`, measuring only) believes a $0 for a local model alone and keeps a price it cannot
+  read unknown. Known limit: a paid provider's model sent through a local relay (a LiteLLM proxy at
+  `localhost:4000`) counts as local.
+  - Tests: `tests/unit/test_model_price.py`; mutants M5591–M5592.
+- **The watch's cards from the sky, and a watched tile's health in its core** (SKY16, #1854; Jonathan 07/12, « le libellé et le cœur », the option recommended; `docs/design/console.md`). On the bench, the watch said AADServicePrincipalSignInLogs silent (its `logs_silent` card) while the sky drew « Entra ID — identities » green: the page's error, the sky took a tile's colour from its cards alone, never reading IDT1's health. Now a watched tile's core (Entra ID, the control plane) says its health first — grey silent logs, red a read in error — then its cards; the sky and the table's dot read one health (`_tileHealth`); its bubble says why, never « nothing waits here ». The watch's words over the centre (« ⚠ the watch: logs silent ») are a button: a click, Enter or Space opens the watch's cards, never a pin; a satellite's words keep clear of them. The centre's card names the watch's cards and opens them. Mutants M5547–M5551 caught.
+  - Tests: `tests/unit/test_console_sky_watch.py`.
+- **A module's satellites stand as their tiles: the capture's lines no longer cross** (SKY20, #1893; Jonathan 08/12, « c'est marrant, les fils sont croisés »). A module's satellites stood side by side by size; on the capture, the directory's workspace stood on the right of the watch's own, and the tiles it served on the left, so their lines crossed under DETECT. They now stand in the order of where what each serves stands, seen from their module's arc (the mean angle of the tiles they serve); size only chooses which ones go into the « +N », which stands where its tiles stand. One that serves nothing goes at the end, as before.
+  - Tests: `tests/unit/test_console_sky_wires.py` (the capture's sky, both ways round: no two lines cross, each satellite on the side of what it serves), `tests/unit/test_console_sky.py`, `tests/unit/test_console_sky_labels.py` (the crowded sky keeps SKY17's places).
+- **The mutant the 0.8.3 gate saw survive is caught again, on the line that decides a name's anchor**
+  (SRV2, #1920; `docs/design/preuves.md`). M8998 (DETECT's two names at the top centred on each, so
+  that they touch) mutated the anchor `build()` passes to `label()`; since SKY17, `keepClear()` rewrites
+  every name's anchor from its places right after `build()`, so that anchor never reached the screen and
+  `test_detect_s_two_names_apart_one_alone_at_the_top_centred` no longer saw it. It is caught on v0.8.2
+  and on SKY15, survives from SKY17 on. Re-anchored on the decision itself (`const side = …`), whose
+  value also feeds the places `keepClear()` reads: the same test is red under it, green on the code. No
+  mutant retired, no survivor listed, no oracle relaxed; nothing of the console changed.
+  - Mutant: M8998 (`scripts/mutants/SKY11.py`), measured with the gate's seed (326279132, 500
+    sequences, two rounds): caught.
+
 ## [0.8.2] — 2026-12-07 — "the grouped block written, still off"
 
 ### Security
