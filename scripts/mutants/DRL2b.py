@@ -30,8 +30,9 @@ MUTANTS = [
      "$(origin DRILL) $(origin TARGETS) $(origin AT)"),
     ("M6157", "the disarming back on the arming's wider guard: an AT exported in the shell keeps the drill "
      "armed, the safety lever refused for a variable it never reads (DRL2b r1)", "Makefile",
-     "orodruin-drill-disarm:\n\t@$(ORO_DISARM_ORIGIN)\n",
-     "orodruin-drill-disarm:\n\t@$(ORO_DRILL_ORIGIN)\n"),
+     # DRL2e: the disarming has no guard of origin left — the mutant gives it the arming's back.
+     "orodruin-drill-disarm:\n\t@if [ -z \"$(ORO_IP)\" ]",
+     "orodruin-drill-disarm:\n\t@$(ORO_DRILL_ORIGIN)\n\t@if [ -z \"$(ORO_IP)\" ]"),
 ]
 TESTS = {
     "M6147": T + "test_an_arming_whose_start_misses_an_armed_day_says_the_value_to_apply_and_writes_nothing",

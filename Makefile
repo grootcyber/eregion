@@ -363,10 +363,10 @@ help:
 	@echo "                                               les noms des cibles destructives, la porte sur Orodruin qui la rejuge et la lance"
 	@echo "  make orodruin-exercise DRILL=<nom> [TARGETS=<vm>,…|all] [DRY_RUN=1]  un drill (DG-d) : ses fils posés sur les VM"
 	@echo "                                               inscrites (un drill livré attend TARGETS), en demande, puis comme REQUEST="
-	@echo "  make orodruin-drill-check [DRILL=banc-hebdo TARGETS=<vm>] [DAYS=tue,fri AT=19:00]  Le drill planifié (DRL1), à blanc : rien n'est écrit"
-	@echo "  make orodruin-drill-arm DRILL=banc-hebdo TARGETS=<vm> [DAYS=tue,fri AT=19:00]      Jonathan : arme le minuteur (jamais TARGETS=all ;"
+	@echo "  make orodruin-drill-check [DRILL=banc-hebdo TARGETS=VM_NAME] [DAYS=tue,fri AT=19:00]  The scheduled drill (DRL1), dry: nothing written"
+	@echo "  make orodruin-drill-arm DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]      Jonathan: arms the timer (never TARGETS=all;"
 	@echo "                                               DAYS and AT both, or neither: the drill file's rhythm, DRL2b)"
-	@echo "  make orodruin-drill-disarm                   Désarme : minuteur, armement, permis, démarrage planifié, chacun dit"
+	@echo "  make orodruin-drill-disarm                   Disarms: timer, arming, permit, scheduled start, each said; reads no DRILL, TARGETS"
 	@echo "  make orodruin-down                           Détruit la VM et l'identité"
 	@echo ""
 	@echo "Le banc (BNC1 : lu, jamais écrit ; MOB1 : les gestes, tapés sur le poste) — docs/banc-t1486.md :"
@@ -2479,10 +2479,12 @@ orodruin-kill:
 #                          permis expirerait entre deux créneaux (la rétention du canal) ; puis l'armement
 #                          (~/drill/armed.json, 600, le rythme dedans s'il est donné), les unités systemd
 #                          posées par SSH (jamais par custom_data), le minuteur activé, le permis écrit, le
-#                          démarrage planifié activé, le pouls « armed »
+#                          démarrage planifié activé, le pouls « armed ». Un pas qui échoue après l'écriture
+#                          de l'armement arrête le minuteur, et le dit (DRL2e)
 #   orodruin-drill-disarm  chacun de ses pas dit, une erreur si l'un manque ; Orodruin éteinte, sans
 #                          adresse ou sa clé d'hôte non vérifiée : ses deux pas sur Orodruin dits manqués
-#                          (une erreur), le permis et le démarrage planifié retirés quand même
+#                          (une erreur), le permis et le démarrage planifié retirés quand même. Il ne lit ni
+#                          DRILL, ni TARGETS, ni DAYS, AT, RETENTION : aucune ne l'arrête (DRL2e)
 # DRILL et TARGETS se donnent sur la ligne de commande, jamais de l'environnement. Le démarrage planifié :
 # la sortie Terraform drill_autostart_id (DRL1c), lue par `terraform output -json` en trois cas — la sortie
 # absente (DRL1c non appliqué) : vide, « no scheduled start » ; l'état illisible (az login, le backend) :
@@ -2491,11 +2493,13 @@ orodruin-kill:
 # DAYS, AT et RETENTION aussi, sur la ligne de commande seulement (DRL2b). La rétention du canal : la
 # sortie channel_retention_days, lue de même — absente (un module d'avant DRL2b) : jugée à son plancher,
 # 8 jours, et dit ; illisible : l'armement refusé, RETENTION=<jours> pour la donner (comme AUTOSTART=).
+# La sortie d'abord (DRL2e) : RETENTION= n'est pris que si l'état ne se lit pas ; l'état lu, un
+# RETENTION= différent est dit, jamais jugé (drill_ops.retention_guard).
 ORO_DRILL_AUTOSTART = $(or $(AUTOSTART),$(shell out=$$($(ORO_TF) output -no-color -json 2>/dev/null) && printf '%s' "$$out" | $(PYTHON) infra/orodruin/drill_ops.py autostart-id 2>/dev/null || echo unreadable))
-ORO_DRILL_RETENTION = $(or $(RETENTION),$(shell out=$$($(ORO_TF) output -no-color -json 2>/dev/null) && printf '%s' "$$out" | $(PYTHON) infra/orodruin/drill_ops.py retention 2>/dev/null || echo unreadable))
+ORO_DRILL_RETENTION = $(shell out=$$($(ORO_TF) output -no-color -json 2>/dev/null) && printf '%s' "$$out" | $(PYTHON) infra/orodruin/drill_ops.py retention 2>/dev/null || echo unreadable)
 ORO_DRILL_RUN  = docker run --rm $(ORO_HARDEN) --env-file orodruin.env --pull never $(ORO_IMAGE)
-orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export EREGION_DRILL = $(value DRILL)
-orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export EREGION_DRILL_TARGETS = $(value TARGETS)
+orodruin-drill-check orodruin-drill-arm: export EREGION_DRILL = $(value DRILL)
+orodruin-drill-check orodruin-drill-arm: export EREGION_DRILL_TARGETS = $(value TARGETS)
 orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export DRILL_ORO_SSH = $(ORO_SSH)
 orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export DRILL_ORO_USER = $(ORO_USER)
 orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export DRILL_ORO_RUN = $(ORO_DRILL_RUN)
@@ -2504,19 +2508,24 @@ orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm: export DRILL_CHAN
 orodruin-drill-check orodruin-drill-arm: export EREGION_DRILL_DAYS = $(value DAYS)
 orodruin-drill-check orodruin-drill-arm: export EREGION_DRILL_AT = $(value AT)
 orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION = $(ORO_DRILL_RETENTION)
-# Deux gardes : l'élargie pour le check et l'armement, qui lisent DAYS, AT et RETENTION ; celle du
-# désarmement, DRILL et TARGETS seuls, comme avant DRL2b — le levier de sûreté ne tombe jamais pour une
-# variable qu'il ignore (un AT exporté dans le shell).
-ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT ou RETENTION vient de l'environnement : rien n'est fait. Sur la ligne de commande : make $@ DRILL=<nom> TARGETS=<vm> [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac
-ORO_DISARM_ORIGIN = case "$(origin DRILL) $(origin TARGETS)" in *environment*) echo "DRILL or TARGETS comes from the environment: nothing done. On the command line: make $@ DRILL=<name> TARGETS=<vm>" >&2; exit 1;; esac
+orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value RETENTION)
+# La garde d'origine, pour le check et l'armement seuls, qui lisent DRILL, TARGETS, DAYS, AT et
+# RETENTION ; le désarmement n'en lit aucune et n'a pas de garde : le levier de sûreté ne tombe jamais
+# pour une variable qu'il ignore (un AT exporté dans le shell, un TARGETS=all, DRL2e).
+# MAKEFLAGS (DRL2e) : un MAKEFLAGS exporté dans le shell qui porte DRILL=, DAYS=… les donne à make comme
+# s'ils étaient tapés ($(origin) dit « command line »). La garde lit l'environnement que make a reçu
+# (/proc/<pid de make>/environ) et refuse si son MAKEFLAGS porte l'une de ces affectations. Ses limites :
+# Linux seulement (sans /proc, elle ne voit rien et laisse passer) ; un make appelé par un autre make
+# (MAKELEVEL > 0) n'est pas jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien.
+ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT or RETENTION comes from the environment: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac; \
+	[ "$(MAKELEVEL)" != 0 ] || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(DRILL|TARGETS|DAYS|AT|RETENTION)[:+?!]*='; } || { echo "DRILL, TARGETS, DAYS, AT or RETENTION in an exported MAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
 orodruin-drill-check orodruin-drill-arm: orodruin-known
 	@$(ORO_DRILL_ORIGIN)
-	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=<nom> et TARGETS=<vm>[,<vm>…] requis (jamais all) : rien n'est armé" >&2; exit 1; };; esac
+	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=banc-hebdo and TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed" >&2; exit 1; };; esac
 	@$(PYTHON) infra/orodruin/drill_ops.py $(@:orodruin-drill-%=%)
 
 # Le désarmement n'attend pas Orodruin : le permis et le démarrage planifié passent par ton az login.
 orodruin-drill-disarm:
-	@$(ORO_DISARM_ORIGIN)
 	@if [ -z "$(ORO_IP)" ]; then export DRILL_ORO_UNREACHED="no address: Orodruin stopped, or its state unread"; \
 	 elif ! ORO_SSH_FINGERPRINT="$(ORO_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$(ORO_IP)" "$(ORO_KNOWN_HOSTS)" ORO_SSH_FINGERPRINT required; then \
 	   export DRILL_ORO_UNREACHED="its host key not verified (ORO_SSH_FINGERPRINT)"; fi; \
