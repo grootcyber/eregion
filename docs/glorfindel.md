@@ -1490,8 +1490,11 @@ La carte garde son id complet dans `resource_id`, le signal et les journaux auss
   pas encore dû ; un rythme armé se dit à côté de la prochaine occurrence (« next: … · rhythm `tue,fri 19:00` UTC »,
   DRL2c), celui du fichier non. Le texte passe par `chat_text.py` (`drill_watch.bot_message`) ; il ne mentionne que le
   rôle configuré (`DISCORD_PING_ROLE`), et seulement là où le §4.2 met une mention (`missed`, `not_run`,
-  `self_disarmed`, un refus hors `drill_changed`, `no_permit`, `watch`, `busy` (dont `already_played`, DRL2c) ; `watch` ou `busy` et
-  `unknown` deux fois de suite, le canal illisible 8 jours de suite). D'une liste du canal qui échoue, il
+  `self_disarmed`, un refus hors `drill_changed`, `no_permit`, `watch` et `busy` — `already_played`
+  compris, mentionné depuis DRL2c ; `watch` ou `busy` et `unknown` deux fois de suite ; le canal
+  illisible au délai du silence du rythme suivi, 8 jours au rythme du fichier, 2 pour chaque jour,
+  DRL2d). Un désaccord (le rythme, l'empreinte, le drill changé) se dit « re-arm expected » dès qu'il
+  se voit, le résultat du créneau en cours dit avec lui (DRL2d). D'une liste du canal qui échoue, il
   ne dit que le type de l'erreur et son statut HTTP ; un nom de drill qui n'en est pas un n'ouvre aucun
   fil. Le jeton du bot de l'atelier ne vient jamais sur Imladris,
   et Orodruin n'a toujours aucune sortie vers Discord (décision 4).

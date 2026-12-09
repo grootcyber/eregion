@@ -118,7 +118,7 @@ def mention(state: str, code: str = "", *, previous: str = "", previous_code: st
             unread_s: float = 0.0, unread_after_s: float = SILENT_AFTER_S) -> bool:
     """Whether the alert of this state mentions the role (§4.2) — ``previous`` and ``previous_code``:
     the state and code of the occurrence before (``unknown``, ``watch``, ``busy`` twice in a row);
-    ``unread_s``: how long the channel is unread, mentioned from ``unread_after_s`` (``_unread_after_s``:
+    ``unread_s``: how long the channel is unread, mentioned from ``unread_after_s`` (``_unread``:
     the rhythm armed's silence)."""
     if state in ("missed", "not_run", "self_disarmed"):
         return True
@@ -135,7 +135,8 @@ def mention(state: str, code: str = "", *, previous: str = "", previous_code: st
 
 def silent_after_s(schedule: dr.Schedule) -> int:
     """How long Orodruin may leave ``drill.json`` unwritten: the largest gap between two days of the
-    rhythm, plus a day — every occurrence writes it, refused or played."""
+    rhythm, plus a day — every occurrence writes it, refused or played, save a ``disarmed`` refusal
+    (no arming read: nothing published, said by this silence)."""
     days = sorted(schedule.weekdays)
     gap = max((days[(i + 1) % len(days)] - d - 1) % 7 + 1 for i, d in enumerate(days))
     return gap * 86400 + SILENT_MARGIN_S
