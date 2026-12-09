@@ -1,6 +1,6 @@
 """DRL2f (#1929): the drill's minor points — the slot's result posted once settled, a missed slot in red,
 the apply said by the console, the guard of an exported MAKEFLAGS (docs/design/drill-rythme.md, « DRL2f »).
-M7762–M7770.
+M7762–M7770, and M5393 (r2).
 
 The form of a lot's file, as scripts/mutation_check.py loads it: MUTANTS, TESTS (its own ids),
 optionally TESTS_ALSO and CONTROL; its paths as plain strings.
@@ -24,9 +24,9 @@ MUTANTS = [
      DW,
      "    return [check, *APPLY_COMMANDS, arm] if another else [check, arm]\n",
      "    return [check, arm]\n"),
-    ("M7765", "the guard of an exported MAKEFLAGS back on the five public names: DRILL_RETENTION=999 "
-     "before Terraform's output, ORO_DRILL_ORIGIN= or MAKELEVEL= before the guard (DRL2f)", MAKE,
-     "grep -Eq '(^|[[:space:]])[^-[:space:]][^[:space:]=]*='",
+    ("M7765", "the guard of an exported MAKEFLAGS back on the five public names: any other assignment "
+     "goes on, DRILL_RETENTION=999 before Terraform's output (DRL2f)", MAKE,
+     "grep -Eq '(^|[[:space:]])(=|[^-[:space:]][^[:space:]]*=)'",
      "grep -Eq '(^|[[:space:]])(DRILL|TARGETS|DAYS|AT|RETENTION)[:+?!]*='"),
     ("M7766", "only the first bound said: a second bound missed never said (DRL2f)", SD,
      "        if bound not in said:\n",
@@ -45,6 +45,10 @@ MUTANTS = [
      "the whole guard (DRL2f r1)", MAKE,
      "override ORO_DRILL_ORIGIN = case ",
      "ORO_DRILL_ORIGIN = case "),
+    ("M5393", "the guard blind to a name ending in an escaped blank: DRILL_RETENTION\\ =999 goes on, its "
+     "words NAME\\ and =999 (DRL2f r2)", MAKE,
+     "grep -Eq '(^|[[:space:]])(=|[^-[:space:]][^[:space:]]*=)'",
+     "grep -Eq '(^|[[:space:]])[^-[:space:]][^[:space:]=]*='"),
 ]
 TESTS = {
     "M7762": T + "test_the_bot_posts_the_slots_result_once_settled_never_one_per_waiting_code",
@@ -57,4 +61,5 @@ TESTS = {
     "M7769": T + "test_the_console_says_the_rhythm_armed_and_the_commands_to_copy",
     "M7770": OPS + "test_days_at_and_retention_in_an_exported_makeflags_do_nothing " + OPS
     + "test_the_guard_is_not_replaced_from_the_command_line",
+    "M5393": OPS + "test_days_at_and_retention_in_an_exported_makeflags_do_nothing",
 }

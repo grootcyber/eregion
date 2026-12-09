@@ -2517,16 +2517,20 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value 
 # de commande passe devant celles du Makefile : DRILL_RETENTION=999 devant la sortie Terraform, ORO_TF=
 # ou PYTHON= devant la commande, MAKELEVEL=1 devant la garde elle-même. La garde lit donc
 # l'environnement que make a reçu (/proc/<pid de make>/environ) et refuse si l'un des deux porte une
-# affectation, quelle qu'elle soit (DRL2f) — DRILL_VMS= aussi, le nom public d'orodruin-exercise : un
-# refus prudent, qui ne laisse rien passer. Les drapeaux seuls passent. La garde ne se remplace pas :
+# affectation, quelle qu'elle soit (DRL2f) — un nom qui finit par un blanc échappé aussi (NOM\ =valeur :
+# make en fait l'affectation de NOM, ses mots NOM\ et =valeur ; relecture r2), DRILL_VMS= aussi, le nom
+# public d'orodruin-exercise : un refus prudent, qui ne laisse rien passer. Les drapeaux seuls passent.
+# La garde ne se remplace pas :
 # override (ni la ligne de commande, ni MAKEFLAGS, ni -e n'y touchent). make -e (l'environnement devant le
 # Makefile) et --eval (du Makefile en plus) : refusés, d'où qu'ils viennent. Ses limites : Linux seulement
 # (sans /proc, elle ne voit rien et laisse passer) ; un make appelé par un autre make, ou un MAKELEVEL
 # exporté dans le shell (MAKELEVEL > 0 venu de l'environnement, make ne distingue pas les deux), n'est pas
-# jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien.
+# jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien. Elle protège d'un accident, pas d'un
+# environnement hostile : un MAKEFILES exporté change le Makefile avant elle, un SHELL= ou un MAKELEVEL=
+# venus de MAKEFLAGS entrent dans sa ligne avant son refus.
 override ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT or RETENTION comes from the environment: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac; \
 	[ -z "$(if $(findstring e,$(firstword -$(MAKEFLAGS)))$(findstring --eval,$(MAKEFLAGS)),refused)" ] || { echo "make -e or --eval would put other values before the Makefile's own: nothing done. Without them: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }; \
-	{ [ "$(origin MAKELEVEL)" != "command line" ] && [ "$(MAKELEVEL)" != 0 ]; } || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^\(GNU\)\{0,1\}MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])[^-[:space:]][^[:space:]=]*='; } || { echo "an assignment (DRILL=, DAYS=, DRILL_RETENTION=, ORO_DRILL_ORIGIN=, PYTHON=…) in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
+	{ [ "$(origin MAKELEVEL)" != "command line" ] && [ "$(MAKELEVEL)" != 0 ]; } || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^\(GNU\)\{0,1\}MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(=|[^-[:space:]][^[:space:]]*=)'; } || { echo "an assignment (DRILL=, DAYS=, DRILL_RETENTION=, ORO_DRILL_ORIGIN=, PYTHON=…) in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
 orodruin-drill-check orodruin-drill-arm: orodruin-known
 	@$(ORO_DRILL_ORIGIN)
 	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=banc-hebdo and TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed" >&2; exit 1; };; esac
