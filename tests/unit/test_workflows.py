@@ -172,7 +172,7 @@ def test_what_counts_as_a_chosen_value(run, chosen):
     assert _chosen(run) is chosen
 
 
-@pytest.mark.parametrize("workflow,job", [("ci.yml", "test"), ("ci.yml", "test-macos"),
+@pytest.mark.parametrize("workflow,job", [("ci.yml", "test"), ("ci.yml", "invariants"), ("ci.yml", "test-macos"),
                                           ("invariants.yml", "invariants")])
 def test_the_jobs_that_run_the_invariants_are_bounded(workflow, job):
     """A job without a bound runs six hours: a race of the invariant machine that hung its
@@ -248,13 +248,19 @@ def test_a_pull_request_and_a_push_stay_derandomized():
 
 
 def test_a_push_replays_the_failures_the_night_kept_on_both_machines():
-    """ci.yml's Linux job restores the database and runs every test with it — both
-    machines among them, at the push budget. CI12 (#899): Azure's in a step of its own, after the
-    rest — each machine run by exactly one step, each with the database and the budget."""
-    steps = _load(ROOT / ".github" / "workflows" / "ci.yml")["jobs"]["test"]["steps"]
-    assert any("actions/cache/restore" in (s.get("uses") or "") and
-               (s.get("with") or {}).get("path") == ".hypothesis-invariants" for s in steps)
-    runs = [s for s in steps if re.search(r"\bpytest tests/(?: |unit/test_invariants\.py )", s.get("run") or "")]
+    """ci.yml's Linux jobs restore the database and run every test with it — both machines among
+    them, at the push budget. CI12 (#899): Azure's alone; CIJ1 (#1923): in a job of its own,
+    « invariants », beside « lint + tests » — each machine run by exactly one step of the two jobs,
+    each with the database and the budget, each job restoring the database before its tests."""
+    jobs = _load(ROOT / ".github" / "workflows" / "ci.yml")["jobs"]
+    runs = []
+    for name in ("test", "invariants"):
+        steps = jobs[name]["steps"]
+        restores = [i for i, s in enumerate(steps) if "actions/cache/restore" in (s.get("uses") or "")
+                    and (s.get("with") or {}).get("path") == ".hypothesis-invariants"]
+        mine = [s for s in steps if re.search(r"\bpytest tests/(?: |unit/test_invariants\.py )", s.get("run") or "")]
+        assert len(restores) == 1 and mine and all(restores[0] < steps.index(s) for s in mine), name
+        runs += mine
     assert len(runs) == 2 and all((ROOT / m).is_file() for m in _MACHINES), runs     # under tests/
     for machine in _MACHINES:
         by = [s for s in runs if machine in s["run"].split()
@@ -268,7 +274,7 @@ def test_a_push_replays_the_failures_the_night_kept_on_both_machines():
         assert _expr(env.get("GLORFINDEL_INVARIANT_EXAMPLES"), "pull_request") == "200", env
 
 
-@pytest.mark.parametrize("job", ["test", "test-macos"])
+@pytest.mark.parametrize("job", ["test", "invariants", "test-macos"])
 def test_a_hang_of_the_ci_tests_says_where_it_waits(job):
     """The CI's test steps write every thread's stack when a test outlasts 8 min: a hang is
     seen where it waits, before the job's bound cancels it (U3F review)."""
@@ -2340,7 +2346,13 @@ def _check_names(doc: dict) -> set[str]:
 
 def test_the_required_checks_run_on_every_pull_request_and_macos_is_not_one():
     required = _required()
-    assert len(required) == 5 and MACOS not in required, required
+    assert len(required) == 7 and MACOS not in required, required
+    # CIJ1 (#1923): the « invariants » job comes with Jonathan's patch of ci.yml; until it is applied (the
+    # patch still in the tree, the job not yet in ci.yml), its two checks are the only ones not run.
+    machines = {"invariants (py3.11)", "invariants (py3.12)"}
+    assert machines <= set(required), required
+    if CIJ1_PATCH.exists() and "invariants" not in _load(CI)["jobs"]:
+        required = [r for r in required if r not in machines]
     on_prs = set()
     for path in WORKFLOWS:
         doc = _load(path)
@@ -2400,6 +2412,7 @@ _INITS = tuple(f"Terraform init — {m} (the locked providers, retried)"
                for m in ("Celebrimbor", "Glorfindel's host", "Orodruin", "the dedicated test tenant"))
 RETRIED = {
     *(("ci.yml", "test", s) for s in (_INSTALL, CHROMA_STEP)),
+    ("ci.yml", "invariants", _INSTALL),
     ("ci.yml", "audit", "Install pip-audit"),
     *(("ci.yml", "test-macos", s) for s in (_INSTALL, CHROMA_STEP)),
     *(("ci.yml", "terraform-test", s) for s in (_TF, *_INITS)),
@@ -2679,21 +2692,31 @@ def test_ci10b_the_suite_runs_in_four_processes_from_the_dev_lock():
         assert "pytest-xdist" not in (ROOT / "requirements" / image).read_text(encoding="utf-8"), image
 
 
-def test_ci12_azure_s_machine_runs_alone_after_the_rest_at_the_push_budget():
-    """CI12 (#899): ci.yml's Linux job runs Azure's machine in a step of its own, after the rest, as
-    the gate does (L6) — the suite in four processes leaves out its file alone, the next step runs
-    that file and nothing else, in one process (among four, the machine outlasted 8 min on 3.12 and
-    the stack faulthandler wrote then killed its worker: docs/operations.md, « La CI au bon endroit »).
-    The same budget (500 on a push, 200 on a pull request) and the same database as the rest; run
-    whenever the step before ran, red or green, never when it was skipped or the run cancelled; a
-    hang still says where it waits, after 8 min, before the job's bound."""
-    steps = _ci_test_steps()
+def test_cij1_azure_s_machine_runs_alone_in_its_own_job_at_the_push_budget():
+    """CI12 (#899): Azure's machine alone, in one process, as the gate runs it (L6) — among four, it
+    outlasted 8 min on 3.12 and the stack faulthandler wrote then killed its worker (docs/operations.md,
+    « La CI au bon endroit »). CIJ1 (#1923, Jonathan, 09/12): in a job of its own, « invariants », beside
+    « lint + tests » — the suite at 22:50 on 09/12, the machine after it was cut by their shared 30 min.
+    Both names to the byte (the rule of main, Imladris's CD and the night's guard read them), the same
+    events, Pythons and runner, never waiting for « lint + tests » (its verdict whatever theirs); the
+    suite leaves out its file and nothing else; the same budget and the same database; installed as
+    « lint + tests », without ChromaDB's model; a hang says where it waits, after 8 min, before its
+    bound."""
+    jobs = _load(CI)["jobs"]
+    test, job = jobs["test"], jobs["invariants"]
+    assert test["name"] == "lint + tests (py${{ matrix.python-version }})"
+    assert job["name"] == "invariants (py${{ matrix.python-version }})"
+    assert job["strategy"] == {"fail-fast": False, "matrix": {"python-version": ["3.11", "3.12"]}}
+    assert job["strategy"] == test["strategy"] and job["runs-on"] == test["runs-on"] == "ubuntu-latest"
+    assert job["if"] == test["if"] and "needs" not in job and "continue-on-error" not in job
+    assert {e: _runs(job, e) for e in EVENTS} == {"push": True, "pull_request": True, "schedule": False}
+    steps, own = _ci_test_steps(), job["steps"]
     (rest,) = [s for s in steps if (s.get("run") or "").startswith("python -m pytest tests/ ")]
-    (machine,) = [s for s in steps if (s.get("run") or "").split()[3:4] == [AZURE_MACHINE]]
-    assert steps.index(rest) < steps.index(machine)
-    # Each test in exactly one of the two steps: the rest leaves out the machine's file, nothing else.
+    assert not [s for s in steps if AZURE_MACHINE in (s.get("run") or "").split()], "the machine is still here"
+    # Each test in exactly one of the two jobs: the rest leaves out the machine's file, nothing else.
     left_out = [a.split("=", 1)[1] for a in rest["run"].split() if a.startswith(("--ignore", "--deselect"))]
     assert left_out == [AZURE_MACHINE], rest["run"]
+    (machine,) = [s for s in own if "pytest" in (s.get("run") or "")]
     assert machine["run"] == f"python -m pytest {AZURE_MACHINE} -q -o faulthandler_timeout=480"
     assert "-n" not in machine["run"].split() and "--dist" not in machine["run"]
     for event, budget in (("push", "500"), ("pull_request", "200")):
@@ -2701,14 +2724,19 @@ def test_ci12_azure_s_machine_runs_alone_after_the_rest_at_the_push_budget():
         assert _expr(rest["env"]["GLORFINDEL_INVARIANT_EXAMPLES"], event) == budget, event
     assert machine["env"] == rest["env"]
     assert set(machine["env"]) == {"GLORFINDEL_INVARIANT_EXAMPLES", "GLORFINDEL_INVARIANT_DB"}
-    # Run when the rest passed or failed; skipped with it (a red lint), never on a cancelled run.
-    cond, ident = machine.get("if"), rest.get("id")
-    assert ident and not ({"continue-on-error", "timeout-minutes"} & set(machine))
-    for outcome, cancelled, runs in (("success", False, True), ("failure", False, True),
-                                     ("skipped", False, False), ("failure", True, False)):
-        assert _expr(cond, "push", steps={ident: outcome}, cancelled=cancelled) is runs, (outcome, cancelled)
-    # The machine's 8 min, then the job's bound: its stack is written before the job is cancelled.
-    assert 480 < 60 * _load(CI)["jobs"]["test"]["timeout-minutes"]
+    assert not ({"if", "continue-on-error", "timeout-minutes"} & set(machine))
+    # The night's database restored before the machine, as « lint + tests » restores it.
+    (restore,) = [s for s in own if "actions/cache/restore" in (s.get("uses") or "")]
+    (theirs,) = [s for s in steps if "actions/cache/restore" in (s.get("uses") or "")]
+    assert restore == theirs and own.index(restore) < own.index(machine)
+    # Checked out, Python set and installed as « lint + tests »; no ChromaDB model: the machine never
+    # loads it (measured, CIJ1).
+    (install,) = [s for s in own if s.get("name") == "Install"]
+    assert install["run"] == next(s for s in steps if s.get("name") == "Install")["run"]
+    assert own[:2] == steps[:2] and own.index(install) < own.index(restore)
+    assert not [s for s in own if "chroma" in json.dumps(s).lower()]
+    # Its bound: the machine's 8 min first, then the job's; « lint + tests » keeps its 30.
+    assert 480 < 60 * job["timeout-minutes"] < 60 * test["timeout-minutes"] and test["timeout-minutes"] == 30
     # The file holds the machine alone: nothing else leaves the suite in four processes with it.
     import ast
     tree = ast.parse((ROOT / AZURE_MACHINE).read_text(encoding="utf-8"))
@@ -2830,3 +2858,30 @@ def test_ci10b_the_pull_request_s_components_job_pins_its_actions_as_the_gate_do
     actions = [s["uses"] for s in job["steps"] if s.get("uses")]
     assert actions and all(PINNED.match(a) for a in actions), actions
     assert set(actions) <= set(_actions(_gate())), set(actions) - set(_actions(_gate()))
+
+
+# ── CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own ─────────────────────────
+CIJ1_PATCH = ROOT / "docs" / "patches" / "CIJ1-invariants-job.patch"
+CIJ1_FILES = (".github/workflows/ci.yml", "tests/unit/test_workflows.py", "scripts/mutants/CI12-workflow.py",
+              "scripts/mutants/CIJ1-workflow.py")
+
+
+def test_cij1_the_patch_applies_or_is_applied_and_the_job_is_there_once_it_is_gone():
+    """The App of the sessions has no Workflows right: ci.yml changes only by Jonathan's hand, from
+    docs/patches/CIJ1-invariants-job.patch (docs/sessions.md, « Un patch de workflow »). While the patch is
+    in the tree, it applies to it, or is applied — its own files only, never one the docs move; once
+    applied, Jonathan removes it, and ci.yml has the job."""
+    import subprocess
+    if not CIJ1_PATCH.exists():
+        assert "invariants" in _load(CI)["jobs"], "the patch is gone and ci.yml has no « invariants » job"
+        return
+    text = CIJ1_PATCH.read_text(encoding="utf-8")
+    files = re.findall(r"^diff --git a/(\S+) b/", text, re.M)
+    assert files and set(files) <= set(CIJ1_FILES) and files[0] == ".github/workflows/ci.yml", files
+    assert "+    name: invariants (py${{ matrix.python-version }})" in text
+    assert "docs/patches/" not in "".join(files)          # never itself
+    only = [f"--include={f}" for f in CIJ1_FILES]
+    forward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", *only, str(CIJ1_PATCH)], capture_output=True)
+    backward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", "-R", *only, str(CIJ1_PATCH)],
+                              capture_output=True)
+    assert forward.returncode == 0 or backward.returncode == 0, (forward.stderr, backward.stderr)

@@ -1,6 +1,6 @@
 """The drill of the week on Orodruin (DRL1a, eregion_core/scheduled_drill.py, docs/design/drill-banc.md
 §2.3, §3.1, §3.2): an occurrence refuses in its order — disarmed, drill_changed, off_schedule,
-no_permit, permit_mismatch, busy, too_soon, passive, watch, not_placed, not_bench, isolated,
+no_permit, permit_mismatch, busy, already_played, too_soon, passive, watch, not_placed, not_bench, isolated,
 not_ready, stopped — and nothing reaches the bench before the contract, the watch and the journal.
 Plus the schedule's reader (eregion_core/drill.py), the runner's ``zones`` (exercise_plan,
 exercise_runner) and the status's ``drill`` (exercise_request).
@@ -390,7 +390,7 @@ def test_a_permit_removed_between_its_read_and_its_rewrite_is_never_recreated(tm
     assert permits.doc is None and world.launched == [] and _registry(tmp_path) == []
 
 
-def test_another_run_holding_the_lock_is_busy_and_the_week_is_not_spent(tmp_path):
+def test_another_run_holding_the_lock_is_busy_and_the_slot_is_not_spent(tmp_path):
     occ, world, *_ = _occurrence(tmp_path)
     with er.request_lock("campaign C1"):
         out = occ.run()
@@ -398,21 +398,38 @@ def test_another_run_holding_the_lock_is_busy_and_the_week_is_not_spent(tmp_path
     assert _registry(tmp_path) == [] and world.launched == []
 
 
-def test_an_occurrence_played_this_week_is_too_soon(tmp_path):
+def test_an_occurrence_played_less_than_23_h_ago_is_too_soon(tmp_path):
+    """Monday 21:05, 22 h before this Tuesday's slot (a line of an older image: no slot named): one
+    occurrence a day at most, whatever the rhythm armed (DRL2a, Q-R3)."""
     path = sd.registry_path(tmp_path / "runs")
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"drill": "banc-hebdo", "played": (T0 - timedelta(days=2)).isoformat()}) + "\n")
+    path.write_text(json.dumps({"drill": "banc-hebdo", "played": (T0 - timedelta(hours=22)).isoformat()}) + "\n")
     occ, world, *_ = _occurrence(tmp_path)
-    assert occ.run()["code"] == "too_soon"
+    out = occ.run()
+    assert out["code"] == "too_soon" and "23 h" in out["why"], out
     assert world.launched == [] and len(_registry(tmp_path)) == 1
 
 
-def test_a_second_start_in_the_same_window_is_too_soon(tmp_path):
+def test_an_occurrence_played_more_than_23_h_ago_never_stops_this_one(tmp_path):
+    path = sd.registry_path(tmp_path / "runs")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"drill": "banc-hebdo", "played": (T0 - timedelta(hours=23, minutes=1)).isoformat()})
+                    + "\n")
+    occ, *_ = _occurrence(tmp_path)
+    assert occ.run()["state"] == "played"
+    assert len(_registry(tmp_path)) == 2
+
+
+def test_a_second_start_in_the_same_window_is_already_played(tmp_path):
+    """The registry names the slot the first played: the second start, ten minutes later, is refused
+    by its slot (already_played) before the 23 h are counted."""
     occ, world, *_ = _occurrence(tmp_path)
     assert occ.run()["state"] == "played"
     again, world2, *_ = _occurrence(tmp_path, clock=Clock(T0 + timedelta(minutes=10)))
-    assert again.run()["code"] == "too_soon"
-    assert world2.launched == []
+    out = again.run()
+    assert out["code"] == "already_played" and T0.replace(minute=0).isoformat(timespec="minutes") in out["why"]
+    assert world2.launched == [] and len(_registry(tmp_path)) == 1
+    assert da.read_pulse(world2.pulses[-1])["last"]["code"] == "already_played"
 
 
 def test_last_weeks_occurrence_does_not_stop_this_weeks(tmp_path):
@@ -1024,8 +1041,8 @@ def test_sigterm_before_a_wire_launches_nothing(tmp_path):
 
 
 def test_the_registry_is_read_once_the_lock_is_held_never_before(tmp_path):
-    """Another occurrence played, then released the lock just as this one takes it: read under the
-    lock, its line is seen — too_soon; read before, both would play."""
+    """Another occurrence played this slot, then released the lock just as this one takes it: read
+    under the lock, its line is seen — already_played; read before, both would play."""
     import contextlib
     path = sd.registry_path(tmp_path / "runs")
 
@@ -1038,7 +1055,7 @@ def test_the_registry_is_read_once_the_lock_is_held_never_before(tmp_path):
 
     occ, world, *_ = _occurrence(tmp_path, lock=lock)
     out = occ.run()
-    assert (out["state"], out["code"]) == ("refused", "too_soon"), out
+    assert (out["state"], out["code"]) == ("refused", "already_played"), out
     assert world.launched == [] and world.started == []
 
 
@@ -1343,3 +1360,248 @@ def test_the_permit_is_the_armings_name_fingerprint_and_time_nothing_else():
     assert da.permit_of(armed) == {"drill": "banc-hebdo", "sha256": SHA, "armed_at": ARMED_AT}
     with pytest.raises(da.ArmingRefused):
         da.read_permit({**da.permit_of(armed), "targets": ["vm-a"]})
+
+
+# ── The rhythm armed, within the image's cap (DRL2a, docs/design/drill-rythme.md) ─────
+
+# The shipped drill's fingerprint as the bench's arming in place (DRL1) names it: DRL2a changes no
+# byte of the file, so that arming keeps playing without a re-arming (Q-R4). A change of the file
+# disarms the bench (drill_changed): change this only with a re-arming said in the release.
+SHA_DRL1 = "633404592660d5c7b2c39b9210b7abb38b0e7e0e1ded2a5b2707da9c24a38db4"
+FRI = T0 + timedelta(days=3)   # Friday 20/11/2026, 19:05 UTC
+
+
+def _rhythmic(tmp_path, days, at="19:00", *, permit=None, clock=None, world=None):
+    """An occurrence under an arming that gives its rhythm (DAYS=, AT=), its permit the arming's
+    unless another is given."""
+    clock = clock or Clock()
+    occ, world, permits, clock = _occurrence(
+        tmp_path, armed=False, clock=clock, world=world,
+        permits=Permits(permit if permit is not None else _permit(days=days, at=at)))
+    _armed(tmp_path, days=days, at=at)
+    return occ, world, permits, clock
+
+
+def test_a_drl1_arming_and_permit_play_at_the_files_rhythm_unchanged(tmp_path):
+    """The bench's arming in place (no days, no at) with the new image: Tuesday 19:00, the drill
+    file's — nothing to re-arm, its fingerprint the one armed, its pulse without a rhythm."""
+    assert SHA == SHA_DRL1
+    occ, world, permits, _ = _occurrence(tmp_path)
+    out = occ.run()
+    assert out["state"] == "played", out
+    pulse = da.read_pulse(world.pulses[-1])
+    assert "rhythm" not in pulse
+    assert pulse["next"] == (T0.replace(minute=0) + timedelta(days=7)).isoformat()
+    assert permits.writes == [(_permit(), '"e1"')]
+    fp = sd.fingerprint("banc-hebdo")
+    assert (fp["sha256"], fp["day"], fp["days"], fp["at"]) == (SHA_DRL1, "tue", ["tue"], "19:00")
+    assert fp["on_calendar"] == "Tue *-*-* 19:00:00 UTC"
+
+
+def test_a_drl1_arming_on_friday_is_off_schedule_and_one_of_tue_fri_plays(tmp_path):
+    occ, world, *_ = _occurrence(tmp_path, clock=Clock(FRI))
+    out = occ.run()
+    assert out["code"] == "off_schedule" and "tue 19:00" in out["why"]
+    assert world.events == [] and _registry(tmp_path) == []
+    occ, world, *_ = _rhythmic(tmp_path / "b", ["tue"], clock=Clock(FRI))
+    assert occ.run()["code"] == "off_schedule"
+    occ, world, *_ = _rhythmic(tmp_path / "c", ["tue", "fri"], clock=Clock(FRI))
+    assert occ.run()["state"] == "played"
+    reg = _registry(tmp_path / "c")
+    assert [r["occurrence"] for r in reg] == [FRI.replace(minute=0).isoformat()]
+
+
+def test_a_rhythm_of_two_days_says_its_next_day_never_a_week_away(tmp_path):
+    occ, world, *_ = _rhythmic(tmp_path, ["tue", "fri"])
+    assert occ.run()["state"] == "played"
+    pulse = da.read_pulse(world.pulses[-1])
+    assert pulse["next"] == FRI.replace(minute=0).isoformat()
+    assert pulse["rhythm"] == {"days": ["tue", "fri"], "at": "19:00"}
+    assert pulse["last"]["occurrence"] == T0.replace(minute=0).isoformat()
+
+
+def test_a_daily_rhythm_played_22_h_50_ago_on_yesterdays_slot_is_too_soon(tmp_path):
+    """Yesterday's slot started late (or a clock that lied): 22 h 50 before this one. Not this slot,
+    so never already_played — the 23 h hold it: one a day at most (Q-R3)."""
+    path = sd.registry_path(tmp_path / "runs")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"drill": "banc-hebdo", "sha256": SHA,
+                                "occurrence": (T0.replace(minute=0) - timedelta(days=1)).isoformat(),
+                                "played": (T0 - timedelta(hours=22, minutes=50)).isoformat()}) + "\n")
+    occ, world, *_ = _rhythmic(tmp_path, list(dr.DAYS))
+    out = occ.run()
+    assert (out["state"], out["code"]) == ("refused", "too_soon"), out
+    assert world.launched == [] and world.started == [] and len(_registry(tmp_path)) == 1
+    assert da.read_pulse(world.pulses[-1])["last"]["code"] == "too_soon"
+
+
+def test_a_slot_played_is_never_played_again_though_its_line_is_weeks_old(tmp_path):
+    """The registry names this very slot, played (a clock that lied) two weeks before it: the 23 h
+    are long past, the slot is played — already_played (Q-R3, Q-R6)."""
+    path = sd.registry_path(tmp_path / "runs")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"drill": "banc-hebdo", "sha256": SHA, "occurrence": T0.replace(minute=0).isoformat(),
+                                "played": (T0 - timedelta(days=14)).isoformat()}) + "\n")
+    occ, world, *_ = _occurrence(tmp_path)
+    out = occ.run()
+    assert (out["state"], out["code"]) == ("refused", "already_played"), out
+    assert world.launched == [] and world.started == [] and len(_registry(tmp_path)) == 1
+
+
+def test_seven_days_armed_play_once_a_day_never_twice(tmp_path):
+    every = list(dr.DAYS)
+    occ, world, *_ = _rhythmic(tmp_path, every)
+    assert occ.run()["state"] == "played"
+    again, world2, *_ = _rhythmic(tmp_path, every, clock=Clock(T0 + timedelta(minutes=20)))
+    assert again.run()["code"] == "already_played" and world2.launched == []
+    nxt, world3, *_ = _rhythmic(tmp_path, every, clock=Clock(T0 + timedelta(days=1)))
+    assert nxt.run()["state"] == "played" and world3.launched
+    assert [r["occurrence"] for r in _registry(tmp_path)] == [
+        T0.replace(minute=0).isoformat(), (T0.replace(minute=0) + timedelta(days=1)).isoformat()]
+    assert da.read_pulse(world3.pulses[-1])["next"] == (T0.replace(minute=0) + timedelta(days=2)).isoformat()
+
+
+@pytest.mark.parametrize("days, at", [
+    (["tue", "tue"], "19:00"), (["tue", "fri", "tue"], "19:00"), ([], "19:00"), (list(dr.DAYS) + ["mon"], "19:00"),
+    (["fri", "tue"], "19:00"), (["tuesday"], "19:00"), ("tue", "19:00"), (["tue"], "25:00"), (["tue"], "7pm"),
+    (["tue"], 1900),
+])
+def test_an_arming_out_of_the_images_cap_is_disarmed_and_nothing_runs(tmp_path, days, at):
+    said = []
+    occ, world, permits, _ = _occurrence(tmp_path, armed=False, say=said.append)
+    _armed(tmp_path, days=days, at=at)
+    out = occ.run()
+    assert out["code"] == "disarmed" and "image's cap" in out["why"], out
+    assert world.pulses == [] and permits.reads == 0 and _registry(tmp_path) == [] and world.events == []
+    assert any("disarmed" in s for s in said)
+
+
+@pytest.mark.parametrize("over", [{"days": ["tue"]}, {"at": "19:00"}])
+def test_an_arming_holding_half_a_rhythm_is_disarmed(tmp_path, over):
+    occ, world, *_ = _occurrence(tmp_path, armed=False)
+    _armed(tmp_path, **over)
+    out = occ.run()
+    assert out["code"] == "disarmed" and "both or neither" in out["why"]
+    assert world.pulses == []
+
+
+def test_a_permit_of_another_rhythm_than_the_armings_is_refused_and_says_it(tmp_path):
+    """The arming says tue,fri, the permit in the channel tue alone (another arming's, or written by
+    hand): never this arming's — the rhythm played is the one both say, else nothing."""
+    occ, world, permits, _ = _rhythmic(tmp_path, ["tue", "fri"], permit=_permit(days=["tue"], at="19:00"))
+    out = occ.run()
+    assert (out["state"], out["code"]) == ("refused", "permit_mismatch"), out
+    assert "rhythm (tue 19:00)" in out["why"] and "(tue,fri 19:00)" in out["why"] and "re-arm" in out["why"]
+    assert permits.writes == [] and world.launched == [] and _registry(tmp_path) == []
+
+
+@pytest.mark.parametrize("permit", [_permit(), _permit(days=["tue"], at="20:00")])
+def test_a_permit_without_the_armings_rhythm_is_refused(tmp_path, permit):
+    occ, world, permits, _ = _rhythmic(tmp_path, ["tue"], permit=permit)
+    assert occ.run()["code"] == "permit_mismatch"
+    assert permits.writes == [] and world.launched == []
+
+
+def test_a_drl1_arming_refuses_a_permit_that_holds_a_rhythm(tmp_path):
+    occ, world, permits, _ = _occurrence(tmp_path, permits=Permits(_permit(days=["tue"], at="19:00")))
+    out = occ.run()
+    assert out["code"] == "permit_mismatch" and "the drill file's" in out["why"]
+    assert permits.writes == [] and world.launched == []
+
+
+def test_another_hour_armed_plays_at_its_hour_not_the_files(tmp_path):
+    occ, *_ = _rhythmic(tmp_path, ["tue"], "06:30")
+    assert occ.run()["code"] == "off_schedule"
+    occ, world, *_ = _rhythmic(tmp_path / "b", ["tue"], "06:30", clock=Clock(T0.replace(hour=6, minute=40)))
+    assert occ.run()["state"] == "played"
+    assert da.read_pulse(world.pulses[-1])["next"] == T0.replace(hour=6, minute=30, day=24).isoformat()
+
+
+def test_a_schedule_walks_its_days_and_one_day_is_drl1s():
+    s = dr.Schedule(("tue", "fri"), "19:00", 6, 1800)
+    tue = T0.replace(minute=0)
+    assert s.on_calendar() == "Tue,Fri *-*-* 19:00:00 UTC"
+    assert s.said() == "tue,fri 19:00" and s.weekdays == (1, 4)
+    assert s.occurrence(T0) == tue and s.occurrence(T0 + timedelta(days=2)) == tue
+    assert s.occurrence(FRI) == tue + timedelta(days=3)
+    assert s.occurrence(tue - timedelta(minutes=1)) == tue - timedelta(days=4)
+    assert s.next(tue - timedelta(minutes=1)) == tue
+    assert s.next(tue) == tue + timedelta(days=3) and s.next(FRI) == tue + timedelta(days=7)
+    with pytest.raises(ValueError):
+        _ = s.day
+    one = dr.Schedule("tue", "19:00", 6, 1800)
+    assert one == dr.Schedule(("tue",), "19:00", 6, 1800) and one.day == "tue" and one.weekday == 1
+    assert one.next(T0) == tue + timedelta(days=7) and one.on_calendar() == "Tue *-*-* 19:00:00 UTC"
+    every = dr.Schedule(dr.DAYS, "00:00", 6, 1800)
+    assert every.next(T0) == T0.replace(day=18, hour=0, minute=0)
+    assert one.with_rhythm(["mon", "sun"], "06:00") == dr.Schedule(("mon", "sun"), "06:00", 6, 1800)
+
+
+@pytest.mark.parametrize("days, at, said", [
+    ([], "19:00", "1 to 7"), (list(dr.DAYS) * 2, "19:00", "1 to 7"), ("tue", "19:00", "1 to 7"),
+    (["tue", "Fri"], "19:00", "not a day"), (["tue", "tue"], "19:00", "twice"),
+    (["fri", "tue"], "19:00", "week's order"), (["tue"], "19:0", "HH:MM"), (["tue"], None, "HH:MM"),
+])
+def test_a_rhythm_out_of_the_cap_is_refused_said(days, at, said):
+    with pytest.raises(dr.DrillRefused, match=said):
+        dr.read_rhythm(days, at)
+
+
+def test_a_rhythm_in_the_cap_reads():
+    assert dr.read_rhythm(["tue", "fri"], "19:00") == (("tue", "fri"), "19:00")
+    assert dr.read_rhythm(list(dr.DAYS), "23:59") == (dr.DAYS, "23:59")
+
+
+def test_the_days_an_arming_names_are_read_each_once_in_the_weeks_order():
+    assert da.parse_days("Fri, tue") == ["tue", "fri"]
+    for value in ("", " , ", "tue,TUE", "tuesday", "tue,xyz"):
+        with pytest.raises(da.ArmingRefused):
+            da.parse_days(value)
+
+
+def test_the_permit_carries_the_armings_rhythm_and_reads_back():
+    armed = {"drill": "banc-hebdo", "sha256": SHA, "targets": ["vm-a"], "armed_at": ARMED_AT, "image": "x",
+             "days": ["tue", "fri"], "at": "19:00"}
+    permit = da.permit_of(da.read_armed(armed))
+    assert permit == {"drill": "banc-hebdo", "sha256": SHA, "armed_at": ARMED_AT, "days": ["tue", "fri"], "at": "19:00"}
+    assert da.read_permit(permit) == permit and da.permit_differs(permit, armed) == ""
+    with pytest.raises(da.ArmingRefused, match="alone"):
+        da.read_permit({**_permit(), "days": ["tue"]})
+    with pytest.raises(da.ArmingRefused, match="cap"):
+        da.read_permit({**_permit(), "days": ["tue", "tue"], "at": "19:00"})
+
+
+def test_the_pulses_rhythm_is_read_exactly_and_absent_for_drl1():
+    base = {"state": "armed", "drill": "banc-hebdo", "sha256": SHA, "next_at": T0.isoformat(), "image": "x",
+            "at": T0.isoformat()}
+    assert "rhythm" not in da.read_pulse(da.pulse(**base))
+    doc = da.pulse(**base, rhythm={"days": ["tue", "fri"], "at": "19:00"})
+    assert da.read_pulse(doc)["rhythm"] == {"days": ["tue", "fri"], "at": "19:00"}
+    for rhythm in ({"days": ["tue"]}, {"days": ["tue"], "at": "19:00", "x": 1}, {"days": ["fri", "tue"], "at": "19:00"}):
+        with pytest.raises(da.ArmingRefused):
+            da.read_pulse({**doc, "rhythm": rhythm})
+
+
+def _check(**kw):
+    return sd.check("banc-hebdo", [], now=lambda: T0, catalog=load_catalog(),
+                    contract=lambda: orodruin.Verdict(orodruin.ARMED, [], dict(CAP)), watch=lambda: "",
+                    read_permit=lambda: (None, ""), **kw)
+
+
+def test_the_dry_check_says_the_rhythm_given_and_its_next_slot():
+    lines, ok = _check()
+    assert "tue 19:00 UTC (the drill file's) — next 2026-11-24T19:00" in lines[0] and ok
+    lines, ok = _check(days=["tue", "fri"])
+    assert "tue,fri 19:00 UTC — next 2026-11-20T19:00" in lines[0] and ok
+    lines, ok = _check(at="20:00")
+    assert "tue 20:00 UTC — next 2026-11-17T20:00" in lines[0] and ok
+    lines, ok = _check(days=["tue", "tue"])
+    assert lines == ["✗ the rhythm: out of the image's cap — its days name a day twice: one occurrence a day at most"]
+    assert not ok
+
+
+def test_the_dry_checks_command_refuses_days_awry_before_any_read(capsys):
+    assert sd.main(["check", "banc-hebdo", "--days", "tue,tue"]) == 1
+    assert "twice" in capsys.readouterr().err
+    assert sd.main(["check", "banc-hebdo", "--when", "tue"]) == 2
+    assert sd.main(["check", "banc-hebdo", "--days", "tue", "--days", "fri"]) == 2

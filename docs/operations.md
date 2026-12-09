@@ -6479,7 +6479,7 @@ en même temps, une vingtaine de jobs, les runs attendaient jusqu'à 15 minutes)
   (`--author "github-actions[bot]"` ; `app/github-actions`, la forme écrite jusqu'au 23/11, ne trouvait rien : une issue s'ouvrait à chaque rouge, #1094) : une issue du même titre ouverte par un autre n'est pas la sienne.
   **Un macOS rouge ou annulé sur le commit d'une release ne retient pas le CD d'Imladris** (H1c, #518) :
   macOS n'est pas un check requis de `main`, le CD le dit dans `#deploy`, en orange, sans mention,
-  et déploie. Seuls les cinq checks requis et `publish (glorfindel)` bloquent
+  et déploie. Seuls les sept checks requis (CIJ1) et `publish (glorfindel)` bloquent
   (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). L'agent installé avant H1c, lui,
   le refuse encore : `make imladris-cd-install` avant de publier la release qui porte H1c.
 - **200 séquences d'invariants sur une PR**, 500 sur un push sur `main`, 10 000 la nuit
@@ -6525,7 +6525,8 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
   seul processus.
   Sur un runner (4 vCPU), l'étude estime l'étape des tests de 13,5 à environ 5 min, une PR verte en 6 à
   8 min au lieu de 14,6 : à mesurer sur les premières PR.
-- **La machine d'Azure seule, après le reste** (CI12, #899, 18/11). Le job `lint + tests (py3.12)` d'un
+- **La machine d'Azure seule, après le reste** (CI12, #899, 18/11 ; depuis CIJ1, dans un job à elle,
+  ci-dessous). Le job `lint + tests (py3.12)` d'un
   push sur `main` tombait de plus en plus souvent (le 17/11 sur f22b9d6c, le 18/11 sur e13824bf,
   c64b2bdb et 21de24aa), jamais sur un contre-exemple : une relance passait. **Ce qui a été mesuré**
   (les journaux de dix jobs du 17 et du 18/11, sans appel payant) :
@@ -6594,6 +6595,43 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     (−30 %) ; 60 séquences : de 31 à 19 s. Projeté sur un runner à 500 : de 220 à 360 s au lieu de 319
     à 514. Le pire cas reste au-dessus de 5 min, à 2 min de la pile des 480 s : relever le délai de
     cette étape (`-o faulthandler_timeout`) est un geste de Jonathan sur le workflow.
+- **La machine d'Azure dans un job à elle, requis** (CIJ1, #1923, décisions de Jonathan du 09/12 :
+  « Separate invariant job », puis « Requis partout »). **Ce qui a été mesuré** : sur le push de `main`
+  du commit de la 0.8.3 (run 48347556032), le job `lint + tests (py3.12)` a démarré vers 16:19:45, sa
+  suite en quatre processus a pris 22:50, la machine n'a démarré qu'à 16:43:44 et la borne de 30 min l'a
+  coupée à 16:49:45, après plus de 6 min (le même cas sous 3.11, plus tôt ce jour-là). Sur les six
+  derniers pushs, le job prenait de 18 à 31 min : la suite a grossi, la machine après elle n'avait plus
+  sa place.
+  - **Ce qui change** (`.github/workflows/ci.yml`, par le patch `docs/patches/CIJ1-invariants-job.patch`
+    que Jonathan pose : l'App n'a pas le droit Workflows). L'étape de la machine quitte `lint + tests`
+    pour un job `invariants`, nommé `invariants (py${{ matrix.python-version }})` : les mêmes événements
+    (jamais la nuit, qui est à macOS et aux 10 000 séquences d'`invariants.yml`), le même runner, 3.11 et
+    3.12, `fail-fast: false`, jamais `needs: test` (son verdict, quel que soit celui du reste, comme
+    CI12 la lançait après une suite rouge). Il installe le verrou comme `lint + tests` (retenté, CI8),
+    restaure la base de la nuit, et lance `pytest tests/unit/test_invariants.py -q -o
+    faulthandler_timeout=480` au même budget (200 sur une PR, 500 sur un push) et avec la même base.
+    **Pas de modèle de ChromaDB** : mesuré, la machine passe avec un `HOME` jetable sans
+    `~/.cache/chroma`, sans rien télécharger (40 séquences, 17 s) ; `invariants.yml` n'en a pas non plus.
+  - **Sa borne, 20 min** : l'installation, environ 2 min, puis la machine seule, de 3 à 6 min à 500
+    séquences selon CI12, plus de 6 le 09/12 avant la coupe ; plus du double de marge, et un blocage écrit
+    sa pile à 8 min, avant la borne.
+  - **`lint + tests` garde son nom à l'octet et sa borne de 30 min** (la décision de Jonathan). **Sa
+    marge, désormais** : le 09/12, la suite seule finissait vers la 24e minute du job ; il reste donc
+    environ 6 min (20 %). À relire sur les premiers pushs : si la suite grossit encore, c'est la
+    prochaine borne à revoir.
+  - **Requis partout** : la règle de `main` (`docs/sessions.md`, « Les règles du dépôt »), le CD
+    d'Imladris (`REQUIRED_CHECKS`, `infra/glorfindel-host/README.md`, « Le CD d'Imladris ») et la garde
+    de nuit, qui somme les tests du job `invariants` avec ceux du `lint + tests` du même Python
+    (`docs/sessions.md`, « La nuit »). **Le prix accepté** : le CD refuse, faute des deux checks, un
+    retour arrière vers une release d'avant CIJ1 (la 0.8.3 et avant) ; le secours reste `make
+    imladris-start REF=<tag>`.
+  - **Les gestes de Jonathan, dans l'ordre** : (1) sur la branche de la PR, `git apply
+    docs/patches/CIJ1-invariants-job.patch`, `git rm docs/patches/CIJ1-invariants-job.patch`, un commit,
+    le push, puis la fusion dans l'interface, CI verte ; (2) **après la fusion**, ajouter
+    `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset « main » (avant, un
+    check qu'aucun job ne produit ferait attendre chaque PR) ; (3) **après que le CD a déployé la
+    0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour, puis `make
+    imladris-cd-check`.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
@@ -6820,15 +6858,18 @@ job par image décide lui-même, dans son premier step, de construire ou de pass
 `notify.yml`. `tests/unit/test_workflows.py` exige que chaque workflow lancé par un push, une PR ou
 la nuit y figure, sauf ses exceptions écrites (Notify lui-même, Roadmap, vert par conception).
 
-**Et le CD d'Imladris** : il ne bloque une release que sur les cinq checks requis de `main` et sur
-`publish (glorfindel)`, l'image qu'il tire (H1c, #518, décision de Jonathan du 04/11). `image
+**Et le CD d'Imladris** : il ne bloque une release que sur les sept checks requis de `main` et sur
+`publish (glorfindel)`, l'image qu'il tire (H1c, #518, décision de Jonathan du 04/11 ; les deux
+`invariants (py…)` depuis CIJ1, #1923, le 09/12). `image
 (glorfindel)` et `image (annatar)` en sont : un job `image` rouge sur `main` fait donc refuser la
 release, avant même son préflight. Un autre check rouge ou annulé (macOS sans runner, un composant,
 les profils compose) est dit dans `#deploy`, en orange, sans retenir Imladris ; en cours, il ne retarde
 rien (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). La liste est une constante de
 l'agent installé, `REQUIRED_CHECKS`, égale à celle de `docs/sessions.md` (« Les règles du dépôt »)
 par un test : un check requis ajouté ou retiré demande les deux, puis `make
-imladris-cd-install`. L'étape 2 de #267, décidée par Jonathan le 29/10 : la section suivante.
+imladris-cd-install` (pour CIJ1 : après le déploiement de la 0.8.4 par le CD, jamais avant ; une release
+d'avant CIJ1 n'a pas les deux `invariants (py…)` et serait refusée, retour arrière compris : le secours
+est `make imladris-start REF=<tag>`). L'étape 2 de #267, décidée par Jonathan le 29/10 : la section suivante.
 
 ## Les images publiées (CI3, #267, 29/10)
 
@@ -7289,7 +7330,7 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   Avant de cliquer « Publish », les checks `publish (glorfindel)` et `publish (annatar)` de ce commit
   doivent être verts. Sans `publish (glorfindel)`, le CD d'Imladris attend une heure, puis refuse la
   release, sans jamais la construire ; rouge ou annulé, il la refuse. `publish (annatar)` sert
-  Orodruin : le CD le dit seulement (H1c). Le CD ne bloque aussi que sur les cinq checks requis de
+  Orodruin : le CD le dit seulement (H1c). Le CD ne bloque aussi que sur les sept checks requis de
   `main` : un macOS annulé faute de runner ne retient plus la release.
 - **Une release qui change l'agent du CD** (`infra/glorfindel-host/cd/`, H1c par exemple) : `make
   imladris-cd-install` avant de la publier, depuis un checkout de `main` qui la porte.
