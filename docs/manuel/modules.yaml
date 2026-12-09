@@ -4455,7 +4455,7 @@ briques:
   - id: k-drill-mineurs
     composant: console
     poste: k-suivre
-    nom: "The drill's minor points: the bot's thread posts this slot's result once settled under re-arm expected, never one message per code of the wait; a slot missed under a disagreement said first by the bot and red in the console, its mention kept; the console names the Logic App's apply (make orodruin-plan, then make orodruin-lock) before the arming for another rhythm, the same rhythm unchanged; the arming's guard refuses the drill's internal names in an exported MAKEFLAGS; one line per bound held by a test; mutants M7762-M7769 caught"
+    nom: "The drill's minor points: the bot's thread posts this slot's result once settled under re-arm expected, never one message per code of the wait; a slot missed under a disagreement said first by the bot and red in the console, its mention kept; the console names the Logic App's apply (make orodruin-plan, then make orodruin-lock) before the arming for another rhythm, the same rhythm unchanged; the arming's guard refuses any assignment in an exported MAKEFLAGS, make -e and --eval, and cannot be replaced (an override); one line per bound held by a test; mutants M7762-M7770 caught"
     etat: main
     release: "0.7"
     lots: [DRL2f]

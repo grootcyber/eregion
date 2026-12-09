@@ -816,7 +816,7 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   d'origine ne le voyait pas. GNU Make lit aussi `GNUMAKEFLAGS`, de la même façon. La garde du check
   et de l'armement lit maintenant l'environnement que make a reçu (`/proc/<pid de make>/environ`) et
   refuse si son `MAKEFLAGS` ou son `GNUMAKEFLAGS` porte l'une de `DRILL`,
-  `TARGETS`, `DAYS`, `AT`, `RETENTION`. Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
+  `TARGETS`, `DAYS`, `AT`, `RETENTION` (depuis DRL2f, toute affectation : plus bas). Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
   `-j2`), `make -C`, `make -n` (rien n'est exécuté). Ses limites, écrites dans le Makefile : Linux
   seulement (sans `/proc`, elle ne voit rien et laisse passer) ; un make appelé par un autre make
   (`MAKELEVEL` > 0) n'est pas jugé, son `MAKEFLAGS` venant de son parent, et un `MAKELEVEL` exporté
@@ -849,15 +849,20 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   `.tfvars` comme le check le dit), puis l'armement, au gabarit `TARGETS=VM_NAME` ; jamais
   `terraform` lui-même. Au même rythme, rien ne change : le check puis l'armement, sans apply
   (`rearm` de la réponse).
-- **La garde des noms internes.** La garde de `MAKEFLAGS` et `GNUMAKEFLAGS` exportés (DRL2e) refuse
-  aussi les noms que le Makefile passe au drill (`EREGION_DRILL_*`, `DRILL_*`, `ORO_DRILL_*`) : une
-  affectation venue de la ligne de commande passe devant les `export` de la cible, et
-  `DRILL_RETENTION=999` y passait devant la sortie Terraform. `make -C`, `make -n` et les drapeaux
-  seuls passent toujours.
+- **La garde de `MAKEFLAGS`, toute affectation.** Une affectation venue de la ligne de commande, ou
+  d'un `MAKEFLAGS` exporté, passe devant les valeurs du Makefile : `DRILL_RETENTION=999` y passait
+  devant la sortie Terraform, `ORO_TF=` ou `PYTHON=` devant la commande, et `ORO_DRILL_ORIGIN=:` ou
+  `MAKELEVEL=1` devant la garde elle-même (relecture r1, mesuré). La garde de `MAKEFLAGS` et
+  `GNUMAKEFLAGS` exportés (DRL2e) refuse donc toute affectation qu'ils portent, quelle qu'elle soit —
+  `DRILL_VMS=` aussi, le nom public d'`orodruin-exercise` : un refus prudent, qui ne laisse rien
+  passer. Elle est un `override` (ni la ligne de commande, ni `MAKEFLAGS`, ni `-e` ne la remplacent) ;
+  un `MAKELEVEL` n'en dispense que s'il vient de l'environnement (un vrai make récursif) ; `make -e`
+  (l'environnement devant le Makefile) et `--eval` (du Makefile en plus) sont refusés, d'où qu'ils
+  viennent. `make -C`, `make -n` et les drapeaux seuls passent toujours.
 - Le test d'octets de DRL1 nomme la commande qu'il ne tient pas (une assertion, plus un
   `StopIteration`) ; la déduplication « une ligne par borne » de l'image (`_ready`, `_dropped`) est
   tenue par un test sur toute l'attente.
-- Mutants M7762–M7769. Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
+- Mutants M7762–M7770. Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
 
 ### Les gestes de Jonathan, après les trois lots
 

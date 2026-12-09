@@ -1265,15 +1265,55 @@ def test_the_disarming_target_reads_neither_drill_nor_targets_and_nothing_stops_
     ("MAKEFLAGS", "DRILL_RETENTION=999 DRILL_RETENTION_GIVEN="), ("MAKEFLAGS", "-- EREGION_DRILL_TARGETS=all"),
     ("MAKEFLAGS", "ORO_DRILL_RETENTION=999"), ("GNUMAKEFLAGS", "EREGION_DRILL_DAYS=tue,fri EREGION_DRILL_AT=19:00"),
     ("GNUMAKEFLAGS", "s -- DRILL_RETENTION:=999"),
+    # DRL2f r1: the guard itself, its MAKELEVEL, the command and Terraform's output — every assignment.
+    ("MAKEFLAGS", "ORO_DRILL_ORIGIN=: DRILL_RETENTION=999"), ("GNUMAKEFLAGS", "ORO_DRILL_ORIGIN=: DRILL_RETENTION=999"),
+    ("MAKEFLAGS", "-- ORO_DRILL_ORIGIN=true EREGION_DRILL_DAYS=tue,fri"),
+    ("GNUMAKEFLAGS", "-- ORO_DRILL_ORIGIN=true EREGION_DRILL_DAYS=tue,fri"),
+    ("MAKEFLAGS", "MAKELEVEL=1 DRILL_RETENTION=999"), ("GNUMAKEFLAGS", "-- MAKELEVEL=1 EREGION_DRILL_DAYS=tue,fri"),
+    ("MAKEFLAGS", "-- ORO_TF=true"), ("GNUMAKEFLAGS", "SHELL=/bin/sh"), ("MAKEFLAGS", "DRILL_VMS=vm-a"),
 ])
 def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, var, makeflags):
     """A MAKEFLAGS, or a GNUMAKEFLAGS (GNU Make reads both), exported in a shell hands its assignments
-    as typed ($(origin): command line): the guard reads the environment make received, and refuses
-    before anything — the public names and the internal ones the Makefile hands drill_ops.py (DRL2f)."""
+    as typed ($(origin): command line), before the Makefile's own: the guard reads the environment make
+    received, and refuses before anything any assignment there — the public names, the internal ones the
+    Makefile hands drill_ops.py, the guard's own name and MAKELEVEL (DRL2f), DRILL_VMS a prudent refusal."""
     res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: makeflags})
     assert res.returncode != 0 and ran == [], res.stderr
     assert "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done" in res.stderr
     assert "TARGETS=VM_NAME" in res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+@pytest.mark.parametrize("args, environ", [
+    ((), {"MAKEFLAGS": "e", "ORO_DRILL_RETENTION": "999"}), ((), {"GNUMAKEFLAGS": "-e", "ORO_TF": "true"}),
+    (("-e",), {"DRILL_RETENTION": "999"}),
+    ((), {"MAKEFLAGS": "--eval=ORO_DRILL_ORIGIN:=:"}), ((), {"GNUMAKEFLAGS": "-E override\\ DRILL_RETENTION:=999"}),
+    (("--eval=ORO_DRILL_ORIGIN:=:",), {}),
+])
+def test_make_e_and_eval_put_nothing_before_the_makefiles_own(tmp_path, target, args, environ):
+    """DRL2f r1: -e hands the environment before the Makefile's values, --eval adds Makefile text: either
+    one, exported or typed, is refused before anything."""
+    res, ran = _make_drill(tmp_path, target, *args, "DRILL=banc-hebdo", "TARGETS=vm-a", environ=environ)
+    assert res.returncode != 0 and ran == [], res.stderr
+    assert "make -e or --eval would put other values before the Makefile's own: nothing done" in res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+def test_the_guard_is_not_replaced_from_the_command_line(tmp_path, target):
+    """DRL2f r1: the guard is an override — ORO_DRILL_ORIGIN= typed leaves it whole, a DAYS exported in
+    the shell still refused; typed alongside DAYS and AT on the command line, the call goes on."""
+    res, ran = _make_drill(tmp_path, target, "ORO_DRILL_ORIGIN=:", "DRILL=banc-hebdo", "TARGETS=vm-a",
+                           environ={"DAYS": "tue,fri", "AT": "19:00"})
+    assert res.returncode != 0 and ran == [], res.stderr
+    assert "comes from the environment: nothing done" in res.stderr
+    here = tmp_path / "typed"
+    here.mkdir()
+    res, ran = _make_drill(here, target, "ORO_DRILL_ORIGIN=:", "DRILL=banc-hebdo", "TARGETS=vm-a", "DAYS=tue,fri",
+                           "AT=19:00")
+    assert res.returncode == 0 and ran == [f"infra/orodruin/drill_ops.py {target.split('-')[-1]}|tue,fri|19:00"
+                                           "|||banc-hebdo|vm-a"], res.stderr
 
 
 @needs_make
