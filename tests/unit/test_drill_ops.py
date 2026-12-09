@@ -1276,6 +1276,10 @@ def test_the_disarming_target_reads_neither_drill_nor_targets_and_nothing_stops_
     ("MAKEFLAGS", "DRILL_RETENTION\\ =999"), ("GNUMAKEFLAGS", "-- EREGION_DRILL_TARGETS\\ =vm-b"),
     ("MAKEFLAGS", "-- DAYS\\ =mon"), ("MAKEFLAGS", "DRILL_RETENTION\\\t=999"),
     ("GNUMAKEFLAGS", "s -- EREGION_DRILL_DAYS\\ :=mon"),
+    # DRL2f r3: a newline, which make splits on and a line-by-line read did not; a $(…) in the name,
+    # cut by escaped blanks so the word holding the = starts with a dash.
+    ("MAKEFLAGS", "-- a\n\tEREGION_DRILL_TARGETS=vm-b"), ("GNUMAKEFLAGS", "-- a\n DAYS=mon"),
+    ("MAKEFLAGS", "-- DRILL_RETENTION$(firstword\\ \\ -)=999"),
 ])
 def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, var, makeflags):
     """A MAKEFLAGS, or a GNUMAKEFLAGS (GNU Make reads both), exported in a shell hands its assignments
