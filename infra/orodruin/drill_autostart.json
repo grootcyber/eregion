@@ -14,8 +14,8 @@
     "vmId": {
       "type": "String"
     },
-    "weekDay": {
-      "type": "String",
+    "weekDays": {
+      "type": "Array",
       "allowedValues": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     },
     "hour": {
@@ -54,7 +54,7 @@
                 "startTime": "2026-01-01T00:00:00Z",
                 "timeZone": "UTC",
                 "schedule": {
-                  "weekDays": ["[parameters('weekDay')]"],
+                  "weekDays": "[parameters('weekDays')]",
                   "hours": ["[parameters('hour')]"],
                   "minutes": ["[parameters('minute')]"]
                 }

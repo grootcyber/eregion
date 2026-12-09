@@ -2356,7 +2356,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
         ip = _extract_suspicious_ip(signal)
         if ip:
             action_params = {"ip": ip}
-            cut = block_cut.on_card(signal, ip, state.get("outcome"))    # ISO6b: the cut announced, or not (Q1)
+            cut = block_cut.on_card(signal, ip, state.get("outcome"), block_cut.system_of(state))    # ISO6b: the cut announced, or not (Q1)
             steps += cut["steps"]
             port = _threat_port(signal)
             if port:
@@ -2464,7 +2464,8 @@ def verify_action(state: GlorfindelState, *, connector: CloudConnector) -> Glorf
                 or outcome.get("ip", "")
             )
             from glorfindel.response.policy import as_recorded
-            verification = block_cut.verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), outcome)  # L1G
+            verification = block_cut.verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), outcome,
+                                             block_cut.system_of(state))     # L1G; ISO6c: the reason by the system
         else:
             verification = {"verified": None, "method": "not_implemented"}
     except Exception as exc:
@@ -2631,7 +2632,7 @@ def store_cycle(state: GlorfindelState, *, memory: CycleMemory) -> GlorfindelSta
                 # An isolation by rules leaves Azure's DNS / IMDS reachable: said where the
                 # autonomous action is announced, not only buried in the outcome (S7).
                 note=(_platform_note(outcome) if state["action"] == "isolate_vm"
-                      else block_cut.said_done(state["action"], outcome)),
+                      else block_cut.said_done(state["action"], outcome, block_cut.system_of(state))),
                 key=_executed_key(state),
                 card=card,
                 mode=state.get("autonomy_mode", ""),
@@ -2713,7 +2714,8 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
     ip = _executed_ip(state)
     port = _threat_port(signal) if ip else None
     verification = _verification_of(outcome)
-    note = _platform_note(outcome) if action == "isolate_vm" else block_cut.said_done(action, outcome)
+    note = (_platform_note(outcome) if action == "isolate_vm"
+            else block_cut.said_done(action, outcome, block_cut.system_of(state)))
     from glorfindel import escalations
     label = escalations._ACTION_LABELS.get(action, action)
     # MSK3b (#787): the VM by « <groupe>/<nom> », never its name alone — the step is copied to

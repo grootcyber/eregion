@@ -5,6 +5,13 @@ output "drill_autostart_id" {
   value       = local.autostart_outputs.workflowId.value
 }
 
+# DRL2b (#1910, docs/design/drill-rythme.md §7.1) : la rétention du canal, que l'armement compare au plus
+# long écart de son rythme (infra/orodruin/drill_ops.py retention) — un permis non réécrit au-delà est supprimé.
+output "channel_retention_days" {
+  description = "DRILL_RETENTION — jours après sa dernière écriture où un blob du canal est supprimé : orodruin-drill-arm refuse un rythme dont le plus long écart, plus un jour, la dépasse."
+  value       = var.channel_retention_days
+}
+
 output "public_ip" {
   description = "IP publique de la VM (SSH depuis operator_cidr seulement)."
   value       = azurerm_public_ip.host.ip_address

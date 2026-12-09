@@ -84,11 +84,12 @@ Contrat (garanties, vérifications, kill, mutants) :
 - **Le démarrage planifié du drill, et l'extinction de 23:00 UTC** (DRL1c, #613 ;
   `drill_autostart.tf`, `drill_autostart.json` ; `docs/design/drill-banc.md` §5.1, §14). Orodruin est
   désallouée entre les sessions, et un minuteur ne part pas d'une VM éteinte :
-  - **une Logic App** (Consumption, `logic-orodruin-drill`) la démarre chaque semaine à
-    `drill_autostart_at` (`tue 18:40` UTC : le `schedule` du drill moins 20 min). Elle est **déployée
+  - **une Logic App** (Consumption, `logic-orodruin-drill`) la démarre chaque jour armé à
+    `drill_autostart_at` (`tue 18:40` UTC par défaut : le `schedule` du drill moins 20 min ;
+    `tue,fri 18:40` pour un armement `DAYS=tue,fri AT=19:00`, DRL2b, posé dans le `.tfvars`). Elle est **déployée
     `Disabled`** par un modèle ARM qui porte l'état lui-même : Terraform ne suit que le déploiement,
     jamais l'état de la Logic App. Seul `make orodruin-drill-arm` l'active ; `-disarm` et le kill la
-    désactivent. **Un apply ne l'active jamais** ; s'il la redéploie (une heure, un nom changés), il la
+    désactivent. **Un apply ne l'active jamais** ; s'il la redéploie (une heure, des jours, un nom changés), il la
     remet `Disabled` (à mesurer, §6.2) : réarmer. `make orodruin-drill-check` le dit (« armed but scheduled
     start disabled: re-arm », DRL1e). Le plan d'une heure changée met à jour le déploiement sur
     place, et peut annoncer le remplacement de l'attribution du rôle : son `principal_id` vient de la sortie
@@ -402,10 +403,22 @@ Les cibles du drill, depuis ton poste, par la clé d'hôte épinglée (`ORO_SSH_
 `az login` (`infra/orodruin/drill_ops.py`) :
 
 ```bash
-make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin]   # à blanc : rien n'est écrit
-make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin       # Jonathan seul, jamais TARGETS=all
+make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin] [DAYS=tue,fri AT=19:00]   # à blanc : rien n'est écrit
+make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin [DAYS=tue,fri AT=19:00]       # Jonathan seul, jamais TARGETS=all
 make orodruin-drill-disarm                                      # chacun de ses pas dit
 ```
+
+**Le rythme** (DRL2b, `docs/design/drill-rythme.md`) : `DAYS` et `AT` vont ensemble, sur la ligne de
+commande seulement (jamais de l'environnement, pour le check et l'armement ; le désarmement ne les lit
+pas, et une variable exportée dans le shell ne l'arrête jamais). Sans eux, le rythme du fichier du drill, comme avant ;
+avec eux, des jours distincts et une heure `HH:MM` UTC dans le plafond de l'image (au plus une
+occurrence par jour), sinon un refus avant toute écriture, avec la raison de l'image. Une image
+d'avant DRL2a refuse un rythme : `make orodruin-push` d'abord. Le check juge le rythme donné, sinon
+celui de l'armement, sinon celui du fichier, et le dit. Trois gardes en plus pour un rythme : la Logic
+App doit réveiller Orodruin chaque jour armé (« apply first » dit la valeur de `drill_autostart_at`) ;
+le plus long écart entre deux jours armés, plus un jour, ne dépasse pas la rétention du canal (la
+sortie `channel_retention_days` ; `RETENTION=<jours>` quand l'état Terraform est illisible ; sortie
+absente : 8 jours, dit) ; et le coût dit (Orodruin allumée du réveil à 23:00 UTC, chaque jour armé).
 
 Donne le nom exact de la VM inscrite dans `TARGETS`. Un surnom ne suffit pas. Le contrôle ignore
 la casse et refuse avec `not_placed` si le nom ne désigne pas exactement une VM inscrite.
@@ -417,8 +430,8 @@ la casse et refuse avec `not_placed` si le nom ne désigne pas exactement une VM
   `Enabled`, un avertissement. Limite : une lecture à l'instant du contrôle (DRL1e). Il dit aussi la garde
   de 23:00 UTC.
 - **L'armement** refuse avant toute écriture si le drill ne se lit pas dans l'image d'Orodruin, si
-  le démarrage planifié manque ou ne réveille pas Orodruin à l'heure du drill moins 20 min
-  (« apply first » : `make orodruin-plan`, puis `make orodruin-lock`), ou si l'extinction de 23:00 UTC
+  le démarrage planifié manque ou ne réveille pas Orodruin à l'heure du drill moins 20 min, chaque
+  jour armé (« apply first » : `make orodruin-plan`, puis `make orodruin-lock`), ou si l'extinction de 23:00 UTC
   couperait le drill (son heure plus son `max_run_s`, DRL1e ; un avertissement seulement quand elle ne
   tombe qu'avant le plafond du service). Puis, chaque pas dit : l'armement
   (`~/drill/armed.json`, mode 600), les unités systemd posées par SSH (jamais par `custom_data`), le

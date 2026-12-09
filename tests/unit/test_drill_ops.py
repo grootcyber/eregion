@@ -40,8 +40,10 @@ CHANNEL = "https://storodruin.blob.core.windows.net/exercises"
 CRED = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="tok"))
 NOW = datetime(2026, 11, 16, 10, 0, tzinfo=timezone.utc)
 SHA = dr.fingerprint((dr.shipped_dir() / "banc-hebdo.yaml").read_bytes())
-FP = {"drill": "banc-hebdo", "sha256": SHA, "day": "tue", "at": "19:00", "on_calendar": "Tue *-*-* 19:00:00 UTC",
-      "max_injections": 6, "max_run_s": 1800}
+FP = {"drill": "banc-hebdo", "sha256": SHA, "day": "tue", "days": ["tue"], "at": "19:00",
+      "on_calendar": "Tue *-*-* 19:00:00 UTC", "max_injections": 6, "max_run_s": 1800}
+# The fingerprint of an image before DRL2a: its one day, no ``days`` (DRL2b reads both).
+FP_DRL1 = {k: v for k, v in FP.items() if k != "days"}
 needs_make = pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
 
 
@@ -64,9 +66,10 @@ def kill_script():
 
 
 def _workflow(day="Tuesday", hour=18, minute=40, **rec):
+    days = [day] if isinstance(day, str) else list(day)
     return {"id": LOGIC, "properties": {"state": "Disabled", "definition": {"triggers": {"weekly": {
         "type": "Recurrence", "recurrence": {"frequency": "Week", "interval": 1, "timeZone": "UTC",
-                                             "schedule": {"weekDays": [day], "hours": [hour], "minutes": [minute]},
+                                             "schedule": {"weekDays": days, "hours": [hour], "minutes": [minute]},
                                              **rec}}}}}}
 
 
@@ -172,11 +175,11 @@ class Oro:
                                                   or "scheduled_drill" in c)]
 
 
-def _arm(ops, oro, logic, channel, targets=("vm-celebrimbor-gondolin",), said=None):
+def _arm(ops, oro, logic, channel, targets=("vm-celebrimbor-gondolin",), said=None, **kw):
     said = [] if said is None else said
     code = ops.arm("banc-hebdo", list(targets), oro=oro, oro_run="docker run …", user="orodruin",
                    logic_id=LOGIC, channel=CHANNEL, run=logic, credential=CRED, put=channel.put,
-                   now=lambda: NOW, say=said.append)
+                   now=lambda: NOW, say=said.append, **kw)
     return code, said
 
 
@@ -326,8 +329,13 @@ def test_the_kill_says_what_its_drill_steps_did_last_never_a_disabling_that_did_
 # ── The scheduled start of DRL1c: its contract ─────────────────────────────────────
 
 def test_the_scheduled_start_is_read_as_one_weekly_recurrence_in_utc(ops):
-    assert ops.autostart_at(_workflow()) == ("tue", "18:40")
-    for bad in (_workflow(frequency="Day"), _workflow(interval=2), _workflow(timeZone="Romance Standard Time")):
+    assert ops.autostart_at(_workflow()) == (("tue",), "18:40")
+    # DRL2b: its days, one to seven, in the week's order whatever the order ARM gives them.
+    assert ops.autostart_at(_workflow(day=["Friday", "Tuesday"])) == (("tue", "fri"), "18:40")
+    assert ops.autostart_at(_workflow(day=list(ops._WEEKDAYS))) == (dr.DAYS, "18:40")
+    for bad in (_workflow(frequency="Day"), _workflow(interval=2), _workflow(timeZone="Romance Standard Time"),
+                _workflow(day=[]), _workflow(day=["Tuesday", "Tuesday"]), _workflow(day=["Tuesday", "Funday"]),
+                _workflow(day="tue")):
         with pytest.raises(ValueError):
             ops.autostart_at(bad)
     two = _workflow()
@@ -336,7 +344,15 @@ def test_the_scheduled_start_is_read_as_one_weekly_recurrence_in_utc(ops):
         ops.autostart_at(two)
 
 
-@pytest.mark.parametrize("day, at, want", [("tue", "19:00", ("tue", "18:40")), ("mon", "00:10", ("sun", "23:50"))])
+@pytest.mark.parametrize("day, at, want", [
+    ("tue", "19:00", (("tue",), "18:40")),
+    ("mon", "00:10", (("sun",), "23:50")),
+    # DRL2b: every armed day carried back, never the first alone.
+    (("tue", "fri"), "19:00", (("tue", "fri"), "18:40")),
+    (("mon", "tue"), "00:10", (("mon", "sun"), "23:50")),
+    (("mon", "thu"), "00:05", (("wed", "sun"), "23:45")),
+    (dr.DAYS, "00:00", (dr.DAYS, "23:40")),
+])
 def test_the_scheduled_start_is_the_drills_hour_less_20_min_across_midnight(ops, day, at, want):
     assert ops.expected_at(dr.Schedule(day, at, 6, 1800)) == want
 
@@ -380,9 +396,10 @@ ARMED = {"drill": "banc-hebdo", "sha256": SHA, "targets": ["vm-celebrimbor-gondo
          "armed_at": "2026-11-16T10:00:00+00:00", "image": "abc123 sha256:00"}
 
 
-def _check(ops, oro, logic):
+def _check(ops, oro, logic, **kw):
     said = []
-    code = ops.check("banc-hebdo", [], oro=oro, oro_run="docker run …", logic_id=LOGIC, run=logic, say=said.append)
+    code = ops.check("banc-hebdo", [], oro=oro, oro_run="docker run …", logic_id=LOGIC, run=logic, say=said.append,
+                     **kw)
     return code, said
 
 
@@ -599,6 +616,255 @@ def test_the_arming_is_refused_in_a_lots_session(ops, tmp_path):
     assert ops.main(["arm"], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 1
 
 
+# ── DRL2b (#1910): the rhythm in the arming, DAYS= AT= (docs/design/drill-rythme.md) ──
+
+TUE_FRI = (("tue", "fri"), "19:00")
+ARMED_TUE_FRI = {**ARMED, "days": ["tue", "fri"], "at": "19:00"}
+
+
+def _armed_written(oro):
+    return json.loads(next(v for k, v in oro.files.items() if "armed.json" in k))
+
+
+def _timer_written(oro):
+    return next(v for k, v in oro.files.items() if "eregion-drill.timer" in k)
+
+
+def test_without_days_the_arming_is_drl1_s_as_it_was(ops):
+    """Q-R4: no DAYS, no AT — the drill file's rhythm, and every document as DRL1 wrote it: no rhythm
+    in the arming, the permit nor the pulse; the same OnCalendar, the same units' descriptions."""
+    oro, logic, channel = Oro(), Logic(_workflow()), Channel()
+    code, said = _arm(ops, oro, logic, channel)
+    assert code == 0, said
+    armed = _armed_written(oro)
+    assert sorted(armed) == ["armed_at", "drill", "image", "sha256", "targets"]
+    assert sorted(channel.blobs[xc.PERMIT_BLOB]) == ["armed_at", "drill", "sha256"]
+    assert "rhythm" not in channel.blobs[xc.DRILL_BLOB]
+    assert "OnCalendar=Tue *-*-* 19:00:00 UTC\n" in _timer_written(oro)
+    assert "Description=Eregion: the drill of the week (DRL1), armed by the operator\n" in _timer_written(oro)
+    service = next(v for k, v in oro.files.items() if "eregion-drill.service" in k)
+    assert "Description=Eregion: one occurrence of the drill of the week (DRL1)\n" in service
+    assert ops.expected_at(ops._schedule(FP)) == ops.expected_at(ops._schedule(FP_DRL1)) == (("tue",), "18:40")
+    assert said[-1].startswith("armed: banc-hebdo on vm-celebrimbor-gondolin, tue 19:00 UTC — next "
+                               "2026-11-17T19:00")
+
+
+def test_an_arming_at_tue_fri_writes_its_rhythm_in_the_arming_the_permit_the_timer_and_the_pulse(ops):
+    oro, logic, channel = Oro(), Logic(_workflow(day=["Tuesday", "Friday"])), Channel()
+    code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
+    assert code == 0, said
+    armed = _armed_written(oro)
+    assert (armed["days"], armed["at"]) == (["tue", "fri"], "19:00")
+    permit = channel.blobs[xc.PERMIT_BLOB]
+    assert (permit["days"], permit["at"]) == (["tue", "fri"], "19:00") and "targets" not in permit
+    assert "OnCalendar=Tue,Fri *-*-* 19:00:00 UTC\n" in _timer_written(oro)
+    pulse = da.read_pulse(channel.blobs[xc.DRILL_BLOB])
+    assert pulse["rhythm"] == {"days": ["tue", "fri"], "at": "19:00"}
+    assert pulse["next"] == "2026-11-17T19:00:00+00:00"
+    assert logic.state == "Enabled"
+    assert said[-1].startswith("armed: banc-hebdo on vm-celebrimbor-gondolin, tue,fri 19:00 UTC — next ")
+    # Its cost and its permit's margin said: two occurrences of 4 h 20 up, a longest gap of 4 days.
+    assert "· cost: Orodruin up ~4 h 20 per occurrence (woken 18:40, shut down at 23:00 UTC), ~8 h 40 a week " \
+           "at 2 occurrences" in said
+    assert any(s.startswith("· the permit outlives the rhythm: its longest gap (4 days)") for s in said)
+
+
+def test_an_arming_across_midnight_carries_each_armed_day_back(ops):
+    """mon,thu 00:10: Orodruin woken sun and wed 23:50 — never only the first day's eve."""
+    oro, logic = Oro(), Logic(_workflow(day=["Wednesday", "Sunday"], hour=23, minute=50))
+    code, said = _arm(ops, oro, logic, Channel(), rhythm=(("mon", "thu"), "00:10"))
+    assert code == 0, said
+    assert "OnCalendar=Mon,Thu *-*-* 00:10:00 UTC\n" in _timer_written(oro)
+
+
+@pytest.mark.parametrize("workflow, want", [
+    (_workflow(), "tue 18:40 UTC, not tue,fri 18:40"),
+    (_workflow(day=["Tuesday", "Friday"], hour=19, minute=0), "tue,fri 19:00 UTC, not tue,fri 18:40"),
+    (_workflow(day=["Tuesday", "Friday", "Sunday"]), "tue,fri,sun 18:40 UTC, not tue,fri 18:40"),
+])
+def test_an_arming_whose_start_misses_an_armed_day_says_the_value_to_apply_and_writes_nothing(ops, workflow,
+                                                                                               want):
+    oro, logic, channel = Oro(), Logic(workflow), Channel()
+    code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
+    assert code == 1 and said[-1].endswith("nothing armed")
+    assert want in said[-1] and 'apply first, drill_autostart_at = "tue,fri 18:40"' in said[-1]
+    assert oro.writes == [] and channel.blobs == {} and logic.state == "Disabled"
+
+
+def test_an_image_before_drl2a_refuses_a_rhythm_and_arms_without_one_as_before(ops):
+    oro, logic, channel = Oro(fp=FP_DRL1), Logic(_workflow(day=["Tuesday", "Friday"])), Channel()
+    code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
+    assert code == 1 and "reads no rhythm" in said[-1] and "make orodruin-push" in said[-1]
+    assert oro.writes == [] and channel.blobs == {} and not [c for c in logic.calls if c[0] == "post"]
+    code, said = _check(ops, Oro(fp=FP_DRL1), Logic(_workflow()), rhythm=TUE_FRI)
+    assert code == 1 and any("reads no rhythm" in s for s in said)
+    oro, channel = Oro(fp=FP_DRL1), Channel()
+    code, said = _arm(ops, oro, Logic(_workflow()), channel)
+    assert code == 0, said
+    assert sorted(_armed_written(oro)) == ["armed_at", "drill", "image", "sha256", "targets"]
+
+
+def _image_check(oro):
+    return next(c for c in oro.commands if "scheduled_drill check" in c)
+
+
+def test_the_check_hands_the_arming_s_rhythm_to_the_image_and_says_it(ops):
+    oro = Oro(armed=ARMED_TUE_FRI)
+    logic = Logic(_workflow(day=["Tuesday", "Friday"]))
+    logic.workflow["properties"]["state"] = "Enabled"
+    code, said = _check(ops, oro, logic)
+    assert code == 0, said
+    assert "· rhythm: tue,fri 19:00 UTC (the arming's)" in said
+    assert _image_check(oro).endswith(" check banc-hebdo --targets vm-celebrimbor-gondolin --days tue,fri --at 19:00")
+    assert oro.writes == []
+
+
+def test_the_check_judges_the_rhythm_given_before_the_arming_s(ops):
+    oro = Oro(armed=ARMED_TUE_FRI)
+    code, said = _check(ops, oro, Logic(_workflow(day="Wednesday", hour=6, minute=40)),
+                        rhythm=(("wed",), "07:00"))
+    assert "· rhythm: wed 07:00 UTC (given: DAYS=, AT=)" in said
+    assert _image_check(oro).endswith(" --days wed --at 07:00")
+    assert any(s.startswith("✓ scheduled start:") for s in said)
+
+
+def test_the_check_of_another_drill_than_the_armed_one_takes_none_of_its_rhythm(ops):
+    """armed.json holds drill X at tue,fri; the check of banc-hebdo hands no rhythm to the image and
+    says the drill file's — never X's rhythm said as "the arming's"."""
+    oro = Oro(armed={**ARMED_TUE_FRI, "drill": "another-drill"})
+    code, said = _check(ops, oro, Logic(_workflow()))
+    assert "· rhythm: tue 19:00 UTC (the drill file's)" in said
+    assert not any("(the arming's)" in s for s in said)
+    assert "--days" not in _image_check(oro) and "--at" not in _image_check(oro)
+    assert code == 1 and oro.writes == []
+
+
+def test_the_check_without_a_rhythm_hands_none_to_the_image(ops):
+    oro = Oro()
+    code, said = _check(ops, oro, Logic(_workflow()))
+    assert code == 0, said
+    assert "· rhythm: tue 19:00 UTC (the drill file's)" in said
+    assert "--days" not in _image_check(oro) and "--at" not in _image_check(oro)
+
+
+@pytest.mark.parametrize("days, at", [("tue", ""), ("", "19:00"), (" ", "19:00")])
+def test_days_without_at_or_at_without_days_is_refused_before_anything(ops, monkeypatch, capsys, tmp_path, days,
+                                                                       at):
+    called = []
+    monkeypatch.setattr(ops, "arm", lambda *a, **kw: called.append("arm") or 0)
+    monkeypatch.setattr(ops, "check", lambda *a, **kw: called.append("check") or 0)
+    for cmd in ("check", "arm"):
+        env = {"EREGION_DRILL": "banc-hebdo", "EREGION_DRILL_TARGETS": "vm-a", "DRILL_ORO_SSH": "ssh orodruin@10.0.0.5",
+               "EREGION_DRILL_DAYS": days, "EREGION_DRILL_AT": at}
+        assert ops.main([cmd], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 1
+        err = capsys.readouterr().err
+        assert "both, or neither" in err and err.rstrip().endswith("nothing done")
+    assert called == []
+
+
+def _refusal(days: str, at: str) -> str:
+    """The image's own reason for a rhythm out of its cap — what the arming must say, word for word."""
+    try:
+        dr.read_rhythm(da.parse_days(days), at)
+    except (da.ArmingRefused, dr.DrillRefused) as e:
+        return str(e)
+    raise AssertionError(f"{days} {at} is within the cap")
+
+
+@pytest.mark.parametrize("days, at", [("tue,fri", "24:00"), ("tue,fri", "7:00"), ("tue,funday", "19:00"),
+                                      ("tue,tue", "19:00"), ("tuesday", "19:00"), (",", "19:00")])
+def test_a_rhythm_out_of_the_image_s_cap_is_refused_with_its_reason_before_anything(ops, monkeypatch, capsys,
+                                                                                     tmp_path, days, at):
+    called = []
+    monkeypatch.setattr(ops, "arm", lambda *a, **kw: called.append("arm") or 0)
+    env = {"EREGION_DRILL": "banc-hebdo", "EREGION_DRILL_TARGETS": "vm-a", "DRILL_ORO_SSH": "ssh orodruin@10.0.0.5",
+           "EREGION_DRILL_DAYS": days, "EREGION_DRILL_AT": at}
+    assert ops.main(["arm"], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 1
+    assert capsys.readouterr().err == f"✗ {_refusal(days, at)} — nothing done\n"
+    assert called == []
+
+
+def test_the_command_hands_the_rhythm_and_the_retention_to_the_arming_and_the_check(ops, monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(ops, "arm", lambda *a, **kw: seen.update(arm=kw) or 0)
+    monkeypatch.setattr(ops, "check", lambda *a, **kw: seen.update(check=kw) or 0)
+    monkeypatch.setattr(ops, "disarm", lambda **kw: seen.update(disarm=kw) or 0)
+    env = {"EREGION_DRILL": "banc-hebdo", "EREGION_DRILL_TARGETS": "vm-a", "DRILL_ORO_SSH": "ssh orodruin@10.0.0.5",
+           "EREGION_DRILL_DAYS": "Fri, tue", "EREGION_DRILL_AT": "19:00", "DRILL_RETENTION": "9"}
+    for cmd in ("arm", "check", "disarm"):
+        assert ops.main([cmd], env=env, cwd=str(tmp_path), here=str(tmp_path)) == 0
+    for cmd in ("arm", "check"):
+        assert (seen[cmd]["rhythm"], seen[cmd]["retention"]) == (TUE_FRI, "9")
+    assert "rhythm" not in seen["disarm"]
+    env.pop("EREGION_DRILL_DAYS"), env.pop("EREGION_DRILL_AT")
+    ops.main(["arm"], env=env, cwd=str(tmp_path), here=str(tmp_path))
+    assert seen["arm"]["rhythm"] is None
+
+
+# ── DRL2b: the permit against the channel's retention (drill-rythme.md §7.1) ──────────
+
+@pytest.mark.parametrize("outputs, want", [
+    ("{}", ""),
+    ('{"channel_retention_days": {"value": 9}}', "9"),
+    ('{"channel_retention_days": {"value": 30.0}}', "30"),
+    ('{"channel_retention_days": {"value": 0}}', "unreadable"),
+    ('{"channel_retention_days": {"value": true}}', "unreadable"),
+    ('{"channel_retention_days": {"value": "9"}}', "unreadable"),
+    ('{"channel_retention_days": {"value": null}}', "unreadable"),
+    ('{"channel_retention_days": 9}', "unreadable"),
+    ("[]", "unreadable"),
+    ("Error: state unreadable", "unreadable"),
+])
+def test_the_channel_s_retention_is_read_in_three_cases_never_an_unreadable_state_for_an_absence(ops, outputs,
+                                                                                                 want):
+    assert ops.retention_days(outputs) == want
+
+
+@pytest.mark.parametrize("days, retention, verdict, said_", [
+    (("tue",), "", "", "plus one day is within the channel's retention (8 days; no channel_retention_days"),
+    (("tue",), "9", "", "its longest gap (7 days) plus one day is within the channel's retention (9 days)"),
+    (("tue",), "8", "", "(8 days)"),
+    (("tue",), "7", "refuse", "the permit would expire: the rhythm's longest gap (7 days) plus one day passes"),
+    (("tue", "fri"), "5", "", "its longest gap (4 days)"),
+    (("tue", "fri"), "4", "refuse", "the rhythm's longest gap (4 days) plus one day passes the channel's "
+                                    "retention (4 days)"),
+    (dr.DAYS, "2", "", "its longest gap (1 days)"),
+    (dr.DAYS, "1", "refuse", "(1 days)"),
+    (("tue",), "unreadable", "refuse", "RETENTION=<days> to give it"),
+    (("tue",), "x", "refuse", "RETENTION='x' is not a number of days"),
+    (("tue",), "0", "refuse", "RETENTION='0' is not a number of days"),
+    (("tue",), "-9", "refuse", "is not a number of days"),
+])
+def test_the_retention_guard_refuses_a_rhythm_whose_permit_would_expire(ops, days, retention, verdict, said_):
+    got, said = ops.retention_guard(dr.Schedule(days, "19:00", 6, 1800), retention)
+    assert got == verdict and said_ in said, said
+
+
+def test_an_arming_whose_permit_would_expire_is_refused_and_writes_nothing(ops):
+    oro, logic, channel = Oro(), Logic(_workflow()), Channel()
+    code, said = _arm(ops, oro, logic, channel, retention="7")
+    assert code == 1 and said[-1].startswith("✗ the permit would expire") and said[-1].endswith("nothing armed")
+    assert oro.writes == [] and channel.blobs == {} and logic.state == "Disabled"
+
+
+def test_the_check_with_the_retention_unreadable_fails_and_says_it(ops):
+    oro = Oro()
+    code, said = _check(ops, oro, Logic(_workflow()), retention="unreadable")
+    assert code == 1 and any(s.startswith("✗ the channel's retention unreadable") for s in said)
+    assert oro.writes == []
+
+
+@pytest.mark.parametrize("days, at, want", [
+    (("tue",), "19:00", "~4 h 20 per occurrence (woken 18:40, shut down at 23:00 UTC), ~4 h 20 a week at 1 occurrence"),
+    (("tue",), "09:00", "~14 h 20 per occurrence (woken 08:40, shut down at 23:00 UTC), ~14 h 20 a week"),
+    (("tue", "fri"), "19:00", "~4 h 20 per occurrence (woken 18:40, shut down at 23:00 UTC), ~8 h 40 a week at 2 "
+                              "occurrences"),
+    (("mon",), "00:10", "~23 h 10 per occurrence (woken 23:50, shut down at 23:00 UTC)"),
+])
+def test_the_cost_of_a_rhythm_is_said_from_the_wake_to_the_shutdown(ops, days, at, want):
+    assert want in ops.cost_line(dr.Schedule(days, at, 6, 1800))
+
+
 # ── disarm: each step said, exit 1 if one fails ─────────────────────────────────────
 
 def _armed_channel():
@@ -713,6 +979,66 @@ def test_the_disarming_target_runs_without_orodruin_and_says_why(tmp_path):
     assert res.returncode == 0, res.stderr
     lines = log.read_text().splitlines()
     assert lines[-1].startswith("infra/orodruin/drill_ops.py disarm|no address")
+
+
+def _make_drill(tmp_path, target, *args, environ=None):
+    """``make <target>`` with a fake terraform (its outputs: none) and a fake python that logs what it
+    is handed; orodruin-known assumed done (-o: no host key read)."""
+    bindir = _fake_bin(tmp_path, 'case "$*" in *-json*) echo "{}";; *) exit 1;; esac\n')
+    log = tmp_path / "python.log"
+    fake_py = bindir / "python"
+    fake_py.write_text("#!/bin/sh\nprintf '%s|%s|%s|%s\\n' \"$*\" \"$EREGION_DRILL_DAYS\" \"$EREGION_DRILL_AT\" "
+                       f"\"$DRILL_RETENTION\" >> {log}\n")
+    fake_py.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
+           **(environ or {})}
+    for var in ("DAYS", "AT", "RETENTION", "DRILL", "TARGETS"):
+        if var not in (environ or {}):
+            env.pop(var, None)
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-o", "orodruin-known", "-C", str(ROOT), target,
+                          f"PYTHON={fake_py}", *args], capture_output=True, text=True, env=env, timeout=60)
+    lines = log.read_text().splitlines() if log.exists() else []
+    return res, [ln for ln in lines if ln.startswith(f"infra/orodruin/drill_ops.py {target.split('-')[-1]}|")]
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+def test_days_at_and_retention_reach_the_check_and_the_arming_from_the_command_line(tmp_path, target):
+    res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", "DAYS=tue,fri", "AT=19:00",
+                           "RETENTION=9")
+    assert res.returncode == 0, res.stderr
+    assert [r.split("|", 1)[1] for r in ran] == ["tue,fri|19:00|9"]
+    # Without them: none handed, the retention read from Terraform's outputs (none: "", the floor).
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    res, ran = _make_drill(bare, target, "DRILL=banc-hebdo", "TARGETS=vm-a")
+    assert res.returncode == 0, res.stderr
+    assert [r.split("|", 1)[1] for r in ran] == ["||"]
+
+
+@needs_make
+@pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
+@pytest.mark.parametrize("var, value", [("DAYS", "tue,fri"), ("AT", "19:00"), ("RETENTION", "99")])
+def test_days_at_and_retention_from_the_environment_do_nothing(tmp_path, target, var, value):
+    res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: value})
+    assert res.returncode != 0 and ran == []
+    assert "vient de l'environnement : rien n'est fait" in res.stderr
+
+
+@needs_make
+@pytest.mark.parametrize("var, value", [("DAYS", "tue,fri"), ("AT", "19:00"), ("RETENTION", "99")])
+def test_days_at_or_retention_in_the_environment_never_stop_the_disarming(tmp_path, var, value):
+    """The disarming reads none of them: an AT exported in the shell never keeps the drill armed (r1)."""
+    res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", "DRILL=banc-hebdo", "TARGETS=vm-a",
+                           environ={var: value})
+    assert res.returncode == 0, res.stderr
+    assert len(ran) == 1 and "environment" not in res.stderr
+    # DRILL or TARGETS from the environment still refused, as before DRL2b.
+    other = tmp_path / "other"
+    other.mkdir()
+    res, ran = _make_drill(other, "orodruin-drill-disarm", "TARGETS=vm-a", environ={"DRILL": "banc-hebdo"})
+    assert res.returncode != 0 and ran == []
+    assert "DRILL or TARGETS comes from the environment: nothing done" in res.stderr
 
 
 # ── The service's docker run: the options of Annatar's runs on Orodruin (DRL1d) ──────────

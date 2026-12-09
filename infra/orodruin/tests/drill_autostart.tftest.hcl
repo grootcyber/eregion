@@ -1,7 +1,8 @@
 # DRL1c (#613, docs/design/drill-banc.md §5.1, §11) : le démarrage planifié du drill de la semaine, et
 # l'extinction de 23:00 UTC (drill_autostart.tf, drill_autostart.json).
 # - la Logic App créée Disabled, par le modèle même (Terraform ne relit jamais son état) ;
-# - son seul déclencheur, une Recurrence hebdomadaire en UTC, à l'heure de drill_autostart_at ;
+# - son seul déclencheur, une Recurrence hebdomadaire en UTC, aux jours et à l'heure de drill_autostart_at
+#   (DRL2b : weekDays en tableau, d'un à sept jours, chacun une fois) ;
 # - son rôle : une seule action, start/action, assignable dans le groupe d'Orodruin, attribué à la VM
 #   d'Orodruin seule, à l'identité que le déploiement rend ;
 # - l'extinction quotidienne, 23:00 UTC ; la sortie drill_autostart_id, au contrat de DRL1a.
@@ -114,8 +115,16 @@ run "the_scheduled_start_is_created_disabled_on_its_one_weekly_trigger" {
     error_message = "son startTime n'est pas « yyyy-MM-ddTHH:mm:ssZ » : Azure refuse le modèle en UTC sans le Z"
   }
   assert {
-    condition     = jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).weekDay.value == "Tuesday"
-    error_message = "le démarrage planifié ne tombe pas le mardi"
+    condition     = jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).weekDays.value == ["Tuesday"]
+    error_message = "le démarrage planifié ne tombe pas le mardi, et seulement le mardi"
+  }
+  assert {
+    condition     = jsondecode(azurerm_resource_group_template_deployment.drill_autostart.template_content).resources[0].properties.definition.triggers.weekly.recurrence.schedule.weekDays == "[parameters('weekDays')]"
+    error_message = "les jours du déclencheur ne sont pas le tableau weekDays donné au modèle"
+  }
+  assert {
+    condition     = output.channel_retention_days == 9
+    error_message = "la sortie channel_retention_days n'est pas la rétention du canal (9 jours par défaut)"
   }
   assert {
     condition     = jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).hour.value == 18 && jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).minute.value == 40
@@ -160,12 +169,37 @@ run "its_hour_comes_from_drill_autostart_at" {
 
   assert {
     condition = (
-      jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).weekDay.value == "Sunday"
+      jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).weekDays.value == ["Sunday"]
       && jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).hour.value == 0
       && jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).minute.value == 5
     )
     error_message = "l'heure du démarrage planifié n'est pas celle de drill_autostart_at"
   }
+}
+
+# DRL2b (#1910, docs/design/drill-rythme.md §6) : plusieurs jours, la même heure.
+run "its_days_come_from_drill_autostart_at" {
+  command = plan
+  variables {
+    drill_autostart_at = "tue,fri 18:40"
+  }
+
+  assert {
+    condition = (
+      jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).weekDays.value == ["Tuesday", "Friday"]
+      && jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).hour.value == 18
+      && jsondecode(azurerm_resource_group_template_deployment.drill_autostart.parameters_content).minute.value == 40
+    )
+    error_message = "les jours du démarrage planifié ne sont pas ceux de drill_autostart_at"
+  }
+}
+
+run "a_day_named_twice_is_refused" {
+  command = plan
+  variables {
+    drill_autostart_at = "tue,tue 18:40"
+  }
+  expect_failures = [var.drill_autostart_at]
 }
 
 run "an_hour_that_is_not_one_is_refused" {

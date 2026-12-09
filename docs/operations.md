@@ -568,8 +568,8 @@ make orodruin-exercise DRILL=<nom> [TARGETS=<vm>,<vm>…|all] [DRY_RUN=1] [REQUE
 #   fenêtres ouvertes et leurs cibles) et ce qui reste en vol. La console ne révoque rien.
 
 # Le drill de la semaine (DRL1a, docs/design/drill-banc.md) — le minuteur d'Orodruin, armé par Jonathan
-make orodruin-drill-check [DRILL=banc-hebdo TARGETS=<vm>]   # à blanc, rien n'est écrit
-make orodruin-drill-arm DRILL=banc-hebdo TARGETS=<vm>[,<vm>…]   # Jonathan seul ; jamais TARGETS=all
+make orodruin-drill-check [DRILL=banc-hebdo TARGETS=<vm>] [DAYS=tue,fri AT=19:00]   # à blanc, rien n'est écrit
+make orodruin-drill-arm DRILL=banc-hebdo TARGETS=<vm>[,<vm>…] [DAYS=tue,fri AT=19:00]   # Jonathan seul ; jamais TARGETS=all
 make orodruin-drill-disarm
 #   - check : le drill relu dans l'image d'Orodruin (son empreinte, son schedule), le contrat, la watch, le
 #     permis, les cibles (zone, isolation, état), le démarrage planifié de DRL1c, l'armement sur le disque ;
@@ -583,15 +583,22 @@ make orodruin-drill-disarm
 #   - disarm : le minuteur et ses unités, l'armement, le permis, le démarrage planifié, le pouls
 #     « disarmed » ; chacun dit, une erreur si l'un manque. Orodruin éteinte ou injoignable : ses deux pas
 #     sur Orodruin dits manqués, le reste fait quand même (une occurrence refuse alors sans permis).
-#   - DRILL et TARGETS sur la ligne de commande, jamais de l'environnement. Le démarrage planifié : la
+#   - Le rythme (DRL2b, docs/design/drill-rythme.md) : DAYS et AT ensemble, ou aucun (le rythme du
+#     fichier, comme avant) ; hors du plafond de l'image, refus avant toute écriture, sa raison dite. Le
+#     check juge le rythme donné, sinon celui de l'armement, sinon celui du fichier, et le dit. L'armement
+#     refuse un rythme dont le plus long écart, plus un jour, dépasse la rétention du canal (sortie
+#     channel_retention_days ; RETENTION=<jours> si l'état est illisible) ; le coût est dit.
+#   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement (le
+#     désarmement ne garde que DRILL et TARGETS : un AT exporté dans le shell ne l'arrête jamais). Le démarrage planifié : la
 #     sortie Terraform drill_autostart_id, lue par terraform output -json (absente : « no scheduled
 #     start » ; l'état illisible : une erreur, jamais une absence) ; AUTOSTART=<id> pour la donner.
 #   - make orodruin-kill désactive aussi le démarrage planifié (juste après la révocation), supprime le
 #     permis et écrit le pouls « disarmed (killed) » ; make orodruin-down dit que l'armement est perdu.
 #   - Le démarrage planifié (DRL1c, infra/orodruin/drill_autostart.tf) : une Logic App, posée par
 #     make orodruin-plan puis make orodruin-lock (Jonathan), déployée Disabled ; elle réveille Orodruin
-#     à drill_autostart_at (tue 18:40 UTC, le drill moins 20 min). Un apply ne l'active jamais ; s'il la
-#     redéploie (une heure changée), il la remet Disabled (à mesurer) : réarmer. Orodruin s'éteint chaque jour à
+#     à drill_autostart_at, chaque jour armé (tue 18:40 UTC, le drill moins 20 min ; "tue,fri 18:40" pour
+#     DAYS=tue,fri AT=19:00). Un apply ne l'active jamais ; s'il la
+#     redéploie (une heure ou des jours changés), il la remet Disabled (à mesurer) : réarmer. Orodruin s'éteint chaque jour à
 #     23:00 UTC (le planning DevTest, qui désalloue), drill ou non : une session plus tardive est coupée.
 
 # Campagne (kill-chain générative + rapport IA0) — depuis Orodruin, sur le modèle de gothmog

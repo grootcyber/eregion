@@ -1099,7 +1099,9 @@ contrat : ni droit, ni attribution, ni sortie réseau, ni canal. Conception :
 Orodruin ne tire rien et n'écoute rien : la commande vient de l'opérateur.
 
 **Le minuteur du drill de la semaine** (DRL1a, [`drill-banc.md`](drill-banc.md) ; la frontière 10 du
-[modèle de menace](modele-de-menace.md)). Armé par l'opérateur (`make orodruin-drill-arm`), Orodruin
+[modèle de menace](modele-de-menace.md)). Armé par l'opérateur (`make orodruin-drill-arm`, et depuis
+DRL2b `DAYS=tue,fri AT=19:00`, les deux ou aucun, refusés avant toute écriture hors du plafond de
+l'image), Orodruin
 lance une occurrence sans commande, **toujours sans rien tirer ni écouter** : un minuteur systemd
 (`eregion-drill.timer`, `Persistent=false`) lance une commande fixe, sans argument
 (`python -m eregion_core.scheduled_drill run`), dans l'image vérifiée. Trois entrées seules décident et
@@ -1118,15 +1120,18 @@ l'opérateur.
 
 **Le démarrage planifié** (DRL1c, `infra/orodruin/drill_autostart.tf`, [`drill-banc.md`](drill-banc.md)
 §5.1, §14). Orodruin est désallouée entre les sessions : une Logic App la réveille 20 min avant l'heure
-du drill (`drill_autostart_at`, `tue 18:40` UTC), et le planning DevTest l'éteint chaque soir à
+du drill, chaque jour armé (`drill_autostart_at` : `tue 18:40` UTC par défaut ; `tue,fri 18:40` pour
+`DAYS=tue,fri AT=19:00`, DRL2b ; l'armement refuse une Logic App qui manque un jour armé, et dit la
+valeur à poser), et le planning DevTest l'éteint chaque soir à
 23:00 UTC. La Logic App a sa propre identité, qui ne peut qu'une chose : démarrer la VM d'Orodruin (un
 rôle d'une seule action, `virtualMachines/start/action`, assignable dans `rg-orodruin` seul, attribué à
 la portée de `vm-orodruin`). **L'identité d'Orodruin ne gagne rien**, et le contrat ne change pas : il
 ne lit que les attributions de l'identité d'Orodruin. Réveillée, Orodruin ne fait rien de plus qu'à un
 démarrage à la main : le minuteur ne joue qu'armé, à son heure, sous ce contrat. La Logic App est
 déployée `Disabled` ; seul l'armement l'active ; le désarmement et le kill la désactivent ; un apply
-ne l'active jamais, et la redésactive s'il la redéploie (une heure changée : réarmer ; à mesurer,
-`drill-banc.md` §6.2).
+ne l'active jamais, et la redésactive s'il la redéploie (une heure ou des jours changés : réarmer ; à
+mesurer, `drill-banc.md` §6.2). L'armement refuse aussi un rythme dont le plus long écart, plus un
+jour, dépasse la rétention du canal : le permis expirerait entre deux occurrences (DRL2b).
 
 **Une demande se joue une fois, et fraîche** (SEC14, R-11). Sous le verrou, avant tout jugement :
 - son identifiant est cherché dans le registre des demandes jouées
