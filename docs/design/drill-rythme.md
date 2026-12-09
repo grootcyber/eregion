@@ -2,7 +2,7 @@
 
 > **État :** note de conception (DRL2, #1901). Les questions (§11) sont tranchées depuis le 08/12, toutes
 > sur la recommandée. Les lots de code (§12) viennent dans une 0.8.x, avant la 0.9 ; DRL2a (l'image,
-> #1909) et DRL2c (Imladris et la console, #1911) sont faits, DRL2b suit, dans la même release.
+> #1909) et DRL2c (la watch et la console, #1911) sont faits, DRL2b suit, dans la même release.
 >
 > **La décision de Jonathan (08/12) :** « ce que je veux c'est pouvoir configurer le rythme, que ce soit
 > pour moi ou un autre utilisateur » ; « Note, puis code avant la 0.9 ».
