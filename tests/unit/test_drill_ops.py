@@ -754,7 +754,9 @@ def test_without_days_the_arming_writes_drl1_s_bytes(ops):
     code, said = _arm(ops, oro, logic, channel)
     assert code == 0, said
     for command, text in oro.files.items():
-        written[next(name for name in _DRL1_BYTES if name in command)] = text
+        names = [name for name in _DRL1_BYTES if name in command]
+        assert names, f"a command writes a file this test does not hold: {command!r}"   # never StopIteration
+        written[names[0]] = text
     assert {name: hashlib.sha256((v if isinstance(v, bytes) else v.encode()).replace(SHA.encode(), b"SHA"))
             .hexdigest()[:16] for name, v in written.items()} == _DRL1_BYTES
 
@@ -1256,11 +1258,18 @@ def test_the_disarming_target_reads_neither_drill_nor_targets_and_nothing_stops_
     ("MAKEFLAGS", "-- DAYS=tue,fri AT=19:00 RETENTION=99"), ("MAKEFLAGS", "DRILL=banc-hebdo"),
     ("MAKEFLAGS", "-- TARGETS=vm-b"), ("MAKEFLAGS", "s -- AT=19:00"), ("MAKEFLAGS", "RETENTION:=99"),
     ("GNUMAKEFLAGS", "DAYS=tue,fri AT=19:00"),
+    # DRL2f: the names the Makefile hands drill_ops.py, which a command-line assignment overrides
+    # (EREGION_DRILL_*, DRILL_RETENTION* — the one path that set a value before the retention's output —
+    # and the ORO_DRILL_* they are read from).
+    ("MAKEFLAGS", "EREGION_DRILL_DAYS=tue,fri EREGION_DRILL_AT=19:00"),
+    ("MAKEFLAGS", "DRILL_RETENTION=999 DRILL_RETENTION_GIVEN="), ("MAKEFLAGS", "-- EREGION_DRILL_TARGETS=all"),
+    ("MAKEFLAGS", "ORO_DRILL_RETENTION=999"), ("GNUMAKEFLAGS", "EREGION_DRILL_DAYS=tue,fri EREGION_DRILL_AT=19:00"),
+    ("GNUMAKEFLAGS", "s -- DRILL_RETENTION:=999"),
 ])
 def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, var, makeflags):
     """A MAKEFLAGS, or a GNUMAKEFLAGS (GNU Make reads both), exported in a shell hands its assignments
     as typed ($(origin): command line): the guard reads the environment make received, and refuses
-    before anything."""
+    before anything — the public names and the internal ones the Makefile hands drill_ops.py (DRL2f)."""
     res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: makeflags})
     assert res.returncode != 0 and ran == [], res.stderr
     assert "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done" in res.stderr

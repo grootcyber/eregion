@@ -2514,12 +2514,14 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value 
 # pour une variable qu'il ignore (un AT exporté dans le shell, un TARGETS=all, DRL2e).
 # MAKEFLAGS (DRL2e) : un MAKEFLAGS ou un GNUMAKEFLAGS exporté dans le shell qui porte DRILL=, DAYS=… les
 # donne à make comme s'ils étaient tapés ($(origin) dit « command line »). La garde lit l'environnement
-# que make a reçu (/proc/<pid de make>/environ) et refuse si l'un des deux porte l'une de ces affectations.
+# que make a reçu (/proc/<pid de make>/environ) et refuse si l'un des deux porte l'une de ces affectations,
+# ou celle d'un nom que le Makefile passe au drill (EREGION_DRILL_*, DRILL_*, ORO_DRILL_*, DRL2f) : une
+# affectation de la ligne de commande passe devant la leur (DRILL_RETENTION=999 devant la sortie Terraform).
 # Ses limites : Linux seulement (sans /proc, elle ne voit rien et laisse passer) ; un make appelé par un
 # autre make, ou un MAKELEVEL exporté dans le shell (MAKELEVEL > 0, make ne distingue pas les deux),
 # n'est pas jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien.
 ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT or RETENTION comes from the environment: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac; \
-	[ "$(MAKELEVEL)" != 0 ] || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^\(GNU\)\{0,1\}MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(DRILL|TARGETS|DAYS|AT|RETENTION)[:+?!]*='; } || { echo "DRILL, TARGETS, DAYS, AT or RETENTION in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
+	[ "$(MAKELEVEL)" != 0 ] || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^\(GNU\)\{0,1\}MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(EREGION_DRILL[A-Z_]*|ORO_DRILL[A-Z_]*|DRILL[A-Z_]*|TARGETS|DAYS|AT|RETENTION)[:+?!]*='; } || { echo "DRILL, TARGETS, DAYS, AT, RETENTION or a name the Makefile hands the drill (EREGION_DRILL_*, DRILL_*, ORO_DRILL_*) in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
 orodruin-drill-check orodruin-drill-arm: orodruin-known
 	@$(ORO_DRILL_ORIGIN)
 	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=banc-hebdo and TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed" >&2; exit 1; };; esac
