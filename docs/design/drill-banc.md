@@ -252,7 +252,7 @@ unités et active le minuteur dans le même geste, celui de Jonathan.
 |---|---|
 | `make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin] [DAYS=tue,fri AT=19:00]` | à blanc : relit le drill dans l'image d'Orodruin, son empreinte, le contrat, la watch, la cible ; juge le rythme (`DAYS` et `AT` donnés, sinon celui de l'armement, sinon celui du fichier, DRL2b) et dit ce que ferait la prochaine occurrence et quand. Aucune écriture, ni sur Orodruin ni sur Azure |
 | `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin [DAYS=tue,fri AT=19:00]` | **Jonathan.** Écrit le fichier d'armement, pose les unités systemd, active le minuteur ; par l'identité de l'opérateur, écrit le **permis d'armement** dans le canal (§2.4) et active le démarrage planifié (§5.1) ; publie `orodruin/drill.json`. `DAYS` et `AT` : les deux ou aucun, sur la ligne de commande seulement ; sans eux, le rythme du fichier |
-| `make orodruin-drill-disarm` | désactive le minuteur et retire ses unités, retire l'armement ; par l'identité de l'opérateur, **supprime le permis** et **désactive le démarrage planifié** ; publie « désarmé » ; dit chacun de ces pas, et sort en erreur si l'un manque |
+| `make orodruin-drill-disarm` | désactive le minuteur et retire ses unités, retire l'armement ; par l'identité de l'opérateur, **supprime le permis** et **désactive le démarrage planifié** ; publie « désarmé » ; dit chacun de ces pas, et sort en erreur si l'un manque. Il ne lit ni `DRILL` ni `TARGETS` : aucune variable ne l'arrête (DRL2e) |
 
 **Le fichier d'armement** (`~/drill/armed.json`, mode 600, sur le disque de l'hôte, hors de `~/runs`)
 dit :

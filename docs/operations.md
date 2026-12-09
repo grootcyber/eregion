@@ -568,9 +568,9 @@ make orodruin-exercise DRILL=<nom> [TARGETS=<vm>,<vm>…|all] [DRY_RUN=1] [REQUE
 #   fenêtres ouvertes et leurs cibles) et ce qui reste en vol. La console ne révoque rien.
 
 # Le drill de la semaine (DRL1a, docs/design/drill-banc.md) — le minuteur d'Orodruin, armé par Jonathan
-make orodruin-drill-check [DRILL=banc-hebdo TARGETS=<vm>] [DAYS=tue,fri AT=19:00]   # à blanc, rien n'est écrit
-make orodruin-drill-arm DRILL=banc-hebdo TARGETS=<vm>[,<vm>…] [DAYS=tue,fri AT=19:00]   # Jonathan seul ; jamais TARGETS=all
-make orodruin-drill-disarm
+make orodruin-drill-check [DRILL=banc-hebdo TARGETS=VM_NAME] [DAYS=tue,fri AT=19:00]   # à blanc, rien n'est écrit
+make orodruin-drill-arm DRILL=banc-hebdo TARGETS=VM_NAME[,VM_NAME…] [DAYS=tue,fri AT=19:00]   # Jonathan seul ; jamais TARGETS=all
+make orodruin-drill-disarm                                                              # ne lit ni DRILL ni TARGETS
 #   - check : le drill relu dans l'image d'Orodruin (son empreinte, son schedule), le contrat, la watch, le
 #     permis, les cibles (zone, isolation, état), le démarrage planifié de DRL1c, l'armement sur le disque ;
 #     ce que ferait la prochaine occurrence et quand. Aucune écriture, ni sur Orodruin ni sur Azure.
@@ -578,8 +578,9 @@ make orodruin-drill-disarm
 #     l'heure du drill moins 20 min (« apply first ») ; puis l'armement (~/drill/armed.json, 600), les
 #     unités systemd (eregion-drill.timer, eregion-drill.service) posées par SSH, le minuteur activé, le
 #     permis écrit dans le canal, le démarrage planifié activé, le pouls « armed » — chaque pas dit ; un
-#     pas en échec : partiel, dit, rien d'après. Refusé dans la session d'un lot (EREGION_AGENT_SESSION,
-#     un worktree de .claude/worktrees/).
+#     pas en échec : partiel, dit, rien d'après ; après l'écriture de l'armement, le minuteur est d'abord
+#     arrêté, et c'est dit (DRL2e). Refusé dans la session d'un lot (EREGION_AGENT_SESSION, un worktree
+#     de .claude/worktrees/).
 #   - disarm : le minuteur et ses unités, l'armement, le permis, le démarrage planifié, le pouls
 #     « disarmed » ; chacun dit, une erreur si l'un manque. Orodruin éteinte ou injoignable : ses deux pas
 #     sur Orodruin dits manqués, le reste fait quand même (une occurrence refuse alors sans permis).
@@ -587,9 +588,11 @@ make orodruin-drill-disarm
 #     fichier, comme avant) ; hors du plafond de l'image, refus avant toute écriture, sa raison dite. Le
 #     check juge le rythme donné, sinon celui de l'armement, sinon celui du fichier, et le dit. L'armement
 #     refuse un rythme dont le plus long écart, plus un jour, dépasse la rétention du canal (sortie
-#     channel_retention_days ; RETENTION=<jours> si l'état est illisible) ; le coût est dit.
-#   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement (le
-#     désarmement ne garde que DRILL et TARGETS : un AT exporté dans le shell ne l'arrête jamais). Le démarrage planifié : la
+#     channel_retention_days d'abord ; RETENTION=<jours> seulement si l'état est illisible, sinon dit et
+#     non jugé, DRL2e) ; le coût est dit, jamais une garde.
+#   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement ni d'un
+#     MAKEFLAGS exporté (DRL2e ; Linux seulement, un make récursif n'est pas jugé). Le désarmement n'en
+#     lit aucune et n'a pas de garde : ni un AT exporté, ni TARGETS=all ne l'arrêtent. Le démarrage planifié : la
 #     sortie Terraform drill_autostart_id, lue par terraform output -json (absente : « no scheduled
 #     start » ; l'état illisible : une erreur, jamais une absence) ; AUTOSTART=<id> pour la donner.
 #   - make orodruin-kill désactive aussi le démarrage planifié (juste après la révocation), supprime le

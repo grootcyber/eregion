@@ -5702,6 +5702,19 @@
    "doc": "docs/design/drill-rythme.md"
   },
   {
+   "id": "o-drill-armement-durci",
+   "composant": "orodruin",
+   "poste": "o-executer",
+   "nom": "The drill's arming and disarming hardened: the disarming reads neither DRILL nor TARGETS, nothing it does not use stops it; an arming failing once its file is written stops the timer and says it; the channel's retention is Terraform's output first, RETENTION= only when the state does not read, a digit out of ASCII refused; a MAKEFLAGS exported refused by the check and the arming; weekDays declared an array, checked in the template; without DAYS, DRL1's arming unchanged to the byte; mutants M7691-M7695 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DRL2e"
+   ],
+   "issue": 1916,
+   "doc": "docs/design/drill-rythme.md"
+  },
+  {
    "id": "k-drill-rythme",
    "composant": "console",
    "poste": "k-suivre",
