@@ -1025,7 +1025,7 @@ Une fois la bascule vérifiée :
 ## Les règles du dépôt (SEC12, Jonathan)
 
 **Settings → Rules → Rulesets → New ruleset**, deux fois. Les rulesets s'ajoutent à la protection
-classique de `main`, sans la remplacer. **Ne retire la protection classique qu'une fois les cinq checks
+classique de `main`, sans la remplacer. **Ne retire la protection classique qu'une fois les sept checks
 ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge deviendrait fusionnable.
 
 1. **« tags » (New tag ruleset ; créée « tags v* » par SEC12, ruleset 26381272).**
@@ -1062,13 +1062,18 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
      - **Restrict deletions** et **Block force pushes** ;
      - **Require a pull request before merging** : 0 approbation requise (un seul mainteneur, et
        l'App ne peut pas approuver sa propre PR), méthode **Squash** ;
-     - **Require status checks to pass**, les **cinq** checks, source GitHub Actions (macOS n'en est
+     - **Require status checks to pass**, les **sept** checks, source GitHub Actions (macOS n'en est
        plus depuis CI5 : il ne tourne plus sur une PR, `docs/operations.md`, « La CI, plus rapide ») :
        - `lint + tests (py3.11)` ;
        - `lint + tests (py3.12)` ;
        - `terraform test (mock providers)` (CI4, `docs/operations.md`) ;
        - `image (glorfindel)` ;
        - `image (annatar)` ;
+       - `invariants (py3.11)` ;
+       - `invariants (py3.12)` (CIJ1, #1923, Jonathan, 09/12 : la machine d'invariants d'Azure dans un job
+         à elle, requise comme le reste ; `docs/operations.md`, « La machine d'invariants, dans son
+         job ». **Ces deux-là s'ajoutent après la fusion du patch qui crée le job**, jamais avant : un
+         check requis qu'aucun job ne produit fait attendre chaque PR) ;
      - **Require review from Code Owners** (SEC-K, #847, décision du 15/11 ; **posé le 18/11**) — **seulement une fois
        SEC-K fusionné** : avant, l'ancien `CODEOWNERS` (sa ligne `*`) ferait attendre chaque PR. Avec
        lui, une PR qui touche un chemin de `.github/CODEOWNERS` (ce que les workflows à secrets ou à
@@ -1082,18 +1087,20 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
        d'administrateur (« For pull requests only », la case de contournement au moment de fusionner),
        comme aujourd'hui pour une PR qui ne passe pas une règle.
 
-   **Le CD d'Imladris bloque une release sur ces cinq checks**, et sur `publish (glorfindel)`, l'image
+   **Le CD d'Imladris bloque une release sur ces sept checks**, et sur `publish (glorfindel)`, l'image
    qu'il tire (H1c, #518) : un autre check rouge ou annulé, macOS compris, est dit dans `#deploy`,
    sans retenir Imladris. L'agent installé tient sa propre copie de la liste (`REQUIRED_CHECKS`, jamais lue
    dans le dépôt) : un check ajouté ou retiré ici demande un `make imladris-cd-install`, et
    `tests/unit/test_host_cd.py` garde les deux listes égales (`infra/glorfindel-host/README.md`,
-   « Le CD d'Imladris »).
+   « Le CD d'Imladris »). Une release dont le commit n'a pas de job `invariants (py…)` (la 0.8.3 et
+   avant) attend une heure puis est refusée : un retour arrière vers elle passe par
+   `make imladris-start REF=<tag>`, jamais par le CD (CIJ1, le prix accepté par Jonathan).
 
 **Vérifier :**
 - avec ton identité : `gh api repos/grootcyber/eregion/rulesets` liste les deux règles, et
   `gh api repos/grootcyber/eregion/rulesets/<id>`, pour chacune, montre `bypass_actors` avec le rôle
   admin (`"actor_type": "RepositoryRole"`, et `"actor_id": 5`, l'id habituel du rôle admin : à confirmer à la lecture). `gh api repos/grootcyber/eregion/rules/branches/main`
-  donne les règles actives sur `main`, dont les cinq checks ;
+  donne les règles actives sur `main`, dont les sept checks ;
 - **un essai de la dérogation, depuis le web** : publie une release d'essai (`v0.0.0-sec12-essai`, une
   pré-version, sur `main`), vérifie qu'elle passe, puis supprime-la, avec son tag (la page de la
   release, puis Tags). Le CD d'Imladris ne la suit pas : une pré-version n'est pas la dernière release ;

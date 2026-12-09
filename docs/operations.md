@@ -6479,7 +6479,7 @@ en même temps, une vingtaine de jobs, les runs attendaient jusqu'à 15 minutes)
   (`--author "github-actions[bot]"` ; `app/github-actions`, la forme écrite jusqu'au 23/11, ne trouvait rien : une issue s'ouvrait à chaque rouge, #1094) : une issue du même titre ouverte par un autre n'est pas la sienne.
   **Un macOS rouge ou annulé sur le commit d'une release ne retient pas le CD d'Imladris** (H1c, #518) :
   macOS n'est pas un check requis de `main`, le CD le dit dans `#deploy`, en orange, sans mention,
-  et déploie. Seuls les cinq checks requis et `publish (glorfindel)` bloquent
+  et déploie. Seuls les sept checks requis (CIJ1) et `publish (glorfindel)` bloquent
   (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). L'agent installé avant H1c, lui,
   le refuse encore : `make imladris-cd-install` avant de publier la release qui porte H1c.
 - **200 séquences d'invariants sur une PR**, 500 sur un push sur `main`, 10 000 la nuit
@@ -6820,15 +6820,18 @@ job par image décide lui-même, dans son premier step, de construire ou de pass
 `notify.yml`. `tests/unit/test_workflows.py` exige que chaque workflow lancé par un push, une PR ou
 la nuit y figure, sauf ses exceptions écrites (Notify lui-même, Roadmap, vert par conception).
 
-**Et le CD d'Imladris** : il ne bloque une release que sur les cinq checks requis de `main` et sur
-`publish (glorfindel)`, l'image qu'il tire (H1c, #518, décision de Jonathan du 04/11). `image
+**Et le CD d'Imladris** : il ne bloque une release que sur les sept checks requis de `main` et sur
+`publish (glorfindel)`, l'image qu'il tire (H1c, #518, décision de Jonathan du 04/11 ; les deux
+`invariants (py…)` depuis CIJ1, #1923, le 09/12). `image
 (glorfindel)` et `image (annatar)` en sont : un job `image` rouge sur `main` fait donc refuser la
 release, avant même son préflight. Un autre check rouge ou annulé (macOS sans runner, un composant,
 les profils compose) est dit dans `#deploy`, en orange, sans retenir Imladris ; en cours, il ne retarde
 rien (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). La liste est une constante de
 l'agent installé, `REQUIRED_CHECKS`, égale à celle de `docs/sessions.md` (« Les règles du dépôt »)
 par un test : un check requis ajouté ou retiré demande les deux, puis `make
-imladris-cd-install`. L'étape 2 de #267, décidée par Jonathan le 29/10 : la section suivante.
+imladris-cd-install` (pour CIJ1 : après le déploiement de la 0.8.4 par le CD, jamais avant ; une release
+d'avant CIJ1 n'a pas les deux `invariants (py…)` et serait refusée, retour arrière compris : le secours
+est `make imladris-start REF=<tag>`). L'étape 2 de #267, décidée par Jonathan le 29/10 : la section suivante.
 
 ## Les images publiées (CI3, #267, 29/10)
 
@@ -7289,7 +7292,7 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   Avant de cliquer « Publish », les checks `publish (glorfindel)` et `publish (annatar)` de ce commit
   doivent être verts. Sans `publish (glorfindel)`, le CD d'Imladris attend une heure, puis refuse la
   release, sans jamais la construire ; rouge ou annulé, il la refuse. `publish (annatar)` sert
-  Orodruin : le CD le dit seulement (H1c). Le CD ne bloque aussi que sur les cinq checks requis de
+  Orodruin : le CD le dit seulement (H1c). Le CD ne bloque aussi que sur les sept checks requis de
   `main` : un macOS annulé faute de runner ne retient plus la release.
 - **Une release qui change l'agent du CD** (`infra/glorfindel-host/cd/`, H1c par exemple) : `make
   imladris-cd-install` avant de la publier, depuis un checkout de `main` qui la porte.

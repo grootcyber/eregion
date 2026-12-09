@@ -54,7 +54,7 @@ The trigger is Jonathan publishing a release (sessions prepare drafts). A pass:
      cannot order (merge-base: 128), refused — never taken for newer; a rule of the repository that
      reserves its tag (its creation, update and deletion), read without a token: seen, named with
      the start; absent, refused (SEC-G, V-07); unreadable, the release waits, said once with the
-     mention; the checks that hold it (H1c: the five the rule of main requires,
+     mention; the checks that hold it (H1c: the seven the rule of main requires,
      REQUIRED_CHECKS, and the image's, publish (glorfindel)) completed, none red (still running:
      wait for the next pass, said once; absent an hour: refused); every other check only said —
      red or cancelled, once per tag, in orange; still running, never waited for;
@@ -182,11 +182,13 @@ VERSION = '{{index .Config.Labels "org.opencontainers.image.version"}}'
 LABELS = VERSION + ' {{index .Config.Labels "org.opencontainers.image.revision"}}'
 RED = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}
 # H1c (#518, Jonathan, 04/11): a release is never held because GitHub gave no runner. Only these
-# checks hold it — the five the rule of main requires (docs/sessions.md, « Les règles du dépôt »;
+# checks hold it — the seven the rule of main requires (docs/sessions.md, « Les règles du dépôt »;
 # tests/unit/test_host_cd.py keeps the two lists equal) — a constant of the installed agent, never
 # read from the repository nor from the release: a release never says what holds it back.
+# CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own, required as the rest —
+# a release whose commit has no « invariants (py…) » (0.8.3 and before) waits an hour, then is refused.
 REQUIRED_CHECKS = ("lint + tests (py3.11)", "lint + tests (py3.12)", "terraform test (mock providers)",
-                   "image (annatar)", "image (glorfindel)")
+                   "image (annatar)", "image (glorfindel)", "invariants (py3.11)", "invariants (py3.12)")
 # CI3: the job that publishes the commit's image (publish.yml) — the CD pulls it: held like a required one.
 PUBLISH_CHECK = "publish (glorfindel)"
 # Compared by their whole name: « lint + tests (py3.12) beta » is not « lint + tests (py3.12) ». Every
