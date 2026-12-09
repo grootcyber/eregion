@@ -260,6 +260,15 @@ Deux messages (`agent.py:1917-1934`) :
     d'une ligne syslog, que tout utilisateur de la VM peut écrire (SEC-A3a) ; la carte qui propose le
     blocage le dit, la mémoire non (relecture r1, M3820). Un blocage sans connexion vue garde son `outcome` d'avant
     (`glorfindel/block_cut.py`, `docs/glorfindel.md`, « Le blocage et les sessions déjà ouvertes »).
+    Depuis ISO6c (#1925), la raison d'un blocage dont la coupure n'a pas tenu (`outcome.error`, et
+    `outcome.reason` par la carte) finit sur ce que ferait l'isolement **selon le système de la VM** : la
+    coupure qui a répondu Windows, sinon l'enquête du cycle (`systeme`, seulement avec
+    `GLORFINDEL_ENQUIRY=loop`), sinon rien de promis. Le modèle lit donc « isolate the VM to cut them »
+    sous Linux comme avant, « isolating the VM does not cut them either (Windows) » sous Windows, et
+    « isolating the VM cuts them under Linux only, not under Windows » quand le système n'est pas connu —
+    le cas par défaut ; avant ISO6c, il lisait « isolate the VM to cut them » dans tous les cas. Le texte du
+    blocage seul (« Blocked: new connections only; … ») n'entre pas dans l'`outcome`. Ni
+    `_build_user_message()`, ni `_SYSTEM_PROMPT`, ni `few_shot_examples.yaml` ne changent.
 
 Ce que le modèle ne voit jamais : les requêtes en échec ou non lancées (`telemetry_gaps`, gardées hors
 du signal, `investigate`, `agent.py:545-551` ; `Reading.gap`, `catalog.py:138-140`), l'état de chaque

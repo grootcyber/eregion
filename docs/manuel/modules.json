@@ -4192,7 +4192,7 @@
    "id": "g-blocage-coupe-si-vu",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "A block also cuts the sessions already open from its address, only when the watch saw that address log in (a sshd Accepted line the correlation marked): ss -K on that address alone, by Run Command, then counted, in the block's own mode (autonomous with it, announced on the card and run at its approval); else the card says new connections only, isolating the VM cuts them; a cut refused, left or still running brings the block's check down, said; its Run Command known to the watch of its own identity; mutants M2520-M2524 caught",
+   "nom": "A block also cuts the sessions already open from its address, only when the watch saw that address log in (a sshd Accepted line the correlation marked): ss -K on that address alone, by Run Command, then counted, in the block's own mode (autonomous with it, announced on the card and run at its approval); else the card says new connections only; a cut refused, left or still running brings the block's check down, said; its Run Command known to the watch of its own identity; mutants M2520-M2524 caught",
    "etat": "livree",
    "release": "0.7",
    "version": "0.8.2",
@@ -4200,6 +4200,19 @@
     "ISO6b"
    ],
    "issue": 1824,
+   "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-blocage-isoler-selon-systeme",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "A block's text says what isolating the VM would cut, by the VM's system, read in what the watch already holds (the block's cut that answered Windows, else the cycle's enquiry), never by a call: under Linux its host TCP sessions, under Windows nothing either, unknown no promise (under Linux only, not under Windows); the card, the feed and the reason of a block's check brought down by its cut say it alike; mutants M8648-M8653 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO6c"
+   ],
+   "issue": 1925,
    "doc": "docs/glorfindel.md"
   },
   {
