@@ -680,8 +680,9 @@ DRL2a (l'image : le rythme armé, le plafond)
 - La rétention : `RETENTION=<jours>` sur la ligne de commande quand l'état Terraform ne se lit pas,
   comme `AUTOSTART=`. Sortie absente (un module d'avant DRL2b) : jugée au plancher de 8 jours, et dit.
   DRL2b laissait `RETENTION=` passer devant la sortie lue, et disait « une valeur fausse ne peut que
-  fermer » : c'était faux, une valeur trop haute armait un permis que le canal supprime avant le
-  créneau suivant. DRL2e met la sortie d'abord (plus bas).
+  fermer » : elle fermait sans le dire. Une valeur trop haute armait un permis que le canal supprimait
+  avant le créneau suivant, et l'occurrence refusait (`no_permit`) sans que l'armement l'ait dit.
+  DRL2e met la sortie d'abord (plus bas).
 - Le coût se dit à l'armement et au check (« · cost: Orodruin up ~4 h 20 per occurrence … »),
   jamais un refus.
 - Le paramètre ARM `weekDay` devient `weekDays` (un tableau, ses valeurs permises sur chaque
@@ -751,7 +752,13 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   (`permit_mismatch`), le minuteur arrêté ne la lance plus du tout. Si l'arrêt échoue, c'est dit
   après le premier échec, jamais à sa place (« the timer not stopped: … make orodruin-drill-disarm
   now »). L'ordre des pas ne change pas ; un échec de l'écriture d'`armed.json` lui-même laisse
-  l'armement précédent entier (son écriture passe par un renommage), minuteur compris (M7692).
+  l'armement précédent entier (son écriture passe par un renommage), minuteur compris (M7692). Deux
+  cas limites restent : une connexion perdue juste après le renommage fait voir un échec à ce pas,
+  qui n'arrête pas le minuteur, et laisse l'`armed.json` neuf à côté de l'ancien minuteur et de
+  l'ancien permis (l'image refuse, `permit_mismatch`, et la sortie donne la commande du
+  désarmement) ; un Ctrl-C en plein armement n'arrête rien non plus (`KeyboardInterrupt`) :
+  `make orodruin-drill-disarm`, ou réarmer. Arrêter le minuteur à ce pas casserait l'armement
+  précédent quand l'écriture a vraiment échoué, sans pouvoir distinguer les deux.
 - **La rétention : la sortie d'abord.** Le Makefile passe la sortie `channel_retention_days` lue
   (`DRILL_RETENTION`) et `RETENTION=` à part (`DRILL_RETENTION_GIVEN`) ; `retention_guard` ne prend
   `RETENTION=` que si l'état Terraform ne se lit pas. L'état lu, un `RETENTION=` différent est dit
@@ -761,12 +768,14 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   exception (M7694).
 - **`MAKEFLAGS` exporté.** Un `MAKEFLAGS='-- DAYS=tue,fri AT=19:00'` exporté dans le shell donne ses
   affectations à make comme si elles étaient tapées (`$(origin)` dit « command line ») : la garde
-  d'origine ne le voyait pas. La garde du check et de l'armement lit maintenant l'environnement que
-  make a reçu (`/proc/<pid de make>/environ`) et refuse si son `MAKEFLAGS` porte l'une de `DRILL`,
+  d'origine ne le voyait pas. GNU Make lit aussi `GNUMAKEFLAGS`, de la même façon. La garde du check
+  et de l'armement lit maintenant l'environnement que make a reçu (`/proc/<pid de make>/environ`) et
+  refuse si son `MAKEFLAGS` ou son `GNUMAKEFLAGS` porte l'une de `DRILL`,
   `TARGETS`, `DAYS`, `AT`, `RETENTION`. Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
   `-j2`), `make -C`, `make -n` (rien n'est exécuté). Ses limites, écrites dans le Makefile : Linux
   seulement (sans `/proc`, elle ne voit rien et laisse passer) ; un make appelé par un autre make
-  (`MAKELEVEL` > 0) n'est pas jugé, son `MAKEFLAGS` venant de son parent. Le désarmement n'en lit
+  (`MAKELEVEL` > 0) n'est pas jugé, son `MAKEFLAGS` venant de son parent, et un `MAKELEVEL` exporté
+  dans le shell la désactive de même : make ne distingue pas les deux. Le désarmement n'en lit
   aucune.
 - Les gardes d'origine et le message de l'armement sont en anglais (S8 abaissé), et l'aide comme les
   refus donnent le gabarit `TARGETS=VM_NAME` : zsh lit `<vm>` comme une redirection. La watch et la
@@ -776,7 +785,8 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   `template_content` planifié (`drill_autostart.tftest.hcl`) ; déclaré `String`, les deux échouent
   (M7695).
 - Sans `DAYS`, l'armement reste celui de DRL1, à l'octet : `armed.json`, les deux unités, le permis
-  et le pouls, à horloge fixe, comparés à ceux d'`origin/main` avant le lot.
+  et le pouls, à horloge fixe, ont les empreintes de ceux d'`origin/main` avant DRL2b, figées par
+  `test_without_days_the_arming_writes_drl1_s_bytes` (l'empreinte du fichier du drill masquée).
 
 ### Les gestes de Jonathan, après les trois lots
 

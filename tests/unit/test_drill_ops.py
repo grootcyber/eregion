@@ -8,6 +8,7 @@ reaches Azure, no model. The oracles are written here, from the design.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -732,6 +733,32 @@ def test_without_days_the_arming_is_drl1_s_as_it_was(ops):
                                "2026-11-17T19:00")
 
 
+# What a DAYS-less arming writes at NOW, byte for byte: the sha256 (16 hex) of each document, the drill
+# file's fingerprint masked (an edit of banc-hebdo.yaml changes no format). The same five from the
+# arming of origin/main before DRL2b (9628a396e^) and from DRL2e's (DRL2e r1).
+_DRL1_BYTES = {"armed.json": "46b566b6e19df56d", "eregion-drill.service": "0c5b9e98b88d3718",
+               "eregion-drill.timer": "f413a795be45f1c6", xc.PERMIT_BLOB: "f31da85ba352017b",
+               xc.DRILL_BLOB: "f55067b79e85bf9a"}
+
+
+def test_without_days_the_arming_writes_drl1_s_bytes(ops):
+    """Q-R4, to the byte: armed.json, the two units, the permit and the pulse as DRL1 wrote them."""
+    oro, logic, channel = Oro(), Logic(_workflow()), Channel()
+    written, put = {}, channel.put
+
+    def recording(url, headers=None, data=None, timeout=None):
+        written[url.split(CHANNEL + "/", 1)[1]] = data
+        return put(url, headers=headers, data=data, timeout=timeout)
+
+    channel.put = recording
+    code, said = _arm(ops, oro, logic, channel)
+    assert code == 0, said
+    for command, text in oro.files.items():
+        written[next(name for name in _DRL1_BYTES if name in command)] = text
+    assert {name: hashlib.sha256((v if isinstance(v, bytes) else v.encode()).replace(SHA.encode(), b"SHA"))
+            .hexdigest()[:16] for name, v in written.items()} == _DRL1_BYTES
+
+
 def test_an_arming_at_tue_fri_writes_its_rhythm_in_the_arming_the_permit_the_timer_and_the_pulse(ops):
     oro, logic, channel = Oro(), Logic(_workflow(day=["Tuesday", "Friday"])), Channel()
     code, said = _arm(ops, oro, logic, channel, rhythm=TUE_FRI)
@@ -1147,13 +1174,16 @@ def _make_drill(tmp_path, target, *args, environ=None):
     bindir = _fake_bin(tmp_path, 'case "$*" in *-json*) echo "{}";; *) exit 1;; esac\n')
     log = tmp_path / "python.log"
     fake_py = bindir / "python"
-    fake_py.write_text("#!/bin/sh\nprintf '%s|%s|%s|%s|%s\\n' \"$*\" \"$EREGION_DRILL_DAYS\" \"$EREGION_DRILL_AT\" "
-                       f"\"$DRILL_RETENTION\" \"$DRILL_RETENTION_GIVEN\" >> {log}\n")
+    handed = ("EREGION_DRILL_DAYS", "EREGION_DRILL_AT", "DRILL_RETENTION", "DRILL_RETENTION_GIVEN",
+              "EREGION_DRILL", "EREGION_DRILL_TARGETS")
+    fake_py.write_text("#!/bin/sh\nprintf '%s" + "|%s" * len(handed) + "\\n' \"$*\" "
+                       + " ".join(f'"${v}"' for v in handed) + f" >> {log}\n")
     fake_py.chmod(0o755)
     env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
            **(environ or {})}
     # The test's own make (make test) hands none of its MAKEFLAGS, MAKELEVEL: a make typed in a shell.
-    for var in ("DAYS", "AT", "RETENTION", "DRILL", "TARGETS", "MAKEFLAGS", "MAKELEVEL", "MFLAGS"):
+    for var in ("DAYS", "AT", "RETENTION", "DRILL", "TARGETS", "MAKEFLAGS", "GNUMAKEFLAGS", "MAKELEVEL", "MFLAGS",
+                *handed):
         if var not in (environ or {}):
             env.pop(var, None)
     res = subprocess.run(["make", "-s", "--no-print-directory", "-o", "orodruin-known", "-C", str(ROOT), target,
@@ -1169,13 +1199,13 @@ def test_days_at_and_retention_reach_the_check_and_the_arming_from_the_command_l
                            "RETENTION=9")
     assert res.returncode == 0, res.stderr
     # RETENTION= handed apart from Terraform's output, never in its place (DRL2e).
-    assert [r.split("|", 1)[1] for r in ran] == ["tue,fri|19:00||9"]
+    assert [r.split("|", 1)[1] for r in ran] == ["tue,fri|19:00||9|banc-hebdo|vm-a"]
     # Without them: none handed, the retention read from Terraform's outputs (none: "", the floor).
     bare = tmp_path / "bare"
     bare.mkdir()
     res, ran = _make_drill(bare, target, "DRILL=banc-hebdo", "TARGETS=vm-a")
     assert res.returncode == 0, res.stderr
-    assert [r.split("|", 1)[1] for r in ran] == ["|||"]
+    assert [r.split("|", 1)[1] for r in ran] == ["||||banc-hebdo|vm-a"]
 
 
 @needs_make
@@ -1213,21 +1243,28 @@ def test_the_disarming_target_reads_neither_drill_nor_targets_and_nothing_stops_
     exported, keeps the drill armed; and none is handed to it."""
     res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", *args, environ=environ)
     assert res.returncode == 0, res.stderr
-    assert len(ran) == 1 and "nothing done" not in res.stderr and "environment" not in res.stderr
+    assert "nothing done" not in res.stderr and "environment" not in res.stderr
+    # The fake python's log: EREGION_DRILL, _TARGETS, _DAYS, _AT, the retention — every one empty.
+    assert ran == ["infra/orodruin/drill_ops.py disarm||||||"]
 
 
 # ── DRL2e: MAKEFLAGS exported, the check's and the arming's variables refused ─────────
 
 @needs_make
 @pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
-@pytest.mark.parametrize("makeflags", ["-- DAYS=tue,fri AT=19:00 RETENTION=99", "DRILL=banc-hebdo",
-                                       "-- TARGETS=vm-b", "s -- AT=19:00", "RETENTION:=99"])
-def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, makeflags):
-    """A MAKEFLAGS exported in a shell hands its assignments as typed ($(origin): command line): the
-    guard reads the environment make received, and refuses before anything."""
-    res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={"MAKEFLAGS": makeflags})
+@pytest.mark.parametrize("var, makeflags", [
+    ("MAKEFLAGS", "-- DAYS=tue,fri AT=19:00 RETENTION=99"), ("MAKEFLAGS", "DRILL=banc-hebdo"),
+    ("MAKEFLAGS", "-- TARGETS=vm-b"), ("MAKEFLAGS", "s -- AT=19:00"), ("MAKEFLAGS", "RETENTION:=99"),
+    ("GNUMAKEFLAGS", "DAYS=tue,fri AT=19:00"),
+])
+def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, var, makeflags):
+    """A MAKEFLAGS, or a GNUMAKEFLAGS (GNU Make reads both), exported in a shell hands its assignments
+    as typed ($(origin): command line): the guard reads the environment make received, and refuses
+    before anything."""
+    res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: makeflags})
     assert res.returncode != 0 and ran == [], res.stderr
-    assert "in an exported MAKEFLAGS: nothing done" in res.stderr and "TARGETS=VM_NAME" in res.stderr
+    assert "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done" in res.stderr
+    assert "TARGETS=VM_NAME" in res.stderr
 
 
 @needs_make

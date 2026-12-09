@@ -13,8 +13,8 @@ ORO_SSH); what is written in the channel and on the scheduled start goes by the 
             (``properties.state``, the same read) said against the arming on the disk — « armed but
             scheduled start disabled: re-arm » after an apply that redeployed it; the shutdown of
             23:00 UTC; the channel's retention; the cost. Nothing is written, on Orodruin or Azure.
-    arm     DRILL= TARGETS=<vm>[,<vm>…] — never ``all`` — [DAYS=<day>[,<day>…] AT=HH:MM, both or
-            neither: the drill file's rhythm when neither, DRL2b]: refused unless the rhythm is
+    arm     DRILL= TARGETS=VM_NAME (several: VM_A,VM_B) — never ``all`` — [DAYS=tue,fri AT=HH:MM, both
+            or neither: the drill file's rhythm when neither, DRL2b]: refused unless the rhythm is
             within the image's cap (``drill.read_rhythm``), unless the scheduled start exists and wakes
             Orodruin each armed day at the hour less 20 min (« apply first »), unless the drill's
             budget ends before Orodruin's shutdown of 23:00 UTC (a warning when only the service's
@@ -42,11 +42,15 @@ read from the same ``terraform output -json`` (``retention``, below): absent (a 
 DRL2b), judged at the variable's floor, 8 days, and said; unreadable, the arming refused —
 ``RETENTION=<days>`` to give it, as ``AUTOSTART=<id>``. The output first (DRL2e): ``RETENTION=`` is
 taken only when the state does not read; the output read, a different ``RETENTION=`` is said, never
-judged. A value given too high can only close: a permit not rewritten in time expires, and the
-occurrence refuses (``no_permit``).
+judged. A value given too high can only close, without the arming saying it: a permit not rewritten
+in time expires, and the occurrence refuses (``no_permit``).
 
 The disarming reads neither ``DRILL`` nor ``TARGETS`` (DRL2e): nothing it does not use stops it. An
-arming that fails once its file is written stops the timer before saying it is partial.
+arming that fails once its file is written stops the timer before saying it is partial. A failure at
+the file's own step stops nothing: written by a rename, the previous arming stands whole — but for
+the connection lost just after the rename, which leaves the new file beside the old timer and permit
+(the image refuses, ``permit_mismatch``; the failure says the command of the disarming). A Ctrl-C amid
+the arming stops nothing either (``KeyboardInterrupt``): make orodruin-drill-disarm, or arm again.
 
     python infra/orodruin/drill_ops.py check|arm|disarm
     terraform output -json | python infra/orodruin/drill_ops.py autostart-id|retention

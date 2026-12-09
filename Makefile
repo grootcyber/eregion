@@ -2512,13 +2512,14 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value 
 # La garde d'origine, pour le check et l'armement seuls, qui lisent DRILL, TARGETS, DAYS, AT et
 # RETENTION ; le désarmement n'en lit aucune et n'a pas de garde : le levier de sûreté ne tombe jamais
 # pour une variable qu'il ignore (un AT exporté dans le shell, un TARGETS=all, DRL2e).
-# MAKEFLAGS (DRL2e) : un MAKEFLAGS exporté dans le shell qui porte DRILL=, DAYS=… les donne à make comme
-# s'ils étaient tapés ($(origin) dit « command line »). La garde lit l'environnement que make a reçu
-# (/proc/<pid de make>/environ) et refuse si son MAKEFLAGS porte l'une de ces affectations. Ses limites :
-# Linux seulement (sans /proc, elle ne voit rien et laisse passer) ; un make appelé par un autre make
-# (MAKELEVEL > 0) n'est pas jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien.
+# MAKEFLAGS (DRL2e) : un MAKEFLAGS ou un GNUMAKEFLAGS exporté dans le shell qui porte DRILL=, DAYS=… les
+# donne à make comme s'ils étaient tapés ($(origin) dit « command line »). La garde lit l'environnement
+# que make a reçu (/proc/<pid de make>/environ) et refuse si l'un des deux porte l'une de ces affectations.
+# Ses limites : Linux seulement (sans /proc, elle ne voit rien et laisse passer) ; un make appelé par un
+# autre make, ou un MAKELEVEL exporté dans le shell (MAKELEVEL > 0, make ne distingue pas les deux),
+# n'est pas jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien.
 ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT or RETENTION comes from the environment: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac; \
-	[ "$(MAKELEVEL)" != 0 ] || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(DRILL|TARGETS|DAYS|AT|RETENTION)[:+?!]*='; } || { echo "DRILL, TARGETS, DAYS, AT or RETENTION in an exported MAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
+	[ "$(MAKELEVEL)" != 0 ] || ! { tr '\0' '\n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^\(GNU\)\{0,1\}MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(DRILL|TARGETS|DAYS|AT|RETENTION)[:+?!]*='; } || { echo "DRILL, TARGETS, DAYS, AT or RETENTION in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
 orodruin-drill-check orodruin-drill-arm: orodruin-known
 	@$(ORO_DRILL_ORIGIN)
 	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=banc-hebdo and TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed" >&2; exit 1; };; esac

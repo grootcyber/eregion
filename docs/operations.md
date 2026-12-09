@@ -569,7 +569,7 @@ make orodruin-exercise DRILL=<nom> [TARGETS=<vm>,<vm>…|all] [DRY_RUN=1] [REQUE
 
 # Le drill de la semaine (DRL1a, docs/design/drill-banc.md) — le minuteur d'Orodruin, armé par Jonathan
 make orodruin-drill-check [DRILL=banc-hebdo TARGETS=VM_NAME] [DAYS=tue,fri AT=19:00]   # à blanc, rien n'est écrit
-make orodruin-drill-arm DRILL=banc-hebdo TARGETS=VM_NAME[,VM_NAME…] [DAYS=tue,fri AT=19:00]   # Jonathan seul ; jamais TARGETS=all
+make orodruin-drill-arm DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]   # Jonathan seul ; plusieurs : VM_A,VM_B ; jamais TARGETS=all
 make orodruin-drill-disarm                                                              # ne lit ni DRILL ni TARGETS
 #   - check : le drill relu dans l'image d'Orodruin (son empreinte, son schedule), le contrat, la watch, le
 #     permis, les cibles (zone, isolation, état), le démarrage planifié de DRL1c, l'armement sur le disque ;
@@ -591,10 +591,11 @@ make orodruin-drill-disarm                                                      
 #     channel_retention_days d'abord ; RETENTION=<jours> seulement si l'état est illisible, sinon dit et
 #     non jugé, DRL2e) ; le coût est dit, jamais une garde.
 #   - DRILL, TARGETS, DAYS, AT et RETENTION sur la ligne de commande, jamais de l'environnement ni d'un
-#     MAKEFLAGS exporté (DRL2e ; Linux seulement, un make récursif n'est pas jugé). Le désarmement n'en
-#     lit aucune et n'a pas de garde : ni un AT exporté, ni TARGETS=all ne l'arrêtent. Le démarrage planifié : la
-#     sortie Terraform drill_autostart_id, lue par terraform output -json (absente : « no scheduled
-#     start » ; l'état illisible : une erreur, jamais une absence) ; AUTOSTART=<id> pour la donner.
+#     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté (DRL2e ; Linux seulement ; un make récursif, ou un MAKELEVEL
+#     exporté dans le shell, n'est pas jugé). Le désarmement n'en lit aucune et n'a pas de garde : ni
+#     un AT exporté, ni TARGETS=all ne l'arrêtent. Le démarrage planifié : la sortie Terraform
+#     drill_autostart_id, lue par terraform output -json (absente : « no scheduled start » ; l'état
+#     illisible : une erreur, jamais une absence) ; AUTOSTART=<id> pour la donner.
 #   - make orodruin-kill désactive aussi le démarrage planifié (juste après la révocation), supprime le
 #     permis et écrit le pouls « disarmed (killed) » ; make orodruin-down dit que l'armement est perdu.
 #   - Le démarrage planifié (DRL1c, infra/orodruin/drill_autostart.tf) : une Logic App, posée par

@@ -409,9 +409,10 @@ make orodruin-drill-disarm                                      # chacun de ses 
 ```
 
 **Le rythme** (DRL2b, `docs/design/drill-rythme.md`) : `DAYS` et `AT` vont ensemble, sur la ligne de
-commande seulement (jamais de l'environnement, ni d'un `MAKEFLAGS` exporté, pour le check et l'armement,
-DRL2e ; le désarmement ne lit ni eux, ni `DRILL`, ni `TARGETS`, et aucune variable, exportée ou tapée,
-ne l'arrête jamais). Sans eux, le rythme du fichier du drill, comme avant ;
+commande seulement (jamais de l'environnement, ni d'un `MAKEFLAGS` ou d'un `GNUMAKEFLAGS` exporté, pour
+le check et l'armement, DRL2e ; sous Linux, hors d'un make récursif ou d'un `MAKELEVEL` exporté, que la
+garde ne juge pas ; le désarmement ne lit ni eux, ni `DRILL`, ni `TARGETS`, et aucune variable,
+exportée ou tapée, ne l'arrête jamais). Sans eux, le rythme du fichier du drill, comme avant ;
 avec eux, des jours distincts et une heure `HH:MM` UTC dans le plafond de l'image (au plus une
 occurrence par jour), sinon un refus avant toute écriture, avec la raison de l'image. Une image
 d'avant DRL2a refuse un rythme : `make orodruin-push` d'abord. Le check juge le rythme donné, sinon
