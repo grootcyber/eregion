@@ -4206,7 +4206,7 @@ async function _runBatch(where) {
   await refreshObservation();           // the list, and the window of the group redrawn on it
 }
 
-// VP1 (#615): the verdict proposed on an exercise card — the detection the drill of the week expected
+// VP1 (#615): the verdict proposed on an exercise card — the detection the drill expected
 // (its rule, on its target, within its delay after T0). Never a verdict given: the card stays to judge
 // until the operator confirms it (it becomes their verdict) or refuses it (gone, never proposed again).
 // An exercise card without one says why. On the detection only: the decision stays to judge.

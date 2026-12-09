@@ -1482,14 +1482,15 @@ La carte garde son id complet dans `resource_id`, le signal et les journaux auss
 - Chaque escalade posée dans le fil comme embed structuré : titre qui ne dit jamais « fait » pour ce qui n'a pas tourné (« Recommended: block the suspicious IP (not executed) » pour une décision retenue ; « … — check failed » pour une action qui a tourné), description = l'explication du modèle (`explanation`), champs Target (IP:port), Rule, Confidence, Context, « Why nothing runs », « Next steps » (`_embed_title`, `_embed_body`, 16/10 ; libellés en anglais depuis ENG1b)
 - Boutons **✓ Right / ✗ Wrong / ? Unsure** sur les cartes de décision : le verdict de l'observation, enregistré comme depuis la console (indépendant de l'acquittement)
 - **Messages tenus à jour** (16/10) : toutes les 15 s, le bot compare l'état des cartes qu'il a postées (statut, verdict, répétitions) et réécrit le message qui a changé — champ « State » (« judged right · acknowledged », « pending · 3× (last: 10:42 UTC) »), chaque bouton grisé par la règle du clic (V-08, SEC7 : l'action, l'acquittement et la commande d'une carte acquittée ; les verdicts d'une carte jugée ; tout, pour une carte expirée ou dont la VM a quitté la découverte — une carte acquittée mais pas jugée garde ses verdicts) — puis archive le fil d'une VM sans carte en attente. Une carte acquittée ou jugée dans la console ou la CLI se voit donc dans Discord. Un verdict donné dans Discord acquitte la carte et ferme le fil s'il ne reste rien.
-- **Le fil du drill de la semaine** (DRL1b, #613 ; `docs/design/drill-banc.md` §4.2, §13) : un fil à lui,
+- **Le fil du drill** (DRL1b, #613 ; `docs/design/drill-banc.md` §4.2, §13) : un fil à lui,
   « 🎯 drill · banc-hebdo », ouvert sans le ping « Incident opened ». La watch juge l'occurrence chaque
-  minute, par le code (`glorfindel/drill_watch.py`, `~/.glorfindel/drill_verdicts.json`) ; le bot y poste
+  minute, au rythme armé lu dans le permis (DRL2c), par le code (`glorfindel/drill_watch.py`, `~/.glorfindel/drill_verdicts.json`) ; le bot y poste
   chaque verdict une fois (`~/.glorfindel/bot_drill_posted.json`, un redémarrage ne le reposte pas) : une
   ligne pour une preuve (`proof`), une alerte pour les autres états du §4.2, rien pour un drill désarmé ou
-  pas encore dû. Le texte passe par `chat_text.py` (`drill_watch.bot_message`) ; il ne mentionne que le
+  pas encore dû ; un rythme armé se dit à côté de la prochaine occurrence (« next: … · rhythm `tue,fri 19:00` UTC »,
+  DRL2c), celui du fichier non. Le texte passe par `chat_text.py` (`drill_watch.bot_message`) ; il ne mentionne que le
   rôle configuré (`DISCORD_PING_ROLE`), et seulement là où le §4.2 met une mention (`missed`, `not_run`,
-  `self_disarmed`, un refus hors `drill_changed`, `no_permit`, `watch`, `busy` ; `watch` ou `busy` et
+  `self_disarmed`, un refus hors `drill_changed`, `no_permit`, `watch`, `busy` (dont `already_played`, DRL2c) ; `watch` ou `busy` et
   `unknown` deux fois de suite, le canal illisible 8 jours de suite). D'une liste du canal qui échoue, il
   ne dit que le type de l'erreur et son statut HTTP ; un nom de drill qui n'en est pas un n'ouvre aucun
   fil. Le jeton du bot de l'atelier ne vient jamais sur Imladris,

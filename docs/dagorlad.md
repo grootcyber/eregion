@@ -182,15 +182,21 @@ juge et la lance.
    publie son verdict et le statut de la demande ; sous le plan, la page dit « Orodruin: armed », ou
    « unknown here » tant qu'il n'a rien publié. La page suit alors chaque fil, en direct.
 
-## Le drill de la semaine : la ligne « Weekly drill »
+## Le drill : la ligne « Drill »
 
-Sous le tableau, une ligne dit le drill de la semaine (`banc-hebdo`) tel que la watch d'Imladris l'a
-jugé, chaque minute, par le code (DRL1b, `docs/design/drill-banc.md` §4.2) : sa dernière occurrence et
-son état, pourquoi, la prochaine, l'armement. `proof` : détectée, la décision rattachée ; `missed`,
+Sous le tableau, une ligne « DRILL » (« WEEKLY DRILL » avant DRL2c) dit le drill (`banc-hebdo`) tel que la
+watch d'Imladris l'a jugé, chaque minute, par le code (DRL1b, `docs/design/drill-banc.md` §4.2) : son
+rythme (les jours et l'heure UTC armés, lus dans le permis, « armed » ; sans rythme armé, ceux du fichier,
+« the drill file's »), sa dernière occurrence et son état, pourquoi, la prochaine, l'armement. Après un
+réarmement dont le prochain créneau vient moins de 23 h après le dernier joué, elle dit « next allowed
+after … » : l'image refuse avant (`too_soon`). `proof` : détectée, la décision rattachée ; `missed`,
 `not_run` et `self_disarmed` : en rouge, le bot a mentionné le rôle ; `rearm_expected` : une release a
-changé le drill, ou le permis a expiré, réarmer ; `channel_unread` : le canal n'a pas pu être listé.
+changé le drill, le permis a expiré, ou le rythme de `drill.json` n'est pas celui du permis, réarmer ; `channel_unread` : le canal n'a pas pu être listé.
 Un drill jamais armé, désarmé ou tué : `disarmed`, rien n'est attendu. La page ne lance rien, et
-n'arme rien : l'armement reste celui de l'opérateur (`make orodruin-drill-arm`).
+n'arme rien : l'armement reste celui de l'opérateur. Pour un autre rythme, elle montre les deux commandes
+à copier dans un terminal, au rythme suivi : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=<vm>
+DAYS=tue,fri AT=19:00`, puis `make orodruin-drill-arm` aux mêmes arguments — `DAYS` (`mon` … `sun`) et
+`AT` (`HH:MM`, UTC) à changer, `TARGETS` à donner (Imladris ne connaît pas les cibles).
 
 ## Garder et rejouer un drill
 

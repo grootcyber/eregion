@@ -43,7 +43,7 @@ MENTIONS = {
     ("missed", ""): True, ("not_run", ""): True, ("self_disarmed", ""): True,
     ("proof", ""): False, ("skipped", ""): False, ("stopped", ""): False, ("rearm_expected", ""): False,
     **{("refused", c): True for c in ("passive", "not_placed", "not_bench", "off_schedule", "too_soon",
-                                      "permit_mismatch")},
+                                      "permit_mismatch", "already_played")},
     **{("refused", c): False for c in ("drill_changed", "no_permit")},
 }
 
@@ -59,13 +59,15 @@ class World:
         self.history: dict = {}
         self.previous: dict = {}
         self.pulled_at: datetime | None = None      # None: the last pull is a minute before the judge
+        self.rhythm: dict | None = None             # the rhythm armed (DRL2c): in the permit and the pulse
         self._pulse = None
         self.seen()
         self.pulse()
 
     def seen(self, *, listed=True, permit=True, permit_doc=None, permit_why="", pulse_listed=True,
              pulse_why="", modified=None, unread_since="", why="", last_listed=None) -> None:
-        doc = permit_doc if permit_doc is not None else {"drill": DRILL, "sha256": SHA, "armed_at": ARMED_AT.isoformat()}
+        doc = permit_doc if permit_doc is not None else {"drill": DRILL, "sha256": SHA, "armed_at": ARMED_AT.isoformat(),
+                                                         **(self.rhythm or {})}
         self._seen = {"listed": listed, "why": why, "listed_at": "", "unread_since": unread_since,
                       "permit": {"listed": permit, "doc": doc if permit and not permit_why else None,
                                  "why": permit_why, "last_listed": last_listed.isoformat() if last_listed else ""},
@@ -73,10 +75,11 @@ class World:
                                 "modified": (modified or AT + timedelta(minutes=20)).isoformat()}}
         self.write(AT + timedelta(hours=1))
 
-    def pulse(self, *, state="armed", reason="", sha=SHA, drill=DRILL, last=None, at=None) -> None:
+    def pulse(self, *, state="armed", reason="", sha=SHA, drill=DRILL, last=None, at=None, rhythm=...) -> None:
         self._pulse = da.pulse(state=state, reason=reason, drill=drill, sha256=sha,
                                next_at=(AT + timedelta(days=7)).isoformat(), last=last, image="commit 0123abc",
-                               at=(at or AT + timedelta(minutes=20)).isoformat())
+                               at=(at or AT + timedelta(minutes=20)).isoformat(),
+                               rhythm=self.rhythm if rhythm is ... else rhythm)
         self.write(AT + timedelta(hours=1))
 
     def no_pulse(self) -> None:
@@ -718,7 +721,7 @@ def test_a_run_of_the_drill_is_said_from_the_drill(world):
     assert dw.drill_of_run(world.root, RUN, "r-20261117T190000Z-ffffff") == ""
 
 
-# ── The console: « Weekly drill » and the tile ───────────────────────────────────────────────
+# ── The console: « Drill » and the tile ─────────────────────────────────────────────────────
 
 def test_the_console_shows_the_weekly_drill_as_the_watch_judged_it(world):
     pytest.importorskip("fastapi")
@@ -738,7 +741,8 @@ def test_the_console_without_a_verdict_says_not_judged_yet():
     pytest.importorskip("fastapi")
     from .console_client import console
     with console() as c:
-        assert c.get("/api/dagorlad/drill").json() == {"verdict": None, "alerts": False, "history": []}
+        assert c.get("/api/dagorlad/drill").json() == {"verdict": None, "alerts": False, "commands": [],
+                                                       "history": []}
 
 
 def test_the_tile_of_the_last_proof_says_the_drill(world, monkeypatch):
@@ -750,3 +754,230 @@ def test_the_tile_of_the_last_proof_says_the_drill(world, monkeypatch):
     assert api._drill_of_proof({"run_id": RUN}) == DRILL
     assert api._drill_of_proof({"run_id": "other"}) == ""
     assert api._drill_of_proof(None) == ""
+
+
+# ── DRL2c (#1911): the rhythm armed, read in the permit, held to the pulse ───────────────────
+
+TUE_FRI = {"days": ["tue", "fri"], "at": "19:00"}
+FRI = AT + timedelta(days=3)                       # the Friday of a ``tue,fri 19:00`` rhythm
+
+
+def _armed(world, rhythm=TUE_FRI) -> None:
+    """The permit and the pulse of an arming with this rhythm (DRL2a's fields), Tuesday's occurrence played."""
+    world.rhythm = rhythm
+    world.seen()
+    world.played()
+
+
+def test_without_a_rhythm_armed_everything_is_drl1s(world):
+    """A DRL1 permit and pulse (no ``days``, no ``rhythm``): the file's Tuesday 19:00, a week apart, the
+    silence after eight days, the bot's text as it was."""
+    world.played()
+    v = world.judge()
+    assert (v["occurrence"], v["next"]) == (AT.isoformat(), (AT + timedelta(days=7)).isoformat())
+    assert v["rhythm"] == {"days": ["tue"], "at": "19:00", "from": "file"} and v["allowed"] == ""
+    assert world.judge(FRI + timedelta(hours=3))["occurrence"] == AT.isoformat()   # Friday: nothing expected
+    assert said(world.judge(FRI + timedelta(hours=3))) == ("proof", "", False)
+    assert dw.silent_after_s(COPY.schedule) == dw.SILENT_AFTER_S == 8 * 86400
+    assert "rhythm" not in dw.bot_message(v) and dw.bot_message(v).endswith("\nnext: `Tue 2026-11-24 19:00 UTC`")
+
+
+def test_tue_fri_armed_friday_is_expected_and_its_absence_is_not_run_on_friday(world):
+    _armed(world)
+    for day in range(3):                            # Tuesday to Thursday: Tuesday's proof, never an alarm
+        v = world.judge(AT + timedelta(days=day, hours=4))
+        assert said(v) == ("proof", "", False) and v["next"] == FRI.isoformat(), day
+    v = world.judge(FRI + timedelta(hours=1, minutes=59))
+    assert (v["state"], v["code"], v["occurrence"]) == ("waiting", "due", FRI.isoformat())
+    v = world.judge(FRI + timedelta(hours=2, minutes=1))
+    assert said(v) == ("not_run", "no_status", True) and v["occurrence"] == FRI.isoformat()
+    assert v["next"] == (AT + timedelta(days=7)).isoformat()
+    assert v["rhythm"] == {**TUE_FRI, "from": "permit"}
+
+
+def test_a_day_not_armed_never_alerts_wednesday_of_a_tue_fri_rhythm(world):
+    world.rhythm = TUE_FRI
+    world.seen(permit_doc={"drill": DRILL, "sha256": SHA, "armed_at": (AT + timedelta(hours=1)).isoformat(), **TUE_FRI})
+    world.pulse(at=AT + timedelta(hours=1, minutes=1))   # the arming's pulse, after Tuesday's hour
+    for hours in (24 + 3, 48 + 3):                       # Wednesday and Thursday 22:00
+        assert world.judge(AT + timedelta(hours=hours))["state"] == "waiting"
+    assert said(world.judge(FRI + timedelta(hours=3))) == ("not_run", "no_status", True)
+
+
+def test_two_unknown_in_a_row_are_tuesday_then_friday_the_slot_armed_before(world):
+    _armed(world)
+    world.history[AT.isoformat()] = {"state": "unknown", "code": "unknown"}
+    world.pulse(last=World.last("failed", "crashed", occurrence=FRI), at=FRI + timedelta(minutes=20))
+    world.seen(modified=FRI + timedelta(minutes=20))
+    assert said(world.judge(FRI + timedelta(hours=4))) == ("unknown", "crashed", True)
+    world.history = {(FRI - timedelta(days=7)).isoformat(): {"state": "unknown", "code": "unknown"}}
+    assert said(world.judge(FRI + timedelta(hours=4))) == ("unknown", "crashed", False)
+
+
+@pytest.mark.parametrize(("days", "gap"), [(["tue"], 7), (["mon", "sun"], 6), (["tue", "fri"], 4),
+                                           (list(dr.DAYS), 1)])
+def test_orodruin_silent_after_the_largest_gap_of_the_rhythm_and_a_day(days, gap):
+    assert dw.silent_after_s(COPY.schedule.with_rhythm(days, "19:00")) == (gap + 1) * 86400
+
+
+def test_orodruin_silent_follows_the_rhythm_armed_five_days_for_tue_fri(world):
+    _armed(world)
+    world.seen(modified=FRI - timedelta(days=4))
+    assert world.judge(FRI + timedelta(minutes=30))["state"] == "waiting"
+    world.seen(modified=FRI - timedelta(days=5, hours=1))
+    assert said(world.judge(FRI + timedelta(minutes=30))) == ("not_run", "silent", True)
+
+
+@pytest.mark.parametrize(("permit", "pulse"), [(TUE_FRI, {"days": ["tue"], "at": "19:00"}),
+                                               (TUE_FRI, {"days": ["tue", "fri"], "at": "20:00"}),
+                                               (None, TUE_FRI)])
+def test_the_permit_and_the_pulse_of_two_rhythms_rearm_expected_said(world, permit, pulse):
+    world.rhythm = permit
+    world.seen()
+    world.pulse(rhythm=pulse)
+    v = world.judge(AT + timedelta(hours=3))
+    assert said(v) == ("rearm_expected", "rhythm", False) and dw.alerts(v)
+    assert da.said(permit) in v["said"] and da.said(pulse) in v["said"]
+    assert v["rhythm"]["from"] == ("permit" if permit else "file")     # the permit's, never the pulse's
+
+
+def test_an_occurrence_said_without_a_rhythm_under_a_permit_that_holds_one_rearm_expected(world):
+    """An image that plays the file's Tuesday (its pulse holds no rhythm) under a ``tue,fri`` permit:
+    Friday is never played — said, never a quiet wait."""
+    world.rhythm = TUE_FRI
+    world.seen()
+    world.pulse(last=World.last(), rhythm=None)
+    assert said(world.judge(FRI + timedelta(minutes=30))) == ("rearm_expected", "rhythm", False)
+
+
+def test_the_armings_pulse_without_a_rhythm_says_no_occurrence_and_is_tolerated(world):
+    world.rhythm = TUE_FRI
+    world.seen(permit_doc={"drill": DRILL, "sha256": SHA, "armed_at": (AT + timedelta(hours=1)).isoformat(), **TUE_FRI})
+    world.pulse(at=AT + timedelta(hours=1, minutes=1), rhythm=None)
+    v = world.judge(AT + timedelta(hours=3))
+    assert (v["state"], v["code"]) == ("waiting", "first") and v["next"] == FRI.isoformat()
+
+
+def test_without_a_permit_the_rhythm_is_never_the_pulses(world):
+    """The permit gone, the pulse armed at ``tue,fri`` with Friday played: Imladris expects the file's
+    Tuesday, never Friday from the pulse alone — « re-arm expected »."""
+    world.rhythm = TUE_FRI
+    world.seen(permit=False)
+    world.pulse(last=World.last(occurrence=FRI), at=FRI + timedelta(minutes=20))
+    v = world.judge(FRI + timedelta(hours=4))
+    assert said(v) == ("rearm_expected", "no_permit", False)
+    assert v["occurrence"] == AT.isoformat() and v["rhythm"]["from"] == "file"
+
+
+def test_a_rhythm_rearmed_too_close_says_when_the_next_one_is_allowed(world):
+    """Tuesday 19:00 played, then re-armed at ``wed 08:00``: Wednesday's slot is 13 h later, under the
+    image's 23 h — the verdict says from when one plays (too_soon before)."""
+    world.history[AT.isoformat()] = {"state": "proof", "code": ""}
+    world.rhythm = {"days": ["wed"], "at": "08:00"}
+    world.seen(permit_doc={"drill": DRILL, "sha256": SHA, "armed_at": (AT + timedelta(hours=2)).isoformat(),
+                           **world.rhythm})
+    world.pulse(at=AT + timedelta(hours=2, minutes=1))
+    v = world.judge(AT + timedelta(hours=3))
+    assert v["next"] == (AT + timedelta(hours=13)).isoformat()
+    assert v["allowed"] == (AT + timedelta(hours=23, minutes=30)).isoformat()
+    world.history[AT.isoformat()] = {"state": "refused", "code": "too_soon"}      # nothing marked played
+    assert world.judge(AT + timedelta(hours=3))["allowed"] == ""
+
+
+def test_the_states_kept_are_those_of_ninety_days_whatever_their_number(world):
+    _armed(world)
+    old = {(AT - timedelta(days=d)).isoformat(): {"state": "proof", "code": ""} for d in range(1, 120, 3)}
+    dw._STORE.parent.mkdir(parents=True, exist_ok=True)
+    dw._STORE.write_text(json.dumps({"current": {}, "history": old}))
+    world.write(AT + timedelta(hours=4) - timedelta(minutes=1))
+    dw.refresh(world.root, now=AT + timedelta(hours=4), channel=True)
+    kept = dw.load()["history"]
+    floor = AT + timedelta(hours=4) - timedelta(days=90)
+    assert sorted(kept) == sorted([k for k in old if datetime.fromisoformat(k) >= floor] + [AT.isoformat()])
+    assert len(kept) > 12
+
+
+def test_already_played_is_said_with_a_mention(world):
+    world.pulse(last=World.last("refused", "already_played"))
+    assert said(world.judge()) == ("refused", "already_played", True)
+    assert "already_played" in dw.REFUSED_MENTION
+
+
+def test_the_bot_says_the_rhythm_armed_beside_the_next_one(world):
+    _armed(world)
+    v = world.judge(AT + timedelta(hours=4))
+    text = dw.bot_message(v)
+    assert text.endswith("\nnext: `Fri 2026-11-20 19:00 UTC` · rhythm `tue,fri 19:00` UTC"), text
+    assert "week" not in text.lower()
+
+
+def test_the_images_cap_is_the_runners():
+    from eregion_core import scheduled_drill as sd
+    assert (dw.MIN_GAP_S, dw.WINDOW_S) == (sd.MIN_GAP_S, sd.WINDOW_S)
+    assert set(dw.UNMARKED) == set(sd.EARLY) - {"not_placed"}
+
+
+# ── DRL2c: Imladris reads DRL1's documents and DRL2's — never « unknown » for a well-formed one ──
+
+@pytest.mark.parametrize("rhythm", [None, TUE_FRI])
+def test_the_pull_reads_the_permit_and_the_pulse_of_drl1_and_of_drl2(pulled, rhythm):
+    root = pulled.parents[1]
+    permit = {"drill": DRILL, "sha256": SHA, "armed_at": ARMED_AT.isoformat(), **(rhythm or {})}
+    pulse = da.pulse(state="armed", drill=DRILL, sha256=SHA, at=(AT + timedelta(minutes=20)).isoformat(),
+                     last=World.last("refused", "busy"), rhythm=rhythm)
+    seen = _pull(pulled, _channel(pulse=pulse, permit=permit))
+    assert (seen["permit"]["why"], seen["pulse"]["why"]) == ("", "")
+    assert seen["permit"]["doc"] == permit and seen["pulse"]["doc"] == pulse
+    assert xc.read_seen(pulled) == seen
+    v = dw.judge(dw.Sources(root, channel=True), AT + timedelta(hours=1, minutes=1))
+    assert said(v) == ("refused", "busy", False)
+    assert v["rhythm"]["from"] == ("permit" if rhythm else "file")
+
+
+# ── DRL2c: the console shows the rhythm armed and the commands that set another — never sets one ──
+
+def test_the_console_says_the_rhythm_armed_and_the_commands_to_copy(world):
+    pytest.importorskip("fastapi")
+    from .console_client import console
+    _armed(world)
+    world.write(AT + timedelta(hours=4) - timedelta(minutes=1))
+    dw.refresh(world.root, now=AT + timedelta(hours=4), channel=True)
+    with console() as c:
+        d = c.get("/api/dagorlad/drill").json()
+        assert c.post("/api/dagorlad/drill", json={"days": ["mon"], "at": "08:00"}).status_code in (404, 405)
+    assert d["verdict"]["rhythm"] == {**TUE_FRI, "from": "permit"} and d["verdict"]["next"] == FRI.isoformat()
+    args = f"DRILL={DRILL} TARGETS=<vm> DAYS=tue,fri AT=19:00"
+    assert d["commands"] == [f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"]
+
+
+@pytest.mark.parametrize("v", [None, {"drill": DRILL}, {"drill": DRILL, "rhythm": {"days": ["tue"], "at": "7pm"}},
+                               {"drill": "a b; rm -rf ~", "rhythm": TUE_FRI},
+                               {"drill": DRILL, "rhythm": {"days": ["tue", "fri; reboot"], "at": "19:00"}}])
+def test_no_command_from_a_rhythm_or_a_name_imladris_cannot_read(v):
+    assert dw.arm_commands(v) == []
+
+
+def _line(d: dict) -> str:
+    from . import js_engine
+    src = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "dagorlad.js").read_text()
+    fns = js_engine.take(src, "WEEKLY_CLASS", "weeklyLine")
+    esc = ("const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+           ".replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\n")
+    return js_engine.run(esc + fns + f"\nemit(weeklyLine({json.dumps(d)}));")
+
+
+def test_the_drill_line_says_drill_its_rhythm_the_next_allowed_and_the_commands_escaped():
+    v = {"drill": DRILL, "state": "waiting", "code": "first", "said": "x", "occurrence": AT.isoformat(),
+         "next": (AT + timedelta(hours=13)).isoformat(), "allowed": (AT + timedelta(hours=23, minutes=30)).isoformat(),
+         "armed": "armed", "rhythm": {"days": ["wed"], "at": "08:00", "from": "permit"}}
+    html = _line({"verdict": v, "commands": ["make orodruin-drill-check DRILL=d TARGETS=<vm> DAYS=wed AT=08:00"]})
+    assert "<b>DRILL</b>" in html and "WEEKLY" not in html.upper()
+    assert "rhythm wed 08:00 UTC (armed)" in html
+    assert "next allowed after 2026-11-18 18:30 UTC" in html
+    assert "<code>make orodruin-drill-check DRILL=d TARGETS=&lt;vm&gt; DAYS=wed AT=08:00</code>" in html
+    assert "<vm>" not in html and "<button" not in html and "onclick" not in html
+    file = _line({"verdict": {**v, "allowed": "", "rhythm": {"days": ["tue"], "at": "19:00", "from": "file"}},
+                  "commands": []})
+    assert "rhythm tue 19:00 UTC (the drill file's)" in file and "next allowed" not in file
+    assert "<code>" not in file
+    assert "<b>DRILL</b>" in _line({"verdict": None}) and "WEEKLY" not in _line({"verdict": None}).upper()

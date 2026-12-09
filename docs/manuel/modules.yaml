@@ -4422,6 +4422,16 @@ briques:
     issue: 1910
     doc: docs/design/drill-rythme.md
 
+  - id: k-drill-rythme
+    composant: console
+    poste: k-suivre
+    nom: "Imladris and the console follow the drill's rhythm armed: read in the permit, never in the pulse alone (another rhythm in the pulse: re-arm expected); a tue,fri drill expects Friday, its absence not_run on Friday, never an alarm on a day not armed; Orodruin silent after the rhythm's largest gap plus a day; 90 days of states kept; the console says DRILL, the rhythm, the next allowed, and the arming's commands to copy, never arms; a drill armed without a rhythm unchanged; mutants M6152-M6156 caught"
+    etat: main
+    release: "0.7"
+    lots: [DRL2c]
+    issue: 1911
+    doc: docs/design/drill-rythme.md
+
   - id: o-banc-autonome
     composant: orodruin
     poste: o-executer

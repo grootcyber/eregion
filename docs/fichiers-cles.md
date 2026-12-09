@@ -474,12 +474,12 @@ glorfindel/
                           détection attendue par le drill de la semaine (sa copie et ses attentes dans l'image,
                           le statut de la demande, le rapport du run, la fenêtre) reçoit un verdict proposé ;
                           les autres, la raison (docs/design/drill-banc.md §8.2)
-  drill_watch.py        → DRL1b (#613) : le drill de la semaine jugé sur Imladris, chaque minute par la watch —
+  drill_watch.py        → DRL1b (#613) : le drill jugé sur Imladris, chaque minute par la watch, au rythme armé lu dans le permis (DRL2c) —
                           le verdict de la dernière occurrence (proof, missed, unknown, refused, skipped,
                           stopped, not_run, rearm_expected, self_disarmed, channel_unread ; sa mention du §4.2),
                           l'alarme d'absence sur ses quatre conditions ; ~/.glorfindel/drill_verdicts.json (le
-                          verdict courant, l'état des douze dernières occurrences), lu par le bot (son fil
-                          « drill · <nom> », ~/.glorfindel/bot_drill_posted.json) et la console (« Weekly drill »).
+                          verdict courant, l'état des occurrences des 90 derniers jours), lu par le bot (son fil
+                          « drill · <nom> », ~/.glorfindel/bot_drill_posted.json) et la console (« Drill »).
                           Ce qu'Imladris garde du drill, tiré par la watch : runs/glorfindel/orodruin/drill-seen.json
                           (la dernière liste du canal : listée ou non, depuis quand illisible, le permis tel que
                           la liste le dit et quand il y était pour la dernière fois, le dernier pouls lu), un

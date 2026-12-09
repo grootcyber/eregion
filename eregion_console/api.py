@@ -2937,7 +2937,7 @@ async def indicators() -> dict:
 
     def told() -> dict:
         out = gather()
-        if out.get("last_proof"):   # DRL1b (§1.1): the tile says when it comes from the drill of the week
+        if out.get("last_proof"):   # DRL1b (§1.1): the tile says when it comes from the drill
             out["last_proof"] = {**out["last_proof"], "drill": _drill_of_proof(out["last_proof"])}
         return out
     return await asyncio.to_thread(told)
@@ -3173,21 +3173,23 @@ async def exercise_board() -> dict:
 
 @app.get("/api/dagorlad/drill")
 async def weekly_drill() -> dict:
-    """DRL1b (#613): « Weekly drill » — the drill of the week as the watch judged it last
-    (glorfindel/drill_watch.py, its store): the last occurrence, its state and why, the next one, the
-    arming as Imladris reads it. Read only; what the bot says comes from the same verdict."""
+    """DRL1b (#613): « Drill » — the drill as the watch judged it last (glorfindel/drill_watch.py, its
+    store): the last occurrence, its state and why, the next one, the rhythm and the arming as Imladris
+    reads them (DRL2c); ``commands``: the arming to run in a terminal for another rhythm — shown, never
+    run. Read only; what the bot says comes from the same verdict."""
     from glorfindel import drill_watch
     store = await asyncio.to_thread(drill_watch.load)
     current = store.get("current") if isinstance(store.get("current"), dict) else None
     history = store.get("history") if isinstance(store.get("history"), dict) else {}
     return {"verdict": current, "alerts": bool(current and drill_watch.alerts(current)),
+            "commands": drill_watch.arm_commands(current),
             "history": [{"occurrence": str(k), "state": str((h or {}).get("state") or ""),
                          "code": str((h or {}).get("code") or "")}
                         for k, h in sorted(history.items())][-6:]}
 
 
 def _drill_of_proof(last: dict | None) -> str:
-    """DRL1b (§1.1): the drill of the week whose occurrence made the last proof — "" when it is not one."""
+    """DRL1b (§1.1): the drill whose occurrence made the last proof — "" when it is not one."""
     from glorfindel import drill_watch
     from eregion_core import run_report
     if not last or not last.get("run_id"):
