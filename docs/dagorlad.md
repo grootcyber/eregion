@@ -193,14 +193,18 @@ réarmement dont le prochain créneau vient moins de 23 h 30 après le dernier c
 after … » : l'image refuse avant (`too_soon`). `proof` : détectée, la décision rattachée ; `missed`,
 `not_run` et `self_disarmed` : en rouge, le bot a mentionné le rôle ; `rearm_expected` : une release a
 changé le drill, le permis a expiré, ou le rythme de `drill.json` n'est pas celui du permis (`rhythm`, `arming_rhythm`), réarmer ; dit
-tout de suite, le résultat de l'occurrence du créneau gardé sous « before: » ; `channel_unread` : le canal n'a pas pu être listé (le bot mentionne le rôle au délai du silence
+tout de suite, le résultat de l'occurrence du créneau gardé sous « before: » (un `missed` de ce
+créneau met la puce en rouge, et le bot le dit en tête) ; `channel_unread` : le canal n'a pas pu être listé (le bot mentionne le rôle au délai du silence
 du rythme suivi).
 Un drill jamais armé, désarmé ou tué : `disarmed`, rien n'est attendu. La page ne lance rien, et
-n'arme rien : l'armement reste celui de l'opérateur. Pour un autre rythme, elle montre les deux commandes
+n'arme rien : l'armement reste celui de l'opérateur. Pour un autre rythme, elle montre les commandes
 à copier dans un terminal, au rythme suivi : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=VM_NAME
-DAYS=tue,fri AT=19:00`, puis `make orodruin-drill-arm` aux mêmes arguments — `DAYS` (`mon` … `sun`) et
-`AT` (`HH:MM`, UTC) à changer, `VM_NAME` à remplacer par la cible (Imladris ne connaît pas les cibles ; la commande se colle telle
-quelle dans zsh).
+DAYS=tue,fri AT=19:00`, puis l'apply de la Logic App, `make orodruin-plan` puis `make orodruin-lock`
+(`drill_autostart_at` posé dans le `.tfvars` comme le check le dit), puis `make orodruin-drill-arm` aux
+mêmes arguments — `DAYS` (`mon` … `sun`) et `AT` (`HH:MM`, UTC) à changer, `VM_NAME` à remplacer par
+la cible (Imladris ne connaît pas les cibles ; la commande se colle telle quelle dans zsh). Sous
+`rearm_expected`, elle montre aussi le réarmement au même rythme : le check puis l'armement, sans
+apply.
 
 ## Garder et rejouer un drill
 

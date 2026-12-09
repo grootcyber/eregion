@@ -964,8 +964,12 @@ def test_the_console_says_the_rhythm_armed_and_the_commands_to_copy(world):
     assert (f"(drill_autostart_at in your .tfvars, as the check says): <code>{check}</code>, then "
             f"<code>make orodruin-plan</code>, then <code>make orodruin-lock</code>, then <code>{arm}</code>. "
             "This page sets nothing.") in html, html
-    assert f"the same rhythm, re-armed: <code>{check}</code>, then <code>{arm}</code> — no apply." in html, html
-    assert "terraform" not in html
+    # A proof: nothing waits for a re-arming, the same rhythm's line is not shown (it would read as an
+    # order, DRL2f r1); under « re-arm expected », it is.
+    assert d["verdict"]["state"] == "proof" and "the same rhythm" not in html and "no apply" not in html, html
+    rearm = _line({**d, "verdict": {**d["verdict"], "state": "rearm_expected", "code": "rhythm"}})
+    assert f"the same rhythm, re-armed: <code>{check}</code>, then <code>{arm}</code> — no apply." in rearm, rearm
+    assert "terraform" not in html + rearm
 
 
 @pytest.mark.parametrize("v", [None, {"drill": DRILL}, {"drill": DRILL, "rhythm": {"days": ["tue"], "at": "7pm"}},
@@ -1198,6 +1202,9 @@ def test_a_missed_slot_under_a_disagreement_is_red_in_the_console(world):
         d = c.get("/api/dagorlad/drill").json()
     html = _line(d)
     assert '<span class="chip c-bad" title=' in html and "rearm_expected · rhythm · @" in html, html
+    # A re-arming expected, as the watch judged it: the same rhythm's line is shown, without the apply.
+    assert d["rearm"] and "the same rhythm, re-armed: <code>make orodruin-drill-check " in html, html
+    assert "</code> — no apply." in html
     proof = _line({**d, "verdict": {**d["verdict"], "slot": {"state": "proof", "code": ""}}})
     assert '<span class="chip c-warn" title=' in proof, proof        # the re-arming alone stays orange
     assert '<span class="chip c-bad" title=' in _line({"verdict": {"state": "missed", "said": "x"}})

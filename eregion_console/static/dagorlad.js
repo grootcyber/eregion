@@ -950,8 +950,8 @@ function validPending(w) {
 
 // ── The drill (DRL1b, DRL2c): its rhythm, its last occurrence, its state, the next one, the arming — as
 // the watch judged it (GET /api/dagorlad/drill, read only) — and the arming's commands for another
-// rhythm, the Logic App's apply among them (DRL2f), and for the same one, to run in a terminal: this
-// page sets nothing. A slot missed under « re-arm expected » is red, never the re-arming's orange
+// rhythm, the Logic App's apply among them (DRL2f), and for the same one when a re-arming is expected,
+// to run in a terminal: this page sets nothing. A slot missed under « re-arm expected » is red, never the re-arming's orange
 // (DRL2f). Every value escaped.
 const WEEKLY_CLASS = { proof: 'c-ok', missed: 'c-bad', not_run: 'c-bad', self_disarmed: 'c-bad',
   unknown: 'c-warn', refused: 'c-warn', skipped: 'c-warn', stopped: 'c-warn', rearm_expected: 'c-warn',
@@ -967,7 +967,8 @@ function weeklyLine(d) {
   const rhythm = r ? `${esc(r.days.join(','))} ${esc(r.at)} UTC (${r.from === 'permit' ? 'armed' : "the drill file's"})` : '—';
   const allowed = v.allowed ? ` · <span class="c-warn" title="The image plays two occurrences 23 h apart at least (too_soon)">next allowed after ${when(v.allowed)}</span>` : '';
   const codes = xs => (Array.isArray(xs) ? xs : []).map(c => `<code>${esc(c)}</code>`).join(', then ');
-  const cmds = codes(d.commands), same = codes(d.rearm);
+  // The same rhythm's re-arming only when one is expected: under a proof, it would read as an order.
+  const cmds = codes(d.commands), same = v.state === 'rearm_expected' ? codes(d.rearm) : '';
   return `<b>DRILL</b> <span>${esc(v.drill || '—')}</span>
     <span class="chip ${cls}" title="${esc(v.said)}">${esc(v.state)}${v.code ? ' · ' + esc(v.code) : ''}${v.mention ? ' · @' : ''}</span>
     <span class="meta">rhythm ${rhythm} · last ${when(v.occurrence)} · next ${when(v.next)}${allowed} · arming: ${esc(v.armed || 'none')}${v.reason ? ' (' + esc(v.reason) + ')' : ''}</span>

@@ -1,5 +1,5 @@
 """DRL2f (#1929): the drill's minor points — the slot's result posted once settled, a missed slot in red,
-the apply said by the console, the guard of the internal names (docs/design/drill-rythme.md, « DRL2f »).
+the apply said by the console, the guard of an exported MAKEFLAGS (docs/design/drill-rythme.md, « DRL2f »).
 M7762–M7770.
 
 The form of a lot's file, as scripts/mutation_check.py loads it: MUTANTS, TESTS (its own ids),

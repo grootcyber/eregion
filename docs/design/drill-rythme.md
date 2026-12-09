@@ -755,8 +755,10 @@ DRL2a (l'image : le rythme armé, le plafond)
   recopiées dans `drill_watch` (un composant n'importe pas le runner d'Orodruin), un test les tient
   égales.
 - `already_played` est dit avec mention (`REFUSED_MENTION`), comme `too_soon`.
-- La console montre aussi le rythme suivi (« armed » ou « the drill file's ») et les deux commandes
-  à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm`), au rythme suivi,
+- La console montre aussi le rythme suivi (« armed » ou « the drill file's ») et les commandes
+  à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm` ; depuis DRL2f,
+  l'apply de la Logic App entre les deux pour un autre rythme, et le même rythme sous
+  `rearm_expected` seulement, sans apply : plus bas, « DRL2f »), au rythme suivi,
   `TARGETS=VM_NAME` à remplir : Imladris ne connaît pas les cibles (`<vm>` jusqu'à DRL2d, qu'un
   zsh lisait comme une redirection). Aucun champ, aucun bouton qui arme,
   aucune route qui écrit (Q-R7). Les noms `weeklyLine`, `#weekly` et `weekly_drill()` restent.
@@ -848,7 +850,8 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   la Logic App (`make orodruin-plan`, puis `make orodruin-lock`, `drill_autostart_at` posé dans le
   `.tfvars` comme le check le dit), puis l'armement, au gabarit `TARGETS=VM_NAME` ; jamais
   `terraform` lui-même. Au même rythme, rien ne change : le check puis l'armement, sans apply
-  (`rearm` de la réponse).
+  (`rearm` de la réponse), montrés sous `rearm_expected` seulement (relecture r1 : sous une preuve,
+  rien n'attend de réarmement, la ligne se lisait comme une consigne).
 - **La garde de `MAKEFLAGS`, toute affectation.** Une affectation venue de la ligne de commande, ou
   d'un `MAKEFLAGS` exporté, passe devant les valeurs du Makefile : `DRILL_RETENTION=999` y passait
   devant la sortie Terraform, `ORO_TF=` ou `PYTHON=` devant la commande, et `ORO_DRILL_ORIGIN=:` ou

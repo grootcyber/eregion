@@ -756,8 +756,10 @@ l'Orodruin d'avant ne connaît pas, mais « réarmement attendu ».
 **Où.**
 - **Dans la console** : une ligne « Drill » sur la page de Dagorlad (« Weekly drill » avant DRL2c : le
   rythme suivi, celui du permis ou du fichier, la dernière occurrence, son état, la prochaine, la
-  prochaine permise après un réarmement trop proche, l'armement, et les deux commandes à copier pour un
-  autre rythme, qu'elle ne lance jamais), et les vues existantes : Runs, la matrice de couverture, la
+  prochaine permise après un réarmement trop proche, l'armement, et les commandes à copier pour un
+  autre rythme — le check, l'apply de la Logic App (`make orodruin-plan` puis `make orodruin-lock`),
+  l'armement — ou, sous `rearm_expected`, au même rythme, le check puis l'armement sans apply, qu'elle
+  ne lance jamais), et les vues existantes : Runs, la matrice de couverture, la
   tuile de la dernière preuve (qui dit quand elle vient du drill, §1.1).
 - **Dans Discord** : par le **bot de Glorfindel**, celui du produit, qu'Imladris tient déjà, dans un fil à
   lui (« drill · banc-hebdo »). Le texte passe par `chat_text.py`, sans autre mention que le rôle
@@ -927,8 +929,10 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
    rythme du fichier, sans réarmement ; mais le premier apply après DRL2b redéploie la Logic App (son
    paramètre `weekDays` change) et la remet `Disabled` : réarmer juste après
    ([`drill-rythme.md`](drill-rythme.md), §12, « Les gestes de Jonathan »). La console montre les
-   deux commandes de l'armement à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis
-   `make orodruin-drill-arm`) ; elle n'arme rien.
+   commandes à copier pour un autre rythme (`make orodruin-drill-check … DAYS=… AT=…`, puis
+   `make orodruin-plan` et `make orodruin-lock`, `drill_autostart_at` posé comme le check le dit,
+   puis `make orodruin-drill-arm`, DRL2f) et, sous `rearm_expected`, au même rythme, le check puis
+   l'armement sans apply ; elle n'arme rien.
 
 ### 6.2 À mesurer au banc
 
