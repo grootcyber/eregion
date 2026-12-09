@@ -373,7 +373,8 @@ class Occurrence:
 
     def _last_played(self) -> tuple[datetime | None, str]:
         """The last occurrence played, from the registry — and, kept in ``slots_played``, the slots its
-        lines name (``occurrence``; a line without one, of an older image, names none)."""
+        lines name (``occurrence``; a line without the key, of an older image, names none; a key that
+        holds no time — empty, null, a number — makes the registry unreadable, DRL2d)."""
         path = registry_path(self.runs_dir)
         last = None
         self.slots_played = set()
@@ -386,7 +387,9 @@ class Occurrence:
                 if when.tzinfo is None:
                     raise ValueError(f"an occurrence played at {rec['played']!r}, without its time zone")
                 last = when if last is None or when > last else last
-                if rec.get("occurrence"):
+                if "occurrence" in rec:
+                    if not isinstance(rec["occurrence"], str) or not rec["occurrence"]:
+                        raise ValueError(f"a slot {rec['occurrence']!r}, not a time")
                     slot = datetime.fromisoformat(rec["occurrence"])
                     if slot.tzinfo is None:
                         raise ValueError(f"a slot {rec['occurrence']!r}, without its time zone")
@@ -397,12 +400,12 @@ class Occurrence:
             return None, f"the registry of the occurrences played cannot be read ({e}): nothing plays"
         return last, ""
 
-    def _mark_played(self) -> None:
+    def _mark_played(self, now: datetime) -> None:
         path = registry_path(self.runs_dir)
         path.parent.mkdir(parents=True, exist_ok=True)
         channel_reader.append_line(path, json.dumps({
             "drill": self.drill.name, "sha256": self.sha, "occurrence": self.planned.isoformat(),
-            "played": self.now().isoformat()}), sync=True)
+            "played": now.isoformat()}), sync=True)
 
     def _place(self) -> tuple[list[tuple[str, str]], str]:
         """The wires' (experiment, VM id) pairs: each name armed, one enrolled VM of that name read
@@ -606,10 +609,17 @@ class Occurrence:
         if self.planned in self.slots_played:
             return self._end("refused", "already_played", f"the slot {self.planned.isoformat(timespec='minutes')} "
                              "is played already (the registry): a slot plays once")
-        if last is not None and (self.now() - last).total_seconds() < MIN_GAP_S:
+        # One read of the clock under the lock (DRL2d): the slot's window checked again — the permit's
+        # rewrite and the lock took time —, the 23 h, and the hour the registry writes.
+        now = self.now()
+        if not 0 <= (now - self.planned).total_seconds() <= WINDOW_S:
+            return self._end("refused", "off_schedule", (
+                f"{now.isoformat(timespec='seconds')} is past the {WINDOW_S // 60} min of the slot "
+                f"{self.planned.isoformat(timespec='minutes')} once the lock is held: it plays nothing"))
+        if last is not None and (now - last).total_seconds() < MIN_GAP_S:
             return self._end("refused", "too_soon", f"an occurrence played {last.isoformat(timespec='minutes')}: "
                              f"{MIN_GAP_S // 3600} h at least between two, one a day at most")
-        self._mark_played()   # on disk before the judgment: whatever follows, this slot is played
+        self._mark_played(now)   # on disk before the judgment: whatever follows, this slot is played
         self._checkpoint()
         pairs, why = self._place()
         if why:

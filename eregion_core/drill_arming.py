@@ -122,10 +122,14 @@ def schedule_of(doc: dict, schedule: dr.Schedule) -> dr.Schedule:
 
 def parse_days(value) -> list[str]:
     """The days an arming names (``DAYS=tue,fri``): days of the week separated by commas, each once,
-    written in the week's order — two armings of one rhythm write one document."""
-    names = [n.strip().lower() for n in str(value or "").split(",") if n.strip()]
-    if not names:
+    written in the week's order — two armings of one rhythm write one document. An empty day between
+    two commas (``tue,,fri``, ``tue,``) is refused, never dropped: a slip is said (DRL2d)."""
+    names = [n.strip().lower() for n in str(value or "").split(",")]
+    if not any(names):
         raise ArmingRefused(f"DAYS: name the drill's days (DAYS=<day>[,<day>…], {', '.join(dr.DAYS)})")
+    if "" in names:
+        raise ArmingRefused(f"DAYS: {str(value)!r} holds an empty day between its commas — "
+                            "name each day once, separated by one comma (DAYS=tue,fri)")
     bad = [n for n in names if n not in dr.DAYS]
     if bad:
         raise ArmingRefused(f"DAYS: {', '.join(map(repr, bad))} is not a day of the week ({', '.join(dr.DAYS)})")

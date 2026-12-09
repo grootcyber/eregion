@@ -27,8 +27,8 @@ MUTANTS = [
      '    _exact(doc, PULSE_FIELDS, "the drill\'s pulse", (PULSE_RHYTHM,))\n',
      '    _exact(doc, PULSE_FIELDS, "the drill\'s pulse")\n'),
     ("M6156", "the command to copy loses AT: the arming made at the file's hour, not the one shown (DRL2c)", DW,
-     "    args = f\"DRILL={name} TARGETS=<vm> DAYS={','.join(days)} AT={at}\"\n",
-     "    args = f\"DRILL={name} TARGETS=<vm> DAYS={','.join(days)}\"\n"),
+     "    args = f\"DRILL={name} TARGETS=VM_NAME DAYS={','.join(days)} AT={at}\"\n",
+     "    args = f\"DRILL={name} TARGETS=VM_NAME DAYS={','.join(days)}\"\n"),
 ]
 TESTS = {
     "M6152": T + "test_without_a_permit_the_rhythm_is_never_the_pulses",

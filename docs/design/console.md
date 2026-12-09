@@ -388,9 +388,11 @@ Après I1F, AL1, C2 et A3 (27/10) :
   le drill tel que la watch l'a jugé (`GET /api/dagorlad/drill`, lecture seule) — le rythme suivi (« tue,fri
   19:00 UTC (armed) », celui du permis ; « (the drill file's) » sans rythme armé), la dernière occurrence, son état (`proof`, `missed`,
   `not_run`, `rearm_expected`… ; « @ » quand le bot a mentionné le rôle), pourquoi, la prochaine,
-  « next allowed after … » quand un réarmement met le prochain créneau à moins de 23 h du dernier joué,
-  l'armement tel qu'Imladris le lit, les occurrences d'avant, et pour un autre rythme les deux commandes à
-  copier dans un terminal (`make orodruin-drill-check DRILL=… TARGETS=<vm> DAYS=… AT=…`, puis
+  « next allowed after … » quand un réarmement met le prochain créneau à moins de 23 h 30 du dernier
+  créneau joué (`MIN_GAP_S` + `WINDOW_S`, une borne prudente tirée de l'heure planifiée),
+  l'armement tel qu'Imladris le lit, les occurrences d'avant (« before: » ; sous `rearm_expected`, dit dès
+  le désaccord, celle du créneau en cours y figure, DRL2d), et pour un autre rythme les deux commandes à
+  copier dans un terminal (`make orodruin-drill-check DRILL=… TARGETS=VM_NAME DAYS=… AT=…`, puis
   `make orodruin-drill-arm` aux mêmes arguments, `commands` de la réponse) : la page ne les lance pas,
   n'a aucun bouton qui arme et aucune route qui écrit. La tuile LAST PROOF de l'accueil dit
   « from the drill <nom> » quand la dernière preuve vient d'une occurrence du drill, avec la

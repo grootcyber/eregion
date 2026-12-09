@@ -188,15 +188,19 @@ Sous le tableau, une ligne « DRILL » (« WEEKLY DRILL » avant DRL2c) dit le d
 watch d'Imladris l'a jugé, chaque minute, par le code (DRL1b, `docs/design/drill-banc.md` §4.2) : son
 rythme (les jours et l'heure UTC armés, lus dans le permis, « armed » ; sans rythme armé, ceux du fichier,
 « the drill file's »), sa dernière occurrence et son état, pourquoi, la prochaine, l'armement. Après un
-réarmement dont le prochain créneau vient moins de 23 h après le dernier joué, elle dit « next allowed
+réarmement dont le prochain créneau vient moins de 23 h 30 après le dernier créneau joué
+(`MIN_GAP_S` + `WINDOW_S`, une borne prudente tirée de l'heure planifiée), elle dit « next allowed
 after … » : l'image refuse avant (`too_soon`). `proof` : détectée, la décision rattachée ; `missed`,
 `not_run` et `self_disarmed` : en rouge, le bot a mentionné le rôle ; `rearm_expected` : une release a
-changé le drill, le permis a expiré, ou le rythme de `drill.json` n'est pas celui du permis, réarmer ; `channel_unread` : le canal n'a pas pu être listé.
+changé le drill, le permis a expiré, ou le rythme de `drill.json` n'est pas celui du permis (`rhythm`, `arming_rhythm`), réarmer ; dit
+tout de suite, le résultat de l'occurrence du créneau gardé sous « before: » ; `channel_unread` : le canal n'a pas pu être listé (le bot mentionne le rôle au délai du silence
+du rythme suivi).
 Un drill jamais armé, désarmé ou tué : `disarmed`, rien n'est attendu. La page ne lance rien, et
 n'arme rien : l'armement reste celui de l'opérateur. Pour un autre rythme, elle montre les deux commandes
-à copier dans un terminal, au rythme suivi : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=<vm>
+à copier dans un terminal, au rythme suivi : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=VM_NAME
 DAYS=tue,fri AT=19:00`, puis `make orodruin-drill-arm` aux mêmes arguments — `DAYS` (`mon` … `sun`) et
-`AT` (`HH:MM`, UTC) à changer, `TARGETS` à donner (Imladris ne connaît pas les cibles).
+`AT` (`HH:MM`, UTC) à changer, `VM_NAME` à remplacer par la cible (Imladris ne connaît pas les cibles ; la commande se colle telle
+quelle dans zsh).
 
 ## Garder et rejouer un drill
 

@@ -14,7 +14,7 @@
 ## En bref
 
 - **Le rythme passe dans l'armement** (option A, §3) :
-  `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=<vm> DAYS=tue,fri AT=19:00`.
+  `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=VM_NAME DAYS=tue,fri AT=19:00`.
   L'armement décide déjà, et seul l'opérateur l'écrit. La console et le canal n'y changent rien.
 - **Sa forme** (§4) : des jours de la semaine, une heure UTC, la même pour tous les jours. Le plus
   grand écart entre deux créneaux vaut donc au plus 7 jours : le permis, la rétention du canal et
@@ -249,7 +249,8 @@ Orodruin (« En bref »).
 | Écart minimum entre deux occurrences jouées (`MIN_GAP_S`, `too_soon`) | 6 jours | **23 h** |
 | Nombre d'occurrences par semaine | 1 (par `MIN_GAP_S`) | **au plus 7**, une par jour (Q-R3 : un plafond plus bas, par exemple 3, est possible) |
 | Fenêtre autour du créneau (`WINDOW_S`, `off_schedule`) | 30 min après l'heure du jour du drill | 30 min après l'heure, **un jour armé seulement** |
-| Un créneau joué deux fois | impossible par `MIN_GAP_S` | impossible par l'écart de 23 h ; le registre le dit aussi par son champ `occurrence` (voir plus bas) |
+| Un créneau joué deux fois | impossible par `MIN_GAP_S` | refusé par **`already_played`** : le champ `occurrence` du registre comparé au créneau ; l'écart de 23 h (`too_soon`) le couvre en plus (DRL2d) |
+| La fenêtre, revérifiée sous le verrou | — | **`off_schedule`** : une seule lecture de l'horloge, une fois le verrou pris, sert la fenêtre, les 23 h et l'heure écrite au registre ; une occurrence ne s'inscrit jamais hors de la fenêtre de son créneau (DRL2d) |
 | La garde des 23:00 (`shutdown_guard`) | sur le jour du drill | la même, une fois : l'heure est la même tous les jours, et l'extinction aussi |
 | `RuntimeMaxSec` (3600 s), `TimeoutStopSec` (120 s) | par occurrence | inchangés |
 | Le rythme lui-même, à la lecture de l'armement | — | des jours valides, sans doublon ; une heure valide ; refusé sinon (`disarmed`, la raison dite) |
@@ -269,10 +270,15 @@ l'extinction est un échec dit, pas une boucle.
 **Ce que vaut le registre.** `runs/orodruin/drills/played.jsonl` reste la mémoire des occurrences
 jouées, écrite sous le verrou, avant le jugement. Il ne déduit rien du rythme : il dit seulement
 quand la dernière occurrence a joué. Deux gardes le lisent :
-- l'écart minimum (`too_soon`), face à la dernière date jouée, comme aujourd'hui ;
-- **le créneau déjà joué**, face au champ `occurrence` : une ligne pour ce créneau, et l'occurrence
-  refuse. L'écart de 23 h le couvre déjà. Ce second test est une ceinture qui ne coûte qu'une
-  lecture. Il garde le sens si un rythme plus serré venait un jour.
+- **le créneau déjà joué** (`already_played`), face au champ `occurrence` : une ligne pour ce
+  créneau, et l'occurrence refuse. C'est la garde qui tient « un créneau joue une fois », même si un
+  rythme plus serré venait un jour ;
+- l'écart minimum (`too_soon`), face à la dernière date jouée, comme aujourd'hui. Il couvre aussi le
+  créneau rejoué, en plus, et seul pour une ligne sans `occurrence` (écrite à la main, par exemple).
+
+Un `occurrence` présent mais illisible (vide, `null`, un nombre, un texte qui n'est pas une heure)
+rend le registre illisible : l'occurrence refuse (`too_soon`), elle ne le lit jamais comme absent
+(DRL2d). Une ligne sans la clé joue comme avant.
 
 Le registre ne dépend pas du rythme armé : un réarmement à un autre rythme ne le vide pas. Si
 l'opérateur arme lundi soir un rythme qui joue mardi 19:00, et qu'une occurrence a joué lundi à
@@ -384,10 +390,20 @@ témoin indépendant.
 | Orodruin silencieuse (`SILENT_AFTER_S`) | 8 jours | **le plus grand écart du rythme armé, plus 1 jour** : 8 jours pour un jour par semaine (inchangé), 2 jours pour un rythme quotidien |
 | `_previous` (l'occurrence d'avant) | l'occurrence moins 7 jours | le créneau armé précédent |
 | `HISTORY` (les états gardés) | 12 occurrences | **par âge** : les occurrences des 90 derniers jours (12 semaines aujourd'hui, environ 90 pour un rythme quotidien), la console en montrant six |
-| `rearm_expected` | `drill_changed`, `no_permit`, `fingerprint` | les mêmes, et `rhythm` (le permis et le pouls diffèrent) |
+| Le canal du drill illisible (`channel_unread`) : sa mention | 8 jours (`UNREAD_MENTION_S`, fixe) | **le même délai que le silence** : `silent_after_s` du rythme lu (le permis, sinon le fichier du drill ; jamais celui du pouls seul), 8 jours sans rythme lisible (décision du 09/12, DRL2d) |
+| `rearm_expected` | `drill_changed`, `no_permit`, `fingerprint` | les mêmes, et `rhythm` (le permis et le pouls d'occurrence diffèrent), `arming_rhythm` (le pouls d'armement porte un autre rythme que son permis, DRL2d) |
 
 Un permis absent laisse l'attente sans rythme : c'est le chemin `no_permit` d'aujourd'hui, qui dit
 déjà « réarmement attendu ».
+
+**Un désaccord se dit tout de suite** (DRL2d). Le rythme, l'empreinte ou `drill_changed` qui ne
+concordent pas rendent `rearm_expected` dès le jugement qui le voit, même quand une occurrence a
+joué au créneau commun aux deux rythmes. Le résultat de ce créneau n'est pas perdu : la watch le
+garde dans son historique, la console le montre sous « before: » (« before: 11-17 proof »), et la
+raison le dit (« — this slot's occurrence: proof (…) »). `rearm_expected` passe devant parce que
+c'est le geste attendu de l'opérateur ; la preuve reste vraie et reste lisible. Les trois contrôles
+se traitent de la même façon. Avant DRL2d, un désaccord ne se disait qu'au créneau suivant que seul
+le permis attendait (pour le créneau du vendredi, d'un permis `tue,fri` sous un pouls `tue`).
 
 ---
 
@@ -475,6 +491,14 @@ Jonathan a répondu aux sept questions, chaque fois par l'option recommandée :
 | Q-R5 | Terraform écrit la Logic App, par `drill_autostart_at` à liste de jours (DRL2b). |
 | Q-R6 | Pas de rattrapage : le créneau sauté compte comme joué. |
 | Q-R7 | La console montre seulement (DRL2c). |
+
+### Décision (09/12, ~08:03 UTC) : la mention du canal illisible
+
+« Suivre le rythme armé » (l'option recommandée). La mention de `channel_unread` vient au délai de
+`silent_after_s` du rythme que la watch lit (le permis, sinon le fichier du drill ; jamais le pouls
+seul) : 8 jours pour mardi seul (comme DRL1), 5 jours pour `tue,fri`, 2 jours pour tous les jours.
+`UNREAD_MENTION_S` disparaît ; sans rythme lisible, le délai reste `SILENT_AFTER_S` (8 jours). Fait
+par DRL2d.
 
 Les questions suivent telles qu'elles ont été posées.
 
@@ -706,24 +730,32 @@ DRL2a (l'image : le rythme armé, le plafond)
 - Le rythme suivi est celui du permis ; sans rythme dans le permis, celui du fichier ; sans permis
   listé, celui du fichier aussi (« réarmement attendu », `no_permit`), jamais celui du pouls seul. Le
   verdict le porte (`rhythm` : `days`, `at`, `from` = `permit` ou `file`).
-- Le recoupement avec le pouls tolère le pouls de l'armement sans rythme : `drill_ops.py` (DRL2a)
-  écrit le pouls d'armement sans `rhythm` ni `last` ; depuis DRL2b, il porte `rhythm` quand l'armement
-  en porte un, et le recoupement le tient à celui du permis. Un pouls qui dit une occurrence sans rythme, sous
+- Le recoupement avec le pouls tolère le pouls de l'armement sans rythme : `drill_ops.py` écrit le
+  pouls d'armement sans `last` depuis DRL1, et sans `rhythm` jusqu'à DRL2b ; depuis DRL2b, il porte
+  `rhythm` quand l'armement en porte un, et le recoupement le tient à celui du permis (un autre
+  rythme : `rearm_expected`, raison `arming_rhythm` depuis DRL2d, jamais celle d'un pouls
+  d'occurrence). Un pouls qui dit une occurrence sans rythme, sous
   un permis qui en porte un, est « réarmement attendu » (`rhythm`) ; un pouls dont le rythme n'est pas
   celui du permis aussi. Une occurrence déjà dite par le pouls reste jugée (son état d'abord).
 - `SILENT_AFTER_S` reste la constante de DRL1 (8 jours) ; `silent_after_s(schedule)` donne le plus
   grand écart du rythme plus un jour (5 jours pour mardi et vendredi, 2 pour chaque jour).
-  `UNREAD_MENTION_S` (le canal illisible, avec mention) reste à 8 jours.
+  `UNREAD_MENTION_S` (le canal illisible, avec mention) restait à 8 jours ; DRL2d le retire : la
+  mention suit `silent_after_s` du rythme lu (décision du 09/12, §11).
 - `HISTORY` (12) devient `HISTORY_DAYS` (90) ; l'API en montre toujours les six derniers.
 - « L'écart au plafond » se dit « next allowed after … » : quand le prochain créneau vient moins de
   23 h 30 (`MIN_GAP_S` + la fenêtre) après le dernier créneau marqué joué (l'historique d'Imladris ou
-  le dernier mot du pouls), le moment à partir duquel l'image jouera. Les constantes de l'image sont
+  le dernier mot du pouls), le moment à partir duquel l'image jouera. C'est une borne prudente, tirée
+  de l'heure planifiée (`allowed` = créneau + `WINDOW_S` + `MIN_GAP_S`) : le `too_soon` de l'image
+  compte 23 h depuis l'heure jouée, et peut permettre un peu plus tôt. Depuis DRL2d, la marque
+  « créneau joué » se garde à part du dernier verdict du créneau (`marked` dans l'historique) : un
+  refus `already_played` du même créneau ne l'efface plus. Les constantes de l'image sont
   recopiées dans `drill_watch` (un composant n'importe pas le runner d'Orodruin), un test les tient
   égales.
 - `already_played` est dit avec mention (`REFUSED_MENTION`), comme `too_soon`.
 - La console montre aussi le rythme suivi (« armed » ou « the drill file's ») et les deux commandes
   à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm`), au rythme suivi,
-  `TARGETS=<vm>` à remplir : Imladris ne connaît pas les cibles. Aucun champ, aucun bouton qui arme,
+  `TARGETS=VM_NAME` à remplir : Imladris ne connaît pas les cibles (`<vm>` jusqu'à DRL2d, qu'un
+  zsh lisait comme une redirection). Aucun champ, aucun bouton qui arme,
   aucune route qui écrit (Q-R7). Les noms `weeklyLine`, `#weekly` et `weekly_drill()` restent.
 - Le bot dit le rythme armé à côté de la prochaine occurrence ; au rythme du fichier, son texte est
   celui de DRL1. `bot.py` ne change que ses commentaires.
@@ -733,6 +765,19 @@ DRL2a (l'image : le rythme armé, le plafond)
 DRL2b et DRL2c peuvent partir ensemble après DRL2a. Tous trois dans la même release : une image
 d'Orodruin qui lit le rythme sans Imladris pour le suivre laisserait l'alarme d'absence sur la
 semaine (fausses alertes `not_run` les jours armés hors mardi).
+
+### DRL2d — les restes (#1915)
+
+**Fait.** Ce que les relectures croisées de DRL2a à DRL2c ont relevé :
+- l'image : un `occurrence` illisible au registre ferme ; la fenêtre revérifiée sous le verrou, une
+  seule lecture de l'horloge pour la fenêtre, les 23 h et l'heure inscrite ; un jour vide dans `DAYS`
+  refusé, dit (§5) ;
+- Imladris : un désaccord dit dès le créneau commun, le résultat du créneau gardé (§7.3) ;
+  `arming_rhythm` ; la marque d'`allowed` gardée à part (`marked`) ; l'historique jamais tenu vers
+  le futur ; le canal illisible mentionné au délai du silence du rythme (§11, décision du 09/12) ;
+- la console : `TARGETS=VM_NAME` dans les commandes à copier, qui se collent telles quelles dans zsh.
+- Mutants M6158–M6160, M6384–M6385, M7696–M7700. Rien ne change pour Jonathan : les gestes
+  ci-dessous restent les mêmes.
 
 ### Les gestes de Jonathan, après les trois lots
 
@@ -754,7 +799,7 @@ le drill jusqu'au réarmement du geste 5 : les deux se font ensemble.
    remet la Logic App à `Disabled`. Le faire maintenant, suivi du réarmement (geste 5), plutôt qu'au
    détour d'un apply sans rapport qui couperait le drill. Pour un autre rythme, l'apply est
    nécessaire, `drill_autostart_at = "tue,fri 18:40"` dans le `.tfvars` d'abord.
-5. Réarmer : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=<vm> DAYS=tue,fri AT=19:00`, à
+5. Réarmer : `make orodruin-drill-check DRILL=banc-hebdo TARGETS=VM_NAME DAYS=tue,fri AT=19:00`, à
    blanc, puis `make orodruin-drill-arm` avec les mêmes arguments.
 6. La première occurrence au nouveau rythme : celle du minuteur, à son heure, Jonathan présent
    (`make orodruin-kill` à portée), comme pour DRL1.
