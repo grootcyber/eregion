@@ -12,17 +12,21 @@
   `drill_autostart_at` set as the check says — before `make orodruin-drill-arm`, never `terraform`
   itself; the same rhythm's re-arming, the check then the arming, no apply, is shown only when a
   re-arming is expected (`rearm` in `/api/dagorlad/drill`). The arming's and the check's guard of an
-  exported `MAKEFLAGS` or `GNUMAKEFLAGS` refuses any assignment they carry: `DRILL_RETENTION=999`
+  exported `MAKEFLAGS` or `GNUMAKEFLAGS` refuses any assignment they carry, a name ending in an
+  escaped blank among them (`DRILL_RETENTION\ =999`, which make reads as `DRILL_RETENTION`'s
+  assignment): `DRILL_RETENTION=999`
   passed before Terraform's output, `ORO_TF=` or `PYTHON=` before the command, `ORO_DRILL_ORIGIN=:` or
   `MAKELEVEL=1` before the guard itself; `DRILL_VMS=` (a public name of `orodruin-exercise`) is
   refused too, a prudent refusal. The guard is an `override` (neither the command line nor
   `MAKEFLAGS` replaces it), a `MAKELEVEL` spares it only when it comes from the environment, and
-  `make -e` or `--eval` are refused; flags alone, `make -C` and `make -n` go on.
+  `make -e` or `--eval` are refused; flags alone, `make -C` and `make -n` go on. It guards against an
+  accident, not a hostile environment: an exported `MAKEFILES` changes the Makefile before it, a
+  `SHELL=` or a `MAKELEVEL=` from `MAKEFLAGS` enter its line before its refusal.
   - Tests: `tests/unit/test_drill_watch.py` (the bot's thread from the waiting slot to its proof, a
     second code of the wait not reposted; the missed slot said first and red; the commands and the text
     rendered for another rhythm and the same, the same rhythm's line only under a re-arming expected),
     `tests/unit/test_drill_ops.py` (any assignment in an exported `MAKEFLAGS` and `GNUMAKEFLAGS`, the
-    guard's own name and `MAKELEVEL` among them; `make -e` and `--eval`; the guard not replaced from
+    guard's own name, `MAKELEVEL` and a name ending in an escaped blank or tab among them; `make -e` and `--eval`; the guard not replaced from
     the command line; DRL1's bytes test fails by an assertion naming the command, never
     `StopIteration`), `tests/unit/test_scheduled_drill.py` (one line per bound over the whole wait);
-    mutants M7762 to M7770 (`scripts/mutants/DRL2f.py`).
+    mutants M7762 to M7770 and M5393 (`scripts/mutants/DRL2f.py`).

@@ -857,15 +857,19 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   devant la sortie Terraform, `ORO_TF=` ou `PYTHON=` devant la commande, et `ORO_DRILL_ORIGIN=:` ou
   `MAKELEVEL=1` devant la garde elle-même (relecture r1, mesuré). La garde de `MAKEFLAGS` et
   `GNUMAKEFLAGS` exportés (DRL2e) refuse donc toute affectation qu'ils portent, quelle qu'elle soit —
+  un nom qui finit par un blanc échappé compris (`DRILL_RETENTION\ =999` : make en fait l'affectation
+  de `DRILL_RETENTION`, ses mots `DRILL_RETENTION\` et `=999` ; relecture r2, mesuré, M5393),
   `DRILL_VMS=` aussi, le nom public d'`orodruin-exercise` : un refus prudent, qui ne laisse rien
   passer. Elle est un `override` (ni la ligne de commande, ni `MAKEFLAGS`, ni `-e` ne la remplacent) ;
   un `MAKELEVEL` n'en dispense que s'il vient de l'environnement (un vrai make récursif) ; `make -e`
   (l'environnement devant le Makefile) et `--eval` (du Makefile en plus) sont refusés, d'où qu'ils
-  viennent. `make -C`, `make -n` et les drapeaux seuls passent toujours.
+  viennent. `make -C`, `make -n` et les drapeaux seuls passent toujours. Elle protège d'un accident,
+  pas d'un environnement hostile : un `MAKEFILES` exporté change le Makefile avant elle, un `SHELL=`
+  ou un `MAKELEVEL=` venus de `MAKEFLAGS` entrent dans sa ligne avant son refus.
 - Le test d'octets de DRL1 nomme la commande qu'il ne tient pas (une assertion, plus un
   `StopIteration`) ; la déduplication « une ligne par borne » de l'image (`_ready`, `_dropped`) est
   tenue par un test sur toute l'attente.
-- Mutants M7762–M7770. Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
+- Mutants M7762–M7770, et M5393 (relecture r2). Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
 
 ### Les gestes de Jonathan, après les trois lots
 
