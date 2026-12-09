@@ -2,7 +2,8 @@
 
 > **État :** note de conception (DRL2, #1901). Les questions (§11) sont tranchées depuis le 08/12, toutes
 > sur la recommandée. Les lots de code (§12) viennent dans une 0.8.x, avant la 0.9 ; DRL2a (l'image,
-> #1909) et DRL2c (la watch et la console, #1911) sont faits, DRL2b suit, dans la même release.
+> #1909), DRL2b (l'armement et la Logic App, #1910) et DRL2c (la watch et la console, #1911) sont
+> faits, pour la même release.
 >
 > **La décision de Jonathan (08/12) :** « ce que je veux c'est pouvoir configurer le rythme, que ce soit
 > pour moi ou un autre utilisateur » ; « Note, puis code avant la 0.9 ».
@@ -706,7 +707,8 @@ DRL2a (l'image : le rythme armé, le plafond)
   listé, celui du fichier aussi (« réarmement attendu », `no_permit`), jamais celui du pouls seul. Le
   verdict le porte (`rhythm` : `days`, `at`, `from` = `permit` ou `file`).
 - Le recoupement avec le pouls tolère le pouls de l'armement sans rythme : `drill_ops.py` (DRL2a)
-  écrit le pouls d'armement sans `rhythm` ni `last`. Un pouls qui dit une occurrence sans rythme, sous
+  écrit le pouls d'armement sans `rhythm` ni `last` ; depuis DRL2b, il porte `rhythm` quand l'armement
+  en porte un, et le recoupement le tient à celui du permis. Un pouls qui dit une occurrence sans rythme, sous
   un permis qui en porte un, est « réarmement attendu » (`rhythm`) ; un pouls dont le rythme n'est pas
   celui du permis aussi. Une occurrence déjà dite par le pouls reste jugée (son état d'abord).
 - `SILENT_AFTER_S` reste la constante de DRL1 (8 jours) ; `silent_after_s(schedule)` donne le plus

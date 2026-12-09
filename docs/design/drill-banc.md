@@ -7,7 +7,7 @@ le verdict proposé, §8.2 et §12). **DRL1b fait** (18/11, Imladris, ancienneme
 chaque occurrence, l'alarme d'absence, le fil du bot, la ligne « Weekly drill » ; ses écarts au §13).
 **DRL1c fait** (19/11, le Terraform : la Logic App du démarrage planifié, livrée désactivée, son identité et
 son rôle, l'extinction de 23:00 UTC ; ses écarts au §14). **DRL1d fait** (19/11, le service du drill lancé
-aux options des runs d'Annatar, dont le tmpfs exécutable du `HOME` ; §15). **DRL1f fait** (20/11, le `startTime` de la Logic App avec le `Z` qu'Azure exige en UTC, relevé au banc ; §14). **DRL2a fait** (08/12, #1909 : l'image lit le rythme dans l'armement et le borne, une occurrence par jour au plus ; la conception est dans [`drill-rythme.md`](drill-rythme.md), et ce document en dit l'effet aux §2.1, §2.3, §2.4, §3.2 et §4). **DRL2c fait** (09/12, #1911 : Imladris et la console suivent le rythme armé, lu dans le permis et recoupé avec le pouls ; la ligne « Weekly drill » devient « Drill » ; l'effet aux §2.1, §2.4, §3.2, §4, §5.3 et §6.1, les écarts au §12 de [`drill-rythme.md`](drill-rythme.md)). Rien n'est appliqué, armé ni mesuré : l'apply,
+aux options des runs d'Annatar, dont le tmpfs exécutable du `HOME` ; §15). **DRL1f fait** (20/11, le `startTime` de la Logic App avec le `Z` qu'Azure exige en UTC, relevé au banc ; §14). **DRL2a fait** (08/12, #1909 : l'image lit le rythme dans l'armement et le borne, une occurrence par jour au plus ; la conception est dans [`drill-rythme.md`](drill-rythme.md), et ce document en dit l'effet aux §2.1, §2.3, §2.4, §3.2 et §4). **DRL2b fait** (09/12, #1910 : l'armement `DAYS= AT=`, refusé avant toute écriture hors du plafond de l'image, et la Logic App à plusieurs jours ; l'effet aux §2.1 et §6.1). **DRL2c fait** (09/12, #1911 : Imladris et la console suivent le rythme armé, lu dans le permis et recoupé avec le pouls ; la ligne « Weekly drill » devient « Drill » ; l'effet aux §2.1, §2.4, §3.2, §4, §5.3 et §6.1, les écarts au §12 de [`drill-rythme.md`](drill-rythme.md)). Rien n'est appliqué, armé ni mesuré : l'apply,
 la mesure et l'armement restent à Jonathan._
 
 > **Décision de Jonathan (06/11, « Cadence du banc », D1).** Un exercice planifié chaque semaine,
@@ -911,17 +911,17 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
 7. Après chaque release qui change le drill (`drill_changed`) : relire, réarmer. Après chaque release
    tout court : mettre Orodruin à jour (OI3). Après une reconstruction d'Orodruin : réarmer.
 8. Désarmer (`make orodruin-drill-disarm`), ou l'arrêt d'urgence, quand il le veut.
-9. Changer le rythme (DRL2) : `drill_autostart_at` dans le `.tfvars` (`"tue,fri 18:40"`), un apply
+9. Changer le rythme (DRL2). D'abord Imladris, par la release (son CD) : depuis DRL2c, il lit le
+   rythme dans le permis et suit les jours armés ; un Imladris d'avant dit `unknown` d'un pouls qui
+   porte un rythme. Puis `drill_autostart_at` dans le `.tfvars` (`"tue,fri 18:40"`), un apply
    (`make orodruin-plan`, puis `make orodruin-lock`), puis un réarmement avec les jours et l'heure
    voulus (`make orodruin-drill-check … DAYS=tue,fri AT=19:00`, à blanc, puis
    `make orodruin-drill-arm` avec les mêmes arguments). Un armement de DRL1 sans rythme joue au
    rythme du fichier, sans réarmement ; mais le premier apply après DRL2b redéploie la Logic App (son
    paramètre `weekDays` change) et la remet `Disabled` : réarmer juste après
-   ([`drill-rythme.md`](drill-rythme.md), §12, « Les gestes de Jonathan »).
-   Imladris d'abord : depuis DRL2c, il lit le rythme dans le permis et suit les jours armés ; un
-   Imladris d'avant dit `unknown` d'un pouls qui porte un rythme. La console montre les deux commandes
-   à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm`) ; elle n'arme
-   rien.
+   ([`drill-rythme.md`](drill-rythme.md), §12, « Les gestes de Jonathan »). La console montre les
+   deux commandes de l'armement à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis
+   `make orodruin-drill-arm`) ; elle n'arme rien.
 
 ### 6.2 À mesurer au banc
 
