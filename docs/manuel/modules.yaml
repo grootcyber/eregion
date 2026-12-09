@@ -1042,8 +1042,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "A price of $0 believed for a local model alone (ollama/, ollama_chat/, a local GLORFINDEL_LLM_BASE_URL read as written, no DNS), and a price LiteLLM cannot read counted $0 for a local model too; anywhere else a $0 counts the unknown price, in the watch's breaker, Annatar's planner journal and the harness meter; the option local model (GLORFINDEL_MODEL_LOCAL_CALLS_PER_DAY) counts each of the watch's calls the real's day / N, off and said when malformed or above a billion, never above the ceiling per minute, the planner's unknown lines at the configured price; the watch says its model, local or not, the price read and its source at its start, no request; mutants M5591-M5594, M5598 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [MBC3]
     issue: 1863
     doc: docs/operations.md
@@ -1277,8 +1278,9 @@ briques:
     composant: glorfindel
     poste: g-garder
     nom: "A local network gateway alone in its resource group is read too: the subscription's resource listing filtered on its type (azure-mgmt-resource, Reader, one request a read) names the groups that hold one, read with those the other listings name; that listing refused, throttled or its package absent is said (the read partial, the gateways read before kept, the card open), never an address made blockable in silence (the maintainer's choice of 07/12); mutants M2555-M2559 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [ISO15c]
     issue: 1831
     doc: docs/azure.md
@@ -1331,8 +1333,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The grouped block's guards and resumptions, still behind the switch that is off (BLK2b2): a turned pair never rewritten, an unknown address kept and said, the watch as the authority, a member judged again before a stale write; BLK2b4 migrates, BLK2b5 turns it on after the bench"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [BLK2b2]
     issue: 1822
     doc: docs/design/blocage-groupe.md
@@ -1341,8 +1344,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The move into the grouped pair, still behind the switch that is off (BLK2b4): the watch migrates every VM's pairs per address, human_only included (the form only), written before it removes, under the VM's lock, resumable; an old pair an allow separates from the grouped pair kept and said; a promotion proven before it takes an address out; the admission by NSG and direction, BLK1's room counted first; the fake Azure's limits; the form only, made sure (BLK2b4b): an old pair spilling past its NIC's addresses kept, only the names judged taken off, the promotion proven on the NIC read now, the switch read before the lock, refused away from the watch, the perimeter's list judged again on the read it is written from; BLK2b5 turns it on after the bench"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [BLK2b4, BLK2b4b]
     issue: 1822
     doc: docs/design/blocage-groupe.md
@@ -1351,8 +1355,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "A subnet's perimeter as one list per NSG, Glorfindel's own, still behind the switch that is off (BLK2b3): one pair for every perimeter address of the NSG, an address out only when all its holders let go, under the NSG's lock between processes, each rewrite noted with the address and its holders; the promotion proven on the list; the pairs per address moved into it, I4D kept; BLK1 counting each address once; BLK2b5 turns it on after the bench"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [BLK2b3]
     issue: 1822
     doc: docs/design/blocage-groupe.md
@@ -1361,8 +1366,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The sweep after a lost state, and the form kept (BLK2b4c): the orphan sweep lets a probation hold its own ports rule only, never a deleted VM's block on its address handed on (U1, on the path in use today too); a grouped pair a third party narrowed keeps its protocol and ports when an address is taken out, read back; a NIC without an NSG of its own, its state lost, has its grouped pair looked for on every NSG; the candidate rule F2 in the grouped machine, the U1 and I7 sequences frozen; still behind the switch that is off, BLK2b5 turns it on after the bench"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [BLK2b4c]
     issue: 1822
     doc: docs/design/blocage-groupe.md
@@ -1643,8 +1649,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The workstation's own restore pair: make bench-restore restores under it, never the console's, so the console's restore roles can come off with TOT1; its principal declared in Imladris's Terraform, off by default, the three restore roles and Reader at the narrowest scope; a certificate drawn on the workstation (make bench-restore-key), never a secret in the state, never on Imladris; make bench-restore-check signs in once and says a thumbprint; without the pair, refused before any cloud call, the gesture said; nothing bound for Imladris names it; mutants M2583-M2587 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [TOT1e]
     issue: 1820
     doc: docs/operations.md
@@ -3261,8 +3268,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "What a block does to sessions already open, measured on the bench (08/12): a block refuses the address's new connections, never cuts a session open before it (one active, one idle, intact more than 9 min); the in-memory Azure holds those sessions, opened through the NSGs, closed only by a ss -K in the VM, and the invariant machine judges what a block's cut and an isolation's drain say of them (I3K, I4K); the cut after a login seen still to measure on the bench; mutants M5683-M5685 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [ISO6]
     issue: 1535
     doc: docs/design/registre-isolation.md
@@ -3337,8 +3345,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The lift of a deleted VM says what a VM created again under its id inherits: none, or its suspended probation until probation end, said once; vm_gone read in the watch's subscription only, another subscription's id refused, never gone (AWS: can't tell); reset --from-azure reads its plan again under the lock; the reset of a deleted VM whose release left rules is done, never said clean (released_left), each rule left said with its gesture; the console's toast says taken_off, left and the plan's lines, as text; the queue's release race written as a limit; mutants M5542-M5546, M5560-M5562, M5585, M5586 caught; to measure on the bench"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [ISO23c]
     issue: 1853
     doc: docs/design/levee-probation.md
@@ -3347,8 +3356,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The cross-review of ISO23c: reset --from-azure refuses a plan that reads the VM deleted once its sweep reads it, nothing taken off, no probation; vm_gone answers can't tell for an id that is no standalone VM's (a NIC's, no leading slash, a segment after the name), before any read, its trailing slash taken off, the CLI and the queue lift …/web/ as web into probation; the queue's reset says the rules it took off (taken_off); the bot cuts a rule left as the masking does (MSK3), never a piece of a subscription's id; the console's bound written as the code cuts it (at most 60 + 3 + the line's end from its gesture, once that end runs past 237 characters; 387 at most with Azure's longest names); a NIC's 404 under a VM there written as a limit; mutants M5605-M5612 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [ISO23d]
     issue: 1874
     doc: docs/design/levee-probation.md
@@ -3357,8 +3367,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The neutralization of a restore excused whole, in the form the bench measured (08/12: Started and Accepted under one operationId, the Succeeded under its own, its correlationId the first): the door and the restore watch read the correlationId; the excuse takes the Succeeded's operationId and the one its correlationId names, by the principal that made it alone, never another operation under the same correlationId, another command, another principal; the deallocation read whole by its correlationId, each event held to every condition, never a tie on weaker proof; the in-memory Azure logs that form; mutants M5693-M5695 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [LEV3c]
     issue: 1884
     doc: docs/design/levee-probation.md
@@ -4329,8 +4340,9 @@ briques:
     composant: orodruin
     poste: o-executer
     nom: "The weekly drill reads its target's Heartbeat in the form ARM answers, through one reader of a Log Analytics answer shared with Gothmog: the first table alone, its columns by name, in either form; a target that beats is no longer skipped not ready, a status table never taken for a Heartbeat; a Heartbeat fresh at the moment of each decision, never from the future (60 s of clock skew, later beats dropped by the query), never older than the budget then; a cold start never takes the beat from before its start, a beat read but dropped said once with the bound it misses; a malformed answer unreadable, never no row; mutants M6036-M6040, M6109-M6113 and M6114-M6116 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [DRL1h, DRL1i, DRL1j]
     issue: 1897
     pr: 1900
@@ -4362,8 +4374,9 @@ briques:
     composant: orodruin
     poste: o-executer
     nom: "Design: the drill's rhythm made configurable at the arming (weekdays and one UTC hour, for the maintainer or another user), bounded by a ceiling the image checks at each occurrence (one a day at most, 23 h apart); the Logic App, the permit and Imladris's absence alarm follow it; nothing changes until the code lots DRL2a-c"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [DRL2]
     issue: 1901
     doc: docs/design/drill-rythme.md
@@ -4796,8 +4809,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "An identity card's Verify says what it reads and what its answer means, under it and in its toast — a reading of Entra, never a verdict: NOT held expected on a credential kept; unreadable for want of a reader of the card's tenant said in plain words, the line following the card's verdict, never a step's reason"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [VRF1, SKY21]
     issue: 1894
     doc: docs/observation.md
@@ -5006,8 +5020,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "On a wide screen, the sky's lists grow with the room beside the circle: their text and their columns at one factor, from 1 under 440 px up to 1.5, following the browser's window, never the screen"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [SKY15]
     issue: 1846
     doc: docs/design/console.md
@@ -5027,8 +5042,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "The sky's satellites' words keep clear of what it draws, at the first of four places, measured at each draw; the details window at the lists' zoom, the bubble at ×1; the 'Signal not processed' cards on one line in To judge; an identity card's directory read from its plan first"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [SKY17]
     issue: 1857
     doc: docs/design/console.md
@@ -5037,8 +5053,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "A module's satellites side by side as their tiles stand, seen from its arc (a circular mean) — never by size: the capture's lines no longer cross, an order limits crossings without forbidding them; one that serves nothing at the end"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [SKY20, SKY21]
     issue: 1893
     doc: docs/design/console.md
@@ -5047,8 +5064,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "The watch's cards from the sky: its words over the centre a button that opens them, the centre's card that names them; a watched tile's core says its health first, as the table's dot"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [SKY16, SKY18, SKY19]
     issue: 1854
     doc: docs/design/console.md
@@ -6208,8 +6226,9 @@ briques:
     composant: celebrimbor
     poste: c-construire
     nom: "Two disposable VMs for a dated bench, set up and torn down by a targeted apply that pulls nothing from the bench (the bench's DCR, vault and policy read by name, proven by a Terraform test where every bench resource is poisoned); discovered through Heartbeat, backed up, Glorfindel's rules kept on their NSG; Imladris adds them, for their lifetime, to its session-drain and restore lists from a list filled on the operator's workstation for the bench alone (the CI and every other plan keep it empty)"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [EPH1, EPH1b]
     issue: 1880
     doc: docs/operations.md
@@ -7148,8 +7167,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The last member the core read past the provider interface declared: the subnet's NSG a put-back of a perimeter pair asks first is a hook, read on the adapter's class, its default claiming nothing (an adapter without it is asked nothing, as before, and the readiness says so); the test that reads the core sees a read on a connector's class"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.3"
     lots: [CTR5b]
     issue: 1864
     doc: docs/design/contrats-publics.md
