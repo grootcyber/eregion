@@ -2517,10 +2517,10 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value 
 # de commande passe devant celles du Makefile : DRILL_RETENTION=999 devant la sortie Terraform, ORO_TF=
 # ou PYTHON= devant la commande, MAKELEVEL=1 devant la garde elle-même. La garde lit donc
 # l'environnement que make a reçu (/proc/<pid de make>/environ) et refuse si l'un des deux porte une
-# affectation (DRL2f), un blanc échappé (NOM\ =valeur : make en fait l'affectation de NOM, ses mots NOM\
-# et =valeur ; relecture r2), un saut de ligne (make y coupe les mots, la garde en fait un blanc) ou un $
-# (un $(…) dans le nom ; r3) compris, DRILL_VMS= aussi, le nom public d'orodruin-exercise : un refus
-# prudent. Les drapeaux seuls passent.
+# affectation (DRL2f), un blanc échappé (NOM\ =valeur : make en fait l'affectation de NOM, ses deux mots
+# étant NOM\ et =valeur ; relecture r2), un saut de ligne (la garde lisait ligne à ligne et n'en voyait
+# pas la suite ; elle en fait un blanc) ou un $ (un $(…) dans le nom ; r3) compris, DRILL_VMS= aussi, le
+# nom public d'orodruin-exercise : un refus prudent. Les drapeaux seuls passent.
 # La garde ne se remplace pas :
 # override (ni la ligne de commande, ni MAKEFLAGS, ni -e n'y touchent). make -e (l'environnement devant le
 # Makefile) et --eval (du Makefile en plus) : refusés, d'où qu'ils viennent. Ses limites : Linux seulement

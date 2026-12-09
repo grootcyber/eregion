@@ -1276,15 +1276,18 @@ def test_the_disarming_target_reads_neither_drill_nor_targets_and_nothing_stops_
     ("MAKEFLAGS", "DRILL_RETENTION\\ =999"), ("GNUMAKEFLAGS", "-- EREGION_DRILL_TARGETS\\ =vm-b"),
     ("MAKEFLAGS", "-- DAYS\\ =mon"), ("MAKEFLAGS", "DRILL_RETENTION\\\t=999"),
     ("GNUMAKEFLAGS", "s -- EREGION_DRILL_DAYS\\ :=mon"),
-    # DRL2f r3: a newline, which make splits on and a line-by-line read did not; a $(…) in the name,
-    # cut by escaped blanks so the word holding the = starts with a dash.
-    ("MAKEFLAGS", "-- a\n\tEREGION_DRILL_TARGETS=vm-b"), ("GNUMAKEFLAGS", "-- a\n DAYS=mon"),
+    # DRL2f r3: a newline — the guard read line by line and missed what follows it (make splits on the
+    # blank after it, never on the newline); it now reads it as a blank. Nothing before it but the
+    # newline: a word there (a goal after --, a flag cluster holding the newline) stops make 4.4 before
+    # the guard, make 4.3 ignores it (the CI's runner has 4.4, a workstation may have 4.3). A $(…) in
+    # the name, cut by escaped blanks so the word holding the = starts with a dash.
+    ("MAKEFLAGS", "\n\tEREGION_DRILL_TARGETS=vm-b"), ("GNUMAKEFLAGS", "\n DAYS=mon"),
     ("MAKEFLAGS", "-- DRILL_RETENTION$(firstword\\ \\ -)=999"),
 ])
 def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, target, var, makeflags):
     """A MAKEFLAGS, or a GNUMAKEFLAGS (GNU Make reads both), exported in a shell hands its assignments
     as typed ($(origin): command line), before the Makefile's own: the guard reads the environment make
-    received, and refuses before anything any assignment there — the public names, the internal ones the
+    received, and refuses before anything an assignment there — the public names, the internal ones the
     Makefile hands drill_ops.py, the guard's own name and MAKELEVEL (DRL2f), DRILL_VMS a prudent refusal."""
     res, ran = _make_drill(tmp_path, target, "DRILL=banc-hebdo", "TARGETS=vm-a", environ={var: makeflags})
     assert res.returncode != 0 and ran == [], res.stderr
