@@ -2340,7 +2340,13 @@ def _check_names(doc: dict) -> set[str]:
 
 def test_the_required_checks_run_on_every_pull_request_and_macos_is_not_one():
     required = _required()
-    assert len(required) == 5 and MACOS not in required, required
+    assert len(required) == 7 and MACOS not in required, required
+    # CIJ1 (#1923): the « invariants » job comes with Jonathan's patch of ci.yml; until it is applied (the
+    # patch still in the tree, the job not yet in ci.yml), its two checks are the only ones not run.
+    machines = {"invariants (py3.11)", "invariants (py3.12)"}
+    assert machines <= set(required), required
+    if CIJ1_PATCH.exists() and "invariants" not in _load(CI)["jobs"]:
+        required = [r for r in required if r not in machines]
     on_prs = set()
     for path in WORKFLOWS:
         doc = _load(path)
@@ -2830,3 +2836,30 @@ def test_ci10b_the_pull_request_s_components_job_pins_its_actions_as_the_gate_do
     actions = [s["uses"] for s in job["steps"] if s.get("uses")]
     assert actions and all(PINNED.match(a) for a in actions), actions
     assert set(actions) <= set(_actions(_gate())), set(actions) - set(_actions(_gate()))
+
+
+# ── CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own ─────────────────────────
+CIJ1_PATCH = ROOT / "docs" / "patches" / "CIJ1-invariants-job.patch"
+CIJ1_FILES = (".github/workflows/ci.yml", "tests/unit/test_workflows.py", "scripts/mutants/CI12-workflow.py",
+              "scripts/mutants/CIJ1-workflow.py")
+
+
+def test_cij1_the_patch_applies_or_is_applied_and_the_job_is_there_once_it_is_gone():
+    """The App of the sessions has no Workflows right: ci.yml changes only by Jonathan's hand, from
+    docs/patches/CIJ1-invariants-job.patch (docs/sessions.md, « Un patch de workflow »). While the patch is
+    in the tree, it applies to it, or is applied — its own files only, never one the docs move; once
+    applied, Jonathan removes it, and ci.yml has the job."""
+    import subprocess
+    if not CIJ1_PATCH.exists():
+        assert "invariants" in _load(CI)["jobs"], "the patch is gone and ci.yml has no « invariants » job"
+        return
+    text = CIJ1_PATCH.read_text(encoding="utf-8")
+    files = re.findall(r"^diff --git a/(\S+) b/", text, re.M)
+    assert files and set(files) <= set(CIJ1_FILES) and files[0] == ".github/workflows/ci.yml", files
+    assert "+    name: invariants (py${{ matrix.python-version }})" in text
+    assert "docs/patches/" not in "".join(files)          # never itself
+    only = [f"--include={f}" for f in CIJ1_FILES]
+    forward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", *only, str(CIJ1_PATCH)], capture_output=True)
+    backward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", "-R", *only, str(CIJ1_PATCH)],
+                              capture_output=True)
+    assert forward.returncode == 0 or backward.returncode == 0, (forward.stderr, backward.stderr)
