@@ -4632,6 +4632,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-libc2-exacte",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Both images install libc6 and libc-bin at their exact fixed version 2.41-12+deb13u6 (two High CVEs in the base's +deb13u5, no base digest carrying the fix), in the one exception layer beside OpenSSL's: the second exception written and dated, each with its own way out, the header naming both, the release gate unchanged; mutants M7393-M7399 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "LIBC2"
+   ],
+   "issue": 1918,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-sec-e",
    "composant": "socle",
    "poste": "s-signer",

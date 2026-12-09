@@ -1,19 +1,20 @@
 """ZLIB1 (#962): the first of the exceptions to « no apt-get upgrade », a package at its exact fixed version in
 both images, written and dated until a digest of the base carries the fix. Its zlib1g layer left with the bump
 to Debian 13.8 (OSSL1, #1784); the rules it set hold every exception written, so these mutants now act on the
-one in both Dockerfiles (OSSL1's): a package left at a free version, an upgrade slipped in, the layer run after
-USER, the header's exception unsaid, recommended packages let in at free versions. M6626, M6627, M6631, M6633
-and M6634 (zlib1g's own layer, its way out, its doc) left with it."""
+one layer in both Dockerfiles (OSSL1's and LIBC2's): a package left at a free version, an upgrade slipped
+in, the layer run after USER, the header's exception unsaid, recommended packages let in at free versions.
+M6626, M6627, M6631, M6633 and M6634 (zlib1g's own layer, its way out, its doc) left with it."""
 GLOR = "glorfindel/Dockerfile"
 ANNA = "annatar/Dockerfile"
 _I = "tests/unit/test_image_cves.py::"
 
-_PINS = "openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1"
+_PINS = ("openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 "
+         "libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6")
 _RUN = ("RUN apt-get update && \\\n"
         f"    apt-get install -y --no-install-recommends {_PINS} && \\\n"
         "    rm -rf /var/lib/apt/lists/*\n")
 _HEADER = ("# (scripts/image_cves.py) — no apt-get upgrade here: the image stays what its digest says, but for\n"
-           "# the one exception written and dated below (OSSL1), each package at its exact version.\n")
+           "# the two exceptions written and dated below (OSSL1, LIBC2), each package at its exact version.\n")
 
 MUTANTS = [
     ("M6628", "a package of the exception installed at a free version: whatever the mirrors serve the day of the "
