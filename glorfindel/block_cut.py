@@ -12,8 +12,9 @@ Windows « Isolating the VM does not cut it either (Windows). » (the isolation 
 providers/azure/isolation.py, `drain_connections`). The system is read in what the watch already holds, never
 by a call of its own: the block's drain that said Windows (`unsupported`, its note), else the cycle's enquiry
 (`state["enquete"]["systeme"]`, read in the discovery's registry). Known by neither — no enquiry on this cycle,
-or a registry that does not carry it — the sentence promises nothing: « Isolating the VM cuts its host TCP
-sessions on Linux only. »
+or a registry that does not carry it: the default, the enquiry runs with GLORFINDEL_ENQUIRY=loop alone —
+the sentence promises nothing: « Isolating the VM cuts its host TCP sessions under Linux only, not under
+Windows. »
 
 The proof is read in what the watch already holds: the signal's row, marked by the RulePoller — no query of
 its own. A login check the correlation could not read (`LoginCheck` unchecked) is no proof: no cut, and the
@@ -31,10 +32,14 @@ the check says so (not verified — a card).
 
 Checked as L7's drain (policy.isolation_verdict): sessions left, a cut refused, unsupported or still running
 past its first wait (it is not followed: never replaces the isolation's followed drain) — the block in place,
-not verified, said (`verdict`). Outside the outcome when nothing was cut nor asked: the memory (the model reads
-`outcome`) gains `session_cut` only when the proof was seen or could not be read (docs/raisonnement.md) — and of
-the logins seen, their number and the time of the last alone (`_seen_said`): an account is a syslog line's text,
-written by whoever writes to the VM's syslog (SEC-A3a); it is said on the card, never in the memory.
+not verified, said (`verdict`), its reason ending on what isolating the VM would do by the same system (`THEN`:
+the drain's Windows, else the enquiry's, else no promise; an approval has no enquiry). Outside the outcome when
+nothing was cut nor asked: the memory (the model reads `outcome`) gains `session_cut` only when the proof was
+seen or could not be read (docs/raisonnement.md) — and of the logins seen, their number and the time of the
+last alone (`_seen_said`): an account is a syslog line's text, written by whoever writes to the VM's syslog
+(SEC-A3a); it is said on the card, never in the memory. The
+sentence of option 1 (`new_only`) is not in the outcome; a check brought down is: its reason (`said`) becomes
+`outcome.error` and the card's `outcome.reason` (agent.verify_action, escalate_to_human), read again by the model.
 """
 from __future__ import annotations
 
@@ -49,7 +54,13 @@ LINUX, WINDOWS = "linux", "windows"
 ISOLATING = {
     LINUX: "Isolating the VM cuts its host TCP sessions (Linux).",
     WINDOWS: "Isolating the VM does not cut it either (Windows).",
-    "": "Isolating the VM cuts its host TCP sessions on Linux only.",      # the system unknown: no promise
+    "": "Isolating the VM cuts its host TCP sessions under Linux only, not under Windows.",  # unknown: no promise
+}
+# What a check that brought the block down tells to do, by the same system (`said`): never a promise unknown.
+THEN = {
+    LINUX: "isolate the VM to cut them",
+    WINDOWS: "isolating the VM does not cut them either (Windows)",
+    "": "isolating the VM cuts them under Linux only, not under Windows",
 }
 # How a card announces the cut: the approval of a card that says it, without the proof held here, is `lost`.
 ANNOUNCED = "Approving the block also cuts the sessions already open from"
@@ -66,14 +77,23 @@ def system_of(state) -> str:
     """The VM's system, as the cycle's enquiry read it (`systeme`, the discovery's registry), or "" (unknown).
     No call: what the watch already holds."""
     enquete = state.get("enquete") if isinstance(state, dict) else None
-    system = str(enquete.get("systeme") or "").lower() if isinstance(enquete, dict) else ""
+    system = enquete.get("systeme") if isinstance(enquete, dict) else None
+    system = system.strip().lower() if isinstance(system, str) else ""
     return system if system in (LINUX, WINDOWS) else ""
 
 
 def _drain_says_windows(cut) -> bool:
-    """The block's drain answered Windows (`unsupported`, its note): the VM's system, said by the drain itself."""
-    return (isinstance(cut, dict) and cut.get("status") == "unsupported"
-            and "windows" in str(cut.get("note") or "").lower())
+    """The block's drain answered Windows (`unsupported`, its note — a text, nothing else): the VM's system, said
+    by the drain itself."""
+    note = cut.get("note") if isinstance(cut, dict) else None
+    return isinstance(note, str) and cut.get("status") == "unsupported" and "windows" in note.lower()
+
+
+def _system(cut, system: str) -> str:
+    """The VM's system for a block's text: its drain's Windows first, else `system` (the enquiry's), else "" ."""
+    if _drain_says_windows(cut):
+        return WINDOWS
+    return system if isinstance(system, str) and system in (LINUX, WINDOWS) else ""
 
 
 def new_only(system: str = "") -> str:
@@ -164,32 +184,34 @@ def case(cut) -> str:
     return drain_case(cut)
 
 
-def said(cut: dict) -> str:
-    """What a card says of a cut that did not hold, the block in place."""
+def said(cut: dict, system: str = "") -> str:
+    """What a card says of a cut that did not hold, the block in place — and what isolating the VM would do, by
+    the system its drain said (Windows), else `system` (the enquiry's, `system_of`): unknown, no promise."""
     ip = cut.get("ip") or "the address"
     which = case(cut)
+    then = THEN[_system(cut, system)]
     if which == LOST:
         return (f"block in place, but the sessions already open from {ip} were not cut: the proof of the login "
                 "its card announced is no longer held by this watch (a restart, or a proof expired or dropped "
-                "since the card) — isolate the VM to cut them")
-    if which == "pending":
+                f"since the card) — {then}")
+    if which == "pending":                          # its `ss -K` ran: the VM is a Linux one
         return (f"block in place, but the cut of the sessions already open from {ip} was still running on Azure "
                 "after its first wait, and is not followed — an attacker logged in from it may keep the hand: "
-                "isolate the VM to cut them")
+                f"{THEN[LINUX]}")
     why = cut.get("error") or cut.get("note") or cut.get("status")
-    then = ("isolating the VM does not cut them either (Windows)" if _drain_says_windows(cut)
-            else "isolate the VM to cut them")
     return (f"block in place, but the sessions already open from {ip} were not cut ({why}) — an attacker "
             f"logged in from it keeps the hand: {then}")
 
 
-def verdict(verification: dict, outcome) -> dict:
-    """The block's check, brought down when its cut did not hold (as `policy.isolation_verdict`)."""
+def verdict(verification: dict, outcome, system: str = "") -> dict:
+    """The block's check, brought down when its cut did not hold (as `policy.isolation_verdict`); its reason
+    says what isolating the VM would do under `system` (the enquiry's; "" at an approval, which has none)."""
     cut = (outcome or {}).get("session_cut") if isinstance(outcome, dict) else None
     which = case(cut)
     if verification.get("verified") is not True or not which:
         return verification
-    return {**verification, "verified": False, "session_cut": cut, "session_cut_case": which, "error": said(cut)}
+    return {**verification, "verified": False, "session_cut": cut, "session_cut_case": which,
+            "error": said(cut, system)}
 
 
 def said_done(action: str, outcome, system: str = "") -> str:

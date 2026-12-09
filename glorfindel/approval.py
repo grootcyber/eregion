@@ -336,7 +336,8 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
         else:
             from glorfindel.response.policy import as_recorded
             from glorfindel.block_cut import verdict      # ISO6b: a cut that did not hold, said as L7's drain
-            verification = verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), result)   # L1G
+            # L1G; ISO6c: no enquiry at an approval — the reason by the drain's Windows, else no promise
+            verification = verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), result)
     except Exception as e:
         verification = {"verified": None, "error": f"vérification impossible : {e}"}
     # ISO28 (R-A08): the VM of another VNet the bounded deny cuts too — ISO7a's sentence, on the outcome —

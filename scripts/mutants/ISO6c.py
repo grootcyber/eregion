@@ -1,6 +1,6 @@
 """ISO6c (#1925): the text of a block says what isolating the VM would cut, by the VM's system (decision of 08/12):
 under Linux its host TCP sessions, under Windows nothing either, unknown no promise; the system read in what the
-watch already holds (the block's drain that said Windows, else the cycle's enquiry). M8648–M8651, measured by
+watch already holds (the block's drain that said Windows, else the cycle's enquiry). M8648–M8653, measured by
 tests/unit/test_block_cut.py."""
 CUT = "glorfindel/block_cut.py"
 
@@ -21,6 +21,14 @@ MUTANTS = [
               "(ISO6c: the start kept to the byte)", CUT,
      "NEW_ONLY = \"Blocked: new connections only; a session already open is not cut.\"",
      "NEW_ONLY = \"Blocked: new connections only.\""),
+    ("M8652", "the system ignored by a check brought down: its reason (the card's, and the memory's: outcome.error) "
+              "says the unknown sentence for a Linux or Windows VM the enquiry read (ISO6c, relecture r1)", CUT,
+     "    then = THEN[_system(cut, system)]",
+     "    then = THEN[_system(cut, \"\")]"),
+    ("M8653", "the unknown system's reason promises the cut: « isolate the VM to cut them » on a VM that may be a "
+              "Windows one, where the isolation drains nothing (ISO6c, relecture r1)", CUT,
+     "    \"\": \"isolating the VM cuts them under Linux only, not under Windows\",",
+     "    \"\": \"isolate the VM to cut them\","),
 ]
 _T = "tests/unit/test_block_cut.py"
-TESTS = {"M8648": _T, "M8649": _T, "M8650": _T, "M8651": _T}
+TESTS = {"M8648": _T, "M8649": _T, "M8650": _T, "M8651": _T, "M8652": _T, "M8653": _T}

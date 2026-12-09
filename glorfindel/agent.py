@@ -2464,7 +2464,8 @@ def verify_action(state: GlorfindelState, *, connector: CloudConnector) -> Glorf
                 or outcome.get("ip", "")
             )
             from glorfindel.response.policy import as_recorded
-            verification = block_cut.verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), outcome)  # L1G
+            verification = block_cut.verdict(as_recorded(connector.verify_block_ip(ip, resource_id)), outcome,
+                                             block_cut.system_of(state))     # L1G; ISO6c: the reason by the system
         else:
             verification = {"verified": None, "method": "not_implemented"}
     except Exception as exc:

@@ -12,7 +12,7 @@ not verified, said.
 
 On the in-memory Azure (tests/unit/fake_azure.py): no cloud call, no model call; a throwaway HOME
 (tests/unit/conftest.py); addresses from the documentation ranges (RFC 5737, RFC 3849). Mutants
-M2520–M2524 (scripts/mutants/ISO6b.py) and M8648–M8651 (scripts/mutants/ISO6c.py) are measured here.
+M2520–M2524 (scripts/mutants/ISO6b.py) and M8648–M8653 (scripts/mutants/ISO6c.py) are measured here.
 """
 from __future__ import annotations
 
@@ -42,7 +42,11 @@ SAID = {"logins_seen": 1, "last_login_at": "2026-12-07T10:00:00+00:00"}
 HEAD = "Blocked: new connections only; a session already open is not cut."
 LINUX = "Isolating the VM cuts its host TCP sessions (Linux)."
 WINDOWS = "Isolating the VM does not cut it either (Windows)."
-UNKNOWN = "Isolating the VM cuts its host TCP sessions on Linux only."
+UNKNOWN = "Isolating the VM cuts its host TCP sessions under Linux only, not under Windows."
+# What a check brought down tells to do (`block_cut.said`), by the same system.
+THEN_LINUX = "isolate the VM to cut them"
+THEN_WINDOWS = "isolating the VM does not cut them either (Windows)"
+THEN_UNKNOWN = "isolating the VM cuts them under Linux only, not under Windows"
 WINDOWS_DRAIN = {"status": "unsupported", "ip": IP, "note": "Windows: the sessions already open from this address are not cut"}
 
 
@@ -204,11 +208,11 @@ def test_a_cut_still_running_and_a_windows_vm_are_said(world):
 
 # ── the autonomous block: the cut in its mode ───────────────────────────────────────────────
 
-def _autonomous(world, signal):
+def _autonomous(world, signal, **more):
     from glorfindel.agent import execute_action, verify_action
     from glorfindel.incidents import IncidentRegistry
     state = {"signal": signal, "action": "block_suspicious_ip", "dry_run": False, "escalation_reason": "",
-             "outcome": None, "escalate": False}
+             "outcome": None, "escalate": False, **more}
     done = execute_action(state, connector=world["conn"], incidents=IncidentRegistry(path=world["tmp"] / "i.jsonl"))
     return done, verify_action(done, connector=world["conn"])
 
@@ -247,7 +251,19 @@ def test_a_cut_refused_leaves_the_block_but_not_verified(world):
     assert done["outcome"]["status"] == "blocked"
     assert world["conn"].verify_block_ip(IP, WEB)["verified"] is True
     assert checked["outcome"]["verified"] is False and checked["escalate"] is True
-    assert "Session Drain" in checked["escalation_reason"] and "isolate the VM" in checked["escalation_reason"]
+    assert "Session Drain" in checked["escalation_reason"]
+    # No enquiry on the cycle (GLORFINDEL_ENQUIRY's default): the reason promises nothing (ISO6c).
+    assert checked["escalation_reason"].endswith(THEN_UNKNOWN)
+
+
+@pytest.mark.parametrize("system,then", [("linux", THEN_LINUX), ("windows", THEN_WINDOWS)])
+def test_the_autonomous_check_says_what_isolating_would_do_by_the_enquirys_system(world, system, then):
+    """ISO6c: verify_action gives the cycle's system to the check — the reason that reaches the card and the
+    memory (outcome.error, outcome.reason)."""
+    _refuse_run_command(world)
+    _, checked = _autonomous(world, _signal(), enquete={"systeme": system})
+    assert checked["outcome"]["verified"] is False
+    assert checked["escalation_reason"].endswith(then) and checked["outcome"]["error"].endswith(then)
 
 
 def test_a_block_that_did_not_land_cuts_nothing():
@@ -457,8 +473,11 @@ def test_the_start_is_kept_and_the_isolations_sentence_follows_the_system():
 def test_the_system_is_read_in_the_cycles_enquiry_and_nowhere_else():
     assert block_cut.system_of({"enquete": {"systeme": "windows"}}) == "windows"
     assert block_cut.system_of({"enquete": {"systeme": "linux"}}) == "linux"
+    for text in ("Windows", " windows ", "WINDOWS\n"):
+        assert block_cut.system_of({"enquete": {"systeme": text}}) == "windows", text
     for state in ({}, {"enquete": None}, {"enquete": {"systeme": ""}}, {"enquete": {"systeme": "inconnu"}},
-                  {"enquete": "windows"}, None):
+                  {"enquete": "windows"}, None, {"enquete": {"systeme": ["linux"]}}, {"enquete": {"systeme": 42}},
+                  {"enquete": {"systeme": "macos"}}):
         assert block_cut.system_of(state) == "", state
 
 
@@ -479,14 +498,16 @@ def test_a_drain_that_said_windows_is_the_vms_system_whatever_the_enquiry_says()
     for system in ("linux", "", "windows"):
         assert block_cut.said_done("block_suspicious_ip", out, system) == f"{HEAD} {WINDOWS}".rstrip(".")
     checked = block_cut.verdict({"verified": True}, out)
-    assert checked["verified"] is False and checked["error"].endswith(
-        "isolating the VM does not cut them either (Windows)")
-    assert "isolate the VM to cut them" not in checked["error"]
+    assert checked["verified"] is False and checked["error"].endswith(THEN_WINDOWS)
+    assert THEN_LINUX not in checked["error"]
     # A provider without the cut is no Windows: the system stays the enquiry's.
     other = {"status": "blocked", "ip": IP, "session_cut": {
         "status": "unsupported", "ip": IP, "note": "this provider does not cut a blocked address's sessions"}}
     assert block_cut.said_done("block_suspicious_ip", other, "linux") == ""
-    assert block_cut.verdict({"verified": True}, other)["error"].endswith("isolate the VM to cut them")
+    assert block_cut.verdict({"verified": True}, other, "linux")["error"].endswith(THEN_LINUX)
+    assert block_cut.verdict({"verified": True}, other)["error"].endswith(THEN_UNKNOWN)
+    # The drain's Windows wins over a Linux enquiry, in the check's reason too.
+    assert block_cut.verdict({"verified": True}, out, "linux")["error"].endswith(THEN_WINDOWS)
 
 
 def test_the_autonomous_block_on_a_windows_vm_says_its_drain(world):
@@ -536,3 +557,37 @@ def test_the_feed_says_the_isolations_sentence_of_the_enquirys_system(world, mon
     store_cycle({**checked, "reasoning": "", "confidence": 0.9, "escalate": False, "past_cycles": [],
                  **({"enquete": {"systeme": system}} if system else {})}, memory=FakeMemory())
     assert notes == [f"{HEAD} {then}".rstrip(".")]
+
+
+LOST_CUT = {"status": "not_run", "proof": "lost", "ip": IP}
+FAILED_CUT = {"status": "failed", "ip": IP, "error": "the cut's answer could not be read"}
+OTHER_CUT = {"status": "unsupported", "ip": IP, "note": "this provider does not cut a blocked address's sessions"}
+
+
+@pytest.mark.parametrize("cut", [LOST_CUT, FAILED_CUT, OTHER_CUT], ids=["lost", "failed", "unsupported"])
+@pytest.mark.parametrize("system,then", [("linux", THEN_LINUX), ("windows", THEN_WINDOWS), ("", THEN_UNKNOWN)])
+def test_a_check_brought_down_says_what_isolating_would_do_by_the_system(cut, system, then):
+    """ISO6c: the reason of a check brought down (the card's, and the memory's: outcome.error) never promises a
+    cut the VM's system does not give — Linux isolates to cut, Windows does not cut either, unknown no promise."""
+    checked = block_cut.verdict({"verified": True}, {"status": "blocked", "ip": IP, "session_cut": dict(cut)},
+                                system)
+    assert checked["verified"] is False
+    assert checked["error"].endswith(f" — {then}" if cut is LOST_CUT else f"keeps the hand: {then}"), checked
+    for other in {THEN_LINUX, THEN_WINDOWS, THEN_UNKNOWN} - {then}:
+        assert other not in checked["error"]
+
+
+def test_a_cut_still_running_says_isolate_whatever_the_system():
+    """Its `ss -K` ran: the VM is a Linux one — the isolation's drain cuts them."""
+    pending = {"status": "blocked", "ip": IP, "session_cut": {"status": "pending", "ip": IP}}
+    for system in ("linux", "windows", ""):
+        assert block_cut.verdict({"verified": True}, pending, system)["error"].endswith(f"hand: {THEN_LINUX}")
+
+
+def test_only_a_drains_text_note_says_windows():
+    """A note that is not a text (a list, a dict) is no drain's answer: the enquiry's system holds."""
+    for note in (["Windows"], {"os": "Windows"}, None):
+        cut = {"status": "unsupported", "ip": IP, "note": note}
+        out = {"status": "blocked", "ip": IP, "session_cut": cut}
+        assert block_cut.verdict({"verified": True}, out, "linux")["error"].endswith(THEN_LINUX), note
+    assert not block_cut._drain_says_windows("unsupported")
