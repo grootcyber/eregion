@@ -7026,6 +7026,8 @@ mais qu'aucun digest de `python:3.12-slim` ne porte encore, la décision se pren
 une couche juste après le `FROM`, sous root, installe ce paquet **à sa version corrigée exacte**, depuis
 une source que l'image de base lit déjà, identique à l'octet dans les deux Dockerfile, commentée (la
 décision et sa date, les CVE, la version de la base et la version corrigée, sa source, quand la retirer).
+**Une seule couche pour toutes les exceptions en vigueur** : une nouvelle exception y ajoute ses paquets,
+chacun nommé à sa version, et son commentaire à côté des autres ; jamais un deuxième `RUN apt-get`.
 Jamais un `apt-get upgrade`, jamais une version libre. Le prix est connu : deux constructions du même
 commit tirent le même paquet tant que Debian sert cette version ; si Debian la remplace, `apt-get` ne la
 trouve plus et la construction casse bruyamment — c'est voulu, la décision se reprend, aucune autre
@@ -7039,8 +7041,11 @@ Les deux premières : `zlib1g` (ZLIB1, #962, décision du 20/11 : CVE-2026-85091
 Debian 13.8 porte leurs correctifs, mesuré (`libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en
 `+deb13u1`).
 
-**L'exception d'aujourd'hui : `openssl`, `libssl3t64` et `openssl-provider-legacy`** (OSSL1, #1784 ;
-décision de Jonathan du 06/12). La porte de la 0.8.0 refusait les deux images (debian 13.7) : les trois
+**Les exceptions d'aujourd'hui : OSSL1 et LIBC2**, dans cet ordre, dans la même couche ; l'en-tête des
+deux Dockerfile les nomme toutes les deux.
+
+**OSSL1 : `openssl`, `libssl3t64` et `openssl-provider-legacy`** (#1784 ; décision de Jonathan du 06/12).
+La porte de la 0.8.0 refusait les deux images (debian 13.7) : les trois
 paquets en `3.5.7-1~deb13u3`, sept CVE High (CVE-2026-84786, CVE-2026-95691, CVE-2026-95692,
 CVE-2026-107494, CVE-2026-107496, CVE-2026-121482, CVE-2026-124709 ; CVE-2026-95691 ne touche pas
 `openssl-provider-legacy`), corrigées en `3.5.10-1~deb13u1`. La montée de la base vers le digest du 06/12
@@ -7048,20 +7053,42 @@ CVE-2026-107494, CVE-2026-107496, CVE-2026-121482, CVE-2026-124709 ; CVE-2026-95
 sur cette base (`apt-get update && apt-cache policy openssl libssl3t64 openssl-provider-legacy`),
 `3.5.10-1~deb13u1` vient de **trixie-security**, et `scripts/image_cves.py scan` sur la base seule voit
 ces sept CVE, rien d'autre. Les deux Dockerfile installent donc ces trois paquets, **nommés tous les
-trois, à cette version exacte**, dans la seule couche d'exception, juste après le `FROM`. Mesuré sur les
+trois, à cette version exacte**, dans la couche d'exception, juste après le `FROM`. Mesuré sur les
 deux images construites le 06/12 : `openssl`, `libssl3t64` et `openssl-provider-legacy` en
 `3.5.10-1~deb13u1`, `libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en `+deb13u1`, sans couche de
 ZLIB1 ni de LIBC1, et `scripts/image_cves.py scan` ne voit plus aucune vulnérabilité High ou Critical
-corrigée en amont dans les paquets du système. **Le retrait** : quand Dependabot propose un digest dont les
-trois paquets sont en `3.5.10-1~deb13u1` ou plus récents
+corrigée en amont dans les paquets du système (la base de grype du 06/12). **Le retrait** : quand Dependabot
+propose un digest dont les trois paquets sont en `3.5.10-1~deb13u1` ou plus récents
 (`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W openssl libssl3t64 openssl-provider-legacy`),
-retirer la couche d'OSSL1 dans la même PR, avec son commentaire, et son nom de l'en-tête des deux
-Dockerfile (« no apt-get upgrade here » reste la règle). Tests : `tests/unit/test_image_cves.py` (la même
-couche à l'octet, les trois paquets à la version exacte, juste après le `FROM` et avant tout `USER`, aucun
-`apt-get install` sans version, les exceptions écrites et rien d'autre installé, sa raison et son retrait
-dits, l'en-tête qui la nomme) ; avec `EREGION_OSSL1_IMAGES=<image>,<image>`, la suite lit les versions dans
-des images déjà construites sur le poste (sautée sinon, jamais en CI). Mutants M1853–M1857
-(`scripts/mutants/OSSL1.py`) ; ceux de ZLIB1 qui tiennent les règles de toute exception (version libre,
+retirer ces trois paquets de la couche dans la même PR, avec le commentaire d'OSSL1, et son nom de l'en-tête
+des deux Dockerfile (« no apt-get upgrade here » reste la règle).
+
+**LIBC2 : `libc6` et `libc-bin`** (#1918 ; décision de Jonathan du 09/12). La porte de la 0.8.3 (PR de
+version #1917) refusait les deux images (Debian 13.8) : les deux paquets en `2.41-12+deb13u5`, deux CVE
+High (CVE-2026-84243 et CVE-2026-136270), corrigées en `2.41-12+deb13u6` ; rien d'autre (les autres
+correspondances : sans correctif, moins graves ou hors des paquets du système). Le 09/12, Docker Hub sert
+toujours le digest du 06/12 (`docker buildx imagetools inspect python:3.12-slim`) : pas de montée de base
+possible. Mesuré sur cette base (`apt-get update && apt-cache policy libc6 libc-bin`) : `2.41-12+deb13u6`
+vient de **trixie-security** ; `apt-get install --dry-run` des cinq paquets à leur version ne tire aucun
+autre paquet (cinq montés, aucun nouveau, aucun retiré) : aucun frère de la glibc à suivre (`libc6-dev`,
+`libc-dev-bin`, `locales`, `libc-l10n` ne sont pas dans l'image). Les deux Dockerfile ajoutent donc ces
+deux paquets, **nommés à `2.41-12+deb13u6` exactement**, à la même couche, après ceux d'OSSL1. Mesuré sur
+les deux images construites le 09/12 : `libc6` et `libc-bin` en `2.41-12+deb13u6`, `openssl`, `libssl3t64`
+et `openssl-provider-legacy` en `3.5.10-1~deb13u1`, `zlib1g` en `+deb13u1` ; `scripts/image_cves.py scan`
+(la base de grype du 09/12) n'y voit aucune vulnérabilité High ou Critical corrigée en amont dans les
+paquets du système, quand la base seule montre les deux de la glibc et celles d'OpenSSL. **Le
+retrait** : quand Dependabot propose un digest dont `libc6` et `libc-bin` sont en `2.41-12+deb13u6` ou plus
+récents (`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W libc6 libc-bin`),
+retirer `libc6` et `libc-bin` de la couche dans la même PR, avec le commentaire de LIBC2, et son nom de
+l'en-tête ; la couche part avec sa dernière exception.
+
+Tests : `tests/unit/test_image_cves.py` (la même couche à l'octet, chaque paquet de chaque exception à sa
+version exacte, une seule couche juste après le `FROM` et avant tout `USER`, aucun `apt-get install` sans
+version, les exceptions écrites et rien d'autre installé, la raison, la date et le retrait de chacune dits,
+l'en-tête qui les nomme) ; avec `EREGION_EXCEPTION_IMAGES=<image>,<image>`, la suite lit les versions dans
+des images déjà construites sur le poste (sautée sinon, jamais en CI ; elle remplace
+`EREGION_OSSL1_IMAGES`). Mutants M1853–M1857 (`scripts/mutants/OSSL1.py`) et M7393–M7399
+(`scripts/mutants/LIBC2.py`) ; ceux de ZLIB1 qui tiennent les règles de toute exception (version libre,
 `apt-get upgrade`, après `USER`, paquets recommandés, en-tête muet) portent sur la couche écrite
 (`scripts/mutants/ZLIB1.py`).
 
