@@ -1,6 +1,0 @@
-### Fixed
-- **A module's satellites stand as their tiles: the capture's lines no longer cross** (SKY20, #1893; Jonathan 08/12, « c'est marrant, les fils sont croisés »). A module's satellites stood side by side by size; on the capture, the directory's workspace stood on the right of the watch's own, and the tiles it served on the left, so their lines crossed under DETECT. They now stand in the order of where what each serves stands, seen from their module's arc (the mean angle of the tiles they serve); size only chooses which ones go into the « +N », which stands where its tiles stand. One that serves nothing goes at the end, as before.
-  - Tests: `tests/unit/test_console_sky_wires.py` (the capture's sky, both ways round: no two lines cross, each satellite on the side of what it serves), `tests/unit/test_console_sky.py`, `tests/unit/test_console_sky_labels.py` (the crowded sky keeps SKY17's places).
-
-### Changed
-- **The r1 of SKY19's three minors** (SKY20): the comment of `test_console_watched_tiles.py` names the mounting it shares and its two tests; the unbound scene of `test_console_sky_watch.py` says it is a state of transition (the watch reads no table of a rule bound to no backend, until its next read); `docs/design/console.md` cites SKY19's case in SKY16's Tests paragraph.
