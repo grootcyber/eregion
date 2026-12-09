@@ -122,6 +122,11 @@ run "the_scheduled_start_is_created_disabled_on_its_one_weekly_trigger" {
     condition     = jsondecode(azurerm_resource_group_template_deployment.drill_autostart.template_content).resources[0].properties.definition.triggers.weekly.recurrence.schedule.weekDays == "[parameters('weekDays')]"
     error_message = "les jours du déclencheur ne sont pas le tableau weekDays donné au modèle"
   }
+  # DRL2e : weekDays déclaré Array dans le modèle planifié ; en String, ARM refuserait le tableau donné.
+  assert {
+    condition     = jsondecode(azurerm_resource_group_template_deployment.drill_autostart.template_content).parameters.weekDays.type == "Array"
+    error_message = "le paramètre weekDays du modèle n'est pas déclaré Array : ARM refuserait le tableau des jours"
+  }
   assert {
     condition     = output.channel_retention_days == 9
     error_message = "la sortie channel_retention_days n'est pas la rétention du canal (9 jours par défaut)"
