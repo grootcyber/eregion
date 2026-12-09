@@ -1027,15 +1027,18 @@ ci-dessous). **La décision de Jonathan du 07/12** (Q1, option 3,
   - Linux : « Isolating the VM cuts its host TCP sessions (Linux). » (la coupure de L7) ;
   - Windows : « Isolating the VM does not cut it either (Windows). » (l'isolement n'y vide rien,
     `providers/azure/isolation.py`, `drain_connections`) ;
-  - inconnu : « Isolating the VM cuts its host TCP sessions on Linux only. » — la phrase ne promet rien.
+  - inconnu : « Isolating the VM cuts its host TCP sessions under Linux only, not under Windows. » — la
+    phrase ne promet rien.
 
   Le système se lit dans ce que la watch tient déjà, **jamais par un appel de plus** : la coupure du
   blocage qui a répondu Windows (`unsupported`, sa note), sinon l'enquête du cycle (`state["enquete"]
   ["systeme"]`, lu dans le registre de la découverte). Le repli « inconnu » arrive quand ni l'une ni
-  l'autre ne le dit : un cycle sans enquête (l'interrupteur ne la lance pas), ou un registre qui ne porte
-  pas le système de la VM. La carte qui propose (`block_cut.on_card`), le fil et la carte exécutée
-  (`said_done`), et la preuve illisible ci-dessous suivent la même règle ; ce texte n'entre pas dans ce que
-  lit le modèle (la mémoire lit `outcome`, qui ne le porte pas).
+  l'autre ne le dit, et **c'est le cas par défaut** : l'enquête ne tourne qu'avec `GLORFINDEL_ENQUIRY=loop`
+  (le défaut est `fixed`, `glorfindel/enquiry/interrupteur.py`) ; sinon, un registre qui ne porte pas le
+  système de la VM. La carte qui propose (`block_cut.on_card`), le fil et la carte exécutée
+  (`said_done`), et la preuve illisible ci-dessous suivent la même règle. Ce texte-là n'entre pas dans ce
+  que lit le modèle (la mémoire lit `outcome`, qui ne le porte pas) ; la raison d'une vérification
+  abaissée, si (ci-dessous).
 - **Une lecture des connexions illisible** (`LoginCheck` « unchecked » : le workspace n'a pas répondu) :
   ce n'est pas une preuve — pas de coupure, et le texte le dit (« The logins from <ip> could not be read
   (…): its sessions are not cut »). Aucune requête de plus : la preuve se lit dans la ligne que la watch
@@ -1053,14 +1056,30 @@ peuvent l'écrire, SEC-B) : **la preuve annoncée est tenue en mémoire par la w
 la VM et l'adresse (`block_cut.note`, `held` ; une semaine, 500 au plus). Une preuve que la watch ne tient
 plus à l'approbation — quelle qu'en soit la cause : une watch redémarrée depuis la carte, une preuve de plus
 d'une semaine, ou écartée comme la plus ancienne des 500 — est `lost` : l'approbation bloque, ne coupe rien,
-et la vérification le dit (non vérifiée : une carte `verification_failed`, « isolate the VM to cut them » ;
-sous Windows, la coupure `unsupported` le dit autrement : « isolating the VM does not cut them either (Windows) »).
+et la vérification le dit (non vérifiée : une carte `verification_failed` ; sa raison, ci-dessous).
 
 **Vérifiée comme la coupure de L7** (`block_cut.verdict`, sur le modèle de `policy.isolation_verdict`) :
 des sessions restantes (`partial`), un Run Command refusé (le rôle « Eregion Glorfindel Session Drain »
 absent de la VM : dit), Windows (`unsupported`), un fournisseur sans la coupure, une preuve perdue — **le
 blocage reste en place**, la vérification passe à `verified: False` avec `session_cut_case` et une raison
-qui dit d'isoler la VM. Une coupure encore en cours sur Azure après sa première attente (300 s) est
+qui finit sur ce que ferait l'isolement, selon le système (ISO6c, `block_cut.said`, `THEN`), dans le même
+ordre que le texte du blocage seul :
+- la coupure a répondu Windows (`unsupported`, sa note) : « isolating the VM does not cut them either
+  (Windows) », quoi que dise l'enquête ;
+- sinon, pour une coupure refusée ou en échec, des sessions restantes, un fournisseur sans la coupure ou une
+  preuve perdue, le système de l'enquête du cycle : Linux, « isolate the VM to cut them » ; Windows, la
+  phrase ci-dessus ; inconnu, « isolating the VM cuts them under Linux only, not under Windows » — sans
+  promesse. L'approbation (la file signée, la reprise du disjoncteur) ne tient pas d'enquête : une preuve
+  perdue y dit toujours le repli, sauf une coupure qui a répondu Windows ;
+- une coupure encore en cours (`pending`) : son `ss -K` a tourné, la VM est sous Linux, « isolate the VM to
+  cut them ».
+
+Cette raison **entre dans ce que lit le modèle** : `verify_action` la met dans `outcome.error` (la
+vérification fusionnée dans l'`outcome`) et dans la raison de la carte, `escalate_to_human` la recopie dans
+`outcome.reason`, et la mémoire lit l'`outcome` entier (`memory._cycle_to_text`,
+[`raisonnement.md`](raisonnement.md) §2.1).
+
+Une coupure encore en cours sur Azure après sa première attente (300 s) est
 `pending` et **n'est pas suivie** : elle ne remplace jamais le suivi de la coupure d'un isolement (DRN1,
 ci-dessous, un poller par VM) ; le blocage est dit non vérifié, « not followed ».
 
