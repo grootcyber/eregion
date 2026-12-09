@@ -1022,7 +1022,20 @@ ci-dessous). **La décision de Jonathan du 07/12** (Q1, option 3,
   l'action et sa carte exécutée disent « The sessions already open from <ip> were cut too: a login from it
   was seen (host TCP sessions of that address only; containers, kernel tunnels and UDP not seen) ».
 - **Rien de vu** : le blocage seul, et la carte, le fil et la notification le disent : **« Blocked: new
-  connections only; a session already open is not cut. Isolating the VM cuts it. »**
+  connections only; a session already open is not cut. »**, puis ce que l'isolement couperait, selon le
+  système de la VM (ISO6c, #1925, décision du 08/12) :
+  - Linux : « Isolating the VM cuts its host TCP sessions (Linux). » (la coupure de L7) ;
+  - Windows : « Isolating the VM does not cut it either (Windows). » (l'isolement n'y vide rien,
+    `providers/azure/isolation.py`, `drain_connections`) ;
+  - inconnu : « Isolating the VM cuts its host TCP sessions on Linux only. » — la phrase ne promet rien.
+
+  Le système se lit dans ce que la watch tient déjà, **jamais par un appel de plus** : la coupure du
+  blocage qui a répondu Windows (`unsupported`, sa note), sinon l'enquête du cycle (`state["enquete"]
+  ["systeme"]`, lu dans le registre de la découverte). Le repli « inconnu » arrive quand ni l'une ni
+  l'autre ne le dit : un cycle sans enquête (l'interrupteur ne la lance pas), ou un registre qui ne porte
+  pas le système de la VM. La carte qui propose (`block_cut.on_card`), le fil et la carte exécutée
+  (`said_done`), et la preuve illisible ci-dessous suivent la même règle ; ce texte n'entre pas dans ce que
+  lit le modèle (la mémoire lit `outcome`, qui ne le porte pas).
 - **Une lecture des connexions illisible** (`LoginCheck` « unchecked » : le workspace n'a pas répondu) :
   ce n'est pas une preuve — pas de coupure, et le texte le dit (« The logins from <ip> could not be read
   (…): its sessions are not cut »). Aucune requête de plus : la preuve se lit dans la ligne que la watch
@@ -1040,7 +1053,8 @@ peuvent l'écrire, SEC-B) : **la preuve annoncée est tenue en mémoire par la w
 la VM et l'adresse (`block_cut.note`, `held` ; une semaine, 500 au plus). Une preuve que la watch ne tient
 plus à l'approbation — quelle qu'en soit la cause : une watch redémarrée depuis la carte, une preuve de plus
 d'une semaine, ou écartée comme la plus ancienne des 500 — est `lost` : l'approbation bloque, ne coupe rien,
-et la vérification le dit (non vérifiée : une carte `verification_failed`, « isolate the VM to cut them »).
+et la vérification le dit (non vérifiée : une carte `verification_failed`, « isolate the VM to cut them » ;
+sous Windows, la coupure `unsupported` le dit autrement : « isolating the VM does not cut them either (Windows) »).
 
 **Vérifiée comme la coupure de L7** (`block_cut.verdict`, sur le modèle de `policy.isolation_verdict`) :
 des sessions restantes (`partial`), un Run Command refusé (le rôle « Eregion Glorfindel Session Drain »
