@@ -17,7 +17,7 @@ _NO_APPLY = T + "test_no_apply_enables_the_scheduled_start"
 _ACTION = T + "test_its_one_action_starts_orodruins_vm_by_its_own_identity"
 _DEFAULT = T + "test_the_default_hour_is_the_shipped_drill_s_schedule_less_20_min"
 _TRIGGER = T + "test_the_trigger_drill_ops_reads_is_drill_autostart_at"
-_VARIABLE = T + "test_the_variable_takes_only_a_day_and_an_hour"
+_VARIABLE = T + "test_the_variable_takes_only_days_and_an_hour"   # renamed by DRL2b (#1910)
 _ROLE = T + "test_its_role_is_one_action_assignable_in_orodruins_group_alone"
 _GRANT = T + "test_its_role_is_assigned_to_the_logic_app_s_identity_on_orodruins_vm_alone"
 _ORODRUIN = T + "test_orodruins_own_identity_gains_nothing"
@@ -71,8 +71,9 @@ MUTANTS = [
     ("M5894", "the recurrence in Paris time: the scheduled start an hour off the drill, half the year "
      "(DRL1c)", TPL, '"timeZone": "UTC"', '"timeZone": "Romance Standard Time"'),
     ("M5899", "drill_autostart_at takes 24:00 or 99:99: the trigger fails at deployment, or never fires "
-     "(DRL1c)", VARS, '"^(mon|tue|wed|thu|fri|sat|sun) ([01][0-9]|2[0-3]):[0-5][0-9]$"',
-     '"^(mon|tue|wed|thu|fri|sat|sun) [0-9]{2}:[0-9]{2}$"'),
+     "(DRL1c ; its days, DRL2b)", VARS,
+     '(,(mon|tue|wed|thu|fri|sat|sun)){0,6} ([01][0-9]|2[0-3]):[0-5][0-9]$"',
+     '(,(mon|tue|wed|thu|fri|sat|sun)){0,6} [0-9]{2}:[0-9]{2}$"'),
     # The action: Orodruin's VM, nothing to read.
     ("M5897", "the start followed to its end: the Logic App reads the operation, a right its role does not "
      "hold (DRL1c)", TPL, '              "operationOptions": "DisableAsyncPattern",\n', ""),

@@ -250,8 +250,8 @@ unités et active le minuteur dans le même geste, celui de Jonathan.
 
 | Cible Make (depuis le poste, par la clé d'hôte épinglée) | Fait |
 |---|---|
-| `make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin]` | à blanc : relit le drill dans l'image d'Orodruin, son empreinte, le contrat, la watch, la cible ; dit ce que ferait la prochaine occurrence et quand. Aucune écriture, ni sur Orodruin ni sur Azure |
-| `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin` | **Jonathan.** Écrit le fichier d'armement, pose les unités systemd, active le minuteur ; par l'identité de l'opérateur, écrit le **permis d'armement** dans le canal (§2.4) et active le démarrage planifié (§5.1) ; publie `orodruin/drill.json` |
+| `make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin] [DAYS=tue,fri AT=19:00]` | à blanc : relit le drill dans l'image d'Orodruin, son empreinte, le contrat, la watch, la cible ; juge le rythme (`DAYS` et `AT` donnés, sinon celui de l'armement, sinon celui du fichier, DRL2b) et dit ce que ferait la prochaine occurrence et quand. Aucune écriture, ni sur Orodruin ni sur Azure |
+| `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin [DAYS=tue,fri AT=19:00]` | **Jonathan.** Écrit le fichier d'armement, pose les unités systemd, active le minuteur ; par l'identité de l'opérateur, écrit le **permis d'armement** dans le canal (§2.4) et active le démarrage planifié (§5.1) ; publie `orodruin/drill.json`. `DAYS` et `AT` : les deux ou aucun, sur la ligne de commande seulement ; sans eux, le rythme du fichier |
 | `make orodruin-drill-disarm` | désactive le minuteur et retire ses unités, retire l'armement ; par l'identité de l'opérateur, **supprime le permis** et **désactive le démarrage planifié** ; publie « désarmé » ; dit chacun de ces pas, et sort en erreur si l'un manque |
 
 **Le fichier d'armement** (`~/drill/armed.json`, mode 600, sur le disque de l'hôte, hors de `~/runs`)
@@ -264,14 +264,16 @@ dit :
   ou aucun. Sans rythme (un armement de DRL1), l'occurrence prend celui du fichier du drill (mardi
   19:00 pour `banc-hebdo`). Un rythme hors du plafond de l'image (un jour en double, plus de sept
   jours, une heure qui n'est pas `HH:MM`) se lit `disarmed`, la raison dite. Le rythme s'écrit par
-  l'armement de DRL2b ([`drill-rythme.md`](drill-rythme.md), §12).
+  l'armement, `DAYS=tue,fri AT=19:00` (DRL2b, [`drill-rythme.md`](drill-rythme.md), §12), qui refuse
+  avant toute écriture un rythme hors de ce plafond, avec la raison de l'image.
 
 Il ne contient rien que le drill ne dise déjà, sauf les noms des cibles : aucun identifiant, aucun
 secret. Les conteneurs le montent en lecture seule, et ne peuvent donc pas le réécrire.
 
 **Les unités.**
 - `eregion-drill.timer` :
-  - `OnCalendar` est tiré du `schedule` du drill au moment d'armer (`Tue *-*-* 19:00:00 UTC`) ;
+  - `OnCalendar` est tiré du rythme armé au moment d'armer, sinon du `schedule` du drill
+    (`Tue *-*-* 19:00:00 UTC` ; `Tue,Fri *-*-* 19:00:00 UTC` pour `DAYS=tue,fri AT=19:00`, DRL2b) ;
   - `Persistent=false` : une occurrence manquée n'est **jamais rattrapée** au démarrage suivant. Elle
     est dite manquée (§4), elle ne part pas à une heure où personne ne l'attend ;
   - `AccuracySec=1min`.
@@ -418,13 +420,22 @@ absence ouvrait.
   entre la lecture et l'écriture n'est donc jamais recréé : l'écriture échoue, et rien ne joue.
   C'est la seule écriture d'Orodruin avant le contrat : dans le canal, jamais sur le banc.
 
-**La rétention ferme au lieu d'ouvrir.** Une occurrence réécrit le permis chaque semaine (au rythme
-du fichier ; à chaque créneau joué, à un rythme armé, DRL2a) ; la rétention le supprime 9 jours après
-sa dernière écriture. Au rythme du fichier, une seule occurrence manquée (Orodruin éteint à l'heure)
-suffit donc à le laisser expirer ; à un rythme de plusieurs jours, il faut 9 jours sans réécriture
-([`drill-rythme.md`](drill-rythme.md), §7.1). Puis `no_permit`, et Imladris dit
-« réarmement attendu » (§4.2). C'est voulu : après deux semaines sans drill, un geste de Jonathan
-le relance. La rétention ne change pas.
+**La rétention ferme au lieu d'ouvrir.** Chaque occurrence qui atteint la lecture du permis le
+réécrit (§3.1, étape 0) : celle qui joue, et aussi toute occurrence refusée ensuite, car la
+réécriture précède le verrou — `busy`, `too_soon`, `already_played`, `not_placed`, et les refus du
+jugement (ceux du runner, comme `passive`, `watch`, `not_bench`, `isolated`, `not_ready`, et
+`over_cap`) ; soit tout refus hors d'`EARLY`, plus les quatre d'`EARLY` qui suivent le permis
+(`eregion_core/scheduled_drill.py`). Une occurrence refusée avant (`disarmed`, `drill_changed`,
+`not_eligible`, `off_schedule`), au permis lui-même (`no_permit`, `permit_mismatch`), ou jamais
+réveillée, ne le réécrit pas. La
+rétention supprime un permis non réécrit depuis **plus de** 9 jours
+(`delete_after_days_since_modification_greater_than`). Au rythme d'un jour par semaine, une seule
+occurrence manquée (Orodruin éteint à l'heure) suffit donc à le laisser expirer ; à un rythme de
+plusieurs jours, il faut plus de 9 jours sans réécriture. L'armement refuse un rythme dont le plus
+long écart, plus un jour, dépasse la rétention du canal (DRL2b, [`drill-rythme.md`](drill-rythme.md),
+§7.1). Puis `no_permit`, et Imladris dit « réarmement attendu » (§4.2). C'est voulu : au rythme
+hebdomadaire, après deux semaines sans drill, un geste de Jonathan le relance. La rétention ne
+change pas.
 
 **Ce que le permis donne à Imladris.** Imladris tire le canal (`pull_runs`) et garde ses copies : `pull_runs`
 ne supprime rien. Imladris juge donc le permis **par la liste du canal à son dernier tirage**, jamais par
@@ -615,6 +626,9 @@ Un pas en échec est une erreur du kill (sortie 1), comme les autres, et ne bloq
 Imladris lit aussi la liste du canal : sans permis, il n'arme jamais l'alarme d'absence, même si le
 cinquième pas a échoué. Pas de `not_run` après un kill.
 
+Le rythme armé (DRL2b) n'y change rien : le kill désactive la Logic App entière, quels que soient
+ses jours, et supprime le seul permis.
+
 Le minuteur, lui, reste sur le disque d'Orodruin. Après un `make orodruin-lock` (l'apply du module,
 qui repose les attributions révoquées) puis un démarrage, une occurrence ne trouve pas le permis :
 `no_permit`, rien ne part, quel que soit le temps écoulé. Seul un réarmement de Jonathan relance :
@@ -803,12 +817,14 @@ une VM désallouée ne part jamais. Trois façons étaient possibles ; Jonathan 
 C'est une hypothèse à mesurer : l'action d'ARM de la Logic App peut demander aussi
 `virtualMachines/read`. Si oui, on l'ajoute, à la même portée, et la mesure le dit.
 
-**Son heure.** Terraform la tient d'une variable, `drill_autostart_at` (le jour et l'heure,
-T − 20 min : `tue 18:40` UTC). `orodruin-drill-arm` relit la Logic App et refuse d'armer si son heure
-n'est pas celle du `schedule` du drill moins 20 min, et dit « apply first ». Un `schedule` changé
-demande donc une PR, un apply du module (DRL1c), puis le réarmement. L'armement refuse aussi un drill
-que l'extinction de 23:00 UTC couperait, et `orodruin-drill-check` dit l'état de la Logic App face à
-l'armement (DRL1e, §16).
+**Son heure.** Terraform la tient d'une variable, `drill_autostart_at` (les jours et l'heure,
+T − 20 min : `tue 18:40` UTC ; `tue,fri 18:40` pour `DAYS=tue,fri AT=19:00`, DRL2b).
+`orodruin-drill-arm` relit la Logic App et refuse d'armer si elle ne réveille pas Orodruin chaque
+jour armé, et aucun autre, à l'heure du rythme armé moins 20 min, chaque jour reporté au-delà de
+minuit ; il dit « apply first » et la valeur de `drill_autostart_at` à poser. Un rythme changé
+demande donc cette valeur dans le `.tfvars`, un apply du module, puis le réarmement. L'armement
+refuse aussi un drill que l'extinction de 23:00 UTC couperait, et `orodruin-drill-check` dit l'état
+de la Logic App face à l'armement (DRL1e, §16).
 
 **Son état.** Terraform la crée **désactivée**, et ignore ensuite son état
 (`lifecycle { ignore_changes = [enabled] }`). Seuls `orodruin-drill-arm` l'active, et
@@ -884,9 +900,13 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
 7. Après chaque release qui change le drill (`drill_changed`) : relire, réarmer. Après chaque release
    tout court : mettre Orodruin à jour (OI3). Après une reconstruction d'Orodruin : réarmer.
 8. Désarmer (`make orodruin-drill-disarm`), ou l'arrêt d'urgence, quand il le veut.
-9. Changer le rythme (DRL2) : un réarmement avec les jours et l'heure voulus, une fois DRL2b fusionné
-   et appliqué. L'image de DRL2a lit déjà un rythme dans l'armement, et un armement de DRL1 sans
-   rythme joue au rythme du fichier, sans réarmement ([`drill-rythme.md`](drill-rythme.md), §12).
+9. Changer le rythme (DRL2) : `drill_autostart_at` dans le `.tfvars` (`"tue,fri 18:40"`), un apply
+   (`make orodruin-plan`, puis `make orodruin-lock`), puis un réarmement avec les jours et l'heure
+   voulus (`make orodruin-drill-check … DAYS=tue,fri AT=19:00`, à blanc, puis
+   `make orodruin-drill-arm` avec les mêmes arguments). Un armement de DRL1 sans rythme joue au
+   rythme du fichier, sans réarmement ; mais le premier apply après DRL2b redéploie la Logic App (son
+   paramètre `weekDays` change) et la remet `Disabled` : réarmer juste après
+   ([`drill-rythme.md`](drill-rythme.md), §12, « Les gestes de Jonathan »).
 
 ### 6.2 À mesurer au banc
 

@@ -71,22 +71,25 @@ def _autostart_default() -> str:
 
 
 def _parameters(at: str) -> dict:
-    """What Terraform hands the template for ``drill_autostart_at = at``: the day mapped by the
-    module's own table, the hour and the minute by their index in « HH:MM » — read in the module."""
+    """What Terraform hands the template for ``drill_autostart_at = at``: each day mapped by the
+    module's own table, in the order given (DRL2b), the hour and the minute by their index in « HH:MM »
+    — read in the module."""
     tf = _text("drill_autostart.tf")
     days = dict(re.findall(r"\b(mon|tue|wed|thu|fri|sat|sun) = \"(\w+)\"", tf))
     params = tf.split("parameters_content = jsonencode({")[1].split("})")[0]
-    day, hm = at.split(" ")
+    week, hm = at.split(" ")
     parts = hm.split(":")
     out = {}
     for key, expr in re.findall(r"^\s+(\w+)\s+= \{ value = (.+) \}$", params, re.M):
-        if expr == "local.autostart_days[local.autostart_at[0]]":
-            out[key] = days[day]
+        if expr == "local.autostart_week":
+            out[key] = [days[d] for d in week.split(",")]
         elif m := re.fullmatch(r"tonumber\(local\.autostart_hm\[(\d)\]\)", expr):
             out[key] = int(parts[int(m.group(1))])
     assert re.search(r'^\s+autostart_at\s+= split\(" ", var\.drill_autostart_at\)$', tf, re.M)
+    assert re.search(r'^\s+autostart_week\s+= \[for d in split\(",", local\.autostart_at\[0\]\) : '
+                     r'local\.autostart_days\[d\]\]$', tf, re.M)
     assert re.search(r'^\s+autostart_hm\s+= split\(":", local\.autostart_at\[1\]\)$', tf, re.M)
-    assert sorted(out) == ["hour", "minute", "weekDay"]
+    assert sorted(out) == ["hour", "minute", "weekDays"]
     return out
 
 
@@ -138,7 +141,7 @@ def test_the_template_is_written_as_azure_keeps_it():
     template = _template()
     assert _form_faults(template) == []
     assert set(template) == _TEMPLATE_ROOT
-    assert sorted(template["parameters"]) == ["hour", "location", "minute", "name", "tags", "vmId", "weekDay"]
+    assert sorted(template["parameters"]) == ["hour", "location", "minute", "name", "tags", "vmId", "weekDays"]
     assert sorted(template["outputs"]) == ["principalId", "workflowId"]
     # Nothing else of the model moves: the resource's own types are not the template's (DRL1g).
     wf = _workflow_resource()
@@ -346,18 +349,38 @@ def test_the_default_hour_is_the_shipped_drill_s_schedule_less_20_min(ops):
     """`orodruin-drill-arm` refuses unless the trigger is the schedule less 20 min (« apply first »):
     the default the module ships is exactly that, for the drill the repository ships."""
     schedule = dr.load_file(dr.shipped_dir() / "banc-hebdo.yaml", dr.SHIPPED).schedule
-    day, at = ops.expected_at(schedule)
-    assert _autostart_default() == f"{day} {at}" == "tue 18:40"
+    days, at = ops.expected_at(schedule)
+    assert _autostart_default() == f"{','.join(days)} {at}" == ops.autostart_value(schedule) == "tue 18:40"
 
 
-@pytest.mark.parametrize("at,want", [("tue 18:40", ("tue", "18:40")), ("sun 00:05", ("sun", "00:05")),
-                                     ("mon 23:59", ("mon", "23:59")), ("sat 07:00", ("sat", "07:00"))])
+@pytest.mark.parametrize("at,want", [("tue 18:40", (("tue",), "18:40")), ("sun 00:05", (("sun",), "00:05")),
+                                     ("mon 23:59", (("mon",), "23:59")), ("sat 07:00", (("sat",), "07:00")),
+                                     ("tue,fri 18:40", (("tue", "fri"), "18:40")),
+                                     ("fri,tue 18:40", (("tue", "fri"), "18:40")),
+                                     ("mon,tue,wed,thu,fri,sat,sun 06:00",
+                                      (("mon", "tue", "wed", "thu", "fri", "sat", "sun"), "06:00"))])
 def test_the_trigger_drill_ops_reads_is_drill_autostart_at(ops, at, want):
     """The template, its parameters filled as Terraform hands them, read by drill_ops's own reader
-    (the one the arming trusts): one weekly Recurrence in UTC, one day, one hour, one minute."""
+    (the one the arming trusts): one weekly Recurrence in UTC, its days (one to seven, DRL2b), one
+    hour, one minute."""
     definition = _filled(_workflow_resource()["properties"]["definition"], _parameters(at))
     assert list(definition["triggers"]) == ["weekly"]
     assert ops.autostart_at({"properties": {"definition": definition}}) == want
+
+
+@pytest.mark.parametrize("days, at", [(("tue", "fri"), "19:00"), (("mon", "tue"), "00:10"), (("sun",), "00:05"),
+                                      (("mon", "wed", "fri", "sun"), "06:30")])
+def test_the_value_the_arming_asks_for_wakes_orodruin_each_armed_day(ops, days, at):
+    """DRL2b: the value « apply first » says for a rhythm (``autostart_value``), handed to the module as
+    drill_autostart_at, makes a trigger drill_ops reads as that rhythm less 20 min — each day carried
+    back across midnight, none lost."""
+    schedule = dr.Schedule(days, at, 6, 1800)
+    value = ops.autostart_value(schedule)
+    assert re.fullmatch(_variable_patterns()[0], value), value
+    definition = _filled(_workflow_resource()["properties"]["definition"], _parameters(value))
+    got = ops.autostart_at({"properties": {"definition": definition}})
+    assert got == ops.expected_at(schedule)
+    assert len(got[0]) == len(days)
 
 
 _UTC_START = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
@@ -394,16 +417,40 @@ def test_a_trigger_in_utc_starts_at_an_hour_ending_in_z(ops):
     assert _UTC_START.fullmatch("2026-01-01T00:00:00Z")
 
 
-def test_the_variable_takes_only_a_day_and_an_hour():
-    var = _text("variables.tf").split('variable "drill_autostart_at" {')[1].split("\n}\n")[0]
-    m = re.search(r'regex\("(.+)", var\.drill_autostart_at\)', var)
-    assert m
-    pattern = m.group(1).replace("\\\\", "\\")
-    for good in ("tue 18:40", "sun 00:05", "mon 23:59"):
-        assert re.fullmatch(pattern, good), good
-    for bad in ("tue 24:00", "Tuesday 18:40", "18:40", "tue 18:4", "tue 18:60", "tue  18:40", ""):
+def _variable() -> str:
+    return _text("variables.tf").split('variable "drill_autostart_at" {')[1].split("\n}\n")[0]
+
+
+def _variable_patterns() -> list[str]:
+    return [m.replace("\\\\", "\\") for m in re.findall(r'regex\("(.+)", var\.drill_autostart_at\)', _variable())]
+
+
+def _distinct_days(value: str) -> bool:
+    """The variable's second validation, as Terraform reads it: each day once (DRL2b)."""
+    cond = re.findall(r"condition\s+=\s+(.+)$", _variable(), re.M)
+    assert cond[1] == ('length(distinct(split(",", split(" ", var.drill_autostart_at)[0]))) == '
+                       'length(split(",", split(" ", var.drill_autostart_at)[0]))')
+    days = value.split(" ")[0].split(",")
+    return len(set(days)) == len(days)
+
+
+def test_the_variable_takes_only_days_and_an_hour():
+    """« <day>[,<day>…] HH:MM » (DRL2b, Q-R5): one to seven days, each once, an hour on 24 h — the
+    image's cap (``drill.read_rhythm``) on the days, so a value the arming asks for always passes."""
+    (pattern,) = _variable_patterns()
+    for good in ("tue 18:40", "sun 00:05", "mon 23:59", "tue,fri 18:40", "fri,tue 18:40",
+                 "mon,tue,wed,thu,fri,sat,sun 00:00"):
+        assert re.fullmatch(pattern, good) and _distinct_days(good), good
+    for bad in ("tue 24:00", "Tuesday 18:40", "18:40", "tue 18:4", "tue 18:60", "tue  18:40", "", "tue, fri 18:40",
+                "tue,fri", "tue,,fri 18:40", ",tue 18:40", "tue;fri 18:40",
+                "mon,tue,wed,thu,fri,sat,sun,mon 18:40"):
         assert not re.fullmatch(pattern, bad), bad
-    assert "nullable    = false" in var
+    for twice in ("tue,tue 18:40", "tue,fri,tue 18:40"):
+        assert re.fullmatch(pattern, twice) and not _distinct_days(twice), twice
+        with pytest.raises(dr.DrillRefused):
+            dr.read_rhythm(twice.split(" ")[0].split(","), "19:00")
+    assert "nullable    = false" in _variable()
+    assert _autostart_default() == "tue 18:40"
 
 
 # ── Its identity: one action, Orodruin's group, Orodruin's VM ───────────────────────────────
@@ -469,11 +516,28 @@ def test_the_output_is_the_logic_app_s_id_as_drill_ops_reads_it(ops):
     assert ops.AUTOSTART_OUTPUT == "drill_autostart_id"
 
 
+def test_the_channel_s_retention_is_an_output_drill_ops_reads(ops):
+    """DRL2b (drill-rythme.md §7.1): the channel's retention, Terraform's output — the variable that
+    deletes the channel's blobs, read by drill_ops by the same name; absent, judged at the variable's
+    floor, which is drill_ops's own."""
+    outputs = _text("outputs.tf")
+    block = outputs.split(f'output "{ops.RETENTION_OUTPUT}" {{')[1].split("\n}\n")[0]
+    assert _attr(block, "value") == "var.channel_retention_days"
+    var = _text("variables.tf").split('variable "channel_retention_days" {')[1].split("\n}\n")[0]
+    floor = re.search(r"condition\s+=\s+var\.channel_retention_days >= (\d+)$", var, re.M)
+    assert floor and int(floor.group(1)) == ops.RETENTION_FLOOR_DAYS
+    # The same variable deletes the channel's blobs (main.tf, the lifecycle rule).
+    assert "var.channel_retention_days" in _module_tf()["main.tf"]
+    sample = json.dumps({"channel_retention_days": {"sensitive": False, "type": "number", "value": 9}})
+    assert ops.retention_days(sample) == "9"
+
+
 def test_the_plan_of_the_module_holds_the_same_contract():
     """The same contract, planned against a fake azurerm (`terraform test`, the CI's terraform-test job)."""
     tftest = _text("tests/drill_autostart.tftest.hcl")
     for run in ("the_scheduled_start_is_created_disabled_on_its_one_weekly_trigger",
                 "the_template_is_written_as_azure_keeps_it", "its_hour_comes_from_drill_autostart_at", "an_hour_that_is_not_one_is_refused",
+                "its_days_come_from_drill_autostart_at", "a_day_named_twice_is_refused",
                 "a_day_spelled_out_is_refused", "an_hour_without_its_day_is_refused",
                 "its_role_starts_orodruin_and_nothing_else", "orodruin_is_shut_down_every_day_at_23_utc"):
         assert f'run "{run}"' in tftest, run
@@ -481,6 +545,8 @@ def test_the_plan_of_the_module_holds_the_same_contract():
     assert "triggers.weekly.recurrence.startTime" in tftest
     # DRL1g: the plan reads the template's form too (its types in Azure's case, no root metadata).
     assert '"$schema", "contentVersion", "outputs", "parameters", "resources"' in tftest
+    # DRL2b: the days as an array, two of them planned, and the retention's output.
+    assert 'weekDays.value == ["Tuesday", "Friday"]' in tftest and "output.channel_retention_days == 9" in tftest
     assert "command = apply" not in tftest
     # Only example identifiers: the zero subscription.
     assert set(re.findall(r"/subscriptions/([0-9a-f-]{36})", tftest)) == {SUB}

@@ -4412,6 +4412,16 @@ briques:
     issue: 1909
     doc: docs/design/drill-rythme.md
 
+  - id: o-drill-rythme-armement
+    composant: orodruin
+    poste: o-executer
+    nom: "The arming takes its rhythm, DAYS= AT= (both or neither, on the command line only), refused before any write out of the image's cap; the scheduled start wakes Orodruin each armed day (drill_autostart_at, a weekDays array), the arming says the value to apply; a rhythm whose permit would expire under the channel's retention refused; the check says the rhythm and where it comes from, the cost said; without DAYS, DRL1's arming unchanged; the disarming never stopped by a variable it ignores; mutants M6147-M6151, M6157 caught"
+    etat: main
+    release: "0.7"
+    lots: [DRL2b]
+    issue: 1910
+    doc: docs/design/drill-rythme.md
+
   - id: o-banc-autonome
     composant: orodruin
     poste: o-executer
