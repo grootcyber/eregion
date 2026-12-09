@@ -90,11 +90,21 @@ def _refusal(kind: str) -> dict:
         f"The client does not have authorization to perform action 'Microsoft.Network/{kind}/read'")}}
 
 
-def _arm(refused: str = "", gateways: tuple = (LNG, LNG_FQDN), groups_refused: tuple = ()) -> m.Arm:
+def _generic(gateway: dict) -> dict:
+    """A local gateway as the subscription's resource listing gives it (ISO15c): its id, name, type, no
+    properties."""
+    return {"id": gateway["id"], "name": gateway["name"], "type": "Microsoft.Network/localNetworkGateways",
+            "location": gateway["location"]}
+
+
+def _arm(refused: str = "", gateways: tuple = (LNG, LNG_FQDN), groups_refused: tuple = (),
+         typed: tuple | None = None) -> m.Arm:
     """tests/unit/test_client_network.py's network (its groups rg-net and rg-app), and the client's sites: the
-    local gateways of each group, a VPN site, an ExpressRoute circuit. `refused`, `groups_refused`: what ARM
-    refuses."""
+    local gateways of each group, a VPN site, an ExpressRoute circuit; the subscription's listing by type
+    (ISO15c) names `typed` (`gateways` by default). `refused`, `groups_refused`: what ARM refuses."""
     arm = tcn._arm(refused=refused)
+    arm.serve(f"/subscriptions/{SUB}/resources", {"value": [_generic(g) for g in (gateways if typed is None
+                                                                                  else typed)]})
     for group in ("rg-net", "rg-app"):
         path = f"/subscriptions/{SUB}/resourceGroups/{group}/providers/Microsoft.Network/localNetworkGateways"
         if group in groups_refused:
@@ -121,7 +131,8 @@ def cfg_file(tmp_path, monkeypatch):
 
 def _read(arm: m.Arm | None = None) -> dict:
     from glorfindel.providers.azure.client_network import read_client_network
-    return read_client_network((arm or _arm()).network())
+    arm = arm or _arm()
+    return read_client_network(arm.network(), arm.resources())
 
 
 def _saved(arm: m.Arm | None = None, at: datetime | None = None) -> cn.Snapshot:
@@ -200,11 +211,15 @@ def test_a_group_refused_is_said_and_the_other_groups_read():
 
 
 def test_the_groups_a_listing_not_read_leaves_unknown_are_said():
-    """M359: the VNets refused, the groups they would have named are unknown — the local gateways' listing is
-    partial, said; the groups the other listings name are still read."""
-    read = _read(_arm(refused="virtualNetworks"))
+    """M359: the VNets refused and (ISO15c) the subscription's listing by type too, the groups the VNets would
+    have named are unknown — the local gateways' listing is partial, said; the groups the other listings name
+    are still read. The listing by type read, no group is unknown (tests/unit/test_client_network.py)."""
+    arm = _arm(refused="virtualNetworks")
+    arm.serve(f"/subscriptions/{SUB}/resources", _refusal("resources"), 403)
+    read = _read(arm)
     assert [(u["key"], u["what"], u["code"]) for u in read["unread"]] == [
         ("vnets", "VNet", "forbidden"),
+        ("local_gateways", "local network gateways (the subscription's listing by type)", "forbidden"),
         ("local_gateways", "local network gateways (groups unknown)", "incomplete")]
     assert [g["name"] for g in read["local_gateways"]] == ["lng-nantes", "lng-paris"]
 

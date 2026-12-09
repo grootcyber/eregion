@@ -5,10 +5,10 @@
 # Dependabot proposes that bump every Monday, for both Dockerfiles at once (.github/dependabot.yml), and
 # the release gate refuses a release whose packages carry a High or Critical CVE fixed upstream
 # (scripts/image_cves.py) — no apt-get upgrade here: the image stays what its digest says, but for
-# the one exception written and dated below (OSSL1), each package at its exact version.
+# the two exceptions written and dated below (OSSL1, LIBC2), each package at its exact version.
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-# OSSL1 (#1784) — the one exception, Jonathan's decision of 06/12. openssl, libssl3t64 and openssl-provider-legacy
+# OSSL1 (#1784) — the first exception, Jonathan's decision of 06/12. openssl, libssl3t64 and openssl-provider-legacy
 # carry seven High CVEs in the base's 3.5.9-1~deb13u1: CVE-2026-84786, CVE-2026-95691, CVE-2026-95692,
 # CVE-2026-107494, CVE-2026-107496, CVE-2026-121482 and CVE-2026-124709 (all but CVE-2026-95691 in
 # openssl-provider-legacy too); Debian fixed them in 3.5.10-1~deb13u1, from trixie-security, a suite the base
@@ -16,13 +16,23 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 # named: never an apt-get upgrade, never a free version. The base's Debian 13.8 carries the fixes the two
 # earlier exceptions installed (ZLIB1's zlib1g +deb13u1, LIBC1's libc6 and libc-bin +deb13u5): their layers
 # left with this bump.
-# Remove this layer as soon as the base digest carries openssl, libssl3t64 and openssl-provider-legacy
-# 3.5.10-1~deb13u1 or newer: in the very PR of Dependabot's bump that brings it (docs/operations.md,
-# « Les images publiées »). If Debian replaces this version in the suites the base reads, apt-get no longer
-# finds it and the build breaks loudly — on purpose: the decision is taken again, never another version
-# slipped in unseen. Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
+# Remove these three packages from the layer as soon as the base digest carries openssl, libssl3t64 and
+# openssl-provider-legacy 3.5.10-1~deb13u1 or newer: in the very PR of Dependabot's bump that brings it
+# (docs/operations.md, « Les images publiées »). If Debian replaces this version in the suites the base reads,
+# apt-get no longer finds it and the build breaks loudly — on purpose: the decision is taken again, never another
+# version slipped in unseen. Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
+# LIBC2 (#1918) — the second exception, Jonathan's decision of 09/12, in the same layer: one layer, each package
+# named at its exact version. libc6 and libc-bin carry two High CVEs in the base's 2.41-12+deb13u5:
+# CVE-2026-84243 and CVE-2026-136270; Debian fixed them in 2.41-12+deb13u6, from trixie-security, a suite the
+# base already reads, and no digest of python:3.12-slim carries the fix yet (the digest of 06/12 is still the
+# one served on 09/12). This exact version, both packages named: never an apt-get upgrade, never a free
+# version; they bring no other package (apt-get install --dry-run on the base, measured on 09/12).
+# Remove libc6 and libc-bin from the layer as soon as the base digest carries them at 2.41-12+deb13u6 or newer:
+# in the very PR of Dependabot's bump that brings it (docs/operations.md, « Les images publiées »); the layer
+# itself leaves with the last of its exceptions. If Debian replaces this version, the build breaks loudly, as
+# for OSSL1 — on purpose. Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 && \
+    apt-get install -y --no-install-recommends openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

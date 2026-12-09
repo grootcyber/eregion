@@ -442,10 +442,14 @@ refus aura toujours des trous). La garde lit deux journaux de `ci.yml` : celui d
 `pull_request` du dépôt lui-même sur la tête relue, jamais d'un fork ni d'une PR dont GitHub ne dit pas
 l'origine), et celui du run `push` de `main` sur le commit où cette CI a fusionné (« Merge <tête> into
 <base> », que dit actions/checkout ; un `main` rouge, ce que la nuit corrige, se lit encore). Pour chaque
-job « lint + tests » (3.11 et 3.12) :
+job « lint + tests » (3.11 et 3.12), avec le job « invariants » du même Python quand le run en a un (CIJ1,
+#1923 : la machine d'invariants d'Azure y est sortie de « lint + tests » ; un run d'avant n'en a pas, la
+machine y est une étape de « lint + tests », et les deux formes comptent les mêmes étapes et les mêmes
+tests) :
 - les lignes de résumé de pytest (« N passed, M skipped, K xfailed … in Ss ») : la dernière de chaque
   étape seulement (une ligne qu'un test imprime plus tôt dans son étape, par `capsys.disabled()`, n'est
-  jamais celle qui compte), sommées ; autant d'étapes lues des deux côtés (une base tronquée n'est jamais
+  jamais celle qui compte), sommées sur les étapes des deux jobs (le refus nomme alors
+  « lint + tests (py3.x) + invariants (py3.x) ») ; autant d'étapes lues des deux côtés (une base tronquée n'est jamais
   comparée) ;
 - **jamais un compte net** (la troisième relecture) : les tests lancés (passed + failed + skipped + xfailed +
   xpassed) doivent monter d'au moins le nombre de fonctions `test*` que le diff ajoute par leur nom dans les
@@ -453,8 +457,8 @@ job « lint + tests » (3.11 et 3.12) :
   sa classe, un fichier déplacé dans `build/`, un `@dataclass`) ;
 - les sautés, les xfailed et les désélectionnés ne doivent pas **monter** (un test désélectionné n'est pas
   un test lancé : il ne compte pas parmi eux) ;
-- le compte de `scripts/mutant_anchors.py` (« N mutants and C of the control set ») : ni l'un ni l'autre ne
-  doit baisser ;
+- le compte de `scripts/mutant_anchors.py` (« N mutants and C of the control set »), dans le seul job
+  « lint + tests » (le job « invariants » ne le lance pas) : ni l'un ni l'autre ne doit baisser ;
 - une ligne qui ne se lit pas est un refus ; chaque appel à `gh` nomme le dépôt d'`origin` (`--repo`).
 
 Cela tient un test sorti du run (un fichier déplacé où pytest ne regarde pas, un `__init__` sur sa classe,
@@ -719,6 +723,23 @@ la main s'ils ne s'appliquent plus. **Ce que couvre chacun** :
   deux étapes de `mutants.yml`, au budget de la porte (500 séquences) : environ 45 min une tranche sur 14
   au modèle du harnais (`mutation_check.py --plan 14`), qui est optimiste d'un facteur 1,2 à 1,3. Ce
   n'est pas dans le patch.
+
+**Le job des invariants, le patch de Jonathan** (`docs/patches/CIJ1-invariants-job.patch`, CIJ1, #1923).
+La machine d'invariants d'Azure quitte le job `lint + tests` de `ci.yml` pour un job à elle,
+`invariants (py3.11)` et `invariants (py3.12)`, requis comme le reste (le pourquoi et ce qui a été mesuré :
+`docs/operations.md`, « La machine d'Azure dans un job à elle, requis »). Le patch porte `ci.yml`, ses tests
+(`tests/unit/test_workflows.py`), les mutants de CI12 ré-ancrés et ceux de CIJ1 sur le workflow
+(`scripts/mutants/CIJ1-workflow.py`) ; jamais lui-même. `tests/unit/test_workflows.py` vérifie qu'il
+s'applique, ou qu'il l'est déjà, sur ses seuls fichiers, et, une fois retiré, que `ci.yml` a le job. **Les
+gestes de Jonathan, dans l'ordre** :
+1. sur la branche de la PR, `git apply docs/patches/CIJ1-invariants-job.patch`, puis `git rm
+   docs/patches/CIJ1-invariants-job.patch`, un commit, le push, et la fusion dans l'interface, CI verte ;
+2. **après la fusion**, ajouter `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset
+   « main » (plus bas, « Les règles du dépôt ») — avant, un check qu'aucun job ne produit ferait attendre
+   chaque PR ;
+3. **après que le CD a déployé la 0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour,
+   puis `make imladris-cd-check` (`infra/glorfindel-host/README.md`, « CIJ1 change l'agent ») — avant,
+   l'agent refuserait toute release d'avant CIJ1.
 
 ## Le manuel de pilotage (MAN0, #640)
 
@@ -1025,7 +1046,7 @@ Une fois la bascule vérifiée :
 ## Les règles du dépôt (SEC12, Jonathan)
 
 **Settings → Rules → Rulesets → New ruleset**, deux fois. Les rulesets s'ajoutent à la protection
-classique de `main`, sans la remplacer. **Ne retire la protection classique qu'une fois les cinq checks
+classique de `main`, sans la remplacer. **Ne retire la protection classique qu'une fois les sept checks
 ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge deviendrait fusionnable.
 
 1. **« tags » (New tag ruleset ; créée « tags v* » par SEC12, ruleset 26381272).**
@@ -1062,13 +1083,18 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
      - **Restrict deletions** et **Block force pushes** ;
      - **Require a pull request before merging** : 0 approbation requise (un seul mainteneur, et
        l'App ne peut pas approuver sa propre PR), méthode **Squash** ;
-     - **Require status checks to pass**, les **cinq** checks, source GitHub Actions (macOS n'en est
+     - **Require status checks to pass**, les **sept** checks, source GitHub Actions (macOS n'en est
        plus depuis CI5 : il ne tourne plus sur une PR, `docs/operations.md`, « La CI, plus rapide ») :
        - `lint + tests (py3.11)` ;
        - `lint + tests (py3.12)` ;
        - `terraform test (mock providers)` (CI4, `docs/operations.md`) ;
        - `image (glorfindel)` ;
        - `image (annatar)` ;
+       - `invariants (py3.11)` ;
+       - `invariants (py3.12)` (CIJ1, #1923, Jonathan, 09/12 : la machine d'invariants d'Azure dans un job
+         à elle, requise comme le reste ; `docs/operations.md`, « La machine d'invariants, dans son
+         job ». **Ces deux-là s'ajoutent après la fusion du patch qui crée le job**, jamais avant : un
+         check requis qu'aucun job ne produit fait attendre chaque PR) ;
      - **Require review from Code Owners** (SEC-K, #847, décision du 15/11 ; **posé le 18/11**) — **seulement une fois
        SEC-K fusionné** : avant, l'ancien `CODEOWNERS` (sa ligne `*`) ferait attendre chaque PR. Avec
        lui, une PR qui touche un chemin de `.github/CODEOWNERS` (ce que les workflows à secrets ou à
@@ -1082,18 +1108,20 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
        d'administrateur (« For pull requests only », la case de contournement au moment de fusionner),
        comme aujourd'hui pour une PR qui ne passe pas une règle.
 
-   **Le CD d'Imladris bloque une release sur ces cinq checks**, et sur `publish (glorfindel)`, l'image
+   **Le CD d'Imladris bloque une release sur ces sept checks**, et sur `publish (glorfindel)`, l'image
    qu'il tire (H1c, #518) : un autre check rouge ou annulé, macOS compris, est dit dans `#deploy`,
    sans retenir Imladris. L'agent installé tient sa propre copie de la liste (`REQUIRED_CHECKS`, jamais lue
    dans le dépôt) : un check ajouté ou retiré ici demande un `make imladris-cd-install`, et
    `tests/unit/test_host_cd.py` garde les deux listes égales (`infra/glorfindel-host/README.md`,
-   « Le CD d'Imladris »).
+   « Le CD d'Imladris »). Une release dont le commit n'a pas de job `invariants (py…)` (la 0.8.3 et
+   avant) attend une heure puis est refusée : un retour arrière vers elle passe par
+   `make imladris-start REF=<tag>`, jamais par le CD (CIJ1, le prix accepté par Jonathan).
 
 **Vérifier :**
 - avec ton identité : `gh api repos/grootcyber/eregion/rulesets` liste les deux règles, et
   `gh api repos/grootcyber/eregion/rulesets/<id>`, pour chacune, montre `bypass_actors` avec le rôle
   admin (`"actor_type": "RepositoryRole"`, et `"actor_id": 5`, l'id habituel du rôle admin : à confirmer à la lecture). `gh api repos/grootcyber/eregion/rules/branches/main`
-  donne les règles actives sur `main`, dont les cinq checks ;
+  donne les règles actives sur `main`, dont les sept checks ;
 - **un essai de la dérogation, depuis le web** : publie une release d'essai (`v0.0.0-sec12-essai`, une
   pré-version, sur `main`), vérifie qu'elle passe, puis supprime-la, avec son tag (la page de la
   release, puis Tags). Le CD d'Imladris ne la suit pas : une pré-version n'est pas la dernière release ;

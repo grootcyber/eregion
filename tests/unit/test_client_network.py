@@ -48,8 +48,10 @@ def _arm(vnets: list[dict] | None = None, refused: str = "") -> m.Arm:
     """The client's network as ARM lists it: two VNets, a NAT gateway's IP, a NIC's, one not
     allocated, a public prefix, a load balancer's private frontend — and (ISO15) no site of the client:
     no VPN site, no ExpressRoute circuit, no local network gateway in the groups those hold (rg-net,
-    rg-app; tests/unit/test_client_sites.py serves them). `refused`: a listing ARM refuses."""
+    rg-app; tests/unit/test_client_sites.py serves them), none in the subscription's listing by type
+    (ISO15c). `refused`: a listing ARM refuses."""
     arm = m.Arm()
+    arm.serve(f"/subscriptions/{SUB}/resources", {"value": []})
     for group in ("rg-net", "rg-app"):
         arm.serve(f"/subscriptions/{SUB}/resourceGroups/{group}/providers/Microsoft.Network/localNetworkGateways",
                   {"value": []})
@@ -103,7 +105,8 @@ def cfg_file(tmp_path, monkeypatch):
 
 def _read(arm: m.Arm | None = None) -> dict:
     from glorfindel.providers.azure.client_network import read_client_network
-    return read_client_network((arm or _arm()).network())
+    arm = arm or _arm()
+    return read_client_network(arm.network(), arm.resources())
 
 
 def _saved(cfg=None, arm=None, at=None) -> cn.Snapshot:
@@ -130,20 +133,19 @@ def test_the_read_lists_the_vnets_and_every_public_ip_of_the_client():
 def test_a_listing_refused_is_said_and_the_others_read():
     read = _read(_arm(refused="publicIPAddresses"))
     assert read["public_ips"] == [] and read["vnets"]
-    unread, groups = read["unread"]
+    [unread] = read["unread"]
     assert unread["what"] == "IP publiques" and unread["code"] == "forbidden"
     assert "droits" in unread["error"]
-    # ISO15: the local gateways are listed by group — the groups the public IPs hold, unknown, said.
-    assert (groups["key"], groups["what"], groups["code"], groups["error"]) == (
-        "local_gateways", "local network gateways (groups unknown)", "incomplete", "IP publiques not read")
+    # ISO15c: the groups that hold a local gateway come from the subscription's listing by type — none left
+    # unknown by the public IPs not read (tests/unit/test_client_sites_by_type.py: when that listing fails too).
 
 
 def test_the_read_writes_nothing():
     arm = _arm()
     _read(arm)
     # SEC2c: the NICs too; ISO15: the VPN sites, the ExpressRoute circuits, the local gateways of each group
-    # the listings hold (rg-net, rg-app).
-    assert arm.writes == [] and len(arm.requests) == 9
+    # the listings hold (rg-net, rg-app); ISO15c: the subscription's resources listed by type, once.
+    assert arm.writes == [] and len(arm.requests) == 10 and len(arm.sent(f"/subscriptions/{SUB}/resources")) == 1
     assert sorted(r["path"].split("/")[4] for r in arm.sent("/localNetworkGateways")) == ["rg-app", "rg-net"]
 
 

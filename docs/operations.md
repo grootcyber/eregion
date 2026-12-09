@@ -3950,12 +3950,11 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
   d'équilibreur, préfixes publics, IP non associées), sur l'abonnement de la watch — ce que son rôle
   **Reader** y voit : `Microsoft.Network/virtualNetworks/read`, `publicIPAddresses/read`,
   `publicIPPrefixes/read`, `loadBalancers/read`, et (ISO15, #1709) les sites du client que
-  l'abonnement déclare — `localNetworkGateways/read` (par groupe : ceux que tiennent les autres
-  listes), `vpnSites/read`, `expressRouteCircuits/read` (les préfixes publics d'un peering Microsoft ;
+  l'abonnement déclare — `localNetworkGateways/read` (par groupe : ceux que nomme la liste des ressources de
+  l'abonnement filtrée sur leur type, `resources/read`, ISO15c, et ceux que tiennent les autres listes), `vpnSites/read`, `expressRouteCircuits/read` (les préfixes publics d'un peering Microsoft ;
   jamais les routes apprises par BGP) —, qu'il porte déjà ; aucun droit nouveau (`docs/azure.md`, « Les
-  sites du client, lus avant un blocage »). Une passerelle de réseau local dans un groupe où la
-  découverte ne lit rien d'autre, ou un réseau que seul BGP annonce : le déclarer dans `never_block` ou
-  un réseau nommé. Une adresse
+  sites du client, lus avant un blocage »). Un réseau que seul BGP annonce, ou un site d'un autre
+  abonnement : le déclarer dans `never_block` ou un réseau nommé. Une adresse
   de ce réseau n'est **jamais bloquée**. Gardé dans `runs/glorfindel/network/client_network.json`, que la watch seule écrit (la console et le bot le lisent en lecture seule ; jamais dans `~/.glorfindel`, qu'ils écrivent). **Une liste
   non fiable** — jamais lue, illisible (pas du JSON, ou un JSON d'une autre forme : une liste qui n'en est pas une, ISO9b), une lecture partielle (une liste refusée : elle garde la valeur
   de la lecture d'avant, avec son heure) ou en échec, une liste qu'on ne peut pas écrire, une heure de
@@ -6487,7 +6486,7 @@ en même temps, une vingtaine de jobs, les runs attendaient jusqu'à 15 minutes)
   (`--author "github-actions[bot]"` ; `app/github-actions`, la forme écrite jusqu'au 23/11, ne trouvait rien : une issue s'ouvrait à chaque rouge, #1094) : une issue du même titre ouverte par un autre n'est pas la sienne.
   **Un macOS rouge ou annulé sur le commit d'une release ne retient pas le CD d'Imladris** (H1c, #518) :
   macOS n'est pas un check requis de `main`, le CD le dit dans `#deploy`, en orange, sans mention,
-  et déploie. Seuls les cinq checks requis et `publish (glorfindel)` bloquent
+  et déploie. Seuls les sept checks requis (CIJ1) et `publish (glorfindel)` bloquent
   (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). L'agent installé avant H1c, lui,
   le refuse encore : `make imladris-cd-install` avant de publier la release qui porte H1c.
 - **200 séquences d'invariants sur une PR**, 500 sur un push sur `main`, 10 000 la nuit
@@ -6533,7 +6532,8 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
   seul processus.
   Sur un runner (4 vCPU), l'étude estime l'étape des tests de 13,5 à environ 5 min, une PR verte en 6 à
   8 min au lieu de 14,6 : à mesurer sur les premières PR.
-- **La machine d'Azure seule, après le reste** (CI12, #899, 18/11). Le job `lint + tests (py3.12)` d'un
+- **La machine d'Azure seule, après le reste** (CI12, #899, 18/11 ; depuis CIJ1, dans un job à elle,
+  ci-dessous). Le job `lint + tests (py3.12)` d'un
   push sur `main` tombait de plus en plus souvent (le 17/11 sur f22b9d6c, le 18/11 sur e13824bf,
   c64b2bdb et 21de24aa), jamais sur un contre-exemple : une relance passait. **Ce qui a été mesuré**
   (les journaux de dix jobs du 17 et du 18/11, sans appel payant) :
@@ -6602,6 +6602,43 @@ chaque mutant sur l'arbre publié, une fois, sans travail en double. Le côté h
     (−30 %) ; 60 séquences : de 31 à 19 s. Projeté sur un runner à 500 : de 220 à 360 s au lieu de 319
     à 514. Le pire cas reste au-dessus de 5 min, à 2 min de la pile des 480 s : relever le délai de
     cette étape (`-o faulthandler_timeout`) est un geste de Jonathan sur le workflow.
+- **La machine d'Azure dans un job à elle, requis** (CIJ1, #1923, décisions de Jonathan du 09/12 :
+  « Separate invariant job », puis « Requis partout »). **Ce qui a été mesuré** : sur le push de `main`
+  du commit de la 0.8.3 (run 48347556032), le job `lint + tests (py3.12)` a démarré vers 16:19:45, sa
+  suite en quatre processus a pris 22:50, la machine n'a démarré qu'à 16:43:44 et la borne de 30 min l'a
+  coupée à 16:49:45, après plus de 6 min (le même cas sous 3.11, plus tôt ce jour-là). Sur les six
+  derniers pushs, le job prenait de 18 à 31 min : la suite a grossi, la machine après elle n'avait plus
+  sa place.
+  - **Ce qui change** (`.github/workflows/ci.yml`, par le patch `docs/patches/CIJ1-invariants-job.patch`
+    que Jonathan pose : l'App n'a pas le droit Workflows). L'étape de la machine quitte `lint + tests`
+    pour un job `invariants`, nommé `invariants (py${{ matrix.python-version }})` : les mêmes événements
+    (jamais la nuit, qui est à macOS et aux 10 000 séquences d'`invariants.yml`), le même runner, 3.11 et
+    3.12, `fail-fast: false`, jamais `needs: test` (son verdict, quel que soit celui du reste, comme
+    CI12 la lançait après une suite rouge). Il installe le verrou comme `lint + tests` (retenté, CI8),
+    restaure la base de la nuit, et lance `pytest tests/unit/test_invariants.py -q -o
+    faulthandler_timeout=480` au même budget (200 sur une PR, 500 sur un push) et avec la même base.
+    **Pas de modèle de ChromaDB** : mesuré, la machine passe avec un `HOME` jetable sans
+    `~/.cache/chroma`, sans rien télécharger (40 séquences, 17 s) ; `invariants.yml` n'en a pas non plus.
+  - **Sa borne, 20 min** : l'installation, environ 2 min, puis la machine seule, de 3 à 6 min à 500
+    séquences selon CI12, plus de 6 le 09/12 avant la coupe ; plus du double de marge, et un blocage écrit
+    sa pile à 8 min, avant la borne.
+  - **`lint + tests` garde son nom à l'octet et sa borne de 30 min** (la décision de Jonathan). **Sa
+    marge, désormais** : le 09/12, la suite seule finissait vers la 24e minute du job ; il reste donc
+    environ 6 min (20 %). À relire sur les premiers pushs : si la suite grossit encore, c'est la
+    prochaine borne à revoir.
+  - **Requis partout** : la règle de `main` (`docs/sessions.md`, « Les règles du dépôt »), le CD
+    d'Imladris (`REQUIRED_CHECKS`, `infra/glorfindel-host/README.md`, « Le CD d'Imladris ») et la garde
+    de nuit, qui somme les tests du job `invariants` avec ceux du `lint + tests` du même Python
+    (`docs/sessions.md`, « La nuit »). **Le prix accepté** : le CD refuse, faute des deux checks, un
+    retour arrière vers une release d'avant CIJ1 (la 0.8.3 et avant) ; le secours reste `make
+    imladris-start REF=<tag>`.
+  - **Les gestes de Jonathan, dans l'ordre** : (1) sur la branche de la PR, `git apply
+    docs/patches/CIJ1-invariants-job.patch`, `git rm docs/patches/CIJ1-invariants-job.patch`, un commit,
+    le push, puis la fusion dans l'interface, CI verte ; (2) **après la fusion**, ajouter
+    `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset « main » (avant, un
+    check qu'aucun job ne produit ferait attendre chaque PR) ; (3) **après que le CD a déployé la
+    0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour, puis `make
+    imladris-cd-check`.
 - **Sur un poste, la suite en priorité basse** (NICE1, #620). Hors CI (`CI` absente ou
   vide), dès que pytest charge `tests/unit/conftest.py`, chaque processus qui collecte (le pytest seul,
   chaque worker de xdist, chaque run d'un mutant) se monte à `nice 10`, jamais plus bas que ce qu'il
@@ -6828,15 +6865,18 @@ job par image décide lui-même, dans son premier step, de construire ou de pass
 `notify.yml`. `tests/unit/test_workflows.py` exige que chaque workflow lancé par un push, une PR ou
 la nuit y figure, sauf ses exceptions écrites (Notify lui-même, Roadmap, vert par conception).
 
-**Et le CD d'Imladris** : il ne bloque une release que sur les cinq checks requis de `main` et sur
-`publish (glorfindel)`, l'image qu'il tire (H1c, #518, décision de Jonathan du 04/11). `image
+**Et le CD d'Imladris** : il ne bloque une release que sur les sept checks requis de `main` et sur
+`publish (glorfindel)`, l'image qu'il tire (H1c, #518, décision de Jonathan du 04/11 ; les deux
+`invariants (py…)` depuis CIJ1, #1923, le 09/12). `image
 (glorfindel)` et `image (annatar)` en sont : un job `image` rouge sur `main` fait donc refuser la
 release, avant même son préflight. Un autre check rouge ou annulé (macOS sans runner, un composant,
 les profils compose) est dit dans `#deploy`, en orange, sans retenir Imladris ; en cours, il ne retarde
 rien (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). La liste est une constante de
 l'agent installé, `REQUIRED_CHECKS`, égale à celle de `docs/sessions.md` (« Les règles du dépôt »)
 par un test : un check requis ajouté ou retiré demande les deux, puis `make
-imladris-cd-install`. L'étape 2 de #267, décidée par Jonathan le 29/10 : la section suivante.
+imladris-cd-install` (pour CIJ1 : après le déploiement de la 0.8.4 par le CD, jamais avant ; une release
+d'avant CIJ1 n'a pas les deux `invariants (py…)` et serait refusée, retour arrière compris : le secours
+est `make imladris-start REF=<tag>`). L'étape 2 de #267, décidée par Jonathan le 29/10 : la section suivante.
 
 ## Les images publiées (CI3, #267, 29/10)
 
@@ -7034,6 +7074,8 @@ mais qu'aucun digest de `python:3.12-slim` ne porte encore, la décision se pren
 une couche juste après le `FROM`, sous root, installe ce paquet **à sa version corrigée exacte**, depuis
 une source que l'image de base lit déjà, identique à l'octet dans les deux Dockerfile, commentée (la
 décision et sa date, les CVE, la version de la base et la version corrigée, sa source, quand la retirer).
+**Une seule couche pour toutes les exceptions en vigueur** : une nouvelle exception y ajoute ses paquets,
+chacun nommé à sa version, et son commentaire à côté des autres ; jamais un deuxième `RUN apt-get`.
 Jamais un `apt-get upgrade`, jamais une version libre. Le prix est connu : deux constructions du même
 commit tirent le même paquet tant que Debian sert cette version ; si Debian la remplace, `apt-get` ne la
 trouve plus et la construction casse bruyamment — c'est voulu, la décision se reprend, aucune autre
@@ -7047,8 +7089,11 @@ Les deux premières : `zlib1g` (ZLIB1, #962, décision du 20/11 : CVE-2026-85091
 Debian 13.8 porte leurs correctifs, mesuré (`libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en
 `+deb13u1`).
 
-**L'exception d'aujourd'hui : `openssl`, `libssl3t64` et `openssl-provider-legacy`** (OSSL1, #1784 ;
-décision de Jonathan du 06/12). La porte de la 0.8.0 refusait les deux images (debian 13.7) : les trois
+**Les exceptions d'aujourd'hui : OSSL1 et LIBC2**, dans cet ordre, dans la même couche ; l'en-tête des
+deux Dockerfile les nomme toutes les deux.
+
+**OSSL1 : `openssl`, `libssl3t64` et `openssl-provider-legacy`** (#1784 ; décision de Jonathan du 06/12).
+La porte de la 0.8.0 refusait les deux images (debian 13.7) : les trois
 paquets en `3.5.7-1~deb13u3`, sept CVE High (CVE-2026-84786, CVE-2026-95691, CVE-2026-95692,
 CVE-2026-107494, CVE-2026-107496, CVE-2026-121482, CVE-2026-124709 ; CVE-2026-95691 ne touche pas
 `openssl-provider-legacy`), corrigées en `3.5.10-1~deb13u1`. La montée de la base vers le digest du 06/12
@@ -7056,20 +7101,42 @@ CVE-2026-107494, CVE-2026-107496, CVE-2026-121482, CVE-2026-124709 ; CVE-2026-95
 sur cette base (`apt-get update && apt-cache policy openssl libssl3t64 openssl-provider-legacy`),
 `3.5.10-1~deb13u1` vient de **trixie-security**, et `scripts/image_cves.py scan` sur la base seule voit
 ces sept CVE, rien d'autre. Les deux Dockerfile installent donc ces trois paquets, **nommés tous les
-trois, à cette version exacte**, dans la seule couche d'exception, juste après le `FROM`. Mesuré sur les
+trois, à cette version exacte**, dans la couche d'exception, juste après le `FROM`. Mesuré sur les
 deux images construites le 06/12 : `openssl`, `libssl3t64` et `openssl-provider-legacy` en
 `3.5.10-1~deb13u1`, `libc6` et `libc-bin` en `2.41-12+deb13u5`, `zlib1g` en `+deb13u1`, sans couche de
 ZLIB1 ni de LIBC1, et `scripts/image_cves.py scan` ne voit plus aucune vulnérabilité High ou Critical
-corrigée en amont dans les paquets du système. **Le retrait** : quand Dependabot propose un digest dont les
-trois paquets sont en `3.5.10-1~deb13u1` ou plus récents
+corrigée en amont dans les paquets du système (la base de grype du 06/12). **Le retrait** : quand Dependabot
+propose un digest dont les trois paquets sont en `3.5.10-1~deb13u1` ou plus récents
 (`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W openssl libssl3t64 openssl-provider-legacy`),
-retirer la couche d'OSSL1 dans la même PR, avec son commentaire, et son nom de l'en-tête des deux
-Dockerfile (« no apt-get upgrade here » reste la règle). Tests : `tests/unit/test_image_cves.py` (la même
-couche à l'octet, les trois paquets à la version exacte, juste après le `FROM` et avant tout `USER`, aucun
-`apt-get install` sans version, les exceptions écrites et rien d'autre installé, sa raison et son retrait
-dits, l'en-tête qui la nomme) ; avec `EREGION_OSSL1_IMAGES=<image>,<image>`, la suite lit les versions dans
-des images déjà construites sur le poste (sautée sinon, jamais en CI). Mutants M1853–M1857
-(`scripts/mutants/OSSL1.py`) ; ceux de ZLIB1 qui tiennent les règles de toute exception (version libre,
+retirer ces trois paquets de la couche dans la même PR, avec le commentaire d'OSSL1, et son nom de l'en-tête
+des deux Dockerfile (« no apt-get upgrade here » reste la règle).
+
+**LIBC2 : `libc6` et `libc-bin`** (#1918 ; décision de Jonathan du 09/12). La porte de la 0.8.3 (PR de
+version #1917) refusait les deux images (Debian 13.8) : les deux paquets en `2.41-12+deb13u5`, deux CVE
+High (CVE-2026-84243 et CVE-2026-136270), corrigées en `2.41-12+deb13u6` ; rien d'autre (les autres
+correspondances : sans correctif, moins graves ou hors des paquets du système). Le 09/12, Docker Hub sert
+toujours le digest du 06/12 (`docker buildx imagetools inspect python:3.12-slim`) : pas de montée de base
+possible. Mesuré sur cette base (`apt-get update && apt-cache policy libc6 libc-bin`) : `2.41-12+deb13u6`
+vient de **trixie-security** ; `apt-get install --dry-run` des cinq paquets à leur version ne tire aucun
+autre paquet (cinq montés, aucun nouveau, aucun retiré) : aucun frère de la glibc à suivre (`libc6-dev`,
+`libc-dev-bin`, `locales`, `libc-l10n` ne sont pas dans l'image). Les deux Dockerfile ajoutent donc ces
+deux paquets, **nommés à `2.41-12+deb13u6` exactement**, à la même couche, après ceux d'OSSL1. Mesuré sur
+les deux images construites le 09/12 : `libc6` et `libc-bin` en `2.41-12+deb13u6`, `openssl`, `libssl3t64`
+et `openssl-provider-legacy` en `3.5.10-1~deb13u1`, `zlib1g` en `+deb13u1` ; `scripts/image_cves.py scan`
+(la base de grype du 09/12) n'y voit aucune vulnérabilité High ou Critical corrigée en amont dans les
+paquets du système, quand la base seule montre les deux de la glibc et celles d'OpenSSL. **Le
+retrait** : quand Dependabot propose un digest dont `libc6` et `libc-bin` sont en `2.41-12+deb13u6` ou plus
+récents (`docker run --rm --entrypoint dpkg-query python:3.12-slim@sha256:<digest> -W libc6 libc-bin`),
+retirer `libc6` et `libc-bin` de la couche dans la même PR, avec le commentaire de LIBC2, et son nom de
+l'en-tête ; la couche part avec sa dernière exception.
+
+Tests : `tests/unit/test_image_cves.py` (la même couche à l'octet, chaque paquet de chaque exception à sa
+version exacte, une seule couche juste après le `FROM` et avant tout `USER`, aucun `apt-get install` sans
+version, les exceptions écrites et rien d'autre installé, la raison, la date et le retrait de chacune dits,
+l'en-tête qui les nomme) ; avec `EREGION_EXCEPTION_IMAGES=<image>,<image>`, la suite lit les versions dans
+des images déjà construites sur le poste (sautée sinon, jamais en CI ; elle remplace
+`EREGION_OSSL1_IMAGES`). Mutants M1853–M1857 (`scripts/mutants/OSSL1.py`) et M7393–M7399
+(`scripts/mutants/LIBC2.py`) ; ceux de ZLIB1 qui tiennent les règles de toute exception (version libre,
 `apt-get upgrade`, après `USER`, paquets recommandés, en-tête muet) portent sur la couche écrite
 (`scripts/mutants/ZLIB1.py`).
 
@@ -7270,7 +7337,7 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
   Avant de cliquer « Publish », les checks `publish (glorfindel)` et `publish (annatar)` de ce commit
   doivent être verts. Sans `publish (glorfindel)`, le CD d'Imladris attend une heure, puis refuse la
   release, sans jamais la construire ; rouge ou annulé, il la refuse. `publish (annatar)` sert
-  Orodruin : le CD le dit seulement (H1c). Le CD ne bloque aussi que sur les cinq checks requis de
+  Orodruin : le CD le dit seulement (H1c). Le CD ne bloque aussi que sur les sept checks requis de
   `main` : un macOS annulé faute de runner ne retient plus la release.
 - **Une release qui change l'agent du CD** (`infra/glorfindel-host/cd/`, H1c par exemple) : `make
   imladris-cd-install` avant de la publier, depuis un checkout de `main` qui la porte.

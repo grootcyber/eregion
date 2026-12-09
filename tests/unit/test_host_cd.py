@@ -972,10 +972,12 @@ def test_a_tag_off_main_is_refused_said_and_not_tried_again(h0):
     assert h0.run().returncode == 0 and len(h0.posts()) == 1 and not any(c.startswith("build") for c in h0.calls())
 
 
-# H1c (#518): the checks that hold a release — the five the rule of main requires, and the job that
-# publishes the image the CD pulls. Every other check is only said.
+# H1c (#518): the checks that hold a release — the seven the rule of main requires, and the job that
+# publishes the image the CD pulls. Every other check is only said. CIJ1 (#1923): Azure's invariant
+# machine in a job of its own, on both Pythons, required as the rest.
+MACHINES = ("invariants (py3.11)", "invariants (py3.12)")
 REQUIRED = ("lint + tests (py3.11)", "lint + tests (py3.12)", "terraform test (mock providers)",
-            "image (annatar)", "image (glorfindel)")
+            "image (annatar)", "image (glorfindel)", *MACHINES)
 HOLDING = REQUIRED + ("publish (glorfindel)",)
 MACOS = "tests (macOS, case-insensitive file system)"
 
@@ -1108,9 +1110,10 @@ def test_another_apps_green_beside_the_actions_run_changes_nothing(h0):
 @pytest.mark.parametrize("red", [True, False])
 def test_a_required_check_on_the_second_page_counts(h0, red):
     """GitHub pages the check runs: a required one red, or present, only on page 2 is read."""
-    h0.fake.check_runs_per_page = 5
+    h0.fake.check_runs_per_page = 7
     late = _check("lint + tests (py3.11)", "failure" if red else "success")
-    # Page 1: three checks not required, then two that hold; page 2: the other three, then the late one.
+    # Page 1: three checks not required, then four that hold; page 2: the other four, then the late one
+    # (CIJ1: eight hold, the seven main requires and the image's).
     h0.fake.gh["checks"][h0.commits["c2"]] = ([_check("notify"), _check("roadmap"), _check("core alone")]
                                               + [_check(n) for n in HOLDING if n != late["name"]] + [late])
     res = h0.run()
@@ -1178,7 +1181,7 @@ def test_the_required_checks_are_the_ones_docs_sessions_lists():
     src = AGENT.read_text(encoding="utf-8")
     (agent,) = [ast.literal_eval(node.value) for node in ast.parse(src).body if isinstance(node, ast.Assign)
                 and [getattr(t, "id", "") for t in node.targets] == ["REQUIRED_CHECKS"]]
-    assert sorted(agent) == sorted(listed) and len(agent) == len(set(agent)) == 5, (agent, listed)
+    assert sorted(agent) == sorted(listed) and len(agent) == len(set(agent)) == 7, (agent, listed)
     assert MACOS not in agent and set(agent) == set(REQUIRED)
     assert 'PUBLISH_CHECK = "publish (glorfindel)"' in src and "BLOCKING = REQUIRED_CHECKS + (PUBLISH_CHECK,)" in src
 
@@ -2157,6 +2160,22 @@ def test_the_main_ci_job_is_waited_for_an_hour_then_refused(h0):
     (h0.cd / "state.json").write_text(json.dumps(state))
     assert h0.run().returncode == 1
     assert "“lint + tests (py3.11)” did not run" in _alerts(h0)[0]["embeds"][0]["description"]
+
+
+@pytest.mark.parametrize("machine", MACHINES)
+def test_a_release_without_the_invariants_jobs_waits_an_hour_then_is_refused(h0, machine):
+    """CIJ1 (#1923, Jonathan, 09/12): the machine's own job is required as the rest. A release whose commit
+    never ran it (0.8.3 and before: the machine was a step of « lint + tests ») waits an hour for it,
+    then is refused — the way back to it is `make imladris-start REF=<tag>`, never the CD."""
+    _checks(h0, **{machine: None})
+    assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") is None
+    assert _titles(h0) == [f"⏳ v0.4.0 is waiting for required CI (“{machine}”)"]
+    state = json.loads((h0.cd / "state.json").read_text())
+    state["waits"][f"v0.4.0 {machine}"] = 12
+    (h0.cd / "state.json").write_text(json.dumps(state))
+    assert h0.run().returncode == 1 and h0.running() == {"v0.3.1"}
+    assert f"“{machine}” did not run" in _alerts(h0)[-1]["embeds"][0]["description"]
+    _nothing_moved(h0)
 
 
 def test_the_version_is_compared_exactly(h0):

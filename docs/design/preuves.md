@@ -1719,6 +1719,30 @@ nombre d'appels au faux Azure peut encore les déplacer : la porte le redira.
 **Mesure** : `--only M3551,M5362 --seed 685882700 --examples 500 --rounds 2` et `--only M6234 --seed
 41533585 --examples 500 --rounds 2`, les graines de la porte : 3/3 attrapés à chaque tour.
 
+### Un survivant de la porte de la 0.8.3 (SRV2)
+
+La porte de la PR de version 0.8.3 (#1917, run 48299747693, job « mutants (every shard, the count) ») a
+mesuré 8 736 mutants attrapés sur 8 737. Le survivant, M8998 (SKY11 : les deux noms de DETECT en haut,
+centrés chacun sur son astre, se touchent), n'est dans aucune liste de survivants connus. Il ne révèle
+aucun défaut de la console : un lot récent a fait passer son test à côté de la ligne mutée. Aucun mutant
+n'est retiré, aucun oracle relâché, aucune liste de survivants élargie.
+
+**La bissection.** Attrapé sur `v0.8.2` et sur SKY15 (893dcabc5), survivant depuis SKY17 (7f186f149).
+M8998 remplaçait, dans `build()` d'`infra_sky_draw.js`, l'ancre décidée (`side`) par celle reçue
+(`anchor`) dans l'appel à `label()`. SKY17 a ajouté `keepClear()`, appelé à chaque tracé juste après
+`build()` (`paint(); place(); keepClear(); lines(); onPlace();`). Il réécrit le `text-anchor` de chaque nom
+depuis ses places (`L.bplaces`), dont la première porte `an: side`. L'ancre passée à `label()` n'atteint
+donc plus l'écran : muter cet argument ne change rien de ce que le test lit.
+
+**Le correctif : ancrer sur la décision.** M8998 mute désormais la ligne qui décide l'ancre
+(`const side = anchor !== 'middle' ? anchor : …` → `const side = anchor;`). Sa valeur nourrit à la fois
+`label()` et les places que lit `keepClear()`. Sous lui, les deux noms en haut, de part et d'autre de
+DETECT, restent centrés chacun sur son astre (`middle`, `middle` au lieu de `end`, `start`) et se touchent :
+`test_detect_s_two_names_apart_one_alone_at_the_top_centred` (`tests/unit/test_console_sky_sun.py`)
+échoue sous lui, vert sur le code. Même description, même cible, même identifiant.
+
+**Mesure** : `--only M8998 --seed 326279132 --examples 500 --rounds 2`, la graine de la porte : attrapé.
+
 ### Trois mutants que la machine ne voyait plus qu'au hasard (MUT4)
 
 La porte de la 0.5.8 (run 42575826306) a rendu trois mutants `FIXED-ONLY`, 0/2 chacun : M19 (un blocage

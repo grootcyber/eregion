@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eregion"
-version = "0.8.2"
+version = "0.8.3"
 description = "Cloud Detection & Response for teams without a SOC — Glorfindel detects and responds, Annatar and Gothmog prove it"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -58,6 +58,9 @@ glorfindel = [
     # (requirements/glorfindel.txt), tests/unit/test_dependency_lock.py holds it.
     "azure-monitor-query>=2.0",
     "azure-mgmt-recoveryservicesbackup>=9.0",
+    # ISO15c (#1831): the local network gateways found over the whole subscription, by resource type
+    # (`resources.list`, Reader) — glorfindel/providers/azure/client_network.py. The same floor as annatar's.
+    "azure-mgmt-resource>=23.0",
     "langgraph>=0.1",
     "anthropic>=0.25",
     # Épinglée (19/10) : 1.106.0 voulait un module mcp absent → plus aucune décision. 1.100.4 (DEP1,
