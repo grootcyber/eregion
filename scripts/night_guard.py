@@ -17,14 +17,15 @@ before each merge, with `--pr N`; a day session may run it too.
 refuse always has holes). It reads, in the log of the PR's own CI (`ci.yml`, a `pull_request` run of the
 repository itself, never of a fork, on HEAD) and in that of main's `push` run on the commit the PR's CI
 merged into (`Merge HEAD into BASE`, as actions/checkout says it), for each « lint + tests » job (Python
-3.11, 3.12):
-- pytest's summary lines (« N passed, M skipped, K xfailed … in Ss »), the last of each step, summed:
-  as many steps read on both sides; the tests run (passed + failed + skipped + xfailed + xpassed) must
+3.11, 3.12), with its « invariants » job of the same Python where the run has one (CIJ1, #1923: Azure's
+invariant machine left « lint + tests » for a job of its own; a run from before has none):
+- pytest's summary lines (« N passed, M skipped, K xfailed … in Ss »), the last of each step, summed over
+  the steps of both jobs: as many steps read on both sides; the tests run (passed + failed + skipped + xfailed + xpassed) must
   rise by at least the `test*` functions the diff adds by name in the collected files under tests/ —
   never a net count, where a test added would cover one taken out of the run; the skipped, the xfailed
   and the deselected may not go up;
-- the mutants that `scripts/mutant_anchors.py` counts (« N mutants and C of the control set »): neither
-  number may go down.
+- the mutants that `scripts/mutant_anchors.py` counts (« N mutants and C of the control set »), in the
+  « lint + tests » job alone (the « invariants » job never runs it): neither number may go down.
 A line that cannot be read is a refusal; every gh call names the repository origin points to (--repo).
 That holds a test taken out of the run however it is done (a file moved where pytest does not look, an
 `__init__` on a class, a skip's condition widened, a plugin), as long as the CI ran it on Linux and no test
@@ -670,6 +671,10 @@ def judge(changes: list[Change], load=load_mutants) -> list[str]:
 # ── What the CI did: the counts of the PR's run against main's ─────────────────────────────────────────
 
 CI_JOBS = ("lint + tests (py3.11)", "lint + tests (py3.12)")
+# CIJ1 (#1923, Jonathan, 09/12): Azure's invariant machine in a job of its own, read with the « lint + tests »
+# of its Python — its tests are summed with theirs, never compared alone: a run from before CIJ1 holds the
+# machine inside « lint + tests », one after it beside; both forms count the same steps.
+MACHINE_JOBS = {"lint + tests (py3.11)": "invariants (py3.11)", "lint + tests (py3.12)": "invariants (py3.12)"}
 # What pytest ran or set aside: a deselected test is no test run, it never counts here (it may not rise).
 COLLECTED_KEYS = ("passed", "failed", "skipped", "xfailed", "xpassed")
 RISING = ("skipped", "xfailed", "deselected")
@@ -727,6 +732,19 @@ def compare_counts(job: str, base: dict | None, head: dict | None, added: int = 
     return out
 
 
+def _with_machine(logs: dict[str, str], job: str) -> dict | None:
+    """The counts of a « lint + tests » job, with those of its « invariants » job when the run has one: one
+    of the two unread is None (a refusal), never the other alone."""
+    counts = pytest_counts(logs[job])
+    machine = MACHINE_JOBS[job]
+    if machine not in logs:
+        return counts
+    extra = pytest_counts(logs[machine])
+    if counts is None or extra is None:
+        return None
+    return {k: counts.get(k, 0) + extra.get(k, 0) for k in {*counts, *extra}}
+
+
 def compare_mutants(job: str, base: tuple | None, head: tuple | None) -> list[str]:
     if base is None or head is None:
         return [f"{job}: the mutants' count (mutant_anchors.py) not read on {'main' if base is None else 'the PR'}"]
@@ -758,7 +776,7 @@ def _ci_run(gh, *, event: str, commit: str, branch: str, conclusions=("success",
 def _job_logs(gh, run_id) -> dict[str, str]:
     jobs = json.loads(gh(["run", "view", str(run_id), "--json", "jobs"])).get("jobs") or []
     return {j["name"]: gh(["run", "view", str(run_id), "--job", str(j["databaseId"]), "--log"])
-            for j in jobs if j.get("name") in CI_JOBS}
+            for j in jobs if j.get("name") in CI_JOBS or j.get("name") in MACHINE_JOBS.values()}
 
 
 def repo_slug(repo: Path) -> str:
@@ -802,7 +820,9 @@ def measure(pr: int, head: str, gh=_gh, slug: str = "", added: int = 0) -> list[
         if job not in heads or job not in bases:
             out.append(f"{job}: its log not read on {'the PR' if job not in heads else 'main'}")
             continue
-        out += compare_counts(job, pytest_counts(bases[job]), pytest_counts(heads[job]), added)
+        machine = MACHINE_JOBS[job]
+        said = f"{job} + {machine}" if machine in heads or machine in bases else job
+        out += compare_counts(said, _with_machine(bases, job), _with_machine(heads, job), added)
         out += compare_mutants(job, mutant_counts(bases[job]), mutant_counts(heads[job]))
     return out
 
