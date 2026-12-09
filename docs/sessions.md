@@ -724,6 +724,23 @@ la main s'ils ne s'appliquent plus. **Ce que couvre chacun** :
   au modèle du harnais (`mutation_check.py --plan 14`), qui est optimiste d'un facteur 1,2 à 1,3. Ce
   n'est pas dans le patch.
 
+**Le job des invariants, le patch de Jonathan** (`docs/patches/CIJ1-invariants-job.patch`, CIJ1, #1923).
+La machine d'invariants d'Azure quitte le job `lint + tests` de `ci.yml` pour un job à elle,
+`invariants (py3.11)` et `invariants (py3.12)`, requis comme le reste (le pourquoi et ce qui a été mesuré :
+`docs/operations.md`, « La machine d'Azure dans un job à elle, requis »). Le patch porte `ci.yml`, ses tests
+(`tests/unit/test_workflows.py`), les mutants de CI12 ré-ancrés et ceux de CIJ1 sur le workflow
+(`scripts/mutants/CIJ1-workflow.py`) ; jamais lui-même. `tests/unit/test_workflows.py` vérifie qu'il
+s'applique, ou qu'il l'est déjà, sur ses seuls fichiers, et, une fois retiré, que `ci.yml` a le job. **Les
+gestes de Jonathan, dans l'ordre** :
+1. sur la branche de la PR, `git apply docs/patches/CIJ1-invariants-job.patch`, puis `git rm
+   docs/patches/CIJ1-invariants-job.patch`, un commit, le push, et la fusion dans l'interface, CI verte ;
+2. **après la fusion**, ajouter `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset
+   « main » (plus bas, « Les règles du dépôt ») — avant, un check qu'aucun job ne produit ferait attendre
+   chaque PR ;
+3. **après que le CD a déployé la 0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour,
+   puis `make imladris-cd-check` (`infra/glorfindel-host/README.md`, « CIJ1 change l'agent ») — avant,
+   l'agent refuserait toute release d'avant CIJ1.
+
 ## Le manuel de pilotage (MAN0, #640)
 
 Décision de Jonathan du 06/11 : son manuel de pilotage reste à jour sans dépendre de la mémoire d'une
