@@ -141,7 +141,10 @@ _MASKERS = {"glorfindel/cli.py": None, "glorfindel/bot.py": None, "glorfindel/tu
             # IR1cf: the identity executor's receipts and its output — the service `identity` reads no model.
             "glorfindel/identity_executor.py": {"_masked"},
             # WTH1: the bot's threads, out of bot.py — a thread's name, a thread of before renamed.
-            "glorfindel/bot_threads.py": {"_thread_name", "_renamed_if_it_names_a_subscription"}}
+            "glorfindel/bot_threads.py": {"_thread_name", "_renamed_if_it_names_a_subscription"},
+            # ISO23c: a deleted VM's rules its reset left, masked in the lines handed to `say` only — the CLI's
+            # console.print; the queue passes no `say` and gets them whole in `left`, no model reads either.
+            "glorfindel/gestures.py": {"reset_apply"}}
 
 
 def test_only_the_cli_masks_never_what_the_model_sees():

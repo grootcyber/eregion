@@ -102,6 +102,19 @@ variable "restore_vms" {
   }
 }
 
+variable "ephemeral_vms" {
+  description = "EPH1 (#1880) : les VM jetables d'un banc daté (Celebrimbor, topo_ephemeral.tf), ajoutées le temps de leur vie à session_drain_vms ET à restore_vms — la coupure des sessions et la neutralisation avant un restore, VM par VM, comme les autres ; jamais par étiquette. La liste remplie vit dans ephemeral.auto.tfvars, ignoré par git : elle ne vaut que sur le poste de l'opérateur, le temps du banc ; la CI et les autres plans d'Imladris la gardent vide. L'exemple commité (ephemeral.auto.tfvars.example) porte les deux noms que le Terraform public donne aux VM jetables. Vide (défaut) : rien ne change. Au démontage : vider la liste et refaire l'apply d'Imladris AVANT de détruire les VM (docs/operations.md, « Les VM jetables du banc (EPH1) »)."
+  type        = list(string)
+  default     = []
+
+  # Les mêmes noms que les deux listes ; un nom déjà dans l'une d'elles, ou deux fois dans les deux
+  # listes réunies, est refusé au plan par la précondition des lectures (main.tf).
+  validation {
+    condition     = length(var.ephemeral_vms) == length(distinct([for n in var.ephemeral_vms : lower(n)])) && alltrue([for n in var.ephemeral_vms : can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", n))])
+    error_message = "ephemeral_vms : des noms de VM, chacun une fois (la casse ignorée)."
+  }
+}
+
 variable "restore_principals" {
   description = "SEC17 : les principaux qui restaurent — celui de la console et celui du bot (leur object id, jamais leur appId), nommés : { console = \"<object id>\", bot = \"<object id>\" }. Hors du dépôt : principals.auto.tfvars, ignoré par git, sur le poste de l'opérateur (principals.auto.tfvars.example). Jamais l'identité de H0 : Glorfindel hébergé ne restaure pas. Vide (défaut) : aucune neutralisation attribuée."
   type        = map(string)
@@ -117,6 +130,12 @@ variable "restore_principals" {
   validation {
     condition     = !contains(keys(var.restore_principals), "executor")
     error_message = "restore_principals : « executor » est réservé à l'exécuteur de restore (restore_executor_enabled), jamais nommé à la main."
+  }
+
+  # TOT1e : « workstation » est le nom que workstation_restore.tf donne à la paire du poste — même raison.
+  validation {
+    condition     = !contains(keys(var.restore_principals), "workstation")
+    error_message = "restore_principals : « workstation » est réservé à la paire du poste (workstation_restore_enabled), jamais nommé à la main."
   }
 }
 
@@ -173,13 +192,30 @@ variable "restore_executor_certificate" {
 }
 
 variable "restore_vault_resource_group" {
-  description = "FS1g : le groupe du coffre du banc, quand il n'est pas celui du banc — l'exécuteur de restore y reçoit aussi « Eregion Glorfindel Restore ». Vide (défaut), ou le groupe du banc : le seul groupe du banc."
+  description = "FS1g : le groupe du coffre du banc, quand il n'est pas celui du banc — l'exécuteur de restore, et la paire du poste (TOT1e), y reçoivent aussi « Eregion Glorfindel Restore » et Reader. Vide (défaut), ou le groupe du banc : le seul groupe du banc."
   type        = string
   default     = ""
 
   validation {
     condition     = var.restore_vault_resource_group == "" || can(regex("^[A-Za-z0-9._()-]{1,90}$", var.restore_vault_resource_group))
     error_message = "restore_vault_resource_group : le nom d'un groupe de ressources, jamais un chemin."
+  }
+}
+
+variable "workstation_restore_enabled" {
+  description = "TOT1e (#1820) : la paire du poste — l'application sous laquelle `make bench-restore` restaure depuis le poste de l'opérateur, distincte de la console : son principal, « Eregion Glorfindel Restore » et Reader sur le groupe du banc (et celui du coffre s'il est distinct), son object id parmi les principaux qui restaurent (Restore Neutralize par VM de restore_vms, Restore Staging sur le compte de transit) — workstation_restore.tf. Faux (défaut) : rien dans le tenant. Vrai : workstation_restore.auto.tfvars (ignoré par git), appliqué par Jonathan (docs/operations.md, « La paire du poste »)."
+  type        = bool
+  default     = false
+}
+
+variable "workstation_restore_certificate" {
+  description = "TOT1e : la partie publique du certificat de la paire du poste (PEM, « BEGIN CERTIFICATE »), sa clé tirée sur le poste de l'opérateur (make bench-restore-key), jamais ici, jamais sur Imladris. Exigée quand workstation_restore_enabled est vrai. Jamais une clé privée : le plan la refuse ; jamais un secret client (il vivrait dans l'état)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.workstation_restore_certificate == "" || (strcontains(var.workstation_restore_certificate, "-----BEGIN CERTIFICATE-----") && !strcontains(upper(var.workstation_restore_certificate), "PRIVATE KEY"))
+    error_message = "workstation_restore_certificate : la partie publique d'un certificat (PEM, BEGIN CERTIFICATE), jamais une clé privée."
   }
 }
 

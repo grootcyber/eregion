@@ -7,9 +7,11 @@
 // The model: { mode, tiles: [InfraSky tiles], lanes, sectors: { <key>: { label, out, own } },
 //   backends: { d: [{ id, name, err }], p: [...], r: [...] }, watch: <the watch's cards>,
 //   heartOf: () => { tone, short, beat } (the watch's beat, console.js watchSaid), reduced: bool,
+//   watchOpen: () => void (the page's « The watch »: its cards, SKY16 — the drawing never knows glorfindel.js),
 //   faults: [{ key, mods: ['d' | 'p' | 'r', ...], word }] (Glorfindel's own, GRD2) }.
 // A focus: { a: <a tile's key> } | { s: <a body's id> } | { b: <a satellite's id> } | { m: 'd' | 'p' | 'r' } | { g: 1 }
-// (Glorfindel's centre: its faults, GRD2) | null.
+// (Glorfindel's centre: its faults, GRD2) | null. A tile's `health` (IDT1, SKY16): '' | 'silent' | 'error' (the watch's
+// Entra ID or control plane, its logs silent or its read in error) — its core grey or red first, as its dot in the table.
 const InfraSkyDraw = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const S = InfraSky, G = S.G, MODS = [['d', 'DETECT'], ['p', 'PROTECT'], ['r', 'RECOVER']];
@@ -53,6 +55,7 @@ const InfraSkyDraw = (() => {
       case 'data-glow': e.setAttribute('data-glow', v); break;
       case 'data-h': e.setAttribute('data-h', v); break;
       case 'data-label': e.setAttribute('data-label', v); break;
+      case 'data-w': e.setAttribute('data-w', v); break;
       case 'fill-opacity': e.setAttribute('fill-opacity', v); break;
       case 'font-family': e.setAttribute('font-family', v); break;
       case 'font-size': e.setAttribute('font-size', v); break;
@@ -118,7 +121,7 @@ const InfraSkyDraw = (() => {
       Object.entries(M.sectors || {}).map(([k, v]) => [k, v.label, !!v.out]), MODS.map(([m]) => (M.backends[m] || []).map(b => [b.id, b.name, !!b.err]))]);
     if (key !== shape) { shape = key; build(); }
     if (focusNow()?.a && !tileBy.has(focusNow().a)) { hover = pin = null; }
-    paint(); place(); lines(); onPlace();
+    paint(); place(); keepClear(); lines(); onPlace();
     if (!raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
   }
 
@@ -145,10 +148,12 @@ const InfraSkyDraw = (() => {
     el('circle', { cx: G.cx, cy: G.cy, r: RO, fill: 'none', stroke: C('border'), 'stroke-dasharray': '2 7', opacity: 0.5 }, L.sectors);
     // The satellites, sized by what they serve; then Glorfindel's ring in three arcs, their names along them.
     const served = id => M.tiles.filter(t => t.law === id || t.nsg === id || t.vault === id).length;
-    const mods = Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)]));
+    // SKY20: side by side as their tiles stand — never by size: the capture's lines no longer cross (SKY21: an order
+    // limits crossings, never forbids them — one that serves both sides crosses another whatever the order).
+    const mods = S.facing(Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)])), M.tiles, bodyOf);
     sats = S.placeSatellites(mods);
     laneIx = {}; Object.keys(sats).forEach((id, i) => { laneIx[id] = i; });
-    L.bsub = {}; L.bcore = {};
+    L.bsub = {}; L.bcore = {}; L.bname = {}; L.bring = {}; L.bplaces = {};
     for (const [id, b] of Object.entries(sats)) {
       const [x, y] = b.at, a = Math.atan2(y - G.cy, x - G.cx), [sx, sy] = S.polar(a, G.RG + 4), col = C(S.COLOR[b.mod]);
       el('line', { x1: sx, y1: sy, x2: x, y2: y, stroke: col, 'stroke-width': 1.4, opacity: 0.55 }, L.figure);
@@ -156,7 +161,7 @@ const InfraSkyDraw = (() => {
       el('title', {}, g).textContent = b.more ? `${b.more.length} more` : b.name;
       el('circle', { cx: x, cy: y, r: b.r + 8, fill: 'transparent' }, g);
       el('circle', { cx: x, cy: y, r: b.r + 4, fill: col, opacity: 0.12 }, g);
-      el('circle', { cx: x, cy: y, r: b.r, fill: C('bg'), stroke: b.err ? C('red') : col, 'stroke-width': 2.4, 'data-ring': 1 }, g);
+      L.bring[id] = el('circle', { cx: x, cy: y, r: b.r, fill: C('bg'), stroke: b.err ? C('red') : col, 'stroke-width': 2.4, 'data-ring': 1 }, g);
       // SKY13: its core, painted — the NSG's own card in the tone of any body; its module's colour at rest.
       L.bcore[id] = el('circle', { cx: x, cy: y, r: b.r * 0.42, fill: col, 'data-core': 1 }, g);
       const ux = (x - G.cx) / G.RB, uy = (y - G.cy) / G.RB, o = b.r + 8, ly = y + uy * o + 4 + (uy < -0.5 ? -4 : uy > 0.5 ? 6 : 0);
@@ -165,10 +170,12 @@ const InfraSkyDraw = (() => {
       // name as the line under it (SKY11, #1435: the names were centred, and touched), a lone one at the top centred.
       const side = anchor !== 'middle' ? anchor : ux < -0.02 ? 'end' : ux > 0.02 ? 'start' : 'middle';
       const sx2 = x + ux * o + (side === anchor ? 0 : side === 'start' ? -6 : 6);
-      label(sx2, ly, b.name, col, 11, 700, side, g);
+      L.bname[id] = label(sx2, ly, b.name, col, 11, 700, side, g);
       // SKY4: what its module's block says of it, under its name (above, for a satellite over the ring): the card is
       // closed at rest.
-      L.bsub[id] = label(sx2, uy < -0.5 ? ly - 13 : ly + 12, '', C('dim'), 9, 600, side, g);
+      const sy2 = uy < -0.5 ? ly - 13 : ly + 12;
+      L.bsub[id] = label(sx2, sy2, '', C('dim'), 9, 600, side, g);
+      L.bplaces[id] = S.labelPlaces({ nx: sx2, ny: ly, sx: sx2, sy: sy2, an: side }, { cx: x, cy: y, r: b.r });   // SKY17
     }
     el('circle', { cx: G.cx, cy: G.cy, r: G.RG, fill: C('bg') }, L.figure);
     L.alarm = el('g', {}, L.figure);
@@ -199,7 +206,7 @@ const InfraSkyDraw = (() => {
     el('circle', { cx: bx, cy: by, r: br + 6, fill: 'transparent' }, L.badge);         // the pointer's reach
     el('circle', { cx: bx, cy: by, r: br, fill: C('orange'), stroke: C('bg'), 'stroke-width': 2.5, class: 'sky-pulse' }, L.badge);
     L.badgeN = el('text', { x: bx, y: by + 3.5, fill: C('bg'), 'font-family': 'JetBrains Mono, ui-monospace, monospace', 'font-size': 10, 'font-weight': 800, 'text-anchor': 'middle' }, L.badge);
-    L.watch = label(G.cx, G.cy - G.RG - 46, '', C('red'), 10.5, 700, 'middle', L.figure);
+    L.watch = label(G.cx, G.cy - G.RG - 46, '', C('red'), 10.5, 700, 'middle', L.figure, { 'data-w': 1, class: 'sky-watch' });
     // The suns, a system each: its orbit, its glow, its core. SKY11 (#1435; Jonathan 01/12, on a mockup): no ring — its
     // planets speak for themselves, its line says them in words; its core the group itself (its own card, when grouped by
     // resource group), in the tone of any body: green at rest. Painted at each refresh.
@@ -210,8 +217,8 @@ const InfraSkyDraw = (() => {
       el('circle', { cx: x, cy: y, r: b.pr, fill: 'none', stroke: C('border'), 'stroke-dasharray': b.out ? '3 5' : '2 4', opacity: 0.9 }, g);
       const glow = el('circle', { cx: x, cy: y, r: b.rs * 2.5 }, g);
       const heart = el('circle', { cx: x, cy: y, r: b.rs, 'fill-opacity': b.out ? 0.35 : 1, 'data-core': 1 }, g);
-      label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
-      L.sun[b.id] = { g, glow, heart, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
+      const name = label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
+      L.sun[b.id] = { g, glow, heart, name, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
     }
     // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, the
     // NSG that is its satellite (SKY13), none.
@@ -234,7 +241,8 @@ const InfraSkyDraw = (() => {
 
   // ── Painted at each refresh: colours, halos, what a hover dims, the watch's waves ─────────────────────────
   const served = f => S.served(f, M.tiles, laid.bodies, id => S.satOf(id, sats));
-  const core = t => (t.out ? C('dim') : C({ red: 'red', orange: 'orange', green: 'green', wait: 'purple', verdict: 'blue', quiet: 'green' }[S.TONE(t.s)]));
+  const core = t => (t.out || t.health === 'silent' ? C('dim') : t.health === 'error' ? C('red')     // SKY16: its health first (IDT1)
+    : C({ red: 'red', orange: 'orange', green: 'green', wait: 'purple', verdict: 'blue', quiet: 'green' }[S.TONE(t.s)]));
   function paint() {
     const f = focusNow(), on = served(f);
     for (const t of M.tiles) {
@@ -289,8 +297,15 @@ const InfraSkyDraw = (() => {
         el('animate', { attributeName: 'opacity', values: '0.95;0.6;0', dur: '1.8s', begin, repeatCount: 'indefinite' }, c);
       }
     }
-    // SKY12 (#1456; Jonathan 02/12, on a mockup): named, never only counted — none of them is ever to judge.
-    L.watch.textContent = M.watch ? (M.watchSaid ? `⚠ the watch: ${M.watchSaid}` : `⚠ ${M.watch} card${M.watch > 1 ? 's' : ''} of the watch`) : '';
+    // SKY12 (#1456; Jonathan 02/12, on a mockup): named, never only counted — none of them is ever to judge. SKY16 (#1854;
+    // Jonathan 07/12, « le libellé et le cœur »): a button that opens them, at the pointer and at the keyboard; without a
+    // card, neither a word nor a target to focus.
+    const said = M.watch ? (M.watchSaid ? `the watch: ${M.watchSaid}` : `${M.watch} card${M.watch > 1 ? 's' : ''} of the watch`) : '';
+    L.watch.textContent = said ? `⚠ ${said}` : '';
+    // Set, never removed (the drawing's one way): empty, out of the keyboard's way (-1) and nothing to say.
+    L.watch.setAttribute('tabindex', said ? 0 : -1);
+    L.watch.setAttribute('role', said ? 'button' : 'presentation');
+    L.watch.setAttribute('aria-label', said ? `${said}: open the watch's cards` : '');
     const subs = new Map(MODS.flatMap(([m]) => (M.backends[m] || []).map(b => [b.id, String(b.sub || '')])));
     for (const [id, e] of Object.entries(L.bsub || {})) { const t = subs.get(id) || ''; if (e.textContent !== t) e.textContent = t; }
     heart();
@@ -343,6 +358,32 @@ const InfraSkyDraw = (() => {
       lab.setAttribute('x', right ? 17 : -17); lab.setAttribute('text-anchor', right ? 'start' : 'end');
       lab.setAttribute('font-size', (10 / sc).toFixed(2)); lab.setAttribute('stroke-width', (3.5 / sc).toFixed(2));
       lab.setAttribute('opacity', planet ? Math.max(gr, S.RANK(t.s) ? 1 : 0).toFixed(2) : '1');
+    }
+  }
+  // SKY17 (#1857; Jonathan 07/12, on a mockup): each satellite's name and line at the first of their places
+  // (S.labelPlaces) where they touch nothing the sky draws, nor another's already placed; none free, as drawn. Measured
+  // on the screen, at each draw, after place(): a sky that changes may turn a label to another side. What they keep
+  // clear of, a list — a text to keep clear of is one more entry (SKY16: the watch's label).
+  const KEEP_CLEAR = [() => Object.values(L.sun || {}).flatMap(s => [s.name, s.sub]),   // a sun's words
+                      () => Object.values(L.star || {}),                                // a star and its name
+                      () => Object.values(L.bring || {}),                               // the satellites' rings
+                      () => [L.watch]];                                                 // SKY16: the watch's words, a button
+  const boxOf = e => {
+    if (!e || (e.tagName === 'text' && !e.textContent)) return null;
+    const r = e.getBoundingClientRect();
+    return r && r.width ? r : null;                 // not drawn (a hidden sky): nothing measured, nothing moves
+  };
+  function keepClear() {
+    const taken = KEEP_CLEAR.flatMap(f => f()).map(boxOf).filter(Boolean);
+    for (const [id, places] of Object.entries(L.bplaces || {})) {
+      const name = L.bname[id], sub = L.bsub[id];
+      const at = p => {
+        for (const [e, x, y] of [[name, p.nx, p.ny], [sub, p.sx, p.sy]]) {
+          e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('text-anchor', p.an);
+        }
+        return [boxOf(name), boxOf(sub)].filter(Boolean);
+      };
+      taken.push(...at(S.freePlace(places, at, taken)));
     }
   }
   function from(id, mod) {
@@ -452,14 +493,24 @@ const InfraSkyDraw = (() => {
     if (same(h, hover)) return;
     hoverTimer = setTimeout(() => set(h, pin), HOVER_MS);
   }
+  // SKY16: the watch's words, said (a card of the watch), open its cards — the page's « The watch », given to the drawing
+  // as heartOf is; never a pin.
+  function watchOf(t) {
+    const w = t && t.closest ? t.closest('[data-w]') : null;
+    return !!w && !!svg && svg.contains(w) && !!w.textContent && !!M && typeof M.watchOpen === 'function';
+  }
   function listen() {
     svg.addEventListener('mouseover', ev => wantHover(focusOf(ev.target)));
     svg.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); set(null, pin); });
     svg.addEventListener('focusin', ev => set(focusOf(ev.target), pin));
-    svg.addEventListener('click', ev => { const f = pinOf(focusOf(ev.target)); set(hover, same(f, pin) ? null : f); });
+    svg.addEventListener('click', ev => {
+      if (watchOf(ev.target)) { M.watchOpen(); return; }
+      const f = pinOf(focusOf(ev.target)); set(hover, same(f, pin) ? null : f);
+    });
     // The keyboard pins as a click does: Enter or Space on what has the focus, again to let go.
     svg.addEventListener('keydown', ev => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      if (watchOf(ev.target)) { ev.preventDefault(); M.watchOpen(); return; }
       const f = pinOf(focusOf(ev.target)); if (!f) return;
       ev.preventDefault(); set(hover, same(f, pin) ? null : f);
     });

@@ -5,6 +5,7 @@ The NSG listing the watch's pass shares, and one quarantine NSG read by its id (
 from __future__ import annotations
 
 from glorfindel.providers.azure.block_names import vm_block_prefix
+from glorfindel.providers.azure.grouped_names import is_grouped_name
 from glorfindel.providers.azure.fallback_reach import unlisted_behind
 from glorfindel.providers.azure.narrow import _freed, _narrow_rule, _narrowed
 from glorfindel.providers.azure import own_removal
@@ -158,7 +159,8 @@ class SweepMixin:
                 # An earlier version's names (SEC-H): taken only when proven — its state records it
                 # there, at addresses it recorded or the NIC holds now (L26); else left, said.
                 judge = older_judge(t["nsg_rg"], t["nsg_name"], t["nic_id"], t.get("private_ips"), recorded)
-                mine = _nic_owns(r, hashed, owned, t.get("private_ips") or None, older, judge)
+                mine = _nic_owns(r, hashed, owned, t.get("private_ips") or None, older, judge) or \
+                    self._grouped_of(t, name)            # BLK2b1: a grouped pair, the NIC's by its mark
                 if not mine and name.lower() in older:
                     seen.add((nsg_key, name.lower()))
                     unreadable.append(older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"], "reset non vérifié",
@@ -166,12 +168,17 @@ class SweepMixin:
                     continue
                 if mine:
                     seen.add((nsg_key, name.lower()))
+                    why = self._grouped_of(t, name) and self._grouped_reset_hold(t, rules, name, own_ips, resource_id)
+                    if why:                              # BLK2b1: its mark alone is no proof (Codex, X4)
+                        unreadable += [why]
+                        continue
                     if _aims_elsewhere(r, own_ips) and (why := _held_by_turned(
                             self._network, guard, t["nsg_rg"], t["nsg_name"], name, t["nic_id"], mates)):
                         unreadable.append(why)
                         continue
                     to_delete.append((t["nsg_rg"], t["nsg_name"], name))
-                elif prefix is None and name.startswith("glorfindel-block-"):
+                elif prefix is None and name.startswith("glorfindel-block-") and not is_grouped_name(name):
+                    # A grouped pair of another NIC is no perimeter block: left unseen for its NIC's pass (BLK2b2)
                     seen.add((nsg_key, name.lower()))
                     kept.append(f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}')   # perimeter block
             if t.get("leaving"):   # ISO24: its NIC's own, only once it is out of it
@@ -332,7 +339,7 @@ class SweepMixin:
                 if subnet:
                     nic_subnets.setdefault(nid, set()).add(subnet.rstrip("/").lower())
         state_nics = self._state_nic_marks()
-        held = self._held_vms()
+        held_by = {False: self._held_vms(probation=False), True: self._held_vms(probation=True)}   # U1: its rule
         # A state file unreadable: what it holds is unknown — any rule may be the
         # isolation or the block it records (SEC3, N-06). Nothing is removable then.
         unread = self._unreadable_reason()
@@ -373,7 +380,7 @@ class SweepMixin:
                 # U1G: a VM Glorfindel holds keeps the rule for its own addresses only; the
                 # live VMs it cuts at another address, held for nothing, are freed — the rule
                 # narrowed to the others (narrow.py), or kept whole when it can't be.
-                why_held = self._held_reason(cut, held)
+                why_held = self._held_reason(cut, held := held_by[name.startswith(PROBATION_PREFIX)])
                 free = [h for h in cut if not self._held_reason([h], held)] if why_held else cut
                 if why_held and free:
                     narrow = _narrowed(r, side, free)
@@ -400,10 +407,10 @@ class SweepMixin:
         return orphans
 
     @staticmethod
-    def _held_vms() -> list[str]:
-        """The VMs Glorfindel isolates or blocks now, by their local state."""
+    def _held_vms(probation: bool = False) -> list[str]:
+        """The VMs Glorfindel isolates or blocks now, by their local state; in probation, for its own rule (U1)."""
         from glorfindel.response.state import active_blocks, active_isolations
-        return [e["resource_id"] for e in active_isolations() + active_blocks() + probation_entries()
+        return [e["resource_id"] for e in active_isolations() + active_blocks() + probation_entries() * probation
                 if e.get("resource_id")]
 
     @staticmethod
@@ -418,9 +425,7 @@ class SweepMixin:
 
     @staticmethod
     def _held_reason(cut: list[dict], held: list[str]) -> str:
-        """Why a rule cutting these NICs off stays: the VM it cuts is one Glorfindel
-        isolates or blocks (first review of A3). By the VM's id, whatever its case: a
-        name from before L24 hashed the NIC's id as Azure wrote it."""
+        """Why a rule cutting these NICs off stays: a VM Glorfindel holds (A3), by its id whatever its case (L24)."""
         for h in cut:
             if any(_same_id(h.get("vm_id") or "", rid) for rid in held):
                 vm = (h.get("vm_id") or "").rstrip("/").rsplit("/", 1)[-1]
@@ -480,7 +485,9 @@ class SweepMixin:
         # Narrowed (U1G): only the NICs it frees are asked about — the held VM keeps its part.
         narrow = orphan.get("narrow")
         free = _freed(orphan.get("cut") or [], narrow)
-        why = self._held_reason(free, self._held_vms()) or _turned_still(self._network, {**orphan, "cut": free})
+        why = self._held_reason(free, self._held_vms(True)) if name.startswith(PROBATION_PREFIX) else ""   # U1
+        if not why:
+            why = self._held_reason(free, self._held_vms()) or _turned_still(self._network, {**orphan, "cut": free})
         if why:
             return {"removed": False, "why": why}       # I5Q: a rule turned since the listing too
         nsg_rg, nsg_name = _parse_nsg_resource_id(orphan["nsg_id"])

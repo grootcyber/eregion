@@ -33,8 +33,8 @@ MUTANTS = [
     ("M8141", "a corner's list never narrowed to the room its corner leaves: into the orbit (SKY6)", SK_JS,
      "        const r = room(w, h);\n        if (w <= r) break;", "        const r = room(w, h);\n        break;"),   # SKY7: corner()'s, not column()'s
     ("M8142", "the legend at its full width in a wide window, over the orbit's labels (SKY6)", SK_JS,
-     "      const lg = corner('legend', false, Math.min(1100, box.w - 2 * EDGE), 14, ww);",
-     "      const lg = { w: Math.min(1100, box.w - 2 * EDGE), h: heightOf('legend', Math.min(1100, box.w - 2 * EDGE)) };"),
+     "      const lg = corner('legend', false, Math.min(Math.round(1100 * z), box.w - 2 * EDGE), 14, ww);",   # SKY15: at the lists' zoom
+     "      const lg = { w: Math.min(Math.round(1100 * z), box.w - 2 * EDGE), h: heightOf('legend', Math.min(Math.round(1100 * z), box.w - 2 * EDGE)) };"),
     # M8143 (the bands at the sky's left edge, under the feed) retired by GRD2 (#1365): no band over the sky any more —
     # Glorfindel's health said at its centre, #sky-bands and its place in InfraSky.skyLists gone (scripts/mutants/GRD2.py).
     ("M8144", "the bubble on its target's inner side first, toward Glorfindel (SKY6)", SK_JS,

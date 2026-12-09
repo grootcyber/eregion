@@ -58,7 +58,7 @@ def test_a_wide_window_the_feed_at_the_top_left_to_judge_at_the_top_right_the_le
         g = got["guard"]                                                     # GRD1: GUARDRAILS at the bottom right
         assert g["right"] == 16 and g["bottom"] == 14 and h - 14 - 92 >= 16 + 92   # under To judge, never over it
         assert got["bands"] is None                                          # GRD2: no band over the sky any more
-    assert _lists(3416, 1234)["legend"]["width"] == 1100                     # a 34″: room for one line a row
+    assert 1100 < _lists(3416, 1234)["legend"]["width"] <= 1650              # a 34″: at the lists' zoom (SKY15)
 
 
 def test_a_box_nearly_square_the_circle_at_the_right_the_three_at_the_left():
@@ -134,6 +134,42 @@ emit(JSON.stringify({{ arr: L.arr, judge: L.judge, guard: L.guard }}));
     for guard in (156, 900):                                 # a To judge of 2000 px: it scrolls, GUARDRAILS under it
         j, g = (got := run(3400, 1158, 2000, guard))["judge"], got["guard"]
         assert j["maxH"] < 2000 and 16 + j["maxH"] + 32 <= 1158 - 14 - min(guard, g["maxH"]), (guard, j, g)
+
+
+def test_on_a_wide_window_the_lists_text_grows_with_the_room_beside_the_circle():
+    """SKY15 (Jonathan 07/12, on a 34″ screen, then on the mockup: « ×1,5 », « suit le texte »): beside the circle, the
+    four lists' text at one zoom — 1 under 440 px of room, then as the room grows, ×1.5 at most; their columns as wide as
+    their text grows. It follows the browser's window (the box), never the screen; 1 in every other arrangement."""
+    def run(w, h):
+        return json.loads(js_engine.run(SKY + _HEIGHTS + f"""
+const box = {{ w: {w}, h: {h} }}, f = InfraSky.skyFit(box), L = InfraSky.skyLists(box, heightOf);
+emit(JSON.stringify({{ z: InfraSky.listZoom(box), side: f.side, arr: L.arr, zoom: L.zoom, judge: L.judge.width, feed: L.feed.width,
+  guard: L.guard.width, legend: L.legend.width }}));
+"""))
+    # The skies of 07/12, measured in Chromium: a laptop (1600 × 900), a desktop (1920 × 1080), a 24–27″ window — 1.
+    for w, h in ((1584, 798), (1900, 978), (1896, 874)):
+        got = run(w, h)
+        assert got["arr"] == "sides" and got["z"] == got["zoom"] == 1, (w, h, got)
+        assert got["judge"] == min(440, int(got["side"] - 40)) and got["legend"] <= 1100, (w, h, got)   # as before
+    # A 34″ (3423 × 1260, its box 3400 × 1158; and 3416 × 1234): ×1.5, the columns at 660 px, the legend at 1650 at most.
+    for w, h in ((3400, 1158), (3416, 1234)):
+        got = run(w, h)
+        assert got["z"] == got["zoom"] == 1.5, (w, h, got)
+        assert got["judge"] == got["feed"] == 660 and got["guard"] <= 660, (w, h, got)
+        assert 1100 < got["legend"] <= 1650, (w, h, got)
+    # Between (a QHD window): the factor the room gives (to the hundredth), the column 440 px of its own text, in it.
+    for w, h in ((2540, 1238), (2536, 1300)):
+        got = run(w, h)
+        room = int(got["side"] - 40)
+        assert 1 < got["z"] < 1.5 and got["z"] == round(room / 440, 2), (w, h, got)
+        assert got["judge"] == min(round(440 * got["z"]), room), (w, h, got)
+    # Wider and wider: never less, never past ×1.5.
+    zs = [run(w, 1158)["z"] for w in (1900, 2400, 2800, 3400, 5000, 7000)]
+    assert zs == sorted(zs) and zs[0] == 1 and zs[-1] == 1.5
+    # The circle at the right, or under it: 1.
+    for w, h in ((1696, 1234), (1256, 900), (1056, 754), (900, 1400)):
+        got = run(w, h)
+        assert got["arr"] in ("left", "below") and got["z"] == got["zoom"] == 1, (w, h, got)
 
 
 _TOGGLE = r"""
@@ -335,7 +371,7 @@ const _toJudge = [{ id: 'j1', on: 'k', action: 'isolate_vm', confidence: 0.88, e
 const actionLabelVerb = a => ({ isolate_vm: 'Isolate VM', block_suspicious_ip: 'Block IP' }[a] || a), escTitle = c => c.title || '?';
 const _groupEscs = escs => escs.map(e => [e]);
 const _renderEscGroup = (g, r) => `<div><button data-on-click="doApproveAction">▶ Approve &amp; execute</button><button data-on-click="doAckAll">✓ Ack</button></div>`;
-const _skyFull = () => full, _skyPlaceBubble = () => {};
+const _skyFull = () => full, _skyPlaceBubble = () => {}, _tileHealth = () => null;   // SKY16: no watched tile here
 let _skyCardFull = false, _skyAuto = null, _skyBubbleLast = '', _skyBubbleGuard = '', _skyBubbleOf = null;
 (function (document) {
   FNS
@@ -487,6 +523,52 @@ def test_the_lists_keep_where_they_were_read_when_they_are_placed_again():
     """The relecture: measured without their maxHeight at each refresh, To judge scrolled back to its top (300 → 0)."""
     got = json.loads(js_engine.run(_SCROLL.replace("SKY_SRC", SKY).replace("FNS", js_engine.take(JS, "_skyLists"))))
     assert got == [300, 120, "left"]
+
+
+_ZOOM = r"""
+const zoomed = h => ({ offsetHeight: h, style: {}, read: [], getBoundingClientRect() { this.read.push(this.style.width); return { height: h * (Number(this.style.zoom) || 1) }; } });
+const els = { 'sky-wrap': { clientWidth: 3400, clientHeight: 1158, dataset: {} }, 'sky-judge': zoomed(300), 'sky-feed': zoomed(400),
+              'sky-legend': zoomed(60), 'sky-guard': zoomed(120) };
+const doc = { getElementById: id => els[id] || null };
+const InfraSkyDraw = { align() {} }, _skyFull = () => true;
+let widthsAt = null;
+const _skyModelLast = null, _groupBy = 'rg', _skyFeedWidths = z => { widthsAt = z; return { natural: NaN, least: NaN }; }, _skyFeedLines = () => {};
+let _skyLayout = null;
+const seen = () => Object.fromEntries(['sky-judge', 'sky-feed', 'sky-legend', 'sky-guard'].map(id => [id, Object.assign({}, els[id].style)]));
+(function (document) {
+  SKY_SRC
+  FNS
+  const out = {};
+  _skyLists(); out.wide = seen(); out.layout = { zoom: _skyLayout.zoom, judge: _skyLayout.judge, legend: _skyLayout.legend }; out.widthsAt = widthsAt;
+  out.read = Object.fromEntries(['sky-judge', 'sky-guard'].map(id => [id, [...new Set(els[id].read)]]));
+  els['sky-wrap'].clientWidth = 1256; els['sky-wrap'].clientHeight = 900;
+  _skyLists(); out.narrow = seen(); out.narrowZoom = _skyLayout.zoom; out.narrowAt = widthsAt;
+  emit(JSON.stringify(out));
+})(doc);
+"""
+
+
+def test_the_page_sets_the_lists_zoom_and_writes_their_places_in_their_own_px():
+    """SKY15: the page sets the four lists' zoom (InfraSky.listZoom) — a width or a place written in their own px (÷ z),
+    a height read as drawn (the zoom in it), the feed's widths in the box's px; back to 1, the zoom let go."""
+    got = json.loads(js_engine.run(_ZOOM.replace("SKY_SRC", SKY).replace("FNS", js_engine.take(JS, "_skyLists"))))
+    assert got["layout"]["zoom"] == 1.5 and got["widthsAt"] == 1.5
+    for el in ("sky-judge", "sky-feed", "sky-legend", "sky-guard"):
+        assert got["wide"][el]["zoom"] == "1.5", el
+        assert got["narrow"][el]["zoom"] == "", el                       # 1: no zoom left on it
+    j = got["wide"]["sky-judge"]
+    assert j["width"] == "440px" and j["right"] == "10.7px" and j["top"] == "10.7px"   # 660 and 16 px of the box, ÷ 1.5
+    assert j["maxHeight"] == f"{round(got['layout']['judge']['maxH'] / 1.5 * 10) / 10:g}px"
+    # A height read as drawn: GUARDRAILS' 120 px of its own are 180 of the box, To judge the rest of the column
+    # (1158 − 16 − 180 − 14 − 32; its own 120, 976: To judge over GUARDRAILS).
+    assert got["layout"]["judge"]["maxH"] == 916
+    # Measured at the width it will be given, in its own px: 660 px of the box, 440 of its own (660: its text wrapped
+    # wider than it will be, its height too short).
+    assert got["read"] == {"sky-judge": ["440px"], "sky-guard": ["440px"]}
+    lg = got["wide"]["sky-legend"]
+    assert float(lg["width"][:-2]) == round(got["layout"]["legend"]["width"] / 1.5 * 10) / 10
+    assert got["narrowZoom"] == 1 and got["narrowAt"] == 1
+    assert got["narrow"]["sky-judge"]["width"] == "300px" and got["narrow"]["sky-judge"]["left"] == "10px"   # as before
 
 
 _FALLBACK = r"""

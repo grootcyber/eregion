@@ -79,6 +79,7 @@ const ESC_LABELS = {
   identity_change:     'Entra ID, detection only',
   protected_address:   'protected address (never blocked)',
   protected_block:     'block held on an address now protected (the protection never lifts it: unblock by hand)',   // ISO9
+  grouped_migrated:    'blocks per address moved into the grouped pair (the form only, never a block)',   // BLK2b4
   lateral_source:      'isolation of the source VM proposed (a brute force from the client\'s network), never run alone',
   lateral_unknown_source: 'brute force from the client\'s network, no monitored VM to isolate (to examine)',
   client_network_unreadable: 'client network unreliable (blocks outside the Internet refused)',
@@ -135,7 +136,7 @@ function _ruleTitle(e) { return Console.ruleTitle(e); }
 const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altered', 'proposed_rule',
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending', 'identity_held', 'identity_uncertain',
-  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed', 'protected_block',
+  'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed', 'protected_block', 'grouped_migrated',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
@@ -383,6 +384,12 @@ function _watchedHealth(kind) {
   const more = silent.length > 1 ? ` (and ${silent.length - 1} more table${silent.length > 2 ? 's' : ''})` : '';
   return { state: 'silent', short: `${s.name}: ${since}`, said: `${s.name} silent: ${since}${more} — does ${w.setting} still send it?`, logs, readAt };
 }
+// A tile's health, if the watch watches it (IDT1): its own tile (Entra ID, the control plane), the watch's rules bound
+// on it, not a dedicated directory (SKY12) — else null. SKY16 (#1854): one reading, the table's dot and the sky's core.
+function _tileHealth(r) {
+  const watched = Object.hasOwn(_WATCHED, (r && r.kind) || '') && _isWatched(r.kind) && !r.backend;
+  return watched ? _watchedHealth(r.kind) : null;
+}
 // The folded line of a watched tile: its rules, its last match, its oldest log's age — or what is wrong.
 function _watchedLine(kind, health) {
   // Short on the folded tile, whole on its hover and in its unfolded block.
@@ -429,7 +436,16 @@ function _isIdentityId(rid) { return /^entra:/.test(rid || ''); }
 // SKY12 (#1456; Jonathan 02/12, on a mockup): the dedicated backend (TEN3: another tenant's directory) whose rule
 // wrote a card, or ''. Its identity cards are on a tile of their own, « Entra ID — dir_tenant », drawn from it; the
 // watch's « Entra ID — identities » says its own directory only.
+// SKY17 (#1857): its plan says it first (IR1ca: `identity_plan.tenant`, the dedicated backend it was read in, "" the
+// watch's own) — with or without its rule in the config, before /api/config is loaded. Its rule's backend only for a
+// card written before IR1ca, whose plan says no tenant. The plan says it in lower case (a dedicated backend is read
+// by its name, case and blanks ignored): named as the config writes it, its tile and its satellite are one name.
 function _dedicatedOf(e) {
+  const tenant = e && e.identity_plan ? e.identity_plan.tenant : undefined;
+  if (typeof tenant === 'string') {
+    const b = tenant && (_cfgData?.monitoring_backends || []).find(x => String(x.name || '').trim().toLowerCase() === tenant);
+    return b ? String(b.name) : tenant;
+  }
   const name = String((e && e.rule_name) || '');
   const rule = name ? (_cfgData?.detection?.rules || []).find(r => r.name === name) : null;
   const b = rule && rule.monitoring_backend_name ? (_cfgData?.monitoring_backends || []).find(x => x.name === rule.monitoring_backend_name) : null;
@@ -936,6 +952,7 @@ function toast(msg, ms = 3000) {
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
   document.querySelector('.modal').classList.remove('wide');
+  Object.assign(document.querySelector('.modal').style, { zoom: '', maxHeight: '' });   // SKY17: the details' zoom
   document.getElementById('modal-confirm').style.display = '';  // restore (block-scope modal hides it)
   document.getElementById('modal-confirm').disabled = false;    // the restore's, while it reads
   document.getElementById('modal').dataset.owner = '';           // the restore's window token
@@ -1379,7 +1396,10 @@ function _skyModel(tiles) {
   const sky = tiles.map(r => {
     const p = InfraGroups.place(r, watch), own = r.kind && !r.is_nsg ? r.kind : '', oor = _isOor(r);
     const d = own ? null : disc.find(x => _sameAsset(r, x.resource_id, x.name));
+    // SKY16 (#1854): its health, as its dot in the table (IDT1) — a tile of Entra ID whose logs are silent is never green.
+    const h = _tileHealth(r);
     return { key: r.key, name: r.label || r.vm_name || r.key, own, sub: p.sub, tenant: p.tenant, out: oor, vm: !r.kind && !r.is_nsg,
+             health: h && h.state !== 'ok' ? h.state : '',
              law: r.backend ? 'nb-' + r.backend                                // SKY12: a dedicated directory, from its backend
                : d && d.monitoring_backend ? 'nb-' + d.monitoring_backend : dets.length ? 'nb-' + dets[0].name : '',
              // Out of reach: no NSG, no vault of the watch's — a namesake in another subscription is never the watch's VM.
@@ -1418,6 +1438,7 @@ function _skyModel(tiles) {
     faults: _glorfindelFaults().map(f => ({ key: f.key, mods: f.mods, word: f.word })),   // GRD2: at the centre
     // SKY2: the watch's beat at the heart — read when drawn, so that its age goes on between two renders.
     heartOf: () => Console.watchSaid(Console.watchStatus(), Date.now()),
+    watchOpen: () => openWatchCards(),                                // SKY16: the watch's words open its cards
     reduced: !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   };
 }
@@ -1526,10 +1547,18 @@ function _skyLists() {
   // Measured without their maxHeight, the lists would scroll back to their top (the relecture: To judge, 300 → 0 at
   // each refresh): where each was read, given back.
   const kept = ['judge-list', 'feed-list', 'guard-list'].map(id => document.getElementById(id)).filter(Boolean).map(e => [e, e.scrollTop]);
-  const heightOf = (name, width) => { const e = els[name]; e.style.maxHeight = ''; e.style.width = width + 'px'; return e.offsetHeight; };
-  const L = InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(), arc: InfraSky.arcR() });   // the arc the sky draws (SKY8: one)
+  // SKY15 (Jonathan 07/12, on the mockup): the four lists' text at one zoom, as the room beside the circle grows (×1.5
+  // at most, 1 under 440 px of it: InfraSky.listZoom). Their places read and written in the box's px: a width or a
+  // place written in their own (÷ z), a height read as drawn (getBoundingClientRect, the zoom in it).
+  const z = InfraSky.listZoom(box), zs = z === 1 ? '' : String(z);
+  for (const e of Object.values(els)) if (e.style.zoom !== zs) e.style.zoom = zs;
+  const heightOf = (name, width) => {
+    const e = els[name]; e.style.maxHeight = ''; e.style.width = width / z + 'px';
+    return z === 1 ? e.offsetHeight : e.getBoundingClientRect().height;
+  };
+  const L = InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(z), arc: InfraSky.arcR() });   // the arc the sky draws (SKY8: one)
   _skyLayout = L;
-  const px = v => (v == null ? '' : Math.round(v) + 'px');
+  const px = v => (v == null ? '' : (z === 1 ? Math.round(v) : Math.round(v / z * 10) / 10) + 'px');
   for (const [name, e] of Object.entries(els)) {
     const r = L[name] || {};
     e.style.left = px(r.left); e.style.right = px(r.right); e.style.top = px(r.top); e.style.bottom = px(r.bottom);
@@ -1547,7 +1576,7 @@ let _skyLayout = null, _skyFeedRaf = 0, _skyFeedAll = false, _skyFeedClip = '';
 // Its widest line drawn whole (natural): each line's spans at their own width (a name's ellipsis undone: its
 // scrollWidth), their gaps, the line's paddings, and the list's either side of it; and the most a line needs, from the
 // list's left, without its name (least: its time, its action, its share). NaN without a line.
-function _skyFeedWidths() {
+function _skyFeedWidths(z = 1) {
   const feed = document.getElementById('sky-feed'), rows = [...document.querySelectorAll('#feed-list .feed-entry')];
   if (!feed || !rows.length) return { natural: NaN, least: NaN };
   const cs = getComputedStyle(rows[0]), gap = parseFloat(cs.columnGap) || 0, pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
@@ -1558,6 +1587,7 @@ function _skyFeedWidths() {
     most = Math.max(most, kids.reduce((a, k) => a + k.scrollWidth, 0) + gaps);
     least = Math.max(least, kids.reduce((a, k) => a + (k.classList.contains('feed-meta') ? 0 : k.scrollWidth), 0) + gaps);
   }
+  most *= z; least *= z;                                                        // SKY15: its spans in the box's px
   return { natural: most + 2 * inset + 2, least: least + inset + 2 };          // 2: the spans' widths rounded down
 }
 // The labels the sky draws, in its box's px: what a line of the feed keeps off.
@@ -1577,18 +1607,20 @@ function _skyFeedLines() {
   const feed = document.getElementById('sky-feed');
   const on = _skyFull() && !!wrap && !!L && !!L.feed && Number.isFinite(L.feed.arc);
   const wr = on ? wrap.getBoundingClientRect() : null, keep = on ? _skyLabelRects(wr) : [];
+  const z = (L && L.zoom) || 1;                    // SKY15: read in the box's px, written in the list's own (÷ z)
   rows.forEach(r => {
     let v = '';
     if (on) {
       const o = r.getBoundingClientRect(), line = { top: o.top - wr.top, bottom: o.bottom - wr.top, left: o.left - wr.left };
       const right = InfraSky.lineRight(L.c, L.feed.arc, line, keep);
-      if (Number.isFinite(right)) v = Math.max(0, Math.floor(right - line.left)) + 'px';
+      if (Number.isFinite(right)) v = Math.max(0, Math.floor((right - line.left) / z)) + 'px';
     }
     if (r.style.maxWidth !== v) r.style.maxWidth = v;
   });
   if (!feed) return;
   const f = on ? feed.getBoundingClientRect() : null;
-  const clip = on ? InfraSky.arcClip(L.c, L.feed.arc, { left: f.left - wr.left, top: f.top - wr.top, width: f.width, height: f.height }) : '';
+  const clip = on ? InfraSky.arcClip({ x: L.c.x / z, y: L.c.y / z }, L.feed.arc / z,
+    { left: (f.left - wr.left) / z, top: (f.top - wr.top) / z, width: f.width / z, height: f.height / z }) : '';
   if (clip !== _skyFeedClip) { feed.style.clipPath = clip; _skyFeedClip = clip; }
 }
 // At the next frame: the lists placed again (a line added: the feed's width may change), or its lines alone (scrolled).
@@ -1632,13 +1664,17 @@ function _skyBubbleHtml(r) {
   // window, on the first; never verdicts of the bubble's own (one card, drawn one way, judge_card.js).
   const judge = (_toJudge || []).filter(c => _onTile(c, r));
   const judgeLink = judge.length ? `<button type="button" class="sky-bubble-judge-link" ${_on('click', 'showEscModal', r.key, judge[0].id)}>⚖ ${Number(judge.length)} to judge · details ▸</button>` : '';
+  // SKY16 (#1854): a watched tile's health, its table named — never « nothing waits here » over silent logs.
+  const h = _tileHealth(r), ill = h && h.state !== 'ok' ? h : null;
+  const health = ill ? `<div class="sky-bubble-health t-${ill.state === 'error' ? 'red' : 'yellow'}">${ill.state === 'error' ? '✗' : '⚠'} ${_attr(ill.said)}</div>` : '';
   return `<div class="sky-bubble-head"><span class="sky-bubble-name">${_attr(r.label || r.vm_name || r.key)}</span>`
     + `<button type="button" class="sky-bubble-open" ${_on('click', 'skyOpenCard')}>open its card ▸</button>`
     + `<button type="button" class="sky-card-x" ${_on('click', 'skyBubbleClose')} title="Close (Esc)" aria-label="Close the bubble">✕</button></div>`
     + (state ? `<div class="sky-bubble-state t-${state[1]}">${state[0]}</div>` : '')
+    + health
     + (mine.length ? `<div class="sky-bubble-cards">${_groupEscs(mine).map(g => _renderEscGroup(g, r)).join('')}</div>` : '')
     + judgeLink
-    + (mine.length || judgeLink ? '' : '<div class="sky-bubble-calm">nothing waits here</div>');
+    + (mine.length || judgeLink || health ? '' : '<div class="sky-bubble-calm">nothing waits here</div>');
 }
 function _skyBubble() {
   const el = document.getElementById('sky-bubble');
@@ -1997,9 +2033,15 @@ function _skyPanelHtml(f, m) {
   if (f && f.g === 1) {
     // GRD2: the centre's card — Glorfindel's faults, each; its heart's beat said as the heart says it.
     const h = Console.watchSaid(Console.watchStatus(), Date.now()), faults = _glorfindelFaults();
+    // SKY16 (#1854; Jonathan 07/12, « le libellé et le cœur »): the watch's cards listed under its faults, each named,
+    // and one way to them — counted apart, never in « to look at » (none of them is a fault of the drawing's centre).
+    const cards = _watchCards(), names = _watchNameList(cards);
     return head('Glorfindel') + `<div class="sky-panel-name">GLORFINDEL</div>`
-      + `<div class="sky-panel-dim">${_attr(h.text)} · ${faults.length ? `${Number(faults.length)} to look at` : 'nothing wrong with Glorfindel itself'}</div>`
-      + faults.map(_faultBlock).join('');
+      + `<div class="sky-panel-dim">${_attr(h.text)} · ${faults.length ? `${Number(faults.length)} to look at` : 'nothing wrong with Glorfindel itself'}`
+      + `${cards.length ? ` · the watch: ${Number(cards.length)} card${cards.length > 1 ? 's' : ''}` : ''}</div>`
+      + faults.map(_faultBlock).join('')
+      + (cards.length ? head("the watch's cards") + names.map(n => `<div class="sky-panel-row"><span>⚠ ${_attr(n)}</span></div>`).join('')
+        + `<button type="button" class="action sky-panel-watch" ${_on('click', 'openWatchCards')}>the watch's cards ▸</button>` : '');
   }
   return head('Glorfindel') + _skyRest;
 }
@@ -2417,11 +2459,12 @@ function _watchCards() { return (_state?.escalations || []).filter(_isWatchCard)
 // SKY12 (#1456; Jonathan 02/12, on a mockup): the band names the watch's cards, never only counts them — a count beside
 // To judge read as one to compare with it, though none of them is ever to judge. Each by its title's head (« logs
 // silent », « model breaker tripped »), the same ones once with ×N; a card without a title, by its type.
-function _watchNames(cards) {
+function _watchNameList(cards) {
   const names = cards.map(e => { const t = String(escTitle(e) || e.escalation_type || 'card').split(/ — | \(/)[0].trim();
                                  return t.charAt(0).toLowerCase() + t.slice(1); });
-  return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; }).join(' · ');
+  return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; });
 }
+function _watchNames(cards) { return _watchNameList(cards).join(' · '); }
 function _watchBand() {
   const cards = _watchCards();
   if (!cards.length) return '';
@@ -3016,8 +3059,7 @@ function _renderNsgNode(resource, vmEscs) {
   // DETECT; any other card, purple.
   const judgeOnly = myEscs.length > 0 && myEscs.every(e => _DETECTION_ONLY.has(e.escalation_type));
   // IDT1: a watched tile says its health first on its dot — red a poll in error, grey its logs silent.
-  const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind) && !resource.backend;   // SKY12: the watch's
-  const health = watched ? _watchedHealth(resource.kind) : null;
+  const health = _tileHealth(resource), watched = !!health;                       // SKY12: the watch's; SKY16: one reading
   const dotColor = health && health.state === 'error' ? 'var(--red)' : health && health.state === 'silent' ? 'var(--dim)'
     : judgeOnly ? 'var(--blue)' : myEscs.length ? 'var(--purple)' : 'var(--green)';
   const dot = `<span style="color:${dotColor};font-size:10px"${health && health.said ? ` title="${_attr(health.said)}"` : ''}>●</span>`;
@@ -3570,6 +3612,21 @@ async function doRejectRule(proposalId, escId) {
 // LEV5: the confirmation tied to the door the server read (lift_card.js, Codex 9).
 function confirmRelease(vmName) { liftAsk(vmName, 'release'); }
 
+// ISO23c: what the watch's receipt of a lift says (the server's `said`: the plan — « VM deleted: no
+// probation » —, the rules a deleted VM's release took off or left, what stays in place, the probation), one
+// line each under the toast's head — text only (the toast writes textContent, #254). A failure whose reason
+// the lines repeat (« released in part — », « reset incomplete — ») keeps its head; any other, whole.
+function _liftSaid(d) {
+  const lines = Array.isArray(d && d.said) ? d.said.filter(x => typeof x === 'string' && x) : [];
+  return lines.length ? '\n' + lines.map(x => '• ' + x).join('\n') : '';
+}
+
+function _liftFailed(d) {
+  const said = _liftSaid(d);
+  const why = String(d.error || _cliTail(d.stdout) || d.stderr || '?');
+  return (said && /^(?:released in part|reset incomplete)[^—]*(?= — )/.exec(why) || [why])[0] + said;
+}
+
 async function doRelease(vmName, door = '') {
   if (_guardReadOnly()) return;
   toast('↩️ Releasing isolation on ' + vmName + '…');
@@ -3577,9 +3634,11 @@ async function doRelease(vmName, door = '') {
   try {
     const r = await _post(`/api/action/release/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
-    if (d.ok) toast('✓ Isolation released — ' + vmName + ' is back online');
+    if (d.ok) toast((d.gone ? '✓ Isolation lifted — ' + vmName + ' is deleted'
+                            : '✓ Isolation released — ' + vmName + ' is back online') + _liftSaid(d),
+                    d.said ? 12000 : 3000);
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
-    else toast('✗ Release failed: ' + (d.error || _cliTail(d.stdout) || d.stderr || '?'), 10000);
+    else toast('✗ Release failed: ' + _liftFailed(d), d.said ? 15000 : 10000);
   } catch (e) { toast('✗ ' + e.message); }
   finally { _pendingActions.delete(vmName); refreshState(); }
 }
@@ -3764,6 +3823,7 @@ async function confirmRestore(vmName, escId) {
       style="width:100%;font-family:var(--font);background:var(--bg2);color:var(--text);border:1px solid var(--border);padding:4px 6px">
     <div id="restore-why" style="color:var(--dim);font-size:11px;margin-top:4px">${_attr(d.why)}</div>
     <div id="restore-warning" style="color:var(--orange);font-size:11px;margin-top:4px">${d.warning ? '⚠ ' + _attr(d.warning) : ''}</div>
+    ${d.bounds ? `<div id="restore-bounds" style="color:var(--dim);font-size:11px;margin-top:4px">${_attr(d.bounds)}</div>` : ''}
     <div style="margin-top:6px"><button class="action" ${_on('click', 'restorePoints', vmName, escId)} style="font-size:10px;padding:2px 7px">↺ Points before this moment</button></div>
     <div id="restore-points" style="margin-top:8px;font-size:11px"></div>
     <div style="color:var(--dim);font-size:11px;margin-top:8px">~20 min, the VM offline meanwhile. Glorfindel releases the isolation once the restore is done.</div>
@@ -3829,9 +3889,10 @@ async function doRevert(vmName, door = '') {
   try {
     const r = await _post(`/api/action/revert/${_seg(vmName)}${door ? '?door=' + encodeURIComponent(door) : ''}`);
     const d = await _settled(await r.json());
-    if (d.ok) toast('✓ Revert complete — ' + vmName + ' is clean');
+    if (d.ok) toast('✓ Revert complete — ' + vmName + (d.gone ? ' (VM deleted)' : d.left ?': the rules said stay in place' : ' is clean') + _liftSaid(d),
+                    d.said ? 12000 : 3000);
     else if (d.capability_gap) toast('✗ ' + d.error, 8000);
-    else toast('✗ Revert failed: ' + (d.error || _cliTail(d.stdout) || d.stderr || '?'), 10000);
+    else toast('✗ Revert failed: ' + _liftFailed(d), d.said ? 15000 : 10000);
   } catch (e) { toast('✗ ' + e.message); }
   finally { _pendingActions.delete(vmName); refreshState(); }
 }
@@ -5128,6 +5189,25 @@ async function showIsolationModal(vmName) {
 // text from the outside (an application's name chosen by an attacker): _attr, always.
 const _CHECK_WORDS  = { held: 'held', not_held: 'NOT held', unreadable: 'unreadable (never « held »)' };
 const _CHECK_COLORS = { held: 'var(--green)', not_held: 'var(--red)', unreadable: 'var(--yellow)' };
+// VRF1 (#1894): what Verify's answer means, under it and in its toast — a reading, never a verdict (the card is
+// judged by its answers). « NOT held » is the expected answer on a credential the operator keeps, legitimate.
+const _CHECK_MEANS = {
+  held: 'the plan below is applied',
+  not_held: 'the plan below is not applied yet — expected if this identity is legitimate and kept',
+  unreadable: 'cannot tell whether the plan below is applied',
+};
+// The watch's own words when it has no reader of the card's tenant (graph.reader_for, dir_reader.reader; the test
+// ties them to its text): said in plain words, ahead of the variables its reason names.
+const _NO_READER = ["Graph of the card's tenant (", "the test tenant's reader is not configured"];
+// Its bubble, as the lift's (lift_card.js): what it reads, and that it changes nothing and judges nothing.
+const _VERIFY_TIP = 'The watch reads Entra again (read only): is the plan below applied? Nothing changed, nothing judged — the verdict stays with the card\'s answers';
+function _checkMeaning(c) {
+  const means = _CHECK_MEANS[c.verdict] || '';
+  const none = c.verdict === 'unreadable' && (c.items || [])
+    .some(x => x.state === 'unreadable' && _NO_READER.some(p => String(x.why || '').startsWith(p)));
+  return none ? means + ': the watch is not connected to this card\'s tenant yet (no reader of its Graph), so it cannot answer'
+    : means;
+}
 function _planLine(label, value, code) {
   if (!value) return '';
   const v = code ? `<code style="color:var(--blue)">${_attr(value)}</code>` : _attr(value);
@@ -5151,7 +5231,8 @@ function _planCheck(c) {
       ${Number(x.n)}. ${_attr(x.why)}${x.optional ? ' <span style="color:var(--dim)">(not counted)</span>' : ''}</div>`).join('');
   return `<div style="margin:4px 0"><span style="color:${_CHECK_COLORS[c.verdict] || 'var(--dim)'};font-weight:700">
       ${_attr(_CHECK_WORDS[c.verdict] || c.verdict)}</span> <span style="color:var(--dim);font-size:10px">${_attr(c.at)}
-      ${c.why ? ' — ' + _attr(c.why) : ''}</span>${items}</div>`;
+      ${c.why ? ' — ' + _attr(c.why) : ''}</span>
+      <div class="vrf-means" style="color:var(--dim);font-size:10px">${_attr(_checkMeaning(c))}</div>${items}</div>`;
 }
 function _identityPlan(e) {
   const plan = e.identity_plan;
@@ -5181,7 +5262,7 @@ function _identityPlan(e) {
           : (e.identity_queue || {}).on
           ? 'a verb asked below, identity executes it; every step by hand, with your account'
           : 'identity queue off: every item by hand, with your account'}</span>
-        ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
+        ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)} title="${_attr(_VERIFY_TIP)}">🔎 Verify</button>` : ''}
       </div>
       ${plan.window ? `<div style="color:var(--red);font-size:10px;font-weight:700;margin:4px 0">⚠ ${_attr(plan.window)}</div>` : ''}
       ${graph.read ? '' : `<div style="color:var(--yellow);font-size:10px">Graph not read: ${_attr(graph.why || '')} — each parameter not read is marked, never invented</div>`}
@@ -5283,7 +5364,8 @@ async function verifyIdentity(escId) {
     const checks = (e && e.identity_checks) || [];
     if (checks.length > before) {
       const last = checks[checks.length - 1];
-      toast('Verify: ' + (_CHECK_WORDS[last.verdict] || last.verdict), 6000);
+      const means = _checkMeaning(last);           // VRF1: what it means, never a verdict
+      toast('Verify: ' + (_CHECK_WORDS[last.verdict] || last.verdict) + (means ? ' — ' + means : ''), 10000);
       const t = _cardTile(e);                     // TRID1: its tile, by its key
       if (document.getElementById('modal').classList.contains('open') && t) showEscModal(t.key);
       return;
@@ -5500,6 +5582,14 @@ function _renderEscWindow() {
   if (_isOor(tile)) _dropWrites(body);   // GRP1: its cards judged, nothing written in Azure
   _applyReadOnlyGuards(body);
 }
+// SKY17 (#1857; Jonathan 07/12, on a mockup): in the sky, the details window at the lists' zoom (SKY15: up to ×1.5 on
+// a wide screen, 1 in FHD), its bound on the screen the wide window's own (92vh). The bubble stays at ×1: larger, it
+// goes under its VM and scrolls (measured at 34″). Any other window as it is; closed, at ×1 again (closeModal).
+function _detailsZoom(m) {
+  const z = _skyFull() && _skyLayout ? _skyLayout.zoom || 1 : 1;
+  m.style.zoom = z === 1 ? '' : String(z);
+  m.style.maxHeight = z === 1 ? '' : 92 / z + 'vh';
+}
 // `focusId`: the card it opens on — unfolded, scrolled to.
 function showEscModal(key, focusId) {
   const tile = key ? _tiles.get(key) : null, B = _batch.group;
@@ -5524,6 +5614,7 @@ function showEscModal(key, focusId) {
   btn.className = 'action';
   btn.onclick = () => { closeModal(); document.getElementById('modal-cancel').style.display = ''; };
   document.querySelector('.modal').classList.add('wide');
+  _detailsZoom(document.querySelector('.modal'));
   m.classList.add('open');
   _renderEscWindow();
   const at = focusId && document.getElementById('jc-' + focusId);

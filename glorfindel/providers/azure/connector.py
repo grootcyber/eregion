@@ -10,6 +10,7 @@ import threading
 from glorfindel.providers.azure.away import AwayRulesMixin
 from glorfindel.providers.azure.backup import BackupMixin
 from glorfindel.providers.azure.block_drain import BlockDrainMixin
+from glorfindel.providers.azure.block_holders import BlockHoldersMixin
 from glorfindel.providers.azure.blocks import BlockMixin
 from glorfindel.providers.azure.capabilities import CAPABILITIES as AZURE_CAPABILITIES
 from glorfindel.providers.azure.client_network import ClientNetworkMixin
@@ -17,11 +18,13 @@ from glorfindel.providers.azure.door import DoorMixin
 from glorfindel.providers.azure.door_rights import DoorRightsMixin
 from glorfindel.providers.azure.dormant import DormantMixin
 from glorfindel.providers.azure.dossier_reads import DossierReadsMixin
+from glorfindel.providers.azure.forensic_withhold import ForensicWithholdMixin
 from glorfindel.providers.azure.gone import GoneVmMixin
 from glorfindel.providers.azure.isolation import IsolationMixin
 from glorfindel.providers.azure.network import NetworkMixin
 from glorfindel.providers.azure.older import OlderIsolationMixin
 from glorfindel.providers.azure.perimeter import PerimeterMixin
+from glorfindel.providers.azure.perimeter_list import PerimeterListMixin
 from glorfindel.providers.azure.power import PowerMixin
 from glorfindel.providers.azure.probation_rule import ProbationRuleMixin
 from glorfindel.providers.azure.quarantine import QuarantineMixin
@@ -33,6 +36,11 @@ from glorfindel.providers.azure.restore import RestoreMixin
 from glorfindel.providers.azure.run_command import DrainFollowMixin
 from glorfindel.providers.azure.sweep import SweepMixin
 from glorfindel.providers.azure.unblock import UnblockMixin
+from glorfindel.providers.azure.unblock_away import UnblockAwayMixin
+from glorfindel.providers.azure.grouped_block import GroupedBlockMixin
+from glorfindel.providers.azure.grouped_guards import GroupedGuardsMixin
+from glorfindel.providers.azure.grouped_lift import GroupedLiftMixin
+from glorfindel.providers.azure.grouped_migrate import GroupedMigrateMixin
 from glorfindel.providers.azure.verify import VerifyMixin
 from glorfindel.providers.azure.verify_block import VerifyBlockMixin
 from glorfindel.providers.interface import CloudConnector
@@ -45,6 +53,7 @@ class AzureConnector(
     NetworkMixin,
     QuarantineMixin,
     IsolationMixin,
+    ForensicWithholdMixin,
     DrainFollowMixin,
     ReleaseMixin,
     GoneVmMixin,
@@ -52,10 +61,17 @@ class AzureConnector(
     OlderIsolationMixin,
     VerifyMixin,
     BlockMixin,
+    BlockHoldersMixin,
     BlockDrainMixin,
     VerifyBlockMixin,
     UnblockMixin,
+    UnblockAwayMixin,
+    GroupedBlockMixin,
+    GroupedLiftMixin,
+    GroupedMigrateMixin,
+    GroupedGuardsMixin,
     PerimeterMixin,
+    PerimeterListMixin,
     BackupMixin,
     RestoreMixin,
     RecoveryMixin,
@@ -224,6 +240,26 @@ def _a_vm_id(method):
     return wrapper
 
 
+def _a_vm_id_or_unknown(method):
+    """ISO23d (the cross-review of ISO23c, B2): `vm_gone` of an id that is not a standalone VM's — a NIC's, one
+    without its leading slash (the subscription's guard reads none in it), one with a segment after the name —
+    answers None, « can't tell », before any read and before the subscription's guard: never « deleted » (A0),
+    a lift of a VM there never without its probation. The trailing slash taken off (`standalone_vm_id`): the
+    read of `…/web/` named no VM, and its 404 said a VM there deleted."""
+    import functools
+
+    @functools.wraps(method)
+    def wrapper(self, resource_id, *args, **kwargs):
+        if self.dry_run:
+            return method(self, resource_id, *args, **kwargs)
+        try:
+            resource_id = standalone_vm_id(resource_id)
+        except NotAVmId:
+            return None
+        return method(self, resource_id, *args, **kwargs)
+    return wrapper
+
+
 def _kept_under(given) -> str:
     """What the local records keep under an id that is no VM's, and the gesture: '' when nothing."""
     from glorfindel.response.state import _load_block_entries, _load_isolation_state
@@ -280,10 +316,39 @@ for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_rel
               "observed_restore", "observed_actors", "observed_rights", "vm_power"):
     if hasattr(AzureConnector, _name):
         setattr(AzureConnector, _name, _same_subscription(getattr(AzureConnector, _name)))
+# ISO23c: the clients read the id's group and name in their own subscription — another one's VM is refused, never
+# « gone » (its homonym missing here proves nothing of it).
+AzureConnector.vm_gone = _same_subscription(AzureConnector.vm_gone)
+AzureConnector.vm_gone = _a_vm_id_or_unknown(AzureConnector.vm_gone)     # ISO23d: outermost, before any read
 # Last, so outermost: refused before the subscription's guard, the VM's lock and any read (ISO17).
 for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock_ip", "drain_connections",
               "drain_blocked_ip", "sweep_vm_rules"):
     setattr(AzureConnector, _name, _a_vm_id(getattr(AzureConnector, _name)))
+def _migration_gate(method):
+    """BLK2b4b (Off1, On3): the migration's switch, its dry run and its host read first, outermost — off, nothing
+    read, no lock taken, nothing written (on main, every call); away from the watch (`grouped_host` set by the CLI,
+    BLK2-Q5), refused: the migration is the watch's alone."""
+    import functools
+
+    @functools.wraps(method)
+    def wrapper(self, resource_id: str) -> dict:
+        from glorfindel.providers.azure.grouped_names import grouped_on
+        out = {"status": "off", "resource_id": resource_id, "migrated": [], "kept": [], "failed": []}
+        if not grouped_on():
+            return out
+        if self.dry_run:
+            return {**out, "status": "dry_run"}
+        if getattr(self, "grouped_host", ""):
+            return {**out, "status": "refused", "refused": "the migration into the grouped pair is the watch's "
+                    "alone (BLK2-Q5): this host is not the watch's — nothing read, nothing written"}
+        return method(self, resource_id)
+    return wrapper
+
+
+# BLK2b4: the migration into the grouped pair rewrites the VM's lists — under its lock, in its subscription, a
+# VM's id refused before any of it (the same order as the writers above); its gate outermost (BLK2b4b).
+AzureConnector.migrate_grouped = _a_vm_id(_same_subscription(_one_writer(AzureConnector.migrate_grouped)))
+AzureConnector.migrate_grouped = _migration_gate(AzureConnector.migrate_grouped)
 
 
 def explicit_credential(environ):

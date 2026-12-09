@@ -465,7 +465,19 @@ préalable d'Annatar (`AzureVMExecutor.check_preflight`) bloque une VM arrêtée
 démarrage vit donc dans **`scheduled_drill`**, entre l'étape 5 et la demande :
 - `eregion_core` ne peut pas importer `gothmog` (D1) : la sonde de Gothmog ne se réutilise pas ;
   `scheduled_drill` lit le Heartbeat lui-même, une requête au workspace du banc, avec le rôle
-  « Lecteur Log Analytics » qu'Orodruin a déjà (`bench_logs_reader`) ;
+  « Lecteur Log Analytics » qu'Orodruin a déjà (`bench_logs_reader`) ; sa réponse se lit par le
+  lecteur que Gothmog et lui partagent dans le cœur (`eregion_core/log_query.py`, DRL1h) : la première
+  table seule, sa colonne `LastSeen` par son nom, dans la forme d'ARM (`Tables`, `Rows`) comme dans
+  celle de l'API directe ; une réponse qui n'est pas celle d'une requête lève, et se relit (DRL1i) ;
+- « frais » se juge à chaque lecture (DRL1i) : pas plus vieux que 10 min à ce moment-là (ni, pour une
+  VM démarrée à froid, que son démarrage), et pas plus de 60 s après l'heure d'Orodruin. Ces 60 s,
+  une période de Heartbeat, couvrent l'écart des horloges (celle de la VM qui date `TimeGenerated`,
+  celle d'Orodruin qui décide, toutes deux réglées par l'hôte d'Azure à bien moins d'une seconde) ;
+  la requête écarte les heures plus lointaines avant son `max`, pour qu'une seule heure future ne
+  masque pas un battement valide. Un battement lu mais écarté se dit (DRL1j) : une ligne par borne
+  manquée sur toute l'attente d'une cible, avec le battement, la borne basse, `now + 60 s` et la borne
+  qu'il manque ; la raison du saut nomme le dernier (sans battement lu, elle reste « no fresh
+  Heartbeat within 10 min ») ;
 - le démarrage est un `POST …/start` d'ARM, sans SDK (comme les lectures de l'inscription), par
   l'identité d'Orodruin : le droit `virtualMachines/start/action` est déjà au contrat
   (`injector_vm`, `infra/orodruin/main.tf`), attribué VM par VM ;
@@ -881,6 +893,30 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
    - `orodruin-down` l'emporte (le fournisseur supprime ce que le déploiement a posé).
 3. gondolin démarrée à froid par le drill :
    - le délai jusqu'au premier Heartbeat (le budget de 10 min tient-il ?) ;
+     **Mesuré le 08/12 : premier Heartbeat 54 s après l'appel de démarrage (19:00:45Z → 19:01:39Z), le
+     budget de 10 min tient.**
+     **08/12, le défaut de lecture (DRL1h, #1897)** : l'occurrence du 08/12 a pourtant sauté son fil
+     `not_ready`. `Arm.last_heartbeat` ne lisait que la forme de l'API directe (`tables`, `rows`), et
+     ARM répond `Tables`, `Columns`, `ColumnName`, `Rows` : aucune heure lue, toute occurrence sautée,
+     cible allumée ou non. Corrigé par un seul lecteur partagé avec Gothmog (`eregion_core/log_query.py`),
+     qui lit les deux formes, la première table seule (la troisième, le statut de la requête, porte un
+     `Timestamp` qui n'est jamais un Heartbeat) ; prouvé sur la réponse relevée, et sur une occurrence
+     de bout en bout. Reste à voir jouer l'occurrence du 15/12 ;
+     **08/12, la fraîcheur bornée des deux côtés (DRL1i, #1903)** : la relecture croisée de DRL1h a
+     relevé deux défauts de `_ready`, d'avant DRL1h et atteignables depuis qu'il lit le Heartbeat. B1 :
+     un `LastSeen` futur rendait la cible prête ; il faut désormais `beat <= now + 60 s`, et la requête
+     écarte ces heures avant son `max`, pour qu'une seule ne masque pas un battement valide. B2 : la
+     borne basse d'une VM déjà allumée restait celle du départ du drill pendant les nouvelles
+     tentatives (un 503, puis un battement de 10 min 29 s pris pour frais) ; elle se recalcule à chaque
+     lecture. Prouvé sur des occurrences de bout en bout, sans Azure ;
+     **08/12, la borne du démarrage à froid prouvée (DRL1j, #1905)** : la relecture de DRL1i a relevé
+     qu'aucun test ne tenait la borne basse d'une VM démarrée par le drill (son démarrage, pas le seul
+     budget de 10 min) : la retirer laissait tout vert, et une VM arrêtée quelques minutes avant
+     l'occurrence (un `vm-shutdown` de Gothmog, un arrêt à la main) aurait été prise pour prête sur son
+     dernier battement d'avant l'arrêt. Deux occurrences de bout en bout la tiennent désormais (le
+     battement d'avant le démarrage écarté, le premier d'après accepté), et le faux des tests ne bat
+     plus dans le futur après le démarrage. Un battement écarté se dit en une ligne par borne (§3.1) :
+     le 15/12, un saut dû à l'horloge se lira dans le journal, sans rejouer la requête à la main ;
    - la ligne Syslog d'une technique jouée juste après, perdue ou non ;
    - la latence de détection, à comparer aux 117–144 s mesurées sur une VM chaude.
 4. L'alarme d'absence d'Imladris : Orodruin éteint à l'heure → `not_run` deux heures après.
@@ -1448,9 +1484,13 @@ et ses tests ; ni `main.tf`, ni `kill.py`, ni le `Makefile` ne changent.
 
 ## Ce que ce document ne décide pas
 
-- Rien n'est mesuré : les comportements d'Azure (la Logic App et le droit qu'il lui faut, le
-  démarrage à froid, la latence, l'arrêt d'un conteneur sous `--init`, le nettoyage de l'atomic en
-  75 s, la rétention du canal) sont des hypothèses, à prouver au banc.
+- Mesuré au banc : le premier Heartbeat après un démarrage à froid, 54 s après l'appel de démarrage
+  (19:00:45Z → 19:01:39Z, le 08/12, §6.2, 3), le budget de 10 min tient ; et la forme dans laquelle
+  Azure garde le modèle de la Logic App (DRL1g, le 02/12, §6.2, 2). Le reste des comportements d'Azure
+  est une hypothèse, à vérifier au banc (§6.2) : la Logic App et le droit qu'il lui faut, un second
+  plan sans changement, une occurrence jouée de bout en bout (celle du 15/12), la latence de détection
+  après un démarrage à froid, l'arrêt d'un conteneur sous `--init`, le nettoyage de l'atomic en 75 s,
+  la rétention du canal.
 - Le format du verdict proposé et son registre : décidés par VP1 (§12). L'identité de la session « Banc » et la
   façon de la lui donner sont à BRO1.
 - Les drills des instances d'un client (couche `instance`) ne se planifient pas, et n'ont pas
@@ -1464,3 +1504,4 @@ et ses tests ; ni `main.tf`, ni `kill.py`, ni le `Makefile` ne changent.
   de l'opérateur (`make bench-run`), et la même conception dit ce qui s'automatise autour.
 - Ni le jumeau ni la production : le drill est du banc seul. La sentinelle de production
   (`sentinelle`) reste une demande portée à la main.
+- Le rythme réglable (des jours et une heure donnés à l'armement, au lieu du mardi) : [`drill-rythme.md`](drill-rythme.md) (DRL2, #1901).

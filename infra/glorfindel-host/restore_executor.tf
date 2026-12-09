@@ -21,13 +21,15 @@
 # Désactivé, rien ne s'exécute dans le tenant (`count`, `for_each`).
 
 locals {
-  restore_vault_distinct = var.restore_executor_enabled && var.restore_vault_resource_group != "" && lower(var.restore_vault_resource_group) != lower(var.bench_resource_group)
+  # Le groupe du coffre, lu quand l'exécuteur ou la paire du poste (workstation_restore.tf) y restaure.
+  restore_vault_distinct = (var.restore_executor_enabled || var.workstation_restore_enabled) && var.restore_vault_resource_group != "" && lower(var.restore_vault_resource_group) != lower(var.bench_resource_group)
   restore_executor_groups = var.restore_executor_enabled ? merge(
     { bench = data.azurerm_resource_group.bench.id },
     local.restore_vault_distinct ? { vault = data.azurerm_resource_group.restore_vault[0].id } : {}
   ) : {}
-  # Les principaux qui restaurent, l'exécuteur compris quand il est allumé (main.tf les lit).
-  restore_principals_all = merge(var.restore_principals,
+  # Les principaux qui restaurent, l'exécuteur et la paire du poste compris quand ils sont allumés
+  # (main.tf les lit).
+  restore_principals_all = merge(var.restore_principals, local.workstation_restore_principal,
   var.restore_executor_enabled ? { executor = azuread_service_principal.restore_executor[0].object_id } : {})
 }
 

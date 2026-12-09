@@ -13,7 +13,7 @@ Everything the core reads of a connector is declared here (CTR5, Q9.1): the acti
 checks and reads it calls (`Verifications`), the hooks the reassertion follows when the adapter
 can (`Hooks`, read through `provided`), and three attributes. What an adapter leaves to the
 interface's defaults is said by the readiness (`unprovided`): « not verifiable », « not
-followed », never « ready ». Two members stay Azure's own, out of the contract (`OUT_OF_CONTRACT`).
+followed », never « ready ». Three members stay Azure's own, out of the contract (`OUT_OF_CONTRACT`).
 """
 from __future__ import annotations
 
@@ -35,8 +35,10 @@ __all__ = ["INTERFACE_VERSION", "OUT_OF_CONTRACT", "Capability", "CloudConnector
 INTERFACE_VERSION = (1, 0)
 
 # Read by the core, Azure's own, out of the contract (Q9): the restore executor's own principal, set on
-# the AzureConnector it builds (glorfindel/restore_executor.py), and the console's NSG inventory.
-OUT_OF_CONTRACT = frozenset({"explicit_credential", "list_nsgs"})
+# the AzureConnector it builds (glorfindel/restore_executor.py), the console's NSG inventory, and who is the
+# authority on a grouped pair, set by the CLI on the AzureConnector it builds (glorfindel/grouped_host.py,
+# BLK2-Q5).
+OUT_OF_CONTRACT = frozenset({"explicit_credential", "list_nsgs", "grouped_host"})
 
 
 class InterfaceRefused(TypeError):
@@ -115,10 +117,15 @@ def _held(declared: ProviderCapabilities) -> ProviderCapabilities:
     return declared
 
 
-def provided(connector, name: str):
+def provided(connector, name: str, *, on_class: bool = False):
     """The connector's own `name`, bound, or None when it leaves it to the interface's default (CTR5):
     the way the core reads a hook — a pass whose hook is not provided does nothing, and the readiness
-    says it. A member the connector does not have at all (a plain test double): None too."""
+    says it. A member the connector does not have at all (a plain test double): None too.
+    `on_class`: provided only when the connector's class carries its own — a double that answers every name (a
+    `MagicMock`, with a spec or not) or holds it on the instance alone provides nothing. How the reassertion
+    asks `perimeter_nsg_now` (RSM3, CTR5b): a connector that can't say is asked nothing, never refused."""
+    if on_class and getattr(type(connector), name, None) in (None, getattr(CloudConnector, name, None)):
+        return None
     found = getattr(connector, name, None)
     if found is None or name in getattr(connector, "__dict__", {}):
         return found
@@ -328,7 +335,9 @@ class CloudConnector(Verifications, Hooks, ABC):
 
     def vm_gone(self, resource_id: str) -> bool | None:
         """The VM no longer exists on the provider (its own read answers « not found »): True;
-        read: False; can't tell: None — never gone on a guess (A0). The reassertion says a VM gone on
+        read: False; can't tell: None — never gone on a guess (A0); a VM outside the account or
+        subscription the connector reads in is never gone: refused, or can't tell (ISO23c). The reassertion
+        says a VM gone on
         a card of its own, and writes nothing for it (Q6, RSM3). Default: can't tell."""
         return None
 

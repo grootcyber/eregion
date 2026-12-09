@@ -35,7 +35,7 @@ MUTANTS = [
     ("M8738", "the module's card without its fault: what, since when, how to fix it unsaid (GRD2)", GJS,
      "`<div class=\"sky-panel-name\">${_attr(name)}</div>` + mine.map(_faultBlock).join('')", "`<div class=\"sky-panel-name\">${_attr(name)}</div>`"),
     ("M8739", "the centre's card without the faults it is opened for (GRD2)", GJS,
-     "      + faults.map(_faultBlock).join('');", "      + '';"),
+     "      + faults.map(_faultBlock).join('')\n", "      + ''\n"),  # SKY16: the watch's cards follow
     ("M8740", "the bands of the detection inert and of the audit back over the sky (GRD2)", GJS,
      "_skyWrite(document.getElementById('sky-top'), full ? '' : _groupBar('sky'));",
      "_skyWrite(document.getElementById('sky-top'), full ? '' : _groupBar('sky') + _inertBanner() + _auditBand());"),

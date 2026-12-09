@@ -56,6 +56,7 @@ from typing import Callable
 from eregion_core import channel_reader, drill_arming as da, exercise_runner as er
 from eregion_core import drill as dr
 from eregion_core import exercise_request as xr
+from eregion_core import log_query
 from eregion_core import orodruin, runs_layout, watch_gate
 from eregion_core.terminal import literal
 
@@ -70,6 +71,12 @@ WATCH_WAIT_S = 10 * 60
 # already running counts as ready with a Heartbeat this recent.
 READY_WAIT_S = 10 * 60
 POLL_S = 30.0
+# A Heartbeat is stamped on its VM and judged on Orodruin's clock (``TimeGenerated`` against ``now``):
+# a beat later than now by more than this is no Heartbeat — the query drops it before its ``max``
+# (``now()`` there, the service's clock), ``_ready`` again after it (DRL1i). These clocks are Azure's,
+# set by the host to well under a second; one Heartbeat period (60 s) leaves room for that, never for a
+# clock minutes ahead.
+CLOCK_SKEW_S = 60
 # SIGTERM relayed to the wire: waited for this long, under docker stop's 90 s, then killed.
 STOP_WAIT_S = 75.0
 ZONES = ("bench",)
@@ -149,7 +156,13 @@ class Arm:
         self._call("post", f"{vm_id}/start", COMPUTE_API)
 
     def last_heartbeat(self, vm_id: str) -> datetime | None:
-        """The VM's last Heartbeat in the bench's workspace (Log Analytics Reader, through ARM)."""
+        """The VM's last Heartbeat in the bench's workspace (Log Analytics Reader, through ARM), in UTC
+        — None when the query's ``LastSeen`` is null, absent or unreadable. Read by the shared reader
+        (``log_query.rows``): the first table, its column by name, in ARM's form (``Tables``, ``Rows``)
+        as in the direct API's — never another table, whose ``Timestamp`` is the query's hour (DRL1h).
+        A beat from the future (past ``CLOCK_SKEW_S``) is dropped before the ``max``, where it would hide
+        a valid one (DRL1i). An answer that is no query's answer raises ``ValueError`` (the shared
+        reader): ``_ready`` takes it for a Heartbeat unreadable now, and reads again."""
         sub = os.environ.get("AZURE_SUBSCRIPTION_ID") or ""
         rg = os.environ.get(orodruin.BENCH_RG_ENV) or orodruin.DEFAULT_BENCH_RG
         ws = os.environ.get(WORKSPACE_ENV) or DEFAULT_WORKSPACE
@@ -157,15 +170,27 @@ class Arm:
         body = self._call("post", f"/subscriptions/{sub}/resourceGroups/{rg}/providers/"
                           f"Microsoft.OperationalInsights/workspaces/{ws}/api/query", LOGS_API,
                           body={"query": f"Heartbeat | where _ResourceId =~ '{rid}' "
+                                         f"| where TimeGenerated <= now() + {CLOCK_SKEW_S}s "
                                          "| summarize LastSeen = max(TimeGenerated)", "timespan": "PT1H"})
-        for table in body.get("tables") or []:
-            for row in table.get("rows") or []:
-                if row and row[0]:
-                    try:
-                        return datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
-                    except ValueError:
-                        return None
+        first = log_query.rows(body)
+        return _utc((first[0] if first else {}).get("LastSeen"))
+
+
+def _utc(value) -> datetime | None:
+    """A time read from a query's cell, in UTC — None when it is null, empty or unreadable, or out of
+    range once in UTC (``9999-12-31T23:59:59-01:00``: ``OverflowError``, DRL1i)."""
+    if not isinstance(value, str) or not value:
         return None
+    try:
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return at.astimezone(timezone.utc) if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _stamp(at: datetime) -> str:
+    """A time said in UTC to the second, ``Z`` (DRL1j's line: a beat, its floor, its ceiling)."""
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ── One occurrence ─────────────────────────────────────────────────────────────────────
@@ -431,8 +456,9 @@ class Occurrence:
                 if why:
                     self.unready[rid.lower()] = why
                     continue
-            if not self._ready(rid, since):
-                self.unready[rid.lower()] = f"no fresh Heartbeat within {self.ready_wait_s / 60:.0f} min"
+            why = self._ready(rid, since)
+            if why:
+                self.unready[rid.lower()] = why
 
     def _start(self, req: xr.Request, rid: str, state: str) -> str:
         """A stopped target started, in an armed session journaled before the call — "" when it
@@ -453,8 +479,14 @@ class Occurrence:
             return f"its start failed: {type(e).__name__}: {e}"[:200]
         return ""
 
-    def _ready(self, rid: str, since: datetime) -> bool:
+    def _ready(self, rid: str, since: datetime) -> str:
+        """A Heartbeat fresh at each decision (DRL1i): no older than ``ready_wait_s`` then, nor than
+        ``since`` (a cold start's hour), nor later than now past the clocks' skew — "" when one comes
+        within the wait, else why not. A beat read but dropped is said with the bound it misses, once
+        per bound over the whole wait, and the reason names the last one (DRL1j)."""
         deadline = self.now() + timedelta(seconds=self.ready_wait_s)
+        said: set[str] = set()
+        dropped = ""
         while True:
             try:
                 beat = self.heartbeat(rid)
@@ -463,12 +495,29 @@ class Occurrence:
             except Exception as e:
                 self.say(literal(f"[drill] the Heartbeat unreadable now: {e}")[:200])
                 beat = None
-            if beat is not None and beat >= since:
-                return True
-            if self.now() >= deadline:
-                return False
+            now = self.now()
+            floor = max(since, now - timedelta(seconds=self.ready_wait_s))
+            if beat is not None and floor <= beat <= now + timedelta(seconds=CLOCK_SKEW_S):
+                return ""
+            if beat is not None:
+                dropped = self._dropped(rid, beat, floor, now, said)
+            if now >= deadline:
+                why = f"no fresh Heartbeat within {self.ready_wait_s / 60:.0f} min"
+                return f"{why} (the last beat read, {dropped})"[:200] if dropped else why
             self.sleep(self.poll_s)
             self._checkpoint()
+
+    def _dropped(self, rid: str, beat: datetime, floor: datetime, now: datetime, said: set[str]) -> str:
+        """A beat read but not fresh (DRL1j): the bound it misses — later than now past the skew, or
+        before its floor (its budget then, or a cold start's hour) — said with the beat, the floor and
+        the ceiling, once per bound of a target's wait (its reads come back every ``poll_s`` for 10 min)."""
+        ceiling = now + timedelta(seconds=CLOCK_SKEW_S)
+        bound = f"after now + {CLOCK_SKEW_S} s" if beat > ceiling else "before its floor"
+        if bound not in said:
+            said.add(bound)
+            self.say(literal(f"[drill] {rid.rsplit('/', 1)[-1]}: Heartbeat {_stamp(beat)} dropped, {bound} — "
+                             f"floor {_stamp(floor)}, now + {CLOCK_SKEW_S} s {_stamp(ceiling)}")[:200])
+        return f"{_stamp(beat)}, {bound}"
 
     def _runner(self) -> er.Runner:
         info = {"name": self.drill.name, "sha256": self.sha, "occurrence": self.planned.isoformat()}

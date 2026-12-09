@@ -147,7 +147,8 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 
 .PHONY: help enquete-capture build build-annatar build-glorfindel fix-state-ownership check-azure-env azure-pairs-expiry runs-migrate runs-survey \
 	pair-rotate pair-rotate-go pair-expiry-note pair-expiry-note-go \
-	bench-preflight bench-report bench-run bench-run-go bench-restore bench-restore-go imladris-tunnel-check \
+	bench-preflight bench-report bench-run bench-run-go bench-restore bench-restore-go bench-restore-key bench-restore-check \
+	imladris-tunnel-check \
 	imladris-tunnel-install imladris-tunnel-remove imladris-tunnel-on imladris-tunnel-off \
 	imladris-tunnel-install-go imladris-tunnel-remove-go imladris-tunnel-on-go imladris-tunnel-off-go \
 	console-url-local imladris-tunnel-go \
@@ -159,6 +160,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	annatar-shell glorfindel-shell \
 	venv install lock audit test test-unit lint annatar-simulate annatar-simulate-gap clean release release-draft manuel \
 	canary-jit providers-lock celebrimbor-init celebrimbor-plan celebrimbor-up celebrimbor-down celebrimbor-output celebrimbor-stop celebrimbor-start \
+	celebrimbor-topo-check celebrimbor-ephemeral-backup \
 	celebrimbor-logs-plan celebrimbor-logs-up celebrimbor-auditd-plan celebrimbor-auditd-up celebrimbor-flows-plan celebrimbor-flows-up celebrimbor-dcr-plan celebrimbor-dcr-up celebrimbor-process-io-plan celebrimbor-process-io-up celebrimbor-audit-channel-plan celebrimbor-audit-channel-up celebrimbor-noise-plan celebrimbor-noise-up \
 	celebrimbor-identity-plan celebrimbor-identity-up celebrimbor-unit-prepare celebrimbor-users-plan celebrimbor-users-up \
 	celebrimbor-reader-key celebrimbor-reader-plan celebrimbor-reader-up celebrimbor-reader-profile \
@@ -261,6 +263,8 @@ help:
 	@echo "  make celebrimbor-up   [TOPO=] [INSTANCE=] [YES=1]  Apply baseline (+ topos) ; plan montré et confirmé, sauf YES=1"
 	@echo "  make celebrimbor-down TOPO=x                Détruit UNE topo (baseline préservé)"
 	@echo "  make celebrimbor-down CONFIRM=<instance>    Teardown TOTAL (gardé, baseline inclus)"
+	@echo "  make celebrimbor-plan|up|down TOPO=ephemeral  The two disposable bench VMs, by their -target only (EPH1)"
+	@echo "  make celebrimbor-ephemeral-backup           Back them up now (apply after 02:00 UTC)"
 	@echo "  make celebrimbor-stop / celebrimbor-start         Éteint/rallume le banc (sans détruire) ; VM=<nom> pour une seule"
 	@echo "                                                    VM ; stop épargne les VM always-on (bree), sauf ALL=1"
 	@echo "  make celebrimbor-output [INSTANCE=]         Fragment glorfindel-config.yaml généré"
@@ -368,8 +372,10 @@ help:
 	@echo "  make bench-preflight [TARGET=<vm>] [POINT_MAX_H=24]  L'étape 0 en un verdict ✓/⚠/✗, code 1 sur un ✗"
 	@echo "  make bench-report RUN=<run_id> [TARGET=<vm>] [OUT=…]  La chronologie d'un run, en Markdown et en JSON (runs/bench/)"
 	@echo "  make bench-run TARGET=<vm> SCENARIO=<id> [DRY_RUN=1]  MOB1 : préflight, demande, nom tapé, lancement par Orodruin, rapport"
-	@echo "  make bench-restore TARGET=<vm> [BEFORE=…] [RUN=…] [DRY_RUN=1]  MOB1 : le restore du poste, paire de la console, nom tapé,"
+	@echo "  make bench-restore TARGET=<vm> [BEFORE=…] [RUN=…] [DRY_RUN=1]  MOB1 : le restore du poste, sa paire à lui (TOT1e), nom tapé,"
 	@echo "                                               --before le T0 du run, --keep-isolated (la levée est celle d'Imladris)"
+	@echo "  make bench-restore-key                     TOT1e: draw the workstation's restore pair, on this workstation (never on Imladris)"
+	@echo "  make bench-restore-check                   TOT1e: read the workstation's restore pair, then sign in under it once (nothing shown)"
 	@echo "    Le poste ouvert au téléphone, la console d'Imladris : plus haut (make imladris-tunnel-check)"
 	@echo ""
 	@echo "The operator's gesture for a heavy verb of identity (IR1ch) — docs/design/reponse-identite.md, §9.13:"
@@ -865,7 +871,72 @@ glorfindel-shell: build-glorfindel
 #   make celebrimbor-down TOPO=multinic        # destruction SCOPÉE de la/les topo(s) — baseline préservé
 #   make celebrimbor-down CONFIRM=<instance>   # teardown TOTAL (baseline INCLUS) — confirmation obligatoire
 #   Retirer une topo proprement = enabled:false dans config.yaml + celebrimbor-up (reconcile).
-#   Convention : chaque topo doit définir `azurerm_resource_group.<topo>` (count) → la cible -target.
+#   Convention : chaque topo définit `azurerm_resource_group.<topo>` (count) → la cible -target du down ;
+#   sauf une topo qui déclare ses -target (TOPO_TARGETS_<topo>, ci-dessous) : elle vit dans un groupe
+#   du banc, et plan, up et down ne visent qu'elle.
+#
+# EPH1 (#1880) : une topologie CIBLÉE (TOPO_TARGETS_<nom>, aujourd'hui ephemeral : les deux VM
+# jetables, topo_ephemeral.tf) se pose dans rg-celebrimbor par un plan et un apply qui ne visent
+# QU'ELLE : `make celebrimbor-plan TOPO=ephemeral`, `make celebrimbor-up TOPO=ephemeral`, puis
+# `make celebrimbor-down TOPO=ephemeral`. Un apply complet toucherait le disque LUN 10 de gondolin
+# (null_resource.clean_lun10) et, si multinic ou sharednsg sont montées, retirerait les règles de
+# Glorfindel de leurs NSG (eux n'ignorent pas security_rule ; celui du banc et le sien, si : NSGB1) :
+# jamais pour elle (elle reste enabled: false dans config.yaml ; la retirer = le down, pas un
+# reconcile). Rien de topo_ephemeral.tf ne référence une
+# ressource gérée du banc (data sources par leur nom), d'où un plan sans aucune ressource du banc
+# (tests/ephemeral_target.tftest.hcl). Une topo ciblée mêlée à une autre dans TOPO est refusée
+# (l'autre ferait un apply non ciblé), comme un TOPO à élément vide ou blanc (`,`, `a,,b`, `a,`,
+# `,a`, un espace, une tabulation, un retour à la ligne : un élément est vide ou blanc, la commande
+# perdrait ses cibles ; avec `TOPO=,`, le down, sans -target, détruirait tout le banc ; la revue
+# d'EPH1, EPH1b) : ces deux refus passent avant terraform et avant le garde d'abonnement
+# (CELEBRIMBOR_SUB_GUARD, aucun appel az sur un refus), le garde ensuite, puis terraform. Ces
+# -target sont les ressources de topo_ephemeral.tf, une à une (tests/unit/test_bench_ephemeral.py).
+#   make celebrimbor-ephemeral-backup          # une sauvegarde tout de suite (apply après 02:00 UTC)
+comma := ,
+blank :=
+space := $(blank) $(blank)
+TOPO_LIST = $(subst $(comma), ,$(TOPO))
+# Non vide quand TOPO, non vide, porte un élément vide ou un blanc. make découpe TOPO_LIST sur tout
+# blanc (espace, tabulation, retour à la ligne, et \r, \v, \f : make 4.3, mesuré le 08/12), awk ne
+# découpe TOPO que sur les virgules (le topo_filter des recettes) : `TOPO=$'ephemeral\t'` donnait les
+# -target d'ephemeral, mais topo_filter=["ephemeral\t"], la topologie éteinte, et l'apply ciblé
+# prévoyait la destruction des VM jetables (la relecture 3 d'EPH1, EPH1b). Les deux lectures ne
+# s'accordent que si TOPO est exactement ses mots, rejoints par une virgule : sinon, refus. Un blanc
+# EN TÊTE d'un `TOPO=` passé en argument, make le retire lui-même (awk voit la même valeur) ; par
+# l'environnement, il reste, et il est refusé.
+TOPO_CANON = $(subst $(space),$(comma),$(strip $(TOPO_LIST)))
+TOPO_EMPTY_ELEMENT = $(if $(TOPO),$(if $(and $(findstring $(TOPO),$(TOPO_CANON)),$(findstring $(TOPO_CANON),$(TOPO))),,x))
+# Le refus lit TOPO dans l'environnement de la recette (make y met aussi un TOPO passé en argument),
+# jamais écrit dans la recette : make y couperait la commande à un retour à la ligne, et le refus
+# sortirait sur une erreur du shell au lieu de sa raison. Il nomme la tabulation, le retour à la
+# ligne et le retour chariot (<tab>, <newline>, <cr>).
+TOPO_BLANK_REFUSAL = @awk 'BEGIN { t = ENVIRON["TOPO"]; gsub(/\t/, "<tab>", t); gsub(/\n/, "<newline>", t); gsub(/\r/, "<cr>", t); \
+	printf "!! TOPO=\047%s\047 holds an empty or blank element (a stray comma, a space, a tab, a newline): the command would lose its targets. Separate the topologies by single commas and no blank. terraform is not run.\n", t; exit 1 }' >&2
+TOPO_TARGETS_ephemeral = -target=azurerm_virtual_network.ephemeral -target=azurerm_subnet.ephemeral -target=azurerm_network_security_group.ephemeral -target=azurerm_subnet_network_security_group_association.ephemeral -target=azurerm_public_ip.ephemeral -target=azurerm_network_interface.ephemeral -target=azurerm_linux_virtual_machine.ephemeral -target=azurerm_virtual_machine_extension.ephemeral_ama -target=azurerm_monitor_data_collection_rule_association.ephemeral -target=azurerm_role_assignment.ephemeral_ama_dcr -target=azurerm_backup_protected_vm.ephemeral
+TOPO_TGT = $(strip $(foreach t,$(TOPO_LIST),$(TOPO_TARGETS_$(t))))
+TOPO_UNTARGETED = $(strip $(foreach t,$(TOPO_LIST),$(if $(TOPO_TARGETS_$(t)),,$(t))))
+TOPO_DOWN_TGT = $(strip $(foreach t,$(TOPO_LIST),$(or $(TOPO_TARGETS_$(t)),-target=azurerm_resource_group.$(t)[0])))
+# Tant que les VM jetables vivent (dans l'état du workspace), un apply NON ciblé est refusé : sans
+# TOPO, ou TOPO=multinic / sharednsg — la topologie y est éteinte, l'apply les détruirait (et
+# toucherait le banc). Les démonter d'abord (`make celebrimbor-down TOPO=ephemeral`). L'état sans
+# elles : rien ne change. Le plan reste libre (lecture seule).
+# Le garde se FERME sur une lecture qui échoue (la revue d'EPH1) : la sortie et le code de `state
+# list` sont lus à part. Code 0 : on cherche les VM. Code non nul avec « No state file was found » :
+# l'état n'existe pas encore (un workspace neuf, le premier apply), rien ne vit, l'apply part. Tout
+# autre échec (backend, fichier illisible) : refus, rien n'est lancé — l'apply relirait
+# peut-être l'état, lui, et prévoirait leur destruction. Mesuré le 08/12 sur terraform 1.14.9 (la
+# version de la CI) et le backend local de ce module, hors Azure : sans état, `state list` écrit ce
+# texte sur stderr (en couleur) et sort en 1, dans le workspace default comme dans un workspace
+# qu'on vient de créer. Un état sans ressource (après un destroy) sort en 0, sans rien : mesuré par
+# la relecture 3 d'EPH1 (terraform 1.14.9, backend local, un état v4 vide écrit à la main).
+EPH_ALIVE_GUARD = @out=$$($(TF) state list 2>&1); rc=$$?; \
+	if [ $$rc -ne 0 ]; then \
+	  printf '%s\n' "$$out" | grep -q 'No state file was found' || { \
+	    printf '%s\n' "$$out" >&2; \
+	    echo "!! The state of this workspace could not be read (terraform state list, exit $$rc): whether the disposable bench VMs (TOPO=ephemeral) live is unknown, and celebrimbor-up without TOPO=ephemeral could destroy them. Nothing is run." >&2; exit 1; }; \
+	elif printf '%s\n' "$$out" | grep -q '^azurerm_linux_virtual_machine\.ephemeral\['; then \
+	  echo "!! The disposable bench VMs (TOPO=ephemeral) are alive in this workspace's state: celebrimbor-up without TOPO=ephemeral (here TOPO='$(TOPO)') would destroy them. Tear them down first: make celebrimbor-down TOPO=ephemeral. Nothing else is run." >&2; exit 1; \
+	fi
 
 # Canary of the just-in-time isolation: re-checks, on the latest azurerm provider, the
 # Terraform behavior Glorfindel's isolation relies on (throwaway stack, ~5 min, free resources
@@ -893,32 +964,45 @@ providers-lock:
 	 done
 	@echo "  Relis git diff -- 'infra/*/.terraform.lock.hcl', puis une PR ; le plan avant l'apply."
 
-celebrimbor-init:
+# EPH1 : init dépend du contrôle de TOPO, pour que l'ordre tienne aussi sous `make -j` (sans TOPO,
+# le contrôle ne lance rien : les autres cibles qui passent par init sont inchangées).
+celebrimbor-init: celebrimbor-topo-check
 	$(TF) init
 
-celebrimbor-plan: celebrimbor-init
+# EPH1 : avant terraform (init compris, même sous -j) — le refus d'un TOPO à élément vide ou blanc,
+# celui d'un mélange, puis, pour une topo ciblée, le garde d'abonnement (après les deux refus : aucun
+# appel az sur un refus). Sans topo ciblée dans TOPO, et sans élément vide ou blanc : rien
+# (multinic, sharednsg, le banc : inchangés).
+celebrimbor-topo-check:
+	$(if $(TOPO_EMPTY_ELEMENT),$(TOPO_BLANK_REFUSAL))
+	$(if $(and $(TOPO_TGT),$(TOPO_UNTARGETED)),@echo "!! TOPO='$(TOPO)' mixes a targeted topology ($(filter-out $(TOPO_UNTARGETED),$(TOPO_LIST))) with others ($(TOPO_UNTARGETED)): their apply would not be targeted. One command per topology. terraform is not run." >&2; exit 1)
+	$(if $(TOPO_TGT),$(CELEBRIMBOR_SUB_GUARD))
+
+celebrimbor-plan: celebrimbor-topo-check celebrimbor-init
 	@$(TF) workspace select -or-create $(INSTANCE)
-	@if [ -n "$(TOPO)" ]; then \
+	@set -f; if [ -n "$(TOPO)" ]; then \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
-	   $(TF) plan -var="topo_filter=[$$filter]"; \
+	   $(TF) plan -var="topo_filter=[$$filter]"$(if $(TOPO_TGT), $(TOPO_TGT)); \
 	 else \
 	   $(TF) plan; \
 	 fi
 
-celebrimbor-up: celebrimbor-init
+celebrimbor-up: celebrimbor-topo-check celebrimbor-init
 	@$(TF) workspace select -or-create $(INSTANCE)
-	@if [ -n "$(TOPO)" ]; then \
+	$(if $(TOPO_TGT),,$(EPH_ALIVE_GUARD))
+	@set -f; if [ -n "$(TOPO)" ]; then \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
-	   $(TF) apply -var="topo_filter=[$$filter]"$(if $(YES), -auto-approve); \
+	   $(TF) apply -var="topo_filter=[$$filter]"$(if $(TOPO_TGT), $(TOPO_TGT))$(if $(YES), -auto-approve); \
 	 else \
 	   $(TF) apply$(if $(YES), -auto-approve); \
 	 fi
 	@echo "" && echo "  Fragment glorfindel-config → make celebrimbor-output"
 
-celebrimbor-down:
+celebrimbor-down: celebrimbor-topo-check
 	@$(TF) workspace select $(INSTANCE)
 	@set -f; if [ -n "$(TOPO)" ]; then \
-	   targets=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++) printf "-target=azurerm_resource_group.%s[0] ", $$i}'); \
+	   targets='$(TOPO_DOWN_TGT)'; \
+	   [ -n "$$targets" ] || { echo "!! celebrimbor-down TOPO='$(TOPO)': no -target to pass, the destroy would not be scoped. Nothing is run." >&2; exit 1; }; \
 	   filter=$$(echo '$(TOPO)' | awk -F, '{for(i=1;i<=NF;i++){printf "%s\"%s\"",(i>1?",":""),$$i}}'); \
 	   echo ">> Destruction SCOPÉE topo(s) '$(TOPO)' sur l'instance '$(INSTANCE)' (baseline préservé)"; \
 	   $(TF) destroy $$targets -var="topo_filter=[$$filter]"; \
@@ -932,6 +1016,24 @@ celebrimbor-down:
 	   fi; \
 	   $(TF) destroy; \
 	 fi
+
+# EPH1 : la première sauvegarde des deux VM jetables, tout de suite — quand l'apply passe après la
+# sauvegarde de la nuit (politique daily du banc, 02:00 UTC) : sans elle, pas de point de
+# restauration avant la nuit suivante. Gardée 7 jours (le banc en dure deux). L'opération est
+# asynchrone : `az backup job list` la suit (docs/operations.md, « Les VM jetables du banc (EPH1) »).
+# Le garde d'abonnement d'abord : az agit sur l'abonnement actif.
+EPH_NS = $(if $(filter-out default,$(INSTANCE)),-$(INSTANCE))
+
+celebrimbor-ephemeral-backup:
+	$(CELEBRIMBOR_SUB_GUARD)
+	@until=$$(date -u -d '+7 days' +%d-%m-%Y); \
+	 for k in a b; do \
+	   vm=vm-celebrimbor-ephemeral-$$k$(EPH_NS); \
+	   echo ">> backing up $$vm now (kept until $$until)"; \
+	   az backup protection backup-now --resource-group rg-celebrimbor$(EPH_NS) --vault-name rsv-celebrimbor-erebor$(EPH_NS) \
+	     --backup-management-type AzureIaasVM --container-name $$vm --item-name $$vm --retain-until $$until -o none || exit 1; \
+	 done
+	@echo "  Follow: az backup job list --resource-group rg-celebrimbor$(EPH_NS) --vault-name rsv-celebrimbor-erebor$(EPH_NS) -o table"
 
 celebrimbor-output:
 	@$(TF) workspace select $(INSTANCE)
@@ -1181,11 +1283,13 @@ CELEBRIMBOR_SUB_GUARD = @want=$$(printf '%s' "$$AZURE_SUBSCRIPTION_ID" | tr A-Z 
 # leurs NIC et IP publiques, le subnet, le VNet, le groupe, et côté G0 la cible Microsoft-VirtualMachine,
 # la capacité d'arrêt et son rôle. La VM qui reçoit le bruit porte l'identité de l'agent (vm.tf) : elle
 # change avec elles. Une dérive en attente sur l'une de ces dépendances paraîtrait au plan : alors
-# s'arrêter, et la traiter par celebrimbor-plan (comme DCR_TARGETS). Le NSG partagé n'en est pas : ses
-# règles de Glorfindel restent hors du plan, quand un `make celebrimbor-up` complet les retirerait (le
-# plan du 12/11). Le plan attendu, sur le banc : 11 à créer, 1 à changer (l'identité de la VM), 0 à
-# détruire ; toute autre ligne, s'arrêter. Jamais de `-var` d'ici : le bruit s'allume dans
-# config.yaml. Le garde d'abonnement d'abord.
+# s'arrêter, et la traiter par celebrimbor-plan (comme DCR_TARGETS). Le NSG partagé n'en est pas. Un
+# `make celebrimbor-up` complet ne retire plus ses règles de Glorfindel (le plan du 12/11 les
+# retirait ; depuis NSGB1, network.tf ignore security_rule) ; il toucherait encore le disque LUN 10 de
+# gondolin (null_resource.clean_lun10, vm.tf) et, si multinic ou sharednsg sont montées, retirerait
+# les règles de Glorfindel de leurs NSG (eux n'ignorent pas security_rule). Le plan attendu, sur le
+# banc : 11 à créer, 1 à changer (l'identité de la VM), 0 à détruire ; toute autre ligne, s'arrêter.
+# Jamais de `-var` d'ici : le bruit s'allume dans config.yaml. Le garde d'abonnement d'abord.
 #   make celebrimbor-noise-plan                # lecture seule
 #   make celebrimbor-noise-up [YES=1]          # YES=1 : sans confirmation, plan relu avant
 NOISE_TARGETS = -target=azurerm_user_assigned_identity.chaos_agent -target=azapi_resource.chaos_agent_target -target=azurerm_virtual_machine_extension.chaos_agent -target=azurerm_chaos_studio_capability.cpu -target=azurerm_chaos_studio_capability.disk -target=azurerm_chaos_studio_experiment.disk -target=azurerm_chaos_studio_experiment.cpu -target=azurerm_chaos_studio_experiment.restart -target=azurerm_role_assignment.chaos_disk_read -target=azurerm_role_assignment.chaos_cpu_read -target=azurerm_role_assignment.chaos_restart
@@ -2139,12 +2243,13 @@ bench-report: imladris-known
 # sur Azure), le nom de la cible tapé dans un terminal, destructif ou non, puis la demande portée sur
 # Orodruin, qui la rejuge et la lance (comme orodruin-exercise), puis bench-report pour chaque run, une fois
 # son cycle écrit sur Imladris (relu, 10 min au plus : BNC3a) (scripts/bench_run.py). bench-restore : le
-# restore du poste, sous la paire de la console, le nom de la VM
+# restore du poste, sous la paire du poste (TOT1e : la sienne, jamais celle de la console), le nom de la VM
 # tapé dans un terminal, --before le T0 du run (son attack_started, SEC4c : runs/bench/<run_id>.json, RUN=,
 # ou le seul rapport de TARGET) sauf BEFORE=, toujours --keep-isolated (la levée est celle d'Imladris), à blanc
 # d'abord, puis le rapport du run, qui suit la levée par Imladris, en lecture, 30 min au plus (BNC3a)
 # (scripts/bench_restore.py). DRY_RUN=1 : rien n'est envoyé ni restauré.
-# Le garde : tous deux refusent dans une session d'agent (EREGION_AGENT_SESSION, le worktree d'un lot).
+# Le garde : tous deux refusent dans une session d'agent (EREGION_AGENT_SESSION, le worktree d'un lot) ;
+# bench-restore refuse aussi sans la paire du poste, au même garde, avant tout le reste (TOT1e).
 # bench-run et bench-restore ne développent avant lui que $(origin …) et $(PYTHON) : le garde tourne seul,
 # puis une sous-make lance la cible -go. Les cibles -go sont internes : appelées directement, make y
 # développe d'abord leurs export — HOST_IP et ORO_IP, lus par terraform output dans l'état local d'Imladris et
@@ -2187,6 +2292,18 @@ bench-restore-go:
 	@$(PYTHON) scripts/$(subst -,_,$(@:-go=)).py --guard-only
 	@$(HOST_KNOWN_CHECK)
 	@$(PYTHON) scripts/$(subst -,_,$(@:-go=)).py
+
+# TOT1e (#1820) : la paire du poste, sous laquelle bench-restore restaure — jamais celle de la console
+# (scripts/restore_pair.py, infra/glorfindel-host/workstation_restore.tf). bench-restore-key : la clé et son
+# certificat tirés sur le poste (~/eregion-secrets/workstation-restore/), jamais sur Imladris,
+# jamais dans une image, jamais dans le dépôt ; un restore.pem existant n'est jamais écrasé. bench-restore-check :
+# les deux variables, le fichier, la clé qui va au certificat, sa validité, puis une connexion sous la paire — un
+# jeton demandé, jamais affiché. Tous deux refusent dans une session d'agent.
+bench-restore-key:
+	@$(PYTHON) scripts/restore_pair.py draw
+
+bench-restore-check:
+	@$(PYTHON) scripts/restore_pair.py check
 
 # IR1ch (#1503, docs/design/reponse-identite.md, §9.13) : le geste de l'opérateur pour un verbe lourd
 # d'identité (scripts/identity_act.py). operator-key : sa clé Ed25519, tirée une fois sur le poste — jamais sur

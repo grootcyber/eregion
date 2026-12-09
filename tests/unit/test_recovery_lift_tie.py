@@ -426,6 +426,72 @@ def test_a_deallocation_ties_only_as_the_bench_measured_it():
                 (5.3, "Started", "op-2"), (5.9, "Succeeded", "op-2")) == (True, "")
 
 
+def _tie_corr(*events):
+    """As ``_tie``, each event (minutes, status, operationId, correlationId, callers)."""
+    return recovery_watch.neutralized_by_the_control_plane({
+        "run_commands": [{"at": _t(5).isoformat(), "callers": ["oid-1"]}],
+        "deallocations": [{"at": _t(at).isoformat(), "callers": callers, "status": status, "op_id": op, "corr": corr}
+                          for at, status, op, corr, callers in events]}, _t(20).timestamp(), frozenset({"oid-1"}))
+
+
+def test_a_deallocation_in_the_measured_form_is_read_whole_by_its_correlation_id():
+    """LEV3c (Q19, the log of two restores read on 08/12): Started and Accepted under A, the Succeeded under B
+    whose correlationId is A. It ties as the bench gives it; its Started, under A, is held to every condition —
+    begun before the command's success, or by another caller: no tie (each tied on main, which read B alone)."""
+    one = ["oid-1"]
+    assert _tie_corr((5.05, "Started", "op-a", "op-a", one), (5.06, "Accepted", "op-a", "op-a", one),
+                     (5.68, "Succeeded", "op-b", "op-a", one)) == (True, "")
+    got, why = _tie_corr((4.99, "Started", "op-a", "op-a", one), (5.0, "Accepted", "op-a", "op-a", one),
+                         (5.68, "Succeeded", "op-b", "op-a", one))
+    assert got is False and "begins before the command's success" in why, why
+    got, why = _tie_corr((5.05, "Started", "op-a", "op-a", ["oid-2"]), (5.68, "Succeeded", "op-b", "op-a", one))
+    assert got is False and "another caller than the identity that restores (oid-2)" in why, why
+    got, why = _tie_corr((5.05, "Started", "op-a", "op-a", one), (5.1, "Failed", "op-a", "op-a", one),
+                         (5.68, "Succeeded", "op-b", "op-a", one))
+    assert got is False and "did not succeed" in why, why
+    # The Started's own operation, without its Succeeded, ties nothing — it never borrows the Succeeded of B.
+    got, why = _tie_corr((5.05, "Started", "op-a", "op-a", one), (5.68, "Succeeded", "op-b", "op-a", ["oid-2"]))
+    assert got is False, why
+
+
+def test_a_deallocation_read_whole_says_no_false_reason_of_its_started():
+    """LEV3c, relecture 1 (2): the Started and the Accepted under A, read whole under the Succeeded of B, are
+    not read alone besides — the card no longer says that A "has no Succeeded" (it has one, under B); the true
+    reason stays, said of B."""
+    one = ["oid-1"]
+    got, why = _tie_corr((4.99, "Started", "op-a", "op-a", one), (5.0, "Accepted", "op-a", "op-a", one),
+                         (5.68, "Succeeded", "op-b", "op-a", one))
+    assert got is False and "the deallocation op-b begins before the command's success" in why, why
+    assert "no Succeeded" not in why and "op-a" not in why, why
+    # Its Succeeded by another caller: A is not read whole, its own reason stays said.
+    got, why = _tie_corr((5.05, "Started", "op-a", "op-a", one), (5.68, "Succeeded", "op-b", "op-a", ["oid-2"]))
+    assert got is False and "the deallocation op-a has no Succeeded" in why, why
+
+
+def test_the_correlation_id_never_ties_what_the_operation_id_alone_would_not():
+    """LEV3c: the correlationId adds events to the conditions, never a tie — whatever the events, a tie with
+    their correlationIds is a tie without them, and by the rule of aa2b316cf."""
+    import random
+    rnd = random.Random(1884)
+    n, job = _t(5).timestamp(), _t(20).timestamp()
+    statuses = ("Started", "Accepted", "Succeeded", "Failed", "")
+    moments = (-30, -1, 0, 3, 12, 40, 299, 300, 301, 899, 900, 901)
+
+    def tied(events, with_corr):
+        return recovery_watch.neutralized_by_the_control_plane({
+            "run_commands": [{"at": _t(5).isoformat(), "callers": ["oid-1"]}],
+            "deallocations": [{"at": datetime.fromtimestamp(at, tz=timezone.utc).isoformat(), "callers": callers,
+                               "status": status, "op_id": op, "corr": corr if with_corr else ""}
+                              for at, status, op, corr, callers in events]}, job, frozenset({"oid-1"}))[0]
+    for _ in range(3000):
+        events = [(n + rnd.choice(moments), rnd.choice(statuses), rnd.choice(("op-1", "op-2", "")),
+                   rnd.choice(("op-1", "op-2", "")), rnd.choice((["oid-1"], ["oid-2"], [], ["oid-1", "oid-2"])))
+                  for _ in range(rnd.randint(1, 4))]
+        if tied(events, True) is True:
+            assert tied(events, False) is True, events
+            assert _tied_on_main([(at, s, op, c) for at, s, op, _, c in events], n, job, {"oid-1"}), events
+
+
 # ── ISO8b, relecture r1: the rejudge at the decision, the deallocation of the identity, the cards a lift closes ──
 
 def test_a_consumed_mark_that_cannot_be_read_at_the_decision_is_judged_again(tmp_path, monkeypatch):

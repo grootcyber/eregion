@@ -13,7 +13,10 @@ own window — the rule of AL1 and SID1 (activity.py, its header), taken as it i
               Anything else under its identity is a third party's — said critical (its credential may
               be in other hands);
   restore     GLORFINDEL_RESTORE_PRINCIPALS (object ids): the neutralization — a Run Command after the
-              isolation and before the job — and the writes of the VM and its disks during the job;
+              isolation and before the job, its whole operation (its Succeeded; its Started and Accepted,
+              under the operationId its Succeeded names as its correlationId, between the isolation and
+              that Succeeded — LEV3c; never a Failed), by that principal alone — and
+              the writes of the VM and its disks during the job;
   backup      Azure Backup, by the public id of its application (as AL2 reads it): the writes of the
               VM and its disks during the job only (hypothesis H4);
   injector    GLORFINDEL_INJECTOR_PRINCIPALS (Orodruin's identity): inside an exercise window that
@@ -29,6 +32,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime
+from typing import NamedTuple
 
 from glorfindel.providers.azure.activity import configured_identities, own_operations, owned_target, recorded_targets
 from glorfindel.providers.azure.own_run_command import DRAIN_AFTER_S, DRAIN_BEFORE_S
@@ -131,29 +135,74 @@ def excuse_gestures(read: dict, *, iso: dict, job_start: float | None, job_end: 
     return read
 
 
-def _neutralization(read: dict, restore: frozenset, isolated: float | None, job_start: float | None) -> str:
-    """The operation of the neutralization (REC1b, §4.2): the LAST succeeded Run Command on the VM after the
-    isolation and before the job, when a principal that restores made it — its `operation_id`; "" when
-    there is none, or another made the last one. Only that operation is excused: an earlier command of
-    the same principal is a gesture like any other (LEV3, relecture 1)."""
+class Neutralization(NamedTuple):
+    """The neutralization (LEV3c): its operation as the bench measured it (Q19, 08/12) — what is excused of it,
+    and for whom."""
+    whole: str                  # A: the operationId of its Started and Accepted (its Succeeded's correlationId)
+    end: str                    # B: the operationId of its Succeeded (A too, without a correlationId)
+    since: float                # the isolation: a Started or an Accepted of A before it is not of the neutralization
+    until: float                # the instant of its Succeeded: a Started or an Accepted of A after it is not either
+    who: frozenset[str]         # the ids of the principal that made its Succeeded
+
+
+NO_NEUTRALIZATION: Neutralization | None = None
+
+
+def _fold(value) -> str:
+    """An operationId, a correlationId, a status, read as the restore watch reads them (recovery._fold): case
+    and spaces folded — the two readings of one operation never differ by a case (LEV3c, r1, 4)."""
+    return " ".join(str(value or "").split()).lower()
+
+
+def _neutralization(read: dict, restore: frozenset, isolated: float | None,
+                    job_start: float | None) -> Neutralization | None:
+    """The neutralization (REC1b, §4.2): the LAST succeeded Run Command on the VM after the isolation and
+    before the job, when a principal that restores made it (``Neutralization``); NO_NEUTRALIZATION when there
+    is none, or another made the last one.
+
+    Its operation (LEV3c, Q19: the activity log of two restores of the bench, read on 08/12, 18 operations
+    out of 18): an asynchronous operation's `Succeeded` carries an `operationId` of its own (B), its
+    `correlationId` the `operationId` (A) of its `Started` and `Accepted` — without a `correlation_id`, A is B.
+    Never another operation that shares the correlationId (a client may set it,
+    `x-ms-correlation-request-id`): only A and B are read. An earlier command of the same principal is a
+    gesture like any other (LEV3, relecture 1). Both ids folded (``_fold``)."""
     if isolated is None or job_start is None:
-        return ""
+        return NO_NEUTRALIZATION
     runs = []
     for a in read.get("actors") or []:
         ids = {str(i).lower() for i in a.get("ids") or []}
         for g in a.get("gestures") or []:
             at = _epoch(g.get("at"))
             if str(g.get("operation") or "").lower() == RUN_COMMAND and at is not None and isolated <= at < job_start \
-                    and str(g.get("status") or "").lower() == "succeeded":
-                runs.append((at, bool(ids & restore), str(g.get("operation_id") or "")))
+                    and _fold(g.get("status")) == "succeeded":
+                runs.append((at, bool(ids & restore), _fold(g.get("correlation_id")), _fold(g.get("operation_id")),
+                             frozenset(ids)))
     if not runs:
-        return ""
-    at, ours, op_id = max(runs)
-    return op_id if ours and op_id else ""
+        return NO_NEUTRALIZATION
+    at, ours, corr, op_id, who = max(runs, key=lambda r: r[:4])
+    if not (ours and op_id):
+        return NO_NEUTRALIZATION
+    return Neutralization(whole=corr or op_id, end=op_id, since=isolated, until=at, who=who)
+
+
+def _of_the_neutralization(g: dict, ids: set, n: Neutralization | None) -> bool:
+    """A Run Command of the neutralization, by the principal that made it (LEV3c; one requester per operation
+    is measured, 08/12, the code does not lean on it): under B, its Succeeded alone; under A, its Started and
+    its Accepted alone, between the isolation and its Succeeded (r1, 3: a Failed under A, or a gesture out of
+    that window, is a gesture like any other — were the operationId a client's to choose, an earlier
+    command's Started and Failed ranged under A stay a third party's)."""
+    if n is None or not ids & n.who:
+        return False
+    op, status, at = _fold(g.get("operation_id")), _fold(g.get("status")), _epoch(g.get("at"))
+    if op == n.end and status == "succeeded" and at == n.until:
+        return True                                    # B: its Succeeded
+    if op != n.whole or status not in ("started", "accepted"):
+        return False
+    return at is not None and n.since <= at <= n.until    # A: its Started, its Accepted, in their window
 
 
 def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolated, drains, job, windows,
-            expected, neutralization: str = "") -> str:
+            expected, neutralization=NO_NEUTRALIZATION) -> str:
     op = str(g.get("operation") or "").lower()
     at = _epoch(g.get("at"))
     start, end = job
@@ -165,8 +214,8 @@ def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolate
             return "glorfindel"
         return ""
     if ids & restore:
-        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:
-            return "restore"                   # the neutralization (REC1b): its operation alone
+        if op == RUN_COMMAND and _of_the_neutralization(g, ids, neutralization):
+            return "restore"                   # the neutralization (REC1b): its operation alone, LEV3c
         if op in RESTORE_WRITES and in_job:
             return "restore"
     if AZURE_BACKUP_APP in ids and op in RESTORE_WRITES and in_job:

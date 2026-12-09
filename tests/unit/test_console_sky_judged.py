@@ -59,7 +59,7 @@ emit(JSON.stringify(out));
 
 @pytest.fixture(scope="module")
 def band() -> dict:
-    fns = js_engine.take(JS, "_isWatchCard", "_watchCards", "_watchNames", "_watchBand")
+    fns = js_engine.take(JS, "_isWatchCard", "_watchCards", "_watchNameList", "_watchNames", "_watchBand")
     return json.loads(js_engine.run(fns + _BAND))
 
 
@@ -150,6 +150,40 @@ def test_a_dedicated_directory_has_a_tile_of_its_own_the_watch_s_its_own_cards(d
     assert tiles["entra:identities"] == ("Entra ID — identities", "", ["own-1", "loose-1", "none-1"])
 
 
+_PLAN_FIRST = r"""
+let _cfgData = { detection: { rules: [
+    { name: 'entra-credential-added-dir-tenant', source: 'azure_entra', enabled: true, monitoring_backend_name: 'dir_tenant' } ] },
+  monitoring_backends: [{ name: 'dir_tenant', dedicated: true }] };
+const card = (rule, plan) => ({ rule_name: rule, ...(plan === undefined ? {} : { identity_plan: plan }),
+  target: { kind: 'identity', identity_type: 'user', name: 'u1', id: 'entra:user:u1' } });
+const say = e => [_dedicatedOf(e), _ownTile(e)];
+const loaded = {
+  unknown: say(card('entra-new', { tenant: 'dir_tenant' })),                         // its rule not in the config
+  watch: say(card('entra-credential-added-dir-tenant', { tenant: '' })),             // the plan says the watch's
+  old: say(card('entra-credential-added-dir-tenant', { verb: 'disable' })),          // before IR1ca: its rule's
+  odd: say(card('entra-credential-added-dir-tenant', { tenant: null })),             // not a name: its rule's
+  none: say(card('entra-credential-added-dir-tenant')) };
+_cfgData = { detection: { rules: [] }, monitoring_backends: [{ name: ' DIR_Tenant', dedicated: true }] };
+const cased = say(card('entra-new', { tenant: 'dir_tenant' }));                     // the config's own name
+_cfgData = null;                                                                     // before /api/config
+emit(JSON.stringify({ loaded, cased, early: say(card('entra-credential-added-dir-tenant', { tenant: 'dir_tenant' })),
+  earlyOld: say(card('entra-credential-added-dir-tenant', {})) }));
+"""
+
+
+def test_a_card_s_plan_says_its_directory_first():
+    """SKY17 (#1857): the plan's tenant (IR1ca, the dedicated backend it was read in, "" the watch's) says the card's
+    directory — whatever its rule says, before the config is loaded; its rule's backend only for a plan without one."""
+    got = json.loads(js_engine.run(js_engine.take(JS, *tids._TAKEN) + _PLAN_FIRST))
+    assert got["loaded"] == {"unknown": ["dir_tenant", "entra:dir_tenant"], "watch": ["", "entra:identities"],
+                             "old": ["dir_tenant", "entra:dir_tenant"], "odd": ["dir_tenant", "entra:dir_tenant"],
+                             "none": ["dir_tenant", "entra:dir_tenant"]}
+    # The plan says it in lower case: named as the config writes it, its tile's line to its satellite (nb-<name>).
+    assert got["cased"] == [" DIR_Tenant", "entra: DIR_Tenant"]
+    assert got["early"] == ["dir_tenant", "entra:dir_tenant"]       # its tile from the first draw
+    assert got["earlyOld"] == ["", "entra:identities"]              # nothing to read yet: the watch's, as before
+
+
 _WATCH_TILE = r"""
 const Console = { watchStatus: () => ({ status: 'running' }) };      // a watch before LOGF1: its rules say its health
 const own = { name: 'entra-own', source: 'azure_entra', enabled: true, monitoring_backend_name: 'law' };
@@ -185,7 +219,7 @@ const _state = { discovered_assets: [] };
 let _auditStale = null, _auditData = null, _skyCtx = null, _toJudge = [];
 const _cfgData = { monitoring_backends: [{ name: 'law-prod', reachable: true }, { name: 'dir_tenant', reachable: true, dedicated: true }], assets: [] };
 const _nsgItems = { nsgs: [] }, _backupItems = null;
-const _isOor = () => false, _vmProtected = () => null, _watchCards = () => [];
+const _isOor = () => false, _vmProtected = () => null, _watchCards = () => [], _tileHealth = () => null;
 const TILES = [{ key: 'entra:identities', resource_id: 'entra:identities', vm_name: 'entra:identities', kind: 'identity', label: 'Entra ID — identities' },
                { key: 'entra:dir_tenant', resource_id: 'entra:dir_tenant', vm_name: 'entra:dir_tenant', kind: 'identity', label: 'Entra ID — dir_tenant', backend: 'dir_tenant' }];
 const m = (function (window) { FNS; return _skyModel(TILES); })({ matchMedia: () => ({ matches: true }) });

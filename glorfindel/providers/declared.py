@@ -7,10 +7,13 @@ Two kinds, both inherited by `CloudConnector` (glorfindel/providers/interface.py
   verifiable » (``ok`` False, with the reason), a sweep or a removal says it did nothing, a read raises
   `NotProvided`: never « ready », never « nothing there ».
 - `Hooks`: what the reassertion follows when the adapter can — the session cut after an isolation, the
-  orphan rules, an altered quarantine, an older version's isolation —, and the cut of a blocked address's
-  sessions after a login seen from it (ISO6b, glorfindel/block_cut.py). The core reads each through
-  `provided(connector, name)` (interface.py): the interface's default is no hook, so the pass that would
-  use it does nothing, and the readiness and the console say what is not followed (`unprovided`).
+  orphan rules, an altered quarantine, an older version's isolation, the subnet's NSG read again before a
+  perimeter pair is put back (RSM3, CTR5b), the move of the blocks per address into the grouped pair (BLK2b4)
+  —, the cut of a blocked address's
+  sessions after a login seen from it (ISO6b, glorfindel/block_cut.py), and the isolation that withdraws the
+  signal's forensic source from its forensic access (ISO10b: without it, a plain `isolate_vm`, said). The core
+  reads each through `provided(connector, name)` (interface.py): the interface's default is no hook, so the
+  pass that would use it does nothing, and the readiness and the console say what is not followed (`unprovided`).
   Called anyway, a default raises `NotProvided`, which says what it does not do.
 
 `VERIFIES` and `FOLLOWS` are what the readiness says of an adapter that lacks a member (the product's
@@ -60,6 +63,9 @@ FOLLOWS = {
     "read_quarantine": "a quarantine group read again when the listing missed it",
     "outside_subscription": "a quarantine group outside the account it reads",
     "drain_blocked_ip": "the cut of the sessions a blocked address holds open, after a login seen from it",
+    "isolate_withholding": "the signal's forensic source withdrawn from its isolation (ISO10b)",
+    "perimeter_nsg_now": "the subnet's NSG read again before a perimeter pair is put back (RSM3)",
+    "migrate_grouped": "the move of a VM's blocks per address into its grouped pair (BLK2b4)",
 }
 
 
@@ -244,3 +250,26 @@ class Hooks:
         saw log in (ISO6b, glorfindel/block_cut.py): {"status": "drained" | "partial" | "pending" | "failed" |
         "unsupported", …}. Not provided: the block's outcome says « unsupported », the block not verified."""
         raise NotProvided(not_done(self, "drain_blocked_ip"))
+
+    def isolate_withholding(self, resource_id: str, addresses: list[str]) -> dict:
+        """`isolate_vm`, the given addresses — the signal's own, declared forensic sources — withdrawn from
+        the forensic access of this isolation only, and their sessions not spared by its drain (ISO10b): the
+        outcome of `isolate_vm`, with `forensic_withheld` saying what was withdrawn, where, and what was not.
+        The release gives them back."""
+        raise NotProvided(not_done(self, "isolate_withholding"))
+
+    def perimeter_nsg_now(self, resource_id: str) -> str | None:
+        """« rg/name » of the NSG the VM's primary card's subnet carries now, None when it carries none; a read
+        that fails raises (RSM3). What a put-back of the reassertion asks before it writes a perimeter pair: never
+        on an NSG other than the one its entry records (`reassert_gone.refused_elsewhere`, read through
+        `provided(…, on_class=True)`). Not provided: the put-back asks nothing, as before — never None (« no NSG
+        », every put-back refused) nor the NSG recorded (a check that is none)."""
+        raise NotProvided(not_done(self, "perimeter_nsg_now"))
+
+    def migrate_grouped(self, resource_id: str) -> dict:
+        """The VM's blocks per address moved into its grouped pair, in every mode — the form only, never a block
+        (BLK2-Q1, BLK2b4): {status, resource_id, migrated, kept, failed}. Asked by the watch's pass before each
+        reassertion (`glorfindel/response/grouped_migration.py`, read through `provided(…, on_class=True)`). Not
+        provided: nothing moves, the pairs per address stay as they are — the form of an adapter without a grouped
+        pair."""
+        raise NotProvided(not_done(self, "migrate_grouped"))

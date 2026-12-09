@@ -88,6 +88,15 @@ const InfraSky = (() => {
     const tall = side < SIDE_MIN && below >= TALL_MIN;
     return { k, side, below, tall, c: { x: box.w / 2, y: tall ? G.cy * k : box.h / 2, r: RL * k } };
   }
+  // SKY15 (Jonathan 07/12, on a 34" screen, then on the mockup): beside the circle, the four lists' text grown as the
+  // room there grows past COL — one factor (the page sets it as their CSS zoom), ×1.5 at most, which follows the
+  // browser's window, never the screen; their columns as wide as their text grows. 1 under COL, and everywhere else.
+  const ZOOM_MAX = 1.5;
+  function listZoom(box) {
+    const f = skyFit(box);
+    if (!(f.side >= SIDE_MIN)) return 1;
+    return Math.round(Math.max(1, Math.min(ZOOM_MAX, Math.floor(f.side - 40) / COL)) * 100) / 100;
+  }
   function skyLists(box, heightOf, feed) {
     const f = skyFit(box), c = f.c;
     // A corner's list as wide as it may be, as tall as it may be (maxH: past it, its content scrolls), its height read at
@@ -126,10 +135,13 @@ const InfraSky = (() => {
       }
       return { w, h };
     };
-    const out = { arr: '', align: f.tall ? 'xMidYMin' : 'xMidYMid', c };
+    const out = { arr: '', align: f.tall ? 'xMidYMin' : 'xMidYMid', c, zoom: 1 };
     if (f.side >= SIDE_MIN) {
-      const ww = Math.min(COL, Math.floor(f.side - 40));
-      const lg = corner('legend', false, Math.min(1100, box.w - 2 * EDGE), 14, ww);
+      // SKY15: each width at the lists' zoom (listZoom) — the room beside the circle still their bound.
+      const z = listZoom(box);
+      const ww = Math.min(Math.round(COL * z), Math.floor(f.side - 40));
+      const lg = corner('legend', false, Math.min(Math.round(1100 * z), box.w - 2 * EDGE), 14, ww);
+      out.zoom = z;
       out.arr = 'sides';
       out.legend = { left: EDGE, bottom: 14, width: lg.w, maxH: lg.maxH };
       out.feed = { left: EDGE, top: EDGE, width: ww, maxH: Math.max(120, Math.floor(box.h - 14 - lg.h - 3 * EDGE)) };
@@ -324,6 +336,30 @@ const InfraSky = (() => {
     }
     return kept;
   }
+  // SKY20 (Jonathan 08/12, on the sky: « c'est marrant, les fils sont croisés »): a module's satellites side by side in
+  // the order of where what each serves stands, seen from its arc — the one whose tiles lie on the left, on the left.
+  // By size, the watch's workspace, which serves nearly all, went on the left and a directory's own (SKY12) on the
+  // right, over their tiles of Entra ID the other way round: their lines crossed. Size still chooses who goes into the
+  // « +N » (satellites). Where a satellite's tiles stand: the mean of their bodies' angles (`bodyOf`, the draw's), from
+  // its module's; one that serves no body at the end, as by size (never at the top of its arc); two at one place, their
+  // order as given.
+  const FIELD = { d: 'law', p: 'nsg', r: 'vault' };
+  function facing(mods, tiles, bodyOf) {
+    const out = {};
+    for (const [m, list] of Object.entries(mods)) {
+      const side = b => {
+        const ids = b.more || [b.id];
+        const as = tiles.filter(t => ids.includes(t[FIELD[m]])).map(t => bodyOf.get(t.key)).filter(Boolean).map(x => x.ang);
+        if (!as.length) return Infinity;
+        let d = Math.atan2(as.reduce((n, a) => n + Math.sin(a), 0), as.reduce((n, a) => n + Math.cos(a), 0)) - ANG[m];
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d <= -Math.PI) d += 2 * Math.PI;
+        return d;
+      };
+      out[m] = list.map((b, i) => ({ b, d: side(b), i })).sort((x, y) => (x.d === y.d ? 0 : x.d - y.d) || x.i - y.i).map(x => x.b);
+    }
+    return out;
+  }
   function placeSatellites(mods) {
     const pos = {};
     for (const [m, list] of Object.entries(mods)) list.forEach((b, j) => {
@@ -455,6 +491,23 @@ const InfraSky = (() => {
     return `path(evenodd, "M0 0H${w}V${h}H0Z M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z")`;
   }
 
-  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf, satSelf,
-           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said };
+  // SKY17 (#1857; Jonathan 07/12, on a mockup): a satellite's name and its line, kept off what the sky draws around
+  // them. Their places, in order: as drawn (`o`: the name's nx, ny, the line's sx, sy, their anchor an), the other side
+  // of the ring (mirrored, the anchor turned), under it, over it (centred); `ring`: its cx, cy, r.
+  function labelPlaces(o, ring) {
+    const { cx, cy, r } = ring, an = { start: 'end', end: 'start' }[o.an] || 'middle';
+    return [o, { nx: 2 * cx - o.nx, ny: o.ny, sx: 2 * cx - o.sx, sy: o.sy, an },
+            { nx: cx, ny: cy + r + 18, sx: cx, sy: cy + r + 30, an: 'middle' },
+            { nx: cx, ny: cy - r - 24, sx: cx, sy: cy - r - 12, an: 'middle' }];
+  }
+  // Two boxes { left, top, right, bottom } that touch: less than 3 apart side by side, 1 one over the other.
+  const touch = (a, b) => a.left < b.right + 3 && b.left < a.right + 3 && a.top < b.bottom + 1 && b.top < a.bottom + 1;
+  // The first of `places` where its boxes (`boxesAt(place)`, measured there) touch none of `taken`; none free, the
+  // first: as drawn.
+  function freePlace(places, boxesAt, taken) {
+    return places.find(p => !boxesAt(p).some(m => taken.some(f => touch(m, f)))) || places[0];
+  }
+
+  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, listZoom, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, facing, placeSatellites, satOf, satSelf,
+           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said, labelPlaces, touch, freePlace };
 })();

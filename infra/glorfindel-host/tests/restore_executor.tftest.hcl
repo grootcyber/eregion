@@ -85,6 +85,8 @@ variables {
   restore_principals = {
     console = "aaaaaaaa-0000-0000-0000-000000000001"
   }
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1).
+  ephemeral_vms = []
 }
 
 run "off_by_default_nothing_is_created" {

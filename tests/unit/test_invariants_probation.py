@@ -18,6 +18,8 @@ before the incident — and goes through `decide`.
   LV2  never a lift after a restore without probation, whatever the path (the watch's gesture, the human's
        release): its state written, the ports rule placed where the VM is exposed and the test's own search
        finds a priority that closes it — unless the exercise is proven (LV3's rule) or the human lifted with no restore (none read on the vault);
+       or the VM proven deleted (ISO23b, Q33 B: nothing left in probation) — this machine deletes none, the
+       oracle is test_invariants.py's (`deleted_released_by_the_cli`, and a VM there lifted by the CLI);
   LV4  a detection in the guest dated after the restore: isolated by the code in non_disruptive when its
        proof stands (the corroboration's verdict the test drew: corroborated or not required), a card
        otherwise and in human_only — never the model; on the control plane, always a card; dated before the restore, never a

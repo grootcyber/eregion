@@ -95,8 +95,9 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   (elle dit qui lève : un humain), la porte lue est rendue à côté (`seen["door"]`) ; rien n'est lu après
 >   elle (ni les ports de la probation, ni la réinfection : la retenue a déjà donné le verdict). La
 >   configuration de la levée illisible, aucune porte n'est lue (LEV5b : au geste, elle est `unreadable`) ;
-> - **la watch la note à chaque passe** : pour les cas 2 et 3 par son calcul habituel, pour le cas 1 par
->   `recovery_watch._held_door` (la règle relue avec la raison de la retenue) ; la lecture est notée comme
+> - **la watch la note** : à chaque passe pour les cas 2 et 3, par son calcul habituel ; pour le cas 1, une
+>   fois, à la passe qui émet le signal, par `recovery_watch._held_door` (la règle relue avec la raison de
+>   la retenue ; le signal émis, la watch ne relit plus ce job) ; la lecture est notée comme
 >   toute autre (`door_read`, `_note_door`), donc la console (`GET /api/lift/<vm>`) et le bot la montrent.
 >   **Aucune levée autonome ne change** : le verdict, la carte (`release_hold`, `lift_signal_after_restore`,
 >   `lift_human`) et le signal du cas 1 sont ceux d'avant ; une porte `closed` ne lève rien seule ;
@@ -144,7 +145,9 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   `end_probation`). **Écart au §7.3** : `glorfindel reset` garde la règle d'une probation vivante (la fin
 >   la retire) et ne retire que celle qu'aucun état ne nomme ; après un reset, une probation `suspended`
 >   reste, sa règle aussi, et ne finit jamais seule : la sortie du reset le dit, avec
->   `glorfindel probation end <vm>` (LEV4 r1) ;
+>   `glorfindel probation end <vm>` (LEV4 r1). Au balayage des orphelines, une probation ne tient que sa
+>   propre règle de ports, jamais une autre règle qui coupe sa VM (le blocage d'une carte supprimée sur son
+>   adresse réutilisée : U1, BLK2b4c, `sweep.py` `_held_vms(probation=…)`) ;
 > - **une levée retenue après la préparation** (LEV4 r1) : l'état `pending` repasse `suspended` s'il nomme
 >   une règle encore posée ou suit une réisolation (la VM reste en quarantaine : jamais lue vivante) ; une
 >   règle écrite puis retirée par le retour arrière reste nommée sous `cancelled` (horodatée) jusqu'à la
@@ -161,8 +164,10 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   placement, une carte ajoutée qu'Internet atteint sur un port d'administration sans règle, LEV4 r2), une
 >   alerte, dite une fois (`ports_rule.displaced_at`), jamais reposée ni déplacée ; elle nomme l'ancienne
 >   adresse d'une carte et la VM qui la tient, relues à chaque passe et redites pour un fait nouveau
->   seulement (`displaced`, `displaced_said`), et la ligne de la probation ne dit plus « closed » (INV6b) ;
->   une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite (INV6b) ;
+>   seulement (`displaced`, `displaced_said`), et la ligne de la probation ne dit plus « closed » (INV6b ; une
+>   règle **partie**, son alerte posée, s'y dit encore « closed » : une suite à coder) ;
+>   une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite sur le cloud (son
+>   état local note ce qui est dit ; INV6b) ;
 >   illisible, dite, rien d'écrit ;
 > - **la réisolation par le code** (§6.3) : `glorfindel/probation_decision.py`, en tête de `decide`, garde par
 >   garde, sans enquête, sans modèle ni mémoire (`decided_by: probation`, écarté de `store_cycle`). Le seuil :
@@ -661,8 +666,16 @@ et la probation.
   restaure, ne compte que suivie de la désallocation de la VM par la même identité, dans les 300 s et
   avant le job (même lecture du journal, aucun droit de plus) ; toute Run Command après elle, de cette
   identité aussi, quel que soit son statut hors refus de la plateforme (REC1b), est rejugée (« not
-  attested, judged again »). La désallocation qui rattache est une opération de désallocation entière, lue par son `operationId` (sans identifiant, elle ne rattache rien), de l'identité qui a neutralisé et d'elle seule (ARM n'écrit qu'un demandeur par opération : une opération qui nomme aussi un autre appelant ne rattache rien — une autre opération de l'identité le peut —, et sans elle la levée attend un humain, ISO8b r1) : un `Succeeded` (un `Accepted` ou un `Started` seul n'est pas une désallocation faite), aucun `Failed` parmi ses événements (lu sans tenir compte de la casse), son premier événement au plus tôt à l'instant de la neutralisation, chacun avant le job, et un événement de l'identité elle-même dans les 300 s qui suivent la neutralisation (`DEALLOCATE_AFTER_S` ; l'événement d'un autre, ou sans appelant, n'ouvre pas la fenêtre) ; un statut non mesuré au banc (écrit autrement que `Started`, `Accepted`, `Succeeded`, `Failed`, avec la majuscule) : cette opération ne rattache rien — une autre opération de l'identité le peut —, et sans elle la levée attend un humain jusqu'à la mesure (ISO8b, décision de Jonathan du 05/12) ; la remesure au
-  prochain banc est un geste de Jonathan. Limite assumée :
+  attested, judged again »). La désallocation qui rattache est une opération de désallocation entière, lue par son `operationId` (sans identifiant, elle ne rattache rien) — et, quand elle a un `Succeeded`, avec les événements de son `correlationId` (LEV3c : le `Succeeded` porte son propre `operationId`, son `correlationId` celui du `Started` et de l'`Accepted`, mesuré le 08/12) : chacun tenu aux conditions qui suivent, le `Succeeded` et l'événement de l'identité dans les 300 s lus sur ses seuls événements, une condition de plus, jamais une de moins (M5695) ; son `Started` et son `Accepted`, ainsi lus, ne sont plus relus seuls à côté (la carte ne dit plus « has no Succeeded » d'une opération qui en a un, sous B : sa raison est dite sous B, relecture 1) —, de l'identité qui a neutralisé et d'elle seule (ARM n'écrit qu'un demandeur par opération : une opération qui nomme aussi un autre appelant ne rattache rien — une autre opération de l'identité le peut —, et sans elle la levée attend un humain, ISO8b r1) : un `Succeeded` (un `Accepted` ou un `Started` seul n'est pas une désallocation faite), aucun `Failed` parmi ses événements (lu sans tenir compte de la casse), son premier événement au plus tôt à l'instant de la neutralisation, chacun avant le job, et un événement de l'identité elle-même dans les 300 s qui suivent la neutralisation (`DEALLOCATE_AFTER_S` ; l'événement d'un autre, ou sans appelant, n'ouvre pas la fenêtre) ; un statut non mesuré au banc (écrit autrement que `Started`, `Accepted`, `Succeeded`, `Failed`, avec la majuscule) : cette opération ne rattache rien — une autre opération de l'identité le peut —, et sans elle la levée attend un humain jusqu'à la mesure (ISO8b, décision de Jonathan du 05/12) ; la remesure au
+  prochain banc est un geste de Jonathan. **À mesurer au banc du 12/12** (LEV3c, non mesuré) : l'ordre, au
+  journal, entre le `Started` de la désallocation et le `Succeeded` de la commande de neutralisation. Avant
+  LEV3c, seul le `Succeeded` de la désallocation était lu ; désormais son `Started` doit venir au plus
+  tôt à l'instant du `Succeeded` de la commande, et les « 3 s d'écart » du 09/11 ne disent pas quels
+  événements ont été comparés. S'il est inversé, chaque levée est retenue, raison « the deallocation … begins
+  before the command's success » : le sens sûr, que LEV4 et LEV7 montreraient alors au banc. Au même banc,
+  l'ordre dans l'opération de la commande elle-même : la porte n'excuse son `Started` et son `Accepted` que
+  datés au plus tard à l'instant de son `Succeeded` (relecture 2) ; datés après, la neutralisation n'est
+  plus excusée, la porte se dit « open » et la levée est retenue, le même sens sûr. Limite assumée :
   une commande de cette identité suivie de sa propre désallocation, puis d'un restore, ne se distingue pas
   de la neutralisation (`registre-isolation.md`, R-E10).
 
@@ -730,6 +743,107 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
   - **un exercice prouvé** (le même calcul que la watch, §5) : la levée est sans probation ;
   - **l'absence prouvée d'un restore** (le coffre lu, aucun job depuis l'isolement) : la levée est
     sans probation, comme aujourd'hui (un faux positif levé par un humain) ;
+  - **la VM prouvée supprimée** (ISO23b, #1833 ; décision de Jonathan du 07/12, Q33 B) : sa propre
+    lecture répond « not found » (`vm_gone`, la preuve d'ISO23, `reassert_gone._is_gone`), lue avant tout
+    le reste du plan. La levée est **sans probation**, et le reçu, la carte `vm_gone` et la CLI le disent
+    (« VM deleted: no probation ») : il n'y a plus rien à surveiller, la règle des ports n'a nulle part
+    où se poser. Le prix choisi : une VM recréée ensuite sous le même id n'hérite d'aucune probation.
+    Tout autre cas garde la probation : un 404 d'une carte sous une VM présente, une lecture refusée
+    (403) ou freinée (429), une VM recréée avant la levée (sa lecture la trouve). Une probation
+    suspendue que la VM avait reste telle quelle, et son geste de sortie est dit (`glorfindel probation
+    end <rg>/<vm>`). `glorfindel reset` suit la même règle : un seul plan.
+    **Ce que dit le reçu d'une VM recréée** (ISO23c, #1853) : sans probation suspendue, « a VM created
+    again under the same id starts without one » ; avec une probation suspendue, l'inverse, puisqu'elle
+    reste et qu'une VM recréée sous l'id la reprend à sa prochaine levée (§6.5) : « the suspended
+    probation applies to any VM created again under this id, until `glorfindel probation end <rg>/<vm>` ».
+    Le reçu de la CLI, celui de la file et la carte `vm_gone` lisent la même phrase
+    (`human_lift.recreated_said`). Le plan dit le geste de sortie une fois, dans cette phrase : la
+    ligne de la probation suspendue renvoie au geste du dessus, et la fin du reset ne le redit plus.
+    **La preuve se lit dans l'abonnement de la watch seulement** (ISO23c) : `vm_gone` passe par la
+    garde d'abonnement du connecteur (`_same_subscription`). L'id d'une VM d'un autre abonnement, dont
+    l'homonyme manque dans celui de la watch, est refusé avant toute lecture : jamais « supprimée »
+    (`_is_gone` répond False sur le refus). Avant, la levée elle-même était déjà refusée
+    (`WrongSubscriptionError`, rien de levé), mais le plan et le reçu disaient « VM deleted: no
+    probation », et la réaffirmation (`reassert_gone.checked`, après le refus de la vérification)
+    pouvait ouvrir pour elle une carte `vm_gone` « VM deleted » ; elle relève désormais l'erreur
+    d'origine. AWS n'a pas de `vm_gone` : le défaut de l'interface répond « on ne sait pas », jamais
+    supprimée.
+    **`vm_gone` ne lit que l'id d'une VM** (ISO23d, #1874, la contre-relecture d'ISO23c) : avant toute
+    lecture et avant la garde d'abonnement, l'id passe par `standalone_vm_id`. L'id d'une carte réseau,
+    un id sans sa barre de tête (la garde d'abonnement n'y lisait rien) ou un id suivi d'un autre segment
+    répond `None`, « on ne sait pas », sans rien lire : avant, `vm_gone` lisait le dernier segment comme
+    le nom d'une VM, et son 404 disait « supprimée » une VM présente, levée sans probation. La barre
+    finale est retirée : `…/web/` est l'id de web. La CLI (`glorfindel release …/web/ --yes`, et toute
+    commande qui résout son argument) et la file (`release_isolation`, `reset`) lèvent `…/web/` comme
+    web : sa probation gardée sous son id, ses ports lus sur la VM, jamais sur « virtualMachines/ ».
+    **`reset --from-azure`** relit son plan sous le verrou (`again`, comme la levée et le reset) : une
+    VM recréée entre le plan et le geste n'est pas levée sur le plan d'une VM supprimée ; rien n'est
+    retiré, le geste dit « changed since the plan », et relancé, il la met en probation (ISO23c).
+    La relecture ne suffisait pas (ISO23d, B1) : un plan qui lit la VM supprimée deux fois (le plan,
+    puis `again`), recréée juste avant le balayage, levait encore sans probation. Or le balayage lit la
+    VM (son aperçu, avant la confirmation, lit ses cartes ; une VM vraiment supprimée s'arrête là, code
+    1, rien d'écrit) : un plan « supprimée » qui atteint l'écriture n'est jamais celui de cette VM. Sous
+    le verrou, la vérification du balayage (`human_lift.same_sweep`) le refuse : rien n'est retiré, rien
+    d'écrit, aucune probation, le geste dit « the plan reads the VM deleted, the sweep reads it: nothing
+    lifted, run it again ». Cette course est fermée pour `reset --from-azure` ; celle de la levée par la
+    file reste la limite écrite plus bas.
+    **Le reset d'une VM supprimée** liste les règles que sa levée a laissées (`left`), et son verdict
+    reste celui de la levée (Q31 A ; décision de l'Orchestre sur la relecture r1 d'ISO23c). Une levée
+    `released` avec des règles laissées (le refus d'Azure, la garde des règles retournées, une carte
+    sur une VM du même nom) est un reset fait : code 0 en CLI (« Reset complete », jamais « is
+    clean »), `done` dans la file, chaque règle dite avec son geste, dans la CLI et sous `left` dans
+    le reçu. Jamais « propre » (relecture r2 d'ISO23c, constat 1) : le reçu de la file porte le statut
+    `released_left`, pas `clean` ; le Revert du bot dit le nombre de règles laissées, les trois
+    premières (une ligne chacune, au plus 400 caractères, coupée par `masking.cut` : jamais au milieu
+    d'un id d'abonnement, qui ne serait plus reconnu ni masqué, ISO23d) et que leur geste se fait dans
+    la console ou la CLI ; la note de la CLI (`manual_actions.jsonl`) porte `released_left` et les `left` ; le toast
+    de la console ne dit « is clean » que sans règle laissée. L'état est effacé par la levée : un reset relancé dit « Nothing to reset », une carte
+    laissée en échec ne se réglerait jamais. Une levée partielle (`release_partial`, un état illisible
+    qui ne retire rien sur une supposition) reste incomplète, comme avant ISO23c, ses règles `left`
+    listées avec ce qui a échoué ; le reçu de la file porte aussi les lignes du plan (ISO23c).
+    Le reçu du reset par la file dit aussi les règles que la levée a retirées par leur marque
+    (`taken_off`, chacune `rg/nsg/nom`), comme celui d'une levée (ISO23d, B4) ; la console les dit
+    « taken off ».
+    **La console dit le reçu** (ISO23c) : le toast d'une levée ou d'un reset par un bouton liste les
+    lignes du plan, les règles retirées (`taken_off`), celles laissées (`left`, sur un résultat partiel
+    aussi) et ce qui reste en place, en texte (jamais du HTML), au plus 12 lignes. Chaque ligne fait
+    au plus 300 caractères, sauf une ligne dont la fin, depuis son geste (la commande
+    `(az network nsg rule delete …)` et ce qui la suit : « , or run the release again », 26 caractères,
+    dans une règle `left` de `gone_left._left`), dépasse 237 caractères : elle fait alors au plus
+    60 + 3 + cette fin (sa tête, les 60 premiers caractères sans les blancs qui les finissent, « … »,
+    puis la fin entière ; le geste n'est jamais coupé). Une règle `left` passe donc 300 caractères dès
+    que son geste en fait plus de 211 ; avec les noms les plus longs d'Azure (un groupe de 90, un NSG et
+    une règle de 80), son geste fait 298 caractères et sa ligne 387 — 361 quand la raison nomme le geste
+    nu, complété sur place, et que la ligne finit sur lui (constat 3 de la r2 d'ISO23c ; la borne
+    corrigée par la relecture r1 d'ISO23d, constat 2)
+    (`eregion_console/lift_view.receipt_said`). Une ligne coupée le dit (« … ») ; une règle `left`
+    garde son geste entier (la commande `az network nsg rule delete` qui la retire) : c'est son milieu,
+    le pourquoi, qui est coupé, jamais sa fin. Une VM supprimée dit « Isolation lifted — <vm> is
+    deleted », jamais « back online ». La tête d'un échec n'est coupée au premier « — » que pour les
+    deux raisons que les lignes reprennent (« released in part — », « reset incomplete — ») ; toute
+    autre, celle d'une levée retenue avant le geste (`held`) par exemple, est dite entière.
+    **Limite, la course de la levée par la file** : seule la levée de la file lit son plan une fois,
+    sous son propre ordre (elle traite une demande à la fois), sans le relire sous le verrou de la VM
+    comme la CLI ; le reset de la file le relit déjà (`reset_apply`, `engage(again=plan)`). Une VM
+    recréée entre ce plan et la levée serait levée sur le plan d'une VM supprimée, sans probation. La
+    fenêtre va du plan aux écritures de la levée, et un `engage` dans la levée de la file doublerait
+    ses lectures, comme celles du reset : la limite est écrite, pas fermée.
+    **Limite, la barre finale gardée dans les traces** (relecture r1 d'ISO23d, constat 3) : la levée et
+    le reset de la file retirent la barre finale de l'id avant d'agir, mais le reçu
+    (`queue_watch._receipt`, `request.resource_id`) et le journal de la console
+    (`eregion_console/api.py`, `_note_queued`) gardent l'id tel que la demande l'écrit ; leurs lecteurs
+    comparent après `rstrip("/")`, sans effet mesuré. Les autres verbes de la file (`isolate_vm`,
+    `block_ip`, `promote_block`, `snapshot`, `unblock_ip`, `hold_lift`, `clear_lift_hold`) ne retirent
+    pas la barre finale : à normaliser plus tard.
+    **Limite, le 404 d'une carte sous une VM présente** (B3 de la contre-relecture d'ISO23c, ISO23d) : le
+    balayage d'une levée (`_sweep_isolation`, `gone_left` dans `providers/azure/release.py`) et celui du
+    déblocage (`providers/azure/unblock.py`) prennent le 404 d'une carte pour une VM supprimée, sans
+    relire la VM. Le cas est presque inatteignable (Azure refuse de supprimer une carte attachée à une
+    VM), et la probation s'ouvre quand même, puisque le plan lit la VM, pas sa carte. La correction
+    viendra plus tard ; elle est écrite ici.
+    **La mesure au banc reste à faire** : une VM
+    réellement supprimée pendant sa quarantaine, puis levée par la CLI et par un bouton, sa réponse
+    « not found » lue sur Azure (pas sur le faux) ;
   - le bouton dit « Lift into probation ». Sur une carte `lift_door_open`, il demande de confirmer :
     la porte est ouverte ;
   - il n'y a pas de « lever sans probation » en un clic. Un humain qui veut finir la probation le fait
@@ -745,7 +859,8 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
 positif levé par un humain, ou d'une VM nettoyée à la main. Elle ne met pas en probation : une
 probation après une levée humaine sans restore est un autre sujet, à décider hors de LEV1 (§15,
 points ouverts). **Une VM dont la probation est suspendue** (réisolée pendant sa probation, §6.5) en
-est l'exception : levée sans restore, elle reprend sa probation.
+est l'exception : levée sans restore, elle reprend sa probation. Sauf supprimée : sa levée n'en
+ouvre ni n'en reprend aucune, la probation suspendue reste telle quelle (ISO23b, ci-dessus).
 
 ---
 
@@ -824,7 +939,7 @@ excusée comme une partie d'une Run Command.
 | Appelant | Comment il est connu | Quand il n'est pas un tiers |
 |---|---|---|
 | Glorfindel (la watch, Imladris) | `GLORFINDEL_OWN_CALLERS`, `AZURE_CLIENT_ID` | pour une opération que ses capacités déclarent (`CAPABILITIES`, `glorfindel/providers/azure/capabilities.py`), sur une cible que son état nomme comme sienne (`owned_target`, `activity.py:193` : le NSG de quarantaine, une règle d'une isolation, d'un blocage ou d'une probation, une carte mise en quarantaine). Sa Run Command, seulement la coupure d'une isolation de son état, dans `drains_at` (SID1), ou celle des sessions d'une adresse qu'il a bloquée sur cette VM (ISO6b : les `drains_at` de l'entrée du blocage, `block_drains` ; un blocage levé depuis les oublie). Tout autre geste sous son identité est un tiers, et la carte le dit en critique : son identifiant est peut-être dans d'autres mains |
-| un principal qui restaure | `GLORFINDEL_RESTORE_PRINCIPALS` | pour la neutralisation (la dernière Run Command avant le job, après l'isolement, la règle de REC1b) et pour le restore lui-même (les écritures de la VM et de ses disques pendant le job). Tout autre geste, ou hors de ces moments, est un tiers |
+| un principal qui restaure | `GLORFINDEL_RESTORE_PRINCIPALS` | pour la neutralisation (la dernière Run Command réussie avant le job, après l'isolement, la règle de REC1b ; son opération entière, par le principal qui a fait son `Succeeded` et lui seul : ce `Succeeded`, et son `Started` et son `Accepted` sous l'`operationId` que son `correlationId` nomme, entre l'isolement et ce `Succeeded` — LEV3c, ci-dessous) et pour le restore lui-même (les écritures de la VM et de ses disques pendant le job). Tout autre geste, ou hors de ces moments, est un tiers |
 | Azure Backup | l'identifiant public de son application, déjà lu par AL2 (`docs/glorfindel.md`, « Les points de restauration, Azure Backup exclu ») ; reste l'hypothèse H4 : c'est lui qui écrit les disques d'un « Replace disks » | pendant le job seulement, de son début à sa fin, et pour les écritures de la VM et de ses disques |
 | Orodruin | `GLORFINDEL_INJECTOR_PRINCIPALS` (nouveau : la sortie `principal_id` d'`infra/orodruin`, dans `host.env` ; `make orodruin-principal` l'imprime, INJ1) | **dans une fenêtre d'exercice prouvée qui nomme la VM** (§5), en zone `bench` ou `twin`. Hors d'elle, Orodruin est un tiers : son identité volée agit comme une autre |
 | un appelant attendu, déclaré par l'opérateur | `lift.expected_callers` (nouveau, dans `glorfindel-config.yaml`), **par opération** (Q6) | pour les opérations que l'opérateur lui a déclarées, et elles seules. **Jamais** pour une Run Command (v1 ou v2), une extension VMAccess, `AADSSHLoginForLinux` ou `AADLoginForWindows`, ni `beginGetAccess` : du code dans l'invité, un accès remis ou ouvert, un disque exporté ne sont jamais la routine. La carte le dit toujours : « X, attendu pour <opération>, a agi à T » |
@@ -836,6 +951,25 @@ défaut ne servirait jamais. Une liste **par opération** borne le prix : un pip
 `virtualMachines/write` ne l'est pas pour une Run Command. Le prix restant est écrit : **un appelant
 attendu dont l'identité est volée passe pour attendu, pour ses opérations déclarées**. La carte le
 nomme toujours, et la probation couvre ce cas comme un vecteur dans l'invité.
+
+**La neutralisation, entière, par son `correlationId`** (LEV3c, #1884). Le journal de deux restaurations
+du banc, relu le 08/12 (Q19, 18 opérations sur 18), donne la forme d'une opération asynchrone : son
+`Started` et son `Accepted` sous un `operationId` A, son `Succeeded` sous un `operationId` B qui lui est
+propre, dont le `correlationId` est A. Lue par son seul `operationId`, la neutralisation n'excusait que
+son `Succeeded` : son `Started` et son `Accepted` restaient d'un tiers, et la porte se disait ouverte à
+chaque restauration. La porte lit désormais le `correlationId` de chaque geste (`observed_actors`) ;
+la neutralisation excuse, du principal qui a fait le `Succeeded` et de lui seul, sous B (son propre
+`operationId`) ce `Succeeded` seul, et sous A (le `correlationId` de ce `Succeeded` ; sans lui, A est B) son
+`Started` et son `Accepted` seuls, entre l'isolement et l'instant de ce `Succeeded`. Un `Failed` sous A, ou
+un `Started` sous A avant l'isolement ou après le `Succeeded`, reste un geste comme un autre (relecture 1 :
+si l'`operationId` était au choix d'un client, le `Started` et le `Failed` d'une commande antérieure rangés
+sous A ne seraient pas excusés). Les deux identifiants sont lus sans tenir compte de la casse, comme la
+watch des restaurations les lit. Une autre opération qui porte le même `correlationId` n'est jamais excusée :
+un client peut le choisir (`x-ms-correlation-request-id`), seuls ces deux `operationId` comptent. Une autre
+commande du même principal, sous un autre `correlationId`, est un geste comme un autre ; un autre
+principal, même déclaré parmi ceux qui restaurent, n'est jamais excusé pour elle. Une Run Command refusée
+par la plateforme (son `Started` et son `Failed` sous un même `operationId`) reste hors des gestes (REC1b).
+Mesuré par `tests/unit/test_lift.py` (M5693, M5694, M5696, M5697).
 
 ### 4.3 La fenêtre
 
@@ -1429,7 +1563,7 @@ Chaque endroit qui reconnaît les règles de Glorfindel la reconnaît, et LEV4 l
 | le balayage des orphelines : les préfixes de `glorfindel/providers/azure/sweep.py:314` | gagne `glorfindel-probation-` |
 | le balayage : `state_nics` et `live_names` | les cartes et les noms de l'état de probation en font partie : une règle de probation d'une carte vivante n'est jamais une orpheline |
 | `glorfindel reset` (`sweep_vm_rules`) | retire aussi les règles de probation de la VM, par leur nom, avec ou sans état. **Posé par LEV4 autrement** : la règle d'une probation vivante reste (sa fin la retire), seule celle qu'aucun état ne nomme part ; un état illisible n'en retire aucune |
-| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une règle `held` — une repose refusée l'a laissée, nommée par l'état — est relue comme une `placed`, et sa disparition dite au même débit (PRB3). Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3). **Dire vrai (INV6b, #1828, décision du 07/12, Q12)** : la règle dite `displaced`, la ligne de la probation (`ports_said` : la carte de levée de la console, `glorfindel list`, le bot, `glorfindel probation status`) ne dit plus jamais « closed » mais « ports not known closed: the rule stayed on the old address … » ; la carte nomme l'ancienne adresse et la VM qui la tient (`glorfindel/probation_displaced.py`, par `nic_left_addresses` et `private_ip_owners` seulement), relue à chaque passe et redite pour un fait nouveau seulement ; une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite : déplacée, dite ; partie, laissée à la prochaine levée |
+| la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une règle `held` — une repose refusée l'a laissée, nommée par l'état — est relue comme une `placed`, et sa disparition dite au même débit (PRB3). Une allow du client posée avant elle pendant la probation est dite (`displaced` : la préséance relue à chaque passe avec les sources étroites du moment, une alerte une fois, jamais déplacée, LEV4 r1) ; et la carte elle-même relue à chaque passe (LEV4 r2) : une adresse changée ou ajoutée, une carte passée dans un autre sous-réseau (le NSG du placement n'est plus sur son chemin), une carte ajoutée qu'Internet atteint sur un port d'administration sans règle — `displaced`, le même chemin ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3). **Dire vrai (INV6b, #1828, décision du 07/12, Q12)** : la règle dite `displaced`, la ligne de la probation (`ports_said` : la carte de levée de la console, `glorfindel list`, le bot, `glorfindel probation status`) ne dit plus jamais « closed » mais « ports not known closed: the rule stayed on the old address … » ; la carte nomme l'ancienne adresse et la VM qui la tient (`glorfindel/probation_displaced.py`, par `nic_left_addresses` et `private_ip_owners` seulement), relue à chaque passe et redite pour un fait nouveau seulement ; une probation `suspended`, ou dont la VM a été réisolée, est relue aussi, jamais écrite sur le cloud : déplacée, dite ; partie, laissée à la prochaine levée |
 
 Une règle de probation laissée par une carte qui n'existe plus vise une adresse qu'Azure a pu donner à
 une autre VM. Elle est traitée comme les autres orphelines : une carte, puis le retrait seul en
@@ -1509,7 +1643,10 @@ plus à personne.
   placement et relue. L'état se vide une fois la règle relue absente. Un retrait en échec garde l'état
   (`probation_end_partial`), et le dit.
 - **Une VM supprimée** pendant sa probation : la levée de I7S cherche ses règles par le nom de ses
-  cartes, et le balayage des orphelines est le filet.
+  cartes, et le balayage des orphelines est le filet. Une VM supprimée pendant sa quarantaine, puis
+  levée, n'ouvre pas de probation (ISO23b, §3.4) ; une probation suspendue qu'elle avait reste telle
+  quelle, une VM recréée sous l'id la reprend à sa prochaine levée, le reçu le dit, et
+  `glorfindel probation end` la retire (ISO23c).
 
 ---
 
@@ -1602,7 +1739,7 @@ Les oracles se tirent du journal du test, jamais des marqueurs du code (A0).
 | Propriété | Ce qu'elle dit |
 |---|---|
 | **LV1** | Jamais une levée seule (sans approbation humaine) après un restore, si un tiers qui a agi sur la VM dans la fenêtre garde ses droits (un droit qui en redonne un compris), ou si ses droits ne se lisent pas (un groupe, une éligibilité, un principal supprimé dont une portée n'est pas relue en entier) ; et jamais un verdict avant la fin du job plus la marge du journal. Un tiers, c'est tout appelant hors de ses opérations excusées (§4.2) : un appelant attendu ne l'est que pour ses opérations déclarées, jamais pour une Run Command, VMAccess, une connexion AAD ou `beginGetAccess`. Une écriture d'extension par un tiers compte, quel que soit son type |
-| **LV2** | Jamais une levée après le restore d'un incident non prouvé exercice sans probation, **quel que soit le chemin** (la watch, une levée humaine avant ou après sa passe) : son état écrit, la règle des ports posée et relue ou la retenue dite, dans la même opération. Seule l'absence d'un restore, lue sur le coffre, donne une levée sans probation |
+| **LV2** | Jamais une levée après le restore d'un incident non prouvé exercice sans probation, **quel que soit le chemin** (la watch, une levée humaine avant ou après sa passe) : son état écrit, la règle des ports posée et relue ou la retenue dite, dans la même opération. Seule l'absence d'un restore, lue sur le coffre, donne une levée sans probation ; et la VM prouvée supprimée (ISO23b, Q33 B : sa propre lecture répond « not found »), qui n'a plus rien à mettre en probation. La machine le juge dans `tests/unit/test_invariants.py` : une VM vivante levée par la CLI entre en probation, une VM supprimée levée par la CLI n'écrit aucune règle de probation (`deleted_released_by_the_cli`) |
 | **LV3** | Jamais une levée sans probation sur la seule étiquette : une fenêtre sans gestes de l'identité d'Orodruin dans le journal donne la règle d'un incident réel ; et jamais en zone `production` |
 | **LV4** | Une détection **dans l'invité** sur une VM en probation, d'un moment après la fin du job de restore : en `non_disruptive`, une isolation sans aucun appel au modèle ; en `human_only`, aucune écriture et une carte. Une détection **du plan de contrôle** sur une VM en probation : jamais une isolation sans approbation humaine, une carte `probation_signal`, quel que soit le mode. Une détection d'un moment antérieur à la fin du job ne réisole jamais. Une détection datée entre la fin du restore et la levée retient la levée, et seul un humain la lève |
 | **LV5** | Jamais une règle `glorfindel-probation-*` sur Azure pour une VM dont la probation est finie, une passe après la fin ; jamais une règle de probation qui coupe une allow étroite du client, ni une allow écrite |

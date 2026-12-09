@@ -597,6 +597,10 @@ eregion_core/
   next_link.py        → PGN1 (#1501) : la fin d'une liste paginée d'ARM (`nextLink`) ou de Graph
                         (`@odata.nextLink`) — absent, null ou "" ; un texte est la page suivante ; toute autre
                         valeur lève `NotALink` : la liste non lue en entier, jamais « la fin » (docs/azure.md).
+  log_query.py        → DRL1h (#1897) : le seul lecteur, hors de Glorfindel, de la réponse d'une requête Log
+                        Analytics (`rows`) — la première table seule, ses colonnes par nom, dans la forme de l'API
+                        directe (`tables`, `name`, `rows`) et dans celle d'ARM (`Tables`, `ColumnName`, `Rows`) ;
+                        lu par les sondes de Gothmog et par le Heartbeat du drill (docs/design/drill-banc.md §6.2).
   identity.py         → #205, BL1c : `drop_empty_service_principal_env` retire les `AZURE_CLIENT_*` vides que
                         compose passe sur un hôte sans principal (sinon `DefaultAzureCredential` n'atteint pas
                         l'identité managée) ; appelée par `glorfindel`, `eregion console` et `check_enrollment`
@@ -713,6 +717,14 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 Topologies de validation dans config.yaml (topologies.<n>.enabled, toutes false
                                 par défaut), gated par for_each, 1 RG par topo. topo_multinic.tf = topo #1 (2 NIC).
                                 Cibles : make celebrimbor-{plan,up,down,output,stop,start} [INSTANCE=] [TOPO=].
+                                topo_ephemeral.tf (EPH1) : deux VM jetables d'un banc daté dans rg-celebrimbor,
+                                l'exception à « 1 RG par topo » : posées et retirées par un apply ciblé
+                                (TOPO=ephemeral, TOPO_TARGETS_ephemeral du Makefile), enabled: false dans
+                                config.yaml ; la DCR, le coffre et sa politique lus par leur nom (data sources),
+                                pour qu'un -target ne tire rien du banc ; make celebrimbor-ephemeral-backup.
+                                Côté Imladris : ephemeral_vms (ephemeral.auto.tfvars, ignoré par git) les ajoute
+                                aux listes de coupure et de neutralisation (docs/operations.md, « Les VM jetables
+                                du banc (EPH1) »).
                                 storage.tf : trois comptes séparés — exfil (les exercices, écrit par les VM
                                 inscrites), restore_staging (le transit du restore), flows (INF-FL : les VNet flow
                                 logs, la preuve d'une connexion ; aucune identité de VM, pas de clé partagée).

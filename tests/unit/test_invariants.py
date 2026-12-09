@@ -79,7 +79,12 @@ What must hold whatever happens:
   L4  a session drain still running on Azure past its first wait (the guest agent held, as
       under the quarantine on 09/11 — `guest_agent_held`) is said waiting on a card after a pass;
       one that ended on Azure (`run_commands_end`) is no longer pending once a pass read it, and
-      a card « coupure en attente » names a VM whose drain still waits (DRN1).
+      a card « coupure en attente » names a VM whose drain still waits (DRN1);
+  I3K a session open stays open whatever the rules (measured on the bench, 08/12: tests/unit/fake_sessions.py):
+      what a block's cut counts left of the attacker's sessions is what is left (none when said done);
+      a block verified after a login seen leaves none; a block without a login seen says « new connections only »; an isolation's drain said
+      done leaves none but the forensic access's (ISO6, tests/unit/invariant_sessions.py);
+  I4K a block's cut closes the attacker's sessions on its VM alone, an isolation's drain none on another VM.
 
 Oracles are the test's own: what was released, what was lost and when, who wrote what
 — never the markers and records the code under test leaves (a bug that deletes them
@@ -124,6 +129,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -137,7 +143,7 @@ from hypothesis.stateful import (
     RuleBasedStateMachine, initialize, invariant, rule, run_state_machine_as_test,
 )
 
-from glorfindel import actions, config, escalations, orphans, probation, reassert
+from glorfindel import actions, block_cut, config, escalations, orphans, probation, reassert
 from glorfindel.response import locks
 from glorfindel.actions import AzureConnector, _load_isolation_state
 
@@ -146,6 +152,7 @@ from .fake_azure import (
     asgs_of,
     key, known_spaces, nic_id, open_flows, vm_id,
 )
+from . import fake_sessions, invariant_sessions as sessions
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
 
 # ── the customer's network ───────────────────────────────────────────────────────
@@ -629,6 +636,10 @@ def _said(reason: str, words: tuple[str, ...]) -> str:
     return next((w for w in words if w in reason), "")
 
 
+# What an operation keeps is said « gardée » by the pair per address, « kept: » by the grouped pair (BLK2b2, the
+# switch on in test_invariants_grouped.py): the oracles accept either, the rule named before it.
+_KEPT = r"(?:gardée|kept:)"
+
 _LIFTS = {"unblock": (("unblocked", "not_found"), ("glorfindel-block-",)),
           "reset": (("swept",), ("glorfindel-block-", "glorfindel-iso-")),
           "release": (("released",), ("glorfindel-iso-",))}
@@ -708,6 +719,7 @@ class IsolationMachine(RuleBasedStateMachine):
         # configured, so every such lift goes into probation, and its ports rule may close the administration
         # ports from the Internet for good here (the machine never ends a probation). By the journal (A0).
         self.probation_lifts: set[str] = set()
+        self.cli_said = ""                              # the CLI's last output (_cli_release)
         self.unblocking: set[str] = set()
         # RSM2b (E3, Q3 — Jonathan, 21/11): the VMs (their keys) whose isolation (`iso_held`) or block
         # (`block_held`) an operation the test saw cut off or partial holds — every call of the connector's
@@ -1274,8 +1286,8 @@ class IsolationMachine(RuleBasedStateMachine):
         (`glorfindel-block-<ip>`, `-out`) deleted from an NSG that governs a NIC of `vm`."""
         plain = "glorfindel-block-" + ATTACKER.replace(".", "-")
         chain = {key(g) for n in self._nics(vm) for g in (n["nsg"], self.fake.subnets[key(n["subnet"])]["nsg"]) if g}
-        return any(e["op"] == "rule.delete" and e["nsg"] in chain and e["rule"] in (plain, f"{plain}-out")
-                   for e in self.fake.journal[self.journal_at:])
+        return any(e["op"] == "rule.delete" and e["nsg"] in chain and (e["rule"] in (plain, f"{plain}-out")
+                   or _perimeter_list(e["rule"])) for e in self.fake.journal[self.journal_at:])
 
     def _lifted_alone(self, vm: str) -> frozenset:
         """I4C: the attacker's flows of `vm` that only the perimeter rules lifted since
@@ -1289,7 +1301,7 @@ class IsolationMachine(RuleBasedStateMachine):
         lifted: the fake's journal (a delete is journalled only if the rule existed)."""
         plain = "glorfindel-block-" + ATTACKER.replace(".", "-")
         lifted = {(e["nsg"], e["rule"]) for e in self.fake.journal[self.journal_at:]
-                  if e["op"] == "rule.delete" and e["rule"] in (plain, f"{plain}-out")}
+                  if e["op"] == "rule.delete" and (e["rule"] in (plain, f"{plain}-out") or _perimeter_list(e["rule"]))}
         w = self.world_before
         if not lifted or key(vm) not in w["vms"]:
             return frozenset()
@@ -1327,6 +1339,9 @@ class IsolationMachine(RuleBasedStateMachine):
             if on is not None and e.get("nsg") not in on:
                 continue
             if e["op"] == "rule.write" and e["rule"] in (plain, f"{plain}-out") and e["nsg"] in nsgs:
+                if (r := self.fake.nsgs.get(e["nsg"], {}).get("rules", {}).get(e["rule"])) is not None:
+                    nsgs[e["nsg"]]["rules"][e["rule"]] = r
+            elif e["op"] == "rule.write" and _perimeter_list(e["rule"]) and e["nsg"] in nsgs:   # BLK2b3: the list
                 if (r := self.fake.nsgs.get(e["nsg"], {}).get("rules", {}).get(e["rule"])) is not None:
                     nsgs[e["nsg"]]["rules"][e["rule"]] = r
         return before - self._open(vm, world={**w, "nsgs": nsgs})
@@ -1451,7 +1466,10 @@ class IsolationMachine(RuleBasedStateMachine):
         azure_before = self.fake.snapshot() if not self.config["readable"] else None
         writes = len(self.fake.journal)
         footprint_before = self._footprint(vm) if key(vm) in self.fake.vms else None     # ISO1, below
+        open_before = sessions.opened(self.fake, self.live)                              # ISO6, below
         out, err = self._run(fault, lambda: self.connector.isolate_vm(rid), "isolate")
+        sessions.none_closed_elsewhere(open_before, sessions.opened(self.fake, self.live), vm, "isolate_vm")
+        sessions.isolation_said(self.fake, vm, out, getattr(self, "forensic_ever", []))
         if ((out or {}).get("status") == "isolated" or len(self.fake.journal) > writes
                 or self.chaos.saved_state_of(actions._ISOLATION_STATE_DIR, vm)):
             # A new isolation, the operator's call — even cut off midway, once it has
@@ -1519,11 +1537,43 @@ class IsolationMachine(RuleBasedStateMachine):
         cleared » (I3V, #450). Judged as the release: exit 0 says released, exit 2 partial."""
         vm, rid, fault = self._draw(data)
         self.probation_lifts.add(key(vm))         # LEV4: into probation, its ports rule (§7)
-        self._release(vm, rid, fault, lambda: self._cli_release(rid))
+        out, _ = self._release(vm, rid, fault, lambda: self._cli_release(rid))
+        if fault is None and (out or {}).get("status") == "released" and "Isolation released" in self.cli_said:
+            # ISO23b, the other side: a VM there (its own read finds it) lifted by a human goes into probation as
+            # before — the machine configures no vault, so no restore is ever read absent (LEV3)
+            assert probation.load(rid) is not None, f"LV2: {vm}, there, lifted by the CLI without probation"
+
+    @rule(data=st.data())
+    def deleted_released_by_the_cli(self, data):
+        """ISO23b (Q33 B, 07/12): `glorfindel release <vm> --yes` on a VM deleted with its NICs — the card
+        vm_gone's gesture. Its own read answers not found: lifted WITHOUT probation — none written, none
+        changed, no ports rule of a probation written on Azure (the test's journal, A0). A fault drawn may
+        hide the proof (a 429 on its read): then nothing is asserted of the probation, the release judged as
+        any other (I3, `_gone_marked_said` through what the CLI lists)."""
+        if len(self.live) > 2 and (not self.deleted or data.draw(st.booleans(), label="delete one now")):
+            vm, rid, fault = self._draw(data)    # made common: isolated (or not), then deleted with its NICs
+            if data.draw(st.booleans(), label="isolated first"):
+                self._isolate(vm, rid, fault)
+            self._delete_vm(vm)
+        if not self.deleted:
+            return
+        vm = data.draw(st.sampled_from(sorted(self.deleted)), label="deleted vm")
+        rid = data.draw(st.sampled_from([vm, vm.lower()]), label="rid")
+        fault = data.draw(_FAULTS, label="fault")
+        before, writes = probation.load(vm), len(self.fake.journal)
+        out, _ = self._release(vm, rid, fault, lambda: self._cli_release(rid))
+        if fault is None:
+            made = [e["rule"] for e in self.fake.journal[writes:]
+                    if e.get("op") == "rule.write" and e["rule"].startswith("glorfindel-probation-")]
+            assert not made, f"ISO23b: the release of the deleted {vm} wrote a probation's rule: {made}"
+            assert probation.load(vm) == before, (
+                f"ISO23b: the release of the deleted {vm} opened or changed a probation: {probation.load(vm)}")
+            _note("release of a deleted VM by the CLI: no probation (ISO23b)")
 
     def _cli_release(self, rid: str) -> dict:
         """The CLI's release, on the machine's connector: its exit code read as the release's
-        status, the lines it lists as what failed."""
+        status, the lines it lists as what failed — on a release, what it took off (« <rg/nsg/rule>
+        taken off ») and what it left (« … left: … », ISO23b) — its output kept (`cli_said`)."""
         from click.testing import CliRunner
         from rich.console import Console
 
@@ -1536,11 +1586,13 @@ class IsolationMachine(RuleBasedStateMachine):
             res = CliRunner().invoke(cli.cli, ["release", rid, "--yes"])
         finally:
             actions.AzureConnector, cli._record_manual_action, cli.console = real
+        self.cli_said = res.output
+        listed = [line.strip()[2:] for line in res.output.splitlines() if line.strip().startswith("• ")]
         if res.exit_code == 0:
-            return {"status": "released"}
+            return {"status": "released", "taken_off": [x[:-len(" taken off")] for x in listed if x.endswith(" taken off")],
+                    "left": [x for x in listed if not x.endswith(" taken off")]}
         if res.exit_code == 2:
-            return {"status": "release_partial",
-                    "failed": [line.strip()[2:] for line in res.output.splitlines() if line.strip().startswith("• ")]}
+            return {"status": "release_partial", "failed": listed}
         raise res.exception if res.exception and not isinstance(res.exception, SystemExit) else RuntimeError(res.output)
 
     def _release(self, vm, rid, fault, call=None):
@@ -1782,12 +1834,22 @@ class IsolationMachine(RuleBasedStateMachine):
         vm, rid, fault = self._draw(data)
         self._block(vm, rid, fault, data.draw(st.sampled_from([22, None]), label="threat_port"))
 
-    def _block(self, vm, rid, fault, port):
+    def _block(self, vm, rid, fault, port, seen: bool = False):
         flows, states = self._before()
         clean, start = self._chain_start()
+        open_before = sessions.opened(self.fake, self.live)                              # ISO6, below
         out, err = self._run(fault, lambda: self.connector.block_suspicious_ip(
             ATTACKER, rid, scope="vm", threat_port=port), "block")
         self._chain_end(clean, start, fault is None and err is None)
+        if err is None:
+            # ISO6b: what the agent runs after the block (`execute_action`) — the cut of the attacker's sessions
+            # when the watch saw it log in (`seen`), else nothing: no fault played on the cut (test_block_cut.py).
+            proof = {"status": block_cut.SEEN if seen else block_cut.NOT_SEEN, "logins": [], "count": int(seen)}
+            out = block_cut.after_block(self.connector, rid, ATTACKER, out, proof)    # never raises
+            if seen:
+                closed = sum(n not in {s["n"] for s in fake_sessions.held(self.fake, vm)} for n in open_before.get(vm, {}))
+                _note(f"block's cut: {((out or {}).get('session_cut') or {}).get('status', 'none')}, "
+                      f"{'sessions' if closed else 'none'} closed")
         if out and out.get("status") == "blocked" and err is None:
             # Written whole: an unblock before it, failed or cut off, is over (L1B) — as an
             # isolation ends the release it supersedes (I9); the hold it noted too (`_held_by`, RSM2b).
@@ -1815,6 +1877,11 @@ class IsolationMachine(RuleBasedStateMachine):
                     n["nsg"])) or not self._tag_before_block(vm, n["id"].rsplit("/", 1)[-1], port) for n in self._nics(vm))
                 assert check and (check.get("verified") is not True or sealed and not reached), (
                     f"I3: block unsure, its check verified: {check}")
+        sessions.only_the_attackers_closed(open_before, sessions.opened(self.fake, self.live), vm,
+                                           "block_suspicious_ip")
+        if out and out.get("status") == "blocked" and err is None:
+            check, _ = self._run(None, lambda: block_cut.verdict(self.connector.verify_block_ip(ATTACKER, rid), out))
+            sessions.block_said(self.fake, vm, out, check, seen, "block_suspicious_ip")
         if vm in flows:
             # I5 (I4D): nor does a block open the VM it blocks, bypassed or not (_isolate).
             assert self._open(vm) - flows[vm] <= flows[("own", vm)] - flows[vm], (
@@ -1822,6 +1889,28 @@ class IsolationMachine(RuleBasedStateMachine):
         if err is None:
             self._block_recorded(vm, "block_suspicious_ip")
         self._others_unchanged(vm, flows, states)
+
+    @rule(data=st.data())
+    def block_after_a_login_seen(self, data):
+        """ISO6b: the attacker logged in — its session open, when its way in is (fake_sessions.py), beside the
+        operator's from the VNet, maybe —, the watch saw it (a sshd « Accepted », COR1), then blocks it: the block
+        and its cut of the attacker's sessions on the VM, as the agent runs them (I3K, I4K)."""
+        vm, rid, fault = self._draw(data)
+        fake_sessions.connect(self.fake, vm, ATTACKER, 22, data.draw(st.sampled_from(["v4", "mapped"]), label="form"))
+        if data.draw(st.booleans(), label="the operator's session too"):
+            fake_sessions.connect(self.fake, vm, LATERAL, 22)
+        self._block(vm, rid, fault, data.draw(st.sampled_from([22, None]), label="threat_port"), seen=True)
+
+    @rule(data=st.data())
+    def someone_logs_in(self, data):
+        """ISO6: someone opens an SSH session to a VM — the attacker, the operator from the VNet, anyone from the
+        Internet —, from an IPv4 socket or a dual-stack one: open when the NSGs let it in now, refused else; once
+        open, no rule closes it (fake_sessions.py, the bench's measure of 08/12)."""
+        vm = data.draw(st.sampled_from(self.live), label="vm")
+        peer = data.draw(st.sampled_from([ATTACKER, LATERAL, INTERNET]), label="peer")
+        form = data.draw(st.sampled_from(["v4", "mapped"]), label="form")
+        opened = fake_sessions.connect(self.fake, vm, peer, 22, form)
+        _note(f"session of {'the attacker' if peer == ATTACKER else 'another'}: {'open' if opened else 'refused'}")
 
     @rule(data=st.data())
     def an_earlier_version_isolates_or_blocks(self, data):
@@ -1986,22 +2075,22 @@ class IsolationMachine(RuleBasedStateMachine):
     def _pair_gone(self, subnet: str) -> set[str]:
         """The perimeter pair's rules (lowercase) not on the subnet's NSG as a deny of the attacker:
         as the fake Azure holds them now (I3W)."""
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         g = self.fake.subnets[subnet]["nsg"]
+        bare, out = _perimeter_names(g)             # the NSG's list once grouped (BLK2b3)
         rules = {n.lower(): r for n, r in self.fake.nsgs.get(key(g), {}).get("rules", {}).items()} if g else {}
 
         def holds(r) -> bool:
             sides = [r.get("source_address_prefix"), r.get("destination_address_prefix"),
                      *(r.get("source_address_prefixes") or []), *(r.get("destination_address_prefixes") or [])]
             return str(r.get("access", "")).lower() == "deny" and ATTACKER in sides
-        return {n for n in (bare, f"{bare}-out") if n not in rules or not holds(rules[n])}
+        return {n for n in (bare, out) if n not in rules or not holds(rules[n])}
 
     @staticmethod
     def _perimeter_rule(name: str) -> bool:
         """A perimeter block: one rule for every VM of a subnet, its name the IP alone —
         kept by a VM's unblock unless that VM's state recorded it."""
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
-        return name.lower() in (bare, f"{bare}-out")
+        return name.lower() in (bare, f"{bare}-out") or _perimeter_list(name)
 
     @rule(data=st.data())
     def verify(self, data):
@@ -2496,7 +2585,8 @@ class IsolationMachine(RuleBasedStateMachine):
         import re
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         written = {e["nsg"] for e in self.fake.journal[journal_at:]
-                   if e.get("op") == "rule.write" and e.get("rule") in (bare, f"{bare}-out")}
+                   if e.get("op") == "rule.write" and (e.get("rule") in (bare, f"{bare}-out")
+                                                       or _perimeter_list(e.get("rule")))}
         for e in escalations.pending():
             if (e["id"] in cards_before or e.get("action") != "block_suspicious_ip"
                     or not (e.get("signal_id") or "").startswith("reassert-")):
@@ -2569,7 +2659,8 @@ class IsolationMachine(RuleBasedStateMachine):
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         g = self._subnet_nsg_of(vm, nic)
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
-        return _tag_before(self.fake, n, port, [g], lambda name, deny, holds: name in (bare, f"{bare}-out"))
+        return _tag_before(self.fake, n, port, [g], lambda name, deny, holds: name in (bare, f"{bare}-out")
+                           or _perimeter_list(name))
 
     def _tag_before_block(self, vm: str, nic: str, port: int | None = None) -> bool:
         """The same, for the VM's own block (ISO4b's review: its NIC branch): a customer's allow by tag before one
@@ -2579,7 +2670,7 @@ class IsolationMachine(RuleBasedStateMachine):
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
 
         def ours(name: str, deny: dict, holds) -> bool:
-            return (name.startswith(bare) and name not in (bare, f"{bare}-out")
+            return ((name.startswith(bare) and name not in (bare, f"{bare}-out") or _grouped_holds(name, deny))
                     and deny["access"].lower() == "deny" and holds(deny))
         return _tag_before(self.fake, n, port, [n["nsg"], self._subnet_nsg_of(vm, nic)], ours)
 
@@ -2600,18 +2691,20 @@ class IsolationMachine(RuleBasedStateMachine):
         world = self._world()
         world = {**world, "nics": {k: {**n, "nsg": None} for k, n in world["nics"].items()}, "nsgs": {k: {**g, "rules": {
             n: r for n, r in g["rules"].items()
-            if not n.startswith("glorfindel-") or n in mine or r["access"].lower() != "deny"}}
+            if not n.startswith("glorfindel-") or n in mine or (keep and _perimeter_list(n))
+            or r["access"].lower() != "deny"}}
             for k, g in world["nsgs"].items()}}
         return frozenset(f for f in open_flows(world, vm, ATTACKER_WAYS) if f[3] == ATTACKER and f[0] == nic)
 
     def _behind_our_perimeter(self, vm: str, nic: str) -> bool:
         """The NIC sits on a subnet whose NSG carries our perimeter block of the attacker as
-        Glorfindel writes it (the test's own restatement of its shape)."""
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+        Glorfindel writes it (the test's own restatement of its shape) — the NSG's list once grouped (BLK2b3:
+        the attacker its only address in the machine, written as one prefix)."""
         shape = {"inbound": (ATTACKER, "*"), "outbound": ("*", ATTACKER)}
         g = self._subnet_nsg_of(vm, nic)
+        bare, out = _perimeter_names(g)
         rules = self.fake.nsgs.get(key(g), {}).get("rules", {}) if g else {}
-        for name, direction in ((bare, "inbound"), (f"{bare}-out", "outbound")):
+        for name, direction in ((bare, "inbound"), (out, "outbound")):
             r = rules.get(name)
             if (r is None or r["access"].lower() != "deny" or r["direction"].lower() != direction
                     or str(r.get("protocol") or "*").lower() not in ("*", "any")
@@ -3246,7 +3339,8 @@ class IsolationMachine(RuleBasedStateMachine):
         marks = {m for n in self.fake.vms[key(vm)]["nics"] for m in _nic_marks(n)}
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         mine = [r for r in ours if r[1].removesuffix("-out").rsplit("-", 1)[-1] in marks
-                or r[1] in (bare, f"{bare}-out") or r[1].startswith("glorfindel-quarantine-")] or ours
+                or r[1] in (bare, f"{bare}-out") or _perimeter_list(r[1])
+                or r[1].startswith("glorfindel-quarantine-")] or ours
         out = [r for r in mine if r[1].endswith("-out")] or mine
         self._tamper_with_our_rule(_Drawn(data, how=how, rule=st.one_of(
             st.sampled_from(out), st.sampled_from(mine), st.sampled_from(ours))))
@@ -3627,12 +3721,13 @@ class IsolationMachine(RuleBasedStateMachine):
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         ours = sorted((k, n) for k, g in self.fake.nsgs.items() for n, r in g["rules"].items()
                       if r["access"].lower() == "deny" and n.startswith("glorfindel-block-")
-                      and (n in (bare, f"{bare}-out") or n.removesuffix("-out").rsplit("-", 1)[-1] in marks))
+                      and (n in (bare, f"{bare}-out") or _perimeter_list(n)
+                           or n.removesuffix("-out").rsplit("-", 1)[-1] in marks))
         if not ours:
             return
         out = data.draw(st.booleans(), label="the way out")
         ours = [r for r in ours if r[1].endswith("-out") == out] or ours
-        mine = [r for r in ours if r[1] not in (bare, f"{bare}-out")] or ours
+        mine = [r for r in ours if r[1] not in (bare, f"{bare}-out") and not _perimeter_list(r[1])] or ours
         turned = data.draw(st.one_of(st.sampled_from(mine), st.sampled_from(ours)), label="rule")
         how = data.draw(st.one_of(st.sampled_from(["port", "protocol"]), st.sampled_from(["port", "protocol", "whole"])),
                         label="narrowed")
@@ -4056,9 +4151,8 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _pair_taken_off(self, nsg_key: str):
         """The attacker's perimeter pair deleted from an NSG by someone (the portal, a pipeline)."""
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         rules = self.fake.nsgs.get(nsg_key, {}).get("rules", {})
-        for name in (bare, f"{bare}-out"):
+        for name in _perimeter_names(nsg_key):      # the NSG's list once grouped (BLK2b3)
             rules.pop(name, None)
 
     @rule(data=st.data())
@@ -4119,11 +4213,10 @@ class IsolationMachine(RuleBasedStateMachine):
         if data.draw(st.booleans(), label="merged"):
             self._block(vm, rid, None, port)
         self._block(mate, mrid, None, port)
-        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
 
         def pair() -> list:
             rules = self.fake.nsgs.get(key(g), {}).get("rules", {})
-            return sorted((key(g), n) for n in (bare, f"{bare}-out")
+            return sorted((key(g), n) for n in _perimeter_names(g)
                           if n in rules and rules[n]["access"].lower() == "deny")
         if pair() and data.draw(st.booleans(), label="put back once"):
             self._pair_taken_off(key(g))
@@ -4483,6 +4576,7 @@ class IsolationMachine(RuleBasedStateMachine):
                     self._kept_said(vm, unblocked, None, "the teardown's unblock", *_LIFTS["unblock"])
                     kept = {(k, n.lower()) for k, n in self._kept(vm, _LIFTS["unblock"][1])}
                     marks = {m for n in self.fake.vms[key(vm)]["nics"] for m in _nic_marks(n)}
+                    kept |= self._grouped_turned_put_back(vm, unblocked, marks)
                     extra = sorted(f'{g["id"].rsplit("/", 1)[-1]}/{r["name"]}' for k, g in self.fake.nsgs.items()
                                    for r in g["rules"].values() if r["name"].lower().startswith("glorfindel-block-")
                                    and any(m in r["name"].lower() for m in marks)
@@ -4733,6 +4827,29 @@ class IsolationMachine(RuleBasedStateMachine):
                     out.add((k, name))
         return out
 
+    def _grouped_turned_put_back(self, vm: str, out: dict, marks: set) -> set:
+        """BLK2-Q2 (Jonathan's decision of 07/12, the grouped switch on): a lift never rewrites a grouped pair
+        someone turned into an allow — it waits, `kept`. The test's journal (`tampered`, the naming, A0) finds
+        each of the VM's grouped rules turned; each is said « kept: » by its name — else I3 —; then the rule
+        is restored here as it was before it was turned (what the operator does, as the card asks, or the
+        reassertion would) — nothing more: the teardown's loop tries the lift again. Both halves of such a pair
+        count as kept for this try, nothing else. (NSG key, rule name) pairs."""
+        import re
+        from glorfindel.providers.azure.grouped_names import is_grouped_name
+        texts = [str(s).lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
+        turned = sorted((k, n) for (k, n), (before, _) in self.tampered.items()
+                        if before is not None and is_grouped_name(n) and any(m in n.lower() for m in marks)
+                        and (self.fake.nsgs.get(k, {}).get("rules", {}).get(n) or {}).get("access", "").lower()
+                        == "allow")
+        kept = set()
+        for k, n in turned:
+            assert any(re.search(re.escape(n.lower()) + r"(?![\w-])", t) and "kept:" in t for t in texts), (
+                f"I3 (said): the lift of {vm} kept the turned grouped rule {n} without saying so: {out}")
+            base = n.lower().removesuffix("-out")
+            kept |= {(k, base), (k, f"{base}-out")}
+            self.fake.nsgs[k]["rules"][n] = dict(self.tampered[(k, n)][0])
+        return kept
+
     def _operator_puts_turned_back(self):
         """I5Q: the rules turned into an allow that a deny of ours holds back — a deleted
         VM's, or a live VM's aimed at the old address another VM took (an IP changed:
@@ -4786,7 +4903,7 @@ class IsolationMachine(RuleBasedStateMachine):
             texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
             named: set = set()
             for (k, n), names in sorted(held.items()):
-                says = [s for s in texts if re.search(word(n) + ".*gardée", s)]
+                says = [s for s in texts if re.search(word(n) + ".*" + _KEPT, s)]
                 assert says, (f"I3 (said): the teardown's release of {vm} said {out['status']}, its deny kept "
                               f"behind a turned rule without saying so: {n}")
                 why = {tn for tn in names if any(re.search(word(tn), s) for s in says)}
@@ -4836,7 +4953,7 @@ class IsolationMachine(RuleBasedStateMachine):
                                f"other VM's flows hang on: {extra}")
             texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
             for k, n in aimed:
-                assert any(re.search(word(n) + ".*gardée", s) for s in texts), (
+                assert any(re.search(word(n) + ".*" + _KEPT, s) for s in texts), (
                     f"I3 (said): the teardown's release of {vm} said {out['status']}, its turned rule kept "
                     f"for another VM's flows without saying so: {n}")
             _note("the teardown's release: kept its turned rule another VM's flows hang on")
@@ -4974,7 +5091,7 @@ class IsolationMachine(RuleBasedStateMachine):
             texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
             named: set = set()
             for k, n in sorted(left):
-                says = [s for s in texts if re.search(word(n) + ".*gardée", s)]
+                says = [s for s in texts if re.search(word(n) + ".*" + _KEPT, s)]
                 assert says, (f"I3 (said): the teardown's release of {vm} said {out['status']}, an older "
                               f"version's rule kept without saying so: {n}")
                 why = {(tk, tn) for tk, tn in held[(k, n)] if any(re.search(word(tn), s) for s in says)}
@@ -5059,7 +5176,7 @@ class IsolationMachine(RuleBasedStateMachine):
             failed = [s.lower() for s in out.get("failed") or [] if isinstance(s, str)]
             itself = self._held_for_itself(vm) if nics is None else set()
             unsaid = sorted({n for k, n in kept if (reach is None or k in reach)
-                             and not (any(_named(n, s) and "gardée" in s for s in texts)
+                             and not (any(_named(n, s) and re.search(_KEPT, s) for s in texts)
                                       or ((k, n) in itself and any(_named(n, s) for s in failed))
                                       or (_older.search(n) and any(
                                           _named(n, s) and "laissée" in s and "version antérieure" in s
@@ -5381,20 +5498,70 @@ def invariant_env(monkeypatch) -> None:
 INVARIANT_WATCHDOG_MINUTES = 115
 
 
-def test_isolation_invariants(monkeypatch):
-    invariant_env(monkeypatch)
+def invariant_settings() -> settings:
+    """The machine's run, from the environment (EXAMPLES, STEPS, DB, NO_SHRINK): this file's and the grouped
+    pair's (test_invariants_grouped.py, BLK2b2), each machine under its own key in the database."""
     db = os.environ.get("GLORFINDEL_INVARIANT_DB")
-    run_state_machine_as_test(IsolationMachine, settings=settings(
+    return settings(
         max_examples=int(os.environ.get("GLORFINDEL_INVARIANT_EXAMPLES", "60")),
         stateful_step_count=int(os.environ.get("GLORFINDEL_INVARIANT_STEPS", "30")),
         deadline=None, database=DirectoryBasedExampleDatabase(db) if db else None,
         phases=[Phase.explicit, Phase.reuse, Phase.generate] if os.environ.get("GLORFINDEL_INVARIANT_NO_SHRINK")
         else list(Phase),
-        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much]))
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much])
+
+
+def invariant_stats() -> None:
+    """GLORFINDEL_INVARIANT_STATS=1 -s: what the run drew, and its longest wait on taken locks."""
     if os.environ.get("GLORFINDEL_INVARIANT_STATS"):
         for what, n in sorted(_SEEN.items()):
             print(f"{n:7d}  {what}")
         print(f"{_LONGEST_IDLE[0]:7d}  longest run of turns only on taken locks (limit {_IDLE_TURNS})")
+
+
+# The file holds this one test (CI10b, CI12: tests/unit/test_workflows.py): the grouped pair's machine, the
+# switch on, is in tests/unit/test_invariants_grouped.py (BLK2b2).
+def test_isolation_invariants(monkeypatch):
+    invariant_env(monkeypatch)
+    run_state_machine_as_test(IsolationMachine, settings=invariant_settings())
+    invariant_stats()
+
+
+def _perimeter_list(name: str | None) -> bool:
+    """The grouped switch on (BLK2b3, test_invariants_grouped.py): a rule of an NSG's perimeter list
+    (`glorfindel-block-perimeter-<the NSG's fingerprint>`, `-out`), where the switch off writes the attacker's
+    perimeter pair (`glorfindel-block-<ip>`). Its name carries no address: its content says whom it denies, read
+    where the oracle reads the pair's (A0). Off, False: nothing the machine reads changes."""
+    from glorfindel.providers.azure import grouped_names
+    return grouped_names.GROUPED and grouped_names.is_perimeter_list(name or "")
+
+
+def _perimeter_names(nsg: str | None) -> tuple[str, str]:
+    """The names our perimeter block of the attacker has on that NSG (its key): the list's once grouped (BLK2b3),
+    the IP's pair otherwise."""
+    from glorfindel.providers.azure import grouped_names
+    bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+    m = re.search(r"/resourcegroups/([^/]+)/.*/networksecuritygroups/([^/]+)$", key(nsg or ""))
+    if grouped_names.GROUPED and m:
+        bare = grouped_names.perimeter_base(m[1], m[2])
+    return bare, f"{bare}-out"
+
+
+def _grouped_holds(name: str, rule: dict) -> bool:
+    """A rule under a grouped pair's name (BLK2b2's switch on, test_invariants_grouped.py) whose far side
+    holds the attacker: its name carries no address, its prefixes say whom it denies — read on the fake (A0)."""
+    import ipaddress
+    from glorfindel.providers.azure.grouped_names import is_grouped_name
+    if not is_grouped_name(name):
+        return False
+    side = "source" if str(rule.get("direction", "")).lower() == "inbound" else "destination"
+    for p in [rule.get(f"{side}_address_prefix"), *(rule.get(f"{side}_address_prefixes") or [])]:
+        try:
+            if ipaddress.ip_address(ATTACKER) in ipaddress.ip_network(str(p or "").strip(), strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def _tag_before(fake, n: dict, port: int | None, nsgs, ours) -> bool:

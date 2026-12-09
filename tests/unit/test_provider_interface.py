@@ -164,6 +164,54 @@ def test_provided_reads_the_adapters_own_never_the_interfaces_default(sample):
         sample.SampleConnector().follow_drain(VM)          # called anyway: it says what it does not do
 
 
+def _put_back(connector):
+    from glorfindel.reassert_gone import refused_elsewhere
+    return refused_elsewhere(connector, {"scoped": False, "nsg": "rg-net/nsg-subnet", "resource_id": VM}, "subnet")
+
+
+def test_a_put_back_on_an_adapter_that_cannot_say_the_subnets_nsg_asks_nothing(sample):
+    """CTR5b: `perimeter_nsg_now` declared, its default claims nothing — an adapter that keeps it, the put-back
+    of a perimeter pair asks nothing, as before (never refused for « no NSG »), and the readiness says it does
+    not follow it. Read on the class: a double that answers every name, or holds it on the instance alone, is
+    asked nothing either, as before."""
+    from glorfindel.actions import AzureConnector
+    from glorfindel.providers.aws.connector import AwsConnector
+    bare, aws = sample.SampleConnector(), AwsConnector(account="111122223333", read_only=False)
+    loose = sample.SampleConnector()
+    loose.perimeter_nsg_now = lambda rid: "rg-net/nsg-other"         # on the instance alone
+    for double in (bare, aws, MagicMock(), MagicMock(spec=AzureConnector), object(), loose):
+        assert itf.provided(double, "perimeter_nsg_now", on_class=True) is None, double
+        assert _put_back(double) is None, double
+    assert "perimeter_nsg_now" in itf.unprovided(bare)["follows"]
+    with pytest.raises(itf.NotProvided, match="not followed"):
+        bare.perimeter_nsg_now(VM)                         # called anyway: it says what it does not do
+
+
+def test_a_put_back_on_an_adapter_that_says_the_subnets_nsg_is_asked(sample):
+    from glorfindel.reassert_gone import PairUnread
+
+    class Says(sample.SampleConnector):
+        now: str | None | Exception = "rg-net/nsg-subnet"
+
+        def perimeter_nsg_now(self, resource_id):
+            if isinstance(self.now, Exception):
+                raise self.now
+            return self.now
+
+    says = Says()
+    assert "perimeter_nsg_now" not in itf.unprovided(says)["follows"]
+    assert _put_back(says) is None                         # the NSG its entry records: placed
+    says.now = "RG-NET/NSG-OTHER"
+    with pytest.raises(RuntimeError, match="refused: the subnet carries RG-NET/NSG-OTHER"):
+        _put_back(says)
+    says.now = None
+    with pytest.raises(RuntimeError, match="refused: the subnet carries no NSG"):
+        _put_back(says)
+    says.now = TimeoutError("429")
+    with pytest.raises(PairUnread, match="cannot be read"):
+        _put_back(says)
+
+
 def test_the_reassertion_passes_on_an_adapter_of_the_interface_only_doing_nothing(sample):
     from glorfindel.dormant_isolations import say_dormant_isolations
     from glorfindel.drain_watch import follow_drains
@@ -194,6 +242,8 @@ def _receiver(node) -> bool:
         return bool(_RECEIVER.search(node.attr))
     if isinstance(node, ast.Call):                         # AzureConnector(dry_run=False).vm_os
         f = node.func
+        if isinstance(f, ast.Name) and f.id == "type" and len(node.args) == 1:   # type(connector): its class (CTR5b)
+            return _receiver(node.args[0])
         return isinstance(f, ast.Name) and f.id.endswith("Connector") or \
             isinstance(f, ast.Attribute) and f.attr.endswith("Connector")
     return False
@@ -248,17 +298,30 @@ def test_the_core_reads_of_a_connector_only_what_the_interface_declares():
     "AzureConnector(dry_run=False).brand_new",
     "made_connector[0].brand_new()",
     "ttl_connector.brand_new",
+    "getattr(type(connector), 'brand_new', None)",          # read on its class (RSM3's form, CTR5b)
+    "type(self._connector).brand_new",
 ])
 def test_a_name_read_without_the_interface_is_seen(line):
     reads = core_reads(line)
     assert "brand_new" in reads and "brand_new" not in _declared()
 
 
+def test_a_read_on_the_class_of_a_connector_is_seen_and_perimeter_nsg_now_is_declared():
+    """CTR5b: the reassertion read `perimeter_nsg_now` on the class, `getattr(type(connector), …)`, unseen by the
+    reading of the core and declared nowhere; the reading sees that form now, and the name is declared."""
+    assert "perimeter_nsg_now" in core_reads('read = getattr(type(connector), "perimeter_nsg_now", None)')
+    assert "type" not in core_reads("type(connector)") and core_reads("type(node).brand_new") == {}
+    gone = (ROOT / "glorfindel" / "reassert_gone.py").read_text(encoding="utf-8")
+    assert "perimeter_nsg_now" in core_reads(gone) and "perimeter_nsg_now" in _declared()
+    assert "perimeter_nsg_now" in itf.FOLLOWS and "perimeter_nsg_now" not in itf.OUT_OF_CONTRACT
+
+
 def test_out_of_contract_is_closed_and_azures_own():
     from glorfindel.actions import AzureConnector
-    assert itf.OUT_OF_CONTRACT == {"explicit_credential", "list_nsgs"}
+    assert itf.OUT_OF_CONTRACT == {"explicit_credential", "list_nsgs", "grouped_host"}   # BLK2b2: grouped_host
     assert not itf.OUT_OF_CONTRACT & set(ct.declared_shape(itf.CloudConnector))
     assert hasattr(AzureConnector, "list_nsgs")
+    assert hasattr(AzureConnector, "grouped_host")
 
 
 # ── the docs' examples hold the signatures ───────────────────────────────────────────────────────

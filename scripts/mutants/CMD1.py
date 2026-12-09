@@ -7,6 +7,7 @@ tests/unit/test_cli_contain.py (the gestures, on the in-memory Azure) and tests/
 dry run's read-only guard, the way into the watch's container."""
 GESTURES = "glorfindel/gestures.py"
 CLI = "glorfindel/cli.py"
+HOST = "glorfindel/grouped_host.py"                # its words moved there with BLK2b2 (#1822)
 POLICY = "glorfindel/response/policy.py"
 ESC = "glorfindel/escalations.py"
 REASSERT = "glorfindel/reassert.py"
@@ -74,8 +75,8 @@ MUTANTS = [
      '    hits = exact or [e for e in cards if str(e.get("id", "")).lower().startswith(ref)]\n',
      "    hits = exact\n"),
     ("M5219", "the CLI writes its state on a workstation while the watch runs on Imladris, unsaid: no "
-     "reassertion, no release by its console (CMD1)", CLI,
-     "    if watch_gate.fresh(watch_gate.local_beat(), datetime.now(timezone.utc)):\n",
+     "reassertion, no release by its console (CMD1)", HOST,
+     "    if watch_here():\n",
      "    if True:\n"),
     # Review 1 (#808).
     ("M5275", "a session cut still running is said reread by the reassertion where no watch lives: « ✓ », "
@@ -112,7 +113,7 @@ MUTANTS = [
      '    if getattr(connector, "read_only", False):\n',
      '    if not dry_run and getattr(connector, "read_only", False):\n'),
     ("M5283", "the line to the watch's container gives `docker exec` without `-it`: the prompt reads an end "
-     "of file, the gesture aborted (CMD1, review)", CLI,
+     "of file, the gesture aborted (CMD1, review)", HOST,
      '"(`docker exec -it eregion-watch …`).[/yellow]")',
      '"(`docker exec eregion-watch …`).[/yellow]")'),
     ("M5284", "a session cut no watch here rereads is said « the reassertion is off »: the wrong cause, the "

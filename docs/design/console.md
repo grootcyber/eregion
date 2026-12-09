@@ -88,9 +88,14 @@ tourne.
 | Les cartes d'un annuaire dédié (SKY12, #1456, 02/12, sur maquette) | **une tuile à elles**, « Entra ID — dir_tenant », dans le secteur TENANT, son fil depuis son backend : les cartes d'identité d'une règle qui lit un backend dédié (TEN3, l'annuaire d'un autre tenant) ; « Entra ID — identities » ne dit que l'annuaire de la watch | la même tuile (avant : les deux annuaires mêlés, le fil depuis le workspace de la watch) ; TO JUDGE seule |
 | Une carte acquittée sans verdict (SKY12, #1456, 02/12, sur maquette) | **dans le ciel jusqu'à son verdict**, en bleu (« a verdict waits ») : une seule définition de « à juger » partout — les couleurs, les lignes, le tableau, TO JUDGE ; jamais « to approve » (son Ack l'a fermé) | l'Ack la retire du ciel (avant : TO JUDGE la listait, le ciel n'en montrait rien) |
 | To judge sur un grand écran (SKY14, #1815, 07/12, sur un 34" puis sur maquette) | **jusqu'à GUARDRAILS** : dans la disposition « sides », GUARDRAILS prend d'abord sa propre hauteur, To judge le reste de la colonne, l'écart gardé ; jamais sous 45 % du ciel (GUARDRAILS ouvert plus haut, To judge garde ce qu'il avait, GUARDRAILS défile ; une ligne ouverte ou fermée au clic replace les listes aussitôt, pas au rafraîchissement suivant). Mesuré avec 14 cartes : 14 vues sur un 34" et en 1 920 × 1 080 (11 et 9 avant), 12 en 1 600 × 900 (7 avant) | 45 % du ciel quoi qu'il reste dessous (avant : la liste défilait au-dessus de 450 px vides sur un 34") |
+| Le texte des listes sur un grand écran (SKY15, #1846, 07/12, sur un 34" puis sur maquette) | **un facteur, ×1,5 au plus, qui suit la fenêtre** : dans la disposition « sides », le texte des quatre listes (To judge, le fil, GUARDRAILS, la légende) grandit avec la place à côté du cercle — 1 sous 440 px, puis la place ÷ 440, au plus ×1,5 ; leurs colonnes suivent le texte (440 px de leur texte, 660 px à ×1,5). La fenêtre du navigateur décide, jamais l'écran | ×1,25 ou ×1,75 ; des colonnes plus larges au texte inchangé (avant : texte de 11 px, 667 px vides entre To judge et le cercle sur un 34") ; le Ctrl + du navigateur (il rapetisse aussi le cercle et grossit l'en-tête) |
 | Les cartes répétées de To judge (JUG7, #1817, 07/12, sur maquette) | **par règle** : les cartes d'une même action, d'un même type d'escalade et d'une même règle tiennent sur une ligne, le réel et les exercices à part | par règle et par adresse (deux fois plus de lignes, des groupes de deux) ; rien (avant : huit blocages d'un même brute force, huit lignes) |
 | Le seuil d'un groupe (JUG7, 07/12, sur maquette) | **dès 2 cartes** ; une carte seule ne change pas | dès 3 cartes |
 | Un groupe à l'ouverture (JUG7, 07/12, sur maquette) | **replié, le dépli gardé** aux rafraîchissements, en mémoire de la page | déplié ; replié à chaque rafraîchissement |
+| Les mots des satellites (SKY17, #1857, 07/12, sur maquette) | **ils s'évitent** : le nom et la ligne d'un satellite prennent la première de quatre places (la leur, l'autre côté de l'anneau, dessous, dessus) où ils ne touchent rien de ce que dessine le ciel, ni les mots d'un autre satellite ; si aucune n'est libre, ils restent où ils sont | les laisser tels quels (avant : la ligne du NSG passait sous « vm-sentinel », au 34" comme en FHD) |
+| Les signaux non traités dans To judge (SKY17, 07/12, sur maquette) | **« Not processed » seul** : les cartes « Signal not processed » (`cycle_failed`, sans action ni règle) tiennent sur une ligne qui dit « no rule » ; les autres cartes sans règle restent seules | toutes les cartes sans règle, groupées par action et par type (probation et drain compris) ; jamais (avant : une ligne par VM, donc 30 lignes pour 30 VM) |
+| La fenêtre details et la bulle sur un grand écran (SKY17, 07/12, sur maquette) | **details à ×1,5, la bulle à ×1** : details prend le facteur des listes (SKY15) ; la bulle reste un coup d'œil qui montre tout | les deux à ×1,5, ou les deux à ×1,25 (la bulle passe alors sous la VM et défile) |
+| Les cartes de la watch depuis le ciel (SKY16, #1854, 07/12) | **le libellé et le cœur** : les mots de la watch au-dessus du centre (« ⚠ the watch: logs silent ») sont un bouton qui ouvre ses cartes ; la fiche du cœur les nomme et les ouvre ; le cœur d'une tuile surveillée (Entra ID, le plan de contrôle) dit sa santé avant tout, comme le point du tableau | les mots seuls, à lire sans pouvoir les ouvrir (avant : il fallait passer par le nœud GLORFINDEL du tableau) ; une tuile surveillée verte tant qu'aucune carte ne la touche |
 | GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
@@ -447,6 +452,19 @@ Après I1F, AL1, C2 et A3 (27/10) :
   carte). Les trois derniers résultats sont montrés : **held** (vert), **NOT held** (rouge),
   **unreadable (never « held »)** (jaune), chaque étape dite. Le bouton n'écrit rien sur Azure : le mode
   lecture seule le laisse actif.
+- **Ce que Verify lit, et ce que veut dire sa réponse (VRF1, #1894, 08/12)** : le bouton a sa bulle, comme
+  celui de la levée (« The watch reads Entra again (read only): is the plan below applied? Nothing changed,
+  nothing judged — the verdict stays with the card's answers », `_VERIFY_TIP`). Sous chaque réponse, et
+  dans son toast, une ligne de sens (`_checkMeaning`) : held, le plan est appliqué ; NOT held, pas encore
+  — attendu si l'identité est légitime et gardée ; unreadable, impossible à dire. Un « unreadable » faute
+  de lecteur du tenant de la carte (les mots de la watch, `graph.reader_for` et `dir_reader.reader`,
+  reconnus par `_NO_READER`, une constante de la console) le dit en clair, avant les variables que nomme
+  sa raison ; la ligne suit le verdict de la carte, jamais la raison d'une de ses étapes : un NOT held
+  dont une étape non comptée (les sessions de l'auteur) n'a pas de lecteur reste NOT held (SKY21). Le
+  toast reste 10 s (6 s avant VRF1), le temps de lire la ligne. Rien ne change dans `entra_check.py`.
+  Tests : `tests/unit/test_console_identity_verify.py` (le vrai `_identityPlan` et le vrai
+  `verifyIdentity`, sur des cartes et des réponses de la watch, son lecteur choisi par le tenant de la
+  carte) ; mutants M6032–M6035, et M6119 (`scripts/mutants/SKY21.py`).
 - Tout champ du plan est un texte du dehors (un nom d'application choisi par un attaquant) : écrit par
   `_attr`, toujours (`tests/unit/test_console_escaping.py`, mutant M3898). Le bot montre le plan (les
   étapes de la carte), il n'agit pas (§3.2, Q5) ; la console a, depuis IR1ce, le bouton d'un verbe
@@ -951,6 +969,13 @@ décisions) ; le code est dans `eregion_console/static/judge_group.js`.
   « Isolate VM » sur deux VM) restent deux lignes. C'est une lecture de « même règle », que Jonathan
   peut contester. La clé du groupe est écrite en JSON : aucun séparateur qu'un nom de règle pourrait
   contenir ne mêle deux groupes.
+- **Une exception, les signaux non traités (SKY17, #1857, 07/12, sur maquette)** : une carte « Signal not
+  processed » (`cycle_failed`, sans action ni règle : le modèle n'a pas répondu) dit la même chose sur chaque
+  VM. Une panne du modèle donnait une ligne par VM : 30 VM, 30 lignes. Ces cartes tiennent maintenant sur une
+  ligne, le réel et les exercices à part, sous le titre de leurs cartes (« Signal not processed — triage by
+  hand »). La seconde ligne dit « no rule » à la place d'une règle, puis ses VM et ses techniques. Les autres
+  cartes sans règle restent seules : une décision du modèle, un geste, un drain, une probation. Une carte
+  `cycle_failed` qui porte une règle se groupe par sa règle, comme les autres.
 - **La ligne du groupe** : en tête, l'action et le nombre de cartes (« Block suspicious IP · 8 cards »,
   jamais « ×8 », qui se lirait comme les occurrences d'une carte), puis « critical » si une de ses cartes
   l'est, et son heure, celle de sa première carte. « critical » est dans la tête, jamais en fin de la
@@ -1394,13 +1419,25 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
 - **Glorfindel au centre, en un seul nœud** : son cercle en trois arcs — DETECT en haut, PROTECT à droite, RECOVER à
   gauche —, chacun nommé le long de son arc (lettre par lettre : aucun lien dans la page), le point blanc au milieu.
   Les cartes de la watch : des ondes rouges du point blanc jusqu'au bord du cercle, deux pour une carte, trois pour
-  plus, et la phrase « ⚠ N cards of the watch » au-dessus (depuis SKY12, elle les nomme : « ⚠ the watch: logs silent »).
+  plus, et la phrase « ⚠ N cards of the watch » au-dessus (depuis SKY12, elle les nomme : « ⚠ the watch: logs silent » ;
+  depuis SKY16, un bouton qui ouvre la fenêtre des cartes de la watch).
 - **Les backends en satellites**, tirés de leur arc : les sources de journaux (`monitoring_backends`, en rouge un
   injoignable), **les NSG eux-mêmes** (`/api/nsgs` : ceux qui gouvernent une VM, nommés sans leur groupe ; la tuile d'un
   NSG rattachée par son identifiant — depuis SKY13, elle est ce satellite, plus une planète), les coffres. Leur taille suit ce
-  qu'ils servent ; au-delà de six pour un module, les plus petits se regroupent en un « +N ». Le fil d'une isolation
+  qu'ils servent ; au-delà de six pour un module, les plus petits se regroupent en un « +N ». Côte à côte, ils se
+  rangent comme se tiennent leurs tuiles, vues de leur arc (SKY20, #1893, Jonathan le 08/12 : « les fils sont
+  croisés ») : l'angle moyen des corps qu'ils servent, celui de gauche à gauche ; un satellite qui ne sert aucun corps
+  au bout. Avant, par taille : le workspace de la watch, qui sert presque tout, à gauche, celui d'un annuaire dédié
+  (SKY12) à droite, au-dessus de leurs tuiles d'Entra ID dans l'autre sens — leurs deux fils se croisaient. Un ordre
+  limite les croisements sans les interdire : un satellite qui sert les deux côtés des tuiles d'un autre croise ses
+  fils, quel que soit l'ordre (SKY21). L'angle moyen est circulaire (deux tuiles à 170° et −170° se tiennent à 180°,
+  pas à 0°), mesuré depuis l'arc du module et ramené dans ]−180°, 180°]. Le fil d'une isolation
   ou d'un blocage part du NSG qui gouverne la VM (le premier nommé quand elle en a deux) ; un NSG inconnu (l'inventaire
-  pas lu) : le fil part de l'arc de PROTECT.
+  pas lu) : le fil part de l'arc de PROTECT. Tests : `tests/unit/test_console_sky_wires.py` (le ciel de la capture, dans
+  les deux sens ; depuis SKY21, un DETECT chargé, huit workspaces dont un « +N » de trois, par groupe et sans groupe :
+  aucun fil de deux satellites ne se croise), `tests/unit/test_console_sky.py` (`facing` seul : son côté, le tour de
+  ±180°, la moyenne circulaire) ; mutants M6028–M6031 (`scripts/mutants/SKY20.py`), M6117, M6118 et M6120
+  (`scripts/mutants/SKY21.py`).
 - **L'infra en systèmes qui suivent « group by »** : un soleil par resource group ou par abonnement, ses ressources en
   planètes qui tournent lentement (un tour en 90 s), immobiles sous le pointeur et sous
   `prefers-reduced-motion` ; sans groupe, une étoile par ressource (la constellation). L'Entra ID, le plan de contrôle
@@ -2030,7 +2067,11 @@ questions, les trois sur la recommandation :
   une tuile à elle dans le secteur TENANT, son fil depuis ce backend ; « Entra ID — identities » ne tient que les cartes
   de l'annuaire de la watch, et seule elle dit la santé de ses règles (IDT1). Écartés : la même tuile (les deux
   annuaires mêlés, le fil depuis le workspace de la watch pendant que dir_tenant disait « 0 watched »), TO JUDGE seule.
-  Quand IR1ca portera le tenant sur la carte (`context.tenant`), la tuile pourra le lire plutôt que la règle.
+  Depuis SKY17 (#1857), la carte dit elle-même son annuaire, avant sa règle. C'est `identity_plan.tenant` (IR1ca) :
+  le backend dédié où elle a été lue, ou "" pour l'annuaire de la watch. La tuile le lit même si la règle de la carte
+  n'est pas dans la config, et même avant que `/api/config` soit lu. Le plan écrit ce nom en minuscules ; la tuile
+  reprend le nom tel que la config l'écrit (casse et blancs ignorés), pour que la tuile et son satellite portent le
+  même nom. La règle ne sert plus qu'aux cartes d'avant IR1ca, dont le plan ne dit pas de tenant.
 - **« À juger », une seule définition** : une carte acquittée sans verdict attend encore le sien — TO JUDGE la garde, le
   ciel aussi. La page passe les cartes de TO JUDGE qui ne sont plus en attente (`judged`) à la carte des tuiles (la
   tuile d'un groupe, d'une identité, d'un NSG naît aussi d'elles) et au résumé de chaque tuile (`_tileSummary`, `ctx.judged`) :
@@ -2050,6 +2091,91 @@ assigned » acquittée sur le groupe) : le bandeau nommé, la tuile « Entra ID 
 soleil de rg-celebrimbor bleu (« the group: 1 to judge ») ; aucune erreur JS. Tests :
 `tests/unit/test_console_sky_judged.py` ; mutants M9104–M9113, M9136 et M9137 (`scripts/mutants/SKY12.py`) ; M7912 et M7980
 réancrés.
+
+**Le texte des listes à la taille de l'écran (SKY15, #1846, 07/12).** Jonathan, sur un 34" (une fenêtre de 3 423 × 1 260) :
+le texte des listes restait à 11 px, dans des colonnes de 440 px, avec 667 px de ciel vide entre To judge et le cercle.
+Sur une maquette qui comparait des largeurs et des facteurs dans Chromium, il a retenu un lot, ×1,5 au plus, et des
+colonnes qui suivent le texte (les options recommandées). Dans la disposition « sides » seulement, `InfraSky.listZoom`
+donne un facteur à partir de la place à côté du cercle : 1 sous 440 px, puis la place ÷ 440, au centième, au plus
+×1,5. La page le pose en `zoom` CSS sur les quatre listes (To judge, le fil, GUARDRAILS, la légende) ;
+`InfraSky.skyLists` donne leurs largeurs à cette échelle (440 px, 1 100 px pour la légende, × le facteur, la place
+restant leur borne ; GUARDRAILS garde la largeur de la colonne, son coin ne le rogne jamais : à côté du cercle, la place
+dépasse toujours la colonne). Les places restent comptées en pixels de la boîte du ciel : la
+page écrit largeurs et positions dans les pixels propres de la liste (÷ le facteur), lit les hauteurs telles que dessinées
+(`getBoundingClientRect`), mesure les largeurs du fil à l'échelle (`_skyFeedWidths`), puis écrit la place de chaque ligne
+et la découpe de l'arc dans les pixels de la liste (`_skyFeedLines`). La carte et la bulle évitent les listes telles que
+dessinées, comme avant. Le facteur suit la fenêtre du navigateur, jamais l'écran : une fenêtre réduite revient à 1, puis
+reprend son facteur quand on l'élargit. Le cercle à droite (SKY7), le dessous du cercle, le tableau et le téléphone
+restent à 1 ; quitter le ciel lâche le zoom avec les places.
+
+Mesuré dans Chromium, sur le jeu d'exemple et ses 14 cartes : un 34" (3 423 × 1 260, la boîte 3 399 × 1 158) à ×1,5,
+les colonnes à 660 px, le texte de To judge et du fil à 16,5 px (15,3 pour les noms du cercle), 447 px entre To judge
+et le cercle ; repliées, les six lignes vues ; le groupe de 8 déplié, 12 cartes sur 14 vues (14 avant, en 11 px) ; la
+légende à 1 300 px, une ligne par rangée. En QHD (2 560 × 1 305) : ×1,3, les colonnes à 572 px, les 14 cartes vues, les
+lignes du fil hors de l'arc. En 1 920 × 1 080 et 1 600 × 900 : 1, rien ne change. Une moitié de 34", le cercle à
+droite : 1 ; élargie de nouveau, ×1,5. Aucune erreur JS. Limites : la bulle et la fenêtre details gardent leur taille
+(SKY17 a tranché depuis : details prend le facteur, la bulle reste à ×1) ; le Ctrl + du navigateur s'ajoute au facteur. Tests :
+`tests/unit/test_console_sky_lists.py`, `tests/unit/test_console_sky_feed.py` ; mutants M5526–M5532
+(`scripts/mutants/SKY15.py`).
+
+**Les mots des satellites, details au facteur des listes (SKY17, #1857, 07/12).** Jonathan a demandé une maquette
+de tout ce qui restait ouvert après SKY15. Il y a tranché trois points, chaque fois sur l'option recommandée. Un
+quatrième, le tenant d'une carte (ci-dessus, SKY12), a suivi IR1ca sans question.
+- **Les mots d'un satellite évitent le reste.** Au 34" (3 423 × 1 260, ×1,5) comme en FHD, la ligne du satellite NSG
+  (« 2 VMs · the NSG: 2 to judge ») passait sous l'étoile « vm-sentinel ». Le nom et la ligne de chaque satellite
+  ont maintenant quatre places, dans cet ordre (`InfraSky.labelPlaces`) : celle où le dessin les met, la même de
+  l'autre côté de l'anneau, sous l'anneau, au-dessus. Ils prennent la première où ils ne touchent rien
+  (`InfraSky.freePlace`, à 3 px près côte à côte, 1 px l'un sur l'autre). Ce qu'ils évitent forme une liste
+  (`KEEP_CLEAR`) : les mots d'un soleil, une étoile avec son nom, l'anneau d'un satellite, et les mots d'un satellite
+  déjà placé. Si aucune place n'est libre, ils restent où le dessin les met. Tout est mesuré à l'écran
+  (`getBoundingClientRect`) à chaque dessin, après que les étoiles ont bougé : un ciel qui change peut faire changer
+  une étiquette de côté. Une étiquette qui ne touche rien ne bouge pas. Un ciel caché ne mesure rien, donc rien ne
+  bouge.
+- **La fenêtre details au facteur des listes.** Dans le ciel, la fenêtre details d'une VM prend le zoom des listes
+  (SKY15 : jusqu'à ×1,5 sur un grand écran, 1 en FHD). Sa hauteur reste bornée à 92vh de l'écran : la borne est
+  divisée par le facteur (`_detailsZoom`). Les autres fenêtres ne changent pas, sauf celles qu'on ouvre depuis
+  details (voir les limites ci-dessous). À la fermeture, la fenêtre revient
+  à ×1 (`closeModal`), pour que la fenêtre suivante, une confirmation par exemple, ne garde pas ce zoom. La bulle
+  reste à ×1 : mesuré sur la maquette, à ×1,25 ou ×1,5 elle ne tient plus à droite de la VM, passe dessous et ne montre
+  que 1,5 à 2 de ses 4 entrées.
+- **Les signaux non traités sur une ligne** dans To judge (voir JUG7 ci-dessus).
+
+Mesuré sur la maquette : 1 chevauchement avant, 0 après, au 34" comme en FHD, et rien d'autre ne bouge. Limites :
+- Une étiquette peut changer de côté quand le ciel change.
+- La mesure voit ce que l'œil ne voit pas. Une étoile compte avec tout son groupe, y compris le nom d'une planète, à
+  opacité 0 au repos. Et la mesure ne se refait qu'à chaque dessin (toutes les 5 s), pas pendant que les planètes
+  tournent (90 s). Une sonde de la relecture (36 rafraîchissements sur 180 s, 12 VM par abonnement, mouvement actif)
+  n'a trouvé ni chevauchement ni changement de côté.
+- Une fenêtre ouverte depuis details (« 📋 Cmd », « ⚡ Review & turn on ») reprend la même `.modal` sans la fermer.
+  Elle garde ×1,5 et la borne de 92vh jusqu'à sa fermeture. Avant SKY17, elle héritait déjà de sa largeur.
+
+Tests : `tests/unit/test_console_sky_labels.py` (le dessin exécuté sur un DOM qui mesure ; une foule de trois VM,
+plusieurs satellites par module, tient les anneaux et les mots des satellites entre eux),
+`tests/unit/test_console_judge_group.py`, `tests/unit/test_console_sky_judged.py` ; mutants M5552–M5559 et
+M5603–M5604 (`scripts/mutants/SKY17.py`).
+
+**Les cartes de la watch depuis le ciel, la santé d'une tuile surveillée (SKY16, #1854, 07/12).** Au banc le 07/12,
+la watch disait AADServicePrincipalSignInLogs muette (sa carte `logs_silent`) et la tuile « Entra ID — identities » du
+ciel restait verte. L'erreur venait de la page : le ciel tirait la couleur d'une tuile de ses cartes seules, sans
+jamais lire la santé qu'IDT1 donne au point du tableau. Jonathan a retenu « le libellé et le cœur » (l'option
+recommandée).
+- **Les mots de la watch sont un bouton.** « ⚠ the watch: logs silent », au-dessus du centre, ouvre la fenêtre des
+  cartes de la watch (`openWatchCards`, celle de MBV1) au clic, à Entrée ou à Espace, sans jamais épingler ; il porte
+  `role="button"` et une `aria-label`. Sans carte, ni mots ni cible. Les mots d'un satellite les évitent
+  (`KEEP_CLEAR`, SKY17).
+- **La fiche du cœur nomme les cartes de la watch** : « the watch: N card(s) » sur sa ligne, puis chacune par son nom
+  sous « the watch's cards » (le début de son titre ; celles du même nom une seule fois, avec leur nombre : « ⚠ logs
+  silent ×2 », comme les mots au-dessus du centre), et un bouton qui ouvre leur fenêtre.
+- **Le cœur d'une tuile surveillée dit sa santé d'abord** (Entra ID, le plan de contrôle) : gris des journaux muets,
+  rouge une lecture en erreur, puis la couleur de ses cartes. Le ciel et le point du tableau lisent la même santé
+  (`_tileHealth`, qui rend celle d'IDT1, `_watchedHealth`). La bulle d'une telle tuile dit sa raison (« ⚠ » muette,
+  « ✗ » en erreur), jamais « nothing waits here ». Une tuile fraîche ne change pas.
+
+Tests : `tests/unit/test_console_sky_watch.py` (le dessin et la page exécutés ; depuis SKY18, #1888, le cœur du ciel
+et le point du tableau lus d'un même état, par le vrai `_tileHealth` à travers `_skyModel` et `_renderNsgNode` ; depuis
+SKY19, #1891, une règle d'Entra ID liée à aucun backend : sa tuile, appelée par une carte, ne dit jamais la santé de la
+watch, ses journaux muets ou non — un état de passage, la watch ne lisant pas les tables d'une telle règle) ;
+mutants M5547–M5551 (`scripts/mutants/SKY16.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets

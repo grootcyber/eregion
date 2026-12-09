@@ -23,13 +23,17 @@ isolation paths, with Azure's semantics where they matter:
   to it) is refused (403);
 - Run Command's shell script doesn't run on a Windows VM (assumed); held running on demand
   (`hold_run_commands`, DRN1: 302 s under the quarantine, measured once, 09/11), ended by the test;
+- the sessions a VM holds open (ISO6, `fake_sessions.py`): judged by the NSGs when they open, never
+  closed by a rule (measured on the bench, 08/12), closed by the `ss -K` of a drain or a block's cut;
 - Azure Backup (REC1, #668): a vault's restore jobs (`backup_jobs.list`, `job_details.get`, the
   point a job restored in its property bag — by its time, US style with a trailing space in the
   key, or by its id: both unmeasured — and its « Job Type »), the VM's recovery points, its power
   state, its OS disk and when it was created (a restore in place puts a new one), the activity log
   (each Run Command, who ran it: `caller`, its operation; one tried on a VM that does not run is
   refused, logged Started then Failed, `Conflict`, `OperationNotAllowed`, the model as it was —
-  measured 09/11, REC1b), and what Run Command v1 last said (the GUEST's word: the output of the
+  measured 09/11, REC1b; LEV3c, Q19, read on 08/12: a Run Command or a deallocation that succeeds is
+  logged Started, Accepted under one operationId, its Succeeded under one of its own, whose
+  `correlationId` is the first — the generic `log` keeps one operationId, its correlationId), and what Run Command v1 last said (the GUEST's word: the output of the
   last command, written again when a restored disk boots and replays it — measured once,
   2026-10-05, the ransomware replayed —, or whatever root writes). The instance view carries it
   only when a test sets `view_run_command`: on the bench (09/11), it never does;
@@ -48,6 +52,13 @@ isolation paths, with Azure's semantics where they matter:
   ending with a letter, a digit or `_`, 80 characters at most — any other refused (400,
   `InvalidResourceName`), so an IPv6 address kept with its `:` in a name is. The rule of Microsoft's
   documentation on resource naming (Microsoft.Network, securityRules): a HYPOTHESIS, to measure on the bench.
+- an NSG's limits (BLK2b4, docs/design/blocage-groupe.md §10): a rule's priority from 100 to 4096; 2,000 rules
+  per NSG; 6,000 IP addresses and ranges on the sources of all its rules, 6,000 on their destinations (`*` and a
+  service tag not counted) — past any, refused (400). The figures of Azure's limits page, read on 07/12/2026:
+  each a HYPOTHESIS, to measure on the bench (M1–M5). Judged on a write by the SDK (what Glorfindel writes); a
+  test that seeds its world by `_put_rule` (a customer's rule, a tampering) is not held to them. The floor spares
+  the quarantine's forensic rules alone (`UNDER_THE_FLOOR`): ISO10b writes them at 70–90, under the page's 100,
+  not measured on the bench either (docs/design/registre-isolation.md R-A10) — the fake doesn't decide it.
 
 `open_flows` evaluates traffic as Azure does, independently of the connector's own
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
@@ -141,6 +152,43 @@ def public_ip_id(rg: str, name: str) -> str:
 
 # A rule's name as Azure takes it (ISO19, R-B14; documented, never measured): see the docstring.
 RULE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,78}[A-Za-z0-9_])?")
+
+# An NSG's limits (BLK2b4, §10; Azure's limits page, read on 07/12/2026): HYPOTHESES, to measure on the bench (M1–M5).
+PRIORITY_MIN, PRIORITY_MAX = 100, 4096      # HYPOTHESIS, to measure on the bench (M4)
+# The quarantine's forensic allow (90) and its withheld denies (70-89, ISO10b): under the page's floor, unmeasured
+# (R-A10, its own limit) — spared by name, never decided by the fake.
+UNDER_THE_FLOOR = ("glorfindel-quarantine-forensic-in", "glorfindel-quarantine-withheld-")
+RULES_PER_NSG = 2000                        # HYPOTHESIS, to measure on the bench (M3)
+PREFIXES_PER_SIDE = 6000                    # HYPOTHESIS, to measure on the bench (M2)
+
+
+def _ip_prefixes(rec: dict, side: str) -> int:
+    """The IP addresses and ranges a rule names on one side: `*`, `any` and a service tag are not."""
+    n = 0
+    for v in [rec.get(f"{side}_address_prefix")] + list(rec.get(f"{side}_address_prefixes") or []):
+        try:
+            ipaddress.ip_network(str(v or "").strip(), strict=False)
+        except ValueError:
+            continue
+        n += 1
+    return n
+
+
+def _over_limits(nsg: dict, rec: dict) -> str:
+    """Why Azure refuses `rec` in `nsg` by its limits (the message), "" when it takes it."""
+    prio = rec.get("priority")
+    spared = isinstance(prio, int) and prio < PRIORITY_MIN and rec["name"].lower().startswith(UNDER_THE_FLOOR)
+    if isinstance(prio, int) and not PRIORITY_MIN <= prio <= PRIORITY_MAX and not spared:
+        return (f"(SecurityRuleInvalidPriority) {rec['name']}: priority {prio} is outside "
+                f"{PRIORITY_MIN}-{PRIORITY_MAX}")
+    rules = {**nsg["rules"], rec["name"].lower(): rec}
+    if len(rules) > RULES_PER_NSG:
+        return f"(SecurityRulesLimitReached) {rec['name']}: more than {RULES_PER_NSG} rules in the NSG"
+    for side in ("source", "destination"):
+        if (n := sum(_ip_prefixes(r, side) for r in rules.values())) > PREFIXES_PER_SIDE:
+            return (f"(SecurityRuleAddressPrefixesLimitReached) {rec['name']}: {n} addresses on the {side}s of "
+                    f"the NSG's rules, more than {PREFIXES_PER_SIDE}")
+    return ""
 
 
 def key(resource_id: str) -> str:
@@ -267,6 +315,9 @@ class FakeAzure:
         # DRN1: Run Commands held running until the test ends them (`end_run_commands`).
         self.hold_run_commands = False
         self.running: list[_Running] = []
+        # ISO6: the sessions each VM holds open (fake_sessions.py: a rule never closes one, `ss -K` does).
+        self.sessions: dict[str, tuple[dict, list[dict]]] = {}
+        self.opened = 0
         # LEV2: the REST surface read by the door's facts — the activity log in pages, the role
         # assignments, their definitions, the eligibilities; `rest_denied`: substrings of a path
         # whose read answers 403 (a scope H0 does not read); `rest_calls`: every GET, in order.
@@ -381,30 +432,39 @@ class FakeAzure:
                         op: str | None = None) -> str:
         """One Run Command operation in the activity log, by `caller`, now: its events (`statuses`,
         under one `operationId`), the `Failed` one carrying `failed` ({"http", "message"}). `op`: an
-        operation already logged, its later events (DRN1: a Run Command held running, then ended)."""
+        operation already logged, its later events (DRN1: a Run Command held running, then ended).
+        LEV3c (Q19, the log of two restores of the bench read on 08/12): its `Succeeded` under an
+        operationId of its own, its `correlationId` the operation's (that of its Started, Accepted); a
+        refusal's `Failed` under the operation's (measured, REC1b)."""
         if op is None:
-            self.operations += 1
-            op = f"op-{self.operations:05d}"
+            op = self._new_op()
         at = self.clock()
         for s in statuses:
             self.activity.append({"resource_id": resource_id, "op": RUN_COMMAND_ACTION, "status": s, "at": at,
-                                  "caller": self.caller, "op_id": op,
-                                  "failed": failed if s == "Failed" else None})
+                                  "caller": self.caller, "op_id": self._new_op() if s == "Succeeded" else op,
+                                  "corr": op, "failed": failed if s == "Failed" else None})
         return op
+
+    def _new_op(self) -> str:
+        self.operations += 1
+        return f"op-{self.operations:05d}"
 
     def deallocate(self, vm: str, failed: bool = False) -> None:
         """The VM deallocated (`az vm deallocate`, what `glorfindel restore` does before the vault
         restores): a Run Command on it is refused (REC1b). Logged under `caller`, now, as the bench's
-        activity log of 09/11 gives it (ISO8: its Started, then its Succeeded, one operationId).
+        activity log of 09/11 gives it — LEV3c (Q19, read again on 08/12): its Started and Accepted under
+        one operationId, its Succeeded under one of its own, its correlationId the first.
         `failed` (ISO8, r1): the operation began, then failed — its Started, then its Failed, the VM
-        left as it was."""
+        left as it was (one operationId, as a refused Run Command's)."""
         if not failed:
             self.vms[key(vm)]["power"] = "deallocated"
-        self.operations += 1
+            self.sessions.pop(key(vm), None)        # ISO6: a VM stopped holds no session
+        op = self._new_op()
         at = self.clock()
-        for s in ("Started", "Failed" if failed else "Succeeded"):
+        for s in (("Started", "Failed") if failed else ("Started", "Accepted", "Succeeded")):
             self.activity.append({"resource_id": self.vms[key(vm)]["id"], "op": DEALLOCATE_ACTION, "status": s,
-                                  "at": at, "caller": self.caller, "op_id": f"op-{self.operations:05d}",
+                                  "at": at, "caller": self.caller,
+                                  "op_id": self._new_op() if s == "Succeeded" else op, "corr": op,
                                   "failed": None})
 
     def activity_log(self, resource_id: str, since: str) -> list[dict]:
@@ -420,7 +480,8 @@ class FakeAzure:
                 continue
             ev = {"caller": e["caller"], "claims": {"appid": e["caller"], "oid": e["caller"]},
                   "operationName": {"value": e["op"]}, "status": {"value": e["status"]},
-                  "operationId": e.get("op_id", ""), "eventTimestamp": e["at"].isoformat(),
+                  "operationId": e.get("op_id", ""), "correlationId": e.get("corr", e.get("op_id", "")),
+                  "eventTimestamp": e["at"].isoformat(),
                   "resourceId": e["resource_id"], "subStatus": {"value": ""}, "properties": {}}
             failed = e.get("failed")
             if failed:
@@ -487,7 +548,8 @@ class FakeAzure:
         claims = e.get("claims") if e.get("claims") is not None else {"appid": e["caller"], "oid": e["caller"]}
         ev = {"caller": e["caller"], "claims": claims,
               "operationName": {"value": e["op"]}, "status": {"value": e["status"]},
-              "operationId": e.get("op_id", ""), "eventTimestamp": e["at"].isoformat(),
+              "operationId": e.get("op_id", ""), "correlationId": e.get("corr", e.get("op_id", "")),
+              "eventTimestamp": e["at"].isoformat(),
               "submissionTimestamp": (e["at"] + timedelta(seconds=e.get("delay_s") or 0)).isoformat(),
               "resourceId": e["resource_id"], "resourceGroupName": _group(e["resource_id"]),
               "eventDataId": f"{e.get('op_id', '')}-{e['status']}-{key(e['resource_id'])}",
@@ -828,6 +890,8 @@ class _Rules:
             rec["name"] = name
             nsg = self.az.nsg(rg, nsg_name)
             before = nsg["rules"].get(name.lower())
+            if over := _over_limits(nsg, rec):   # BLK2b4: the NSG's limits on a write by the SDK, HYPOTHESES (§10)
+                raise _error(HttpResponseError, 400, over)
             FakeAzure._put_rule(nsg, rec)
             k = (key(nsg["id"]), name.lower())
             self.az.journal.append({"op": "rule.write", "nsg": k[0], "rule": k[1],
@@ -932,6 +996,8 @@ class _Vms:
             line = script[0] if len(script) == 1 else ""
             said = (line.split("'", 2)[1] if line.startswith(("echo '", "Write-Output '")) and line.count("'") == 2
                     else "glorfindel-drain-remaining=0")
+            from .fake_sessions import ran          # ISO6: a drain cuts the sessions its filter names
+            said = ran(self.az, v, script) or said
             message = f"Enable succeeded:\n[stdout]\n{said}\n[stderr]\n"
             # The VM model's last command, the agent's word of it (the instance view), and the
             # control plane's record of who ran it (the activity log, REC1).
@@ -942,7 +1008,7 @@ class _Vms:
                 op = self.az.log_run_command(v["id"], ("Started",))
                 self.az.running.append(_Running(self.az, value, v, op))
                 return self.az.running[-1]
-            self.az.log_run_command(v["id"], ("Started", "Succeeded"))    # as ARM logs a long operation
+            self.az.log_run_command(v["id"], ("Started", "Accepted", "Succeeded"))   # a long operation (LEV3c)
             return _Done(SimpleNamespace(value=[SimpleNamespace(message=message)]))
         return self.az.call("vm.run_command", True, run)
 

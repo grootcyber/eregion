@@ -96,7 +96,7 @@ def _resolve_resource_id(arg: str) -> str:
     resource groups → refused, never the first one (third review, T1) — the state and the
     discovery together (SEC4c): one isolated, the other blocked, is two VMs too. A full id
     (an ARM id, or any form with a '/' but `<groupe>/<nom>`) or an unknown short name is returned
-    unchanged — the command then reports 'nothing to do' rather than crash on an unresolvable name.
+    unchanged (a full id's one trailing slash off, ISO23d B2: `…/web/` is web's) — the command then reports 'nothing to do' rather than crash on an unresolvable name.
 
     `<groupe>/<nom>` (MSK3, #772): what the Discord bot's commands to copy name a VM by — never its
     full id (the subscription's), never its name alone, checked on the bot's host but pasted on
@@ -108,7 +108,7 @@ def _resolve_resource_id(arg: str) -> str:
     text = str(arg or "").strip()
     pair = _group_and_name(text)
     if "/" in text and pair is None:
-        return arg
+        return text[:-1] if text.startswith("/") and text.endswith("/") else arg
     from glorfindel.actions import active_blocks, active_isolations
     target = (pair or ("", text))[1].lower()
     group = (pair or ("", ""))[0].lower()
@@ -247,7 +247,8 @@ def respond(signals_file: str, dry_run: bool, model: str, memory_path: str | Non
         console.print("[yellow]No signals found in file.[/yellow]")
         return
 
-    agent = GlorfindelAgent(dry_run=dry_run, model=model, memory_path=memory_path)
+    from glorfindel.grouped_host import connector_here       # BLK2-Q5: away from the watch, refused
+    agent = GlorfindelAgent(dry_run=dry_run, model=model, memory_path=memory_path, connector=connector_here(dry_run))
     # SEC3: a recovery_complete lifts an isolation alone only from where the defender alone
     # writes it (`glorfindel restore`, glorfindel/signal_origin.py) — not from runs/.
     from glorfindel import signal_origin
@@ -323,13 +324,16 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
     elif result.get("status") == "release_partial":
         console.print("[red]✗ Isolation partially released — rules still in place:[/red]")
-        for item in result.get("failed", []) + result.get("older_left", []):      # ISO30: another NIC's older names
+        for item in result.get("failed", []) + result.get("older_left", []) + result.get("left", []):   # ISO30, ISO23b
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         console.print("[dim]State kept: retry `glorfindel release` after fixing the issue.[/dim]")
         _record_manual_action("release_isolation", resource_id, result)
         sys.exit(2)
     else:
-        console.print(f"[green]✓ Isolation released.[/green]  ({_esc_markup(_ids_masked(result))})")
+        from glorfindel.gestures import release_said      # ISO23b: taken_off and left, one line each
+        shown, lines = release_said(result)
+        console.print(f"[green]✓ Isolation released.[/green]  ({_esc_markup(_ids_masked(shown))})\n" + "".join(
+            f"  • {_esc_markup(_ids_masked(line))}\n" for line in lines).rstrip("\n"))
         _record_manual_action("release_isolation", resource_id, result)
         if result.get("status") == "released":
             from glorfindel.gestures import released
@@ -345,16 +349,19 @@ def release(resource_id: str, dry_run: bool, yes: bool, door: str):
 @click.argument("resource_id")
 @click.option("--dry-run", is_flag=True)
 @click.option("--yes", is_flag=True, help="Skip confirmation prompt.")
-def unblock(ip: str, resource_id: str, dry_run: bool, yes: bool):
+@click.option("--merge-azure-list", is_flag=True, help="Grouped block, no live watch here: write the union "
+              "of this host's state and what Azure holds (BLK2-Q5).")
+def unblock(ip: str, resource_id: str, dry_run: bool, yes: bool, merge_azure_list: bool):
     """Remove a block rule created by Glorfindel for a suspicious IP.
 
     RESOURCE_ID: the VM's short name, <group>/<name> (what the Discord bot's commands give) or
     its full id; the VM resolved is said before anything is done, --yes too.
     """
     from glorfindel.actions import AzureConnector
+    from glorfindel.grouped_host import mark
 
     resource_id = _resolve_resource_id(resource_id)
-    connector = AzureConnector(dry_run=dry_run)
+    connector = mark(AzureConnector(dry_run=dry_run), merge_azure_list)     # BLK2-Q5: the watch is the authority
 
     console.rule("[bold yellow]Glorfindel — Unblock IP[/bold yellow]")
     console.print(f"  IP       : {ip}")
@@ -441,19 +448,9 @@ def _zone_said(resource_id: str, action: str, scope: str = "vm") -> None:
 
 
 def _state_here_said() -> bool:
-    """The state a gesture writes is this host's ~/.glorfindel: the watch that reasserts it, and whose
-    console lifts it, is the one that runs here. No live watch here (a terminal of a workstation while
-    the watch runs on Imladris): said, never refused — a watch stopped is when a hand is needed.
-    True when one lives here."""
-    from datetime import datetime, timezone
-    from eregion_core import watch_gate
-    if watch_gate.fresh(watch_gate.local_beat(), datetime.now(timezone.utc)):
-        return True
-    console.print("  [yellow]No live watch on this host: this action writes state to the local "
-                  "~/.glorfindel. A watch on another host (Imladris) cannot reassert it or lift it from "
-                  "its console. To use the watch on Imladris, run the action in its container "
-                  "(`docker exec -it eregion-watch …`).[/yellow]")
-    return False
+    """CMD1: whether a live watch beats here, said when none (glorfindel/grouped_host.py)."""
+    from glorfindel.grouped_host import state_here_said
+    return state_here_said(console)
 
 
 def _contained_said(out: dict, what: str, dry_run: bool) -> None:
@@ -521,7 +518,9 @@ def isolate(resource_id: str, dry_run: bool, yes: bool):
 @click.option("--dry-run", is_flag=True, help="Check the guards, read the VM's zone and show what would be done: "
               "reads only, nothing written on Azure.")
 @click.option("--yes", is_flag=True, help="Skip confirmation prompt.")
-def block(ip: str, resource_id: str, scope: str, dry_run: bool, yes: bool):
+@click.option("--merge-azure-list", is_flag=True, help="Grouped block, no live watch here: write the union "
+              "of this host's state and what Azure holds (BLK2-Q5).")
+def block(ip: str, resource_id: str, scope: str, dry_run: bool, yes: bool, merge_azure_list: bool):
     """Block one suspicious IP by hand, as an approved card (CMD1).
 
     RESOURCE_ID: the VM's short name, <group>/<name> or its full id, said before anything is done. One
@@ -540,6 +539,8 @@ def block(ip: str, resource_id: str, scope: str, dry_run: bool, yes: bool):
     console.print(f"  Scope    : {scope}" + ("  (every VM of its subnet)" if scope == "subnet" else ""))
     console.print(f"  Dry-run  : {dry_run}\n")
     connector, watched = _contain_preamble(resource_id, "block_suspicious_ip", dry_run, scope)
+    from glorfindel.grouped_host import mark
+    mark(connector, merge_azure_list, watched)                     # BLK2-Q5: the watch is the authority
 
     if not dry_run and not yes:
         ask = (f"Block {host} for every VM of this VM's subnet?" if scope == "subnet"
@@ -763,8 +764,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     console.print(f"  Resource : {_esc_markup(_vm_said(resource_id))}")
     console.print(f"  Vault    : {_esc_markup(_short_name(vault))}")
     identity, restores = _restore_identity()
-    console.print(f"  Identity : {'' if restores else '[yellow]'}{_esc_markup(identity)}"
-                  f"{'' if restores else '[/yellow]'}")
+    console.print(f"  Identity : {'' if restores else '[yellow]'}{_esc_markup(identity)}{'' if restores else '[/yellow]'}")
     before, why_before = _restore_before(resource_id, before)
     if before:
         console.print(f"  Before   : {before}  [dim]({_esc_markup(why_before)})[/dim]")
@@ -1567,7 +1567,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
     from glorfindel.actions import AzureConnector
 
     vm_short = resource_id.split("/")[-1]
-    connector = AzureConnector(dry_run=False)
+    from glorfindel.grouped_host import mark
+    connector = mark(AzureConnector(dry_run=False))     # BLK2-Q5: away from the watch, a reset never merges
     preview = connector.sweep_vm_rules(resource_id, dry_run=True)
     console.rule(f"[bold yellow]Reset (source: Azure) — {vm_short}[/bold yellow]")
     # What the preview could not settle comes first: an original NSG nobody knows (the
@@ -1588,7 +1589,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
             sys.exit(2)
         return
     from glorfindel.actions import _load_isolation_state
-    from glorfindel.human_lift import NotPrepared, PlanChanged, after, door_refused, engage, plan
+    from glorfindel.human_lift import NotPrepared, after, door_refused, engage, plan, same_sweep
     # LEV3 (relecture 1): a sweep that takes off more than blocks lifts a quarantine — the one rule, read
     # before the confirmation, the probation prepared before the gesture, confirmed after it.
     lifts = bool(preview.get("lifts", preview["deleted"]))   # tour 3: typed by the sweep, never by a label
@@ -1600,14 +1601,10 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
         raise click.ClickException(_ids_masked(why))
     if not yes:
         click.confirm("\nProceed" + (" (the quarantine lifted into probation)" if lift["probation"] else "") + "?", abort=True)
-    def same():                          # under the lock: the sweep that runs is the one confirmed (Codex B4)
-        again = connector.sweep_vm_rules(resource_id, dry_run=True)
-        if (sorted(again["deleted"]), sorted(again.get("lifts", again["deleted"]))) != \
-                (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
-            raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
-    try:
-        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same,
-                        connector=connector)
+    try:   # the check under the lock (Codex B4; ISO23d B1): `same_sweep`
+        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id),
+                        lambda: same_sweep(connector, resource_id, preview, lift),
+                        connector=connector, again=(lambda: plan(connector, resource_id)) if lifts else None)
     except NotPrepared as exc:
         raise click.ClickException(str(exc))
     if result["failed"]:
@@ -1621,7 +1618,7 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool, door: str =
     console.print(f"[dim]{result['note']}[/dim]")
     if said := after(resource_id, lift, {"status": "released"}, by="reset --from-azure"):
         console.print(f"  [cyan]{_esc_markup(said)}[/cyan]")
-    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+    if (left := _probation_left(resource_id)) and (lift or {}).get("restore") != "gone":   # LEV4 r1; ISO23c: said
         console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
@@ -1657,7 +1654,8 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
                       f"on {vm_short} (no Azure reads: `--from-azure --dry-run` shows the rules).[/yellow]")
         return
 
-    connector = AzureConnector(dry_run=dry_run)
+    from glorfindel.grouped_host import mark
+    connector = mark(AzureConnector(dry_run=dry_run))   # BLK2-Q5: away from the watch, a reset never merges
     lift = None
     if isolations:                       # LEV3 (relecture 1): the rule read, and said, before the confirmation
         from glorfindel.human_lift import door_refused, door_said, plan
@@ -1670,7 +1668,7 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
         click.confirm("\nProceed" + (door_said(lift, resource_id) if lift else "") + "?", abort=True)
     from glorfindel.human_lift import NotPrepared
     try:
-        leftovers = reset_apply(connector, resource_id, isolations, blocks, say=console.print, lift=lift)
+        leftovers = reset_apply(connector, resource_id, isolations, blocks, say=console.print, lift=lift, left=(gone := []))
     except NotPrepared as exc:
         raise click.ClickException(str(exc))
 
@@ -1684,11 +1682,11 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
             _record_manual_action("reset", resource_id, {"status": "partial", "vm": vm_short,
                                                          "failed": leftovers})
         sys.exit(2)
-    console.print(f"\n[green]✓ Reset complete — {vm_short} is clean.[/green]")
-    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+    console.print(f"\n[green]✓ Reset complete — {vm_short}{' is clean' if not gone else ': the rules said above stay in place'}.[/green]")
+    if (left := _probation_left(resource_id)) and (lift or {}).get("restore") != "gone":   # LEV4 r1; ISO23c: said
         console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     if not dry_run:
-        _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short})
+        _record_manual_action("reset", resource_id, {"status": "released_left" if gone else "clean", "vm": vm_short, "left": gone})
 
 
 @cli.command("reset")
@@ -1886,6 +1884,7 @@ def _restore_before(resource_id: str, before: str | None) -> tuple[str, str]:
 _PAIR_MARKS = {"console": "the console's credential pair", "bot": "the bot's credential pair"}
 _RESTORE_PAIRS = (("EREGION_CONSOLE_AZURE_CLIENT_ID", "the console's credential pair", True),
                   ("GLORFINDEL_BOT_AZURE_CLIENT_ID", "the bot's credential pair", True),
+                  ("EREGION_WORKSTATION_RESTORE_CLIENT_ID", "the workstation's restore pair (TOT1e)", True),
                   ("GLORFINDEL_AZURE_CLIENT_ID", "the watch's credential pair lacks the Restore role: expect a refusal", False))
 
 
@@ -1897,7 +1896,7 @@ def _restore_identity() -> tuple[str, bool]:
     workstation restored as someone else (bench, 09/11)."""
     def env(name: str) -> str:
         return os.environ.get(name, "").strip()
-    cid, secret, tenant = env("AZURE_CLIENT_ID"), env("AZURE_CLIENT_SECRET"), env("AZURE_TENANT_ID")
+    cid, tenant, secret = env("AZURE_CLIENT_ID"), env("AZURE_TENANT_ID"), env("AZURE_CLIENT_SECRET") or env("AZURE_CLIENT_CERTIFICATE_PATH")  # a certificate stands for the secret (TOT1e)
     other = ("DefaultAzureCredential silently falls back to another identity (for example, a managed identity "
              "or the operator's az login). This may differ from the console identity")
     if not (cid or secret):

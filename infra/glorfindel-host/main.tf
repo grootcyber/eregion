@@ -223,10 +223,29 @@ resource "azurerm_role_assignment" "bench_logs_reader" {
 # VM. Chaque nom est relu sur Azure (data "azurerm_virtual_machine") : une faute de frappe échoue
 # au plan. Liste vide : aucune coupure, H0 lit. La réponse elle-même (« Eregion Glorfindel
 # Response » sur le groupe) reste un geste de Jonathan (docs/banc-bl1.md).
+#
+# EPH1 (#1880) : les VM jetables d'un banc daté (ephemeral_vms, ephemeral.auto.tfvars, ignoré par
+# git) s'ajoutent à cette liste et à celle du restore, le temps de leur vie — toujours une liste,
+# jamais une étiquette ; la liste remplie ne vaut que sur le poste de l'opérateur, le temps du banc
+# (l'exemple commité porte les deux noms du Terraform public). Vide : les listes commitées seules,
+# le plan d'avant. Un nom en double dans les listes réunies (la casse ignorée,
+# comme Azure) : refusé au plan, plutôt qu'une seconde attribution refusée à l'apply (409).
+locals {
+  session_drain_vms_all = concat(var.session_drain_vms, var.ephemeral_vms)
+  restore_vms_all       = concat(var.restore_vms, var.ephemeral_vms)
+}
+
 data "azurerm_virtual_machine" "session_drain" {
-  for_each            = toset(var.session_drain_vms)
+  for_each            = toset(local.session_drain_vms_all)
   name                = each.value
   resource_group_name = data.azurerm_resource_group.bench.name
+
+  lifecycle {
+    precondition {
+      condition     = length(local.session_drain_vms_all) == length(distinct([for n in local.session_drain_vms_all : lower(n)]))
+      error_message = "ephemeral_vms nomme une VM déjà dans session_drain_vms (la casse ignorée) : chacune une fois."
+    }
+  }
 }
 
 resource "azurerm_role_assignment" "session_drain" {
@@ -242,7 +261,7 @@ resource "azurerm_role_assignment" "session_drain" {
 # l'ancien droit. Pas le bot : il n'isole pas. Jamais l'identité de H0, qui l'a déjà ci-dessus.
 locals {
   session_drain_others = {
-    for pair in setproduct(keys(var.session_drain_principals), var.session_drain_vms) :
+    for pair in setproduct(keys(var.session_drain_principals), local.session_drain_vms_all) :
     "${pair[0]}/${pair[1]}" => { principal = var.session_drain_principals[pair[0]], vm = pair[1] }
   }
 }
@@ -273,14 +292,21 @@ resource "azurerm_role_assignment" "session_drain_principals" {
 # nom relu sur Azure : une faute de frappe échoue au plan. `make imladris-down` les retire
 # avec le reste de cet état ; le prochain `make imladris-up` les reprend.
 data "azurerm_virtual_machine" "restore" {
-  for_each            = toset(var.restore_vms)
+  for_each            = toset(local.restore_vms_all)
   name                = each.value
   resource_group_name = data.azurerm_resource_group.bench.name
+
+  lifecycle {
+    precondition {
+      condition     = length(local.restore_vms_all) == length(distinct([for n in local.restore_vms_all : lower(n)]))
+      error_message = "ephemeral_vms nomme une VM déjà dans restore_vms (la casse ignorée) : chacune une fois."
+    }
+  }
 }
 
 locals {
   restore_neutralize = {
-    for pair in setproduct(keys(local.restore_principals_all), var.restore_vms) :
+    for pair in setproduct(keys(local.restore_principals_all), local.restore_vms_all) :
     "${pair[0]}/${pair[1]}" => { principal = local.restore_principals_all[pair[0]], vm = pair[1] }
   }
 }

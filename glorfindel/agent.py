@@ -2035,9 +2035,10 @@ def execute_action(
     lift_verdict = None
     try:
         if action == "isolate_vm":
-            outcome = connector.isolate_vm(resource_id)
+            # ISO10b (Q14 B): a source of the signal that is a declared forensic source, withdrawn from this isolation.
+            outcome = forensic_source.isolate(connector, resource_id, forensic_source.withheld_of(state["signal"]))
             probation_decision.isolated(state, outcome)     # LEV4 (§6.5): its probation suspended, said
-            # ISO10a (R-A10): a source of the signal let in as forensic, said — the journal, then the card.
+            # ISO10a (R-A10): a source of the signal let in as forensic, or withdrawn, said — the journal, the card.
             outcome = forensic_source.said(state["signal"], outcome, say=lambda w: _console.print(
                 f"[yellow]{_outside(w)}[/yellow]"))
         elif action == "release_isolation":

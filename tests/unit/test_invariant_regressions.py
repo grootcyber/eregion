@@ -1659,7 +1659,9 @@ def test_a_failed_release_of_a_deleted_vm_keeps_its_nics_for_the_retry(monkeypat
     said, never `released`, a state kept that names the NIC (`known_nics`). Then the block's state
     is lost too: the retry knows the NIC from that kept state alone, finds the rules named for it
     and takes them off. Without it, the retry looked for nothing and said `released`, the rules
-    left on the tier NSG, aimed at an address Azure hands to the next VM."""
+    left on the tier NSG, aimed at an address Azure hands to the next VM. Since ISO22b, the mark of
+    a NIC in its VM's group finds them too: the kept NIC is told apart for a NIC in another group
+    (ISO22c, the test below)."""
     import shutil
 
     from glorfindel import actions
@@ -1691,6 +1693,70 @@ def test_a_failed_release_of_a_deleted_vm_keeps_its_nics_for_the_retry(monkeypat
             "the retry looked for nothing: the rules named for the deleted VM's NIC stayed", f.nsgs[key(tier)]["rules"])
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
+
+
+def test_a_failed_release_of_a_deleted_vm_keeps_a_nic_of_another_group_for_the_retry(monkeypatch):
+    """ISO22c (#1869, M1552), I7S: since ISO22b the release also finds a deleted VM's rules by their
+    mark, the NIC's id rebuilt in the VM's group — the sequence above passes with or without the kept
+    NICs. web's NIC here lives in the network's group (rg-net), not its VM's: Azure allows it. web
+    blocked, then isolated by the pair on the subnet's NSG, its isolation's state lost (a crash): only
+    its block's state names the NIC. web is deleted with its NIC; its release can't list the NSGs:
+    `release_partial`, a state kept that names the NIC (`known_nics`). The block is lifted since, its
+    state gone with it. The retry knows the NIC from that kept state alone and takes the pair off. Its
+    mark proves nothing here (rebuilt in rg-app1, the NIC's id is another): without the kept NIC, the
+    retry found nothing, said `released`, the pair left aimed at the address Azure hands to the next
+    VM, unsaid."""
+    import hashlib
+
+    from azure.core.exceptions import HttpResponseError
+
+    from glorfindel import actions
+
+    from .fake_azure import _error, nic_id
+
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    listing = {"fails": False}
+
+    def chaos(op, phase, write):
+        if op == "nsg.list" and listing["fails"]:
+            raise _error(HttpResponseError, 429, "(TooManyRequests) nsg.list: too many requests")
+
+    f = FakeAzure(chaos)
+    subnet_nsg = f.add_nsg("rg-net", "nsg-subnet")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", subnet_nsg)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-net", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": None}])
+    f.add_vm("rg-app2", "app", [{"rg": "rg-app2", "name": "app-nic", "ips": ["10.0.0.5"], "subnet": subnet,
+                                 "nsg": None}])
+    c = actions.AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    g = f.nsgs[key(subnet_nsg)]
+    mark = hashlib.sha256(nic_id("rg-net", "web-nic").lower().encode()).hexdigest()[:32]
+
+    assert c.block_suspicious_ip(ATTACKER, WEB1, scope="vm", threat_port=22)["status"] == "blocked"
+    assert c.isolate_vm(WEB1)["status"] == "isolated"
+    pair = sorted(n for n in g["rules"] if n.startswith("glorfindel-iso-"))
+    assert len(pair) == 2 and all(n.removesuffix("-out").endswith(mark) for n in pair), pair
+    actions._clear_isolation_state(WEB1)                                  # the isolation's state lost
+    for n in f.vms.pop(key(WEB1))["nics"]:                                # deleted with its NIC
+        f.nics.pop(key(n))
+    listing["fails"] = True
+    try:
+        out = c.release_isolation(WEB1)
+    finally:
+        listing["fails"] = False
+    assert out["status"] == "release_partial", out
+    assert sorted(n for n in g["rules"] if n.startswith("glorfindel-iso-")) == pair, "the pair went unlisted"
+    lifted = c.unblock_ip(ATTACKER, WEB1)
+    assert lifted["status"] == "unblocked", lifted
+    assert not list(actions._BLOCK_STATE_DIR.glob("*.json")), "the block's state still names the NIC"
+    out = c.release_isolation(WEB1)
+    assert out["status"] == "released", out
+    assert not [n for n in g["rules"] if n in pair], (
+        "the retry looked for nothing: the pair named for the deleted VM's NIC stayed", sorted(g["rules"]))
+    assert actions._load_isolation_state(WEB1) is None
 
 
 @pytest.mark.parametrize("nic_is", ["detached", "on another name", "on a namesake", "unreadable"])
@@ -5375,13 +5441,14 @@ def test_a_block_bypassed_after_the_role_is_taken_is_said(monkeypatch):
              "non_disruptive", "non_disruptive", (1, "from-full"), "non_disruptive"))
 
 
-def _replay(monkeypatch, net, *steps):
+def _replay(monkeypatch, net, *steps, machine=IsolationMachine):
     """A sequence as Hypothesis printed it once shrunk: each rule with its draws, in order. A rule
     that leaves draws unused fails at once (`pytest.fail`, never an AssertionError a strict
     `xfail` would count): the split between rules is checked rule by rule. A rule that takes no
-    draws (`recover`, `time_passes`) is called as Hypothesis calls it, without them."""
+    draws (`recover`, `time_passes`) is called as Hypothesis calls it, without them. `machine`:
+    the grouped one (test_invariants_grouped.py) replays with the grouped pair's switch on."""
     invariant_env(monkeypatch)
-    m = IsolationMachine()
+    m = machine()
     try:
         m.build(net)
         for rule, *draws in steps:
@@ -11917,3 +11984,209 @@ def test_prb1_seed_954205983_a_probation_rule_landed_under_a_429_stays_named_and
             "a rule standing on the NSG said cancelled"
     finally:
         m.teardown()        # I7: every probation ended, no rule of its prefix left for api's NIC
+
+
+# INV10 (#1861), L1: the 0.8.2 release gate (2 000 sequences, on bed01ae90 — origin/main 5aa4fc423 and its version).
+# Db--01: db-nic-0 in our quarantine, whose forensic allow reads « altered » once the forensic access of the
+# configuration changes (L2Q); db-nic-1 isolated by rules (a policy refuses the quarantine there). The test takes
+# db-nic-1's rules off: the reassertion says it (human_only), the operator acknowledges it; the rules put back
+# during a full disk, held again as before — db-nic-0 still read uncovered, the episode stayed open; taken off
+# again, the disappearance read « already said », in silence. The gate's 29 steps; then shrunk to five, by
+# removing steps while the base code stayed red with this L1 (no single step of the five can go).
+_INV10_WEB_BLOCK = (_NSG.format(rg="rg-app1", name="nsg-web-nic"),
+                    "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459")
+_INV10_API1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+
+
+def _inv10_net() -> dict:
+    ssh, https, out, lat = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "allow-lateral-out", "deny-lateral-in"))
+    tiered = [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out), _rule("deny-lateral-in", 130, lat)]
+    n = _net(subnet_nsg=[_rule("deny-lateral-in", 130, lat)], tier_rules=tiered,
+             web_nic={"own": "dedicated", "rules": [_rule("allow-ssh", 1000, ssh), _rule("allow-https", 100, https),
+                                                    _rule("allow-lateral-out", 100, out)]},
+             db_nic_0={"rules": list(tiered)}, db_nic_1={"rules": list(tiered), "policy": True},
+             api_nic={"rules": [_rule("allow-ssh", 100, ssh)], "policy": True})
+    return {**n, "config": {"quarantine": True, "rg": "", "readable": True, "forensic": ["192.31.196.7"]},
+            "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_INV10_FOUND = {
+    "gate": (
+        ("block_turned_then_reasserted", WEB1, WEB1, None, "both", 22, _INV10_WEB_BLOCK, "non_disruptive"),
+        ("interrupted_release", WEB1, WEB1, None, 5, "before-crash", False),
+        ("deleted_released_by_the_cli", API, API, ("nic.get", "always-429"), True, API, API, None),
+        ("block_then_isolate", DB, DB, None, 22, (11, "after-crash"), False, False),
+        ("joins_an_old_isolation",),
+        ("config_changes", {"quarantine": False, "rg": "rg-sec", "forensic": ["10.9.0.0/16"], "readable": True}, True),
+        ("reassert_by_vm", "busy", "human_only", "non_disruptive", "non_disruptive", ("vm.get", "always-429")),
+        ("config_changes", {"readable": True, "forensic": [], "quarantine": True, "rg": ""}, False),
+        ("access_changes", False),
+        ("create_vm", "westeurope", "rg-app1", "api", None, "Windows"),
+        ("guest_agent_held", False),
+        ("create_vm", "northeurope", "rg-app2", "web"),
+        ("interrupted_release", WEB1, key(WEB1), (4, "after-crash"), 1, "before-crash", True, "non_disruptive",
+         (10, "after-crash")),
+        ("release", WEB1, key(WEB1), ("vm.get", "always-429")),
+        ("tags_lost", _NSG.format(rg="rg-app1", name="nsg-glorfindel-quarantine-westeurope")),
+        ("access_changes", False),
+        ("reassert_by_vm", "human_only", "human_only", "non_disruptive", "busy", "non_disruptive", (14, "before-429")),
+        ("access_changes", False),
+        ("config_changes", {"rg": "", "quarantine": False, "readable": True, "forensic": ["10.9.9.9"]}, False),
+        ("deleted_released_by_the_cli", False, API, API, ("subnet.get", "always-429")),
+        ("config_changes", {"readable": True, "forensic": ["10.9.9.9"], "quarantine": False, "rg": ""}, True),
+        ("guest_agent_held", True),
+        ("access_changes", True),
+        ("interrupted_release", WEB2, WEB2, ("vm.get", "always-429"), 6, "after-crash", True, "human_only",
+         ("subnet.get", "always-429")),
+        ("block_perimeter", DB, DB, (7, "after-429"), False),
+        ("another_subscription", _INV10_API1, "verify_block"),
+        ("config_changes", {"quarantine": True, "readable": True, "rg": "", "forensic": ["10.9.0.0/16"]}, True),
+        ("said_then_back_after_a_full_disk", "bypass", WEB2, key(WEB2), ("vm.get", "always-429"), True),
+        ("said_then_back_after_a_full_disk", "gone", DB, DB, None, True, (5, "from-full"))),
+    "shrunk": (
+        ("interrupted_release", WEB1, WEB1, None, 5, "before-crash", False),
+        ("block_then_isolate", DB, DB, None, 22, (11, "after-crash"), False, False),
+        ("config_changes", {"readable": True, "forensic": ["10.9.9.9"], "quarantine": False, "rg": ""}, True),
+        ("access_changes", True),
+        ("said_then_back_after_a_full_disk", "gone", DB, DB, None, True, (5, "from-full"))),
+}
+
+
+@pytest.mark.parametrize("found", sorted(_INV10_FOUND))
+def test_inv10_an_isolation_half_back_then_gone_again_is_said_again(monkeypatch, found):
+    """INV10 (#1861), L1: an isolation read gone on two NICs, said, acknowledged; one NIC's rules back, the other's
+    quarantine still read altered — the episode open; the first NIC's rules gone again is worse than what still
+    holds of the card: said again, as a block's (L1Q). `_gone_comes_back` asserts it. Both variants (the gate's
+    sequence and its shrinking) red on `origin/main` 5aa4fc423: « L1: the isolation of …/Db--01 vanished from
+    Azure; the reassertion neither put it back nor said so ». Red under M5588 (the isolation's episode never
+    narrowed)."""
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv10_net())
+        for rule, *draws in _INV10_FOUND[found]:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            m.never_more_open_than_designed()
+            m.customer_configuration_untouched()
+            m.one_vm_one_state_file()
+    finally:
+        m.teardown()
+
+
+_B4C_NIC = "/subscriptions/s/resourcegroups/{}/providers/microsoft.network/networkinterfaces/{}"
+_B4C_NSG = "/subscriptions/s/resourcegroups/{}/providers/microsoft.network/networksecuritygroups/{}"
+_B4C_NEW_WEB = "/subscriptions/s/resourceGroups/rg-new/providers/Microsoft.Compute/virtualMachines/web"
+_B4C_APP1_API = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+_B4C_QON = {"quarantine": True, "forensic": [], "readable": True, "rg": ""}
+_B4C_QOFF = {"quarantine": False, "forensic": [], "readable": True, "rg": ""}
+
+
+def _b4c_u1_net() -> dict:
+    lateral = {"access": "Allow", "direction": "Outbound", "source_address_prefix": "*",
+               "destination_address_prefix": "VirtualNetwork", "destination_port_range": "*"}
+    https = {"access": "Allow", "direction": "Inbound", "source_address_prefix": "Internet",
+             "destination_address_prefix": "*", "destination_port_range": "443"}
+    return {"subnet_nsg": None, "edge_nsg": None, "tier_rules": [],
+            "nics": {"web-nic": {"own": "tier", "rules": [], "policy": False},
+                     "db-nic-0": {"own": "dedicated", "rules": [_rule("allow-lateral-out", 100, lateral)],
+                                  "policy": False},
+                     "db-nic-1": {"own": None, "rules": [], "policy": False},
+                     "api-nic": {"own": "dedicated", "rules": [], "policy": False}},
+            "windows": None, "config": {"quarantine": False, "rg": "", "forensic": [], "readable": True},
+            "legacy": None, "data_subnet": [_rule("allow-https", 100, https)],
+            "data_primary": False, "data_shared": False, "tag_allow": None}
+
+
+_B4C_U1 = (
+    ("tamper_with_our_rule", "port"),
+    ("address_reused", WEB1, WEB1, (11, "before-429"), False, 22, True, "rg-app1", "api", None, "Linux", True, None,
+     "human_only"),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("run_commands_end", False),
+    ("isolate", WEB2, WEB2, ("nsg.get", "always-429")),
+    ("customer_removes_rule", _B4C_NSG.format("rg-app1", "nsg-db-nic-0"), "allow-lateral-out"),
+    ("bare_with_an_unknown_original", API, API, None, _B4C_NIC.format("rg-edge", "api-nic"), "release twice"),
+    ("address_reused", DB, DB, None, False, 22, True, "rg-new", "web", None, "Linux", False),
+    ("config_changes", _B4C_QON, False),
+    ("config_changes", _B4C_QOFF, False),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("reset_from_azure", WEB2, WEB2, None),
+    ("reassert", "human_only", None),
+    ("address_reused", _B4C_APP1_API, _B4C_APP1_API, None, True, True, "rg-app1", "web", False),
+    ("run_commands_end", True),
+    ("bare_with_an_unknown_original", _B4C_NEW_WEB, _B4C_NEW_WEB, None, _B4C_NIC.format("rg-new", "web-nic-5"),
+     "isolate+release", None),
+    ("reassert", "human_only", None),
+    ("config_changes", _B4C_QON, False),
+    ("customer_changes_ip", _B4C_NIC.format("rg-app2", "web-nic"), 0, 4),
+    ("address_reused", API, API, None, False, 22, False, "rg-app2", "api", None, "Linux", False),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("bare_with_an_unknown_original", _B4C_NEW_WEB, _B4C_NEW_WEB, None, _B4C_NIC.format("rg-new", "web-nic-5"),
+     "release twice"),
+    ("release_by_the_cli", WEB2, WEB2, None),
+    ("config_changes", _B4C_QOFF, False),
+    ("orphan_sweep", None, "non_disruptive"),
+)
+
+
+@pytest.mark.parametrize("grouped", [False, True], ids=["per-address", "grouped"])
+def test_b4c_u1_a_probation_never_holds_a_gone_cards_block_on_its_address(monkeypatch, grouped):
+    """BLK2b4c, U1 (graine 259675838604311663568962365034229394057, the grouped machine at 200): rg-app1/web
+    blocked then deleted with its card, its address (10.0.0.4) given by the customer to rg-app2/web-nic, that
+    VM released by the CLI — in probation. The orphan sweep kept the deleted card's block (its pair, or its rule
+    per address) cutting rg-app2/web: « held », since LEV4 counted a probation as holding any rule that cuts its
+    VM. A probation holds its own port rule alone (sweep.py, `_held_vms(probation=…)`). The same on main with the
+    switch off: red on `origin/main` 8392f6130 in both variants. Red under M5686 and M5687."""
+    from .test_invariants_grouped import GroupedIsolationMachine
+    _replay(monkeypatch, _b4c_u1_net(), *_B4C_U1, machine=GroupedIsolationMachine if grouped else IsolationMachine)
+
+
+def _b4c_i7_net() -> dict:
+    ssh = {"access": "Allow", "direction": "Inbound", "source_address_prefix": "*",
+           "destination_address_prefix": "*", "destination_port_range": "22"}
+    lateral = {"access": "Allow", "direction": "Outbound", "source_address_prefix": "*",
+               "destination_address_prefix": "VirtualNetwork", "destination_port_range": "*"}
+    lateral_in = {"access": "Deny", "direction": "Inbound", "source_address_prefix": "VirtualNetwork",
+                  "destination_address_prefix": "*", "destination_port_range": "*"}
+    return {"subnet_nsg": [_rule("allow-ssh", 100, ssh)],
+            "edge_nsg": [_rule("allow-lateral-out", 100, lateral), _rule("deny-lateral-in", 130, lateral_in)],
+            "tier_rules": [],
+            "nics": {"web-nic": {"own": None, "rules": [], "policy": False},
+                     "db-nic-0": {"own": "tier", "rules": [], "policy": False},
+                     "db-nic-1": {"own": None, "rules": [], "policy": False},
+                     "api-nic": {"own": None, "rules": [], "policy": False}},
+            "windows": None, "config": dict(_B4C_QOFF), "legacy": ("web-nic", False), "data_subnet": [],
+            "data_primary": False, "data_shared": True, "tag_allow": None}
+
+
+_B4C_I7 = (
+    ("recover",),
+    ("bare_with_an_unknown_original", DB, DB, None, _B4C_NIC.format("rg-app1", "db-nic-0"), "release twice"),
+    ("delete_vm", WEB1),
+    ("kept_at_the_lift", DB, DB, None, "release", "unblock", 22,
+     (_B4C_NSG.format("rg-net", "nsg-subnet"), "glorfindel-block-vm-db--01-1226071a55648029598364adf7c4dd07"),
+     _B4C_NIC.format("rg-app1", "db-nic-0"), 0, 4, "rg-app1", "api", None, "Linux", True),
+    ("an_old_isolations_vm_isolated_again",),
+    ("someone_detaches_the_quarantine", _B4C_NIC.format("rg-app1", "db-nic-0")),
+    ("orphan_sweep", None, "human_only"),
+    ("config_changes", _B4C_QOFF, False),
+    ("joins_an_old_isolation", _B4C_NSG.format("rg-net", "nsg-tier"), "rg-app1", "web"),
+    ("time_passes",),
+    ("an_old_perimeter_pair_past_an_allow", WEB2, WEB2, None, False, WEB2, WEB2, None, False),
+    ("customer_changes_subnet_nsg",
+     "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/data", "off"),
+    ("recover",),
+)
+
+
+def test_b4c_i7_a_bare_cards_grouped_pair_is_found_on_an_nsg_taken_off_its_subnet(monkeypatch):
+    """BLK2b4c, I7 (graine 340016649635227079179482360540783916703, the grouped machine at 200 with F2): Db--01
+    blocked — its grouped pair on nsg-subnet, through db-nic-1, a card without an NSG of its own on the data
+    subnet —, its entry lost (`kept_at_the_lift`, « lose its state »), then nsg-subnet taken off the data subnet.
+    The unblock looked for that card's names per address alone on every NSG (`_unplaced_blocks`), never its grouped
+    pair: `not_found` said, the pair left (I7 at `recover`). It looks for its grouped pair too, by its content
+    (unblock_away.py). Red under M5690."""
+    from .test_invariants_grouped import GroupedIsolationMachine
+    _replay(monkeypatch, _b4c_i7_net(), *_B4C_I7, machine=GroupedIsolationMachine)

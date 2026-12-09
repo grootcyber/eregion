@@ -15,7 +15,11 @@ waits for the watch's verdict. Then:
     a job not ended well, a restore noted on another vault (``note_vault``) that can't be read: into
     probation, its bound the isolation's moment (relecture 1);
   - the PROVEN absence of a restore (every vault the VM's restores went to read, no job since the
-    isolation): no probation — a false positive lifted by a human.
+    isolation): no probation — a false positive lifted by a human;
+  - the VM PROVEN deleted, read first (ISO23b, Q33 B of 07/12: its own read answers not found, ISO23's
+    proof — never a NIC's 404, a 429, a read refused): no probation, « VM deleted: no probation ». A VM
+    created again under the same id inherits none — unless the deleted VM's probation was suspended: that one
+    stays, and applies to a VM created again under the id until `glorfindel probation end` (ISO23c).
 
 The probation is PREPARED before the first network gesture (``prepare``: written « pending »; it can't be
 written, the lift does not run), its ports rule placed and read back (LEV4, §7.5: the plan read it first —
@@ -42,6 +46,10 @@ CONFIG_UNREAD = "the lift's configuration could not be read: the rule holds ever
 AGAIN = "confirm the door read now with glorfindel's CLI (--door {door})"
 AGAIN_CONFIG = ", or repair the lift's configuration (glorfindel-config.yaml), for the rule to read the door"
 AGAIN_VERIFY = ", or Verify on its card lift_door_open, if the watch's pass reaches the door to read it again"
+
+
+# ISO23b: what the receipt, the card and the CLI say of a lift of a VM proven deleted.
+GONE_SAID = "VM deleted: no probation"
 
 
 class NotPrepared(RuntimeError):
@@ -91,6 +99,21 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None, c
             check()
         prepare(resource_id, lift, by, connector)
         return act()
+
+
+def same_sweep(connector, resource_id: str, preview: dict, lift: dict) -> None:
+    """`reset --from-azure`'s ``check`` (out of cli.py, its ceiling): run by ``engage`` under the VM's lock, after
+    the plan read again — the sweep that runs is the one confirmed (LEV3 tour 3, Codex B4), PlanChanged otherwise.
+    ISO23d (the cross-review of ISO23c, B1): a plan that reads the VM deleted never reaches the write. The sweep
+    reads the VM — its preview did, before the confirmation, or the reset stopped there (a VM deleted: the read's
+    error, nothing written) —, so such a plan is never this VM's: deleted at the plan's two reads, created again
+    since, it was lifted on the plan of a deleted one, without probation. Refused, nothing lifted, before any read."""
+    if lift.get("restore") == "gone":
+        raise PlanChanged("the plan reads the VM deleted, the sweep reads it: nothing lifted, run it again")
+    again = connector.sweep_vm_rules(resource_id, dry_run=True)
+    if (sorted(again["deleted"]), sorted(again.get("lifts", again["deleted"]))) != \
+            (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
+        raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
 
 
 def _epoch(text) -> float | None:
@@ -208,11 +231,48 @@ def plan(connector, resource_id: str, now: float | None = None) -> dict:
     return out
 
 
+def recreated_said(resource_id: str, suspended: str | None = None) -> str:
+    """ISO23c (review r1 of ISO23b, finding 3): what a VM created again under a deleted VM's id inherits —
+    none, unless the deleted VM's probation was suspended (``_suspended``, read here when not given): that one
+    stays on the id, and a VM created again under it takes it up at its next lift (§6.5), until it is ended."""
+    from glorfindel.vm_command import group_and_name
+    if not (_suspended(resource_id) if suspended is None else suspended):
+        return "a VM created again under the same id starts without one"
+    return ("the suspended probation applies to any VM created again under this id, until `glorfindel probation "
+            f"end {group_and_name(resource_id)}`")
+
+
+def _gone(resource_id: str) -> dict:
+    """ISO23b (Q33, B, 07/12): the VM PROVEN deleted — its own read answers not found (ISO23's proof,
+    ``reassert_gone._is_gone``): lifted without probation. Nothing is left to watch, and a VM created again
+    under the same id inherits no probation (the price chosen) — unless the VM had one suspended: that one
+    stays as it is, said with its way out, and applies to a VM created again under the id (ISO23c,
+    ``recreated_said``). Its original disks, said as everywhere."""
+    from glorfindel.actions import _load_isolation_state
+    try:
+        iso = _load_isolation_state(resource_id) or {}
+    except Exception:                    # noqa: BLE001 — the release says the state it can't read
+        iso = {}
+    disks = list(((iso.get("disks_at_isolation") or {}).get("ids")) or [])
+    why = _suspended(resource_id)
+    said = [f"{GONE_SAID} (its own read answers not found): {recreated_said(resource_id, why)}"]
+    if disks:
+        said.append(f"original disks, evidence — do not delete: {', '.join(disks)}")
+    if why:                              # ISO23c: its way out said once, in the line above
+        said.append(f"{why}: that probation stays as it is — the gesture above takes it and its ports rule off")
+    return {"restore": "gone", "probation": False, "verdict": None, "warn": False,
+            "incident": {"isolated_at": iso.get("isolated_at", "")}, "disks": disks, "said": said}
+
+
 def _plan(connector, resource_id: str, now: float | None = None) -> dict:
     """What a human's lift of this VM will be, before the gesture: {"restore": "read" | "none" |
-    "unreadable", "probation": bool, "verdict": dict | None, "said": [lines], "warn": bool, "incident",
-    "disks"}. Never raises: what can't be read is said, and the lift goes into probation."""
+    "unreadable" | "gone", "probation": bool, "verdict": dict | None, "said": [lines], "warn": bool,
+    "incident", "disks"}. Never raises: what can't be read is said, and the lift goes into probation —
+    the VM proven deleted only lifts without it (ISO23b, ``_gone``)."""
     from glorfindel.actions import _load_isolation_state
+    from glorfindel.reassert_gone import _is_gone
+    if _is_gone(connector, resource_id):
+        return _gone(resource_id)
     now = time.time() if now is None else now
     try:
         iso = _load_isolation_state(resource_id) or {}

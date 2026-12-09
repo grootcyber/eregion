@@ -34,6 +34,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     block_drain.py              a blocked address's sessions cut, when it was seen to log in (ISO6b)
     block_pair.py               a block's pair read by content, what is left of it passed (ISO4b)
     perimeter.py                a perimeter block merged with a VM block (RB1)
+    perimeter_list.py           a subnet's perimeter as one list per NSG, behind the switch (BLK2b3)
     backup.py, restore.py       restore points
     restore_rights.py           a restore's rights read first, Azure's refusals said whole (RST1)
     restore_jobs.py             the vault's running restore read first, and what to do by hand (FS1g)
@@ -68,6 +69,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.response.state_files",
     "glorfindel.response.state",
     "glorfindel.response.pair_journal",
+    "glorfindel.response.block_intent",
     "glorfindel.response.unread",
     "glorfindel.response.legacy_state",
     "glorfindel.response.locks",
@@ -77,6 +79,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.nsg_addresses",
     "glorfindel.providers.azure.nsg",
     "glorfindel.providers.azure.block_names",
+    "glorfindel.providers.azure.grouped_names",
     "glorfindel.providers.azure.nsg_lock",
     "glorfindel.providers.azure.fallback_reach",
     "glorfindel.providers.azure.public_ips",
@@ -90,6 +93,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.landed",
     "glorfindel.providers.azure.run_command",
     "glorfindel.providers.azure.noted",
+    "glorfindel.providers.azure.forensic_withhold",
     "glorfindel.providers.azure.isolation",
     "glorfindel.providers.azure.gone_left",
     "glorfindel.providers.azure.release",
@@ -98,13 +102,22 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.away",
     "glorfindel.providers.azure.older",
     "glorfindel.providers.azure.verify",
+    "glorfindel.providers.azure.block_holders",
     "glorfindel.providers.azure.blocks",
     "glorfindel.providers.azure.block_drain",
     "glorfindel.providers.azure.gone_by_nsg",
     "glorfindel.providers.azure.block_pair",
     "glorfindel.providers.azure.verify_block",
     "glorfindel.providers.azure.unblock",
+    "glorfindel.providers.azure.unblock_away",
+    "glorfindel.providers.azure.grouped_lift",
+    "glorfindel.providers.azure.grouped_block",
+    "glorfindel.providers.azure.grouped_guards",
+    "glorfindel.providers.azure.grouped_limits",
+    "glorfindel.providers.azure.grouped_cover",
+    "glorfindel.providers.azure.grouped_migrate",
     "glorfindel.providers.azure.perimeter",
+    "glorfindel.providers.azure.perimeter_list",
     "glorfindel.providers.azure.restore_rights",
     "glorfindel.providers.azure.restore_jobs",
     "glorfindel.providers.azure.backup",

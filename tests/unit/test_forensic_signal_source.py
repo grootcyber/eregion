@@ -31,6 +31,10 @@ WEB = vm_id("rg-app1", "web")
 FORENSIC = "198.51.100.7"          # within the declared 198.51.100.0/28: a prefix counts, not equality
 OUTSIDE = "203.0.113.9"
 NOT_HELD = f"the signal's address {FORENSIC} is a declared forensic source: the isolation does not hold against it"
+# ISO10b: isolated by the rules fallback, no forensic allow to withdraw — its sessions no longer spared by the drain.
+BY_RULES = (f"the signal's address {FORENSIC} is a declared forensic source: isolated by deny rules on web-nic: no "
+            "forensic access to withdraw there; its sessions not spared by the drain: host TCP sessions cut; "
+            "containers, kernel tunnels and UDP not seen")
 
 
 def _azure(tmp_path, monkeypatch, isolation: str):
@@ -84,16 +88,17 @@ def _rules(f) -> list:
 def test_a_signal_from_a_declared_forensic_source_is_said_never_held_against_it(tmp_path, monkeypatch, posts,
                                                                                   capsys):
     """Its address within the declared prefix: the outcome names it apart, the journal, the card executed
-    and the announcement say the isolation does not hold against it — the isolation itself verified."""
+    and the announcement say it — by the rules fallback, no forensic access to withdraw, its sessions cut by
+    the drain (ISO10b) — the isolation itself verified."""
     f, c, _ = _azure(tmp_path, monkeypatch, DECLARED)
     said = _said(_respond(c, _signal(FORENSIC), "isolate_vm"), posts, capsys)
     out = said["outcome"]
     assert out["executed"] is True and out["verified"] is True
-    assert out["forensic_signal_sources"] == [FORENSIC] and out["forensic_note"] == NOT_HELD
+    assert out["forensic_signal_sources"] == [FORENSIC] and out["forensic_note"] == BY_RULES
     assert "forensic_sources_unread" not in out
-    assert NOT_HELD in said["card"], said["card"]
-    assert NOT_HELD in said["posts"], said["posts"]
-    assert f"isolate_vm: {NOT_HELD}" in said["journal"], said["journal"]
+    assert BY_RULES in said["card"], said["card"]
+    assert BY_RULES[:BY_RULES.index(" on web-nic")] in said["posts"], said["posts"]   # the post shortened
+    assert f"isolate_vm: {BY_RULES}" in said["journal"], said["journal"]
 
 
 def test_every_address_of_the_signal_is_compared_its_explicit_one_and_its_rows(tmp_path, monkeypatch, posts,
@@ -127,11 +132,11 @@ def test_a_source_outside_the_forensic_sources_is_said_as_before(tmp_path, monke
         assert "forensic source" not in said[where], where
 
 
-def test_said_or_not_the_isolation_does_the_same_on_azure(tmp_path, monkeypatch, posts):
-    """Nothing but what is said changes: the same rules on the NSG, the same drain script, a source of the
-    signal forensic or not."""
+def test_said_or_not_the_rules_are_the_same_the_drain_spares_it_no_longer(tmp_path, monkeypatch, posts):
+    """By the rules fallback, the same rules on the NSG, a source of the signal forensic or not; the drain
+    spares the forensic sessions, but never the signal's own address (ISO10b)."""
     seen = []
-    for n, ip in enumerate((FORENSIC, OUTSIDE)):
+    for n, ip in enumerate((OUTSIDE, FORENSIC)):     # the withheld one last: its state is carried after it
         root = tmp_path / str(n)
         root.mkdir()
         f, c, scripts = _azure(root, monkeypatch, DECLARED)
@@ -139,9 +144,10 @@ def test_said_or_not_the_isolation_does_the_same_on_azure(tmp_path, monkeypatch,
         seen.append((_rules(f), scripts))
         for e in escalations.all_escalations():
             escalations.resolve(e["id"], note="next run")
-    assert seen[0] == seen[1]
-    rules, scripts = seen[0]
-    assert rules and scripts and "dst 198.51.100.0/28 and ( sport = :22 )" in scripts[0][0]
+    assert seen[0][0] == seen[1][0]
+    (rules, scripts), (_, withheld) = seen[0], seen[1]
+    assert rules and scripts and "dst 198.51.100.0/28 and ( sport = :22 ) )" in scripts[0][0]
+    assert "dst 198.51.100.0/28 and ( sport = :22 ) and not dst 198.51.100.7 )" in withheld[0][0]
 
 
 def test_a_forensic_source_unread_counts_as_perhaps(monkeypatch):
@@ -192,7 +198,7 @@ def test_a_mapped_address_or_one_with_its_port_is_said_never_held(tmp_path, monk
     s["raw_signal"]["first_result_row"]["DestIP_s"] = "198.51.100.7:22"
     said = _said(_respond(c, s, "isolate_vm"), posts, capsys)
     assert said["outcome"]["forensic_signal_sources"] == [FORENSIC]
-    assert said["outcome"]["forensic_note"] == NOT_HELD and NOT_HELD in said["card"]
+    assert said["outcome"]["forensic_note"] == BY_RULES and BY_RULES in said["card"]
 
 
 def test_a_comparison_that_fails_keeps_the_isolation_said_done_perhaps(tmp_path, monkeypatch, posts, capsys):
@@ -234,4 +240,4 @@ def test_the_card_of_a_check_that_fails_says_the_forensic_source_too(tmp_path, m
     assert final["escalate"] is True and final["outcome"]["executed"] is True
     reasons = [e.get("reason", "") for e in escalations.all_escalations()]
     [card] = [r for r in reasons if opening in r]
-    assert card.endswith(f" — {NOT_HELD}"), card
+    assert card.endswith(f" — {BY_RULES}"), card

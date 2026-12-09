@@ -13,17 +13,17 @@ output "war_room_tunnel" {
 }
 
 output "session_drain_vms" {
-  description = "SEC11 : les VM où H0 peut couper les sessions (« Eregion Glorfindel Session Drain »), celles de session_drain_vms."
+  description = "SEC11 : les VM où H0 peut couper les sessions (« Eregion Glorfindel Session Drain »), celles de session_drain_vms et d'ephemeral_vms (EPH1)."
   value       = sort(keys(azurerm_role_assignment.session_drain))
 }
 
 output "session_drain_principals" {
-  description = "SEC17 : où la coupure des sessions est donnée aux principaux du poste (la console), principal/VM — chaque VM de session_drain_vms."
+  description = "SEC17 : où la coupure des sessions est donnée aux principaux du poste (la console), principal/VM — chaque VM de session_drain_vms et d'ephemeral_vms."
   value       = sort(keys(azurerm_role_assignment.session_drain_principals))
 }
 
 output "restore_neutralize" {
-  description = "SEC17 : où la neutralisation avant un restore est attribuée (« Eregion Glorfindel Restore Neutralize »), principal/VM — chaque VM de restore_vms, pour chaque principal de restore_principals."
+  description = "SEC17 : où la neutralisation avant un restore est attribuée (« Eregion Glorfindel Restore Neutralize »), principal/VM — chaque VM de restore_vms et d'ephemeral_vms, pour chaque principal de restore_principals."
   value       = sort(keys(azurerm_role_assignment.restore_neutralize))
 }
 
@@ -60,6 +60,16 @@ output "restore_executor_client_id" {
 output "restore_executor_object_id" {
   description = "FS1g : l'object id du principal de l'exécuteur de restore (vide : désactivé) — à ajouter à GLORFINDEL_RESTORE_PRINCIPALS de la watch (REC1)."
   value       = var.restore_executor_enabled ? azuread_service_principal.restore_executor[0].object_id : ""
+}
+
+output "workstation_restore_client_id" {
+  description = "TOT1e : le client id de la paire du poste (vide : désactivée) — à écrire dans le .envrc du poste, jamais dans host.env (docs/operations.md, « La paire du poste »)."
+  value       = var.workstation_restore_enabled ? azuread_application.workstation_restore[0].client_id : ""
+}
+
+output "workstation_restore_object_id" {
+  description = "TOT1e : l'object id du principal de la paire du poste (vide : désactivée) — à ajouter à GLORFINDEL_RESTORE_PRINCIPALS de la watch (REC1), qui y lit la neutralisation d'un restore du poste."
+  value       = var.workstation_restore_enabled ? azuread_service_principal.workstation_restore[0].object_id : ""
 }
 
 output "identity_executor_object_id" {

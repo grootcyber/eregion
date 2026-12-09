@@ -61,6 +61,19 @@ seul sur le banc, dans le mode de chaque VM.
     restore_neutralize` dit où elle est donnée. Une VM hors de la liste est restaurée quand même ;
     sa neutralisation est refusée, et dite sur la carte.
     Le test du module la tient (`tests/session_drain.tftest.hcl`).
+  - **Les VM jetables d'un banc daté, le temps de leur vie** (EPH1, #1880). `ephemeral_vms`
+    s'ajoute aux deux listes ci-dessus, `session_drain_vms` et `restore_vms` : la coupure des
+    sessions et la neutralisation avant un restore, VM par VM, pour Imladris et chaque principal,
+    comme pour gondolin et bree ; jamais par étiquette. La liste remplie vit dans
+    `ephemeral.auto.tfvars`, ignoré par git : elle ne vaut que sur le poste de l'opérateur, le
+    temps du banc ; la CI et les autres plans d'Imladris la gardent vide. L'exemple commité
+    (`ephemeral.auto.tfvars.example`) porte les deux noms que le Terraform public donne aux VM de
+    `topo_ephemeral.tf`. Vide (sans le fichier) : le plan d'avant. Une VM déjà dans l'une des listes du dépôt (la casse
+    ignorée) : refusée au plan. L'ordre compte, car chaque nom est relu sur Azure : au montage,
+    Celebrimbor d'abord (`make celebrimbor-up TOPO=ephemeral`), puis le fichier et
+    `make imladris-up` ; au démontage, le fichier retiré et `make imladris-up` d'abord, puis
+    `make celebrimbor-down TOPO=ephemeral`. Les gestes, dans leur ordre : `docs/operations.md`,
+    « Les VM jetables du banc (EPH1) ». Le test du module : `tests/ephemeral.tftest.hcl`.
   - **Les clés du compte de transit du restore, sur ce seul compte** (RST1, #680). Un restore
     depuis le coffre vérifie `listKeys` sur le compte de transit : sans lui, Azure a refusé le
     restore de la console au banc, le 09/11 (403 `LinkedAuthorizationFailed`). L'état porte
@@ -184,6 +197,17 @@ seul sur le banc, dans le mode de chaque VM.
        `az backup restore restore-disks` (ce qu'elle crée dans le groupe cible, la VM laissée telle
        quelle) ; et si `--restore-mode OriginalLocation` est l'équivalent en place. D'ici là, le refus
        dit qu'aucun des deux n'est mesuré.
+  - **La paire du poste** (TOT1e, #1820, décision de Jonathan du 07/12), **désactivée par défaut**
+    (`workstation_restore.tf`, `workstation_restore_enabled`) : le principal sous lequel `make
+    bench-restore` restaure depuis le poste de l'opérateur, distinct de la console — Restore et `Reader`
+    sur le groupe du banc (et celui du coffre s'il est distinct), Restore Neutralize par VM de
+    `restore_vms`, Restore Staging sur le compte de transit, sous la clé `workstation` des principaux qui
+    restaurent. Un certificat, dont la clé reste sur le poste : **rien sur cet hôte ne le nomme ni ne le
+    porte** (ni ce module, ni le compose, ni `host_env.py`), seule sa partie publique passe dans l'état.
+    Il vit ici parce qu'`azuread`, le banc, le coffre et le compte de transit y sont déjà ; `make
+    imladris-down` le détruit, une reconstruction donne un nouveau client id. Le geste :
+    `docs/operations.md`, « La paire du poste (TOT1e) » ; le test du module :
+    `tests/workstation_restore.tftest.hcl`.
   - **L'application de l'exécuteur d'identité** (IR1b, #572), **désactivée par défaut** : son
     principal à lui, jamais l'identité de la VM (celle de la watch), avec deux permissions
     d'application de Microsoft Graph, `Application.ReadWrite.OwnedBy` et `User.RevokeSessions.All`,

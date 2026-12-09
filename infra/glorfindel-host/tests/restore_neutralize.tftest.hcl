@@ -77,6 +77,8 @@ variables {
     console = "aaaaaaaa-0000-0000-0000-000000000001"
     bot     = "aaaaaaaa-0000-0000-0000-000000000002"
   }
+  # Hermétique face à l'ephemeral.auto.tfvars du poste, rempli le temps d'un banc daté (EPH1).
+  ephemeral_vms = []
 }
 
 run "the_repositorys_list_gives_the_neutralization_on_gondolin_and_bree_to_each_principal" {

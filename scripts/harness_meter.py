@@ -14,7 +14,9 @@ Per call:
   usage, or an input of 0 tokens (no real call reads nothing), is said unknown;
 - its **cost**: what LiteLLM can price for this model (`litellm.completion_cost`). A model LiteLLM
   cannot price, or tokens unknown, is a cost **unknown** (None) — never 0: a 0 would make a run look
-  free, and PRT2's breaker would read it so. A known 0 (a local model, ollama/…) stays 0;
+  free, and PRT2's breaker would read it so. A 0 is a price for a local model alone (MBC3: ollama/…, or
+  GLORFINDEL_LLM_BASE_URL at a local address, `eregion_core.models.is_local`); for any other, LiteLLM's
+  shipped map lists the model without a price — unknown, as HRN2's ceiling then counts it;
 - a call that **fails** (an exception) is counted apart: its latency is kept, it is in neither the
   latency, nor the tokens, nor the cost of the others.
 
@@ -31,9 +33,12 @@ why. An unknown cost is a possible overrun, never 0 (`Budget`).
 from __future__ import annotations
 
 import math
+import os
 import threading
 import time
 from contextlib import contextmanager
+
+from eregion_core import models
 
 DECISION, DRAW, PROPOSAL, ENQUIRY = "decision", "draw", "proposal", "enquiry"
 _DECISION_TOOL = "security_decision"
@@ -65,14 +70,18 @@ def tokens(response) -> dict:
             "cache_read_tokens": _count(_field(usage, "cache_read_input_tokens"))}
 
 
-def litellm_cost(litellm, response, model: str) -> float | None:
+def litellm_cost(litellm, response, model: str, base_url: str | None = None) -> float | None:
     """What LiteLLM prices this call, in dollars; None when it cannot (a model it has not mapped,
-    a response it cannot read) — an unknown cost, never 0."""
+    a response it cannot read) — an unknown cost, never 0. MBC3 (#1863): a 0 is a price for a local model
+    alone (`eregion_core.models.is_local`, at `base_url`; None: GLORFINDEL_LLM_BASE_URL, where the harness
+    sends its calls) — LiteLLM's shipped map prices 0 a model it lists without a price."""
     try:
         cost = litellm.completion_cost(completion_response=response, model=model)
     except Exception:
         return None
     if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost) or cost < 0:
+        return None
+    if cost == 0 and not models.is_local(model, os.environ.get(models.BASE_URL, "") if base_url is None else base_url):
         return None
     return float(cost)
 
