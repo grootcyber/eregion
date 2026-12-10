@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """review_verdict — the Opus 5.5 review, traced on the pull request before the merge (SEC12, #418;
-docs/sessions.md, « Relecture et fusion »).
+docs/sessions.md, « Relecture et fusion »). Its text is in English (ENG1o); only
+the key is read back, so a verdict published in French before ENG1o is still read.
 
   review_verdict.py body --lot ID --verdict ok|changes|blocking --head REVIEWED [--report FILE]
       the comment to post (gh pr comment N --body-file -): the verdict, the commit the review read,
@@ -33,17 +34,17 @@ MODEL = "claude-opus-5-5"
 
 def body(lot: str, verdict: str, head: str, report: str = "") -> str:
     if not LOT.fullmatch(lot):
-        raise ValueError(f"lot illisible : {lot!r}")
+        raise ValueError(f"unreadable lot: {lot!r}")
     if verdict not in VERDICTS:
-        raise ValueError(f"verdict : {' | '.join(VERDICTS)}")
+        raise ValueError(f"verdict: {' | '.join(VERDICTS)}")
     if not SHA.fullmatch(head):
-        raise ValueError("--head : le commit complet (40 caractères hexadécimaux) que la relecture a lu")
+        raise ValueError("--head: the full commit (40 hexadecimal characters) the review read")
     # The report is the reviewer's text: it never carries a key of its own.
     report = (report or "").replace("<!--", "&lt;!--").strip()
     key = json.dumps({"lot": lot, "verdict": verdict, "head": head, "model": MODEL}, separators=(",", ":"))
-    return (f"### Relecture Opus 5.5 — {verdict}\n\n"
-            f"Lot {lot}, commit `{head[:12]}` : la relecture vaut pour ce commit ; un push après elle "
-            "demande une autre relecture.\n\n"
+    return (f"### Opus 5.5 review — {verdict}\n\n"
+            f"Lot {lot}, commit `{head[:12]}`: the review holds for this commit; a push after it "
+            "needs another review.\n\n"
             + (f"{report}\n\n" if report else "")
             + f"<!-- eregion-review: {key} -->\n")
 
@@ -56,16 +57,16 @@ def _login(author) -> str:
 def check(pr: dict, authors: list[str], reviewed: str) -> tuple[bool, str]:
     """(merge allowed, why) for `gh pr view --json headRefOid,comments` and the commit reviewed."""
     if not isinstance(reviewed, str) or not SHA.fullmatch(reviewed):
-        return False, "--reviewed : le commit complet que la relecture a lu (40 caractères hexadécimaux)"
+        return False, "--reviewed: the full commit the review read (40 hexadecimal characters)"
     head = pr.get("headRefOid") if isinstance(pr, dict) else None
     if not isinstance(head, str) or not SHA.fullmatch(head):
-        return False, "la PR ne dit pas son commit de tête (headRefOid)"
+        return False, "the pull request does not say its head commit (headRefOid)"
     if head != reviewed:
-        return False, (f"la tête de la PR ({head[:12]}) n'est pas le commit relu ({reviewed[:12]}) : un push après "
-                       "la relecture — une autre relecture")
+        return False, (f"the pull request's head ({head[:12]}) is not the commit reviewed ({reviewed[:12]}): a push "
+                       "after the review — another review")
     allowed = {_login(a) for a in authors if _login(a)}
     if not allowed:
-        return False, "aucun auteur de relecture nommé (--author)"
+        return False, "no review author named (--author)"
     last, elsewhere = None, None
     for c in pr.get("comments") or []:
         if not isinstance(c, dict) or _login(c.get("author")) not in allowed:
@@ -83,12 +84,12 @@ def check(pr: dict, authors: list[str], reviewed: str) -> tuple[bool, str]:
                 elsewhere = key
     if last is None:
         if elsewhere is not None:
-            return False, (f"la dernière relecture porte sur {str(elsewhere.get('head'))[:12]}, pas sur la tête "
-                           f"{head[:12]} : un push après elle — une autre relecture")
-        return False, f"aucun verdict de relecture publié pour {head[:12]}"
+            return False, (f"the last review is of {str(elsewhere.get('head'))[:12]}, not of the head "
+                           f"{head[:12]}: a push after it — another review")
+        return False, f"no review verdict published for {head[:12]}"
     if last["verdict"] != "ok":
-        return False, f"le verdict publié pour {head[:12]} est « {last['verdict']} »"
-    return True, f"relecture « ok » publiée pour {head[:12]} (lot {last.get('lot')})"
+        return False, f"the verdict published for {head[:12]} is “{last['verdict']}”"
+    return True, f"“ok” review published for {head[:12]} (lot {last.get('lot')})"
 
 
 def main(argv: list[str]) -> int:
@@ -108,13 +109,13 @@ def main(argv: list[str]) -> int:
             report = open(args.report, encoding="utf-8").read() if args.report else ""
             sys.stdout.write(body(args.lot, args.verdict, args.head, report))
         except (OSError, ValueError) as e:
-            print(f"review_verdict : {e}", file=sys.stderr)
+            print(f"review_verdict: {e}", file=sys.stderr)
             return 2
         return 0
     try:
         pr = json.load(sys.stdin)
     except ValueError:
-        print("review_verdict : la sortie de gh pr view --json headRefOid,comments est attendue", file=sys.stderr)
+        print("review_verdict: the output of gh pr view --json headRefOid,comments is expected", file=sys.stderr)
         return 2
     ok, why = check(pr, args.author, args.reviewed)
     print(why, file=sys.stdout if ok else sys.stderr)

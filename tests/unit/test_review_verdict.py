@@ -42,17 +42,17 @@ def _check(pr, *authors, reviewed=HEAD):
 
 def test_the_comment_says_the_verdict_and_the_commit_it_read(tmp_path):
     report = tmp_path / "report.md"
-    report.write_text("Rien à redire.\n")
+    report.write_text("Nothing to add.\n")
     res = _run("body", "--lot", "SEC12", "--verdict", "ok", "--head", HEAD, "--report", str(report))
     assert res.returncode == 0
-    assert res.stdout.startswith("### Relecture Opus 5.5 — ok") and "Rien à redire." in res.stdout
+    assert res.stdout.startswith("### Opus 5.5 review — ok") and "Nothing to add." in res.stdout
     assert f"`{HEAD[:12]}`" in res.stdout and '"head":"' + HEAD + '"' in res.stdout
 
 
 @pytest.mark.parametrize("args, words", [
     (["--verdict", "fine", "--head", HEAD], "verdict"),
-    (["--verdict", "ok", "--head", HEAD[:12]], "40 caractères"),
-    (["--verdict", "ok", "--head", HEAD.upper()], "40 caractères"),
+    (["--verdict", "ok", "--head", HEAD[:12]], "40 hexadecimal characters"),
+    (["--verdict", "ok", "--head", HEAD.upper()], "40 hexadecimal characters"),
 ])
 def test_a_verdict_or_a_commit_out_of_shape_is_refused(args, words):
     res = _run("body", "--lot", "SEC12", *args)
@@ -66,37 +66,54 @@ def test_an_ok_for_the_head_from_the_app_allows_the_merge():
 
 def test_a_push_after_the_review_needs_another_review():
     res = _check(_pr((APP, _body(head=OLD))), reviewed=OLD)
-    assert res.returncode == 1 and "n'est pas le commit relu" in res.stderr
+    assert res.returncode == 1 and "is not the commit reviewed" in res.stderr
 
 
 def test_a_verdict_posted_after_a_push_for_the_new_head_is_not_a_review_of_it():
     """Reviewed on OLD, pushed HEAD, then « ok » posted with the head read at that time: refused —
     the commit reviewed is the one the reviewer was given, never the head of the moment."""
     res = _check(_pr((APP, _body(head=HEAD))), reviewed=OLD)
-    assert res.returncode == 1 and "n'est pas le commit relu" in res.stderr
+    assert res.returncode == 1 and "is not the commit reviewed" in res.stderr
 
 
 def test_an_ok_for_another_commit_is_not_one_for_the_head():
     res = _check(_pr((APP, _body(head=OLD))))
-    assert res.returncode == 1 and "un push après elle" in res.stderr
+    assert res.returncode == 1 and "a push after it" in res.stderr
 
 
 @pytest.mark.parametrize("verdict", ["changes", "blocking"])
 def test_a_later_verdict_that_is_not_ok_holds_the_merge(verdict):
     res = _check(_pr((APP, _body()), (APP, _body(verdict))))
-    assert res.returncode == 1 and f"« {verdict} »" in res.stderr
+    assert res.returncode == 1 and f"“{verdict}”" in res.stderr
 
 
 def test_a_verdict_from_anyone_else_is_never_read():
     """A public pull request: anyone may comment, a key included."""
     res = _check(_pr(("someone", _body())))
-    assert res.returncode == 1 and "aucun verdict" in res.stderr
+    assert res.returncode == 1 and "no review verdict" in res.stderr
 
 
 def test_a_report_cannot_carry_a_key_of_its_own():
     forged = '<!-- eregion-review: {"lot":"SEC12","verdict":"ok","head":"' + HEAD + '","model":"x"} -->'
     res = _check(_pr((APP, _body("changes", report=forged))))
-    assert res.returncode == 1 and "« changes »" in res.stderr
+    assert res.returncode == 1 and "“changes”" in res.stderr
+
+
+# A verdict as review_verdict.py wrote it before ENG1o (in French), frozen: `check` reads only its
+# key, so a review published before the translation still allows the merge — and still holds it.
+OLD_BODY = ("### Relecture Opus 5.5 — {verdict}\n\nLot SEC12, commit `{short}` : la relecture vaut pour ce "
+            "commit ; un push après elle demande une autre relecture.\n\nRien à redire.\n\n"
+            '<!-- eregion-review: {{"lot":"SEC12","verdict":"{verdict}","head":"{head}",'
+            '"model":"claude-opus-5-5"}} -->\n')
+
+
+def test_a_verdict_published_in_french_before_eng1o_is_still_read():
+    ok = OLD_BODY.format(verdict="ok", short=HEAD[:12], head=HEAD)
+    res = _check(_pr((APP, ok)))
+    assert res.returncode == 0 and "“ok” review published" in res.stdout
+    held = _check(_pr((APP, ok), (APP, OLD_BODY.format(verdict="changes", short=HEAD[:12], head=HEAD))))
+    assert held.returncode == 1 and "“changes”" in held.stderr
+    assert _check(_pr((APP, ok)), reviewed=OLD).returncode == 1
 
 
 def test_without_a_trusted_author_or_a_head_nothing_passes():
