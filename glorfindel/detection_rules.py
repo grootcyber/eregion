@@ -2257,6 +2257,8 @@ class RulePoller:
                 rows, audit_n = auditd.settle(rule.ttp, rows, getattr(policy, "sensitive_commands", None) or ())
             except Exception as exc:  # the audit reading: every row stays a card
                 faults.append(f"auditd: {type(exc).__name__}: {exc}")
+        if failed := auditd.said_failed(audit_n):     # AUD2: launches that failed, no card — one line a pass
+            logger.info("detection rule '%s': %s", rule.name, failed)
         # A card of the control plane or of an identity is filed on what it names (AL1c): no
         # VM watched is no reason to leave it unsaid.
         routed = self._route(rule, rows, targets) if targets or self._plane(rule) != "data" else {}

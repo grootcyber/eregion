@@ -482,7 +482,8 @@ def _checkout(tmp_path, under: Path | None = None) -> Path:
     session reads where the scripts run from (bench_shared.session_refusal)."""
     root = (under or tmp_path) / "checkout"
     for rel in ("Makefile", "scripts/mobile.py", "scripts/bench_shared.py", "infra/glorfindel-host/known_host.sh",
-                "infra/glorfindel-host/ssh_opts.sh"):          # CDI2: HOST_SSH_OPTS, printed by it
+                "infra/glorfindel-host/ssh_opts.sh",           # CDI2: HOST_SSH_OPTS, printed by it
+                "scripts/tf_ip.py"):                           # OI4: HOST_IP, read by it
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, root / rel)
     return root
@@ -517,17 +518,34 @@ def test_the_console_s_token_is_refused_to_a_code_session_by_its_guard(fake_worl
     assert FAKE_TOKEN not in res.stdout + res.stderr and "TOK=" not in res.stdout
 
 
+def _pinned_imladris(tmp_path, bindir) -> list[str]:
+    """OI4: HOST_KNOWN_CHECK refuses an empty address — an address from the documentation range, its
+    throwaway host key pinned beforehand (ssh-keyscan never reached: a fake that fails)."""
+    key = tmp_path / "imladris_host_key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    pub = key.with_suffix(".pub")
+    kind, blob = pub.read_text().split()[:2]
+    known = tmp_path / "imladris_known_hosts"
+    known.write_text(f"192.0.2.20 {kind} {blob}\n")
+    known.chmod(0o600)
+    fp = subprocess.run(["ssh-keygen", "-lf", str(pub)], capture_output=True, text=True, check=True).stdout.split()[1]
+    (bindir / "ssh-keyscan").write_text("#!/bin/sh\nexit 1\n")
+    (bindir / "ssh-keyscan").chmod(0o755)
+    return ["HOST_IP=192.0.2.20", f"HOST_SSH_FINGERPRINT={fp}", f"HOST_KNOWN_HOSTS={known}"]
+
+
 @needs_make
 def test_the_console_s_token_reaches_the_script_by_its_environment_never_its_argv(fake_world, tmp_path):
     bindir, log = fake_world
+    pinned = _pinned_imladris(tmp_path, bindir)
     host_env = tmp_path / "host.env"
     host_env.write_text(f"GLORFINDEL_WARROOM_TOKEN=old\nEREGION_CONSOLE_TOKEN={FAKE_TOKEN}  # le jeton\n")
     env = {k: v for k, v in os.environ.items() if k not in ("TARGET", "SCENARIO", "BEFORE", "RUN", "POINT_MAX_H",
                                                             "EREGION_AGENT_SESSION")}
     env.update(PATH=f"{bindir}{os.pathsep}{os.environ['PATH']}", HOME=str(tmp_path))
     res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(_checkout(tmp_path)), "bench-run-go",
-                          f"PYTHON={_spy_python(tmp_path)}", f"TARGET={VM}", "SCENARIO=T1486", f"HOST_ENV={host_env}"],
-                         capture_output=True, text=True, env=env, timeout=60)
+                          f"PYTHON={_spy_python(tmp_path)}", f"TARGET={VM}", "SCENARIO=T1486", f"HOST_ENV={host_env}",
+                          *pinned], capture_output=True, text=True, env=env, timeout=60)
     assert res.returncode == 0, res.stdout + res.stderr
     argv = next(x for x in res.stdout.splitlines() if x.startswith("ARGV="))
     assert argv.endswith("scripts/bench_run.py") and FAKE_TOKEN not in argv
@@ -535,7 +553,8 @@ def test_the_console_s_token_reaches_the_script_by_its_environment_never_its_arg
     # no host.env: an empty token, the script still runs (it asks for the token only for a 📸)
     res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(_checkout(tmp_path / "b")), "bench-run-go",
                           f"PYTHON={_spy_python(tmp_path)}", f"TARGET={VM}", "SCENARIO=T1486",
-                          f"HOST_ENV={tmp_path / 'absent.env'}"], capture_output=True, text=True, env=env, timeout=60)
+                          f"HOST_ENV={tmp_path / 'absent.env'}", *pinned], capture_output=True, text=True, env=env,
+                         timeout=60)
     assert res.returncode == 0 and "TOK=" in res.stdout.splitlines(), res.stdout + res.stderr
 
 

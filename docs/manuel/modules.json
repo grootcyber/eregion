@@ -973,6 +973,19 @@
    "doc": "docs/design/correlation.md"
   },
   {
+   "id": "g-auditd-lancement-rate",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A human login's root exec that failed, read in auditd's lines without a card, as measured at the bench: one SYSCALL, an execve that failed with an errno, no EXECVE record, nothing ran; counted, said once a pass in the watch's log, a login name only if safe; two SYSCALL for one event, a success, an exit or a call unread or at odds, a failed SYSCALL beside an EXECVE stay cards; mutants M6083-M6088 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "AUD2"
+   ],
+   "issue": 1960,
+   "doc": "docs/design/correlation.md"
+  },
+  {
    "id": "g-enquete-raisonnee",
    "composant": "glorfindel",
    "poste": "g-enqueter",
@@ -5465,6 +5478,19 @@
    "doc": "infra/orodruin/README.md"
   },
   {
+   "id": "o-adresse-illisible",
+   "composant": "orodruin",
+   "poste": "o-armer",
+   "nom": "An address of Orodruin or Imladris that does not read is said with its cause and its gesture (terraform not initialised, no state on this station, no output in the state, an empty output, terraform missing), read by one script that checks it is an IPv4 address; nothing reaches ssh, ssh-keyscan or scp without an address, Orodruin is not started without one; an unread watch address said before up and down; a release whose Terraform provider lock changed says the init in its draft; mutants M6051-M6056 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "OI4"
+   ],
+   "issue": 586,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "o-kill-stratus",
    "composant": "orodruin",
    "poste": "o-armer",
@@ -7931,6 +7957,19 @@
    ],
    "issue": 1951,
    "pr": 1952,
+   "doc": "docs/design/preuves.md"
+  },
+  {
+   "id": "s-nuit-workflow-lu",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The nightly invariants workflow is tested row by row of its matrix, as GitHub runs it: each slice's job named as the night's issues read it, each slice saving its database, a dispatch left at its defaults playing what the night plays, each budget holding a whole batch and a shrink under its step's bound; the night's figures the measured ones; mutants M6073-M6078 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "NGT2c"
+   ],
+   "issue": 1961,
    "doc": "docs/design/preuves.md"
   },
   {

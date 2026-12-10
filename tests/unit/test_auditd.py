@@ -346,7 +346,8 @@ def test_an_ordinary_command_is_no_card_and_the_window_is_said():
     p, rule, sent = _poller(event(61, "ls", "/root") + event(62, "id"))
     assert p.poll_once(rule) == [] and sent == []
     [snap] = p.status_snapshot()
-    assert {k: snap["auditd"][k] for k in auditd.COUNTS} == {"events": 2, "sensitive": 0, "unreadable": 0}
+    assert {k: snap["auditd"][k] for k in auditd.COUNTS} == {"events": 2, "sensitive": 0, "unreadable": 0,
+                                                             "failed": 0}
     assert snap["auditd"]["at"]
 
 
@@ -491,7 +492,7 @@ def test_a_reading_that_raises_is_an_unreadable_card(monkeypatch):
     monkeypatch.setattr(auditd, "read", boom)
     [kept], counts = auditd.settle(auditd.TTP, _rows(event(84, "ls")))
     assert kept["AuditRead"] == {"status": "unreadable", "why": "lecture en erreur (RuntimeError)"}
-    assert counts == {"events": 1, "sensitive": 0, "unreadable": 1}
+    assert counts == {"events": 1, "sensitive": 0, "unreadable": 1, "failed": 0}
 
 
 def test_the_records_are_on_the_card_once_and_bounded():
@@ -571,3 +572,147 @@ def test_a_poll_that_raises_never_kills_the_rule_s_thread(monkeypatch):
     p._loop(rule)
     assert len(calls) == 2
     assert "poll failed: RuntimeError: one bad poll" in p.status_snapshot()[0]["last_error"]
+
+
+# ── AUD2 (#1960): a launch that failed is read, no card ──────────────────────────
+
+_CALL = "arch=c000003e syscall=59 success=yes exit=0"
+
+
+def failed(serial: int, *, arch="c000003e", number="59", success="no", exit_="-2", call="execve",
+           **sc) -> str:
+    """The bench's SYSCALL (10/12): `env python3` in the motd's scripts, an SSH login (auid 1000)
+    as root, one folder of the PATH tried and missed (ENOENT). A field None: absent."""
+    sc = {"auid": 1000, "exe": "/usr/bin/env", "comm": "env", **sc}
+    fields = [f"{k}={v}" for k, v in (("arch", arch), ("syscall", number), ("success", success),
+                                      ("exit", exit_)) if v is not None]
+    text = syscall(serial, **sc).replace(_CALL, " ".join(fields))
+    return text.replace(" SYSCALL=execve ", f" SYSCALL={call} " if call else " ")
+
+
+def test_the_bench_s_failed_launch_is_read_and_makes_no_card(caplog):
+    """The bench, 10/12: one SYSCALL `success=no exit=-2`, auid 1000, euid 0, `comm="env"`, no
+    EXECVE — nothing ran. Read by the shipped rule as written, then no card; counted and said."""
+    [row] = _rows([_line(failed(110))])
+    assert row["Execve"] == [] and auditd.read(row)["failed"] == -2
+    p, rule, sent = _poller([_line(failed(110)), _line(failed(111), minutes_ago=2)])
+    with caplog.at_level("INFO", logger="glorfindel.detection_rules"):
+        assert p.poll_once(rule) == [] and sent == []
+    snap = p.status_snapshot()[0]["auditd"]
+    assert {k: snap[k] for k in auditd.COUNTS} == {"events": 2, "sensitive": 0, "unreadable": 0, "failed": 2}
+    said = [r.getMessage() for r in caplog.records if "AUD2" in r.getMessage()]
+    assert said == ["detection rule 'auditd-sensitive-root-command': 2 launch(es) that failed (execve, an "
+                    "errno, no EXECVE record: nothing ran) of a human login as root, no card (AUD2) — "
+                    "admin1 (auid 1000)"]
+
+
+@pytest.mark.parametrize("over", [
+    {"number": "322", "call": "execveat"},                       # execveat, x86_64
+    {"arch": "c00000b7", "number": "221"},                       # aarch64: execve
+    {"arch": "c00000b7", "number": "281", "call": "execveat"},   # aarch64: execveat
+    {"arch": "40000003", "number": "11"},                        # i386: its name alone (ENRICHED)
+    {"number": None},                                            # the number absent: its name
+    {"call": None},                                              # the raw form alone (no ENRICHED)
+    {"exit_": "-13"},                                            # EACCES
+    {"exit_": "-4095"},                                          # the last errno
+])
+def test_a_failed_execve_in_either_form_is_no_card(over):
+    row = {"Syscall": [failed(112, **over)], "Execve": []}
+    assert "why" not in auditd.read(row) and "failed" in auditd.read(row)
+    assert auditd.settle(auditd.TTP, [row])[0] == []
+
+
+def _why(*records: str, execve_=()) -> str:
+    [card], counts = auditd.settle(auditd.TTP, [{"Syscall": list(records), "Execve": list(execve_)}])
+    assert counts["failed"] == 0 and counts["unreadable"] == 1
+    return card["AuditRead"]["why"]
+
+
+@pytest.mark.parametrize("over", [
+    {"success": "yes", "exit_": "0"},          # it ran, its EXECVE lost: a card as before
+    {"success": None},
+    {"exit_": None},
+    {"success": "maybe"},
+    {"exit_": "ENOENT"},
+    {"exit_": "-0"},
+    {"exit_": "0"},                            # success=no with exit=0: at odds
+    {"exit_": "2"},
+    {"exit_": "-4096"},                        # beyond an errno
+    {"success": "yes"},                        # success=yes with exit=-2: at odds
+    {"number": "2", "call": "open"},           # another call
+    {"number": "2", "call": None},
+    {"number": None, "call": "open"},
+    {"number": "59", "call": "open"},          # the two forms at odds
+    {"number": "2", "call": "execve"},
+    {"number": "221"},                         # aarch64's number on x86_64
+    {"number": None, "call": None},            # no call said
+    {"arch": "40000003", "number": "11", "call": None},   # an arch not read, no name
+])
+def test_what_is_not_a_failed_execve_without_execve_stays_a_card(over):
+    assert _why(failed(113, **over)) == "aucun enregistrement EXECVE"
+
+
+def test_a_second_syscall_at_the_same_serial_is_a_card_the_duplicates_first():
+    """A `success=no` followed, at its serial, by a SYSCALL `success=yes`: two SYSCALL for one
+    event — a card, whichever is forged; a forged line never chooses what is read."""
+    lines = [_line(failed(114)), _line(syscall(114, auid=1000))]
+    [row] = _rows(lines)
+    assert "2 enregistrements SYSCALL" in auditd.read(row)["why"]
+    p, rule, sent = _poller(lines)
+    [sig] = p.poll_once(rule)
+    assert "2 enregistrements SYSCALL" in _card(sig)["AuditRead"]["why"]
+    assert p.status_snapshot()[0]["auditd"]["failed"] == 0
+    assert "2 enregistrements SYSCALL" in _why(failed(115), failed(115, exit_="-13"))
+
+
+def test_a_failed_syscall_beside_an_execve_is_a_card():
+    """An EXECVE record says something ran; a SYSCALL that failed says nothing did — read as
+    neither, a card (A0), even for a command out of the list."""
+    why = _why(failed(116), execve_=[execve(116, "ls")])
+    assert why == "a SYSCALL that failed (success=no) beside an EXECVE record"
+
+
+def test_a_failed_launch_beside_a_sensitive_command_leaves_its_card():
+    lines = event(117, "cat", "/etc/shadow") + [_line(failed(118))]
+    p, rule, sent = _poller(lines)
+    [sig] = p.poll_once(rule)
+    assert _card(sig)["Sensitive"] == "shadow" and "AuditCommands" not in _card(sig)
+    assert p.status_snapshot()[0]["auditd"]["failed"] == 1
+
+
+@pytest.mark.parametrize("name,said", [
+    ("admin1", "admin1 (auid 1000)"),
+    ("", "auid 1000"),
+    ("x$(id)", "auid 1000"),
+    ("adm\x1b[31min", "auid 1000"),
+    ("a" * 40, "auid 1000"),
+])
+def test_the_watch_s_log_never_writes_a_name_that_is_not_safe(name, said):
+    """The name in the line is any local user's to write (`logger`): only a name of safe
+    characters is said, otherwise the auid alone."""
+    _, counts = auditd.settle(auditd.TTP, [{"Syscall": [failed(119, name=name)], "Execve": []}])
+    assert counts["failed_logins"] == [said] and auditd.said_failed(counts).endswith(f"— {said}")
+
+
+def test_the_watch_s_line_is_one_and_bounded():
+    rows = [{"Syscall": [failed(120 + i, auid=1000 + i, name=f"user{i}")], "Execve": []} for i in range(8)]
+    _, counts = auditd.settle(auditd.TTP, rows)
+    said = auditd.said_failed(counts)
+    assert said.startswith("8 launch(es) that failed") and said.endswith(", +3") and said.count("(auid") == 5
+    assert auditd.said_failed(dict.fromkeys(auditd.COUNTS, 0)) is None
+    assert auditd.window(counts, "t") == {"events": 8, "sensitive": 0, "unreadable": 0, "failed": 8, "at": "t"}
+
+
+def test_no_failed_launch_says_nothing_in_the_watch_s_log(caplog):
+    p, rule, sent = _poller(event(128, "ls"))
+    with caplog.at_level("INFO", logger="glorfindel.detection_rules"):
+        p.poll_once(rule)
+    assert not [r for r in caplog.records if "AUD2" in r.getMessage()]
+
+
+def test_glorfindel_report_says_the_failed_launches():
+    from glorfindel.cli import cli
+    p, rule, sent = _poller([_line(failed(129))])
+    p.poll_once(rule)
+    out = " ".join(CliRunner().invoke(cli, ["report"]).output.split())
+    assert "0 unreadable (each a card), 1 launch(es) that failed (nothing ran, no card: AUD2)" in out

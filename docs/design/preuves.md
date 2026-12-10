@@ -152,7 +152,7 @@ Les propriétés, vérifiées après chaque étape :
 
 **Une carte dans un autre groupe que sa VM, gardée pour le nouvel essai (ISO22c, #1869, 07/12).** La porte de la 0.8.2 (graine 531462991) trouvait M1552 survivant, en un tour sans tirage : la levée en échec d'une VM supprimée ne gardait plus ses cartes (`known_nics`). Attrapé à la 0.8.1, il survivait depuis ISO22b (75deceeda) : la séquence figée de MUT3 met la carte dans le groupe de sa VM, et l'empreinte que la levée refait dans ce groupe retrouve la paire sans la carte gardée — la séquence passe avec ou sans. **Pas équivalent** : une carte dans un autre groupe que sa VM (Azure le permet, un groupe du réseau) n'a pas d'empreinte que la levée sache refaire (`gone_left.py`, ses limites) ; sans la carte gardée, le nouvel essai ne trouve rien, dit `released`, et la paire reste sur le NSG partagé, visant l'adresse de la VM suivante, tue. Les autres écarts sans la carte gardée (non mesurés ici) : les noms d'avant SEC-H, un nom coupé à 80 caractères, et le verdict d'une carte connue qui ne part pas (`release_partial` et l'état gardé, au lieu de `released` et `left`). Le test fige le premier : la carte dans le groupe du réseau, la VM bloquée puis isolée, l'état de l'isolation perdu, la VM supprimée, la liste des NSG en échec (`release_partial`), le blocage levé depuis, puis le nouvel essai qui doit retirer la paire (`test_a_failed_release_of_a_deleted_vm_keeps_a_nic_of_another_group_for_the_retry`, à côté de la séquence de MUT3 dans `test_invariant_regressions.py` ; son nom tombe dans le `-k deleted_vm` de la cible de M1552, rouge sur le mutant : `released`, la paire restée). M1552 attrapé 1/1 sur la graine de la porte ; aucun mutant nouveau. La machine ne tire jamais une carte hors du groupe de sa VM (`_VMS`) : elle ne peut pas trouver cette classe seule.
 
-**Les sessions déjà ouvertes, dans le faux Azure (ISO6, #1535, 08/12).** Le faux Azure jugeait chaque sonde comme une décision neuve : une session ouverte avant un blocage n'y existait pas, et la coupure d'ISO6b (`ss -K`, par Run Command) répondait « rien ne reste » sans rien lire. Il tient désormais les sessions (`tests/unit/fake_sessions.py`), comme le banc les a mesurées le 08/12 (les neuves refusées après un blocage, les ouvertes intactes plus de 9 min) : une session s'ouvre quand les NSG la laissent entrer, aucune règle ne la ferme, seul le `ss -K` d'une coupure ou d'un drain la ferme, lu selon son filtre comme `ss` le lit (`dst`, `sport`, `and`, `or`, `not`, les parenthèses ; deux conditions côte à côte, un `and` ; `and` et `or` au même rang, lus de gauche à droite : `A or B and C` est `(A or B) and C`, mesuré sur iproute2 6.1.0 ; un autre mot est l'erreur de `ss`) ; une VM supprimée ou désallouée n'en tient aucune. La lecture la plus stricte de la double pile : `dst a.b.c.d` ne nomme que la socket IPv4, `dst [::ffff:a.b.c.d]` que la socket double pile ; mesuré en local (iproute2 6.1.0, la boucle locale), `ss` est plus large (`dst a.b.c.d` nomme aussi la socket double pile), le `ss` de l'image de la VM reste à confirmer au second passage. La machine en tire (`someone_logs_in`, `block_after_a_login_seen` : l'attaquant connecté, l'opérateur parfois à côté, puis le blocage et sa coupure comme l'agent les joue) et juge I3K et I4K sur les sessions du monde du test, jamais sur la parole du code (A0) ; aucun oracle existant ne change. Mutants M5683 (le filtre sans la forme IPv4 de l'adresse), M5684 (le compte sans son filtre : l'opérateur connecté compté, fausse alarme), M5685 (les exceptions de plateforme du drain de l'isolement jointes par `or` : chaque `not dst …` reste écrit, le test du texte du script passe, mais `ss` lit `and` et `or` au même rang, de gauche à droite, `((¬lo4 ∧ ¬::1) ∨ ¬wire) ∧ ¬imds` : le lien de l'agent vers le WireServer et la boucle locale coupés, IMDS seul épargné), attrapés par `tests/unit/test_fake_sessions.py` ; M5683 et M5684 aussi par le texte du script (`test_block_cut.py`), M5685 par les sessions seules.
+**Les sessions déjà ouvertes, dans le faux Azure (ISO6, #1535, 08/12).** Le faux Azure jugeait chaque sonde comme une décision neuve : une session ouverte avant un blocage n'y existait pas, et la coupure d'ISO6b (`ss -K`, par Run Command) répondait « rien ne reste » sans rien lire. Il tient désormais les sessions (`tests/unit/fake_sessions.py`), comme le banc les a mesurées le 08/12 (les neuves refusées après un blocage, les ouvertes intactes plus de 9 min) : une session s'ouvre quand les NSG la laissent entrer, aucune règle ne la ferme, seul le `ss -K` d'une coupure ou d'un drain la ferme, lu selon son filtre comme `ss` le lit (`dst`, `sport`, `and`, `or`, `not`, les parenthèses ; deux conditions côte à côte, un `and` ; `and` et `or` au même rang, lus de gauche à droite : `A or B and C` est `(A or B) and C`, mesuré sur iproute2 6.1.0 ; un autre mot est l'erreur de `ss`) ; une VM supprimée ou désallouée n'en tient aucune. La lecture la plus stricte de la double pile : `dst a.b.c.d` ne nomme que la socket IPv4, `dst [::ffff:a.b.c.d]` que la socket double pile ; mesuré en local (iproute2 6.1.0, la boucle locale) puis le 10/12 sur bree (le `ss` de l'image du banc, iproute2 5.15.0, la même lecture), `ss` est plus large (`dst a.b.c.d` nomme aussi la socket double pile ; `dst [::ffff:a.b.c.d]` ne nomme qu'elle) ; le filtre du code nomme les deux formes, il tient sous l'une ou l'autre lecture. La machine en tire (`someone_logs_in`, `block_after_a_login_seen` : l'attaquant connecté, l'opérateur parfois à côté, puis le blocage et sa coupure comme l'agent les joue) et juge I3K et I4K sur les sessions du monde du test, jamais sur la parole du code (A0) ; aucun oracle existant ne change. Mutants M5683 (le filtre sans la forme IPv4 de l'adresse), M5684 (le compte sans son filtre : l'opérateur connecté compté, fausse alarme), M5685 (les exceptions de plateforme du drain de l'isolement jointes par `or` : chaque `not dst …` reste écrit, le test du texte du script passe, mais `ss` lit `and` et `or` au même rang, de gauche à droite, `((¬lo4 ∧ ¬::1) ∨ ¬wire) ∧ ¬imds` : le lien de l'agent vers le WireServer et la boucle locale coupés, IMDS seul épargné), attrapés par `tests/unit/test_fake_sessions.py` ; M5683 et M5684 aussi par le texte du script (`test_block_cut.py`), M5685 par les sessions seules.
 
 **Sa propre règle retournée, ôtée à la main après une levée (I7c, #1293, 28/11).** La porte de release de la 0.6.14 (graine 611984655 à 2 000 séquences) et la nuit du 28/11 sur `main` (a6dcb314) faisaient tomber I7 sur la même séquence : « I7: …/rg-app2/…/web could not be released », `release_partial`, sa règle d'isolation sur nsg-tier, retournée en autorisation par quelqu'un, « gardée », qui vise 10.0.0.5 — l'adresse de la carte de web de rg-app1 maintenant. **Le produit a raison** : la retirer retirerait à cette VM ce que la règle lui ouvre (I4, `turned._opens_another`), et la levée le dit, la règle nommée (« ce qui est gardé est dit », 91dae76f). **L'oracle avait le trou**, le même qu'I7b pour la règle elle-même : au premier pas du démontage, la carte de web de rg-app1 était en quarantaine, hors de nsg-tier, et l'opérateur ne voyait rien à faire ; sa levée, plus tôt, l'a ramenée sous la règle retournée, et personne ne faisait ce que la levée suivante disait. **Le correctif, dans le démontage** (`_turned_aimed_taken_off`, après le pas d'I7b) : après chaque levée qui garde quelque chose, l'oracle cherche, dans le journal du test (`tampered`, la convention de nommage — A0), les règles `glorfindel-iso-` de la VM retournées qui laissent passer vers une autre carte vivante (`_turned_aimed_elsewhere`) ; chacune doit être dite « gardée », nommée, sinon I3 ; rien d'autre de son isolation n'est gardé sans raison (le contrôle de D79, `_kept`), sinon I7 ; puis l'opérateur fait ce que la carte dit d'une règle d'isolation — la retirer à la main, jamais la remettre en refus, ce qui couperait l'autre VM (I4P) — et la levée est relancée, jusqu'à `released`. Une règle retournée qui n'ouvre aucune autre carte n'est jamais ôtée ainsi : gardée quand même, la levée tombe sur I7. Séquence figée `test_the_sequence_of_seed_611984655_a_turned_isolation_rule_another_vm_s_since_an_earlier_release`, réduite de 29 pas à 4, rouge sur `main` ; deux cas où le produit ment dans le test seul : sa réponse sans « gardée » (I3), et sa garde qui retient la règle alors que web de rg-app1 a changé d'adresse (I7). Mutants M8316 (le pas retiré), M8317 (l'exemption trop large : toute règle retournée de la VM ôtée), M8318 (le produit qui retire la règle retournée : I4), M8319 (le contrôle « dit » retiré), attrapés.
 
@@ -394,29 +394,34 @@ n'importe quel lot est enregistré là où le push suivant le rejoue. Le coût :
 petits exemples d'Hypothesis (au plus 50 des 500), qu'un seul passage de 5 000 ne jouerait qu'une fois.
 
 **Ce que la machine dit**, une ligne stable par machine, dans la sortie et le résumé du job : `NGT2 Azure
-machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`. Le compte est ce qui a
-été demandé aux lots finis (leur `max_examples`), pas les séquences valides que compte Hypothesis : les
-machines n'ont ni `assume` ni filtre, et la ligne ne décide de rien. Sur un rouge, la ligne `a red in
-batch …` la remplace : le lot, la graine du lot et sa commande (`EREGION_HYPOTHESIS_SEED=<graine du lot>
+machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`. Le compte est ce qui a été
+demandé aux lots finis (leur `max_examples`), pas les séquences valides que compte Hypothesis : les machines
+n'ont ni `assume` ni filtre, et la ligne ne décide de rien. Sur un rouge, la ligne `a red in batch …` la
+remplace : le lot, la graine du lot et sa commande (`EREGION_HYPOTHESIS_SEED=<graine du lot>
 GLORFINDEL_INVARIANT_EXAMPLES=<taille>`), que `scripts/nightly_invariants.py` lit avant la graine du run :
-l'issue rejoue le lot seul, pas la nuit. **Sauf un rouge venu de la base** : chaque lot commence par
-rejouer les contre-exemples que la base d'Hypothesis a gardés (la phase `reuse`) ; un rouge de cette phase
-ne dépend d'aucune graine, et la commande du lot, sur un poste à la base vide, ne le rejoue pas. Seule la
-base le rejoue (un dispatch de la nuit, ou le push suivant). Il a été trouvé avant : par une nuit, dont
-l'issue est ouverte sous la même clé (l'invariant et sa classe) et que la nuit qui le rejoue commente, ou
-par une CI, déjà rouge. Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s (37 min) sous ses
-45 ; la marge (15 et 8 min) tient ce que le budget ne compte pas : un lot plus long que le plus long vu,
-la réduction d'un contre-exemple (Hypothesis l'abandonne après environ 300 s), l'installation et la
-collecte. La durée d'un lot de 500 est **estimée**, pas mesurée par lot : pour Azure sur Linux, environ 5
-à 6,5 min, tirés des nuits coupées à 125 min le 04/12 et le 09/12 (les 52 à 63 min pour 10 000 datent
-d'octobre ; le 01/11, l'étape passait déjà 95 min) ; pour AWS, 1 à 2,1 min (l'étape entière a pris de 21 à
-42 min pour 10 000 les nuits vertes de novembre, ci-dessus, collecte comprise ; 19 min sur un poste,
-AWS1). L'arithmétique tient au pire, un lot entier commencé juste sous le budget puis un contre-exemple
-réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,1 + 5 = 44,1 min < 45. La première nuit après
-le patch dit la vraie durée (le compte, son temps). Un lot qui ne finit jamais (une séquence bloquée)
-n'est pas arrêté par le budget, lu seulement entre deux lots : seul le garde-fou de CI13 (115 et 40 min)
-le signale (la séquence en cours, la pile de chaque fil), avant que la borne coupe l'étape ; hors de ce
-cas, il ne parle qu'au-delà du budget.
+l'issue rejoue le lot seul, pas la nuit. **Sauf un rouge venu de la base** : chaque lot commence par rejouer
+les contre-exemples que la base d'Hypothesis a gardés (la phase `reuse`) ; un rouge de cette phase ne dépend
+d'aucune graine, et la commande du lot, sur un poste à la base vide, ne le rejoue pas. Seule la base le rejoue
+(un dispatch de la nuit, ou le push suivant). Il a été trouvé avant : par une nuit, dont l'issue est ouverte
+sous la même clé (l'invariant et sa classe) et que la nuit qui le rejoue commente, ou par une CI, déjà rouge.
+Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s (37 min) sous ses 45 ; la marge (15 et 8 min)
+tient ce que le budget ne compte pas : un lot plus long que le plus long vu, la réduction d'un contre-exemple
+(Hypothesis l'abandonne après environ 300 s, `MAX_SHRINKING_SECONDS`), la collecte (l'installation est une
+étape à part, hors de cette borne). La durée d'un lot de 500 est tirée des nuits, pas mesurée lot par lot :
+pour Azure sur Linux, environ 5 à 6,5 min, tirés des nuits coupées à 125 min le 04/12 et le 09/12 (le 09/12, 9
+177 séquences commencées à 115 min, 6,27 min par lot ; les 52 à 63 min pour 10 000 datent d'octobre ; le
+01/11, l'étape passait déjà 95 min) ; pour AWS, **au moins 2,27 min** : le 09/12, 8 816 séquences commencées à
+40 min, l'étape coupée à 45 (les nuits vertes de novembre, 21 à 42 min pour 10 000, ci-dessus, étaient plus
+rapides ; 19 min sur un poste, AWS1) ; 2,3 min retenues. L'arithmétique tient au pire, un lot entier commencé
+juste sous le budget puis un contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,3 + 5 =
+44,3 min < 45 (0,7 min de marge). `tests/unit/test_workflows.py` la refait sur le workflow (NGT2c, #1961) : un
+budget sous son garde-fou mais pas sous sa borne avec un lot et une réduction (Azure à 114 min, AWS à 38) est
+rouge. Sur macOS, la machine d'Azure a joué ses 10 000 en 79 min le 03/12 et en 98 min le 07/12 et le 10/12 :
+sous son budget de 110 min, elle n'est pas coupée. Le workflow est posé (#1953) : chaque nuit dit désormais sa
+durée (le compte, son temps). Un lot qui ne finit jamais (une séquence bloquée) n'est pas arrêté par le
+budget, lu seulement entre deux lots : seul le garde-fou de CI13 (115 et 40 min) le signale (la séquence en
+cours, la pile de chaque fil), avant que la borne coupe l'étape ; hors de ce cas, il ne parle qu'au-delà du
+budget.
 
 **Une graine par tranche** (`GLORFINDEL_INVARIANT_SLICE`, `tests/unit/hypothesis_seed.py`) : une graine
 donnée à un dispatch rejoue la tranche 1 et macOS ; la tranche 2 tire la sienne, pour ne pas rejouer les
@@ -429,19 +434,19 @@ rejoue qu'un lot, pas la tranche. Le harnais de mutation (`scripts/mutation_chec
 lancé là où une étape de la nuit les a posés, une tranche au-delà de la première tirerait sa graine
 par-dessus celle du tour, et un budget arrêterait une machine mutée avant ses séquences.
 
-**La base, tranche par tranche.** Un cache d'`actions/cache` est immuable (« Dependency caching reference
-» de la documentation des Actions, « `cache` action usage » : *You cannot change the contents of an
-existing cache*) : deux tranches qui enregistrent la même clé en perdent une. Chaque tranche enregistre
-donc la sienne (`invariants-db-slice-N-<run>`) ; puis le job `database` restaure les deux de ce run dans
-un même dossier et l'enregistre sous `invariants-db-<run>`, le plus récent sous le préfixe que `ci.yml` et
-`release-gate.yml` restaurent (même page, « Cache key matching » : de plusieurs clés au même préfixe, la
-plus récente gagne). Chaque job de la nuit restaure la dernière base fusionnée, puis la dernière de chaque
-tranche : une nuit dont la fusion a échoué ne perd rien la nuit suivante. La fusion est une union parce
-que `DirectoryBasedExampleDatabase` nomme ses fichiers par leur contenu et que la restauration
-d'`actions/cache` extrait l'archive par-dessus le dossier sans le vider (`tar -xf … -P -C`, lu dans le
-code de la v5) : **hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit après le patch
-la mesure : le journal du job `database` dit les deux restaurations, et la base fusionnée doit compter les
-fichiers des deux tranches.
+**La base, tranche par tranche.** Un cache d'`actions/cache` est immuable (« Dependency caching reference » de
+la documentation des Actions, « `cache` action usage » : *You cannot change the contents of an existing
+cache*) : deux tranches qui enregistrent la même clé en perdent une. Chaque tranche enregistre donc la sienne
+(`invariants-db-slice-N-<run>`) ; puis le job `database` restaure les deux de ce run dans un même dossier et
+l'enregistre sous `invariants-db-<run>`, le plus récent sous le préfixe que `ci.yml` et `release-gate.yml`
+restaurent (même page, « Cache key matching » : de plusieurs clés au même préfixe, la plus récente gagne).
+Chaque job de la nuit restaure la dernière base fusionnée, puis la dernière de chaque tranche : une nuit dont
+la fusion a échoué ne perd rien la nuit suivante. La fusion est une union parce que
+`DirectoryBasedExampleDatabase` nomme ses fichiers par leur contenu et que la restauration d'`actions/cache`
+extrait l'archive par-dessus le dossier sans le vider (`tar -xf … -P -C`, lu dans le code de la v5) :
+**hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit en tranches (après #1953) la mesure
+: le journal du job `database` dit les deux restaurations, et la base fusionnée doit compter les fichiers des
+deux tranches.
 
 **Le délai d'une fusion manquée.** Les clés des tranches gardent le préfixe `invariants-db-` que restaurent
 `ci.yml` et `release-gate.yml` : un préfixe à part ne leur rendrait que l'ancienne base fusionnée, sans
@@ -451,9 +456,9 @@ base d'une seule tranche. Jusqu'à la nuit suivante, un push et la porte de rele
 le contre-exemple de l'autre tranche. Rien n'est perdu : la nuit suivante restaure les deux tranches, et
 le job `issues` (NGT1) a déjà ouvert l'issue avec la graine qui le rejoue.
 
-Le code est sur `main` sans le workflow : sans `GLORFINDEL_INVARIANT_BUDGET_S` ni
-`GLORFINDEL_INVARIANT_SLICE`, la nuit actuelle tourne comme avant. Le workflow change par le patch de
-Jonathan (l'App des sessions n'a pas le droit Workflows). Mutants M6002–M6006
+Le code est arrivé sur `main` avant le workflow, qui a changé par le patch de Jonathan (#1953 ; l'App des
+sessions n'a pas le droit Workflows) : sans `GLORFINDEL_INVARIANT_BUDGET_S` ni `GLORFINDEL_INVARIANT_SLICE`,
+une machine tourne comme avant (une PR, un push, un poste). Mutants M6002–M6006
 (`scripts/mutants/NGT2.py`).
 
 **Les suites de la contre-relecture (NGT2b, #1945).** Le plus long lot vu décide, jamais le dernier : un
@@ -465,6 +470,16 @@ nuit rouge comme verte ; un job réussi, quel que soit son nom, n'a pas de rouge
 ligne `| Explanation:` de la phase `explain` d'Hypothesis, dessinée comme une sous-exception, n'est plus
 prise pour une exception (elle ouvrait une issue « error / Explanation » à côté du contre-exemple). Mutants
 M6007–M6011 (`scripts/mutants/NGT2b.py`).
+
+**Le workflow lu comme GitHub le joue (NGT2c, #1961).** La relecture de #1953 a vu survivre quatre cassures
+du workflow, que `tests/unit/test_workflows.py` prend désormais ligne de matrice par ligne de matrice : le
+nom de job d'une tranche que le job `issues` ne lit plus (`invariants (ubuntu-latest slice 1)`, sans sa
+virgule : le contre-exemple de cette tranche sans son issue), une tranche retirée de la condition de la
+sauvegarde (ses contre-exemples jamais fusionnés), un défaut du dispatch qui n'est pas vide (`examples` à
+10 000 : chaque tranche au-delà de son budget ; `seed` fixé : chaque dispatch rejoue les mêmes séquences),
+et un budget sous son garde-fou mais pas sous sa borne avec un lot entier et une réduction (ci-dessus).
+Mutants M6073–M6078 (`scripts/mutants/NGT2c.py`), sur `invariants.yml` lui-même : le harnais le remet à
+l'identique, comme tout fichier muté.
 
 ## La mesure par mutation
 

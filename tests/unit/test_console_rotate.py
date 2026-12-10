@@ -689,7 +689,7 @@ def test_make_imladris_console_rotate_end_to_end_through_make_imladris_push(tmp_
     host_config.py, scp), then the console alone restarted, the old token refused, the day noted."""
     root = tmp_path / "checkout"
     for rel in ("Makefile", "scripts/console_rotate.py", "scripts/pair_rotate.py", "scripts/bench_shared.py",
-                "scripts/credential_expiry.py", "infra/glorfindel-host/host_env.py",
+                "scripts/credential_expiry.py", "scripts/tf_ip.py", "infra/glorfindel-host/host_env.py",
                 "infra/glorfindel-host/host_config.py", "infra/glorfindel-host/known_host.sh",
                 "infra/glorfindel-host/ssh_opts.sh"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
