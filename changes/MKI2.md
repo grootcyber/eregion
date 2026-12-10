@@ -8,20 +8,25 @@
   `make --eval (or -E, typed or in an exported MAKEFLAGS or GNUMAKEFLAGS) puts text before the Makefile
   and could undo its guards: nothing done. Run it again without --eval`. It reads make's own variable
   for every `--eval` (`-*-eval-flags-*-`, origin « automatic »: no assignment, `override` or
-  `undefine` changes it, measured under 4.3 and 4.4.1), then the `--eval=…` word of `MAKEFLAGS`, should
-  a later make rename that variable. A typed value holding `--eval` (`NOTE=--eval`) is no `--eval` and
-  goes on (the drill's guard, more cautious, still refuses it). Still not refused, deliberately: what
+  `undefine` changes it, measured under 4.3 and 4.4.1), then an `--eval=…` word among the options of
+  `MAKEFLAGS`, before its first `--` word, should a later make rename that variable. A typed value
+  holding `--eval` is no `--eval` and goes on, under make 4.3 and 4.4.1, typed, exported after the `--`
+  of a `MAKEFLAGS` or handed to a sub-make, even after a blank (`NOTE=--eval`, `NOTE='some
+  --eval=X=1'`, which make 4.4.1 writes `NOTE=some\ --eval=X=1` after that `--`: a filter of the whole
+  `MAKEFLAGS` took it for an option); the drill's guard, more cautious, still refuses it. Still not
+  refused, deliberately: what
   the `--eval` text runs itself (a `$(shell …)`, an `include`), read before the head; an exported
   `MAKEFILES`; `make -f <other file>`. Nothing else changes for the operator: no recipe, workflow or
   documented gesture passes `--eval`; to read a variable of the Makefile, pass
   `-f Makefile -f probe.mk` instead.
-  - Tests: `tests/unit/test_make_ignore.py` (21 forms of `--eval` — typed, `-E`, `-sE`, with `-i`,
+  - Tests: `tests/unit/test_make_ignore.py` (20 forms of `--eval` — typed, `-E`, `-sE`, with `-i`,
     emptying or overriding `MAKEFLAGS`, undefining make's own variable, exported in `MAKEFLAGS` or
     `GNUMAKEFLAGS` — on `fault-rate`, the drill's check and a local read: the fake python's journal
     empty, the refusal in stderr, never MKI1's words; the `MAKEFLAGS` word still refusing on a copy
-    without make's own variable; a typed value holding `--eval` going on; a read `$(shell)` after the
+    without make's own variable, read among `MAKEFLAGS`' options only; a value holding `--eval` going
+    on, after a blank too, typed, exported or handed to a real sub-make; a read `$(shell)` after the
     head never run; no recipe handing make an `--eval`; `-i GNUMAKEFLAGS=` refused), and
     `tests/unit/test_drill_ops.py` (the drill's own `--eval` refusal, on a copy without the head
     block); `tests/unit/test_profiles.py`, `test_host_ssh.py` and `test_identity_act.py` probe the
-    Makefile with `-f Makefile -f probe.mk` instead of `--eval`; mutants M5170 to M5174
+    Makefile with `-f Makefile -f probe.mk` instead of `--eval`; mutants M5169 to M5174
     (`scripts/mutants/MKI2.py`).

@@ -57,9 +57,12 @@ ferait la même chose, ni n'affecte `MAKEFLAGS` ou `GNUMAKEFLAGS` (un test l'int
 `GNUMAKEFLAGS` exporté, quelle que soit sa valeur : son texte est lu avant le Makefile et peut défaire
 ses gardes (sous make 4.3, `make -i --eval=MAKEFLAGS=` vidait ce que lit le refus de `-i`). Le refus lit
 la variable interne que make définit pour tout `--eval` (`-*-eval-flags-*-`, qu'aucun texte ne change),
-puis le mot `--eval=…` de `MAKEFLAGS` ; il le dit avec ses mots (`puts text before the Makefile and could
-undo its guards: nothing done. Run it again without --eval`). Une valeur tapée qui contient `--eval`
-(`NOTE=--eval`) passe ; la garde du drill, plus prudente, la refuse. Restent hors de ces refus, hors de
+puis le mot `--eval=…` parmi les options de `MAKEFLAGS`, avant son premier mot `--` ; il le dit avec ses
+mots (`puts text before the Makefile and could undo its guards: nothing done. Run it again without
+--eval`). Une valeur tapée qui contient `--eval` passe, sous make 4.3 comme 4.4.1, tapée, exportée après
+le `--` d'un `MAKEFLAGS` ou passée à un sous-make, même après un blanc (`NOTE=--eval`, `NOTE='une
+--eval=X=1'`, que make 4.4.1 écrit `NOTE=une\ --eval=X=1` après ce `--`) ; la garde du drill, plus
+prudente, la refuse. Restent hors de ces refus, hors de
 la décision : ce que le texte d'un `--eval` lance lui-même (un `$(shell …)`, un `include`), lu avant la
 tête, un `MAKEFILES` exporté, `make -f <autre fichier>`.
 

@@ -5770,7 +5770,7 @@
    "id": "s-make-i-refuse",
    "composant": "socle",
    "poste": "s-signer",
-   "nom": "make -i refused by the Makefile, for every target, before anything runs: typed, --ignore-errors, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS, read from the first word of MAKEFLAGS (an i in a long option or a value does not count); no recipe, prerequisite or read $(shell) runs, the refusal said; a MAKEFLAGS or GNUMAKEFLAGS given on the command line, which hid -i from it, refused first in its own words; no .IGNORE declared, no MAKEFLAGS assigned; --eval, MAKEFILES and -f left out, said; measured under make 4.3 and 4.4.1; mutants M5399-M5405 and M5164-M5167 caught",
+   "nom": "make -i refused by the Makefile, for every target, before anything runs: typed, --ignore-errors, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS, read from the first word of MAKEFLAGS (an i in a long option or a value does not count); no recipe, prerequisite or read $(shell) runs, the refusal said; a MAKEFLAGS or GNUMAKEFLAGS given on the command line, which hid -i from it, refused first in its own words; no .IGNORE declared, no MAKEFLAGS assigned; --eval refused since MKI2, before it; MAKEFILES and -f left out, said; measured under make 4.3 and 4.4.1; mutants M5399-M5405 and M5164-M5167 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
@@ -5783,7 +5783,7 @@
    "id": "s-make-eval-refuse",
    "composant": "socle",
    "poste": "s-signer",
-   "nom": "make --eval (or -E) refused at the head of the Makefile, before the -i refusal it could undo: typed, or in an exported MAKEFLAGS or GNUMAKEFLAGS, whatever its text; read from make's own variable for every --eval, which no text changes, then from the --eval= word of MAKEFLAGS; a typed value holding --eval is no --eval; MAKEFILES and -f still left out, said; measured under make 4.3 and 4.4.1; mutants M5170-M5174 caught",
+   "nom": "make --eval (or -E) refused at the head of the Makefile, before the -i refusal it could undo: typed, or in an exported MAKEFLAGS or GNUMAKEFLAGS, whatever its text; read from make's own variable for every --eval, which no text changes, then from an --eval= word among the options of MAKEFLAGS, before its first --; a typed value holding --eval, even after a blank (NOTE='a --eval=b', typed, exported or handed to a sub-make), is no --eval and goes on; MAKEFILES and -f still left out, said; 20 forms measured under make 4.3 and 4.4.1; mutants M5169-M5174 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
