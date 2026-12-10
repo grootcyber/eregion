@@ -413,7 +413,8 @@ commande seulement (jamais de l'environnement, ni d'un `MAKEFLAGS` ou d'un `GNUM
 le check et l'armement, DRL2e : ces deux-là refusés s'ils portent une affectation, un blanc échappé
 (`DRILL_RETENTION\ =999`), un saut de ligne ou un `$` compris, `DRILL_VMS=` aussi par
 prudence, et `make -e` ou `--eval` refusés, DRL2f ; sous `make -i` aussi, la garde et l'appel dans
-un seul shell, DRL2g ; sous Linux, hors d'un make
+un seul shell, DRL2g, et `make -i` lui-même refusé à la lecture du Makefile, pour toutes les cibles,
+MKI1 ; sous Linux, hors d'un make
 récursif ou d'un `MAKELEVEL` exporté, que la garde ne juge pas ; elle protège d'un accident, mais contre un
 environnement hostile ce n'est pas une frontière : un `MAKEFILES` exporté change le Makefile avant elle, un `SHELL=` ou un
 `MAKELEVEL=` venus de `MAKEFLAGS` entrent dans sa ligne avant son refus ; le désarmement ne lit ni eux, ni `DRILL`, ni `TARGETS`, et aucune variable,

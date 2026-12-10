@@ -889,7 +889,10 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   un `exit` arrête l'appel, et `make -i` ne fait que sortir en 0. Les messages, le sens et l'`override`
   restent ; le désarmement, sans garde, n'est pas touché. Mesuré sous make 4.3 (le poste) et 4.4.1 (la
   CI, l'image `python:3.12`) : avant, l'appel partait dans les quinze cas refusés ; après, aucun, et
-  `-i`, `-j4`, `-k`, `-s`, `-C`, `-n` légitimes passent comme avant (M5396, M5397).
+  `-i`, `-j4`, `-k`, `-s`, `-C`, `-n` légitimes passent comme avant (M5396, M5397). Depuis MKI1
+  (#1933), `make -i` est refusé à la lecture du Makefile, en tête, pour toutes les cibles, avant tout
+  prérequis et tout `$(shell)` de lecture : la ligne unique reste, défense en profondeur, et ses tests
+  la mesurent sur une copie du Makefile sans ce refus (`tests/unit/test_drill_ops.py`, `_without_mki1`).
 - **Au même rythme, la console ne promet plus « no apply ».** La Logic App peut ne pas réveiller
   Orodruin les jours du permis (un permis `tue,fri 19:00`, une Logic App du mardi seul) : le check
   répond alors « apply first, drill_autostart_at = … » (`drill_ops._read_start`). La console ne

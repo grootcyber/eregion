@@ -39,6 +39,14 @@ pièges mesurés au banc le 11/11). Un mode opératoire de variable les suit aus
 
 ## CLI — référence complète
 
+**`make -i` est refusé** (MKI1, #1933), pour toutes les cibles : tapé, `--ignore-errors`, ou un `i`
+dans un `MAKEFLAGS` ou un `GNUMAKEFLAGS` exporté. Sous `-i`, make ignorerait l'erreur d'une ligne de
+recette ou d'un prérequis, donc le refus d'une garde ; le Makefile le refuse en tête, à sa lecture,
+avant que rien ne tourne (`nothing done. Run it again without -i`). Les autres drapeaux (`-k`, `-j`,
+`-n`, `-s`, `-C`, `--no-print-directory`) passent comme avant, un make récursif aussi (sous un parent
+lancé avec `-i`, il refuse à son tour) ; le Makefile ne
+déclare pas `.IGNORE`, qui ferait la même chose.
+
 ```bash
 # Workflow opérateur — Docker Compose (recommandé) ; le pas à pas, de zéro : docs/demarrer/ (GS1)
 make doctor [PROFILE=discover|bench]         # les prérequis (outils, variables présentes — jamais leur valeur —,
@@ -594,7 +602,8 @@ make orodruin-drill-disarm                                                      
 #     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté : celui-ci est refusé s'il porte une affectation (un blanc
 #     échappé, NOM\ =valeur, un saut de ligne ou un $ compris ; DRILL_VMS= aussi, refus prudent), et make
 #     -e ou --eval aussi (DRL2e, DRL2f ; Linux seulement ; un make récursif, ou un MAKELEVEL exporté dans
-#     le shell, n'est pas jugé). Sous make -i aussi : la garde et l'appel dans un seul shell (DRL2g). La
+#     le shell, n'est pas jugé). Sous make -i aussi : la garde et l'appel dans un seul shell (DRL2g) ;
+#     et make -i est refusé, pour toutes les cibles, à la lecture du Makefile (MKI1). La
 #     garde protège d'un accident ; contre un environnement hostile, ce
 #     n'est pas une frontière : un MAKEFILES exporté
 #     change le Makefile avant elle, un SHELL= ou un MAKELEVEL= venus de MAKEFLAGS entrent dans sa ligne
