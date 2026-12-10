@@ -449,7 +449,7 @@ def test_a_local_tag_that_diverges_from_origin_s_is_named_not_a_contract_s_refus
         git(work, "tag", "-f", bad, "HEAD")
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
     out = capsys.readouterr().out
-    assert f"Refusé : git fetch --tags origin failed: the local tag {bad} diverges from origin's" in out
+    assert f"Refused: git fetch --tags origin failed: the local tag {bad} diverges from origin's" in out
     assert f"git tag -d {bad}, then run it again" in out and "contract `" not in out
     git(work, "tag", "-d", bad)                                                 # the remedy
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 0, capsys.readouterr().out
@@ -461,4 +461,4 @@ def test_a_fetch_that_fails_otherwise_says_git_s_own_words(work, capsys):
     git(work, "remote", "set-url", "origin", str(work.parent / "nowhere.git"))
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
     out = capsys.readouterr().out
-    assert "Refusé : `git fetch --quiet …` a échoué (" in out and "diverges" not in out
+    assert "Refused: `git fetch --quiet …` failed (" in out and "diverges" not in out
