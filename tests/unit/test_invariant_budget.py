@@ -226,7 +226,7 @@ def test_the_harness_runs_its_machines_without_the_night_s_slice_budget_or_batch
     path = Path(__file__).resolve().parents[2] / "scripts" / "mutation_check.py"
     spec = importlib.util.spec_from_file_location("mutation_check_ngt2b", path)
     mc = importlib.util.module_from_spec(spec)
-    sys.modules["mutation_check_ngt2b"] = mc
+    monkeypatch.setitem(sys.modules, "mutation_check_ngt2b", mc)
     spec.loader.exec_module(mc)
     for name, value in ((ib.SLICE_VAR, "2"), (ib.BUDGET_VAR, "60"), (ib.BATCH_VAR, "10"), (ib.SEED_VAR, "7")):
         monkeypatch.setenv(name, value)
