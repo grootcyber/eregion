@@ -208,10 +208,12 @@ def _read(today: str) -> tuple[dict, dict | None, int, list[dict] | None]:
         budget = {"state": "unknown", "why": f"its count unreadable ({type(exc).__name__})"}
     autonomy = mb._default_autonomy()           # the watch's reading: unreadable, None — no essential entry counted
     try:
-        count = autonomy.critical_count() if autonomy is not None else 0
         prio = config_state.priorities(autonomy) if autonomy is not None else None
     except Exception as exc:
-        count, prio = 0, {"error": type(exc).__name__}
+        prio = {"error": type(exc).__name__}
+    # Their count as the console reads it (`priorities`, PR1's closed list): the priority read nowhere else here.
+    n = (prio or {}).get("essential_count")
+    count = n if isinstance(n, int) and not isinstance(n, bool) else 0
     try:
         from glorfindel import escalations
         cards = escalations.all_escalations()

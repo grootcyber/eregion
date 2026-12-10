@@ -62,7 +62,7 @@ def _section(cards=None, autonomy="default", names=NAMES) -> list[str]:
     """The section on the file written, as `main` reads it — the essentials designated over ``names``."""
     autonomy = _autonomy() if autonomy == "default" else autonomy
     prio = config_state.priorities(autonomy, names) if autonomy is not None else None
-    count = autonomy.critical_count() if autonomy is not None else 0
+    count = prio["essential_count"] if prio is not None else 0
     return bs.lines(config_state.model_budget(TODAY), prio, count, [] if cards is None else cards, TODAY)
 
 
