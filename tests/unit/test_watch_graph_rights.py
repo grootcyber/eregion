@@ -5,7 +5,9 @@ first, and each new one —, from its claims, no call. Taken: the four reads of 
 `AuditLog.Read.All`; a read missing is said, never refused. Refused: a user's token, a right beyond those
 reads, a directory role, claims of no list, a token not readable — no request leaves (the fake session holds
 none), each read `Unreadable` (`right`), the rights beyond named in the watch's log and in the reason the plan,
-Verify and the logs' freshness show. A new token is judged again. No call to Azure, to Graph or to a model.
+Verify and the logs' freshness show. A new token is judged again. V28b (#1955): a token that is no compact JWT
+(three segments of base64url, a header and claims that are JSON objects) is not readable, the empty one too, and
+the first token is judged whatever it is. No call to Azure, to Graph or to a model.
 """
 from __future__ import annotations
 
@@ -172,6 +174,75 @@ def test_a_token_not_readable_is_refused(token, caplog):
     _refused(reader, session, caplog, "not readable")
 
 
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+_EMPTY = _b64(b"{}")                    # a segment whose claims would be {}: no role, no wids — taken, if read
+_HEADER = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+
+
+@pytest.mark.parametrize("token", [
+    "",
+    f"x.{_EMPTY}",
+    f"{_HEADER}.{_EMPTY}",
+    f"x.{_EMPTY}.x.x.x",
+    f"{_HEADER}.{_EMPTY}.sig.x.x",
+    f"{_b64(b'not json')}.{_EMPTY}.sig",
+    f"{_b64(b'[1]')}.{_EMPTY}.sig",
+    f".{_EMPTY}.sig",
+    f"{_HEADER}.{_b64(b'[]')}.sig",
+    f"{_HEADER}.{_b64(b'7')}.sig",
+    f"{_HEADER}.{_EMPTY}+.sig",
+    f"{_HEADER}.{_EMPTY}.s/g",
+], ids=["empty", "two-segments", "two-segments-header", "five-segments", "five-segments-header",
+        "header-not-json", "header-not-an-object", "header-empty", "claims-a-list", "claims-a-number",
+        "claims-not-base64url", "signature-not-base64url"])
+def test_a_token_of_no_compact_jwt_form_is_refused_and_said_once(token, caplog):
+    """V28b: no request for a token of any other form, the first read as the next; the refusal said once."""
+    reader, session = _reader(token)
+    _refused(reader, session, caplog, "not readable")
+    for _ in range(2):
+        with pytest.raises(Unreadable):
+            reader.get(f"/applications/{APP}")
+    assert session.sent == []
+    assert [r.getMessage().count("not readable") for r in caplog.records] == [1]
+
+
+@pytest.mark.parametrize("token", [_jwt(_claims()), f"{_HEADER}.{_b64(json.dumps(_claims()).encode())}.",
+                                   f"{_HEADER}.{_b64(json.dumps(_claims()).encode())}.c2ln"],
+                         ids=["three-segments", "empty-signature", "base64url-signature"])
+def test_a_compact_jwt_within_its_reads_is_still_read(token):
+    reader, session = _reader(token)
+    assert reader.get(f"/applications/{APP}") is not None
+    assert session.sent == [(f"{graph.GRAPH}/applications/{APP}", f"Bearer {token}")]
+
+
+def test_the_empty_token_is_judged_at_the_first_read_and_again_after_another():
+    """The first token is judged whatever it is: none judged yet is no token's value (V28b)."""
+    reader, session = _reader("", _jwt(_claims()), "")
+    with pytest.raises(Unreadable, match="not readable"):
+        reader.get(f"/applications/{APP}")
+    reader.get(f"/applications/{APP}")
+    with pytest.raises(Unreadable, match="not readable"):
+        reader.get(f"/applications/{APP}")
+    assert len(session.sent) == 1
+
+
+def test_a_token_refused_again_after_another_is_said_again(caplog):
+    """Said once at each change of token, by reader: back to a token already refused, it is said again."""
+    bad, good = _jwt(_claims(roles=READS + ["Mail.Read"])), _jwt(_claims())
+    reader, session = _reader(bad, good, bad)
+    with caplog.at_level(logging.WARNING, logger=graph.__name__):
+        for _ in range(3):
+            try:
+                reader.get(f"/applications/{APP}")
+            except Unreadable:
+                pass
+    assert [r.getMessage().count("Mail.Read") for r in caplog.records] == [1, 1]
+    assert len(session.sent) == 1
+
+
 def test_a_refused_token_reads_no_page_of_a_list(caplog):
     reader, session = _reader(_jwt(_claims(roles=READS + ["Directory.Read.All"])))
     with pytest.raises(Unreadable):
@@ -233,15 +304,17 @@ def _fresh_graph():
 
 
 def test_the_watchs_reader_of_its_own_tenant_judges_its_token():
+    """What it does first — a token refused reads nothing, by `default_reader()` as by `reader_for("")` —, its
+    type second."""
     g = _fresh_graph()
+    for make in (g.default_reader, lambda: g.reader_for("")):
+        r, s = make(), _Session()
+        r._credential, r._session = _Cred(_jwt(_claims(roles=READS + ["Directory.ReadWrite.All"]))), s
+        with pytest.raises(g.Unreadable, match="Directory.ReadWrite.All"):
+            r.get(f"/applications/{APP}")
+        assert s.sent == []
     for r in (g.default_reader(), g.reader_for("")):
         assert type(r) is g.WatchReader
-    r = g.default_reader()
-    s = _Session()
-    r._credential, r._session = _Cred(_jwt(_claims(roles=READS + ["Directory.ReadWrite.All"]))), s
-    with pytest.raises(g.Unreadable, match="Directory.ReadWrite.All"):
-        r.get(f"/applications/{APP}")
-    assert s.sent == []
 
 
 def test_graphreader_itself_judges_no_token():
