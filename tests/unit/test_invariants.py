@@ -114,6 +114,9 @@ first (the nightly run fills it, every push replays it);
 GLORFINDEL_INVARIANT_STATS=1 prints what the sequences went through (run with -s);
 GLORFINDEL_INVARIANT_NO_SHRINK=1 reports a failure as found, unshrunk (the mutation
 harness, scripts/mutation_check.py, only needs to know there is one);
+GLORFINDEL_INVARIANT_BUDGET_S=S plays the sequences in batches (GLORFINDEL_INVARIANT_BATCH, 500)
+and starts no batch that would end past S seconds: green, it says how many it played of how many,
+the budget reached or not, and its seed — the night's two slices (NGT2, tests/unit/invariant_budget.py);
 EREGION_HYPOTHESIS_SEED=N draws the sequences of seed N, CI=true included — the night and the
 release gate draw one and say it, as the run begins and at its end; a pull request and a push stay
 derandomized (SEED1, CI13, tests/unit/hypothesis_seed.py);
@@ -153,6 +156,7 @@ from .fake_azure import (
     key, known_spaces, nic_id, open_flows, vm_id,
 )
 from . import fake_sessions, invariant_sessions as sessions
+from .invariant_budget import budgeted
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
 
 # ── the customer's network ───────────────────────────────────────────────────────
@@ -5523,7 +5527,9 @@ def invariant_stats() -> None:
 # switch on, is in tests/unit/test_invariants_grouped.py (BLK2b2).
 def test_isolation_invariants(monkeypatch):
     invariant_env(monkeypatch)
-    run_state_machine_as_test(IsolationMachine, settings=invariant_settings())
+    # NGT2 (#1941): one run as before, or in batches under GLORFINDEL_INVARIANT_BUDGET_S (invariant_budget.py).
+    budgeted(IsolationMachine, invariant_settings(), run_state_machine_as_test, name="Azure machine",
+             path="tests/unit/test_invariants.py")
     invariant_stats()
 
 
