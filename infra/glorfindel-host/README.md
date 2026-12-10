@@ -397,7 +397,7 @@ make imladris-console-rotate         # tous les 90 jours (#deploy le rappelle) :
 make imladris-tunnel                 # le secours (macOS, ou un coup d'œil sans armer les 12 h) : le tunnel au premier plan, jusqu'à Ctrl+C ;
                                      # comme celui du poste (SEC-G) : -F none, écoute sur 127.0.0.1, la clé d'hôte épinglée — la clé SSH vient de l'agent ou de HOST_SSH_KEY
 make imladris-logs                   # vérifier « heartbeat → N VM(s) » et l'absence d'erreur d'identité
-make imladris-status                 # tout tourne ? VMs, sauvegardes, services, erreurs 24 h, cartes à juger
+make imladris-status                 # tout tourne ? VMs, sauvegardes, services, erreurs 24 h, cartes à juger, budget du modèle (STB1)
 make imladris-report                 # rapport d'observation (SINCE=4w pour la période)
 make imladris-pull                   # copie locale de ~/.glorfindel (verdicts, mémoire) — chaque semaine
 make imladris-down                   # détruit la VM et son état (mémoire comprise)
