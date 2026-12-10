@@ -286,6 +286,25 @@ def test_orodruin_start_without_update_needs_no_address(tmp_path):
     assert "public_ip" not in (log.read_text() if log.exists() else ""), log.read_text()
 
 
+@pytestmark_make
+def test_orodruin_start_refuses_an_address_gone_by_the_ssh_keyscan_line(tmp_path):
+    """The shell's guard on the ssh-keyscan line (MIN087): the address read for the prerequisite, then not by the
+    recipe's own reading (the state changed between the two) — the VM is started, nothing goes to ssh-keyscan
+    with an empty host, and the refusal gives the gesture that stops it (`make orodruin-stop`)."""
+    bin_ = _fake_tf(tmp_path)
+    once = tmp_path / "read-once"
+    (bin_ / "terraform").write_text(
+        f'#!/bin/sh\necho "$*" >> "{tmp_path / "tf.log"}"\n'
+        f'case "$*" in *public_ip*) [ -e "{once}" ] && exit 0; : > "{once}"; echo {IP};; esac\nexit 0\n')
+    res, calls = _make(tmp_path, "orodruin-start", "VM_ID=/x/vm-orodruin", "ORO_SUBMAKE=echo submake",
+                       environ={"FAKE_KEY": f"{IP} ssh-ed25519 AAAA"})
+    assert (tmp_path / "tf.log").read_text().count("public_ip") == 2, (tmp_path / "tf.log").read_text()
+    assert res.returncode != 0, res.stderr
+    assert calls == ["az vm start --ids /x/vm-orodruin"], (calls, res.stderr)
+    assert "No Orodruin address (ORO_IP empty): nothing is sent, nothing is updated" in res.stderr, res.stderr
+    assert "make orodruin-stop to stop it" in res.stderr and "submake" not in res.stdout
+
+
 def _rules(text):
     """{target: (its prerequisites, its recipe)}, continuation lines joined."""
     text = text.replace("\\\n", " ")
