@@ -10,6 +10,17 @@ exact rights are hypothesis 10, to measure). Without them — Imladris today —
 `Unreadable`, and says why: the plan keeps what the log gives, each parameter not read marked
 so, and a check is never « held ».
 
+**The watch's rights, judged before it reads** (V28a, #1946; `WatchReader`, `watch_refusal`): its
+token, at the first read and at each new token (a right added while the watch runs is seen at the
+renewal), from its claims, no call — an application's token (no `scp`), its app roles within
+`WATCH_READS` and `WATCH_ALSO` (LOGF2's `AuditLog.Read.All`), no directory role (`wids` beyond
+`APP_DEFAULT_WIDS`). Anything else — a write, any other read, a user's token, claims of no list, a
+token not readable — and Graph is not read with that token: each read `Unreadable` (`right`), the
+rights beyond named, said once in the watch's log; the watch runs on. A read of `WATCH_READS` the
+token lacks refuses nothing (its read already says « unreadable »): it is said, only. The readers of
+the identity executor and of the test tenant judge their own tokens (`identity_contract.py`,
+`dir_reader.py`): `GraphReader` itself judges none.
+
 What a read answers:
   - the object, a dict;
   - None: Graph says it does not exist (404) — an absence is an answer (a grant removed);
@@ -32,8 +43,12 @@ from __future__ import annotations
 
 import re
 
-from eregion_core.inscription import graph_error_code
+import logging
+
+from eregion_core.inscription import graph_error_code, token_claims
+from eregion_core.never_target import guid
 from eregion_core.next_link import GRAPH_KEY, NotALink, next_link
+from eregion_core.orodruin import APP_DEFAULT_WIDS
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPE = "https://graph.microsoft.com/.default"
@@ -42,17 +57,30 @@ SCOPE = "https://graph.microsoft.com/.default"
 # the token (azure.identity) has no bound of its own. A caller's `deadline` bounds its reads in all.
 TIMEOUT_S = (5, 15)
 MAX_PAGES = 5
+# V28a (#1946): the one list of what the watch's own Graph token may carry — the reads of a card's plan
+# and of Verify (IR1a, docs/operations.md, « La lecture de Microsoft Graph par la watch »), expected; and
+# the date of Entra's last event (LOGF2, #1233), allowed, never expected. Nothing else: no write, no
+# other read, no directory role (`watch_refusal`).
+WATCH_READS = frozenset({"Application.Read.All", "DelegatedPermissionGrant.Read.All",
+                         "RoleManagement.Read.Directory", "User.Read.All"})
+WATCH_ALSO = frozenset({"AuditLog.Read.All"})
+_RIGHT_NAME = re.compile(r"[A-Za-z0-9._]{1,80}")
+_log = logging.getLogger(__name__)
 
 
 class Unreadable(Exception):
     """Graph could not be read. `kind`: `right` (401, 403), `error`, `delay`, `off` (no reader:
     a dry run, the tests). Never read as « held ». When Graph answered: its `status`, its error
-    `code` (filtered: `graph_error_code`), and the `page` of a list it answered so (0 the first)."""
+    `code` (filtered: `graph_error_code`), and the `page` of a list it answered so (0 the first).
+    `refused`: why the watch's own token was refused (V28a, `watch_refusal`: built by the code, the
+    rights it names filtered), "" otherwise."""
 
-    def __init__(self, why: str, kind: str = "error", *, status: int = 0, code: str = "", page: int = 0):
+    def __init__(self, why: str, kind: str = "error", *, status: int = 0, code: str = "", page: int = 0,
+                 refused: str = ""):
         super().__init__(why)
         self.kind = kind
         self.status, self.code, self.page = status, code, page
+        self.refused = refused
 
 
 class NoGraph:
@@ -70,7 +98,9 @@ class NoGraph:
 
 class GraphReader:
     """GET on Microsoft Graph, with the process's identity (DefaultAzureCredential: the managed
-    identity on Imladris, a service principal or `az login` elsewhere)."""
+    identity on Imladris, a service principal or `az login` elsewhere). It judges no token: its callers
+    do — the watch's (`WatchReader`, which refuses a user's token, `az login`'s), the test tenant's reader,
+    the identity executor's contract."""
 
     def __init__(self, credential=None, session=None, timeout=TIMEOUT_S):
         self._credential = credential
@@ -165,9 +195,83 @@ def _next_page(body: dict) -> str | None:
         raise Unreadable(str(exc), "error") from None
 
 
+def said_rights(names) -> str:
+    """Rights a token names, as they may be said: Graph's permission names, nothing else copied (five at most)."""
+    every = {str(x) for x in names}
+    shown = sorted(n for n in every if _RIGHT_NAME.fullmatch(n))[:5]
+    rest = len(every) - len(shown)
+    return ", ".join(shown) + (f" and {rest} other(s)" if rest else "")
+
+
+def watch_refusal(claims) -> str:
+    """Why the watch's own Graph token is refused (one reason, the rights beyond named), "" when it is taken: an
+    application's token (no `scp`, even empty), its app roles within `WATCH_READS` and `WATCH_ALSO`, no directory
+    role (`wids` beyond `APP_DEFAULT_WIDS`). Read from its claims, no call (as `dir_reader.refusal`, IDI1's
+    `assess_graph`)."""
+    if not isinstance(claims, dict):
+        return "its token is not readable"
+    if "scp" in claims:
+        return "a user's token (scopes), not an application's"
+    roles, wids = claims.get("roles", []), claims.get("wids", [])
+    if not isinstance(roles, list) or not isinstance(wids, list):
+        return "its token's roles are not lists"
+    more = {str(r) for r in roles} - WATCH_READS - WATCH_ALSO
+    if more:
+        return f"its token carries more than the watch's reads ({said_rights(more)}): a right beyond reading"
+    directory = {str(w).lower() for w in wids} - APP_DEFAULT_WIDS
+    if directory:
+        shown = sorted(filter(None, map(guid, directory)))[:3]
+        return (f"its token carries a directory role ({', '.join(shown) or 'not an object id'}): a right beyond "
+                "reading")
+    return ""
+
+
+def watch_missing(claims) -> list[str]:
+    """The watch's reads its token does not carry: said, never refused (without one, its read says
+    « unreadable »)."""
+    roles = claims.get("roles", []) if isinstance(claims, dict) else []
+    return sorted(WATCH_READS - {str(r) for r in roles}) if isinstance(roles, list) else []
+
+
+class WatchReader(GraphReader):
+    """The watch's reader of its own tenant (V28a, #1946): `GraphReader`, its token judged before any read
+    (`watch_refusal`) — the first, and each new one: a right added while the watch runs is seen at the renewal,
+    a right taken away gives the reads back. Refused, no request leaves: each read `Unreadable` (`right`), why
+    said in the watch's log once per token. The watch runs on: only Graph is not read."""
+
+    def __init__(self, credential=None, session=None, timeout=TIMEOUT_S):
+        super().__init__(credential=credential, session=session, timeout=timeout)
+        self._judged = ("", "")         # (the token judged last, why it was refused: "" taken)
+
+    def _token(self) -> str:
+        token = super()._token()
+        if token != self._judged[0]:
+            self._judged = (token, _judge(token))
+        why = self._judged[1]
+        if why:
+            raise Unreadable(f"the watch's Graph token refused: {why}", "right", refused=why)
+        return token
+
+
+def _judge(token: str) -> str:
+    """A new token of the watch judged, and said: refused (why), or the reads it lacks."""
+    try:
+        claims = token_claims(token)
+    except Exception:
+        claims = None
+    why = watch_refusal(claims)
+    if why:
+        _log.warning("watch: Microsoft Graph not read with its token, refused (V28a): %s — the plan keeps what "
+                     "the log gives, Verify says unreadable, until a token within its reads", why)
+    elif missing := watch_missing(claims):
+        _log.warning("watch: its Graph token lacks %s — those reads say unreadable (V28a)", ", ".join(missing))
+    return why
+
+
 def default_reader():
-    """The watch's reader (tests/unit/conftest.py replaces it: no test ever reads Graph)."""
-    return GraphReader()
+    """The watch's reader, its token judged (`WatchReader`; tests/unit/conftest.py replaces it: no test ever
+    reads Graph)."""
+    return WatchReader()
 
 
 _TENANT_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
