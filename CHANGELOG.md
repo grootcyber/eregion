@@ -4,6 +4,264 @@ Notable changes to Eregion. The format follows [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.8.4] — 2026-12-10 — "the drill keeps its armed rhythm"
+
+### Security
+- **`make -i` is refused by the Makefile, for every target, before anything runs** (MKI1, #1933;
+  `docs/operations.md`, « CLI — référence complète »; `docs/design/modele-de-menace.md`;
+  `docs/design/drill-rythme.md`, « DRL2g »; `infra/orodruin/README.md`). Under `make -i` (typed,
+  `--ignore-errors`, or an `i` in an exported `MAKEFLAGS` or `GNUMAKEFLAGS`), make ignores the error of
+  a recipe line and of a prerequisite: a guard's `exit 1` on a line of its own, or a guard that is a
+  prerequisite, no longer stopped the command it protects (DRL2g found 116 such pairs besides the
+  drill's). The Makefile's head now reads the one-letter flags (the first word of `MAKEFLAGS`) and
+  stops with `make -i … would ignore the guards' refusals: nothing done. Run it again without -i`: no
+  target, no prerequisite, no read `$(shell …)` runs. An `i` in a long option
+  (`--no-print-directory`), in an option's argument (`-I infra`, `--debug=i`) or in a typed value does
+  not count; `-k`, `-j`, `-n`, `-s`, `-C` and sub-makes go on as before. **A `MAKEFLAGS` or
+  `GNUMAKEFLAGS` given on the command line is refused first** (r1): typed (`make -i MAKEFLAGS=`,
+  `make GNUMAKEFLAGS=i`), or after the `--` of an exported `MAKEFLAGS` or `GNUMAKEFLAGS`
+  (`MAKEFLAGS='i -- MAKEFLAGS='`). Such a `MAKEFLAGS` replaced the value the `-i` refusal reads while
+  make kept its `-i` (`Error 1 (ignored)`, then the command ran), such a `GNUMAKEFLAGS=i` gave `-i`
+  without writing it in `MAKEFLAGS`, and a typed `MAKEFLAGS=--no-print-directory` was refused with
+  `-i`'s words; the refusal now says `MAKEFLAGS or GNUMAKEFLAGS given on the command line would hide
+  make's own flags from the -i check: nothing done. Pass the flags themselves, or export MAKEFLAGS`.
+  An exported `MAKEFLAGS` (no assignment in it) goes on as before. The Makefile declares no `.IGNORE`
+  and assigns neither `MAKEFLAGS` nor `GNUMAKEFLAGS` (a `MAKEFLAGS += -i` after the head would give
+  `-i` the head never read), and tests forbid both. The drill's one-shell guard (DRL2g) stays,
+  defence in depth. Not refused, deliberately: the gestures that change the Makefile itself —
+  `make --eval='.IGNORE:'` or `--eval='MAKEFLAGS+=…'`, an exported `MAKEFILES`, `make -f <other
+  file>` (outside the 10/12 decision; the drill's guard already refuses `--eval`). Measured under GNU
+  Make 4.3 and 4.4.1. Nothing else changes for the operator: only `make -i`, and a `MAKEFLAGS` or
+  `GNUMAKEFLAGS` assigned on the command line, are no longer accepted (the drill's disarming included:
+  run it without them).
+  - Tests: `tests/unit/test_make_ignore.py` (every form of `-i` — typed, `--ignore-errors`, `-ki`,
+    `-ni`, `-i -j4`, `MAKEFLAGS=i`, `ik`, `i -- X=1`, `GNUMAKEFLAGS=i` — on the drill's check, arming
+    and disarming, a local read and the default goal: the fake python's journal empty, the refusal in
+    stderr; every form of a `MAKEFLAGS` or `GNUMAKEFLAGS` given on the command line, on `fault-rate`
+    (its guard on a line of its own), the drill's check and a local read, refused in its own words; a
+    guard on a line of its own stopping its call without `-i`; the legitimate forms reaching their
+    call, `-I infra`, `--debug=i` and an exported `MAKEFLAGS=--no-print-directory` included; a real
+    sub-make, and one under a parent's `-i`; a read `$(shell)` after the head never run; no `.IGNORE`,
+    no assignment of `MAKEFLAGS` or `GNUMAKEFLAGS`), `tests/unit/test_drill_ops.py` (DRL2g's tests
+    under `-i` on a copy of the Makefile without the two head blocks); mutants M5399 to M5405 and
+    M5164 to M5167 (`scripts/mutants/MKI1.py`).
+
+### Changed
+- **Azure's invariant machine runs in a job of its own, `invariants (py3.11)` and `invariants (py3.12)`, required as `lint + tests` is** (CIJ1, #1923; `docs/operations.md`, « La machine d'Azure dans un job à elle, requis »). On main's push of the 0.8.3's commit the suite took 22:50 and the machine, the last step of `lint + tests`, was cut by the job's 30 min. `ci.yml` changes by Jonathan's patch (`docs/patches/CIJ1-invariants-job.patch`: the sessions' App has no Workflows right): the same events, Pythons and budget (200 sequences on a pull request, 500 on a push), the night's database restored, a 20 min bound, no ChromaDB model (the machine never loads it); `lint + tests` keeps its name and its 30 min. Imladris's CD holds a release on the two new checks too (`REQUIRED_CHECKS`): a release from before CIJ1 (0.8.3 and earlier) waits an hour, then is refused, rollback included; the fallback stays `make imladris-start REF=<tag>`. The night's guard sums the `invariants` job's tests with those of the `lint + tests` of the same Python, the mutants' count read in `lint + tests` alone. Jonathan's gestures, in order: apply the patch and merge; then add the two checks to the rule of main; then, once the CD has deployed 0.8.4, `make imladris-cd-install`.
+  - Tests: `tests/unit/test_host_cd.py`, `tests/unit/test_night_guard.py`, `tests/unit/test_workflows.py`; mutants M8638–M8641 (`scripts/mutants/CIJ1.py`), M8642–M8647 and CI12's re-anchored (with the patch).
+- **The drill's image reads its rhythm in the arming, and bounds it: once a day at most (23 h apart at
+  least), a slot never played twice** (DRL2a, #1909; `docs/design/drill-rythme.md` §11, §12; `docs/design/drill-banc.md`
+  §2.1, §2.3, §2.4, §4; the threat model, boundary 10). Jonathan's decisions of 08/12 (Q-R1 to Q-R4).
+  The arming (`armed.json`) and the permit may now carry a rhythm, `days` (weekdays, each once, in the
+  week's order, 1 to 7) and `at` (one UTC hour, `HH:MM`), both or neither; the image's cap reads them
+  (`drill.read_rhythm`), and an arming out of it is `disarmed`, its reason said. An occurrence plays
+  within 30 min of a slot of the rhythm armed, else `off_schedule`. The registry now holds once a day
+  at most whatever the rhythm: a slot already in it refuses with the new code `already_played`, and
+  23 h at least between two occurrences, else `too_soon` (it was 6 days). A permit of another rhythm
+  than the arming's is `permit_mismatch` (« re-arm »). The pulse (`drill.json`) carries the rhythm
+  armed (`rhythm`: `days`, `at`), absent for an arming without one; `check` takes `--days` and `--at`
+  and says the rhythm and its next occurrence; `fingerprint` adds `days`. **Nothing changes for the
+  bench**: an arming and a permit of DRL1, without a rhythm, play at the drill file's (Tuesday 19:00),
+  with no re-arming; the YAML, hence its fingerprint, unchanged. The rhythm is written by the arming
+  of DRL2b, shown by the console in DRL2c; an Imladris older than this image refuses a pulse carrying
+  `rhythm` and a permit carrying `days` and `at`, so Imladris is updated first. "Once a day" reads
+  as 23 h apart, not as a calendar day: after a re-arming at another hour, two occurrences may fall on
+  the same UTC day, more than 23 h apart.
+  - Tests: `tests/unit/test_scheduled_drill.py` (the rhythm and its cap, its slots and its next
+    occurrence, the 23 h and the slot played, the permit's rhythm, the pulse, `check`, a DRL1 arming
+    unchanged; three tests of the weekly registry now say the daily one); mutants M6141 to M6146
+    (`scripts/mutants/DRL2a.py`).
+- **The drill's arming takes its rhythm, `DAYS=tue,fri AT=19:00`, and the scheduled start wakes
+  Orodruin each armed day** (DRL2b, #1910; `docs/design/drill-rythme.md` §5, §12;
+  `docs/design/drill-banc.md` §2.1, §2.4, §3.1, §5.1, §6.1; `docs/design/orodruin-contract.md`).
+  Jonathan's decisions of 08/12 (Q-R1 to Q-R5). `make orodruin-drill-arm` and `make orodruin-drill-check`
+  take `DAYS` and `AT`, both or neither, on the command line only (from the environment they do
+  nothing; `make orodruin-drill-disarm` reads none of them, and one exported in the shell never stops
+  it); without them, DRL1's arming as it was: no rhythm in `armed.json`, the permit or the pulse.
+  A rhythm out of the image's cap is refused before any write, with the image's reason word for word;
+  an image older than DRL2a refuses a rhythm (`make orodruin-push` first). The arming writes the rhythm
+  in the arming, the permit, the timer (`OnCalendar=Tue,Fri *-*-* 19:00:00 UTC`) and the pulse. The
+  check hands the rhythm to the image's check (the one given, else the arming's when it arms the same
+  drill, else none) and says it
+  and where it comes from. The scheduled start: `drill_autostart_at` takes several days
+  (`"tue,fri 18:40"`, default `"tue 18:40"`, each day once), the ARM template's `weekDay` becomes the
+  array `weekDays`; the arming refuses a Logic App that misses an armed day, or wakes on another, and
+  says the value to apply (« apply first »), each day carried back across midnight. **The first apply
+  after this lot redeploys the Logic App and leaves it `Disabled`: re-arm right after.** A new guard:
+  a rhythm whose longest gap, plus a day, exceeds the channel's retention is refused (the permit would
+  expire between two occurrences); the retention is read from the new output `channel_retention_days`
+  (`RETENTION=<days>` when the Terraform state is unreadable; the output absent, a module older than
+  this lot: judged at 8 days, said). The cost of a rhythm is said at the arming and the check, never a
+  refusal. To measure at the bench: the two-day Recurrence, and the allowed values of an `Array`
+  parameter judged per element.
+  - Tests: `tests/unit/test_drill_ops.py` (an arming without a rhythm unchanged, a `tue,fri` arming
+    everywhere, across midnight, a missed armed day, an old image, the check's rhythm, both or
+    neither, the cap, the retention read and guarded, the cost, the Makefile from the command line and
+    from the environment), `tests/unit/test_drill_autostart.py` and
+    `infra/orodruin/tests/drill_autostart.tftest.hcl` (the days, the variable's validations, the
+    retention output); mutants M6147 to M6151 and M6157 (`scripts/mutants/DRL2b.py`); M5899 (DRL1c) follows the
+    variable's new validation.
+- **Imladris and the console follow the drill's rhythm armed: the occurrence expected, the next one,
+  the one before and Orodruin's silence read in the permit, never in the pulse alone; the console
+  says « DRILL », the rhythm, and the commands to copy for another one** (DRL2c, #1911;
+  `docs/design/drill-rythme.md` §7.2, §10, §12; `docs/design/drill-banc.md` §2.1, §2.4, §3.2, §4, §5.3,
+  §6.1; `docs/dagorlad.md`; `docs/design/console.md`; `docs/glorfindel.md`; the threat model,
+  boundary 10). Jonathan's decisions of 08/12 (Q-R4, Q-R7). The watch reads the rhythm armed in the
+  permit listed in the channel (`days`, `at`), the drill file's when it holds none or when no permit
+  is listed: a `tue,fri 19:00` drill expects Friday's slot, and its absence is `not_run` for Friday's slot
+  (2 h after its hour, the next UTC day for a late slot), never an alarm for a day not armed. The pulse's rhythm is held to the permit's: another one, or an
+  occurrence said without one under a permit that holds one, is « re-arm expected » (code `rhythm`);
+  the arming's pulse, which says no occurrence, may hold none. « Orodruin silent » follows the largest
+  gap of the rhythm plus a day (8 days for one day a week, 5 for Tuesday and Friday, 2 for every day).
+  The occurrence before is the rhythm's slot before (two `unknown` in a row: Tuesday then Friday). The
+  occurrences' states are kept for 90 days, whatever their number (it was the last 12).
+  `already_played` is said with a mention, like `too_soon`. The verdict carries the rhythm followed
+  (`rhythm`: `days`, `at`, `from`) and, after a re-arming whose next slot comes less than 23 h 30
+  (`MIN_GAP_S` + `WINDOW_S`) after the last slot played, when the image will play again (`allowed`,
+  a prudent bound drawn from the planned hour). The bot says a rhythm armed beside
+  the next occurrence; at the file's rhythm its text is DRL1's. On Dagorlad, the line « WEEKLY DRILL »
+  becomes « DRILL »: the rhythm (« armed » or « the drill file's »), « next allowed after … », and the
+  dry run then the arming to copy into a terminal (`make orodruin-drill-check DRILL=… TARGETS=VM_NAME
+  DAYS=… AT=…`, then `make orodruin-drill-arm` with the same arguments; `commands` in
+  `GET /api/dagorlad/drill`): no field, no button that arms, no route that writes. The tile of the
+  last proof says « from the drill ». **Nothing changes in what Imladris judges for a drill armed
+  without a rhythm**: the file's Tuesday 19:00, a week apart, 8 days of silence. The « DRILL » label,
+  the file's rhythm and the commands to copy show for every drill. Imladris already read DRL2's pulse and permit
+  (DRL2a's shared readers): this lot proves it through the channel's pull, so Imladris can be updated
+  before Orodruin is re-armed with a rhythm.
+  - Tests: `tests/unit/test_drill_watch.py` (a DRL1 arming unchanged, `tue,fri` Friday expected and
+    its absence, a day not armed, the slot before, the silence by the largest gap, the permit and the
+    pulse of two rhythms, the arming's pulse, no permit, the next allowed, 90 days kept,
+    `already_played`, the bot's rhythm, the image's cap held equal, DRL1's and DRL2's documents
+    pulled, the console's commands and the line rendered and escaped; the console's empty answer
+    now carries `commands`); mutants M6152 to M6156 (`scripts/mutants/DRL2c.py`).
+- **Imladris says a disagreement of the drill's arming at once, keeps the mark of a slot played,
+  and mentions an unread channel at the rhythm armed's silence** (DRL2d, #1915;
+  `docs/design/drill-rythme.md` §5, §7.3, §11, §12; `docs/design/drill-banc.md` §3.2, §4;
+  `docs/dagorlad.md`; `docs/design/console.md`; `docs/glorfindel.md`; the threat model, boundary 10).
+  A rhythm, a fingerprint or a drill changed that disagree with the permit are « re-arm expected » as
+  soon as the watch sees them, even when an occurrence played on the slot both rhythms share (before:
+  only at the next slot the permit alone expected); that slot's result is kept in the history, shown
+  under « before: » in the console and said in the reason. The arming's own pulse that holds another
+  rhythm than its permit is « re-arm expected » with its own code, `arming_rhythm`, never an
+  occurrence's. The mark of a slot played is kept apart from the slot's last state (`marked` in the
+  watch's store): an `already_played` refusal of the same slot no longer erases « next allowed after
+  … », a prudent bound drawn from the planned hour (23 h 30: `MIN_GAP_S` + `WINDOW_S`). The history
+  never keeps a slot to come. Jonathan's decision of 09/12: the unread channel (`channel_unread`) is
+  mentioned after the rhythm armed's silence (its largest gap plus a day: 8 days for Tuesday alone, as
+  before, 5 for Tuesday and Friday, 2 for every day; 8 days when no rhythm reads), never after a fixed
+  8 days: `UNREAD_MENTION_S` is gone. The commands to copy on Dagorlad name the target `VM_NAME`
+  instead of `<vm>`, which zsh read as a redirection.
+  - Tests: `tests/unit/test_drill_watch.py` (the disagreement on the common slot for the three
+    checks, the arming's pulse of another rhythm, `already_played` after the proof, the history never
+    to come, the unread channel per rhythm and never at the pulse's alone, a late slot's `not_run` the
+    next UTC day, the commands pasted in zsh and escaped with the console's own `esc`); mutants M7696
+    to M7700 and M6385 (`scripts/mutants/DRL2d.py`).
+- **The minor findings left by the reviews of LIBC2, SRV2, CIJ1 and ISO6c, tidied: texts and tests made exact, no behaviour changed** (MIN084, #1934). The written exceptions of both Dockerfiles: LIBC2's comment no longer leans on OSSL1's (removing one exception leaves the other's comment and its test standing, the block read from the first exception listed), the check of the packages installed reads the layer from the Dockerfile, before it is compared with the instruction written in the test, and names what it found (a package slipped into the layer fails it first), and the manual's OSSL1 brick says it was the first of two. The proofs say where SRV2's mutant makes DETECT's two names touch (in the test's DOM, nothing measured); the release list says CIJ1's exception (`make imladris-cd-install` after the CD deployed 0.8.4, never before); three cross-references name their real section; a test comment counts three checks, not four; the test that waited for CIJ1's patch of `ci.yml`, now applied and gone, keeps only what still holds (the `invariants` job in `ci.yml`, its two checks required), its dead branch removed; the ISO6c reason at approval reads as it is (always the fallback, but for a cut that answered Windows or is still pending).
+  - Tests: `tests/unit/test_image_cves.py`, `tests/unit/test_workflows.py`, `tests/unit/test_host_cd.py`; mutant M5168 (`scripts/mutants/MIN084.py`).
+
+### Fixed
+- **The drill's image closes on a registry line whose slot does not read, checks the slot's window
+  again once its lock is held, and refuses an empty day in `DAYS`** (DRL2d, #1915;
+  `docs/design/drill-rythme.md` §5; the threat model, boundary 10). A line of
+  `runs/orodruin/drills/played.jsonl` whose `occurrence` is empty, `null`, a number or not an hour
+  makes the registry unreadable (`too_soon`): it never reads as a line without one, which would
+  reopen the slot; a line without the key plays as before. One reading of the clock, under the lock,
+  serves the slot's window (`off_schedule`, « once the lock is held »), the 23 h gap and the hour the
+  registry writes: an occurrence never registers out of its slot's window, however the clock moved
+  while the permit was rewritten. `DAYS=tue,`, `DAYS=,tue` or `DAYS=tue,,fri` is refused with its
+  reason (« holds an empty day between its commas »), at the arming as in the image; days written
+  well read as before. The threat model now says, as a limit, that a registry emptied or a clock
+  moved ahead on Orodruin reopens a slot or bypasses the 23 h: the cap bounds the timer, not root.
+  - Tests: `tests/unit/test_scheduled_drill.py` (the slot that holds no time, the line without the
+    key, the window checked again under the lock, a ticking clock, the empty day, the days written
+    well); mutants M6158 to M6160 and M6384 (`scripts/mutants/DRL2d.py`).
+- **The drill's arming and disarming, hardened before the first two-day re-arming** (DRL2e, #1916;
+  `docs/design/drill-rythme.md`, « DRL2e »; `infra/orodruin/README.md`; `docs/operations.md`;
+  `docs/design/drill-banc.md` §2.1). `make orodruin-drill-disarm` reads neither `DRILL` nor
+  `TARGETS` (nor `DAYS`, `AT`, `RETENTION`): a `TARGETS=all`, a `DRILL=` that is no name, or either
+  exported in the shell no longer stops it — the permit removed, the scheduled start disabled, the
+  timer stopped. An arming that fails once `armed.json` is written (a 403 on the permit, the scheduled
+  start, the pulse, the units, the timer) now stops the timer (`systemctl disable --now`) before saying
+  the arming is partial and the command of the disarming; a timer that does not stop is said after the
+  first failure, never in its place. The channel's retention is Terraform's output
+  `channel_retention_days` first: `RETENTION=` is taken only when the state does not read, and, the
+  output read, a different `RETENTION=` is said, never judged — before, a value typed too high replaced
+  the output and armed a permit the channel deletes before the next slot. `RETENTION=²` (a digit out of
+  ASCII) is refused as `RETENTION=0`, never an exception. A `MAKEFLAGS` or a `GNUMAKEFLAGS` exported in
+  the shell carrying `DRILL`, `TARGETS`, `DAYS`, `AT` or `RETENTION` is refused by the check and the
+  arming (the guard reads the environment make received; Linux only, a recursive make or a `MAKELEVEL`
+  exported in the shell not judged; flags alone, `make -C` and `make -n` go on). The guards of origin
+  and the arming's refusal are in English, and the help and the refusals give `TARGETS=VM_NAME`, never
+  `<vm>`. Without `DAYS`, the arming is DRL1's to the byte.
+  - Tests: `tests/unit/test_drill_ops.py` (the disarming by its command and its Make target with
+    `TARGETS=all`, a bad `DRILL=`, the variables exported; a re-arming of DRL1 failing at each step after
+    its file, the timer stopped, the permit left the old one; the timer that does not stop; the
+    DAYS-less arming's bytes, at a fixed clock, DRL1's; the retention's output first, `RETENTION=`
+    apart, digits out of ASCII; `MAKEFLAGS` and `GNUMAKEFLAGS` exported refused, flags alone, a sub-make
+    and `make -n` going on), `tests/unit/test_drill_autostart.py` (each value
+    handed to the template checked against its parameter's declared type; `weekDays` an `Array`) and
+    `infra/orodruin/tests/drill_autostart.tftest.hcl`; mutants M7691 to M7695
+    (`scripts/mutants/DRL2e.py`); M6157 (DRL2b) re-anchored: the disarming has no guard of origin left.
+- **The drill's minor points** (DRL2f, #1929; `docs/design/drill-rythme.md`, « DRL2f »;
+  `docs/design/console.md`; `docs/design/drill-banc.md`; `docs/dagorlad.md`;
+  `docs/design/modele-de-menace.md`). Under « re-arm expected », said as soon as the disagreement is
+  seen, the drill's thread now posts one message more when this slot's occurrence settles (its proof,
+  its `missed`): the bot's key holds the slot's state and code once it is one of the occurrence's
+  states, never one message per code of the wait. On deployment, an installation whose current verdict
+  is already a « re-arm expected » with a settled slot sees its key change: one message more, once, at
+  the bot's first pass. A slot missed under a disagreement is said first by the bot (« ❌ missed on
+  this slot ») and its chip is red in the console, its mention kept. For another rhythm, the console's
+  commands to copy name the Logic App's apply — `make orodruin-plan`, then `make orodruin-lock`,
+  `drill_autostart_at` set as the check says — before `make orodruin-drill-arm`, never `terraform`
+  itself; the same rhythm's re-arming, the check then the arming, is shown only when a re-arming is
+  expected (`rearm` in `/api/dagorlad/drill`): its commands are DRL2c's to the byte, the line that
+  shows them (« the same rhythm, re-armed: … ») is new. The arming's and the check's guard of an
+  exported `MAKEFLAGS` or `GNUMAKEFLAGS` refuses an assignment they carry, an escaped blank
+  (`DRILL_RETENTION\ =999`, which make reads as `DRILL_RETENTION`'s assignment), a newline (the guard read line by
+  line and missed what follows it; it now reads it as a blank) or a `$` (a `$(…)` in the name) among them: `DRILL_RETENTION=999`
+  passed before Terraform's output, `ORO_TF=` or `PYTHON=` before the command, `ORO_DRILL_ORIGIN=:` or
+  `MAKELEVEL=1` before the guard itself; `DRILL_VMS=` (a public name of `orodruin-exercise`) is
+  refused too, a prudent refusal. The guard is an `override` (neither the command line nor
+  `MAKEFLAGS` replaces it), a `MAKELEVEL` spares it only when it comes from the environment, and
+  `make -e` or `--eval` are refused; flags alone, `make -C` and `make -n` go on. It guards against an
+  accident; against a hostile environment it is no boundary: an exported `MAKEFILES` changes the Makefile before it, a
+  `SHELL=` or a `MAKELEVEL=` from `MAKEFLAGS` enter its line before its refusal.
+  - Tests: `tests/unit/test_drill_watch.py` (the bot's thread from the waiting slot to its proof, a
+    second code of the wait not reposted; the missed slot said first and red; the commands and the text
+    rendered for another rhythm and the same, the same rhythm's line only under a re-arming expected),
+    `tests/unit/test_drill_ops.py` (assignments in an exported `MAKEFLAGS` and `GNUMAKEFLAGS`, the
+    guard's own name, `MAKELEVEL`, a name ending in an escaped blank or tab, a newline and a `$(…)` in
+    a name among them; `make -e` and `--eval`; the guard not replaced from
+    the command line; DRL1's bytes test fails by an assertion naming the command, never
+    `StopIteration`), `tests/unit/test_scheduled_drill.py` (one line per bound over the whole wait);
+    mutants M7762 to M7770 and M5393 to M5395 (`scripts/mutants/DRL2f.py`).
+- **The drill's arming guard holds under `make -i`, and the console no longer promises « no apply »**
+  (DRL2g, #1931; `docs/design/drill-rythme.md`, « DRL2g »; `infra/orodruin/README.md`;
+  `docs/operations.md`; `docs/design/console.md`; `docs/design/drill-banc.md`; `docs/dagorlad.md`).
+  The recipe of `make orodruin-drill-check` and `make orodruin-drill-arm` had three lines: the guard of
+  origin, then `DRILL` and `TARGETS` required, then the call to `drill_ops.py`. Under `make -i` (typed,
+  or an `i` in an exported `MAKEFLAGS` or `GNUMAKEFLAGS`), make ignores a recipe line's error and runs
+  the next one: the guard's refusal was ignored, and `drill_ops.py` ran with what it refused — a `DAYS`
+  exported in the shell, an assignment in an exported `MAKEFLAGS`, an arming without `TARGETS`. The
+  three are now one recipe line, one shell: the guard's `exit` stops the call, and `make -i` only exits
+  0. Its words, its meaning and its `override` are kept; the disarming, which has no guard, is
+  untouched. Measured under GNU Make 4.3 and 4.4.1. Under « re-arm expected », the console's
+  same-rhythm line said « no apply »: false when the Logic App wakes Orodruin on other days than the
+  permit's, the check then answering « apply first, drill_autostart_at = … ». The console never knows
+  the Logic App: the line now says the check tells whether the apply comes first, and names it
+  (`make orodruin-plan`, then `make orodruin-lock`); its commands stay DRL2c's, to the byte.
+  - Tests: `tests/unit/test_drill_ops.py` (the check and the arming under `make -i`, `MAKEFLAGS=i`
+    and `GNUMAKEFLAGS=i` exported: a `DAYS` exported, an assignment in `MAKEFLAGS`, an arming without
+    `TARGETS` — the fake python's log empty, the guard's words in stderr; `-i`, `-j4`, `-k` legitimate
+    calls reaching `drill_ops.py` once; the disarming under `-i` untouched),
+    `tests/unit/test_drill_watch.py` (the same rhythm's line, rendered, leaves the apply to the check);
+    mutants M5396 to M5398 (`scripts/mutants/DRL2g.py`).
+- **A block's text says what isolating the VM would cut, by the VM's system** (ISO6c, #1925 ; `docs/glorfindel.md`, « Le blocage et les sessions déjà ouvertes »). « Blocked: new connections only; a session already open is not cut. » stays; « Isolating the VM cuts it. » was true under Linux only (the isolation drains nothing under Windows). It now reads « Isolating the VM cuts its host TCP sessions (Linux). » or « Isolating the VM does not cut it either (Windows). », the system read in what the watch already holds, with no call of its own: the block's drain that answered Windows (`unsupported`), else the cycle's enquiry (`systeme`). Known by neither — the default, the enquiry running with `GLORFINDEL_ENQUIRY=loop` alone — the sentence promises nothing: « Isolating the VM cuts its host TCP sessions under Linux only, not under Windows. ». The card that proposes the block, the feed, the executed card and the unreadable proof follow. The reason of a block's check brought down by its cut follows the same order: « isolate the VM to cut them » under Linux, « isolating the VM does not cut them either (Windows) » under Windows, « isolating the VM cuts them under Linux only, not under Windows » unknown (at an approval too, which has no enquiry); a cut still running stays « isolate the VM to cut them » (its `ss -K` ran: Linux). The block's own text does not enter what the model reads; that reason does, by `outcome.error` and `outcome.reason` in the memory's past cycles (`docs/raisonnement.md` §2.1) — no edit of `_build_user_message()`, `_SYSTEM_PROMPT` or `few_shot_examples.yaml`.
+  - Tests: `tests/unit/test_block_cut.py`; mutants M8648–M8653 (`scripts/mutants/ISO6c.py`).
+- **The lift machine reads a third party after an exercise verdict the way the product does, and the thirty-day test fits under the release gate's load** (REL084b, #1939). The gate of 0.8.4 failed LV3 on a drill exercise lifted while a third party had acted on the VM at the verdict's moment, then `FlakyStrategyDefinition`. The oracle, not the product: the test's clock ran about half an hour ahead of the real clock, and the gesture reads the door again up to the real clock, or the verdict's moment, never before, floored to the whole second; a third party the test placed after the verdict, or in the fraction of its second, fell outside that read. In production the real clock is past every event the log shows, and the log is a minute or two late: the gap does not arise. The machine now starts on a whole second and gives the gesture its own clock; the exercise lifted with a third party seen is still a failure of LV3. The thirty-day test ran the recovery machine at the gate's 2 000 sequences inside its own pytest (87 of its 96 s alone, past 300 s under the gate): it now runs it at the machine's 60, the dates it tests show in every sequence (from about 90 s to about 13 s locally, measured at the gate's depth).
+  - Tests: `tests/unit/test_invariants_lift.py` (`test_a_third_party_after_the_exercise_verdict_holds_the_gesture`, six sequences frozen, one third party on the VM itself), `tests/unit/test_door_facts.py`; mutant M5175 (the gesture reads the door up to the verdict's moment alone, not the real clock).
+
 ## [0.8.3] — 2026-12-09 — "the drill reads Azure's answer"
 
 ### Security
