@@ -6129,10 +6129,22 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The nightly invariants run on Linux as two slices of 5,000 sequences, each with its own seed, each machine stopping green under its time budget and saying what it played, of what was asked, and its seed; a counterexample stays red with the seed and size of its batch, read by the night's issues; the workflow's patch is Jonathan's; mutants M6002-M6006 caught; a red job of no name expected said unread, the harness never inheriting the night's variables, mutants M6007-M6011 caught"
+    etat: livree
+    release: "0.7"
+    version: "0.8.5"
+    lots: [NGT2, NGT2b]
+    issue: 1941
+    doc: docs/design/preuves.md
+
+  - id: s-nuit-mineurs
+    composant: socle
+    poste: s-prouver
+    nom: "The night's two slices say each chance with its base: the same seed about 1 in 10^9, one batch on the seed of a batch of the other slice of the order of 1 in 10^7, that batch alone replayed; the watch's Graph token refusal said once per token and per reader, in the code as in the doc"
     etat: main
     release: "0.7"
-    lots: [NGT2, NGT2b, MIN086]
-    issue: 1941
+    lots: [MIN086]
+    issue: 1951
+    pr: 1952
     doc: docs/design/preuves.md
 
   - id: s-nuit-journaux
