@@ -1112,7 +1112,7 @@ def test_a_required_check_on_the_second_page_counts(h0, red):
     """GitHub pages the check runs: a required one red, or present, only on page 2 is read."""
     h0.fake.check_runs_per_page = 7
     late = _check("lint + tests (py3.11)", "failure" if red else "success")
-    # Page 1: three checks not required, then four that hold; page 2: the other four, then the late one
+    # Page 1: three checks not required, then four that hold; page 2: the other three, then the late one
     # (CIJ1: eight hold, the seven main requires and the image's).
     h0.fake.gh["checks"][h0.commits["c2"]] = ([_check("notify"), _check("roadmap"), _check("core alone")]
                                               + [_check(n) for n in HOLDING if n != late["name"]] + [late])

@@ -1069,8 +1069,8 @@ ordre que le texte du blocage seul :
 - sinon, pour une coupure refusée ou en échec, des sessions restantes, un fournisseur sans la coupure ou une
   preuve perdue, le système de l'enquête du cycle : Linux, « isolate the VM to cut them » ; Windows, la
   phrase ci-dessus ; inconnu, « isolating the VM cuts them under Linux only, not under Windows » — sans
-  promesse. L'approbation (la file signée, la reprise du disjoncteur) ne tient pas d'enquête : une preuve
-  perdue y dit toujours le repli, sauf une coupure qui a répondu Windows ;
+  promesse. L'approbation (la file signée, la reprise du disjoncteur) ne tient pas d'enquête : la raison y
+  dit toujours le repli, sauf une coupure qui a répondu Windows, ou encore en cours (ci-dessous) ;
 - une coupure encore en cours (`pending`) : son `ss -K` a tourné, la VM est sous Linux, « isolate the VM to
   cut them ».
 

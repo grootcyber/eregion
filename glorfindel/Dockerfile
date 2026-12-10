@@ -29,8 +29,9 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 # version; they bring no other package (apt-get install --dry-run on the base, measured on 09/12).
 # Remove libc6 and libc-bin from the layer as soon as the base digest carries them at 2.41-12+deb13u6 or newer:
 # in the very PR of Dependabot's bump that brings it (docs/operations.md, « Les images publiées »); the layer
-# itself leaves with the last of its exceptions. If Debian replaces this version, the build breaks loudly, as
-# for OSSL1 — on purpose. Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
+# itself leaves with the last of its exceptions. If Debian replaces this version, apt-get no longer finds it and
+# the build breaks loudly — on purpose: the decision is taken again, never another version slipped in unseen.
+# Both Dockerfiles, byte for byte (tests/unit/test_image_cves.py).
 RUN apt-get update && \
     apt-get install -y --no-install-recommends openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 && \
     rm -rf /var/lib/apt/lists/*

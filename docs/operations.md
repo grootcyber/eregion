@@ -7352,6 +7352,9 @@ make release-draft VERSION=0.4.4 [NOTES=notes.md] [DRY_RUN=1]   # après sa fusi
 - **Une release qui change l'agent du CD** (`infra/glorfindel-host/cd/`, H1c par exemple) : `make
   imladris-cd-install` avant de la publier, depuis un checkout de `main` qui la porte.
   L'agent ne se remplace jamais lui-même (`infra/glorfindel-host/README.md`, « Le CD d'Imladris »).
+  **Sauf CIJ1** (la 0.8.4) : `make imladris-cd-install` **après** que le CD a déployé la 0.8.4, jamais
+  avant — installé trop tôt, l'agent refuserait toute release d'avant CIJ1, la 0.8.3 comprise
+  (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », « CIJ1 change l'agent »).
 - **Après la publication** : Imladris la déploie seul (son CD) ; pour Orodruin, `make orodruin-start` suffit
   — son image plus ancienne que la release, il pousse celle-ci, vérifiée (OI3, « Les images publiées »).
 - **Aucun chemin ne publie** : rien ne fait d'un brouillon une release. `tests/unit/test_release.py`

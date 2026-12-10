@@ -729,8 +729,8 @@ La machine d'invariants d'Azure quitte le job `lint + tests` de `ci.yml` pour un
 `invariants (py3.11)` et `invariants (py3.12)`, requis comme le reste (le pourquoi et ce qui a été mesuré :
 `docs/operations.md`, « La machine d'Azure dans un job à elle, requis »). Le patch porte `ci.yml`, ses tests
 (`tests/unit/test_workflows.py`), les mutants de CI12 ré-ancrés et ceux de CIJ1 sur le workflow
-(`scripts/mutants/CIJ1-workflow.py`) ; jamais lui-même. `tests/unit/test_workflows.py` vérifie qu'il
-s'applique, ou qu'il l'est déjà, sur ses seuls fichiers, et, une fois retiré, que `ci.yml` a le job. **Les
+(`scripts/mutants/CIJ1-workflow.py`) ; jamais lui-même. Posé, puis retiré de l'arbre :
+`tests/unit/test_workflows.py` vérifie que `ci.yml` a le job et que ses deux checks sont requis. **Les
 gestes de Jonathan, dans l'ordre** :
 1. sur la branche de la PR, `git apply docs/patches/CIJ1-invariants-job.patch`, puis `git rm
    docs/patches/CIJ1-invariants-job.patch`, un commit, le push, et la fusion dans l'interface, CI verte ;
@@ -885,7 +885,7 @@ fichier de secrets.
 Et jamais, par une session de code (un lot, l'Orchestre, une session de rôle) : lire ou utiliser
 l'identité de lecture du banc, `~/.config/eregion-banc/` et `scripts/bench_reader.py`. Elle est à la
 seule session « Banc », lancée depuis son propre dossier, hors du dépôt (BRO1, décision de Jonathan du
-06/11 ; `docs/operations.md`, « L'identité de lecture du banc (BRO1) »). Le script refuse dans une
+06/11 ; `docs/operations.md`, « L'identité de lecture du banc (BRO1, #614) »). Le script refuse dans une
 session du dépôt (`EREGION_AGENT_SESSION`) ou dans le worktree d'un lot.
 
 Les questions de conception se posent à Jonathan en interactif, une à la fois (`AskUserQuestion`), en mettant
@@ -1092,9 +1092,9 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
        - `image (annatar)` ;
        - `invariants (py3.11)` ;
        - `invariants (py3.12)` (CIJ1, #1923, Jonathan, 09/12 : la machine d'invariants d'Azure dans un job
-         à elle, requise comme le reste ; `docs/operations.md`, « La machine d'invariants, dans son
-         job ». **Ces deux-là s'ajoutent après la fusion du patch qui crée le job**, jamais avant : un
-         check requis qu'aucun job ne produit fait attendre chaque PR) ;
+         à elle, requise comme le reste ; `docs/operations.md`, « La CI au bon endroit », « La machine
+         d'Azure dans un job à elle, requis ». **Ces deux-là s'ajoutent après la fusion du patch qui crée
+         le job**, jamais avant : un check requis qu'aucun job ne produit fait attendre chaque PR) ;
      - **Require review from Code Owners** (SEC-K, #847, décision du 15/11 ; **posé le 18/11**) — **seulement une fois
        SEC-K fusionné** : avant, l'ancien `CODEOWNERS` (sa ligne `*`) ferait attendre chaque PR. Avec
        lui, une PR qui touche un chemin de `.github/CODEOWNERS` (ce que les workflows à secrets ou à
