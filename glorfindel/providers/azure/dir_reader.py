@@ -53,7 +53,6 @@ the test tenant is rare. Paged lists are `GraphReader.list`'s, with PGN1's end o
 from __future__ import annotations
 
 import os
-import re
 
 from eregion_core.identity_tenant import TEST_TENANT_ENV, tenants
 from eregion_core.inscription import token_claims
@@ -63,20 +62,12 @@ from eregion_core.orodruin import APP_DEFAULT_WIDS
 from glorfindel.providers.azure.authority import REGIONAL_ENV  # noqa: F401 (its tests read it here)
 from glorfindel.providers.azure.authority import AUTHORITY, RegionalRefused, central_only, refuse_regional
 from glorfindel.providers.azure.graph import SCOPE, GraphReader, NoGraph, Unreadable
+from glorfindel.providers.azure.graph import said_rights as _said   # shared with the watch's reader (V28a)
 
 CLIENT_ENV = "EREGION_DIR_READER_CLIENT_ID"
 CERTIFICATE_ENV = "EREGION_DIR_READER_CERTIFICATE"
 CERTIFICATE_DEFAULT = "/root/.eregion/dir-reader/reader.pem"    # docker-compose.yml, IR1ci
 READ_RIGHT = "Application.Read.All"         # the one right its token carries (§9.3, H-m)
-_RIGHT_NAME = re.compile(r"[A-Za-z0-9._]{1,80}")
-
-
-def _said(names) -> str:
-    """Rights a token names, as they may be said: Graph's permission names, nothing else copied."""
-    every = {str(x) for x in names}
-    shown = sorted(n for n in every if _RIGHT_NAME.fullmatch(n))[:5]
-    rest = len(every) - len(shown)
-    return ", ".join(shown) + (f" and {rest} other(s)" if rest else "")
 
 
 def _client_of(claims: dict) -> str:

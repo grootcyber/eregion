@@ -58,6 +58,8 @@ def request(table: str, cutoff: float) -> tuple[str, dict, str] | None:
 def _said(exc: Unreadable) -> str:
     """An Unreadable, in English: its kind, its status, Graph's filtered code — never its message."""
     code = f" {exc.code}" if exc.code else ""
+    if exc.kind == "right" and getattr(exc, "refused", ""):     # V28a: built by graph.watch_refusal, rights filtered
+        return f"the watch's Graph token refused ({exc.refused})"
     if exc.kind == "right":
         return (f"no right on Graph (HTTP {exc.status}{code}: {RIGHT} missing, or a sign-in log without "
                 "Entra ID P1/P2)" if exc.status else "no token for Graph")
