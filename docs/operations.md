@@ -6109,19 +6109,23 @@ par le ssh du statut, dans le conteneur de la watch (`docker exec eregion-watch 
 eregion_console.budget_status`), en lecture seule : la lecture de la console (`config_state.model_budget`,
 `priorities`), jamais une seconde. Elle dit :
 - chaque enveloppe, la dépense du jour sur la borne que la watch a écrite (`✓`, `⚠` à 60 % ou une part de VM ou de
-  campagne épuisée, `✗` à la borne ou disjoncteur sauté), ses appels, et la borne d'une campagne ;
+  campagne épuisée, `✗` à la borne ou disjoncteur sauté, `·` la borne inconnue), ses appels, et la borne d'une
+  campagne ; « no spend yet today » seulement quand les deux dépenses se lisent à zéro ;
 - la réserve des graves et ce qu'il en reste : les derniers dollars du réel, que les ordinaires ne prennent jamais
-  (le réel moins sa dépense, au plus la réserve, par `reserve_of` sur la borne écrite) — « touched » quand une grave
-  y puise, « spent » à zéro ;
+  (le réel moins sa dépense, au plus la réserve, par `reserve_of` sur la borne écrite) — « touched » quand la
+  dépense du réel dépasse ce que les ordinaires peuvent prendre (une grave y puise, ou le dépassement borné d'une part
+  admise d'ordinaire), « spent » à zéro ;
 - les VM essentielles qui y ont droit : chaque entrée `priority: essential` et ce qu'elle désigne aujourd'hui ;
 - le disjoncteur : ouvert, depuis quand et ce qu'il tient (les ordinaires, tout sauf les graves des VM essentielles,
   tout), une part de VM ou de campagne épuisée, un compte perdu compté plein ; la limite du fournisseur atteinte
   aujourd'hui, par sa carte : l'heure, le statut HTTP et le genre (`rate limit`, `quota`…), jamais le texte du
-  fournisseur ; sinon « closed ».
+  fournisseur ; sinon « closed », et « not known » quand une dépense du compte ne se lit pas (le registre la tient
+  pour perdue).
 
-Un compte absent se dit comme la console le dit ; un compte d'un jour d'avant, « no spend yet today » ; illisible,
+Un compte absent se dit comme la console le dit ; un compte d'un jour d'avant, « no call counted by the watch yet
+today » (`·`, pas `✓` : le fichier ne prouve pas l'absence de dépense, le journal du jour n'est pas lu) ; illisible,
 d'une autre forme ou d'un jour à venir, « unreadable » ; un conteneur qui ne répond pas (ou une image d'avant STB1),
-une ligne « unreadable » : le reste du statut continue. Rien n'est écrit sur la VM.
+une ligne « unreadable » sous l'en-tête daté : le reste du statut continue. Rien n'est écrit sur la VM.
 
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
 ([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Depuis GRD1 (#1364), avec les bornes en vigueur
