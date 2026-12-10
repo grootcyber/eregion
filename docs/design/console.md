@@ -396,8 +396,10 @@ Après I1F, AL1, C2 et A3 (27/10) :
   copier dans un terminal (`make orodruin-drill-check DRILL=… TARGETS=VM_NAME DAYS=… AT=…`, puis
   l'apply de la Logic App, `make orodruin-plan` puis `make orodruin-lock`, `drill_autostart_at` posé
   comme le check le dit, puis `make orodruin-drill-arm` aux mêmes arguments, `commands` de la
-  réponse, DRL2f) ; au même rythme, le check puis l'armement, sans apply (`rearm`), montrés sous
-  `rearm_expected` seulement (sous une preuve, rien n'attend de réarmement) : la page ne les lance pas,
+  réponse, DRL2f) ; au même rythme, le check puis l'armement (`rearm`), montrés sous
+  `rearm_expected` seulement (sous une preuve, rien n'attend de réarmement), le check disant si l'apply
+  vient d'abord (la page ne connaît pas les jours de la Logic App, qui peuvent ne pas être ceux du
+  permis : « apply first », DRL2g) : la page ne les lance pas,
   n'a aucun bouton qui arme et aucune route qui écrit. La tuile LAST PROOF de l'accueil dit
   « from the drill <nom> » quand la dernière preuve vient d'une occurrence du drill, avec la
   technique la moins récemment prouvée à côté (le biais du §1.1). Tout échappé, aucun script en ligne.

@@ -758,7 +758,8 @@ DRL2a (l'image : le rythme armé, le plafond)
 - La console montre aussi le rythme suivi (« armed » ou « the drill file's ») et les commandes
   à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm` ; depuis DRL2f,
   l'apply de la Logic App entre les deux pour un autre rythme, et le même rythme sous
-  `rearm_expected` seulement, sans apply : plus bas, « DRL2f »), au rythme suivi,
+  `rearm_expected` seulement, le check disant si l'apply vient d'abord : plus bas, « DRL2f » et
+  « DRL2g »), au rythme suivi,
   `TARGETS=VM_NAME` à remplir : Imladris ne connaît pas les cibles (`<vm>` jusqu'à DRL2d, qu'un
   zsh lisait comme une redirection). Aucun champ, aucun bouton qui arme,
   aucune route qui écrit (Q-R7). Les noms `weeklyLine`, `#weekly` et `weekly_drill()` restent.
@@ -849,9 +850,13 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
 - **La console dit l'apply.** Pour un autre rythme, les commandes à copier sont le check, l'apply de
   la Logic App (`make orodruin-plan`, puis `make orodruin-lock`, `drill_autostart_at` posé dans le
   `.tfvars` comme le check le dit), puis l'armement, au gabarit `TARGETS=VM_NAME` ; jamais
-  `terraform` lui-même. Au même rythme, rien ne change : le check puis l'armement, sans apply
-  (`rearm` de la réponse), montrés sous `rearm_expected` seulement (relecture r1 : sous une preuve,
-  rien n'attend de réarmement, la ligne se lisait comme une consigne).
+  `terraform` lui-même. Au même rythme, les commandes ne changent pas, à l'octet : le check puis
+  l'armement (`rearm` de la réponse). La ligne qui les montre est nouvelle (« the same rhythm,
+  re-armed: … ») : avant DRL2f, une seule ligne (« another rhythm … ») donnait ces deux commandes
+  pour tout réarmement ; celle-ci ne se montre que sous
+  `rearm_expected` (relecture r1 : sous une preuve, rien n'attend de réarmement, la ligne se lisait
+  comme une consigne). Elle disait « no apply » : DRL2g la corrige, le check dit si l'apply vient
+  d'abord.
 - **La garde de `MAKEFLAGS`, une affectation refusée.** Une affectation venue de la ligne de commande, ou
   d'un `MAKEFLAGS` exporté, passe devant les valeurs du Makefile : `DRILL_RETENTION=999` y passait
   devant la sortie Terraform, `ORO_TF=` ou `PYTHON=` devant la commande, et `ORO_DRILL_ORIGIN=:` ou
@@ -870,6 +875,30 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   `StopIteration`) ; la déduplication « une ligne par borne » de l'image (`_ready`, `_dropped`) est
   tenue par un test sur toute l'attente.
 - Mutants M7762–M7770, M5393 (relecture r2), M5394 et M5395 (relecture r3). Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
+
+### DRL2g — la garde sous `make -i`, et l'apply au même rythme (#1931)
+
+**Fait.** Ce que la relecture croisée de DRL2f a trouvé :
+- **La garde de l'armement tient sous `make -i`.** La recette du check et de l'armement avait trois
+  lignes : la garde d'origine (`ORO_DRILL_ORIGIN`), puis `DRILL` et `TARGETS` exigés, puis l'appel à
+  `drill_ops.py`. Sous `make -i` (tapé, ou un `i` dans un `MAKEFLAGS` ou un `GNUMAKEFLAGS` exporté),
+  make ignore l'erreur d'une ligne de recette et lance la suivante : le `exit 1` de la garde était
+  ignoré, et `drill_ops.py` partait avec les valeurs qu'elle refusait (un `DAYS` exporté, une
+  affectation de `MAKEFLAGS`, un armement sans `TARGETS`). Le trou datait de DRL2b. Les trois sont
+  maintenant une seule ligne, un seul shell : la garde, puis `DRILL` et `TARGETS`, puis l'appel, chaînés ;
+  un `exit` arrête l'appel, et `make -i` ne fait que sortir en 0. Les messages, le sens et l'`override`
+  restent ; le désarmement, sans garde, n'est pas touché. Mesuré sous make 4.3 (le poste) et 4.4.1 (la
+  CI, l'image `python:3.12`) : avant, l'appel partait dans les quinze cas refusés ; après, aucun, et
+  `-i`, `-j4`, `-k`, `-s`, `-C`, `-n` légitimes passent comme avant (M5396, M5397).
+- **Au même rythme, la console ne promet plus « no apply ».** La Logic App peut ne pas réveiller
+  Orodruin les jours du permis (un permis `tue,fri 19:00`, une Logic App du mardi seul) : le check
+  répond alors « apply first, drill_autostart_at = … » (`drill_ops._read_start`). La console ne
+  connaît pas la Logic App : la ligne du même rythme dit que le check dit si l'apply vient d'abord, et
+  le nomme (`make orodruin-plan`, puis `make orodruin-lock`). Les commandes restent celles de DRL2c, à
+  l'octet (M5398).
+- La section DRL2f dit que l'identité à l'octet porte sur les commandes, et que la ligne qui les montre
+  au même rythme est nouvelle.
+- Mutants M5396–M5398. Rien ne change pour Jonathan.
 
 ### Les gestes de Jonathan, après les trois lots
 

@@ -594,7 +594,8 @@ make orodruin-drill-disarm                                                      
 #     MAKEFLAGS ou d'un GNUMAKEFLAGS exporté : celui-ci est refusé s'il porte une affectation (un blanc
 #     échappé, NOM\ =valeur, un saut de ligne ou un $ compris ; DRILL_VMS= aussi, refus prudent), et make
 #     -e ou --eval aussi (DRL2e, DRL2f ; Linux seulement ; un make récursif, ou un MAKELEVEL exporté dans
-#     le shell, n'est pas jugé). La garde protège d'un accident ; contre un environnement hostile, ce
+#     le shell, n'est pas jugé). Sous make -i aussi : la garde et l'appel dans un seul shell (DRL2g). La
+#     garde protège d'un accident ; contre un environnement hostile, ce
 #     n'est pas une frontière : un MAKEFILES exporté
 #     change le Makefile avant elle, un SHELL= ou un MAKELEVEL= venus de MAKEFLAGS entrent dans sa ligne
 #     avant son refus. Le désarmement n'en lit aucune et n'a pas de garde : ni
