@@ -20,7 +20,10 @@ they ran:
   type named, beside an invariant too (a sub-exception of a group, another test of the file); `timeout` — the step or the job cut by its bound (CI13's ground: no issue); `other` — red
   outside the machines' properties (the install, the collection, a process killed): no issue either.
   Whether a counterexample is the product's defect, the oracle's or the fake's is a human's triage;
-- **one issue per invariant and class** (`counterexample` and `error`), opened while none is open, else
+- **the slices** (NGT2, #1941): Linux plays its night in slices, one job each (`invariants (ubuntu-latest,
+  slice 2)`), macOS in one; every job is read. A red batch under a time budget names its own seed and size
+  (`its batch seed S, N sequences`), the ones that replay it, read before the run's;
+- **one issue per invariant and class** (`counterexample` and `error`, whatever slice or system), opened while none is open, else
   the open one commented — a later night never opens another. An issue is the bot's
   (github-actions[bot]) and carries its key in its body (`<!-- eregion-invariant-night: {...} -->`):
   anyone else's issue is never read, a key of the wrong shape is ignored, a closed issue counts for
@@ -54,7 +57,7 @@ import re
 import subprocess
 import sys
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 WORKFLOW = ".github/workflows/invariants.yml"
@@ -72,7 +75,9 @@ MACHINES = {
             "tests/unit/test_invariant_regressions_aws.py"),
 }
 SYSTEMS = {"ubuntu": "Linux", "macos": "macOS"}
-JOB_NAME = re.compile(r"invariants \((ubuntu|macos)-[\w.-]+\)")
+# A job of the night: `invariants (ubuntu-latest)`, and since NGT2 (#1941) a slice of Linux's,
+# `invariants (ubuntu-latest, slice 2)` — each slice read, none left out.
+JOB_NAME = re.compile(r"invariants \((ubuntu|macos)-[\w.-]+(?:, slice (\d{1,2}))?\)")
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SERVER = re.compile(r"https://[A-Za-z0-9.-]+")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -82,6 +87,9 @@ STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?")
 STEP = "##[group]Run "
 SEED = re.compile(r"Hypothesis seed (\d{1,19}) for every property test")
 EXAMPLES = re.compile(r"^\s*GLORFINDEL_INVARIANT_EXAMPLES: (\d{1,6})\s*$")
+# NGT2 (#1941): a machine under its time budget plays its sequences in batches of a seed each; a red batch
+# says its own (tests/unit/invariant_budget.py) — the seed and the sequences that replay it alone.
+BATCH = re.compile(r"its batch seed (\d{1,19}), (\d{1,6}) sequences: replay")
 SUMMARY = re.compile(r"\b\d+ (?:passed|failed|skipped|xfailed|xpassed|deselected|errors?)\b.* in \d+(?:\.\d+)?s\b")
 FAILED = re.compile(r"\b(\d+) failed\b")
 CUT = re.compile(r"##\[error\]The (?:action '[^']*' has timed out after \d+ minutes|operation was canceled)")
@@ -117,13 +125,15 @@ class Unexpected(RuntimeError):
 @dataclass(frozen=True)
 class Red:
     """What broke in one job of a night: its class, what it names (an invariant, an exception's type; empty
-    for a cut or another red), the machine and the system, the seed and the sequences of its step."""
+    for a cut or another red), the machine and the system, the seed and the sequences of its step (of its red
+    batch under a budget: what replays it), and the slice of the night it ran in (NGT2; None: the only one)."""
     klass: str
     name: str
     machine: str
     system: str
     seed: int | None = None
     examples: int | None = None
+    slice: int | None = None
 
 
 @dataclass
@@ -181,6 +191,9 @@ def _raised(lines: list[str]) -> list[str]:
 def judge_step(machine: str, system: str, lines: list[str], cut: bool = False) -> list[Red]:
     """The reds of one machine's step: none when pytest ended with nothing failed."""
     seed, examples = _first(SEED, lines), _first(EXAMPLES, lines)
+    batch = next((m for line in lines if (m := BATCH.search(line))), None)
+    if batch:                    # a red batch under a budget (NGT2): its own seed and size replay it
+        seed, examples = int(batch.group(1)), int(batch.group(2))
     summary = next((line for line in reversed(lines) if SUMMARY.search(line)), None)
     if summary is None:          # pytest never said its end: cut by its bound, or killed
         klass = "timeout" if cut or any(CUT.search(line) for line in lines) else "other"
@@ -201,17 +214,19 @@ def judge_step(machine: str, system: str, lines: list[str], cut: bool = False) -
 
 
 def judge_job(name: str, conclusion: str | None, log: str) -> list[Red]:
-    """The reds of one job of the night (`invariants (ubuntu-latest)`): none when it succeeded."""
+    """The reds of one job of the night (`invariants (ubuntu-latest)`, `invariants (ubuntu-latest, slice 2)`):
+    none when it succeeded."""
     m = JOB_NAME.fullmatch(name or "")
     if not m or conclusion == "success":
         return []
     system, cut = m.group(1), conclusion in ("cancelled", "timed_out")
+    part = int(m.group(2)) if m.group(2) else None
     reds = []
     for machine, lines in machine_steps(log).items():
         reds += judge_step(machine, system, lines, cut=cut)
     if not reds:
         reds = [Red("timeout" if cut or CUT.search(log) else "other", "", "", system)]
-    return reds
+    return [replace(red, slice=part) for red in reds]
 
 
 # ── GitHub ─────────────────────────────────────────────────────────────────────────────────────────
@@ -341,17 +356,22 @@ def week_nights(gh, slug: str, now: datetime, days: int, server: str, current: N
 
 # ── The week, by class ─────────────────────────────────────────────────────────────────────────────
 
-def _where(red: Red) -> str:
+def _where(red: Red, slices: bool = True) -> str:
     machine = {"azure": "Azure", "aws": "AWS"}.get(red.machine, "")
-    return ", ".join(x for x in (machine, SYSTEMS.get(red.system, "")) if x)
+    part = f"slice {red.slice}" if slices and red.slice else ""
+    return ", ".join(x for x in (machine, SYSTEMS.get(red.system, ""), part) if x)
 
 
 def week_count(nights: list[Night]) -> dict[str, list[tuple[str, Red]]]:
-    """Each class: (the night's day, a red) for every red of the nights, a night once per class and place."""
+    """Each class: (the night's day, a red) for every red of the nights, a night once per class and place — the
+    same invariant broken in both slices of one night (NGT2), with two seeds, counted once."""
     out: dict[str, list[tuple[str, Red]]] = {k: [] for k in CLASSES}
     for night in nights:
-        for red in dict.fromkeys(night.reds):
-            out[red.klass].append((night.day, red))
+        seen = set()
+        for red in night.reds:
+            if (key := (red.klass, red.name, red.machine, red.system)) not in seen:
+                seen.add(key)
+                out[red.klass].append((night.day, red))
     return out
 
 
@@ -364,7 +384,7 @@ def week_text(nights: list[Night], days: int) -> str:
              "| Class | Nights | What broke |", "|---|---|---|"]
     for klass, label in CLASSES.items():
         seen = count[klass]
-        broke = " ; ".join(f"{day[5:]}: " + " ".join(x for x in (red.name, f"({_where(red)})") if x)
+        broke = " ; ".join(f"{day[5:]}: " + " ".join(x for x in (red.name, f"({_where(red, False)})") if x)
                            for day, red in seen) or "—"
         lines.append(f"| {label} | {len({day for day, _ in seen})} | {broke} |")
     return "\n".join(lines) + "\n"
@@ -426,7 +446,8 @@ def _replays(reds: list[Red], run_id: int) -> str:
         path, machine, _ = MACHINES.get(red.machine, ("", "a machine not read", ""))
         seed = str(red.seed) if red.seed is not None else "not said"
         examples = str(red.examples) if red.examples is not None else "not said"
-        rows.append(f"| {machine}, {SYSTEMS.get(red.system, '')} | {seed} | {examples} |")
+        part = f", slice {red.slice}" if red.slice else ""
+        rows.append(f"| {machine}, {SYSTEMS.get(red.system, '')}{part} | {seed} | {examples} |")
         if red.seed is not None and path:
             commands.append(f"CI=true EREGION_HYPOTHESIS_SEED={red.seed} GLORFINDEL_INVARIANT_EXAMPLES="
                             f"{red.examples or 10000} python -m pytest {path} -q -s")
@@ -438,8 +459,8 @@ def _replays(reds: list[Red], run_id: int) -> str:
         text += "No seed in the log: a workstation cannot replay this night's draw.\n"
     text += ("The nights' database (the sequences that failed, the cache `invariants-db-`) is replayed only by a "
              "dispatch on GitHub (Actions, *Invariants (deep)*, *Run workflow*, with that `seed` and those "
-             f"`examples`): it restores the latest one, which only the Linux job saves (this night's: "
-             f"`invariants-db-{run_id}`).\n")
+             "`examples`; a seed given replays the first slice of Linux, and macOS): it restores the "
+             f"latest one, saved from Linux (this night's: `invariants-db-{run_id}`).\n")
     return text
 
 

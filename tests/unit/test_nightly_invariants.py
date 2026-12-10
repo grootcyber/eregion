@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from . import invariant_budget as ib
 from .hypothesis_seed import said
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -123,6 +124,20 @@ class World:
                "created_at": f"{day}T03:17:20Z", "head_sha": SHA}
         self.runs[run_id] = (run, jobs)
 
+    def sliced_night(self, run_id: int, day: str, slices: list[str | None], mac: str | None = None) -> None:
+        """A night of NGT2 (#1941): Linux in slices (`invariants (ubuntu-latest, slice N)`, each its log, None: green),
+        macOS one job."""
+        self.night(run_id, day, None, mac)
+        run, jobs = self.runs[run_id]
+        jobs[:] = [j for j in jobs if "macos" in j["name"]]
+        for n, log in enumerate(slices, start=1):
+            self._job += 1
+            jobs.append({"id": self._job, "name": f"invariants (ubuntu-latest, slice {n})",
+                         "conclusion": "success" if log is None else "failure"})
+            if log is not None:
+                self.logs[self._job] = log
+        jobs.append({"id": 1, "name": "database", "conclusion": "success"})
+
     def bot_issue(self, number: int, name: str, klass: str, **kw) -> None:
         self.issues.append({"number": number, "state": "open", "user": {"login": "github-actions[bot]"},
                             "body": "text\n" + ni.key_text(name, klass), **kw})
@@ -195,6 +210,50 @@ def test_the_same_invariant_on_both_systems_and_machines_is_one_issue(world):
                 "| the simulated Azure machine, macOS | 3 |"):
         assert row in text, row
     assert "tests/unit/test_invariants_aws.py -q -s" in text and "`tests/unit/test_invariant_regressions_aws.py`" in text
+
+
+# ── The night in two slices (NGT2, #1941) ─────────────────────────────────────────────────────────────
+
+def _batch_red(invariant: str, seed: int, batch_seed_of: int = 3) -> list[str]:
+    """A red under a time budget: the machine's own line (tests/unit/invariant_budget.py) before pytest's end."""
+    count = ib.Count("Azure machine", 5000, 1000, False, 900.0, 6600.0, seed, 2)
+    line = count.red(batch_seed_of, 1000, 500, ib.batch_seed(seed, batch_seed_of), AZURE)
+    out = broken(invariant, seed)
+    return out[:-3] + [line] + out[-3:]
+
+
+def test_both_slices_are_read_each_its_invariant_its_issue(world):
+    world.sliced_night(7, "2026-11-28", [job_log(broken("I7", seed=1)), job_log(broken("I11", seed=2))])
+    assert run(world) == 0
+    texts = {a[a.index("--title") + 1]: t for a, t in world.writes()}
+    assert set(texts) == {"Invariant night: I7, counterexample", "Invariant night: I11, counterexample"}
+    assert "| the simulated Azure machine, Linux, slice 1 | 1 | 10000 |" in texts["Invariant night: I7, counterexample"]
+    assert "| the simulated Azure machine, Linux, slice 2 | 2 | 10000 |" in texts["Invariant night: I11, counterexample"]
+
+
+def test_the_same_invariant_in_both_slices_and_macos_is_one_issue_and_one_row_of_the_week(world, tmp_path):
+    world.sliced_night(7, "2026-11-28", [job_log(broken("I7", seed=1)), job_log(broken("I7", seed=2))],
+                       job_log(broken("I7", seed=3)))
+    summary = tmp_path / "summary.md"
+    run(world, summary=summary)
+    ((args, text),) = world.writes()
+    assert args[1] == "create"
+    for row in ("| the simulated Azure machine, Linux, slice 1 | 1 |", "| the simulated Azure machine, Linux, slice 2 | 2 |",
+                "| the simulated Azure machine, macOS | 3 |"):
+        assert row in text, row
+    for seed in (1, 2, 3):
+        assert f"EREGION_HYPOTHESIS_SEED={seed} " in text
+    assert "| counterexample | 1 | 11-28: I7 (Azure, macOS) ; 11-28: I7 (Azure, Linux) |" in summary.read_text()
+
+
+def test_a_red_batch_under_the_budget_is_replayed_by_its_own_seed_and_size(world):
+    world.sliced_night(7, "2026-11-28", [None, job_log(_batch_red("I7", seed=99))])
+    run(world)
+    ((_, text),) = world.writes()
+    seed = ib.batch_seed(99, 3)
+    assert f"| the simulated Azure machine, Linux, slice 2 | {seed} | 500 |" in text
+    assert (f"CI=true EREGION_HYPOTHESIS_SEED={seed} GLORFINDEL_INVARIANT_EXAMPLES=500 python -m pytest "
+            "tests/unit/test_invariants.py -q -s") in text
 
 
 def test_two_invariants_and_an_error_of_the_machine_are_three_issues(world):
@@ -361,7 +420,7 @@ def test_the_replay_says_a_workstation_counts_the_seed_alone(world):
     run(world)
     ((_, text),) = world.writes()
     assert "Replay it on a workstation, where only the seed counts" in text
-    assert "is replayed only by a dispatch on GitHub" in text and "which only the Linux job saves" in text
+    assert "is replayed only by a dispatch on GitHub" in text and "saved from Linux" in text
     assert "replays first" not in text
 
 
