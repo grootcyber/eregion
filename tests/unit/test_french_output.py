@@ -210,12 +210,13 @@ def test_the_operator_s_scripts_are_in_english(counts, ceiling):
 
 
 WORKSHOP = ("scripts/notify_discord.py", "scripts/agents_discord.py", "scripts/roadmap_discord.py",
-            "scripts/pip_audit_issues.py", "scripts/review_verdict.py")
+            "scripts/pip_audit_issues.py", "scripts/review_verdict.py", "scripts/manuel.py")
 
 
 def test_the_lots_workshop_speaks_english_but_the_version_s_pull_request(counts):
-    """S14 (ENG1o, #1954): Discord's scripts, pip-audit's issues and the review's verdict at 0 (what they
-    read back of their French past, by name in READ_BACK); release.py keeps in French only its version's
+    """S14 (ENG1o, #1954): Discord's scripts, pip-audit's issues, the review's verdict and the public
+    manual's build at 0 (what they read back of their French past, and the manual's own detector of
+    French, by name in READ_BACK); release.py keeps in French only its version's
     pull request — its title, its body and the gate said there (GATE_SAID), the pull requests'
     convention — while the terminal hears GATE_TOLD."""
     for rel in WORKSHOP:

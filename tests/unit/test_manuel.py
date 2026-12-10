@@ -119,13 +119,13 @@ def test_the_manual_carries_no_identifier():
 
 
 @pytest.mark.parametrize("text, said", [
-    ("briques:\n  - id: a\n    nom: 'simple'\n", "guillemets droits"),
-    ('briques:\n  - id: a\n    release: 0.5\n', "guillemets droits"),
-    ('briques:\n  - id: a\n    nom: "un \\" dedans"\n', "sans"),
-    ("briques:\n  - id: a\n    etat: main  # commentaire\n", "guillemets droits"),
-    ("briques:\n  - id: a\n    lots: [SEC-A4, yes]\n", "mots simples"),
-    ("briques:\n  - id: a\n      nom: \"trop loin\"\n", "hors du format"),
-    ("briques:\n  - id: a\n    nom: \"x\"\n    nom: \"y\"\n", "deux fois"),
+    ("briques:\n  - id: a\n    nom: 'simple'\n", "line 3: .* between straight quotes"),
+    ('briques:\n  - id: a\n    release: 0.5\n', "between straight quotes"),
+    ('briques:\n  - id: a\n    nom: "un \\" dedans"\n', "with no"),
+    ("briques:\n  - id: a\n    etat: main  # commentaire\n", "between straight quotes"),
+    ("briques:\n  - id: a\n    lots: [SEC-A4, yes]\n", "plain words"),
+    ("briques:\n  - id: a\n      nom: \"trop loin\"\n", "outside the manual's format"),
+    ("briques:\n  - id: a\n    nom: \"x\"\n    nom: \"y\"\n", "twice"),
 ])
 def test_anything_outside_the_subset_is_refused_with_its_line(text, said):
     with pytest.raises(mn.ManuelError, match=said):
@@ -155,10 +155,10 @@ def _secure(**kw):
 def test_a_security_brick_has_a_neutral_name_and_nothing_else(lots):
     neutral = _secure(lots=lots, issue=SECU)
     assert mn.problems(_with(neutral)) == []
-    for bad, said in ((dict(nom="A log line attributed to a VM"), "s'appelle"),
-                      (dict(note="A network appliance got through."), "pas de note"),
+    for bad, said in ((dict(nom="A log line attributed to a VM"), "is named"),
+                      (dict(note="A network appliance got through."), "has no note"),
                       (dict(doc="docs/design/modele-de-menace.md"), "SECURITY.md"),
-                      (dict(nom="Security hardening (#633)"), "s'appelle")):   # no number either
+                      (dict(nom="Security hardening (#633)"), "is named")):   # no number either
         found = mn.problems(_with({**neutral, **bad}))
         assert any(said in p for p in found), (bad, found)
     assert mn.problems(_with({**neutral, "doc": "SECURITY.md"})) == []
@@ -168,8 +168,8 @@ def test_a_security_brick_has_a_neutral_name_and_nothing_else(lots):
 def test_a_lot_in_lower_case_is_refused_and_still_read_as_security():
     """The review: `lots: [sec-a4]` with a descriptive name passed — the rule read capitals only."""
     found = mn.problems(_with(_brick(lots=["sec-a4"], nom="A log line attributed to a VM")))
-    assert any("une liste de noms de lot" in p for p in found), found
-    assert any("s'appelle « Security hardening »" in p for p in found), found
+    assert any("a list of lot names" in p for p in found), found
+    assert any("is named “Security hardening”" in p for p in found), found
     assert mn.sensible({"lots": ["sec-a4"]}) and mn.sensible({"lots": ["v-05"]}) and mn.sensible({"lots": ["Sec-D"]})
     for lot in ("A1", "SEC-A4", "SEC-A4b", "UI-1", "DG-a", "CI6b", "L1Qs", "PRES1b", "BLK2b1", "BLK2b4b"):
         assert mn.LOT.fullmatch(lot), lot
@@ -182,12 +182,12 @@ def test_a_brick_without_lots_whose_issue_is_the_audit_s_is_security():
     data = _with(_brick(issue=SECU, nom="A log line attributed to a VM", etat="dev", version=None))
     assert SECU in data["issues_securite"]
     found = mn.problems(data)
-    assert any("s'appelle « Security hardening »" in p for p in found), found
-    assert any("se pose sur s-signer" in p for p in found), found
+    assert any("is named “Security hardening”" in p for p in found), found
+    assert any("sits on s-signer" in p for p in found), found
     pr_only = _with(_brick(pr=[700, SECU], nom="A rule proposal"))
-    assert any("s'appelle" in p for p in mn.problems(pr_only))
+    assert any("is named" in p for p in mn.problems(pr_only))
     flagged = _with(_brick(securite=True, nom="A line attributed wrongly"))
-    assert any("s'appelle" in p for p in mn.problems(flagged))
+    assert any("is named" in p for p in mn.problems(flagged))
     assert mn.problems(_with(_secure(securite=True))) == []
 
 
@@ -212,19 +212,19 @@ def test_every_brick_whose_issue_is_the_audit_s_is_neutral():
 def test_no_text_of_any_brick_names_a_finding(field, text):
     """The review: a brick delivered, not a security one, whose note named « V-05 » passed."""
     found = mn.problems(_with(_brick(**{field: text})))
-    assert any(f"« {field} » nomme un constat" in p for p in found), found
+    assert any(f"“{field}” names a finding" in p for p in found), found
 
 
 def test_no_text_of_the_manual_names_a_finding():
     data = json.loads(json.dumps(DATA))
     data["releases"][0]["resume"] = "What followed V-12."
-    assert any("« resume » nomme un constat" in p for p in mn.problems(data))
+    assert any("“resume” names a finding" in p for p in mn.problems(data))
 
 
 def test_a_security_brick_not_delivered_waits_on_the_neutral_station():
     for etat in ("prevue", "dev", "relecture", "main"):
         placed = _brick(lots=["SEC-A4"], nom=NEUTRAL, etat=etat, version=None, poste="g-detecter")
-        assert any("se pose sur s-signer" in p for p in mn.problems(_with(placed))), etat
+        assert any("sits on s-signer" in p for p in mn.problems(_with(placed))), etat
         assert mn.problems(_with(_secure(lots=["SEC-A4"], etat=etat, version=None))) == []
     assert mn.problems(_with(_brick(lots=["SEC-A2"], nom=NEUTRAL, poste="g-decider"))) == []   # delivered
     for b in DATA["briques"]:
@@ -259,7 +259,7 @@ def test_a_text_in_french_is_refused(field, text):
     data[section][0][field] = text
     if section == "briques":
         data["briques"][0]["etat"] = "livree"
-    assert any(f"« {field} » est en français" in p for p in mn.problems(data)), (field, text)
+    assert any(f"“{field}” is in French" in p for p in mn.problems(data)), (field, text)
 
 
 @pytest.mark.parametrize("text", [
@@ -301,13 +301,13 @@ def test_the_rule_reads_a_finding_or_its_lot_and_nothing_else():
 @pytest.mark.parametrize("field", ["geste", "relecture", "attend", "attend_jonathan", "verdict"])
 def test_no_brick_has_a_field_for_a_gesture_or_a_review(field):
     found = mn.problems(_with(_brick(**{field: "Jonathan applies the plan"})))
-    assert any(f"« {field} » n'existe pas" in p for p in found), found
+    assert any(f"no field “{field}”" in p for p in found), found
 
 
 @pytest.mark.parametrize("etat", ["prevue", "dev", "relecture", "main"])
 def test_no_note_on_a_brick_not_delivered(etat):
     found = mn.problems(_with(_brick(etat=etat, version=None, note="What remains to be done.")))
-    assert any("une note seulement sur une brique livrée" in p for p in found), found
+    assert any("a note only on a delivered brick" in p for p in found), found
     assert mn.problems(_with(_brick(note="What is released."))) == []
 
 
@@ -316,18 +316,18 @@ def test_no_brick_of_the_manual_says_anything_of_what_is_not_delivered():
 
 
 @pytest.mark.parametrize("bad, said", [
-    (dict(etat="banc"), "l'état est"),
-    (dict(version=None), "sa version"),
-    (dict(etat="main"), "une version seulement"),
-    (dict(release="0.9"), "n'est pas une étape"),
-    (dict(composant="saruman"), "n'existe pas"),
-    (dict(poste="a-attaquer"), "est à annatar"),
-    (dict(issue="633"), "un numéro"),
-    (dict(pr=[659, "x"]), "un numéro"),
-    (dict(securite=False), "true ou absent"),
-    (dict(lots="SEC-A4"), "une liste"),
-    (dict(doc="../outside.md"), "un chemin"),
-    (dict(id="Pas Un Id"), "un id"),
+    (dict(etat="banc"), "its state is"),
+    (dict(version=None), "says its version"),
+    (dict(etat="main"), "a version only"),
+    (dict(release="0.9"), "is not a step"),
+    (dict(composant="saruman"), "no component"),
+    (dict(poste="a-attaquer"), "is annatar's"),
+    (dict(issue="633"), "a number"),
+    (dict(pr=[659, "x"]), "a number"),
+    (dict(securite=False), "true or absent"),
+    (dict(lots="SEC-A4"), "a list"),
+    (dict(doc="../outside.md"), "a path"),
+    (dict(id="Pas Un Id"), "an id"),
 ])
 def test_the_schema_refuses_a_brick_out_of_its_shape(bad, said):
     found = mn.problems(_with(_brick(**bad)))
@@ -335,17 +335,17 @@ def test_the_schema_refuses_a_brick_out_of_its_shape(bad, said):
 
 
 def test_the_schema_refuses_two_bricks_of_one_id_and_two_steps_in_progress():
-    assert any("deux fois" in p for p in mn.problems(_with(_brick(), _brick())))
+    assert any("twice" in p for p in mn.problems(_with(_brick(), _brick())))
     data = json.loads(json.dumps(DATA))
     data["releases"][-1]["etat"] = "montage"
-    assert any("une seule release en montage" in p for p in mn.problems(data))
+    assert any("one release being assembled" in p for p in mn.problems(data))
     data = json.loads(json.dumps(DATA))
     data["releases"][0].pop("derniere")
-    assert any("dernière version" in p for p in mn.problems(data))
+    assert any("last version" in p for p in mn.problems(data))
 
 
 def test_a_missing_document_is_refused(tmp_path):
-    assert any("n'existe pas dans le dépôt" in p for p in mn.problems(_with(_brick(doc="docs/absent.md")), ROOT))
+    assert any("does not exist in the repository" in p for p in mn.problems(_with(_brick(doc="docs/absent.md")), ROOT))
 
 
 # ── a lot's pull request moves its brick ────────────────────────────────────────────────
@@ -383,7 +383,7 @@ def test_check_says_the_lot_whose_brick_was_not_moved(tmp_path, monkeypatch, cap
     monkeypatch.setattr(mn, "_root", lambda: root)
     monkeypatch.setattr(mn, "problems", lambda data, r=None: [])   # its documents are not in this tree
     assert mn.main(["check"]) == 1
-    assert "changes/NEW1.md : aucune brique sur main ne nomme NEW1" in capsys.readouterr().out
+    assert "changes/NEW1.md: no brick on main names NEW1" in capsys.readouterr().out
     (root / "docs" / "manuel" / "modules.json").write_text("{}\n", encoding="utf-8")
     (root / "changes" / "NEW1.md").unlink()
     assert mn.main(["check"]) == 1
