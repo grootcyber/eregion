@@ -117,9 +117,12 @@ class Count:
                 f"({self.elapsed:.0f} s of {self.budget:.0f} s), seed {self.seed}")
 
     def red(self, index: int, start: int, size: int, seed: int, path: str) -> str:
-        """The line of a red batch: where it fell, its seed, and the command that replays it alone."""
+        """The line of a red batch: where it fell, its seed, and the command that replays it alone — under a
+        budget, the batch's seed and size replay it, not the run's seed the SEED1 section of the report
+        proposes (tests/unit/conftest.py)."""
         return (f"{self.where()}: a red in batch {index} (sequences {start + 1}-{start + size}) after "
-                f"{self.played}/{self.asked} sequences, seed {self.seed} — its batch seed {seed}, {size} "
+                f"{self.played}/{self.asked} sequences, seed {self.seed} (the run's, said by SEED1; this batch "
+                f"replays by its own seed and size) — its batch seed {seed}, {size} "
                 f"sequences: replay {SEED_VAR}={seed} GLORFINDEL_INVARIANT_EXAMPLES={size} "
                 f"python -m pytest {path} -q -s")
 

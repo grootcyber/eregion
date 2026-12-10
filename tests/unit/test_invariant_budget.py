@@ -110,7 +110,8 @@ def test_a_counterexample_stays_red_with_the_seed_that_replays_it(tmp_path):
         _budgeted(machine, run, env, clock, said)
     seed = calls[2][0]
     assert seed == ib.batch_seed(123, 2) != 123
-    text = (f"NGT2 Azure machine: a red in batch 2 (sequences 21-30) after 20/50 sequences, seed 123 — its batch "
+    text = (f"NGT2 Azure machine: a red in batch 2 (sequences 21-30) after 20/50 sequences, seed 123 (the run's, "
+            f"said by SEED1; this batch replays by its own seed and size) — its batch "
             f"seed {seed}, 10 sequences: replay EREGION_HYPOTHESIS_SEED={seed} GLORFINDEL_INVARIANT_EXAMPLES=10 "
             f"python -m pytest tests/unit/test_invariants.py -q -s")
     assert said == [text] and text in raised.value.__notes__ and text in summary.read_text()
