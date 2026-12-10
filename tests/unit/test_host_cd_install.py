@@ -170,7 +170,8 @@ def test_without_the_webhook_nothing_reaches_imladris(tmp_path):
 def test_without_a_vm_the_target_says_so_and_nothing_goes(tmp_path):
     res, calls, _ = _install(tmp_path, ip="")
     assert res.returncode != 0 and calls == []
-    assert "No VM: run make imladris-up first" in res.stdout
+    # OI4: imladris-known refuses the empty address first, before ssh-keyscan and the script.
+    assert "No Imladris address (HOST_IP empty): nothing is sent." in res.stderr
 
 
 def test_without_its_fingerprint_nothing_reaches_imladris(tmp_path):

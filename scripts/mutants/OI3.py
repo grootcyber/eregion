@@ -62,7 +62,7 @@ MUTANTS = [
      "@case \"$$EREGION_CHECK_TIMEOUT\" in x-never) echo \"ORO_CHECK_TIMEOUT invalide : « "
      "$$EREGION_CHECK_TIMEOUT » (des secondes, au moins 1) : rien n'est démarré\""),
     ("M3691", "the start never waits for the VM to answer (OI3)", MAKEFILE,
-     'until ssh-keyscan -T 5 -t ed25519 "$(ORO_IP)" 2>/dev/null | grep -q .;', "until true;"),
+     'until ssh-keyscan -T 5 -t ed25519 "$$ip" 2>/dev/null | grep -q .;', "until true;"),
     ("M3692", "orodruin-check never says an image absent (OI3)", MAKEFILE,
      'absent) w="absente";; ', ""),
     ("M3693", "the sub-make written $(MAKE) in the recipe: make -n starts the VM (OI3)", MAKEFILE,

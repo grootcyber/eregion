@@ -848,7 +848,7 @@ def test_the_go_targets_read_imladris_s_address_in_the_shell_and_never_expand_pa
         assert "$(HOST_IP)" not in recipe and "$(HOST_SSH)" not in recipe and "$(PAIR)" not in recipe
         assert "$$EREGION_PAIR" in recipe
     ssh = makefile.split("\nPAIR_SSH ", 1)[1].split("\npair-rotate-go pair-expiry-note-go:", 1)[0]
-    assert "ip=$$($(HOST_TF) output" in ssh and "$(HOST_IP)" not in ssh and "2>&1" not in ssh
+    assert "ip=$$($(TF_IP) imladris $(HOST_TF))" in ssh and "$(HOST_IP)" not in ssh and "2>&1" not in ssh
     assert "pair-rotate-go pair-expiry-note-go: export EREGION_PAIR = $(value PAIR)" in makefile
     assert "pair-rotate-go: export EREGION_PAIR_DAYS = $(value DAYS)" in makefile
     assert "\nunexport PAIR\n" in makefile

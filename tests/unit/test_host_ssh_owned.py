@@ -129,10 +129,11 @@ def test_without_its_fingerprint_no_sudo_recipe_reaches_imladris(tmp_path, verb)
 
 
 def test_without_a_vm_a_sudo_recipe_says_so_and_nothing_goes(tmp_path):
-    """Before, ssh was run toward « glorfindel@ » and failed; the script says it, as -cd-install does."""
+    """Before, ssh was run toward « glorfindel@ » and failed; imladris-known refuses the empty address
+    first (OI4), before ssh-keyscan and the script."""
     res, calls, _ = _make(tmp_path, "imladris-cd-enable", "HOST_IP=")
     assert res.returncode != 0 and calls == []
-    assert "No VM: run make imladris-up first" in res.stdout
+    assert "No Imladris address (HOST_IP empty): nothing is sent." in res.stderr
 
 
 def _sudo(tmp_path, verb="enable", known_line=True, **given):
@@ -320,8 +321,11 @@ def test_imladris_known_only_calls_the_owned_check():
     text = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert re.findall(r"(?m)^imladris-known:([^\n=]*)\n((?:\t.*\n)*)", text) == [("", "\t@$(HOST_KNOWN_CHECK)\n")]
     (check,) = re.findall(r"(?m)^HOST_KNOWN_CHECK = (.*)$", text)
-    assert check == ('HOST_SSH_FINGERPRINT="$(HOST_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh '
-                     '"$(HOST_IP)" "$(HOST_KNOWN_HOSTS)" HOST_SSH_FINGERPRINT required')
+    # OI4: the address read once into the shell, an empty one refused before the owned check.
+    assert check == ('ip="$(HOST_IP)"; [ -n "$$ip" ] || { echo "✗ No Imladris address (HOST_IP empty): '
+                     'nothing is sent." >&2; exit 1; }; '
+                     'HOST_SSH_FINGERPRINT="$(HOST_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh '
+                     '"$$ip" "$(HOST_KNOWN_HOSTS)" HOST_SSH_FINGERPRINT required')
 
 
 def test_imladris_known_asks_the_host_as_before_then_trusts_the_file(tmp_path):

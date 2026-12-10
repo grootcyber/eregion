@@ -733,6 +733,65 @@ def test_release_draft_dry_run_creates_nothing(repo, tmp_path, capsys):
     assert [c for c in gh_calls(tmp_path) if c["args"][0] == "release" and c["args"][1] != "list"] == []
 
 
+def _locks(work, *modules):
+    """A provider lock written in each module (`.terraform.lock.hcl`), a module's other file beside it,
+    committed and pushed to main."""
+    for module in modules:
+        (work / module).mkdir(parents=True, exist_ok=True)
+        (work / module / ".terraform.lock.hcl").write_text(f"# {module}: providers\n", encoding="utf-8")
+        (work / module / "main.tf").write_text(f"# {module}\n", encoding="utf-8")
+    git(work, "add", ".")
+    git(work, "commit", "-qm", "locks")
+    git(work, "push", "-q", "origin", "main")
+
+
+def test_a_provider_lock_changed_since_the_tag_before_ends_the_draft_s_notes_with_its_gesture(repo, tmp_path,
+                                                                                              capsys):
+    """OI4 (#586): a .terraform.lock.hcl changed since the tag before — each station that runs the module
+    must `make <x>-init` first, or terraform output (every address the Makefile reads) refuses. Found by
+    Git in the draft, never written by hand; a module without its target: its terraform init."""
+    git(repo, "tag", "v0.4.3")
+    git(repo, "push", "-q", "origin", "v0.4.3")
+    _locks(repo, "infra/orodruin", "infra/elsewhere")
+    prepared(repo, capsys)
+    capsys.readouterr()
+    assert rel.main(["release-draft", "0.4.4"]) == 0
+    out = capsys.readouterr().out
+    assert "· Terraform providers: lock changed in infra/elsewhere, infra/orodruin" in out
+    (create,) = [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "create"]]
+    text, section = create["notes"].split("\n\n### Terraform providers\n\n")
+    assert text.startswith("### Added\n") and "since v0.4.3" in section
+    assert "- `infra/elsewhere`: `terraform -chdir=infra/elsewhere init`\n" in section
+    assert "- `infra/orodruin`: `make orodruin-init`\n" in section
+    assert "main.tf" not in section
+
+
+def test_a_lock_unchanged_since_the_tag_before_or_no_tag_before_says_nothing(repo, tmp_path, capsys):
+    _locks(repo, "infra/orodruin")
+    git(repo, "tag", "v0.4.3")
+    git(repo, "push", "-q", "origin", "v0.4.3")
+    (repo / "infra/orodruin/main.tf").write_text("# changed\n", encoding="utf-8")
+    git(repo, "commit", "-qam", "module")
+    git(repo, "push", "-q", "origin", "main")
+    prepared(repo, capsys)
+    capsys.readouterr()
+    assert rel.main(["release-draft", "0.4.4", "--dry-run"]) == 0
+    assert "Terraform providers" not in capsys.readouterr().out
+    assert rel.locks_changed(repo, "", "origin/main") == []          # the first release: none to update
+
+
+def test_each_lock_of_the_repository_names_a_target_of_the_makefile():
+    """The modules whose lock is committed each have their init target in LOCK_INIT, and the Makefile has
+    it: the gesture said in the notes is one that runs."""
+    locks = subprocess.run(["git", "ls-files", "*.terraform.lock.hcl"], cwd=ROOT, capture_output=True,
+                           text=True, check=True).stdout.split()
+    modules = {path.rsplit("/", 1)[0] for path in locks}
+    assert modules and modules == set(rel.LOCK_INIT), modules
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    for target in rel.LOCK_INIT.values():
+        assert re.search(rf"(?m)^{target}:", makefile), target
+
+
 def _no_release_merged(work):
     """The pull request not merged yet: origin/main still at 0.4.3."""
     git(work, "push", "-q", "origin", "--delete", "chore/release-0.4.4")
