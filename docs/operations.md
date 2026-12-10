@@ -6140,7 +6140,8 @@ eregion_console.budget_status`), en lecture seule : la lecture de la console (`c
 - la réserve des graves et ce qu'il en reste : les derniers dollars du réel, que les ordinaires ne prennent jamais
   (le réel moins sa dépense, au plus la réserve, par `reserve_of` sur la borne écrite) — « touched » quand la
   dépense du réel dépasse ce que les ordinaires peuvent prendre (une grave y puise, ou le dépassement borné d'une part
-  admise d'ordinaire), « spent » à zéro ;
+  admise d'ordinaire), « spent » à zéro ; les entrées essentielles non lues (une désignation ou les VM isolables qui
+  ne se lisent pas, MIN087), « not known — at least its floor », jamais « no essential entry » ;
 - les VM essentielles qui y ont droit : chaque entrée `priority: essential` et ce qu'elle désigne aujourd'hui ;
 - le disjoncteur : ouvert, depuis quand et ce qu'il tient (les ordinaires, tout sauf les graves des VM essentielles,
   tout), une part de VM ou de campagne épuisée, un compte perdu compté plein ; la limite du fournisseur atteinte

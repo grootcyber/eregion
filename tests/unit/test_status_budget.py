@@ -298,6 +298,29 @@ def test_main_reads_the_watch_s_files_writes_nothing_and_never_fails(monkeypatch
     assert capsys.readouterr().out == f"== Model budget, {TODAY} (UTC)\n  ✗ model budget: unreadable (ZeroDivisionError)\n"
 
 
+@pytest.mark.parametrize("broken", ["_designates", "isolable"])
+def test_the_essential_entries_not_read_never_say_no_essential_entry(monkeypatch, capsys, broken):
+    """M6095: `priorities` in error past `critical_count` (a designation or the isolable VMs that do not read) — the
+    essential entries are not read, and the reserve says so: at least its floor, never « no essential entry »."""
+    from glorfindel import model_budget as mb
+    _write()
+    monkeypatch.setattr(mb, "_default_autonomy", _autonomy)
+    monkeypatch.setattr(config_state, "_discovered", lambda: (NAMES, ""))
+    whole = getattr(config_state, broken)
+    monkeypatch.setattr(config_state, broken, lambda *a, **k: 1 / 0)
+    assert bs.main(TODAY) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert _line(out, "graves' reserve") == ("  ⚠ graves' reserve: not known — at least its floor $1.00, the essential "
+                                             "entries not read")
+    assert not any("no essential entry" in x for x in out)
+    assert _line(out, "essential VMs").startswith("  ⚠ essential VMs: not read (ZeroDivisionError")
+    # The config read and its priorities whole: the count as before.
+    monkeypatch.setattr(config_state, broken, whole)
+    assert bs.main(TODAY) == 0
+    assert _line(capsys.readouterr().out.splitlines(), "graves' reserve").startswith(
+        "  ✓ graves' reserve: $2.00 left of $2.00 (floor $1.00 + $1.00 for 2 essential entries")
+
+
 # ── status.sh calls it, in the watch's container ──────────────────────────────────────────────────
 
 _SSH = '''#!/bin/bash
