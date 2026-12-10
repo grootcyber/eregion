@@ -363,8 +363,8 @@ def test_the_written_exceptions_are_the_only_packages_installed_and_the_earlier_
         text = _dockerfile(name)
         assert tuple(re.findall(r"(?m)^# ([A-Z][A-Z0-9-]*) \(#\d+\) — ", text)) == EXCEPTIONS, name
         (layer,) = [i for i in _instructions(text) if "apt-get" in i]
-        assert layer == EXCEPTION_INSTRUCTION, name
         assert _installed(layer) == expected, (name, _installed(layer))
+        assert layer == EXCEPTION_INSTRUCTION, name
         assert not re.search(r"\bzlib1g=", text), name
         assert not re.search(r"\blibc(6|-bin)=2\.41-12\+deb13u5\b", text), name
 
