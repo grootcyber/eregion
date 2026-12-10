@@ -391,13 +391,14 @@ def test_the_machine_lifts_sometimes():
         m.teardown()
 
 
-@pytest.mark.parametrize("after_s, gesture_s", [(None, 0), (0, 0), (60, 60), (60, 120), (300, 300)])
-def test_a_third_party_after_the_exercise_verdict_holds_the_gesture(after_s, gesture_s):
+@pytest.mark.parametrize("after_s, gesture_s, child", [(None, 0, True), (0, 0, True), (60, 60, True),
+                                                       (60, 120, True), (300, 300, True), (60, 60, False)])
+def test_a_third_party_after_the_exercise_verdict_holds_the_gesture(after_s, gesture_s, child):
     """REL084b (#1939): what the release gate's run found (seed 588052021, LV3 at the gesture) — a proven
-    exercise noted, then a third party acting on a child of the VM `after_s` after the verdict (its very
-    moment included), its event in the log at once, then the gesture `gesture_s` after the verdict. The
-    gesture reads the door again up to its own moment: the third party seen, no exercise lifts. `None`:
-    nobody acts — the same exercise lifts (no void)."""
+    exercise noted, then a third party acting on a child of the VM (`child`) or on the VM itself (a
+    runCommand) `after_s` after the verdict (its very moment included), its event in the log at once, then
+    the gesture `gesture_s` after the verdict. The gesture reads the door again up to its own moment: the
+    third party seen, no exercise lifts. `None`: nobody acts — the same exercise lifts (no void)."""
     m = LiftMachine()
     try:
         m.build(zone_iso="bench", zone_now="bench", window="covers", injector_known=True, uri_children=True,
@@ -408,7 +409,7 @@ def test_a_third_party_after_the_exercise_verdict_holds_the_gesture(after_s, ges
         noted = m._now()
         if after_s is not None:
             m.minutes += after_s / 60       # the test's clock moves, no pass of the watch between
-            m.act(THIRD_A, back=0, delay=0, child=True)
+            m.act(THIRD_A, back=0, delay=0, child=child)
             assert m.gestures[-1]["at"] == noted + after_s
         m.minutes += (gesture_s - (after_s or 0)) / 60
         m.gesture()                         # its LV3 would fail on an exercise lifted with THIRD_A seen
@@ -417,4 +418,4 @@ def test_a_third_party_after_the_exercise_verdict_holds_the_gesture(after_s, ges
         m.teardown()
 
 
-_ = timedelta                      # kept for the reader: every moment above is in seconds since t0
+_ = timedelta                       # kept for the reader: every moment above is in seconds since t0
