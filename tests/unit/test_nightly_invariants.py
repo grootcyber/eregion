@@ -682,7 +682,7 @@ CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
 def test_the_workflow_holds_its_issues_job_in_the_rules_of_the_workflows():
     from . import test_workflows as tw
     doc = tw._load(WORKFLOW)
-    assert set(doc["jobs"]) == {"invariants", "issues"}
+    assert set(doc["jobs"]) == {"invariants", "database", "issues"}     # NGT2: both slices' database
     tw.check_invariant_issues(doc)
     assert [s["run"] for s in tw._steps(doc) if tw._chosen(str(s.get("run") or ""))] == []
     assert {("invariants.yml", a) for a in tw._actions(doc) if not tw.PINNED.match(a)} <= tw.TAGGED_WITHOUT_SECRETS
