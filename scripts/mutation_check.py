@@ -3960,10 +3960,10 @@ MUTANTS += [
      "                same = [a for a in out if a.package == package and a.ids & ids and lock in a.locks]\n"),
     ("M1154", "an advisory gone closes its issue: the workflow decides the bump was made (CI2)", PAI,
      '    gh("issue", "comment", str(issue.number), "--body-file", "-",\n'
-     '       stdin="L\'avis n\'est plus trouvé dans "',
+     '       stdin="The advisory is no longer found in "',
      '    gh("issue", "close", str(issue.number))\n'
      '    gh("issue", "comment", str(issue.number), "--body-file", "-",\n'
-     '       stdin="L\'avis n\'est plus trouvé dans "'),
+     '       stdin="The advisory is no longer found in "'),
     ("M1155", "an advisory gone said every week: the issue's key never told (CI2)", PAI,
      'stdin=with_present(issue.body, False))', "stdin=issue.body)"),
     ("M1156", "a lock whose audit failed reads as clean: its advisories said gone (CI2)", PAI,
@@ -3993,7 +3993,7 @@ MUTANTS += [
     ("M1494", "one GitHub error on an advisory stops every other one (CI2, review)", PAI,
      "        try:\n            new = _one(adv, audited, issues, matched, done, accepted) or new\n"
      "        except (RuntimeError, OSError, subprocess.SubprocessError) as e:\n"
-     '            errors.append(f"{adv.package} · {adv.primary} : {e}")\n',
+     '            errors.append(f"{adv.package} · {adv.primary}: {e}")\n',
      "        new = _one(adv, audited, issues, matched, done, accepted) or new\n"),
     ("M1495", "a key's locks read back unchecked: an outsider's text in a comment (CI2, review)", PAI,
      '            and all(isinstance(x, str) and LOCK.match(x) for x in k.get("locks", []))\n',
@@ -4003,7 +4003,7 @@ MUTANTS += [
     ("M1497", "one GitHub error on a gone issue stops the others (CI2, review)", PAI,
      "        try:\n            _gone(issue, done)\n"
      "        except (RuntimeError, OSError, subprocess.SubprocessError) as e:\n"
-     '            errors.append(f"#{issue.number} : {e}")\n',
+     '            errors.append(f"#{issue.number}: {e}")\n',
      "        _gone(issue, done)\n"),
 ]
 TESTS.update({f"M{n}": "tests/unit/test_pip_audit_issues.py" for n in range(1490, 1498)})

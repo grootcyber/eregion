@@ -210,6 +210,8 @@ READ_BACK = (
     ("scripts/roadmap_discord.py", "bloqué", "the same"),
     ("scripts/roadmap_discord.py", "**Critères de la 1.0**", "read in ROADMAP.md, which stays French"),
     ("scripts/roadmap_discord.py", "État", "RELEASES_HEADER: a column of ROADMAP.md, which stays French"),
+    ("scripts/pip_audit_issues.py", "**Accepté le ",
+     "ACCEPTED_SAID_BEFORE: the acceptance said by an issue's body written before ENG1o, read in both languages"),
     ("scripts/identity_map.py", "dépôt", "a source of the identity map in docs/, which stays French"),
     ("scripts/identity_map.py", "dépôt, à la main", "the same"),
     ("scripts/identity_map.py", "prévue", "the same"),
