@@ -1,3 +1,17 @@
+# MKI1 (#1933) : make -i refusé, à la lecture, avant tout le reste du Makefile. Sous -i (tapé, ou
+# --ignore-errors, ou un i dans un MAKEFLAGS ou un GNUMAKEFLAGS exporté), make ignore l'erreur d'une
+# ligne de recette et celle d'un prérequis : l'exit 1 d'une garde sur sa propre ligne, ou d'une garde en
+# prérequis, ne retient plus la commande qu'elle protège. Décision du 10/12 : refuser -i partout, plutôt
+# que de reprendre les cibles une à une. Le premier mot de MAKEFLAGS tient les drapeaux d'une lettre (il
+# est vide sans eux, d'où le - devant) : un i dans un mot long (--no-print-directory), dans une valeur
+# tapée (X=ici) ou dans l'argument d'une option ne compte pas. Ce bloc reste le premier : aucun $(shell),
+# include ou $(eval) avant lui, rien ne tourne, ni cible, ni prérequis, ni $(shell) de lecture. .IGNORE,
+# qui ferait la même chose depuis le Makefile, n'est déclaré nulle part (tests/unit/test_make_ignore.py).
+# Les gardes restent dans le même shell que leur commande (DRL2g) : la défense ne tient pas qu'à ce bloc.
+ifneq (,$(findstring i,$(firstword -$(MAKEFLAGS))))
+$(error make -i (or an i in an exported MAKEFLAGS or GNUMAKEFLAGS) would ignore the guards' refusals: nothing done. Run it again without -i)
+endif
+
 PYTHON := .venv/bin/python
 PIP    := .venv/bin/pip
 
