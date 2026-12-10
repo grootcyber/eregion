@@ -203,8 +203,9 @@ DAYS=tue,fri AT=19:00`, puis l'apply de la Logic App, `make orodruin-plan` puis 
 (`drill_autostart_at` posé dans le `.tfvars` comme le check le dit), puis `make orodruin-drill-arm` aux
 mêmes arguments — `DAYS` (`mon` … `sun`) et `AT` (`HH:MM`, UTC) à changer, `VM_NAME` à remplacer par
 la cible (Imladris ne connaît pas les cibles ; la commande se colle telle quelle dans zsh). Sous
-`rearm_expected`, elle montre aussi le réarmement au même rythme : le check puis l'armement, sans
-apply.
+`rearm_expected`, elle montre aussi le réarmement au même rythme : le check puis l'armement. Le check
+dit si l'apply de la Logic App vient d'abord (« apply first ») : la console ne connaît pas ses jours, qui
+peuvent ne pas être ceux du permis.
 
 ## Garder et rejouer un drill
 

@@ -10,8 +10,9 @@
   this slot ») and its chip is red in the console, its mention kept. For another rhythm, the console's
   commands to copy name the Logic App's apply — `make orodruin-plan`, then `make orodruin-lock`,
   `drill_autostart_at` set as the check says — before `make orodruin-drill-arm`, never `terraform`
-  itself; the same rhythm's re-arming, the check then the arming, no apply, is shown only when a
-  re-arming is expected (`rearm` in `/api/dagorlad/drill`). The arming's and the check's guard of an
+  itself; the same rhythm's re-arming, the check then the arming, is shown only when a re-arming is
+  expected (`rearm` in `/api/dagorlad/drill`): its commands are DRL2c's to the byte, the line that
+  shows them (« the same rhythm, re-armed: … ») is new. The arming's and the check's guard of an
   exported `MAKEFLAGS` or `GNUMAKEFLAGS` refuses an assignment they carry, an escaped blank
   (`DRILL_RETENTION\ =999`, which make reads as `DRILL_RETENTION`'s assignment), a newline (the guard read line by
   line and missed what follows it; it now reads it as a blank) or a `$` (a `$(…)` in the name) among them: `DRILL_RETENTION=999`

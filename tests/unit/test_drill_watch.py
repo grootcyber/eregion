@@ -968,8 +968,32 @@ def test_the_console_says_the_rhythm_armed_and_the_commands_to_copy(world):
     # order, DRL2f r1); under « re-arm expected », it is.
     assert d["verdict"]["state"] == "proof" and "the same rhythm" not in html and "no apply" not in html, html
     rearm = _line({**d, "verdict": {**d["verdict"], "state": "rearm_expected", "code": "rhythm"}})
-    assert f"the same rhythm, re-armed: <code>{check}</code>, then <code>{arm}</code> — no apply." in rearm, rearm
+    assert f"the same rhythm, re-armed: <code>{check}</code>, then <code>{arm}</code>. The check says" in rearm, rearm
     assert "terraform" not in html + rearm
+
+
+def test_the_same_rhythm_s_re_arming_leaves_the_apply_to_the_check_never_promises_none(world):
+    """DRL2g: the permit says tue,fri 19:00, the Logic App may wake Orodruin on Tuesday alone — the check
+    then answers « apply first, drill_autostart_at = … » (drill_ops._read_start). The console never knows
+    the Logic App: under « re-arm expected », the same rhythm's line leaves the apply to the check, and
+    names it, never « no apply »."""
+    pytest.importorskip("fastapi")
+    from .console_client import console
+    _armed(world)
+    world.write(AT + timedelta(hours=4) - timedelta(minutes=1))
+    dw.refresh(world.root, now=AT + timedelta(hours=4), channel=True)
+    with console() as c:
+        d = c.get("/api/dagorlad/drill").json()
+    rearm = _line({**d, "verdict": {**d["verdict"], "state": "rearm_expected", "code": "rhythm"}})
+    args = f"DRILL={DRILL} TARGETS=VM_NAME DAYS=tue,fri AT=19:00"
+    check, arm = f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"
+    assert d["rearm"] == [check, arm]                    # the commands: DRL2c's, to the byte
+    assert (f"the same rhythm, re-armed: <code>{check}</code>, then <code>{arm}</code>. The check says whether the "
+            "Logic App needs its apply first (it may wake Orodruin on other days than the permit's) — if it says "
+            '"apply first": <code>make orodruin-plan</code>, then <code>make orodruin-lock</code>, before the '
+            "arming.") in rearm, rearm
+    assert "no apply" not in rearm and "without apply" not in rearm, rearm
+    assert all(f"<code>{c}</code>" in rearm for c in dw.APPLY_COMMANDS), rearm
 
 
 @pytest.mark.parametrize("v", [None, {"drill": DRILL}, {"drill": DRILL, "rhythm": {"days": ["tue"], "at": "7pm"}},
@@ -1204,7 +1228,7 @@ def test_a_missed_slot_under_a_disagreement_is_red_in_the_console(world):
     assert '<span class="chip c-bad" title=' in html and "rearm_expected · rhythm · @" in html, html
     # A re-arming expected, as the watch judged it: the same rhythm's line is shown, without the apply.
     assert d["rearm"] and "the same rhythm, re-armed: <code>make orodruin-drill-check " in html, html
-    assert "</code> — no apply." in html
+    assert "</code>. The check says whether the Logic App needs its apply first" in html and "no apply" not in html
     proof = _line({**d, "verdict": {**d["verdict"], "slot": {"state": "proof", "code": ""}}})
     assert '<span class="chip c-warn" title=' in proof, proof        # the re-arming alone stays orange
     assert '<span class="chip c-bad" title=' in _line({"verdict": {"state": "missed", "said": "x"}})

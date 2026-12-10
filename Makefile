@@ -2532,10 +2532,14 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value 
 override ORO_DRILL_ORIGIN = case "$(origin DRILL) $(origin TARGETS) $(origin DAYS) $(origin AT) $(origin RETENTION)" in *environment*) echo "DRILL, TARGETS, DAYS, AT or RETENTION comes from the environment: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1;; esac; \
 	[ -z "$(if $(findstring e,$(firstword -$(MAKEFLAGS)))$(findstring --eval,$(MAKEFLAGS)),refused)" ] || { echo "make -e or --eval would put other values before the Makefile's own: nothing done. Without them: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }; \
 	{ [ "$(origin MAKELEVEL)" != "command line" ] && [ "$(MAKELEVEL)" != 0 ]; } || ! { tr '\n\0' ' \n' < /proc/$$PPID/environ 2>/dev/null | sed -n 's/^\(GNU\)\{0,1\}MAKEFLAGS=//p' | grep -Eq '(^|[[:space:]])(=|[^-[:space:]][^[:space:]]*=)|[$$]'; } || { echo "an assignment (DRILL=, DAYS=, DRILL_RETENTION=, ORO_DRILL_ORIGIN=, PYTHON=…) in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done. On the command line: make $@ DRILL=banc-hebdo TARGETS=VM_NAME [DAYS=tue,fri AT=19:00]" >&2; exit 1; }
+# Une seule ligne de recette, un seul shell (DRL2g) : la garde, DRILL et TARGETS exigés, puis l'appel. Sous
+# make -i (tapé, ou un i dans un MAKEFLAGS ou un GNUMAKEFLAGS exporté), make ignore l'erreur d'une ligne et
+# lance la suivante : trois lignes, et drill_ops.py partait avec les valeurs que la garde refusait. Ici, son
+# exit arrête l'appel ; make -i ne fait que sortir en 0.
 orodruin-drill-check orodruin-drill-arm: orodruin-known
-	@$(ORO_DRILL_ORIGIN)
-	@case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=banc-hebdo and TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed" >&2; exit 1; };; esac
-	@$(PYTHON) infra/orodruin/drill_ops.py $(@:orodruin-drill-%=%)
+	@$(ORO_DRILL_ORIGIN); \
+	case "$@" in orodruin-drill-arm) [ -n "$$EREGION_DRILL" ] && [ -n "$$EREGION_DRILL_TARGETS" ] || { echo "DRILL=banc-hebdo and TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed" >&2; exit 1; };; esac && \
+	$(PYTHON) infra/orodruin/drill_ops.py $(@:orodruin-drill-%=%)
 
 # Le désarmement n'attend pas Orodruin : le permis et le démarrage planifié passent par ton az login.
 orodruin-drill-disarm:

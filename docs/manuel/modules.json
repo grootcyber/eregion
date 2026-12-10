@@ -5744,13 +5744,26 @@
    "id": "k-drill-mineurs",
    "composant": "console",
    "poste": "k-suivre",
-   "nom": "The drill's minor points: the bot's thread posts this slot's result once settled under re-arm expected, never one message per code of the wait; a slot missed under a disagreement said first by the bot and red in the console, its mention kept; the console names the Logic App's apply (make orodruin-plan, then make orodruin-lock) before the arming for another rhythm, the same rhythm unchanged; the arming's guard refuses an assignment in an exported MAKEFLAGS (an escaped blank, a newline or a $ included), make -e and --eval, and cannot be replaced (an override): against an accident, no boundary against a hostile environment; one line per bound held by a test; mutants M7762-M7770 and M5393-M5395 caught",
+   "nom": "The drill's minor points: the bot's thread posts this slot's result once settled under re-arm expected, never one message per code of the wait; a slot missed under a disagreement said first by the bot and red in the console, its mention kept; the console names the Logic App's apply (make orodruin-plan, then make orodruin-lock) before the arming for another rhythm, the same rhythm's commands unchanged to the byte (the line that shows them new); the arming's guard refuses an assignment in an exported MAKEFLAGS (an escaped blank, a newline or a $ included), make -e and --eval, and cannot be replaced (an override): against an accident, no boundary against a hostile environment; one line per bound held by a test; mutants M7762-M7770 and M5393-M5395 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
     "DRL2f"
    ],
    "issue": 1929,
+   "doc": "docs/design/drill-rythme.md"
+  },
+  {
+   "id": "o-drill-garde-make-i",
+   "composant": "orodruin",
+   "poste": "o-executer",
+   "nom": "The drill's arming guard holds under make -i: the guard, DRILL and TARGETS required, and the call to drill_ops.py in one shell, so a refusal stops the call (typed -i, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS); the disarming untouched; measured under make 4.3 and 4.4.1; the console's same-rhythm line leaves the Logic App's apply to the check, never promising none; mutants M5396-M5398 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DRL2g"
+   ],
+   "issue": 1931,
    "doc": "docs/design/drill-rythme.md"
   },
   {
