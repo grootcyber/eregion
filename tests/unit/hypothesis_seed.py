@@ -73,7 +73,8 @@ def _other_slice(env) -> bool:
     """NGT2 (#1941): a job of the night's slices past the first (SLICE_VAR above 1). A seed given to the
     night (workflow_dispatch) replays one slice, the first, never given twice: the others draw their own
     (the same only by an equal draw, about one chance in 10**9; one of their batches on the seed of a
-    batch of the first, about one in 10**7: at most 10 x 10 pairs of batches of 500, that batch alone).
+    batch of the first, about one in 10**7: the night's slices of 5 000 in batches of 500, at most
+    10 x 10 pairs; only that batch replayed).
     A seed this run drew itself and passed on (DRAWN_VAR, an xdist worker's) stays as it is."""
     raw = (env.get(SLICE_VAR) or "").strip()
     return raw.isdigit() and int(raw) > 1

@@ -7911,7 +7911,8 @@
    "release": "0.7",
    "lots": [
     "NGT2",
-    "NGT2b"
+    "NGT2b",
+    "MIN086"
    ],
    "issue": 1941,
    "doc": "docs/design/preuves.md"
