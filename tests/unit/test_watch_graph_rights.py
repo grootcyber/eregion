@@ -7,11 +7,14 @@ reads, a directory role, claims of no list, a token not readable — no request 
 none), each read `Unreadable` (`right`), the rights beyond named in the watch's log and in the reason the plan,
 Verify and the logs' freshness show. A new token is judged again. V28b (#1955): a token that is no compact JWT
 (three segments of base64url, a header and claims that are JSON objects) is not readable, the empty one too, and
-the first token is judged whatever it is. No call to Azure, to Graph or to a model.
+the first token is judged whatever it is. V28c (#1968): its header and claims JSON in UTF-8 (no UTF-16, UTF-32
+nor byte order mark), its signature decodable to some byte (neither empty nor of a length 4n + 1). No call to
+Azure, to Graph or to a model.
 """
 from __future__ import annotations
 
 import base64
+import codecs
 import importlib.util
 import json
 import logging
@@ -179,7 +182,9 @@ def _b64(raw: bytes) -> str:
 
 
 _EMPTY = _b64(b"{}")                    # a segment whose claims would be {}: no role, no wids — taken, if read
-_HEADER = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+_HEADER_OBJ = {"alg": "RS256", "typ": "JWT"}
+_HEADER = _b64(json.dumps(_HEADER_OBJ).encode())
+_READS = _b64(json.dumps(_claims()).encode())       # claims within the watch's reads, in UTF-8: taken, if read
 
 
 @pytest.mark.parametrize("token", [
@@ -195,9 +200,17 @@ _HEADER = _b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
     f"{_HEADER}.{_b64(b'7')}.sig",
     f"{_HEADER}.{_EMPTY}+.sig",
     f"{_HEADER}.{_EMPTY}.s/g",
+    f"{_b64(json.dumps(_HEADER_OBJ).encode('utf-16'))}.{_READS}.c2ln",
+    f"{_b64(json.dumps(_HEADER_OBJ).encode('utf-16-le'))}.{_READS}.c2ln",
+    f"{_HEADER}.{_b64(json.dumps(_claims()).encode('utf-32'))}.c2ln",
+    f"{_b64(codecs.BOM_UTF8 + json.dumps(_HEADER_OBJ).encode())}.{_READS}.c2ln",
+    f"{_HEADER}.{_READS}.",
+    f"{_HEADER}.{_READS}.A",
+    f"{_HEADER}.{_READS}.c2lnA",
 ], ids=["empty", "two-segments", "two-segments-header", "five-segments", "five-segments-header",
         "header-not-json", "header-not-an-object", "header-empty", "claims-a-list", "claims-a-number",
-        "claims-not-base64url", "signature-not-base64url"])
+        "claims-not-base64url", "signature-not-base64url", "header-utf-16", "header-utf-16-le-no-bom",
+        "claims-utf-32", "header-utf-8-bom", "signature-empty", "signature-one-character", "signature-4n-plus-1"])
 def test_a_token_of_no_compact_jwt_form_is_refused_and_said_once(token, caplog):
     """V28b: no request for a token of any other form, the first read as the next; the refusal said once."""
     reader, session = _reader(token)
@@ -209,9 +222,8 @@ def test_a_token_of_no_compact_jwt_form_is_refused_and_said_once(token, caplog):
     assert [r.getMessage().count("not readable") for r in caplog.records] == [1]
 
 
-@pytest.mark.parametrize("token", [_jwt(_claims()), f"{_HEADER}.{_b64(json.dumps(_claims()).encode())}.",
-                                   f"{_HEADER}.{_b64(json.dumps(_claims()).encode())}.c2ln"],
-                         ids=["three-segments", "empty-signature", "base64url-signature"])
+@pytest.mark.parametrize("token", [_jwt(_claims()), f"{_HEADER}.{_READS}.c2ln", f"{_HEADER}.{_READS}.AB"],
+                         ids=["three-segments", "base64url-signature", "signature-of-one-byte"])
 def test_a_compact_jwt_within_its_reads_is_still_read(token):
     reader, session = _reader(token)
     assert reader.get(f"/applications/{APP}") is not None
