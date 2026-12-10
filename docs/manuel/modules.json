@@ -7987,6 +7987,20 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "s-mineurs-1012",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The minor points of the reviews of 10/12: the graves' reserve says 'not known, at least its floor' when the essential entries were not read, never 'no essential entry', and still says it touched or spent below its floor; orodruin-start's guard on its ssh-keyscan line tested under make 4.3 and 4.4.1; OI4's init markers kept tight by a mutant; the docs made precise (a watch under az login, unpadded base64url, an ENOEXEC read by the shell, macOS's night bounded, the breaker's 'not known'); mutants M6095-M6099 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MIN087"
+   ],
+   "issue": 1966,
+   "pr": 1967,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-nuit-workflow-lu",
    "composant": "socle",
    "poste": "s-prouver",
