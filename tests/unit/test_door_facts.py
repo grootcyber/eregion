@@ -855,8 +855,12 @@ def test_these_files_pass_thirty_days_later(tmp_path):
     (tmp_path / "eregion_later_clock.py").write_text(_LATER)
     (tmp_path / "home").mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "EREGION_TEST_"))}
+    # REL084b (#1939): the machine of test_recovery_watch.py at its own 60 sequences, never the run's depth —
+    # at the gate's 2 000 it took 87 of the 96 s of this run alone (measured 10/12), past 300 s under the
+    # gate's load. A date of the calendar shows in every sequence it builds; the run itself keeps the machine
+    # at its depth, on the real clock.
     env.update(HOME=str(tmp_path / "home"), EREGION_TEST_CLOCK_SHIFT_DAYS="30", PYTHONDONTWRITEBYTECODE="1",
-               PYTHONPATH=os.pathsep.join([str(tmp_path), str(root)]))
+               PYTHONPATH=os.pathsep.join([str(tmp_path), str(root)]), GLORFINDEL_INVARIANT_EXAMPLES="60")
     me = "tests/unit/test_door_facts.py::test_these_files_pass_thirty_days_later"
     proc = subprocess.run([sys.executable, "-m", "pytest", *_DATED, "-q", "-p", "eregion_later_clock",
                            "-p", "no:cacheprovider", "-p", "no:randomly", "--deselect", me],
