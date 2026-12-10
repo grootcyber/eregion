@@ -430,7 +430,8 @@ prérequis avant toute VM hors du banc (« Ouvert »).
     le tenant, depuis chacun des trois conteneurs (la watch, la console, le bot : les exécuteurs
     d'identité et de restore, sur `notoken`, n'ont pas ce jeton) — des lectures seulement, aucune
     écriture ; la watch refuse de lire avec un jeton qui porte plus que ses lectures (V28a), la
-    console et le bot ne lisent pas Graph mais ne sont pas jugés (la ligne « I, E » de la lecture de
+    console et le bot n'ont aucun code qui lise Graph, mais le jeton qu'ils obtiennent n'est jugé par
+    personne (la ligne « I, E » de la lecture de
     Graph, ci-dessus) ;
   - **`AuditLog.Read.All` (LOGF2), une fois appliqué** : le même jeton lit aussi tout le journal
     d'audit et des connexions d'Entra — une lecture, aucune écriture (la ligne « I, E » du journal

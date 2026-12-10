@@ -1861,12 +1861,14 @@ managée), tout autre droit d'application (une écriture, un autre `*.Read.All` 
 `Directory.Read.All`), un rôle d'annuaire (Directory Readers compris). Refusé, Graph n'est pas lu
 avec ce jeton : le plan garde la ligne du journal, `Verify` dit « unreadable », la fraîcheur des
 journaux juge AuditLogs et SigninLogs à 7 jours ; la watch continue de tourner. **Où elle le dit** :
-une ligne de son journal par jeton (`watch: Microsoft Graph not read with its token, refused
-(V28a): its token carries more than the watch's reads (<droits>) …`), et la même raison dans chaque
+une ligne de son journal par jeton et par lecteur (une carte, une passe de Verify, la fraîcheur :
+`watch: Microsoft Graph not read with its token, refused (V28a): its token carries more than the
+watch's reads (<droits>) …`), et la même raison dans chaque
 paramètre non lu du plan, dans `Verify` et dans la fraîcheur des journaux de la console (« the
 watch's Graph token refused (…) »). Retirer le droit en trop suffit : le jeton suivant rend la
 lecture. Une des quatre lectures qui manque ne refuse rien (sa lecture dit déjà « unreadable ») :
-la watch la nomme, une fois par jeton (`watch: its Graph token lacks …`).
+la watch la nomme, une fois par jeton et par lecteur (une carte, une passe de Verify, la fraîcheur)
+(`watch: its Graph token lacks …`).
 
 **Ce geste fait lui-même quatre cartes** `entra-app-consent` (mesuré au banc le 14/11) : quatre
 « Add app role assignment to service principal », dont le client est la watch. Depuis IR1f (#828),
