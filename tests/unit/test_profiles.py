@@ -458,11 +458,13 @@ def test_glorfindel_start_reads_the_queue_as_the_shell_exports_it():
     {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "0"},
     {"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""},
 ])
-def test_make_hands_compose_no_mount_whatever_the_flags(flags):
-    """FS1f: whatever the flags, make hands compose neither mount — its defaults hold (the watch rw, the console ro)."""
+def test_make_hands_compose_no_mount_whatever_the_flags(tmp_path, flags):
+    """FS1f: whatever the flags, make hands compose neither mount — its defaults hold (the watch rw, the console ro).
+    The probe rule is a second makefile read after the Makefile (make --eval is refused, MKI2)."""
     env = {**flags, "EREGION_CONFIG_WATCH_MOUNT": "", "EREGION_CONFIG_CONSOLE_MOUNT": ""}
-    res = _make("--eval", "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
-                "cfg5-mounts", extra_env=env)
+    probe = tmp_path / "probe.mk"
+    probe.write_text("cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)\n")
+    res = _make("-f", "Makefile", "-f", str(probe), "cfg5-mounts", extra_env=env)
     assert res.returncode == 0, res.stderr
     assert res.stdout.strip().splitlines()[-1] == "/"
 

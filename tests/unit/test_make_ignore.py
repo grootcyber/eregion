@@ -21,6 +21,10 @@ and the refusal's words are in stderr; never the exit code alone. Neutral target
 fake python and a fake terraform (no host key read: no address, known_host.sh says so and stops), the
 disarming, a local read (report-eval), the default goal. Measured under make 4.3 (the workstation) and
 4.4.1 (the CI's runner, the python:3.12 image).
+
+MKI2 (#1938): make --eval (or -E), typed or exported, whatever its value, is refused first, before MKI1's
+blocks: its text is read before the Makefile and could undo its guards (--eval=MAKEFLAGS= emptied, under make
+4.3, the MAKEFLAGS MKI1's head reads: MKI1 r2).
 """
 from __future__ import annotations
 
@@ -35,6 +39,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SAID = "would ignore the guards' refusals: nothing done"
 CMDLINE_SAID = "given on the command line would hide make's own flags from the -i check: nothing done"
+EVAL_SAID = "puts text before the Makefile and could undo its guards: nothing done"
 # The drill's guard's own words (DRL2e, DRL2f, DRL2g): never reached under -i.
 DRILL_SAID = ("comes from the environment: nothing done", "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done",
               "nothing armed")
@@ -131,6 +136,8 @@ _CMDLINE_REFUSED = {
     "MAKEFLAGS=' -- GNUMAKEFLAGS=i' exported": ((), {"MAKEFLAGS": " -- GNUMAKEFLAGS=i"}),
     "MAKEFLAGS=--no-print-directory": (("MAKEFLAGS=--no-print-directory",), {}),
     "MAKEFLAGS='MAKEFLAGS=--no-print-directory' exported": ((), {"MAKEFLAGS": "MAKEFLAGS=--no-print-directory"}),
+    # MKI1 r2: a GNUMAKEFLAGS typed (empty) beside -i, as MAKEFLAGS= beside it.
+    "-i GNUMAKEFLAGS=": (("-i", "GNUMAKEFLAGS="), {}),
 }
 _CMDLINE_TARGETS = {
     "fault-rate, its guard on a line of its own": ("fault-rate", "DAYS=invalid"),
@@ -200,6 +207,7 @@ def test_the_legitimate_calls_go_on_as_before(tmp_path, form, target):
     extra = ("DRILL=banc-hebdo", "TARGETS=vm-a") if target == "orodruin-drill-check" else ()
     res, journal = _make(tmp_path, *flags, target, *extra, environ=environ)
     assert SAID not in res.stderr and res.returncode == 0, (form, res.stderr)
+    assert CMDLINE_SAID not in res.stderr and EVAL_SAID not in res.stderr, (form, res.stderr)
     if "-n" in flags:
         assert _CALLED[target] in res.stdout, res.stdout
     else:
@@ -240,6 +248,187 @@ def test_a_read_shell_after_the_head_never_runs_under_make_i(tmp_path):
     plain.mkdir()
     res, journal = _make(plain, "report-eval", makefile=probe)
     assert res.returncode == 0 and journal[0] == "read-probe", (journal, res.stderr)
+
+
+# ── MKI2 (#1938): make --eval refused, typed or exported, whatever its value ─────────────────────
+#
+# --eval's text is read before the Makefile: --eval=MAKEFLAGS= emptied, under make 4.3, the MAKEFLAGS MKI1's
+# head reads — -i --eval=MAKEFLAGS= typed, or MAKEFLAGS='i --eval=MAKEFLAGS=' exported, ran fault-rate's call
+# after its ignored guard (MKI1 r2); make 4.4.1 re-reads MAKEFLAGS after such an assignment, but an override
+# or an undefine empties it there too. The refusal reads make's own variable -*-eval-flags-*- (defined, origin
+# « automatic », for every --eval, under 4.3 and 4.4.1; no text changes it, neither an override nor an
+# undefine), then a --eval=… word among MAKEFLAGS' options (-E is written --eval= there), before its first
+# "--" word, should a make to come rename it. The 20 forms below, measured under make 4.3 (the workstation)
+# and 4.4.1 (the CI's runner, the python:3.12 image), are accepted by both makes, and refused by the head;
+# --eval= (empty) is refused by make itself, in both.
+_EVAL_REFUSED = {
+    "--eval=X=1": (("--eval=X=1",), {}),
+    "--eval X=1 (two words)": (("--eval", "X=1"), {}),
+    "-E X=1": (("-E", "X=1"), {}),
+    "-sE X=1": (("-sE", "X=1"), {}),
+    "-i --eval=MAKEFLAGS=": (("-i", "--eval=MAKEFLAGS="), {}),
+    "--eval=MAKEFLAGS=": (("--eval=MAKEFLAGS=",), {}),
+    "--eval=.IGNORE:": (("--eval=.IGNORE:",), {}),
+    "--eval=MAKEFLAGS+=i": (("--eval=MAKEFLAGS+=i",), {}),
+    # Empties MAKEFLAGS under make 4.4.1 too: the head's MAKEFLAGS word alone would miss it.
+    "--eval=override MAKEFLAGS=": (("--eval=override MAKEFLAGS=",), {}),
+    "-i --eval=undefine MAKEFLAGS": (("-i", "--eval=undefine MAKEFLAGS"), {}),
+    # make's own variable outranks any text: neither an undefine nor an override changes it (origin automatic).
+    "--eval=override undefine -*-eval-flags-*-": (("--eval=override undefine -*-eval-flags-*-",), {}),
+    "--eval=override -*-eval-flags-*-:= and MAKEFLAGS=": (
+        ("--eval=override -*-eval-flags-*-:=", "--eval=override MAKEFLAGS="), {}),
+    # -i or a MAKEFLAGS typed beside --eval: MKI1's blocks would refuse them too, in their words; --eval's first.
+    "-i --eval=X=1": (("-i", "--eval=X=1"), {}),
+    "--eval=X=1 MAKEFLAGS=": (("--eval=X=1", "MAKEFLAGS="), {}),
+    "MAKEFLAGS='i --eval=X=1' exported": ((), {"MAKEFLAGS": "i --eval=X=1"}),
+    "MAKEFLAGS='i --eval=MAKEFLAGS=' exported": ((), {"MAKEFLAGS": "i --eval=MAKEFLAGS="}),
+    "MAKEFLAGS=' --eval=X=1' exported": ((), {"MAKEFLAGS": " --eval=X=1"}),
+    "MAKEFLAGS='-E X=1' exported": ((), {"MAKEFLAGS": "-E X=1"}),
+    "GNUMAKEFLAGS='--eval=MAKEFLAGS=' exported": ((), {"GNUMAKEFLAGS": "--eval=MAKEFLAGS="}),
+    "GNUMAKEFLAGS='i --eval=override\\ MAKEFLAGS=' exported": ((), {"GNUMAKEFLAGS": "i --eval=override\\ MAKEFLAGS="}),
+}
+
+
+@pytest.mark.parametrize("target", sorted(_CMDLINE_TARGETS))
+@pytest.mark.parametrize("form", sorted(_EVAL_REFUSED))
+def test_every_form_of_make_eval_is_refused_before_anything_runs(tmp_path, form, target):
+    """Nothing runs, whatever the target: not fault-rate's call after its guard (ignored under -i), not the
+    drill's reads, not report-eval — the fake python's journal stays empty — and the words are MKI2's, before
+    MKI1's: --eval is judged first, its text could change what MKI1's blocks read."""
+    flags, environ = _EVAL_REFUSED[form]
+    res, journal = _make(tmp_path, *flags, *_CMDLINE_TARGETS[target], environ=environ)
+    assert journal == [], (form, target, journal, res.stderr)
+    assert EVAL_SAID in res.stderr and res.returncode != 0, res.stderr
+    assert "Run it again without --eval" in res.stderr
+    assert SAID not in res.stderr and CMDLINE_SAID not in res.stderr and "(ignored)" not in res.stderr, res.stderr
+
+
+_OWN_VARIABLE = "$(origin -*-eval-flags-*-)"
+
+
+@pytest.mark.parametrize("flags, environ", [
+    (("--eval=X=1",), {}), (("-E", "X=1"), {}), ((), {"MAKEFLAGS": " --eval=X=1"}),
+    ((), {"GNUMAKEFLAGS": "--eval=.IGNORE:"}),
+])
+def test_without_makes_own_variable_the_makeflags_word_still_refuses(tmp_path, flags, environ):
+    """-*-eval-flags-*- is make's internal name, documented nowhere: should a make to come rename it, the
+    --eval=… word of MAKEFLAGS still refuses the forms that leave it there. Measured on a copy where the head
+    reads a name make never defines; the same copy lets --eval=MAKEFLAGS= through under make 4.3 (and an
+    override MAKEFLAGS= under both), which is why the head reads make's own variable first."""
+    text = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert text.count(_OWN_VARIABLE) == 1
+    copy = tmp_path / "Makefile.renamed"
+    copy.write_text(text.replace(_OWN_VARIABLE, "$(origin -*-no-such-flags-*-)"))
+    res, journal = _make(tmp_path, *flags, "report-eval", makefile=copy, environ=environ)
+    assert journal == [] and EVAL_SAID in res.stderr, (journal, res.stderr)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    res, journal = _make(plain, "--eval=override MAKEFLAGS=", "report-eval", makefile=copy)
+    assert EVAL_SAID not in res.stderr and journal, (journal, res.stderr)
+
+
+# The head's MAKEFLAGS word, read among make's options only: what the fallback sees, its own variable aside.
+# make 4.4.1 writes the typed assignments after a "--" word, a blank of their value escaped (NOTE=a\ --eval=b):
+# a filter of the whole MAKEFLAGS would take --eval=b for an option (MKI2 r1).
+_OPTIONS_SEEN = {
+    "s --eval=X=1": True, " --eval=X=1": True, "k --eval=X=1 -- NOTE=a": True, "s --eval=X=1 --": True,
+    "s -Ia\\ --\\ b --eval=X=1": True, " --eval=A=1\\ --\\ B -- N=1": True, "i --eval=MAKEFLAGS=": True,
+    "s -- NOTE=some\\ --eval=X=1": False, " -- NOTE=x\\ --eval=X=1": False, "-- NOTE=--eval=X=1": False,
+    "s -- NOTE=a\\ --\\ --eval=b": False, "s -- NOTE=--eval": False, "": False, "s": False,
+    " --no-print-directory": False,
+}
+
+
+@pytest.mark.parametrize("flags", sorted(_OPTIONS_SEEN))
+def test_the_makeflags_word_is_read_among_makes_options_only(tmp_path, flags):
+    """The head's own condition, its MAKEFLAGS replaced by a value of the test's (make's own variable read
+    under a name make never defines): an --eval=… option before the first "--" word refuses, an --eval=…
+    inside a typed assignment after it never does — whatever the make, 4.3 or 4.4.1."""
+    head = next(line for line in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+                if line.startswith("ifneq") and _OWN_VARIABLE in line)
+    assert head.count("$(MAKEFLAGS)") == 1, head
+    probe = tmp_path / "head.mk"
+    probe.write_text(head.replace(_OWN_VARIABLE, "$(origin -*-no-such-flags-*-)").replace(
+        "$(MAKEFLAGS)", "$(MKI2_FLAGS)") + "\n$(info refused)\nendif\nall: ; @:\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "GNUMAKEFLAGS", "MAKELEVEL", "MFLAGS")}
+    res = subprocess.run(["make", "-s", "-f", str(probe)], capture_output=True, text=True, timeout=60,
+                         env={**env, "HOME": str(tmp_path), "MKI2_FLAGS": flags})
+    assert res.returncode == 0, res.stderr
+    assert ("refused" in res.stdout) is _OPTIONS_SEEN[flags], (flags, res.stdout)
+
+
+# A value holding --eval, typed, or after the "--" of an exported MAKEFLAGS, or handed to a sub-make: with a
+# blank before it (NOTE='some --eval=X=1'), make 4.4.1 writes it NOTE=some\ --eval=X=1 in MAKEFLAGS, which a
+# filter of the whole MAKEFLAGS took for an option (MKI2 r1).
+@pytest.mark.parametrize("args, environ", [
+    (("NOTE=--eval",), {}), (("NOTE=--eval=X=1",), {}), (("NOTE=-E",), {}), ((), {"MAKEFLAGS": " -- NOTE=--eval"}),
+    (("NOTE=some --eval=X=1",), {}), ((), {"MAKEFLAGS": " -- NOTE=some\\ --eval=X=1"}),
+    ((), {"MAKELEVEL": "1", "MAKEFLAGS": "s -- NOTE=some\\ --eval=X=1"}),
+])
+def test_a_value_holding_eval_is_no_eval(tmp_path, args, environ):
+    """A typed value that holds --eval (NOTE=--eval, NOTE='some --eval=X=1': words of MAKEFLAGS under make
+    4.4.1, after its --) is no --eval: report-eval and fault-rate reach their call. The drill's own guard is
+    more prudent: its findstring of MAKEFLAGS refuses it, in its own words (DRL2f r1), drill_ops.py never
+    called."""
+    value = " ".join(args) + environ.get("MAKEFLAGS", "")
+    res, journal = _make(tmp_path, *args, "report-eval", environ=environ)
+    assert res.returncode == 0 and EVAL_SAID not in res.stderr, res.stderr
+    assert any(line.startswith("scripts/report_eval.py") for line in journal), journal
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    res, journal = _make(plain, *args, "fault-rate", "DAYS=7", environ=environ)
+    assert res.returncode == 0 and journal == ["-m analysis.fault_rate --runs-dir runs --days 7"], (journal, res.stderr)
+    drill = tmp_path / "drill"
+    drill.mkdir()
+    res, journal = _make(drill, *args, "orodruin-drill-check", "DRILL=banc-hebdo", "TARGETS=vm-a", environ=environ)
+    if "--eval" in value:
+        assert EVAL_SAID not in res.stderr and "make -e or --eval would put other values" in res.stderr, res.stderr
+        assert not any(line.startswith("infra/orodruin/drill_ops.py check") for line in journal), journal
+    else:
+        assert res.returncode == 0, res.stderr
+        assert any(line.startswith("infra/orodruin/drill_ops.py check") for line in journal), journal
+
+
+def test_a_real_sub_make_handed_a_value_holding_eval_goes_on(tmp_path):
+    """A parent make, NOTE='some --eval=X=1' typed to it, running $(MAKE) -C <root>: its sub-make reads the
+    value in the MAKEFLAGS it is handed (after its --, under make 4.4.1), no --eval; the call goes on. The
+    same parent given --eval itself hands it on: the sub-make refuses."""
+    parent = tmp_path / "parent.mk"
+    parent.write_text(f"all:\n\t+$(MAKE) -C {ROOT} report-eval\n")
+    res, journal = _make(tmp_path, "-s", "-f", str(parent), "NOTE=some --eval=X=1")
+    assert EVAL_SAID not in res.stderr and res.returncode == 0, res.stderr
+    assert any(line.startswith("scripts/report_eval.py") for line in journal), journal
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    res, journal = _make(plain, "-s", "-f", str(parent), "--eval=X=1")
+    assert journal == [] and EVAL_SAID in res.stderr, (journal, res.stderr)
+
+
+@pytest.mark.parametrize("environ, flags", [({}, ("--eval=X=1",)), ({"MAKEFLAGS": "i --eval=MAKEFLAGS="}, ())])
+def test_a_read_shell_after_the_head_never_runs_under_make_eval(tmp_path, environ, flags):
+    """The refusal of --eval comes before the Makefile's first definition: a read-time $(shell …) right
+    after PYTHON := — where an include or an $(eval) would sit — never runs under --eval, typed or exported.
+    The same copy without --eval runs it: the probe works."""
+    text = (ROOT / "Makefile").read_text(encoding="utf-8")
+    anchor = "PYTHON := .venv/bin/python\n"
+    assert text.count(anchor) == 1
+    probe = tmp_path / "Makefile.probe"
+    probe.write_text(text.replace(anchor, anchor + "_MKI2_PROBE := $(shell $(PYTHON) read-probe)\n"))
+    res, journal = _make(tmp_path, *flags, "report-eval", makefile=probe, environ=environ)
+    assert journal == [] and EVAL_SAID in res.stderr, (journal, res.stderr)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    res, journal = _make(plain, "report-eval", makefile=probe)
+    assert res.returncode == 0 and journal[0] == "read-probe", (journal, res.stderr)
+
+
+def test_no_recipe_hands_make_an_eval():
+    """No line of the Makefile that runs a sub-make ($(MAKE), $(ORO_SUBMAKE)) hands it --eval or -E: it would
+    be refused. Comments aside."""
+    lines = [line for line in _code().splitlines() if re.search(r"\$\((MAKE|ORO_SUBMAKE)\)", line)]
+    assert len(lines) > 10
+    for line in lines:
+        assert not re.search(r"(?<![\w-])(--eval\b|-[a-zA-Z]*E\b)", line), line
 
 
 def _code() -> str:

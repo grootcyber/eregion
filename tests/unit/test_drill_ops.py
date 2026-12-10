@@ -1206,6 +1206,24 @@ _MKI1_HEAD = re.compile(
     r"ifneq \(,\$\(findstring i,[^\n]*\n\$\(error make -i [^\n]*\nendif\n")
 
 
+# MKI2's head block, first in the Makefile: the refusal of --eval (or -E), typed or exported, before MKI1's.
+_MKI2_HEAD = re.compile(
+    r"(?m)^ifneq \(,\$\(filter-out undefined,\$\(origin -\*-eval-flags-\*-\)\)[^\n]*\n"
+    r"\$\(error make --eval [^\n]*\nendif\n")
+
+
+def _without_mki2(tmp_path) -> Path:
+    """A copy of the Makefile without its refusal of --eval (MKI2), which comes before anything: the drill's
+    guard of origin, which refuses --eval too (DRL2f r1), measured alone, the defence in depth should the head
+    change one day. Its form changed: this fails loudly, never a copy with the block left."""
+    text, n = _MKI2_HEAD.subn("", _makefile(), count=1)
+    assert n == 1, "MKI2's head block not found in the Makefile"
+    assert "$(error make --eval" not in text, "MKI2's head block left"
+    copy = tmp_path / "Makefile.without-mki2"
+    copy.write_text(text, encoding="utf-8")
+    return copy
+
+
 def _without_mki1(tmp_path) -> Path:
     """A copy of the Makefile without its two head blocks (MKI1), which refuse -i, and a MAKEFLAGS given on
     the command line, before anything runs: DRL2g's one shell — the guard and the call — measured alone under
@@ -1330,8 +1348,11 @@ def test_days_at_and_retention_in_an_exported_makeflags_do_nothing(tmp_path, tar
 ])
 def test_make_e_and_eval_put_nothing_before_the_makefiles_own(tmp_path, target, args, environ):
     """DRL2f r1: -e hands the environment before the Makefile's values, --eval adds Makefile text: either
-    one, exported or typed, is refused before anything."""
-    res, ran = _make_drill(tmp_path, target, *args, "DRILL=banc-hebdo", "TARGETS=vm-a", environ=environ)
+    one, exported or typed, is refused before anything. Since MKI2 the Makefile's head refuses --eval
+    before the guard is ever read (tests/unit/test_make_ignore.py): measured here on a copy without that
+    block, the guard alone."""
+    res, ran = _make_drill(tmp_path, target, *args, "DRILL=banc-hebdo", "TARGETS=vm-a", environ=environ,
+                           makefile=_without_mki2(tmp_path))
     assert res.returncode != 0 and ran == [], res.stderr
     assert "make -e or --eval would put other values before the Makefile's own: nothing done" in res.stderr
 
