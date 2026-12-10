@@ -31,7 +31,9 @@ Here, in the RulePoller, before any signal (`settle`), each row is read:
     motd's scripts at an SSH login, tries each folder of the PATH, each miss a SYSCALL
     `success=no exit=-2` with no EXECVE. Counted (`failed`), said in the watch's log once per
     pass (`said_failed`). A limit, written: a program tried and absent is no card — nothing ran,
-    and what then runs keeps its EXECVE;
+    and what then runs keeps its EXECVE. An ENOEXEC (`exit=-8`, a file with no `#!`) lets bash
+    or sh read the file itself as a script, with no new execve: what it launches keeps its
+    EXECVE, and its builtins were not seen before either;
   - anything else is a card that says why (`AuditRead`, A0): no SYSCALL or no EXECVE record
     (but a launch that failed), two of either for one event (a line written to look like it — an
     intruder root on the VM can write a line at its own event's serial — never chooses which one

@@ -11,8 +11,8 @@ The console's reading, never a second one: the day's count and the bounds the wa
 real's bound the watch wrote), the essential entries by the watch's own reading of its config
 (`model_budget._default_autonomy`, `config_state.priorities`, CRT1), the provider's limit by the card the watch
 records (`model_budget_tripped`, a signal `model-provider-limit-…`). Nothing is written. What cannot be read is said
-on its line (« unreadable », « no spend yet today »), and the rest of the status goes on: `main` never raises and
-always returns 0.
+on its line (« unreadable », « not known », « not read »), and the rest of the status goes on: `main` never raises
+and always returns 0.
 """
 from __future__ import annotations
 
@@ -94,25 +94,33 @@ def _envelope(name: str, x: dict, campaign_limit) -> str:
     return f"  {mark} model budget {_LABEL[name]}: " + ", ".join(said)
 
 
-def _reserve(real: dict, count: int) -> str:
+def _reserve(real: dict, count: int | None) -> str:
     """The graves' reserve: the last dollars of the real's day, which the ordinaries never take — what is left of it is
-    what the real's bound leaves above what is spent, at most the reserve (`reserve_of`, the ledger's reckoning)."""
+    what the real's bound leaves above what is spent, at most the reserve (`reserve_of`, the ledger's reckoning).
+    ``count`` None: the essential entries not read — the reserve is at least its floor, never « no essential entry »;
+    what is left is still known when the real's bound leaves less than the floor above its spend (touched, spent)."""
     from glorfindel.model_budget import reserve_of
     limit, spent = real.get("limit"), real.get("spent")
     if limit is None or spent is None:
         return "  · graves' reserve: not known (the real's bound or its spent not read)"
-    reserve, floor, part = reserve_of(count, limit)
+    reserve, floor, part = reserve_of(count or 0, limit)
     if reserve <= 0:
         return "  ✗ graves' reserve: none (the real's bound is $0.00)"
     left = min(reserve, max(0.0, limit - spent))
-    of = (f"floor {_usd(floor)} + {_usd(part)} for {count} essential entr{'y' if count == 1 else 'ies'}, "
-          "their graves alone" if count else f"its floor {_usd(floor)}, no essential entry")
-    if left >= reserve - 1e-9:
-        return f"  ✓ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of})"
+    if count is None and left >= floor - 1e-9:      # the floor whole: the rest hangs on the count not read
+        return f"  ⚠ graves' reserve: not known — at least its floor {_usd(floor)}, the essential entries not read"
+    if count is None:                               # below the floor: what is left is the bound less the spend
+        of, total = "the essential entries not read", f"at least {_usd(floor)}"
+    else:
+        of = (f"floor {_usd(floor)} + {_usd(part)} for {count} essential entr{'y' if count == 1 else 'ies'}, "
+              "their graves alone" if count else f"its floor {_usd(floor)}, no essential entry")
+        total = _usd(reserve)
+        if left >= reserve - 1e-9:
+            return f"  ✓ graves' reserve: {_usd(left)} left of {total} ({of})"
     if left > 0:
-        return (f"  ⚠ graves' reserve: {_usd(left)} left of {_usd(reserve)} ({of}) — touched: the real's spend is "
+        return (f"  ⚠ graves' reserve: {_usd(left)} left of {total} ({of}) — touched: the real's spend is "
                 "past what the ordinaries may take")
-    return (f"  ✗ graves' reserve: {_usd(0.0)} left of {_usd(reserve)} ({of}) — spent: a grave goes the code's path "
+    return (f"  ✗ graves' reserve: {_usd(0.0)} left of {total} ({of}) — spent: a grave goes the code's path "
             "until 00:00 UTC")
 
 
@@ -171,9 +179,10 @@ def _provider(cards: list[dict] | None, today: str) -> list[str]:
             f"until a call is served{times}{card}"]
 
 
-def lines(budget: dict, prio: dict | None, count: int, cards: list[dict] | None, today: str) -> list[str]:
+def lines(budget: dict, prio: dict | None, count: int | None, cards: list[dict] | None, today: str) -> list[str]:
     """The section, from what was read: the budget (`config_state.model_budget`), the essential entries
-    (`config_state.priorities`, None: the config not read) and their count, the cards (None: not read)."""
+    (`config_state.priorities`, None: the config not read) and their count (None: not read), the cards (None: not
+    read)."""
     out = [f"== Model budget, {today} (UTC)"]
     ok = isinstance(budget, dict) and budget.get("state") == "ok"
     spents = []                                 # each envelope's spent today; None: unreadable, never « no spend »
@@ -198,7 +207,7 @@ def lines(budget: dict, prio: dict | None, count: int, cards: list[dict] | None,
     return out + breaker
 
 
-def _read(today: str) -> tuple[dict, dict | None, int, list[dict] | None]:
+def _read(today: str) -> tuple[dict, dict | None, int | None, list[dict] | None]:
     """What the section reads, each part on its own: one that cannot be read never hides the others."""
     from eregion_console import config_state
     from glorfindel import model_budget as mb
@@ -212,8 +221,9 @@ def _read(today: str) -> tuple[dict, dict | None, int, list[dict] | None]:
     except Exception as exc:
         prio = {"error": type(exc).__name__}
     # Their count as the console reads it (`priorities`, PR1's closed list): the priority read nowhere else here.
+    # The config not read (None): none, as the watch counts them then; `priorities` in error: not read (None).
     n = (prio or {}).get("essential_count")
-    count = n if isinstance(n, int) and not isinstance(n, bool) else 0
+    count = None if (prio or {}).get("error") else n if isinstance(n, int) and not isinstance(n, bool) else 0
     try:
         from glorfindel import escalations
         cards = escalations.all_escalations()
