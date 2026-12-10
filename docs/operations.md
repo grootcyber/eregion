@@ -32,7 +32,7 @@ pièges mesurés au banc le 11/11). Un mode opératoire de variable les suit aus
   porte `!` ou un accent grave (un littéral JMESPath) s'écrit entre guillemets simples :
   `` --query '[?enabled == `false`]' `` ; entre guillemets doubles, chaque accent grave s'échappe
   (`` \` ``). Aucune requête de ce document ne porte ni l'un ni l'autre.
-- **Une cible d'Orodruin ou d'Imladris qui dit « the address of … does not read »** : l'adresse vient de
+- **Une cible d'Orodruin ou d'Imladris (anciennement H0) qui dit « the address of … does not read »** : l'adresse vient de
   `terraform output public_ip`, lu sur ce poste, et rien ne part sans elle (ni `ssh`, ni `ssh-keyscan`,
   ni `az vm start` pour `orodruin-start`). La ligne dit la cause et le geste : le plus souvent un
   fournisseur ajouté ou monté depuis le dernier `init` (`make orodruin-init`, `make imladris-init`).
