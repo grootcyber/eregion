@@ -124,7 +124,7 @@ pytest tests/unit/test_invariants.py         # L24/L26 : invariants (Hypothesis,
                           # VM supprimée ou créée, tags, config illisible, règles de Glorfindel retournées, autre hôte,
                           # anciennes isolations, horloge). 17 propriétés (I1–I12, L1–L4, U1 — docstring du fichier),
                           # oracles tirés du journal du test, jamais des marqueurs du code (A0).
-                          # GLORFINDEL_INVARIANT_EXAMPLES (défaut 60 ; PR 200, push 500, nuit 10 000, Linux en 2 × 5 000), _STEPS (30),
+                          # GLORFINDEL_INVARIANT_EXAMPLES (défaut 60 ; PR 200, push 500, nuit 10 000 ; Linux 2 × 5 000 après le patch NGT2), _STEPS (30),
                           # _DB (rejoue les échecs mémorisés), _STATS=1 -s, _NO_SHRINK=1, _BUDGET_S (NGT2 : arrêt vert, dit N/M).
 pytest tests/unit/test_invariant_regressions.py  # séquences trouvées par la machine, figées (L26, L27)
 pytest tests/unit/test_locks.py               # L27 : _vm_lock / _quarantine_lock entre vrais processus (flock)

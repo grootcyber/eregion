@@ -399,9 +399,16 @@ dit en plus son lot, la graine du lot et sa commande (`EREGION_HYPOTHESIS_SEED=<
 GLORFINDEL_INVARIANT_EXAMPLES=<taille>`), que `scripts/nightly_invariants.py` lit avant la graine du run :
 l'issue rejoue le lot, pas la nuit. Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s
 (37 min) sous ses 45 ; la marge (15 et 8 min) tient ce que le budget ne compte pas : un lot plus long que
-le plus long vu (environ 3 min pour Azure sur Linux, 1 pour AWS), la réduction d'un contre-exemple
-(Hypothesis l'abandonne après environ 300 s), l'installation et la collecte ; le garde-fou de CI13 (115 et
-40 min) ne parle qu'au-delà du budget.
+le plus long vu, la réduction d'un contre-exemple (Hypothesis l'abandonne après environ 300 s),
+l'installation et la collecte. La durée d'un lot de 500 est **estimée**, pas mesurée par lot : pour Azure
+sur Linux, environ 5 à 6,5 min, tirés des nuits coupées à 125 min le 04/12 et le 09/12 (les 52 à 63 min
+pour 10 000 datent d'octobre ; le 01/11, l'étape passait déjà 95 min) ; pour AWS, 1 à 2 min (19 min pour 10 000 sur
+un poste, AWS1 ; 20 à 40 min estimés sur un runner). L'arithmétique tient au pire, un lot entier commencé
+juste sous le budget puis un contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2 + 5
+= 44 min < 45. La première nuit après le patch dit la vraie durée (le compte, son temps). Un lot qui ne
+finit jamais (une séquence bloquée) n'est pas arrêté par le budget, lu seulement entre deux lots : seul le
+garde-fou de CI13 (115 et 40 min) le signale (la séquence en cours, la pile de chaque fil), avant que
+la borne coupe l'étape ; hors de ce cas, il ne parle qu'au-delà du budget.
 
 **Une graine par tranche** (`GLORFINDEL_INVARIANT_SLICE`, `tests/unit/hypothesis_seed.py`) : une graine
 donnée à un dispatch rejoue la tranche 1 et macOS ; la tranche 2 tire la sienne, pour ne jamais jouer
@@ -420,6 +427,14 @@ extrait l'archive par-dessus le dossier sans le vider (`tar -xf … -P -C`, lu d
 **hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit après le patch la mesure : le
 journal du job `database` dit les deux restaurations, et la base fusionnée doit compter les fichiers des
 deux tranches.
+
+**Le délai d'une fusion manquée.** Les clés des tranches gardent le préfixe `invariants-db-` que restaurent
+`ci.yml` et `release-gate.yml` : un préfixe à part ne leur rendrait que l'ancienne base fusionnée, sans
+rien des tranches. Le prix : tant que le job `database` n'a pas enregistré la base fusionnée de la nuit
+(il attend la fin de macOS, ou il a échoué, ou il est sauté), la clé la plus récente du préfixe est la
+base d'une seule tranche. Jusqu'à la nuit suivante, un push et la porte de release ne rejouent alors pas
+le contre-exemple de l'autre tranche. Rien n'est perdu : la nuit suivante restaure les deux tranches, et
+le job `issues` (NGT1) a déjà ouvert l'issue avec la graine qui le rejoue.
 
 Le code est sur `main` sans le workflow : sans `GLORFINDEL_INVARIANT_BUDGET_S` ni
 `GLORFINDEL_INVARIANT_SLICE`, la nuit actuelle tourne comme avant. Le workflow change par le patch de
