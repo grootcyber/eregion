@@ -526,6 +526,14 @@ def test_without_chat_text_the_strict_filter_keeps_nothing_that_formats(monkeypa
     assert "everyone" in out and "souligné" in out and "https:/" in out   # the words still read
 
 
+def test_the_strict_filter_keeps_english_quotes_as_it_keeps_french_ones():
+    """ENG1o: the messages say “…” now; the fallback keeps them as it keeps « … », ’ and ' —
+    an English message never comes out dotted."""
+    said = "the release “v0.8.6” is « to publish », Jonathan’s, isn't it?"
+    assert nd._strict(said) == said
+    assert nd._strict("“[x](y)”") == "“·x··y·”"
+
+
 def test_the_version_s_pull_request_title_is_inert(fake, monkeypatch, tmp_path):
     configure(monkeypatch, fake, releases=True)
     run_github(monkeypatch, tmp_path, "pull_request_target",

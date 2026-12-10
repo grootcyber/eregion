@@ -7278,6 +7278,16 @@ briques:
     issue: 1337
     doc: CONTRIBUTING.md
 
+  - id: s-sortie-anglais-atelier
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English, the lots' workshop: Discord's notices, the agents' board, the roadmap's message, make release in the terminal, the public manual's build and check, the dependency audit's issues and the review verdicts, in English; every text read back by code kept or read in both languages, the version's pull request still in French; mutants M6063-M6072 caught"
+    etat: main
+    release: "0.7"
+    lots: [ENG1o]
+    issue: 1954
+    doc: CONTRIBUTING.md
+
   - id: s-contrats-publics
     composant: socle
     poste: s-documenter
