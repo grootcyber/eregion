@@ -2297,8 +2297,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The watch judges its own Graph token before it reads, at the first token and at each new one: the four reads of the identity plan and the audit log's read, nothing else; a user's token, any other right, a directory role or claims not readable, and no request leaves — the plan keeps what the log gives, Verify says unreadable —, the rights beyond named in the watch's log, the plan, Verify and the logs' freshness; the watch runs on, a token back within its reads reads again; mutants M6012-M6019 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.5",
    "lots": [
     "V28a"
    ],
@@ -5806,8 +5807,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "make --eval (or -E) refused at the head of the Makefile, before the -i refusal it could undo: typed, or in an exported MAKEFLAGS or GNUMAKEFLAGS, whatever its text; read from make's own variable for every --eval, which no text changes, then from an --eval= word among the options of MAKEFLAGS, before its first --; a typed value holding --eval, even after a blank (NOTE='a --eval=b', typed, exported or handed to a sub-make), is no --eval and goes on; MAKEFILES and -f still left out, said; 20 forms measured under make 4.3 and 4.4.1; mutants M5169-M5174 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.5",
    "lots": [
     "MKI2",
     "MIN085"
