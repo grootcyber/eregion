@@ -4,10 +4,14 @@
 # donc le premier, et ne lit pas que MAKEFLAGS : make définit, pour tout --eval, sa variable interne
 # -*-eval-flags-*- (origine « automatic », mesuré sous 4.3 et 4.4.1), qu'aucun texte ne change, ni
 # affectation, ni override, ni undefine ; le mot --eval=… de MAKEFLAGS en second, si un make à venir la
-# renommait (une valeur tapée, NOTE=--eval, n'en est pas un). Le texte d'un --eval est lu avant ce bloc :
-# ce qu'il lance lui-même ($(shell …), include) tourne avant le refus. Il protège d'un accident, pas d'un
-# environnement hostile (comme un MAKEFILES exporté, ou make -f <autre fichier>, non refusés).
-ifneq (,$(filter-out undefined,$(origin -*-eval-flags-*-))$(filter --eval=%,$(MAKEFLAGS)))
+# renommait. Ce mot n'est cherché que parmi les options de MAKEFLAGS, avant son premier mot -- (chaque
+# blanc devient ¤, puis ¤--¤ coupe ; le x devant tient la place d'options vides) : make 4.4.1 écrit après
+# ce -- les affectations tapées, où le blanc échappé d'une valeur (NOTE='a --eval=b', écrit
+# NOTE=a\ --eval=b) couperait un faux mot --eval=b. Une valeur tapée qui contient --eval n'est donc pas un
+# --eval, et passe. Le texte d'un --eval est lu avant ce bloc : ce qu'il lance lui-même ($(shell …),
+# include) tourne avant le refus. Il protège d'un accident, pas d'un environnement hostile (comme un
+# MAKEFILES exporté, ou make -f <autre fichier>, non refusés).
+ifneq (,$(filter-out undefined,$(origin -*-eval-flags-*-))$(filter --eval=%,$(subst ¤, ,$(firstword $(subst ¤--¤,$(if ,, ),x¤$(subst $(if ,, ),¤,$(MAKEFLAGS))¤)))))
 $(error make --eval (or -E, typed or in an exported MAKEFLAGS or GNUMAKEFLAGS) puts text before the Makefile and could undo its guards: nothing done. Run it again without --eval)
 endif
 # MKI1 (#1933) : make -i refusé, à la lecture, avant tout le reste du Makefile. Sous -i (tapé, ou

@@ -1,7 +1,7 @@
 """MKI2 (#1938): make --eval (or -E) refused by the Makefile, at its head, before MKI1's blocks and before
 anything runs: typed or exported in MAKEFLAGS or GNUMAKEFLAGS, whatever its value; read from make's own
-variable -*-eval-flags-*-, then a --eval=… word of MAKEFLAGS (Makefile, its head;
-tests/unit/test_make_ignore.py). M5170–M5174.
+variable -*-eval-flags-*-, then a --eval=… word among MAKEFLAGS' options, before its first -- word
+(Makefile, its head; tests/unit/test_make_ignore.py). M5170–M5174, then M5169 (r1).
 
 The form of a lot's file, as scripts/mutation_check.py loads it: MUTANTS, TESTS (its own ids),
 optionally TESTS_ALSO and CONTROL; its paths as plain strings.
@@ -10,7 +10,10 @@ MAKE = "Makefile"
 T = "tests/unit/test_make_ignore.py::"
 REFUSED = T + "test_every_form_of_make_eval_is_refused_before_anything_runs"
 
-_IF = ("ifneq (,$(filter-out undefined,$(origin -*-eval-flags-*-))$(filter --eval=%,$(MAKEFLAGS)))\n")
+# The MAKEFLAGS word, read among make's options only: before the first "--" word of MAKEFLAGS (r1).
+_OPTIONS = "$(subst ¤, ,$(firstword $(subst ¤--¤,$(if ,, ),x¤$(subst $(if ,, ),¤,$(MAKEFLAGS))¤)))"
+_FALLBACK = "$(filter --eval=%," + _OPTIONS + ")"
+_IF = "ifneq (,$(filter-out undefined,$(origin -*-eval-flags-*-))" + _FALLBACK + ")\n"
 _ERROR = ("$(error make --eval (or -E, typed or in an exported MAKEFLAGS or GNUMAKEFLAGS) puts text before the "
           "Makefile and could undo its guards: nothing done. Run it again without --eval)\n")
 _BLOCK = _IF + _ERROR + "endif\n"
@@ -32,7 +35,7 @@ MUTANTS = [
      "should a make to come rename its internal -*-eval-flags-*-, every --eval goes on (MKI2; replaces « the "
      "typed form alone », which has no sense here: make defines its variable and writes --eval= in MAKEFLAGS "
      "for the typed and the exported forms alike)", MAKE,
-     "$(origin -*-eval-flags-*-))$(filter --eval=%,$(MAKEFLAGS)))", "$(origin -*-eval-flags-*-)))"),
+     "$(origin -*-eval-flags-*-))" + _FALLBACK + ")", "$(origin -*-eval-flags-*-)))"),
     ("M5173", "the refusal placed after the head's first definitions: a read-time $(shell) there (an include, "
      "an $(eval)) runs the fake python before it under make --eval (MKI2)", MAKE,
      (_BLOCK, _FIRST), ("", _FIRST + _BLOCK)),
@@ -40,8 +43,15 @@ MUTANTS = [
      "refused in MKI1's words, never --eval's — the operator told the wrong cause (MKI2)",
      MAKE,
      (_BLOCK, _MKI1_HEAD), ("", _MKI1_HEAD + _BLOCK)),
+    ("M5169", "the MAKEFLAGS word read in the whole MAKEFLAGS again, not among make's options only: under make "
+     "4.4.1, a typed NOTE='some --eval=X=1' (written NOTE=some\\ --eval=X=1 after the -- of MAKEFLAGS, the "
+     "escaped blank cutting a word --eval=X=1), exported or handed to a sub-make, is refused though no --eval "
+     "was given (MKI2 r1)", MAKE,
+     _FALLBACK, "$(filter --eval=%,$(MAKEFLAGS))"),
 ]
 TESTS = {
+    "M5169": (T + "test_the_makeflags_word_is_read_among_makes_options_only "
+              + T + "test_a_value_holding_eval_is_no_eval"),
     "M5170": REFUSED,
     "M5171": REFUSED,
     "M5172": T + "test_without_makes_own_variable_the_makeflags_word_still_refuses",
