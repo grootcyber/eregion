@@ -147,7 +147,7 @@
    }
   },
   "S14": {
-   "ceiling": 263,
+   "ceiling": 140,
    "files": {
     ".github/workflows/ci.yml": 3,
     ".github/workflows/mutants-night.yml": 4,
@@ -164,7 +164,7 @@
     "scripts/manuel.py": 53,
     "scripts/memory_replay.py": 8,
     "scripts/orodruin_run.py": 1,
-    "scripts/release.py": 131
+    "scripts/release.py": 8
    }
   },
   "SC": {

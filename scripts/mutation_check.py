@@ -4760,7 +4760,7 @@ MUTANTS += [
     ("M1163", "a release cut from a HEAD that is not origin/main (REL1)", RELS,
      "    if head != main:\n", "    if False:\n"),
     ("M1164", "a draft created for a tag that exists already (REL1)", RELS,
-     '        refused.append(f"le tag {tag} existe déjà")\n    if shutil.which("gh") is None:\n',
+     '        refused.append(f"the tag {tag} already exists")\n    if shutil.which("gh") is None:\n',
      '    if shutil.which("gh") is None:\n'),
     ("M1165", "the cut takes [Unreleased]'s place: no empty [Unreleased] above the version (REL1)", RELS,
      '    return head + UNRELEASED + "\\n" + f\'## [{version}]', "    return head + f'## [{version}]"),

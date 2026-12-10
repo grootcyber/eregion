@@ -209,6 +209,30 @@ def test_the_operator_s_scripts_are_in_english(counts, ceiling):
     assert not [e for e in fo.READ_BACK if e[0] == "scripts/mobile.py"]   # the pin's line: written and read in English
 
 
+WORKSHOP = ("scripts/notify_discord.py", "scripts/agents_discord.py", "scripts/roadmap_discord.py",
+            "scripts/pip_audit_issues.py", "scripts/review_verdict.py")
+
+
+def test_the_lots_workshop_speaks_english_but_the_version_s_pull_request(counts):
+    """S14 (ENG1o, #1954): Discord's scripts, pip-audit's issues and the review's verdict at 0 (what they
+    read back of their French past, by name in READ_BACK); release.py keeps in French only its version's
+    pull request — its title, its body and the gate said there (GATE_SAID), the pull requests'
+    convention — while the terminal hears GATE_TOLD."""
+    for rel in WORKSHOP:
+        assert fo.surface_of(rel) == "S14" and rel not in counts, rel
+    source = (ROOT / "scripts" / "release.py").read_text(encoding="utf-8")
+    left = fo.french_in("scripts/release.py", source)
+    assert len(left) == counts["scripts/release.py"] == 8, left
+    lines = source.splitlines()
+    gate = next(i for i, line in enumerate(lines, 1) if line.startswith("GATE_SAID = "))
+    subject = next(i for i, line in enumerate(lines, 1) if 'subject = f"chore(release): ' in line)
+    assert {n for n, _ in left} <= {gate} | set(range(subject, subject + 11)), left
+    spec = importlib.util.spec_from_file_location("release_s14", ROOT / "scripts" / "release.py")
+    rel = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rel)
+    assert fo.reads_french(rel.GATE_SAID) and not fo.reads_french(rel.GATE_TOLD)
+
+
 def test_the_convention_is_written_where_the_guard_points():
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "## The product's output, in English" in text

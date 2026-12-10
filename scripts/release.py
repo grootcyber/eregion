@@ -79,12 +79,16 @@ MARKER = "<!-- #agents (REL1): ping={ping} board={board} — deleted on publicat
 # CI6 (#514): the release gate, .github/workflows/release-gate.yml — the strongest measure, on the
 # tree published. Its duration, measured: docs/operations.md, « La porte de release ».
 GATE = "release-gate.yml"
+# GATE_SAID goes into the version's pull request body, which stays in French (the pull requests'
+# convention, ENG1o); GATE_TOLD is what the terminal says.
 GATE_SAID = ("La porte de release (release-gate.yml : 2 000 invariants, la mutation complète, macOS, "
              "Terraform) tourne sur cette PR, 30 à 60 minutes : elle doit être verte avant la fusion.")
-GATE_AGAIN = f"relance-la sur main : gh workflow run {GATE} --ref main (30 à 60 minutes), puis make release-draft"
-GATE_STATES = {"failure": "rouge", "cancelled": "annulée", "timed_out": "arrêtée à sa borne",
-               "skipped": "sautée", "startup_failure": "jamais démarrée", "action_required": "en attente d'une approbation",
-               "neutral": "neutre", "stale": "périmée"}
+GATE_TOLD = ("The release gate (release-gate.yml: 2,000 invariants, the full mutation run, macOS, "
+             "Terraform) runs on this pull request, 30 to 60 minutes: it must be green before the merge.")
+GATE_AGAIN = f"run it again on main: gh workflow run {GATE} --ref main (30 to 60 minutes), then make release-draft"
+GATE_STATES = {"failure": "red", "cancelled": "cancelled", "timed_out": "stopped at its time limit",
+               "skipped": "skipped", "startup_failure": "not started", "action_required": "waiting for an approval",
+               "neutral": "neutral", "stale": "stale"}
 # REL3 (#569): the gate is judged by its jobs, never by its run's conclusion — a job that informs
 # red, cancelled or never given a runner (macOS, the 0.5.6's) sets the run's conclusion to failure,
 # every job that blocks green. GATE_JOB, the total job's name; INFORMATIVE, the jobs that inform, by
@@ -92,12 +96,12 @@ GATE_STATES = {"failure": "rouge", "cancelled": "annulée", "timed_out": "arrêt
 # (the total's `INFORMATIVE`, each job's `name:`). Every other job of the run blocks.
 GATE_JOB = "release gate"
 # What _jobs says, first, when the run's jobs cannot be read: on a run still going, that is said,
-# never « en cours » (CI10b, review).
-UNREAD = "les jobs de la porte de release ne se lisent pas"
+# never « in progress » (CI10b, review).
+UNREAD = "the release gate's jobs cannot be read"
 INFORMATIVE = {"macos": "tests (macOS, case-insensitive file system — informs, never blocks)"}
-JOB_STATES = {"success": "vert", "failure": "rouge", "cancelled": "annulé", "timed_out": "arrêté à sa borne",
-              "skipped": "sauté", "startup_failure": "jamais démarré", "action_required": "en attente d'une approbation",
-              "neutral": "neutre", "stale": "périmé"}
+JOB_STATES = {"success": "green", "failure": "red", "cancelled": "cancelled", "timed_out": "stopped at its time limit",
+              "skipped": "skipped", "startup_failure": "not started", "action_required": "waiting for an approval",
+              "neutral": "neutral", "stale": "stale"}
 SHA = re.compile(r"[0-9a-f]{40}")
 RUN_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/\d+")
 # CI6c (#541): a version's branch, checked before it goes into a path; one page of GitHub's lists,
@@ -126,7 +130,7 @@ def run(cmd: list[str], cwd: Path, *, check: bool = True) -> subprocess.Complete
         raise ValueError("git or gh only")
     p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     if check and p.returncode != 0:
-        raise Refused(f"`{' '.join(cmd[:3])} …` a échoué ({p.returncode}) : {(p.stderr or p.stdout).strip()[:300]}")
+        raise Refused(f"`{' '.join(cmd[:3])} …` failed ({p.returncode}): {(p.stderr or p.stdout).strip()[:300]}")
     return p
 
 
@@ -185,25 +189,25 @@ def parse_fragment(text: str) -> list[tuple[str, str]]:
         if line.startswith("#"):
             m = HEADING.fullmatch(line)
             if not m:
-                raise ValueError(f"ligne {i} : un titre autre que « ### <section> » ({line.strip()[:40]})")
+                raise ValueError(f"line {i}: a heading other than “### <section>” ({line.strip()[:40]})")
             name = m.group(1)
             if name not in KINDS:
-                raise ValueError(f"ligne {i} : la section « {name} » n'est pas {', '.join(KINDS)}")
+                raise ValueError(f"line {i}: the section “{name}” is not {', '.join(KINDS)}")
             if name in (n for n, _ in out):
-                raise ValueError(f"ligne {i} : la section « {name} » deux fois")
+                raise ValueError(f"line {i}: the section “{name}” twice")
             out.append((name, []))
         elif out:
             if FRENCH_TESTS.match(line):
-                raise ValueError(f"ligne {i} : « Tests : » — en anglais, « Tests: », sans espace avant les deux-points")
+                raise ValueError(f"line {i}: “Tests :” — in English, “Tests:”, no space before the colon")
             out[-1][1].append(line)
         elif line.strip():
-            raise ValueError(f"ligne {i} : du texte avant la première section (« ### Fixed », …)")
+            raise ValueError(f"line {i}: text before the first section (“### Fixed”, …)")
     if not out:
-        raise ValueError("aucune section (« ### Security », « ### Added », « ### Changed » ou « ### Fixed »)")
+        raise ValueError("no section (“### Security”, “### Added”, “### Changed” or “### Fixed”)")
     sections = [(name, "\n".join(body).strip("\n")) for name, body in out]
     for name, body in sections:
         if not has_content(body):
-            raise ValueError(f"la section « {name} » est vide")
+            raise ValueError(f"the section “{name}” is empty")
     return sections
 
 
@@ -213,7 +217,7 @@ def fragments(root: Path) -> tuple[list[tuple[str, list[tuple[str, str]]]], list
     where = root / CHANGES
     found, faults = [], []
     if where.is_symlink():
-        return found, [f"{CHANGES} : un lien symbolique — le dossier des fragments est celui du dépôt"]
+        return found, [f"{CHANGES}: a symbolic link — the fragments' folder is the repository's own"]
     if not where.is_dir():
         return found, faults
     for path in sorted(where.iterdir(), key=lambda p: p.name.casefold()):
@@ -221,17 +225,17 @@ def fragments(root: Path) -> tuple[list[tuple[str, list[tuple[str, str]]]], list
         if path.name == "README.md":
             continue
         if path.is_symlink():   # another fragment read twice, or a file from outside changes/
-            faults.append(f"{rel} : un lien symbolique — un fragment est un fichier à lui")
+            faults.append(f"{rel}: a symbolic link — a fragment is a file of its own")
             continue
         if not path.is_file() or not FRAGMENT.fullmatch(path.name):
-            faults.append(f"{rel} : changes/ ne tient que des fragments <lot>.md (et son README)")
+            faults.append(f"{rel}: changes/ holds only <lot>.md fragments (and its README)")
             continue
         try:
             found.append((rel, parse_fragment(path.read_text(encoding="utf-8"))))
         except UnicodeDecodeError:
-            faults.append(f"{rel} : pas en UTF-8")
+            faults.append(f"{rel}: not in UTF-8")
         except ValueError as e:
-            faults.append(f"{rel} : {e}")
+            faults.append(f"{rel}: {e}")
     return found, faults
 
 
@@ -368,18 +372,18 @@ def manual_delivered(root: Path, version: str, day: str) -> tuple[dict, str, str
     said, why it is refused — "" when it is not). Without a manual, nothing is edited, and said."""
     path = root / MANUAL_YAML
     if not path.is_file():
-        return {}, f"{MANUAL_YAML} : pas de manuel public, rien à livrer", ""
+        return {}, f"{MANUAL_YAML}: no public manual, nothing to deliver", ""
     _scripts_dir()
     import manuel
     try:
         text = path.read_text(encoding="utf-8")
         out, delivered = manuel.deliver(text, version, day)
     except (OSError, manuel.ManuelError) as e:
-        return {}, "", f"le manuel public ne se lit pas ({MANUAL_YAML}) : {e}"
+        return {}, "", f"the public manual cannot be read ({MANUAL_YAML}): {e}"
     data = manuel.load(out)
     found = manuel.problems(data)
     if found:
-        return {}, "", f"le manuel public est refusé ({MANUAL_YAML}) : {found[0]}"
+        return {}, "", f"the public manual is refused ({MANUAL_YAML}): {found[0]}"
     try:
         old_json = (root / MANUAL_JSON).read_text(encoding="utf-8")
     except OSError:
@@ -387,7 +391,7 @@ def manual_delivered(root: Path, version: str, day: str) -> tuple[dict, str, str
     edits = {MANUAL_YAML: out} if out != text else {}
     if manuel.to_json(data) != old_json:
         edits[MANUAL_JSON] = manuel.to_json(data)
-    said = (f"{MANUAL_YAML} : {len(delivered)} brique(s) sur main passent livrées en {version}"
+    said = (f"{MANUAL_YAML}: {len(delivered)} brick(s) on main become delivered in {version}"
             + (f" — {', '.join(delivered)}" if delivered else ""))
     return edits, said, ""
 
@@ -459,20 +463,20 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
     refused: list[str] = []
     title = (title or "").strip()
     if not title:
-        refused.append('TITLE manque : make release VERSION=X.Y.Z TITLE="…"')
+        refused.append('TITLE missing: make release VERSION=X.Y.Z TITLE="…"')
     elif "\n" in title or '"' in title:
-        refused.append("TITLE tient sur une ligne, sans guillemet droit (il est écrit entre \"…\" au CHANGELOG)")
+        refused.append("TITLE fits on one line, without a straight quote (it is written between \"…\" in the CHANGELOG)")
     new = semver(version)
     if new is None:
-        refused.append(f"VERSION « {version} » n'est pas X.Y.Z")
+        refused.append(f"VERSION “{version}” is not X.Y.Z")
 
     if git(root, "status", "--porcelain"):
-        refused.append("l'arbre n'est pas propre (git status) : rien n'est coupé d'un arbre modifié")
+        refused.append("the tree is not clean (git status): nothing is cut from a modified tree")
     fetch_tags(root)   # the tags too: the contracts compare to the last one
     head, main = git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "origin/main", check=False)
     if head != main:
-        refused.append(f"HEAD ({head[:9]}) n'est pas origin/main à jour ({main[:9] or '—'}) : "
-                       "git switch --detach origin/main, ou git pull")
+        refused.append(f"HEAD ({head[:9]}) is not an up-to-date origin/main ({main[:9] or '—'}): "
+                       "git switch --detach origin/main, or git pull")
 
     pyproject_path, changelog_path, readme_path = root / "pyproject.toml", root / "CHANGELOG.md", root / "README.md"
     pyproject = pyproject_path.read_text(encoding="utf-8")
@@ -488,14 +492,14 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
         security = ""
     current = version_of(pyproject)
     if new is not None and (semver(current) is None or new <= semver(current)):
-        refused.append(f"{version} n'est pas plus grande que la version courante ({current or '—'})")
+        refused.append(f"{version} is not greater than the current version ({current or '—'})")
     frags, malformed = fragments(root)   # CI5: changes/<lot>.md
     refused += malformed
     if UNRELEASED not in changelog:
-        refused.append("le CHANGELOG n'a pas de section « ## [Unreleased] » : rien où couper")
+        refused.append("the CHANGELOG has no “## [Unreleased]” section: nowhere to cut")
     elif not has_content(unreleased(changelog)) and not frags:
-        refused.append("[Unreleased] est vide au CHANGELOG (ou n'a que des titres), et changes/ n'a aucun "
-                       "fragment : rien à publier")
+        refused.append("[Unreleased] is empty in the CHANGELOG (or holds only headings), and changes/ has no "
+                       "fragment: nothing to publish")
     assembled = ""
     if new is not None and current and UNRELEASED in changelog and (has_content(unreleased(changelog)) or frags):
         assembled = cut_with(changelog, version, day, title, frags)
@@ -503,19 +507,19 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
         missing = lost([unreleased(changelog)] + [b for _rel, parts in frags for _name, b in parts],
                        section(assembled, version)[1])
         if missing:
-            refused.append(f"l'assemblage perd ou ajoute {len(missing)} ligne(s), dont « {missing[0][:80]} »")
+            refused.append(f"the assembly loses or adds {len(missing)} line(s), among them “{missing[0][:80]}”")
             assembled = ""
     if new is not None and re.search(rf"(?m)^## \[{re.escape(version)}\]", changelog):
-        refused.append(f"le CHANGELOG a déjà une section [{version}]")
+        refused.append(f"the CHANGELOG already has a section [{version}]")
     if len(STATUS.findall(readme)) != 1:
-        refused.append("le README n'a pas une seule ligne « **Status — vX.Y.Z.** »")
+        refused.append("the README does not have exactly one “**Status — vX.Y.Z.**” line")
     if new is not None:
         if _local_has(root, f"refs/heads/{branch}") or _remote_has(root, "heads", branch):
-            refused.append(f"la branche {branch} existe déjà")
+            refused.append(f"the branch {branch} already exists")
         if _local_has(root, f"refs/tags/{tag}") or _remote_has(root, "tags", tag):
-            refused.append(f"le tag {tag} existe déjà")
+            refused.append(f"the tag {tag} already exists")
     if not dry_run and shutil.which("gh") is None:
-        refused.append("gh introuvable : la pull request s'ouvre avec gh")
+        refused.append("gh not found: the pull request is opened with gh")
     # MAN1: the public manual's bricks on main delivered by this version (said whether refused or not).
     manual_edits, manual_said, manual_refused = (manual_delivered(root, version, day) if new is not None
                                                  else ({}, "", ""))
@@ -530,13 +534,13 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
     refused += contracts_refused
     contracts_table = release_contracts.table_md(changes, previous)
 
-    say(f"Release {tag} — « {title} » ({day}), depuis {current or '—'}")
+    say(f"Release {tag} — “{title}” ({day}), from {current or '—'}")
     for r in refused:
         say(f"  ✗ {r}")
     for c in contracts_said:
         say(f"  · {c}")
     if refused and not dry_run:
-        say("Refusé : rien n'a été écrit.")
+        say("Refused: nothing was written.")
         return 1
 
     edits = {}
@@ -558,15 +562,15 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
         edits.update(manual_edits)
         staged += [name for name in (MANUAL_YAML, MANUAL_JSON) if name in manual_edits]
     new_line = f"{new[0]}.{new[1]}.x" if new is not None else "—"
-    security_said = (f"SECURITY.md : la ligne suivie devient {new_line}" if followed != security else
-                     f"SECURITY.md : la ligne suivie reste {new_line} (un correctif)"
+    security_said = (f"SECURITY.md: the supported line becomes {new_line}" if followed != security else
+                     f"SECURITY.md: the supported line stays {new_line} (a patch release)"
                      if len(SUPPORTED.findall(security)) == 1 and new is not None else
-                     "SECURITY.md : pas une seule ligne « | latest X.Y.x | yes | » — l'Orchestre la tient "
-                     "à la main")
-    roadmap_said = (f"ROADMAP.md : la ligne {version} des prochaines releases passe à « brouillon »"
+                     "SECURITY.md: not exactly one “| latest X.Y.x | yes |” line — the Orchestra keeps it "
+                     "by hand")
+    roadmap_said = (f"ROADMAP.md: the line {version} of the next releases becomes “brouillon” (to publish)"
                     if drafted != roadmap else
-                    f"ROADMAP.md : pas de ligne {version} sous « Les prochaines releases » (ou un tableau "
-                    "que #roadmap ne lit pas) — l'Orchestre la tient à la main")
+                    f"ROADMAP.md: no line {version} under “Les prochaines releases” (or a table "
+                    "#roadmap does not read) — the Orchestra keeps it by hand")
     removed = [rel for rel, _ in frags]
     lines = len([x for x in cut_text.splitlines() if x.strip()])
     subject = f"chore(release): {version} — CHANGELOG [{version}] « {title} », version du paquet"
@@ -602,19 +606,19 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
                     old = ""
             say("".join(difflib.unified_diff(old.splitlines(True), text.splitlines(True),
                                              f"a/{name}", f"b/{name}", n=2)).rstrip("\n"))
-        say(f"\n[{version}] reçoit {lines} lignes : {', '.join(sections_named(cut_text)) or '—'}")
-        say(f"changes/ : {len(removed)} fragment(s) assemblé(s) puis retiré(s) — {', '.join(removed)}"
-            if removed else "changes/ : aucun fragment")
+        say(f"\n[{version}] gets {lines} lines: {', '.join(sections_named(cut_text)) or '—'}")
+        say(f"changes/: {len(removed)} fragment(s) assembled then removed — {', '.join(removed)}"
+            if removed else "changes/: no fragment")
         say(roadmap_said)
         say(security_said)
         if manual_said:
             say(manual_said)
-        say(f"\n{GATE_SAID}")
-        say("\nÀ blanc (DRY_RUN=1) — rien n'est écrit ni poussé. Lancerait :")
+        say(f"\n{GATE_TOLD}")
+        say("\nDry run (DRY_RUN=1) — nothing is written or pushed. Would run:")
         for c in shown:
             say(f"  {show(c)}")
         if refused:
-            say("Refusé tel quel : les points ✗ d'abord.")
+            say("Refused as it stands: the ✗ points first.")
         return 1 if refused else 0
 
     run(["git", "switch", "-c", branch], root)   # the branch first: main's tree is never touched
@@ -640,8 +644,8 @@ def prepare(root: Path, version: str, title: str, *, dry_run: bool = False, day:
     say(security_said)
     if manual_said:
         say(manual_said)
-    say(f"\nPR ouverte. {GATE_SAID}")
-    say(f"Après sa fusion : make release-draft VERSION={version}")
+    say(f"\nPull request opened. {GATE_TOLD}")
+    say(f"After its merge: make release-draft VERSION={version}")
     return 0
 
 
@@ -654,21 +658,21 @@ def _halfway(step: str, branch: str, why: str, removed: list[str] | tuple = ()) 
     back = f"git reset -q --hard && git checkout -q - && git branch -D {branch}"
     rm = f"git rm -q -- {' '.join(removed)} && " if removed else ""
     left, on = {
-        "write": ("la branche, des fichiers peut-être à moitié écrits",
-                  "revenir en arrière (ci-dessous), corriger, puis relancer make release"),
-        "add": ("la branche, les fichiers changés, rien de commité",
-                f"git add … && {rm}git commit, puis push et PR"),
-        "rm": ("la branche, les fichiers changés et indexés, les fragments de changes/ pas encore retirés",
-               f"{rm}git commit, puis push et PR"),
-        "commit": ("la branche, les fichiers changés, rien de commité", "git commit, puis push et PR"),
-        "push": ("la branche et son commit, en local seulement",
+        "write": ("the branch, files perhaps half written",
+                  "go back (below), fix, then run make release again"),
+        "add": ("the branch, the files changed, nothing committed",
+                f"git add … && {rm}git commit, then push and pull request"),
+        "rm": ("the branch, the files changed and staged, the fragments of changes/ not removed yet",
+               f"{rm}git commit, then push and pull request"),
+        "commit": ("the branch, the files changed, nothing committed", "git commit, then push and pull request"),
+        "push": ("the branch and its commit, local only",
                  f"git push -u origin {branch} && gh pr create --base main --head {branch}"),
-        "pr": ("la branche, son commit, poussée ; pas de PR", f"gh pr create --base main --head {branch}"),
+        "pr": ("the branch, its commit, pushed; no pull request", f"gh pr create --base main --head {branch}"),
     }[step]
     if step == "pr":   # pushed: the remote branch goes too
         back += f" && git push origin --delete {branch}"
-    return (f"échec à l'étape « {step} », après la création de {branch} : {why}\n"
-            f"  Reste : {left}.\n  Reprendre : {on}.\n  Ou revenir en arrière : {back}.")
+    return (f"failed at step “{step}”, after {branch} was created: {why}\n"
+            f"  Left: {left}.\n  Go on: {on}.\n  Or go back: {back}.")
 
 
 # ── draft: the release, a draft, never published ────────────────────────────────────
@@ -679,7 +683,7 @@ def _releases(root: Path) -> list[str]:
     try:
         return [str(r.get("tagName")) for r in json.loads(out or "[]")]
     except (ValueError, AttributeError):
-        raise Refused("gh release list : réponse illisible") from None
+        raise Refused("gh release list: unreadable answer") from None
 
 
 def _plain(x, n: int) -> str:
@@ -708,16 +712,16 @@ def _listed(p: subprocess.CompletedProcess, what: str) -> tuple[list | None, str
     """A list GitHub gave — one page, all of it — or (None, why). A page of PAGE or more may not
     hold them all: refused, never read as the whole."""
     if p.returncode != 0:
-        return None, (f"gh api, code {p.returncode} : {_plain(p.stderr or p.stdout, 200)} — l'App la lit par son "
-                      "droit Pull requests en lecture")
+        return None, (f"gh api, code {p.returncode}: {_plain(p.stderr or p.stdout, 200)} — the App reads it with its "
+                      "Pull requests read permission")
     try:
         items = json.loads(p.stdout or "")
     except ValueError:
         items = None
     if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
-        return None, f"la réponse de gh api n'est pas une liste de {what}"
+        return None, f"gh api's answer is not a list of {what}"
     if len(items) >= PAGE:
-        return None, f"{PAGE} {what} ou plus : la page lue peut ne pas tout montrer"
+        return None, f"{PAGE} {what} or more: the page read may not show them all"
     return items, ""
 
 
@@ -741,54 +745,54 @@ def _into_main(root: Path, r: dict, read: dict) -> tuple[bool | None, str]:
     or a base changed — the draft refused for it, an older run never deciding in its place. `read` keeps each answer: one read per head, per pull request."""
     sha, repo, branch = str(r.get("head_sha") or ""), _obj(r.get("repository")).get("full_name"), r.get("head_branch")
     if not SHA.fullmatch(sha):
-        return None, f"la PR de la porte de release ne se lit pas, {_where(r)} : son commit est illisible"
+        return None, f"the release gate's pull request cannot be read, {_where(r)}: its commit is unreadable"
     if not isinstance(branch, str) or not VERSION_BRANCH.fullmatch(branch):
-        return None, f"la PR de la porte de release ne se lit pas, {_where(r)} : sa branche est illisible"
+        return None, f"the release gate's pull request cannot be read, {_where(r)}: its branch is unreadable"
     if ("head", branch) not in read:
         read["head", branch] = run(["gh", "api", "--method", "GET",
                                     "repos/{owner}/{repo}/pulls?head={owner}:" + branch + "&state=all&per_page=100"],
                                    root, check=False)
-    prs, why = _listed(read["head", branch], "PR")
+    prs, why = _listed(read["head", branch], "pull requests")
     if prs is None:
-        return None, f"la PR de la porte de release ne se lit pas, {_where(r)} : {why}"
+        return None, f"the release gate's pull request cannot be read, {_where(r)}: {why}"
     if any(_obj(pr.get("head")).get("ref") != branch or _obj(_obj(pr.get("head")).get("repo")).get("full_name") != repo
            for pr in prs):
-        return None, (f"la PR de la porte de release ne se lit pas, {_where(r)} : gh api rend une PR d'une autre "
-                      f"tête que {branch} de ce dépôt")
+        return None, (f"the release gate's pull request cannot be read, {_where(r)}: gh api gives a pull request of a "
+                      f"head other than {branch} of this repository")
     ours = [pr for pr in prs if _obj(pr.get("head")).get("sha") == sha]
     if not ours:
-        return False, f"la dernière, {_where(r)}, n'a pas de PR de {branch} dont son commit est la tête"
+        return False, f"the last one, {_where(r)}, has no pull request of {branch} with its commit as head"
     bases = [_obj(pr.get("base")).get("ref") if _obj(_obj(pr.get("base")).get("repo")).get("full_name") == repo
              else None for pr in prs]
     bases += [_obj(_obj(pr).get("base")).get("ref") for pr in (r.get("pull_requests") or [])]
     if not bases or any(b != "main" for b in bases):
         other = next((b for b in bases if b != "main"), None)
-        other = _plain(other, 60) if isinstance(other, str) and other else "la branche d'un autre dépôt"
+        other = _plain(other, 60) if isinstance(other, str) and other else "another repository's branch"
         # One into main beside one elsewhere, or the run and its head's pulls disagreeing: which one
         # the run ran for, nothing says — refused, never passed over for an older run (review of CI6c).
         if "main" in bases:
-            return None, (f"la porte de release est ambiguë, {_where(r)} : {branch} a une PR vers main et une "
-                          f"vers {other} ; {GATE_AGAIN}")
-        return False, f"la dernière, {_where(r)}, a une PR de {branch} vers {other}, pas vers main"
+            return None, (f"the release gate is ambiguous, {_where(r)}: {branch} has a pull request into main and one "
+                          f"into {other}; {GATE_AGAIN}")
+        return False, f"the last one, {_where(r)}, has a pull request of {branch} into {other}, not into main"
     for pr in prs:
         n = pr.get("number")
         if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
-            return None, f"la PR de la porte de release ne se lit pas, {_where(r)} : une PR sans numéro"
+            return None, f"the release gate's pull request cannot be read, {_where(r)}: a pull request without a number"
         number = str(n)
         if ("events", number) not in read:
             read["events", number] = run(["gh", "api", "--method", "GET",
                                           "repos/{owner}/{repo}/issues/" + number + "/events?per_page=100"],
                                          root, check=False)
-        events, why = _listed(read["events", number], "événements")
+        events, why = _listed(read["events", number], "events")
         if events is None:
-            return None, f"l'historique de la PR #{number} de la porte de release ne se lit pas, {_where(r)} : {why}"
+            return None, f"the history of the release gate's pull request #{number} cannot be read, {_where(r)}: {why}"
         if not all(isinstance(e.get("event"), str) for e in events):
-            return None, (f"l'historique de la PR #{number} de la porte de release ne se lit pas, {_where(r)} : "
-                          "un événement sans nom")
+            return None, (f"the history of the release gate's pull request #{number} cannot be read, {_where(r)}: "
+                          "an event without a name")
         changed = [e["event"] for e in events if isinstance(e.get("event"), str) and e.get("event") in BASE_CHANGES]
         if changed:
-            return None, (f"la base de la PR #{number} de la porte de release a changé ({changed[0]}), {_where(r)} : "
-                          "une PR de version garde la base main où elle a été ouverte ; refusé")
+            return None, (f"the base of the release gate's pull request #{number} changed ({changed[0]}), {_where(r)}: "
+                          "a version's pull request keeps the base main it was opened on; refused")
     return True, ""
 
 
@@ -805,14 +809,14 @@ def gate(root: Path, sha: str) -> tuple[bool, str]:
     p = run(["gh", "api", "--method", "GET", "repos/{owner}/{repo}/actions/workflows/release-gate.yml/runs?per_page=100"],
             root, check=False)
     if p.returncode != 0:
-        return False, (f"la porte de release ne se lit pas (gh api, code {p.returncode} : "
-                       f"{_plain(p.stderr or p.stdout, 200)}) — l'App les lit par son droit Actions en lecture")
+        return False, (f"the release gate cannot be read (gh api, code {p.returncode}: "
+                       f"{_plain(p.stderr or p.stdout, 200)}) — the App reads them with its Actions read permission")
     try:
         listed = json.loads(p.stdout or "{}").get("workflow_runs")
     except (ValueError, AttributeError):
         listed = None
     if not isinstance(listed, list):
-        return False, "la porte de release : la réponse de gh api n'est pas une liste de runs"
+        return False, "the release gate: gh api's answer is not a list of runs"
     # The last started: a run re-run keeps its created_at, its run_started_at moves (its last attempt).
     runs = sorted((r for r in listed if isinstance(r, dict) and _gate_run(r)), reverse=True,
                   key=lambda r: (str(r.get("run_started_at") or r.get("created_at") or ""),
@@ -831,13 +835,13 @@ def gate(root: Path, sha: str) -> tuple[bool, str]:
         r = one
         break
     if r is None:
-        said = f"aucune porte de release sur l'arbre d'origin/main ({tree[:9]}, commit {sha[:9]})"
+        said = f"no release gate on origin/main's tree ({tree[:9]}, commit {sha[:9]})"
         if passed:
-            said += f" : {passed[0]}"
+            said += f": {passed[0]}"
         elif runs:
-            said += (f" : la dernière, {_where(runs[0])}, a un autre arbre — quelque chose a fusionné après "
-                     "elle")
-        return False, f"{said} ; {GATE_AGAIN}"
+            said += (f": the last one, {_where(runs[0])}, has another tree — something merged after "
+                     "it")
+        return False, f"{said}; {GATE_AGAIN}"
     green, said = _jobs(root, r)
     # CI10b (#581, L7): the total no longer waits for a job that informs — a run still going for
     # macOS alone (the 0.5.6's had its runner 61 min in) is green once its total and every job that
@@ -845,11 +849,11 @@ def gate(root: Path, sha: str) -> tuple[bool, str]:
     # (the refusal the same: waiting would not read them).
     if r.get("status") != "completed" and not green:
         return False, said if said.startswith(UNREAD) else (
-            f"la porte de release est en cours ({_plain(r.get('status'), 20)}), {_where(r)} : "
-            "attends-la, verte (30 à 60 minutes)")
+            f"the release gate is in progress ({_plain(r.get('status'), 20)}), {_where(r)}: "
+            "wait for it, green (30 to 60 minutes)")
     if not green:
         return False, said
-    return True, f"la porte de release est verte sur l'arbre d'origin/main ({tree[:9]}), {_where(r)}{said}"
+    return True, f"the release gate is green on origin/main's tree ({tree[:9]}), {_where(r)}{said}"
 
 
 def _attempt(job: dict) -> tuple[int, int]:
@@ -861,7 +865,7 @@ def _attempt(job: dict) -> tuple[int, int]:
 
 def _job_state(job: dict) -> str:
     if job.get("status") != "completed":
-        return f"en cours ({_plain(job.get('status'), 20)})"
+        return f"in progress ({_plain(job.get('status'), 20)})"
     return JOB_STATES.get(str(job.get("conclusion")), _plain(job.get("conclusion"), 20))
 
 
@@ -881,66 +885,66 @@ def _jobs(root: Path, r: dict) -> tuple[bool, str]:
     fewer jobs than it counts, refuses."""
     n = r.get("id")
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
-        return False, f"les jobs de la porte de release ne se lisent pas, {_where(r)} : un run sans numéro"
+        return False, f"{UNREAD}, {_where(r)}: a run without a number"
     run_id = str(n)
     p = run(["gh", "api", "--method", "GET", "repos/{owner}/{repo}/actions/runs/" + run_id + "/jobs?filter=latest&per_page=100"],
             root, check=False)
     if p.returncode != 0:
-        return False, (f"les jobs de la porte de release ne se lisent pas, {_where(r)} (gh api, code {p.returncode} : "
-                       f"{_plain(p.stderr or p.stdout, 200)}) — l'App les lit par son droit Actions en lecture")
+        return False, (f"{UNREAD}, {_where(r)} (gh api, code {p.returncode}: "
+                       f"{_plain(p.stderr or p.stdout, 200)}) — the App reads them with its Actions read permission")
     try:
         doc = json.loads(p.stdout or "")
     except ValueError:
         doc = None
     jobs = doc.get("jobs") if isinstance(doc, dict) else None
     if not isinstance(jobs, list) or not all(isinstance(j, dict) for j in jobs):
-        return False, (f"les jobs de la porte de release ne se lisent pas, {_where(r)} : la réponse de gh api n'est "
-                       "pas une liste de jobs")
+        return False, (f"{UNREAD}, {_where(r)}: gh api's answer is "
+                       "not a list of jobs")
     total = doc.get("total_count")
     if not isinstance(total, int) or isinstance(total, bool):
-        return False, (f"les jobs de la porte de release ne se lisent pas, {_where(r)} : la réponse de gh api ne "
-                       "les compte pas (total_count)")
+        return False, (f"{UNREAD}, {_where(r)}: gh api's answer does not "
+                       "count them (total_count)")
     if len(jobs) >= PAGE or total > len(jobs):
-        return False, (f"les jobs de la porte de release ne se lisent pas, {_where(r)} : la page lue ne les montre "
-                       "pas tous")
+        return False, (f"{UNREAD}, {_where(r)}: the page read does not show "
+                       "them all")
     last: dict[str, dict] = {}
     for job in jobs:
         name = job.get("name")
         if not isinstance(name, str) or not name:
-            return False, f"les jobs de la porte de release ne se lisent pas, {_where(r)} : un job sans nom"
+            return False, f"{UNREAD}, {_where(r)}: a job without a name"
         if name in last and _attempt(job)[0] == _attempt(last[name])[0]:
-            return False, (f"les jobs de la porte de release ne se lisent pas, {_where(r)} : deux jobs "
-                           f"« {_plain(name, 80)} » dans la même tentative")
+            return False, (f"{UNREAD}, {_where(r)}: two jobs "
+                           f"“{_plain(name, 80)}” in the same attempt")
         if name not in last or _attempt(job) >= _attempt(last[name]):
             last[name] = job
     total_job = last.get(GATE_JOB)
     if total_job is None:
-        return False, (f"la porte de release n'a pas de job « {GATE_JOB} », {_where(r)} : lis-la ; corrigée, "
+        return False, (f"the release gate has no job “{GATE_JOB}”, {_where(r)}: read it; once fixed, "
                        f"{GATE_AGAIN}")
     if total_job.get("status") != "completed":
-        return False, (f"la porte de release est en cours (son job « {GATE_JOB} » : "
-                       f"{_plain(total_job.get('status'), 20)}), {_where(r)} : attends-la, verte (30 à 60 minutes)")
+        return False, (f"the release gate is in progress (its job “{GATE_JOB}”: "
+                       f"{_plain(total_job.get('status'), 20)}), {_where(r)}: wait for it, green (30 to 60 minutes)")
     if total_job.get("conclusion") != "success":
         state = GATE_STATES.get(str(total_job.get("conclusion")), _plain(total_job.get("conclusion"), 20))
-        return False, f"la porte de release est {state}, {_where(r)} : lis-la ; corrigée, {GATE_AGAIN}"
+        return False, f"the release gate is {state}, {_where(r)}: read it; once fixed, {GATE_AGAIN}"
     informative = set(INFORMATIVE.values())
     red = [(name, job) for name, job in sorted(last.items()) if name not in informative and name != GATE_JOB
            and (job.get("status") != "completed" or job.get("conclusion") != "success")]
     if red:
         name, job = red[0]
-        more = f" (et {len(red) - 1} autre{'s' if len(red) > 2 else ''})" if len(red) > 1 else ""
-        return False, (f"la porte de release a un job qui bloque {_job_state(job)}, « {_plain(name, 80)} »{more}, "
-                       f"{_where(r)} : lis-la ; corrigée, {GATE_AGAIN}")
-    said = [f"« {name} » " + (_job_state(last[name]) if name in last else "absent") for name in sorted(informative)
+        more = f" (and {len(red) - 1} other{'s' if len(red) > 2 else ''})" if len(red) > 1 else ""
+        return False, (f"the release gate has a blocking job {_job_state(job)}, “{_plain(name, 80)}”{more}, "
+                       f"{_where(r)}: read it; once fixed, {GATE_AGAIN}")
+    said = [f"“{name}” " + (_job_state(last[name]) if name in last else "absent") for name in sorted(informative)
             if name not in last or last[name].get("status") != "completed" or last[name].get("conclusion") != "success"]
-    return True, (f" ; informe sans bloquer : {', '.join(said)}" if said else "")
+    return True, (f"; informs without blocking: {', '.join(said)}" if said else "")
 
 
 def _where(r: dict) -> str:
     """Its commit and its link, as GitHub gives them — anything else said as unreadable."""
     head, url = str(r.get("head_sha") or ""), str(r.get("html_url") or "")
-    return (f"sur {head[:9] if SHA.fullmatch(head) else '(commit illisible)'} "
-            f"({url if RUN_URL.fullmatch(url) else 'lien illisible'})")
+    return (f"on {head[:9] if SHA.fullmatch(head) else '(unreadable commit)'} "
+            f"({url if RUN_URL.fullmatch(url) else 'unreadable link'})")
 
 
 def releases_page(url: str) -> str:
@@ -966,7 +970,7 @@ def _discord(tag: str, url: str, heading: str = "", text: str = "") -> dict:
     try:
         import notify_discord
         if notify_discord.release_ready(tag, heading, url, text):
-            say("Sur #releases : sa carte, avec un bouton vers le brouillon.")
+            say("On #releases: its card, with a button to the release to publish.")
     except Exception as x:
         print(f"atelier: not sent — #releases: {type(x).__name__}", file=sys.stderr)
     return ids
@@ -976,15 +980,15 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
     tag = f"v{version}"
     refused: list[str] = []
     if semver(version) is None:
-        say(f"  ✗ VERSION « {version} » n'est pas X.Y.Z")
+        say(f"  ✗ VERSION “{version}” is not X.Y.Z")
         return 1
     fetch_tags(root)
     sha = git(root, "rev-parse", "origin/main^{commit}")
     there = run(["git", "show", f"{sha}:pyproject.toml"], root, check=False).stdout
     changelog = run(["git", "show", f"{sha}:CHANGELOG.md"], root, check=False).stdout
     if version_of(there) != version:
-        refused.append(f"origin/main ({sha[:9]}) est en {version_of(there) or '—'}, pas {version} : "
-                       f"la PR chore/release-{version} d'abord (make release)")
+        refused.append(f"origin/main ({sha[:9]}) is at {version_of(there) or '—'}, not {version}: "
+                       f"the pull request chore/release-{version} first (make release)")
     heading, text = section(changelog, version)
     # CTR6: the contracts since the tag before, against the CHANGELOG's section on origin/main.
     _scripts_dir()
@@ -993,29 +997,29 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
     contracts_said, contracts_refused = release_contracts.gate(changes, text, version, previous)
     refused += contracts_refused
     if not text:
-        refused.append(f"le CHANGELOG d'origin/main n'a pas de section [{version}]")
+        refused.append(f"origin/main's CHANGELOG has no section [{version}]")
     if _local_has(root, f"refs/tags/{tag}") or _remote_has(root, "tags", tag):
-        refused.append(f"le tag {tag} existe déjà")
+        refused.append(f"the tag {tag} already exists")
     if shutil.which("gh") is None:
-        refused.append("gh introuvable")
+        refused.append("gh not found")
     elif tag in _releases(root):
-        refused.append(f"une release {tag} existe déjà (brouillon compris)")
+        refused.append(f"a release {tag} already exists (unpublished ones included)")
     # CI6: the gate, green on origin/main's tree — read in a dry run too, never passed over.
     green, gate_said = gate(root, sha) if shutil.which("gh") is not None else (False, "")
     if not green:
-        refused.append(gate_said or "la porte de release n'est pas lue")
+        refused.append(gate_said or "the release gate is not read")
     if notes_file:
         try:
             text = Path(notes_file).expanduser().read_text(encoding="utf-8").strip("\n")
         except OSError as e:
-            refused.append(f"NOTES illisible : {type(e).__name__}")
+            refused.append(f"NOTES unreadable: {type(e).__name__}")
     if not has_content(text):
-        refused.append("des notes vides (ou rien que des titres)")
+        refused.append("empty notes (or only headings)")
     title = f"{tag} — {heading}" if heading else tag
     contracts_table = release_contracts.table_md(changes, previous)
     notes_text = f"{text}\n\n{contracts_table}" if contracts_table else text   # #releases keeps the text
 
-    say(f"Brouillon {tag} « {title} » sur origin/main {sha}")
+    say(f"Release to publish {tag} “{title}” on origin/main {sha}")
     if green:
         say(f"  ✓ {gate_said}")
     for r in refused:
@@ -1023,18 +1027,18 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
     for c in contracts_said:
         say(f"  · {c}")
     if refused:
-        say("Refusé : rien n'a été créé.")
+        say("Refused: nothing was created.")
         return 1
 
     if dry_run:
-        say(f"\nNotes ({len(notes_text.splitlines())} lignes{', ' + notes_file if notes_file else ', le CHANGELOG'}) :")
+        say(f"\nNotes ({len(notes_text.splitlines())} lines{', ' + notes_file if notes_file else ', the CHANGELOG'}):")
         say("\n".join(text.splitlines()[:12]) + ("\n…" if len(text.splitlines()) > 12 else ""))
         if contracts_table:
             say(f"\nthen, at the end of the notes:\n{contracts_table}")
-        say("\nÀ blanc (DRY_RUN=1) — rien n'est créé, rien n'est envoyé. Lancerait :")
+        say("\nDry run (DRY_RUN=1) — nothing is created, nothing is sent. Would run:")
         say(f"  {show(['gh', 'release', 'create', tag, '--draft', '--target', sha, '--title', title, '--notes-file', '<notes>'])}")
-        say("  puis la ligne du brouillon sur #agents, et son ping, et sa carte sur #releases "
-            "(si Discord est configuré)")
+        say("  then the release's line on #agents, and its ping, and its card on #releases "
+            "(if Discord is configured)")
         return 0
 
     with tempfile.TemporaryDirectory(prefix="eregion-release-") as tmp:
@@ -1043,7 +1047,7 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
         url = run(["gh", "release", "create", tag, "--draft", "--target", sha, "--title", title,
                    "--notes-file", str(notes)], root).stdout.strip().splitlines()[-1:] or [""]
         url = releases_page(url[0])
-        say(f"Brouillon créé, en tête de {url or '(lien non lu)'} — Jonathan le publie (publier déploie Imladris).")
+        say(f"Release created unpublished, first in {url or '(link not read)'} — Jonathan publishes it (publishing deploys Imladris).")
         ids = _discord(tag, url, heading, text)
         if ids.get("ping") or ids.get("board"):
             # Where notify.yml finds #agents' messages when the release is published: it has no
@@ -1052,9 +1056,9 @@ def draft(root: Path, version: str, notes_file: str = "", *, dry_run: bool = Fal
                              + "\n", encoding="utf-8")
             edit = run(["gh", "release", "edit", tag, "--notes-file", str(notes)], root, check=False)
             if edit.returncode != 0:
-                print("atelier: not sent — les notes du brouillon : sa ligne de #agents part au "
-                      "rafraîchissement suivant", file=sys.stderr)
-            say("Sur #agents : la ligne du brouillon et son ping, effacés à la publication.")
+                print("atelier: not sent — the release's notes: its #agents line goes at the next "
+                      "refresh", file=sys.stderr)
+            say("On #agents: the release's line and its ping, deleted on publication.")
     return 0
 
 
@@ -1079,10 +1083,10 @@ def main(argv=None) -> int:
             return prepare(root, a.version.strip(), a.title, dry_run=a.dry_run, day=a.date)
         return draft(root, a.version.strip(), a.notes.strip(), dry_run=a.dry_run)
     except Refused as r:
-        say(f"Refusé : {r}")
+        say(f"Refused: {r}")
         return 1
     except Halfway as h:
-        say(f"Arrêté en route — {h}")
+        say(f"Stopped halfway — {h}")
         return 2
 
 

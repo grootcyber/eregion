@@ -327,13 +327,15 @@ def test_the_version_s_pull_request_says_the_gate_runs_on_it_and_must_be_green(r
     out = capsys.readouterr().out
     (pr,) = [c["args"] for c in gh_calls(tmp_path) if c["args"][:2] == ["pr", "create"]]
     body = pr[pr.index("--body") + 1]
-    for said in (body, out):
-        assert "La porte de release (release-gate.yml" in said, said
-        assert "tourne sur cette PR, 30 à 60 minutes : elle doit être verte avant la fusion." in said, said
+    # The body stays in French (the pull requests' convention, ENG1o); the terminal says it in English.
+    assert "La porte de release (release-gate.yml" in body, body
+    assert "tourne sur cette PR, 30 à 60 minutes : elle doit être verte avant la fusion." in body, body
+    assert "The release gate (release-gate.yml" in out, out
+    assert "runs on this pull request, 30 to 60 minutes: it must be green before the merge." in out, out
     assert body.index("porte de release") < body.index("make release-draft")
-    assert out.index("porte de release") < out.index("make release-draft VERSION=0.4.4")
+    assert out.index("release gate") < out.index("make release-draft VERSION=0.4.4")
     assert rel.main(["prepare", "0.4.5", "--title", "x", "--dry-run"]) == 1    # 0.4.5's branch: refused
-    assert "elle doit être verte avant la fusion" in capsys.readouterr().out    # said in a dry run too
+    assert "it must be green before the merge" in capsys.readouterr().out    # said in a dry run too
 
 
 def test_the_readme_test_holds_on_what_release_wrote(repo, capsys):
@@ -366,7 +368,7 @@ def test_a_minor_release_moves_security_md_to_its_line_in_the_same_commit(repo, 
         "| older 0.4.x, 0.3.x and before |", "| older 0.5.x, 0.4.x and before |")
     assert "SECURITY.md" in git(repo, "show", "--name-only", "--format=", "HEAD").split()   # committed
     assert git(repo, "status", "--porcelain") == ""
-    assert "SECURITY.md : la ligne suivie devient 0.5.x" in out
+    assert "SECURITY.md: the supported line becomes 0.5.x" in out
 
 
 def test_a_patch_release_leaves_security_md_as_it_is(repo, capsys):
@@ -374,7 +376,7 @@ def test_a_patch_release_leaves_security_md_as_it_is(repo, capsys):
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0, capsys.readouterr().out
     assert (repo / "SECURITY.md").read_text(encoding="utf-8") == SECURITY
     assert "SECURITY.md" not in git(repo, "show", "--name-only", "--format=", "HEAD").split()
-    assert "SECURITY.md : la ligne suivie reste 0.4.x" in capsys.readouterr().out
+    assert "SECURITY.md: the supported line stays 0.4.x" in capsys.readouterr().out
 
 
 def test_a_dry_run_shows_security_md_s_diff_and_writes_nothing(repo, capsys):
@@ -390,7 +392,7 @@ def test_security_md_without_one_supported_line_is_left_and_said(repo, capsys):
     assert rel.security_follows(SECURITY.replace("older 0.4.x, 0.3.x and before | no — upgrade",
                                                  "latest 0.3.x | yes"), "0.5.0").count("0.5") == 0
     assert rel.main(["prepare", "0.5.0", "--title", "x", "--dry-run"]) == 0   # no SECURITY.md at all
-    assert "pas une seule ligne « | latest X.Y.x | yes | »" in capsys.readouterr().out
+    assert "not exactly one “| latest X.Y.x | yes |” line" in capsys.readouterr().out
 
 
 # ── MAN1 (#664): the public manual's bricks on main delivered by the version ────────────
@@ -441,7 +443,7 @@ def test_a_release_delivers_the_manual_s_bricks_on_main_in_the_same_commit(repo,
     assert {s["version"]: s["etat"] for s in after["releases"]}["0.6"] == "publiee"
     assert set(MANUAL_FILES) <= set(git(repo, "show", "--name-only", "--format=", "HEAD").split())
     assert git(repo, "status", "--porcelain") == ""
-    assert f"{len(on_main)} brique(s) sur main passent livrées en 0.6.0" in out
+    assert f"{len(on_main)} brick(s) on main become delivered in 0.6.0" in out
     assert "les briques sur main passent livrées" in git(repo, "log", "-1", "--format=%b")
 
 
@@ -462,13 +464,13 @@ def test_a_manual_the_release_cannot_read_is_refused_and_nothing_is_written(repo
     _with_manual(repo, unreadable)
     before = files(repo)
     assert rel.main(["prepare", "0.6.0", "--title", "x"]) == 1
-    assert refused(capsys.readouterr().out, "le manuel public ne se lit pas (docs/manuel/modules.yaml)")
+    assert refused(capsys.readouterr().out, "the public manual cannot be read (docs/manuel/modules.yaml)")
     assert files(repo) == before and git(repo, "branch", "--show-current") == "main" and gh_calls(tmp_path) == []
 
 
 def test_without_a_manual_the_release_says_so_and_goes_on(repo, capsys):
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0
-    assert "docs/manuel/modules.yaml : pas de manuel public, rien à livrer" in capsys.readouterr().out
+    assert "docs/manuel/modules.yaml: no public manual, nothing to deliver" in capsys.readouterr().out
     assert not (repo / "docs").exists()
 
 
@@ -520,7 +522,7 @@ def test_release_sets_its_versions_line_to_draft_in_the_roadmap(repo, capsys):
         "CHANGELOG.md", "README.md", "pyproject.toml", "ROADMAP.md"}
     assert git(repo, "status", "--porcelain") == ""
     assert "« brouillon » (« Les prochaines releases »)" in git(repo, "log", "-1", "--format=%b")
-    assert "ROADMAP.md : la ligne 0.4.4 des prochaines releases passe à « brouillon »" in out
+    assert "ROADMAP.md: the line 0.4.4 of the next releases becomes “brouillon”" in out
     rd = _load("roadmap_discord")
     assert [r[3] for r in rd.releases(after)] == ["en préparation", "brouillon", "en préparation"]
 
@@ -539,8 +541,8 @@ def test_without_its_line_the_roadmap_is_left_to_the_orchestre(repo, capsys):
     assert (repo / "ROADMAP.md").read_text(encoding="utf-8") == ROADMAP_MD
     assert set(git(repo, "show", "--name-only", "--format=", "HEAD").split()) == {
         "CHANGELOG.md", "README.md", "pyproject.toml"}
-    assert "pas de ligne 0.4.5 sous « Les prochaines releases » (ou un tableau que #roadmap ne lit pas) — " \
-           "l'Orchestre la tient à la main" in capsys.readouterr().out
+    assert "no line 0.4.5 under “Les prochaines releases” (or a table #roadmap does not read) — " \
+           "the Orchestra keeps it by hand" in capsys.readouterr().out
 
 
 def test_a_table_roadmap_would_not_read_is_never_changed(repo, capsys):
@@ -551,7 +553,7 @@ def test_a_table_roadmap_would_not_read_is_never_changed(repo, capsys):
     _with_roadmap(repo, renamed)
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0
     assert (repo / "ROADMAP.md").read_text(encoding="utf-8") == renamed
-    assert "ou un tableau que #roadmap ne lit pas" in capsys.readouterr().out
+    assert "or a table #roadmap does not read" in capsys.readouterr().out
 
 
 def test_a_prose_line_starting_with_a_hash_does_not_end_the_section(repo, capsys):
@@ -566,8 +568,8 @@ def test_a_refused_dry_run_still_says_the_roadmaps_line(repo, capsys):
     (repo / "stray.txt").write_text("x")
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
     out = capsys.readouterr().out
-    assert "ROADMAP.md : la ligne 0.4.4 des prochaines releases passe à « brouillon »" in out
-    assert "pas de ligne" not in out
+    assert "ROADMAP.md: the line 0.4.4 of the next releases becomes “brouillon”" in out
+    assert "no line" not in out
 
 
 def test_release_dry_run_shows_the_cut_and_writes_nothing(repo, tmp_path, capsys):
@@ -577,7 +579,7 @@ def test_release_dry_run_shows_the_cut_and_writes_nothing(repo, tmp_path, capsys
     assert '+## [0.4.4] — 2026-10-29 — "x"' in out and " ## [Unreleased]" in out
     assert '-version = "0.4.3"' in out and '+version = "0.4.4"' in out
     assert "+**Status — v0.4.4.** Glorfindel runs on Azure." in out
-    assert "[0.4.4] reçoit 4 lignes : Added, Fixed" in out
+    assert "[0.4.4] gets 4 lines: Added, Fixed" in out
     assert "git push -u origin chore/release-0.4.4" in out and "gh pr create" in out
     assert files(repo) == before and git(repo, "rev-parse", "HEAD") == head
     assert git(repo, "branch", "--list", "chore/*") == "" and git(repo, "status", "--porcelain") == ""
@@ -589,7 +591,7 @@ def test_release_dry_run_says_what_it_would_refuse(repo, capsys):
     (repo / "stray.txt").write_text("x")
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 1
     out = capsys.readouterr().out
-    assert "✗ l'arbre n'est pas propre" in out and "+## [0.4.4]" in out and "Refusé tel quel" in out
+    assert "✗ the tree is not clean" in out and "+## [0.4.4]" in out and "Refused as it stands" in out
 
 
 def _dirty(work):
@@ -650,22 +652,22 @@ def _local_tag(work):
 
 
 @pytest.mark.parametrize("setup, version, said", [
-    (_dirty, "0.4.4", "l'arbre n'est pas propre"),
-    (_untracked, "0.4.4", "l'arbre n'est pas propre"),
-    (_ahead, "0.4.4", "n'est pas origin/main à jour"),
-    (_behind, "0.4.4", "n'est pas origin/main à jour"),
-    (None, "0.4.3", "n'est pas plus grande que la version courante (0.4.3)"),
-    (None, "0.4.2", "n'est pas plus grande"),
-    (None, "0.3.9", "n'est pas plus grande"),
-    (None, "0.4", "n'est pas X.Y.Z"),
-    (None, "v0.4.4", "n'est pas X.Y.Z"),
-    (None, "0.04.4", "n'est pas X.Y.Z"),
-    (_empty_unreleased, "0.4.4", "[Unreleased] est vide"),
-    (_headings_only, "0.4.4", "[Unreleased] est vide au CHANGELOG (ou n'a que des titres)"),
-    (_remote_branch, "0.4.4", "la branche chore/release-0.4.4 existe déjà"),
-    (_local_branch, "0.4.4", "la branche chore/release-0.4.4 existe déjà"),
-    (_remote_tag, "0.4.4", "le tag v0.4.4 existe déjà"),
-    (_local_tag, "0.4.4", "le tag v0.4.4 existe déjà"),
+    (_dirty, "0.4.4", "the tree is not clean"),
+    (_untracked, "0.4.4", "the tree is not clean"),
+    (_ahead, "0.4.4", "is not an up-to-date origin/main"),
+    (_behind, "0.4.4", "is not an up-to-date origin/main"),
+    (None, "0.4.3", "is not greater than the current version (0.4.3)"),
+    (None, "0.4.2", "is not greater"),
+    (None, "0.3.9", "is not greater"),
+    (None, "0.4", "is not X.Y.Z"),
+    (None, "v0.4.4", "is not X.Y.Z"),
+    (None, "0.04.4", "is not X.Y.Z"),
+    (_empty_unreleased, "0.4.4", "[Unreleased] is empty"),
+    (_headings_only, "0.4.4", "[Unreleased] is empty in the CHANGELOG (or holds only headings)"),
+    (_remote_branch, "0.4.4", "the branch chore/release-0.4.4 already exists"),
+    (_local_branch, "0.4.4", "the branch chore/release-0.4.4 already exists"),
+    (_remote_tag, "0.4.4", "the tag v0.4.4 already exists"),
+    (_local_tag, "0.4.4", "the tag v0.4.4 already exists"),
 ], ids=lambda x: getattr(x, "__name__", str(x))[:40])
 def test_release_refuses_and_writes_nothing(repo, tmp_path, capsys, setup, version, said):
     if setup:
@@ -674,7 +676,7 @@ def test_release_refuses_and_writes_nothing(repo, tmp_path, capsys, setup, versi
     branches = git(repo, "branch", "--list")
     assert rel.main(["prepare", version, "--title", "x"]) == 1
     out = capsys.readouterr().out
-    assert refused(out, said) and "rien n'a été écrit" in out
+    assert refused(out, said) and "nothing was written" in out
     assert files(repo) == before and git(repo, "rev-parse", "HEAD") == head
     assert git(repo, "branch", "--list") == branches
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["pr", "create"]] == []
@@ -757,12 +759,12 @@ def _notes_headings_only(work):
 
 
 @pytest.mark.parametrize("setup, said", [
-    (_no_release_merged, "est en 0.4.3, pas 0.4.4"),
-    (_remote_tag, "le tag v0.4.4 existe déjà"),
-    (_local_tag, "le tag v0.4.4 existe déjà"),
-    (_draft_exists, "une release v0.4.4 existe déjà (brouillon compris)"),
-    (_notes_unreadable, "NOTES illisible"),
-    (_notes_headings_only, "des notes vides (ou rien que des titres)"),
+    (_no_release_merged, "is at 0.4.3, not 0.4.4"),
+    (_remote_tag, "the tag v0.4.4 already exists"),
+    (_local_tag, "the tag v0.4.4 already exists"),
+    (_draft_exists, "a release v0.4.4 already exists (unpublished ones included)"),
+    (_notes_unreadable, "NOTES unreadable"),
+    (_notes_headings_only, "empty notes (or only headings)"),
 ], ids=lambda x: getattr(x, "__name__", str(x))[:40])
 def test_release_draft_refuses_and_creates_nothing(repo, tmp_path, capsys, setup, said):
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0
@@ -772,7 +774,7 @@ def test_release_draft_refuses_and_creates_nothing(repo, tmp_path, capsys, setup
     capsys.readouterr()
     assert rel.main(["release-draft", "0.4.4", *extra]) == 1
     out = capsys.readouterr().out
-    assert refused(out, said) and "rien n'a été créé" in out
+    assert refused(out, said) and "nothing was created" in out
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] in (["release", "create"], ["release", "edit"])] == []
 
 
@@ -782,13 +784,13 @@ def test_release_draft_refuses_a_version_main_s_changelog_does_not_hold(repo, tm
     git(repo, "commit", "-qam", "bump by hand")
     git(repo, "push", "-q", "origin", "main")
     assert rel.main(["release-draft", "0.4.4"]) == 1
-    assert "✗ le CHANGELOG d'origin/main n'a pas de section [0.4.4]" in capsys.readouterr().out
+    assert "✗ origin/main's CHANGELOG has no section [0.4.4]" in capsys.readouterr().out
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "create"]] == []
 
 
 # ── CI6 (#514): the release gate, green on origin/main's tree ───────────────────────────────
 
-AGAIN = "relance-la sur main : gh workflow run release-gate.yml --ref main (30 à 60 minutes), puis make release-draft"
+AGAIN = "run it again on main: gh workflow run release-gate.yml --ref main (30 to 60 minutes), then make release-draft"
 
 
 def _squashed(work, version="0.4.4"):
@@ -809,11 +811,11 @@ def _drafted(tmp_path):
 def _gate_refuses(capsys, tmp_path, *said, dry_run=False):
     assert rel.main(["release-draft", "0.4.4", *(["--dry-run"] if dry_run else [])]) == 1
     out = capsys.readouterr().out
-    lines = [x for x in out.splitlines() if x.startswith("  ✗ ") and "porte de release" in x]
+    lines = [x for x in out.splitlines() if x.startswith("  ✗ ") and "release gate" in x]
     assert len(lines) == 1, out
     for s in said:
         assert s in lines[0], (s, lines[0])
-    assert "rien n'a été créé" in out and _drafted(tmp_path) == []
+    assert "nothing was created" in out and _drafted(tmp_path) == []
     return lines[0]
 
 
@@ -827,7 +829,7 @@ def test_the_gate_green_on_the_pr_head_passes_a_squash_merge_of_the_same_tree(re
     assert rel.main(["release-draft", "0.4.4"]) == 0
     out = capsys.readouterr().out
     tree = git(repo, "rev-parse", "origin/main^{tree}")
-    assert (f"  ✓ la porte de release est verte sur l'arbre d'origin/main ({tree[:9]}), sur "
+    assert (f"  ✓ the release gate is green on origin/main's tree ({tree[:9]}), on "
             f"{git(repo, 'rev-parse', head)[:9]} (https://github.com/o/r/actions/runs/77)") in out
     (create,) = [c["args"] for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "create"]]
     assert create[create.index("--target") + 1] == git(repo, "rev-parse", "origin/main")
@@ -838,13 +840,13 @@ def test_without_a_gate_the_draft_is_refused_and_says_how_to_run_it(repo, tmp_pa
     merge_release(repo, gate=False)
     capsys.readouterr()
     sha, tree = git(repo, "rev-parse", "origin/main"), git(repo, "rev-parse", "origin/main^{tree}")
-    _gate_refuses(capsys, tmp_path, f"aucune porte de release sur l'arbre d'origin/main ({tree[:9]}, "
-                                    f"commit {sha[:9]}) ; {AGAIN}")
+    _gate_refuses(capsys, tmp_path, f"no release gate on origin/main's tree ({tree[:9]}, "
+                                    f"commit {sha[:9]}); {AGAIN}")
 
 
 @pytest.mark.parametrize("conclusion, said", [
-    ("failure", "rouge"), ("cancelled", "annulée"), ("timed_out", "arrêtée à sa borne"), ("skipped", "sautée"),
-    ("startup_failure", "jamais démarrée"), ("neutral", "neutre"), ("action_required", "en attente d'une approbation"),
+    ("failure", "red"), ("cancelled", "cancelled"), ("timed_out", "stopped at its time limit"), ("skipped", "skipped"),
+    ("startup_failure", "not started"), ("neutral", "neutral"), ("action_required", "waiting for an approval"),
 ])
 def test_a_gate_that_is_not_green_refuses_with_its_state_and_its_link(repo, tmp_path, capsys, conclusion, said):
     """Cancelled or skipped is not green: only `success` passes — the total job's (REL3), the run's
@@ -854,8 +856,8 @@ def test_a_gate_that_is_not_green_refuses_with_its_state_and_its_link(repo, tmp_
     set_gate(gate_run(repo, conclusion=conclusion, run_id=9))
     capsys.readouterr()
     sha = git(repo, "rev-parse", "origin/main")
-    _gate_refuses(capsys, tmp_path, f"la porte de release est {said}, sur {sha[:9]} "
-                                    f"(https://github.com/o/r/actions/runs/9) : lis-la ; corrigée, {AGAIN}")
+    _gate_refuses(capsys, tmp_path, f"the release gate is {said}, on {sha[:9]} "
+                                    f"(https://github.com/o/r/actions/runs/9): read it; once fixed, {AGAIN}")
 
 
 @pytest.mark.parametrize("status", ["in_progress", "queued", "waiting", "pending", "requested"])
@@ -864,8 +866,8 @@ def test_a_gate_still_running_refuses(repo, tmp_path, capsys, status):
     merge_release(repo, gate=False)
     set_gate(gate_run(repo, status=status, run_id=12))
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, f"la porte de release est en cours ({status}), sur ",
-                  "(https://github.com/o/r/actions/runs/12) : attends-la, verte (30 à 60 minutes)")
+    _gate_refuses(capsys, tmp_path, f"the release gate is in progress ({status}), on ",
+                  "(https://github.com/o/r/actions/runs/12): wait for it, green (30 to 60 minutes)")
 
 
 def test_a_gate_green_on_another_tree_refuses_something_merged_after_it(repo, tmp_path, capsys):
@@ -878,10 +880,10 @@ def test_a_gate_green_on_another_tree_refuses_something_merged_after_it(repo, tm
     git(repo, "fetch", "-q", "origin")
     set_gate(gate_run(repo, head, run_id=5))
     capsys.readouterr()
-    line = _gate_refuses(capsys, tmp_path, "aucune porte de release sur l'arbre d'origin/main",
-                         f"la dernière, sur {git(repo, 'rev-parse', head)[:9]} "
-                         "(https://github.com/o/r/actions/runs/5), a un autre arbre — quelque chose a fusionné "
-                         f"après elle ; {AGAIN}")
+    line = _gate_refuses(capsys, tmp_path, "no release gate on origin/main's tree",
+                         f"the last one, on {git(repo, 'rev-parse', head)[:9]} "
+                         "(https://github.com/o/r/actions/runs/5), has another tree — something merged "
+                         f"after it; {AGAIN}")
     assert git(repo, "rev-parse", "origin/main^{tree}")[:9] in line
 
 
@@ -941,9 +943,9 @@ def test_a_pull_request_into_another_branch_never_passes(repo, tmp_path, capsys,
     merge_release(repo, gate=False)
     set_gate(gate_run(repo, base=base), merged=merged)
     capsys.readouterr()
-    line = _gate_refuses(capsys, tmp_path, "aucune porte de release sur l'arbre d'origin/main")
-    assert (f"a une PR de chore/release-0.4.4 vers {base}, pas vers main" if base else
-            "n'a pas de PR de chore/release-0.4.4 dont son commit est la tête") in line
+    line = _gate_refuses(capsys, tmp_path, "no release gate on origin/main's tree")
+    assert (f"has a pull request of chore/release-0.4.4 into {base}, not into main" if base else
+            "has no pull request of chore/release-0.4.4 with its commit as head") in line
 
 
 # ── CI6c (#541): the version's pull request's gate, read after its merge ─────────────────────
@@ -978,7 +980,7 @@ def test_the_version_s_pr_merged_its_run_naming_no_pr_still_counts(repo, tmp_pat
     assert data["runs"][0]["pull_requests"] == []                       # what GitHub answers after the merge
     capsys.readouterr()
     assert rel.main(["release-draft", "0.4.4"]) == 0
-    assert "  ✓ la porte de release est verte sur l'arbre d'origin/main" in capsys.readouterr().out
+    assert "  ✓ the release gate is green on origin/main's tree" in capsys.readouterr().out
     assert _api_calls(tmp_path, "/pulls?head=") == [["api", "--method", "GET", HEAD_READ]]
     assert _api_calls(tmp_path, "/events") == [["api", "--method", "GET",
                                                 "repos/{owner}/{repo}/issues/300/events?per_page=100"]]
@@ -1008,9 +1010,9 @@ def test_a_pr_closed_unmerged_into_another_branch_from_the_same_head_refuses(rep
     set_gate(gate_run(repo, run_id=7, created="2026-11-04T12:00:00Z", started="2026-11-04T13:00:00Z"),
              pulls={BRANCH: [pull(BRANCH, sha=sha, number=300), a]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, f"la porte de release est ambiguë, sur {sha[:9]} "
-                                    f"(https://github.com/o/r/actions/runs/7) : {BRANCH} a une PR vers main et une "
-                                    f"vers develop ; {AGAIN}")
+    _gate_refuses(capsys, tmp_path, f"the release gate is ambiguous, on {sha[:9]} "
+                                    f"(https://github.com/o/r/actions/runs/7): {BRANCH} has a pull request into main and one "
+                                    f"into develop; {AGAIN}")
 
 
 def test_an_ambiguous_run_is_never_passed_over_for_an_older_green_one(repo, tmp_path, capsys):
@@ -1023,7 +1025,7 @@ def test_an_ambiguous_run_is_never_passed_over_for_an_older_green_one(repo, tmp_
     _with_dispatch(repo, gate_run(repo, conclusion="failure", run_id=3, created="2026-11-04T11:00:00Z"),
                    pulls={BRANCH: [pull(BRANCH, sha=sha, number=300), pull(BRANCH, "develop", sha=sha, number=301)]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "la porte de release est ambiguë", "(https://github.com/o/r/actions/runs/3)", AGAIN)
+    _gate_refuses(capsys, tmp_path, "the release gate is ambiguous", "(https://github.com/o/r/actions/runs/3)", AGAIN)
     # The way out: a dispatch on main, newer than the ambiguous run, decides.
     _with_dispatch(repo, gate_run(repo, conclusion="failure", run_id=3, created="2026-11-04T11:00:00Z"),
                    gate_run(repo, event="workflow_dispatch", branch="main", run_id=4, created="2026-11-04T12:00:00Z"),
@@ -1033,8 +1035,8 @@ def test_an_ambiguous_run_is_never_passed_over_for_an_older_green_one(repo, tmp_
 
 
 @pytest.mark.parametrize("fail, said", [
-    ("FAKE_GH_FAIL_PULLS", "la PR de la porte de release ne se lit pas"),
-    ("FAKE_GH_FAIL_EVENTS", "l'historique de la PR #300 de la porte de release ne se lit pas"),
+    ("FAKE_GH_FAIL_PULLS", "the release gate's pull request cannot be read"),
+    ("FAKE_GH_FAIL_EVENTS", "the history of the release gate's pull request #300 cannot be read"),
 ])
 def test_a_read_that_fails_refuses_and_says_it(repo, tmp_path, capsys, monkeypatch, fail, said):
     """No Pull requests read, the network: refused, the error and the right said — never taken for
@@ -1045,9 +1047,9 @@ def test_a_read_that_fails_refuses_and_says_it(repo, tmp_path, capsys, monkeypat
     monkeypatch.setenv(fail, "1")
     capsys.readouterr()
     sha = git(repo, "rev-parse", "origin/main")
-    _gate_refuses(capsys, tmp_path, f"{said}, sur {sha[:9]} (https://github.com/o/r/actions/runs/3) : gh api, code 1 : "
-                                    "HTTP 403: Resource not accessible by integration — l'App la lit par son droit "
-                                    "Pull requests en lecture")
+    _gate_refuses(capsys, tmp_path, f"{said}, on {sha[:9]} (https://github.com/o/r/actions/runs/3): gh api, code 1: "
+                                    "HTTP 403: Resource not accessible by integration — the App reads it with its "
+                                    "Pull requests read permission")
 
 
 @pytest.mark.parametrize("key", ["raw_pulls", "raw_events"])
@@ -1058,8 +1060,8 @@ def test_an_answer_that_is_not_a_list_refuses(repo, tmp_path, capsys, key, answe
     _with_dispatch(repo, gate_run(repo, run_id=3))
     _set_answer(tmp_path, key, answer)
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "ne se lit pas, sur ", "(https://github.com/o/r/actions/runs/3) : la réponse de "
-                                    f"gh api n'est pas une liste de {'PR' if key == 'raw_pulls' else 'événements'}")
+    _gate_refuses(capsys, tmp_path, "cannot be read, on ", "(https://github.com/o/r/actions/runs/3): gh api's answer "
+                                    f"is not a list of {'pull requests' if key == 'raw_pulls' else 'events'}")
 
 
 @pytest.mark.parametrize("what", ["pulls", "events"])
@@ -1072,8 +1074,8 @@ def test_a_full_page_refuses_it_may_not_hold_them_all(repo, tmp_path, capsys, wh
     events = {"300": [{"event": "referenced"}] * 100} if what == "events" else {}
     _with_dispatch(repo, gate_run(repo, run_id=3), pulls={BRANCH: many}, events=events)
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, f"100 {'PR' if what == 'pulls' else 'événements'} ou plus : la page lue peut "
-                                    "ne pas tout montrer")
+    _gate_refuses(capsys, tmp_path, f"100 {'pull requests' if what == 'pulls' else 'events'} or more: the page read may "
+                                    "not show them all")
 
 
 def test_99_pull_requests_into_main_still_read(repo, tmp_path, capsys):
@@ -1093,8 +1095,8 @@ def test_an_empty_answer_passes_the_run_over(repo, tmp_path, capsys):
     merge_release(repo, gate=False)
     set_gate(gate_run(repo), merged=False, pulls={})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "aucune porte de release sur l'arbre d'origin/main",
-                  f"n'a pas de PR de {BRANCH} dont son commit est la tête ; {AGAIN}")
+    _gate_refuses(capsys, tmp_path, "no release gate on origin/main's tree",
+                  f"has no pull request of {BRANCH} with its commit as head; {AGAIN}")
     _with_dispatch(repo, gate_run(repo, run_id=3), pulls={})
     assert rel.main(["release-draft", "0.4.4"]) == 0
     assert "(https://github.com/o/r/actions/runs/2)" in capsys.readouterr().out
@@ -1111,9 +1113,9 @@ def test_a_base_changed_after_the_run_refuses(repo, tmp_path, capsys, event):
     _with_dispatch(repo, gate_run(repo, run_id=3),
                    events={"300": [{"event": "referenced"}, {"event": event}, {"event": "merged"}]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, f"la base de la PR #300 de la porte de release a changé ({event}), sur ",
-                  "(https://github.com/o/r/actions/runs/3) : une PR de version garde la base main où elle a été "
-                  "ouverte ; refusé")
+    _gate_refuses(capsys, tmp_path, f"the base of the release gate's pull request #300 changed ({event}), on ",
+                  "(https://github.com/o/r/actions/runs/3): a version's pull request keeps the base main it was "
+                  "opened on; refused")
 
 
 def test_the_events_of_every_pr_of_the_head_are_read(repo, tmp_path, capsys):
@@ -1124,7 +1126,7 @@ def test_the_events_of_every_pr_of_the_head_are_read(repo, tmp_path, capsys):
     set_gate(gate_run(repo), pulls={BRANCH: [pull(BRANCH, sha=sha), pull(BRANCH, sha="1" * 40, number=301)]},
              events={"301": [{"event": "base_ref_changed"}]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "la base de la PR #301 de la porte de release a changé (base_ref_changed)")
+    _gate_refuses(capsys, tmp_path, "the base of the release gate's pull request #301 changed (base_ref_changed)")
 
 
 @pytest.mark.parametrize("pr", [{"head": "lot/x-y"}, {"head_repo": "fork/r"}, {"head_repo": None}])
@@ -1137,13 +1139,13 @@ def test_an_answer_with_another_head_s_pr_refuses(repo, tmp_path, capsys, pr):
     kw = {"head": BRANCH, "sha": sha, "number": 301, **pr}
     _with_dispatch(repo, gate_run(repo, run_id=3), pulls={BRANCH: [pull(BRANCH, sha=sha), pull(kw.pop("head"), **kw)]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, f"gh api rend une PR d'une autre tête que {BRANCH} de ce dépôt")
+    _gate_refuses(capsys, tmp_path, f"gh api gives a pull request of a head other than {BRANCH} of this repository")
 
 
 @pytest.mark.parametrize("pr, said", [
-    ({"base": "develop"}, f"a une PR de {BRANCH} vers develop, pas vers main"),
-    ({"base_repo": "fork/r"}, f"a une PR de {BRANCH} vers la branche d'un autre dépôt, pas vers main"),
-    ({"sha": "1" * 40}, f"n'a pas de PR de {BRANCH} dont son commit est la tête"),   # its commit no PR's head
+    ({"base": "develop"}, f"has a pull request of {BRANCH} into develop, not into main"),
+    ({"base_repo": "fork/r"}, f"has a pull request of {BRANCH} into another repository's branch, not into main"),
+    ({"sha": "1" * 40}, f"has no pull request of {BRANCH} with its commit as head"),   # its commit no PR's head
 ])
 def test_only_this_repository_s_version_pr_into_its_main_counts(repo, tmp_path, capsys, pr, said):
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0
@@ -1151,7 +1153,7 @@ def test_only_this_repository_s_version_pr_into_its_main_counts(repo, tmp_path, 
     kw = {"sha": git(repo, "rev-parse", "origin/main"), **pr}
     set_gate(gate_run(repo), pulls={BRANCH: [pull(BRANCH, kw.pop("base", "main"), **kw)]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "aucune porte de release sur l'arbre d'origin/main", said)
+    _gate_refuses(capsys, tmp_path, "no release gate on origin/main's tree", said)
 
 
 @pytest.mark.parametrize("named", ["develop", "main"])
@@ -1164,8 +1166,8 @@ def test_the_run_and_its_head_s_pulls_must_both_say_main(repo, tmp_path, capsys,
     other = "main" if named == "develop" else "develop"
     _with_dispatch(repo, gate_run(repo, base=named, run_id=3), merged=False, pulls={BRANCH: [pull(BRANCH, other, sha=sha)]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, f"la porte de release est ambiguë, sur {sha[:9]} (https://github.com/o/r/actions/runs/3)"
-                                    f" : {BRANCH} a une PR vers main et une vers develop ; {AGAIN}")
+    _gate_refuses(capsys, tmp_path, f"the release gate is ambiguous, on {sha[:9]} (https://github.com/o/r/actions/runs/3)"
+                                    f": {BRANCH} has a pull request into main and one into develop; {AGAIN}")
 
 
 @pytest.mark.parametrize("event", [None, ["base_ref_changed"], {"name": "base_ref_changed"}, 3, "missing"])
@@ -1177,8 +1179,8 @@ def test_an_event_without_a_name_refuses(repo, tmp_path, capsys, event):
     e = {} if event == "missing" else {"event": event}
     _with_dispatch(repo, gate_run(repo, run_id=3), events={"300": [{"event": "referenced"}, e]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "l'historique de la PR #300 de la porte de release ne se lit pas, sur ",
-                  "(https://github.com/o/r/actions/runs/3) : un événement sans nom")
+    _gate_refuses(capsys, tmp_path, "the history of the release gate's pull request #300 cannot be read, on ",
+                  "(https://github.com/o/r/actions/runs/3): an event without a name")
 
 
 def test_a_newer_pr_run_into_another_branch_never_hides_the_gate(repo, tmp_path, capsys):
@@ -1199,14 +1201,14 @@ def test_one_head_s_pulls_are_read_once(repo, tmp_path, capsys):
     set_gate(gate_run(repo, base="develop", run_id=9, created="2026-11-04T12:00:00Z"),
              gate_run(repo, base="develop", run_id=8, created="2026-11-04T10:00:00Z"))
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "vers develop, pas vers main")
+    _gate_refuses(capsys, tmp_path, "into develop, not into main")
     assert len(_api_calls(tmp_path, "/pulls?head=")) == 1
 
 
 @pytest.mark.parametrize("field, value, said", [
-    ("head_sha", "../../releases/1", "son commit est illisible"),
-    ("head_branch", "chore/release-0.4.4&state=open", "sa branche est illisible"),
-    ("head_branch", "chore/release-0.4.4/../../x", "sa branche est illisible"),
+    ("head_sha", "../../releases/1", "its commit is unreadable"),
+    ("head_branch", "chore/release-0.4.4&state=open", "its branch is unreadable"),
+    ("head_branch", "chore/release-0.4.4/../../x", "its branch is unreadable"),
 ])
 def test_a_commit_or_a_branch_github_would_not_give_is_never_read(repo, tmp_path, capsys, field, value, said):
     """Neither goes into a path, nor is compared: refused, said unreadable, nothing read."""
@@ -1216,7 +1218,7 @@ def test_a_commit_or_a_branch_github_would_not_give_is_never_read(repo, tmp_path
     r[field] = value
     set_gate(r)
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "la PR de la porte de release ne se lit pas, sur ", said)
+    _gate_refuses(capsys, tmp_path, "the release gate's pull request cannot be read, on ", said)
     assert _api_calls(tmp_path, "/pulls?head=") == [] and _api_calls(tmp_path, "/events") == []
 
 
@@ -1228,7 +1230,7 @@ def test_a_pr_without_a_number_refuses(repo, tmp_path, capsys, number):
     pr["number"] = number
     _with_dispatch(repo, gate_run(repo, run_id=3), pulls={BRANCH: [pr]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "une PR sans numéro")
+    _gate_refuses(capsys, tmp_path, "a pull request without a number")
     assert _api_calls(tmp_path, "/events") == []
 
 
@@ -1239,7 +1241,7 @@ def test_a_gate_said_nothing_still_refuses(repo, tmp_path, capsys, monkeypatch):
     capsys.readouterr()
     assert rel.main(["release-draft", "0.4.4"]) == 1
     out = capsys.readouterr().out
-    assert "  ✗ la porte de release n'est pas lue" in out and _drafted(tmp_path) == []
+    assert "  ✗ the release gate is not read" in out and _drafted(tmp_path) == []
 
 
 @pytest.mark.parametrize("change", [
@@ -1259,7 +1261,7 @@ def test_a_run_that_is_not_the_gate_never_passes(repo, tmp_path, capsys, change)
     sha = git(repo, "rev-parse", "origin/main")
     set_gate(gate_run(repo, **change), pulls={BRANCH: [pull(BRANCH, sha=sha)]})
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "aucune porte de release sur l'arbre d'origin/main")
+    _gate_refuses(capsys, tmp_path, "no release gate on origin/main's tree")
 
 
 def test_a_gate_that_cannot_be_read_refuses(repo, tmp_path, capsys, monkeypatch):
@@ -1268,8 +1270,8 @@ def test_a_gate_that_cannot_be_read_refuses(repo, tmp_path, capsys, monkeypatch)
     merge_release(repo)
     monkeypatch.setenv("FAKE_GH_FAIL", "api --method")
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "la porte de release ne se lit pas (gh api, code 1 : HTTP 502: Bad Gateway)",
-                  "l'App les lit par son droit Actions en lecture")
+    _gate_refuses(capsys, tmp_path, "the release gate cannot be read (gh api, code 1: HTTP 502: Bad Gateway)",
+                  "the App reads them with its Actions read permission")
 
 
 @pytest.mark.parametrize("answer", ["not json", "[]", '{"workflow_runs": 3}', '{"workflow_runs": ["x", 1]}'])
@@ -1282,7 +1284,7 @@ def test_an_answer_that_is_not_a_list_of_runs_refuses(repo, tmp_path, capsys, mo
     data["raw_runs"] = answer
     state.write_text(json.dumps(data))
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "porte de release")
+    _gate_refuses(capsys, tmp_path, "release gate")
 
 
 def test_a_link_or_a_commit_github_would_not_give_is_never_printed(repo, tmp_path, capsys):
@@ -1292,7 +1294,7 @@ def test_a_link_or_a_commit_github_would_not_give_is_never_printed(repo, tmp_pat
     r["html_url"], r["head_sha"] = "https://evil.example/\x1b[2J", "\x1b]52;c;x\x07"
     set_gate(r)
     capsys.readouterr()
-    line = _gate_refuses(capsys, tmp_path, "sur (commit illisible) (lien illisible)")
+    line = _gate_refuses(capsys, tmp_path, "on (unreadable commit) (unreadable link)")
     assert "\x1b" not in line and "evil" not in line
 
 
@@ -1300,9 +1302,9 @@ def test_the_dry_run_shows_the_gate_green_and_refuses_it_red(repo, tmp_path, cap
     prepared(repo, capsys)
     capsys.readouterr()
     assert rel.main(["release-draft", "0.4.4", "--dry-run"]) == 0
-    assert "  ✓ la porte de release est verte sur l'arbre d'origin/main" in capsys.readouterr().out
+    assert "  ✓ the release gate is green on origin/main's tree" in capsys.readouterr().out
     set_gate(gate_run(repo, conclusion="failure"))
-    _gate_refuses(capsys, tmp_path, "la porte de release est rouge", dry_run=True)
+    _gate_refuses(capsys, tmp_path, "the release gate is red", dry_run=True)
 
 
 def test_the_gate_is_read_by_one_get_of_the_workflow_s_runs(repo, tmp_path, capsys):
@@ -1347,7 +1349,7 @@ def test_the_jobs_that_inform_and_the_total_are_the_workflow_s():
 
 
 @pytest.mark.parametrize("macos, said", [
-    ("cancelled", "annulé"), ("failure", "rouge"), ("timed_out", "arrêté à sa borne"), ("skipped", "sauté"),
+    ("cancelled", "cancelled"), ("failure", "red"), ("timed_out", "stopped at its time limit"), ("skipped", "skipped"),
     (None, "absent"),
 ])
 def test_a_job_that_informs_red_cancelled_or_absent_never_holds_the_draft(repo, tmp_path, capsys, macos, said):
@@ -1356,8 +1358,8 @@ def test_a_job_that_informs_red_cancelled_or_absent_never_holds_the_draft(repo, 
     _gate_with(repo, capsys, jobs_of(**{MACOS_JOB: macos}))
     assert rel.main(["release-draft", "0.4.4"]) == 0
     out = capsys.readouterr().out
-    (line,) = [x for x in out.splitlines() if x.startswith("  ✓ la porte de release est verte")]
-    assert line.endswith(f"(https://github.com/o/r/actions/runs/41) ; informe sans bloquer : « {MACOS_JOB} » {said}")
+    (line,) = [x for x in out.splitlines() if x.startswith("  ✓ the release gate is green")]
+    assert line.endswith(f"(https://github.com/o/r/actions/runs/41); informs without blocking: “{MACOS_JOB}” {said}")
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "create"]]
 
 
@@ -1372,8 +1374,8 @@ def test_a_run_still_going_for_macos_alone_is_green_once_every_job_that_blocks_i
     set_gate(gate_run(repo, status="in_progress", jobs=jobs))
     capsys.readouterr()
     assert rel.main(["release-draft", "0.4.4"]) == 0
-    (line,) = [x for x in capsys.readouterr().out.splitlines() if x.startswith("  ✓ la porte de release est verte")]
-    assert line.endswith(f"; informe sans bloquer : « {MACOS_JOB} » en cours ({macos})")
+    (line,) = [x for x in capsys.readouterr().out.splitlines() if x.startswith("  ✓ the release gate is green")]
+    assert line.endswith(f"; informs without blocking: “{MACOS_JOB}” in progress ({macos})")
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "create"]]
 
 
@@ -1389,14 +1391,14 @@ def test_a_run_still_going_for_a_job_that_blocks_refuses_as_running(repo, tmp_pa
     merge_release(repo, gate=False)
     set_gate(gate_run(repo, status="in_progress", run_id=12, jobs=jobs))
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "la porte de release est en cours (in_progress), sur ",
-                  "(https://github.com/o/r/actions/runs/12) : attends-la, verte (30 à 60 minutes)")
+    _gate_refuses(capsys, tmp_path, "the release gate is in progress (in_progress), on ",
+                  "(https://github.com/o/r/actions/runs/12): wait for it, green (30 to 60 minutes)")
 
 
 def test_every_job_green_says_nothing_more_whatever_the_run_s_conclusion(repo, tmp_path, capsys):
     _gate_with(repo, capsys, jobs_of(), run_conclusion="failure")
     assert rel.main(["release-draft", "0.4.4"]) == 0
-    (line,) = [x for x in capsys.readouterr().out.splitlines() if x.startswith("  ✓ la porte de release")]
+    (line,) = [x for x in capsys.readouterr().out.splitlines() if x.startswith("  ✓ the release gate")]
     assert line.endswith("(https://github.com/o/r/actions/runs/41)")
 
 
@@ -1405,50 +1407,50 @@ def test_every_job_green_says_nothing_more_whatever_the_run_s_conclusion(repo, t
                                   "control set (shard 2/2)", "mutants (every shard, the count)",
                                   "terraform test (release gate)"])
 @pytest.mark.parametrize("conclusion, said", [
-    ("failure", "rouge"), ("cancelled", "annulé"), ("skipped", "sauté"), ("timed_out", "arrêté à sa borne"),
+    ("failure", "red"), ("cancelled", "cancelled"), ("skipped", "skipped"), ("timed_out", "stopped at its time limit"),
 ])
 def test_a_job_that_blocks_not_green_refuses_its_total_green_or_not(repo, tmp_path, capsys, name, conclusion, said):
     """A shard red refuses — even beside a total green, and a run's conclusion success: each job
     that blocks is read, not only the total that holds them."""
     _gate_with(repo, capsys, jobs_of(**{name: conclusion}), run_conclusion="success")
-    _gate_refuses(capsys, tmp_path, f"la porte de release a un job qui bloque {said}, « {name} », sur ",
-                  f"(https://github.com/o/r/actions/runs/41) : lis-la ; corrigée, {AGAIN}")
+    _gate_refuses(capsys, tmp_path, f"the release gate has a blocking job {said}, “{name}”, on ",
+                  f"(https://github.com/o/r/actions/runs/41): read it; once fixed, {AGAIN}")
 
 
 def test_a_job_that_blocks_still_running_refuses(repo, tmp_path, capsys):
     _gate_with(repo, capsys, [j for j in jobs_of() if j["name"] != SHARD_JOB] + [job(SHARD_JOB, status="queued")])
-    _gate_refuses(capsys, tmp_path, f"la porte de release a un job qui bloque en cours (queued), « {SHARD_JOB} »")
+    _gate_refuses(capsys, tmp_path, f"the release gate has a blocking job in progress (queued), “{SHARD_JOB}”")
 
 
 def test_two_jobs_that_block_red_the_first_said_the_other_counted(repo, tmp_path, capsys):
     """A name GitHub gives is said as text only."""
     _gate_with(repo, capsys, jobs_of(**{SHARD_JOB: "failure"}) + [job("x\x1b[2J", "cancelled")])
-    line = _gate_refuses(capsys, tmp_path, f"un job qui bloque rouge, « {SHARD_JOB} » (et 1 autre), sur ")
+    line = _gate_refuses(capsys, tmp_path, f"a blocking job red, “{SHARD_JOB}” (and 1 other), on ")
     assert "\x1b" not in line
 
 
 def test_the_total_absent_refuses(repo, tmp_path, capsys):
     """Every other job green, the run's conclusion success, no « release gate »: refused."""
     _gate_with(repo, capsys, jobs_of(total=None), run_conclusion="success")
-    _gate_refuses(capsys, tmp_path, "la porte de release n'a pas de job « release gate », sur ",
-                  f"(https://github.com/o/r/actions/runs/41) : lis-la ; corrigée, {AGAIN}")
+    _gate_refuses(capsys, tmp_path, "the release gate has no job “release gate”, on ",
+                  f"(https://github.com/o/r/actions/runs/41): read it; once fixed, {AGAIN}")
 
 
 @pytest.mark.parametrize("total, said", [
-    ("failure", "rouge"), ("cancelled", "annulée"), ("skipped", "sautée"), ("timed_out", "arrêtée à sa borne"),
-    ("neutral", "neutre"),
+    ("failure", "red"), ("cancelled", "cancelled"), ("skipped", "skipped"), ("timed_out", "stopped at its time limit"),
+    ("neutral", "neutral"),
 ])
 def test_the_total_not_green_refuses_every_other_job_green(repo, tmp_path, capsys, total, said):
     """The total red, every job it holds green, the run's conclusion success: the total decides."""
     _gate_with(repo, capsys, jobs_of(total=total), run_conclusion="success")
-    _gate_refuses(capsys, tmp_path, f"la porte de release est {said}, sur ",
-                  f"(https://github.com/o/r/actions/runs/41) : lis-la ; corrigée, {AGAIN}")
+    _gate_refuses(capsys, tmp_path, f"the release gate is {said}, on ",
+                  f"(https://github.com/o/r/actions/runs/41): read it; once fixed, {AGAIN}")
 
 
 def test_the_total_still_running_refuses(repo, tmp_path, capsys):
     _gate_with(repo, capsys, jobs_of(status="in_progress"))
-    _gate_refuses(capsys, tmp_path, "la porte de release est en cours (son job « release gate » : in_progress), sur ",
-                  "attends-la, verte (30 à 60 minutes)")
+    _gate_refuses(capsys, tmp_path, "the release gate is in progress (its job “release gate”: in_progress), on ",
+                  "wait for it, green (30 to 60 minutes)")
 
 
 @pytest.mark.parametrize("newer_ids_smaller", [False, True])
@@ -1467,31 +1469,31 @@ def test_a_job_re_run_its_last_attempt_stands(repo, tmp_path, capsys, newer_ids_
     _gate_with(repo, capsys, newer + older if newer_first else older + newer, run_conclusion=first)
     if passes:
         assert rel.main(["release-draft", "0.4.4"]) == 0
-        assert "  ✓ la porte de release est verte" in capsys.readouterr().out
+        assert "  ✓ the release gate is green" in capsys.readouterr().out
     else:
-        _gate_refuses(capsys, tmp_path, "la porte de release est rouge, sur ")
+        _gate_refuses(capsys, tmp_path, "the release gate is red, on ")
 
 
 @pytest.mark.parametrize("setup, said", [
-    ({"env": "FAKE_GH_FAIL_JOBS"}, "(gh api, code 1 : HTTP 403: Resource not accessible by integration) — l'App les "
-                                   "lit par son droit Actions en lecture"),
-    ({"raw_jobs": "not json"}, "la réponse de gh api n'est pas une liste de jobs"),
-    ({"raw_jobs": "[]"}, "la réponse de gh api n'est pas une liste de jobs"),
-    ({"raw_jobs": '{"jobs": 3}'}, "la réponse de gh api n'est pas une liste de jobs"),
-    ({"raw_jobs": '{"jobs": ["x"]}'}, "la réponse de gh api n'est pas une liste de jobs"),
-    ({"raw_jobs": json.dumps({"total_count": 30, "jobs": [job(rel.GATE_JOB)]})}, "la page lue ne les montre pas tous"),
+    ({"env": "FAKE_GH_FAIL_JOBS"}, "(gh api, code 1: HTTP 403: Resource not accessible by integration) — the App reads "
+                                   "them with its Actions read permission"),
+    ({"raw_jobs": "not json"}, "gh api's answer is not a list of jobs"),
+    ({"raw_jobs": "[]"}, "gh api's answer is not a list of jobs"),
+    ({"raw_jobs": '{"jobs": 3}'}, "gh api's answer is not a list of jobs"),
+    ({"raw_jobs": '{"jobs": ["x"]}'}, "gh api's answer is not a list of jobs"),
+    ({"raw_jobs": json.dumps({"total_count": 30, "jobs": [job(rel.GATE_JOB)]})}, "the page read does not show them all"),
     ({"raw_jobs": json.dumps({"total_count": 100, "jobs": [job(f"j{i}") for i in range(99)] + [job(rel.GATE_JOB)]})},
-     "la page lue ne les montre pas tous"),
+     "the page read does not show them all"),
     ({"raw_jobs": json.dumps({"total_count": 2, "jobs": [job(rel.GATE_JOB),
                                                          {"status": "completed", "conclusion": "success"}]})},
-     "un job sans nom"),
-    ({"raw_jobs": json.dumps({"jobs": [job(rel.GATE_JOB)]})}, "la réponse de gh api ne les compte pas (total_count)"),
+     "a job without a name"),
+    ({"raw_jobs": json.dumps({"jobs": [job(rel.GATE_JOB)]})}, "gh api's answer does not count them (total_count)"),
     ({"raw_jobs": json.dumps({"total_count": "1", "jobs": [job(rel.GATE_JOB)]})},
-     "la réponse de gh api ne les compte pas (total_count)"),
+     "gh api's answer does not count them (total_count)"),
     ({"raw_jobs": json.dumps({"total_count": True, "jobs": [job(rel.GATE_JOB)]})},
-     "la réponse de gh api ne les compte pas (total_count)"),
-    ({"run_id": True}, "un run sans numéro"),
-    ({"run_id": 0}, "un run sans numéro"),
+     "gh api's answer does not count them (total_count)"),
+    ({"run_id": True}, "a run without a number"),
+    ({"run_id": 0}, "a run without a number"),
 ])
 def test_jobs_that_cannot_be_read_refuse(repo, tmp_path, capsys, monkeypatch, setup, said):
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 0
@@ -1502,12 +1504,12 @@ def test_jobs_that_cannot_be_read_refuse(repo, tmp_path, capsys, monkeypatch, se
     if "raw_jobs" in setup:
         _set_answer(tmp_path, "raw_jobs", setup["raw_jobs"])
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "les jobs de la porte de release ne se lisent pas, sur ", said)
+    _gate_refuses(capsys, tmp_path, "the release gate's jobs cannot be read, on ", said)
 
 
 @pytest.mark.parametrize("raw, said", [
-    (json.dumps({"jobs": [job(rel.GATE_JOB)]}), "la réponse de gh api ne les compte pas (total_count)"),
-    ("not json", "la réponse de gh api n'est pas une liste de jobs"),
+    (json.dumps({"jobs": [job(rel.GATE_JOB)]}), "gh api's answer does not count them (total_count)"),
+    ("not json", "gh api's answer is not a list of jobs"),
 ])
 def test_a_run_still_going_whose_jobs_cannot_be_read_says_why(repo, tmp_path, capsys, raw, said):
     """Review of CI10b: a run still in progress whose jobs cannot be read is refused as before, its
@@ -1517,8 +1519,8 @@ def test_a_run_still_going_whose_jobs_cannot_be_read_says_why(repo, tmp_path, ca
     set_gate(gate_run(repo, status="in_progress", run_id=12))
     _set_answer(tmp_path, "raw_jobs", raw)
     capsys.readouterr()
-    line = _gate_refuses(capsys, tmp_path, f"{rel.UNREAD}, sur ", said)
-    assert "en cours" not in line
+    line = _gate_refuses(capsys, tmp_path, f"{rel.UNREAD}, on ", said)
+    assert "in progress" not in line
 
 
 def test_every_unreadable_jobs_message_starts_with_unread():
@@ -1526,8 +1528,10 @@ def test_every_unreadable_jobs_message_starts_with_unread():
     message _jobs says of an answer it cannot read starts with it."""
     import inspect
     src = inspect.getsource(rel._jobs)
-    unread = re.findall(r'f?"(les jobs de la porte de release[^"]*)', src)
-    assert unread and all(m.startswith(rel.UNREAD) for m in unread), unread
+    unread = re.findall(r'f"(\{UNREAD\}[^"]*)', src)
+    assert len(unread) == 7, unread
+    assert "cannot be read" not in re.sub(r'f"\{UNREAD\}[^"]*', "", src)
+    assert rel.UNREAD == "the release gate's jobs cannot be read"
 
 
 @pytest.mark.parametrize("attempt", [1, 2])
@@ -1537,8 +1541,8 @@ def test_two_jobs_of_one_name_in_one_attempt_refuse(repo, tmp_path, capsys, atte
     _gate_with(repo, capsys, [j for j in jobs_of() if j["name"] != SHARD_JOB]
                + [job(SHARD_JOB, "success", attempt=attempt, job_id=9), job(SHARD_JOB, "failure", attempt=attempt,
                                                                            job_id=8)])
-    _gate_refuses(capsys, tmp_path, "les jobs de la porte de release ne se lisent pas, sur ",
-                  f": deux jobs « {SHARD_JOB} » dans la même tentative")
+    _gate_refuses(capsys, tmp_path, "the release gate's jobs cannot be read, on ",
+                  f": two jobs “{SHARD_JOB}” in the same attempt")
 
 
 def test_the_workflow_s_job_names_are_unique():
@@ -1567,7 +1571,7 @@ def test_no_variable_passes_over_the_gate(repo, tmp_path, capsys, monkeypatch):
     for k in ("EREGION_RELEASE_FORCE", "EREGION_RELEASE_GATE", "EREGION_RELEASE_SKIP_GATE", "FORCE", "SKIP_GATE"):
         monkeypatch.setenv(k, "1")
     capsys.readouterr()
-    _gate_refuses(capsys, tmp_path, "la porte de release est rouge")
+    _gate_refuses(capsys, tmp_path, "the release gate is red")
     tree = ast.parse((ROOT / "scripts" / "release.py").read_text(encoding="utf-8"))
     keys = set()
     for n in ast.walk(tree):
@@ -2180,7 +2184,7 @@ def test_a_release_s_story_on_releases_the_draft_then_the_publication(repo, tmp_
     assert body["components"] == [{"type": 1, "components": [
         {"type": 2, "style": 5, "label": "Open the releases (the unpublished one first)", "url": url}]}]
     assert "content" not in body and body["allowed_mentions"] == {"parse": []} and body["flags"] == nd.SILENT
-    assert "Sur #releases : sa carte" in capsys.readouterr().out
+    assert "On #releases: its card" in capsys.readouterr().out
 
     # #agents keeps its line and its ping (REL1), unchanged.
     (ping,) = [b for b in releases.webhook_posts(AGENTS_TOKEN) if b.get("content")]
@@ -2218,7 +2222,7 @@ def test_the_link_posted_never_moves_when_github_moves_the_draft_s(repo, tmp_pat
     assert "[releases](https://github.com/o/r/releases)" in _board(releases)[0]["description"]
     ((card, body),) = _releases_cards(releases)
     assert card["url"] == body["components"][0]["components"][0]["url"] == "https://github.com/o/r/releases"
-    assert "en tête de https://github.com/o/r/releases" in capsys.readouterr().out
+    assert "first in https://github.com/o/r/releases" in capsys.readouterr().out
 
 
 def test_the_releases_page_is_read_from_the_url_gh_gives():
@@ -2274,7 +2278,7 @@ def test_the_dry_run_sends_nothing_to_releases(repo, tmp_path, capsys, releases)
     prepared(repo, capsys)
     capsys.readouterr()
     assert rel.main(["release-draft", "0.4.4", "--dry-run"]) == 0
-    assert "sa carte sur #releases" in capsys.readouterr().out
+    assert "its card on #releases" in capsys.readouterr().out
     assert releases.requests == []
 
 
@@ -2358,8 +2362,8 @@ def test_make_refuses_a_version_from_the_environment(make_env, tmp_path, target)
 # ── a failure past the point of no return ───────────────────────────────────────────
 
 def _way_back(out: str) -> str:
-    (line,) = [x for x in out.splitlines() if "Ou revenir en arrière : " in x]
-    return line.split("Ou revenir en arrière : ", 1)[1].removesuffix(".")
+    (line,) = [x for x in out.splitlines() if "Or go back: " in x]
+    return line.split("Or go back: ", 1)[1].removesuffix(".")
 
 
 def _went_back(repo, out):
@@ -2383,10 +2387,10 @@ def test_a_pull_request_that_fails_says_what_is_left_and_how_to_go_on(detached, 
     monkeypatch.setenv("FAKE_GH_FAIL", "pr create")
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 2
     out = capsys.readouterr().out
-    assert "rien n'a été écrit" not in out and "Refusé" not in out
-    assert "Arrêté en route — échec à l'étape « pr », après la création de chore/release-0.4.4" in out
-    assert "HTTP 502" in out and "Reste : la branche, son commit, poussée ; pas de PR" in out
-    assert "Reprendre : gh pr create --base main --head chore/release-0.4.4" in out
+    assert "nothing was written" not in out and "Refused" not in out
+    assert "Stopped halfway — failed at step “pr”, after chore/release-0.4.4 was created" in out
+    assert "HTTP 502" in out and "Left: the branch, its commit, pushed; no pull request" in out
+    assert "Go on: gh pr create --base main --head chore/release-0.4.4" in out
     assert git(detached, "branch", "--show-current") == "chore/release-0.4.4"      # it is there, as said
     assert git(detached, "ls-remote", "--heads", "origin", "chore/release-0.4.4")
     assert _way_back(out).endswith("&& git push origin --delete chore/release-0.4.4")
@@ -2399,7 +2403,7 @@ def test_a_push_that_fails_says_what_is_left_and_how_to_go_back(detached, tmp_pa
     hook.chmod(0o755)
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 2
     out = capsys.readouterr().out
-    assert "échec à l'étape « push »" in out and "Reste : la branche et son commit, en local seulement" in out
+    assert "failed at step “push”" in out and "Left: the branch and its commit, local only" in out
     assert "git push -u origin chore/release-0.4.4 && gh pr create --base main --head chore/release-0.4.4" in out
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["pr", "create"]] == []
     hook.unlink()
@@ -2412,7 +2416,7 @@ def test_a_commit_that_fails_leaves_staged_files_the_way_back_drops(detached, tm
     hook.chmod(0o755)
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 2
     out = capsys.readouterr().out
-    assert "échec à l'étape « commit »" in out and "rien de commité" in out
+    assert "failed at step “commit”" in out and "nothing committed" in out
     assert git(detached, "diff", "--cached", "--name-only")                # staged: checkout -- . would not do
     hook.unlink()
     _went_back(detached, out)
@@ -2629,7 +2633,7 @@ def test_the_dry_run_shows_the_assembly_and_writes_nothing(repo, tmp_path, capsy
     assert rel.main(["prepare", "0.4.4", "--title", "x", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "+### Security" in out and "+- **A boundary held** (LB, #2)." in out
-    assert "changes/ : 2 fragment(s) assemblé(s) puis retiré(s) — changes/LA.md, changes/LB.md" in out
+    assert "changes/: 2 fragment(s) assembled then removed — changes/LA.md, changes/LB.md" in out
     assert "git rm -q -- changes/LA.md changes/LB.md" in out
     assert sorted(p.name for p in (repo / "changes").iterdir()) == ["LA.md", "LB.md", "README.md"]
     assert git(repo, "rev-parse", "HEAD") == head and git(repo, "status", "--porcelain") == ""
@@ -2637,36 +2641,36 @@ def test_the_dry_run_shows_the_assembly_and_writes_nothing(repo, tmp_path, capsy
 
 
 @pytest.mark.parametrize("name, text, said", [
-    ("LX.md", "### Removed\n- gone\n", "changes/LX.md : ligne 1 : la section « Removed » n'est pas Security, Added"),
-    ("LX.md", "- an entry\n### Fixed\n- x\n", "changes/LX.md : ligne 1 : du texte avant la première section"),
-    ("LX.md", "### Fixed\n- x\n## [0.9.9]\n", "changes/LX.md : ligne 3 : un titre autre que « ### <section> »"),
-    ("LX.md", "### Fixed\n- x\n#### Detail\n", "un titre autre que « ### <section> » (#### Detail)"),
-    ("LX.md", "### Fixed\n\n### Added\n- x\n", "changes/LX.md : la section « Fixed » est vide"),
-    ("LX.md", "### Fixed\n- x\n### Fixed\n- y\n", "changes/LX.md : ligne 3 : la section « Fixed » deux fois"),
-    ("LX.md", "\n\n", "changes/LX.md : aucune section"),
-    ("LX.md", "###Fixed\n- x\n", "un titre autre que « ### <section> »"),
-    ("LX.md", "### Fixed\n- x\n  - Tests : `t.py`.\n", "changes/LX.md : ligne 3 : « Tests : » — en anglais, « Tests: »"),
-    ("LX.md", "### Fixed\n- x\n  - Tests\u00a0: `t.py`.\n", "changes/LX.md : ligne 3 : « Tests : »"),
-    ("LX.md", "### Fixed\n- x\n  - Tests\u202f: `t.py`.\n", "changes/LX.md : ligne 3 : « Tests : »"),
-    ("LX.md", "### Fixed\n- x\n  - Tests\t: `t.py`.\n", "changes/LX.md : ligne 3 : « Tests : »"),
-    ("LX.md", b"### Fixed\n- caf\xe9\n", "changes/LX.md : pas en UTF-8"),
-    ("notes.txt", "### Fixed\n- x\n", "changes/notes.txt : changes/ ne tient que des fragments <lot>.md"),
-    ("sub/LX.md", "### Fixed\n- x\n", "changes/sub : changes/ ne tient que des fragments"),
+    ("LX.md", "### Removed\n- gone\n", "changes/LX.md: line 1: the section “Removed” is not Security, Added"),
+    ("LX.md", "- an entry\n### Fixed\n- x\n", "changes/LX.md: line 1: text before the first section"),
+    ("LX.md", "### Fixed\n- x\n## [0.9.9]\n", "changes/LX.md: line 3: a heading other than “### <section>”"),
+    ("LX.md", "### Fixed\n- x\n#### Detail\n", "a heading other than “### <section>” (#### Detail)"),
+    ("LX.md", "### Fixed\n\n### Added\n- x\n", "changes/LX.md: the section “Fixed” is empty"),
+    ("LX.md", "### Fixed\n- x\n### Fixed\n- y\n", "changes/LX.md: line 3: the section “Fixed” twice"),
+    ("LX.md", "\n\n", "changes/LX.md: no section"),
+    ("LX.md", "###Fixed\n- x\n", "a heading other than “### <section>”"),
+    ("LX.md", "### Fixed\n- x\n  - Tests : `t.py`.\n", "changes/LX.md: line 3: “Tests :” — in English, “Tests:”"),
+    ("LX.md", "### Fixed\n- x\n  - Tests\u00a0: `t.py`.\n", "changes/LX.md: line 3: “Tests :”"),
+    ("LX.md", "### Fixed\n- x\n  - Tests\u202f: `t.py`.\n", "changes/LX.md: line 3: “Tests :”"),
+    ("LX.md", "### Fixed\n- x\n  - Tests\t: `t.py`.\n", "changes/LX.md: line 3: “Tests :”"),
+    ("LX.md", b"### Fixed\n- caf\xe9\n", "changes/LX.md: not in UTF-8"),
+    ("notes.txt", "### Fixed\n- x\n", "changes/notes.txt: changes/ holds only <lot>.md fragments"),
+    ("sub/LX.md", "### Fixed\n- x\n", "changes/sub: changes/ holds only"),
 ])
 def test_a_malformed_fragment_is_refused_and_nothing_is_written(repo, tmp_path, capsys, name, text, said):
     _with_fragments(repo, {"LA.md": FRAG_A, name: text})
     before, head = files(repo), git(repo, "rev-parse", "HEAD")
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 1
     out = capsys.readouterr().out
-    assert refused(out, said) and "rien n'a été écrit" in out, out
+    assert refused(out, said) and "nothing was written" in out, out
     assert files(repo) == before and git(repo, "rev-parse", "HEAD") == head
     assert (repo / "changes" / "LA.md").exists()
     assert [c for c in gh_calls(tmp_path) if c["args"][:2] == ["pr", "create"]] == []
 
 
 @pytest.mark.parametrize("target, said", [
-    ("LA.md", "changes/LB.md : un lien symbolique"),                 # LA assembled twice, unseen by lost()
-    ("../outside.md", "changes/LB.md : un lien symbolique"),         # a file from outside changes/
+    ("LA.md", "changes/LB.md: a symbolic link"),                 # LA assembled twice, unseen by lost()
+    ("../outside.md", "changes/LB.md: a symbolic link"),         # a file from outside changes/
 ])
 def test_a_fragment_that_is_a_symbolic_link_is_refused(repo, tmp_path, capsys, target, said):
     (repo / "outside.md").write_text("### Fixed\n- from outside\n", encoding="utf-8")
@@ -2678,7 +2682,7 @@ def test_a_fragment_that_is_a_symbolic_link_is_refused(repo, tmp_path, capsys, t
     before, head = files(repo), git(repo, "rev-parse", "HEAD")
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 1
     out = capsys.readouterr().out
-    assert refused(out, said) and "rien n'a été écrit" in out, out
+    assert refused(out, said) and "nothing was written" in out, out
     assert files(repo) == before and git(repo, "rev-parse", "HEAD") == head
 
 
@@ -2691,7 +2695,7 @@ def test_the_directory_of_fragments_as_a_symbolic_link_is_refused(repo, tmp_path
     git(repo, "commit", "-qm", "a linked directory")
     git(repo, "push", "-q", "origin", "main")
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 1
-    assert refused(capsys.readouterr().out, "changes : un lien symbolique")
+    assert refused(capsys.readouterr().out, "changes: a symbolic link")
 
 
 def test_a_git_rm_that_fails_says_it_whole_and_how_to_go_on(repo, tmp_path, capsys, monkeypatch):
@@ -2701,13 +2705,13 @@ def test_a_git_rm_that_fails_says_it_whole_and_how_to_go_on(repo, tmp_path, caps
 
     def run(cmd, cwd, **kw):
         if cmd[:2] == ["git", "rm"]:
-            raise rel.Refused("`git rm -q …` a échoué (128) : refused by the test")
+            raise rel.Refused("`git rm -q …` failed (128): refused by the test")
         return real(cmd, cwd, **kw)
     monkeypatch.setattr(rel, "run", run)
     assert rel.main(["prepare", "0.4.4", "--title", "x"]) == 2
     out = capsys.readouterr().out
-    assert "échec à l'étape « rm »" in out and "les fragments de changes/ pas encore retirés" in out
-    assert "Reprendre : git rm -q -- changes/LA.md changes/LB.md && git commit, puis push et PR" in out
+    assert "failed at step “rm”" in out and "the fragments of changes/ not removed yet" in out
+    assert "Go on: git rm -q -- changes/LA.md changes/LB.md && git commit, then push and pull request" in out
     monkeypatch.setattr(rel, "run", real)
     _went_back(repo, out)
     assert sorted(p.name for p in (repo / "changes").iterdir()) == ["LA.md", "LB.md", "README.md"]
