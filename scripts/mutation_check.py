@@ -10929,6 +10929,10 @@ MUTANT_RUN = "EREGION_MUTANT_RUN"
 # runs on S + r - 1. tests/unit/test_hypothesis_seed.py holds that this name is the conftest's.
 SEED_VAR = "EREGION_HYPOTHESIS_SEED"
 SEED_BOUND = 10**9
+# NGT2b (#1945): what the night's step sets for its machines (tests/unit/invariant_budget.py), never inherited
+# by a run of the harness — a slice past the first draws its own seed over the round's, a budget stops
+# the machine short of its EXAMPLES, its batches play other sequences than one run.
+NIGHT_VARS = ("GLORFINDEL_INVARIANT_SLICE", "GLORFINDEL_INVARIANT_BUDGET_S", "GLORFINDEL_INVARIANT_BATCH")
 
 
 def draw_seed() -> int:
@@ -11112,6 +11116,8 @@ def _pytest(copy: Path, examples: int, target: str, *more: str, seed: int | None
     env = {**os.environ, "GLORFINDEL_INVARIANT_EXAMPLES": str(examples), "GLORFINDEL_INVARIANT_NO_SHRINK": "1",
            "PYTHONPATH": str(copy), "PYTHONDONTWRITEBYTECODE": "1"}
     env[MUTANT_RUN] = "1"
+    for name in NIGHT_VARS:
+        env.pop(name, None)
     env.pop(SEED_VAR, None)
     if seed is not None:
         env[SEED_VAR] = str(seed)
