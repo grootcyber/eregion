@@ -6024,7 +6024,7 @@ briques:
     nom: "Azure's invariant machine runs in a job of its own, required everywhere: the test suite no longer shares its thirty minutes with it, and a release waits for both machine jobs to be green"
     etat: main
     release: "0.7"
-    lots: [CIJ1]
+    lots: [CIJ1, MIN084]
     issue: 1923
     doc: docs/operations.md
 

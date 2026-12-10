@@ -7775,7 +7775,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "CIJ1"
+    "CIJ1",
+    "MIN084"
    ],
    "issue": 1923,
    "doc": "docs/operations.md"
