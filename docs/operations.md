@@ -7294,7 +7294,7 @@ rafraîchissement du verrou sans contrôle).
   une date absente) est refusée. **Les issues hebdomadaires le disent** (DEP4, #990) : le mode
   `issues` lit cette liste par défaut ; l'issue d'un avis accepté porte sa date et sa raison dans son
   corps, et l'ouvrir, la rouvrir ou retrouver l'avis ne rend plus le run rouge. Retirer une
-  acceptation le rend rouge, une fois (« acceptation retirée »). La raison y est écrite sur une ligne,
+  acceptation le rend rouge, une fois (`#N: acceptance withdrawn`). La raison y est écrite sur une ligne,
   sans balise (`<` et `>` en entités : elle ne peut pas porter la clé d'une autre issue) ni mention ;
   elle fait au plus 1 000 caractères, et sa date doit être une vraie date, pas à venir. Une liste
   cassée arrête la gestion hebdomadaire (sortie 2) ; le contrôle `pr` de `ci.yml` la refuse déjà dans
