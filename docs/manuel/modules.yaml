@@ -757,6 +757,16 @@ briques:
     issue: 407
     doc: docs/design/correlation.md
 
+  - id: g-auditd-lancement-rate
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A human login's root exec that failed, read in auditd's lines without a card, as measured at the bench: one SYSCALL, an execve that failed with an errno, no EXECVE record, nothing ran; counted, said once a pass in the watch's log, a login name only if safe; two SYSCALL for one event, a success, an exit or a call unread or at odds, a failed SYSCALL beside an EXECVE stay cards; mutants M6083-M6088 caught"
+    etat: main
+    release: "0.7"
+    lots: [AUD2]
+    issue: 1960
+    doc: docs/design/correlation.md
+
   - id: g-enquete-raisonnee
     composant: glorfindel
     poste: g-enqueter
