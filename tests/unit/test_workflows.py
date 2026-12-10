@@ -192,7 +192,11 @@ def test_the_night_runs_both_machines_and_keeps_their_failures():
     The save comes after every machine's step, whatever their outcome (`always()`); each
     machine's step has its own bound, their sum under the job's: one that runs over fails
     its step, never cancels the job — the next machine still runs (`!cancelled()`) and the
-    database is still saved (AWS1, review)."""
+    database is still saved (AWS1, review).
+
+    NGT2 (#1941): on Linux, two slices whose sequences sum to the night's ten thousand, macOS
+    ten thousand alone; each machine's budget under its step's bound and under its watchdog
+    (CI13), so a slice stops green before either cuts it."""
     job = _load(ROOT / ".github" / "workflows" / "invariants.yml")["jobs"]["invariants"]
     steps = job["steps"]
     saves = [i for i, s in enumerate(steps) if "actions/cache/save" in (s.get("uses") or "")
@@ -207,7 +211,11 @@ def test_the_night_runs_both_machines_and_keeps_their_failures():
         step = steps[at[0]]
         env = step.get("env") or {}
         assert env.get("GLORFINDEL_INVARIANT_DB") == ".hypothesis-invariants", (machine, env)
-        assert "10000" in str(env.get("GLORFINDEL_INVARIANT_EXAMPLES")), (machine, env)
+        assert "matrix.examples" in str(env.get("GLORFINDEL_INVARIANT_EXAMPLES")), (machine, env)
+        assert env.get("GLORFINDEL_INVARIANT_SLICE") == "${{ matrix.slice }}", (machine, env)
+        budget = float(env["GLORFINDEL_INVARIANT_BUDGET_S"]) / 60
+        assert 0 < budget < step["timeout-minutes"], (machine, budget, step["timeout-minutes"])
+        assert budget < _watchdog(machine), (machine, budget, _watchdog(machine))
         assert at[0] < saves[0], f"{machine} runs after the database is saved: its failures are lost"
         cond = str(step.get("if") or "")
         if n:
@@ -217,6 +225,45 @@ def test_the_night_runs_both_machines_and_keeps_their_failures():
         assert isinstance(bound, int) and bound > 0, (machine, bound)
         bounds.append(bound)
     assert sum(bounds) < job["timeout-minutes"], (bounds, job["timeout-minutes"])
+    rows = job["strategy"]["matrix"]["include"]
+    linux = [r for r in rows if r["os"] == "ubuntu-latest"]
+    assert sorted(r["slice"] for r in linux) == ["1", "2"], linux
+    assert sum(int(r["examples"]) for r in linux) == 10000, linux
+    assert [(r["slice"], r["examples"]) for r in rows if r["os"] == "macos-latest"] == [("", "10000")], rows
+    assert save["with"]["key"] == "invariants-db-slice-${{ matrix.slice }}-${{ github.run_id }}", save
+
+
+def _watchdog(machine: str) -> float:
+    """The minutes at which a machine's watchdog speaks (CI13), read from its file's source."""
+    found = re.search(r"INVARIANT_WATCHDOG_MINUTES\s*=\s*([\d.]+)", (ROOT / machine).read_text(encoding="utf-8"))
+    assert found, machine
+    return float(found.group(1))
+
+
+def test_the_night_merges_both_slices_databases_and_loses_neither():
+    """NGT2 (#1941): each slice saves its own database (a cache is immutable: two saves of one key, the
+    second lost); the `database` job extracts both of this run into one directory and saves it under the
+    prefix ci.yml restores. Each job of the night restores the newest merged one and the newest of each
+    slice: a night whose merge failed loses neither slice's counterexample."""
+    doc = _load(ROOT / ".github" / "workflows" / "invariants.yml")
+    restores = [s["with"] for s in doc["jobs"]["invariants"]["steps"]
+                if "actions/cache/restore" in (s.get("uses") or "")]
+    assert [(r["path"], r["key"], r["restore-keys"]) for r in restores] == [
+        (".hypothesis-invariants", f"invariants-db-{p}", f"invariants-db-{p}") for p in ("", "slice-1-", "slice-2-")]
+    job = doc["jobs"]["database"]
+    assert job["needs"] == "invariants" and "!cancelled()" in job["if"] and "permissions" not in job
+    assert isinstance(job.get("timeout-minutes"), int) and job["timeout-minutes"] <= 30
+    steps = job["steps"]
+    assert all("actions/checkout" not in (s.get("uses") or "") and not s.get("run") for s in steps), steps
+    got = [s for s in steps if "actions/cache/restore" in (s.get("uses") or "")]
+    assert [(s["id"], s["with"]) for s in got] == [
+        (f"slice{n}", {"path": ".hypothesis-invariants", "key": f"invariants-db-slice-{n}-${{{{ github.run_id }}}}"})
+        for n in (1, 2)]
+    (save,) = [s for s in steps if "actions/cache/save" in (s.get("uses") or "")]
+    assert steps.index(save) == len(steps) - 1
+    assert save["with"] == {"path": ".hypothesis-invariants", "key": "invariants-db-${{ github.run_id }}"}
+    assert save["if"] == ("steps.slice1.outputs.cache-hit == 'true' || "
+                          "steps.slice2.outputs.cache-hit == 'true'"), save
 
 
 # SEED1 (#655): the run's Hypothesis seed (tests/unit/hypothesis_seed.py).

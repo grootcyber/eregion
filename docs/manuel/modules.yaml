@@ -4505,8 +4505,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "make --eval (or -E) refused at the head of the Makefile, before the -i refusal it could undo: typed, or in an exported MAKEFLAGS or GNUMAKEFLAGS, whatever its text; read from make's own variable for every --eval, which no text changes, then from an --eval= word among the options of MAKEFLAGS, before its first --; a typed value holding --eval, even after a blank (NOTE='a --eval=b', typed, exported or handed to a sub-make), is no --eval and goes on; MAKEFILES and -f still left out, said; 20 forms measured under make 4.3 and 4.4.1; mutants M5169-M5174 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.5"
     lots: [MKI2, MIN085]
     issue: 1938
     doc: docs/operations.md
@@ -6127,8 +6128,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The nightly invariants run on Linux as two slices of 5,000 sequences, each with its own seed, each machine stopping green under its time budget and saying what it played, of what was asked, and its seed; a counterexample stays red with the seed and size of its batch, read by the night's issues; the workflow's patch is Jonathan's; mutants M6002-M6006 caught; a red job of no name expected said unread, the harness never inheriting the night's variables, mutants M6007-M6011 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.8.5"
     lots: [NGT2, NGT2b]
     issue: 1941
     doc: docs/design/preuves.md

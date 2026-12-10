@@ -9,28 +9,58 @@ name: Invariants (deep)
 # write it down in tests/unit/test_invariant_regressions.py (Azure) or
 # tests/unit/test_invariant_regressions_aws.py (AWS). Before AWS1 (#334) the AWS machine
 # ran at the push budget only, its failures kept nowhere: one seen once was lost.
-# Each machine's step has its own bound (Azure 95 min, AWS 45, under the job's 150): one
+# Each machine's step has its own bound (Azure 125 min, AWS 45, under the job's 180): one
 # that runs over fails its step without cancelling the job, so the AWS step still runs
 # (`!cancelled()`) and the database is saved after both (`always()`).
+# NGT2 (#1941, Jonathan 10/12: « Deux tranches bornées »): on Linux, the ten thousand are two jobs of
+# five thousand, slice 1 and slice 2, side by side, each with its own seed; macOS keeps one job of ten
+# thousand. Each machine has a time budget under its step's bound (GLORFINDEL_INVARIANT_BUDGET_S,
+# tests/unit/invariant_budget.py): it plays its sequences in batches of 500, starts none that would end
+# past the budget, stops green and says « played/asked sequences, budget reached or not, seed » in its
+# output and the job's summary. A counterexample stays red, with the seed of its batch and its replay.
+# The budgets: Azure 6 600 s (110 min) under its 125, AWS 2 220 s (37 min) under its 45. The margin
+# (15 and 8 min) holds what the budget does not count: one batch longer than the longest before it, a
+# counterexample's shrinking (Hypothesis gives it up after about 300 s), the install and collection
+# before the machine starts. A batch of 500 is estimated, not measured batch by batch: Azure on Linux
+# about 5 to 6.5 min (from the nights cut at 125 min on 04/12 and 09/12; the 52-63 min below are
+# October's), AWS 1 to 2.1 min. At worst, a whole batch begun just under the budget and then a shrink:
+# Azure 110 + 6.5 + 5 = 121.5 < 125, AWS 37 + 2.1 + 5 = 44.1 < 45. A batch that never ends (a sequence
+# stuck) is not stopped by the budget, read only between batches: only the watchdog (CI13: 115 and
+# 40 min) says it, before the bound cuts the step; otherwise it speaks only past the budget.
+# The database, slice by slice: each Linux job saves its own (`invariants-db-slice-N-<run>`), then the
+# `database` job extracts both into one directory and saves it (`invariants-db-<run>`), the newest under
+# the prefix `invariants-db-` that ci.yml and release-gate.yml restore. Its files are named by their
+# content (Hypothesis's DirectoryBasedExampleDatabase), and actions/cache extracts over what is there
+# without removing it: the two together are the union of both slices, in either order (read in
+# actions/cache v5's code, not measured on GitHub: a hypothesis). Each job of the night restores the
+# newest merged database and the newest of each slice: a night whose merge failed loses nothing the
+# next night. The slices' keys keep the prefix `invariants-db-` (a prefix of their own would give
+# ci.yml and release-gate.yml only the older merged one). The price: until the `database` job has
+# saved the night's merge (it waits for macOS, or it failed, or it was skipped), the newest key of the
+# prefix is one slice's database: until the next night, a push and the release gate do not replay the
+# other slice's counterexample. Nothing is lost: the next night restores both slices, and the
+# `issues` job (NGT1) has opened the issue with the seed that replays it.
 # SEED1 (#655): the seed, drawn for each machine's run (tests/unit/hypothesis_seed.py — Hypothesis's
 # own `ci` profile would replay one set of sequences night after night), is said at the end of
 # its step and in the job's summary; a dispatch given it (`seed`) replays the machine whose seed it
 # is, at its `examples`, after the database restored (the other machine runs on it too). A schedule would draw without the variable too: written, it no longer hangs on the event.
+# With the slices (NGT2), a seed given replays in the first slice of Linux and on macOS; the second
+# slice draws its own (GLORFINDEL_INVARIANT_SLICE), never the same sequences twice.
 # NGT1 (#1310): once both machines ended, the `issues` job reads the night's jobs and their logs
 # (scripts/nightly_invariants.py): a counterexample opens one issue per invariant and class, or
 # comments the open one, with its seed, its replay and the run's link; the week's reds by class go to
-# the job's summary. It writes only on a schedule: a dispatch reads and says (`--dry-run`).
+# the job's summary. It writes only on a schedule: a dispatch reads and says (`--dry-run`). It reads
+# every job of the night, both slices and macOS: the same invariant in both is one issue (NGT2).
 on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       examples:
-        # The job is bounded to 180 min whatever this asks (timeout-minutes), for both
-        # machines: about 13 000 sequences each on Linux (estimated, AWS1), 20 000 on macOS.
-        # More is cancelled at the bound, unreported.
-        description: "Number of random sequences per machine (the job stops at 180 min)"
-        default: "10000"
+        # The job is bounded to 180 min whatever this asks (timeout-minutes), each machine by
+        # its budget: past it, the machine stops green and says how many it played (NGT2).
+        description: "Random sequences per machine and job (empty: 5000 per Linux slice, 10000 on macOS)"
+        default: ""
       seed:
         description: "Hypothesis seed to replay, as a run said it (empty: draw a new one)"
         default: ""
@@ -40,7 +70,7 @@ permissions:
 
 jobs:
   invariants:
-    name: invariants (${{ matrix.os }})
+    name: invariants (${{ matrix.os }}${{ matrix.slice && format(', slice {0}', matrix.slice) || '' }})
     runs-on: ${{ matrix.os }}
     # Bounded (U3F): ten thousand sequences take about an hour on Linux (52-63 min, 14-26/10)
     # and 33-41 min on macOS on Azure; on AWS, about 19 min locally (2 000 in 225 s, AWS1,
@@ -55,7 +85,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            slice: "1"
+            examples: "5000"
+          - os: ubuntu-latest
+            slice: "2"
+            examples: "5000"
+          - os: macos-latest
+            slice: ""
+            examples: "10000"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
 
@@ -75,12 +114,28 @@ jobs:
           key: invariants-db-
           restore-keys: invariants-db-
 
+      # NGT2: the newest of each slice too, extracted over the merged one: a night whose `database`
+      # job failed loses neither slice's counterexample.
+      - uses: actions/cache/restore@v5
+        with:
+          path: .hypothesis-invariants
+          key: invariants-db-slice-1-
+          restore-keys: invariants-db-slice-1-
+
+      - uses: actions/cache/restore@v5
+        with:
+          path: .hypothesis-invariants
+          key: invariants-db-slice-2-
+          restore-keys: invariants-db-slice-2-
+
       - name: Isolation, release, blocks, reassertion, crashes, a world that moves
         timeout-minutes: 125
         env:
-          GLORFINDEL_INVARIANT_EXAMPLES: ${{ inputs.examples || '10000' }}
+          GLORFINDEL_INVARIANT_EXAMPLES: ${{ inputs.examples || matrix.examples }}
           GLORFINDEL_INVARIANT_DB: .hypothesis-invariants
           GLORFINDEL_INVARIANT_STATS: "1"
+          GLORFINDEL_INVARIANT_BUDGET_S: "6600"
+          GLORFINDEL_INVARIANT_SLICE: ${{ matrix.slice }}
           EREGION_HYPOTHESIS_SEED: ${{ inputs.seed || 'draw' }}
         run: python -m pytest tests/unit/test_invariants.py -q -s
 
@@ -90,16 +145,45 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 45
         env:
-          GLORFINDEL_INVARIANT_EXAMPLES: ${{ inputs.examples || '10000' }}
+          GLORFINDEL_INVARIANT_EXAMPLES: ${{ inputs.examples || matrix.examples }}
           GLORFINDEL_INVARIANT_DB: .hypothesis-invariants
           GLORFINDEL_INVARIANT_STATS: "1"
+          GLORFINDEL_INVARIANT_BUDGET_S: "2220"
+          GLORFINDEL_INVARIANT_SLICE: ${{ matrix.slice }}
           EREGION_HYPOTHESIS_SEED: ${{ inputs.seed || 'draw' }}
         run: python -m pytest tests/unit/test_invariants_aws.py -q -s
 
       # Kept whatever the outcome, after both machines — a failure above is what must be
-      # replayed.
+      # replayed. Each slice its own key (a cache is immutable: two saves of one key, one lost).
       - uses: actions/cache/save@v5
         if: always() && matrix.os == 'ubuntu-latest'
+        with:
+          path: .hypothesis-invariants
+          key: invariants-db-slice-${{ matrix.slice }}-${{ github.run_id }}
+
+  # NGT2 (#1941): both slices' databases, one: extracted into one directory, saved under the key ci.yml
+  # restores. Saved only when one slice's was found.
+  database:
+    name: the night's database, both slices
+    needs: invariants
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: slice1
+        uses: actions/cache/restore@v5
+        with:
+          path: .hypothesis-invariants
+          key: invariants-db-slice-1-${{ github.run_id }}
+
+      - id: slice2
+        uses: actions/cache/restore@v5
+        with:
+          path: .hypothesis-invariants
+          key: invariants-db-slice-2-${{ github.run_id }}
+
+      - uses: actions/cache/save@v5
+        if: steps.slice1.outputs.cache-hit == 'true' || steps.slice2.outputs.cache-hit == 'true'
         with:
           path: .hypothesis-invariants
           key: invariants-db-${{ github.run_id }}
