@@ -1808,6 +1808,17 @@ briques:
     issue: 1946
     doc: docs/operations.md
 
+  - id: g-identite-jeton-mal-forme
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch refuses an empty or malformed Graph token before any request: the first token is judged whatever it is, the empty one too; a token that is no compact JWT (not exactly three base64url segments, a header or claims that are no JSON objects) is not readable and no request leaves; mutants M6057-M6059 caught, M6017 re-anchored"
+    etat: main
+    release: "0.7"
+    lots: [V28b]
+    issue: 1955
+    pr: 1956
+    doc: docs/operations.md
+
   - id: g-identite-geste-operateur
     composant: glorfindel
     poste: g-agir
