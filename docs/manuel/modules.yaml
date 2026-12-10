@@ -5742,6 +5742,16 @@ briques:
     pr: 784
     doc: infra/glorfindel-host/README.md
 
+  - id: s-status-budget-modele
+    composant: socle
+    poste: s-heberger
+    nom: "make imladris-status says the model's budget as the watch holds it on Imladris, read only in the watch's container through the console's reading: each envelope's spend today against its bound, the graves' reserve and what is left of it, the essential VMs that draw on it, the breaker open since when and on what, the provider's limit by its status and kind, never its text; a count absent, of another day, unreadable or of another form said on its line, a spend unreadable never no spend nor the breaker closed, the rest of the status going on; mutants M6089-M6094, M6188 and M6189 caught"
+    etat: main
+    release: "0.7"
+    lots: [STB1]
+    issue: 1962
+    doc: docs/operations.md
+
   - id: s-identite-imladris
     composant: socle
     poste: s-heberger
