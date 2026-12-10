@@ -365,7 +365,8 @@ ADM1 (`auditd.settle`) :
 |---|---|
 | lue en entier, sa commande dans la liste sensible d'ADM1 — `SENSITIVE_SHIPPED` et `sensitive_commands`, la même liste, jamais recopiée (`expected_sudo.listed`) | une carte : le compte de connexion (`LoginAccount`, « admin1 (auid 1001) » ; « auid 1001 (nom absent de la ligne) » sans le format ENRICHED), la commande (`AuditCommand`), la catégorie (`Sensitive`), le programme (`Exe`), le terminal et la session (`Tty`, `Session`) |
 | lue en entier, hors de la liste | rien : c'est la règle, pas un écart. Un `ls` du shell root n'est pas une détection ; le shell lui-même a été jugé sur la ligne de sudo (`sudo-privilege-escalation`) |
-| illisible ou ambiguë : pas d'EXECVE, deux SYSCALL ou deux EXECVE pour un événement, un argument coupé ou réparti sur plusieurs enregistrements, `argc` qui ne tombe pas juste, un champ illisible, un nombre hors borne (des chiffres autres qu'ASCII comme `²`, plus de 10 chiffres, `argc` au-delà de 256), une commande plus longue que ce qui est lu (1 024 caractères), une lecture qui lève | une carte qui dit pourquoi (`AuditRead`, A0) |
+| un lancement raté (AUD2, #1960, mesuré au banc le 10/12) : exactement un SYSCALL, un `execve` ou `execveat` (son numéro selon `arch` — x86_64 : 59, 322 ; aarch64 : 221, 281 — ou son nom ENRICHED, d'accord quand les deux sont écrits) avec `success=no` et un errno pour `exit` (-1 à -4095), et aucun EXECVE | rien : rien n'a tourné. Compté (`failed`) et dit dans le journal de la watch, une ligne par passe au plus, le compte et les comptes de connexion (un nom seulement s'il est de caractères sûrs, sinon l'auid seul). Les scripts du motd à une connexion SSH en font : `env python3` essaie chaque dossier du PATH, chaque essai raté (ENOENT) écrit un SYSCALL `success=no exit=-2` sans EXECVE |
+| illisible ou ambiguë : pas d'EXECVE (hors le lancement raté : un SYSCALL `success=yes`, un `success` ou un `exit` absent, illisible ou contradictoire, un autre appel système), un SYSCALL en échec à côté d'un EXECVE, deux SYSCALL ou deux EXECVE pour un événement (la règle des doublons passe avant celle du lancement raté), un argument coupé ou réparti sur plusieurs enregistrements, `argc` qui ne tombe pas juste, un champ illisible, un nombre hors borne (des chiffres autres qu'ASCII comme `²`, plus de 10 chiffres, `argc` au-delà de 256), une commande plus longue que ce qui est lu (1 024 caractères), une lecture qui lève | une carte qui dit pourquoi (`AuditRead`, A0) |
 
 - **Un compte attendu (ADM1) reste soumis à la liste**, comme pour sudo : `expected_sudo.admins`
   n'écarte rien ici.
@@ -387,7 +388,7 @@ ADM1 (`auditd.settle`) :
   caractérisée (`root_command`) : un instantané seul en `non_disruptive` laisse sa carte (le plancher de
   `decide`).
 - **Dit** : `rule_status.json` garde, à chaque passe, ce que la fenêtre de la règle contient (`auditd` :
-  `events`, `sensitive`, `unreadable`) — zéro événement dit qu'aucune ligne n'arrive ;
+  `events`, `sensitive`, `unreadable`, `failed`) — zéro événement dit qu'aucune ligne n'arrive ;
   `glorfindel report` l'affiche.
 
 **Ce qu'AUD1 ferme**, là où auditd est posé :
@@ -406,6 +407,10 @@ ADM1 (`auditd.settle`) :
   (`echo … >> /root/.ssh/authorized_keys`), un fichier lu ou écrit par un programme déjà lancé, du
   code en ligne d'un interpréteur qui n'exécute rien. Les règles de surveillance de fichiers du CIS
   (`-w /etc/shadow`, `-w /etc/sudoers`, `-w /etc/passwd`…) les verraient : un lot à part.
+- **Un essai raté n'est plus une carte** (AUD2) : un intrus qui essaie des programmes absents (un
+  `execve` en échec, sans EXECVE) n'en fait plus — rien n'a tourné, et ce qui réussit ensuite garde
+  son EXECVE, lu comme toute exécution. Une ligne forgée en forme de lancement raté, à un numéro à
+  elle, n'ajoute rien ; au numéro d'une vraie exécution, elle fait deux SYSCALL : une carte.
 - **La liste lit des noms** : une copie renommée d'un programme (`cp /usr/sbin/useradd /tmp/u`) ne
   porte plus le sien.
 - **Sans `auid` d'un humain, rien n'est lu** : un démon compromis (un service, une page web), l'agent

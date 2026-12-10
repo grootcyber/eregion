@@ -1303,7 +1303,8 @@ def _print_auditd() -> None:
         n = {k: a[k] if type(a.get(k)) is int and a[k] >= 0 else 0 for k in auditd.COUNTS}
         at = _esc_markup("".join(c for c in str(a.get("at") or "")[:19] if c.isprintable()))
         console.print(f"auditd (AUD1), {_esc_markup(name)}: {n['events']} root exec(s) of a human login in its window, "
-                      f"{n['sensitive']} sensitive, {n['unreadable']} unreadable (each a card) — last poll {at}")
+                      f"{n['sensitive']} sensitive, {n['unreadable']} unreadable (each a card), {n['failed']} "
+                      f"launch(es) that failed (nothing ran, no card: AUD2) — last poll {at}")
 
 
 def _memory_said(m: dict) -> str:
