@@ -7,7 +7,7 @@ le verdict proposé, §8.2 et §12). **DRL1b fait** (18/11, Imladris, ancienneme
 chaque occurrence, l'alarme d'absence, le fil du bot, la ligne « Weekly drill » ; ses écarts au §13).
 **DRL1c fait** (19/11, le Terraform : la Logic App du démarrage planifié, livrée désactivée, son identité et
 son rôle, l'extinction de 23:00 UTC ; ses écarts au §14). **DRL1d fait** (19/11, le service du drill lancé
-aux options des runs d'Annatar, dont le tmpfs exécutable du `HOME` ; §15). **DRL1f fait** (20/11, le `startTime` de la Logic App avec le `Z` qu'Azure exige en UTC, relevé au banc ; §14). **DRL2a fait** (08/12, #1909 : l'image lit le rythme dans l'armement et le borne, une occurrence par jour au plus ; la conception est dans [`drill-rythme.md`](drill-rythme.md), et ce document en dit l'effet aux §2.1, §2.3, §2.4, §3.2 et §4). **DRL2b fait** (09/12, #1910 : l'armement `DAYS= AT=`, refusé avant toute écriture hors du plafond de l'image, et la Logic App à plusieurs jours ; l'effet aux §2.1 et §6.1). **DRL2c fait** (09/12, #1911 : Imladris et la console suivent le rythme armé, lu dans le permis et recoupé avec le pouls ; la ligne « Weekly drill » devient « Drill » ; l'effet aux §2.1, §2.4, §3.2, §4, §5.3 et §6.1, les écarts au §12 de [`drill-rythme.md`](drill-rythme.md)). **DRL2d fait** (09/12, #1915 : les restes de DRL2, le registre et la fenêtre de l'image, le désaccord dit tout de suite, le canal illisible au rythme armé ; l'effet aux §3.2 et §4). Rien n'est appliqué, armé ni mesuré : l'apply,
+aux options des runs d'Annatar, dont le tmpfs exécutable du `HOME` ; §15). **DRL1f fait** (20/11, le `startTime` de la Logic App avec le `Z` qu'Azure exige en UTC, relevé au banc ; §14). **DRL2a fait** (08/12, #1909 : l'image lit le rythme dans l'armement et le borne, une occurrence par jour au plus ; la conception est dans [`drill-rythme.md`](drill-rythme.md), et ce document en dit l'effet aux §2.1, §2.3, §2.4, §3.2 et §4). **DRL2b fait** (09/12, #1910 : l'armement `DAYS= AT=`, refusé avant toute écriture hors du plafond de l'image, et la Logic App à plusieurs jours ; l'effet aux §2.1 et §6.1, et aussi au §2.4 (la rétention qui ferme), au §3.1 (le kill, que le rythme ne change pas) et au §5.1 (`drill_autostart_at` à plusieurs jours) ; les §4.1 et §5.3 en parlent aussi). **DRL2c fait** (09/12, #1911 : Imladris et la console suivent le rythme armé, lu dans le permis et recoupé avec le pouls ; la ligne « Weekly drill » devient « Drill » ; l'effet aux §2.1, §2.4, §3.2, §4, §5.3 et §6.1, les écarts au §12 de [`drill-rythme.md`](drill-rythme.md)). **DRL2d fait** (09/12, #1915 : les restes de DRL2, le registre et la fenêtre de l'image, le désaccord dit tout de suite, le canal illisible au rythme armé ; l'effet aux §3.2 et §4). Rien n'est appliqué, armé ni mesuré : l'apply,
 la mesure et l'armement restent à Jonathan._
 
 > **Décision de Jonathan (06/11, « Cadence du banc », D1).** Un exercice planifié chaque semaine,
@@ -756,8 +756,10 @@ l'Orodruin d'avant ne connaît pas, mais « réarmement attendu ».
 **Où.**
 - **Dans la console** : une ligne « Drill » sur la page de Dagorlad (« Weekly drill » avant DRL2c : le
   rythme suivi, celui du permis ou du fichier, la dernière occurrence, son état, la prochaine, la
-  prochaine permise après un réarmement trop proche, l'armement, et les deux commandes à copier pour un
-  autre rythme, qu'elle ne lance jamais), et les vues existantes : Runs, la matrice de couverture, la
+  prochaine permise après un réarmement trop proche, l'armement, et les commandes à copier pour un
+  autre rythme — le check, l'apply de la Logic App (`make orodruin-plan` puis `make orodruin-lock`),
+  l'armement — ou, sous `rearm_expected`, au même rythme, le check puis l'armement sans apply, qu'elle
+  ne lance jamais), et les vues existantes : Runs, la matrice de couverture, la
   tuile de la dernière preuve (qui dit quand elle vient du drill, §1.1).
 - **Dans Discord** : par le **bot de Glorfindel**, celui du produit, qu'Imladris tient déjà, dans un fil à
   lui (« drill · banc-hebdo »). Le texte passe par `chat_text.py`, sans autre mention que le rôle
@@ -927,8 +929,10 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
    rythme du fichier, sans réarmement ; mais le premier apply après DRL2b redéploie la Logic App (son
    paramètre `weekDays` change) et la remet `Disabled` : réarmer juste après
    ([`drill-rythme.md`](drill-rythme.md), §12, « Les gestes de Jonathan »). La console montre les
-   deux commandes de l'armement à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis
-   `make orodruin-drill-arm`) ; elle n'arme rien.
+   commandes à copier pour un autre rythme (`make orodruin-drill-check … DAYS=… AT=…`, puis
+   `make orodruin-plan` et `make orodruin-lock`, `drill_autostart_at` posé comme le check le dit,
+   puis `make orodruin-drill-arm`, DRL2f) et, sous `rearm_expected`, au même rythme, le check puis
+   l'armement sans apply ; elle n'arme rien.
 
 ### 6.2 À mesurer au banc
 

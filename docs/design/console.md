@@ -391,9 +391,13 @@ Après I1F, AL1, C2 et A3 (27/10) :
   « next allowed after … » quand un réarmement met le prochain créneau à moins de 23 h 30 du dernier
   créneau joué (`MIN_GAP_S` + `WINDOW_S`, une borne prudente tirée de l'heure planifiée),
   l'armement tel qu'Imladris le lit, les occurrences d'avant (« before: » ; sous `rearm_expected`, dit dès
-  le désaccord, celle du créneau en cours y figure, DRL2d), et pour un autre rythme les deux commandes à
+  le désaccord, celle du créneau en cours y figure, DRL2d ; un `missed` de ce créneau met la puce en
+  rouge, DRL2f), et pour un autre rythme les commandes à
   copier dans un terminal (`make orodruin-drill-check DRILL=… TARGETS=VM_NAME DAYS=… AT=…`, puis
-  `make orodruin-drill-arm` aux mêmes arguments, `commands` de la réponse) : la page ne les lance pas,
+  l'apply de la Logic App, `make orodruin-plan` puis `make orodruin-lock`, `drill_autostart_at` posé
+  comme le check le dit, puis `make orodruin-drill-arm` aux mêmes arguments, `commands` de la
+  réponse, DRL2f) ; au même rythme, le check puis l'armement, sans apply (`rearm`), montrés sous
+  `rearm_expected` seulement (sous une preuve, rien n'attend de réarmement) : la page ne les lance pas,
   n'a aucun bouton qui arme et aucune route qui écrit. La tuile LAST PROOF de l'accueil dit
   « from the drill <nom> » quand la dernière preuve vient d'une occurrence du drill, avec la
   technique la moins récemment prouvée à côté (le biais du §1.1). Tout échappé, aucun script en ligne.

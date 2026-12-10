@@ -755,8 +755,10 @@ DRL2a (l'image : le rythme armé, le plafond)
   recopiées dans `drill_watch` (un composant n'importe pas le runner d'Orodruin), un test les tient
   égales.
 - `already_played` est dit avec mention (`REFUSED_MENTION`), comme `too_soon`.
-- La console montre aussi le rythme suivi (« armed » ou « the drill file's ») et les deux commandes
-  à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm`), au rythme suivi,
+- La console montre aussi le rythme suivi (« armed » ou « the drill file's ») et les commandes
+  à copier (`make orodruin-drill-check … DAYS=… AT=…`, puis `make orodruin-drill-arm` ; depuis DRL2f,
+  l'apply de la Logic App entre les deux pour un autre rythme, et le même rythme sous
+  `rearm_expected` seulement, sans apply : plus bas, « DRL2f »), au rythme suivi,
   `TARGETS=VM_NAME` à remplir : Imladris ne connaît pas les cibles (`<vm>` jusqu'à DRL2d, qu'un
   zsh lisait comme une redirection). Aucun champ, aucun bouton qui arme,
   aucune route qui écrit (Q-R7). Les noms `weeklyLine`, `#weekly` et `weekly_drill()` restent.
@@ -816,7 +818,7 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
   d'origine ne le voyait pas. GNU Make lit aussi `GNUMAKEFLAGS`, de la même façon. La garde du check
   et de l'armement lit maintenant l'environnement que make a reçu (`/proc/<pid de make>/environ`) et
   refuse si son `MAKEFLAGS` ou son `GNUMAKEFLAGS` porte l'une de `DRILL`,
-  `TARGETS`, `DAYS`, `AT`, `RETENTION`. Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
+  `TARGETS`, `DAYS`, `AT`, `RETENTION` (depuis DRL2f, une affectation : plus bas). Elle laisse passer un `MAKEFLAGS` de drapeaux seuls (`-s`,
   `-j2`), `make -C`, `make -n` (rien n'est exécuté). Ses limites, écrites dans le Makefile : Linux
   seulement (sans `/proc`, elle ne voit rien et laisse passer) ; un make appelé par un autre make
   (`MAKELEVEL` > 0) n'est pas jugé, son `MAKEFLAGS` venant de son parent, et un `MAKELEVEL` exporté
@@ -832,6 +834,42 @@ semaine (fausses alertes `not_run` les jours armés hors mardi).
 - Sans `DAYS`, l'armement reste celui de DRL1, à l'octet : `armed.json`, les deux unités, le permis
   et le pouls, à horloge fixe, ont les empreintes de ceux d'`origin/main` avant DRL2b, figées par
   `test_without_days_the_arming_writes_drl1_s_bytes` (l'empreinte du fichier du drill masquée).
+
+### DRL2f — les mineurs du drill (#1929)
+
+**Fait.** Ce que les relectures de DRL2c à DRL2e ont laissé :
+- **Le fil du bot poste le résultat du créneau.** Sous « re-arm expected », dit dès le désaccord, le
+  créneau joué encore en attente se réglait sans que le fil le dise : la clé du message (`key()`) ne
+  portait que l'état et le code du réarmement. Elle porte maintenant l'état et le code du créneau
+  (`slot`) une fois réglé (`OCCURRENCE_STATES`) : un message de plus quand sa preuve ou son `missed`
+  arrive, jamais un par code d'attente (`status_unread`, puis `not_finished`).
+- **Un `missed` sous un désaccord est rouge.** La puce de la console passe en `c-bad` (l'orange
+  reste au réarmement seul) ; le bot met « ❌ missed on this slot » en tête, la mention reste celle
+  du créneau (DRL2d).
+- **La console dit l'apply.** Pour un autre rythme, les commandes à copier sont le check, l'apply de
+  la Logic App (`make orodruin-plan`, puis `make orodruin-lock`, `drill_autostart_at` posé dans le
+  `.tfvars` comme le check le dit), puis l'armement, au gabarit `TARGETS=VM_NAME` ; jamais
+  `terraform` lui-même. Au même rythme, rien ne change : le check puis l'armement, sans apply
+  (`rearm` de la réponse), montrés sous `rearm_expected` seulement (relecture r1 : sous une preuve,
+  rien n'attend de réarmement, la ligne se lisait comme une consigne).
+- **La garde de `MAKEFLAGS`, une affectation refusée.** Une affectation venue de la ligne de commande, ou
+  d'un `MAKEFLAGS` exporté, passe devant les valeurs du Makefile : `DRILL_RETENTION=999` y passait
+  devant la sortie Terraform, `ORO_TF=` ou `PYTHON=` devant la commande, et `ORO_DRILL_ORIGIN=:` ou
+  `MAKELEVEL=1` devant la garde elle-même (relecture r1, mesuré). La garde de `MAKEFLAGS` et
+  `GNUMAKEFLAGS` exportés (DRL2e) refuse donc une affectation qu'ils portent — un nom qui finit par
+  un blanc échappé compris (`DRILL_RETENTION\ =999` : make en fait l'affectation de
+  `DRILL_RETENTION`, ses mots `DRILL_RETENTION\` et `=999` ; relecture r2, mesuré, M5393), un saut de
+  ligne (la garde lisait ligne à ligne et n'en voyait pas la suite ; elle en fait un blanc, M5394) ou un `$` (un `$(…)` dans le nom, M5395 ; relecture r3, mesuré) ;
+  `DRILL_VMS=` aussi, le nom public d'`orodruin-exercise` : un refus prudent. Elle est un `override` (ni la ligne de commande, ni `MAKEFLAGS`, ni `-e` ne la remplacent) ;
+  un `MAKELEVEL` n'en dispense que s'il vient de l'environnement (un vrai make récursif) ; `make -e`
+  (l'environnement devant le Makefile) et `--eval` (du Makefile en plus) sont refusés, d'où qu'ils
+  viennent. `make -C`, `make -n` et les drapeaux seuls passent toujours. Elle protège d'un accident ;
+  contre un environnement hostile, ce n'est pas une frontière : un `MAKEFILES` exporté change le Makefile avant elle, un `SHELL=`
+  ou un `MAKELEVEL=` venus de `MAKEFLAGS` entrent dans sa ligne avant son refus.
+- Le test d'octets de DRL1 nomme la commande qu'il ne tient pas (une assertion, plus un
+  `StopIteration`) ; la déduplication « une ligne par borne » de l'image (`_ready`, `_dropped`) est
+  tenue par un test sur toute l'attente.
+- Mutants M7762–M7770, M5393 (relecture r2), M5394 et M5395 (relecture r3). Rien ne change pour Jonathan : les gestes ci-dessous restent les mêmes.
 
 ### Les gestes de Jonathan, après les trois lots
 

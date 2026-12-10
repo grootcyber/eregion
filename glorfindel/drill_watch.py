@@ -639,8 +639,13 @@ def alerts(v: dict) -> bool:
 
 
 def key(v: dict) -> str:
-    """What the bot posts once: the drill, the occurrence, its state, its code, its mention."""
-    return "|".join(str(v.get(k) or "") for k in ("drill", "occurrence", "state", "code")) \
+    """What the bot posts once: the drill, the occurrence, its state, its code, its mention — and, under
+    « re-arm expected », this slot's result once it is settled (``slot``, a state of ``OCCURRENCE_STATES``):
+    one message more when the slot's proof comes after the disagreement was said, never one per code of
+    a slot still waiting (DRL2f)."""
+    slot = v.get("slot") if isinstance(v.get("slot"), dict) else {}
+    settled = f"|slot:{slot.get('state')}:{slot.get('code') or ''}" if slot.get("state") in OCCURRENCE_STATES else ""
+    return "|".join(str(v.get(k) or "") for k in ("drill", "occurrence", "state", "code")) + settled \
         + ("|@" if v.get("mention") else "")
 
 
@@ -652,15 +657,26 @@ _LABELS = {
 }
 
 
+def slot_missed(v: dict) -> bool:
+    """Whether this slot's occurrence, kept under « re-arm expected », missed the detection (DRL2f): a
+    regression, said first by the bot and in red by the console — never as the re-arming's orange."""
+    slot = v.get("slot")
+    return v.get("state") == "rearm_expected" and isinstance(slot, dict) and slot.get("state") == "missed"
+
+
 def bot_message(v: dict) -> str:
     """The verdict as the bot posts it in the drill's thread: every value escaped (SEC6,
     glorfindel/chat_text.py) — the mention, when there is one, is the bot's (the role configured). A
-    rhythm armed is said beside the next occurrence (DRL2c); the file's is not (DRL1's text)."""
+    rhythm armed is said beside the next occurrence (DRL2c); the file's is not (DRL1's text). A slot
+    missed under « re-arm expected » is said first (DRL2f)."""
     from glorfindel.chat_text import discord_code, discord_text
     o = _when(v.get("occurrence"))
     when = o.strftime("%a %Y-%m-%d %H:%M UTC") if o else "—"
     nxt = _when(v.get("next"))
-    parts = [f"**drill {discord_code(v.get('drill'))} · {discord_text(_LABELS.get(v.get('state'), v.get('state')))}**"
+    label = str(_LABELS.get(v.get("state"), v.get("state")))
+    if slot_missed(v):
+        label = f"{_LABELS['missed']} on this slot · {label}"
+    parts = [f"**drill {discord_code(v.get('drill'))} · {discord_text(label)}**"
              f" · occurrence {discord_code(when)}"]
     if v.get("code"):
         parts.append(f"code {discord_code(v.get('code'))}")
@@ -675,10 +691,17 @@ def bot_message(v: dict) -> str:
     return line + tail
 
 
-def arm_commands(v: dict | None) -> list[str]:
-    """What sets another rhythm (DRL2c, Q-R7): the dry run, then the arming, in the operator's terminal,
-    at the rhythm followed now — its DAYS and AT to change, TARGETS to give (Imladris never reads them:
-    ``VM_NAME``, a word a shell pastes as is — ``<vm>`` was a redirection to zsh, DRL2d).
+# The Logic App's apply, as the docs give it (docs/design/drill-rythme.md §12, geste 4; drill_ops's « apply
+# first »): the plan read, then the apply — never terraform itself (DRL2f).
+APPLY_COMMANDS = ("make orodruin-plan", "make orodruin-lock")
+
+
+def arm_commands(v: dict | None, *, another: bool = True) -> list[str]:
+    """What sets another rhythm (DRL2c, Q-R7): the dry run, the Logic App's apply (the check says the
+    ``drill_autostart_at`` to set first; DRL2f), then the arming, in the operator's terminal, at the
+    rhythm followed now — its DAYS and AT to change, TARGETS to give (Imladris never reads them:
+    ``VM_NAME``, a word a shell pastes as is — ``<vm>`` was a redirection to zsh, DRL2d). ``another``
+    False: a re-arming at the same rhythm, the dry run then the arming, no apply (DRL2c's).
     The console shows them and sets nothing: Orodruin hears nothing (docs/design/drill-rythme.md §3)."""
     r, name = (v or {}).get("rhythm"), str((v or {}).get("drill") or "")
     if not isinstance(r, dict) or not dr.valid_name(name):
@@ -688,7 +711,8 @@ def arm_commands(v: dict | None) -> list[str]:
     except dr.DrillRefused:
         return []
     args = f"DRILL={name} TARGETS=VM_NAME DAYS={','.join(days)} AT={at}"
-    return [f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"]
+    check, arm = f"make orodruin-drill-check {args}", f"make orodruin-drill-arm {args}"
+    return [check, *APPLY_COMMANDS, arm] if another else [check, arm]
 
 
 def thread_key(drill: str) -> str:

@@ -950,26 +950,32 @@ function validPending(w) {
 
 // ── The drill (DRL1b, DRL2c): its rhythm, its last occurrence, its state, the next one, the arming — as
 // the watch judged it (GET /api/dagorlad/drill, read only) — and the arming's commands for another
-// rhythm, to run in a terminal: this page sets nothing. Every value escaped.
+// rhythm, the Logic App's apply among them (DRL2f), and for the same one when a re-arming is expected,
+// to run in a terminal: this page sets nothing. A slot missed under « re-arm expected » is red, never the re-arming's orange
+// (DRL2f). Every value escaped.
 const WEEKLY_CLASS = { proof: 'c-ok', missed: 'c-bad', not_run: 'c-bad', self_disarmed: 'c-bad',
   unknown: 'c-warn', refused: 'c-warn', skipped: 'c-warn', stopped: 'c-warn', rearm_expected: 'c-warn',
   channel_unread: 'c-warn' };
 function weeklyLine(d) {
   const v = d && d.verdict;
   if (!v) return '<b>DRILL</b> <span class="meta">not judged yet on this host (the watch judges it every minute)</span>';
-  const cls = Object.hasOwn(WEEKLY_CLASS, v.state) ? WEEKLY_CLASS[v.state] : '';
+  const slotMissed = v.state === 'rearm_expected' && v.slot && v.slot.state === 'missed';
+  const cls = slotMissed ? 'c-bad' : Object.hasOwn(WEEKLY_CLASS, v.state) ? WEEKLY_CLASS[v.state] : '';
   const when = x => x ? esc(String(x).slice(0, 16).replace('T', ' ')) + ' UTC' : '—';
   const past = (d.history || []).map(h => `${esc(String(h.occurrence).slice(5, 10))} ${esc(h.state)}`).join(' · ');
   const r = v.rhythm && typeof v.rhythm === 'object' && Array.isArray(v.rhythm.days) ? v.rhythm : null;
   const rhythm = r ? `${esc(r.days.join(','))} ${esc(r.at)} UTC (${r.from === 'permit' ? 'armed' : "the drill file's"})` : '—';
   const allowed = v.allowed ? ` · <span class="c-warn" title="The image plays two occurrences 23 h apart at least (too_soon)">next allowed after ${when(v.allowed)}</span>` : '';
-  const cmds = (Array.isArray(d.commands) ? d.commands : []).map(c => `<code>${esc(c)}</code>`).join(', then ');
+  const codes = xs => (Array.isArray(xs) ? xs : []).map(c => `<code>${esc(c)}</code>`).join(', then ');
+  // The same rhythm's re-arming only when one is expected: under a proof, it would read as an order.
+  const cmds = codes(d.commands), same = v.state === 'rearm_expected' ? codes(d.rearm) : '';
   return `<b>DRILL</b> <span>${esc(v.drill || '—')}</span>
     <span class="chip ${cls}" title="${esc(v.said)}">${esc(v.state)}${v.code ? ' · ' + esc(v.code) : ''}${v.mention ? ' · @' : ''}</span>
     <span class="meta">rhythm ${rhythm} · last ${when(v.occurrence)} · next ${when(v.next)}${allowed} · arming: ${esc(v.armed || 'none')}${v.reason ? ' (' + esc(v.reason) + ')' : ''}</span>
     <span class="meta">${esc(v.said)}</span>
     ${past ? `<span class="meta" title="The occurrences before, as judged">before: ${past}</span>` : ''}
-    ${cmds ? `<span class="meta">another rhythm — in your terminal, DAYS (mon … sun) and AT (HH:MM, UTC) changed, TARGETS given: ${cmds}. This page sets nothing.</span>` : ''}`;
+    ${cmds ? `<span class="meta">another rhythm — in your terminal, DAYS (mon … sun) and AT (HH:MM, UTC) changed, TARGETS given, the Logic App applied before the arming (drill_autostart_at in your .tfvars, as the check says): ${cmds}. This page sets nothing.</span>` : ''}
+    ${same ? `<span class="meta">the same rhythm, re-armed: ${same} — no apply.</span>` : ''}`;
 }
 async function loadWeekly() {
   const box = $('weekly');

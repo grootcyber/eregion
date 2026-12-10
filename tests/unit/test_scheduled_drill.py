@@ -934,6 +934,24 @@ def test_a_beat_too_old_is_said_once_with_the_floor_it_misses(tmp_path):
     assert "before its floor" in why and "after now" not in why, why
 
 
+def test_one_line_per_bound_missed_over_the_whole_wait(tmp_path):
+    """§3.1 (DRL1j, held by DRL2f): a line per bound missed over a target's whole wait, never per read —
+    reads too old until 19:03, from the future until 19:06, too old again until the end: two lines, one
+    per bound, each at the first read that missed it; the reason names the last beat read."""
+    def beat(now):
+        ahead = TUESDAY_19 + timedelta(minutes=3) <= now < TUESDAY_19 + timedelta(minutes=6)
+        return now + timedelta(minutes=5) if ahead else now - timedelta(minutes=11)
+    out, world, lines, reads = _never_ready(tmp_path, beat)
+    assert len(reads) == 21
+    assert _dropped(lines) == [
+        "[drill] vm-celebrimbor-gondolin: Heartbeat 2026-12-15T18:49:00Z dropped, before its floor — "
+        "floor 2026-12-15T18:50:00Z, now + 60 s 2026-12-15T19:01:00Z",
+        "[drill] vm-celebrimbor-gondolin: Heartbeat 2026-12-15T19:08:00Z dropped, after now + 60 s — "
+        "floor 2026-12-15T18:53:00Z, now + 60 s 2026-12-15T19:04:00Z"]
+    why = _skip_said(lines)
+    assert "2026-12-15T18:59:00Z, before its floor" in why, why     # the last beat read, at 19:10:00Z
+
+
 def test_no_beat_read_keeps_the_reason_of_no_heartbeat_and_says_no_beat_dropped(tmp_path):
     out, world, lines, reads = _never_ready(tmp_path, lambda now: None)
     assert _dropped(lines) == []
