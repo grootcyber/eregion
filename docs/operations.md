@@ -1868,8 +1868,8 @@ point de jeton d'une identité managée peut garder jusqu'à 24 h selon Microsof
 compte d'utilisateur, sur un poste — la watch lit Graph sous un principal de service ou une identité
 managée), tout autre droit d'application (une écriture, un autre `*.Read.All` comme
 `Directory.Read.All`), un rôle d'annuaire (Directory Readers compris), un jeton illisible : vide, ou
-qui n'est pas un JWT compact — exactement trois segments en base64url, l'en-tête et la charge utile
-des objets JSON (V28b, #1955). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
+qui n'est pas un JWT compact — exactement trois segments en base64url, sans remplissage (`=`),
+l'en-tête et la charge utile des objets JSON (V28b, #1955). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
 plan garde les valeurs de la ligne du journal et ne laisse « non lus » que les paramètres qui
 dépendent d'une lecture refusée ; chaque étape que `Verify` vérifie par Graph dit « unreadable »,
 jamais « held », et la carte suit les règles de Verify (`docs/glorfindel.md`) : une étape obligatoire
@@ -1882,7 +1882,14 @@ passe de Verify, la fraîcheur ; un retour à un jeton déjà refusé la redit :
 watch's reads (<droits>) …`), et la même raison dans chaque
 paramètre non lu du plan, dans `Verify` et dans la fraîcheur des journaux de la console (« the
 watch's Graph token refused (…) »). Retirer le droit en trop suffit : le jeton suivant rend la
-lecture. Une des quatre lectures qui manque ne refuse rien (sa lecture dit déjà « unreadable ») :
+lecture. **Une watch sous `az login`** (lancée sur un poste, sous un compte d'utilisateur) : son jeton
+de Graph est refusé, et chaque jeton suivant avec lui. Graph n'est pas lu du tout (aucun paramètre du
+plan lu dans Graph, chaque étape de `Verify` « unreadable »), et la fraîcheur des journaux repasse
+AuditLogs et SigninLogs au seuil de 7 jours, faute de la date du dernier événement d'Entra (LOGF2).
+Le remède : lancer la watch sous un principal de service ou une identité managée qui porte les quatre
+lectures ci-dessus (et `AuditLog.Read.All` pour la fraîcheur). Sur Imladris, rien ne change : son
+identité managée ne porte au plus que `AuditLog.Read.All` (LOGF2), accepté ; la watch y nomme les
+lectures qui lui manquent. Une des quatre lectures qui manque ne refuse rien (sa lecture dit déjà « unreadable ») :
 la watch la nomme, une fois à chaque changement de jeton, par lecteur (une carte, une passe de
 Verify, la fraîcheur) (`watch: its Graph token lacks …`).
 
@@ -6138,8 +6145,11 @@ eregion_console.budget_status`), en lecture seule : la lecture de la console (`c
 - le disjoncteur : ouvert, depuis quand et ce qu'il tient (les ordinaires, tout sauf les graves des VM essentielles,
   tout), une part de VM ou de campagne épuisée, un compte perdu compté plein ; la limite du fournisseur atteinte
   aujourd'hui, par sa carte : l'heure, le statut HTTP et le genre (`rate limit`, `quota`…), jamais le texte du
-  fournisseur ; sinon « closed », et « not known » quand une dépense du compte ne se lit pas (le registre la tient
-  pour perdue).
+  fournisseur ; sinon « closed », et « not known » quand la dépense d'une enveloppe (`real`, `exercise`) ne se lit
+  pas (le registre tient alors le compte pour perdu). **Une limite connue** : une valeur illisible ailleurs dans le
+  compte (un seau par VM ou par campagne, `calls`, `unknown`), que le registre tient aussi pour perdue, n'est vue ni
+  par la console ni par le statut (`config_state.model_budget` ne lit que la dépense de chaque enveloppe) : le
+  disjoncteur peut alors s'y dire « closed ».
 
 Un compte absent se dit comme la console le dit ; un compte d'un jour d'avant, « no call counted by the watch yet
 today » (`·`, pas `✓` : le fichier ne prouve pas l'absence de dépense, le journal du jour n'est pas lu) ; illisible,
@@ -6663,7 +6673,8 @@ en même temps, une vingtaine de jobs, les runs attendaient jusqu'à 15 minutes)
   le refuse encore : `make imladris-cd-install` avant de publier la release qui porte H1c.
 - **200 séquences d'invariants sur une PR**, 500 sur un push sur `main`, 10 000 la nuit
   (`invariants.yml` ; depuis le workflow de NGT2, #1953, sur Linux deux tranches de 5 000 bornées par
-  leur budget, sur macOS un job de 10 000).
+  leur budget, sur macOS un job de 10 000, borné de même : `GLORFINDEL_INVARIANT_BUDGET_S`, la même
+  étape de la matrice).
 - **Un push sur une PR annule le run qu'il remplace** (`concurrency`, `cancel-in-progress`) : CI,
   Images, Components. Jamais sur `main` ni la nuit : le groupe y est le run lui-même (son id), qui
   n'est ni annulé ni mis en attente par un autre. Publish, Notify, le canari, la nuit : inchangés.
@@ -9852,7 +9863,7 @@ Infra.
 | **A10** | Rien ne se perd sous une rafale (une mise à jour : des milliers d'exécutions, ~6 lignes chacune, en une minute) : ni journald (`RateLimitBurst`), ni rsyslog, ni la file d'auditd | opération 6 | rien | des lignes perdues : relever les limites de journald pour le greffon, ou passer au journal texte d'AMA (un lot) ; une commande perdue n'est pas vue |
 | **A11** | Une colonne `make_set_if` arrive du SDK comme une liste (ou son texte JSON) — **le texte JSON, mesuré sur Imladris le 20/11 pour une autre colonne `dynamic`** (`BlobWriters`, SLF1b : `docs/azure.md`) ; le lecteur lit les deux, éprouvé sur les objets du SDK (`tests/unit/test_own_channel_sdk.py`) | la carte de l'opération 1 (son `AuditCommand`) ; `glorfindel rules check --live` | rien | une autre forme : le lecteur dit « aucun enregistrement » sur chaque ligne — le corriger |
 | **A12** | Le volume est celui de l'estimation : ~6 lignes et ~3 Ko facturés par exécution | Q3 à 24 h, puis à 7 jours, rapporté au nombre d'événements de Q2 | rien | au-delà : une transformation de la DCR qui ne garde de `local6` que SYSCALL et EXECVE (le journal de la VM garde le reste), ou les règles d'audit restreintes — à décider avec Jonathan |
-| **A13** | Le bruit reste rare : les scripts du motd à la connexion n'exécutent rien de la liste — **mesuré le 10/12 sur bree** : ils font des lancements ratés (`env python3` essaie chaque dossier du PATH, en root sous l'auid de l'administrateur ; chaque essai raté, ENOENT, écrit un SYSCALL `success=no exit=-2` sans EXECVE), qui faisaient une carte « aucun enregistrement EXECVE » : **lus désormais sans carte** (AUD2, #1960 ; décision de Jonathan du 10/12, « Lu, sans carte »), comptés (`failed`) et dits dans le journal de la watch. La limite, écrite : un essai raté n'est plus une carte (un intrus qui essaie des programmes absents n'en fait plus) — rien n'a tourné, et ce qui réussit ensuite garde son EXECVE ; une mise à jour de paquets fait quelques cartes (ses scripts de maintenance touchent `/etc/systemd/system`, `useradd --system`, `setcap`…, sous l'auid de l'administrateur) ; la routine de bree en fait une toutes les 6 h (`journalctl --vacuum` : la catégorie `logs`, comme sa carte d'ADM1) | opérations 1 et 5, les cartes sur 24 h | rien | trop de cartes par mise à jour : en décider avec Jonathan — jamais un écart par le nom du programme parent, qu'un intrus choisirait (`dpkg -i` d'un paquet à lui) |
+| **A13** | Le bruit reste rare : les scripts du motd à la connexion n'exécutent rien de la liste — **mesuré le 10/12 sur bree** : ils font des lancements ratés (`env python3` essaie chaque dossier du PATH, en root sous l'auid de l'administrateur ; chaque essai raté, ENOENT, écrit un SYSCALL `success=no exit=-2` sans EXECVE), qui faisaient une carte « aucun enregistrement EXECVE » : **lus désormais sans carte** (AUD2, #1960 ; décision de Jonathan du 10/12, « Lu, sans carte »), comptés (`failed`) et dits dans le journal de la watch. La limite, écrite : un essai raté n'est plus une carte (un intrus qui essaie des programmes absents n'en fait plus) — rien n'a tourné, et ce qui réussit ensuite garde son EXECVE ; un ENOEXEC (`exit=-8`, un exécutable sans `#!`) laisse le shell lire le fichier lui-même, sans nouvel `execve` : ce qu'il lance garde son EXECVE, ses commandes internes n'étaient déjà pas vues ; une mise à jour de paquets fait quelques cartes (ses scripts de maintenance touchent `/etc/systemd/system`, `useradd --system`, `setcap`…, sous l'auid de l'administrateur) ; la routine de bree en fait une toutes les 6 h (`journalctl --vacuum` : la catégorie `logs`, comme sa carte d'ADM1) | opérations 1 et 5, les cartes sur 24 h | rien | trop de cartes par mise à jour : en décider avec Jonathan — jamais un écart par le nom du programme parent, qu'un intrus choisirait (`dpkg -i` d'un paquet à lui) |
 
 **Le retour en arrière** : `auditd_enabled = false` (ou la ligne retirée), puis `make
 celebrimbor-auditd-plan` — il doit montrer `2 to destroy` (les extensions) et `1 to change` (la DCR
