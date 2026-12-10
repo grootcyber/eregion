@@ -19,8 +19,15 @@ MUTANTS = [
      "an arming without TARGETS, or a DAYS exported, reaches drill_ops.py (DRL2g)", MAKE,
      "nothing armed\" >&2; exit 1; };; esac && \\\n\t$(PYTHON) infra/orodruin/drill_ops.py",
      "nothing armed\" >&2; exit 1; };; esac\n\t@$(PYTHON) infra/orodruin/drill_ops.py"),
+    ("M5398", "the same rhythm's re-arming promises « no apply » again: false when the Logic App wakes "
+     "Orodruin on other days than the permit's, the check then answering « apply first » (DRL2g)", JS,
+     "re-armed: ${same}. The check says whether the Logic App needs its apply first (it may wake Orodruin on "
+     "other days than the permit's) — if it says \"apply first\": <code>make orodruin-plan</code>, then "
+     "<code>make orodruin-lock</code>, before the arming.</span>",
+     "re-armed: ${same} — no apply.</span>"),
 ]
 TESTS = {
     "M5396": OPS + "test_under_make_i_a_refused_check_or_arming_never_reaches_drill_ops",
     "M5397": OPS + "test_under_make_i_a_refused_check_or_arming_never_reaches_drill_ops",
+    "M5398": T + "test_the_same_rhythm_s_re_arming_leaves_the_apply_to_the_check_never_promises_none",
 }

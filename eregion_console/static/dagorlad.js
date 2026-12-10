@@ -950,7 +950,8 @@ function validPending(w) {
 
 // ── The drill (DRL1b, DRL2c): its rhythm, its last occurrence, its state, the next one, the arming — as
 // the watch judged it (GET /api/dagorlad/drill, read only) — and the arming's commands for another
-// rhythm, the Logic App's apply among them (DRL2f), and for the same one when a re-arming is expected,
+// rhythm, the Logic App's apply among them (DRL2f), and for the same one when a re-arming is expected
+// (the check says whether the apply comes first: the page never knows the Logic App's days, DRL2g),
 // to run in a terminal: this page sets nothing. A slot missed under « re-arm expected » is red, never the re-arming's orange
 // (DRL2f). Every value escaped.
 const WEEKLY_CLASS = { proof: 'c-ok', missed: 'c-bad', not_run: 'c-bad', self_disarmed: 'c-bad',
@@ -975,7 +976,7 @@ function weeklyLine(d) {
     <span class="meta">${esc(v.said)}</span>
     ${past ? `<span class="meta" title="The occurrences before, as judged">before: ${past}</span>` : ''}
     ${cmds ? `<span class="meta">another rhythm — in your terminal, DAYS (mon … sun) and AT (HH:MM, UTC) changed, TARGETS given, the Logic App applied before the arming (drill_autostart_at in your .tfvars, as the check says): ${cmds}. This page sets nothing.</span>` : ''}
-    ${same ? `<span class="meta">the same rhythm, re-armed: ${same} — no apply.</span>` : ''}`;
+    ${same ? `<span class="meta">the same rhythm, re-armed: ${same}. The check says whether the Logic App needs its apply first (it may wake Orodruin on other days than the permit's) — if it says "apply first": <code>make orodruin-plan</code>, then <code>make orodruin-lock</code>, before the arming.</span>` : ''}`;
 }
 async function loadWeekly() {
   const box = $('weekly');

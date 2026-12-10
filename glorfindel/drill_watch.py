@@ -701,7 +701,8 @@ def arm_commands(v: dict | None, *, another: bool = True) -> list[str]:
     ``drill_autostart_at`` to set first; DRL2f), then the arming, in the operator's terminal, at the
     rhythm followed now — its DAYS and AT to change, TARGETS to give (Imladris never reads them:
     ``VM_NAME``, a word a shell pastes as is — ``<vm>`` was a redirection to zsh, DRL2d). ``another``
-    False: a re-arming at the same rhythm, the dry run then the arming, no apply (DRL2c's).
+    False: a re-arming at the same rhythm, the dry run then the arming (DRL2c's); the check says whether
+    the Logic App's apply comes first, its days possibly not the permit's (DRL2g).
     The console shows them and sets nothing: Orodruin hears nothing (docs/design/drill-rythme.md §3)."""
     r, name = (v or {}).get("rhythm"), str((v or {}).get("drill") or "")
     if not isinstance(r, dict) or not dr.valid_name(name):
