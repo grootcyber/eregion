@@ -16,10 +16,11 @@ renewal), from its claims, no call — an application's token (no `scp`), its ap
 `WATCH_READS` and `WATCH_ALSO` (LOGF2's `AuditLog.Read.All`), no directory role (`wids` beyond
 `APP_DEFAULT_WIDS`). Anything else — a write, any other read, a user's token, claims of no list, a
 token not readable — and Graph is not read with that token: each read `Unreadable` (`right`), the
-rights beyond named, said once in the watch's log; the watch runs on. A read of `WATCH_READS` the
-token lacks refuses nothing (its read already says « unreadable »): it is said, only. The readers of
-the identity executor and of the test tenant judge their own tokens (`identity_contract.py`,
-`dir_reader.py`): `GraphReader` itself judges none.
+rights beyond named, said once per token and per reader (a card, a pass of Verify, the freshness)
+in the watch's log; the watch runs on. A read of `WATCH_READS` the token lacks refuses nothing (its
+read already says « unreadable »): it is said, only. The readers of the identity executor and of the
+test tenant judge their own tokens (`identity_contract.py`, `dir_reader.py`): `GraphReader` itself
+judges none.
 
 What a read answers:
   - the object, a dict;

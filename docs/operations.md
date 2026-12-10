@@ -7892,7 +7892,9 @@ Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessai
   son budget porte la graine de son lot et sa taille : la commande de l'issue rejoue ce lot seul, sauf
   un rouge venu de la base (la phase `reuse` d'Hypothesis, par laquelle chaque lot commence), que seule
   la base rejoue (un dispatch). Une graine donnée à un dispatch rejoue la tranche 1 et macOS ; la
-  tranche 2 tire la sienne (la même que par un tirage égal, environ une chance sur 10⁹).
+  tranche 2 tire la sienne (la même que par un tirage égal, environ une chance sur 10⁹ ; un de ses lots
+  sur la graine d'un lot de la tranche 1, de l'ordre d'une chance sur 10⁷ : au plus 10 × 10 paires de
+  lots de 500 par machine, et ce lot seul rejoué).
 - **Neutre** : rien du texte libre du journal n'est écrit, seulement ce dont la forme est vérifiée
   (l'identifiant d'un invariant, le type d'une exception, une graine, un nombre, la machine, le système),
   le lien du run et le texte fixe autour. Chaque texte est relu avant d'être écrit : ni adresse, ni GUID,
