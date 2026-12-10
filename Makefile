@@ -214,7 +214,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
 	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply dir-tenant-output \
 	orodruin-init orodruin-watch-guard orodruin-watch-principals orodruin-plan orodruin-up orodruin-lock orodruin-push orodruin-push-dev orodruin-check \
-	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
+	orodruin-stop orodruin-start orodruin-start-address orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint orodruin-principal watch-key imladris-watch-key queue-keys imladris-queue-keys \
@@ -748,7 +748,7 @@ azure-pairs-expiry:
 # Le secret ne passe jamais sur une ligne de commande : ni ici, ni dans ce que lance le script.
 unexport PAIR
 PAIR_GUARD  = python3 scripts/pair_rotate.py guard
-PAIR_SSH    = ip=$$($(HOST_TF) output -no-color -raw public_ip 2>/dev/null | grep -E '^[0-9.]+$$'); ssh_cmd=""; \
+PAIR_SSH    = ip=$$($(TF_IP) imladris $(HOST_TF)); ssh_cmd=""; \
               if [ -n "$$ip" ] && HOST_SSH_FINGERPRINT="$(HOST_SSH_FINGERPRINT)" \
               bash infra/glorfindel-host/known_host.sh "$$ip" "$(HOST_KNOWN_HOSTS)" >/dev/null; \
               then ssh_cmd="ssh $(HOST_SSH_OPTS) $(HOST_USER)@$$ip"; fi
@@ -1383,6 +1383,12 @@ celebrimbor-start:
 # (BL1c) ; le push garde les modes d'Imladris, le défaut en human_only (HUMAN_ONLY=1 : tout en
 # human_only). L'apply demande confirmation (pas d'--auto-approve).
 HOST_TF       := terraform -chdir=infra/glorfindel-host
+# OI4 (#586) : les adresses d'Imladris et d'Orodruin se lisent par scripts/tf_ip.py, et nulle part ailleurs
+# (HOST_IP, ORO_IP, ORO_WATCH_IP, PAIR_SSH) : une IPv4, ou rien, et alors la cause sur la sortie d'erreur
+# (l'erreur de terraform output en une ligne, sans identifiant) avec le geste (make orodruin-init,
+# make imladris-init après un fournisseur ajouté…). Une garde lit l'adresse une fois, dans une variable
+# du shell, et refuse le vide avant tout envoi. Les deux IP publiques sont statiques : VM arrêtée, elles se lisent.
+TF_IP          = python3 scripts/tf_ip.py
 HOST_USER     ?= glorfindel
 # La seule source SSH autorisée vers Imladris et Orodruin : ton adresse publique, en /32 (SEC-G, audit
 # du 13/11, V-40). OPERATOR_CIDR=<ton IP>/32 ; sans lui, lue sur api.ipify.org (un service tiers, dit).
@@ -1406,7 +1412,7 @@ STRATUS_GUARD = python3 scripts/stratus_guard.py &&
 # un restore (SEC17) : restore.auto.tfvars (commité) et principals.auto.tfvars (les object
 # id de la console et du bot, sur le poste seulement, ignoré par git ; la coupure de la console aussi).
 HOST_VARS      = -var-file=../terraform/terraform.tfvars -var="operator_cidr=$$cidr"
-HOST_IP        = $(shell $(HOST_TF) output -no-color -raw public_ip 2>/dev/null | grep -E '^[0-9.]+$$')
+HOST_IP        = $(shell $(TF_IP) imladris $(HOST_TF))
 # HOST_SSH_KEY : la clé privée qui va avec admin_ssh_public_key (terraform.tfvars), si ton agent
 # SSH ne la propose pas.
 HOST_SSH_KEY  ?=
@@ -1495,7 +1501,8 @@ imladris-env-injector:
 # HOST_KNOWN_CHECK : la même vérification, en ligne d'une recette qui doit d'abord passer ses gardes
 # (bench-run-go, bench-restore-go : le contrôle d'origine et le refus d'une session d'agent avant tout
 # contact, ssh-keyscan compris).
-HOST_KNOWN_CHECK = HOST_SSH_FINGERPRINT="$(HOST_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$(HOST_IP)" "$(HOST_KNOWN_HOSTS)" HOST_SSH_FINGERPRINT required
+# OI4 : une adresse vide refusée avant known_host.sh (qui la laisse passer) : ni ssh-keyscan, ni ssh sans hôte.
+HOST_KNOWN_CHECK = ip="$(HOST_IP)"; [ -n "$$ip" ] || { echo "✗ No Imladris address (HOST_IP empty): nothing is sent." >&2; exit 1; }; HOST_SSH_FINGERPRINT="$(HOST_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$$ip" "$(HOST_KNOWN_HOSTS)" HOST_SSH_FINGERPRINT required
 imladris-known:
 	@$(HOST_KNOWN_CHECK)
 
@@ -1876,10 +1883,11 @@ orodruin-plan orodruin-up orodruin-lock orodruin-down orodruin-watch-principals:
 # l'environnement de terraform, jamais sur la ligne affichée (l'id du sous-réseau nomme
 # l'abonnement, M124).
 ORO_WATCH_SUBNET = $(shell $(HOST_TF) output -no-color -raw subnet_id 2>/dev/null | grep -E '^/subscriptions/')
-ORO_WATCH_IP   = $(shell $(HOST_TF) output -no-color -raw public_ip 2>/dev/null | grep -E '^[0-9.]+$$')
+# OI4 : la même lecture que HOST_IP, muette (--quiet) : vide, orodruin-watch-guard et orodruin-down le disent.
+ORO_WATCH_IP   = $(shell $(TF_IP) imladris --quiet $(HOST_TF))
 orodruin-plan orodruin-up orodruin-lock orodruin-down: export TF_VAR_watch_subnet_id = $(ORO_WATCH_SUBNET)
 orodruin-plan orodruin-up orodruin-lock orodruin-down: export TF_VAR_watch_public_ip = $(ORO_WATCH_IP)
-ORO_IP         = $(shell $(ORO_TF) output -no-color -raw public_ip 2>/dev/null | grep -E '^[0-9.]+$$')
+ORO_IP         = $(shell $(TF_IP) orodruin $(ORO_TF))
 ORO_SSH        = ssh $(SSH_OPTS) $(ORO_USER)@$(ORO_IP)
 ORO_IMAGE     := eregion-annatar:orodruin
 # Le conteneur prend l'identité de la VM (aucun secret Azure) ; orodruin.env porte
@@ -1968,8 +1976,10 @@ orodruin-init:
 
 # V-32 (SEC14) : avant chaque commande vers Orodruin — sa clé d'hôte vérifiée par
 # ORO_SSH_FINGERPRINT, ou rien ne part (infra/glorfindel-host/known_host.sh, « required »).
+# OI4 : une adresse vide refusée d'abord, sa cause dite par scripts/tf_ip.py : jamais « ssh orodruin@ ».
 orodruin-known:
-	@ORO_SSH_FINGERPRINT="$(ORO_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$(ORO_IP)" "$(ORO_KNOWN_HOSTS)" ORO_SSH_FINGERPRINT required
+	@ip="$(ORO_IP)"; [ -n "$$ip" ] || { echo "✗ No Orodruin address (ORO_IP empty): nothing is sent." >&2; exit 1; }; \
+	 ORO_SSH_FINGERPRINT="$(ORO_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$$ip" "$(ORO_KNOWN_HOSTS)" ORO_SSH_FINGERPRINT required
 
 # SEC19 (N-03) : la clé publique de la watch et son empreinte, à épingler chez les injecteurs —
 # EREGION_WATCH_KEY dans infra/orodruin/orodruin.env (puis make orodruin-push), ou dans ton
@@ -2097,6 +2107,15 @@ orodruin-watch-guard: orodruin-watch-principals
 	  echo "✗ WATCH_PRINCIPALS ne nomme pas la watch hébergée (Imladris) : le plan lui retirerait le canal retour et" >&2; \
 	  echo "  la lecture des fenêtres. Ajoute son identité (terraform -chdir=infra/glorfindel-host output principal_id)," >&2; \
 	  echo "  ou NO_WATCH=1 pour un Orodruin sans Glorfindel hébergé." >&2; exit 1; fi
+	@$(ORO_WATCH_IP_NOTE)
+
+# OI4 : TF_VAR_watch_public_ip vide (l'IP d'Imladris ne se lit pas ici), dit avec sa cause, sans rien
+# refuser : le module la retire alors de ip_rules (compact), et le pare-feu du compte du canal n'admet
+# Imladris que par son sous-réseau ; le comportement de Terraform ne change pas. Rien avec NO_WATCH=1.
+ORO_WATCH_IP_NOTE = if [ "$(NO_WATCH)" != 1 ] && [ -z "$(ORO_WATCH_IP)" ]; then \
+	  $(TF_IP) imladris $(HOST_TF) >/dev/null; \
+	  echo "  TF_VAR_watch_public_ip empty: the channel account's firewall will admit Imladris by its subnet" >&2; \
+	  echo "  only (enough if it is in the channel's region). Going on." >&2; fi
 
 # WC1 : WATCH_PRINCIPALS vérifiée avant tout plan — donnée sur la ligne de commande, des object ids
 # (GUID) séparés par des virgules, aucun deux fois ; sinon rien ne part.
@@ -2447,12 +2466,15 @@ orodruin-stop:
 # az vm start aussi : ORO_SSH_FINGERPRINT posé (sauf NO_UPDATE=1, qui ne parle pas à la VM) et
 # ORO_CHECK_TIMEOUT (le run de contrôle du push) — sinon la VM démarrerait pour rien.
 # L'attente : 12 essais d'au plus 5 s, 5 s entre deux, 2 min au plus.
+# OI4 : son adresse lue d'abord (un prérequis : sa cause dite une fois), ou rien n'est démarré.
 unexport NO_UPDATE
+orodruin-start-address:
+	@[ "$$EREGION_NO_UPDATE" = 1 ] || [ -n "$(ORO_IP)" ] || { echo "✗ No Orodruin address (ORO_IP empty): nothing is started, nothing is paid. Or NO_UPDATE=1" >&2; exit 1; }
 orodruin-start: export EREGION_DEPLOY_REF = $(value REF)
 orodruin-start: export EREGION_NO_UPDATE = $(value NO_UPDATE)
 orodruin-start: export EREGION_CHECK_TIMEOUT = $(value ORO_CHECK_TIMEOUT)
 orodruin-start: export EREGION_ORO_FINGERPRINT = $(value ORO_SSH_FINGERPRINT)
-orodruin-start:
+orodruin-start: orodruin-start-address
 	@case "$(origin REF) $(origin NO_UPDATE)" in *environment*) echo "REF ou NO_UPDATE vient de l'environnement : rien n'est démarré. Sur la ligne de commande : make orodruin-start [NO_UPDATE=1] [REF=<tag ou commit>]" >&2; exit 1;; esac
 	@case "$$EREGION_DEPLOY_REF" in -*|*[!A-Za-z0-9._-]*) echo "REF invalide : « $$EREGION_DEPLOY_REF » (un tag ou un commit) : rien n'est démarré" >&2; exit 1;; esac
 	@case "$$EREGION_NO_UPDATE" in ''|1) ;; *) echo "NO_UPDATE invalide : « $$EREGION_NO_UPDATE » (NO_UPDATE=1, ou rien) : rien n'est démarré" >&2; exit 1;; esac
@@ -2584,7 +2606,7 @@ orodruin-drill-check orodruin-drill-arm: orodruin-known
 
 # Le désarmement n'attend pas Orodruin : le permis et le démarrage planifié passent par ton az login.
 orodruin-drill-disarm:
-	@if [ -z "$(ORO_IP)" ]; then export DRILL_ORO_UNREACHED="no address: Orodruin stopped, or its state unread"; \
+	@if [ -z "$(ORO_IP)" ]; then export DRILL_ORO_UNREACHED="no address: its state does not read here (the cause above)"; \
 	 elif ! ORO_SSH_FINGERPRINT="$(ORO_SSH_FINGERPRINT)" bash infra/glorfindel-host/known_host.sh "$(ORO_IP)" "$(ORO_KNOWN_HOSTS)" ORO_SSH_FINGERPRINT required; then \
 	   export DRILL_ORO_UNREACHED="its host key not verified (ORO_SSH_FINGERPRINT)"; fi; \
 	 $(PYTHON) infra/orodruin/drill_ops.py disarm
@@ -2672,6 +2694,7 @@ orodruin-exercise: orodruin-exercise-guard $(if $(filter local,$(REQUEST_FROM)),
 # pouls dans son canal : détruits avec elle. Le dire, avant.
 orodruin-down: orodruin-watch-principals
 	@echo "  drill armed: lost, re-arm after up (make orodruin-drill-arm, once Orodruin is back)"
+	@$(ORO_WATCH_IP_NOTE)
 	$(OPERATOR_CIDR_READ) $(ORO_TF) destroy $(ORO_VARS)$(if $(YES), -auto-approve)
 
 orodruin-ssh: orodruin-known

@@ -18,8 +18,8 @@ assignment: make reads it as its flags, the -i refusal judges them.
 The oracle is the journal of a fake python (PYTHON=), which logs every call — the recipes' and the read
 $(shell …) of the drill's exports (drill_ops.py autostart-id, retention) alike: under -i it stays empty,
 and the refusal's words are in stderr; never the exit code alone. Neutral targets only: the drill with a
-fake python and a fake terraform (no host key read: no address, known_host.sh says so and stops), the
-disarming, a local read (report-eval), the default goal. Measured under make 4.3 (the workstation) and
+fake python and a fake terraform (an address from the documentation range, its throwaway host key pinned
+beforehand: no ssh-keyscan; OI4 refuses an empty one), the disarming, a local read (report-eval), the default goal. Measured under make 4.3 (the workstation) and
 4.4.1 (the CI's runner, the python:3.12 image).
 
 MKI2 (#1938): make --eval (or -E), typed or exported, whatever its value, is refused first, before MKI1's
@@ -47,15 +47,38 @@ DRILL_SAID = ("comes from the environment: nothing done", "in an exported MAKEFL
 pytestmark = pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
 
 
+ORO_IP = "192.0.2.10"
+
+
+def _pin(tmp_path: Path) -> str:
+    """A throwaway ed25519 host key for ORO_IP, in the known_hosts orodruin-known reads by default
+    ($HOME/.eregion/orodruin_known_hosts): its fingerprint."""
+    key = tmp_path / "oro_host_key"
+    if not key.exists():
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    pub = key.with_suffix(".pub")
+    kind, blob = pub.read_text().split()[:2]
+    known = tmp_path / ".eregion" / "orodruin_known_hosts"
+    known.parent.mkdir(exist_ok=True)
+    known.write_text(f"{ORO_IP} {kind} {blob}\n")
+    return subprocess.run(["ssh-keygen", "-lf", str(pub)], capture_output=True, text=True,
+                          check=True).stdout.split()[1]
+
+
 def _make(tmp_path: Path, *args: str, environ: dict | None = None, makefile: Path | None = None):
-    """``make -C <root> PYTHON=<fake> <args>``, a fake terraform (its outputs: none) first on the PATH, a
-    make typed in a shell (none of the test's own MAKEFLAGS, MAKELEVEL); returns make's result and the
-    fake python's journal, every call."""
+    """``make -C <root> PYTHON=<fake> <args>``, a fake terraform (its outputs: an address, nothing else)
+    first on the PATH, Orodruin's host key pinned (OI4: an empty address refuses orodruin-known), a make
+    typed in a shell (none of the test's own MAKEFLAGS, MAKELEVEL); returns make's result and the fake
+    python's journal, every call."""
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
     tf = bindir / "terraform"
-    tf.write_text('#!/bin/sh\ncase "$*" in *-json*) echo "{}";; *) exit 1;; esac\n')
+    tf.write_text(f'#!/bin/sh\ncase "$*" in *-json*) echo "{{}}";; *public_ip*) echo {ORO_IP};; *) exit 1;; esac\n')
     tf.chmod(0o755)
+    keyscan = bindir / "ssh-keyscan"                 # never reached: the key is pinned
+    keyscan.write_text("#!/bin/sh\nexit 1\n")
+    keyscan.chmod(0o755)
+    fingerprint = _pin(tmp_path)
     log = tmp_path / "python.log"
     fake_py = bindir / "python"
     fake_py.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\n")
@@ -63,7 +86,9 @@ def _make(tmp_path: Path, *args: str, environ: dict | None = None, makefile: Pat
     env = {k: v for k, v in os.environ.items()
            if k not in ("MAKEFLAGS", "GNUMAKEFLAGS", "MAKELEVEL", "MFLAGS", "MAKEFILES", "DRILL", "TARGETS", "DAYS",
                         "AT", "RETENTION")}
-    env.update({"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path), **(environ or {})})
+    env.pop("ORO_KNOWN_HOSTS", None)
+    env.update({"PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
+                "ORO_SSH_FINGERPRINT": fingerprint, **(environ or {})})
     cmd = ["make", "-C", str(ROOT), *(["-f", str(makefile)] if makefile else []), f"PYTHON={fake_py}", *args]
     res = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
     return res, (log.read_text().splitlines() if log.exists() else [])
