@@ -2296,14 +2296,28 @@
    "id": "g-identite-droits-graph-watch",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The watch judges its own Graph token before it reads, at the first token and at each new one: the four reads of the identity plan and the audit log's read, nothing else; a user's token, any other right, a directory role, claims not readable or a token that is no compact JWT (the empty one too), and no request leaves — the plan keeps what the log gives, Verify says unreadable —, the rights beyond named in the watch's log, the plan, Verify and the logs' freshness; the watch runs on, a token back within its reads reads again; mutants M6012-M6019, M6057-M6059 caught",
+   "nom": "The watch judges its own Graph token before it reads, at the first token and at each new one: the four reads of the identity plan and the audit log's read, nothing else; a user's token, any other right, a directory role or claims not readable, and no request leaves — the plan keeps what the log gives, Verify says unreadable —, the rights beyond named in the watch's log, the plan, Verify and the logs' freshness; the watch runs on, a token back within its reads reads again; mutants M6012-M6019 caught",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.8.5",
+   "lots": [
+    "V28a"
+   ],
+   "issue": 1946,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "g-identite-jeton-mal-forme",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The watch refuses an empty or malformed Graph token before any request: the first token is judged whatever it is, the empty one too; a token that is no compact JWT (not exactly three base64url segments, a header or claims that are no JSON objects) is not readable and no request leaves; mutants M6057-M6059 caught, M6017 re-anchored",
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "V28a",
     "V28b"
    ],
-   "issue": 1946,
+   "issue": 1955,
+   "pr": 1956,
    "doc": "docs/operations.md"
   },
   {
