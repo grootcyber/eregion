@@ -147,13 +147,12 @@
    }
   },
   "S14": {
-   "ceiling": 333,
+   "ceiling": 282,
    "files": {
     ".github/workflows/ci.yml": 3,
     ".github/workflows/mutants-night.yml": 4,
     ".github/workflows/publish.yml": 1,
     ".github/workflows/release-gate.yml": 4,
-    "scripts/agents_discord.py": 32,
     "scripts/capture_enquete.py": 9,
     "scripts/check_paragraphs.py": 1,
     "scripts/console_shots.py": 1,
@@ -164,9 +163,8 @@
     "scripts/lock_flags.py": 5,
     "scripts/manuel.py": 53,
     "scripts/memory_replay.py": 8,
-    "scripts/notify_discord.py": 18,
     "scripts/orodruin_run.py": 1,
-    "scripts/release.py": 132,
+    "scripts/release.py": 131,
     "scripts/roadmap_discord.py": 19
    }
   },

@@ -169,7 +169,7 @@ def test_main_green_is_said_only_after_red(fake, monkeypatch, tmp_path, before, 
     posts = fake.webhook_posts(CI_TOKEN)
     assert len(posts) == (1 if said else 0)
     if said:
-        assert "de nouveau verte" in posts[0]["embeds"][0]["title"] and posts[0]["flags"] == nd.SILENT
+        assert "green again" in posts[0]["embeds"][0]["title"] and posts[0]["flags"] == nd.SILENT
 
 
 def test_nightly_runs_are_said_only_when_red(fake, monkeypatch, tmp_path):
@@ -177,7 +177,7 @@ def test_nightly_runs_are_said_only_when_red(fake, monkeypatch, tmp_path):
     run_github(monkeypatch, tmp_path, "workflow_run", wr("success", "schedule", "main"))
     run_github(monkeypatch, tmp_path, "workflow_run", wr("failure", "schedule", "main"))
     posts = fake.webhook_posts(CI_TOKEN)
-    assert len(posts) == 1 and "de nuit" in posts[0]["embeds"][0]["title"]
+    assert len(posts) == 1 and "nightly" in posts[0]["embeds"][0]["title"]
 
 
 def test_merged_opened_closed_issue_and_release(fake, monkeypatch, tmp_path):
@@ -188,7 +188,7 @@ def test_merged_opened_closed_issue_and_release(fake, monkeypatch, tmp_path):
     run_github(monkeypatch, tmp_path, "issues", closed_issue(73, "A3 — x"))
     run_github(monkeypatch, tmp_path, "release", {"action": "published", "release": {"tag_name": "v0.4.0"}})
     titles = [p["embeds"][0]["title"] for p in fake.webhook_posts(CI_TOKEN)]
-    assert [t.split(" · ")[0] for t in titles] == ["📬 PR ouverte", "🔀 PR fusionnée", "✅ #73 fermée", "🏷️ v0.4.0 publiée"]
+    assert [t.split(" · ")[0] for t in titles] == ["📬 PR opened", "🔀 PR merged", "✅ #73 closed", "🏷️ v0.4.0 published"]
     silent = [p.get("flags") == nd.SILENT for p in fake.webhook_posts(CI_TOKEN)]
     assert silent == [True, True, True, False]
 
@@ -363,10 +363,10 @@ def test_the_publication_goes_to_releases_and_leaves_ci(fake, monkeypatch, tmp_p
     (post,) = releases_posts(fake)
     body = post["body"]
     card = body["embeds"][0]
-    assert card["title"] == "🏷️ v0.4.5 publiée" and card["url"] == "https://github.com/o/r/releases/tag/v0.4.5"
-    assert card["description"].endswith("\nle CD d'Imladris la déploie : voir #deploy")
+    assert card["title"] == "🏷️ v0.4.5 published" and card["url"] == "https://github.com/o/r/releases/tag/v0.4.5"
+    assert card["description"].endswith("\nImladris's CD deploys it: see #deploy")
     (button,) = body["components"][0]["components"]
-    assert button == {"type": 2, "style": 5, "label": "Voir la release",
+    assert button == {"type": 2, "style": 5, "label": "See the release",
                       "url": "https://github.com/o/r/releases/tag/v0.4.5"}
     # Silent, no mention: neither the configured user nor anything the name says.
     assert body["flags"] == nd.SILENT and "content" not in body and body["allowed_mentions"] == {"parse": []}
@@ -383,8 +383,8 @@ def test_a_pre_release_card_never_says_the_cd_deploys_it(fake, monkeypatch, tmp_
     assert run_github(monkeypatch, tmp_path, "release", pre) == 0
     (post,) = releases_posts(fake)
     card = post["body"]["embeds"][0]
-    assert card["title"].endswith("publiée (pré-version)")
-    assert card["description"].endswith("\nune pré-version : le CD d'Imladris ne la déploie pas")
+    assert card["title"].endswith("published (pre-release)")
+    assert card["description"].endswith("\na pre-release: Imladris's CD does not deploy it")
     assert "la déploie : voir #deploy" not in card["description"]
 
 def test_a_release_s_name_is_inert(fake, monkeypatch, tmp_path):
@@ -401,7 +401,7 @@ def test_without_releases_the_publication_stays_in_ci(fake, monkeypatch, tmp_pat
     configure(monkeypatch, fake)
     run_github(monkeypatch, tmp_path, "release", PUBLISHED)
     (post,) = fake.webhook_posts(CI_TOKEN)
-    assert post["embeds"][0]["title"] == "🏷️ v0.4.5 publiée" and "flags" not in post
+    assert post["embeds"][0]["title"] == "🏷️ v0.4.5 published" and "flags" not in post
     assert releases_posts(fake) == []
 
 
@@ -412,7 +412,7 @@ def test_the_version_s_pull_request_goes_to_releases(fake, monkeypatch, tmp_path
     run_github(monkeypatch, tmp_path, "pull_request_target", version_pr("closed", merged=True))
     assert fake.webhook_posts(CI_TOKEN) == [] and fake.threads == []
     cards = [p["body"]["embeds"][0] for p in releases_posts(fake)]
-    assert [c["title"].split(" · ")[0] for c in cards] == ["📬 PR de version ouverte", "🔀 PR de version fusionnée"]
+    assert [c["title"].split(" · ")[0] for c in cards] == ["📬 Version PR opened", "🔀 Version PR merged"]
     assert all(c["url"] == "https://github.com/o/r/pull/310" for c in cards)
     assert "make release-draft" in cards[1]["description"]
     assert all(p["body"]["components"][0]["components"][0]["url"] == "https://github.com/o/r/pull/310"
@@ -425,7 +425,7 @@ def test_a_fork_s_version_branch_stays_in_ci(fake, monkeypatch, tmp_path):
     run_github(monkeypatch, tmp_path, "pull_request_target", version_pr(head_repo="someone/eregion"))
     assert releases_posts(fake) == []
     (post,) = fake.webhook_posts(CI_TOKEN)
-    assert post["embeds"][0]["title"].startswith("📬 PR ouverte · #310")
+    assert post["embeds"][0]["title"].startswith("📬 PR opened · #310")
 
 
 @pytest.mark.parametrize("branch", ["chore/release-notes", "chore/release-0.4", "chore/release-0.4.5-bis",
@@ -440,7 +440,7 @@ def test_without_releases_the_version_s_pull_request_stays_in_ci(fake, monkeypat
     configure(monkeypatch, fake)
     run_github(monkeypatch, tmp_path, "pull_request_target", version_pr())
     (post,) = fake.webhook_posts(CI_TOKEN)
-    assert post["embeds"][0]["title"].startswith("📬 PR de version ouverte · #310")
+    assert post["embeds"][0]["title"].startswith("📬 Version PR opened · #310")
 
 
 def test_a_failing_releases_webhook_never_fails_the_job_nor_says_its_token(fake, monkeypatch, tmp_path, capsys):
@@ -539,6 +539,6 @@ def test_the_notes_in_short():
     notes = ("### Added\n- **A release in two commands** (REL1).\n  - a sub-item\n- Second.\n"
              "### Fixed\n- Third.\n- Fourth.\n\n<!-- #agents (REL1) : ping=1 board=2 -->")
     assert nd.notes_summary(notes) == ("Added · Fixed\n• A release in two commands \\(REL1\\).\n• Second.\n"
-                                       "• Third.\n… et 1 de plus")
+                                       "• Third.\n… and 1 more")
     assert nd.notes_summary("Une ligne.\nUne autre.") == "• Une ligne.\n• Une autre."
     assert len(nd.notes_summary("- " + "x" * 5000)) < 200

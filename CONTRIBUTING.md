@@ -192,7 +192,7 @@ Everything the product says is in English (ENG1, #1184): the CLI, the TUI, Disco
 
 - **No space before `:`, `;`, `?` or `!`**: `restore: running…`, never `restore : running…`. An aligned column of labels (`Engine  : x`) is layout, not French spacing.
 - **Quotes: typographic `“…”`**, for a quoted text, a label of the interface or a title (`the “Stop all” button`). A command, a key, a path or a name of the code goes in backticks (`` `glorfindel release` ``), never in quotes. Not `"…"`: it is the quote of the code (Python, JSON, the shell, an HTML attribute) and of the escaping rules (`chat_text.py`, `scripts/console_escaping.py`). Not `«…»`: it is French.
-  - The CD's `discord_text` fallback (`infra/glorfindel-host/cd/eregion_cd.py`, ENG1h) accepts `'’«»“”`. The `notify_discord._strict` fallback (`scripts/notify_discord.py`) accepts `'’«»` until ENG1o. Use `'…'` for text that goes through it until then.
+  - The CD's `discord_text` fallback (`infra/glorfindel-host/cd/eregion_cd.py`, ENG1h) accepts `'’«»“”`. The `notify_discord._strict` fallback (`scripts/notify_discord.py`) accepts `'’«»“”` since ENG1o: `“…”` goes through both.
 - **The decimal point**: `106.3 s`, `0.25 $`, never `106,3 s`.
 - **Dates in ISO**: `YYYY-MM-DD` and `HH:MM UTC` (`2026-11-25 10:00 UTC`); never `%d/%m` (`25/11`).
 - **Names stay as they are**: a card's type, a command, an action, a key of a file (`identity_change`, `glorfindel release`, `isolate_vm`, `network_zones.exposed`).

@@ -2035,14 +2035,14 @@ def test_the_draft_is_on_the_board_and_pinged_then_both_go_when_published(repo, 
     prepared(repo, capsys)
     assert rel.main(["release-draft", "0.4.4"]) == 0
     url = "https://github.com/o/r/releases"
-    line = "🙋 release v0.4.4 en brouillon, à publier"
+    line = "🙋 release v0.4.4 to publish"
 
     # Pinged, with Jonathan's mention and the draft's link; on the board, its link too.
     (ping,) = [b for b in fake.webhook_posts(AGENTS_TOKEN) if b.get("content")]
     assert ping["content"] == "<@42>" and ping["allowed_mentions"] == {"parse": [], "users": ["42"]}
     assert ping["embeds"][0]["title"] == line and ping["embeds"][0]["url"] == url
     board, state = _board(fake)
-    assert f"{line} — publier déploie Imladris" in board["description"] and f"[brouillon]({url})" in board["description"]
+    assert f"{line} — publishing deploys Imladris" in board["description"] and f"[releases]({url})" in board["description"]
     ping_id = state["waiting"][0]["ping"]
     assert ping_id in fake.messages
 
@@ -2050,7 +2050,7 @@ def test_the_draft_is_on_the_board_and_pinged_then_both_go_when_published(repo, 
     (edit,) = [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "edit"]]
     notes = edit["notes"]
     assert notes.startswith("### Added\n- **A release in two commands** (REL1).")
-    assert f"<!-- #agents (REL1) : ping={ping_id} board={state['board']} " in notes
+    assert f"<!-- #agents (REL1): ping={ping_id} board={state['board']} " in notes
     assert gh_gh_release_notes(tmp_path) == notes
 
     # Still a draft: the board's refresh keeps it (GitHub knows no release by that tag yet).
@@ -2061,7 +2061,7 @@ def test_the_draft_is_on_the_board_and_pinged_then_both_go_when_published(repo, 
     _published(tmp_path, monkeypatch, notes)
     assert ping_id not in fake.messages
     board = fake.messages[state["board"]]["embeds"][0]
-    assert line not in board["description"] and "**🙋 T'attend**\nRien ne t'attend." in board["description"]
+    assert line not in board["description"] and "**🙋 Waiting for you**\nNothing waits for you." in board["description"]
     assert board["color"] == nd.GREY
     assert fake.messages[state["board"]]["allowed_mentions"] == {"parse": []}
 
@@ -2070,7 +2070,7 @@ def test_the_draft_is_on_the_board_and_pinged_then_both_go_when_published(repo, 
     assert ad.main(["board"]) == 0
     board, state = _board(fake)
     assert state["waiting"] == [] and line not in board["description"]
-    assert "release v0.4.4 publiée" in board["description"]
+    assert "release v0.4.4 published" in board["description"]
     assert [r for r in fake.requests if r["path"].startswith("/gh/") and r["method"] != "GET"] == []
 
 
@@ -2089,7 +2089,7 @@ def test_published_without_the_ci_the_local_board_settles_it(repo, tmp_path, cap
     assert ad.main(["board"]) == 0
     board, state = _board(fake)
     assert state["waiting"] == [] and ping_id not in fake.messages
-    assert "en brouillon" not in board["description"]
+    assert "to publish" not in board["description"]
 
 
 def test_a_draft_can_be_cleared_by_hand(repo, capsys, fake):
@@ -2097,13 +2097,14 @@ def test_a_draft_can_be_cleared_by_hand(repo, capsys, fake):
     assert rel.main(["release-draft", "0.4.4"]) == 0
     assert ad.main(["clear", "v0.4.4"]) == 0
     board, state = _board(fake)
-    assert state["waiting"] == [] and "en brouillon" not in board["description"]
+    assert state["waiting"] == [] and "to publish" not in board["description"]
 
 
 def test_a_published_release_without_its_marker_touches_nothing(tmp_path, monkeypatch, fake):
     mid = nd.post_webhook(f"{fake.base}/api/webhooks/2/{AGENTS_TOKEN}", {"embeds": [{"title": "x"}]}, "t")
     for body in ("", "notes", f"<!-- #agents (REL1) : ping=../{mid} board= -->",
-                 f"<!-- #agents (REL1) : ping={mid}?x board= -->"):
+                 f"<!-- #agents (REL1) : ping={mid}?x board= -->", f"<!-- #agents (REL1): ping=../{mid} board= -->",
+                 f"<!-- #agents (REL1): ping={mid}?x board= -->", f"<!-- #agents (REL1)  : ping={mid} board= -->"):
         _published(tmp_path, monkeypatch, body)
     assert mid in fake.messages
     assert [r for r in fake.requests if r["method"] in ("DELETE", "PATCH")] == []
@@ -2112,6 +2113,21 @@ def test_a_published_release_without_its_marker_touches_nothing(tmp_path, monkey
 def test_a_published_release_s_ping_already_gone_is_no_error(tmp_path, monkeypatch, fake, capsys):
     _published(tmp_path, monkeypatch, "x\n\n<!-- #agents (REL1) : ping=999 board=998 — effacés -->")
     assert "not sent" not in capsys.readouterr().err
+
+
+def test_a_draft_announced_in_french_before_eng1o_still_goes_when_published(tmp_path, monkeypatch, fake):
+    """A draft made before ENG1o and published after it: its marker « (REL1) : », its ping's French
+    title and its line on a French board are still found, deleted and taken off (ENG1o)."""
+    hook = f"{fake.base}/api/webhooks/2/{AGENTS_TOKEN}"
+    ping = nd.post_webhook(hook, {"embeds": [{"title": "🙋 release v0.4.4 en brouillon, à publier"}]}, "t")
+    board = nd.post_webhook(hook, {"embeds": [{"title": nd.BOARD_TITLE, "color": nd.ORANGE, "description": (
+        "**🙋 T'attend**\n🙋 release v0.4.4 en brouillon, à publier — publier déploie Imladris · <t:1:R>\n\n"
+        "**🔄 En cours**\nRien ne tourne.")}]}, "t")
+    _published(tmp_path, monkeypatch, f"x\n\n<!-- #agents (REL1) : ping={ping} board={board} — effacés à la publication -->")
+    assert ping not in fake.messages
+    card = fake.messages[board]["embeds"][0]
+    assert "en brouillon" not in card["description"]
+    assert card["description"].startswith("**🙋 T'attend**\nNothing waits for you.\n") and card["color"] == nd.GREY
 
 
 def test_without_discord_the_draft_succeeds_and_nothing_is_sent(repo, tmp_path, capsys):
@@ -2157,26 +2173,26 @@ def test_a_release_s_story_on_releases_the_draft_then_the_publication(repo, tmp_
 
     # The draft, ready: its card, a button to it, its notes in short; no ping, no mention.
     ((card, body),) = _releases_cards(releases)
-    assert card["title"] == "📦 v0.4.4 en brouillon — two commands" and card["url"] == url
+    assert card["title"] == "📦 v0.4.4 ready to publish — two commands" and card["url"] == url
     assert card["description"] == ("Added · Fixed\n• A release in two commands \\(REL1\\).\n"
                                    "• Something that was wrong.\n"
-                                   "Cherche v0.4.4 en tête des releases du dépôt (visible de ses membres seulement).")
+                                   "Look for v0.4.4 at the top of the repository's releases (visible to its members only).")
     assert body["components"] == [{"type": 1, "components": [
-        {"type": 2, "style": 5, "label": "Ouvrir les releases (le brouillon en tête)", "url": url}]}]
+        {"type": 2, "style": 5, "label": "Open the releases (the unpublished one first)", "url": url}]}]
     assert "content" not in body and body["allowed_mentions"] == {"parse": []} and body["flags"] == nd.SILENT
     assert "Sur #releases : sa carte" in capsys.readouterr().out
 
     # #agents keeps its line and its ping (REL1), unchanged.
     (ping,) = [b for b in releases.webhook_posts(AGENTS_TOKEN) if b.get("content")]
-    assert ping["content"] == "<@42>" and ping["embeds"][0]["title"] == "🙋 release v0.4.4 en brouillon, à publier"
+    assert ping["content"] == "<@42>" and ping["embeds"][0]["title"] == "🙋 release v0.4.4 to publish"
 
     # Published: its card on #releases, the draft's card kept; the ping on #agents deleted (REL1).
     (edit,) = [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "edit"]]
     monkeypatch.setenv("EREGION_DISCORD_WEBHOOK_CI", f"{releases.base}/api/webhooks/1/CI-SECRET-rel")
     _published(tmp_path, monkeypatch, edit["notes"])
     cards = _releases_cards(releases)
-    assert [c["title"] for c, _ in cards] == ["📦 v0.4.4 en brouillon — two commands", "🏷️ v0.4.4 publiée"]
-    assert cards[1][0]["description"] == "v0.4.4 — x\nle CD d'Imladris la déploie : voir #deploy"
+    assert [c["title"] for c, _ in cards] == ["📦 v0.4.4 ready to publish — two commands", "🏷️ v0.4.4 published"]
+    assert cards[1][0]["description"] == "v0.4.4 — x\nImladris's CD deploys it: see #deploy"
     assert releases.webhook_posts("CI-SECRET-rel") == []                       # it left #ci
     ids = [m for m, v in releases.messages.items() if v["embeds"][0]["title"] in [c["title"] for c, _ in cards]]
     assert len(ids) == 2                                                        # never deleted
@@ -2199,7 +2215,7 @@ def test_the_link_posted_never_moves_when_github_moves_the_draft_s(repo, tmp_pat
     assert "untagged-" not in sent                                    # neither the first URL nor the last
     (ping,) = [b for b in releases.webhook_posts(AGENTS_TOKEN) if b.get("content")]
     assert ping["embeds"][0]["url"] == "https://github.com/o/r/releases"
-    assert "[brouillon](https://github.com/o/r/releases)" in _board(releases)[0]["description"]
+    assert "[releases](https://github.com/o/r/releases)" in _board(releases)[0]["description"]
     ((card, body),) = _releases_cards(releases)
     assert card["url"] == body["components"][0]["components"][0]["url"] == "https://github.com/o/r/releases"
     assert "en tête de https://github.com/o/r/releases" in capsys.readouterr().out
@@ -2244,14 +2260,14 @@ def test_a_failing_releases_webhook_never_fails_the_draft_nor_keeps_agents(repo,
     assert "Sur #releases" not in captured.out
     # #agents still got its line and ping, and the marker went into the notes.
     (edit,) = [c for c in gh_calls(tmp_path) if c["args"][:2] == ["release", "edit"]]
-    assert "<!-- #agents (REL1) : ping=" in edit["notes"]
+    assert "<!-- #agents (REL1): ping=" in edit["notes"]
 
 
 def test_a_failing_agents_webhook_never_keeps_the_releases_card(repo, tmp_path, capsys, releases):
     releases.fail["/api/webhooks/2"] = 500
     prepared(repo, capsys)
     assert rel.main(["release-draft", "0.4.4"]) == 0
-    assert [c["title"] for c, _ in _releases_cards(releases)] == ["📦 v0.4.4 en brouillon — x"]
+    assert [c["title"] for c, _ in _releases_cards(releases)] == ["📦 v0.4.4 ready to publish — x"]
 
 
 def test_the_dry_run_sends_nothing_to_releases(repo, tmp_path, capsys, releases):
@@ -2426,11 +2442,11 @@ def test_another_release_s_ping_is_not_this_one_s(repo, tmp_path, capsys, fake, 
     ping = state["waiting"][0]["ping"]
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"action": "published", "release": {
-        "tag_name": "v0.4.5", "body": f"<!-- #agents (REL1) : ping={ping} board={state['board']} -->"}}))
+        "tag_name": "v0.4.5", "body": f"<!-- #agents (REL1): ping={ping} board={state['board']} -->"}}))
     monkeypatch.setenv("GITHUB_EVENT_NAME", "release")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     assert nd.github() == 0
-    assert ping in fake.messages and "release v0.4.4 en brouillon" in fake.messages[state["board"]]["embeds"][0][
+    assert ping in fake.messages and "release v0.4.4 to publish" in fake.messages[state["board"]]["embeds"][0][
         "description"]
 
 
@@ -2449,7 +2465,7 @@ def test_the_line_notify_yml_took_off_never_comes_back(repo, tmp_path, capsys, f
     ad.command({}, nd.load_config())                      # an elrond event within the five minutes
     board, state = _board(fake)
     assert len([r for r in fake.requests if "/releases/tags/" in r["path"]]) == asked + 1
-    assert state["waiting"] == [] and "en brouillon" not in board["description"]
+    assert state["waiting"] == [] and "to publish" not in board["description"]
 
 
 def test_a_draft_made_again_replaces_the_stale_link_and_ping(fake, tmp_path):
