@@ -25,6 +25,7 @@ from __future__ import annotations
 import os
 import time
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import pytest
 from hypothesis import HealthCheck, event, settings, strategies as st
@@ -91,7 +92,10 @@ class LiftMachine(RuleBasedStateMachine):
         lift_holds.HOLDS_FILE = self.home / "lift_holds.json"
         lift_signals.SIGNALS_FILE = self.home / "lift_signals.json"
         probation.PROBATION_DIR = self.home / "probation"
-        self.t0 = rw._NOW = time.time()
+        # REL084b: a whole second. Every moment of the test is then t0 plus whole minutes, exact as a float, a
+        # datetime and an ISO text — the door's read ends on a whole second (lift_facts._iso): a fraction of the
+        # real clock made a gesture at the read's own moment fall out of it, or not, by the run.
+        self.t0 = rw._NOW = float(int(time.time()))
         self.zone_iso, self.zone_now, self.injector_known = zone_iso, zone_now, injector_known
         _event("built")
         saved = {k: os.environ.get(k) for k in ("GLORFINDEL_INJECTOR_PRINCIPALS", "GLORFINDEL_LIFT_LOG_SETTLE_S")}
@@ -238,7 +242,11 @@ class LiftMachine(RuleBasedStateMachine):
         if d["escalate"]:
             return
         try:     # tour 3: the production entry point — the verdict read once, the door read again, the lock
-            out, verdict = gesture(sig, self.vm, self.c)
+            # REL084b: the gesture reads the door again up to the real clock (or the verdict's moment, never
+            # before); the test's clock runs ahead of it, so the gesture is given the test's — a gesture made
+            # after the verdict, in the test's time, is read by the product as the oracle counts it.
+            with mock.patch("time.time", self._now):
+                out, verdict = gesture(sig, self.vm, self.c)
         except LiftHeld:
             _event("gesture: held at the gesture")
             return
@@ -379,6 +387,33 @@ def test_the_machine_lifts_sometimes():
         m.watch_pass(30)
         m.watch_pass(30)
         assert [v.get("kind") for _, _, v in m.emitted] == ["probation"]
+    finally:
+        m.teardown()
+
+
+@pytest.mark.parametrize("after_s, gesture_s, child", [(None, 0, True), (0, 0, True), (60, 60, True),
+                                                       (60, 120, True), (300, 300, True), (60, 60, False)])
+def test_a_third_party_after_the_exercise_verdict_holds_the_gesture(after_s, gesture_s, child):
+    """REL084b (#1939): what the release gate's run found (seed 588052021, LV3 at the gesture) — a proven
+    exercise noted, then a third party acting on a child of the VM (`child`) or on the VM itself (a
+    runCommand) `after_s` after the verdict (its very moment included), its event in the log at once, then
+    the gesture `gesture_s` after the verdict. The gesture reads the door again up to its own moment: the
+    third party seen, no exercise lifts. `None`: nobody acts — the same exercise lifts (no void)."""
+    m = LiftMachine()
+    try:
+        m.build(zone_iso="bench", zone_now="bench", window="covers", injector_known=True, uri_children=True,
+                orodruin_first=True, restore_after=1, drill=True)
+        m.watch_pass(30)
+        m.watch_pass(30)
+        assert [v.get("kind") for _, _, v in m.emitted] == ["exercise"]
+        noted = m._now()
+        if after_s is not None:
+            m.minutes += after_s / 60       # the test's clock moves, no pass of the watch between
+            m.act(THIRD_A, back=0, delay=0, child=child)
+            assert m.gestures[-1]["at"] == noted + after_s
+        m.minutes += (gesture_s - (after_s or 0)) / 60
+        m.gesture()                         # its LV3 would fail on an exercise lifted with THIRD_A seen
+        assert m.lifted is (after_s is None)
     finally:
         m.teardown()
 

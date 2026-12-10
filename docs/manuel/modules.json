@@ -4207,8 +4207,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A block's text says what isolating the VM would cut, by the VM's system, read in what the watch already holds (the block's cut that answered Windows, else the cycle's enquiry), never by a call: under Linux its host TCP sessions, under Windows nothing either, unknown no promise (under Linux only, not under Windows); the card, the feed and the reason of a block's check brought down by its cut say it alike; mutants M8648-M8653 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "ISO6c"
    ],
@@ -5680,8 +5681,9 @@
    "composant": "orodruin",
    "poste": "o-executer",
    "nom": "The drill's image reads its rhythm in the arming (weekdays, each once, and one UTC hour) and bounds it: a rhythm out of its cap disarmed, once a day at most whatever the rhythm (23 h apart, a slot never played twice), a permit of another rhythm refused; the pulse says the rhythm armed; an arming without a rhythm plays at the drill file's, the bench unchanged; mutants M6141-M6146 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2a"
    ],
@@ -5693,8 +5695,9 @@
    "composant": "orodruin",
    "poste": "o-executer",
    "nom": "The arming takes its rhythm, DAYS= AT= (both or neither, on the command line only), refused before any write out of the image's cap; the scheduled start wakes Orodruin each armed day (drill_autostart_at, a weekDays array), the arming says the value to apply; a rhythm whose permit would expire under the channel's retention refused; the check says the rhythm and where it comes from, the cost said; without DAYS, DRL1's arming unchanged; the disarming never stopped by a variable it ignores; mutants M6147-M6151, M6157 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2b"
    ],
@@ -5706,8 +5709,9 @@
    "composant": "orodruin",
    "poste": "o-executer",
    "nom": "The drill's arming and disarming hardened: the disarming reads neither DRILL nor TARGETS, nothing it does not use stops it; an arming failing once its file is written stops the timer and says it; the channel's retention is Terraform's output first, RETENTION= only when the state does not read, a digit out of ASCII refused; a MAKEFLAGS or GNUMAKEFLAGS exported refused by the check and the arming; weekDays declared an array, checked in the template; without DAYS, DRL1's arming unchanged to the byte; mutants M7691-M7695 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2e"
    ],
@@ -5719,8 +5723,9 @@
    "composant": "console",
    "poste": "k-suivre",
    "nom": "Imladris and the console follow the drill's rhythm armed: read in the permit, never in the pulse alone (another rhythm in the pulse: re-arm expected); a tue,fri drill expects Friday's slot, its absence not_run for Friday's slot, never an alarm for a day not armed; Orodruin silent after the rhythm's largest gap plus a day; 90 days of states kept; the console says DRILL, the rhythm, the next allowed, and the arming's commands to copy, never arms; a drill armed without a rhythm unchanged in what Imladris judges; mutants M6152-M6156 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2c"
    ],
@@ -5732,8 +5737,9 @@
    "composant": "orodruin",
    "poste": "o-executer",
    "nom": "The drill's rhythm, what remained: the image closes on a registry slot that does not read, checks the slot's window again under its lock (one reading of the clock), refuses an empty day in DAYS; Imladris says a disagreement at once on the common slot (its result kept under before:), the arming's pulse of another rhythm as arming_rhythm, keeps the mark of a slot played apart from its last state (next allowed never erased), never keeps a slot to come, mentions an unread channel at the rhythm armed's silence (decision of 09/12); the commands to copy name VM_NAME; a registry emptied or a clock moved on Orodruin said as a limit; mutants M6158-M6160, M6384-M6385, M7696-M7700 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2d"
    ],
@@ -5745,8 +5751,9 @@
    "composant": "console",
    "poste": "k-suivre",
    "nom": "The drill's minor points: the bot's thread posts this slot's result once settled under re-arm expected, never one message per code of the wait; a slot missed under a disagreement said first by the bot and red in the console, its mention kept; the console names the Logic App's apply (make orodruin-plan, then make orodruin-lock) before the arming for another rhythm, the same rhythm's commands unchanged to the byte (the line that shows them new); the arming's guard refuses an assignment in an exported MAKEFLAGS (an escaped blank, a newline or a $ included), make -e and --eval, and cannot be replaced (an override): against an accident, no boundary against a hostile environment; one line per bound held by a test; mutants M7762-M7770 and M5393-M5395 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2f"
    ],
@@ -5758,8 +5765,9 @@
    "composant": "orodruin",
    "poste": "o-executer",
    "nom": "The drill's arming guard holds under make -i: the guard, DRILL and TARGETS required, and the call to drill_ops.py in one shell, so a refusal stops the call (typed -i, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS); the disarming untouched; measured under make 4.3 and 4.4.1; the console's same-rhythm line leaves the Logic App's apply to the check, never promising none; mutants M5396-M5398 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "DRL2g"
    ],
@@ -5771,8 +5779,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "make -i refused by the Makefile, for every target, before anything runs: typed, --ignore-errors, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS, read from the first word of MAKEFLAGS (an i in a long option or a value does not count); no recipe, prerequisite or read $(shell) runs, the refusal said; a MAKEFLAGS or GNUMAKEFLAGS given on the command line, which hid -i from it, refused first in its own words; no .IGNORE declared, no MAKEFLAGS assigned; --eval, MAKEFILES and -f left out, said; measured under make 4.3 and 4.4.1; mutants M5399-M5405 and M5164-M5167 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "MKI1"
    ],
@@ -7785,11 +7794,13 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "Azure's invariant machine runs in a job of its own, required everywhere: the test suite no longer shares its thirty minutes with it, and a release waits for both machine jobs to be green",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.8.4",
    "lots": [
     "CIJ1",
-    "MIN084"
+    "MIN084",
+    "REL084b"
    ],
    "issue": 1923,
    "doc": "docs/operations.md"
