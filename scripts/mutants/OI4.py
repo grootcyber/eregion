@@ -44,7 +44,7 @@ TESTS = {
     "M6051": NO_SSH + " " + AUDIT,
     "M6052": NO_SSH + " " + AUDIT,
     "M6053": T + "test_orodruin_start_pays_nothing_for_nothing",
-    "M6054": T + "test_an_empty_output_is_not_a_stopped_vm_the_ip_is_static",
+    "M6054": T + "test_an_answer_that_is_not_an_ipv4_is_said_as_such_never_empty",
     "M6055": T + "test_plugins_missing_say_the_init_of_this_station",
     "M6056": R + "test_a_provider_lock_changed_since_the_tag_before_ends_the_draft_s_notes_with_its_gesture",
 }

@@ -35,6 +35,7 @@ NO_STATE = 5       # no state here: no outputs at all
 UNKNOWN_OUTPUT = 6  # the state has outputs, but not public_ip
 NO_TERRAFORM = 7   # terraform not on PATH
 OTHER = 8          # any other error: its first line
+NOT_IPV4 = 9       # terraform answered (exit 0), but not an IPv4 address: an IPv6, a typo, a stray line
 
 TIMEOUT_S = 60
 MAX_CAUSE = 160
@@ -44,16 +45,18 @@ HOSTS = {
     "imladris": ("Imladris", "infra/glorfindel-host", "imladris"),
 }
 
-# Errors that `terraform init` repairs, as terraform words them (1.5 to 1.14).
+# Errors that `terraform init` repairs, as terraform words them (1.5 to 1.14): their titles, and its own
+# instruction, quoted (« run "terraform init" »). Never « terraform init » alone: an error that only
+# mentions it (a path, a log line) is not said to be repaired by it.
 _INIT_MARKERS = (
     "required plugins are not installed",
     "inconsistent dependency lock file",
     "backend initialization required",
+    "backend configuration changed",
+    "plugin reinitialization required",
     "module not installed",
     "missing required provider",
-    "please run \"terraform init\"",
     "run \"terraform init\"",
-    "terraform init",
 )
 _NO_STATE_MARKERS = ("no outputs found",)
 _EMPTY_MARKERS = ("unsupported value for raw output",)
@@ -104,7 +107,7 @@ def classify(rc: int, out: str, err: str) -> int:
     if any(m in both for m in _EMPTY_MARKERS):
         return EMPTY
     if rc == 0:
-        return EMPTY
+        return NOT_IPV4 if value else EMPTY
     return OTHER
 
 
@@ -124,6 +127,9 @@ def message(case: int, host: str, cause: str) -> str:
     if case == EMPTY:
         return (f"{head}: the output is empty. Its public IP is static (it reads with the VM stopped): "
                 f"the state does not carry it. make {target}-plan, then make {target}-up.")
+    if case == NOT_IPV4:
+        return (f"{head}: the output is not an IPv4 address ({cause or 'unreadable'}): nothing is sent to it. "
+                f"make {target}-plan, then make {target}-up.")
     if case == NO_TERRAFORM:
         return f"{head}: terraform is not installed or not on PATH."
     return f"{head}: {cause or 'terraform failed without a message'}."
@@ -143,7 +149,10 @@ def read(host: str, cmd: list[str]) -> tuple[int, str, str]:
     case = classify(proc.returncode, proc.stdout, proc.stderr)
     if case == OK:
         return OK, proc.stdout.strip(), ""
-    cause = first_line(proc.stderr) or first_line(proc.stdout)
+    if case == NOT_IPV4:
+        cause = first_line(proc.stdout)         # what it answered instead, scrubbed and bounded
+    else:
+        cause = first_line(proc.stderr) or first_line(proc.stdout)
     return case, "", message(case, host, cause)
 
 

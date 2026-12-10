@@ -102,15 +102,46 @@ def test_an_unknown_output_says_the_module_was_not_applied_up_to_it(tmp_path):
     assert "no output public_ip" in res.stderr and "make orodruin-plan" in res.stderr
 
 
-@pytest.mark.parametrize("out,err,rc", [("", "", 0), ("\n", "", 0), ("", NULL, 1), ("2001:db8::1", "", 0),
-                                        ("10.0.0.300", "", 0), ("not an ip", "", 0)])
+@pytest.mark.parametrize("out,err,rc", [("", "", 0), ("\n", "", 0), ("", NULL, 1)])
 def test_an_empty_output_is_not_a_stopped_vm_the_ip_is_static(tmp_path, out, err, rc):
     """Both public IPs are Static (infra/orodruin/main.tf, infra/glorfindel-host/main.tf): they read
-    with the VM stopped. Empty, null, or anything but an IPv4: nothing on stdout, said."""
+    with the VM stopped. Empty or null: nothing on stdout, said."""
     _fake_tf(tmp_path, out=out, err=err, rc=rc)
     res = _read(tmp_path)
     assert res.returncode == tf_ip.EMPTY and res.stdout == ""
     assert "the output is empty" in res.stderr and "static" in res.stderr
+
+
+@pytest.mark.parametrize("out", ["2001:db8::1", "10.0.0.300", "not an ip", "192.0.2.44\nmore"])
+def test_an_answer_that_is_not_an_ipv4_is_said_as_such_never_empty(tmp_path, out):
+    """Exit 0, but not an IPv4 address: nothing on stdout, and the line says what came instead — not
+    « empty », which would send the operator after a state that does carry a value."""
+    _fake_tf(tmp_path, out=out)
+    res = _read(tmp_path)
+    assert res.returncode == tf_ip.NOT_IPV4 and res.stdout == ""
+    assert "the output is not an IPv4 address" in res.stderr and "empty" not in res.stderr
+    assert out.splitlines()[0] in res.stderr and res.stderr.count("\n") == 1
+
+
+@pytest.mark.parametrize("err", ["Error: Failed to read /home/x/terraform init.log: permission denied\n",
+                                 "Error: state lock held by terraform init on another station\n"])
+def test_an_error_that_only_mentions_terraform_init_is_not_said_repaired_by_it(tmp_path, err):
+    """« terraform init » alone in an unknown error is no reason to send the operator to init: only
+    terraform's own titles, or its quoted instruction (« run "terraform init" »), say so."""
+    _fake_tf(tmp_path, err=err, rc=1)
+    res = _read(tmp_path)
+    assert res.returncode == tf_ip.OTHER and "-init" not in res.stderr
+    assert err.split(": ", 1)[1].split(":")[0].strip() in res.stderr     # its own first line, said as is
+
+
+@pytest.mark.parametrize("err", ["Error: Backend configuration changed\n",
+                                 "Error: Plugin reinitialization required. Please run \"terraform init\".\n",
+                                 'Error: Module not installed\n\nThis module is not yet installed. Run "terraform '
+                                 'init" to install all modules required by this configuration.\n'])
+def test_terraform_s_own_init_texts_still_say_the_init(tmp_path, err):
+    _fake_tf(tmp_path, err=err, rc=1)
+    res = _read(tmp_path)
+    assert res.returncode == tf_ip.NOT_INITIALISED and "make orodruin-init" in res.stderr
 
 
 def test_both_modules_keep_a_static_public_ip():

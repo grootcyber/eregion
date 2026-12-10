@@ -6552,7 +6552,15 @@ rien dire de la vraie cause.
 | Aucun état ici (le module jamais appliqué de ce poste, ou depuis un autre) | `no state on this station (…/terraform.tfstate has no outputs): … is not deployed, or was deployed from another station. make orodruin-up to deploy it.` | `make orodruin-up`, ou le poste qui tient l'état |
 | Un état sans output `public_ip` (appliqué par une version plus ancienne du module) | `the state has no output public_ip (applied by an older version of the module). make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
 | Un output vide | `the output is empty. Its public IP is static (it reads with the VM stopped): the state does not carry it. make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
+| Une réponse qui n'est pas une IPv4 (une IPv6, une adresse mal formée, une ligne de trop) | `the output is not an IPv4 address (<sa première ligne>): nothing is sent to it. make orodruin-plan, then make orodruin-up.` | le plan, puis l'apply |
 | `terraform` absent du PATH | `terraform is not installed or not on PATH.` | l'installer |
+| Une autre erreur de `terraform` | sa première ligne | selon elle |
+
+Le geste `make …-init` ne vient que des textes de `terraform` qui le disent : un titre d'erreur
+(« Required plugins are not installed », « Inconsistent dependency lock file », « Backend initialization
+required », « Backend configuration changed », « Plugin reinitialization required », « Module not
+installed », « Missing required provider ») ou sa consigne entre guillemets, `run "terraform init"`. Une
+erreur qui ne fait que nommer `terraform init` (un chemin, un verrou) est une autre erreur, dite telle quelle.
 
 L'erreur de `terraform` passe en une ligne, bornée, sans identifiant d'abonnement (un
 `/subscriptions/…` ou un GUID y est masqué). Les deux IP publiques sont **statiques** (les deux
@@ -6568,7 +6576,9 @@ Ce que les cibles font d'une adresse vide :
   l'adresse elle-même avant (`tests/unit/test_tf_ip.py` le vérifie sur tout le Makefile).
 - **`orodruin-start`** lit l'adresse avant `az vm start` (`orodruin-start-address`) : sans elle, la VM
   n'est pas démarrée, rien n'est payé pour une mise à jour qui ne pourrait pas joindre la VM.
-  `NO_UPDATE=1` ne parle pas à la VM et n'a pas besoin de l'adresse.
+  `NO_UPDATE=1` ne parle pas à la VM : l'adresse n'est alors pas lue du tout, et rien n'est dit pour
+  rien. Le refus propose `make orodruin-start NO_UPDATE=1 VM_ID=<l'id de vm-orodruin>` : l'id vient du
+  même état, qui ne se lit pas non plus.
 - **`orodruin-plan`, `-up`, `-lock`, `-down`** passent l'adresse d'Imladris à Terraform
   (`TF_VAR_watch_public_ip`, la règle d'IP du pare-feu du compte du canal). Vide, la cible le dit avec
   sa cause et continue, sans rien changer à Terraform : le module la retire de `ip_rules`
