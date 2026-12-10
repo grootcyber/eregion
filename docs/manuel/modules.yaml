@@ -3605,7 +3605,7 @@ briques:
   - id: s-openssl-exacte
     composant: socle
     poste: s-signer
-    nom: "Both images start from the Debian 13.8 base, which carries the zlib1g and libc fixes (their two layers removed), and install openssl, libssl3t64 and openssl-provider-legacy at their exact fixed version: the one exception written and dated, the release gate unchanged"
+    nom: "Both images start from the Debian 13.8 base, which carries the zlib1g and libc fixes (their two layers removed), and install openssl, libssl3t64 and openssl-provider-legacy at their exact fixed version: the first exception written and dated (LIBC2 adds the second to the same layer), the release gate unchanged"
     etat: livree
     release: "0.7"
     version: "0.8.0"

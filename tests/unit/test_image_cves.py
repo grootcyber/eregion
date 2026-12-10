@@ -276,8 +276,9 @@ def _instructions(text: str) -> list[str]:
 
 
 def _exception(text: str) -> str:
-    """The exceptions as written: their comments, from the first one's « # OSSL1 (#1784) », through the layer."""
-    start = text.index("# OSSL1 (#1784)")
+    """The exceptions as written: their comments, from the first one's « # <LOT> (#N) » (EXCEPTIONS[0], whichever
+    it is), through the layer: removing one exception leaves the others' comments and this test standing."""
+    start = text.index(f"# {EXCEPTIONS[0]} (#{ISSUES[EXCEPTIONS[0]]})")
     return text[start:text.index(EXCEPTION_RUN, start) + len(EXCEPTION_RUN)]
 
 
@@ -361,8 +362,9 @@ def test_the_written_exceptions_are_the_only_packages_installed_and_the_earlier_
     for name in IMAGES:
         text = _dockerfile(name)
         assert tuple(re.findall(r"(?m)^# ([A-Z][A-Z0-9-]*) \(#\d+\) — ", text)) == EXCEPTIONS, name
-        assert [i for i in _instructions(text) if "apt-get" in i] == [EXCEPTION_INSTRUCTION], name
-        assert _installed(EXCEPTION_INSTRUCTION) == expected, name
+        (layer,) = [i for i in _instructions(text) if "apt-get" in i]
+        assert layer == EXCEPTION_INSTRUCTION, name
+        assert _installed(layer) == expected, (name, _installed(layer))
         assert not re.search(r"\bzlib1g=", text), name
         assert not re.search(r"\blibc(6|-bin)=2\.41-12\+deb13u5\b", text), name
 
@@ -380,7 +382,8 @@ _SAID = {
               "Remove libc6 and libc-bin from the layer as soon as the base digest carries them at "
               "2.41-12+deb13u6 or newer", "in the very PR of Dependabot's bump that brings it",
               "the layer itself leaves with the last of its exceptions",
-              "the build breaks loudly, as for OSSL1 — on purpose"),
+              "apt-get no longer finds it and the build breaks loudly — on purpose",
+              "never another version slipped in unseen"),
 }
 
 
