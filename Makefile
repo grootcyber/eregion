@@ -1,10 +1,22 @@
+# MKI2 (#1938) : make --eval (ou -E) refusé, tapé ou venu d'un MAKEFLAGS ou d'un GNUMAKEFLAGS exporté,
+# quelle que soit sa valeur : son texte est lu avant ce Makefile et peut défaire ses gardes (un
+# --eval=MAKEFLAGS= vidait, sous make 4.3, la variable que lit le refus de -i ci-dessous). Ce bloc vient
+# donc le premier, et ne lit pas que MAKEFLAGS : make définit, pour tout --eval, sa variable interne
+# -*-eval-flags-*- (origine « automatic », mesuré sous 4.3 et 4.4.1), qu'aucun texte ne change, ni
+# affectation, ni override, ni undefine ; le mot --eval=… de MAKEFLAGS en second, si un make à venir la
+# renommait (une valeur tapée, NOTE=--eval, n'en est pas un). Le texte d'un --eval est lu avant ce bloc :
+# ce qu'il lance lui-même ($(shell …), include) tourne avant le refus. Il protège d'un accident, pas d'un
+# environnement hostile (comme un MAKEFILES exporté, ou make -f <autre fichier>, non refusés).
+ifneq (,$(filter-out undefined,$(origin -*-eval-flags-*-))$(filter --eval=%,$(MAKEFLAGS)))
+$(error make --eval (or -E, typed or in an exported MAKEFLAGS or GNUMAKEFLAGS) puts text before the Makefile and could undo its guards: nothing done. Run it again without --eval)
+endif
 # MKI1 (#1933) : make -i refusé, à la lecture, avant tout le reste du Makefile. Sous -i (tapé, ou
 # --ignore-errors, ou un i dans un MAKEFLAGS ou un GNUMAKEFLAGS exporté), make ignore l'erreur d'une
 # ligne de recette et celle d'un prérequis : l'exit 1 d'une garde sur sa propre ligne, ou d'une garde en
 # prérequis, ne retient plus la commande qu'elle protège. Décision du 10/12 : refuser -i partout, plutôt
 # que de reprendre les cibles une à une. Le premier mot de MAKEFLAGS tient les drapeaux d'une lettre (il
 # est vide sans eux, d'où le - devant) : un i dans un mot long (--no-print-directory), dans une valeur
-# tapée (X=ici) ou dans l'argument d'une option ne compte pas. Ces deux blocs restent les premiers :
+# tapée (X=ici) ou dans l'argument d'une option ne compte pas. Ces deux blocs suivent le refus de --eval :
 # aucun $(shell), include ou $(eval) avant eux, rien ne tourne, ni cible, ni prérequis, ni $(shell) de
 # lecture. .IGNORE, qui ferait la même chose depuis le Makefile, n'est déclaré nulle part, ni aucune
 # affectation de MAKEFLAGS ou de GNUMAKEFLAGS, qui donnerait -i après eux (tests/unit/test_make_ignore.py).
@@ -2546,7 +2558,8 @@ orodruin-drill-check orodruin-drill-arm: export DRILL_RETENTION_GIVEN = $(value 
 # nom public d'orodruin-exercise : un refus prudent. Les drapeaux seuls passent.
 # La garde ne se remplace pas :
 # override (ni la ligne de commande, ni MAKEFLAGS, ni -e n'y touchent). make -e (l'environnement devant le
-# Makefile) et --eval (du Makefile en plus) : refusés, d'où qu'ils viennent. Ses limites : Linux seulement
+# Makefile) et --eval (du Makefile en plus) : refusés, d'où qu'ils viennent ; --eval l'est d'abord par la
+# tête du Makefile (MKI2), ce refus-ci le double. Ses limites : Linux seulement
 # (sans /proc, elle ne voit rien et laisse passer) ; un make appelé par un autre make, ou un MAKELEVEL
 # exporté dans le shell (MAKELEVEL > 0 venu de l'environnement, make ne distingue pas les deux), n'est pas
 # jugé, son MAKEFLAGS venant de son parent ; make -n n'exécute rien. Elle protège d'un accident ; contre
