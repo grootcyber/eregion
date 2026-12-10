@@ -1861,17 +1861,31 @@ point de jeton d'une identité managée peut garder jusqu'à 24 h selon Microsof
 `AuditLog.Read.All` en plus (LOGF2). **Refusés** : un jeton d'utilisateur (`scp` : `az login` sous un
 compte d'utilisateur, sur un poste — la watch lit Graph sous un principal de service ou une identité
 managée), tout autre droit d'application (une écriture, un autre `*.Read.All` comme
-`Directory.Read.All`), un rôle d'annuaire (Directory Readers compris). Refusé, Graph n'est pas lu
-avec ce jeton : le plan garde la ligne du journal, `Verify` dit « unreadable », la fraîcheur des
-journaux juge AuditLogs et SigninLogs à 7 jours ; la watch continue de tourner. **Où elle le dit** :
-une ligne de son journal par jeton et par lecteur (une carte, une passe de Verify, la fraîcheur :
+`Directory.Read.All`), un rôle d'annuaire (Directory Readers compris), un jeton illisible : vide, ou
+qui n'est pas un JWT compact — exactement trois segments en base64url, l'en-tête et la charge utile
+des objets JSON (V28b, #1955). Refusé, Graph n'est pas lu avec ce jeton, aucune requête ne part : le
+plan garde les valeurs de la ligne du journal et ne laisse « non lus » que les paramètres qui
+dépendent d'une lecture refusée ; chaque étape que `Verify` vérifie par Graph dit « unreadable »,
+jamais « held », et la carte suit les règles de Verify (`docs/glorfindel.md`) : une étape obligatoire
+refusée la laisse « unreadable » (sauf une autre « not held », qui l'emporte), une étape facultative
+n'est pas comptée — refusée après une étape obligatoire lue, elle ne change pas le verdict ; la
+fraîcheur des journaux juge AuditLogs et SigninLogs à 7 jours ; la watch continue de tourner. **Où
+elle le dit** : une ligne de son journal à chaque changement de jeton, par lecteur (une carte, une
+passe de Verify, la fraîcheur ; un retour à un jeton déjà refusé la redit :
 `watch: Microsoft Graph not read with its token, refused (V28a): its token carries more than the
 watch's reads (<droits>) …`), et la même raison dans chaque
 paramètre non lu du plan, dans `Verify` et dans la fraîcheur des journaux de la console (« the
 watch's Graph token refused (…) »). Retirer le droit en trop suffit : le jeton suivant rend la
 lecture. Une des quatre lectures qui manque ne refuse rien (sa lecture dit déjà « unreadable ») :
-la watch la nomme, une fois par jeton et par lecteur (une carte, une passe de Verify, la fraîcheur)
-(`watch: its Graph token lacks …`).
+la watch la nomme, une fois à chaque changement de jeton, par lecteur (une carte, une passe de
+Verify, la fraîcheur) (`watch: its Graph token lacks …`).
+
+**Les limites de ce jugement** (V28b, #1955). La raison d'un refus nomme les valeurs de `roles` qui
+ont la forme d'un nom de permission (cinq au plus) et jusqu'à trois `wids` : dans un jeton de Graph,
+ce sont des noms de permission de Graph et des identifiants de modèle des rôles intégrés d'Entra,
+les mêmes dans tous les tenants — ni secret ni identifiant du client. Le contrôle est local : il lit
+les claims du jeton sans vérifier ni sa signature ni son expiration ; c'est Graph qui les vérifie, et
+refuse un jeton forgé ou expiré.
 
 **Ce geste fait lui-même quatre cartes** `entra-app-consent` (mesuré au banc le 14/11) : quatre
 « Add app role assignment to service principal », dont le client est la watch. Depuis IR1f (#828),
