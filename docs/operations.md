@@ -44,8 +44,17 @@ dans un `MAKEFLAGS` ou un `GNUMAKEFLAGS` exporté. Sous `-i`, make ignorerait l'
 recette ou d'un prérequis, donc le refus d'une garde ; le Makefile le refuse en tête, à sa lecture,
 avant que rien ne tourne (`nothing done. Run it again without -i`). Les autres drapeaux (`-k`, `-j`,
 `-n`, `-s`, `-C`, `--no-print-directory`) passent comme avant, un make récursif aussi (sous un parent
-lancé avec `-i`, il refuse à son tour) ; le Makefile ne
-déclare pas `.IGNORE`, qui ferait la même chose.
+lancé avec `-i`, il refuse à son tour). **Un `MAKEFLAGS` ou un `GNUMAKEFLAGS` affecté sur la ligne de
+commande est refusé d'abord** (MKI1 r1) : tapé (`make -i MAKEFLAGS=`, `make MAKEFLAGS=--no-print-directory`),
+ou après le `--` d'un `MAKEFLAGS` ou d'un `GNUMAKEFLAGS` exporté (`MAKEFLAGS='i -- MAKEFLAGS='`). Un tel
+`MAKEFLAGS` remplace la valeur que lit le refus de `-i` alors que make garde `-i`, un tel
+`GNUMAKEFLAGS=i` donne `-i` sans l'écrire dans `MAKEFLAGS` ; le refus le dit avec ses mots (`MAKEFLAGS
+or GNUMAKEFLAGS given on the command line would hide make's own flags from the -i check: nothing
+done`). Passe les drapeaux eux-mêmes (`make --no-print-directory …`), ou exporte `MAKEFLAGS` sans
+affectation dedans (`export MAKEFLAGS=--no-print-directory`). Le Makefile ne déclare pas `.IGNORE`, qui
+ferait la même chose, ni n'affecte `MAKEFLAGS` ou `GNUMAKEFLAGS` (un test l'interdit). Restent hors de
+ce refus les gestes qui changent le Makefile lui-même : `make --eval='.IGNORE:'`, un `MAKEFILES`
+exporté, `make -f <autre fichier>`.
 
 ```bash
 # Workflow opérateur — Docker Compose (recommandé) ; le pas à pas, de zéro : docs/demarrer/ (GS1)
@@ -603,7 +612,8 @@ make orodruin-drill-disarm                                                      
 #     échappé, NOM\ =valeur, un saut de ligne ou un $ compris ; DRILL_VMS= aussi, refus prudent), et make
 #     -e ou --eval aussi (DRL2e, DRL2f ; Linux seulement ; un make récursif, ou un MAKELEVEL exporté dans
 #     le shell, n'est pas jugé). Sous make -i aussi : la garde et l'appel dans un seul shell (DRL2g) ;
-#     et make -i est refusé, pour toutes les cibles, à la lecture du Makefile (MKI1). La
+#     et make -i est refusé, pour toutes les cibles, à la lecture du Makefile, un MAKEFLAGS affecté
+#     sur la ligne de commande aussi (MKI1). La
 #     garde protège d'un accident ; contre un environnement hostile, ce
 #     n'est pas une frontière : un MAKEFILES exporté
 #     change le Makefile avant elle, un SHELL= ou un MAKELEVEL= venus de MAKEFLAGS entrent dans sa ligne

@@ -5770,7 +5770,7 @@
    "id": "s-make-i-refuse",
    "composant": "socle",
    "poste": "s-signer",
-   "nom": "make -i refused by the Makefile, for every target, before anything runs: typed, --ignore-errors, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS, read from the first word of MAKEFLAGS (an i in a long option or a value does not count); no recipe, prerequisite or read $(shell) runs, the refusal said; no .IGNORE declared; measured under make 4.3 and 4.4.1; mutants M5399-M5404 caught",
+   "nom": "make -i refused by the Makefile, for every target, before anything runs: typed, --ignore-errors, or an i in an exported MAKEFLAGS or GNUMAKEFLAGS, read from the first word of MAKEFLAGS (an i in a long option or a value does not count); no recipe, prerequisite or read $(shell) runs, the refusal said; a MAKEFLAGS or GNUMAKEFLAGS given on the command line, which hid -i from it, refused first in its own words; no .IGNORE declared, no MAKEFLAGS assigned; --eval, MAKEFILES and -f left out, said; measured under make 4.3 and 4.4.1; mutants M5399-M5405 and M5164-M5167 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
