@@ -228,6 +228,8 @@ def test_orodruin_start_pays_nothing_for_nothing(tmp_path, case, err, rc, said):
     assert res.returncode != 0 and calls == [], (res.stderr, calls)
     assert "nothing is started, nothing is paid" in res.stderr and said in res.stderr
     assert "az vm start" not in res.stdout
+    # The gesture without an update gives the id too: it comes from the same state, which does not read.
+    assert "NO_UPDATE=1 VM_ID=" in res.stderr
 
 
 @pytestmark_make
@@ -242,11 +244,15 @@ def test_orodruin_start_with_its_address_starts_then_waits_for_it(tmp_path):
 
 @pytestmark_make
 def test_orodruin_start_without_update_needs_no_address(tmp_path):
-    """NO_UPDATE=1 never talks to the VM: started by its id, address or not."""
+    """NO_UPDATE=1 never talks to the VM: started by its id, address or not — and the address is not even
+    read (neither by the prerequisite nor by the ssh-keyscan line): no cause said for nothing."""
     _fake_tf(tmp_path, err=PLUGINS, rc=1)
     res, calls = _make(tmp_path, "orodruin-start", "NO_UPDATE=1", "VM_ID=/x/vm-orodruin")
     assert res.returncode == 0, res.stderr
     assert calls == ["az vm start --ids /x/vm-orodruin"]
+    assert "does not read" not in res.stderr and "No Orodruin address" not in res.stderr, res.stderr
+    log = tmp_path / "tf.log"
+    assert "public_ip" not in (log.read_text() if log.exists() else ""), log.read_text()
 
 
 def _rules(text):
@@ -308,7 +314,10 @@ def test_every_recipe_that_reaches_a_host_refuses_an_empty_address_first():
     assert check.startswith('ip="$(HOST_IP)"; [ -n "$$ip" ] || {') and 'known_host.sh "$$ip"' in check
     assert check.count("$(HOST_IP)") == 1
     start = re.search(r"(?m)^orodruin-start-address:\n\t(.*)\n", makefile).group(1)
-    assert '[ -n "$(ORO_IP)" ]' in start and "exit 1" in start
+    assert start.startswith('@$(if $(ORO_START_UPDATES),[ -n "$(ORO_IP)" ] || $(ORO_START_REFUSED),')
+    assert "exit 1; }" in re.search(r"(?m)^ORO_START_REFUSED = (.*)$", makefile).group(1)
+    # Without NO_UPDATE=1, the ssh-keyscan line reads the address again, into the shell, and refuses it empty.
+    assert 'ip="$(if $(ORO_START_UPDATES),$(ORO_IP))"; [ -n "$$ip" ] || {' in makefile
     assert re.search(r"(?m)^orodruin-start: orodruin-start-address$", makefile)
 
 

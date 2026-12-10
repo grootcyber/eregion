@@ -2467,9 +2467,13 @@ orodruin-stop:
 # ORO_CHECK_TIMEOUT (le run de contrôle du push) — sinon la VM démarrerait pour rien.
 # L'attente : 12 essais d'au plus 5 s, 5 s entre deux, 2 min au plus.
 # OI4 : son adresse lue d'abord (un prérequis : sa cause dite une fois), ou rien n'est démarré.
+# NO_UPDATE=1 ne parle pas à la VM : l'adresse n'est alors lue nulle part (ORO_START_UPDATES vide), ni
+# ici ni à la ligne du ssh-keyscan. Son id vient du même état : sans lui, VM_ID= le donne.
 unexport NO_UPDATE
+ORO_START_UPDATES = $(subst x1,,x$(value NO_UPDATE))
+ORO_START_REFUSED = { echo "✗ No Orodruin address (ORO_IP empty): nothing is started, nothing is paid. Or, without an update: make orodruin-start NO_UPDATE=1 VM_ID=<the id of vm-orodruin> (its id comes from the same state)" >&2; exit 1; }
 orodruin-start-address:
-	@[ "$$EREGION_NO_UPDATE" = 1 ] || [ -n "$(ORO_IP)" ] || { echo "✗ No Orodruin address (ORO_IP empty): nothing is started, nothing is paid. Or NO_UPDATE=1" >&2; exit 1; }
+	@$(if $(ORO_START_UPDATES),[ -n "$(ORO_IP)" ] || $(ORO_START_REFUSED),:)
 orodruin-start: export EREGION_DEPLOY_REF = $(value REF)
 orodruin-start: export EREGION_NO_UPDATE = $(value NO_UPDATE)
 orodruin-start: export EREGION_CHECK_TIMEOUT = $(value ORO_CHECK_TIMEOUT)
@@ -2483,7 +2487,8 @@ orodruin-start: orodruin-start-address
 	@case "$$EREGION_CHECK_TIMEOUT" in 0*|*[!0-9]*|'') echo "ORO_CHECK_TIMEOUT invalide : « $$EREGION_CHECK_TIMEOUT » (des secondes, au moins 1) : rien n'est démarré" >&2; exit 1;; esac
 	@echo "az vm start (vm-orodruin)" && az vm start --ids "$(ORO_VM_ID)"
 	@if [ "$$EREGION_NO_UPDATE" = 1 ]; then echo "  Démarrée sans mise à jour (NO_UPDATE=1) : l'image en service n'est ni lue ni changée ; make orodruin-check la dit"; exit 0; fi; \
-	 i=0; until ssh-keyscan -T 5 -t ed25519 "$(ORO_IP)" 2>/dev/null | grep -q .; do i=$$((i+1)); \
+	 ip="$(if $(ORO_START_UPDATES),$(ORO_IP))"; [ -n "$$ip" ] || { echo "✗ No Orodruin address (ORO_IP empty): nothing is sent, nothing is updated. The VM stays started: make orodruin-stop to stop it" >&2; exit 1; }; \
+	 i=0; until ssh-keyscan -T 5 -t ed25519 "$$ip" 2>/dev/null | grep -q .; do i=$$((i+1)); \
 	   [ $$i -lt 12 ] || { echo "✗ Orodruin ne répond pas en SSH (2 min) : rien n'est mis à jour, rien n'est armé. La VM reste démarrée : make orodruin-update quand elle répond, make orodruin-stop pour l'éteindre" >&2; exit 1; }; sleep 5; done; \
 	 $(ORO_SUBMAKE) orodruin-update || { echo "✗ La VM reste démarrée : make orodruin-stop pour l'éteindre, make orodruin-start NO_UPDATE=1 pour démarrer sans mise à jour" >&2; exit 1; }
 

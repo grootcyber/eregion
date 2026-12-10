@@ -27,8 +27,8 @@ MUTANTS = [
      'HOST_SSH_FINGERPRINT=',
      'HOST_SSH_FINGERPRINT='),
     ("M6053", "orodruin-start without its address prerequisite: the VM is started (and paid) for an address "
-     "that does not read, then waits for a ssh-keyscan of nothing (OI4)", MAKE,
-     "orodruin-start: orodruin-start-address\n", ""),
+     "that does not read, and only then refused (OI4)", MAKE,
+     "orodruin-start: orodruin-start-address\n", "orodruin-start:\n"),
     ("M6054", "any output of terraform with exit 0 taken for the address, IPv4 or not: a null, an IPv6 or a "
      "warning printed on stdout goes to ssh as the host (OI4)", TF_IP,
      "    if rc == 0 and is_ipv4(value):\n", "    if rc == 0 and value:\n"),
