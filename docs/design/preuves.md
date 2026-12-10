@@ -387,65 +387,65 @@ graine.
 
 **Déterministe pour une graine** : les lots ne dépendent que de la graine G, du nombre demandé et de la
 taille d'un lot. Le lot 0 joue sous G, le lot k sous les 8 premiers octets de `sha256("G:k")`, lus comme
-un entier, modulo 10⁹. L'horloge ne décide
-que du nombre de lots joués, jamais de ce qu'un lot joue. La graine est l'attribut de la classe de la
-machine, que `run_state_machine_as_test` lit ; la clé de la base d'Hypothesis (la source et la signature
-de la classe) ne change pas : un contre-exemple trouvé dans n'importe quel lot est enregistré là où le
-push suivant le rejoue. Le coût : chaque lot recommence par les petits exemples d'Hypothesis (au plus 50
-des 500), qu'un seul passage de 5 000 ne jouerait qu'une fois.
+un entier, modulo 10⁹. L'horloge ne décide que du nombre de lots joués, jamais de ce qu'un lot joue. La
+graine est l'attribut de la classe de la machine, que `run_state_machine_as_test` lit ; la clé de la base
+d'Hypothesis (la source et la signature de la classe) ne change pas : un contre-exemple trouvé dans
+n'importe quel lot est enregistré là où le push suivant le rejoue. Le coût : chaque lot recommence par les
+petits exemples d'Hypothesis (au plus 50 des 500), qu'un seul passage de 5 000 ne jouerait qu'une fois.
 
-**Ce que la machine dit**, une ligne stable par machine, dans la sortie et le résumé du job :
-`NGT2 Azure machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`. Le compte
-est ce qui a été demandé aux lots finis (leur `max_examples`), pas les séquences valides que compte
-Hypothesis : les machines n'ont ni `assume` ni filtre, et la ligne ne décide de rien. Sur un rouge, la
-ligne `a red in batch …` la remplace : le lot, la graine du lot et sa commande
-(`EREGION_HYPOTHESIS_SEED=<graine du lot> GLORFINDEL_INVARIANT_EXAMPLES=<taille>`), que
-`scripts/nightly_invariants.py` lit avant la graine du run : l'issue rejoue le lot seul, pas la nuit.
-**Sauf un rouge venu de la base** : chaque lot commence par rejouer les contre-exemples que la base
-d'Hypothesis a gardés (la phase `reuse`) ; un rouge de cette phase ne dépend d'aucune graine, et la
-commande du lot, sur un poste à la base vide, ne le rejoue pas. Seule la base le rejoue (un dispatch de la
-nuit, ou le push suivant). Il a été trouvé avant : par une nuit, dont l'issue est ouverte sous la même clé
-(l'invariant et sa classe) et que la nuit qui le rejoue commente, ou par une CI, déjà rouge. Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s
-(37 min) sous ses 45 ; la marge (15 et 8 min) tient ce que le budget ne compte pas : un lot plus long que
-le plus long vu, la réduction d'un contre-exemple (Hypothesis l'abandonne après environ 300 s,
-`MAX_SHRINKING_SECONDS`), la collecte (l'installation est une étape à part, hors de cette borne). La durée
-d'un lot de 500 est tirée des nuits, pas mesurée lot par lot : pour Azure sur Linux, environ 5 à 6,5 min,
-tirés des nuits coupées à 125 min le 04/12 et le 09/12 (le 09/12, 9 177 séquences commencées à 115 min,
-6,27 min par lot ; les 52 à 63 min pour 10 000 datent d'octobre ; le 01/11, l'étape passait déjà 95 min) ;
-pour AWS, **au moins 2,27 min** : le 09/12, 8 816 séquences commencées à 40 min, l'étape coupée à 45 (les
-nuits vertes de novembre, 21 à 42 min pour 10 000, ci-dessus, étaient plus rapides ; 19 min sur un poste,
-AWS1) ; 2,3 min retenues. L'arithmétique tient au pire, un lot entier commencé juste sous le budget puis un
-contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,3 + 5 = 44,3 min < 45 (0,7 min de
-marge). `tests/unit/test_workflows.py` la refait sur le workflow (NGT2c, #1961) : un budget sous son
-garde-fou mais pas sous sa borne avec un lot et une réduction (Azure à 114 min, AWS à 38) est rouge. Sur
-macOS, la machine d'Azure a joué ses 10 000 en 79 min le 03/12 et en 98 min le 07/12 et le 10/12 : sous son
-budget de 110 min, elle n'est pas coupée. Le workflow est posé (#1953) : chaque nuit dit désormais sa durée
-(le compte, son temps). Un lot qui ne
-finit jamais (une séquence bloquée) n'est pas arrêté par le budget, lu seulement entre deux lots : seul le
-garde-fou de CI13 (115 et 40 min) le signale (la séquence en cours, la pile de chaque fil), avant que
-la borne coupe l'étape ; hors de ce cas, il ne parle qu'au-delà du budget.
+**Ce que la machine dit**, une ligne stable par machine, dans la sortie et le résumé du job : `NGT2 Azure
+machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`. Le compte est ce qui a été
+demandé aux lots finis (leur `max_examples`), pas les séquences valides que compte Hypothesis : les machines
+n'ont ni `assume` ni filtre, et la ligne ne décide de rien. Sur un rouge, la ligne `a red in batch …` la
+remplace : le lot, la graine du lot et sa commande (`EREGION_HYPOTHESIS_SEED=<graine du lot>
+GLORFINDEL_INVARIANT_EXAMPLES=<taille>`), que `scripts/nightly_invariants.py` lit avant la graine du run :
+l'issue rejoue le lot seul, pas la nuit. **Sauf un rouge venu de la base** : chaque lot commence par rejouer
+les contre-exemples que la base d'Hypothesis a gardés (la phase `reuse`) ; un rouge de cette phase ne dépend
+d'aucune graine, et la commande du lot, sur un poste à la base vide, ne le rejoue pas. Seule la base le rejoue
+(un dispatch de la nuit, ou le push suivant). Il a été trouvé avant : par une nuit, dont l'issue est ouverte
+sous la même clé (l'invariant et sa classe) et que la nuit qui le rejoue commente, ou par une CI, déjà rouge.
+Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s (37 min) sous ses 45 ; la marge (15 et 8 min)
+tient ce que le budget ne compte pas : un lot plus long que le plus long vu, la réduction d'un contre-exemple
+(Hypothesis l'abandonne après environ 300 s, `MAX_SHRINKING_SECONDS`), la collecte (l'installation est une
+étape à part, hors de cette borne). La durée d'un lot de 500 est tirée des nuits, pas mesurée lot par lot :
+pour Azure sur Linux, environ 5 à 6,5 min, tirés des nuits coupées à 125 min le 04/12 et le 09/12 (le 09/12, 9
+177 séquences commencées à 115 min, 6,27 min par lot ; les 52 à 63 min pour 10 000 datent d'octobre ; le
+01/11, l'étape passait déjà 95 min) ; pour AWS, **au moins 2,27 min** : le 09/12, 8 816 séquences commencées à
+40 min, l'étape coupée à 45 (les nuits vertes de novembre, 21 à 42 min pour 10 000, ci-dessus, étaient plus
+rapides ; 19 min sur un poste, AWS1) ; 2,3 min retenues. L'arithmétique tient au pire, un lot entier commencé
+juste sous le budget puis un contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,3 + 5 =
+44,3 min < 45 (0,7 min de marge). `tests/unit/test_workflows.py` la refait sur le workflow (NGT2c, #1961) : un
+budget sous son garde-fou mais pas sous sa borne avec un lot et une réduction (Azure à 114 min, AWS à 38) est
+rouge. Sur macOS, la machine d'Azure a joué ses 10 000 en 79 min le 03/12 et en 98 min le 07/12 et le 10/12 :
+sous son budget de 110 min, elle n'est pas coupée. Le workflow est posé (#1953) : chaque nuit dit désormais sa
+durée (le compte, son temps). Un lot qui ne finit jamais (une séquence bloquée) n'est pas arrêté par le
+budget, lu seulement entre deux lots : seul le garde-fou de CI13 (115 et 40 min) le signale (la séquence en
+cours, la pile de chaque fil), avant que la borne coupe l'étape ; hors de ce cas, il ne parle qu'au-delà du
+budget.
 
 **Une graine par tranche** (`GLORFINDEL_INVARIANT_SLICE`, `tests/unit/hypothesis_seed.py`) : une graine
 donnée à un dispatch rejoue la tranche 1 et macOS ; la tranche 2 tire la sienne, pour ne pas rejouer les
-séquences de la tranche 1. Deux tranches ne jouent les mêmes séquences que si elles tirent la même graine
-(ou deux de leurs lots la même graine dérivée) : un tirage égal, environ une chance sur 10⁹, pas jamais.
-Le harnais de mutation (`scripts/mutation_check.py`) retire `GLORFINDEL_INVARIANT_SLICE`, `_BUDGET_S` et
-`_BATCH` de l'environnement de ses runs (NGT2b, #1945) : lancé là où une étape de la nuit les a posés, une
-tranche au-delà de la première tirerait sa graine par-dessus celle du tour, et un budget arrêterait une
-machine mutée avant ses séquences.
+séquences de la tranche 1. Deux tranches jouent les mêmes séquences si elles tirent la même graine : un
+tirage égal parmi 10⁹ graines, environ une chance sur 10⁹, pas jamais. Un lot d'une tranche peut aussi
+tomber sur la graine dérivée d'un lot de l'autre : une tranche de 5 000 a au plus 10 lots de 500, soit au
+plus 10 × 10 = 100 paires de lots par machine, de l'ordre d'une chance sur 10⁷ par nuit ; ce tirage ne
+rejoue qu'un lot, pas la tranche. Le harnais de mutation (`scripts/mutation_check.py`) retire
+`GLORFINDEL_INVARIANT_SLICE`, `_BUDGET_S` et `_BATCH` de l'environnement de ses runs (NGT2b, #1945) :
+lancé là où une étape de la nuit les a posés, une tranche au-delà de la première tirerait sa graine
+par-dessus celle du tour, et un budget arrêterait une machine mutée avant ses séquences.
 
-**La base, tranche par tranche.** Un cache d'`actions/cache` est immuable (« Dependency caching
-reference » de la documentation des Actions, « `cache` action usage » : *You cannot change the contents of
-an existing cache*) : deux tranches qui enregistrent la même clé en perdent une. Chaque tranche enregistre donc la sienne
-(`invariants-db-slice-N-<run>`) ; puis le job `database` restaure les deux de ce run dans un même dossier
-et l'enregistre sous `invariants-db-<run>`, le plus récent sous le préfixe que `ci.yml` et
-`release-gate.yml` restaurent (même page, « Cache key matching » : de plusieurs clés au même préfixe, la plus récente gagne). Chaque
-job de la nuit restaure la dernière base fusionnée, puis la dernière de chaque tranche : une nuit dont la
-fusion a échoué ne perd rien la nuit suivante. La fusion est une union parce que
+**La base, tranche par tranche.** Un cache d'`actions/cache` est immuable (« Dependency caching reference » de
+la documentation des Actions, « `cache` action usage » : *You cannot change the contents of an existing
+cache*) : deux tranches qui enregistrent la même clé en perdent une. Chaque tranche enregistre donc la sienne
+(`invariants-db-slice-N-<run>`) ; puis le job `database` restaure les deux de ce run dans un même dossier et
+l'enregistre sous `invariants-db-<run>`, le plus récent sous le préfixe que `ci.yml` et `release-gate.yml`
+restaurent (même page, « Cache key matching » : de plusieurs clés au même préfixe, la plus récente gagne).
+Chaque job de la nuit restaure la dernière base fusionnée, puis la dernière de chaque tranche : une nuit dont
+la fusion a échoué ne perd rien la nuit suivante. La fusion est une union parce que
 `DirectoryBasedExampleDatabase` nomme ses fichiers par leur contenu et que la restauration d'`actions/cache`
 extrait l'archive par-dessus le dossier sans le vider (`tar -xf … -P -C`, lu dans le code de la v5) :
-**hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit en tranches (après #1953) la mesure : le
-journal du job `database` dit les deux restaurations, et la base fusionnée doit compter les fichiers des
+**hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit en tranches (après #1953) la mesure
+: le journal du job `database` dit les deux restaurations, et la base fusionnée doit compter les fichiers des
 deux tranches.
 
 **Le délai d'une fusion manquée.** Les clés des tranches gardent le préfixe `invariants-db-` que restaurent

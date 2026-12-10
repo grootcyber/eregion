@@ -16,12 +16,13 @@ renewal), from its claims, no call — an application's token (no `scp`), its ap
 `WATCH_READS` and `WATCH_ALSO` (LOGF2's `AuditLog.Read.All`), no directory role (`wids` beyond
 `APP_DEFAULT_WIDS`). Anything else — a write, any other read, a user's token, claims of no list, a
 token not readable — and Graph is not read with that token: each read `Unreadable` (`right`), the
-rights beyond named, said in the watch's log once at each change of token, by reader; the watch runs
-on. A token not readable is any that is no compact JWT — exactly three segments of base64url, its header
-and its claims JSON objects (V28b, #1955, `compact_claims`): the empty token too, judged as any other. A
-read of `WATCH_READS` the token lacks refuses nothing (its read already says « unreadable »): it is said,
-only. The readers of the identity executor and of the test tenant judge their own tokens
-(`identity_contract.py`, `dir_reader.py`): `GraphReader` itself judges none.
+rights beyond named, said in the watch's log once at each change of token, by reader (a card, a pass
+of Verify, the freshness); the watch runs on. A token not readable is any that is no compact JWT —
+exactly three segments of base64url, its header and its claims JSON objects (V28b, #1955,
+`compact_claims`): the empty token too, judged as any other. A read of `WATCH_READS` the token lacks
+refuses nothing (its read already says « unreadable »): it is said, only. The readers of the identity
+executor and of the test tenant judge their own tokens (`identity_contract.py`, `dir_reader.py`):
+`GraphReader` itself judges none.
 
 What a read answers:
   - the object, a dict;
