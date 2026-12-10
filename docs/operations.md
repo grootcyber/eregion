@@ -6550,8 +6550,8 @@ en même temps, une vingtaine de jobs, les runs attendaient jusqu'à 15 minutes)
   (`infra/glorfindel-host/README.md`, « Le CD d'Imladris », point 2). L'agent installé avant H1c, lui,
   le refuse encore : `make imladris-cd-install` avant de publier la release qui porte H1c.
 - **200 séquences d'invariants sur une PR**, 500 sur un push sur `main`, 10 000 la nuit
-  (`invariants.yml` ; une fois le patch du workflow de NGT2 posé par Jonathan, sur Linux deux tranches
-  de 5 000 bornées par leur budget ; d'ici là, un job de 10 000 par système, comme avant).
+  (`invariants.yml` ; depuis le workflow de NGT2, #1953, sur Linux deux tranches de 5 000 bornées par
+  leur budget, sur macOS un job de 10 000).
 - **Un push sur une PR annule le run qu'il remplace** (`concurrency`, `cancel-in-progress`) : CI,
   Images, Components. Jamais sur `main` ni la nuit : le groupe y est le run lui-même (son id), qui
   n'est ni annulé ni mis en attente par un autre. Publish, Notify, le canari, la nuit : inchangés.
@@ -7881,12 +7881,11 @@ Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessai
   python -m pytest <fichier> -q -s` : sur un poste, seule la graine compte, avec le nombre de séquences de
   la nuit), le lien du run et son commit. La base des nuits (les séquences en échec, le cache
   `invariants-db-`) n'est rejouée que par un dispatch d'`invariants.yml` sur GitHub, avec `seed` et
-  `examples` : il restaure la dernière, que le job Linux enregistre (une fois le patch
-  du workflow de NGT2 posé : chaque tranche la sienne, puis le job `database` les deux ensemble). Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
+  `examples` : il restaure la dernière, que les jobs Linux enregistrent (depuis le workflow
+  de NGT2, #1953 : chaque tranche la sienne, puis le job `database` les deux ensemble). Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
   une issue ouverte du bot (`github-actions[bot]`) est lue, une clé d'une autre forme ignorée ; une issue
   fermée ne compte plus, et le contre-exemple revenu après son correctif en ouvre une nouvelle.
-- **Les deux tranches de Linux** (NGT2, #1941 ; elles tournent une fois le patch du workflow posé, le
-  script lit déjà les deux formes) : le script lit chaque job de la nuit,
+- **Les deux tranches de Linux** (NGT2, #1941 ; le workflow, #1953) : le script lit chaque job de la nuit,
   `invariants (ubuntu-latest, slice 1)`, `slice 2` et macOS ; le même invariant rouge dans plusieurs n'ouvre
   qu'une issue, et ne compte qu'une fois dans la semaine par système. Un rouge d'une machine bornée par
   son budget porte la graine de son lot et sa taille : la commande de l'issue rejoue ce lot seul, sauf

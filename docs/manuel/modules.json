@@ -7917,6 +7917,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "s-nuit-workflow-lu",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The nightly invariants workflow is tested row by row of its matrix, as GitHub runs it: each slice's job named as the night's issues read it, each slice saving its database, a dispatch left at its defaults playing what the night plays, each budget holding a whole batch and a shrink under its step's bound; the night's figures the measured ones; mutants M6073-M6078 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "NGT2c"
+   ],
+   "issue": 1961,
+   "doc": "docs/design/preuves.md"
+  },
+  {
    "id": "s-nuit-journaux",
    "composant": "socle",
    "poste": "s-prouver",

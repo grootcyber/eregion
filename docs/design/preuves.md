@@ -407,13 +407,20 @@ commande du lot, sur un poste à la base vide, ne le rejoue pas. Seule la base l
 nuit, ou le push suivant). Il a été trouvé avant : par une nuit, dont l'issue est ouverte sous la même clé
 (l'invariant et sa classe) et que la nuit qui le rejoue commente, ou par une CI, déjà rouge. Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s
 (37 min) sous ses 45 ; la marge (15 et 8 min) tient ce que le budget ne compte pas : un lot plus long que
-le plus long vu, la réduction d'un contre-exemple (Hypothesis l'abandonne après environ 300 s),
-l'installation et la collecte. La durée d'un lot de 500 est **estimée**, pas mesurée par lot : pour Azure
-sur Linux, environ 5 à 6,5 min, tirés des nuits coupées à 125 min le 04/12 et le 09/12 (les 52 à 63 min
-pour 10 000 datent d'octobre ; le 01/11, l'étape passait déjà 95 min) ; pour AWS, 1 à 2,1 min (l'étape
-entière a pris de 21 à 42 min pour 10 000 les nuits vertes de novembre, ci-dessus, collecte comprise ; 19 min
-sur un poste, AWS1). L'arithmétique tient au pire, un lot entier commencé juste sous le budget puis un
-contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,1 + 5 = 44,1 min < 45. La première nuit après le patch dit la vraie durée (le compte, son temps). Un lot qui ne
+le plus long vu, la réduction d'un contre-exemple (Hypothesis l'abandonne après environ 300 s,
+`MAX_SHRINKING_SECONDS`), la collecte (l'installation est une étape à part, hors de cette borne). La durée
+d'un lot de 500 est tirée des nuits, pas mesurée lot par lot : pour Azure sur Linux, environ 5 à 6,5 min,
+tirés des nuits coupées à 125 min le 04/12 et le 09/12 (le 09/12, 9 177 séquences commencées à 115 min,
+6,27 min par lot ; les 52 à 63 min pour 10 000 datent d'octobre ; le 01/11, l'étape passait déjà 95 min) ;
+pour AWS, **au moins 2,27 min** : le 09/12, 8 816 séquences commencées à 40 min, l'étape coupée à 45 (les
+nuits vertes de novembre, 21 à 42 min pour 10 000, ci-dessus, étaient plus rapides ; 19 min sur un poste,
+AWS1) ; 2,3 min retenues. L'arithmétique tient au pire, un lot entier commencé juste sous le budget puis un
+contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,3 + 5 = 44,3 min < 45 (0,7 min de
+marge). `tests/unit/test_workflows.py` la refait sur le workflow (NGT2c, #1961) : un budget sous son
+garde-fou mais pas sous sa borne avec un lot et une réduction (Azure à 114 min, AWS à 38) est rouge. Sur
+macOS, la machine d'Azure a joué ses 10 000 en 79 min le 03/12 et en 98 min le 07/12 et le 10/12 : sous son
+budget de 110 min, elle n'est pas coupée. Le workflow est posé (#1953) : chaque nuit dit désormais sa durée
+(le compte, son temps). Un lot qui ne
 finit jamais (une séquence bloquée) n'est pas arrêté par le budget, lu seulement entre deux lots : seul le
 garde-fou de CI13 (115 et 40 min) le signale (la séquence en cours, la pile de chaque fil), avant que
 la borne coupe l'étape ; hors de ce cas, il ne parle qu'au-delà du budget.
@@ -437,7 +444,7 @@ job de la nuit restaure la dernière base fusionnée, puis la dernière de chaqu
 fusion a échoué ne perd rien la nuit suivante. La fusion est une union parce que
 `DirectoryBasedExampleDatabase` nomme ses fichiers par leur contenu et que la restauration d'`actions/cache`
 extrait l'archive par-dessus le dossier sans le vider (`tar -xf … -P -C`, lu dans le code de la v5) :
-**hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit après le patch la mesure : le
+**hypothèse**, lue dans le code, pas mesurée sur GitHub. La première nuit en tranches (après #1953) la mesure : le
 journal du job `database` dit les deux restaurations, et la base fusionnée doit compter les fichiers des
 deux tranches.
 
@@ -449,9 +456,9 @@ base d'une seule tranche. Jusqu'à la nuit suivante, un push et la porte de rele
 le contre-exemple de l'autre tranche. Rien n'est perdu : la nuit suivante restaure les deux tranches, et
 le job `issues` (NGT1) a déjà ouvert l'issue avec la graine qui le rejoue.
 
-Le code est sur `main` sans le workflow : sans `GLORFINDEL_INVARIANT_BUDGET_S` ni
-`GLORFINDEL_INVARIANT_SLICE`, la nuit actuelle tourne comme avant. Le workflow change par le patch de
-Jonathan (l'App des sessions n'a pas le droit Workflows). Mutants M6002–M6006
+Le code est arrivé sur `main` avant le workflow, qui a changé par le patch de Jonathan (#1953 ; l'App des
+sessions n'a pas le droit Workflows) : sans `GLORFINDEL_INVARIANT_BUDGET_S` ni `GLORFINDEL_INVARIANT_SLICE`,
+une machine tourne comme avant (une PR, un push, un poste). Mutants M6002–M6006
 (`scripts/mutants/NGT2.py`).
 
 **Les suites de la contre-relecture (NGT2b, #1945).** Le plus long lot vu décide, jamais le dernier : un
@@ -463,6 +470,16 @@ nuit rouge comme verte ; un job réussi, quel que soit son nom, n'a pas de rouge
 ligne `| Explanation:` de la phase `explain` d'Hypothesis, dessinée comme une sous-exception, n'est plus
 prise pour une exception (elle ouvrait une issue « error / Explanation » à côté du contre-exemple). Mutants
 M6007–M6011 (`scripts/mutants/NGT2b.py`).
+
+**Le workflow lu comme GitHub le joue (NGT2c, #1961).** La relecture de #1953 a vu survivre quatre cassures
+du workflow, que `tests/unit/test_workflows.py` prend désormais ligne de matrice par ligne de matrice : le
+nom de job d'une tranche que le job `issues` ne lit plus (`invariants (ubuntu-latest slice 1)`, sans sa
+virgule : le contre-exemple de cette tranche sans son issue), une tranche retirée de la condition de la
+sauvegarde (ses contre-exemples jamais fusionnés), un défaut du dispatch qui n'est pas vide (`examples` à
+10 000 : chaque tranche au-delà de son budget ; `seed` fixé : chaque dispatch rejoue les mêmes séquences),
+et un budget sous son garde-fou mais pas sous sa borne avec un lot entier et une réduction (ci-dessus).
+Mutants M6073–M6078 (`scripts/mutants/NGT2c.py`), sur `invariants.yml` lui-même : le harnais le remet à
+l'identique, comme tout fichier muté.
 
 ## La mesure par mutation
 
