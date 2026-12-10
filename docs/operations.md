@@ -146,7 +146,8 @@ make imladris-console-token-note [DAYS=90]   # ROT2 : le jeton en place noté (c
 make imladris-tunnel                         # le secours : le tunnel au premier plan (Ctrl+C), et la même URL ;
                                              # -F none, écoute sur 127.0.0.1, la clé d'hôte épinglée (SEC-G) :
                                              # la clé SSH vient de l'agent SSH ou de HOST_SSH_KEY, jamais de ~/.ssh/config
-make imladris-status                         # tout tourne ? lit le jeton sur la VM sous l'un ou l'autre nom, sans l'afficher
+make imladris-status                         # tout tourne ? lit le jeton sur la VM sous l'un ou l'autre nom, sans l'afficher ;
+                                             # puis le budget du modèle tel que la watch le tient (STB1, « Le budget du modèle dans la watch »)
 make imladris-push                           # host_env.py --check d'abord : refuse un host.env sans jeton de la console (et dit, sans refuser, une variable de never_target vide, NT1)
 make imladris-client-rules                  # WL1 : les règles du banc (infra/glorfindel-host/client_rules.bench.yaml) fondues dans la couche du client d'Imladris, par nom ; la watch redémarre (README, « La couche du client du banc »)
 make imladris-cd-install                     # le CD d'Imladris (H1) : agent dans ~/.eregion-cd/, timer désactivé ; README, « Le CD d'Imladris »
@@ -4635,9 +4636,9 @@ disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de 
   - **les exercices** : une campagne (2 $) tient environ 17 à 24 décisions, le jour (5 $) environ 48 à 69 ; le
     run de bout en bout de deux techniques, deux à trois décisions, environ 0,13 à 0,30 $.
 - **Ce que Jonathan vérifie, ou règle** :
-  - la dépense du jour par enveloppe, dans la section Guardrails de la console (GRD1), ou
-    `docker exec eregion-watch cat /root/.glorfindel/model_budget.json` depuis `make imladris-ssh` ; et les
-    cartes `model_budget_tripped`, une par disjoncteur et par jour ;
+  - la dépense du jour par enveloppe, dans la section Guardrails de la console (GRD1), ou dans
+    `make imladris-status` (STB1, ci-dessous « Ce que la watch dit ») ; et les cartes `model_budget_tripped`, une
+    par disjoncteur et par jour ;
   - la part d'une VM qui saute chaque jour : d'abord la cause (une règle bruyante, une exception de PRT3 après
     trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 5 $, environ 48 à 69 décisions) ;
   - la part des ordinaires (`real/rest`) qui saute : `GLORFINDEL_MODEL_REAL_USD_PER_DAY` ;
@@ -6121,6 +6122,29 @@ une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
   lecture seule et compte dans l'enveloppe des exercices **seule**, quoi que dise la ligne : une ligne
   forgée par le rouge met les exercices en pause, jamais le réel. Le contrat passe par
   `eregion_core/model_spend.py`, jamais par un import d'un composant dans l'autre.
+
+**Dans `make imladris-status` (STB1, #1962).** Une section « Model budget » à la fin de la partie VM, lue sur la VM
+par le ssh du statut, dans le conteneur de la watch (`docker exec eregion-watch python -m
+eregion_console.budget_status`), en lecture seule : la lecture de la console (`config_state.model_budget`,
+`priorities`), jamais une seconde. Elle dit :
+- chaque enveloppe, la dépense du jour sur la borne que la watch a écrite (`✓`, `⚠` à 60 % ou une part de VM ou de
+  campagne épuisée, `✗` à la borne ou disjoncteur sauté, `·` la borne inconnue), ses appels, et la borne d'une
+  campagne ; « no spend yet today » seulement quand les deux dépenses se lisent à zéro ;
+- la réserve des graves et ce qu'il en reste : les derniers dollars du réel, que les ordinaires ne prennent jamais
+  (le réel moins sa dépense, au plus la réserve, par `reserve_of` sur la borne écrite) — « touched » quand la
+  dépense du réel dépasse ce que les ordinaires peuvent prendre (une grave y puise, ou le dépassement borné d'une part
+  admise d'ordinaire), « spent » à zéro ;
+- les VM essentielles qui y ont droit : chaque entrée `priority: essential` et ce qu'elle désigne aujourd'hui ;
+- le disjoncteur : ouvert, depuis quand et ce qu'il tient (les ordinaires, tout sauf les graves des VM essentielles,
+  tout), une part de VM ou de campagne épuisée, un compte perdu compté plein ; la limite du fournisseur atteinte
+  aujourd'hui, par sa carte : l'heure, le statut HTTP et le genre (`rate limit`, `quota`…), jamais le texte du
+  fournisseur ; sinon « closed », et « not known » quand une dépense du compte ne se lit pas (le registre la tient
+  pour perdue).
+
+Un compte absent se dit comme la console le dit ; un compte d'un jour d'avant, « no call counted by the watch yet
+today » (`·`, pas `✓` : le fichier ne prouve pas l'absence de dépense, le journal du jour n'est pas lu) ; illisible,
+d'une autre forme ou d'un jour à venir, « unreadable » ; un conteneur qui ne répond pas (ou une image d'avant STB1),
+une ligne « unreadable » sous l'en-tête daté : le reste du statut continue. Rien n'est écrit sur la VM.
 
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
 ([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Depuis GRD1 (#1364), avec les bornes en vigueur

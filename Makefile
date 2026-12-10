@@ -344,7 +344,7 @@ help:
 	@echo "  make imladris-pull                           Copie locale des verdicts et de la mémoire (chaque semaine)"
 	@echo "  make imladris-model MODEL=…                  Changer le modèle qui décide (ou MODEL=default)"
 	@echo "  make celebrimbor-workload                    Charge de bree (site + routine d'admin)"
-	@echo "  make imladris-status                         Tout tourne ? VMs, sauvegardes, services, erreurs, cartes à juger"
+	@echo "  make imladris-status                         Tout tourne ? VMs, sauvegardes, services, erreurs, cartes à juger, budget du modèle"
 	@echo "  make imladris-fingerprint                    L'empreinte de sa clé d'hôte, lue par Azure (HOST_SSH_FINGERPRINT, exigée : SEC-C)"
 	@echo "  make imladris-start REF=tag|commit           Déploie une référence nommée (exigée), son image publiée vérifiée ici (SEC-C)"
 	@echo "  make imladris-stop / imladris-logs           Glorfindel + la console sur la VM"
