@@ -6573,7 +6573,14 @@ Ce que les cibles font d'une adresse vide :
   `bench-run-go`, `bench-restore-go`, `identity-act-go`, `imladris-restore-code-go`) refusent avant
   `known_host.sh`, qui laissait passer une adresse vide : « ✗ No Orodruin address (ORO_IP empty):
   nothing is sent. » Chaque cible qui parle à Orodruin ou à Imladris passe par l'une d'elles, ou teste
-  l'adresse elle-même avant (`tests/unit/test_tf_ip.py` le vérifie sur tout le Makefile).
+  l'adresse elle-même avant (`tests/unit/test_tf_ip.py` le vérifie sur tout le Makefile, chaque variable
+  qui porte une adresse suivie, celles qu'une cible passe à un script par son environnement comprises :
+  `HOST_IP="$(HOST_IP)" bash …`, `export BENCH_ORO_SSH = $(ORO_SSH)`, `MOBILE_HOST_IP`). Cinq cibles
+  passent l'adresse à un script qui la refuse vide lui-même, nommées dans le test avec leur raison,
+  vérifiée : `bench-preflight` et `bench-run-go` (une commande `ssh` sans hôte n'en est pas une pour
+  `bench_shared.ssh_argv`), et les trois du tunnel du poste, `imladris-tunnel-check`, `-install-go`,
+  `-on-go` (`mobile.py` ne pose aucune unité sans adresse, et n'en compare une qu'à celle de l'unité
+  posée).
 - **`orodruin-start`** lit l'adresse avant `az vm start` (`orodruin-start-address`) : sans elle, la VM
   n'est pas démarrée, rien n'est payé pour une mise à jour qui ne pourrait pas joindre la VM.
   `NO_UPDATE=1` ne parle pas à la VM : l'adresse n'est alors pas lue du tout, et rien n'est dit pour

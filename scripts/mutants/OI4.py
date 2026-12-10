@@ -13,7 +13,7 @@ T = "tests/unit/test_tf_ip.py::"
 R = "tests/unit/test_release.py::"
 
 NO_SSH = T + "test_no_ssh_leaves_without_an_address_and_the_cause_is_said"
-AUDIT = T + "test_every_recipe_that_reaches_a_host_refuses_an_empty_address_first"
+GUARD = T + "test_the_guards_read_the_address_once_and_refuse_it_empty"
 
 MUTANTS = [
     ("M6051", "orodruin-known's guard taken out: an empty ORO_IP reaches known_host.sh, which skips its check "
@@ -41,8 +41,8 @@ MUTANTS = [
      "    if previous or not previous:\n        return []\n    out = git(root, \"diff\""),
 ]
 TESTS = {
-    "M6051": NO_SSH + " " + AUDIT,
-    "M6052": NO_SSH + " " + AUDIT,
+    "M6051": NO_SSH + " " + GUARD,
+    "M6052": NO_SSH + " " + GUARD,
     "M6053": T + "test_orodruin_start_pays_nothing_for_nothing",
     "M6054": T + "test_an_answer_that_is_not_an_ipv4_is_said_as_such_never_empty",
     "M6055": T + "test_plugins_missing_say_the_init_of_this_station",

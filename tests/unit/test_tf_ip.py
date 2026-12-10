@@ -314,29 +314,152 @@ def _closure(rules, target, seen=None):
     return seen
 
 
-def test_every_recipe_that_reaches_a_host_refuses_an_empty_address_first():
-    """Each recipe that runs ssh, scp or ssh-keyscan toward Orodruin or Imladris either depends on its
-    `-known` target (which refuses an empty address since OI4) or tests the address itself, before."""
-    rules = _rules((ROOT / "Makefile").read_text(encoding="utf-8"))
-    kinds = (
-        (re.compile(r"\$\(ORO_SSH\)|@\$\(ORO_IP\)|ssh-keyscan[^;]*\$\(ORO_IP\)"), "orodruin-known",
-         ('[ -n "$(ORO_IP)" ]', '[ -z "$(ORO_IP)" ]')),
-        (re.compile(r"\$\(HOST_SSH\)|@\$\(HOST_IP\)|\$\(IDENTITY_SSH|\$\(HOST_RELEASE_READ|\$\(HOST_PUSH_RECHECK"),
-         "imladris-known", ("$(HOST_KNOWN_CHECK)",)),
-    )
-    reached, loose = 0, []
-    for target, (_, recipe) in rules.items():
-        body = "\n".join(recipe)
-        for rx, known, guards in kinds:
-            m = rx.search(body)
-            if not m:
+# The base of each address, the target that pins it, and the guards that refuse it empty.
+ADDRESS = {"orodruin": "ORO_IP", "imladris": "HOST_IP"}
+KNOWN = {"orodruin": "orodruin-known", "imladris": "imladris-known"}
+GUARDS = {
+    "orodruin": ('[ -n "$(ORO_IP)" ]', '[ -z "$(ORO_IP)" ]', 'test -n "$(ORO_IP)"', 'ip="$(ORO_IP)"; [ -n "$$ip" ]'),
+    "imladris": ("$(HOST_KNOWN_CHECK)", 'test -n "$(HOST_IP)"', '[ -n "$(HOST_IP)" ]'),
+}
+# A target that hands the address to a script through its environment, without a guard of the Makefile
+# before: the script refuses an empty one itself (each reason checked below, by
+# test_the_scripts_that_take_an_address_from_the_environment_refuse_it_empty).
+SCRIPT_GUARDED = {
+    ("bench-preflight", "orodruin"): "BENCH_ORO_SSH: bench_shared.ssh_argv gives no command for « orodruin@ »",
+    ("bench-run-go", "orodruin"): "BENCH_ORO_SSH: bench_shared.ssh_argv gives no command for « orodruin@ »",
+    ("imladris-tunnel-check", "imladris"): "MOBILE_HOST_IP: mobile.py check compares it to the unit, never "
+                                           "connects to it (None when empty)",
+    ("imladris-tunnel-install-go", "imladris"): "MOBILE_HOST_IP: mobile.py tunnel_install refuses it empty "
+                                                "before writing; known_host.sh exits 0 on it without contact",
+    ("imladris-tunnel-on-go", "imladris"): "MOBILE_HOST_IP: mobile.py tunnel_on compares it to the unit (None "
+                                           "when empty); the tunnel goes to the installed unit's address",
+}
+
+
+def _variables(text):
+    """{name: its value}, continuation lines joined, `override` and every assignment operator read."""
+    text = text.replace("\\\n", " ")
+    out = {}
+    for m in re.finditer(r"(?m)^(?:override\s+)?([A-Za-z0-9_]+)\s*(?::=|\?=|\+=|=)(.*)$", text):
+        out[m.group(1)] = out.get(m.group(1), "") + " " + m.group(2)
+    return out
+
+
+def _carriers(variables):
+    """{host: the variables that carry its address}, its base and every variable whose value names one."""
+    carry = {}
+    for host, base in ADDRESS.items():
+        names = {base}
+        while True:
+            more = {v for v, value in variables.items() if v not in names
+                    and any(re.search(rf"\$\((?:call\s+)?{n}\b", value) for n in names)}
+            if not more:
+                break
+            names |= more
+        carry[host] = names
+    return carry
+
+
+def _exports(text):
+    """[(targets, value)]: each target-specific `export X = value` of the Makefile."""
+    text = text.replace("\\\n", " ")
+    return [(m.group(1).split(), m.group(2))
+            for m in re.finditer(r"(?m)^([A-Za-z0-9_%.\- ]+):\s*export\s+[A-Za-z0-9_]+\s*:?=(.*)$", text)]
+
+
+def _audit(text):
+    """(how many recipes reach a host, those that do it unguarded, the SCRIPT_GUARDED reasons used)."""
+    rules = _rules(text)
+    carry = _carriers(_variables(text))
+    by_export = {}
+    for targets, value in _exports(text):
+        for host, names in carry.items():
+            if any(re.search(rf"\$\((?:call\s+)?{n}\b", value) for n in names):
+                for t in targets:
+                    by_export.setdefault(t, set()).add(host)
+    reached, loose, used = 0, [], set()
+    for target in sorted(set(rules) | set(by_export)):
+        body = "\n".join(rules.get(target, ([], []))[1])
+        for host, names in carry.items():
+            guards = GUARDS[host]
+            spans = [(m.start(), m.start() + len(g)) for g in guards for m in re.finditer(re.escape(g), body)]
+            refs = [m for m in re.finditer(r"\$\((?:call\s+)?(%s)\b" % "|".join(sorted(names)), body)
+                    if not any(a <= m.start() < b for a, b in spans)]
+            exported = host in by_export.get(target, set())
+            if not refs and not exported:
                 continue
             reached += 1
             before = _closure(rules, target)
-            guarded = any(g in "\n".join(rules[p][1]) for p in before if p in rules for g in guards)
-            if known not in before and not guarded and not any(g in body[:m.start()] for g in guards):
-                loose.append(target)
-    assert reached > 40 and loose == [], loose
+            if KNOWN[host] in before or target == KNOWN[host]:
+                continue
+            if any(g in "\n".join(rules[p][1]) for p in before if p in rules for g in guards):
+                continue
+            first = min((m.start() for m in refs), default=len(body))
+            if any(a < first for a, _ in spans) or (exported and spans):
+                continue
+            if (target, host) in SCRIPT_GUARDED:
+                used.add((target, host))
+                continue
+            loose.append((target, host))
+    return reached, loose, used
+
+
+def test_every_recipe_that_reaches_a_host_refuses_an_empty_address_first():
+    """Each recipe that hands the address of Orodruin or Imladris to a program — ssh, scp, ssh-keyscan,
+    a script given `HOST_IP="$(HOST_IP)"`, an `export X = $(ORO_SSH)` of the target, a `$$MOBILE_HOST_IP`
+    — either depends on its `-known` target (which refuses an empty address since OI4), on a target that
+    tests it, or tests it itself before its first use; or its script refuses it empty (SCRIPT_GUARDED,
+    each checked). Every variable that carries an address is followed, whatever its name.
+
+    The limit: an address handed by an export is the recipe's from its first line; a guard anywhere in that
+    recipe counts (each guard of today runs before the line that uses it)."""
+    text = (ROOT / "Makefile").read_text(encoding="utf-8")
+    reached, loose, used = _audit(text)
+    assert reached > 60 and loose == [], loose
+    assert used == set(SCRIPT_GUARDED), set(SCRIPT_GUARDED) - used          # no reason kept for nothing
+    # PAIR_SSH reads the address itself (scripts/tf_ip.py) and composes ssh only when it is not empty.
+    pair = _variables(text)["PAIR_SSH"]
+    assert pair.index('if [ -n "$$ip" ]') < pair.index('ssh_cmd="ssh ')
+
+
+FORMS = {
+    "t-env": ("imladris", 't-env:\n\t@HOST_IP="$(HOST_IP)" HOST_USER=x bash x.sh\n'),
+    "t-export": ("orodruin", "t-export: export T_SSH = $(ORO_SSH)\nt-export:\n\t@python3 x.py\n"),
+    "t-mobile": ("imladris", 't-mobile: export MOBILE_HOST_IP = $(HOST_IP)\nt-mobile:\n'
+                             '\t@bash k.sh "$$MOBILE_HOST_IP"\n'),
+    "t-carrier": ("imladris", "NEW_CARRIER = ssh -p 22 x@$(HOST_IP)\nt-carrier:\n\t@$(NEW_CARRIER) true\n"),
+    "t-keyscan": ("orodruin", 't-keyscan:\n\t@ssh-keyscan "$(ORO_IP)"; test -n "$(ORO_IP)"\n'),
+}
+
+
+@pytest.mark.parametrize("target", sorted(FORMS))
+def test_the_audit_sees_every_form_that_hands_an_address(target):
+    """Each form the audit must see — a script given HOST_IP="$(HOST_IP)", a $$MOBILE_HOST_IP or an ssh
+    command through an export of the target, an address carried by a new variable, a guard after the use —
+    is reported unguarded; the same, behind its -known target, is not."""
+    host, rule = FORMS[target]
+    text = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert (target, host) in _audit(text + rule)[1]
+    guarded = re.sub(rf"(?m)^{target}:$", f"{target}: {KNOWN[host]}", rule)
+    assert guarded != rule and _audit(text + guarded)[1] == []
+
+
+def test_the_scripts_that_take_an_address_from_the_environment_refuse_it_empty(tmp_path):
+    """The reasons of SCRIPT_GUARDED, checked: an ssh command whose host is empty is no command; the tunnel
+    is never written for an empty address, and nothing runs."""
+    import bench_shared
+    import mobile
+
+    assert bench_shared.ssh_argv("BENCH_ORO_SSH", {"BENCH_ORO_SSH": "ssh -o BatchMode=yes orodruin@"}) == []
+    assert bench_shared.ssh_argv("BENCH_ORO_SSH", {"BENCH_ORO_SSH": f"ssh orodruin@{IP}"}) == ["ssh", f"orodruin@{IP}"]
+    said, ran = [], []
+    rc = mobile.tunnel_install({"MOBILE_HOST_IP": " ", "HOST_SSH_FINGERPRINT": FP},
+                               run=lambda *a, **k: ran.append(a), home=tmp_path, say=said.append)
+    assert rc == 1 and ran == [] and "no address of Imladris" in said[0]
+    assert not any(tmp_path.rglob("*.service"))
+
+
+def test_the_guards_read_the_address_once_and_refuse_it_empty():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     known = re.search(r"(?m)^orodruin-known:\n\t(.*)\n\t(.*)\n", makefile)
     assert known.group(1).startswith('@ip="$(ORO_IP)"; [ -n "$$ip" ] || {') and "exit 1; }" in known.group(1)
