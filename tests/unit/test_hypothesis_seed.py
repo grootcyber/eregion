@@ -54,6 +54,21 @@ def test_a_seed_given_wins_over_the_event_and_is_a_replay():
     assert hs.resolve(_gh("schedule", **{hs.VAR: "profile"})) == (None, False)
 
 
+def test_a_seed_given_to_the_night_replays_one_slice_and_the_other_draws_its_own():
+    """NGT2 (#1941): two slices of the night on one seed would play the same sequences twice. A seed given
+    by hand replays the first slice; the second draws; a seed the run drew and passed on stays."""
+    night = _gh("workflow_dispatch", **{hs.VAR: "570502938"})
+    assert hs.resolve({**night, hs.SLICE_VAR: "1"}) == (570502938, False)
+    assert hs.resolve({**night, hs.SLICE_VAR: ""}) == (570502938, False)        # macOS: one job, the seed
+    second, drew = hs.resolve({**night, hs.SLICE_VAR: "2"})
+    assert drew and second != 570502938 and 0 <= second < hs.BOUND
+    # The second slice's own seed, drawn by its controller and passed to an xdist worker: the same.
+    assert hs.resolve({**night, hs.SLICE_VAR: "2", hs.DRAWN_VAR: "570502938"}) == (570502938, False)
+    # Drawn on both sides: two seeds (one chance in a billion to meet).
+    one, two = (hs.resolve({**_gh("schedule"), hs.SLICE_VAR: s})[0] for s in ("1", "2"))
+    assert one != two
+
+
 @pytest.mark.parametrize("value", ["seven", "-1", "1.5", "12 13"])
 def test_a_seed_that_reads_as_none_is_an_error_never_nothing(value):
     """A typo must not derandomize the night without a word."""

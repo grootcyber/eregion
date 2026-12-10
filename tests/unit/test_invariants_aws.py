@@ -41,7 +41,7 @@ U1 has no equivalent: no rule of Glorfindel's is addressed to an ENI's address.
 
 Oracles are the test's own (the journal of the fake, what the test lost and when) —
 never the markers the code under test leaves. The same environment variables as
-test_invariants.py (GLORFINDEL_INVARIANT_EXAMPLES, _STEPS, _DB, _STATS, _NO_SHRINK).
+test_invariants.py (GLORFINDEL_INVARIANT_EXAMPLES, _STEPS, _DB, _STATS, _NO_SHRINK, and NGT2's _BUDGET_S, _BATCH).
 """
 from __future__ import annotations
 
@@ -60,6 +60,7 @@ from hypothesis.stateful import (
 from glorfindel import actions, config, escalations, reassert
 from glorfindel.providers.aws.connector import AwsConnector, WrongAccountError
 
+from .invariant_budget import budgeted
 from .fake_aws import (
     ACCOUNT, ATTACKER, AWS_DNS, AWS_IMDS, LATERAL, REGION, ClientError, Crash, FakeAws, acl_entry, arn,
     open_flows, sg_rule, throttled,
@@ -1318,13 +1319,15 @@ INVARIANT_WATCHDOG_MINUTES = 40
 def test_isolation_invariants_on_aws(monkeypatch):
     invariant_env(monkeypatch)
     db = os.environ.get("GLORFINDEL_INVARIANT_DB")
-    run_state_machine_as_test(AwsIsolationMachine, settings=settings(
+    # NGT2 (#1941): one run as before, or in batches under GLORFINDEL_INVARIANT_BUDGET_S (invariant_budget.py).
+    budgeted(AwsIsolationMachine, settings(
         max_examples=int(os.environ.get("GLORFINDEL_INVARIANT_EXAMPLES", "60")),
         stateful_step_count=int(os.environ.get("GLORFINDEL_INVARIANT_STEPS", "30")),
         deadline=None, database=DirectoryBasedExampleDatabase(db) if db else None,
         phases=[Phase.explicit, Phase.reuse, Phase.generate] if os.environ.get("GLORFINDEL_INVARIANT_NO_SHRINK")
         else list(Phase),
-        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much]))
+        suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much]),
+        run_state_machine_as_test, name="AWS machine", path="tests/unit/test_invariants_aws.py")
     if os.environ.get("GLORFINDEL_INVARIANT_STATS"):
         for what, n in sorted(_SEEN.items()):
             if what.startswith("aws "):

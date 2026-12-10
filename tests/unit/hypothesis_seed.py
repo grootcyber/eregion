@@ -13,7 +13,9 @@ database (GLORFINDEL_INVARIANT_DB) is still read and written; `--hypothesis-seed
 it off.
 
 What a run asks, by EREGION_HYPOTHESIS_SEED:
-- a number: that seed (a replay; scripts/mutation_check.py gives each round its own);
+- a number: that seed (a replay; scripts/mutation_check.py gives each round its own) — in a slice of
+  the night past the first (GLORFINDEL_INVARIANT_SLICE, NGT2), a seed drawn instead: a seed given to
+  the night replays its first slice, the others look elsewhere;
 - `draw`: a seed drawn for this run;
 - `profile`: Hypothesis's own way, even on a run that would draw (in CI, derandomized);
 - nothing: drawn on GitHub for a scheduled or dispatched run (the night's invariants, a gate run by
@@ -37,6 +39,8 @@ VAR = "EREGION_HYPOTHESIS_SEED"
 # CI13 (#986): the seed a process drew, passed to the processes it starts (an xdist worker gets the
 # seed as a number, VAR: without this, it could not tell a drawn seed from one given).
 DRAWN_VAR = "EREGION_HYPOTHESIS_SEED_DRAWN"
+# NGT2 (#1941): the slice of the night a job plays (the workflow's matrix: 1, 2), empty elsewhere.
+SLICE_VAR = "GLORFINDEL_INVARIANT_SLICE"
 DRAW = "draw"
 PROFILE = "profile"     # asked in words: Hypothesis's own way, even where the run would draw
 # The GitHub events whose runs draw a seed when none is asked: the night's, a run by hand. A pull
@@ -56,11 +60,21 @@ def wanted(env) -> int | str | None:
         if raw.lower() == PROFILE:
             return None
         if NUMBER.fullmatch(raw):
+            if _other_slice(env) and (env.get(DRAWN_VAR) or "").strip() != raw:
+                return DRAW
             return int(raw)
         raise ValueError(f"{VAR}={raw!r}: a seed (a whole number), {DRAW!r} or {PROFILE!r}")
     if env.get("GITHUB_ACTIONS") == "true" and env.get("GITHUB_EVENT_NAME") in DRAWN_ON:
         return DRAW
     return None
+
+
+def _other_slice(env) -> bool:
+    """NGT2 (#1941): a job of the night's slices past the first (SLICE_VAR above 1). A seed given to the
+    night (workflow_dispatch) replays one slice, the first, never the same seed twice: the others draw
+    their own. A seed this run drew itself and passed on (DRAWN_VAR, an xdist worker's) stays as it is."""
+    raw = (env.get(SLICE_VAR) or "").strip()
+    return raw.isdigit() and int(raw) > 1
 
 
 def drawn(uid: str | None = None) -> int:

@@ -438,6 +438,7 @@ def test_a_mutant_removed_or_marked_through_the_real_loader():
     ("tests/unit/fake_aws.py", "fake AWS"),
     ("tests/unit/invariant_hold.py", "invariants' oracle"),
     ("tests/unit/invariant_watchdog.py", "nights' watchdog"),
+    ("tests/unit/invariant_budget.py", "time budget of the invariant nights' slices (NGT2)"),
     # NGT1 (#1310): what opens the issue of a night's counterexample, and its tests.
     ("scripts/nightly_invariants.py", "the issue of an invariant night's counterexample (NGT1): a question for "
                                       "Jonathan"),
@@ -513,7 +514,7 @@ MACHINE = ("tests/unit/test_invariants.py", "tests/unit/test_invariants_aws.py",
            "tests/unit/test_invariant_hold.py", "tests/unit/test_invariant_regressions.py",
            "tests/unit/test_invariant_regressions_aws.py", "tests/unit/test_invariant_watchdog.py",
            "tests/unit/test_invariants_lift.py", "tests/unit/test_invariants_probation.py",
-           "tests/unit/test_invariants_grouped.py")
+           "tests/unit/test_invariants_grouped.py", "tests/unit/test_invariant_budget.py")
 
 
 @pytest.mark.parametrize("path", MACHINE)
@@ -532,7 +533,8 @@ def test_the_machine_s_list_is_the_tree_s():
     """Every test file of the machine in the tree is in MACHINE, and each one exists: the list never goes stale."""
     tree = sorted(f"tests/unit/{p.name}" for p in (ROOT / "tests" / "unit").glob("test_invariant*.py"))
     assert tree == sorted(MACHINE)
-    for name in ("invariant_watchdog.py", "hypothesis_seed.py", "test_hypothesis_seed.py", "test_night_unit.py",
+    for name in ("invariant_watchdog.py", "invariant_budget.py", "hypothesis_seed.py", "test_hypothesis_seed.py",
+                 "test_night_unit.py",
                  "__init__.py", "test_nightly_invariants.py"):
         assert (ROOT / "tests" / "unit" / name).exists(), name
     assert (ROOT / "scripts" / "nightly_invariants.py").exists()
@@ -646,7 +648,7 @@ def test_the_closure_finds_a_companion_however_it_is_imported(tmp_path, files, u
 
 
 @pytest.mark.parametrize("prefix", ["fake_azure", "fake_aws", "invariant_hold", "invariant_watchdog",
-                                    "hypothesis_seed"])
+                                    "invariant_budget", "hypothesis_seed"])
 def test_a_package_or_a_link_of_a_companion_s_name_is_refused(prefix):
     """Python prefers a package to a module of the same name: tests/unit/fake_azure/__init__.py would hide
     fake_azure.py from the machine's `from .fake_azure import …`; a link tests/unit/fake_azure too."""

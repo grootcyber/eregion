@@ -53,8 +53,8 @@ the measure (a lot's file renamed `_…`, moved into a sub-directory).
 - touches the invariant machine, an invariant's oracle (`tests/unit/test_invariant*.py`: the properties,
   the journal, the hold, the sequences frozen, the watchdog; and by their prefix, a package or a link of the
   same name included, `fake_azure`, `fake_aws`, `fake_sessions`, `invariant_hold`, `invariant_sessions`,
-  `invariant_watchdog`, `hypothesis_seed`, the seed the nights draw, with its tests; and what the lift's
-  machine imports, LEV3:
+  `invariant_watchdog`, `invariant_budget` (NGT2), `hypothesis_seed`, the seed the nights draw, with its tests;
+  and what the lift's machine imports, LEV3:
   `test_recovery_watch.py`, `test_watch_loop.py`, `test_agent_nodes.py`, `corroborated.py`,
   `memory_both.py`), a package of the tests (`__init__.py`), or a compiled module
   (`*.pyc`, `*.pyo`, `__pycache__/`, an extension `*.so`, `*.pyd`) — a question for Jonathan, as INV7 and
@@ -123,6 +123,8 @@ PROTECTED = (
     ("tests/unit/invariant_hold*", "touches what holds the invariants' oracle: a question for Jonathan"),
     ("tests/unit/invariant_watchdog*", "touches the nights' watchdog of the invariant machine (CI13, beside "
                                        "NGT1): a question for Jonathan"),
+    ("tests/unit/invariant_budget*", "touches the time budget of the invariant nights' slices (NGT2): a question "
+                                     "for Jonathan"),
     ("tests/unit/fake_sessions*", "touches the fake open sessions the invariants judge on (ISO6): a question "
                                   "for Jonathan"),
     ("tests/unit/invariant_sessions*", "touches what judges the open sessions in the invariant machine (ISO6): a "
