@@ -6126,10 +6126,10 @@ briques:
   - id: s-nuit-tranches
     composant: socle
     poste: s-prouver
-    nom: "The nightly invariants run on Linux as two slices of 5,000 sequences, each with its own seed, each machine stopping green under its time budget and saying what it played, of what was asked, and its seed; a counterexample stays red with the seed and size of its batch, read by the night's issues; the workflow's patch is Jonathan's; mutants M6002-M6006 caught"
+    nom: "The nightly invariants run on Linux as two slices of 5,000 sequences, each with its own seed, each machine stopping green under its time budget and saying what it played, of what was asked, and its seed; a counterexample stays red with the seed and size of its batch, read by the night's issues; the workflow's patch is Jonathan's; mutants M6002-M6006 caught; a red job of no name expected said unread, the harness never inheriting the night's variables, mutants M6007-M6011 caught"
     etat: main
     release: "0.7"
-    lots: [NGT2]
+    lots: [NGT2, NGT2b]
     issue: 1941
     doc: docs/design/preuves.md
 

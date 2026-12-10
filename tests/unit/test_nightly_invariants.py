@@ -256,6 +256,63 @@ def test_a_red_batch_under_the_budget_is_replayed_by_its_own_seed_and_size(world
             "tests/unit/test_invariants.py -q -s") in text
 
 
+# ── A job of no name expected (NGT2b, #1945) ──────────────────────────────────────────────────────────
+
+def test_a_job_of_no_name_expected_that_did_not_succeed_is_unread_by_its_name(world):
+    """A machine's job renamed in the workflow, red: never passed over, the night never counted green."""
+    world.night(7, "2026-11-28", None)
+    world.runs[7][1].append({"id": 5, "name": "invariants (ubuntu-latest) renamed", "conclusion": "failure"})
+    night = ni.read_night(world.gh, SLUG, 7)
+    assert night.unread == ["invariants (ubuntu-latest) renamed: a job of no name expected, failure, not read"]
+    assert night.reds == []
+    assert not any("actions/jobs/5/" in " ".join(a) for a, _ in world.calls)     # its log never read
+    assert "(1 scheduled night(s) read, 0 green, 1 unread)" in ni.week_text([night], 7)
+    assert run(world) == 1 and world.writes() == []
+
+
+def test_a_green_job_of_another_name_and_the_nights_other_jobs_are_passed_over(world):
+    """A job that succeeded carries no red: passed over, whatever its name. The night's other jobs (`issues`,
+    running while it reads; the merge of the databases, NGT2's patch) hold no machine: never read, even red."""
+    world.sliced_night(7, "2026-11-28", [None, None])
+    world.runs[7][1].extend([{"id": 5, "name": "a job added later", "conclusion": "success"},
+                             {"id": 6, "name": "the night's database, both slices", "conclusion": "failure"},
+                             {"id": 8, "name": "a counterexample of the night, an issue", "conclusion": None}])
+    night = ni.read_night(world.gh, SLUG, 7)
+    assert (night.unread, night.reds) == ([], [])
+    assert run(world) == 0
+
+
+def test_every_job_the_workflow_names_is_one_the_script_expects():
+    """The night's jobs as invariants.yml names them (a machine's, by the matrix; the others, fixed): each one
+    the script reads or passes over by name — a job renamed there fails here first, never a night green."""
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "invariants.yml").read_text(encoding="utf-8"))["jobs"]
+    for key, job in jobs.items():
+        name = str(job.get("name") or key)
+        if "${{" in name:
+            assert key == "invariants" and name.startswith("invariants (${{ matrix.os }}"), name
+        else:
+            assert name in ni.OTHER_JOBS, name
+
+
+def test_hypothesis_s_explanation_is_no_exception():
+    """r2 of NGT2: the explain phase draws `| Explanation:` in a group, like a sub-exception — no `error`."""
+    lines = [said(3),
+             "E   ExceptionGroup: Hypothesis found 2 distinct failures. (2 sub-exceptions)",
+             "E     +-+---------------- 1 ----------------",
+             f"E       | AssertionError: I7: {LEAKY}",
+             "E       | Explanation:",
+             "E       |     These lines were always and only run by failing examples:",
+             "E       |         /home/runner/work/eregion/glorfindel/x.py:12",
+             "E       +---------------- 2 ----------------",
+             f"E       | KeyError: '{LEAKY}'",
+             "E       +------------------------------------",
+             "FAILED tests/unit/test_invariants.py::TestIsolation::runTest - ExceptionGroup: Hypothesis found 2",
+             "1 failed in 9.00s"]
+    assert [(r.klass, r.name) for r in ni.judge_step("azure", "ubuntu", lines)] == [("counterexample", "I7"),
+                                                                                    ("error", "KeyError")]
+    assert [r.name for r in ni.judge_step("azure", "ubuntu", lines[:3] + lines[4:])] == ["KeyError"]
+
+
 def test_two_invariants_and_an_error_of_the_machine_are_three_issues(world):
     world.night(7, "2026-11-28", job_log(broken("I11"), broken("I7")), job_log(raised("KeyError")))
     run(world)

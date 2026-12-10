@@ -386,7 +386,8 @@ Entre deux lots, rien d'Hypothesis n'est coupé : un contre-exemple est réduit 
 graine.
 
 **Déterministe pour une graine** : les lots ne dépendent que de la graine G, du nombre demandé et de la
-taille d'un lot. Le lot 0 joue sous G, le lot k sous `sha256("G:k")` (moins de 10⁹). L'horloge ne décide
+taille d'un lot. Le lot 0 joue sous G, le lot k sous les 8 premiers octets de `sha256("G:k")`, lus comme
+un entier, modulo 10⁹. L'horloge ne décide
 que du nombre de lots joués, jamais de ce qu'un lot joue. La graine est l'attribut de la classe de la
 machine, que `run_state_machine_as_test` lit ; la clé de la base d'Hypothesis (la source et la signature
 de la classe) ne change pas : un contre-exemple trouvé dans n'importe quel lot est enregistré là où le
@@ -394,25 +395,37 @@ push suivant le rejoue. Le coût : chaque lot recommence par les petits exemples
 des 500), qu'un seul passage de 5 000 ne jouerait qu'une fois.
 
 **Ce que la machine dit**, une ligne stable par machine, dans la sortie et le résumé du job :
-`NGT2 Azure machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`. Un rouge
-dit en plus son lot, la graine du lot et sa commande (`EREGION_HYPOTHESIS_SEED=<graine du lot>
-GLORFINDEL_INVARIANT_EXAMPLES=<taille>`), que `scripts/nightly_invariants.py` lit avant la graine du run :
-l'issue rejoue le lot, pas la nuit. Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s
+`NGT2 Azure machine, slice 2: 3500/5000 sequences, budget reached (6312 s of 6600 s), seed G`. Le compte
+est ce qui a été demandé aux lots finis (leur `max_examples`), pas les séquences valides que compte
+Hypothesis : les machines n'ont ni `assume` ni filtre, et la ligne ne décide de rien. Sur un rouge, la
+ligne `a red in batch …` la remplace : le lot, la graine du lot et sa commande
+(`EREGION_HYPOTHESIS_SEED=<graine du lot> GLORFINDEL_INVARIANT_EXAMPLES=<taille>`), que
+`scripts/nightly_invariants.py` lit avant la graine du run : l'issue rejoue le lot seul, pas la nuit.
+**Sauf un rouge venu de la base** : chaque lot commence par rejouer les contre-exemples que la base
+d'Hypothesis a gardés (la phase `reuse`) ; un rouge de cette phase ne dépend d'aucune graine, et la
+commande du lot, sur un poste à la base vide, ne le rejoue pas. Seule la base le rejoue (un dispatch de la
+nuit, ou le push suivant). Il a été trouvé avant : par une nuit, dont l'issue est ouverte sous la même clé
+(l'invariant et sa classe) et que la nuit qui le rejoue commente, ou par une CI, déjà rouge. Les bornes : Azure 6 600 s (110 min) sous ses 125, AWS 2 220 s
 (37 min) sous ses 45 ; la marge (15 et 8 min) tient ce que le budget ne compte pas : un lot plus long que
 le plus long vu, la réduction d'un contre-exemple (Hypothesis l'abandonne après environ 300 s),
 l'installation et la collecte. La durée d'un lot de 500 est **estimée**, pas mesurée par lot : pour Azure
 sur Linux, environ 5 à 6,5 min, tirés des nuits coupées à 125 min le 04/12 et le 09/12 (les 52 à 63 min
-pour 10 000 datent d'octobre ; le 01/11, l'étape passait déjà 95 min) ; pour AWS, 1 à 2 min (19 min pour 10 000 sur
-un poste, AWS1 ; 20 à 40 min estimés sur un runner). L'arithmétique tient au pire, un lot entier commencé
-juste sous le budget puis un contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2 + 5
-= 44 min < 45. La première nuit après le patch dit la vraie durée (le compte, son temps). Un lot qui ne
+pour 10 000 datent d'octobre ; le 01/11, l'étape passait déjà 95 min) ; pour AWS, 1 à 2,1 min (l'étape
+entière a pris de 21 à 42 min pour 10 000 les nuits vertes de novembre, ci-dessus, collecte comprise ; 19 min
+sur un poste, AWS1). L'arithmétique tient au pire, un lot entier commencé juste sous le budget puis un
+contre-exemple réduit : Azure 110 + 6,5 + 5 = 121,5 min < 125, AWS 37 + 2,1 + 5 = 44,1 min < 45. La première nuit après le patch dit la vraie durée (le compte, son temps). Un lot qui ne
 finit jamais (une séquence bloquée) n'est pas arrêté par le budget, lu seulement entre deux lots : seul le
 garde-fou de CI13 (115 et 40 min) le signale (la séquence en cours, la pile de chaque fil), avant que
 la borne coupe l'étape ; hors de ce cas, il ne parle qu'au-delà du budget.
 
 **Une graine par tranche** (`GLORFINDEL_INVARIANT_SLICE`, `tests/unit/hypothesis_seed.py`) : une graine
-donnée à un dispatch rejoue la tranche 1 et macOS ; la tranche 2 tire la sienne, pour ne jamais jouer
-deux fois les mêmes séquences.
+donnée à un dispatch rejoue la tranche 1 et macOS ; la tranche 2 tire la sienne, pour ne pas rejouer les
+séquences de la tranche 1. Deux tranches ne jouent les mêmes séquences que si elles tirent la même graine
+(ou deux de leurs lots la même graine dérivée) : un tirage égal, environ une chance sur 10⁹, pas jamais.
+Le harnais de mutation (`scripts/mutation_check.py`) retire `GLORFINDEL_INVARIANT_SLICE`, `_BUDGET_S` et
+`_BATCH` de l'environnement de ses runs (NGT2b, #1945) : lancé là où une étape de la nuit les a posés, une
+tranche au-delà de la première tirerait sa graine par-dessus celle du tour, et un budget arrêterait une
+machine mutée avant ses séquences.
 
 **La base, tranche par tranche.** Un cache d'`actions/cache` est immuable (« Dependency caching
 reference » de la documentation des Actions, « `cache` action usage » : *You cannot change the contents of
@@ -440,6 +453,16 @@ Le code est sur `main` sans le workflow : sans `GLORFINDEL_INVARIANT_BUDGET_S` n
 `GLORFINDEL_INVARIANT_SLICE`, la nuit actuelle tourne comme avant. Le workflow change par le patch de
 Jonathan (l'App des sessions n'a pas le droit Workflows). Mutants M6002–M6006
 (`scripts/mutants/NGT2.py`).
+
+**Les suites de la contre-relecture (NGT2b, #1945).** Le plus long lot vu décide, jamais le dernier : un
+lot lent puis un rapide laisseraient commencer un lot qui finirait au-delà du budget
+(`test_the_longest_batch_seen_decides_never_the_last`). `scripts/nightly_invariants.py` dit non lu, par son
+nom, un job qui n'a pas réussi et dont le nom n'est ni celui d'une machine ni celui des autres jobs de la
+nuit (`issues`, la fusion des bases) : un job de machine renommé dans le workflow ne laisse plus compter une
+nuit rouge comme verte ; un job réussi, quel que soit son nom, n'a pas de rouge à lire et reste passé. La
+ligne `| Explanation:` de la phase `explain` d'Hypothesis, dessinée comme une sous-exception, n'est plus
+prise pour une exception (elle ouvrait une issue « error / Explanation » à côté du contre-exemple). Mutants
+M6007–M6011 (`scripts/mutants/NGT2b.py`).
 
 ## La mesure par mutation
 

@@ -31,14 +31,14 @@ class _Machine:
     """Stands for a machine's class: what the runs read of it is its seed attribute."""
 
 
-def _runs(clock: _Clock, seconds: float, fail_at: int | None = None):
-    """A fake `run_state_machine_as_test`: each call takes `seconds` on the clock, records the batch's seed
-    and size, and the call `fail_at` fails."""
+def _runs(clock: _Clock, seconds: float | list[float], fail_at: int | None = None):
+    """A fake `run_state_machine_as_test`: each call takes `seconds` on the clock (or the call's own, from a
+    list), records the batch's seed and size, and the call `fail_at` fails."""
     calls: list[tuple[int | None, int]] = []
 
     def run(machine, settings):
         calls.append((getattr(machine, _SEED, None), settings.max_examples))
-        clock.now += seconds
+        clock.now += seconds[len(calls) - 1] if isinstance(seconds, list) else seconds
         if fail_at is not None and len(calls) - 1 == fail_at:
             raise AssertionError("I7: a counterexample")
     return run, calls
@@ -73,6 +73,18 @@ def test_a_short_budget_stops_the_machine_green_and_says_what_it_played():
     assert (count.played, count.asked, count.reached) == (30, 50, True)
     assert said == ["NGT2 Azure machine: 30/50 sequences, budget reached (9 s of 10 s), seed 123"]
     assert getattr(machine, _SEED) == 123           # the run's seed given back to the machine
+
+
+def test_the_longest_batch_seen_decides_never_the_last():
+    """NGT2b (#1945): a slow batch, then quick ones — the next starts only if the longest seen still fits. The last
+    one's time would let a batch start at 7 s that, as slow as the first, would end at 11 s, past the budget."""
+    clock, said, machine = _Clock(), [], _machine()
+    run, calls = _runs(clock, [4, 1, 1, 1, 1])
+    count = _budgeted(machine, run, {ib.BUDGET_VAR: "8", ib.BATCH_VAR: "10"}, clock, said)
+    # 0 s: the first starts; 4 s: 4 + 4 = 8 fits; 5 s: 5 + 4 = 9 does not (the last, 1 s, would say 6).
+    assert [size for _, size in calls] == [10, 10]
+    assert (count.played, count.reached) == (20, True)
+    assert said == ["NGT2 Azure machine: 20/50 sequences, budget reached (5 s of 8 s), seed 123"]
 
 
 def test_a_budget_wide_enough_plays_everything_and_says_it_was_not_reached(tmp_path):
@@ -200,3 +212,27 @@ def test_a_real_counterexample_is_red_and_its_batch_seed_replays_it(capsys):
             run_state_machine_as_test(_Broken, settings=_toy(size))
     finally:
         del _Broken._hypothesis_internal_use_seed
+
+
+# ── The harness never inherits the night's variables (NGT2b, #1945) ──────────────────────────────────
+
+def test_the_harness_runs_its_machines_without_the_night_s_slice_budget_or_batch(monkeypatch, tmp_path):
+    """scripts/mutation_check.py, run where a night's step set them: its runs get none of them — a slice past the
+    first would draw over the round's seed, a budget would stop a mutated machine short of its EXAMPLES."""
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "mutation_check.py"
+    spec = importlib.util.spec_from_file_location("mutation_check_ngt2b", path)
+    mc = importlib.util.module_from_spec(spec)
+    sys.modules["mutation_check_ngt2b"] = mc
+    spec.loader.exec_module(mc)
+    for name, value in ((ib.SLICE_VAR, "2"), (ib.BUDGET_VAR, "60"), (ib.BATCH_VAR, "10"), (ib.SEED_VAR, "7")):
+        monkeypatch.setenv(name, value)
+    seen = []
+    monkeypatch.setattr(mc, "_spawn", lambda cmd, *, cwd, env, timeout=None: seen.append(env))
+    mc._pytest(tmp_path, 40, "tests/unit/test_invariants.py", seed=11)
+    (env,) = seen
+    assert {ib.SLICE_VAR, ib.BUDGET_VAR, ib.BATCH_VAR} & set(env) == set()
+    assert (env[ib.SEED_VAR], env["GLORFINDEL_INVARIANT_EXAMPLES"]) == ("11", "40")

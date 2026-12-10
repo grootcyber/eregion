@@ -18,10 +18,12 @@ cut a shrink short. Between batches, nothing of Hypothesis is cut: a counterexam
 red, with its seed.
 
 Determinism: the batches are a function of the run's seed G, EXAMPLES and BATCH only — batch 0 runs
-under G itself, batch k under `batch_seed(G, k)` (sha256 of "G:k", below 10**9). The clock decides only
-how many of them run, never what a batch plays: two nights of the same seed play the same first
-batches. A red batch k replays alone, without a budget: EREGION_HYPOTHESIS_SEED=<its seed>
-GLORFINDEL_INVARIANT_EXAMPLES=<its size> (the line it says). The cost: each batch begins again with
+under G itself, batch k under `batch_seed(G, k)`: the first 8 bytes of sha256("G:k"), read big-endian,
+modulo 10**9. The clock decides only how many of them run, never what a batch plays: two nights of the
+same seed play the same first batches. A red batch k replays alone, without a budget:
+EREGION_HYPOTHESIS_SEED=<its seed> GLORFINDEL_INVARIANT_EXAMPLES=<its size> (the line it says) — except a
+red of the database (Hypothesis's reuse phase, which every batch begins with): no seed replays it on an
+empty database, only that database does (a dispatch of the night). The cost: each batch begins again with
 Hypothesis's small examples (at most 50 of a batch's), which a single run of 5 000 would play once.
 
 The machine's database key does not change (the seed is the class's attribute, which Hypothesis reads
@@ -30,8 +32,10 @@ counterexample found in any batch is saved where the next push replays it.
 
 At the end, one stable line per machine — in the output and in the GitHub step's summary:
 `NGT2 <machine>[, slice N]: <played>/<asked> sequences, budget reached|not reached (<s> s of <B> s),
-seed G`, where played counts the sequences of the batches run to their end. A red says, besides, its
-batch, its seed and how to replay it; the stop at the budget is not a failure.
+seed G`, where played counts what was asked of the batches run to their end (their max_examples), not the
+valid sequences Hypothesis counts — the machines neither assume nor filter, and the line decides nothing.
+A red says, instead of it, its batch, its seed and how to replay it (`a red in batch …`, the line
+scripts/nightly_invariants.py reads); the stop at the budget is not a failure.
 """
 from __future__ import annotations
 

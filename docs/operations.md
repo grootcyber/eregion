@@ -7869,7 +7869,11 @@ Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessai
   groupe ou un autre test du fichier qui plante), `timeout` (l'étape ou le job coupé par sa borne,
   le terrain de CI13 : pas d'issue), `other` (rouge hors des propriétés : l'installation, la collecte,
   un processus tué : pas d'issue). Défaut du produit, de l'oracle ou du faux : c'est le tri d'un humain,
-  l'issue le dit.
+  l'issue le dit. La ligne `| Explanation:` de la phase `explain` d'Hypothesis n'est pas une exception
+  (NGT2b, #1945). Un job qui n'a pas réussi, d'un nom ni d'une machine ni des autres jobs de la nuit
+  (`issues`, la fusion des bases), est dit non lu par son nom, sortie 1 : un job de machine renommé dans
+  le workflow ne laisse pas compter une nuit rouge comme verte ; un job réussi, quel que soit son nom, est
+  passé.
 - **Une issue par invariant et par classe** (`counterexample`, `error`) : ouverte tant qu'aucune ne l'est,
   sinon l'issue ouverte est commentée. Une nuit suivante n'en ouvre jamais une de plus. L'issue porte
   l'invariant, sa classe, la machine et le système, la graine Hypothesis et le nombre de séquences, la
@@ -7885,8 +7889,10 @@ Le script lit le journal avec `--allow-escape-sequences` (CI15, #1732), réessai
   script lit déjà les deux formes) : le script lit chaque job de la nuit,
   `invariants (ubuntu-latest, slice 1)`, `slice 2` et macOS ; le même invariant rouge dans plusieurs n'ouvre
   qu'une issue, et ne compte qu'une fois dans la semaine par système. Un rouge d'une machine bornée par
-  son budget porte la graine de son lot et sa taille : la commande de l'issue rejoue ce lot seul. Une
-  graine donnée à un dispatch rejoue la tranche 1 et macOS ; la tranche 2 tire la sienne.
+  son budget porte la graine de son lot et sa taille : la commande de l'issue rejoue ce lot seul, sauf
+  un rouge venu de la base (la phase `reuse` d'Hypothesis, par laquelle chaque lot commence), que seule
+  la base rejoue (un dispatch). Une graine donnée à un dispatch rejoue la tranche 1 et macOS ; la
+  tranche 2 tire la sienne (la même que par un tirage égal, environ une chance sur 10⁹).
 - **Neutre** : rien du texte libre du journal n'est écrit, seulement ce dont la forme est vérifiée
   (l'identifiant d'un invariant, le type d'une exception, une graine, un nombre, la machine, le système),
   le lien du run et le texte fixe autour. Chaque texte est relu avant d'être écrit : ni adresse, ni GUID,
