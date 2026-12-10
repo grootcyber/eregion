@@ -1,3 +1,26 @@
+# MKI1 (#1933) : make -i refusé, à la lecture, avant tout le reste du Makefile. Sous -i (tapé, ou
+# --ignore-errors, ou un i dans un MAKEFLAGS ou un GNUMAKEFLAGS exporté), make ignore l'erreur d'une
+# ligne de recette et celle d'un prérequis : l'exit 1 d'une garde sur sa propre ligne, ou d'une garde en
+# prérequis, ne retient plus la commande qu'elle protège. Décision du 10/12 : refuser -i partout, plutôt
+# que de reprendre les cibles une à une. Le premier mot de MAKEFLAGS tient les drapeaux d'une lettre (il
+# est vide sans eux, d'où le - devant) : un i dans un mot long (--no-print-directory), dans une valeur
+# tapée (X=ici) ou dans l'argument d'une option ne compte pas. Ces deux blocs restent les premiers :
+# aucun $(shell), include ou $(eval) avant eux, rien ne tourne, ni cible, ni prérequis, ni $(shell) de
+# lecture. .IGNORE, qui ferait la même chose depuis le Makefile, n'est déclaré nulle part, ni aucune
+# affectation de MAKEFLAGS ou de GNUMAKEFLAGS, qui donnerait -i après eux (tests/unit/test_make_ignore.py).
+# Les gardes restent dans le même shell que leur commande (DRL2g) : la défense ne tient pas qu'à ce bloc.
+# Un MAKEFLAGS affecté sur la ligne de commande (make -i MAKEFLAGS=, ou un MAKEFLAGS=… après le -- d'un
+# MAKEFLAGS ou d'un GNUMAKEFLAGS exporté) remplace la valeur que lit le bloc suivant, alors que make garde
+# -i ; un GNUMAKEFLAGS=i affecté de même donne -i à make sans l'écrire dans MAKEFLAGS. Les deux sont
+# refusés d'abord, avec leurs propres mots ($(origin) dit « command line »). Un MAKEFLAGS ou un
+# GNUMAKEFLAGS exporté n'est pas une affectation : make le lit comme ses drapeaux, le bloc suivant les juge.
+ifneq (,$(findstring command line,$(origin MAKEFLAGS) $(origin GNUMAKEFLAGS)))
+$(error MAKEFLAGS or GNUMAKEFLAGS given on the command line would hide make's own flags from the -i check: nothing done. Pass the flags themselves, or export MAKEFLAGS)
+endif
+ifneq (,$(findstring i,$(firstword -$(MAKEFLAGS))))
+$(error make -i (or an i in an exported MAKEFLAGS or GNUMAKEFLAGS) would ignore the guards' refusals: nothing done. Run it again without -i)
+endif
+
 PYTHON := .venv/bin/python
 PIP    := .venv/bin/pip
 

@@ -12,6 +12,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1170,9 +1171,10 @@ def test_the_disarming_target_runs_without_orodruin_and_says_why(tmp_path):
     assert lines[-1].startswith("infra/orodruin/drill_ops.py disarm|no address")
 
 
-def _make_drill(tmp_path, target, *args, environ=None):
+def _make_drill(tmp_path, target, *args, environ=None, makefile=None):
     """``make <target>`` with a fake terraform (its outputs: none) and a fake python that logs what it
-    is handed; orodruin-known assumed done (-o: no host key read)."""
+    is handed; orodruin-known assumed done (-o: no host key read). ``makefile``: a copy read in its
+    place (-f), from the repository's root all the same."""
     bindir = _fake_bin(tmp_path, 'case "$*" in *-json*) echo "{}";; *) exit 1;; esac\n')
     log = tmp_path / "python.log"
     fake_py = bindir / "python"
@@ -1188,10 +1190,33 @@ def _make_drill(tmp_path, target, *args, environ=None):
                 *handed):
         if var not in (environ or {}):
             env.pop(var, None)
-    res = subprocess.run(["make", "-s", "--no-print-directory", "-o", "orodruin-known", "-C", str(ROOT), target,
-                          f"PYTHON={fake_py}", *args], capture_output=True, text=True, env=env, timeout=60)
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-o", "orodruin-known", "-C", str(ROOT),
+                          *(["-f", str(makefile)] if makefile else []), target, f"PYTHON={fake_py}", *args],
+                         capture_output=True, text=True, env=env, timeout=60)
     lines = log.read_text().splitlines() if log.exists() else []
     return res, [ln for ln in lines if ln.startswith(f"infra/orodruin/drill_ops.py {target.split('-')[-1]}|")]
+
+
+# MKI1's two head blocks, one after the other: the refusal of a MAKEFLAGS or GNUMAKEFLAGS given on the
+# command line (r1), then the refusal of make -i; each its ifneq, its $(error), its endif (whatever origin
+# or part of MAKEFLAGS it reads).
+_MKI1_HEAD = re.compile(
+    r"(?m)^ifneq \(,\$\(findstring command line,[^\n]*\n\$\(error MAKEFLAGS or GNUMAKEFLAGS given on the command "
+    r"line [^\n]*\nendif\n"
+    r"ifneq \(,\$\(findstring i,[^\n]*\n\$\(error make -i [^\n]*\nendif\n")
+
+
+def _without_mki1(tmp_path) -> Path:
+    """A copy of the Makefile without its two head blocks (MKI1), which refuse -i, and a MAKEFLAGS given on
+    the command line, before anything runs: DRL2g's one shell — the guard and the call — measured alone under
+    -i, the defence in depth should the head change one day (M5396, M5397 caught there). Read from the
+    repository's root all the same. Their form changed: this fails loudly, never a copy with a head left."""
+    text, n = _MKI1_HEAD.subn("", _makefile(), count=1)
+    assert n == 1, "MKI1's two head blocks not found, one after the other, in the Makefile"
+    assert "$(error MAKEFLAGS or GNUMAKEFLAGS" not in text and "$(error make -i" not in text, "a head block left"
+    copy = tmp_path / "Makefile.without-mki1"
+    copy.write_text(text, encoding="utf-8")
+    return copy
 
 
 @needs_make
@@ -1353,6 +1378,8 @@ def test_a_makeflags_of_flags_alone_a_sub_make_and_a_dry_make_go_on(tmp_path, ta
 # refused. The oracle is the fake python's log and the guard's words; never the exit code (-i exits 0).
 # The assignment in MAKEFLAGS after its "--": a form make 4.3 and make 4.4.1 both read (4.4 makes a goal of
 # a word that is no assignment, and refuses an invalid option from the environment).
+# Since MKI1, the Makefile refuses -i at its head, before anything (tests/unit/test_make_ignore.py): the
+# tests under -i below run on a copy without that head (_without_mki1), DRL2g's one shell measured alone.
 _IGNORE = {
     "typed": (("-i",), {}),
     "MAKEFLAGS": ((), {"MAKEFLAGS": "i"}),
@@ -1370,6 +1397,7 @@ _FLAGS_SAID = "in an exported MAKEFLAGS or GNUMAKEFLAGS: nothing done"
     ("orodruin-drill-arm", "arming_without_targets"),       # the check needs no TARGETS
 ])
 def test_under_make_i_a_refused_check_or_arming_never_reaches_drill_ops(tmp_path, target, ignore, case):
+    """On the Makefile without MKI1's head: the guard's refusal stops the call in its own shell."""
     flags, environ = _IGNORE[ignore]
     args = ("DRILL=banc-hebdo", "TARGETS=vm-a")
     if case == "days_exported":
@@ -1380,21 +1408,23 @@ def test_under_make_i_a_refused_check_or_arming_never_reaches_drill_ops(tmp_path
         said = _FLAGS_SAID
     else:
         args, said = ("DRILL=banc-hebdo",), "TARGETS=VM_NAME[,VM_NAME…] required (never all): nothing armed"
-    res, ran = _make_drill(tmp_path, target, *flags, *args, environ=environ)
+    res, ran = _make_drill(tmp_path, target, *flags, *args, environ=environ, makefile=_without_mki1(tmp_path))
     assert ran == [], (ran, res.stderr)
     assert said in res.stderr, res.stderr
 
 
 @needs_make
 @pytest.mark.parametrize("target", ["orodruin-drill-check", "orodruin-drill-arm"])
-@pytest.mark.parametrize("flags, environ", [
-    (("-i",), {}), ((), {"MAKEFLAGS": "i"}), (("-j4",), {}), (("-k",), {}), (("-j4", "-k"), {}),
+@pytest.mark.parametrize("flags, environ, without_head", [
+    (("-i",), {}, True), ((), {"MAKEFLAGS": "i"}, True), (("-j4",), {}, False), (("-k",), {}, False),
+    (("-j4", "-k"), {}, False),
 ])
-def test_a_legitimate_call_under_i_j4_or_k_reaches_drill_ops_once(tmp_path, target, flags, environ):
+def test_a_legitimate_call_under_i_j4_or_k_reaches_drill_ops_once(tmp_path, target, flags, environ, without_head):
     """DRL2g: the guard and the call in one shell — a call the guard lets through goes on as before, -C and
-    -s included (_make_drill gives both), under make -i too."""
+    -s included (_make_drill gives both); under make -i too, on the Makefile without MKI1's head (the
+    Makefile itself refuses -i before anything, tests/unit/test_make_ignore.py)."""
     res, ran = _make_drill(tmp_path, target, *flags, "DRILL=banc-hebdo", "TARGETS=vm-a", "DAYS=tue,fri", "AT=19:00",
-                           environ=environ)
+                           environ=environ, makefile=_without_mki1(tmp_path) if without_head else None)
     assert res.returncode == 0, res.stderr
     assert ran == [f"infra/orodruin/drill_ops.py {target.split('-')[-1]}|tue,fri|19:00|||banc-hebdo|vm-a"], ran
 
@@ -1402,8 +1432,10 @@ def test_a_legitimate_call_under_i_j4_or_k_reaches_drill_ops_once(tmp_path, targ
 @needs_make
 @pytest.mark.parametrize("flags, environ", [(("-i",), {"DAYS": "tue,fri"}), ((), {"MAKEFLAGS": "i", "AT": "19:00"})])
 def test_the_disarming_under_make_i_is_untouched(tmp_path, flags, environ):
-    """DRL2g: the disarming has no guard and gets none — under -i, a DAYS or an AT exported, it disarms."""
-    res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", *flags, environ=environ)
+    """DRL2g: the disarming has no guard and gets none — under -i, a DAYS or an AT exported, it disarms. On
+    the Makefile without MKI1's head: the Makefile itself refuses make -i, the disarming too (MKI1)."""
+    res, ran = _make_drill(tmp_path, "orodruin-drill-disarm", *flags, environ=environ,
+                           makefile=_without_mki1(tmp_path))
     assert res.returncode == 0, res.stderr
     assert ran == ["infra/orodruin/drill_ops.py disarm||||||"] and "nothing done" not in res.stderr
 
