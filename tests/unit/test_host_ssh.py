@@ -405,12 +405,15 @@ def test_cosign_s_install_is_the_pinned_one_an_environment_notwithstanding(tmp_p
     """FLK6 (#1252): what orodruin-update and orodruin-check run to install cosign is the real install
     (published_image.py install-cosign: kept only if its sha256 is the pinned one), an ORO_COSIGN_INSTALL
     in the environment notwithstanding; only the command line replaces it, as the tests above do so
-    that nothing is downloaded."""
+    that nothing is downloaded. The probe rule: a second makefile read after the Makefile (make --eval is
+    refused, MKI2)."""
     env = {**os.environ, "HOME": str(tmp_path), "ORO_COSIGN_INSTALL": "true"}
     for k in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL"):   # a parent make's flags (-e, a variable) never inherited
         env.pop(k, None)
-    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "--eval",
-                          "flk6-said: ; @echo '$(ORO_COSIGN_INSTALL)'", "flk6-said"],
+    probe = tmp_path / "probe.mk"
+    probe.write_text("flk6-said: ; @echo '$(ORO_COSIGN_INSTALL)'\n")
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "-f", "Makefile", "-f", str(probe),
+                          "flk6-said"],
                          env=env, capture_output=True, text=True, timeout=60)
     assert res.returncode == 0, res.stderr
     assert res.stdout.strip() == "python3 scripts/published_image.py install-cosign"

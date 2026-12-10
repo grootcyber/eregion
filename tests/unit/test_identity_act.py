@@ -574,9 +574,12 @@ def test_the_internal_target_checks_imladris_s_host_key_and_its_options_before_t
 @pytest.mark.parametrize("key", ["", "~/.ssh/id_imladris"])
 def test_the_ssh_the_makefile_hands_the_script_is_the_pinned_form(tmp_path, known, key):
     """IR1cj (#1502): IDENTITY_ACT_SSH expanded by make, HOST_SSH_OPTS printed by ssh_opts.sh — the command the
-    script receives passes its own check: -F none first, each option once, the dedicated known_hosts."""
-    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "--eval",
-                          "ir1cj-show: ; @echo $(IDENTITY_ACT_SSH)", "ir1cj-show", "HOST_IP=10.0.0.4",
+    script receives passes its own check: -F none first, each option once, the dedicated known_hosts. The probe
+    rule: a second makefile read after the Makefile (make --eval is refused, MKI2)."""
+    probe = tmp_path / "probe.mk"
+    probe.write_text("ir1cj-show: ; @echo $(IDENTITY_ACT_SSH)\n")
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "-f", "Makefile", "-f", str(probe),
+                          "ir1cj-show", "HOST_IP=10.0.0.4",
                           "HOST_USER=glorfindel", f"HOST_KNOWN_HOSTS={known}", f"HOST_SSH_KEY={key}"],
                          capture_output=True, text=True, timeout=60, env={**os.environ, "HOME": str(tmp_path)})
     assert res.returncode == 0, res.stderr
