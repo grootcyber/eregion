@@ -1197,16 +1197,23 @@ def _make_drill(tmp_path, target, *args, environ=None, makefile=None):
     return res, [ln for ln in lines if ln.startswith(f"infra/orodruin/drill_ops.py {target.split('-')[-1]}|")]
 
 
-# MKI1's head refusal of make -i: its ifneq, its $(error), its endif (whatever part of MAKEFLAGS it reads).
-_MKI1_HEAD = re.compile(r"(?m)^ifneq \(,\$\(findstring i,[^\n]*\n\$\(error make -i [^\n]*\nendif\n")
+# MKI1's two head blocks, one after the other: the refusal of a MAKEFLAGS or GNUMAKEFLAGS given on the
+# command line (r1), then the refusal of make -i; each its ifneq, its $(error), its endif (whatever origin
+# or part of MAKEFLAGS it reads).
+_MKI1_HEAD = re.compile(
+    r"(?m)^ifneq \(,\$\(findstring command line,[^\n]*\n\$\(error MAKEFLAGS or GNUMAKEFLAGS given on the command "
+    r"line [^\n]*\nendif\n"
+    r"ifneq \(,\$\(findstring i,[^\n]*\n\$\(error make -i [^\n]*\nendif\n")
 
 
 def _without_mki1(tmp_path) -> Path:
-    """A copy of the Makefile without its head refusal of make -i (MKI1), which refuses -i before anything
-    runs: DRL2g's one shell — the guard and the call — measured alone under -i, the defence in depth should
-    the head change one day (M5396, M5397 caught there). Read from the repository's root all the same."""
+    """A copy of the Makefile without its two head blocks (MKI1), which refuse -i, and a MAKEFLAGS given on
+    the command line, before anything runs: DRL2g's one shell — the guard and the call — measured alone under
+    -i, the defence in depth should the head change one day (M5396, M5397 caught there). Read from the
+    repository's root all the same. Their form changed: this fails loudly, never a copy with a head left."""
     text, n = _MKI1_HEAD.subn("", _makefile(), count=1)
-    assert n == 1, "MKI1's head refusal not found in the Makefile"
+    assert n == 1, "MKI1's two head blocks not found, one after the other, in the Makefile"
+    assert "$(error MAKEFLAGS or GNUMAKEFLAGS" not in text and "$(error make -i" not in text, "a head block left"
     copy = tmp_path / "Makefile.without-mki1"
     copy.write_text(text, encoding="utf-8")
     return copy
