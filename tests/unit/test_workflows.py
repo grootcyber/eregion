@@ -9,6 +9,7 @@ Two rules (docs/design/modele-de-menace.md, « La CI et le CD »):
   `github.event.*`, `github.head_ref`): such a value goes through `env:` and is read as a
   variable, never pasted into the script's text.
 """
+import importlib.util
 import json
 import re
 import sys
@@ -2174,18 +2175,22 @@ def test_release_py_reads_this_workflow_by_its_file_name():
 # ── CI5 (#512): a faster CI — macOS off the pull requests, 200 invariants there, cancelled when
 # replaced, Components not run for prose ───────────────────────────────────────────────────────
 # An expression of GitHub's (`${{ … }}`) evaluated here for one event: the subset the workflows use
-# (==, !=, &&, ||, !, parentheses, strings, format(), cancelled()), each name looked up in what
-# GitHub would give. && and || return an operand, as Python's `and` / `or` do.
+# (==, !=, &&, ||, !, parentheses, strings, format(), cancelled(), always()), each name looked up in what
+# GitHub would give. && and || return an operand, as Python's `and` / `or` do. NGT2c (#1961): a matrix row,
+# a dispatch's inputs, the run's attempt and a step's outputs too.
 
 _TOKEN = re.compile(r"'[^']*'|&&|\|\||!=|==|!|\(|\)|,|\d+|[A-Za-z_][\w.\-]*|\s+")
 
 
 def _expr(text, event: str, *, needs: dict | None = None, number: int = 7, run_id: int = 4242,
-          workflow: str = "CI", cancelled: bool = False, outputs: dict | None = None, steps: dict | None = None):
+          workflow: str = "CI", cancelled: bool = False, outputs: dict | None = None, steps: dict | None = None,
+          matrix: dict | None = None, inputs: dict | None = None, run_attempt: int = 1,
+          step_outputs: dict | None = None):
     if not isinstance(text, str):
         return text
     kw = {"needs": needs, "number": number, "run_id": run_id, "workflow": workflow, "cancelled": cancelled,
-          "outputs": outputs, "steps": steps}
+          "outputs": outputs, "steps": steps, "matrix": matrix, "inputs": inputs, "run_attempt": run_attempt,
+          "step_outputs": step_outputs}
     whole = re.fullmatch(r"\s*\$\{\{((?:(?!\}\}).)*)\}\}\s*", text, re.S)
     if not whole:   # a plain value, or a template: each ${{ … }} replaced by its value
         return re.sub(r"\$\{\{((?:(?!\}\}).)*)\}\}", lambda x: str(_expr("${{" + x.group(1) + "}}", event, **kw)),
@@ -2199,6 +2204,12 @@ def _expr(text, event: str, *, needs: dict | None = None, number: int = 7, run_i
     names |= {f"needs.{job}.outputs.{k}": v for job, said in (outputs or {}).items() for k, v in said.items()}
     # A step's outcome in its job (CI12): {"id": "success" | "failure" | "skipped"}.
     names |= {f"steps.{step}.outcome": outcome for step, outcome in (steps or {}).items()}
+    # NGT2c (#1961): a step's outputs {"id": {"name": value}}, a matrix row, a dispatch's inputs (None: not
+    # given, as on a schedule), the run's attempt (1, then 2 on a re-run under the same run_id).
+    names |= {f"steps.{step}.outputs.{k}": v for step, said in (step_outputs or {}).items() for k, v in said.items()}
+    names |= {f"matrix.{k}": v for k, v in (matrix or {}).items()}
+    names |= {f"inputs.{k}": v for k, v in (inputs or {}).items()}
+    names["github.run_attempt"] = str(run_attempt)
     out, at, src = [], 0, m.group(1)
     while at < len(src):
         tok = _TOKEN.match(src, at)
@@ -2212,6 +2223,8 @@ def _expr(text, event: str, *, needs: dict | None = None, number: int = 7, run_i
             out.append(t)
         elif t == "cancelled":
             out.append("_cancelled")
+        elif t == "always":
+            out.append("_always")
         elif t == "format":
             out.append("_format")
         else:
@@ -2219,7 +2232,14 @@ def _expr(text, event: str, *, needs: dict | None = None, number: int = 7, run_i
             out.append(repr(names[t]))
     def _format(fmt, *args):
         return fmt.format(*args)
-    return eval("".join(out), {"__builtins__": {}}, {"_cancelled": lambda: cancelled, "_format": _format})
+    return eval("".join(out), {"__builtins__": {}}, {"_cancelled": lambda: cancelled, "_format": _format,
+                                                      "_always": lambda: True})
+
+
+def _if(cond, event: str, **kw):
+    """A step's or a job's `if`, as GitHub reads it: an expression with or without its `${{ }}`."""
+    cond = str(cond)
+    return _expr(cond if "${{" in cond else "${{ " + cond + " }}", event, **kw)
 
 
 def test_the_expression_reader_reads_as_github_does():
@@ -2230,6 +2250,123 @@ def test_the_expression_reader_reads_as_github_does():
                  cancelled=True) is False
     assert _expr("${{ format('pr-{0}', github.event.pull_request.number) }}", "pull_request", number=12) == "pr-12"
     assert _expr("plain", "push") == "plain"
+    # NGT2c (#1961): a matrix row, a dispatch's inputs, the attempt, a step's outputs, always().
+    row, name = {"os": "ubuntu-latest", "slice": "2"}, "x (${{ matrix.os }}${{ matrix.slice && format(', s {0}', matrix.slice) || '' }})"
+    assert _expr(name, "schedule", matrix=row) == "x (ubuntu-latest, s 2)"
+    assert _expr(name, "schedule", matrix={"os": "macos-latest", "slice": ""}) == "x (macos-latest)"
+    assert _expr("${{ inputs.n || matrix.n }}", "schedule", inputs={"n": None}, matrix={"n": "5"}) == "5"
+    assert _expr("${{ inputs.n || matrix.n }}", "workflow_dispatch", inputs={"n": "7"}, matrix={"n": "5"}) == "7"
+    assert _expr("k-${{ github.run_id }}-${{ github.run_attempt }}", "schedule", run_id=9, run_attempt=2) == "k-9-2"
+    assert _if("steps.a.outputs.cache-hit == 'true'", "push", step_outputs={"a": {"cache-hit": "true"}}) is True
+    assert _if("always() && matrix.os == 'macos-latest'", "push", matrix=row) is False
+
+
+# ── NGT2c (#1961): the night of the invariants, read as GitHub runs it — each matrix row, each event ──────────
+# What the review of #1953 saw survive: a job name the `issues` job no longer reads, a slice that no longer
+# saves, a dispatch whose defaults are not the night's, a budget that holds under its watchdog but not a whole
+# batch and a shrink under its step's bound.
+
+def _night_rows() -> list[dict]:
+    return _load(INVARIANTS)["jobs"]["invariants"]["strategy"]["matrix"]["include"]
+
+
+def _machine_step(steps: list, machine: str) -> dict:
+    (step,) = [s for s in steps if machine in (s.get("run") or "").split()]
+    return step
+
+
+def _nightly_script():
+    """scripts/nightly_invariants.py, loaded under a name of its own (test_nightly_invariants.py holds its
+    own copy under `nightly_invariants`)."""
+    name = "nightly_invariants_read_by_test_workflows"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "nightly_invariants.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules[name]
+
+
+def test_each_job_of_the_night_is_named_as_the_issues_job_reads_it():
+    """NGT2c (#1961): the name of each job of the matrix, as GitHub renders it, is one the `issues` job's script
+    reads (`JOB_NAME`), with its slice: `invariants (ubuntu-latest, slice 1)`. A name it does not read leaves
+    that slice's counterexample without its issue (NGT2b only says the job unread when it is red)."""
+    job, ni = _load(INVARIANTS)["jobs"]["invariants"], _nightly_script()
+    names = {}
+    for row in _night_rows():
+        name = _expr(job["name"], "schedule", matrix=row)
+        said = ni.JOB_NAME.fullmatch(name)
+        assert said and (said.group(2) or "") == row["slice"], (name, row)
+        names[name] = row
+    assert sorted(names) == ["invariants (macos-latest)", "invariants (ubuntu-latest, slice 1)",
+                             "invariants (ubuntu-latest, slice 2)"], names
+
+
+def test_each_slice_saves_its_own_database_and_macos_none():
+    """NGT2c (#1961): the save of the night's database runs for both Linux slices, whatever the outcome, each under
+    its own key of the shared prefix; macOS saves none (the database is Linux's, as before NGT2). A slice left out
+    of the `if` loses its counterexamples: the `database` job finds nothing of it to merge."""
+    steps = _load(INVARIANTS)["jobs"]["invariants"]["steps"]
+    (save,) = [s for s in steps if "actions/cache/save" in (s.get("uses") or "")]
+    runs = {(row["os"], row["slice"]): (_if(save["if"], "schedule", matrix=row),
+                                         _if(save["if"], "schedule", matrix=row, cancelled=True))
+            for row in _night_rows()}
+    assert runs == {("ubuntu-latest", "1"): (True, True), ("ubuntu-latest", "2"): (True, True),
+                    ("macos-latest", ""): (False, False)}, runs
+    keys = {_expr(save["with"]["key"], "schedule", matrix=row) for row in _night_rows() if row["slice"]}
+    assert len(keys) == 2 and all(k.startswith("invariants-db-slice-") for k in keys), keys
+
+
+def test_a_dispatch_left_at_its_defaults_plays_what_the_night_plays():
+    """NGT2c (#1961): a dispatch whose `examples` and `seed` are left empty plays what a scheduled night plays,
+    row by row: 5 000 per Linux slice, 10 000 on macOS, a seed drawn. A default of its own (`10000`) would
+    give each slice ten thousand, past its budget, and a fixed seed would replay one set every dispatch. A
+    number asked is played by every row."""
+    doc = _load(INVARIANTS)
+    given = doc["on"]["workflow_dispatch"]["inputs"]
+    defaults = {k: v.get("default") for k, v in given.items()}
+    assert defaults == {"examples": "", "seed": ""}, defaults
+    steps = doc["jobs"]["invariants"]["steps"]
+    for row in _night_rows():
+        for machine in _MACHINES:
+            env = _machine_step(steps, machine)["env"]
+            night = {k: _expr(env[k], "schedule", matrix=row, inputs={"examples": None, "seed": None})
+                     for k in ("GLORFINDEL_INVARIANT_EXAMPLES", SEED_VAR)}
+            dispatch = {k: _expr(env[k], "workflow_dispatch", matrix=row, inputs=defaults)
+                        for k in ("GLORFINDEL_INVARIANT_EXAMPLES", SEED_VAR)}
+            assert night == dispatch == {"GLORFINDEL_INVARIANT_EXAMPLES": row["examples"], SEED_VAR: "draw"}, (
+                machine, row, night, dispatch)
+            asked = _expr(env["GLORFINDEL_INVARIANT_EXAMPLES"], "workflow_dispatch", matrix=row,
+                          inputs={"examples": "750", "seed": "12"})
+            assert asked == "750", (machine, row, asked)
+
+
+# NGT2c (#1961): a batch of 500 sequences at its slowest measured, on Linux (macOS is quicker): Azure 6.5 min
+# (the nights cut on 04/12 and 09/12: 9 177 sequences in 115 min on 09/12, 6.27 per batch), AWS 2.3 (09/12:
+# 8 816 in 40 min, 2.27 per batch). A later night that measures slower raises these, and the test says whether
+# the budget still holds.
+_SLOWEST_BATCH_MIN = {"tests/unit/test_invariants.py": 6.5, "tests/unit/test_invariants_aws.py": 2.3}
+
+
+def test_each_machine_s_budget_holds_a_whole_batch_and_a_shrink_under_its_step_s_bound():
+    """NGT2c (#1961): a batch starts while the time spent plus the longest batch seen fits the budget; at worst one
+    whole batch begins just under it, then a counterexample is shrunk (Hypothesis gives that up after
+    MAX_SHRINKING_SECONDS, 300 s). The three together stay under the step's bound: Azure 110 + 6.5 + 5 = 121.5
+    < 125, AWS 37 + 2.3 + 5 = 44.3 < 45. Under its watchdog only (114 min < 115) a budget could still be cut by
+    its bound, its count and seed lost."""
+    from hypothesis.internal.conjecture import engine
+
+    from . import invariant_budget as ib
+    shrink = engine.MAX_SHRINKING_SECONDS / 60
+    assert ib.DEFAULT_BATCH == 500, ib.DEFAULT_BATCH       # the batch the slowest figures were measured on
+    steps = _load(INVARIANTS)["jobs"]["invariants"]["steps"]
+    for machine, slowest in _SLOWEST_BATCH_MIN.items():
+        step = _machine_step(steps, machine)
+        env = step["env"]
+        assert ib.BATCH_VAR not in env, (machine, env)
+        budget = float(env["GLORFINDEL_INVARIANT_BUDGET_S"]) / 60
+        assert budget + slowest + shrink < step["timeout-minutes"], (machine, budget, slowest, shrink,
+                                                                      step["timeout-minutes"])
 
 
 CI = ROOT / ".github" / "workflows" / "ci.yml"
