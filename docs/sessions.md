@@ -730,13 +730,15 @@ La machine d'invariants d'Azure quitte le job `lint + tests` de `ci.yml` pour un
 `docs/operations.md`, « La machine d'Azure dans un job à elle, requis »). Le patch porte `ci.yml`, ses tests
 (`tests/unit/test_workflows.py`), les mutants de CI12 ré-ancrés et ceux de CIJ1 sur le workflow
 (`scripts/mutants/CIJ1-workflow.py`) ; jamais lui-même. Posé, puis retiré de l'arbre :
-`tests/unit/test_workflows.py` vérifie que `ci.yml` a le job et que ses deux checks sont requis. **Les
-gestes de Jonathan, dans l'ordre** :
-1. sur la branche de la PR, `git apply docs/patches/CIJ1-invariants-job.patch`, puis `git rm
+`tests/unit/test_workflows.py` vérifie que `ci.yml` a le job (le test de CIJ1 qui lit `jobs["invariants"]`)
+et que ses deux checks sont requis (celui des checks requis, qui lit la liste plus bas). **Les gestes de
+Jonathan, dans l'ordre** :
+1. **fait** (le patch posé, puis retiré de l'arbre ; `ci.yml` a le job `invariants`) : sur la branche de
+   la PR, `git apply docs/patches/CIJ1-invariants-job.patch`, puis `git rm
    docs/patches/CIJ1-invariants-job.patch`, un commit, le push, et la fusion dans l'interface, CI verte ;
-2. **après la fusion**, ajouter `invariants (py3.11)` et `invariants (py3.12)` aux checks requis du ruleset
-   « main » (plus bas, « Les règles du dépôt ») — avant, un check qu'aucun job ne produit ferait attendre
-   chaque PR ;
+2. **fait** (lu dans le ruleset « main » le 10/12 : `invariants (py3.11)` et `invariants (py3.12)` y sont
+   requis) : **après la fusion**, ajouter les deux checks aux checks requis du ruleset « main » (plus bas,
+   « Les règles du dépôt ») — avant, un check qu'aucun job ne produit ferait attendre chaque PR ;
 3. **après que le CD a déployé la 0.8.4**, `make imladris-cd-install` depuis un checkout de `main` à jour,
    puis `make imladris-cd-check` (`infra/glorfindel-host/README.md`, « CIJ1 change l'agent ») — avant,
    l'agent refuserait toute release d'avant CIJ1.
