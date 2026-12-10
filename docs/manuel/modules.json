@@ -7789,7 +7789,8 @@
    "release": "0.7",
    "lots": [
     "CIJ1",
-    "MIN084"
+    "MIN084",
+    "REL084b"
    ],
    "issue": 1923,
    "doc": "docs/operations.md"
